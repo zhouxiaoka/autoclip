@@ -240,11 +240,11 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
                     add_caption(1, s, e, 'Original', f'{{\\an8\\pos(540,{orig_y})\\fad(60,60)}}{_esc_lines(original)}')
             continue
         highlights = {h.text.lower() for h in packaging.highlights if cue.start <= h.at < cue.end}
-        if style == 'boxed' or packaging.audience_language == 'zh':
+        if style == 'boxed' or packaging.audience_language in ('zh', 'ja'):
             caption_style, size = {'boxed': ('CaptionBox', 58), 'cinematic': ('Cine', 64)}.get(style, ('Words', 82))
             for s, e, text, _ in timed_screens(spoken, start, end, _limit(size) / 0.95):
                 body = _esc_lines(text)
-                if packaging.audience_language == 'zh':
+                if packaging.audience_language in ('zh', 'ja'):
                     body = _emphasize(body, list(highlights), accent)
                 for word in highlights:
                     body = re.sub(rf'(?i)\b({re.escape(_esc(word))})\b', lambda m: f'{{\\c{accent}}}{m.group(1)}{{\\c{WHITE}}}', body, count=1)

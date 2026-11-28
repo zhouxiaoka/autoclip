@@ -428,6 +428,8 @@ def _guest_credit(speakers: list[dict]) -> str:
 
 def _issue_line(packaging, speakers: list[dict]) -> str:
     """The model's show and date; without one, the guest's interview, so the footer is a line."""
+    if _get(packaging, 'issue_enabled', True) is False:
+        return ''
     issue = str(_get(packaging, 'issue', '') or '').strip()
     if issue:
         return issue

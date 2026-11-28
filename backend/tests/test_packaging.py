@@ -96,7 +96,7 @@ def test_burned_foreign_captions_still_get_audience_captions_without_the_origina
     ja_lines = [{'start': 0.0, 'end': 3.0, 'text': 'ゲーム業界に来たという事でございます'}]
     response = good_response(segments=[{'from': 0, 'to': 0, 'text': '所以我才进了游戏行业'}])
     result = packaging.build_packaging(DRAFT, ja_lines, platform_strategy('douyin'), burned=True, call=lambda *_: response)
-    assert result['source_language'] == 'other'
+    assert result['source_language'] == 'ja'
     assert [c['text'] for c in result['cues']] == ['所以我才进了游戏行业'] and result['cues'][0]['original'] == ''
 
 
@@ -120,7 +120,7 @@ def test_captions_are_added_only_when_the_audience_cannot_read_the_burned_ones(l
 
 
 def test_japanese_is_not_mistaken_for_chinese():
-    assert packaging.source_language(['最高傑作は何ですか', '今後多分映画を超えるものになる']) == 'other'
+    assert packaging.source_language(['最高傑作は何ですか', '今後多分映画を超えるものになる']) == 'ja'
 
 
 def test_prompt_rejects_generic_praise_tags():

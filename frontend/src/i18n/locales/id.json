@@ -1870,8 +1870,8 @@
   "LM Studio（本地）": "LM Studio (lokal)",
   "MiniMax": "MiniMax",
   "MiniMax International": "MiniMax International",
-  "MiniMax 国内。当前预置协议为 Anthropic Messages。": "MiniMax Tiongkok. Protokol bawaan adalah Anthropic Messages.",
-  "MiniMax 国际。预置协议为 Anthropic Messages。": "MiniMax International. Protokol bawaan adalah Anthropic Messages.",
+  "MiniMax 国内。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax Tiongkok. Kompatibel OpenAI; mendukung kunci API standar dan Token Plan.",
+  "MiniMax 国际。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax Internasional. Kompatibel OpenAI; mendukung kunci API standar dan Token Plan.",
   "Mistral": "Mistral",
   "Mistral。首版按 OpenAI 兼容地址预置。": "Mistral. Versi awal menggunakan endpoint yang kompatibel dengan OpenAI.",
   "Moonshot AI": "Moonshot AI",
@@ -2580,5 +2580,7 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "Pratinjau di video saya",
   "editing_style.brand_kit_save": "Simpan merek",
-  "editing_style.brand_kit_apply": "Terapkan merek"
+  "editing_style.brand_kit_apply": "Terapkan merek",
+  "原频道/出处": "Saluran / sumber asli",
+  "关闭后隐藏画面中的原频道名与出处标注。": "Matikan untuk menyembunyikan nama saluran asli dan kredit sumber di video."
 }

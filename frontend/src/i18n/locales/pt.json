@@ -1870,8 +1870,8 @@
   "LM Studio（本地）": "LM Studio (local)",
   "MiniMax": "MiniMax",
   "MiniMax International": "MiniMax International",
-  "MiniMax 国内。当前预置协议为 Anthropic Messages。": "MiniMax China. O protocolo predefinido é Anthropic Messages.",
-  "MiniMax 国际。预置协议为 Anthropic Messages。": "MiniMax Internacional. O protocolo predefinido é Anthropic Messages.",
+  "MiniMax 国内。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax China. Compatível com OpenAI; suporta chaves API padrão e Token Plan.",
+  "MiniMax 国际。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax Internacional. Compatível com OpenAI; suporta chaves API padrão e Token Plan.",
   "Mistral": "Mistral",
   "Mistral。首版按 OpenAI 兼容地址预置。": "Mistral. A primeira versão usa um endpoint compatível com OpenAI.",
   "Moonshot AI": "Moonshot AI",
@@ -2580,5 +2580,7 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "Prévia no meu vídeo",
   "editing_style.brand_kit_save": "Salvar marca",
-  "editing_style.brand_kit_apply": "Aplicar marca"
+  "editing_style.brand_kit_apply": "Aplicar marca",
+  "原频道/出处": "Canal / fonte original",
+  "关闭后隐藏画面中的原频道名与出处标注。": "Desative para ocultar o nome do canal original e o crédito da fonte no vídeo."
 }

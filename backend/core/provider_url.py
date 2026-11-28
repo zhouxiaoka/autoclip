@@ -111,6 +111,8 @@ def _apply_convention(provider: str, host: str, path: str) -> str:
         return path
     if provider != 'image' and (provider == 'gemini' or host == 'generativelanguage.googleapis.com') and path.lower() == '/v1beta':
         return '/v1beta/openai'
+    if provider != 'image' and host in {'api.minimaxi.com', 'api.minimax.io'} and path.lower() in {'/anthropic', '/v1/text/chatcompletion_v2'}:
+        return '/v1'
     if _VERSIONED_PATH.match(path or '/'):
         return path
     if path and path != '/':

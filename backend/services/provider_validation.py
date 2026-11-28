@@ -286,21 +286,40 @@ def _chat_headers(api_key: str, options=None):
     return merge_headers({**auth, 'Content-Type': 'application/json'}, custom)
 
 
-def _has_reasoning_output(payload: Any) -> bool:
-    """True when a 200 completion spent its token budget on reasoning/thinking before visible content."""
+def _has_reasoning_text(payload: Any) -> bool:
+    """True when a 200 completion contains non-empty reasoning/thinking text in choices[0].message."""
     if not isinstance(payload, dict):
         return False
     choices = payload.get('choices')
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
         return False
-    choice = choices[0]
-    message = choice.get('message')
+    message = choices[0].get('message')
     if isinstance(message, dict):
         for field_name in ('reasoning_content', 'reasoning', 'thought'):
             val = message.get(field_name)
             if isinstance(val, str) and val.strip():
                 return True
-    return str(choice.get('finish_reason') or '').lower() in ('length', 'max_tokens', 'max_output_tokens')
+    return False
+
+
+def _has_reasoning_output(payload: Any) -> bool:
+    """True when a 200 completion spent its token budget on reasoning/thinking before visible content."""
+    if _has_reasoning_text(payload):
+        return True
+    if not isinstance(payload, dict):
+        return False
+    choices = payload.get('choices')
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return False
+    return str(choices[0].get('finish_reason') or '').lower() in ('length', 'max_tokens', 'max_output_tokens')
+
+
+def _rejects_probe_thinking_400(text: str) -> bool:
+    blob = (text or '').lower()
+    return any(
+        token in blob
+        for token in ('enable_thinking', 'thinking', 'think', 'extra_body', 'unrecognized', 'unknown parameter', 'unknown field', 'unsupported')
+    )
 
 
 def _stream_only_400(text: str) -> bool:
@@ -340,6 +359,7 @@ def _sse_completion_text(text: str) -> str:
 def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *, options=None) -> Optional[ClassifiedUpstreamError]:
     import httpx
     from backend.core.llm_providers import (
+        _ollama_thinking_chat_kwargs,
         asks_for_max_completion_tokens,
         guarded_chat_kwargs,
         http_chat_body,
@@ -350,11 +370,11 @@ def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *,
     from backend.core.upstream_errors import symbolic_error_code
     tokens = PROBE_REASONING_MAX_TOKENS if uses_max_completion_tokens(model, base) else PROBE_MAX_TOKENS
     from backend.core.custom_request_options import apply_chat_options
-    payload = http_chat_body(token_param_kwargs(model, base, guarded_chat_kwargs(base, apply_chat_options({
+    payload = http_chat_body(token_param_kwargs(model, base, _ollama_thinking_chat_kwargs(base, guarded_chat_kwargs(base, apply_chat_options({
         'model': model,
         'messages': [{'role': 'user', 'content': 'ok'}],
         'max_tokens': tokens,
-    }, options or {}))))
+    }, options or {})))))
     # Hosts such as APIMart default to text/event-stream unless this is false.
     payload['stream'] = False
     url = base.rstrip('/') + '/chat/completions'
@@ -371,6 +391,14 @@ def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *,
         nonlocal payload, stream_retried
         with httpx.Client(timeout=probe_timeout, trust_env=trust_env) as client:
             resp = client.post(url, json=payload, headers=headers)
+            # Older local servers (Ollama / LM Studio) or strict relays may reject thinking flags with HTTP 400.
+            if (
+                resp.status_code == 400
+                and any(key in payload for key in ('think', 'enable_thinking', 'thinking'))
+                and _rejects_probe_thinking_400(resp.text or '')
+            ):
+                payload = {k: v for k, v in payload.items() if k not in ('think', 'enable_thinking', 'thinking')}
+                resp = client.post(url, json=payload, headers=headers)
             # Relay / Azure / OpenRouter models that require max_completion_tokens on HTTP 400.
             if resp.status_code == 400 and 'max_tokens' in payload and asks_for_max_completion_tokens(resp.text or ''):
                 payload = to_max_completion_tokens(payload)
@@ -451,6 +479,10 @@ def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *,
     except Exception:  # noqa: BLE001 - non-JSON 2xx is not a completion
         return _with_detail(_as_type(UpstreamErrorType.UNKNOWN), status, upstream_code=upstream)
     if not _non_stream_completion(parsed):
+        # A genuine 200 completion that emitted reasoning text after the expanded probe budget
+        # proves endpoint connectivity and model execution even when visible content was truncated.
+        if _has_reasoning_text(parsed):
+            return None
         # Some gateways return HTTP 200 with an error envelope and no choices.
         classified = _classify(None, text[:4000])
         if classified.error_type is UpstreamErrorType.UNKNOWN:

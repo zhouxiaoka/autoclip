@@ -581,15 +581,19 @@
       "display_name": "MiniMax",
       "short_name": "MiniMax",
       "group": "more",
-      "protocol": "anthropic-messages",
-      "base_url": "https://api.minimaxi.com/anthropic",
+      "protocol": "openai-completions",
+      "base_url": "https://api.minimaxi.com/v1",
+      "default_model": "MiniMax-M3.1-Flash",
       "docs_url": "https://platform.minimaxi.com",
       "locked": true,
       "api_key_setting": "minimax_cn_api_key",
-      "hint": "MiniMax 国内。当前预置协议为 Anthropic Messages。",
+      "hint": "MiniMax 国内。OpenAI 兼容，支持标准 API Key 与 Token Plan。",
       "kind": "preset",
       "candidates": {
-        "analysis": [],
+        "analysis": [
+          "MiniMax-M3.1-Flash",
+          "MiniMax-M3"
+        ],
         "vision": [],
         "asr": [],
         "image": []
@@ -1238,14 +1242,18 @@
       "display_name": "MiniMax International",
       "short_name": "MiniMax Intl",
       "group": "more",
-      "protocol": "anthropic-messages",
-      "base_url": "https://api.minimax.io/anthropic",
+      "protocol": "openai-completions",
+      "base_url": "https://api.minimax.io/v1",
+      "default_model": "MiniMax-M3.1-Flash",
       "docs_url": "https://www.minimax.io",
       "api_key_setting": "minimax_api_key",
-      "hint": "MiniMax 国际。预置协议为 Anthropic Messages。",
+      "hint": "MiniMax 国际。OpenAI 兼容，支持标准 API Key 与 Token Plan。",
       "kind": "preset",
       "candidates": {
-        "analysis": [],
+        "analysis": [
+          "MiniMax-M3.1-Flash",
+          "MiniMax-M3"
+        ],
         "vision": [],
         "asr": [],
         "image": []

@@ -1870,8 +1870,8 @@
   "LM Studio（本地）": "LM Studio (локально)",
   "MiniMax": "MiniMax",
   "MiniMax International": "MiniMax International",
-  "MiniMax 国内。当前预置协议为 Anthropic Messages。": "MiniMax China. Попередньо задано протокол Anthropic Messages.",
-  "MiniMax 国际。预置协议为 Anthropic Messages。": "MiniMax International. Попередньо задано протокол Anthropic Messages.",
+  "MiniMax 国内。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax Китай. Сумісно з OpenAI; підтримує стандартні API-ключі та Token Plan.",
+  "MiniMax 国际。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax International. Сумісно з OpenAI; підтримує стандартні API-ключі та Token Plan.",
   "Mistral": "Mistral",
   "Mistral。首版按 OpenAI 兼容地址预置。": "Mistral. Початкова версія використовує OpenAI-сумісну адресу API.",
   "Moonshot AI": "Moonshot AI",
@@ -2580,5 +2580,7 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "Перегляд на моєму відео",
   "editing_style.brand_kit_save": "Зберегти бренд",
-  "editing_style.brand_kit_apply": "Застосувати бренд"
+  "editing_style.brand_kit_apply": "Застосувати бренд",
+  "原频道/出处": "Початковий канал / джерело",
+  "关闭后隐藏画面中的原频道名与出处标注。": "Вимкніть, щоб приховати назву початкового каналу та згадку джерела у відео."
 }
