@@ -130,7 +130,7 @@ class AcceptanceTests(unittest.TestCase):
 
     def test_observation_requires_time_and_real_samples_on_both_platforms(self):
         self.manifest['observation']['started_at'] = (self.now - dt.timedelta(hours=3)).isoformat()
-        with self.assertRaisesRegex(gate.GateError, '24 hours'):
+        with self.assertRaisesRegex(gate.GateError, '6 hours'):
             self.validate()
         self.manifest['release_type'] = 'hotfix'
         with self.assertRaisesRegex(gate.GateError, '4 hours'):
