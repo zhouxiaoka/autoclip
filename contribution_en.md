@@ -46,6 +46,8 @@ See the [test and acceptance workflow](docs/TESTING_ACCEPTANCE.md) for complete 
 python scripts/quality_gate.py --report /absolute/local/evidence/quality.json
 ```
 
+Replace `/absolute/local/evidence/quality.json` with a path to a writable location outside the repository.
+
 Production bug regressions must demonstrate that the old code fails and the fix passes. A green CI run alone is not sufficient: final package acceptance must also pass before a build can be released. Common local validation commands are listed below.
 
 `scripts/ci_guards.py` runs in the contracts group and can be run separately before committing. Do not name test files after review rounds. Comments and docstrings in both product code and tests should explain reasons, not review ticket or review round numbers. Error-code literals in product code must pass `event_catalog.json` and the existing `failure_codes.require_code` checks. The PR job summary separately lists line-count changes for product code, tests, and documentation; it reports them without blocking merge.
