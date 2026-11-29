@@ -2580,5 +2580,20 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "Xem trước bằng video của tôi",
   "editing_style.brand_kit_save": "Lưu màu thương hiệu",
-  "editing_style.brand_kit_apply": "Áp dụng thương hiệu"
+  "editing_style.brand_kit_apply": "Áp dụng thương hiệu",
+  "settings.providers.chatgpt_subscription.name": "Gói ChatGPT",
+  "settings.providers.chatgpt_subscription.hint": "Dùng hạn mức ChatGPT Plus / Pro sẵn có mà không cần API key.",
+  "settings.providers.chatgpt_subscription.action_login": "Đăng nhập",
+  "settings.providers.chatgpt_subscription.sign_in": "Đăng nhập bằng ChatGPT",
+  "settings.providers.chatgpt_subscription.reconnect": "Đăng nhập lại ChatGPT",
+  "settings.providers.chatgpt_subscription.disconnect": "Ngắt kết nối",
+  "settings.providers.chatgpt_subscription.manage_usage": "Quản lý hạn mức",
+  "settings.providers.chatgpt_subscription.connected_as": "Đã kết nối: {{account}}",
+  "settings.providers.chatgpt_subscription.waiting_browser": "Đang chờ xác thực ChatGPT trên trình duyệt…",
+  "settings.providers.chatgpt_subscription.reopen_browser": "Mở lại trang đăng nhập",
+  "settings.providers.chatgpt_subscription.session_expired": "Phiên ChatGPT đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.",
+  "settings.providers.chatgpt_subscription.desktop_only": "Đăng nhập bằng ChatGPT chỉ hỗ trợ trên ứng dụng máy tính.",
+  "settings.providers.chatgpt_subscription.sign_in_failed": "Đăng nhập ChatGPT không thành công. Kiểm tra mạng và thử lại.",
+  "settings.providers.chatgpt_subscription.disconnect_failed": "Không thể ngắt kết nối. Vui lòng thử lại.",
+  "settings.providers.chatgpt_subscription.capabilities_note": "Hỗ trợ phân tích highlight, tiêu đề, chép lời cục bộ và ảnh bìa cục bộ mặc định. Ảnh bìa AI và chép lời đám mây cần API key tiêu chuẩn."
 }

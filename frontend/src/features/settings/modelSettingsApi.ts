@@ -36,6 +36,30 @@ export interface Connection extends CustomRequestDraft {
   preset_version?: number
   custom_models?: CustomModelOffer[]
   enabled_model_ids?: string[] | null
+  supports_vision?: boolean | null
+  oauth_status?: ChatGPTSubscriptionStatus
+}
+export interface ChatGPTSubscriptionStatus {
+  supported: boolean
+  connected: boolean
+  status: 'connected' | 'disconnected' | 'needs_reauth' | 'unsupported' | 'keychain_unavailable'
+  account_label: string
+  needs_reauth: boolean
+  saved_at?: string | null
+}
+export interface ChatGPTSubscriptionStartResult {
+  attempt_id: string
+  auth_url: string
+  expires_in: number
+}
+export interface ChatGPTSubscriptionPollResult {
+  status: 'pending' | 'connected' | 'cancelled' | 'expired' | 'error'
+  connection_id?: string
+  account_label?: string
+  models?: { id: string; display_name: string }[]
+  supports_vision?: boolean | null
+  error_code?: string
+  message?: string
 }
 export interface Assignment { connection_id: string; model: string; capability: Capability; model_source?: Source }
 export interface ModelSettings {
@@ -104,6 +128,16 @@ export const modelSettingsApi = {
       body: JSON.stringify({ model, base_url: baseUrl }),
       signal,
     }),
+  chatgptSubscriptionStatus: (connectionId = 'chatgpt_subscription') =>
+    api.get<unknown, ChatGPTSubscriptionStatus>('/settings/subscriptions/chatgpt/status', { params: { connection_id: connectionId } }),
+  chatgptSubscriptionStart: (connectionId = 'chatgpt_subscription') =>
+    api.post<unknown, ChatGPTSubscriptionStartResult>('/settings/subscriptions/chatgpt/start', { connection_id: connectionId }),
+  chatgptSubscriptionPoll: (attemptId: string) =>
+    api.get<unknown, ChatGPTSubscriptionPollResult>(`/settings/subscriptions/chatgpt/status/${encodeURIComponent(attemptId)}`),
+  chatgptSubscriptionCancel: (attemptId: string) =>
+    api.post<unknown, { cancelled: boolean }>(`/settings/subscriptions/chatgpt/cancel/${encodeURIComponent(attemptId)}`),
+  chatgptSubscriptionDisconnect: (connectionId = 'chatgpt_subscription') =>
+    api.post<unknown, { disconnected: boolean }>('/settings/subscriptions/chatgpt/disconnect', { connection_id: connectionId }),
 }
 
 export function bindingCapability(binding: Assignment | null, lists: Record<string, ModelList>): Capability {

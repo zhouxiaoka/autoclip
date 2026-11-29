@@ -2580,5 +2580,20 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "Podgląd na moim wideo",
   "editing_style.brand_kit_save": "Zapisz markę",
-  "editing_style.brand_kit_apply": "Zastosuj markę"
+  "editing_style.brand_kit_apply": "Zastosuj markę",
+  "settings.providers.chatgpt_subscription.name": "Subskrypcja ChatGPT",
+  "settings.providers.chatgpt_subscription.hint": "Korzystaj z planu ChatGPT Plus / Pro bez konfigurowania klucza API.",
+  "settings.providers.chatgpt_subscription.action_login": "Zaloguj",
+  "settings.providers.chatgpt_subscription.sign_in": "Zaloguj się przez ChatGPT",
+  "settings.providers.chatgpt_subscription.reconnect": "Zaloguj się ponownie do ChatGPT",
+  "settings.providers.chatgpt_subscription.disconnect": "Rozłącz",
+  "settings.providers.chatgpt_subscription.manage_usage": "Zarządzaj limitem",
+  "settings.providers.chatgpt_subscription.connected_as": "Połączono: {{account}}",
+  "settings.providers.chatgpt_subscription.waiting_browser": "Oczekiwanie na autoryzację ChatGPT w przeglądarce…",
+  "settings.providers.chatgpt_subscription.reopen_browser": "Otwórz stronę logowania ponownie",
+  "settings.providers.chatgpt_subscription.session_expired": "Sesja ChatGPT wygasła lub została cofnięta. Zaloguj się ponownie.",
+  "settings.providers.chatgpt_subscription.desktop_only": "Logowanie przez ChatGPT jest dostępne tylko w aplikacji desktopowej.",
+  "settings.providers.chatgpt_subscription.sign_in_failed": "Nie udało się zalogować. Sprawdź połączenie i spróbuj ponownie.",
+  "settings.providers.chatgpt_subscription.disconnect_failed": "Nie udało się rozłączyć. Spróbuj ponownie.",
+  "settings.providers.chatgpt_subscription.capabilities_note": "Obsługuje analizę fragmentów, tytuły, lokalną transkrypcję i lokalne okładki. Okładki generowane przez AI i transkrypcja w chmurze wymagają standardowego klucza API."
 }

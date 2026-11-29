@@ -2580,5 +2580,20 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "Videomla önizle",
   "editing_style.brand_kit_save": "Markayı kaydet",
-  "editing_style.brand_kit_apply": "Markayı uygula"
+  "editing_style.brand_kit_apply": "Markayı uygula",
+  "settings.providers.chatgpt_subscription.name": "ChatGPT Aboneliği",
+  "settings.providers.chatgpt_subscription.hint": "API anahtarı ayarlamadan mevcut ChatGPT Plus / Pro planınızı kullanın.",
+  "settings.providers.chatgpt_subscription.action_login": "Giriş yap",
+  "settings.providers.chatgpt_subscription.sign_in": "ChatGPT ile Giriş Yap",
+  "settings.providers.chatgpt_subscription.reconnect": "ChatGPT ile Tekrar Giriş Yap",
+  "settings.providers.chatgpt_subscription.disconnect": "Bağlantıyı kes",
+  "settings.providers.chatgpt_subscription.manage_usage": "Kullanımı yönet",
+  "settings.providers.chatgpt_subscription.connected_as": "Bağlandı: {{account}}",
+  "settings.providers.chatgpt_subscription.waiting_browser": "Tarayıcınızda ChatGPT yetkilendirmesi bekleniyor…",
+  "settings.providers.chatgpt_subscription.reopen_browser": "Giriş sayfasını yeniden aç",
+  "settings.providers.chatgpt_subscription.session_expired": "ChatGPT oturumunuz sona erdi veya iptal edildi. Lütfen tekrar giriş yapın.",
+  "settings.providers.chatgpt_subscription.desktop_only": "ChatGPT ile giriş yalnızca masaüstü uygulamasında kullanılabilir.",
+  "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT girişi tamamlanamadı. Ağınızı kontrol edip tekrar deneyin.",
+  "settings.providers.chatgpt_subscription.disconnect_failed": "Bağlantı kesilemedi. Lütfen tekrar deneyin.",
+  "settings.providers.chatgpt_subscription.capabilities_note": "Öne çıkan analizi, başlıklar, yerel transkripsiyon ve yerel kapakları destekler. Yapay zeka görsel kapakları ve bulut transkripsiyonu için standart API anahtarı gerekir."
 }

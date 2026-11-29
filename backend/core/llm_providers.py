@@ -24,6 +24,7 @@ class ProviderType(Enum):
     """模型提供商类型"""
     DASHSCOPE = "dashscope"  # 阿里通义千问
     OPENAI = "openai"        # OpenAI
+    CHATGPT_SUBSCRIPTION = "chatgpt_subscription"  # Sign in with ChatGPT 订阅
     GEMINI = "gemini"        # Google Gemini
     SILICONFLOW = "siliconflow"  # 硅基流动
 
@@ -966,12 +967,86 @@ class SiliconFlowProvider(LLMProvider):
         """获取硅基流动可用模型（内置常用名单；设置页会再按账号实时拉取）"""
         return _catalog_model_infos(ProviderType.SILICONFLOW)
 
+class ChatGPTSubscriptionProvider(LLMProvider):
+    """Sign in with ChatGPT (SIWC) 订阅提供商（走官方 /v1/responses 流式接口）。"""
+
+    def __init__(self, api_key: str = "", model_name: str = "gpt-5", **kwargs):
+        super().__init__(api_key or "", model_name, **kwargs)
+        self.connection_id = str(kwargs.get("connection_id") or "chatgpt_subscription")
+        from backend.services import chatgpt_siwc
+        self.base_url = str(kwargs.get("base_url") or chatgpt_siwc.get_config().api_base).rstrip("/")
+
+    def call(self, prompt: str, input_data: Any = None, **kwargs) -> LLMResponse:
+        from backend.core.openai_responses_transport import ResponsesTransportError, call_responses_stream
+        from backend.services import chatgpt_siwc
+
+        model = self.request_model()
+        full_input = self._build_full_input(prompt, input_data)
+        timeout = _http_timeout(LLM_READ_TIMEOUT_SEC)
+        try:
+            result = call_responses_stream(
+                api_base=self.base_url,
+                model=model,
+                input_messages=[{"role": "user", "content": full_input}],
+                token_provider=lambda force: chatgpt_siwc.ensure_access_token(self.connection_id, force_refresh=force),
+                extra_kwargs=kwargs,
+                timeout=timeout,
+            )
+            return LLMResponse(
+                content=result.content,
+                usage=result.usage,
+                model=result.model or model,
+                finish_reason=result.finish_reason,
+            )
+        except (chatgpt_siwc.SIWCError, ResponsesTransportError) as exc:
+            from backend.core.job_budget import promote_if_budget_spent
+            promote_if_budget_spent(exc)
+            transport = ProviderTransportError(
+                exc.message,
+                http_status=exc.http_status or (401 if exc.code == "subscription_reconnect" else 429 if exc.code == "subscription_quota" else None),
+                timed_out=(exc.code == "timeout"),
+            )
+            transport.body = {"error": {"code": exc.code, "message": exc.message}}
+            logger.error("ChatGPT Subscription 调用失败: %s", sanitize_exception_text(transport))
+            raise log_safe_exception(transport) from None
+        except Exception as e:
+            from backend.core.job_budget import promote_if_budget_spent
+            promote_if_budget_spent(e)
+            logger.error("ChatGPT Subscription 调用失败: %s", sanitize_exception_text(e))
+            raise log_safe_exception(e) from None
+
+    def test_connection(self) -> bool:
+        try:
+            response = self.call("Reply OK.")
+            return bool(response and str(response.content or "").strip())
+        except Exception as e:
+            logger.error("ChatGPT Subscription 连接测试失败: %s", sanitize_exception_text(e))
+            return False
+
+    def get_available_models(self) -> List[ModelInfo]:
+        from backend.services import chatgpt_siwc
+        try:
+            items = chatgpt_siwc.list_models(self.connection_id)
+        except Exception:  # noqa: BLE001
+            return []
+        return [
+            ModelInfo(
+                name=item["id"],
+                display_name=item.get("display_name") or item["id"],
+                provider=ProviderType.CHATGPT_SUBSCRIPTION,
+                max_tokens=128000,
+            )
+            for item in items
+        ]
+
+
 class LLMProviderFactory:
     """LLM提供商工厂"""
     
     _providers = {
         ProviderType.DASHSCOPE: DashScopeProvider,
         ProviderType.OPENAI: OpenAIProvider,
+        ProviderType.CHATGPT_SUBSCRIPTION: ChatGPTSubscriptionProvider,
         ProviderType.GEMINI: GeminiProvider,
         ProviderType.SILICONFLOW: SiliconFlowProvider,
     }

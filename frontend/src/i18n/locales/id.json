@@ -2580,5 +2580,20 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "Pratinjau di video saya",
   "editing_style.brand_kit_save": "Simpan merek",
-  "editing_style.brand_kit_apply": "Terapkan merek"
+  "editing_style.brand_kit_apply": "Terapkan merek",
+  "settings.providers.chatgpt_subscription.name": "Langganan ChatGPT",
+  "settings.providers.chatgpt_subscription.hint": "Gunakan paket ChatGPT Plus / Pro Anda tanpa menyiapkan API key.",
+  "settings.providers.chatgpt_subscription.action_login": "Masuk",
+  "settings.providers.chatgpt_subscription.sign_in": "Masuk dengan ChatGPT",
+  "settings.providers.chatgpt_subscription.reconnect": "Masuk ulang ke ChatGPT",
+  "settings.providers.chatgpt_subscription.disconnect": "Putuskan",
+  "settings.providers.chatgpt_subscription.manage_usage": "Kelola penggunaan",
+  "settings.providers.chatgpt_subscription.connected_as": "Terhubung: {{account}}",
+  "settings.providers.chatgpt_subscription.waiting_browser": "Menunggu otorisasi ChatGPT di browser Anda…",
+  "settings.providers.chatgpt_subscription.reopen_browser": "Buka ulang halaman masuk",
+  "settings.providers.chatgpt_subscription.session_expired": "Sesi ChatGPT Anda berakhir atau dicabut. Silakan masuk kembali.",
+  "settings.providers.chatgpt_subscription.desktop_only": "Masuk dengan ChatGPT hanya tersedia di aplikasi desktop.",
+  "settings.providers.chatgpt_subscription.sign_in_failed": "Gagal masuk ke ChatGPT. Periksa jaringan Anda dan coba lagi.",
+  "settings.providers.chatgpt_subscription.disconnect_failed": "Gagal memutuskan koneksi. Silakan coba lagi.",
+  "settings.providers.chatgpt_subscription.capabilities_note": "Mendukung analisis sorotan, judul, transkripsi lokal, dan sampul lokal default. Sampul gambar AI dan transkripsi cloud memerlukan API key standar."
 }

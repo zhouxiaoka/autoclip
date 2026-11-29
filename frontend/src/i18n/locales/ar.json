@@ -2580,5 +2580,20 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "معاينة على فيديوي",
   "editing_style.brand_kit_save": "حفظ الهوية",
-  "editing_style.brand_kit_apply": "تطبيق الهوية"
+  "editing_style.brand_kit_apply": "تطبيق الهوية",
+  "settings.providers.chatgpt_subscription.name": "اشتراك ChatGPT",
+  "settings.providers.chatgpt_subscription.hint": "استخدم اشتراك ChatGPT Plus / Pro الحالي لديك دون الحاجة إلى مفتاح API.",
+  "settings.providers.chatgpt_subscription.action_login": "تسجيل الدخول",
+  "settings.providers.chatgpt_subscription.sign_in": "تسجيل الدخول باستخدام ChatGPT",
+  "settings.providers.chatgpt_subscription.reconnect": "إعادة تسجيل الدخول إلى ChatGPT",
+  "settings.providers.chatgpt_subscription.disconnect": "قطع الاتصال",
+  "settings.providers.chatgpt_subscription.manage_usage": "إدارة الاستخدام",
+  "settings.providers.chatgpt_subscription.connected_as": "متصل: {{account}}",
+  "settings.providers.chatgpt_subscription.waiting_browser": "بانتظار تفويض ChatGPT في المتصفح…",
+  "settings.providers.chatgpt_subscription.reopen_browser": "إعادة فتح صفحة تسجيل الدخول",
+  "settings.providers.chatgpt_subscription.session_expired": "انتهت جلسة ChatGPT أو تم إلغاؤها. يرجى تسجيل الدخول مرة أخرى.",
+  "settings.providers.chatgpt_subscription.desktop_only": "تسجيل الدخول عبر ChatGPT متاح فقط في تطبيق سطح المكتب.",
+  "settings.providers.chatgpt_subscription.sign_in_failed": "تعذر إكمال تسجيل الدخول إلى ChatGPT. تحقق من الشبكة وحاول مجدداً.",
+  "settings.providers.chatgpt_subscription.disconnect_failed": "تعذر قطع الاتصال. يرجى المحاولة مرة أخرى.",
+  "settings.providers.chatgpt_subscription.capabilities_note": "يدعم تحليل اللقطات والعناوين والتفريغ المحلي والأغلفة المحلية الافتراضية. تتطلب أغلفة الصور بالذكاء الاصطناعي والتفريغ السحابي مفتاح API قياسياً."
 }

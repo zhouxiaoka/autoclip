@@ -2580,5 +2580,20 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "Preview on my video",
   "editing_style.brand_kit_save": "Save brand",
-  "editing_style.brand_kit_apply": "Apply brand"
+  "editing_style.brand_kit_apply": "Apply brand",
+  "settings.providers.chatgpt_subscription.name": "ChatGPT Subscription",
+  "settings.providers.chatgpt_subscription.hint": "Use your existing ChatGPT Plus / Pro subscription without setting up an API key.",
+  "settings.providers.chatgpt_subscription.action_login": "Sign in",
+  "settings.providers.chatgpt_subscription.sign_in": "Sign in with ChatGPT",
+  "settings.providers.chatgpt_subscription.reconnect": "Sign in to ChatGPT again",
+  "settings.providers.chatgpt_subscription.disconnect": "Disconnect",
+  "settings.providers.chatgpt_subscription.manage_usage": "Manage usage",
+  "settings.providers.chatgpt_subscription.connected_as": "Connected: {{account}}",
+  "settings.providers.chatgpt_subscription.waiting_browser": "Waiting for ChatGPT authorization in your browser…",
+  "settings.providers.chatgpt_subscription.reopen_browser": "Reopen sign-in page",
+  "settings.providers.chatgpt_subscription.session_expired": "Your ChatGPT session expired or was revoked. Please sign in again.",
+  "settings.providers.chatgpt_subscription.desktop_only": "Sign in with ChatGPT is available in the desktop app only (requires OS credential store).",
+  "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT sign-in did not complete. Check your network and try again.",
+  "settings.providers.chatgpt_subscription.disconnect_failed": "Could not disconnect. Please try again.",
+  "settings.providers.chatgpt_subscription.capabilities_note": "Supports highlight analysis, titles & copy, local transcription, and default local covers. AI image covers and cloud transcription require a standard API key."
 }

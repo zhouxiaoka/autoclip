@@ -2580,5 +2580,20 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "Prévia no meu vídeo",
   "editing_style.brand_kit_save": "Salvar marca",
-  "editing_style.brand_kit_apply": "Aplicar marca"
+  "editing_style.brand_kit_apply": "Aplicar marca",
+  "settings.providers.chatgpt_subscription.name": "Assinatura ChatGPT",
+  "settings.providers.chatgpt_subscription.hint": "Use seu plano ChatGPT Plus / Pro sem configurar uma chave de API.",
+  "settings.providers.chatgpt_subscription.action_login": "Entrar",
+  "settings.providers.chatgpt_subscription.sign_in": "Entrar com o ChatGPT",
+  "settings.providers.chatgpt_subscription.reconnect": "Entrar novamente no ChatGPT",
+  "settings.providers.chatgpt_subscription.disconnect": "Desconectar",
+  "settings.providers.chatgpt_subscription.manage_usage": "Gerenciar uso",
+  "settings.providers.chatgpt_subscription.connected_as": "Conectado: {{account}}",
+  "settings.providers.chatgpt_subscription.waiting_browser": "Aguardando autorização do ChatGPT no navegador…",
+  "settings.providers.chatgpt_subscription.reopen_browser": "Reabrir página de login",
+  "settings.providers.chatgpt_subscription.session_expired": "Sua sessão do ChatGPT expirou ou foi revogada. Entre novamente.",
+  "settings.providers.chatgpt_subscription.desktop_only": "Entrar com o ChatGPT está disponível apenas no app para desktop.",
+  "settings.providers.chatgpt_subscription.sign_in_failed": "Não foi possível concluir o login. Verifique sua rede e tente novamente.",
+  "settings.providers.chatgpt_subscription.disconnect_failed": "Não foi possível desconectar. Tente novamente.",
+  "settings.providers.chatgpt_subscription.capabilities_note": "Suporta análise de destaques, títulos, transcrição local e capas locais padrão. Capas geradas por IA e transcrição em nuvem exigem chave API padrão."
 }

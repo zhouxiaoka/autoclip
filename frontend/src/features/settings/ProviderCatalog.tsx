@@ -30,6 +30,7 @@ const GROUP_KEY: Record<ProviderGroupId, string> = {
 
 function actionLabel(preset: ProviderPreset, connected: boolean, configured = false): string {
   if (connected) return preset.id === 'whisper' || preset.id === 'sensevoice' ? t('settings.providers.available') : t('settings.providers.connected')
+  if (connectKind(preset) === 'oauth_subscription') return t('settings.providers.chatgpt_subscription.action_login')
   if (configured) return t('已配置')
   if (connectKind(preset) === 'needs_endpoint') return t('settings.providers.needs_endpoint')
   if (promotionRegisterUrl(preset.id, preset.sponsor?.register_url || '')) return t('settings.providers.one_click')
@@ -113,6 +114,7 @@ function ProviderCard({
       <span className="ac-provider-card-body">
         <span className="ac-provider-card-title">
           {t(displayNameOf(preset))}
+          {connectKind(preset) === 'oauth_subscription' && <span className="ac-badge">Beta</span>}
           {customBadge !== undefined
             ? (customBadge ? <span className="ac-badge">{customBadge}</span> : null)
             : (

@@ -2580,5 +2580,20 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "この動画でプレビュー",
   "editing_style.brand_kit_save": "ブランド保存",
-  "editing_style.brand_kit_apply": "ブランド適用"
+  "editing_style.brand_kit_apply": "ブランド適用",
+  "settings.providers.chatgpt_subscription.name": "ChatGPT サブスクリプション",
+  "settings.providers.chatgpt_subscription.hint": "API キーなしで既存の ChatGPT Plus / Pro プラン枠を利用できます。",
+  "settings.providers.chatgpt_subscription.action_login": "サインイン",
+  "settings.providers.chatgpt_subscription.sign_in": "ChatGPT でサインイン",
+  "settings.providers.chatgpt_subscription.reconnect": "ChatGPT に再サインイン",
+  "settings.providers.chatgpt_subscription.disconnect": "接続解除",
+  "settings.providers.chatgpt_subscription.manage_usage": "使用量を管理",
+  "settings.providers.chatgpt_subscription.connected_as": "接続済み: {{account}}",
+  "settings.providers.chatgpt_subscription.waiting_browser": "ブラウザでの ChatGPT 認証を待機しています…",
+  "settings.providers.chatgpt_subscription.reopen_browser": "認証ページを再度開く",
+  "settings.providers.chatgpt_subscription.session_expired": "ChatGPT セッションが期限切れまたは取り消されました。再サインインしてください。",
+  "settings.providers.chatgpt_subscription.desktop_only": "ChatGPT サブスクリプション連携はデスクトップ版専用です（OS の資格情報ストアが必要）。",
+  "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT サインインを完了できませんでした。ネットワークを確認して再試行してください。",
+  "settings.providers.chatgpt_subscription.disconnect_failed": "接続解除に失敗しました。再試行してください。",
+  "settings.providers.chatgpt_subscription.capabilities_note": "ハイライト分析・タイトル生成・ローカル文字起こし・標準サムネイルに対応。AI 画像生成カバーとクラウド文字起こしには標準 API キーが必要です。"
 }
