@@ -14,16 +14,16 @@ _（本周尚无改动）_
 ### 要点
 
 #### 中文
-- 新增应用内「✦ 克隆风格」：拖入参考视频或粘贴链接即可自动复刻同款模板，支持自然语言微调、用自己的视频直接 3 秒实拍预览，以及 `.zip` 模板导入/导出/管理
-- 新增 2 套动效标杆模板（重锤动效、流光卡片）与「我的模板」页签；14 套官方旗舰模板支持实时调节主色、字号与 3D 景深，并支持一键保存/套用品牌色
-- 新增第三方 AI 订阅免 API Key 接入（Beta）：支持「Sign in with ChatGPT」一键登录，并支持零 API Key 的 MCP/CLI 分离出片与 Codex / Claude Code 插件市场一键安装（#725）
-- 修复日语包装语言保留（#721）、西语/拉丁语重音字幕断词与杂志风截断（#726）、Ollama Qwen3.5 测试失败（#695）、MiniMax 套餐接口兼容（#716）与编辑风隐藏来源角标开关（#722）
+- 新增「✦ 克隆风格」：上传参考视频或链接，一键复刻同款剪辑模板并实拍预览
+- 新增 2 套动效模板，常用模板支持自定义品牌主色、字号与 3D 景深
+- 新增 ChatGPT 订阅免 API Key 登录（Beta），有会员即可直接出片
+- 优化日语与西语等外语字幕排版，修复本地 Ollama 与 MiniMax 连接问题
 
 #### English
-- Added in-app "✦ Clone Style": drop a reference clip or paste a link to clone a template, refine with text, preview 3s on your own video, and import/export `.zip` templates
-- Added 2 motion templates (Kinetic Slam, Motion Card) and "My Templates"; 14 flagships support live accent color, font size, 3D depth toggles, and one-click Brand Kit memory
-- Added keyless AI subscription (Beta): desktop "Sign in with ChatGPT", zero-API-key MCP/CLI split workflows, and Codex / Claude Code plugin marketplace install (#725)
-- Fixed Japanese caption preservation (#721), Spanish/accented subtitle splitting & editorial truncation (#726), Ollama Qwen3.5 probe (#695), MiniMax `/v1` preset (#716), and editorial source toggle (#722)
+- Added "✦ Clone Style": drop a reference video or link to clone its editing style with live preview
+- Added 2 new motion templates, plus custom brand colors, font sizes, and 3D depth controls
+- Added Sign in with ChatGPT (Beta) to clip with your existing subscription—no API key needed
+- Improved Japanese & Spanish subtitle layout and fixed Ollama and MiniMax provider connections
 
 ### 新增
 
