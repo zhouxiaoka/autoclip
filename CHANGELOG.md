@@ -17,15 +17,19 @@ _（本周尚无改动）_
 - 新增应用内「✦ 克隆风格」AI 模板复刻工作流：拖入参考视频或粘贴链接，自动抽帧解析并生成可复用模板，支持自然语言多轮微调、**用当前导入视频直接渲染 3 秒实拍预览**、撤销，并打通 `.zip` 模板包一键导入 / 导出 / 卸载管理闭环
 - 包装引擎升级 v2：新增模板品牌变量系统（主色 / 字号 `S/M/L` / 3D 景深开关）、**一键「存为品牌色 / 套用品牌色」记忆**、`window.ACMotion` 原子动效套件与 GSAP 暂停时间轴桥接（`ACMotion.createTimeline` + `bindTimeline`）
 - 新增 2 套 GSAP 时间轴驱动动效标杆模板（**重锤动效 `kinetic_slam_pro`**、**流光卡片 `cinema_card_motion`**），连同 12 套高频官方旗舰模板（共 **14 套**，含全部 5 套 3D 景深模板）均支持单行品牌变量实时调节，并新增「我的模板」分类页签
-- 全套克隆界面与品牌变量交互同步覆盖全部 20 语种界面，补齐隐私安全克隆埋点并同步升级 `skills/template-cloner` 技能文档
+- 新增第三方 AI 订阅免 API Key 接入（Beta）：桌面端支持「Sign in with ChatGPT」一键授权使用已有 ChatGPT 订阅额度，并新增零 API Key 的 MCP / CLI 拆步出片（`prepare_media` + `render_from_plan` / `autoclip ingest` + `render`），支持在 Claude Code、Codex、Cursor 等 Agent 中复用自有订阅额度零费用出片
+- 全套克隆界面、品牌变量与订阅登录交互同步覆盖全部 20 语种界面，补齐隐私安全埋点并同步升级 `skills/template-cloner` 与 `skills/autoclip` 技能文档
 
 #### English
 - Added in-app "✦ Clone Style" AI template cloner: drop a reference clip or paste a link to extract style blueprints, refine with natural language, **preview 3-second real renders on your own selected video**, undo revisions, and complete the `.zip` template import / export / uninstall loop
 - Upgraded Packaging Engine v2 with declarative template brand variables (accent color, `S/M/L` font scale, 3D depth toggle), **one-click Brand Kit save/apply memory**, the `window.ACMotion` atomic motion kit, and a deterministic GSAP paused-timeline bridge (`ACMotion.createTimeline` + `bindTimeline`)
 - Added 2 new GSAP-timeline flagship motion templates (**Kinetic Slam** & **Motion Card**), bringing live single-row brand-variable support to **14 flagship templates** (including all 5 3D depth templates), plus a "My Templates" shelf category
-- Localized all new cloner and variable UI across all 20 languages, added privacy-safe clone lifecycle telemetry, and updated `skills/template-cloner` for v1.6.4
+- Added keyless third-party AI subscription support (Beta): desktop "Sign in with ChatGPT" OAuth to use your existing ChatGPT Plus/Pro plan without an API key, plus a zero-LLM split MCP/CLI pipeline (`prepare_media` + `render_from_plan` / `autoclip ingest` + `render`) for Claude Code, Codex, and Cursor subscribers
+- Localized all new cloner, variable, and subscription UI across all 20 languages, added privacy-safe telemetry, and updated `skills/template-cloner` and `skills/autoclip` for v1.6.4
 
 ### 新增
+
+- **第三方 AI 订阅免 API Key 接入（Beta）**：在「设置 → AI 模型 → 官方供应商」顶部新增「Sign in with ChatGPT」桌面端一键登录（凭证存入系统钥匙串，支持断网/520 重试、自动刷新与视觉能力自探降级）；同步在 MCP 与 CLI 中新增零 LLM 调用的 `prepare_media` / `render_from_plan`（`autoclip ingest` / `autoclip render`），让 Claude Code、Codex CLI、Cursor、DeepSeek Harness 等用户直接用自有订阅完成分析并调用 AutoClip 本地全套模板与封面管线出片。
 
 - **应用内 AI 风格克隆（Clone once, Clip forever）**：在模板选择器新增「✦ 克隆风格」3 步极简弹窗，支持上传参考视频或输入链接抽帧，借助视觉模型推断配色、字体、动效与 3D 景深蓝图，自动合成可复用的标准模板包并渲染 3 秒双语实拍预览；支持自然语言指令微调、一键撤销、保存到「我的模板」及 `.zip` 导出复用。
 - **包装引擎 v2 与 `ACMotion` 动效套件**：`TemplateSpec` 新增 `variables` 与 `motion_runtime` 字段，支持用户级品牌变量持久化（`<data_dir>/templates/.user-vars.json`）并在渲染前自动注入 `fill.vars`；`ac-template-sdk.js` 内置 `window.ACMotion`（`springPop` / `blurIn` / `clipWipe` / `kineticSlam` / `chunkCaption` / `renderVignette` / `renderGrain` / `bindTimeline`）。
