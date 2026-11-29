@@ -2595,5 +2595,6 @@
   "settings.providers.chatgpt_subscription.desktop_only": "Entrar com o ChatGPT está disponível apenas no app para desktop.",
   "settings.providers.chatgpt_subscription.sign_in_failed": "Não foi possível concluir o login. Verifique sua rede e tente novamente.",
   "settings.providers.chatgpt_subscription.disconnect_failed": "Não foi possível desconectar. Tente novamente.",
-  "settings.providers.chatgpt_subscription.capabilities_note": "Suporta análise de destaques, títulos, transcrição local e capas locais padrão. Capas geradas por IA e transcrição em nuvem exigem chave API padrão."
+  "settings.providers.chatgpt_subscription.capabilities_note": "Suporta análise de destaques, títulos, transcrição local e capas locais padrão. Capas geradas por IA e transcrição em nuvem exigem chave API padrão.",
+  "settings.providers.chatgpt_subscription.models_pending": "Entre com o ChatGPT para buscar automaticamente os modelos disponíveis do seu plano."
 }

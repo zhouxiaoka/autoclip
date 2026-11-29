@@ -278,7 +278,7 @@ export default function ProviderDetail({
               </div>
             )}
 
-            {canTest && connection && (
+            {canTest && connection && (kind !== 'oauth_subscription' || connected) && (
               <div className="ac-provider-test-row">
                 <p className="ac-note">{t('settings.providers.test_cost')}</p>
                 {persisted && <p className="ac-note">{t('自动匹配剪辑、画面理解、转写和封面模型。有云端转写时，音频会发送给这家服务商。')}</p>}
@@ -399,7 +399,9 @@ export default function ProviderDetail({
             )}
             {fetched && models.length > 0 && <ModelGroups models={models} enabled={enabledSet} onToggle={persisted ? toggleModels : undefined} onDeclare={persisted ? (id, role) => m.declareModel(persisted, id, role) : undefined} />}
             {connection && !busy[connection.id] && !fetched && (
-              <p className="ac-note" data-models-hint="pending">{t('填写 API 密钥并测通后，将自动拉取可用模型。')}</p>
+              <p className="ac-note" data-models-hint="pending">
+                {t(kind === 'oauth_subscription' ? 'settings.providers.chatgpt_subscription.models_pending' : '填写 API 密钥并测通后，将自动拉取可用模型。')}
+              </p>
             )}
             {connection && !busy[connection.id] && fetched && !models.length && (
               <p className="ac-note">{t('settings.providers.models_empty')}</p>

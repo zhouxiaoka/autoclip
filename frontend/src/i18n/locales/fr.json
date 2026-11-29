@@ -2595,5 +2595,6 @@
   "settings.providers.chatgpt_subscription.desktop_only": "La connexion avec ChatGPT est uniquement disponible dans l'application de bureau.",
   "settings.providers.chatgpt_subscription.sign_in_failed": "La connexion ChatGPT a échoué. Vérifiez votre réseau et réessayez.",
   "settings.providers.chatgpt_subscription.disconnect_failed": "Impossible de déconnecter. Veuillez réessayer.",
-  "settings.providers.chatgpt_subscription.capabilities_note": "Prend en charge l'analyse des temps forts, les titres, la transcription locale et les couvertures locales. Les couvertures générées par IA et la transcription cloud nécessitent une clé API standard."
+  "settings.providers.chatgpt_subscription.capabilities_note": "Prend en charge l'analyse des temps forts, les titres, la transcription locale et les couvertures locales. Les couvertures générées par IA et la transcription cloud nécessitent une clé API standard.",
+  "settings.providers.chatgpt_subscription.models_pending": "Connectez-vous avec ChatGPT pour récupérer automatiquement les modèles disponibles de votre forfait."
 }

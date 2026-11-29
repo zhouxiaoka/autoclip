@@ -7,16 +7,20 @@ and never writes OAuth access/refresh/ID tokens to plaintext settings files.
 from __future__ import annotations
 
 import base64
+import ctypes
 import hashlib
 import json
 import os
 import secrets
+import shutil
+import subprocess
 import sys
 import threading
 import time
 import urllib.parse
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from typing import Any, Callable, Optional
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -136,12 +140,149 @@ def clear_caches_for_tests() -> None:
         _attempts.clear()
 
 
+class _MacOSKeychainStore:
+    """Zero-dependency macOS Keychain store using `/usr/bin/security -i` (secrets stay off argv)."""
+
+    def __init__(self, binary: str) -> None:
+        self._bin = binary
+
+    @staticmethod
+    def _quote(text: str) -> str:
+        return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    def get_password(self, service: str, account: str) -> Optional[str]:
+        res = subprocess.run(
+            [self._bin, "find-generic-password", "-s", service, "-a", account, "-w"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if res.returncode != 0:
+            return None
+        raw = res.stdout.strip()
+        if not raw:
+            return None
+        # `security -i add-generic-password -X <hex>` stores UTF-8 bytes; security -w prints
+        # either plain UTF-8 or hex when non-ASCII/long. Decode gracefully.
+        try:
+            json.loads(raw)
+            return raw
+        except ValueError:
+            try:
+                decoded = bytes.fromhex(raw).decode("utf-8")
+                json.loads(decoded)
+                return decoded
+            except Exception:  # noqa: BLE001
+                return raw
+
+    def set_password(self, service: str, account: str, value: str) -> None:
+        hex_secret = value.encode("utf-8").hex()
+        cmd_line = (
+            f"add-generic-password -U -s {self._quote(service)} "
+            f"-a {self._quote(account)} -X {hex_secret}\n"
+        )
+        res = subprocess.run(
+            [self._bin, "-i"],
+            input=cmd_line,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if res.returncode != 0:
+            raise RuntimeError("macos_keychain_write_failed")
+
+    def delete_password(self, service: str, account: str) -> None:
+        subprocess.run(
+            [self._bin, "delete-generic-password", "-s", service, "-a", account],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+
+
+class _WindowsDpapiStore:
+    """Zero-dependency Windows OS-encrypted credential store using DPAPI (CryptProtectData)."""
+
+    _CRYPTPROTECT_UI_FORBIDDEN = 0x1
+
+    class _DataBlob(ctypes.Structure):
+        _fields_ = [("cbData", ctypes.c_uint32), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+    def _vault_file(self, service: str, account: str) -> Path:
+        key = hashlib.sha256(f"{service}\0{account}".encode("utf-8")).hexdigest()
+        return get_data_directory() / ".siwc-vault" / f"{key}.bin"
+
+    def _protect(self, data: bytes) -> bytes:
+        crypt32 = ctypes.windll.crypt32  # type: ignore[attr-defined]
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        buf = ctypes.create_string_buffer(data, len(data))
+        blob_in = self._DataBlob(len(data), buf)
+        blob_out = self._DataBlob()
+        if not crypt32.CryptProtectData(
+            ctypes.byref(blob_in), None, None, None, None, self._CRYPTPROTECT_UI_FORBIDDEN, ctypes.byref(blob_out)
+        ):
+            raise RuntimeError("win_dpapi_protect_failed")
+        try:
+            return ctypes.string_at(blob_out.pbData, blob_out.cbData)
+        finally:
+            kernel32.LocalFree(blob_out.pbData)
+
+    def _unprotect(self, data: bytes) -> bytes:
+        crypt32 = ctypes.windll.crypt32  # type: ignore[attr-defined]
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        buf = ctypes.create_string_buffer(data, len(data))
+        blob_in = self._DataBlob(len(data), buf)
+        blob_out = self._DataBlob()
+        if not crypt32.CryptUnprotectData(
+            ctypes.byref(blob_in), None, None, None, None, self._CRYPTPROTECT_UI_FORBIDDEN, ctypes.byref(blob_out)
+        ):
+            raise RuntimeError("win_dpapi_unprotect_failed")
+        try:
+            return ctypes.string_at(blob_out.pbData, blob_out.cbData)
+        finally:
+            kernel32.LocalFree(blob_out.pbData)
+
+    def get_password(self, service: str, account: str) -> Optional[str]:
+        path = self._vault_file(service, account)
+        if not path.is_file():
+            return None
+        try:
+            return self._unprotect(path.read_bytes()).decode("utf-8")
+        except Exception:  # noqa: BLE001
+            return None
+
+    def set_password(self, service: str, account: str, value: str) -> None:
+        path = self._vault_file(service, account)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        encrypted = self._protect(value.encode("utf-8"))
+        tmp = path.with_suffix(".tmp")
+        tmp.write_bytes(encrypted)
+        os.replace(tmp, path)
+
+    def delete_password(self, service: str, account: str) -> None:
+        try:
+            self._vault_file(service, account).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def _get_store():
     if _test_store_override is not None:
         return _test_store_override
-    from backend.services.obs.settings import keychain
+    try:
+        from backend.services.obs.settings import keychain
 
-    return keychain()
+        return keychain()
+    except Exception:  # noqa: BLE001
+        pass
+    if sys.platform == "darwin":
+        security_bin = shutil.which("security") or ("/usr/bin/security" if os.path.isfile("/usr/bin/security") else None)
+        if security_bin:
+            return _MacOSKeychainStore(security_bin)
+    elif sys.platform == "win32":
+        if hasattr(ctypes, "windll") and hasattr(ctypes.windll, "crypt32"):  # type: ignore[attr-defined]
+            return _WindowsDpapiStore()
+    raise RuntimeError("credential_store")
 
 
 def keychain_available() -> bool:

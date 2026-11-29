@@ -2595,5 +2595,6 @@
   "settings.providers.chatgpt_subscription.desktop_only": "ChatGPT 訂閱登入僅支援桌面版（需系統鑰匙圈加密儲存憑證）。",
   "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT 登入未能完成，請檢查網路後重試。",
   "settings.providers.chatgpt_subscription.disconnect_failed": "中斷連線失敗，請重試。",
-  "settings.providers.chatgpt_subscription.capabilities_note": "支援高光分析、標題與文案、本地轉寫與預設排版封面；AI 生圖封面與雲端轉寫需另配標準 API Key。"
+  "settings.providers.chatgpt_subscription.capabilities_note": "支援高光分析、標題與文案、本地轉寫與預設排版封面；AI 生圖封面與雲端轉寫需另配標準 API Key。",
+  "settings.providers.chatgpt_subscription.models_pending": "完成 ChatGPT 登入後，將自動拉取訂閱可用模型。"
 }

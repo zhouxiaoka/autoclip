@@ -2595,5 +2595,6 @@
   "settings.providers.chatgpt_subscription.desktop_only": "ChatGPT ile giriş yalnızca masaüstü uygulamasında kullanılabilir.",
   "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT girişi tamamlanamadı. Ağınızı kontrol edip tekrar deneyin.",
   "settings.providers.chatgpt_subscription.disconnect_failed": "Bağlantı kesilemedi. Lütfen tekrar deneyin.",
-  "settings.providers.chatgpt_subscription.capabilities_note": "Öne çıkan analizi, başlıklar, yerel transkripsiyon ve yerel kapakları destekler. Yapay zeka görsel kapakları ve bulut transkripsiyonu için standart API anahtarı gerekir."
+  "settings.providers.chatgpt_subscription.capabilities_note": "Öne çıkan analizi, başlıklar, yerel transkripsiyon ve yerel kapakları destekler. Yapay zeka görsel kapakları ve bulut transkripsiyonu için standart API anahtarı gerekir.",
+  "settings.providers.chatgpt_subscription.models_pending": "Planınızdaki kullanılabilir modelleri otomatik almak için ChatGPT ile giriş yapın."
 }

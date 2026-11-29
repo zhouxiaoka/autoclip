@@ -2595,5 +2595,6 @@
   "settings.providers.chatgpt_subscription.desktop_only": "การเข้าสู่ระบบด้วย ChatGPT รองรับเฉพาะแอปเดสก์ท็อปเท่านั้น",
   "settings.providers.chatgpt_subscription.sign_in_failed": "เข้าสู่ระบบ ChatGPT ไม่สำเร็จ กรุณาตรวจสอบเครือข่ายแล้วลองใหม่",
   "settings.providers.chatgpt_subscription.disconnect_failed": "ไม่สามารถยกเลิกการเชื่อมต่อได้ กรุณาลองใหม่",
-  "settings.providers.chatgpt_subscription.capabilities_note": "รองรับการวิเคราะห์ไฮไลต์ ชื่อเรื่อง ถอดเสียงในเครื่อง และปกเริ่มต้นในเครื่อง ปกภาพ AI และถอดเสียงคลาวด์ต้องใช้ API Key มาตรฐาน"
+  "settings.providers.chatgpt_subscription.capabilities_note": "รองรับการวิเคราะห์ไฮไลต์ ชื่อเรื่อง ถอดเสียงในเครื่อง และปกเริ่มต้นในเครื่อง ปกภาพ AI และถอดเสียงคลาวด์ต้องใช้ API Key มาตรฐาน",
+  "settings.providers.chatgpt_subscription.models_pending": "เข้าสู่ระบบด้วย ChatGPT เพื่อดึงรายการโมเดลที่ใช้งานได้จากแผนของคุณโดยอัตโนมัติ"
 }

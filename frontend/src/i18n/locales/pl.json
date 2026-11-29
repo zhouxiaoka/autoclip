@@ -2595,5 +2595,6 @@
   "settings.providers.chatgpt_subscription.desktop_only": "Logowanie przez ChatGPT jest dostępne tylko w aplikacji desktopowej.",
   "settings.providers.chatgpt_subscription.sign_in_failed": "Nie udało się zalogować. Sprawdź połączenie i spróbuj ponownie.",
   "settings.providers.chatgpt_subscription.disconnect_failed": "Nie udało się rozłączyć. Spróbuj ponownie.",
-  "settings.providers.chatgpt_subscription.capabilities_note": "Obsługuje analizę fragmentów, tytuły, lokalną transkrypcję i lokalne okładki. Okładki generowane przez AI i transkrypcja w chmurze wymagają standardowego klucza API."
+  "settings.providers.chatgpt_subscription.capabilities_note": "Obsługuje analizę fragmentów, tytuły, lokalną transkrypcję i lokalne okładki. Okładki generowane przez AI i transkrypcja w chmurze wymagają standardowego klucza API.",
+  "settings.providers.chatgpt_subscription.models_pending": "Zaloguj się przez ChatGPT, aby automatycznie pobrać dostępne modele z Twojego planu."
 }

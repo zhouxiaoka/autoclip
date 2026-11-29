@@ -2595,5 +2595,6 @@
   "settings.providers.chatgpt_subscription.desktop_only": "ChatGPT से साइन इन केवल डेस्कटॉप ऐप में उपलब्ध है।",
   "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT साइन-इन पूरा नहीं हो सका। नेटवर्क जांचें और पुनः प्रयास करें।",
   "settings.providers.chatgpt_subscription.disconnect_failed": "डिस्कनेक्ट नहीं हो सका। कृपया पुनः प्रयास करें।",
-  "settings.providers.chatgpt_subscription.capabilities_note": "हाइलाइट विश्लेषण, शीर्षक, लोकल ट्रांसक्रिप्शन और डिफ़ॉल्ट लोकल कवर समर्थित हैं। AI इमेज कवर और क्लाउड ट्रांसक्रिप्शन के लिए मानक API Key चाहिए।"
+  "settings.providers.chatgpt_subscription.capabilities_note": "हाइलाइट विश्लेषण, शीर्षक, लोकल ट्रांसक्रिप्शन और डिफ़ॉल्ट लोकल कवर समर्थित हैं। AI इमेज कवर और क्लाउड ट्रांसक्रिप्शन के लिए मानक API Key चाहिए।",
+  "settings.providers.chatgpt_subscription.models_pending": "अपने प्लान के उपलब्ध मॉडल स्वतः प्राप्त करने के लिए ChatGPT से साइन इन करें।"
 }

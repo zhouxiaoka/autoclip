@@ -2595,5 +2595,6 @@
   "settings.providers.chatgpt_subscription.desktop_only": "Вхід через ChatGPT доступний лише у десктопному додатку.",
   "settings.providers.chatgpt_subscription.sign_in_failed": "Не вдалося увійти в ChatGPT. Перевірте мережу та спробуйте знову.",
   "settings.providers.chatgpt_subscription.disconnect_failed": "Не вдалося відключити. Спробуйте знову.",
-  "settings.providers.chatgpt_subscription.capabilities_note": "Підтримує аналіз моментів, заголовки, локальну транскрибацію та стандартні обкладинки. ШІ-обкладинки та хмарна транскрибація потребують API-ключ."
+  "settings.providers.chatgpt_subscription.capabilities_note": "Підтримує аналіз моментів, заголовки, локальну транскрибацію та стандартні обкладинки. ШІ-обкладинки та хмарна транскрибація потребують API-ключ.",
+  "settings.providers.chatgpt_subscription.models_pending": "Увійдіть через ChatGPT, щоб автоматично отримати доступні моделі вашого тарифу."
 }
