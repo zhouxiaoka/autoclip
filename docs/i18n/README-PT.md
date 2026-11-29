@@ -242,6 +242,7 @@ Intel Mac / Linux podem usar Docker ou CLI. Os instaladores de desktop ainda nã
 
 ```bash
 uvx autoclip-mcp
+pip install autoclip-mcp
 npx skills add zhouxiaoka/autoclip
 
 autoclip --version
@@ -261,6 +262,8 @@ python -m pip install --force-reinstall --no-deps autoclip_mcp-*-py3-none-any.wh
 # Or install from source
 python -m pip install --no-deps .
 ```
+
+Mantenha o nome original do arquivo `.whl` na instalação offline (não encurte nem renomeie, caso contrário o `pip` exibirá `Invalid wheel filename`).
 
 To build a local MCPB bundle without publishing, run `python scripts/pack_mcpb.py` (never run `smithery mcp publish` automatically).
 

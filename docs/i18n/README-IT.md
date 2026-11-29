@@ -291,6 +291,7 @@ Consenti agli agenti di coding IA di tagliare video direttamente dal terminale (
 
 ```bash
 uvx autoclip-mcp
+pip install autoclip-mcp
 npx skills add zhouxiaoka/autoclip
 
 autoclip --version
@@ -310,6 +311,8 @@ python -m pip install --force-reinstall --no-deps autoclip_mcp-*-py3-none-any.wh
 # Or install from source
 python -m pip install --no-deps .
 ```
+
+Mantieni il nome originale del file `.whl` durante l'installazione offline (non accorciarlo né rinominarlo, altrimenti `pip` segnalerà `Invalid wheel filename`).
 
 Per creare un pacchetto MCPB locale senza pubblicare, esegui `python scripts/pack_mcpb.py` (non eseguire mai `smithery mcp publish` automaticamente).
 
