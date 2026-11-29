@@ -34,7 +34,7 @@
 <p>
   <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>Website</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/"><strong>AI Style Cloner (v1.6.4)</strong></a>
+  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/"><strong>AI Style Cloner (New)</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://zhouxiaoka.github.io/autoclip_intro/templates/"><strong>Template Gallery (36)</strong></a>
   &nbsp;&middot;&nbsp;
@@ -97,7 +97,7 @@ Drop in a link, local video, or **live stream replay** — AutoClip finds the be
 
 | Feature | Details |
 | :--- | :--- |
-| **✦ AI Style Cloner (`v1.6.4`)** | **Clone once, Clip forever** — drop any viral Short/Reel reference clip into the app to extract its typography, palette, motion, and 3D depth into a reusable `.zip` template pack in ~60s. Preview on your own footage, tweak brand colors/scale live, save your **Brand Kit**, and share `.zip` packs in one click. **[Explore AI Style Cloner →](https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/)** |
+| **✦ AI Style Cloner (`v1.6`)** | **Clone once, Clip forever** — drop any viral Short/Reel reference clip into the app to extract its typography, palette, motion, and 3D depth into a reusable `.zip` template pack in ~60s. Preview on your own footage, tweak brand colors/scale live, save your **Brand Kit**, and share `.zip` packs in one click. **[Explore AI Style Cloner →](https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/)** |
 | **36-Template Studio & GSAP Motion** | 5 built-in + **31 hot-updatable viral templates** (including **14 Brand-Variable flagships**, **5 local ONNX 3-layer 3D depth templates** where giant typography passes behind the speaker at 119 FPS on CPU, and **2 GSAP motion flagships** `kinetic_slam_pro` & `cinema_card_motion`). Browse the live **[Template Gallery](https://zhouxiaoka.github.io/autoclip_intro/templates/)**. |
 | **6 Live Replay Sources** | Dedicated **Live Replay** tab supporting **OBS Studio, Twitch, YouTube, Kick, Discord, and local recordings**. |
 | **OBS Auto-Capture** | Connect OBS WebSocket (`4455`), trim losslessly (`-c copy`), and auto-queue clips right after you end stream. |
@@ -105,18 +105,18 @@ Drop in a link, local video, or **live stream replay** — AutoClip finds the be
 | **One-Click Repurpose** | Unified playable clip cards — switch target platforms in one click without losing previous exports. |
 | **20 Languages** | Full desktop UI, tray menus, and docs in 20 languages (`+ it, pl, th, nl, uk, hi, ar`) with Arabic RTL support. |
 
-### ✦ AI Style Cloner & Brand-Variable Studio (`v1.6.4`)
+### ✦ AI Style Cloner & Brand-Variable Studio
 
 > **Clone once, Clip forever.** Turn any viral Short or Reel you love into your own reusable local template — then apply your brand color and typography across every future clip automatically. **[See live showcase & Golden Cases →](https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/)**
 
 <table width="100%">
 <tr>
 <td align="center" valign="top" width="52%">
-<img src="docs/images/v1.6/style-cloner-bar.png" alt="AutoClip v1.6.4 Style Picker with Brand Variables, Clone Style, and Zip Import"><br>
+<img src="docs/images/v1.6/style-cloner-bar.png" alt="AutoClip Style Picker with Brand Variables, Clone Style, and Zip Import"><br>
 <em>36 Templates · Live Brand Color / Scale / 3D Depth · One-click ✦ Clone Style &amp; .zip Import</em>
 </td>
 <td align="center" valign="top" width="48%">
-<img src="docs/images/v1.6/style-cloner-modal.png" alt="AutoClip v1.6.4 AI Style Cloner Modal"><br>
+<img src="docs/images/v1.6/style-cloner-modal.png" alt="AutoClip AI Style Cloner Modal"><br>
 <em>Drop any reference clip → Preview on your own footage → Save &amp; share as .zip</em>
 </td>
 </tr>
