@@ -156,3 +156,25 @@ def test_build_manifest_strips_v_prefix():
     )
     assert payload["version"] == "1.2.2"
     assert json.loads(json.dumps(payload))["version"] == "1.2.2"
+
+
+def test_release_notes_renders_english_first_then_chinese():
+    import scripts.release_notes as release_notes
+
+    body = release_notes.build("v1.6.4")
+    en_idx = body.index("## English")
+    zh_idx = body.index("## 中文")
+    dl_en_idx = body.index("### Download & Install")
+    dl_zh_idx = body.index("### 下载与安装")
+    assert en_idx < dl_en_idx < zh_idx < dl_zh_idx
+    assert "### Highlights" in body[en_idx:zh_idx]
+    assert "### What's New" in body[en_idx:zh_idx]
+    assert "### Fixes & Improvements" in body[en_idx:zh_idx]
+    assert "### 更新要点" in body[zh_idx:]
+    assert "### 新增" in body[zh_idx:]
+    assert "### 修复与改进" in body[zh_idx:]
+    # Legacy Chinese-detailed changelog entry still splits highlights cleanly
+    legacy = release_notes.build("v1.6.3")
+    assert legacy.index("## English") < legacy.index("## 中文")
+    assert "### Highlights" in legacy[: legacy.index("## 中文")]
+    assert "### 新增" in legacy[legacy.index("## 中文") :]
