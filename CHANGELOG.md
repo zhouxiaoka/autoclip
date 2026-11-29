@@ -9,36 +9,33 @@
 
 _（本周尚无改动）_
 
-## [1.6.4] - 2026-11-28
+## [1.6.4] - 2026-11-29
 
 ### 要点
 
 #### 中文
-- 新增应用内「✦ 克隆风格」AI 模板复刻工作流：拖入参考视频或粘贴链接，自动抽帧解析并生成可复用模板，支持自然语言多轮微调、**用当前导入视频直接渲染 3 秒实拍预览**、撤销，并打通 `.zip` 模板包一键导入 / 导出 / 卸载管理闭环
-- 包装引擎升级 v2：新增模板品牌变量系统（主色 / 字号 `S/M/L` / 3D 景深开关）、**一键「存为品牌色 / 套用品牌色」记忆**、`window.ACMotion` 原子动效套件与 GSAP 暂停时间轴桥接（`ACMotion.createTimeline` + `bindTimeline`）
-- 新增 2 套 GSAP 时间轴驱动动效标杆模板（**重锤动效 `kinetic_slam_pro`**、**流光卡片 `cinema_card_motion`**），连同 12 套高频官方旗舰模板（共 **14 套**，含全部 5 套 3D 景深模板）均支持单行品牌变量实时调节，并新增「我的模板」分类页签
-- 新增第三方 AI 订阅免 API Key 接入（Beta）：桌面端支持「Sign in with ChatGPT」一键授权使用已有 ChatGPT 订阅额度，并新增零 API Key 的 MCP / CLI 拆步出片（`prepare_media` + `render_from_plan` / `autoclip ingest` + `render`），支持在 Claude Code、Codex、Cursor 等 Agent 中复用自有订阅额度零费用出片
-- 全套克隆界面、品牌变量与订阅登录交互同步覆盖全部 20 语种界面，并修复日语包装语言保留（#721）、西语/拉丁语重音字幕断词与杂志风截断（#726）、Ollama Qwen3.5 探活（#695）、MiniMax `/v1` 兼容（#716）与编辑风隐藏来源角标开关（#722）
+- 新增应用内「✦ 克隆风格」：拖入参考视频或粘贴链接即可自动复刻同款模板，支持自然语言微调、用自己的视频直接 3 秒实拍预览，以及 `.zip` 模板导入/导出/管理
+- 新增 2 套动效标杆模板（重锤动效、流光卡片）与「我的模板」页签；14 套官方旗舰模板支持实时调节主色、字号与 3D 景深，并支持一键保存/套用品牌色
+- 新增第三方 AI 订阅免 API Key 接入（Beta）：支持「Sign in with ChatGPT」一键登录，并支持零 API Key 的 MCP/CLI 分离出片与 Codex / Claude Code 插件市场一键安装（#725）
+- 修复日语包装语言保留（#721）、西语/拉丁语重音字幕断词与杂志风截断（#726）、Ollama Qwen3.5 测试失败（#695）、MiniMax 套餐接口兼容（#716）与编辑风隐藏来源角标开关（#722）
 
 #### English
-- Added in-app "✦ Clone Style" AI template cloner: drop a reference clip or paste a link to extract style blueprints, refine with natural language, **preview 3-second real renders on your own selected video**, undo revisions, and complete the `.zip` template import / export / uninstall loop
-- Upgraded Packaging Engine v2 with declarative template brand variables (accent color, `S/M/L` font scale, 3D depth toggle), **one-click Brand Kit save/apply memory**, the `window.ACMotion` atomic motion kit, and a deterministic GSAP paused-timeline bridge (`ACMotion.createTimeline` + `bindTimeline`)
-- Added 2 new GSAP-timeline flagship motion templates (**Kinetic Slam** & **Motion Card**), bringing live single-row brand-variable support to **14 flagship templates** (including all 5 3D depth templates), plus a "My Templates" shelf category
-- Added keyless third-party AI subscription support (Beta): desktop "Sign in with ChatGPT" OAuth to use your existing ChatGPT Plus/Pro plan without an API key, plus a zero-LLM split MCP/CLI pipeline (`prepare_media` + `render_from_plan` / `autoclip ingest` + `render`) for Claude Code, Codex, and Cursor subscribers
-- Localized all new UI across all 20 languages and fixed Japanese packaging language preservation (#721), Spanish/accented subtitle splitting & editorial nowrap truncation (#726), Ollama Qwen3.5 probe (#695), MiniMax `/v1` compatibility (#716), and editorial source-folio toggle (#722)
+- Added in-app "✦ Clone Style": drop a reference clip or paste a link to clone a template, refine with text, preview 3s on your own video, and import/export `.zip` templates
+- Added 2 motion templates (Kinetic Slam, Motion Card) and "My Templates"; 14 flagships support live accent color, font size, 3D depth toggles, and one-click Brand Kit memory
+- Added keyless AI subscription (Beta): desktop "Sign in with ChatGPT", zero-API-key MCP/CLI split workflows, and Codex / Claude Code plugin marketplace install (#725)
+- Fixed Japanese caption preservation (#721), Spanish/accented subtitle splitting & editorial truncation (#726), Ollama Qwen3.5 probe (#695), MiniMax `/v1` preset (#716), and editorial source toggle (#722)
 
 ### 新增
 
-- **第三方 AI 订阅免 API Key 接入（Beta）**：在「设置 → AI 模型 → 官方供应商」顶部新增「Sign in with ChatGPT」桌面端一键登录（凭证存入系统钥匙串，支持断网/520 重试、自动刷新与视觉能力自探降级）；同步在 MCP 与 CLI 中新增零 LLM 调用的 `prepare_media` / `render_from_plan`（`autoclip ingest` / `autoclip render`），让 Claude Code、Codex CLI、Cursor、DeepSeek Harness 等用户直接用自有订阅完成分析并调用 AutoClip 本地全套模板与封面管线出片。
-
-- **应用内 AI 风格克隆（Clone once, Clip forever）**：在模板选择器新增「✦ 克隆风格」3 步极简弹窗，支持上传参考视频或输入链接抽帧，借助视觉模型推断配色、字体、动效与 3D 景深蓝图，自动合成可复用的标准模板包并渲染 3 秒双语实拍预览；支持自然语言指令微调、一键撤销、保存到「我的模板」及 `.zip` 导出复用。
-- **包装引擎 v2 与 `ACMotion` 动效套件**：`TemplateSpec` 新增 `variables` 与 `motion_runtime` 字段，支持用户级品牌变量持久化（`<data_dir>/templates/.user-vars.json`）并在渲染前自动注入 `fill.vars`；`ac-template-sdk.js` 内置 `window.ACMotion`（`springPop` / `blurIn` / `clipWipe` / `kineticSlam` / `chunkCaption` / `renderVignette` / `renderGrain` / `bindTimeline`）。
-- **旗舰模板变量快捷条**：穿影巨幕（`depth_billboard`）、高能双拍（`red_white_kinetic`）、猩红急停（`impact_red`）率先接入主色圆点、字号 `S/M/L` 与 3D 景深开关。
+- **应用内「✦ 克隆风格」与模板管理**：在模板选择器（含空状态）点击「✦ 克隆风格」，上传参考视频或粘贴链接即可自动解析配色、排版、动效与 3D 景深并生成可复用模板；支持用当前导入视频直接渲染 3 秒实拍预览、自然语言多轮微调、一键撤销，并在「我的模板」中完成 `.zip` 模板包的导入、导出与卸载。
+- **品牌色记忆（Brand Kit）与 2 套全新动效标杆模板**：新增 **重锤动效（`kinetic_slam_pro`）** 与 **流光卡片（`cinema_card_motion`）** 2 套时间轴动效模板；连同 12 套高频官方旗舰模板（共 14 套，含全部 5 套 3D 景深模板）均支持单行实时调节主色、字号（`S/M/L`）与 3D 景深，并可一键「存为品牌色 / 套用品牌色」。
+- **第三方 AI 订阅免 API Key 接入（Beta）**：在「设置 → AI 模型 → 官方供应商」顶部新增「Sign in with ChatGPT」桌面端一键登录（凭证仅存于系统钥匙串 / Windows DPAPI，支持视觉能力自探降级，并配备云端熔断开关）；同步在 MCP 与 CLI 中新增零 API Key 拆步出片（`prepare_media` + `render_from_plan` / `autoclip ingest` + `render`），让 Claude Code、Codex、Cursor 等用户直接复用自身订阅额度出片。
+- **Codex & Claude Code 官方插件市场（#725，感谢 `@GamerDubz`）**：仓库根目录新增插件市场清单与 `.mcp.json`，支持 `codex plugin marketplace add zhouxiaoka/autoclip` 或 Claude Code `/plugin marketplace add zhouxiaoka/autoclip` 一键安装 `autoclip`、`template-cloner` 技能与官方 `autoclip-mcp` 服务。
 
 ### 修复与改进
 
-- **多语言字幕与杂志风排版（#721 / #726 / #722）**：修复西语等带重音符号的拉丁语词汇被分词器拦腰切断导致 ASR 词级时间戳对齐失效的问题，移除 `editorial` 模板对字幕节点的 `nowrap` + `trimTo` 强制截断并补齐拉丁多短语空格（#726）；将日语正确识别为 `ja` 并在海外平台保留日语字幕与文案（#721）；为编辑风模板新增可隐藏原频道/出处角标的 `issue_enabled` 开关（#722）。
-- **模型服务商与 MCP 兼容性（#695 / #716）**：Ollama 连接探活自动带 `think=false`（遇 400 自动剥离重试）并兼容 reasoning 输出，修复 `qwen3.5:9b` 测试失败（#695）；`minimax-cn` / `minimax` 切换至 OpenAI 兼容 `/v1` 与 `MiniMax-M3.1-Flash` 默认配置并自动归一化旧路径（#716）；MCP 启动自动忽略未展开的 `${AUTOCLIP_API_KEY}` 占位符，避免覆盖桌面端已保存密钥；后端 PostHog 匿名埋点补充 `$process_person_profile=False` 并升级 `posthog-js` 至 `1.455.4`。
+- **多语言字幕与杂志风排版（#721 / #726 / #722）**：修复西语等带重音符号的拉丁语词汇被拦腰切词导致 ASR 词级时间戳对齐失效的问题，移除 `editorial` 模板对字幕的超宽强制截断并补齐多短语空格（#726）；将日语正确识别为 `ja` 并在海外平台保留日语字幕与文案（#721）；为编辑风模板新增可隐藏原频道/出处角标的开关（#722）。
+- **模型服务商与 MCP 兼容性（#695 / #716）**：修复本地 Ollama `qwen3.5:9b`「测试并启用」探活失败问题（#695）；`minimax-cn` / `minimax` 预设切换至 OpenAI 兼容 `/v1` 与 `MiniMax-M3.1-Flash` 并自动兼容旧路径（#716）；MCP 启动自动忽略未展开的 `${AUTOCLIP_API_KEY}` 占位符，避免覆盖桌面端已保存密钥；全套新界面文案与文档同步覆盖全部 20 语种。
 
 ## [1.6.3] - 2026-11-27
 
