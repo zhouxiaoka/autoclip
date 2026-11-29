@@ -2596,5 +2596,6 @@
   "settings.providers.chatgpt_subscription.sign_in_failed": "تعذر إكمال تسجيل الدخول إلى ChatGPT. تحقق من الشبكة وحاول مجدداً.",
   "settings.providers.chatgpt_subscription.disconnect_failed": "تعذر قطع الاتصال. يرجى المحاولة مرة أخرى.",
   "settings.providers.chatgpt_subscription.capabilities_note": "يدعم تحليل اللقطات والعناوين والتفريغ المحلي والأغلفة المحلية الافتراضية. تتطلب أغلفة الصور بالذكاء الاصطناعي والتفريغ السحابي مفتاح API قياسياً.",
-  "settings.providers.chatgpt_subscription.models_pending": "سجّل الدخول باستخدام ChatGPT لجلب النماذج المتاحة في خطتك تلقائياً."
+  "settings.providers.chatgpt_subscription.models_pending": "سجّل الدخول باستخدام ChatGPT لجلب النماذج المتاحة في خطتك تلقائياً.",
+  "settings.providers.chatgpt_subscription.flag_disabled": "تم إيقاف تسجيل الدخول باشتراك ChatGPT (تجريبي) مؤقتًا. يرجى استخدام مزود بمفتاح API حاليًا."
 }

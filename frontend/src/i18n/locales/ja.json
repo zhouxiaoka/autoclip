@@ -2596,5 +2596,6 @@
   "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT サインインを完了できませんでした。ネットワークを確認して再試行してください。",
   "settings.providers.chatgpt_subscription.disconnect_failed": "接続解除に失敗しました。再試行してください。",
   "settings.providers.chatgpt_subscription.capabilities_note": "ハイライト分析・タイトル生成・ローカル文字起こし・標準サムネイルに対応。AI 画像生成カバーとクラウド文字起こしには標準 API キーが必要です。",
-  "settings.providers.chatgpt_subscription.models_pending": "ChatGPT にサインインすると、プランで利用可能なモデルを自動取得します。"
+  "settings.providers.chatgpt_subscription.models_pending": "ChatGPT にサインインすると、プランで利用可能なモデルを自動取得します。",
+  "settings.providers.chatgpt_subscription.flag_disabled": "ChatGPT サブスクリプションログイン（Beta）は現在一時停止中です。API キー対応プロバイダーをご利用ください。"
 }

@@ -1277,6 +1277,15 @@ def get_chatgpt_subscription_status(connection_id: str = "chatgpt_subscription")
 @router.post("/subscriptions/chatgpt/start")
 def start_chatgpt_subscription_sign_in(body: Optional[SubscriptionStartRequest] = None):
     from backend.services import chatgpt_siwc
+    from backend.services.studio.features import flag_enabled, resolve_features
+    if not flag_enabled(resolve_features(), "chatgpt_subscription_v1"):
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "disabled",
+                "message": "ChatGPT subscription sign-in is temporarily unavailable.",
+            },
+        )
     conn_id = (body.connection_id if body else "chatgpt_subscription").strip() or "chatgpt_subscription"
     try:
         return chatgpt_siwc.begin_sign_in(conn_id)

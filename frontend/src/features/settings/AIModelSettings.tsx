@@ -31,6 +31,7 @@ import { PROVIDERS } from './providers'
 import { enabledUsageNotices } from './sponsorPromo'
 import { useSponsorPromo } from './sponsorPromoWatch'
 import type { UsageSlot } from './sponsorPromo'
+import { useFlag } from '../../analytics/flags'
 
 function useLocalAsrReady(settings: ModelSettings | null): LocalAsrReady {
   const [ready, setReady] = useState<LocalAsrReady>({})
@@ -143,6 +144,7 @@ function CustomGatewayRepair({ connection, m, onBack }: { connection: Connection
 export default function AIModelSettings({ requestedSection, requestedProvider = '', returnToImport = false }: { requestedSection: string; requestedProvider?: string; returnToImport?: boolean }) {
   const translation = useTranslation() as { i18n?: { language?: string } }
   const promo = useSponsorPromo()
+  const chatgptSubscriptionEnabled = useFlag('chatgpt_subscription_v1') === true
   const language = (translation?.i18n?.language || 'zh').toLowerCase().split('-')[0]
   const m = useModelSettings('settings_model', returnToImport && requestedProvider === 'cloud')
   const { settings } = m
@@ -264,7 +266,7 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
     {settings.migration_warnings?.some(code => ['settings_configuration_invalid', 'analysis_configuration_invalid', 'vision_configuration_invalid', 'transcription_configuration_invalid'].includes(code)) && <p role="alert" className="ac-note">{t('部分 AI 配置无法读取，请重新选择服务并填写密钥。原配置已保留，保存修正时会备份损坏的文件。')}</p>}
     <fieldset className="ac-model-fields" disabled={m.saving || m.testing}>
       {customSelected ? <CustomGatewayRepair connection={customSelected} m={m} onBack={closeProvider} />
-        : selected ? <ProviderDetail key={selected.id} preset={selected} m={m} asrReady={asrReady} onBack={closeProvider} /> : <>
+        : selected ? <ProviderDetail key={selected.id} preset={selected} m={m} asrReady={asrReady} chatgptSubscriptionEnabled={chatgptSubscriptionEnabled} onBack={closeProvider} /> : <>
         <header className="ac-settings-ai-head">
           <p className="ac-note">{t('settings.providers.subtitle')}</p>
           <Btn variant="text" size="sm" onClick={() => requestClipboardScan()}>{t('settings.key_guide.detect')}</Btn>
@@ -288,6 +290,7 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
           selectedId={selectedId}
           asrReady={asrReady}
           unsavedConnectionIds={m.unsavedConnectionIds}
+          chatgptSubscriptionEnabled={chatgptSubscriptionEnabled}
           onQuery={setQuery}
           onFilter={setFilter}
           onToggleMore={() => setMoreOpen(open => !open)}

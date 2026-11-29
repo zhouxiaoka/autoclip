@@ -71,8 +71,17 @@ export function matchesCapability(preset: ProviderPreset, filter: CapabilityFilt
   return filter === 'all' || preset.capabilities.includes(filter)
 }
 
-export function filterCatalog(query: string, filter: CapabilityFilter, settings?: ModelSettings): ProviderPreset[] {
+export function filterCatalog(
+  query: string,
+  filter: CapabilityFilter,
+  settings?: ModelSettings,
+  chatgptSubscriptionEnabled = true,
+): ProviderPreset[] {
   return catalogProviders().filter(preset => {
+    if (!chatgptSubscriptionEnabled && (preset.auth === 'oauth_siwc' || preset.id === 'chatgpt_subscription')) {
+      const kept = settings ? Boolean(findCatalogConnection(settings, preset)) : false
+      if (!kept) return false
+    }
     if (promotionDelisted(preset.id) || !dynamicProviderVisibleForLocale(preset.id)) {
       const kept = settings ? Boolean(findCatalogConnection(settings, preset)) : false
       if (!kept) return false

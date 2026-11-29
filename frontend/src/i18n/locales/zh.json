@@ -2596,5 +2596,6 @@
   "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT 登录未能完成，请检查网络后重试。",
   "settings.providers.chatgpt_subscription.disconnect_failed": "断开连接失败，请重试。",
   "settings.providers.chatgpt_subscription.capabilities_note": "支持高光分析、标题与文案、本地转写和默认排版封面；AI 生图封面与云端转写需另配支持的标准 API Key。",
-  "settings.providers.chatgpt_subscription.models_pending": "完成 ChatGPT 登录后，将自动拉取订阅可用模型。"
+  "settings.providers.chatgpt_subscription.models_pending": "完成 ChatGPT 登录后，将自动拉取订阅可用模型。",
+  "settings.providers.chatgpt_subscription.flag_disabled": "ChatGPT 订阅登录（Beta）当前暂停开放，请先使用 API Key 服务商。"
 }

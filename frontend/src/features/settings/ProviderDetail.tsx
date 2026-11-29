@@ -54,11 +54,12 @@ const MODEL_GROUP: Array<{ key: GroupKey; title: string; open: boolean }> = [
 ]
 
 export default function ProviderDetail({
-  preset, m, asrReady = {}, onBack,
+  preset, m, asrReady = {}, chatgptSubscriptionEnabled = true, onBack,
 }: {
   preset: ProviderPreset
   m: ModelSettingsStore
   asrReady?: LocalAsrReady
+  chatgptSubscriptionEnabled?: boolean
   onBack: () => void
 }) {
   const { settings, lists, busy, listErrors } = m
@@ -193,6 +194,7 @@ export default function ProviderDetail({
             {kind === 'oauth_subscription' && connection && (
               <SubscriptionProviderDetail
                 connection={connection}
+                signInDisabled={!chatgptSubscriptionEnabled}
                 onConnected={({ connectionId, accountLabel, models: fetchedModels, supportsVision }) => {
                   const defaultModel = fetchedModels[0]?.id || preset.default_model || 'gpt-5'
                   const patch: Partial<Connection> = {

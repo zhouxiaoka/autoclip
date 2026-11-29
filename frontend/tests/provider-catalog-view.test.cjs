@@ -466,3 +466,24 @@ test('dynamic provider locales hide region-mismatched dynamic providers unless a
     promoState.writePromoSnapshot(null)
   }
 })
+
+test('chatgpt_subscription_v1 kill switch hides unconfigured ChatGPT subscription while keeping saved connections', () => {
+  const onIds = view.filterCatalog('', 'all', blank(), true).map(row => row.id)
+  assert.equal(onIds.includes('chatgpt_subscription'), true)
+
+  const offIds = view.filterCatalog('', 'all', blank(), false).map(row => row.id)
+  assert.equal(offIds.includes('chatgpt_subscription'), false)
+  assert.equal(view.filterCatalog('ChatGPT', 'all', blank(), false).length, 0)
+
+  const withSaved = {
+    ...blank(),
+    saved: true,
+    connections: [{
+      id: 'chatgpt_subscription', name: 'ChatGPT', provider: 'chatgpt_subscription',
+      base_url: 'https://api.openai.com/v1', api_key: '', has_key: true,
+      image_api: 'auto', image_base_url: '',
+    }],
+  }
+  const offSavedIds = view.filterCatalog('', 'all', withSaved, false).map(row => row.id)
+  assert.equal(offSavedIds.includes('chatgpt_subscription'), true)
+})

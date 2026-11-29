@@ -464,3 +464,14 @@ def test_log_redaction_strips_oauth_tokens_and_jwts():
     assert "eyJhbGciOiJSUzI1NiJ9" not in cleaned
     assert "verif_secret_99999" not in cleaned
     assert build_responses_payload(model="gpt-5", input_messages=[{"role": "user", "content": "hi"}])["store"] is False
+
+
+def test_start_sign_in_endpoint_respects_kill_switch_flag(monkeypatch):
+    from fastapi import HTTPException
+    from backend.api.v1 import settings as settings_api
+
+    monkeypatch.setenv("AUTOCLIP_FLAGS", "chatgpt_subscription_v1=off")
+    with pytest.raises(HTTPException) as exc_info:
+        settings_api.start_chatgpt_subscription_sign_in()
+    assert exc_info.value.status_code == 503
+    assert exc_info.value.detail["code"] == "disabled"

@@ -2596,5 +2596,6 @@
   "settings.providers.chatgpt_subscription.sign_in_failed": "Не удалось выполнить вход. Проверьте сеть и попробуйте снова.",
   "settings.providers.chatgpt_subscription.disconnect_failed": "Не удалось отключить. Попробуйте снова.",
   "settings.providers.chatgpt_subscription.capabilities_note": "Поддерживает анализ фрагментов, заголовки, локальную транскрибацию и стандартные обложки. ИИ-обложки и облачная транскрибация требуют API-ключ.",
-  "settings.providers.chatgpt_subscription.models_pending": "Войдите через ChatGPT, чтобы автоматически загрузить доступные модели вашего тарифа."
+  "settings.providers.chatgpt_subscription.models_pending": "Войдите через ChatGPT, чтобы автоматически загрузить доступные модели вашего тарифа.",
+  "settings.providers.chatgpt_subscription.flag_disabled": "Вход по подписке ChatGPT (Beta) временно приостановлен. Пока используйте провайдера с API-ключом."
 }

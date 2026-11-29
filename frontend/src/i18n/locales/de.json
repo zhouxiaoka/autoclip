@@ -2596,5 +2596,6 @@
   "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT-Anmeldung fehlgeschlagen. Prüfe dein Netzwerk und versuche es erneut.",
   "settings.providers.chatgpt_subscription.disconnect_failed": "Trennen fehlgeschlagen. Bitte erneut versuchen.",
   "settings.providers.chatgpt_subscription.capabilities_note": "Unterstützt Highlight-Analyse, Titel, lokale Transkription und lokale Standard-Cover. KI-Bild-Cover und Cloud-Transkription erfordern einen Standard-API-Schlüssel.",
-  "settings.providers.chatgpt_subscription.models_pending": "Melde dich bei ChatGPT an, um verfügbare Modelle deines Abos automatisch abzurufen."
+  "settings.providers.chatgpt_subscription.models_pending": "Melde dich bei ChatGPT an, um verfügbare Modelle deines Abos automatisch abzurufen.",
+  "settings.providers.chatgpt_subscription.flag_disabled": "Die Anmeldung mit einem ChatGPT-Abo (Beta) ist vorübergehend pausiert. Bitte nutze vorerst einen API-Key-Anbieter."
 }

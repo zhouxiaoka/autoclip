@@ -2596,5 +2596,6 @@
   "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT 로그인을 완료하지 못했습니다. 네트워크를 확인 후 다시 시도해 주세요.",
   "settings.providers.chatgpt_subscription.disconnect_failed": "연결 해제에 실패했습니다. 다시 시도해 주세요.",
   "settings.providers.chatgpt_subscription.capabilities_note": "하이라이트 분석, 제목/문구, 로컬 자막 전사 및 기본 로컬 커버를 지원합니다. AI 이미지 커버와 클라우드 전사는 표준 API 키가 필요합니다.",
-  "settings.providers.chatgpt_subscription.models_pending": "ChatGPT에 로그인하면 구독에서 사용 가능한 모델을 자동으로 불러옵니다."
+  "settings.providers.chatgpt_subscription.models_pending": "ChatGPT에 로그인하면 구독에서 사용 가능한 모델을 자동으로 불러옵니다.",
+  "settings.providers.chatgpt_subscription.flag_disabled": "ChatGPT 구독 로그인(Beta)이 일시 중단되었습니다. 당분간 API 키 제공업체를 이용해 주세요."
 }

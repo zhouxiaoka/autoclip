@@ -2596,5 +2596,6 @@
   "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT sign-in did not complete. Check your network and try again.",
   "settings.providers.chatgpt_subscription.disconnect_failed": "Could not disconnect. Please try again.",
   "settings.providers.chatgpt_subscription.capabilities_note": "Supports highlight analysis, titles & copy, local transcription, and default local covers. AI image covers and cloud transcription require a standard API key.",
-  "settings.providers.chatgpt_subscription.models_pending": "Sign in with ChatGPT to fetch available models from your plan automatically."
+  "settings.providers.chatgpt_subscription.models_pending": "Sign in with ChatGPT to fetch available models from your plan automatically.",
+  "settings.providers.chatgpt_subscription.flag_disabled": "Sign in with ChatGPT (Beta) is temporarily paused. Please use an API-key provider for now."
 }

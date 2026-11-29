@@ -2596,5 +2596,6 @@
   "settings.providers.chatgpt_subscription.sign_in_failed": "Accesso a ChatGPT non completato. Controlla la rete e riprova.",
   "settings.providers.chatgpt_subscription.disconnect_failed": "Impossibile disconnettere. Riprova.",
   "settings.providers.chatgpt_subscription.capabilities_note": "Supporta analisi degli highlight, titoli, trascrizione locale e copertine locali. Le copertine generate con IA e la trascrizione cloud richiedono una chiave API standard.",
-  "settings.providers.chatgpt_subscription.models_pending": "Accedi con ChatGPT per recuperare automaticamente i modelli disponibili nel tuo piano."
+  "settings.providers.chatgpt_subscription.models_pending": "Accedi con ChatGPT per recuperare automaticamente i modelli disponibili nel tuo piano.",
+  "settings.providers.chatgpt_subscription.flag_disabled": "L'accesso con abbonamento ChatGPT (Beta) è temporaneamente sospeso. Per ora usa un provider con chiave API."
 }

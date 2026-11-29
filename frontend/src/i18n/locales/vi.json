@@ -2596,5 +2596,6 @@
   "settings.providers.chatgpt_subscription.sign_in_failed": "Đăng nhập ChatGPT không thành công. Kiểm tra mạng và thử lại.",
   "settings.providers.chatgpt_subscription.disconnect_failed": "Không thể ngắt kết nối. Vui lòng thử lại.",
   "settings.providers.chatgpt_subscription.capabilities_note": "Hỗ trợ phân tích highlight, tiêu đề, chép lời cục bộ và ảnh bìa cục bộ mặc định. Ảnh bìa AI và chép lời đám mây cần API key tiêu chuẩn.",
-  "settings.providers.chatgpt_subscription.models_pending": "Đăng nhập bằng ChatGPT để tự động tải danh sách mô hình khả dụng trong gói của bạn."
+  "settings.providers.chatgpt_subscription.models_pending": "Đăng nhập bằng ChatGPT để tự động tải danh sách mô hình khả dụng trong gói của bạn.",
+  "settings.providers.chatgpt_subscription.flag_disabled": "Đăng nhập bằng gói ChatGPT (Beta) đang tạm ngưng. Vui lòng dùng nhà cung cấp API Key trước."
 }

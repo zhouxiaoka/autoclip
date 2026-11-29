@@ -2596,5 +2596,6 @@
   "settings.providers.chatgpt_subscription.sign_in_failed": "Inloggen met ChatGPT is niet gelukt. Controleer je netwerk en probeer opnieuw.",
   "settings.providers.chatgpt_subscription.disconnect_failed": "Ontkoppelen mislukt. Probeer opnieuw.",
   "settings.providers.chatgpt_subscription.capabilities_note": "Ondersteunt highlight-analyse, titels, lokale transcriptie en standaard lokale covers. AI-afbeeldingscovers en cloudtranscriptie vereisen een standaard API-sleutel.",
-  "settings.providers.chatgpt_subscription.models_pending": "Log in met ChatGPT om beschikbare modellen uit je abonnement automatisch op te halen."
+  "settings.providers.chatgpt_subscription.models_pending": "Log in met ChatGPT om beschikbare modellen uit je abonnement automatisch op te halen.",
+  "settings.providers.chatgpt_subscription.flag_disabled": "Inloggen met een ChatGPT-abonnement (Beta) is tijdelijk gepauzeerd. Gebruik voorlopig een provider met een API-sleutel."
 }

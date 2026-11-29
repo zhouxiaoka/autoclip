@@ -147,7 +147,7 @@ function ProviderCard({
 }
 
 export default function ProviderCatalog({
-  settings, query, filter, moreOpen, selectedId, asrReady = {}, unsavedConnectionIds, onQuery, onFilter, onToggleMore, onOpen, onAdd,
+  settings, query, filter, moreOpen, selectedId, asrReady = {}, unsavedConnectionIds, chatgptSubscriptionEnabled = true, onQuery, onFilter, onToggleMore, onOpen, onAdd,
 }: {
   settings: ModelSettings
   query: string
@@ -156,13 +156,14 @@ export default function ProviderCatalog({
   selectedId?: string | null
   asrReady?: LocalAsrReady
   unsavedConnectionIds?: ReadonlySet<string>
+  chatgptSubscriptionEnabled?: boolean
   onQuery: (value: string) => void
   onFilter: (value: CapabilityFilter) => void
   onToggleMore: () => void
   onOpen: (id: string) => void
   onAdd?: () => void
 }) {
-  const visible = filterCatalog(query, filter, settings)
+  const visible = filterCatalog(query, filter, settings, chatgptSubscriptionEnabled)
   const groups = groupCatalog(visible)
   const customs = unmatchedCompatibleConnections(settings).filter(connection => matchesCustom(connection, query, filter))
   const expandMore = moreOpen || shouldExpandMore(query, filter, groups.more.length)

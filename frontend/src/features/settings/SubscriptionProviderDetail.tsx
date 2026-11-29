@@ -29,10 +29,12 @@ async function siwcRequest<T>(path: string, init?: RequestInit): Promise<T> {
 
 export default function SubscriptionProviderDetail({
   connection,
+  signInDisabled = false,
   onConnected,
   onDisconnected,
 }: {
   connection: Connection
+  signInDisabled?: boolean
   onConnected: (payload: {
     connectionId: string
     accountLabel: string
@@ -223,13 +225,18 @@ export default function SubscriptionProviderDetail({
 
       {!unsupported && !attemptId && !connected && (
         <div className="ac-subscription-disconnected">
-          {needsReauth && (
+          {signInDisabled && (
+            <p className="ac-inline-warn" role="status">
+              {t('settings.providers.chatgpt_subscription.flag_disabled')}
+            </p>
+          )}
+          {!signInDisabled && needsReauth && (
             <p className="ac-inline-warn" role="status">
               {t('settings.providers.chatgpt_subscription.session_expired')}
             </p>
           )}
           <div className="ac-provider-test-row">
-            <Btn size="sm" variant="cta" disabled={busy} onClick={() => void startSignIn()}>
+            <Btn size="sm" variant="cta" disabled={busy || signInDisabled} onClick={() => void startSignIn()}>
               {needsReauth
                 ? t('settings.providers.chatgpt_subscription.reconnect')
                 : t('settings.providers.chatgpt_subscription.sign_in')}
