@@ -19,7 +19,9 @@ def test_backend_posthog_senders_disable_person_profile_processing(monkeypatch):
     captured = []
 
     def fake_urlopen(req, timeout=None):
-        captured.append(json.loads(req.data.decode('utf-8')))
+        body = json.loads(req.data.decode('utf-8'))
+        if isinstance(body, dict) and isinstance(body.get('event'), str):
+            captured.append(body)
         return _DummyResp()
 
     monkeypatch.setattr(urllib.request, 'urlopen', fake_urlopen)
