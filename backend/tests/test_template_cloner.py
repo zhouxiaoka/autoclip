@@ -131,3 +131,26 @@ def test_clone_refine_revert_save_and_export_roundtrip(tmp_path, monkeypatch):
     other_root = tmp_path / 'other_user_templates'
     reimported = catalog.install_from_archive(zbytes, source_url='local-upload', user_root=other_root)
     assert reimported.spec.id == tid
+
+
+def test_packaged_desktop_bundle_finds_sdk_example_and_ytdlp_without_repo_root(tmp_path, monkeypatch):
+    """Installed desktop bundles ship only backend/ (no templates-catalog/ or global yt-dlp)."""
+    repo_root = Path(__file__).resolve().parents[2]
+    bundled_sdk = repo_root / 'backend' / 'assets' / 'templates' / '_shared' / 'ac-template-sdk.js'
+    catalog_sdk = repo_root / 'templates-catalog' / '_shared' / 'ac-template-sdk.js'
+    assert bundled_sdk.is_file()
+    assert bundled_sdk.read_bytes() == catalog_sdk.read_bytes()
+
+    # Shipping registry must skip _shared cleanly.
+    shipping = registry.load_shipping()
+    assert '_shared' not in shipping and 'editorial' in shipping
+
+    # Simulate installed app where get_project_root() has no templates-catalog/ directory.
+    monkeypatch.setattr(cloner, 'get_project_root', lambda: tmp_path)
+    assert cloner._shared_sdk_path() == bundled_sdk
+    assert cloner._example_source_video().is_file()
+
+    # Packaged desktop app without global yt-dlp on PATH falls back to python -m yt_dlp.
+    monkeypatch.setattr(cloner.shutil, 'which', lambda _name: None)
+    cmd = cloner._ytdlp_cmd()
+    assert cmd[-2:] == ['-m', 'yt_dlp']

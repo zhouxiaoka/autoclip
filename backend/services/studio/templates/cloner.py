@@ -14,9 +14,11 @@ import base64
 import io
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -72,33 +74,53 @@ def clone_jobs_root() -> Path:
     return root
 
 
+_BACKEND_ROOT = Path(__file__).resolve().parents[3]
+
+
 def _shared_sdk_path() -> Path:
     root = get_project_root()
     candidates = [
-        root / 'templates-catalog' / '_shared' / 'ac-template-sdk.js',
+        _BACKEND_ROOT / 'assets' / 'templates' / '_shared' / 'ac-template-sdk.js',
         root / 'backend' / 'assets' / 'templates' / '_shared' / 'ac-template-sdk.js',
+        root / 'templates-catalog' / '_shared' / 'ac-template-sdk.js',
     ]
     for p in candidates:
         if p.is_file():
             return p
     # Fallback: copy from any installed/shipping template that bundles ac-template-sdk.js
-    for p in (root / 'templates-catalog').glob('*/ac-template-sdk.js'):
-        return p
+    for base in (registry.user_templates_root(), root / 'templates-catalog'):
+        if base.is_dir():
+            for p in base.glob('*/ac-template-sdk.js'):
+                if p.is_file():
+                    return p
     raise UserFacingError('缺少内置模板 SDK（ac-template-sdk.js）')
 
 
 def _example_source_video() -> Path:
-    p = get_project_root() / 'backend' / 'assets' / 'example' / 'source.mp4'
-    if not p.is_file():
-        raise UserFacingError('缺少内置示例试看视频')
-    return p
+    for p in (
+        _BACKEND_ROOT / 'assets' / 'example' / 'source.mp4',
+        get_project_root() / 'backend' / 'assets' / 'example' / 'source.mp4',
+    ):
+        if p.is_file():
+            return p
+    raise UserFacingError('缺少内置示例试看视频')
 
 
 def _ffmpeg_bin() -> str:
+    env_ff = (os.getenv('AUTOCLIP_FFMPEG_PATH') or '').strip()
+    if env_ff and Path(env_ff).is_file():
+        return env_ff
     found = shutil.which('ffmpeg')
     if not found:
         raise UserFacingError('未找到 ffmpeg，无法抽取参考画面')
     return found
+
+
+def _ffprobe_bin() -> str | None:
+    env_fp = (os.getenv('AUTOCLIP_FFPROBE_PATH') or '').strip()
+    if env_fp and Path(env_fp).is_file():
+        return env_fp
+    return shutil.which('ffprobe')
 
 
 def extract_reference_frames(video_path: Path, out_dir: Path, *, count: int = 6) -> list[Path]:
@@ -107,7 +129,7 @@ def extract_reference_frames(video_path: Path, out_dir: Path, *, count: int = 6)
     ff = _ffmpeg_bin()
     # Probe duration (best-effort)
     dur = 10.0
-    ffprobe = shutil.which('ffprobe')
+    ffprobe = _ffprobe_bin()
     if ffprobe:
         try:
             raw = subprocess.check_output(
@@ -134,20 +156,33 @@ def extract_reference_frames(video_path: Path, out_dir: Path, *, count: int = 6)
     return frames
 
 
+def _ytdlp_cmd() -> list[str]:
+    ytdlp = shutil.which('yt-dlp')
+    if ytdlp:
+        return [ytdlp]
+    try:
+        import importlib.util
+        if importlib.util.find_spec('yt_dlp') is not None:
+            return [sys.executable, '-m', 'yt_dlp']
+    except Exception:
+        pass
+    raise UserFacingError('当前环境缺少 yt-dlp，请直接拖入本地 MP4 视频')
+
+
 def download_reference_url(url: str, out_dir: Path) -> Path:
     """Download a short reference clip (<=60s, <=50MB) via yt-dlp."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    ytdlp = shutil.which('yt-dlp')
-    if not ytdlp:
-        raise UserFacingError('当前环境缺少 yt-dlp，请直接拖入本地 MP4 视频')
-    target = out_dir / 'reference.mp4'
     cmd = [
-        ytdlp, '--no-playlist', '--max-filesize', '50M',
+        *_ytdlp_cmd(), '--no-playlist', '--max-filesize', '50M',
         '--download-sections', '*0:00-0:20',
         '-f', 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/b[ext=mp4]/b',
         '--merge-output-format', 'mp4',
-        '-o', str(target), url,
     ]
+    ff = (os.getenv('AUTOCLIP_FFMPEG_PATH') or '').strip()
+    if ff and Path(ff).is_file():
+        cmd.extend(['--ffmpeg-location', str(Path(ff).parent)])
+    target = out_dir / 'reference.mp4'
+    cmd.extend(['-o', str(target), url])
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
     if proc.returncode != 0 or not target.is_file():
         raise UserFacingError('参考视频链接下载失败，建议先保存到本地后直接拖入 MP4')
@@ -541,7 +576,7 @@ def synthesize_template_dir(template_id: str, bp: StyleBlueprint, dest_dir: Path
 
 
 def _probe_duration(video_path: Path) -> float:
-    ffprobe = shutil.which('ffprobe') or 'ffprobe'
+    ffprobe = _ffprobe_bin() or 'ffprobe'
     try:
         out = subprocess.check_output(
             [ffprobe, '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', str(video_path)],

@@ -121,7 +121,7 @@ def load_directory(root: Path, *, require_builtins: bool = False) -> dict[str, T
     if not root.is_dir():
         raise TemplateRegistryError(f'模板目录不存在: {root.name}')
     found: dict[str, TemplateSpec] = {}
-    for folder in sorted(path for path in root.iterdir() if path.is_dir() and not path.name.startswith('.')):
+    for folder in sorted(path for path in root.iterdir() if path.is_dir() and not path.name.startswith(('.', '_'))):
         spec = load_folder(folder)
         found[spec.id] = spec
     if require_builtins and not set(HTML_TEMPLATE_IDS).issubset(found):
@@ -162,7 +162,7 @@ def load_user_templates(root: Path | None = None) -> dict[str, LoadedTemplate]:
     if not base.is_dir():
         return {}
     found: dict[str, LoadedTemplate] = {}
-    for folder in sorted(path for path in base.iterdir() if path.is_dir() and not path.name.startswith('.')):
+    for folder in sorted(path for path in base.iterdir() if path.is_dir() and not path.name.startswith(('.', '_'))):
         try:
             spec = load_folder(folder)
         except TemplateRegistryError as error:
