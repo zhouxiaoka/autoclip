@@ -1870,8 +1870,8 @@
   "LM Studio（本地）": "LM Studio (cục bộ)",
   "MiniMax": "MiniMax",
   "MiniMax International": "MiniMax International",
-  "MiniMax 国内。当前预置协议为 Anthropic Messages。": "MiniMax Trung Quốc. Giao thức cài sẵn là Anthropic Messages.",
-  "MiniMax 国际。预置协议为 Anthropic Messages。": "MiniMax Quốc tế. Giao thức cài sẵn là Anthropic Messages.",
+  "MiniMax 国内。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax Trung Quốc. Tương thích OpenAI; hỗ trợ khóa API chuẩn và Token Plan.",
+  "MiniMax 国际。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax Quốc tế. Tương thích OpenAI; hỗ trợ khóa API chuẩn và Token Plan.",
   "Mistral": "Mistral",
   "Mistral。首版按 OpenAI 兼容地址预置。": "Mistral. Phiên bản đầu dùng điểm cuối tương thích OpenAI.",
   "Moonshot AI": "Moonshot AI",
@@ -2597,5 +2597,7 @@
   "settings.providers.chatgpt_subscription.disconnect_failed": "Không thể ngắt kết nối. Vui lòng thử lại.",
   "settings.providers.chatgpt_subscription.capabilities_note": "Hỗ trợ phân tích highlight, tiêu đề, chép lời cục bộ và ảnh bìa cục bộ mặc định. Ảnh bìa AI và chép lời đám mây cần API key tiêu chuẩn.",
   "settings.providers.chatgpt_subscription.models_pending": "Đăng nhập bằng ChatGPT để tự động tải danh sách mô hình khả dụng trong gói của bạn.",
-  "settings.providers.chatgpt_subscription.flag_disabled": "Đăng nhập bằng gói ChatGPT (Beta) đang tạm ngưng. Vui lòng dùng nhà cung cấp API Key trước."
+  "settings.providers.chatgpt_subscription.flag_disabled": "Đăng nhập bằng gói ChatGPT (Beta) đang tạm ngưng. Vui lòng dùng nhà cung cấp API Key trước.",
+  "原频道/出处": "Kênh / nguồn gốc",
+  "关闭后隐藏画面中的原频道名与出处标注。": "Tắt để ẩn tên kênh gốc và chú thích nguồn trong video."
 }

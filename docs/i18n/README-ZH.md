@@ -291,6 +291,7 @@
 
 ```bash
 uvx autoclip-mcp
+pip install autoclip-mcp
 npx skills add zhouxiaoka/autoclip
 
 autoclip --version
@@ -310,6 +311,8 @@ python -m pip install --force-reinstall --no-deps autoclip_mcp-*-py3-none-any.wh
 # Or install from source
 python -m pip install --no-deps .
 ```
+
+离线安装 `.whl` 时请保留原始文件名（不要改短或重命名，否则 `pip` 会报 `Invalid wheel filename`）。
 
 如需本地构建 MCPB 包而不发布，运行 `python scripts/pack_mcpb.py`（不自动执行 `smithery mcp publish`）。
 

@@ -1120,7 +1120,7 @@ def _burned_caption_language(video, found, title=''):
         return None
     from backend.services.studio.packaging import source_language
     guess = source_language([title]) if title else None
-    guess = guess if guess in ('zh', 'en') else None
+    guess = guess if guess in ('zh', 'en', 'ja') else None
     if not intelligence.source_frame_analysis_allowed():
         return guess
     import base64
@@ -1273,7 +1273,8 @@ def _audience_title(value, strategy_id, post):
     """The version's title in its audience's language: clip titles are written in Chinese."""
     from backend.services.platform_strategy import platform_strategy
     from backend.services.studio.packaging import CJK
-    if platform_strategy(strategy_id).audience_language != 'en' or not CJK.search(value.get('title') or ''):
+    audience = (value.get('packaging') or {}).get('audience_language') or platform_strategy(strategy_id).audience_language
+    if audience != 'en' or not CJK.search(value.get('title') or ''):
         return value
     from backend.services.studio.packaging import foreign_for
     lines = (value.get('packaging') or {}).get('title_lines') or []
@@ -1307,7 +1308,8 @@ def _posts_for(project_id, items, cache):
         key, (value, platforms) = entry
         lines = [line['text'] for line in packaging.draft_lines(cache['entries'], value['scenes'])]
         title = ((value.get('packaging') or {}).get('title_lines') and ''.join(value['packaging']['title_lines'])) or value.get('title', '')
-        posts = post_copy.build_posts(title, lines, platforms, source=cache.get('names', ''))
+        posts = post_copy.build_posts(title, lines, platforms, source=cache.get('names', ''),
+                                      burned_language=cache.get('burned_language'))
         if (cache.get('gameplay') and 'original' in posts
                 and value.get('origin') in ('subtitle-highlight', 'visual-highlight')):
             # The original-format publish card shares the reviewed clip title.

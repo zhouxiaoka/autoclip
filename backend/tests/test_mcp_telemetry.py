@@ -67,7 +67,9 @@ def test_properties_are_enums_and_job_finished_is_once(monkeypatch, tmp_path):
     assert set(body['properties']) == {
         'tool', 'client', 'app_version', 'os', 'arch', 'analytics_environment', 'runtime',
         'schema_version', 'duration_ms', 'ok', 'error_code', '$feature/mcp_v2_tools',
+        '$process_person_profile',
     }
+    assert body['properties']['$process_person_profile'] is False
     assert 'version' not in body['properties']
     assert body['properties']['tool'] == 'produce'
     assert body['properties']['client'] == 'unknown'

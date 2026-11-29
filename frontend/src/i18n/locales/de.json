@@ -1870,8 +1870,8 @@
   "LM Studio（本地）": "LM Studio (lokal)",
   "MiniMax": "MiniMax",
   "MiniMax International": "MiniMax International",
-  "MiniMax 国内。当前预置协议为 Anthropic Messages。": "MiniMax China. Voreingestelltes Protokoll ist Anthropic Messages.",
-  "MiniMax 国际。预置协议为 Anthropic Messages。": "MiniMax International. Voreingestelltes Protokoll ist Anthropic Messages.",
+  "MiniMax 国内。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax China. OpenAI-kompatibel; unterstützt Standard-API-Schlüssel und Token Plan.",
+  "MiniMax 国际。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax International. OpenAI-kompatibel; unterstützt Standard-API-Schlüssel und Token Plan.",
   "Mistral": "Mistral",
   "Mistral。首版按 OpenAI 兼容地址预置。": "Mistral. Erste Version verwendet einen OpenAI-kompatiblen Endpunkt.",
   "Moonshot AI": "Moonshot AI",
@@ -2597,5 +2597,7 @@
   "settings.providers.chatgpt_subscription.disconnect_failed": "Trennen fehlgeschlagen. Bitte erneut versuchen.",
   "settings.providers.chatgpt_subscription.capabilities_note": "Unterstützt Highlight-Analyse, Titel, lokale Transkription und lokale Standard-Cover. KI-Bild-Cover und Cloud-Transkription erfordern einen Standard-API-Schlüssel.",
   "settings.providers.chatgpt_subscription.models_pending": "Melde dich bei ChatGPT an, um verfügbare Modelle deines Abos automatisch abzurufen.",
-  "settings.providers.chatgpt_subscription.flag_disabled": "Die Anmeldung mit einem ChatGPT-Abo (Beta) ist vorübergehend pausiert. Bitte nutze vorerst einen API-Key-Anbieter."
+  "settings.providers.chatgpt_subscription.flag_disabled": "Die Anmeldung mit einem ChatGPT-Abo (Beta) ist vorübergehend pausiert. Bitte nutze vorerst einen API-Key-Anbieter.",
+  "原频道/出处": "Originalkanal / Quelle",
+  "关闭后隐藏画面中的原频道名与出处标注。": "Deaktivieren, um den ursprünglichen Kanalnamen und die Quellenangabe im Video auszublenden."
 }

@@ -291,6 +291,7 @@ Laat AI-codeeragents video's rechtstreeks vanuit je terminal knippen (`claude mc
 
 ```bash
 uvx autoclip-mcp
+pip install autoclip-mcp
 npx skills add zhouxiaoka/autoclip
 
 autoclip --version
@@ -310,6 +311,8 @@ python -m pip install --force-reinstall --no-deps autoclip_mcp-*-py3-none-any.wh
 # Or install from source
 python -m pip install --no-deps .
 ```
+
+Behoud bij offline installatie de oorspronkelijke `.whl`-bestandsnaam (kort niet in en hernoem niet, anders meldt `pip` `Invalid wheel filename`).
 
 Voer `python scripts/pack_mcpb.py` uit om lokaal een MCPB-bundel te bouwen zonder te publiceren (voer `smithery mcp publish` nooit automatisch uit).
 

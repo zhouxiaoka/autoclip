@@ -5,7 +5,7 @@ import { packagingLabel, packagingFallbackHint } from './packagingLabel'
 import type { Draft, Packaging } from './types'
 import { effectiveSubtitles } from './subtitleState'
 
-const TITLE_MAX = { zh: 12, en: 36 }
+const TITLE_MAX: Record<Packaging['audience_language'], number> = { zh: 12, en: 36, ja: 16 }
 const STYLES: Record<Packaging['template'], { value: NonNullable<Packaging['style']>; label: string }[]> = {
   interview_zh: [{ value: 'classic', label: '经典' }, { value: 'boxed', label: '字幕条' }, { value: 'spotlight', label: '聚焦' }],
   podcast_en: [{ value: 'pop', label: '跳字' }, { value: 'boxed', label: '字幕条' }, { value: 'cinematic', label: '电影感' }],
@@ -45,6 +45,9 @@ export default function PackagingSettings({ draft, patch }: { draft: Draft; patc
     <Row label={t('字幕')} hint={t('关闭后成片不压字幕，标题和名牌保留。')}>
       <Switch size="small" checked={packaging.captions_enabled !== false} onChange={checked => update({ captions_enabled: checked })} aria-label={t('字幕')} />
     </Row>
+    {(Boolean(packaging.issue) || packaging.issue_enabled === false || (packaging.template as string) === 'editorial') && <Row label={t('原频道/出处')} hint={t('关闭后隐藏画面中的原频道名与出处标注。')}>
+      <Switch size="small" checked={packaging.issue_enabled !== false} onChange={checked => update({ issue_enabled: checked })} aria-label={t('原频道/出处')} />
+    </Row>}
     {packaging.template === 'interview_zh' && <Row label={t('评论标签')} hint={t('在关键句出现的编辑点评。')}>
       <Switch size="small" checked={packaging.tags_enabled} disabled={!packaging.tags.length} onChange={checked => update({ tags_enabled: checked })} aria-label={t('评论标签')} />
     </Row>}

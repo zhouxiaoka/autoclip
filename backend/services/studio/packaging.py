@@ -62,7 +62,7 @@ def _items(value) -> list[dict]:
     # Model lists sometimes hold bare strings or come back as one object: keep only the objects.
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 LATIN = re.compile(r'[A-Za-z]')
-TITLE_LIMIT = {'zh': 12, 'en': 36}
+TITLE_LIMIT = {'zh': 12, 'en': 36, 'ja': 16}
 TAG_LIMIT = 10
 MAX_TAGS = 5
 MAX_SEGMENT_LINES = 12  # translated sentences may span short ASR rows; reject only paragraph-sized lumps
@@ -138,12 +138,19 @@ def source_language(texts: list[str]) -> str:
     joined = ''.join(texts)
     cjk, latin = len(CJK.findall(joined)), len(LATIN.findall(joined))
     if len(KANA.findall(joined)) >= max(5, cjk * 0.1):
-        return 'other'  # Japanese: kanji alone must not pass for Chinese
+        return 'ja'  # Japanese: kanji alone must not pass for Chinese
     if cjk >= max(10, latin * 0.5):
         return 'zh'
     if latin >= 20 and cjk < latin * 0.05:
         return 'en'
     return 'other'
+
+
+def effective_audience_language(strategy_audience: str, src: str, *, burned_language: str | None = None) -> str:
+    """Keep Japanese on global English-default platforms unless burned English captions already target English viewers."""
+    if strategy_audience == 'en' and src == 'ja' and burned_language != 'en':
+        return 'ja'
+    return strategy_audience
 
 
 def draft_lines(entries: list[dict[str, Any]], scenes: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -173,9 +180,10 @@ def _fallback_title(draft: dict[str, Any], language: str) -> list[str]:
     import textwrap
     text = _clean(draft.get('hook') or draft.get('title') or '')
     # Width follows the title's own language: an English title on a Chinese platform is not cut at 12.
-    own = 'zh' if source_language([text]) == 'zh' else 'en'
+    detected = source_language([text])
+    own = detected if detected in ('zh', 'ja') else 'en'
     from backend.services.studio.caption_layout import lines_for
-    wrap = lambda t: lines_for(t, TITLE_LIMIT[own]) if own == 'zh' else textwrap.wrap(t, width=TITLE_LIMIT[own], break_long_words=True)  # noqa: E731
+    wrap = lambda t: lines_for(t, TITLE_LIMIT[own]) if own in ('zh', 'ja') else textwrap.wrap(t, width=TITLE_LIMIT[own], break_long_words=True)  # noqa: E731
     # Keep whole clauses: two lines of the first clauses read better than a line cut mid-phrase.
     clauses = [c for c in re.split(r'(?<=[，。：；！？、,:;!?—])', text) if c.strip()]
     kept = ''
@@ -386,8 +394,9 @@ def build_packaging(draft: dict[str, Any], lines: list[dict[str, Any]], strategy
                     burned_language: str | None = None, known_names: str = '', call: Callable[[str, dict], dict] | None = None,
                     avoid_palettes: tuple[str, ...] = (), allow_model: bool = True) -> dict[str, Any]:
     """Packaging dict for `Draft.packaging`; never raises for model problems."""
-    template, audience = strategy.template, strategy.audience_language
+    template = strategy.template
     src = source_language([line['text'] for line in lines])
+    audience = effective_audience_language(strategy.audience_language, src, burned_language=burned_language)
     # Captions already in the picture replace ours only when the audience reads them: Chinese
     # captions on a Chinese talk need nothing more for Douyin but English ones for TikTok; English
     # captions on a Japanese talk (read from the frame, else assumed to follow the speech) are
@@ -469,7 +478,7 @@ def source_cues(lines: list[dict[str, Any]], audience: str) -> list[dict[str, An
 
 def _translated_rows(lines: list[dict[str, Any]], audience: str, call, *, keep_original=False,
                      protected_terms: list[str] | None = None) -> list[dict[str, Any]]:
-    language = {'zh': '简体中文', 'en': 'English'}[audience]
+    language = {'zh': '简体中文', 'en': 'English', 'ja': '日本語'}[audience]
     started = time.monotonic()
     try:
         result = call(f'把 lines 逐条翻译成{language}，口语自然，不合并、不遗漏，不添加事实。'
@@ -618,11 +627,11 @@ def _validated(result, lines, base, translate, burned, known_names, draft, avoid
         # Models often return one long line: keep their wording when it fits two lines, breaking
         # Chinese at punctuation / natural joints and Latin at spaces, never through a word.
         from backend.services.studio.caption_layout import lines_for
-        joined = ('' if audience == 'zh' else ' ').join(titles)
-        cap = 16 if audience == 'zh' else 40
+        joined = ('' if audience in ('zh', 'ja') else ' ').join(titles)
+        cap = 16 if audience == 'zh' else (20 if audience == 'ja' else 40)
         chars = min(cap, max(limit, len(joined) / 2 + 4))  # balanced two lines with slack for word boundaries
         # lines_for works in display width (CJK 1, Latin 0.55); convert the character budget.
-        rewrapped = lines_for(joined, chars if audience == 'zh' else chars * 0.55)
+        rewrapped = lines_for(joined, chars if audience in ('zh', 'ja') else chars * 0.55)
         titles = rewrapped if 0 < len(rewrapped) <= 2 and all(len(t) <= cap for t in rewrapped) else []
     if not titles:
         titles = [line for line in _fallback_title(draft, audience) if not foreign_for(audience, line)]
@@ -646,7 +655,7 @@ def _validated(result, lines, base, translate, burned, known_names, draft, avoid
             # Merged sentence segments spread word timing over 20 s+ and drift from the audio.
             cues = [{'start': l['start'], 'end': l['end'], 'text': l['text'][:600], 'original': '', 'lines': (i, i)}
                     for i, l in enumerate(lines)]
-        if burned or audience == 'en':
+        if burned or audience in ('en', 'ja'):
             for cue in cues:
                 # Burned: the picture already carries a caption, never stack a third line.
                 # English: its templates show English only, so the source text is not kept either.

@@ -1870,8 +1870,8 @@
   "LM Studio（本地）": "LM Studio (lokal)",
   "MiniMax": "MiniMax",
   "MiniMax International": "MiniMax International",
-  "MiniMax 国内。当前预置协议为 Anthropic Messages。": "MiniMax Tiongkok. Protokol bawaan adalah Anthropic Messages.",
-  "MiniMax 国际。预置协议为 Anthropic Messages。": "MiniMax International. Protokol bawaan adalah Anthropic Messages.",
+  "MiniMax 国内。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax Tiongkok. Kompatibel OpenAI; mendukung kunci API standar dan Token Plan.",
+  "MiniMax 国际。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax Internasional. Kompatibel OpenAI; mendukung kunci API standar dan Token Plan.",
   "Mistral": "Mistral",
   "Mistral。首版按 OpenAI 兼容地址预置。": "Mistral. Versi awal menggunakan endpoint yang kompatibel dengan OpenAI.",
   "Moonshot AI": "Moonshot AI",
@@ -2597,5 +2597,7 @@
   "settings.providers.chatgpt_subscription.disconnect_failed": "Gagal memutuskan koneksi. Silakan coba lagi.",
   "settings.providers.chatgpt_subscription.capabilities_note": "Mendukung analisis sorotan, judul, transkripsi lokal, dan sampul lokal default. Sampul gambar AI dan transkripsi cloud memerlukan API key standar.",
   "settings.providers.chatgpt_subscription.models_pending": "Masuk dengan ChatGPT untuk mengambil daftar model yang tersedia di paket Anda secara otomatis.",
-  "settings.providers.chatgpt_subscription.flag_disabled": "Masuk dengan langganan ChatGPT (Beta) dijeda sementara. Gunakan penyedia kunci API untuk sementara."
+  "settings.providers.chatgpt_subscription.flag_disabled": "Masuk dengan langganan ChatGPT (Beta) dijeda sementara. Gunakan penyedia kunci API untuk sementara.",
+  "原频道/出处": "Saluran / sumber asli",
+  "关闭后隐藏画面中的原频道名与出处标注。": "Matikan untuk menyembunyikan nama saluran asli dan kredit sumber di video."
 }

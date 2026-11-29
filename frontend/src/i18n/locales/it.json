@@ -1870,8 +1870,8 @@
   "LM Studio（本地）": "LM Studio (locale)",
   "MiniMax": "MiniMax",
   "MiniMax International": "MiniMax International",
-  "MiniMax 国内。当前预置协议为 Anthropic Messages。": "MiniMax Cina. Il protocollo preimpostato è Anthropic Messages.",
-  "MiniMax 国际。预置协议为 Anthropic Messages。": "MiniMax International. Il protocollo preimpostato è Anthropic Messages.",
+  "MiniMax 国内。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax Cina. Compatibile con OpenAI; supporta chiavi API standard e Token Plan.",
+  "MiniMax 国际。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax Internazionale. Compatibile con OpenAI; supporta chiavi API standard e Token Plan.",
   "Mistral": "Mistral",
   "Mistral。首版按 OpenAI 兼容地址预置。": "Mistral. La prima versione usa un endpoint compatibile con OpenAI.",
   "Moonshot AI": "Moonshot AI",
@@ -2597,5 +2597,7 @@
   "settings.providers.chatgpt_subscription.disconnect_failed": "Impossibile disconnettere. Riprova.",
   "settings.providers.chatgpt_subscription.capabilities_note": "Supporta analisi degli highlight, titoli, trascrizione locale e copertine locali. Le copertine generate con IA e la trascrizione cloud richiedono una chiave API standard.",
   "settings.providers.chatgpt_subscription.models_pending": "Accedi con ChatGPT per recuperare automaticamente i modelli disponibili nel tuo piano.",
-  "settings.providers.chatgpt_subscription.flag_disabled": "L'accesso con abbonamento ChatGPT (Beta) è temporaneamente sospeso. Per ora usa un provider con chiave API."
+  "settings.providers.chatgpt_subscription.flag_disabled": "L'accesso con abbonamento ChatGPT (Beta) è temporaneamente sospeso. Per ora usa un provider con chiave API.",
+  "原频道/出处": "Canale / fonte originale",
+  "关闭后隐藏画面中的原频道名与出处标注。": "Disattiva per nascondere il nome del canale originale e il credito della fonte nel video."
 }

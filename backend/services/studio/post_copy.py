@@ -81,10 +81,10 @@ def _tags(raw: Any, rules: PostRules, *, evidence: str | None = None) -> list[st
             literal = unicodedata.normalize('NFKC', tag).casefold()
             # Local uploads have no verified identity metadata. A model-generated
             # reference title cannot justify a person or company hashtag.
-            if not literal or (re.search(r'[\u3400-\u9fff]', literal) is not None
+            if not literal or (re.search(r'[\u3040-\u30ff\u3400-\u9fff]', literal) is not None
                                and literal not in evidence):
                 continue
-            if not re.search(r'[\u3400-\u9fff]', literal) and not re.search(
+            if not re.search(r'[\u3040-\u30ff\u3400-\u9fff]', literal) and not re.search(
                     rf'(?<!\w){re.escape(literal)}(?!\w)', evidence):
                 continue
         if tag and tag.lower() not in seen:
@@ -148,10 +148,11 @@ def _unsupported_executive_role(description: str, evidence: str) -> bool:
     return bool(_executive_claims(description) - supported)
 
 
-def fallback(title: str, platform: str) -> dict[str, Any]:
+def fallback(title: str, platform: str, *, language: str | None = None) -> dict[str, Any]:
     rules = RULES.get(platform, RULES['original'])
+    target_language = language or rules.language
     text = _clean(title)
-    if rules.language == 'en' and FOREIGN_FOR_EN.search(text):
+    if target_language == 'en' and FOREIGN_FOR_EN.search(text):
         text = ''  # never a Chinese title on an English platform; the user fills it in
     return {'title': _fit(text, rules.title_max), 'description': '', 'tags': []}
 
@@ -197,10 +198,17 @@ def _rejection_reason(error: BaseException, fallback_reason: str) -> str:
 
 
 def build_posts(title: str, lines: list[str], platforms: list[str], *, source: str = '',
+                burned_language: str | None = None,
                 call: Callable[[str, dict], dict] | None = None) -> dict[str, dict[str, Any]]:
     """{platform: {'title','description','tags'}}; never raises for model problems."""
+    from backend.services.studio.packaging import effective_audience_language, source_language as detect_source_language
     platforms = [p for p in dict.fromkeys(platforms) if p in RULES]
-    posts = {platform: fallback(title, platform) for platform in platforms}
+    src_lang = detect_source_language(lines)
+    platform_languages = {
+        p: effective_audience_language(RULES[p].language, src_lang, burned_language=burned_language)
+        for p in platforms
+    }
+    posts = {platform: fallback(title, platform, language=platform_languages[platform]) for platform in platforms}
     source = source.strip()[:120]
     text = ' '.join(lines)[:6000]
     if not platforms or not text.strip():
@@ -208,7 +216,7 @@ def build_posts(title: str, lines: list[str], platforms: list[str], *, source: s
     if call is None:
         from backend.services.studio.intelligence import text_json as call
     payload = {'title_hint': title, 'source': source, 'lines': text, 'platforms': platforms,
-               'rules': {p: {'language': r.language, 'title_max': r.title_max, 'description_max': r.description_max,
+               'rules': {p: {'language': platform_languages[p], 'title_max': r.title_max, 'description_max': r.description_max,
                              'tags': f'{r.tags[0]}-{r.tags[1]}', 'style': r.style} for p in platforms for r in [RULES[p]]}}
     for attempt in range(2):
         reject_reason = ''
@@ -221,6 +229,7 @@ def build_posts(title: str, lines: list[str], platforms: list[str], *, source: s
             for platform in platforms:
                 item = raw.get(platform) if isinstance(raw.get(platform), dict) else {}
                 rules = RULES[platform]
+                target_lang = platform_languages[platform]
                 post_title = _fit(_clean(item.get('title')), rules.title_max)
                 description = _fit(_clean(item.get('description')), rules.description_max)
                 if not source and SOURCE_ATTRIBUTION.search(description):
@@ -231,7 +240,7 @@ def build_posts(title: str, lines: list[str], platforms: list[str], *, source: s
                     # Keep valid title/tags and do not retry a model just for optional copy.
                     description = ''
                 tags = _tags(item.get('tags'), rules, evidence=text if not source else None)
-                if rules.language == 'en':
+                if target_lang == 'en':
                     # English platforms are English only: a Chinese title is retried, never posted.
                     if FOREIGN_FOR_EN.search(post_title):
                         mixed.append(platform)

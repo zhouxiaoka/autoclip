@@ -1870,8 +1870,8 @@
   "LM Studio（本地）": "LM Studio (محلي)",
   "MiniMax": "MiniMax",
   "MiniMax International": "MiniMax International",
-  "MiniMax 国内。当前预置协议为 Anthropic Messages。": "MiniMax الصين. البروتوكول المضبوط مسبقًا هو Anthropic Messages.",
-  "MiniMax 国际。预置协议为 Anthropic Messages。": "MiniMax International. البروتوكول المضبوط مسبقًا هو Anthropic Messages.",
+  "MiniMax 国内。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax الصين. متوافق مع OpenAI؛ يدعم مفاتيح API القياسية وToken Plan.",
+  "MiniMax 国际。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax International. متوافق مع OpenAI؛ يدعم مفاتيح API القياسية وToken Plan.",
   "Mistral": "Mistral",
   "Mistral。首版按 OpenAI 兼容地址预置。": "Mistral. يستخدم الإصدار الأول نقطة نهاية متوافقة مع OpenAI.",
   "Moonshot AI": "Moonshot AI",
@@ -2597,5 +2597,7 @@
   "settings.providers.chatgpt_subscription.disconnect_failed": "تعذر قطع الاتصال. يرجى المحاولة مرة أخرى.",
   "settings.providers.chatgpt_subscription.capabilities_note": "يدعم تحليل اللقطات والعناوين والتفريغ المحلي والأغلفة المحلية الافتراضية. تتطلب أغلفة الصور بالذكاء الاصطناعي والتفريغ السحابي مفتاح API قياسياً.",
   "settings.providers.chatgpt_subscription.models_pending": "سجّل الدخول باستخدام ChatGPT لجلب النماذج المتاحة في خطتك تلقائياً.",
-  "settings.providers.chatgpt_subscription.flag_disabled": "تم إيقاف تسجيل الدخول باشتراك ChatGPT (تجريبي) مؤقتًا. يرجى استخدام مزود بمفتاح API حاليًا."
+  "settings.providers.chatgpt_subscription.flag_disabled": "تم إيقاف تسجيل الدخول باشتراك ChatGPT (تجريبي) مؤقتًا. يرجى استخدام مزود بمفتاح API حاليًا.",
+  "原频道/出处": "القناة / المصدر الأصلي",
+  "关闭后隐藏画面中的原频道名与出处标注。": "أوقف التشغيل لإخفاء اسم القناة الأصلية وذكر المصدر في الفيديو."
 }

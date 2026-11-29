@@ -1870,8 +1870,8 @@
   "LM Studio（本地）": "LM Studio (บนเครื่อง)",
   "MiniMax": "MiniMax",
   "MiniMax International": "MiniMax International",
-  "MiniMax 国内。当前预置协议为 Anthropic Messages。": "MiniMax China โปรโตคอลตั้งต้นคือ Anthropic Messages",
-  "MiniMax 国际。预置协议为 Anthropic Messages。": "MiniMax International โปรโตคอลตั้งต้นคือ Anthropic Messages",
+  "MiniMax 国内。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax จีน รองรับ OpenAI และใช้งานได้ทั้ง API Key มาตรฐานและ Token Plan",
+  "MiniMax 国际。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax สากล รองรับ OpenAI และใช้งานได้ทั้ง API Key มาตรฐานและ Token Plan",
   "Mistral": "Mistral",
   "Mistral。首版按 OpenAI 兼容地址预置。": "Mistral เวอร์ชันแรกใช้ปลายทางที่เข้ากันได้กับ OpenAI",
   "Moonshot AI": "Moonshot AI",
@@ -2597,5 +2597,7 @@
   "settings.providers.chatgpt_subscription.disconnect_failed": "ไม่สามารถยกเลิกการเชื่อมต่อได้ กรุณาลองใหม่",
   "settings.providers.chatgpt_subscription.capabilities_note": "รองรับการวิเคราะห์ไฮไลต์ ชื่อเรื่อง ถอดเสียงในเครื่อง และปกเริ่มต้นในเครื่อง ปกภาพ AI และถอดเสียงคลาวด์ต้องใช้ API Key มาตรฐาน",
   "settings.providers.chatgpt_subscription.models_pending": "เข้าสู่ระบบด้วย ChatGPT เพื่อดึงรายการโมเดลที่ใช้งานได้จากแผนของคุณโดยอัตโนมัติ",
-  "settings.providers.chatgpt_subscription.flag_disabled": "การเข้าสู่ระบบด้วยสมาชิก ChatGPT (Beta) ถูกหยุดชั่วคราว โปรดใช้ผู้ให้บริการแบบ API Key ไปก่อน"
+  "settings.providers.chatgpt_subscription.flag_disabled": "การเข้าสู่ระบบด้วยสมาชิก ChatGPT (Beta) ถูกหยุดชั่วคราว โปรดใช้ผู้ให้บริการแบบ API Key ไปก่อน",
+  "原频道/出处": "ช่องต้นฉบับ / แหล่งที่มา",
+  "关闭后隐藏画面中的原频道名与出处标注。": "ปิดเพื่อซ่อนชื่อช่องต้นฉบับและเครดิตแหล่งที่มาในวิดีโอ"
 }

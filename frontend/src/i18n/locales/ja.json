@@ -1870,8 +1870,8 @@
   "LM Studio（本地）": "LM Studio（ローカル）",
   "MiniMax": "MiniMax",
   "MiniMax International": "MiniMax International",
-  "MiniMax 国内。当前预置协议为 Anthropic Messages。": "MiniMax 中国。プリセットのプロトコルは Anthropic Messages です。",
-  "MiniMax 国际。预置协议为 Anthropic Messages。": "MiniMax 国際。プリセットのプロトコルは Anthropic Messages です。",
+  "MiniMax 国内。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax 中国。OpenAI 互換、通常の API キーと Token Plan に対応。",
+  "MiniMax 国际。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax 国際。OpenAI 互換、通常の API キーと Token Plan に対応。",
   "Mistral": "Mistral",
   "Mistral。首版按 OpenAI 兼容地址预置。": "Mistral。初版は OpenAI 互換のエンドポイントを使います。",
   "Moonshot AI": "Moonshot AI",
@@ -2597,5 +2597,7 @@
   "settings.providers.chatgpt_subscription.disconnect_failed": "接続解除に失敗しました。再試行してください。",
   "settings.providers.chatgpt_subscription.capabilities_note": "ハイライト分析・タイトル生成・ローカル文字起こし・標準サムネイルに対応。AI 画像生成カバーとクラウド文字起こしには標準 API キーが必要です。",
   "settings.providers.chatgpt_subscription.models_pending": "ChatGPT にサインインすると、プランで利用可能なモデルを自動取得します。",
-  "settings.providers.chatgpt_subscription.flag_disabled": "ChatGPT サブスクリプションログイン（Beta）は現在一時停止中です。API キー対応プロバイダーをご利用ください。"
+  "settings.providers.chatgpt_subscription.flag_disabled": "ChatGPT サブスクリプションログイン（Beta）は現在一時停止中です。API キー対応プロバイダーをご利用ください。",
+  "原频道/出处": "元チャンネル・出典",
+  "关闭后隐藏画面中的原频道名与出处标注。": "オフにすると動画内の元チャンネル名や出典表示を隠します。"
 }
