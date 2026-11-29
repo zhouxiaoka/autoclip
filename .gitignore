@@ -149,6 +149,9 @@ local_backups/
 
 # Redis数据文件
 dump.rdb
+
+# 运行时健康检查报告
+system_health_report.json
 control/
 
 # 临时文件
