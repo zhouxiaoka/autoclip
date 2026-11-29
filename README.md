@@ -324,6 +324,8 @@ autoclip produce talk.mp4 --srt talk.srt --platform tiktok --portrait-style podc
 autoclip outputs PROJECT_ID --export-kits
 ```
 
+An agent-agnostic [plugin marketplace](.agents/plugins/marketplace.json) registers the [`autoclip`](skills/autoclip/SKILL.md), [`product-board`](skills/product-board/SKILL.md), and [`template-cloner`](skills/template-cloner/SKILL.md) skills plus an [`.mcp.json`](.mcp.json) that starts `uvx autoclip-mcp` and forwards `AUTOCLIP_API_KEY` from the environment (leave it unset if the desktop app already has a model key). Codex and Claude Code manifests live at the repository root. Codex: `codex plugin marketplace add zhouxiaoka/autoclip`, then `codex plugin add autoclip@autoclip` (first `uvx` startup can exceed the default 10s timeout; the bundled config sets `startup_timeout_sec` to 120). Claude Code: `/plugin marketplace add zhouxiaoka/autoclip`, then install the `autoclip` plugin.
+
 <details>
 <summary>Offline wheel, source install &amp; MCPB packaging</summary>
 
