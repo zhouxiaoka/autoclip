@@ -90,6 +90,16 @@ export default function EditingStylePicker({
   const [activeCategory, setActiveCategory] = useState<string>('all')
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [cloneOpen, setCloneOpen] = useState(false)
+  const [cloneSeen, setCloneSeen] = useState<boolean>(() => {
+    try { return window.localStorage?.getItem('autoclip.clone_style.seen.v1') === '1' } catch { return false }
+  })
+  const openCloneModal = () => {
+    if (!cloneSeen) {
+      setCloneSeen(true)
+      try { window.localStorage?.setItem('autoclip.clone_style.seen.v1', '1') } catch { /* ignore */ }
+    }
+    setCloneOpen(true)
+  }
   const clonerEnabled = useFlag('studio_template_cloner_v1') === true
   const [importing, setImporting] = useState(false)
   const importInputRef = useRef<HTMLInputElement | null>(null)
@@ -509,11 +519,12 @@ export default function EditingStylePicker({
           <div className="studio-style-toolbar-actions">
             <button
               type="button"
-              className="studio-style-all-btn"
+              className="studio-style-all-btn ac-clone-btn-wrap"
               disabled={disabled}
-              onClick={() => setCloneOpen(true)}
+              onClick={openCloneModal}
             >
               {t('editing_style.clone.btn')}
+              {!cloneSeen ? <span className="ac-clone-new-badge" aria-hidden="true">NEW</span> : null}
             </button>
             <input
               ref={importInputRef}
@@ -572,11 +583,12 @@ export default function EditingStylePicker({
           <>
             <button
               type="button"
-              className="studio-style-all-btn"
+              className="studio-style-all-btn ac-clone-btn-wrap"
               disabled={disabled}
-              onClick={() => setCloneOpen(true)}
+              onClick={openCloneModal}
             >
               {t('editing_style.clone.btn')}
+              {!cloneSeen ? <span className="ac-clone-new-badge" aria-hidden="true">NEW</span> : null}
             </button>
             <input
               ref={importInputRef}
