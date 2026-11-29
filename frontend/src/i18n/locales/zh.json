@@ -2580,5 +2580,22 @@
   "editing_style.clone.name_zh_ph": "中文名",
   "editing_style.clone.use_own_video": "用当前视频预览",
   "editing_style.brand_kit_save": "存为品牌色",
-  "editing_style.brand_kit_apply": "套用品牌色"
+  "editing_style.brand_kit_apply": "套用品牌色",
+  "settings.providers.chatgpt_subscription.name": "ChatGPT 订阅",
+  "settings.providers.chatgpt_subscription.hint": "使用已有的 ChatGPT Plus / Pro 订阅额度，免填 API Key。",
+  "settings.providers.chatgpt_subscription.action_login": "登录",
+  "settings.providers.chatgpt_subscription.sign_in": "使用 ChatGPT 账号登录",
+  "settings.providers.chatgpt_subscription.reconnect": "重新登录 ChatGPT",
+  "settings.providers.chatgpt_subscription.disconnect": "断开连接",
+  "settings.providers.chatgpt_subscription.manage_usage": "查看订阅用量",
+  "settings.providers.chatgpt_subscription.connected_as": "已连接：{{account}}",
+  "settings.providers.chatgpt_subscription.waiting_browser": "正在等待浏览器完成 ChatGPT 授权…",
+  "settings.providers.chatgpt_subscription.reopen_browser": "重新打开授权页",
+  "settings.providers.chatgpt_subscription.session_expired": "ChatGPT 登录已失效或已撤销，请重新登录。",
+  "settings.providers.chatgpt_subscription.desktop_only": "ChatGPT 订阅登录仅支持桌面端（需系统钥匙串加密保存凭证）。",
+  "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT 登录未能完成，请检查网络后重试。",
+  "settings.providers.chatgpt_subscription.disconnect_failed": "断开连接失败，请重试。",
+  "settings.providers.chatgpt_subscription.capabilities_note": "支持高光分析、标题与文案、本地转写和默认排版封面；AI 生图封面与云端转写需另配支持的标准 API Key。",
+  "settings.providers.chatgpt_subscription.models_pending": "完成 ChatGPT 登录后，将自动拉取订阅可用模型。",
+  "settings.providers.chatgpt_subscription.flag_disabled": "ChatGPT 订阅登录（Beta）当前暂停开放，请先使用 API Key 服务商。"
 }

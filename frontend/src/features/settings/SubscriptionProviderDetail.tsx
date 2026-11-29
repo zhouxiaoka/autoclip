@@ -1,0 +1,259 @@
+import { useEffect, useRef, useState } from 'react'
+import { t } from '../../i18n'
+import { Btn, Icon, StatusDot } from '../../ui'
+import { openExternalLink } from '../../utils/externalLinks'
+import { buildApiUrl } from '../../utils/apiConfig'
+import type {
+  ChatGPTSubscriptionPollResult,
+  ChatGPTSubscriptionStartResult,
+  ChatGPTSubscriptionStatus,
+  Connection,
+} from './modelSettingsApi'
+
+const USAGE_URL = 'https://chatgpt.com/#settings/ConnectedApps'
+const POLL_INTERVAL_MS = 1500
+
+async function siwcRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const resp = await fetch(buildApiUrl(path), {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+  })
+  const data = await resp.json().catch(() => ({}))
+  if (!resp.ok) {
+    const detail = (data as { detail?: { message?: string } | string })?.detail
+    const msg = typeof detail === 'string' ? detail : detail?.message
+    throw new Error(msg || `HTTP ${resp.status}`)
+  }
+  return data as T
+}
+
+export default function SubscriptionProviderDetail({
+  connection,
+  signInDisabled = false,
+  onConnected,
+  onDisconnected,
+}: {
+  connection: Connection
+  signInDisabled?: boolean
+  onConnected: (payload: {
+    connectionId: string
+    accountLabel: string
+    models: { id: string; display_name: string }[]
+    supportsVision: boolean | null
+  }) => void
+  onDisconnected: (connectionId: string) => void
+}) {
+  const connectionId = connection.id || 'chatgpt_subscription'
+  const [status, setStatus] = useState<ChatGPTSubscriptionStatus | null>(connection.oauth_status || null)
+  const [attemptId, setAttemptId] = useState<string | null>(null)
+  const [authUrl, setAuthUrl] = useState<string>('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>('')
+  const pollTimer = useRef<number | null>(null)
+  const alive = useRef(true)
+
+  const clearPoll = () => {
+    if (pollTimer.current !== null) {
+      window.clearInterval(pollTimer.current)
+      pollTimer.current = null
+    }
+  }
+
+  useEffect(() => {
+    alive.current = true
+    void (async () => {
+      try {
+        const current = await siwcRequest<ChatGPTSubscriptionStatus>(
+          `/settings/subscriptions/chatgpt/status?connection_id=${encodeURIComponent(connectionId)}`,
+        )
+        if (alive.current) setStatus(current)
+      } catch {
+        // Keep hydrated status from settings response.
+      }
+    })()
+    return () => {
+      alive.current = false
+      clearPoll()
+    }
+  }, [connectionId])
+
+  const handlePollResult = (res: ChatGPTSubscriptionPollResult) => {
+    if (!alive.current) return
+    if (res.status === 'pending') return
+    clearPoll()
+    setAttemptId(null)
+    setAuthUrl('')
+    setBusy(false)
+    if (res.status === 'connected') {
+      setError('')
+      setStatus({
+        supported: true,
+        connected: true,
+        status: 'connected',
+        account_label: res.account_label || 'ChatGPT',
+        needs_reauth: false,
+      })
+      onConnected({
+        connectionId: res.connection_id || connectionId,
+        accountLabel: res.account_label || 'ChatGPT',
+        models: res.models || [],
+        supportsVision: res.supports_vision ?? null,
+      })
+      return
+    }
+    if (res.status === 'cancelled') {
+      setError('')
+      return
+    }
+    setError(res.message || t('settings.providers.chatgpt_subscription.sign_in_failed'))
+  }
+
+  const startSignIn = async () => {
+    clearPoll()
+    setError('')
+    setBusy(true)
+    try {
+      const started = await siwcRequest<ChatGPTSubscriptionStartResult>('/settings/subscriptions/chatgpt/start', {
+        method: 'POST',
+        body: JSON.stringify({ connection_id: connectionId }),
+      })
+      if (!alive.current) return
+      setAttemptId(started.attempt_id)
+      setAuthUrl(started.auth_url)
+      openExternalLink(started.auth_url)
+      pollTimer.current = window.setInterval(async () => {
+        try {
+          const res = await siwcRequest<ChatGPTSubscriptionPollResult>(
+            `/settings/subscriptions/chatgpt/status/${encodeURIComponent(started.attempt_id)}`,
+          )
+          handlePollResult(res)
+        } catch {
+          // Keep polling until deadline or explicit cancel.
+        }
+      }, POLL_INTERVAL_MS)
+    } catch (err: unknown) {
+      if (!alive.current) return
+      setBusy(false)
+      const message = err instanceof Error ? err.message : ''
+      setError(message || t('settings.providers.chatgpt_subscription.sign_in_failed'))
+    }
+  }
+
+  const cancelSignIn = async () => {
+    const active = attemptId
+    clearPoll()
+    setAttemptId(null)
+    setAuthUrl('')
+    setBusy(false)
+    if (active) {
+      try {
+        await siwcRequest(`/settings/subscriptions/chatgpt/cancel/${encodeURIComponent(active)}`, { method: 'POST' })
+      } catch {
+        // Ignore cancel errors on expired attempts.
+      }
+    }
+  }
+
+  const disconnect = async () => {
+    clearPoll()
+    setError('')
+    setBusy(true)
+    try {
+      await siwcRequest('/settings/subscriptions/chatgpt/disconnect', {
+        method: 'POST',
+        body: JSON.stringify({ connection_id: connectionId }),
+      })
+      if (!alive.current) return
+      setStatus({
+        supported: true,
+        connected: false,
+        status: 'disconnected',
+        account_label: '',
+        needs_reauth: false,
+      })
+      onDisconnected(connectionId)
+    } catch {
+      if (alive.current) setError(t('settings.providers.chatgpt_subscription.disconnect_failed'))
+    } finally {
+      if (alive.current) setBusy(false)
+    }
+  }
+
+  const unsupported = status !== null && !status.supported
+  const connected = Boolean(status?.connected && !status.needs_reauth)
+  const needsReauth = Boolean(status?.needs_reauth)
+
+  return (
+    <div className="ac-subscription-panel" data-testid="chatgpt-subscription-panel">
+      {unsupported && (
+        <div className="ac-inline-warn" role="status">
+          {t('settings.providers.chatgpt_subscription.desktop_only')}
+        </div>
+      )}
+
+      {!unsupported && attemptId && (
+        <div className="ac-subscription-wait" role="status">
+          <p className="ac-note">{t('settings.providers.chatgpt_subscription.waiting_browser')}</p>
+          <div className="ac-provider-test-row">
+            {authUrl && (
+              <Btn size="sm" variant="default" onClick={() => openExternalLink(authUrl)}>
+                {t('settings.providers.chatgpt_subscription.reopen_browser')}
+                <Icon.External size={12} />
+              </Btn>
+            )}
+            <Btn size="sm" variant="text" onClick={() => void cancelSignIn()}>
+              {t('取消')}
+            </Btn>
+          </div>
+        </div>
+      )}
+
+      {!unsupported && !attemptId && connected && (
+        <div className="ac-subscription-connected">
+          <div className="ac-provider-test-row">
+            <StatusDot tone="ok" label={t('settings.providers.chatgpt_subscription.connected_as', { account: status?.account_label || 'ChatGPT' })} />
+            <Btn size="sm" variant="text" onClick={() => openExternalLink(USAGE_URL)}>
+              {t('settings.providers.chatgpt_subscription.manage_usage')}
+              <Icon.External size={12} />
+            </Btn>
+            <Btn size="sm" variant="text" disabled={busy} onClick={() => void disconnect()}>
+              {t('settings.providers.chatgpt_subscription.disconnect')}
+            </Btn>
+          </div>
+        </div>
+      )}
+
+      {!unsupported && !attemptId && !connected && (
+        <div className="ac-subscription-disconnected">
+          {signInDisabled && (
+            <p className="ac-inline-warn" role="status">
+              {t('settings.providers.chatgpt_subscription.flag_disabled')}
+            </p>
+          )}
+          {!signInDisabled && needsReauth && (
+            <p className="ac-inline-warn" role="status">
+              {t('settings.providers.chatgpt_subscription.session_expired')}
+            </p>
+          )}
+          <div className="ac-provider-test-row">
+            <Btn size="sm" variant="cta" disabled={busy || signInDisabled} onClick={() => void startSignIn()}>
+              {needsReauth
+                ? t('settings.providers.chatgpt_subscription.reconnect')
+                : t('settings.providers.chatgpt_subscription.sign_in')}
+            </Btn>
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <p className="ac-inline-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      <p className="ac-note" style={{ marginTop: 10 }}>
+        {t('settings.providers.chatgpt_subscription.capabilities_note')}
+      </p>
+    </div>
+  )
+}

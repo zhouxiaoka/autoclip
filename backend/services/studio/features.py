@@ -32,6 +32,7 @@ DEFAULTS: dict[str, bool | str] = {
     'pkg_template_picker_visual': True,
     'studio_template_cloner_v1': True,
     'mcp_v2_tools': True,
+    'chatgpt_subscription_v1': True,
 }
 
 # Safe mode value when it differs from the build default (default-on features).
@@ -41,6 +42,7 @@ SAFE_OFF: dict[str, bool | str] = {
     'pkg_template_picker_visual': False,
     'studio_template_cloner_v1': False,
     'mcp_v2_tools': False,
+    'chatgpt_subscription_v1': False,
 }
 
 

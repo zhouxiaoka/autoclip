@@ -118,6 +118,8 @@ class Connection(CustomRequestOptions):
     custom_models: list[CustomModelOffer] = Field(default_factory=list, max_length=200)
     # OhMyGame-style visibility whitelist. None = never edited: the UI enables a small recommended set.
     enabled_model_ids: list[str] | None = Field(default=None, max_length=2000)
+    # Runtime vision capability probe result for OAuth subscription connections (None = unchecked).
+    supports_vision: bool | None = None
 
     @field_validator('enabled_model_ids')
     @classmethod
@@ -130,7 +132,7 @@ class Connection(CustomRequestOptions):
     @classmethod
     def provider_supported(cls, value):
         from backend.core.cloud_presets import CLOUD_PRESETS
-        if value not in {'dashscope', 'openai', 'compatible', 'gemini', 'siliconflow', 'ollama', 'lmstudio', *CLOUD_PRESETS}:
+        if value not in {'dashscope', 'openai', 'chatgpt_subscription', 'compatible', 'gemini', 'siliconflow', 'ollama', 'lmstudio', *CLOUD_PRESETS}:
             raise ValueError('请选择支持的服务类型；自定义服务请选择 OpenAI 兼容')
         return value
 
@@ -461,6 +463,15 @@ def require_analysis(settings: ModelSettings) -> Assignment:
 
 
 def chat_endpoint(connection: Connection, model: str) -> dict:
+    if connection.provider == 'chatgpt_subscription':
+        from backend.services import chatgpt_siwc
+        return {
+            'base_url': chatgpt_siwc.get_config().api_base,
+            'api_key': '',
+            'model': model,
+            'auth_mode': 'oauth_siwc',
+            'connection_id': connection.id,
+        }
     from backend.core.provider_endpoint import locked_chat_url, normalize_provider_base_url, official_chat_url
     locked = locked_chat_url(connection.provider, connection.base_url)
     # The live catalog lock preserves accepted hosts and schemes, regardless of
@@ -509,10 +520,16 @@ def capability(settings: ModelSettings, assignment: Assignment) -> str | None:
     from backend.core.model_catalog import known_text_only
     if known_text_only(assignment.model):
         return 'text'
+    connection = connection_for(settings, assignment)
+    if connection and connection.provider == 'chatgpt_subscription':
+        if assignment.capability != 'auto':
+            return assignment.capability
+        if connection.supports_vision is True:
+            return 'multimodal'
+        return 'text'
     if assignment.capability != 'auto':
         return assignment.capability
     from backend.core.model_registry import lookup_capability
-    connection = connection_for(settings, assignment)
     return lookup_capability(connection, assignment.model) if connection else None
 
 
@@ -598,8 +615,15 @@ def public(settings: ModelSettings) -> dict:
     for c in value['connections']:
         c['has_http_headers'] = bool(c.pop('http_headers', None))
         key = c.pop('api_key') or ''
-        c['has_key'] = bool(key)
-        c['api_key_masked'] = (key[:3] + '…' + key[-3:]) if len(key) > 8 else ('••••' if key else '')
+        if c.get('provider') == 'chatgpt_subscription':
+            from backend.services import chatgpt_siwc
+            status = chatgpt_siwc.get_status(c['id'])
+            c['oauth_status'] = status
+            c['has_key'] = bool(status.get('connected'))
+            c['api_key_masked'] = str(status.get('account_label') or '')
+        else:
+            c['has_key'] = bool(key)
+            c['api_key_masked'] = (key[:3] + '…' + key[-3:]) if len(key) > 8 else ('••••' if key else '')
     return value
 
 
@@ -646,6 +670,11 @@ def save(settings: ModelSettings, *, edited_fields: set[str] | None = None) -> d
             'seen_notices': known_notices([*previous._migration_warnings, *settings.seen_notices, *previous.seen_notices]),
             'acked_catalog_version': max(settings.acked_catalog_version, previous.acked_catalog_version, current_catalog_version()),
         })
+        conn_by_id = {c.id: c for c in resolved.connections}
+        if resolved.transcription and resolved.transcription.provider == 'cloud' and resolved.transcription.connection_id:
+            asr_conn = conn_by_id.get(resolved.transcription.connection_id)
+            if asr_conn and asr_conn.provider == 'chatgpt_subscription':
+                raise ValueError('ChatGPT 订阅不支持云端语音转写，请使用本地 Whisper / SenseVoice 或选择其他服务商')
         if transcription_needs_repair(resolved) and (resolved.transcription != previous.transcription or not transcription_needs_repair(previous)):
             raise ValueError('该 ASR 模型的字幕时间戳接口尚未适配，请选择其他转写模型')
         if not resolved.analysis and not resolved.connections and not previous.connections:
@@ -655,6 +684,13 @@ def save(settings: ModelSettings, *, edited_fields: set[str] | None = None) -> d
         for binding in (resolved.analysis, resolved.vision):
             if binding and binding.model and is_image_model(binding.model):
                 raise ValueError(IMAGE_MODEL_IN_ANALYSIS_HINT)
+        if resolved.cover and resolved.cover_enabled:
+            cover_conn = conn_by_id.get(resolved.cover.connection_id)
+            if cover_conn and cover_conn.provider == 'chatgpt_subscription':
+                raise ValueError('ChatGPT 订阅不支持 AI 生图封面，请使用默认本地封面或选择其他支持生图的服务商')
+        for c in resolved.connections:
+            if c.provider == 'chatgpt_subscription':
+                c.api_key = ''
         # Visual-follow without vision: persist (marked red) and block at generation.
         target = path()
         target.parent.mkdir(parents=True, exist_ok=True)

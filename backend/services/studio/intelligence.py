@@ -209,6 +209,7 @@ def vision_call(content, config=None, *, allow_event_list=False):
         model = cached
     from backend.core.model_catalog import known_text_only
     native = gemini_transport.is_official_gemini(config.get('provider', ''), base)
+    is_siwc = config.get('auth_mode') == 'oauth_siwc'
 
     def build_body(name):
         max_tokens = int(config['max_tokens']) if config.get('max_tokens') else (1000 if config.get('quick_screening') else 4000)
@@ -247,6 +248,40 @@ def vision_call(content, config=None, *, allow_event_list=False):
 
         def once(body):
             timeout = clip_job_read_timeout(float(config.get('timeout', 180)))
+            if is_siwc:
+                from backend.core.openai_responses_transport import (
+                    ResponsesModalityUnsupportedError,
+                    ResponsesTransportError,
+                    call_responses_stream,
+                )
+                from backend.services import chatgpt_siwc
+                conn_id = str(config.get('connection_id') or 'chatgpt_subscription')
+                try:
+                    res = call_responses_stream(
+                        api_base=base,
+                        model=model,
+                        input_messages=[{'role': 'user', 'content': content}],
+                        token_provider=lambda force: chatgpt_siwc.ensure_access_token(conn_id, force_refresh=force),
+                        timeout=timeout,
+                    )
+                except ResponsesModalityUnsupportedError as exc:
+                    raise failure(
+                        'vision_unsupported',
+                        '当前 ChatGPT 订阅通道不支持图片输入，已自动退回字幕分析或请改用支持视觉的 API 模型。',
+                        exc.http_status,
+                    ) from None
+                except (chatgpt_siwc.SIWCError, ResponsesTransportError) as exc:
+                    code = 'authentication' if exc.code == 'subscription_reconnect' else (
+                        'insufficient_quota' if exc.code == 'subscription_quota' else (
+                            'timeout' if exc.code == 'timeout' else 'connection'
+                        )
+                    )
+                    raise failure(code, exc.message, exc.http_status) from None
+                return {
+                    'choices': [{'message': {'content': res.content}, 'finish_reason': res.finish_reason or 'stop'}],
+                    'usage': res.usage,
+                    'model': res.model or model,
+                }
             from backend.services.obs import billing
             if billing.is_obs():
                 return billing.chat('vision', base, body, key, timeout)

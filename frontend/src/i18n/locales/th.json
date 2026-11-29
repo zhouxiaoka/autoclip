@@ -2580,5 +2580,22 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "พรีวิวด้วยวิดีโอของฉัน",
   "editing_style.brand_kit_save": "บันทึกแบรนด์",
-  "editing_style.brand_kit_apply": "ใช้สีแบรนด์"
+  "editing_style.brand_kit_apply": "ใช้สีแบรนด์",
+  "settings.providers.chatgpt_subscription.name": "สมาชิก ChatGPT",
+  "settings.providers.chatgpt_subscription.hint": "ใช้โควตา ChatGPT Plus / Pro ที่มีอยู่โดยไม่ต้องตั้งค่า API Key",
+  "settings.providers.chatgpt_subscription.action_login": "เข้าสู่ระบบ",
+  "settings.providers.chatgpt_subscription.sign_in": "เข้าสู่ระบบด้วย ChatGPT",
+  "settings.providers.chatgpt_subscription.reconnect": "เข้าสู่ระบบ ChatGPT อีกครั้ง",
+  "settings.providers.chatgpt_subscription.disconnect": "ยกเลิกการเชื่อมต่อ",
+  "settings.providers.chatgpt_subscription.manage_usage": "จัดการการใช้งาน",
+  "settings.providers.chatgpt_subscription.connected_as": "เชื่อมต่อแล้ว: {{account}}",
+  "settings.providers.chatgpt_subscription.waiting_browser": "กำลังรอการยืนยัน ChatGPT ในเบราว์เซอร์ของคุณ…",
+  "settings.providers.chatgpt_subscription.reopen_browser": "เปิดหน้าเข้าสู่ระบบอีกครั้ง",
+  "settings.providers.chatgpt_subscription.session_expired": "เซสชัน ChatGPT หมดอายุหรือถูกเพิกถอน กรุณาเข้าสู่ระบบใหม่",
+  "settings.providers.chatgpt_subscription.desktop_only": "การเข้าสู่ระบบด้วย ChatGPT รองรับเฉพาะแอปเดสก์ท็อปเท่านั้น",
+  "settings.providers.chatgpt_subscription.sign_in_failed": "เข้าสู่ระบบ ChatGPT ไม่สำเร็จ กรุณาตรวจสอบเครือข่ายแล้วลองใหม่",
+  "settings.providers.chatgpt_subscription.disconnect_failed": "ไม่สามารถยกเลิกการเชื่อมต่อได้ กรุณาลองใหม่",
+  "settings.providers.chatgpt_subscription.capabilities_note": "รองรับการวิเคราะห์ไฮไลต์ ชื่อเรื่อง ถอดเสียงในเครื่อง และปกเริ่มต้นในเครื่อง ปกภาพ AI และถอดเสียงคลาวด์ต้องใช้ API Key มาตรฐาน",
+  "settings.providers.chatgpt_subscription.models_pending": "เข้าสู่ระบบด้วย ChatGPT เพื่อดึงรายการโมเดลที่ใช้งานได้จากแผนของคุณโดยอัตโนมัติ",
+  "settings.providers.chatgpt_subscription.flag_disabled": "การเข้าสู่ระบบด้วยสมาชิก ChatGPT (Beta) ถูกหยุดชั่วคราว โปรดใช้ผู้ให้บริการแบบ API Key ไปก่อน"
 }

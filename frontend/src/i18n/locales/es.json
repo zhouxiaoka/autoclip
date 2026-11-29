@@ -2580,5 +2580,22 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "Previsualizar con mi video",
   "editing_style.brand_kit_save": "Guardar marca",
-  "editing_style.brand_kit_apply": "Aplicar marca"
+  "editing_style.brand_kit_apply": "Aplicar marca",
+  "settings.providers.chatgpt_subscription.name": "Suscripción de ChatGPT",
+  "settings.providers.chatgpt_subscription.hint": "Usa tu plan ChatGPT Plus / Pro sin configurar una clave de API.",
+  "settings.providers.chatgpt_subscription.action_login": "Iniciar sesión",
+  "settings.providers.chatgpt_subscription.sign_in": "Iniciar sesión con ChatGPT",
+  "settings.providers.chatgpt_subscription.reconnect": "Volver a iniciar sesión en ChatGPT",
+  "settings.providers.chatgpt_subscription.disconnect": "Desconectar",
+  "settings.providers.chatgpt_subscription.manage_usage": "Gestionar uso",
+  "settings.providers.chatgpt_subscription.connected_as": "Conectado: {{account}}",
+  "settings.providers.chatgpt_subscription.waiting_browser": "Esperando autorización de ChatGPT en tu navegador…",
+  "settings.providers.chatgpt_subscription.reopen_browser": "Reabrir página de inicio",
+  "settings.providers.chatgpt_subscription.session_expired": "Tu sesión de ChatGPT expiró o fue revocada. Inicia sesión de nuevo.",
+  "settings.providers.chatgpt_subscription.desktop_only": "El inicio de sesión con ChatGPT solo está disponible en la app de escritorio.",
+  "settings.providers.chatgpt_subscription.sign_in_failed": "No se pudo completar el inicio de sesión. Revisa tu conexión e inténtalo de nuevo.",
+  "settings.providers.chatgpt_subscription.disconnect_failed": "No se pudo desconectar. Inténtalo de nuevo.",
+  "settings.providers.chatgpt_subscription.capabilities_note": "Compatible con análisis de momentos clave, títulos, transcripción local y portadas locales. Las portadas generadas por IA y la transcripción en la nube requieren una clave API estándar.",
+  "settings.providers.chatgpt_subscription.models_pending": "Inicia sesión con ChatGPT para obtener automáticamente los modelos disponibles de tu plan.",
+  "settings.providers.chatgpt_subscription.flag_disabled": "El inicio de sesión con suscripción de ChatGPT (Beta) está pausado temporalmente. Usa un proveedor con clave API por ahora."
 }

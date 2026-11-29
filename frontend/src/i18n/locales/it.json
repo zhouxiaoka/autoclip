@@ -2580,5 +2580,22 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "Anteprima sul mio video",
   "editing_style.brand_kit_save": "Salva brand",
-  "editing_style.brand_kit_apply": "Applica brand"
+  "editing_style.brand_kit_apply": "Applica brand",
+  "settings.providers.chatgpt_subscription.name": "Abbonamento ChatGPT",
+  "settings.providers.chatgpt_subscription.hint": "Usa il tuo piano ChatGPT Plus / Pro senza configurare una chiave API.",
+  "settings.providers.chatgpt_subscription.action_login": "Accedi",
+  "settings.providers.chatgpt_subscription.sign_in": "Accedi con ChatGPT",
+  "settings.providers.chatgpt_subscription.reconnect": "Accedi di nuovo a ChatGPT",
+  "settings.providers.chatgpt_subscription.disconnect": "Disconnetti",
+  "settings.providers.chatgpt_subscription.manage_usage": "Gestisci utilizzo",
+  "settings.providers.chatgpt_subscription.connected_as": "Connesso: {{account}}",
+  "settings.providers.chatgpt_subscription.waiting_browser": "In attesa di autorizzazione ChatGPT nel browser…",
+  "settings.providers.chatgpt_subscription.reopen_browser": "Riapri pagina di accesso",
+  "settings.providers.chatgpt_subscription.session_expired": "La sessione ChatGPT è scaduta o revocata. Accedi nuovamente.",
+  "settings.providers.chatgpt_subscription.desktop_only": "L'accesso con ChatGPT è disponibile solo nell'app desktop.",
+  "settings.providers.chatgpt_subscription.sign_in_failed": "Accesso a ChatGPT non completato. Controlla la rete e riprova.",
+  "settings.providers.chatgpt_subscription.disconnect_failed": "Impossibile disconnettere. Riprova.",
+  "settings.providers.chatgpt_subscription.capabilities_note": "Supporta analisi degli highlight, titoli, trascrizione locale e copertine locali. Le copertine generate con IA e la trascrizione cloud richiedono una chiave API standard.",
+  "settings.providers.chatgpt_subscription.models_pending": "Accedi con ChatGPT per recuperare automaticamente i modelli disponibili nel tuo piano.",
+  "settings.providers.chatgpt_subscription.flag_disabled": "L'accesso con abbonamento ChatGPT (Beta) è temporaneamente sospeso. Per ora usa un provider con chiave API."
 }

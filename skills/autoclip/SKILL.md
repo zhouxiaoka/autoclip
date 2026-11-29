@@ -89,6 +89,14 @@ autoclip produce talk.mp4 --template solo_magenta --platform youtube_shorts --js
 
 没有「一次传入多条 source」的参数。不要自造 `sources` 数组。
 
+## 示例 4：零 API Key 模式（复用当前 Claude Code / Codex / Cursor 订阅额度）
+
+当用户没有配置 `AUTOCLIP_API_KEY`（桌面端也未配模型），但正在 Claude Code / Codex CLI / Cursor / DeepSeek Harness 等带自有订阅额度的 Agent 里使用时，走两步零模型调用链路：
+
+1. 调用 `prepare_media(source=...)`（或命令行 `autoclip ingest <source>`）——零 LLM 调用，本地完成下载与转写，返回 `project_id`、`srt_path` 与 `transcript_preview`。
+2. 由你（当前宿主 Agent）直接阅读字幕，规划好每条切片的 `start`、`end`、`title`、`hook`、`cover_title`、`caption`、`tags`。
+3. 调用 `render_from_plan(project_id=..., clips=[...], platforms=[...], template=...)`（或 `autoclip render <project_id> --plan plan.json`）——零 LLM 调用，使用 AutoClip 全套本地模板/3D 景深引擎、字幕烧录与本地封面排版直接输出成片和 ZIP 发布包。
+
 ## 平台
 
 `douyin`、`xiaohongshu`、`bilibili`、`tiktok`、`instagram_reels`、`youtube_shorts`、`youtube_long`。`reels` 和 `shorts` 是别名。

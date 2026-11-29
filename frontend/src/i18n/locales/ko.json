@@ -2580,5 +2580,22 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "내 영상으로 미리보기",
   "editing_style.brand_kit_save": "브랜드 저장",
-  "editing_style.brand_kit_apply": "브랜드 적용"
+  "editing_style.brand_kit_apply": "브랜드 적용",
+  "settings.providers.chatgpt_subscription.name": "ChatGPT 구독",
+  "settings.providers.chatgpt_subscription.hint": "API 키 없이 기존 ChatGPT Plus / Pro 구독 한도로 사용할 수 있습니다.",
+  "settings.providers.chatgpt_subscription.action_login": "로그인",
+  "settings.providers.chatgpt_subscription.sign_in": "ChatGPT로 로그인",
+  "settings.providers.chatgpt_subscription.reconnect": "ChatGPT 다시 로그인",
+  "settings.providers.chatgpt_subscription.disconnect": "연결 해제",
+  "settings.providers.chatgpt_subscription.manage_usage": "사용량 관리",
+  "settings.providers.chatgpt_subscription.connected_as": "연결됨: {{account}}",
+  "settings.providers.chatgpt_subscription.waiting_browser": "브라우저에서 ChatGPT 인증을 기다리는 중…",
+  "settings.providers.chatgpt_subscription.reopen_browser": "인증 페이지 다시 열기",
+  "settings.providers.chatgpt_subscription.session_expired": "ChatGPT 세션이 만료되었거나 취소되었습니다. 다시 로그인해 주세요.",
+  "settings.providers.chatgpt_subscription.desktop_only": "ChatGPT 구독 로그인은 데스크톱 앱에서만 지원됩니다(OS 자격 증명 저장소 필요).",
+  "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT 로그인을 완료하지 못했습니다. 네트워크를 확인 후 다시 시도해 주세요.",
+  "settings.providers.chatgpt_subscription.disconnect_failed": "연결 해제에 실패했습니다. 다시 시도해 주세요.",
+  "settings.providers.chatgpt_subscription.capabilities_note": "하이라이트 분석, 제목/문구, 로컬 자막 전사 및 기본 로컬 커버를 지원합니다. AI 이미지 커버와 클라우드 전사는 표준 API 키가 필요합니다.",
+  "settings.providers.chatgpt_subscription.models_pending": "ChatGPT에 로그인하면 구독에서 사용 가능한 모델을 자동으로 불러옵니다.",
+  "settings.providers.chatgpt_subscription.flag_disabled": "ChatGPT 구독 로그인(Beta)이 일시 중단되었습니다. 당분간 API 키 제공업체를 이용해 주세요."
 }

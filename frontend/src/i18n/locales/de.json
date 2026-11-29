@@ -2580,5 +2580,22 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "Mit meinem Video testen",
   "editing_style.brand_kit_save": "Marke speichern",
-  "editing_style.brand_kit_apply": "Marke anwenden"
+  "editing_style.brand_kit_apply": "Marke anwenden",
+  "settings.providers.chatgpt_subscription.name": "ChatGPT-Abonnement",
+  "settings.providers.chatgpt_subscription.hint": "Nutze dein bestehendes ChatGPT Plus / Pro-Abo ohne API-Schlüssel.",
+  "settings.providers.chatgpt_subscription.action_login": "Anmelden",
+  "settings.providers.chatgpt_subscription.sign_in": "Mit ChatGPT anmelden",
+  "settings.providers.chatgpt_subscription.reconnect": "Erneut bei ChatGPT anmelden",
+  "settings.providers.chatgpt_subscription.disconnect": "Trennen",
+  "settings.providers.chatgpt_subscription.manage_usage": "Nutzung verwalten",
+  "settings.providers.chatgpt_subscription.connected_as": "Verbunden: {{account}}",
+  "settings.providers.chatgpt_subscription.waiting_browser": "Warte auf ChatGPT-Autorisierung im Browser…",
+  "settings.providers.chatgpt_subscription.reopen_browser": "Anmeldeseite erneut öffnen",
+  "settings.providers.chatgpt_subscription.session_expired": "Deine ChatGPT-Sitzung ist abgelaufen oder wurde widerrufen. Bitte erneut anmelden.",
+  "settings.providers.chatgpt_subscription.desktop_only": "Die Anmeldung mit ChatGPT ist nur in der Desktop-App verfügbar.",
+  "settings.providers.chatgpt_subscription.sign_in_failed": "ChatGPT-Anmeldung fehlgeschlagen. Prüfe dein Netzwerk und versuche es erneut.",
+  "settings.providers.chatgpt_subscription.disconnect_failed": "Trennen fehlgeschlagen. Bitte erneut versuchen.",
+  "settings.providers.chatgpt_subscription.capabilities_note": "Unterstützt Highlight-Analyse, Titel, lokale Transkription und lokale Standard-Cover. KI-Bild-Cover und Cloud-Transkription erfordern einen Standard-API-Schlüssel.",
+  "settings.providers.chatgpt_subscription.models_pending": "Melde dich bei ChatGPT an, um verfügbare Modelle deines Abos automatisch abzurufen.",
+  "settings.providers.chatgpt_subscription.flag_disabled": "Die Anmeldung mit einem ChatGPT-Abo (Beta) ist vorübergehend pausiert. Bitte nutze vorerst einen API-Key-Anbieter."
 }
