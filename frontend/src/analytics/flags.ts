@@ -33,6 +33,7 @@ export const FLAG_NAMES = [
   'qa_gate_blocking',
   'pkg_templates_v1',
   'pkg_template_picker_visual',
+  'studio_template_cloner_v1',
   'mcp_v2_tools',
 ] as const
 
@@ -56,6 +57,7 @@ export const FLAG_SPEC: Record<FlagName, FlagSpec> = {
   qa_gate_blocking: { kind: 'variant', variants: ['off', 'shadow', 'block'], treatment: 'block' },
   pkg_templates_v1: { kind: 'boolean' },
   pkg_template_picker_visual: { kind: 'boolean' },
+  studio_template_cloner_v1: { kind: 'boolean' },
   mcp_v2_tools: { kind: 'boolean' },
 }
 
@@ -114,6 +116,7 @@ const SAFE_OFF: Partial<Record<FlagName, FlagValue>> = {
   qa_gate_blocking: 'off',
   pkg_templates_v1: false,
   pkg_template_picker_visual: false,
+  studio_template_cloner_v1: false,
   mcp_v2_tools: false,
 }
 
