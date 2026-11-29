@@ -34,7 +34,7 @@ cp env.example .env
 
 The commands above apply to macOS/Linux. Prepare Windows desktop development and packaging toolchains according to [BUILD_GUIDE.md](docs/BUILD_GUIDE.md) and [scripts/README.md](scripts/README.md); do not assume the POSIX Web startup scripts will work.
 
-Web development requires Redis. After preparing it, use `./start_autoclip.sh`; see the startup guide for management commands and manual startup methods. The desktop backend is managed by Tauri, with `backend/desktop_main.py` as the entry point. See [DOCKER.md](docs/DOCKER.md) for container deployment and [the corresponding guide](docs/CLI_AND_MCP.md) for CLI/MCP usage.
+Web development requires Redis. After preparing it, run `bash scripts/ops/start_autoclip.sh` from the repository root. The launcher resolves paths relative to itself, so you can also call it from another directory using its path (for example, `bash /path/to/autoclip/scripts/ops/start_autoclip.sh`). See the startup guide for management commands and manual startup methods. The desktop backend is managed by Tauri, with `backend/desktop_main.py` as the entry point. See [DOCKER.md](docs/DOCKER.md) for container deployment and [the corresponding guide](docs/CLI_AND_MCP.md) for CLI/MCP usage.
 
 ## Make and Verify Changes
 
