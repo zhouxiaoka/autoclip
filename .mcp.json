@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "autoclip": {
+      "command": "uvx",
+      "args": ["autoclip-mcp"],
+      "env": {
+        "AUTOCLIP_API_KEY": "${AUTOCLIP_API_KEY}"
+      },
+      "startup_timeout_sec": 120
+    }
+  }
+}

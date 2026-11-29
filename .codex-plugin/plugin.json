@@ -1,0 +1,46 @@
+{
+  "name": "autoclip",
+  "version": "1.6.4",
+  "description": "Agent skills and the official AutoClip MCP server for local-first AI clipping: turn long videos and links into ready-to-post shorts, covers, and publish kits.",
+  "author": {
+    "name": "zhouxiaoka",
+    "url": "https://github.com/zhouxiaoka"
+  },
+  "homepage": "https://zhouxiaoka.github.io/autoclip_intro/",
+  "repository": "https://github.com/zhouxiaoka/autoclip",
+  "license": "MIT",
+  "keywords": [
+    "autoclip",
+    "video",
+    "clips",
+    "short-form",
+    "mcp",
+    "tiktok",
+    "youtube-shorts",
+    "ffmpeg",
+    "agent-skills"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "AutoClip",
+    "shortDescription": "Local-first AI clipping with MCP",
+    "longDescription": "Packages the AutoClip user skills that live in this repository with the official autoclip-mcp server (uvx autoclip-mcp). The autoclip skill turns a YouTube or Bilibili link, or a local long video, into platform-ready clips, covers, captions, and ZIP publish kits through the same pipeline as the desktop app (including zero-API-key prepare_media + render_from_plan workflows). The template-cloner skill reverse-engineers a reference video into a hot-updatable AutoClip template. The bundled MCP config starts the stdio server and forwards AUTOCLIP_API_KEY from the environment; the key is optional when the desktop app already has a model key saved or when using the zero-key split workflow. Requires Python 3.10+ (3.11 recommended), uv (uvx), and ffmpeg on PATH. First uvx startup can take tens of seconds, so the config sets startup_timeout_sec to 120.",
+    "developerName": "zhouxiaoka",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://zhouxiaoka.github.io/autoclip_intro/",
+    "brandColor": "#000000",
+    "composerIcon": "./mcpb/icon.png",
+    "logo": "./mcpb/icon.png",
+    "defaultPrompt": [
+      "Clip /path/to/podcast.mp4 into vertical TikTok and YouTube Shorts and export ready-to-post kits",
+      "Download this YouTube interview URL, generate 9:16 Reels with burned-in English captions, and give me the output folder",
+      "Clone the typography and layout of this reference video into a new AutoClip template"
+    ]
+  }
+}
