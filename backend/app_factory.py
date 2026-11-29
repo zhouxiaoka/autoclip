@@ -4,7 +4,9 @@
 """
 import logging
 import os
+from pathlib import Path
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -24,6 +26,7 @@ from fastapi import HTTPException
 from backend.core.local_origin_guard import LocalOriginGuard, allowed_origins
 
 logger = logging.getLogger(__name__)
+WEB_DIST_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 
 def create_app(mode: str = "web") -> FastAPI:
     """
@@ -254,4 +257,9 @@ def create_app(mode: str = "web") -> FastAPI:
                 content={"status": "error", "detail": str(e)}
             )
     
+    # HashRouter only needs index.html at /. Mount last so API routes retain
+    # precedence; expose only the built frontend, never the project/data root.
+    if mode == "web" and (WEB_DIST_DIR / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=WEB_DIST_DIR, html=True), name="frontend")
+
     return app
