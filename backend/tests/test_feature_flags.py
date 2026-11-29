@@ -20,8 +20,13 @@ def test_frontend_and_backend_defaults_match_and_are_off():
     # 1.5.7: editing styles, the visual picker and MCP v2 ship on.
     assert flag_enabled(DEFAULTS, 'pkg_templates_v1') is True
     assert flag_enabled(DEFAULTS, 'pkg_template_picker_visual') is True
+    assert flag_enabled(DEFAULTS, 'studio_template_cloner_v1') is True
     assert flag_enabled(DEFAULTS, 'mcp_v2_tools') is True
+    assert flag_enabled(DEFAULTS, 'chatgpt_subscription_v1') is True
     assert resolve_features({'pkg_template_picker_visual': True, 'autoclip_safe_mode': True}, env='')['pkg_template_picker_visual'] is False
+    assert resolve_features({'studio_template_cloner_v1': True, 'autoclip_safe_mode': True}, env='')['studio_template_cloner_v1'] is False
+    assert resolve_features({'chatgpt_subscription_v1': True, 'autoclip_safe_mode': True}, env='')['chatgpt_subscription_v1'] is False
+    assert resolve_features(None, env='chatgpt_subscription_v1=off')['chatgpt_subscription_v1'] is False
 
 
 def test_qa_and_template_defaults_and_safe_mode():

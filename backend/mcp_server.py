@@ -57,9 +57,14 @@ except ImportError:  # mcp 1.x
     except ImportError as e:  # pragma: no cover
         raise SystemExit("缺少 mcp SDK：pip install mcp") from e
 
-INSTRUCTIONS = """AutoClip 1.5 把长视频自动制作成适合指定平台的视频、封面、发布文案和 ZIP 发布包。
+INSTRUCTIONS = """AutoClip 把长视频自动制作成适合指定平台的视频、封面、发布文案和 ZIP 发布包。
 优先用 start_quick_output + get_quick_output_status；platforms 支持 douyin、xiaohongshu、bilibili、tiktok、reels、shorts、youtube_long。
 共用桌面的模型与片尾设置；没有字幕时自动转写。完成后 export_kits=true 获取发布包。
+【零 API Key 模式（复用当前 Claude Code / Codex / Cursor / Gemini 订阅额度）】：
+如果未配置 AUTOCLIP_API_KEY 且桌面端也没有配模型，直接走两步零模型调用链路：
+1) 调用 prepare_media(source=...) 获取 project_id 与本地转写字幕 transcript_preview / srt_path（0 LLM 调用）；
+2) 由你（当前宿主 Agent）自行阅读字幕选出高光片段、标题与发布文案；
+3) 调用 render_from_plan(project_id=..., clips=[...], platforms=[...], template=...) 本地渲染成片、封面与发布包（0 LLM 调用）。
 需要旧的原始切片 / 合集时，用户给一个本地视频路径 → 调 clip_video（或 start_clip_job + get_job_status 轮询）→
 把返回的切片列表（标题 / 时间段 / 评分 / 文件路径）整理给用户。
 没有字幕时会用本地 Whisper 转写，首次较慢。想省钱或离线：provider="ollama"（需本机装 Ollama）。
@@ -75,6 +80,66 @@ server = _Server(
 @server.tool(name='get_version', description='读取 AutoClip CLI / MCP 的版本号，核对同事的测试环境。')
 def get_version() -> Dict[str, Any]:
     return {'version': __version__}
+
+
+@server.tool(
+    name='prepare_media',
+    description='零 API Key 预处理（不调用任何 LLM）：导入本地视频或 HTTPS YouTube/B 站链接，执行本地转写并返回 project_id、视频时长、srt_path 与字幕分段，供当前 Agent 用自身订阅额度分析高光后再调用 render_from_plan 出片。',
+)
+def prepare_media_tool(
+    source: str,
+    name: Optional[str] = None,
+    srt_path: Optional[str] = None,
+    browser: Optional[str] = None,
+    transcribe: bool = True,
+    extract_keyframes: bool = False,
+) -> Dict[str, Any]:
+    from backend.services import zero_key_pipeline
+    try:
+        return zero_key_pipeline.prepare_media(
+            source,
+            name=name,
+            srt_path=srt_path,
+            browser=browser,
+            transcribe=transcribe,
+            extract_keyframes=extract_keyframes,
+        )
+    except (ValueError, FileNotFoundError) as error:
+        return {'ok': False, 'error_code': 'invalid_input', 'error': str(error), 'llm_calls': 0}
+    except Exception as error:  # noqa: BLE001
+        return {'ok': False, 'error_code': 'failed', 'error': str(error), 'llm_calls': 0}
+
+
+@server.tool(
+    name='render_from_plan',
+    description='零 API Key 出片（不调用任何 LLM）：接收当前 Agent 生成的 clips 切片方案（每条含 title、start、end 或 scenes，以及可选 hook/cover_title/caption/tags），按 platforms 与 template 本地渲染成片、默认排版封面与 ZIP 发布包。',
+)
+def render_from_plan_tool(
+    project_id: str,
+    clips: List[Dict[str, Any]],
+    platforms: Optional[List[str]] = None,
+    template: Optional[str] = None,
+    subtitles: bool = True,
+    brand_outro: bool = False,
+    export_kits: bool = True,
+) -> Dict[str, Any]:
+    from backend.services import zero_key_pipeline
+    try:
+        return zero_key_pipeline.render_from_plan(
+            project_id,
+            {
+                'clips': clips,
+                'platforms': platforms or ['douyin'],
+                'template': template,
+                'subtitles': subtitles,
+                'brand_outro': brand_outro,
+            },
+            export_kits=export_kits,
+        )
+    except (ValueError, FileNotFoundError) as error:
+        return {'ok': False, 'error_code': 'invalid_input', 'error': str(error), 'llm_calls': 0}
+    except Exception as error:  # noqa: BLE001
+        return {'ok': False, 'error_code': 'failed', 'error': str(error), 'llm_calls': 0}
 
 
 @server.tool(name='start_quick_output', description='一键出片：本地视频或 HTTPS 的 YouTube / B 站链接，按 platforms 自动制作视频、封面和发布文案。template 可选 editorial / street / news / cinema / classic，且只在 mcp_v2_tools 打开时接受；关闭时传了风格返回 disabled。返回的 template 是实际用的风格，requested_template 是请求值。共用桌面 AI 与片尾设置，立即返回 project_id；之后用 get_quick_output_status 查询。')

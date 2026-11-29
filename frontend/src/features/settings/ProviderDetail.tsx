@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { ModelEntry } from './modelSettingsApi'
+import type { Connection, ModelEntry } from './modelSettingsApi'
 import { t } from '../../i18n'
 import { Btn, Icon, Row, StatusDot } from '../../ui'
 import { openExternalLink } from '../../utils/externalLinks'
@@ -7,6 +7,7 @@ import SpeechRecognitionConfig from '../../components/SpeechRecognitionConfig'
 import type { ProviderPreset } from './providerPresets'
 import type { ModelSettingsStore } from './useModelSettings'
 import ProviderFields from './ProviderFields'
+import SubscriptionProviderDetail from './SubscriptionProviderDetail'
 import CustomRequestOptions from './CustomRequestOptions'
 import { hasRequestHeaderAuth, requestScopeIdentity } from './requestOptions'
 import { presetKey } from './modelSettingsLogic'
@@ -53,11 +54,12 @@ const MODEL_GROUP: Array<{ key: GroupKey; title: string; open: boolean }> = [
 ]
 
 export default function ProviderDetail({
-  preset, m, asrReady = {}, onBack,
+  preset, m, asrReady = {}, chatgptSubscriptionEnabled = true, onBack,
 }: {
   preset: ProviderPreset
   m: ModelSettingsStore
   asrReady?: LocalAsrReady
+  chatgptSubscriptionEnabled?: boolean
   onBack: () => void
 }) {
   const { settings, lists, busy, listErrors } = m
@@ -88,7 +90,7 @@ export default function ProviderDetail({
   const fetched = !!list && list.preview !== true && list.source !== 'catalog'
   const models = fetched ? list!.models : []
   const needsEndpoint = kind === 'needs_endpoint' || (kind === 'guide' && !preset.base_url)
-  const canTest = kind === 'legacy' || kind === 'compatible' || needsEndpoint
+  const canTest = kind === 'legacy' || kind === 'compatible' || kind === 'oauth_subscription' || needsEndpoint
   const packagedRegister = preset.sponsor?.register_url || ''
   const showPromo = promotionAllowsUpsell(preset.id) && (!!preset.sponsor || !!promotionRegisterUrl(preset.id, packagedRegister))
   const customBadge = promotionBadge(preset.id)
@@ -129,9 +131,14 @@ export default function ProviderDetail({
   const listing = connection && busy[connection.id]
   const status = connection?.validation_status
   const testDisabled = !connection || connection._request_scope_conflict || testing || (
-    preset.auth === 'api_key' && !(connection.api_key || '').trim() && !connection.has_key
-      && !(compatible(connection) && hasRequestHeaderAuth(connection))
-  ) || !connection.base_url.trim()
+    kind === 'oauth_subscription'
+      ? !connected
+      : (
+          (preset.auth === 'api_key' && !(connection.api_key || '').trim() && !connection.has_key
+            && !(compatible(connection) && hasRequestHeaderAuth(connection)))
+          || !connection.base_url.trim()
+        )
+  )
 
   return (
     <div className="ac-provider-detail" data-provider-id={preset.id} data-connect-kind={kind} data-layout="v6-stack" data-sponsor={showPromo ? '1' : undefined}>
@@ -146,6 +153,7 @@ export default function ProviderDetail({
             </span>
           )}
           {name}
+          {kind === 'oauth_subscription' && <span className="ac-badge">Beta</span>}
           {showPromo && (
             customBadge !== undefined
               ? (customBadge ? <span className="ac-badge" data-promo="sponsor">{customBadge}</span> : null)
@@ -183,6 +191,62 @@ export default function ProviderDetail({
               <p className="ac-note">{t('请先填写接口地址，再测试连接。')}</p>
             )}
 
+            {kind === 'oauth_subscription' && connection && (
+              <SubscriptionProviderDetail
+                connection={connection}
+                signInDisabled={!chatgptSubscriptionEnabled}
+                onConnected={({ connectionId, accountLabel, models: fetchedModels, supportsVision }) => {
+                  const defaultModel = fetchedModels[0]?.id || preset.default_model || 'gpt-5'
+                  const patch: Partial<Connection> = {
+                    name: 'ChatGPT',
+                    provider: 'chatgpt_subscription',
+                    base_url: preset.base_url,
+                    has_key: true,
+                    api_key_masked: accountLabel,
+                    validation_status: 'ok',
+                    supports_vision: supportsVision,
+                    oauth_status: {
+                      supported: true,
+                      connected: true,
+                      status: 'connected',
+                      account_label: accountLabel,
+                      needs_reauth: false,
+                    },
+                    ...(fetchedModels.length ? { enabled_model_ids: fetchedModels.map(item => item.id) } : {}),
+                  }
+                  const savedId = m.ensureCatalogProvider(preset.id, patch, !settings.analysis) || connectionId
+                  editingConnectionId.current = savedId
+                  if (!settings.analysis && defaultModel) {
+                    m.update({
+                      analysis: {
+                        connection_id: savedId,
+                        model: defaultModel,
+                        capability: supportsVision ? 'multimodal' : 'text',
+                        model_source: 'preset',
+                      },
+                    })
+                  }
+                }}
+                onDisconnected={() => {
+                  if (persisted) {
+                    m.editConnection(persisted, {
+                      has_key: false,
+                      api_key_masked: '',
+                      validation_status: 'unchecked',
+                      supports_vision: null,
+                      oauth_status: {
+                        supported: true,
+                        connected: false,
+                        status: 'disconnected',
+                        account_label: '',
+                        needs_reauth: false,
+                      },
+                    })
+                  }
+                }}
+              />
+            )}
+
             {(kind === 'legacy' || kind === 'compatible') && connection && (
               <ProviderFields
                 connection={connection}
@@ -216,7 +280,7 @@ export default function ProviderDetail({
               </div>
             )}
 
-            {canTest && connection && (
+            {canTest && connection && (kind !== 'oauth_subscription' || connected) && (
               <div className="ac-provider-test-row">
                 <p className="ac-note">{t('settings.providers.test_cost')}</p>
                 {persisted && <p className="ac-note">{t('自动匹配剪辑、画面理解、转写和封面模型。有云端转写时，音频会发送给这家服务商。')}</p>}
@@ -337,7 +401,9 @@ export default function ProviderDetail({
             )}
             {fetched && models.length > 0 && <ModelGroups models={models} enabled={enabledSet} onToggle={persisted ? toggleModels : undefined} onDeclare={persisted ? (id, role) => m.declareModel(persisted, id, role) : undefined} />}
             {connection && !busy[connection.id] && !fetched && (
-              <p className="ac-note" data-models-hint="pending">{t('填写 API 密钥并测通后，将自动拉取可用模型。')}</p>
+              <p className="ac-note" data-models-hint="pending">
+                {t(kind === 'oauth_subscription' ? 'settings.providers.chatgpt_subscription.models_pending' : '填写 API 密钥并测通后，将自动拉取可用模型。')}
+              </p>
             )}
             {connection && !busy[connection.id] && fetched && !models.length && (
               <p className="ac-note">{t('settings.providers.models_empty')}</p>

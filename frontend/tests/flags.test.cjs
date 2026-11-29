@@ -44,7 +44,7 @@ function load(options = {}) {
   return { flags: module.exports, calls, storage, remote, setAnalytics: value => { enabled = value } }
 }
 
-const DEFAULT_ON = ['pkg_templates_v1', 'pkg_template_picker_visual', 'mcp_v2_tools']
+const DEFAULT_ON = ['pkg_templates_v1', 'pkg_template_picker_visual', 'studio_template_cloner_v1', 'mcp_v2_tools', 'chatgpt_subscription_v1']
 
 test('build defaults: off except the 1.5.7 default-on features', () => {
   const { flags } = load()

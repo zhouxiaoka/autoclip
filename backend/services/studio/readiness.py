@@ -23,6 +23,9 @@ def _connection_ready(connection) -> bool:
         return True
     if connection.provider == 'compatible' and connection.base_url:
         return True
+    if connection.provider == 'chatgpt_subscription':
+        from backend.services import chatgpt_siwc
+        return bool(chatgpt_siwc.get_status(connection.id).get('connected'))
     return bool(connection.api_key)
 
 

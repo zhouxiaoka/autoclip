@@ -107,6 +107,7 @@
     ],
     "provider": [
       "apimart",
+      "chatgpt_subscription",
       "api88",
       "infistar",
       "cometapi",
@@ -189,6 +190,11 @@
       "error",
       "blocked",
       "unknown"
+    ],
+    "subscription_auth_outcome": [
+      "success",
+      "cancelled",
+      "error"
     ],
     "source_type": [
       "file",
@@ -1529,6 +1535,23 @@
           "format": "integer",
           "minimum": 0
         }
+      }
+    },
+    "subscription_auth_finished": {
+      "status": "keep",
+      "domain": "provider",
+      "required": [
+        "provider",
+        "outcome"
+      ],
+      "required_when": {
+        "outcome=error": [
+          "error_code"
+        ]
+      },
+      "enums": {
+        "provider": "provider",
+        "outcome": "subscription_auth_outcome"
       }
     }
   }

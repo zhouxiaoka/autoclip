@@ -57,6 +57,7 @@ export const PROVIDER_ICONS: Readonly<Partial<Record<string, ProviderIcon>>> = {
   cometapi: color(cometapi),
   novita: color(novita),
   poyo: color(poyo),
+  chatgpt_subscription: mono(openai),
   openai: mono(openai),
   deepseek: color(deepseek),
   gemini: color(gemini),

@@ -13,5 +13,7 @@
   "qa_gate_blocking": "shadow",
   "pkg_templates_v1": true,
   "pkg_template_picker_visual": true,
-  "mcp_v2_tools": true
+  "studio_template_cloner_v1": true,
+  "mcp_v2_tools": true,
+  "chatgpt_subscription_v1": true
 }
