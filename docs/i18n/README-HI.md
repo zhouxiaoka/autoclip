@@ -291,6 +291,7 @@ AI कोडिंग एजेंट्स को सीधे आपके ट
 
 ```bash
 uvx autoclip-mcp
+pip install autoclip-mcp
 npx skills add zhouxiaoka/autoclip
 
 autoclip --version
@@ -310,6 +311,8 @@ python -m pip install --force-reinstall --no-deps autoclip_mcp-*-py3-none-any.wh
 # Or install from source
 python -m pip install --no-deps .
 ```
+
+ऑफ़लाइन `.whl` इंस्टॉल करते समय मूल फ़ाइल नाम बनाए रखें (इसे छोटा या रीनेम न करें, वरना `pip` `Invalid wheel filename` त्रुटि देगा)।
 
 बिना पब्लिश किए लोकल MCPB बंडल बनाने के लिए, `python scripts/pack_mcpb.py` चलाएं (कभी भी `smithery mcp publish` स्वचालित रूप से न चलाएं)।
 

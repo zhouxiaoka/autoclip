@@ -54,11 +54,12 @@ export function patchShot(scene: Scene, time: number, changes: Partial<CropPoint
 export interface Candidate extends Scene { kind: 'visual' | 'legacy' }
 export interface CandidateList { duration: number; candidates: Candidate[]; warnings: string[] }
 export interface Packaging {
-  version: 1; template: 'interview_zh' | 'podcast_en'; audience_language: 'zh' | 'en'; source_language: 'zh' | 'en' | 'other'
+  version: 1; template: 'interview_zh' | 'podcast_en'; audience_language: 'zh' | 'en' | 'ja'; source_language: 'zh' | 'en' | 'ja' | 'other'
   title_lines: string[]; title_accent_line: number
   cues: { start: number; end: number; text: string; original: string }[]
   speakers: { at: number; name: string; role: string }[]
   tags: { at: number; text: string }[]; tags_enabled: boolean; captions_enabled?: boolean
+  issue?: string; issue_enabled?: boolean
   highlights: { at: number; text: string }[]
   burned_captions: boolean; fallback: boolean
   fallback_captions?: 'source' | 'translated' | null

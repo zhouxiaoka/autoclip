@@ -242,6 +242,7 @@ Intel Mac / Linux は Docker または CLI を利用できます。デスクト�
 
 ```bash
 uvx autoclip-mcp
+pip install autoclip-mcp
 npx skills add zhouxiaoka/autoclip
 
 autoclip --version
@@ -261,6 +262,8 @@ python -m pip install --force-reinstall --no-deps autoclip_mcp-*-py3-none-any.wh
 # Or install from source
 python -m pip install --no-deps .
 ```
+
+オフラインで `.whl` をインストールする際は元のファイル名をそのまま保持してください（短縮・リネームすると `pip` が `Invalid wheel filename` エラーになります）。
 
 To build a local MCPB bundle without publishing, run `python scripts/pack_mcpb.py` (never run `smithery mcp publish` automatically).
 

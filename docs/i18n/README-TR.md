@@ -244,6 +244,7 @@ Intel Mac için masaüstü sürümü yoktur. Intel Mac ve Linux için Docker vey
 
 ```bash
 uvx autoclip-mcp
+pip install autoclip-mcp
 npx skills add zhouxiaoka/autoclip
 
 autoclip --version
@@ -263,6 +264,8 @@ python -m pip install --force-reinstall --no-deps autoclip_mcp-*-py3-none-any.wh
 # Or install from source
 python -m pip install --no-deps .
 ```
+
+Çevrimdışı `.whl` kurulumunda orijinal dosya adını koruyun (kısaltmayın veya yeniden adlandırmayın, aksi halde `pip` `Invalid wheel filename` hatası verir).
 
 To build a local MCPB bundle without publishing, run `python scripts/pack_mcpb.py` (never run `smithery mcp publish` automatically).
 

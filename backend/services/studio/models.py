@@ -142,8 +142,8 @@ class Packaging(BaseModel):
 
     version: Literal[1, 2] = 1
     template: str
-    audience_language: Literal['zh', 'en']
-    source_language: Literal['zh', 'en', 'other'] = 'other'
+    audience_language: Literal['zh', 'en', 'ja']
+    source_language: Literal['zh', 'en', 'ja', 'other'] = 'other'
     title_lines: list[str] = Field(default_factory=list, max_length=2)
     title_accent_line: int = Field(default=1, ge=0, le=1)
     cues: list[PackagingCue] = Field(default_factory=list, max_length=600)
@@ -168,6 +168,8 @@ class Packaging(BaseModel):
     deck: str = Field(default='', max_length=80)
     # Magazine folio, for example "DWARKESH PODCAST · 2026.04.15". Empty keeps 原片 only.
     issue: str = Field(default='', max_length=80)
+    # #722: allow hiding the original channel/source folio on editorial-style templates.
+    issue_enabled: bool = True
     emphasis: list[PackagingMark] = Field(default_factory=list, max_length=12)
     numbers: list[PackagingNumber] = Field(default_factory=list, max_length=6)
     gloss: list[PackagingGloss] = Field(default_factory=list, max_length=6)

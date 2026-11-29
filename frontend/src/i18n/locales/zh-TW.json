@@ -1870,8 +1870,8 @@
   "LM Studio（本地）": "LM Studio（本機）",
   "MiniMax": "MiniMax",
   "MiniMax International": "MiniMax International",
-  "MiniMax 国内。当前预置协议为 Anthropic Messages。": "MiniMax 中國國內。目前預設協定為 Anthropic Messages。",
-  "MiniMax 国际。预置协议为 Anthropic Messages。": "MiniMax 國際。預設協定為 Anthropic Messages。",
+  "MiniMax 国内。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax 中國大陸。OpenAI 相容，支援標準 API Key 與 Token Plan。",
+  "MiniMax 国际。OpenAI 兼容，支持标准 API Key 与 Token Plan。": "MiniMax 國際。OpenAI 相容，支援標準 API Key 與 Token Plan。",
   "Mistral": "Mistral",
   "Mistral。首版按 OpenAI 兼容地址预置。": "Mistral。首版預設使用 OpenAI 相容位址。",
   "Moonshot AI": "Moonshot AI",
@@ -2597,5 +2597,7 @@
   "settings.providers.chatgpt_subscription.disconnect_failed": "中斷連線失敗，請重試。",
   "settings.providers.chatgpt_subscription.capabilities_note": "支援高光分析、標題與文案、本地轉寫與預設排版封面；AI 生圖封面與雲端轉寫需另配標準 API Key。",
   "settings.providers.chatgpt_subscription.models_pending": "完成 ChatGPT 登入後，將自動拉取訂閱可用模型。",
-  "settings.providers.chatgpt_subscription.flag_disabled": "ChatGPT 訂閱登入（Beta）目前暫停開放，請先使用 API Key 服務商。"
+  "settings.providers.chatgpt_subscription.flag_disabled": "ChatGPT 訂閱登入（Beta）目前暫停開放，請先使用 API Key 服務商。",
+  "原频道/出处": "原頻道/出處",
+  "关闭后隐藏画面中的原频道名与出处标注。": "關閉後隱藏畫面中的原頻道名稱與出處標註。"
 }
