@@ -30,7 +30,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install template factory dependencies
-        run: python -m pip install --upgrade pip pydantic pyyaml
+        run: python -m pip install --upgrade pip -r requirements.txt
 
       - name: Verify and pack all templates
         run: |
