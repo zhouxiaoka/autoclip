@@ -30,6 +30,7 @@ DEFAULTS: dict[str, bool | str] = {
     # forces them off.
     'pkg_templates_v1': True,
     'pkg_template_picker_visual': True,
+    'studio_template_cloner_v1': True,
     'mcp_v2_tools': True,
 }
 
@@ -38,6 +39,7 @@ SAFE_OFF: dict[str, bool | str] = {
     'qa_gate_blocking': 'off',
     'pkg_templates_v1': False,
     'pkg_template_picker_visual': False,
+    'studio_template_cloner_v1': False,
     'mcp_v2_tools': False,
 }
 

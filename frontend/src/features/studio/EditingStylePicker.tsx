@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Modal } from 'antd'
 import { getLocale, t } from '../../i18n'
+import { useFlag } from '../../analytics/flags'
 import { telemetryId } from '../../analytics/workflow'
 import { trackTemplateOverride, trackTemplatePickerShown, trackTemplatePreviewFailed, trackTemplatePreviewPlayed, trackTemplateRestore } from '../../analytics/studio'
 import { requestStyleRecommendation } from './editingStyleClient'
@@ -89,6 +90,7 @@ export default function EditingStylePicker({
   const [activeCategory, setActiveCategory] = useState<string>('all')
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [cloneOpen, setCloneOpen] = useState(false)
+  const clonerEnabled = useFlag('studio_template_cloner_v1') === true
   const [importing, setImporting] = useState(false)
   const importInputRef = useRef<HTMLInputElement | null>(null)
   const [brandKit, setBrandKit] = useState<{ accent_color: string; font_scale: string } | null>(() => {
@@ -525,29 +527,33 @@ export default function EditingStylePicker({
     <div className="studio-style-toolbar">
       <p className="studio-muted" style={{ margin: 0 }}>{t('editing_style.lead_ready')}</p>
       <div className="studio-style-toolbar-actions">
-        <button
-          type="button"
-          className="studio-style-all-btn"
-          disabled={disabled}
-          onClick={() => setCloneOpen(true)}
-        >
-          {t('editing_style.clone.btn')}
-        </button>
-        <input
-          ref={importInputRef}
-          type="file"
-          accept=".zip,application/zip"
-          style={{ display: 'none' }}
-          onChange={e => void onImportZip(e.target.files?.[0])}
-        />
-        <button
-          type="button"
-          className="studio-style-all-btn"
-          disabled={disabled || importing}
-          onClick={() => importInputRef.current?.click()}
-        >
-          {importing ? t('editing_style.importing') : t('editing_style.import_zip')}
-        </button>
+        {clonerEnabled ? (
+          <>
+            <button
+              type="button"
+              className="studio-style-all-btn"
+              disabled={disabled}
+              onClick={() => setCloneOpen(true)}
+            >
+              {t('editing_style.clone.btn')}
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".zip,application/zip"
+              style={{ display: 'none' }}
+              onChange={e => void onImportZip(e.target.files?.[0])}
+            />
+            <button
+              type="button"
+              className="studio-style-all-btn"
+              disabled={disabled || importing}
+              onClick={() => importInputRef.current?.click()}
+            >
+              {importing ? t('editing_style.importing') : t('editing_style.import_zip')}
+            </button>
+          </>
+        ) : null}
         {totalCount > 5 ? (
           <button
             type="button"
@@ -707,7 +713,6 @@ export default function EditingStylePicker({
             ) : item.badge ? (
               <span className="studio-style-badge">{item.badge.toUpperCase()}</span>
             ) : null}
-            {item.removable ? <button type="button" className="studio-style-remove-btn" title={t('editing_style.uninstall')} aria-label={t('editing_style.uninstall')} onClick={event => { event.stopPropagation(); void onUninstall(id) }}>×</button> : null}
             {item.update_available ? <button type="button" className="studio-style-preview-btn" onClick={event => { event.stopPropagation(); void onInstallRemote(id) }}>{installingId === id ? t('editing_style.installing') : t('editing_style.update')}</button> : null}
             <span className={`studio-style-radio${on ? ' is-on' : ''}`} aria-hidden="true">{on ? '✓' : ''}</span>
             <span className="studio-style-mark" aria-hidden="true">{t('editing_style.preview_mark')}</span>
@@ -810,16 +815,18 @@ export default function EditingStylePicker({
         })}
       </div>
     </Modal>
-    <TemplateCloneModal
-      open={cloneOpen}
-      previewFile={file}
-      onClose={() => setCloneOpen(false)}
-      onSaved={id => {
-        setCloneOpen(false)
-        chooseFromGallery(id)
-      }}
-    />
-    {(() => {
+    {clonerEnabled ? (
+      <TemplateCloneModal
+        open={cloneOpen}
+        previewFile={file}
+        onClose={() => setCloneOpen(false)}
+        onSaved={id => {
+          setCloneOpen(false)
+          chooseFromGallery(id)
+        }}
+      />
+    ) : null}
+    {clonerEnabled && (() => {
       const selItem = itemById.get(selected)
       const vars = selItem?.variables || []
       if (!selItem || (!vars.length && selItem.source !== 'installed')) return null
