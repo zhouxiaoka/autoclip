@@ -24,6 +24,7 @@
   margin: 0;
   font-size: 15.5px;
   font-weight: 600;
+  color: var(--ac-ink, #1a1a19);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -63,6 +64,7 @@
   margin: 0;
   font-size: 14.5px;
   font-weight: 600;
+  color: var(--ac-ink, #1a1a19);
 }
 .ac-clone-url-row {
   margin: 14px auto 0;
