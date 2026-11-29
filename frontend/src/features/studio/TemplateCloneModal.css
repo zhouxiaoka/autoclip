@@ -6,6 +6,25 @@
   color: var(--ac-ink, #1a1a19);
   border: 1px solid var(--ac-line, #ebe9e4);
 }
+.ac-clone-btn-wrap {
+  position: relative;
+  overflow: visible !important;
+}
+.ac-clone-new-badge {
+  position: absolute;
+  top: -7px;
+  right: -8px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--ac-accent, #2d6bff);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  pointer-events: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .28);
+}
 .ac-clone-head {
   padding: 16px 22px;
   border-bottom: 1px solid var(--ac-line, #ebe9e4);
