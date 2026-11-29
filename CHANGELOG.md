@@ -13,17 +13,29 @@ _（本周尚无改动）_
 
 ### 要点
 
+#### English
+- Added "✦ Clone Style": drop a reference video or link to clone its editing style with live preview
+- Added 2 new motion templates, plus custom brand colors, font sizes, and 3D depth controls
+- Added Sign in with ChatGPT (Beta) to clip with your existing subscription—no API key needed
+- Improved Japanese & Spanish subtitle layout and fixed Ollama and MiniMax provider connections
+
 #### 中文
 - 新增「✦ 克隆风格」：上传参考视频或链接，一键复刻同款剪辑模板并实拍预览
 - 新增 2 套动效模板，常用模板支持自定义品牌主色、字号与 3D 景深
 - 新增 ChatGPT 订阅免 API Key 登录（Beta），有会员即可直接出片
 - 优化日语与西语等外语字幕排版，修复本地 Ollama 与 MiniMax 连接问题
 
-#### English
-- Added "✦ Clone Style": drop a reference video or link to clone its editing style with live preview
-- Added 2 new motion templates, plus custom brand colors, font sizes, and 3D depth controls
-- Added Sign in with ChatGPT (Beta) to clip with your existing subscription—no API key needed
-- Improved Japanese & Spanish subtitle layout and fixed Ollama and MiniMax provider connections
+### What's New
+
+- **In-App "✦ Clone Style" & Template Manager**: Click **✦ Clone Style** in the template picker (including the empty state) and upload a reference video or paste a link to extract its palette, typography, motion, and 3D depth into a reusable template. Render a 3-second live preview on your imported video, iterate with natural-language tweaks, undo changes, and import/export/uninstall `.zip` template packs under **My Templates**.
+- **Brand Kit & 2 Flagship Motion Templates**: Added **Kinetic Slam Pro** (`kinetic_slam_pro`) and **Cinema Card Motion** (`cinema_card_motion`) timeline motion templates. Together with 12 flagship templates (14 total, including all 5 3D depth templates), you can tune accent color, font size (`S/M/L`), and 3D depth inline and save/apply your Brand Kit in one click.
+- **Zero-Key AI Subscription Sign-In (Beta)**: Added **Sign in with ChatGPT** at the top of **Settings → AI Models → Official Providers** (tokens stay in macOS Keychain / Windows DPAPI, with automatic vision fallback and a remote safety switch). Also added zero-API-key split clipping for MCP and CLI (`prepare_media` + `render_from_plan` / `autoclip ingest` + `render`) so Claude Code, Codex, and Cursor users can clip directly with their existing subscription.
+- **Official Codex & Claude Code Plugin Marketplace (#725, thanks `@GamerDubz`)**: Added plugin marketplace manifests and `.mcp.json` at the repo root so you can install the `autoclip` and `template-cloner` skills plus `autoclip-mcp` with `codex plugin marketplace add zhouxiaoka/autoclip` or `/plugin marketplace add zhouxiaoka/autoclip`.
+
+### Fixes & Improvements
+
+- **Multilingual Subtitles & Editorial Layout (#721 / #726 / #722)**: Fixed accented Latin words (such as Spanish) being split mid-word during word-level ASR alignment, removed overly aggressive subtitle truncation in the `editorial` template, and restored spacing between multi-phrase captions (#726); properly detected Japanese as `ja` and preserved Japanese subtitles/copy on international platforms (#721); added a toggle in editorial templates to hide the source channel attribution badge (#722).
+- **Provider & MCP Reliability (#695 / #716)**: Fixed local Ollama `qwen3.5:9b` "Test & Enable" health check failures (#695); migrated `minimax-cn` / `minimax` presets to the OpenAI-compatible `/v1` endpoint and `MiniMax-M3.1-Flash` with backward compatibility for legacy URLs (#716); ignored unexpanded `${AUTOCLIP_API_KEY}` placeholders on MCP startup so saved desktop keys are never overwritten; synced all new UI strings and docs across all 20 locales.
 
 ### 新增
 
