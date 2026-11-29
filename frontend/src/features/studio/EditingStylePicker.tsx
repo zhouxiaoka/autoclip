@@ -503,7 +503,48 @@ export default function EditingStylePicker({
   if (!sourceKey) {
     return <fieldset className="studio-template-picker studio-style-picker" disabled={disabled}>
       <legend>{t('editing_style.title')}</legend>
-      <p className="studio-muted">{t('editing_style.lead')}</p>
+      <div className="studio-style-toolbar">
+        <p className="studio-muted" style={{ margin: 0 }}>{t('editing_style.lead')}</p>
+        {clonerEnabled ? (
+          <div className="studio-style-toolbar-actions">
+            <button
+              type="button"
+              className="studio-style-all-btn"
+              disabled={disabled}
+              onClick={() => setCloneOpen(true)}
+            >
+              {t('editing_style.clone.btn')}
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".zip,application/zip"
+              style={{ display: 'none' }}
+              onChange={e => void onImportZip(e.target.files?.[0])}
+            />
+            <button
+              type="button"
+              className="studio-style-all-btn"
+              disabled={disabled || importing}
+              onClick={() => importInputRef.current?.click()}
+            >
+              {importing ? t('editing_style.importing') : t('editing_style.import_zip')}
+            </button>
+          </div>
+        ) : null}
+      </div>
+      {catalogError ? <p className="studio-muted" style={{ marginTop: 6 }}>{catalogError}</p> : null}
+      {clonerEnabled ? (
+        <TemplateCloneModal
+          open={cloneOpen}
+          previewFile={file}
+          onClose={() => setCloneOpen(false)}
+          onSaved={id => {
+            setCloneOpen(false)
+            choose(id, 'mouse')
+          }}
+        />
+      ) : null}
     </fieldset>
   }
 
