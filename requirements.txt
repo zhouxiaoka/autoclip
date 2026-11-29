@@ -28,6 +28,8 @@ pydantic-settings==2.15.0
 # --- task queue ---
 celery[redis]==5.6.3
 redis==6.4.0
+# The default Compose stack starts the Celery monitoring service.
+flower==2.2.0
 
 # --- http clients ---
 requests==2.34.2
