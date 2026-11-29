@@ -34,7 +34,7 @@
 <p>
   <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>官网</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/"><strong>AI 风格克隆 (v1.6.4)</strong></a>
+  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/"><strong>AI 风格克隆 (新)</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://zhouxiaoka.github.io/autoclip_intro/templates/"><strong>模板库 (36)</strong></a>
   &nbsp;&middot;&nbsp;
@@ -97,7 +97,7 @@
 
 | 能力 | 说明 |
 | :--- | :--- |
-| **✦ AI 风格克隆 (`v1.6.4`)** | **克隆一次，永远复用** —— 拖入任意爆款短视频参考，约 60 秒自动拆解字体排版、配色、动效与 3D 景深，生成可分享的 `.zip` 模板包。支持用你自己的视频实时预览、保存 **Brand Kit 品牌色**、一键导入/卸载模板。**[了解 AI 风格克隆 →](https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/)** |
+| **✦ AI 风格克隆 (`v1.6`)** | **克隆一次，永远复用** —— 拖入任意爆款短视频参考，约 60 秒自动拆解字体排版、配色、动效与 3D 景深，生成可分享的 `.zip` 模板包。支持用你自己的视频实时预览、保存 **Brand Kit 品牌色**、一键导入/卸载模板。**[了解 AI 风格克隆 →](https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/)** |
 | **36 款视觉模板 & GSAP 动效** | 5 款内置 + **31 款热更新爆款模板**（含 **14 款品牌变量旗舰模板**、**5 款本机 ONNX 3D 人像后置景深模板**，以及 **2 款 GSAP 重锤/流光动效旗舰** `重锤动效` 与 `流光卡片`）。在线浏览 **[模板库](https://zhouxiaoka.github.io/autoclip_intro/templates/)**。 |
 | **6 路直播回放** | 首页独立 **直播回放** 入口，覆盖 **OBS Studio、Twitch、YouTube、Kick、Discord 与其他本地录像**。 |
 | **OBS 下播自动接管** | 页内配置 OBS WebSocket（`4455`），无损裁剪（`-c copy`）并自动衔接出片队列。 |
@@ -105,18 +105,18 @@
 | **原位切换平台重做** | 统一可播放成片卡，一键切换目标平台重做且保留既有成片。 |
 | **20 国语言** | 桌面 UI、系统托盘与 README 全面支持 20 种语言，支持阿拉伯语 RTL 字幕。 |
 
-### ✦ AI 风格克隆与品牌变量模板 (`v1.6.4`)
+### ✦ AI 风格克隆与品牌变量模板
 
 > **克隆一次，永远复用。** 把你刷到的任何爆款 Shorts / 抖音 / 小红书风格变成自己的本机永久模板，一键套用品牌色与字号，从此每条切片都是你的专属视觉风格。**[查看专题介绍与实测案例 →](https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/)**
 
 <table width="100%">
 <tr>
 <td align="center" valign="top" width="52%">
-<img src="../images/v1.6/style-cloner-bar.png" alt="AutoClip v1.6.4 风格选择栏：品牌变量调节、AI 克隆风格与模板包导入"><br>
+<img src="../images/v1.6/style-cloner-bar.png" alt="AutoClip 风格选择栏：品牌变量调节、AI 克隆风格与模板包导入"><br>
 <em>36 款视觉模板 · 品牌色 / 字号 / 3D 景深实时微调 · ✦ 克隆风格 &amp; .zip 导入</em>
 </td>
 <td align="center" valign="top" width="48%">
-<img src="../images/v1.6/style-cloner-modal.png" alt="AutoClip v1.6.4 AI 风格克隆弹窗"><br>
+<img src="../images/v1.6/style-cloner-modal.png" alt="AutoClip AI 风格克隆弹窗"><br>
 <em>拖入参考视频 → 用当前视频实时预览 → 打包 .zip 永久复用与分享</em>
 </td>
 </tr>
