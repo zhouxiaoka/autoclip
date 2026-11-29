@@ -63,9 +63,12 @@
 
   function lineWidth(node) {
     var display = node.style.display;
+    var whiteSpace = node.style.whiteSpace;
     node.style.display = "inline-block";
+    node.style.whiteSpace = "nowrap";
     var width = node.scrollWidth;
     node.style.display = display;
+    node.style.whiteSpace = whiteSpace;
     var stroke = 0;
     if (window.getComputedStyle) {
       stroke = parseFloat(getComputedStyle(node).webkitTextStrokeWidth) || 0;
@@ -113,7 +116,7 @@
     ellipsisText(node, limit);
   }
 
-  function fit(node, start, floor, step, limit, face) {
+  function fit(node, start, floor, step, limit, face, allowTrim) {
     if (!node || typeof node.scrollWidth !== "number") return;
     if (!faceReady(node, face)) {
       node.style.fontSize = start + "px";
@@ -125,7 +128,7 @@
       size -= step;
       node.style.fontSize = size + "px";
     }
-    trimTo(node, limit);
+    if (allowTrim) trimTo(node, limit);
   }
 
   function stateName(t, row) {
@@ -150,9 +153,19 @@
     return k >= 0 && k < POP.length ? POP[k] : 1;
   }
 
+  function needsPhraseSpace(prevText, nextText) {
+    if (!prevText || !nextText) return false;
+    var left = prevText.charAt(prevText.length - 1);
+    var right = nextText.charAt(0);
+    if (/\s/.test(left) || /\s/.test(right)) return false;
+    var cjk = /[\u3000-\u30ff\u31f0-\u31ff\u3400-\u9fff\uff00-\uffef]/;
+    return !cjk.test(left) && !cjk.test(right);
+  }
+
   function zhHtml(moment, t) {
     var html = "";
     var list = moment.zh || [];
+    var prevText = "";
     for (var i = 0; i < list.length; i++) {
       var phrase = list[i];
       var state = stateName(t, phrase);
@@ -160,6 +173,8 @@
       // capture to 3 extra frames per phrase; the hold shows the full bar.
       var sweep = state === " now" ? sweepAt(t, phrase) : 0;
       var text = String(phrase.s || "");
+      if (needsPhraseSpace(prevText, text)) html += " ";
+      prevText = text;
       var mark = phrase.acc ? String(phrase.hl || "") : "";
       var at = mark ? text.indexOf(mark) : -1;
       // Gold serif on a shorter emphasis only: 「AI其实是一块」 stays sans, 「五层蛋糕」 turns gold.
@@ -215,7 +230,7 @@
 
   function fitHook() {
     var nodes = (document.getElementById("h-l").children) || [];
-    for (var n = 0; n < nodes.length; n++) fit(nodes[n], 96, 60, 4, 960, '900 96px "Noto Serif SC"');
+    for (var n = 0; n < nodes.length; n++) fit(nodes[n], 96, 60, 4, 960, '900 96px "Noto Serif SC"', true);
   }
 
   window.renderFrame = function (t) {

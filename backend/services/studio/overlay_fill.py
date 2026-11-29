@@ -512,12 +512,13 @@ def _hard_slices(token: str, limit: float) -> list[str]:
 
 
 def _protected_token(token: str, emphasis: str) -> bool:
-    """A highlight, a number or a Latin token stays whole even when it is wider than the line."""
+    """A highlight, a number or a non-CJK word token stays whole even when it is wider than the line."""
+    from backend.services.studio.caption_layout import CJK
     if emphasis and token.strip() == emphasis:
         return True
     if any(ch.isdigit() for ch in token):
         return True
-    return any(ch.isascii() and ch.isalnum() for ch in token)
+    return any(ch.isalnum() and not CJK.match(ch) for ch in token)
 
 
 def _wrap_units(text: str, limit: float, emphasis: str = '') -> list[str]:
@@ -809,11 +810,14 @@ def _en_screens(english: list[dict], limit: int = _EN_SCREEN) -> list[list[int]]
 
 
 def _join_phrases(left: str, right: str) -> str:
-    # Wrapping keeps Latin words whole and strips whitespace at the line edges.
-    # Restore their separating space when two caption phrases share a line again.
-    edges = left[-1:] + right[:1]
-    separator = ' ' if len(edges) == 2 and edges.isascii() and edges.isalnum() else ''
-    return left + separator + right
+    # Wrapping keeps Latin/European words whole and strips whitespace at the line edges.
+    # Restore their separating space when two non-CJK caption phrases share a line again.
+    from backend.services.studio.caption_layout import CJK
+    if left and right and not left[-1].isspace() and not right[0].isspace():
+        if not CJK.match(left[-1]) and not CJK.match(right[0]):
+            if (left[-1].isalnum() or left[-1] in ',.;:!?»”\'"') and (right[0].isalnum() or right[0] in '¿¡«“\'"'):
+                return left + ' ' + right
+    return left + right
 
 
 def _fit_pieces(pieces: list[str], span: int) -> list[str]:
@@ -1043,7 +1047,7 @@ def _source_words(cue, word_timing) -> list | None:
 def _align_phrase_times(pieces: list[str], words: list, start: float, end: float) -> list[tuple[str, float, float]] | None:
     """Give each phrase the source interval of the words it covers. None when the text does not line up."""
     def norm(value: str) -> str:
-        return re.sub(r'[\s，。、！？：；,.!?]+', '', value)
+        return re.sub(r'[\s，。、！？：；,.!?¿¡]+', '', value).lower()
 
     cursor = 0
     rows = []

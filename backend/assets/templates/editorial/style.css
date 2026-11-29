@@ -95,7 +95,8 @@ html, body {
   font-variation-settings: "wght" 500;
   font-size: 52px;
   line-height: 1.32;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
   letter-spacing: 1px;
 }
 #zh .p { color: rgba(244,239,230,.38); }
@@ -121,7 +122,8 @@ html, body {
   font-weight: 400;
   font-size: 36px;
   line-height: 1.25;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
   letter-spacing: .2px;
 }
 #en .w { color: rgba(244,239,230,.42); }
