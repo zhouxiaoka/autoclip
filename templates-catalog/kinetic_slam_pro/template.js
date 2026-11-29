@@ -17,6 +17,20 @@
     return Math.max(1, mctx.measureText(text).width);
   }
 
+  function fitBadge(text, maxW, startSz, minSz, wt) {
+    var sz = startSz;
+    while (sz > minSz && measureW(text, sz, wt) > maxW) sz -= 2;
+    if (measureW(text, sz, wt) <= maxW) return { text: text, sz: sz };
+    var words = text.split(/\s+/);
+    if (words.length > 1) {
+      while (words.length > 1 && measureW(words.join(' ') + '…', sz, wt) > maxW) words.pop();
+      return { text: words.join(' ') + '…', sz: sz };
+    }
+    var out = text;
+    while (out.length > 2 && measureW(out + '…', sz, wt) > maxW) out = out.slice(0, -1);
+    return { text: out + '…', sz: sz };
+  }
+
   window.setData = function (fill) { state = fill || {}; };
 
   window.renderFrame = M.bindTimeline(tl, function (t) {
@@ -30,12 +44,12 @@
 
     var topText = (state.kicker || (state.title_lines && state.title_lines[0]) || '').trim();
     if (topText && intro.opacity > 0.02) {
-      var badge = topText.slice(0, 20).toUpperCase();
-      var bw = Math.min(820, Math.round(measureW(badge, 32, 900) + 64));
+      var badgeFit = fitBadge(topText.toUpperCase(), 756, 32, 22, 900);
+      var bw = Math.min(820, Math.round(measureW(badgeFit.text, badgeFit.sz, 900) + 64));
       var wipeW = Math.round(bw * intro.barW);
       parts.push('<g transform="translate(540,' + (176 + intro.y).toFixed(1) + ') scale(' + intro.scale.toFixed(3) + ')" opacity="' + intro.opacity.toFixed(3) + '">');
       parts.push('<rect x="' + (-bw / 2).toFixed(1) + '" y="-30" width="' + wipeW + '" height="60" rx="14" fill="' + accent + '"/>');
-      parts.push('<text x="0" y="11" text-anchor="middle" font-family="' + FONT + '" font-size="32" font-weight="900" letter-spacing="1.5" fill="#111216">' + esc(badge) + '</text>');
+      parts.push('<text x="0" y="11" text-anchor="middle" font-family="' + FONT + '" font-size="' + badgeFit.sz + '" font-weight="900" letter-spacing="1.5" fill="#111216">' + esc(badgeFit.text) + '</text>');
       parts.push('</g>');
     }
 

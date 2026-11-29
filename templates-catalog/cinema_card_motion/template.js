@@ -17,6 +17,20 @@
     return Math.max(1, mctx.measureText(text).width);
   }
 
+  function fitLine(text, maxW, startSz, minSz, wt) {
+    var sz = startSz;
+    while (sz > minSz && measureW(text, sz, wt) > maxW) sz -= 2;
+    if (measureW(text, sz, wt) <= maxW) return { text: text, sz: sz };
+    var words = text.split(/\s+/);
+    if (words.length > 1) {
+      while (words.length > 1 && measureW(words.join(' ') + '…', sz, wt) > maxW) words.pop();
+      return { text: words.join(' ') + '…', sz: sz };
+    }
+    var out = text;
+    while (out.length > 2 && measureW(out + '…', sz, wt) > maxW) out = out.slice(0, -1);
+    return { text: out + '…', sz: sz };
+  }
+
   window.setData = function (fill) { state = fill || {}; };
 
   window.renderFrame = M.bindTimeline(tl, function (t) {
@@ -37,9 +51,11 @@
       parts.push('<g transform="translate(' + (160 + card.x).toFixed(1) + ',154)" opacity="' + card.opacity.toFixed(3) + '">');
       parts.push('<rect x="0" y="0" width="' + cw + '" height="114" rx="22" fill="#0F1117" fill-opacity="0.80" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/>');
       parts.push('<circle cx="34" cy="40" r="6" fill="' + accent + '"/>');
-      parts.push('<text x="52" y="48" font-family="' + FONT + '" font-size="30" font-weight="800" fill="#FFFFFF">' + esc(head.slice(0, 22)) + '</text>');
+      var headFit = fitLine(head, cw - 80, 30, 22, 800);
+      parts.push('<text x="52" y="48" font-family="' + FONT + '" font-size="' + headFit.sz + '" font-weight="800" fill="#FFFFFF">' + esc(headFit.text) + '</text>');
       if (sub && sub !== head) {
-        parts.push('<text x="52" y="84" font-family="' + FONT + '" font-size="22" font-weight="500" fill="#A1A1AA">' + esc(sub.slice(0, 32)) + '</text>');
+        var subFit = fitLine(sub, cw - 80, 22, 18, 500);
+        parts.push('<text x="52" y="84" font-family="' + FONT + '" font-size="' + subFit.sz + '" font-weight="500" fill="#A1A1AA">' + esc(subFit.text) + '</text>');
       }
       parts.push('<rect x="28" y="100" width="' + lineW + '" height="4" rx="2" fill="' + accent + '"/>');
       parts.push('</g>');
