@@ -897,7 +897,7 @@ def _post_event(event: str, properties: dict[str, Any], *, envelope: dict[str, A
         "api_key": key,
         "event": event,
         "distinct_id": qa_telemetry.anonymous_distinct_id(),
-        "properties": posted,
+        "properties": {**posted, "$process_person_profile": False},
     }
     if timestamp:
         payload["timestamp"] = timestamp

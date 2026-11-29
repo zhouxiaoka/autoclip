@@ -191,7 +191,7 @@ def emit_checked(report: dict, strategy_id: str, *, variant: str | None = None) 
             'api_key': key,
             'event': 'studio_qa_checked',
             'distinct_id': anonymous_distinct_id(),
-            'properties': properties,
+            'properties': {**properties, '$process_person_profile': False},
         }).encode()
         request = urllib.request.Request(
             f'{_HOST}/capture/', data=body, headers={'Content-Type': 'application/json'}, method='POST',
