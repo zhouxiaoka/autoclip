@@ -1,0 +1,56 @@
+{
+  "contract": "impact-inheritance/v1",
+  "reviewed_at": "2026-11-29T14:04:29Z",
+  "reviewer": "zhouxiaoka (product owner)",
+  "reason": "Diff 447cdaad..09d16f29 modifies only CHANGELOG.md, scripts/release_notes.py, and backend/tests/test_updater_manifest.py (English-first bilingual GitHub Release Notes template). Zero application, backend runtime, frontend UI, template, or desktop packaging files changed; all installed-package runtime assertions passed on Build #46259223864 remain unaffected.",
+  "target": {
+    "commit": "09d16f29cc0c47ae4079c62173e2bf5dbc9261e2",
+    "build_run_id": 46268053714,
+    "assets": {
+      "AutoClip Desktop_1.6.4_aarch64.dmg": "9f50b36a09c7ec2c51dc573b3e92716ed58663fc3527de43e3bfb599d0c57a89",
+      "AutoClip Desktop_1.6.4_x64-setup.exe": "973f6099531795d76c6fafb1c48fcfa6c2ba483952368f65f93a1df622f36eb1",
+      "AutoClip Desktop_1.6.4_x64-setup.exe.sig": "bfcb78677ca0b6c29ea1fc0aa5601a1d79730478a37ac9ef495f565aec04a037",
+      "AutoClip.Desktop_1.6.4_aarch64.app.tar.gz": "3cca9f07823729c6b4e38f19677cd25d996da25fabdd81a6ba9c26204e486a9f",
+      "AutoClip.Desktop_1.6.4_aarch64.app.tar.gz.sig": "3421bf6e32c5861f7f4e9563583bfc2652035fb9fa20126ad3339d320924dc16",
+      "internal-build-provenance.json": "776d3dc07bd87146c04a594d11388ec0bc3da36052d45ea54249d761f9d18e6a"
+    },
+    "platforms": [
+      "macos-arm64"
+    ],
+    "label": "macos-arm64/clean_install"
+  },
+  "required_assertions": [
+    "macos-arm64.clean_install.passed"
+  ],
+  "affected_assertions": [],
+  "inherited_assertions": [
+    "macos-arm64.clean_install.passed"
+  ],
+  "fresh": [],
+  "origin": {
+    "path": "evidence/origins/macos-arm64-clean_install.json",
+    "sha256": "9e0a831b175bda99d75d1d210b0582c70d634d03f4837ef4180beffac57ec559"
+  },
+  "runtime_evidence": {
+    "path": "evidence/macos-1.6.4-summary.json",
+    "sha256": "92af99200435f5e715af3bdc74ba3f72b4100b6feb2d60e4590f6f2a329ab2ca"
+  },
+  "diff": {
+    "path": "evidence/diff-447cdaad-09d16f29.json",
+    "sha256": "140f56f4d644c0d6b5d2a2f4019f1d343c842e6efdf5c4dd20a47aacdc064e15"
+  },
+  "dependencies": [
+    {
+      "path": "src-tauri/tauri.conf.json",
+      "sha256": "9cfe98053511c51410289814e95db10b81d3cdd925f74516cb11b3d99612afd4"
+    },
+    {
+      "path": "scripts/lib/desktop_build_common.sh",
+      "sha256": "fe842de6011ae5bc48dc024e2d653030c758548e91bb4e0cc0559ecb6535be94"
+    },
+    {
+      "path": "backend/desktop_main.py",
+      "sha256": "aff4d9b0b039fffd633921abf4256e229c8c1d95bfa9bfd6583106074602e5a0"
+    }
+  ]
+}

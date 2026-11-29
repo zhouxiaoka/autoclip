@@ -1,0 +1,63 @@
+{
+  "version": "1.6.4",
+  "platform": "macos-arm64",
+  "commit": "447cdaad02449feacf6a6c137ea19a5720523e2b",
+  "build_run_id": 46259223864,
+  "package": {
+    "name": "AutoClip Desktop_1.6.4_aarch64.dmg",
+    "sha256": "6d149e7b5a30f6500ba18427c8ace822edfca481f3126ca50e0715c01673b1bf",
+    "bytes": 348609181
+  },
+  "cases": {
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-11-29T12:45:25Z",
+      "summary": "Verified DMG SHA-256 match, extracted via ditto preserving ad-hoc seal (codesign --verify --deep --strict exit 0 pre- and post-run), verified bundled Python 3.13.13, Pillow 13.0.0, FFmpeg 9.0.2, PP-HumanSeg ONNX, and bundled ac-template-sdk.js (10,882 B). Launched real macOS GUI binary against isolated data dir and confirmed clean quit with 0 orphan processes."
+    },
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-11-29T13:03:20Z",
+      "summary": "Booted packaged v1.6.4 against legacy v1.6.3 MiniMax /anthropic settings; verified automatic migration to OpenAI-compatible https://api.minimaxi.com/v1 while preserving saved API key (has_key=true)."
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-11-29T12:45:30Z",
+      "summary": "Verified DashScope real-model connection save and live test, 44 provider presets (including minimax-cn /v1 + MiniMax-M3.1-Flash), native macOS Keychain supported=true, and chatgpt_subscription_v1 remote kill-switch returning HTTP 503 when disabled."
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-11-29T12:46:42Z",
+      "summary": "Real 45s spoken MP4 + SRT processed via DashScope qwen-plus in 72.3s + GSAP kinetic_slam_pro render (1080x1920, 1,474,028 B, 0 decode errors)."
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-11-29T12:47:40Z",
+      "summary": "Real 45s spoken MP4 without SRT via DashScope Cloud ASR + qwen-plus + GSAP cinema_card_motion completed in 57.6s (1080x1920, 0 decode errors); visual frame confirmed fixed word-boundary headline with zero mid-word slicing; Publish Kit ZIP verified (24,244,690 B, 3 entries)."
+    },
+    "link_import": {
+      "status": "passed",
+      "completed_at": "2026-11-29T12:57:50Z",
+      "summary": "Real public Bilibili URL (0-45s window) downloaded, transcribed, and rendered in 73.5s (1080x1920, 0 decode errors); extracted frame visually verified."
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-11-29T12:59:35Z",
+      "summary": "Silent 45s MP4 with DashScope qwen4-max multimodal (analysis_mode=visual, allow_send_frame=true) completed in 102.3s producing 6 vertical clips (1080x1920, 0 decode errors); extracted frame visually verified."
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-11-29T12:59:50Z",
+      "summary": "Loopback HTTP 500 mock completed with bounded 4 POST attempts, exited running cleanly (analysis=failed, generation=failed), and preserved source MP4."
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-11-29T13:03:32Z",
+      "summary": "Verified all rendered MP4 outputs via bundled ffprobe 9.0.2 and full-stream ffmpeg null decode (0 errors), Publish Kit ZIP integrity, and visual start/mid/end frame inspection across editorial, cinema_card_motion, kinetic_slam_pro, AI Style Cloner preview, link_import, and visual_generation."
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-11-29T13:01:10Z",
+      "summary": "Verified analytics=false sets _analytics_allowed()=False and terminal_outbox._suppressed()=True, and enabling analytics=true cleanly permits outbox emission."
+    }
+  }
+}

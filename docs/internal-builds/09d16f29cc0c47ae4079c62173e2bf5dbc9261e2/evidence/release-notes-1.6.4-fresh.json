@@ -1,0 +1,13 @@
+{
+  "version": "1.6.4",
+  "commit": "09d16f29cc0c47ae4079c62173e2bf5dbc9261e2",
+  "build_run_id": 46268053714,
+  "completed_at": "2026-11-29T14:02:30Z",
+  "status": "passed",
+  "checks": {
+    "english_first_then_chinese": true,
+    "updater_notes_len": 568,
+    "updater_notes_within_1200_limit": true,
+    "release_notes_sha256": "5850f8cff07184ab23deba3db95b947b4e60b94db688250760ee1f63f3bce3be"
+  }
+}

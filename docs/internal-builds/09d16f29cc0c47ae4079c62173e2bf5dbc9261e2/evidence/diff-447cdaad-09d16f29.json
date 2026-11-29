@@ -1,0 +1,10 @@
+{
+  "from_commit": "447cdaad02449feacf6a6c137ea19a5720523e2b",
+  "to_commit": "09d16f29cc0c47ae4079c62173e2bf5dbc9261e2",
+  "diff_sha256": "0ae476fe9769359552e093258ae85b168a9d6a923a67f2711449133efc8450c7",
+  "changed_files": [
+    "CHANGELOG.md",
+    "backend/tests/test_updater_manifest.py",
+    "scripts/release_notes.py"
+  ]
+}

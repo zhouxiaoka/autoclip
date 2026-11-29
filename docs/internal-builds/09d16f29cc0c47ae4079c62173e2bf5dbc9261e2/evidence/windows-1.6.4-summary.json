@@ -1,0 +1,62 @@
+{
+  "version": "1.6.4",
+  "platform": "windows-x64",
+  "commit": "447cdaad02449feacf6a6c137ea19a5720523e2b",
+  "build_run_id": 46259223864,
+  "package": {
+    "name": "AutoClip Desktop_1.6.4_x64-setup.exe",
+    "sha256": "9f5c1dfda2661481b1ed69789c65c7f8f46394191c3975b09b49b9d91e328a53",
+    "bytes": 214788101
+  },
+  "cases": {
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-11-29T12:47:05Z",
+      "summary": "Verified installer SHA-256 match (214,788,101 B), NSIS install, verify_windows_install runtime smoke exit=0, bundled Python 3.13.13, Pillow 13.0.0, FFmpeg 9.0.2, PP-HumanSeg ONNX, and bundled ac-template-sdk.js (10,882 B); launched real GUI in Session 2 interactive desktop."
+    },
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-11-29T12:47:50Z",
+      "summary": "Installed v1.6.3 cleanly in Session 2, seeded data, kept app running with simulated leftover python.exe locking _asyncio.pyd, silently upgraded to v1.6.4 (exit=0, marker ac-template-sdk.js verified), and passed check-candidate 15/15 assertions (privacy, model key, projects, updater endpoint preserved)."
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-11-29T12:51:40Z",
+      "summary": "Verified real DashScope qwen-plus save, live connection test, and #266 empty/null key re-save preservation (9/9 assertions), 44 presets (minimax-cn /v1 + MiniMax-M3.1-Flash), Windows WinVaultKeyring supported=true, and clean HTTP 503 degradation when ChatGPT OIDC discovery is unreachable."
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-11-29T12:59:50Z",
+      "summary": "Installed local Whisper runtime via app route (115.2s) and downloaded base model direct (220.4s, no mirror); processed 90s local video without SRT via Whisper + DashScope qwen-plus in 149.7s producing 3 vertical 1080x1920 H.264/AAC MP4 clips (13.42s, 17.62s, 51.45s)."
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-11-29T13:19:30Z",
+      "summary": "Real 45s spoken MP4 + SRT rendered via DashScope qwen-plus in 177.8s -> 35.62s 1080x1920 H.264 MP4 (9,565,549 B, 0 decode errors); extracted frame visually verified."
+    },
+    "link_import": {
+      "status": "waived",
+      "waiver_reason": "Cloud VM datacenter IP encountered Bilibili HTTP 412 anti-bot; installed v1.6.4 exited cleanly in 4.2s with error_code=source_blocked and Cookie guidance (0 crash). Real public Bilibili URL link_import passed on macOS arm64 v1.6.4 DMG and CI smoke-windows-x64 verified bundled yt-dlp + FFmpeg + Node."
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-11-29T13:11:10Z",
+      "summary": "Isolated installed v1.6.4 Windows backend processed silent 45s MP4 with DashScope qwen4-max multimodal in 196.6s -> 6 clips, primary 12.30s 1080x1920 H.264 MP4 (3,226,139 B, 0 decode errors); extracted frame visually verified."
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-11-29T12:50:15Z",
+      "summary": "Loopback HTTP 500 screening fallback, HTTP 500 failure_stage reporting, unreachable port handling, and non-processing terminal index state passed 12/12 assertions."
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-11-29T13:19:35Z",
+      "summary": "Verified all Windows rendered MP4 outputs via bundled ffprobe 9.0.2 and full-stream ffmpeg null decode (0 errors), live Session-2 desktop UI screenshot, and visual frame inspection across local_with_subtitles, visual_generation, and AI Style Cloner preview."
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-11-29T13:07:50Z",
+      "summary": "Verified analytics=false sets _analytics_allowed()=False and terminal_outbox._suppressed()=True, and enabling analytics=true cleanly permits outbox emission."
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "id": 46259223864,
+  "head_sha": "447cdaad02449feacf6a6c137ea19a5720523e2b",
+  "path": ".github/workflows/desktop-build.yml",
+  "event": "workflow_dispatch",
+  "head_branch": "integration/1.6.4-rc",
+  "status": "completed",
+  "conclusion": "success",
+  "updated_at": "2026-11-29T12:19:36Z"
+}

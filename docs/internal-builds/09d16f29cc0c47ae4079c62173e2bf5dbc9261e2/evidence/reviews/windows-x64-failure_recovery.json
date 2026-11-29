@@ -1,0 +1,52 @@
+{
+  "contract": "impact-inheritance/v1",
+  "reviewed_at": "2026-11-29T14:04:29Z",
+  "reviewer": "zhouxiaoka (product owner)",
+  "reason": "Diff 447cdaad..09d16f29 modifies only CHANGELOG.md, scripts/release_notes.py, and backend/tests/test_updater_manifest.py (English-first bilingual GitHub Release Notes template). Zero application, backend runtime, frontend UI, template, or desktop packaging files changed; all installed-package runtime assertions passed on Build #46259223864 remain unaffected.",
+  "target": {
+    "commit": "09d16f29cc0c47ae4079c62173e2bf5dbc9261e2",
+    "build_run_id": 46268053714,
+    "assets": {
+      "AutoClip Desktop_1.6.4_aarch64.dmg": "9f50b36a09c7ec2c51dc573b3e92716ed58663fc3527de43e3bfb599d0c57a89",
+      "AutoClip Desktop_1.6.4_x64-setup.exe": "973f6099531795d76c6fafb1c48fcfa6c2ba483952368f65f93a1df622f36eb1",
+      "AutoClip Desktop_1.6.4_x64-setup.exe.sig": "bfcb78677ca0b6c29ea1fc0aa5601a1d79730478a37ac9ef495f565aec04a037",
+      "AutoClip.Desktop_1.6.4_aarch64.app.tar.gz": "3cca9f07823729c6b4e38f19677cd25d996da25fabdd81a6ba9c26204e486a9f",
+      "AutoClip.Desktop_1.6.4_aarch64.app.tar.gz.sig": "3421bf6e32c5861f7f4e9563583bfc2652035fb9fa20126ad3339d320924dc16",
+      "internal-build-provenance.json": "776d3dc07bd87146c04a594d11388ec0bc3da36052d45ea54249d761f9d18e6a"
+    },
+    "platforms": [
+      "windows-x64"
+    ],
+    "label": "windows-x64/failure_recovery"
+  },
+  "required_assertions": [
+    "windows-x64.failure_recovery.passed"
+  ],
+  "affected_assertions": [],
+  "inherited_assertions": [
+    "windows-x64.failure_recovery.passed"
+  ],
+  "fresh": [],
+  "origin": {
+    "path": "evidence/origins/windows-x64-failure_recovery.json",
+    "sha256": "387e708a4215ef0d18af985e34a83f24fdfac5ebd9deb282744b5e93f3560413"
+  },
+  "runtime_evidence": {
+    "path": "evidence/windows-1.6.4-summary.json",
+    "sha256": "19d2d40b81cd20c6b51b14262934d01e570d19e23f4471118c93b447873226a9"
+  },
+  "diff": {
+    "path": "evidence/diff-447cdaad-09d16f29.json",
+    "sha256": "140f56f4d644c0d6b5d2a2f4019f1d343c842e6efdf5c4dd20a47aacdc064e15"
+  },
+  "dependencies": [
+    {
+      "path": "backend/api/v1/studio.py",
+      "sha256": "13fe1b3a527c065fa99cd03e84232b7aea8349267d91469d58b21a675293d618"
+    },
+    {
+      "path": "backend/core/database.py",
+      "sha256": "5a218ad15dc0838071a2fbee555955f801c1d4c9f6f435d39dbebedd1d71c649"
+    }
+  ]
+}

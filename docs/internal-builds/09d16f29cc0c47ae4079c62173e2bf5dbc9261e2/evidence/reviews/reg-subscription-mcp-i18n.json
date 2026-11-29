@@ -1,0 +1,69 @@
+{
+  "contract": "impact-inheritance/v1",
+  "reviewed_at": "2026-11-29T14:04:29Z",
+  "reviewer": "zhouxiaoka (product owner)",
+  "reason": "Diff 447cdaad..09d16f29 modifies only CHANGELOG.md, scripts/release_notes.py, and backend/tests/test_updater_manifest.py (English-first bilingual GitHub Release Notes template). Zero application, backend runtime, frontend UI, template, or desktop packaging files changed; all installed-package runtime assertions passed on Build #46259223864 remain unaffected.",
+  "target": {
+    "commit": "09d16f29cc0c47ae4079c62173e2bf5dbc9261e2",
+    "build_run_id": 46268053714,
+    "assets": {
+      "AutoClip Desktop_1.6.4_aarch64.dmg": "9f50b36a09c7ec2c51dc573b3e92716ed58663fc3527de43e3bfb599d0c57a89",
+      "AutoClip Desktop_1.6.4_x64-setup.exe": "973f6099531795d76c6fafb1c48fcfa6c2ba483952368f65f93a1df622f36eb1",
+      "AutoClip Desktop_1.6.4_x64-setup.exe.sig": "bfcb78677ca0b6c29ea1fc0aa5601a1d79730478a37ac9ef495f565aec04a037",
+      "AutoClip.Desktop_1.6.4_aarch64.app.tar.gz": "3cca9f07823729c6b4e38f19677cd25d996da25fabdd81a6ba9c26204e486a9f",
+      "AutoClip.Desktop_1.6.4_aarch64.app.tar.gz.sig": "3421bf6e32c5861f7f4e9563583bfc2652035fb9fa20126ad3339d320924dc16",
+      "internal-build-provenance.json": "776d3dc07bd87146c04a594d11388ec0bc3da36052d45ea54249d761f9d18e6a"
+    },
+    "platforms": [
+      "windows-x64",
+      "macos-arm64"
+    ],
+    "label": "regression v164-subscription-auth-zero-key-mcp-and-i18n-subtitles"
+  },
+  "required_assertions": [
+    "v164.subscription_mcp_i18n.dual_platform"
+  ],
+  "affected_assertions": [],
+  "inherited_assertions": [
+    "v164.subscription_mcp_i18n.dual_platform"
+  ],
+  "fresh": [],
+  "origin": {
+    "path": "evidence/origins/reg-subscription-mcp-i18n.json",
+    "sha256": "6e08dfcbb2dd4fe364086b4da780de3bf0871b21d0250021d7793f5c14406026"
+  },
+  "runtime_evidence": {
+    "path": "evidence/regressions-1.6.4.json",
+    "sha256": "f49781d750922f21478408da0ff48eafbc5af4a5340a725cf530dcc3590564e8"
+  },
+  "diff": {
+    "path": "evidence/diff-447cdaad-09d16f29.json",
+    "sha256": "140f56f4d644c0d6b5d2a2f4019f1d343c842e6efdf5c4dd20a47aacdc064e15"
+  },
+  "dependencies": [
+    {
+      "path": "backend/services/chatgpt_siwc.py",
+      "sha256": "f6fc9fc7cd1d8b84ca7c3765a613dbee74b4bc9037efedfd2dae49d49005b968"
+    },
+    {
+      "path": "backend/services/zero_key_pipeline.py",
+      "sha256": "044e52cdf8937d22a6c43c1548964d82f50bf3e9c6abc4b1ef26bd46944a8509"
+    },
+    {
+      "path": "backend/mcp_server.py",
+      "sha256": "5ff16699d346a9ea42b6909e0172583e22c7d10e59445b09430fad614f469616"
+    },
+    {
+      "path": "backend/services/studio/cjk_segment.py",
+      "sha256": "7223a8b0412490a80e97a2bfbc9cbc114cd2992cc83b6891371dfbc80dbf7279"
+    },
+    {
+      "path": "backend/services/studio/overlay_fill.py",
+      "sha256": "5a3c84275c1e34226cf91e1516268563667d417093631c71df0d8cf3f79dace1"
+    },
+    {
+      "path": "backend/services/studio/packaging.py",
+      "sha256": "fa0263526d163552013fbb05751c9608852d51859287172377fcfbc8a560343a"
+    }
+  ]
+}
