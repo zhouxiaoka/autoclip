@@ -31,13 +31,14 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # Bare bearer / basic tokens outside a header
     (re.compile(r"(?i)\b(bearer|basic)\s+(?!\[REDACTED\])[A-Za-z0-9._~+/=\-]{6,}"), r"\1 " + REDACTED),
     # - quoted credential values may contain spaces: api_key="prefix x"
-    (re.compile(r"(?i)([\"']?(?:x-goog-api-key|x-api-key|api[_-]?key|apikey|access[_-]?token|secret[_-]?key|password)[\"']?\s*[:=]\s*)([\"'])(?:\\.|(?!\2)[^\\\r\n])*\2"), r"\1\2" + REDACTED + r"\2"),
+    (re.compile(r"(?i)([\"']?(?:x-goog-api-key|x-api-key|api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|oauth[_-]?token|code[_-]?verifier|client[_-]?secret|secret[_-]?key|password)[\"']?\s*[:=]\s*)([\"'])(?:\\.|(?!\2)[^\\\r\n])*\2"), r"\1\2" + REDACTED + r"\2"),
     # key=value / "key": "value" credential fields
-    (re.compile(r"(?i)([\"']?(?:x-goog-api-key|x-api-key|api[_-]?key|apikey|access[_-]?token|secret[_-]?key|password)[\"']?\s*[:=]\s*[\"']?)(?!\[REDACTED\])[^\s\"',;}&]+"), r"\1" + REDACTED),
+    (re.compile(r"(?i)([\"']?(?:x-goog-api-key|x-api-key|api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|oauth[_-]?token|code[_-]?verifier|client[_-]?secret|secret[_-]?key|password)[\"']?\s*[:=]\s*[\"']?)(?!\[REDACTED\])[^\s\"',;}&]+"), r"\1" + REDACTED),
     # Pydantic truncates long inputs as input_value='sk-…TAIL'. The sk- pattern
     # stops at the ellipsis and would leave the key tail in logs and 422 bodies.
     (re.compile(r"input_value=.*?(?=,\s*input_type=)", re.DOTALL), "input_value=" + REDACTED),
-    # Well-known key shapes
+    # Well-known key shapes and raw JWTs (OIDC id_token / OAuth bearer JWT)
+    (re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\b"), REDACTED),
     (re.compile(r"\bsk-[A-Za-z0-9_\-]{8,}"), REDACTED),
     (re.compile(r"\bAIza[0-9A-Za-z_\-]{10,}"), REDACTED),
     (re.compile(r"\bAQ\.[0-9A-Za-z_.\-]+"), REDACTED),

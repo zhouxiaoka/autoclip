@@ -61,6 +61,7 @@ function renderCloud(saveResult) {
     'react-i18next': { useTranslation: () => {} },
     antd: { Select: () => null, Switch: () => null, message: { success() {}, error() {} } },
     '../../i18n': { t: (key, values) => (values ? `${key}|${values.provider}|${values.model}` : key) },
+    '../../analytics/flags': { useFlag: () => true },
     '../../ui': {
       Btn: ({ children }) => React.createElement('button', null, children),
       StatusDot: ({ label }) => React.createElement('span', null, label),

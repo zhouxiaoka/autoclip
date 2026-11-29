@@ -237,13 +237,21 @@ class LLMManager:
             source = getattr(binding, 'model_source', None) or getattr(binding, 'source', None)
             if source not in ('preset', 'user'):
                 source = 'user'
-            default_settings.update(llm_provider='openai', cloud_preset=None, llm_provider_preset=None,
-                                    openai_api_key=endpoint['api_key'], openai_base_url=endpoint['base_url'],
-                                    model_name=binding.model, connection_provider=connection.provider,
-                                    connection_name=connection.name, model_source=source,
-                                    chunk_size=configured.chunk_size,
-                                    min_score_threshold=configured.min_score_threshold,
-                                    max_clips_per_collection=configured.max_clips_per_collection)
+            default_settings.update(
+                llm_provider='chatgpt_subscription' if connection.provider == 'chatgpt_subscription' else 'openai',
+                cloud_preset=None,
+                llm_provider_preset=None,
+                openai_api_key=endpoint['api_key'],
+                openai_base_url=endpoint['base_url'],
+                siwc_connection_id=connection.id if connection.provider == 'chatgpt_subscription' else '',
+                model_name=binding.model,
+                connection_provider=connection.provider,
+                connection_name=connection.name,
+                model_source=source,
+                chunk_size=configured.chunk_size,
+                min_score_threshold=configured.min_score_threshold,
+                max_clips_per_collection=configured.max_clips_per_collection,
+            )
         self._route_identity = route_identity  # kept off settings: settings.json is saved verbatim
         self._custom_request_options = custom_request_options  # header secrets must stay out of legacy settings
         # Failed loads must remain retryable; never mark a broken assignment as loaded.
@@ -371,8 +379,13 @@ class LLMManager:
             if is_official_gemini(self.settings.get('connection_provider'), provider_kwargs.get('base_url', '')):
                 provider_type = ProviderType.GEMINI
 
-            # 自建 OpenAI 兼容服务（Ollama / vLLM 等）常常不需要 key，有 base_url 就够
-            if api_key or (provider_type == ProviderType.OPENAI and provider_kwargs.get("base_url")):
+            # 自建 OpenAI 兼容服务（Ollama / vLLM 等）常常不需要 key，有 base_url 就够；
+            # ChatGPT 订阅（SIWC）走 OS 钥匙串 OAuth Token，也不需要 api_key。
+            if (
+                api_key
+                or provider_type == ProviderType.CHATGPT_SUBSCRIPTION
+                or (provider_type == ProviderType.OPENAI and provider_kwargs.get("base_url"))
+            ):
                 self.current_provider = LLMProviderFactory.create_provider(
                     provider_type, api_key or "", model_name, **provider_kwargs
                 )
@@ -389,6 +402,13 @@ class LLMManager:
 
     def _get_provider_kwargs(self, provider_type: ProviderType) -> Dict[str, Any]:
         """提供商构造参数：OpenAI 兼容接口的 base_url；通义千问国际站也复用同一个字段（走兼容模式）"""
+        if provider_type == ProviderType.CHATGPT_SUBSCRIPTION:
+            base_url = (self.settings.get("openai_base_url") or "").strip()
+            connection_id = (self.settings.get("siwc_connection_id") or "chatgpt_subscription").strip()
+            return {
+                "connection_id": connection_id,
+                **({"base_url": base_url} if base_url else {}),
+            }
         if provider_type == ProviderType.OPENAI:
             base_url = (self.settings.get("openai_base_url") or "").strip()
             from backend.core.custom_request_options import request_options
@@ -824,6 +844,7 @@ class LLMManager:
         display_names = {
             ProviderType.DASHSCOPE: "阿里通义千问",
             ProviderType.OPENAI: "OpenAI / 兼容接口",
+            ProviderType.CHATGPT_SUBSCRIPTION: "ChatGPT 订阅",
             ProviderType.GEMINI: "Google Gemini",
             ProviderType.SILICONFLOW: "硅基流动"
         }

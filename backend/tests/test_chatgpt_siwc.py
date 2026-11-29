@@ -1,0 +1,477 @@
+"""End-to-end tests for Sign in with ChatGPT (SIWC) OAuth, Responses transport, and wiring.
+
+Uses an in-process loopback OIDC + RS256 JWKS + /v1/models + /v1/responses SSE
+server with isolated data directories and an in-memory keychain store.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+import pytest
+import requests
+from cryptography.hazmat.primitives.asymmetric import rsa
+from jose import jwt as jose_jwt
+
+from backend.core.log_redaction import redact_text
+from backend.core.openai_responses_transport import (
+    ResponsesModalityUnsupportedError,
+    ResponsesTransportError,
+    build_responses_payload,
+    call_responses_stream,
+    probe_vision_support,
+)
+from backend.services import ai_model_settings as ai_models
+from backend.services import chatgpt_siwc
+from backend.services.provider_validation import fetch_list_for_connection, validate_connection
+from backend.services.studio import readiness
+
+
+class _MemoryKeyring:
+    def __init__(self) -> None:
+        self.items: dict[tuple[str, str], str] = {}
+
+    def get_password(self, service: str, account: str):
+        return self.items.get((service, account))
+
+    def set_password(self, service: str, account: str, value: str):
+        self.items[(service, account)] = value
+
+    def delete_password(self, service: str, account: str):
+        self.items.pop((service, account), None)
+
+
+def _b64uint(n: int) -> str:
+    raw = n.to_bytes((n.bit_length() + 7) // 8, "big")
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def _generate_rsa_jwk(kid: str = "test-kid-1"):
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pub_nums = private_key.public_key().public_numbers()
+    jwk = {
+        "kty": "RSA",
+        "kid": kid,
+        "use": "sig",
+        "alg": "RS256",
+        "n": _b64uint(pub_nums.n),
+        "e": _b64uint(pub_nums.e),
+    }
+    return private_key, jwk
+
+
+@pytest.fixture()
+def siwc_env(tmp_path, monkeypatch):
+    """Spin up an isolated loopback OIDC + /v1/models + /v1/responses test server."""
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("AUTOCLIP_APP_DIR", str(tmp_path))
+    store = _MemoryKeyring()
+    chatgpt_siwc.set_credential_store_for_tests(store)
+    chatgpt_siwc.clear_caches_for_tests()
+
+    priv_key, pub_jwk = _generate_rsa_jwk()
+    state: dict[str, object] = {
+        "issued_client_id": "oaiapp_dyn_12345",
+        "access_token": "siwc-access-v1",
+        "refresh_token": "siwc-refresh-v1",
+        "refresh_count": 0,
+        "fail_refresh_invalid_grant": False,
+        "responses_520_remaining": 0,
+        "responses_401_once": False,
+        "reject_images": False,
+        "responses_429": False,
+        "last_responses_payload": None,
+        "last_nonce": None,
+        "revoked_tokens": [],
+    }
+
+    def sign_id_token(client_id: str, nonce: str | None = None, sub: str = "user-sub-1", email: str = "alice@example.com"):
+        now = int(time.time())
+        claims = {
+            "iss": state["issuer"],
+            "aud": client_id,
+            "sub": sub,
+            "email": email,
+            "iat": now,
+            "exp": now + 3600,
+        }
+        if nonce:
+            claims["nonce"] = nonce
+        return jose_jwt.encode(claims, priv_key, algorithm="RS256", headers={"kid": pub_jwk["kid"]})
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def _json(self, status: int, payload: dict):
+            raw = json.dumps(payload).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self):
+            parsed = urlsplit(self.path)
+            if parsed.path == "/.well-known/openid-configuration":
+                issuer = state["issuer"]
+                self._json(
+                    200,
+                    {
+                        "issuer": issuer,
+                        "authorization_endpoint": f"{issuer}/authorize",
+                        "token_endpoint": f"{issuer}/oauth/token",
+                        "jwks_uri": f"{issuer}/jwks.json",
+                        "revocation_endpoint": f"{issuer}/oauth/revoke",
+                    },
+                )
+                return
+            if parsed.path == "/jwks.json":
+                self._json(200, {"keys": [pub_jwk]})
+                return
+            if parsed.path == "/v1/models":
+                auth = self.headers.get("Authorization", "")
+                if auth != f"Bearer {state['access_token']}":
+                    self._json(401, {"error": {"code": "invalid_token", "message": "expired"}})
+                    return
+                self._json(
+                    200,
+                    {
+                        "models": [
+                            {"slug": "gpt-5", "display_name": "GPT-5", "visibility": "list"},
+                            {"slug": "gpt-5-mini", "display_name": "GPT-5 Mini", "visibility": "list"},
+                            {"slug": "internal-hidden", "display_name": "Hidden", "visibility": "hide"},
+                        ]
+                    },
+                )
+                return
+            self.send_error(404)
+
+        def do_POST(self):
+            parsed = urlsplit(self.path)
+            length = int(self.headers.get("Content-Length") or "0")
+            body = self.rfile.read(length).decode("utf-8", errors="replace")
+
+            if parsed.path == "/oauth/token":
+                form = {k: v[0] for k, v in parse_qs(body).items()}
+                grant = form.get("grant_type")
+                if grant == "authorization_code":
+                    cid = form.get("client_id", "")
+                    token = sign_id_token(cid, nonce=state["last_nonce"])
+                    self._json(
+                        200,
+                        {
+                            "access_token": state["access_token"],
+                            "refresh_token": state["refresh_token"],
+                            "expires_in": 3600,
+                            "id_token": token,
+                            "scope": chatgpt_siwc.SCOPES,
+                        },
+                    )
+                    return
+                if grant == "refresh_token":
+                    if state["fail_refresh_invalid_grant"]:
+                        self._json(400, {"error": "invalid_grant"})
+                        return
+                    state["refresh_count"] = int(state["refresh_count"]) + 1
+                    new_access = f"siwc-access-v{state['refresh_count'] + 1}"
+                    new_refresh = f"siwc-refresh-v{state['refresh_count'] + 1}"
+                    state["access_token"] = new_access
+                    state["refresh_token"] = new_refresh
+                    token = sign_id_token(form.get("client_id", ""))
+                    self._json(
+                        200,
+                        {
+                            "access_token": new_access,
+                            "refresh_token": new_refresh,
+                            "expires_in": 3600,
+                            "id_token": token,
+                        },
+                    )
+                    return
+                self._json(400, {"error": "unsupported_grant_type"})
+                return
+
+            if parsed.path == "/oauth/revoke":
+                form = {k: v[0] for k, v in parse_qs(body).items()}
+                state["revoked_tokens"].append(form.get("token"))
+                self._json(200, {"revoked": True})
+                return
+
+            if parsed.path == "/v1/responses":
+                auth = self.headers.get("Authorization", "")
+                if state["responses_401_once"]:
+                    state["responses_401_once"] = False
+                    self._json(401, {"error": {"code": "token_expired", "message": "expired"}})
+                    return
+                if auth != f"Bearer {state['access_token']}":
+                    self._json(401, {"error": {"code": "invalid_token", "message": "bad token"}})
+                    return
+                if int(state["responses_520_remaining"]) > 0:
+                    state["responses_520_remaining"] = int(state["responses_520_remaining"]) - 1
+                    self._json(520, {"error": {"message": "cloudflare transient"}})
+                    return
+                if state["responses_429"]:
+                    self._json(429, {"error": {"code": "usage_limit_reached", "message": "plan limit"}})
+                    return
+
+                req_json = json.loads(body)
+                state["last_responses_payload"] = req_json
+                has_img = any(
+                    isinstance(m.get("content"), list)
+                    and any(p.get("type") == "input_image" for p in m["content"] if isinstance(p, dict))
+                    for m in req_json.get("input") or []
+                )
+                if has_img and state["reject_images"]:
+                    self._json(400, {"error": {"code": "unsupported_modality", "message": "input_image is unsupported"}})
+                    return
+
+                sse = (
+                    'data: {"type":"response.output_text.delta","delta":"Hello "}\n\n'
+                    'data: {"type":"response.output_text.delta","delta":"OK"}\n\n'
+                    'data: {"type":"response.completed","response":{"model":"gpt-5","usage":{"input_tokens":10,"output_tokens":2}}}\n\n'
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(len(sse)))
+                self.end_headers()
+                self.wfile.write(sse)
+                return
+
+            self.send_error(404)
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    port = server.server_port
+    issuer = f"http://127.0.0.1:{port}"
+    state["issuer"] = issuer
+    monkeypatch.setenv("AUTOCLIP_SIWC_ALLOW_LOOPBACK", "1")
+    monkeypatch.setenv("AUTOCLIP_SIWC_ISSUER", issuer)
+    monkeypatch.setenv("AUTOCLIP_SIWC_API_BASE", f"{issuer}/v1")
+
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield {"store": store, "state": state, "issuer": issuer, "api_base": f"{issuer}/v1", "tmp_path": tmp_path}
+    finally:
+        server.shutdown()
+        server.server_close()
+        chatgpt_siwc.clear_caches_for_tests()
+        chatgpt_siwc.set_credential_store_for_tests(None)
+
+
+def _complete_browser_sign_in(siwc_env, connection_id: str = "chatgpt_subscription") -> dict:
+    started = chatgpt_siwc.begin_sign_in(connection_id)
+    auth_qs = {k: v[0] for k, v in parse_qs(urlsplit(started["auth_url"]).query).items()}
+    siwc_env["state"]["last_nonce"] = auth_qs["nonce"]
+    cb_url = (
+        f"{auth_qs['redirect_uri']}?"
+        + urlencode(
+            {
+                "state": auth_qs["state"],
+                "code": "auth-code-xyz",
+                "client_id": siwc_env["state"]["issued_client_id"],
+            }
+        )
+    )
+    resp = requests.get(cb_url, timeout=5)
+    assert resp.status_code == 200
+    result = chatgpt_siwc.poll_sign_in(started["attempt_id"])
+    return result
+
+
+def test_siwc_sign_in_keychain_isolation_and_model_list(siwc_env):
+    result = _complete_browser_sign_in(siwc_env)
+    assert result["status"] == "connected"
+    assert result["account_label"] == "a***e@example.com"
+    assert [m["id"] for m in result["models"]] == ["gpt-5", "gpt-5-mini"]
+    assert result["supports_vision"] is True
+
+    # Verify status exposes only masked account label, never raw tokens or email.
+    status = chatgpt_siwc.get_status("chatgpt_subscription")
+    assert status["connected"] is True
+    assert status["account_label"] == "a***e@example.com"
+    assert "alice@example.com" not in json.dumps(status)
+    assert "siwc-access-v1" not in json.dumps(status)
+
+    # Save settings and confirm ai-model-settings.json contains zero OAuth secrets.
+    doc = ai_models.ModelSettings(
+        connections=[
+            ai_models.Connection(
+                id="chatgpt_subscription",
+                name="ChatGPT",
+                provider="chatgpt_subscription",
+                base_url=siwc_env["api_base"],
+                api_key="should-be-stripped",
+                supports_vision=True,
+            )
+        ],
+        analysis=ai_models.Assignment(connection_id="chatgpt_subscription", model="gpt-5"),
+    )
+    ai_models.save(doc)
+    raw_file = ai_models.path().read_text(encoding="utf-8")
+    assert "should-be-stripped" not in raw_file
+    assert "siwc-access-v1" not in raw_file
+    assert "siwc-refresh-v1" not in raw_file
+
+    # Readiness treats connected SIWC connection as ready without api_key.
+    loaded = ai_models.load()
+    assert loaded is not None
+    assert readiness._connection_ready(loaded.connections[0]) is True
+
+
+def test_siwc_cancel_ignores_late_callback(siwc_env):
+    started = chatgpt_siwc.begin_sign_in("chatgpt_subscription")
+    cancelled = chatgpt_siwc.cancel_sign_in(started["attempt_id"])
+    assert cancelled["cancelled"] is True
+    polled = chatgpt_siwc.poll_sign_in(started["attempt_id"])
+    assert polled["status"] == "expired"
+    assert chatgpt_siwc.get_status("chatgpt_subscription")["connected"] is False
+
+
+def test_siwc_refresh_on_401_and_invalid_grant_marks_reauth(siwc_env):
+    _complete_browser_sign_in(siwc_env)
+    siwc_env["state"]["responses_401_once"] = True
+
+    res = call_responses_stream(
+        api_base=siwc_env["api_base"],
+        model="gpt-5",
+        input_messages=[{"role": "user", "content": "Say hi"}],
+        token_provider=lambda force: chatgpt_siwc.ensure_access_token("chatgpt_subscription", force_refresh=force),
+        extra_kwargs={"temperature": 0.9, "max_tokens": 500},
+    )
+    assert res.content == "Hello OK"
+    assert siwc_env["state"]["refresh_count"] == 1
+    # Stripped params must never reach /v1/responses; store=False and stream=True are mandatory.
+    sent = siwc_env["state"]["last_responses_payload"]
+    assert sent["store"] is False
+    assert sent["stream"] is True
+    assert "temperature" not in sent
+    assert "max_tokens" not in sent
+
+    # Now simulate invalid_grant during refresh -> marks needs_reauth while retaining client_id.
+    siwc_env["state"]["fail_refresh_invalid_grant"] = True
+    with pytest.raises(chatgpt_siwc.SIWCError) as exc_info:
+        chatgpt_siwc.ensure_access_token("chatgpt_subscription", force_refresh=True)
+    assert exc_info.value.code == "subscription_reconnect"
+    status = chatgpt_siwc.get_status("chatgpt_subscription")
+    assert status["connected"] is False
+    assert status["needs_reauth"] is True
+    # Subsequent sign-in must reuse previously registered client_id.
+    restarted = chatgpt_siwc.begin_sign_in("chatgpt_subscription")
+    qs = {k: v[0] for k, v in parse_qs(urlsplit(restarted["auth_url"]).query).items()}
+    assert qs["client_id"] == "oaiapp_dyn_12345"
+    chatgpt_siwc.cancel_sign_in(restarted["attempt_id"])
+
+
+def test_responses_transport_retries_cloudflare_520_and_classifies_429_and_vision_reject(siwc_env):
+    _complete_browser_sign_in(siwc_env)
+
+    # 1. Transient HTTP 520 recovers cleanly via bounded retry.
+    siwc_env["state"]["responses_520_remaining"] = 1
+    res = call_responses_stream(
+        api_base=siwc_env["api_base"],
+        model="gpt-5",
+        input_messages=[{"role": "user", "content": "test"}],
+        token_provider=lambda force: chatgpt_siwc.ensure_access_token("chatgpt_subscription", force_refresh=force),
+    )
+    assert res.content == "Hello OK"
+
+    # 2. Image modality rejection triggers clean ResponsesModalityUnsupportedError & non-blocking probe False.
+    siwc_env["state"]["reject_images"] = True
+    probe = probe_vision_support(
+        access_token=str(siwc_env["state"]["access_token"]),
+        model="gpt-5",
+        api_base=siwc_env["api_base"],
+    )
+    assert probe is False
+    with pytest.raises(ResponsesModalityUnsupportedError):
+        call_responses_stream(
+            api_base=siwc_env["api_base"],
+            model="gpt-5",
+            input_messages=[{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AA=="}}]}],
+            token_provider=lambda force: chatgpt_siwc.ensure_access_token("chatgpt_subscription", force_refresh=force),
+        )
+
+    # 3. 429 maps to subscription_quota.
+    siwc_env["state"]["reject_images"] = False
+    siwc_env["state"]["responses_429"] = True
+    with pytest.raises(ResponsesTransportError) as exc_info:
+        call_responses_stream(
+            api_base=siwc_env["api_base"],
+            model="gpt-5",
+            input_messages=[{"role": "user", "content": "quota"}],
+            token_provider=lambda force: chatgpt_siwc.ensure_access_token("chatgpt_subscription", force_refresh=force),
+        )
+    assert exc_info.value.code == "subscription_quota"
+
+
+def test_save_blocks_chatgpt_subscription_for_cover_and_cloud_asr(siwc_env):
+    _complete_browser_sign_in(siwc_env)
+    conn = ai_models.Connection(id="chatgpt_subscription", name="ChatGPT", provider="chatgpt_subscription")
+
+    with pytest.raises(ValueError, match="AI 生图封面"):
+        ai_models.save(
+            ai_models.ModelSettings(
+                connections=[conn],
+                analysis=ai_models.Assignment(connection_id="chatgpt_subscription", model="gpt-5"),
+                cover=ai_models.Assignment(connection_id="chatgpt_subscription", model="gpt-5"),
+                cover_enabled=True,
+            )
+        )
+
+    with pytest.raises(ValueError, match="云端语音转写"):
+        ai_models.save(
+            ai_models.ModelSettings(
+                connections=[conn],
+                analysis=ai_models.Assignment(connection_id="chatgpt_subscription", model="gpt-5"),
+                transcription=ai_models.Transcription(provider="cloud", model="whisper-1", connection_id="chatgpt_subscription"),
+            )
+        )
+
+
+def test_validation_and_fetch_list_for_chatgpt_subscription(siwc_env):
+    _complete_browser_sign_in(siwc_env)
+    conn = ai_models.Connection(id="chatgpt_subscription", name="ChatGPT", provider="chatgpt_subscription")
+
+    fetched = fetch_list_for_connection(conn)
+    assert fetched.ok is True
+    assert fetched.models == ["gpt-5", "gpt-5-mini"]
+
+    val_ok = validate_connection(conn, "gpt-5", purpose="analysis")
+    assert val_ok.ok is True
+    assert val_ok.empty_key is False
+
+    val_cover = validate_connection(conn, "gpt-5", purpose="cover")
+    assert val_cover.ok is False
+
+    # Disconnect revokes refresh token and clears keychain.
+    chatgpt_siwc.disconnect("chatgpt_subscription")
+    assert chatgpt_siwc.get_status("chatgpt_subscription")["connected"] is False
+    assert "siwc-refresh-v1" in siwc_env["state"]["revoked_tokens"]
+
+
+def test_log_redaction_strips_oauth_tokens_and_jwts():
+    sample = (
+        'refresh_token="rt_secret_12345" id_token="eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlMTIzNDU2" '
+        'code_verifier=verif_secret_99999'
+    )
+    cleaned = redact_text(sample)
+    assert "rt_secret_12345" not in cleaned
+    assert "eyJhbGciOiJSUzI1NiJ9" not in cleaned
+    assert "verif_secret_99999" not in cleaned
+    assert build_responses_payload(model="gpt-5", input_messages=[{"role": "user", "content": "hi"}])["store"] is False
+
+
+def test_start_sign_in_endpoint_respects_kill_switch_flag(monkeypatch):
+    from fastapi import HTTPException
+    from backend.api.v1 import settings as settings_api
+
+    monkeypatch.setenv("AUTOCLIP_FLAGS", "chatgpt_subscription_v1=off")
+    with pytest.raises(HTTPException) as exc_info:
+        settings_api.start_chatgpt_subscription_sign_in()
+    assert exc_info.value.status_code == 503
+    assert exc_info.value.detail["code"] == "disabled"

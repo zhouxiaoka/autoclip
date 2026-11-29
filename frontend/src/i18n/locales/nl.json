@@ -2580,5 +2580,22 @@
   "editing_style.clone.name_zh_ph": "Chinese Name",
   "editing_style.clone.use_own_video": "Voorbeeld met mijn video",
   "editing_style.brand_kit_save": "Merk opslaan",
-  "editing_style.brand_kit_apply": "Merk toepassen"
+  "editing_style.brand_kit_apply": "Merk toepassen",
+  "settings.providers.chatgpt_subscription.name": "ChatGPT-abonnement",
+  "settings.providers.chatgpt_subscription.hint": "Gebruik je ChatGPT Plus / Pro-abonnement zonder API-sleutel.",
+  "settings.providers.chatgpt_subscription.action_login": "Inloggen",
+  "settings.providers.chatgpt_subscription.sign_in": "Inloggen met ChatGPT",
+  "settings.providers.chatgpt_subscription.reconnect": "Opnieuw inloggen bij ChatGPT",
+  "settings.providers.chatgpt_subscription.disconnect": "Ontkoppelen",
+  "settings.providers.chatgpt_subscription.manage_usage": "Gebruik beheren",
+  "settings.providers.chatgpt_subscription.connected_as": "Verbonden: {{account}}",
+  "settings.providers.chatgpt_subscription.waiting_browser": "Wachten op ChatGPT-autorisatie in je browser…",
+  "settings.providers.chatgpt_subscription.reopen_browser": "Inlogpagina opnieuw openen",
+  "settings.providers.chatgpt_subscription.session_expired": "Je ChatGPT-sessie is verlopen of ingetrokken. Log opnieuw in.",
+  "settings.providers.chatgpt_subscription.desktop_only": "Inloggen met ChatGPT is alleen beschikbaar in de desktop-app.",
+  "settings.providers.chatgpt_subscription.sign_in_failed": "Inloggen met ChatGPT is niet gelukt. Controleer je netwerk en probeer opnieuw.",
+  "settings.providers.chatgpt_subscription.disconnect_failed": "Ontkoppelen mislukt. Probeer opnieuw.",
+  "settings.providers.chatgpt_subscription.capabilities_note": "Ondersteunt highlight-analyse, titels, lokale transcriptie en standaard lokale covers. AI-afbeeldingscovers en cloudtranscriptie vereisen een standaard API-sleutel.",
+  "settings.providers.chatgpt_subscription.models_pending": "Log in met ChatGPT om beschikbare modellen uit je abonnement automatisch op te halen.",
+  "settings.providers.chatgpt_subscription.flag_disabled": "Inloggen met een ChatGPT-abonnement (Beta) is tijdelijk gepauzeerd. Gebruik voorlopig een provider met een API-sleutel."
 }

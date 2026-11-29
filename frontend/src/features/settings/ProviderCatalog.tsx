@@ -30,6 +30,7 @@ const GROUP_KEY: Record<ProviderGroupId, string> = {
 
 function actionLabel(preset: ProviderPreset, connected: boolean, configured = false): string {
   if (connected) return preset.id === 'whisper' || preset.id === 'sensevoice' ? t('settings.providers.available') : t('settings.providers.connected')
+  if (connectKind(preset) === 'oauth_subscription') return t('settings.providers.chatgpt_subscription.action_login')
   if (configured) return t('已配置')
   if (connectKind(preset) === 'needs_endpoint') return t('settings.providers.needs_endpoint')
   if (promotionRegisterUrl(preset.id, preset.sponsor?.register_url || '')) return t('settings.providers.one_click')
@@ -113,6 +114,7 @@ function ProviderCard({
       <span className="ac-provider-card-body">
         <span className="ac-provider-card-title">
           {t(displayNameOf(preset))}
+          {connectKind(preset) === 'oauth_subscription' && <span className="ac-badge">Beta</span>}
           {customBadge !== undefined
             ? (customBadge ? <span className="ac-badge">{customBadge}</span> : null)
             : (
@@ -145,7 +147,7 @@ function ProviderCard({
 }
 
 export default function ProviderCatalog({
-  settings, query, filter, moreOpen, selectedId, asrReady = {}, unsavedConnectionIds, onQuery, onFilter, onToggleMore, onOpen, onAdd,
+  settings, query, filter, moreOpen, selectedId, asrReady = {}, unsavedConnectionIds, chatgptSubscriptionEnabled = true, onQuery, onFilter, onToggleMore, onOpen, onAdd,
 }: {
   settings: ModelSettings
   query: string
@@ -154,13 +156,14 @@ export default function ProviderCatalog({
   selectedId?: string | null
   asrReady?: LocalAsrReady
   unsavedConnectionIds?: ReadonlySet<string>
+  chatgptSubscriptionEnabled?: boolean
   onQuery: (value: string) => void
   onFilter: (value: CapabilityFilter) => void
   onToggleMore: () => void
   onOpen: (id: string) => void
   onAdd?: () => void
 }) {
-  const visible = filterCatalog(query, filter, settings)
+  const visible = filterCatalog(query, filter, settings, chatgptSubscriptionEnabled)
   const groups = groupCatalog(visible)
   const customs = unmatchedCompatibleConnections(settings).filter(connection => matchesCustom(connection, query, filter))
   const expandMore = moreOpen || shouldExpandMore(query, filter, groups.more.length)

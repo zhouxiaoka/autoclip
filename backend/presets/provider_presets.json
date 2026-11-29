@@ -95,6 +95,40 @@
       },
       "auth": "api_key"
     },
+    "chatgpt_subscription": {
+      "display_name": "ChatGPT 订阅",
+      "ui_name": "settings.providers.chatgpt_subscription.name",
+      "short_name": "ChatGPT",
+      "catalog_label": "ChatGPT 订阅",
+      "group": "popular",
+      "protocol": "openai-responses",
+      "base_url": "https://api.openai.com/v1",
+      "capabilities": [
+        "language"
+      ],
+      "docs_url": "https://chatgpt.com/#settings/ConnectedApps",
+      "default_model": "gpt-5",
+      "catalog": [
+        "gpt-5",
+        "gpt-5-mini"
+      ],
+      "legacy_ui": false,
+      "api_key_setting": "chatgpt_subscription_oauth",
+      "placeholder": "",
+      "hint": "settings.providers.chatgpt_subscription.hint",
+      "kind": "preset",
+      "candidates": {
+        "analysis": [
+          "gpt-5",
+          "gpt-5-mini"
+        ],
+        "vision": [],
+        "asr": [],
+        "image": []
+      },
+      "auth": "oauth_siwc",
+      "locked": true
+    },
     "api88": {
       "display_name": "88API Token聚合平台",
       "ui_name": "88API Token聚合平台",

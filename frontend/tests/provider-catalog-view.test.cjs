@@ -42,15 +42,17 @@ test('B2: catalog analysis switching preserves explicit bindings and follows onl
   }
 })
 
-test('catalog lists all 43 presets in the four product groups', () => {
+test('catalog lists all 44 presets in the four product groups', () => {
   const rows = view.catalogProviders()
-  assert.equal(rows.length, 43)
+  assert.equal(rows.length, 44)
   const groups = view.groupCatalog(rows)
   assert.equal(groups.recommended.length, 3)
-  assert.equal(groups.popular.length, 12)
+  assert.equal(groups.popular.length, 13)
   assert.equal(groups.local.length, 4)
   assert.equal(groups.more.length, 24)
   assert.equal(groups.recommended.map(row => row.id).join(','), 'deepseek,dashscope,apimart')
+  assert.equal(groups.popular[0].id, 'chatgpt_subscription')
+  assert.equal(view.connectKind(groups.popular[0]), 'oauth_subscription')
   assert.equal(groups.popular.some(row => row.id === 'api88'), true)
   assert.equal(groups.popular.some(row => row.id === 'infistar'), true)
   assert.equal(groups.popular.some(row => row.id === 'cometapi'), true)
@@ -463,4 +465,25 @@ test('dynamic provider locales hide region-mismatched dynamic providers unless a
     promoState.setPromoLocale(null)
     promoState.writePromoSnapshot(null)
   }
+})
+
+test('chatgpt_subscription_v1 kill switch hides unconfigured ChatGPT subscription while keeping saved connections', () => {
+  const onIds = view.filterCatalog('', 'all', blank(), true).map(row => row.id)
+  assert.equal(onIds.includes('chatgpt_subscription'), true)
+
+  const offIds = view.filterCatalog('', 'all', blank(), false).map(row => row.id)
+  assert.equal(offIds.includes('chatgpt_subscription'), false)
+  assert.equal(view.filterCatalog('ChatGPT', 'all', blank(), false).length, 0)
+
+  const withSaved = {
+    ...blank(),
+    saved: true,
+    connections: [{
+      id: 'chatgpt_subscription', name: 'ChatGPT', provider: 'chatgpt_subscription',
+      base_url: 'https://api.openai.com/v1', api_key: '', has_key: true,
+      image_api: 'auto', image_base_url: '',
+    }],
+  }
+  const offSavedIds = view.filterCatalog('', 'all', withSaved, false).map(row => row.id)
+  assert.equal(offSavedIds.includes('chatgpt_subscription'), true)
 })
