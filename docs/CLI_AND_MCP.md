@@ -261,6 +261,8 @@ claude mcp add autoclip -- /path/to/autoclip/venv/bin/autoclip mcp
 **Agent skill**：`skills/autoclip/SKILL.md` 教 agent 何时用哪个工具、参数怎么选、结果怎么呈现、切片为 0 怎么办。
 复制到 `~/.cursor/skills/autoclip/`、`~/.claude/skills/autoclip/` 或 `~/.config/opencode/skills/autoclip/` 即生效。
 
+也可以按插件安装，这样 skill 和 MCP server 会一起注册：仓库根目录的 [插件市场清单](../.agents/plugins/marketplace.json) 包含 `autoclip` 与 `template-cloner` 技能，以及 [`.mcp.json`](../.mcp.json) 里用 `uvx autoclip-mcp` 启动的 stdio server。`AUTOCLIP_API_KEY` 只从环境变量转发，不写进文件；桌面应用已经保存模型密钥或使用零 Key 分离出片时可以不设。Codex：`codex plugin marketplace add zhouxiaoka/autoclip`，再执行 `codex plugin add autoclip@autoclip`。首次 `uvx` 可能超过默认 10 秒，清单里的 `startup_timeout_sec` 为 120。Claude Code：`/plugin marketplace add zhouxiaoka/autoclip`，然后安装 `autoclip` 插件。
+
 ### MCPB（Smithery 本地 stdio）
 
 MCPB（MCP Bundle）是带 `manifest.json` 的 ZIP，扩展名 `.mcpb`。Official MCP Registry 上的 `io.github.zhouxiaoka/autoclip-mcp` 仍走 PyPI 和 `uvx autoclip-mcp`。Smithery 的本地 stdio 列表要另外上传一个 `.mcpb`。

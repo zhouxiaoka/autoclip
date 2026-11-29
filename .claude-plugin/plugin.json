@@ -1,0 +1,27 @@
+{
+  "name": "autoclip",
+  "version": "1.6.4",
+  "displayName": "AutoClip",
+  "description": "Agent skills and the official AutoClip MCP server for local-first AI clipping: turn long videos and links into ready-to-post shorts, covers, and publish kits.",
+  "author": {
+    "name": "zhouxiaoka",
+    "url": "https://github.com/zhouxiaoka"
+  },
+  "homepage": "https://zhouxiaoka.github.io/autoclip_intro/",
+  "repository": "https://github.com/zhouxiaoka/autoclip",
+  "license": "MIT",
+  "keywords": [
+    "autoclip",
+    "video",
+    "clips",
+    "short-form",
+    "mcp",
+    "tiktok",
+    "youtube-shorts",
+    "ffmpeg",
+    "agent-skills"
+  ],
+  "icon": "./mcpb/icon.png",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json"
+}

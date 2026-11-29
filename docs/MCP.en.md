@@ -18,6 +18,8 @@ claude mcp add autoclip -- uvx autoclip-mcp
 npx skills add zhouxiaoka/autoclip
 ```
 
+The repository also ships an agent-agnostic [plugin marketplace](../.agents/plugins/marketplace.json) that registers the `autoclip` and `template-cloner` skills plus an [`.mcp.json`](../.mcp.json) that starts `uvx autoclip-mcp` and forwards `AUTOCLIP_API_KEY`. Codex: `codex plugin marketplace add zhouxiaoka/autoclip`, then `codex plugin add autoclip@autoclip` (the bundled config sets `startup_timeout_sec` to 120 for the first `uvx` download). Claude Code: `/plugin marketplace add zhouxiaoka/autoclip`, then install the `autoclip` plugin.
+
 ### Cursor / Windsurf / Generic MCP Client (`mcp.json`)
 ```json
 {
