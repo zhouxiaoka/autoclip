@@ -39,11 +39,36 @@ def _number_token(text: str, index: int) -> str | None:
     return text[index:end]
 
 
+def _is_word_letter(ch: str) -> bool:
+    """Non-CJK alphabetic character (Latin, accented European, Cyrillic, etc.)."""
+    if not ch or not ch.isalpha():
+        return False
+    return not (
+        '\u3000' <= ch <= '\u30ff'
+        or '\u31f0' <= ch <= '\u31ff'
+        or '\u3400' <= ch <= '\u9fff'
+        or '\uff00' <= ch <= '\uffef'
+    )
+
+
 def _latin_token(text: str, index: int) -> str | None:
-    if not ('A' <= text[index] <= 'z'):
+    start = index
+    if text[start] in '¿¡':
+        if start + 1 >= len(text) or not _is_word_letter(text[start + 1]):
+            return None
+        end = start + 2
+    elif _is_word_letter(text[start]):
+        end = start + 1
+    else:
         return None
-    end = index + 1
-    while end < len(text) and text[end].isascii() and (text[end].isalnum() or text[end] in "+._-'"):
+    while end < len(text) and (
+        _is_word_letter(text[end])
+        or text[end].isdigit()
+        or text[end] in "+._-'’"
+    ):
+        # Do not swallow a trailing sentence period or hyphenated break at the end of a word.
+        if text[end] == '.' and (end + 1 >= len(text) or not (_is_word_letter(text[end + 1]) or text[end + 1].isdigit())):
+            break
         end += 1
     if end < len(text) and text[end] in '里中':
         end += 1

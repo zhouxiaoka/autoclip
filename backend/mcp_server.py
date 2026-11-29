@@ -255,9 +255,17 @@ def _make_request(video_path: str, srt_path: Optional[str], name: Optional[str],
     )
 
 
+def _env_api_key() -> Optional[str]:
+    raw = (os.getenv("AUTOCLIP_API_KEY") or "").strip()
+    # Ignore unexpanded ${...} placeholders passed by MCP hosts (e.g. .mcp.json) so saved desktop settings win.
+    if not raw or (raw.startswith("${") and raw.endswith("}")):
+        return None
+    return raw
+
+
 def _make_override(provider: Optional[str], model: Optional[str], base_url: Optional[str]) -> LLMOverride:
     # The key stays in the environment. It is not a tool argument, so it is not copied into the agent transcript.
-    return LLMOverride(provider=provider, model=model, base_url=base_url, api_key=os.getenv("AUTOCLIP_API_KEY"))
+    return LLMOverride(provider=provider, model=model, base_url=base_url, api_key=_env_api_key())
 
 
 # ---------------------------------------------------------------- tools ---

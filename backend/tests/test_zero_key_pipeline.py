@@ -143,3 +143,14 @@ def test_mcp_and_cli_expose_zero_key_tools():
     assert args_ingest.func is cli.cmd_ingest
     args_render = parser.parse_args(["render", "proj-1", "--plan", "/tmp/plan.json", "--platform", "shorts"])
     assert args_render.func is cli.cmd_render
+
+
+def test_mcp_env_api_key_ignores_unexpanded_placeholders(monkeypatch):
+    from backend import mcp_server
+
+    monkeypatch.setenv("AUTOCLIP_API_KEY", "${AUTOCLIP_API_KEY}")
+    assert mcp_server._env_api_key() is None
+    monkeypatch.setenv("AUTOCLIP_API_KEY", "   ")
+    assert mcp_server._env_api_key() is None
+    monkeypatch.setenv("AUTOCLIP_API_KEY", "sk-real-key")
+    assert mcp_server._env_api_key() == "sk-real-key"

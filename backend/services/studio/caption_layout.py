@@ -20,7 +20,7 @@ AFTER = set('的了着过地得们吗呢吧啊')
 BEFORE = set('和与及在把被就而但又还也都让对从向为')
 # 避头尾: a line does not open on a closer, or end on an opener.
 NO_LINE_START = frozenset('，。！？、；：,.!?;:،؛؟۔」』）)]}〉》】»')
-NO_LINE_END = frozenset('「『（([〈《【«')
+NO_LINE_END = frozenset('「『（([〈《【«¿¡')
 # Japanese 行頭禁則: small kana, the long-vowel mark and iteration marks stay with the kana before them.
 _KANA_NO_LINE_START = frozenset('ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶーゝゞヽヾ々')
 # English & Arabic breaks avoid leaving a function word alone at the end of a line.

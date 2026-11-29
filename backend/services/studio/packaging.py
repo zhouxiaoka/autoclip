@@ -249,7 +249,7 @@ def key_phrase(text: str, original: str = '') -> str:
         if phrase and phrase != cleaned and phrase in cleaned and not phrase.startswith(tuple('的了着过')):
             return phrase[:8]
         return ''
-    words = re.findall(r"[A-Za-z][A-Za-z']*", cleaned)
+    words = re.findall(r"[^\W\d_](?:[^\W\d_']|'(?=[^\W\d_]))*", cleaned)
     content = [word for word in words if word.lower() not in _EN_STOP and len(word) > 3]
     chosen = content[-1] if content else (words[-1] if words else '')
     if chosen and chosen != cleaned:
