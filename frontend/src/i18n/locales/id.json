@@ -2612,5 +2612,9 @@
   "去停顿分析失败，请稍后重试": "Gagal mendeteksi jeda. Silakan coba lagi.",
   "免 API Key 快捷开始": "Mulai cepat tanpa kunci API",
   "一键连接本机 Ollama（{{model}}）": "Hubungkan Ollama lokal ({{model}})",
-  "用 ChatGPT 订阅登录（免密钥）": "Masuk dengan ChatGPT (tanpa kunci)"
+  "用 ChatGPT 订阅登录（免密钥）": "Masuk dengan ChatGPT (tanpa kunci)",
+  "切换到 {{name}}": "Beralih ke {{name}}",
+  "成片满意吗？去 GitHub 点个 Star 支持开源": "Puas dengan klip ini? Beri Star untuk AutoClip di GitHub untuk mendukung open source.",
+  "去 GitHub 点个 Star": "Beri Star di GitHub",
+  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "Terima kasih! Jika AutoClip membantu, beri Star di GitHub atau bagikan hasil klip Anda."
 }

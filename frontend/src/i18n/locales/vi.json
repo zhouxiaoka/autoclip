@@ -2612,5 +2612,9 @@
   "去停顿分析失败，请稍后重试": "Phân tích khoảng lặng thất bại, vui lòng thử lại.",
   "免 API Key 快捷开始": "Bắt đầu nhanh không cần API Key",
   "一键连接本机 Ollama（{{model}}）": "Kết nối nhanh Ollama cục bộ ({{model}})",
-  "用 ChatGPT 订阅登录（免密钥）": "Đăng nhập bằng ChatGPT (không cần key)"
+  "用 ChatGPT 订阅登录（免密钥）": "Đăng nhập bằng ChatGPT (không cần key)",
+  "切换到 {{name}}": "Chuyển sang {{name}}",
+  "成片满意吗？去 GitHub 点个 Star 支持开源": "Hài lòng với clip này? Hãy tặng Star cho AutoClip trên GitHub để ủng hộ mã nguồn mở.",
+  "去 GitHub 点个 Star": "Tặng Star trên GitHub",
+  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "Cảm ơn bạn! Nếu AutoClip hữu ích, hãy tặng Star trên GitHub hoặc chia sẻ clip của bạn."
 }

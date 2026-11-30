@@ -350,13 +350,41 @@ def is_local_url(url: Optional[str]) -> bool:
         return False
 
 
+def _openai_timeout(read: float, *, connect: float):
+    """Build a Timeout compatible with the installed openai SDK (httpx2 on openai>=3, httpx on older)."""
+    try:
+        import openai
+        timeout_cls = getattr(openai, "Timeout", None)
+        if timeout_cls is not None:
+            return timeout_cls(read, connect=connect)
+    except ImportError:
+        pass
+    try:
+        import httpx
+        return httpx.Timeout(read, connect=connect)
+    except ImportError:  # pragma: no cover - httpx/httpx2 ships with openai
+        return read
+
+
+def _openai_http_client(**kwargs):
+    """Build an HTTP client compatible with openai.OpenAI(http_client=...)."""
+    try:
+        import openai
+        client_cls = getattr(openai, "DefaultHttpxClient", None)
+        if client_cls is not None:
+            return client_cls(**kwargs)
+    except ImportError:
+        pass
+    import httpx
+    return httpx.Client(**kwargs)
+
+
 def make_openai_http_client(base_url: Optional[str]):
-    """本地地址 → 不信任环境 / 系统代理的 httpx.Client；其它返回 None（用 SDK 默认）。"""
+    """本地地址 → 不信任环境 / 系统代理的 HTTP 客户端；其它返回 None（用 SDK 默认）。"""
     if not is_local_url(base_url):
         return None
     try:
-        import httpx
-        return httpx.Client(trust_env=False)
+        return _openai_http_client(trust_env=False)
     except Exception:  # noqa: BLE001
         return None
 
@@ -591,11 +619,7 @@ def _budget_request_timeout(default_read: float):
     if not clip_job_active():
         return None
     read = clip_job_read_timeout(default_read)
-    try:
-        import httpx
-        return httpx.Timeout(read, connect=min(LLM_CONNECT_TIMEOUT_SEC, read))
-    except ImportError:  # pragma: no cover
-        return read
+    return _openai_timeout(read, connect=min(LLM_CONNECT_TIMEOUT_SEC, read))
 
 
 # OpenAI 官方的推理型号（o 系列、gpt-5 及以后）不认 max_tokens，返回 400 要求改用
@@ -658,19 +682,17 @@ class OpenAIProvider(LLMProvider):
             self.api_key = api_key
         try:
             import openai
-            client_kwargs = {"api_key": api_key, "max_retries": LLM_SDK_MAX_RETRIES}
-            try:
-                import httpx
-                client_kwargs["timeout"] = httpx.Timeout(LLM_READ_TIMEOUT_SEC, connect=LLM_CONNECT_TIMEOUT_SEC)
-            except ImportError:  # pragma: no cover - httpx ships with openai
-                client_kwargs["timeout"] = LLM_READ_TIMEOUT_SEC
+            client_kwargs = {
+                "api_key": api_key,
+                "max_retries": LLM_SDK_MAX_RETRIES,
+                "timeout": _openai_timeout(LLM_READ_TIMEOUT_SEC, connect=LLM_CONNECT_TIMEOUT_SEC),
+            }
             if self.base_url:
                 client_kwargs["base_url"] = self.base_url
                 http_client = make_openai_http_client(self.base_url)
                 if http_client is not None:
                     client_kwargs["http_client"] = http_client
             if kwargs.get('http_headers'):
-                import httpx
                 custom_headers = dict(kwargs['http_headers'])
 
                 def apply_headers(request):
@@ -679,8 +701,11 @@ class OpenAIProvider(LLMProvider):
                         request.headers.pop('Authorization', None)  # no synthetic bearer for header-only auth
                     request.headers.update(custom_headers)
                 # Custom authorization headers must not follow a redirect to another endpoint.
-                client_kwargs['http_client'] = httpx.Client(trust_env=not is_local_url(self.base_url), follow_redirects=False,
-                                                           event_hooks={'request': [apply_headers]})
+                client_kwargs['http_client'] = _openai_http_client(
+                    trust_env=not is_local_url(self.base_url),
+                    follow_redirects=False,
+                    event_hooks={'request': [apply_headers]},
+                )
             self.client = openai.OpenAI(**client_kwargs)
         except ImportError:
             raise ImportError("请安装openai: pip install openai")
@@ -813,6 +838,7 @@ _GEMINI_RETIRED_PRESET_MODELS = frozenset({
     "gemini-3.5-flash-lite",
 })
 _GEMINI_FALLBACK_MODEL = "gemini-2.5-flash"
+_GEMINI_LITE_FALLBACK_MODEL = "gemini-2.5-flash-lite"
 
 
 class GeminiProvider(LLMProvider):
@@ -863,13 +889,30 @@ class GeminiProvider(LLMProvider):
             except requests.HTTPError as err:
                 status = getattr(getattr(err, 'response', None), 'status_code', None)
                 bare = model.removeprefix('models/').strip().lower()
+                is_official = gemini_transport.is_official_gemini('gemini', self.base_url)
                 if (
                     status == 404
-                    and bare in _GEMINI_RETIRED_PRESET_MODELS
-                    and gemini_transport.is_official_gemini('gemini', self.base_url)
+                    and is_official
+                    and (bare in _GEMINI_RETIRED_PRESET_MODELS or bare.startswith("gemini-3."))
                 ):
                     logger.info("Gemini 预设模型 %s 返回 404，自动回退至 %s 重试一次", sanitize_model(model), _GEMINI_FALLBACK_MODEL)
                     model = _GEMINI_FALLBACK_MODEL
+                    result = _send(model)
+                elif (
+                    status == 429
+                    and is_official
+                    and clip_job_active()
+                    and bare != _GEMINI_LITE_FALLBACK_MODEL
+                    and bare.startswith("gemini-")
+                ):
+                    # Free-tier Gemini grants a separate, higher quota bucket to gemini-2.5-flash-lite.
+                    # During an active clip job, try falling back once before failing the chunk.
+                    logger.info(
+                        "Gemini 模型 %s 触发 429 限流/配额上限，自动降级至 %s 重试一次",
+                        sanitize_model(model),
+                        _GEMINI_LITE_FALLBACK_MODEL,
+                    )
+                    model = _GEMINI_LITE_FALLBACK_MODEL
                     result = _send(model)
                 else:
                     raise

@@ -2612,5 +2612,9 @@
   "去停顿分析失败，请稍后重试": "Pause detection failed. Please try again.",
   "免 API Key 快捷开始": "Quick start without an API key",
   "一键连接本机 Ollama（{{model}}）": "Connect local Ollama ({{model}})",
-  "用 ChatGPT 订阅登录（免密钥）": "Sign in with ChatGPT (no API key)"
+  "用 ChatGPT 订阅登录（免密钥）": "Sign in with ChatGPT (no API key)",
+  "切换到 {{name}}": "Switch to {{name}}",
+  "成片满意吗？去 GitHub 点个 Star 支持开源": "Happy with this clip? Star AutoClip on GitHub to support open source.",
+  "去 GitHub 点个 Star": "Star on GitHub",
+  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "Thanks! If AutoClip helped, star it on GitHub or share your clip as a use case."
 }

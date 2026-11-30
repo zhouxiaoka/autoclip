@@ -2612,5 +2612,9 @@
   "去停顿分析失败，请稍后重试": "去停頓分析失敗，請稍後重試",
   "免 API Key 快捷开始": "免 API Key 快速開始",
   "一键连接本机 Ollama（{{model}}）": "一鍵連接本機 Ollama（{{model}}）",
-  "用 ChatGPT 订阅登录（免密钥）": "用 ChatGPT 訂閱登入（免金鑰）"
+  "用 ChatGPT 订阅登录（免密钥）": "用 ChatGPT 訂閱登入（免金鑰）",
+  "切换到 {{name}}": "切換到 {{name}}",
+  "成片满意吗？去 GitHub 点个 Star 支持开源": "成片滿意嗎？到 GitHub 點個 Star 支持開源",
+  "去 GitHub 点个 Star": "到 GitHub 點個 Star",
+  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "謝謝回饋。如果覺得好用，歡迎到 GitHub 點個 Star 或分享成片案例。"
 }

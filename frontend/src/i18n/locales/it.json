@@ -2612,5 +2612,9 @@
   "去停顿分析失败，请稍后重试": "Analisi delle pause non riuscita. Riprova.",
   "免 API Key 快捷开始": "Avvio rapido senza chiave API",
   "一键连接本机 Ollama（{{model}}）": "Connetti Ollama locale ({{model}})",
-  "用 ChatGPT 订阅登录（免密钥）": "Accedi con ChatGPT (senza chiave)"
+  "用 ChatGPT 订阅登录（免密钥）": "Accedi con ChatGPT (senza chiave)",
+  "切换到 {{name}}": "Passa a {{name}}",
+  "成片满意吗？去 GitHub 点个 Star 支持开源": "Soddisfatto di questa clip? Metti una stella ad AutoClip su GitHub per sostenere l'open source.",
+  "去 GitHub 点个 Star": "Metti una stella su GitHub",
+  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "Grazie! Se AutoClip ti è stato utile, metti una stella su GitHub o condividi il tuo caso d'uso."
 }

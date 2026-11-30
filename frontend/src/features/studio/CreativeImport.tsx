@@ -12,6 +12,7 @@ import { studioApi, errorText, errorCode } from './api'
 import { trackAsrReadiness, trackAutoChoiceOverridden, trackImportPreviewShown, trackOneClickStarted, trackOneClickUndone, trackQuickOutputPlatforms } from '../../analytics/studio'
 import { telemetryId } from '../../analytics/workflow'
 import { featureSnapshot, flagAssigned, flagEnabled, flagValue, useFlag } from '../../analytics/flags'
+import { isLowSpecHardware } from '../../analytics/lifecycle'
 import TemplatePicker, { templateImportFields, type HtmlTemplateChoice } from './TemplatePicker'
 import { OutputCaptionsSwitch } from '../settings/OutputCaptionsSetting'
 import { OutputBrandingSwitch } from '../settings/OutputBrandingSetting'
@@ -318,14 +319,17 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     const stored = readImportPreferences()
     if (stored) setOptions(current => ({ ...stored, instruction: current.instruction }))
   }, [hidePreferences])
+  const analysisBlocked = analysisNeedsSetup(readiness)
   useEffect(() => {
-    if (!shouldBackgroundInstallWhisper(allowLink, readiness?.checks?.transcription?.code)) return
+    const code = readiness?.checks?.transcription?.code
+    const warmAfterSetup = !blocked && !analysisBlocked && (code === 'whisper_not_installed' || code === 'whisper_model_missing')
+    if (!shouldBackgroundInstallWhisper(allowLink, code) && !warmAfterSetup) return
     if (recoverRef.current.state.phase !== 'idle') return
     if (!claimBackgroundWhisperInstall()) return
-    // #371: the background install is the controller's install too, so its polls refresh readiness and the page
-    // never stays on 正在安装本地转写; the dialog stays closed unless a submit is blocked on it.
+    // #371 & v1.6.5 warmup: once AI analysis is ready, warm local transcription in the background
+    // so the 95% of imports without subtitles don't stall after submit.
     void recoverRef.current.install({ background: true })
-  }, [allowLink, readiness?.checks?.transcription?.code])
+  }, [allowLink, blocked, analysisBlocked, readiness?.checks?.transcription?.code])
   useEffect(() => {
     if (!pending) return
     const timer = window.setTimeout(() => {
@@ -335,7 +339,6 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     }, UNDO_MS)
     return () => window.clearTimeout(timer)
   }, [pending])
-  const analysisBlocked = analysisNeedsSetup(readiness)
   useEffect(() => {
     if (pasteFlag !== 'autostart' && !dropZone) return
     const onPaste = (event: ClipboardEvent) => {
@@ -590,7 +593,11 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       const templateFields = templateImportFields(templatesOn, options.html_template, recommendation)
       if (templateFields.html_template) body.append('html_template', templateFields.html_template)
       if (templateFields.recommended_template) body.append('recommended_template', templateFields.recommended_template)
-      body.append('features', JSON.stringify(featureSnapshot()))
+      const baseFeatures = featureSnapshot()
+      const features = isLowSpecHardware() && !flagAssigned('render_top_first')
+        ? { ...baseFeatures, render_top_first: 'top3' as const }
+        : baseFeatures
+      body.append('features', JSON.stringify(features))
       if (options.aspect) body.append('aspect', options.aspect)
       if (options.duration) body.append('duration', String(options.duration))
       const windowChoice = sourceWindowOverride.current !== undefined ? sourceWindowOverride.current : options.source_window

@@ -62,7 +62,25 @@ test('rating is asked after a successful download at most once per project and o
  assert.match(share,/state\.projects\?\.includes\(projectKey\)\) return false/)
  assert.match(download,/message\.success\(t\('已保存到下载文件夹'\)\)\n\s+onSaved\?\.\(\)/)
  assert.match(card,/onSaved=\{downloaded\}/)
- assert.match(card,/if \(!shouldAskRating\(projectId\)\) return\n\s+markRatingAsked\(projectId\)/)
+ assert.match(card,/if \(!shouldAskRating\(projectId\)\) \{[\s\S]*?\}\n\s+markRatingAsked\(projectId\)/)
+})
+
+test('star prompt respects 30-day cooldown and stops permanently after clicking', () => {
+  const store = new Map()
+  const storage = {
+    getItem: k => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, v),
+  }
+  const { shouldAskStar, markStarPrompted } = clipboardShare({})
+  const t0 = 1_700_000_000_000
+  assert.equal(shouldAskStar(t0, storage), true)
+  markStarPrompted(false, t0, storage)
+  assert.equal(shouldAskStar(t0 + 10 * 86400000, storage), false)
+  assert.equal(shouldAskStar(t0 + 31 * 86400000, storage), true)
+  markStarPrompted(true, t0 + 31 * 86400000, storage)
+  assert.equal(shouldAskStar(t0 + 400 * 86400000, storage), false)
+  assert.match(feedback, /share_target: 'github_star'/)
+  assert.match(feedback, /openExternalLink\(REPO_URL\)/)
 })
 
 test('use-case invite goes to GitHub Discussions and nothing is uploaded',()=>{
@@ -73,7 +91,7 @@ test('use-case invite goes to GitHub Discussions and nothing is uploaded',()=>{
 })
 
 test('share and rating analytics only carry allowlisted enums',()=>{
- assert.match(workflow,/share_target: \['copy_caption', 'use_case_discussion', 'copy_and_save'\]/)
+ assert.match(workflow,/share_target: \['copy_caption', 'use_case_discussion', 'copy_and_save', 'github_star'\]/)
  assert.match(workflow,/output_rating: \['ready', 'needs_edit', 'unusable'\]/)
  assert.match(studio,/captureBusinessEvent\('studio_output_shared', safeStudioProperties\(\{ \.\.\.workflow\.context\(projectId\), \.\.\.properties \}\)\)/)
  assert.match(studio,/captureBusinessEvent\('studio_output_rated', safeStudioProperties\(\{ \.\.\.workflow\.context\(projectId\), \.\.\.properties \}\)\)/)

@@ -54,13 +54,14 @@ const MODEL_GROUP: Array<{ key: GroupKey; title: string; open: boolean }> = [
 ]
 
 export default function ProviderDetail({
-  preset, m, asrReady = {}, chatgptSubscriptionEnabled = true, onBack,
+  preset, m, asrReady = {}, chatgptSubscriptionEnabled = true, onBack, onSwitchProvider,
 }: {
   preset: ProviderPreset
   m: ModelSettingsStore
   asrReady?: LocalAsrReady
   chatgptSubscriptionEnabled?: boolean
   onBack: () => void
+  onSwitchProvider?: (providerId: string) => void
 }) {
   const { settings, lists, busy, listErrors } = m
   const editingConnectionId = useRef<string | undefined>(undefined)
@@ -253,7 +254,11 @@ export default function ProviderDetail({
                 hideProvider
                 placement="settings_model"
                 keyHint={persisted ? m.keyHints[persisted.id] : undefined}
-                onChoose={() => undefined}
+                onChoose={target => {
+                  const pastedKey = connection.api_key?.trim()
+                  if (pastedKey) m.ensureCatalogProvider(target, { api_key: pastedKey }, false)
+                  onSwitchProvider?.(target)
+                }}
                 onEdit={persistEdit}
               />
             )}
@@ -264,7 +269,11 @@ export default function ProviderDetail({
                 hideProvider
                 placement="settings_model"
                 keyHint={persisted ? m.keyHints[persisted.id] : undefined}
-                onChoose={() => undefined}
+                onChoose={target => {
+                  const pastedKey = connection.api_key?.trim()
+                  if (pastedKey) m.ensureCatalogProvider(target, { api_key: pastedKey }, false)
+                  onSwitchProvider?.(target)
+                }}
                 onEdit={persistEdit}
               />
             )}

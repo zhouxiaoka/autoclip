@@ -228,3 +228,129 @@ def test_ollama_detect_endpoint_filters_embeddings_and_rejects_remote(monkeypatc
 
         r_bad = client.get("/settings/ollama/detect", params={"base_url": "https://evil.example.com/v1"})
         assert r_bad.status_code == 400
+
+
+# ---- 4. OpenAI httpx2 timeout, Gemini free-tier 429 fallback, hardware profile, VAD-off empty retry ----
+
+def test_openai_provider_uses_native_sdk_timeout_and_http_client():
+    import openai
+    from backend.core import llm_providers as lp
+
+    provider = lp.OpenAIProvider(api_key="sk-test", model_name="gpt-4o-mini", base_url="http://127.0.0.1:11434/v1")
+    assert provider.client is not None
+    timeout = lp._openai_timeout(600.0, connect=15.0)
+    assert isinstance(timeout, openai.Timeout)
+    assert timeout.read == 600.0 and timeout.connect == 15.0
+
+
+def test_gemini_free_tier_sequential_and_429_fallback_to_lite_in_clip_job(monkeypatch):
+    import json as _json
+    import requests
+    from backend.core import llm_providers as lp
+    from backend.core.job_budget import bound_clip_job
+    from backend.pipeline import concurrency
+
+    assert concurrency.GEMINI_WORKERS == 1
+
+    called_urls: list[str] = []
+
+    class FakeResp:
+        def __init__(self, status_code: int, body: dict):
+            self.status_code = status_code
+            self._content = _json.dumps(body).encode("utf-8")
+            self.content = self._content
+            self.headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                err = requests.HTTPError(f"HTTP {self.status_code}", response=self)
+                raise err
+
+    def fake_post(url, *args, **kwargs):
+        called_urls.append(url)
+        if "gemini-2.5-flash:" in url:
+            return FakeResp(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "quota"}})
+        return FakeResp(200, {
+            "candidates": [{"content": {"parts": [{"text": "ok-from-lite"}]}, "finishReason": "STOP"}],
+            "usageMetadata": {"promptTokenCount": 3, "candidatesTokenCount": 2, "totalTokenCount": 5},
+        })
+
+    monkeypatch.setattr(requests, "post", fake_post)
+    with bound_clip_job(30):
+        resp = lp.GeminiProvider("AQ.test-key", "gemini-2.5-flash").call("hi")
+    assert resp.content == "ok-from-lite"
+    assert len(called_urls) == 2
+    assert "gemini-2.5-flash:" in called_urls[0]
+    assert "gemini-2.5-flash-lite:" in called_urls[1]
+
+
+def test_hardware_profile_and_low_spec_ollama_guard(monkeypatch):
+    from backend.core import hardware_profile
+    from backend.api.v1 import settings as settings_api
+
+    assert hardware_profile._ram_tier_from_bytes(8 * 1024**3) == "<=8gb"
+    assert hardware_profile._ram_tier_from_bytes(16 * 1024**3) == "16gb"
+    assert hardware_profile._ram_tier_from_bytes(32 * 1024**3) == "32gb+"
+    assert hardware_profile.ollama_model_fits_low_spec("qwen3.5:4b") is True
+    assert hardware_profile.ollama_model_fits_low_spec("llama3.2:3b") is True
+    assert hardware_profile.ollama_model_fits_low_spec("qwen2.5:7b") is False
+    assert hardware_profile.ollama_model_fits_low_spec("deepseek-r1:14b") is False
+    assert hardware_profile.ollama_model_fits_low_spec("llama3.1:latest") is False
+
+    # On low-spec machines, 7B/14B models are skipped; only <=4.5B models are recommended.
+    assert settings_api._pick_recommended_ollama_model(["qwen2.5:14b", "llama3:8b"], low_spec=True) is None
+    assert settings_api._pick_recommended_ollama_model(["qwen2.5:14b", "qwen3.5:4b"], low_spec=True) == "qwen3.5:4b"
+    assert settings_api._pick_recommended_ollama_model(["qwen2.5:14b", "llama3:8b"], low_spec=False) == "qwen2.5:14b"
+
+    monkeypatch.setenv("AUTOCLIP_LOW_SPEC", "1")
+    assert hardware_profile.is_low_spec() is True
+    monkeypatch.setenv("AUTOCLIP_LOW_SPEC", "0")
+    assert hardware_profile.is_low_spec() is False
+
+
+def test_whisper_empty_vad_result_retries_without_vad(tmp_path, monkeypatch):
+    import sys
+    from types import ModuleType, SimpleNamespace
+    from backend.utils import speech_recognizer as sr
+
+    calls: list[bool] = []
+
+    class FakeModel:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def transcribe(self, path, language=None, vad_filter=False, word_timestamps=False):
+            calls.append(bool(vad_filter))
+            if vad_filter:
+                return [], SimpleNamespace(language="en", duration=3.0)
+            return [
+                SimpleNamespace(
+                    start=0.2,
+                    end=2.5,
+                    text="Recovered quiet speech",
+                    words=[SimpleNamespace(word="Recovered", start=0.2, end=1.0)],
+                )
+            ], SimpleNamespace(language="en", duration=3.0)
+
+    fake_fw = ModuleType("faster_whisper")
+    fake_fw.WhisperModel = FakeModel
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_fw)
+    monkeypatch.setattr("backend.services.whisper_runtime.is_installed", lambda: True)
+    monkeypatch.setattr("backend.services.whisper_runtime.ensure_on_path", lambda: None)
+    monkeypatch.setattr("backend.services.whisper_runtime.get_models_dir", lambda: tmp_path)
+    monkeypatch.setattr("backend.services.whisper_model_manager.WhisperModelManager.ensure_downloaded", lambda self, name: tmp_path / "snapshot")
+
+    video = tmp_path / "quiet.mp4"
+    video.write_bytes(b"video")
+    output = tmp_path / "out.srt"
+
+    rec = sr.SpeechRecognizer()
+    srt_path = rec._generate_subtitle_whisper_local(video, output, sr.SpeechRecognitionConfig())
+    assert calls == [True, False]
+    assert "Recovered quiet speech" in srt_path.read_text(encoding="utf-8")

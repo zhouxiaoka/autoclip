@@ -3,6 +3,7 @@ import { captureBusinessEvent } from '../../analytics/posthog'
 import { safeStudioProperties, telemetryId, type AttemptReceipt, type Properties } from '../../analytics/workflow'
 import { observeStudioOperation, studioImportProperties, studioGoals, observeStudioWorkspace } from '../../analytics/studio'
 import { workflow } from '../../analytics/observer'
+import { registerHardwareTier } from '../../analytics/lifecycle'
 import api from '../../services/api'
 import type { ImportReadiness } from './importReadiness'
 import { probeConfig } from './transcriptionRecovery'
@@ -49,7 +50,11 @@ export const studioApi = {
     const framed = result.scenes.filter(s => s.crop_x !== null).length
     captureBusinessEvent('studio_auto_frame_finished', safeStudioProperties({ ...props, outcome: 'completed', framing_outcome: framed ? 'framed' : 'no_detection', framed_count: framed, scene_count: result.scenes.length, fit_count: result.scenes.reduce((n,s) => n + s.fit_shots, 0) }))
   }, { ...workflow.context(pid), trigger, ...draftProperties(draft) }),
-  readiness: (): Promise<ImportReadiness> => api.get('/studio/readiness'),
+  readiness: (): Promise<ImportReadiness> =>
+    api.get<unknown, ImportReadiness>('/studio/readiness').then(res => {
+      registerHardwareTier(res?.hardware)
+      return res
+    }),
   /** F4: info-only URL probe before download (10s). */
   inspectUrl: (body: { url: string; browser?: string; analysis_mode?: string }): Promise<{
     title?: string | null

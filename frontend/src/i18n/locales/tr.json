@@ -2612,5 +2612,9 @@
   "去停顿分析失败，请稍后重试": "Duraklama analizi başarısız oldu. Lütfen tekrar deneyin.",
   "免 API Key 快捷开始": "API anahtarı olmadan hızlı başlangıç",
   "一键连接本机 Ollama（{{model}}）": "Yerel Ollama'ya bağlan ({{model}})",
-  "用 ChatGPT 订阅登录（免密钥）": "ChatGPT ile giriş yap (anahtarsız)"
+  "用 ChatGPT 订阅登录（免密钥）": "ChatGPT ile giriş yap (anahtarsız)",
+  "切换到 {{name}}": "{{name}} sağlayıcısına geç",
+  "成片满意吗？去 GitHub 点个 Star 支持开源": "Klipten memnun kaldınız mı? Açık kaynağı desteklemek için GitHub'da AutoClip'e yıldız verin.",
+  "去 GitHub 点个 Star": "GitHub'da Yıldız Ver",
+  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "Teşekkürler! AutoClip işinize yaradıysa GitHub'da yıldız verebilir veya klibinizi paylaşabilirsiniz."
 }

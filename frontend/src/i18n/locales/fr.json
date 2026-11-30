@@ -2612,5 +2612,9 @@
   "去停顿分析失败，请稍后重试": "Échec de la détection des pauses. Veuillez réessayer.",
   "免 API Key 快捷开始": "Démarrage rapide sans clé API",
   "一键连接本机 Ollama（{{model}}）": "Connecter Ollama local ({{model}})",
-  "用 ChatGPT 订阅登录（免密钥）": "Se connecter avec ChatGPT (sans clé)"
+  "用 ChatGPT 订阅登录（免密钥）": "Se connecter avec ChatGPT (sans clé)",
+  "切换到 {{name}}": "Passer à {{name}}",
+  "成片满意吗？去 GitHub 点个 Star 支持开源": "Satisfait de ce clip ? Ajoutez une étoile à AutoClip sur GitHub pour soutenir l'open source.",
+  "去 GitHub 点个 Star": "Mettre une étoile sur GitHub",
+  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "Merci ! Si AutoClip vous a aidé, ajoutez une étoile sur GitHub ou partagez votre exemple."
 }

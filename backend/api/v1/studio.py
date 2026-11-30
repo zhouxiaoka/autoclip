@@ -91,8 +91,13 @@ def title_preset_thumbnail(style: Literal['comic', 'neon', 'arena', 'editorial',
 
 @router.get('/readiness')
 def import_readiness():
+    from backend.core import hardware_profile
     from backend.services.studio import readiness
-    return {**readiness.report(), 'batch_import_receipts': True}
+    return {
+        **readiness.report(),
+        'batch_import_receipts': True,
+        'hardware': hardware_profile.detect(),
+    }
 
 
 class InspectUrlBody(BaseModel):

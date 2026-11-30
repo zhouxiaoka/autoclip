@@ -123,8 +123,12 @@ _OLLAMA_EMBED_RE = ('embed', 'bge-', 'rerank', 'nomic-')
 _OLLAMA_PREFERRED_PREFIXES = ('qwen3.5', 'qwen3', 'qwen2.5', 'gemma4', 'gemma3', 'deepseek', 'llama3')
 
 
-def _pick_recommended_ollama_model(models: list[str]) -> Optional[str]:
+def _pick_recommended_ollama_model(models: list[str], *, low_spec: bool = False) -> Optional[str]:
+    from backend.core.hardware_profile import ollama_model_fits_low_spec
+
     chat_models = [m for m in models if not any(tok in m.lower() for tok in _OLLAMA_EMBED_RE)]
+    if low_spec:
+        chat_models = [m for m in chat_models if ollama_model_fits_low_spec(m)]
     if not chat_models:
         return None
     for prefix in _OLLAMA_PREFERRED_PREFIXES:
@@ -139,8 +143,10 @@ def ollama_detect_local(base_url: str = Query(default='http://127.0.0.1:11434/v1
     """Fast local-only probe (800ms) for a running Ollama daemon and its installed models."""
     from urllib.parse import urlparse
     import httpx
+    from backend.core import hardware_profile
     from backend.core.llm_providers import is_local_url
 
+    hw = hardware_profile.detect()
     raw_base = (base_url or '').strip() or 'http://127.0.0.1:11434/v1'
     if not is_local_url(raw_base):
         raise HTTPException(status_code=400, detail='Ollama detect only allowed for local addresses')
@@ -155,10 +161,24 @@ def ollama_detect_local(base_url: str = Query(default='http://127.0.0.1:11434/v1
         with httpx.Client(timeout=0.8, trust_env=False) as client:
             resp = client.get(root.rstrip('/') + '/api/tags')
             if resp.status_code != 200:
-                return {'available': False, 'base_url': normalized_v1, 'models': [], 'recommended_model': None}
+                return {
+                    'available': False,
+                    'base_url': normalized_v1,
+                    'models': [],
+                    'recommended_model': None,
+                    'low_spec': hw['low_spec'],
+                    'ram_tier': hw['ram_tier'],
+                }
             data = resp.json() if resp.content else {}
     except Exception:  # noqa: BLE001 - local daemon not running is normal
-        return {'available': False, 'base_url': normalized_v1, 'models': [], 'recommended_model': None}
+        return {
+            'available': False,
+            'base_url': normalized_v1,
+            'models': [],
+            'recommended_model': None,
+            'low_spec': hw['low_spec'],
+            'ram_tier': hw['ram_tier'],
+        }
     names: list[str] = []
     for item in (data.get('models') if isinstance(data, dict) else []) or []:
         if isinstance(item, dict) and isinstance(item.get('name'), str) and item['name'].strip():
@@ -167,7 +187,9 @@ def ollama_detect_local(base_url: str = Query(default='http://127.0.0.1:11434/v1
         'available': True,
         'base_url': normalized_v1,
         'models': names,
-        'recommended_model': _pick_recommended_ollama_model(names),
+        'recommended_model': _pick_recommended_ollama_model(names, low_spec=hw['low_spec']),
+        'low_spec': hw['low_spec'],
+        'ram_tier': hw['ram_tier'],
     }
 
 

@@ -41,6 +41,32 @@ function safeSet(key: string, value: string): void {
   }
 }
 
+export interface HardwareTier {
+  ram_tier: '<=8gb' | '16gb' | '32gb+' | 'unknown'
+  gpu_tier: 'apple_silicon' | 'discrete' | 'integrated' | 'cpu_only' | 'unknown'
+  low_spec: boolean
+}
+
+let cachedHardwareTier: HardwareTier | null = null
+
+/** Register coarse hardware tier super-properties (RAM/GPU buckets only, no device IDs). */
+export function registerHardwareTier(hardware?: HardwareTier | null): void {
+  if (!hardware) return
+  cachedHardwareTier = hardware
+  if (!isAnalyticsEnabled() || typeof posthog?.register !== 'function') return
+  try {
+    posthog.register({
+      ram_tier: hardware.ram_tier,
+      gpu_tier: hardware.gpu_tier,
+      low_spec: Boolean(hardware.low_spec),
+    })
+  } catch { /* ignore */ }
+}
+
+export function isLowSpecHardware(): boolean {
+  return Boolean(cachedHardwareTier?.low_spec)
+}
+
 export interface RuntimeInfo { version: string; os: string; arch: string; locale: string }
 let runtimeInfo: RuntimeInfo = { version: import.meta.env.VITE_APP_VERSION || 'unknown', ...runtimeProperties(), locale: typeof navigator !== 'undefined' ? navigator.language : '' }
 
@@ -69,6 +95,11 @@ export async function trackLaunch(): Promise<void> {
       arch,
       app_locale: locale,
       analytics_environment: import.meta.env.DEV ? 'development' : 'production',
+      ...(cachedHardwareTier ? {
+        ram_tier: cachedHardwareTier.ram_tier,
+        gpu_tier: cachedHardwareTier.gpu_tier,
+        low_spec: Boolean(cachedHardwareTier.low_spec),
+      } : {}),
     })
   } catch { return }
 
