@@ -100,6 +100,55 @@ def test_1080p60_actual_file_and_cache_keep_spec(data_dir, tmp_path, monkeypatch
 
 
 @pytest.mark.skipif(not shutil.which('ffmpeg'), reason='本机没有 ffmpeg')
+@pytest.mark.parametrize('size, rotation, preset, layout, portrait', [
+    ('180x320', None, 'original', None, True),
+    ('320x180', 90, 'original', None, True),    # a phone clip: stored landscape, shown portrait
+    ('320x180', None, 'original', None, False),
+    ('320x180', None, 'douyin', 'none', False),  # layout=none keeps the landscape source frame
+    ('320x180', None, 'douyin', None, True),
+])
+def test_captions_are_sized_for_the_frame_they_are_burned_on(data_dir, tmp_path, monkeypatch, size, rotation, preset, layout, portrait):
+    """The line budget and the font size both follow the output frame, not only the preset's size."""
+    from backend.services import publish_export as export
+    video = tmp_path / 'source.mp4'
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', f'color=size={size}:rate=30:duration=1',
+                    '-c:v', 'libx264', str(video)], check=True)
+    if rotation:
+        plain, video = video, tmp_path / 'phone.mp4'
+        rotated = subprocess.run(['ffmpeg', '-v', 'error', '-display_rotation:v:0', str(rotation), '-i', str(plain),
+                                  '-c', 'copy', str(video)], capture_output=True, check=False)
+        if b'Unrecognized option' in rotated.stderr:  # FFmpeg before 6 writes the display matrix from the rotate tag
+            subprocess.run(['ffmpeg', '-v', 'error', '-i', str(plain), '-c', 'copy',
+                            '-metadata:s:v:0', f'rotate={rotation}', str(video)], check=True)
+        else:
+            rotated.check_returncode()
+    monkeypatch.setattr(export, 'find_source_video', lambda _: video)
+    monkeypatch.setattr(export, 'load_clip_meta', lambda *_: {'id': '1', 'title': 't', 'start_time': '00:00:00,000', 'end_time': '00:00:01,000'})
+    monkeypatch.setattr(export, '_load_srt_entries', lambda _: [{'start_time': '00:00:00,000', 'end_time': '00:00:01,000', 'text': '字幕'}])
+    seen = {}
+    slice_srt, build_filter = export.slice_srt, export._build_filter
+
+    def record_limit(entries, start, end, line_limit=None):
+        seen['limit'] = line_limit
+        return slice_srt(entries, start, end, line_limit)
+
+    def record_graph(*args, **kwargs):
+        built = build_filter(*args, **kwargs)
+        seen['graph'] = built[0]
+        return built
+
+    monkeypatch.setattr(export, 'slice_srt', record_limit)
+    monkeypatch.setattr(export, '_build_filter', record_graph)
+    result = export.export_clip(export.ExportRequest('frame', '1', preset=preset, subtitles=True, title_card=False, layout=layout))
+
+    assert (result['height'] > result['width']) == portrait
+    assert seen['limit'] == export.subtitle_line_limit(result['width'], result['height'])
+    # `clean` is Fontsize=16; a portrait frame burns it at 0.47 of that.
+    assert ('Fontsize=7.5,' in seen['graph']) == portrait
+    assert ('Fontsize=16,' in seen['graph']) != portrait
+
+
+@pytest.mark.skipif(not shutil.which('ffmpeg'), reason='本机没有 ffmpeg')
 def test_studio_1080p60_reencodes_final_file_without_double_text(data_dir, tmp_path, monkeypatch):
     from backend.services import publish_export as export
     video = tmp_path / 'studio final.mp4'
