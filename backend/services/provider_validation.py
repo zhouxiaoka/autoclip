@@ -963,6 +963,7 @@ def _trial_once(base: str, api_key: str, model: str, full_input: str, provider: 
             }
     import httpx
     from backend.core.llm_providers import (
+        _ollama_thinking_chat_kwargs,
         asks_for_max_completion_tokens,
         guarded_chat_kwargs,
         http_chat_body,
@@ -971,11 +972,11 @@ def _trial_once(base: str, api_key: str, model: str, full_input: str, provider: 
     )
 
     from backend.core.custom_request_options import apply_chat_options
-    payload = http_chat_body(token_param_kwargs(model, base, guarded_chat_kwargs(base, apply_chat_options({
+    payload = http_chat_body(token_param_kwargs(model, base, _ollama_thinking_chat_kwargs(base, guarded_chat_kwargs(base, apply_chat_options({
         'model': model,
         'messages': [{'role': 'user', 'content': full_input}],
         'max_tokens': TRIAL_MAX_TOKENS,
-    }, options or {}))))
+    }, options or {})))))
     payload['stream'] = False
     # Prefer JSON object mode when the gateway understands it; ignore 400 and retry once without.
     payload['response_format'] = {'type': 'json_object'}

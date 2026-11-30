@@ -91,10 +91,10 @@ class LLMProvider(ABC):
         if not base:
             raise CallPaused('OBS requires a configured chat endpoint', code='bad_endpoint')
         model = self.request_model()
-        payload = token_param_kwargs(model, base, guarded_chat_kwargs(base, {
+        payload = token_param_kwargs(model, base, _ollama_thinking_chat_kwargs(base, guarded_chat_kwargs(base, {
             **kwargs, 'stream': True, 'model': model,
             'messages': [{'role': 'user', 'content': self._build_full_input(prompt, input_data)}],
-        }))
+        })))
         result = from_chat_json(chat('analysis', base, payload, self.api_key, _http_timeout(180)))
         return LLMResponse(result.content, result.usage, model, result.finish_reason)
 
@@ -495,7 +495,9 @@ def relay_thinking_chat_kwargs(base_url: Optional[str], request: Dict[str, Any])
 def _ollama_thinking_chat_kwargs(base_url: Optional[str], request: Dict[str, Any]) -> Dict[str, Any]:
     """Disable default deep thinking on local Ollama hybrid models (Qwen3/3.5, Gemma4) for structured JSON steps.
 
-    If an older Ollama or local server rejects `think` with HTTP 400, OpenAIProvider.call() strips it and retries once.
+    Sends both Ollama's OpenAI-compatible ``reasoning_effort: "none"`` and extension ``think: False``
+    so thinking is disabled across Ollama versions. If an older Ollama or local server rejects either
+    parameter with HTTP 400, OpenAIProvider.call() strips them and retries once.
     """
     if not is_local_url(base_url):
         return request
@@ -506,15 +508,18 @@ def _ollama_thinking_chat_kwargs(base_url: Optional[str], request: Dict[str, Any
     guarded = dict(request)
     extra = dict(guarded.get("extra_body") or {})
     extra.setdefault("think", False)
+    if "reasoning_effort" not in guarded:
+        extra.setdefault("reasoning_effort", "none")
     guarded["extra_body"] = extra
     return guarded
 
 
 def _strip_thinking_extra_body(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     extra = payload.get("extra_body")
-    if not isinstance(extra, dict) or not any(k in extra for k in ("enable_thinking", "thinking", "think")):
+    keys = ("enable_thinking", "thinking", "think", "reasoning_effort")
+    if not isinstance(extra, dict) or not any(k in extra for k in keys):
         return None
-    stripped_extra = {k: v for k, v in extra.items() if k not in ("enable_thinking", "thinking", "think")}
+    stripped_extra = {k: v for k, v in extra.items() if k not in keys}
     cleaned = dict(payload)
     if stripped_extra:
         cleaned["extra_body"] = stripped_extra
@@ -527,7 +532,10 @@ def _rejects_thinking_param(error: Any) -> bool:
     if getattr(error, "status_code", None) != 400:
         return False
     text = str(error or "").lower()
-    return any(tok in text for tok in ("enable_thinking", "thinking", "think", "extra_body", "unrecognized", "unknown parameter", "unsupported"))
+    return any(tok in text for tok in (
+        "enable_thinking", "thinking", "think", "reasoning_effort", "reasoning",
+        "extra_body", "unrecognized", "unknown parameter", "unsupported",
+    ))
 
 
 def guarded_chat_kwargs(base_url: Optional[str], request: Dict[str, Any]) -> Dict[str, Any]:

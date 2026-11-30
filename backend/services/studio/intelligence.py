@@ -52,11 +52,14 @@ _THINK_BLOCK_RE = re.compile(
     r'<(?:think|thought|thinking)\b[^>]*>[\s\S]*?</(?:think|thought|thinking)>',
     re.IGNORECASE,
 )
+_OPEN_THINK_TAG_RE = re.compile(r'<(?:think|thought|thinking)\b[^>]*>', re.IGNORECASE)
 _FENCED_JSON_RE = re.compile(r'```(?:json)?\s*([\s\S]*?)```', re.IGNORECASE)
 
 
 def decode_json(raw):
     text = _THINK_BLOCK_RE.sub('', str(raw or '')).strip()
+    if text and _OPEN_THINK_TAG_RE.search(text):
+        text = _OPEN_THINK_TAG_RE.sub('', text).strip()
     if not text:
         raise ValueError('Empty JSON response')
     try:
