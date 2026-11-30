@@ -17,6 +17,7 @@ CJK = re.compile(r'[\u3000-\u30ff\u31f0-\u31ff\u3400-\u9fff\uff00-\uffef]')
 ARABIC_DIACRITICS = re.compile(r'[\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7-\u06E8\u06EA-\u06ED]')
 # A comma or colon between two digits is part of the number (1,000,000, 10:30, 16:9), not a clause end.
 CLAUSE = re.compile(r'(?:[^，。！？!?；;、,：:،؛؟۔]|(?<=\d)[,:：](?=\d))+[，。！？!?；;、,：:،؛؟۔]*')
+NUMBER = re.compile(r'\d+(?:[,:：]\d+)+')
 AFTER = set('的了着过地得们吗呢吧啊')
 BEFORE = set('和与及在把被就而但又还也都让对从向为')
 # 避头尾: a line does not open on a closer, or end on an opener.
@@ -79,6 +80,17 @@ def width(text: str) -> float:
     return sum(0.0 if ARABIC_DIACRITICS.match(ch) else (1 if CJK.match(ch) else 0.55) for ch in text)
 
 
+def _out_of_number(text: str, cut: int, limit: float) -> int:
+    """`cut`, moved out of a number it lands in: before the number when that fits a line, else after a separator."""
+    for number in NUMBER.finditer(text):
+        if number.start() < cut < number.end():
+            if number.start() and width(number.group()) <= limit:
+                return number.start()
+            separators = [m.end() for m in re.finditer('[,:：]', text[:cut]) if m.start() > number.start()]
+            return separators[-1] if separators else cut
+    return cut
+
+
 def _cut(text: str, limit: float) -> int:
     """Where to cut a clause wider than `limit`: the latest natural joint that still fits."""
     best, best_rank, acc = None, None, 0.0
@@ -88,6 +100,9 @@ def _cut(text: str, limit: float) -> int:
             break
         nxt = text[i + 1]
         if nxt in NO_LINE_START or nxt in _KANA_NO_LINE_START or ch in NO_LINE_END:
+            continue
+        # Full-width digits count as CJK, but two of them are not a joint.
+        if ch.isdigit() and nxt.isdigit():
             continue
         if ch == ' ':
             rank = 5 if _word_before(text, i) in _FUNCTION else 0
@@ -102,18 +117,11 @@ def _cut(text: str, limit: float) -> int:
             best, best_rank = i + 1, rank
     if best is not None:
         return best
-    acc, after_separator = 0.0, None
+    acc = 0.0
     for i, ch in enumerate(text):
         acc += width(ch)
         if acc > limit:
-            cut = max(1, i)
-            # A number wider than the line breaks after one of its separators, not inside a group of digits.
-            inside_number = ch.isdigit() or (ch in ',:：' and text[i + 1:i + 2].isdigit())
-            if after_separator and inside_number and text[after_separator:cut].isdigit():
-                return after_separator
-            return cut
-        if ch in ',:：' and text[i - 1:i].isdigit() and text[i + 1:i + 2].isdigit():
-            after_separator = i + 1
+            return _out_of_number(text, max(1, i), limit)
     return len(text)
 
 

@@ -167,10 +167,12 @@ def test_a_number_is_never_split_or_respaced_at_its_separator(text, limit):
 
 
 @pytest.mark.parametrize('text, limit, expected', [
-    ('USD1,000,000', 6, ['USD1,000,', '000']),
+    ('USD1,000,000', 6, ['USD', '1,000,000']),
     ('ratio16:9:4:3:21:9:32:9:1:1:5:4:3:2', 10, ['ratio16:9:4:3:21:', '9:32:9:1:1:5:4:3:2']),
+    ('１２,３４５,６７８', 6, ['１２,', '３４５,', '６７８']),
+    ('总共１２,３４５,６７８元', 6, ['总共１２,', '３４５,', '６７８元']),
 ])
-def test_a_number_wider_than_the_line_breaks_after_a_separator(text, limit, expected):
+def test_a_number_in_a_clause_wider_than_the_line_keeps_its_digit_groups(text, limit, expected):
     assert cl.lines_for(text, limit) == expected
     assert cl.page_lines(text, limit) == expected
 
