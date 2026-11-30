@@ -38,6 +38,7 @@ on:
         options:
           - test-signing
           - release-signing
+          - unsigned
   push:
     tags:
       - 'v*'
@@ -394,11 +395,20 @@ jobs:
           else
             POLICY="${INPUT_POLICY:-test-signing}"
             case "$POLICY" in
-              test-signing) REQUIRE_VALID="false" ;;
-              release-signing) REQUIRE_VALID="true" ;;
+              unsigned)
+                REQUIRE_VALID="false"
+                ENABLED="false"
+                ;;
+              test-signing)
+                REQUIRE_VALID="false"
+                ENABLED="$HAS_SIGNPATH_TOKEN"
+                ;;
+              release-signing)
+                REQUIRE_VALID="true"
+                ENABLED="$HAS_SIGNPATH_TOKEN"
+                ;;
               *) echo "ERROR: unsupported windows_signing_policy: $POLICY" >&2; exit 1 ;;
             esac
-            ENABLED="$HAS_SIGNPATH_TOKEN"
           fi
           {
             echo "enabled=$ENABLED"
