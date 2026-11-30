@@ -1,0 +1,61 @@
+{
+  "contract": "impact-inheritance/v1",
+  "reviewed_at": "2026-11-30T01:59:22Z",
+  "reviewer": "zhouxiaoka (product owner)",
+  "reason": "Diff 447cdaad..09d16f29 modifies only CHANGELOG.md, scripts/release_notes.py, and backend/tests/test_updater_manifest.py (English-first bilingual GitHub Release Notes template). Zero application, backend runtime, frontend UI, template, or desktop packaging files changed; all installed-package assertions passed on Build #46259223864 remain unaffected and are supplemented by post-tag-build observation on both platforms.",
+  "target": {
+    "commit": "09d16f29cc0c47ae4079c62173e2bf5dbc9261e2",
+    "build_run_id": 46270949750,
+    "assets": {
+      "AutoClip.Desktop_1.6.4_aarch64.dmg": "047e1cef1dfe6fda31fa1bdbb5008d69627044233594c9c9220f6781da14d591",
+      "AutoClip.Desktop_1.6.4_x64-setup.exe": "fa3ef6ff847155bda607dca6ea1ca51a68362cf097c5bc814dd1984bf79cceee",
+      "AutoClip.Desktop_1.6.4_x64-setup.exe.sig": "4e125adb217d5392a00f2ec5038c9cee756fe167a52956f632ca7ba511eb0940",
+      "AutoClip.Desktop_1.6.4_aarch64.app.tar.gz": "884785204e50345e84df815e27ed40d9d5e537cc3343d63ae051f27a78145218",
+      "AutoClip.Desktop_1.6.4_aarch64.app.tar.gz.sig": "276c504b9b1d156ab4b7ce22003d27ee6a4d90293cc72716418de929568dd4c9",
+      "autoclip-1.6.4-cli-mcp.zip": "900436139517f1478fe3235e03e219eab209511c4cb7b0ad5ce49ea1ce5fe81d",
+      "autoclip_mcp-1.6.4-py3-none-any.whl": "409720b26244a416c6f740612767bebcbc49b3e059fbe15c5f4fe61dc54f5260",
+      "latest.json": "9751f75fd7b51a8f97d26ee9a720832c2d72942cf4082ddbd8e7c0f4b3d3b477",
+      "python-release-sha256.txt": "429471b89e319d729a10d5d5b7a23fcac9921ed5e6f5c050372889dca6b2fa2c",
+      "build-provenance.json": "501acb9ee2e18099bc76c0772996b3d85ad47bff599366252698329a23b9d530"
+    },
+    "platforms": [
+      "windows-x64",
+      "macos-arm64"
+    ],
+    "label": "regression v164-ai-style-cloner-bundled-sdk-and-live-preview"
+  },
+  "required_assertions": [
+    "v164.style_cloner.dual_platform_e2e"
+  ],
+  "affected_assertions": [],
+  "inherited_assertions": [
+    "v164.style_cloner.dual_platform_e2e"
+  ],
+  "fresh": [],
+  "origin": {
+    "path": "evidence/origins/reg-ai-style-cloner.json",
+    "sha256": "e81a35c0e45880f2232cd965cf744c3202c4bfe521fd6eeccf0dd1a6b229c3b4"
+  },
+  "runtime_evidence": {
+    "path": "evidence/regressions-1.6.4.json",
+    "sha256": "f49781d750922f21478408da0ff48eafbc5af4a5340a725cf530dcc3590564e8"
+  },
+  "diff": {
+    "path": "evidence/diff-447cdaad-09d16f29.json",
+    "sha256": "140f56f4d644c0d6b5d2a2f4019f1d343c842e6efdf5c4dd20a47aacdc064e15"
+  },
+  "dependencies": [
+    {
+      "path": "backend/services/studio/templates/cloner.py",
+      "sha256": "4ebe1ac31dcccf36048da66dd1cfdbd70a5d06562c4626f67f39b756aed14fc8"
+    },
+    {
+      "path": "backend/services/studio/templates/registry.py",
+      "sha256": "d4368ebbcdf826816bd4bd95b0854703c3aea38de0698c593eb4779dea28147f"
+    },
+    {
+      "path": "backend/assets/templates/_shared/ac-template-sdk.js",
+      "sha256": "bdeb3d81ff2e2695041d02300297e0f5ee0648369b3d8fd3212302235ac578f6"
+    }
+  ]
+}

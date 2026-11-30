@@ -1,0 +1,33 @@
+{
+  "status": "passed",
+  "commit": "447cdaad02449feacf6a6c137ea19a5720523e2b",
+  "build_run_id": 46259223864,
+  "assets": {
+    "AutoClip Desktop_1.6.4_aarch64.dmg": "6d149e7b5a30f6500ba18427c8ace822edfca481f3126ca50e0715c01673b1bf",
+    "AutoClip Desktop_1.6.4_x64-setup.exe": "9f5c1dfda2661481b1ed69789c65c7f8f46394191c3975b09b49b9d91e328a53",
+    "AutoClip Desktop_1.6.4_x64-setup.exe.sig": "4c456356b2736d33d8f685988d3afe1280fb95dca847a6761054dc0377d34382",
+    "AutoClip.Desktop_1.6.4_aarch64.app.tar.gz": "e69588f0545be6a6a090d7b53ecb37737a859755034f5b47ddb02f816ed5eafa",
+    "AutoClip.Desktop_1.6.4_aarch64.app.tar.gz.sig": "ef9f32c14b2064cbce4bb2dbb4dd637cf989a2dacb9cf535b9b9dedfd27246a0"
+  },
+  "platforms": [
+    "windows-x64",
+    "macos-arm64"
+  ],
+  "label": "regression v164-ai-style-cloner-bundled-sdk-and-live-preview",
+  "completed_at": "2026-11-29T13:06:56Z",
+  "build": {
+    "path": "evidence/origin-build-run-46259223864.json",
+    "sha256": "4e089aa069c871425c522bf99e992d2c1208f8c3021f48f40483382013086059"
+  },
+  "provenance": {
+    "path": "evidence/origin-provenance-46259223864.json",
+    "sha256": "36aaf6954a3b542f71853c8986bb77e402e790100aa0820d4bcab5bd37d96f5e"
+  },
+  "evidence": {
+    "path": "evidence/regressions-1.6.4.json",
+    "sha256": "f49781d750922f21478408da0ff48eafbc5af4a5340a725cf530dcc3590564e8"
+  },
+  "assertions": [
+    "v164.style_cloner.dual_platform_e2e"
+  ]
+}

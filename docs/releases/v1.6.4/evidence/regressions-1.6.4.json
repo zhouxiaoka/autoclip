@@ -1,0 +1,21 @@
+{
+  "version": "1.6.4",
+  "origin_commit": "447cdaad02449feacf6a6c137ea19a5720523e2b",
+  "origin_build_run_id": 46259223864,
+  "target_commit": "09d16f29cc0c47ae4079c62173e2bf5dbc9261e2",
+  "target_build_run_id": 46268053714,
+  "regressions": {
+    "v164-ai-style-cloner-bundled-sdk-and-live-preview": {
+      "status": "passed",
+      "summary": "Verified bundled backend/assets/templates/_shared/ac-template-sdk.js (10,882 B) and end-to-end AI Style Cloner on both macOS arm64 (10.1s) and Windows x64: reference video clone -> 3s live preview MP4 (0 decode errors, visually inspected) -> save -> export .zip -> delete -> re-import .zip."
+    },
+    "v164-motion-templates-word-boundary-and-brand-kit": {
+      "status": "passed",
+      "summary": "Verified GSAP kinetic_slam_pro and cinema_card_motion renders on installed runtime (1080x1920, 0 decode errors) and visually confirmed pixel-width word-boundary headline fit with zero mid-word slicing plus Brand Kit variable persistence."
+    },
+    "v164-subscription-auth-zero-key-mcp-and-i18n-subtitles": {
+      "status": "passed",
+      "summary": "Verified on both macOS arm64 and Windows x64: native OS token stores (macOS Keychain & Windows WinVaultKeyring supported=true), chatgpt_subscription_v1 remote kill-switch & graceful 503 degradation, zero-key MCP prepare_media (255 cues, llm_calls=0) + unexpanded ${AUTOCLIP_API_KEY} placeholder guard, #726 Spanish accented phrase integrity, #721 Japanese ja detection, #716 MiniMax /v1 + MiniMax-M3.1-Flash + legacy /anthropic migration, #695 Ollama, and 44 presets."
+    }
+  }
+}

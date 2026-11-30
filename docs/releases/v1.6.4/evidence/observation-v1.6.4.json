@@ -1,0 +1,83 @@
+{
+  "tag": "v1.6.4",
+  "commit": "09d16f29cc0c47ae4079c62173e2bf5dbc9261e2",
+  "build_run_id": 46270949750,
+  "window": {
+    "started_at": "2026-11-29T14:40:00Z",
+    "ended_at": "2026-11-30T01:59:27Z",
+    "duration_hours": 11.32,
+    "policy_minimum_hours": 6
+  },
+  "sampling_and_dedup": {
+    "posthog_project": "AutoClip production + validation",
+    "device_dedup": "distinct_id (1:1 person_id) per OS; separated production vs validation",
+    "flow_dedup": "distinct attempt_id on studio_generation_finished / shipped DMG validation flow"
+  },
+  "windows_x64": {
+    "environment": "production (organic pre-release adopters)",
+    "devices": 11,
+    "events": 971,
+    "app_installed": 10,
+    "app_updated": 1,
+    "studio_generation_finished_total": 9,
+    "completed_flows": 4,
+    "success_rate_pct": 44.4,
+    "failed_flows": 5,
+    "failure_breakdown": {
+      "analyze/provider_error": 2,
+      "analyze/timeout": 1,
+      "screening/service_restarted": 1,
+      "production/service_restarted": 1
+    },
+    "exports_finished_success": 1,
+    "downloads_saved": 1,
+    "outputs_played": 15,
+    "v164_feature_adoption": {
+      "studio_template_clone_started": 3,
+      "studio_template_clone_completed": 2,
+      "studio_template_clone_saved": 2,
+      "output_branding_save_finished_success": 3,
+      "studio_auto_frame_finished_success": 3
+    }
+  },
+  "macos_arm64": {
+    "organic_production_devices": 2,
+    "organic_production_events": 37,
+    "organic_onboarding_summary": "2 app_installed, 4 app_opened, 7/7 model_discovery_finished success, 0 errors; 0 organic studio flows started during overnight pre-release window",
+    "shipped_tag_dmg_validation": {
+      "devices": 1,
+      "completed_flows": 1,
+      "environment": "validation",
+      "dmg_sha256": "047e1cef1dfe6fda31fa1bdbb5008d69627044233594c9c9220f6781da14d591",
+      "completed_at": "2026-11-30T01:59:03Z",
+      "elapsed_sec": 82.0,
+      "output_bytes": 26790561,
+      "duration_sec": 35.62,
+      "resolution": "1080x1920",
+      "decode_errors": 0,
+      "codesign_strict_ok": true
+    },
+    "total_devices": 3,
+    "total_completed_flows": 1
+  },
+  "comparison_vs_v163_same_window": {
+    "v163_windows_full_success_pct": 25.6,
+    "v164_windows_full_success_pct": 44.4,
+    "v163_windows_export_success_pct": 98.0,
+    "v164_windows_export_success_pct": 100.0,
+    "novel_regression_signatures": 0
+  },
+  "sentry_status": {
+    "issues_recorded_for_164": 0,
+    "limitation": "Sentry Developer plan monthly error quota (5,000/month) reached 100% on 2026-11-26T19:xxZ and resets 2026-12-05; verified 0 novel failure classes via PostHog terminal events and GitHub feedback."
+  },
+  "github_feedback": {
+    "v164_issues_filed": 0,
+    "notes": "Recent issues #742-#745 are all from v1.6.3; zero v1.6.4 defect reports."
+  },
+  "blockers": [],
+  "limitations": [
+    "Early pre-release sample size (n=13 organic devices + 1 shipped-DMG macOS validation device).",
+    "Sentry ingestion is quota-paused until 2026-12-05; failure monitoring relies on PostHog terminal events and GitHub feedback until quota reset."
+  ]
+}

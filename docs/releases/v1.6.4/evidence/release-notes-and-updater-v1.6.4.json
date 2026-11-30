@@ -1,0 +1,14 @@
+{
+  "tag": "v1.6.4",
+  "commit": "09d16f29cc0c47ae4079c62173e2bf5dbc9261e2",
+  "build_run_id": 46270949750,
+  "completed_at": "2026-11-30T01:59:22Z",
+  "status": "passed",
+  "latest_json_version": "1.6.4",
+  "updater_notes_len": 568,
+  "updater_platforms": [
+    "darwin-aarch64",
+    "windows-x86_64"
+  ],
+  "bilingual_english_first_verified": true
+}
