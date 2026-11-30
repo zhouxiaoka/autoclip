@@ -174,6 +174,7 @@ def test_a_number_is_never_split_or_respaced_at_its_separator(text, limit):
     ('总共１２：３４', 6, ['总共', '１２：３４']),
     ('一１２：３４', 5, ['一', '１２：３４']),
     ('他说（１２：３４）', 7, ['他说', '（１２：３４）']),
+    ('１２：３４.', 5, ['１２：３４', '.']),
 ])
 def test_a_number_in_a_clause_wider_than_the_line_keeps_its_digit_groups(text, limit, expected):
     assert cl.lines_for(text, limit) == expected

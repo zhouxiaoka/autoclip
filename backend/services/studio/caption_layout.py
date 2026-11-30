@@ -81,14 +81,15 @@ def width(text: str) -> float:
 
 
 def _out_of_number(text: str, cut: int, limit: float) -> int:
-    """`cut`, moved out of a number it lands in: before the number when that fits a line, else after a separator."""
+    """`cut`, moved out of a number it lands in: to an end of the number when that fits a line, else after a separator."""
     for number in NUMBER.finditer(text):
         if number.start() < cut < number.end():
             start = number.start()
             while start and text[start - 1] in NO_LINE_END:
                 start -= 1
-            if start and width(text[start:number.end()]) <= limit:
-                return start
+            if width(text[start:number.end()]) <= limit:
+                # A clause that opens with the number keeps it and breaks after it, like any token without a joint.
+                return start or number.end()
             separators = [m.end() for m in re.finditer('[,:：]', text[:cut]) if m.start() > number.start()]
             return separators[-1] if separators else cut
     return cut
