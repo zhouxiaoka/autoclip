@@ -4,7 +4,7 @@ import { safeStudioProperties, telemetryId, type AttemptReceipt, type Properties
 import { observeStudioOperation, studioImportProperties, studioGoals, observeStudioWorkspace } from '../../analytics/studio'
 import { workflow } from '../../analytics/observer'
 import api from '../../services/api'
-import { registerHardwareTier, type ImportReadiness } from './importReadiness'
+import type { ImportReadiness } from './importReadiness'
 import { probeConfig } from './transcriptionRecovery'
 import { Draft, Workspace, RenderJob, Language, CandidateList, ImportOptions, Goal, AnalysisMode, AnalysisPreferences, SubtitleCue, FramingStatus, AutoFrameResult, PlatformStrategySummary, OutputVariant, PostCopy } from './types'
 import { noteWorkspaceCompletion } from './noticeRuntime'
@@ -51,7 +51,13 @@ export const studioApi = {
   }, { ...workflow.context(pid), trigger, ...draftProperties(draft) }),
   readiness: (): Promise<ImportReadiness> =>
     api.get<unknown, ImportReadiness>('/studio/readiness').then(res => {
-      registerHardwareTier(res?.hardware)
+      if (res?.hardware && typeof window !== 'undefined') {
+        const win = window as unknown as { __AUTOCLIP_HARDWARE_TIER__?: ImportReadiness['hardware'] }
+        win.__AUTOCLIP_HARDWARE_TIER__ = res.hardware
+        if (typeof CustomEvent !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('autoclip:hardware-tier', { detail: res.hardware }))
+        }
+      }
       return res
     }),
   /** F4: info-only URL probe before download (10s). */

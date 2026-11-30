@@ -36,7 +36,12 @@ export function getHardwareTier(): HardwareTier | null {
 }
 
 export function isLowSpecHardware(): boolean {
-  return Boolean(cachedHardwareTier?.low_spec)
+  if (cachedHardwareTier) return Boolean(cachedHardwareTier.low_spec)
+  if (typeof window !== 'undefined') {
+    const hw = (window as unknown as { __AUTOCLIP_HARDWARE_TIER__?: HardwareTier | null }).__AUTOCLIP_HARDWARE_TIER__
+    if (hw) return Boolean(hw.low_spec)
+  }
+  return false
 }
 
 export function subscribeHardwareTier(listener: HardwareTierListener): () => void {
