@@ -87,6 +87,7 @@ export default function FirstRunSetup({ onStatus, openRequest = 0 }: { onStatus?
   const initial = useRef<boolean | null>(null)
   if (settings && initial.current === null) initial.current = needsSetup(settings)
   const [connectingAttempt, setConnectingAttempt] = useState(false)
+  const [ollamaConnecting, setOllamaConnecting] = useState(false)
   const needed = !!settings && !!initial.current && (!settings.saved || connectingAttempt)
   const saveConnection = async (manual = false) => {
     setConnectingAttempt(true)
@@ -159,11 +160,31 @@ export default function FirstRunSetup({ onStatus, openRequest = 0 }: { onStatus?
   if (!settings || !needed) return null
 
   // Only the overlay closes. The import zone stays on the setup card until analysis is actually saved.
-  const later = () => { if (m.saving) return; setConnectingAttempt(false); action('later'); setOpen(false) }
+  const later = () => { if (m.saving || ollamaConnecting) return; setConnectingAttempt(false); action('later'); setOpen(false) }
   const goSettings = () => {
     action('open_settings')
     setOpen(false)
     navigate('/settings?section=ai&return_import=1', { state: { settingsEntry: 'home_setup' } })
+  }
+  const goChatGPTSubscription = () => {
+    action('open_settings', 'chatgpt_subscription')
+    setOpen(false)
+    navigate('/settings?section=ai&return_import=1&provider=chatgpt_subscription', { state: { settingsEntry: 'home_setup' } })
+  }
+  const ollamaReady = Boolean(m.localOllama?.available && m.localOllama.recommended_model)
+  const showZeroKey = Boolean(m.chatgptSubscriptionAvailable) || ollamaReady
+  const quickConnectOllama = async () => {
+    if (!m.localOllama?.recommended_model || !m.connectLocalOllama) return
+    setOllamaConnecting(true)
+    try {
+      const result = await m.connectLocalOllama(m.localOllama.recommended_model, m.localOllama.base_url)
+      if (result.ok) {
+        action('connect_recommended', 'ollama')
+        setOpen(false)
+      }
+    } finally {
+      setOllamaConnecting(false)
+    }
   }
   const primary = () => {
     frozen.current = true
@@ -273,6 +294,22 @@ export default function FirstRunSetup({ onStatus, openRequest = 0 }: { onStatus?
             })}
           </div>
           {notices[choice] && <p className="ac-note">{notices[choice][noticeLanguage] || notices[choice].en || notices[choice].zh}</p>}
+          {showZeroKey && <div className="ac-import-zero-key">
+            <span className="studio-muted">{t('免 API Key 快捷开始')}</span>
+            <div className="studio-actions">
+              {ollamaReady && m.localOllama?.recommended_model && (
+                <Btn size="sm" loading={ollamaConnecting} disabled={m.saving || ollamaConnecting} onClick={() => void quickConnectOllama()}>
+                  {t('一键连接本机 Ollama（{{model}}）', { model: m.localOllama.recommended_model })}
+                </Btn>
+              )}
+              {m.chatgptSubscriptionAvailable && (
+                <Btn size="sm" disabled={m.saving || ollamaConnecting} onClick={goChatGPTSubscription}>
+                  {t('用 ChatGPT 订阅登录（免密钥）')}
+                </Btn>
+              )}
+            </div>
+          </div>}
+          {m.error && <p className="studio-error" role="alert">{m.error}</p>}
           <p className="ac-note">{t('可随时在设置中更换')}</p>
           {choice === 'other' && <p className="ac-note"><button type="button" className="ac-link-button" onClick={goSettings}>{t('去设置选择其他服务商')}</button></p>}
         </>}
