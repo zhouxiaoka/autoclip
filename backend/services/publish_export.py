@@ -251,14 +251,32 @@ def portrait_subtitle_style(style: str, factor: float = 0.47) -> str:
     return re.sub(r'\b(Fontsize|Outline|Shadow|MarginV)=([0-9.]+)', scale, style)
 
 
+def _caption_frame(req: ExportRequest, spec: Dict[str, Any], video: Path) -> tuple[int, int]:
+    """Size of the frame the captions are burned on.
+
+    A preset without a size, or a layout that leaves the picture alone, outputs the source as
+    ffmpeg decodes it: the display rotation is already applied, so a phone clip stored as
+    1920x1080 with a 90 degree rotation is a 1080x1920 frame.
+    """
+    if _layout_filters(req.layout or spec["layout"], spec.get("w"), spec.get("h")):
+        return spec["w"], spec["h"]
+    info = _probe(video)
+    width, height = info.get("width") or 1920, info.get("height") or 1080
+    if info.get("rotation", 0) % 180 == 90:
+        width, height = height, width
+    return width, height
+
+
 def _build_filter(req: ExportRequest, spec: Dict[str, Any], srt_path: Optional[Path],
-                  title_path: Optional[Path], font: Optional[Path], subtitle_style: str = "clean") -> Optional[str]:
+                  title_path: Optional[Path], font: Optional[Path], subtitle_style: str = "clean",
+                  frame: Optional[tuple[int, int]] = None) -> Optional[str]:
     layout = req.layout or spec["layout"]
     parts = _layout_filters(layout, spec.get("w"), spec.get("h"))
     last = "base" if parts else "0:v"
     if srt_path is not None:
         style = SUBTITLE_STYLES.get(subtitle_style, SUBTITLE_STYLES["clean"])
-        if spec.get("w") and spec.get("h") and spec["h"] > spec["w"]:
+        width, height = frame or (spec.get("w"), spec.get("h"))
+        if width and height and height > width:
             style = portrait_subtitle_style(style)
         if font:
             style = f"FontName={cjk_font_family(font)}," + style
@@ -324,7 +342,7 @@ def export_clip(req: ExportRequest) -> Dict[str, Any]:
     if req.layout:
         slug += f"_{req.layout}"
     if req.subtitles and not studio:
-        slug += '_captions-v2'
+        slug += '_captions-v3'
     if req.brand_outro:
         slug += "_autoclip-outro-v1"
     out_path = out_dir / f"{slug}.mp4"
@@ -350,12 +368,12 @@ def export_clip(req: ExportRequest) -> Dict[str, Any]:
         tmpdir = Path(scratch)
         srt_file = None
         title_file = None
+        frame = None
         if req.subtitles and not studio:
             entries = _load_srt_entries(req.project_id)
-            source_info = _probe(video) if not spec.get('w') or not spec.get('h') else spec
-            width = source_info.get('w') or source_info.get('width') or 1920
-            height = source_info.get('h') or source_info.get('height') or 1080
-            body = slice_srt(entries, start, start + duration, subtitle_line_limit(width, height))
+            # The line budget and the font size must describe the same frame.
+            frame = _caption_frame(req, spec, video)
+            body = slice_srt(entries, start, start + duration, subtitle_line_limit(*frame))
             if body:
                 srt_file = tmpdir / "clip.srt"
                 srt_file.write_text(body, encoding="utf-8")
@@ -365,7 +383,7 @@ def export_clip(req: ExportRequest) -> Dict[str, Any]:
             title_file = tmpdir / "title.txt"
             title_file.write_text(title[:40], encoding="utf-8")
 
-        built = _build_filter(req, spec, srt_file, title_file if req.title_card else None, font)
+        built = _build_filter(req, spec, srt_file, title_file if req.title_card else None, font, frame=frame)
         ffmpeg = get_ffmpeg_path()
         temp_output = Path(staged) / 'content.mp4'
         from backend.services import render_limits
