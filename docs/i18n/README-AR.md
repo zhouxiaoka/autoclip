@@ -34,6 +34,8 @@
 <p>
   <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>الموقع الرسمي</strong></a>
   &nbsp;&middot;&nbsp;
+  <a href="https://docs.autoclip.tv"><strong>التوثيق</strong></a>
+  &nbsp;&middot;&nbsp;
   <a href="https://github.com/zhouxiaoka/autoclip/releases/latest"><strong>التنزيل</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://zhouxiaoka.github.io/autoclip_intro/features/game-streams/"><strong>إعادات البث المباشر (v1.6)</strong></a>

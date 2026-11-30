@@ -34,6 +34,8 @@
 <p>
   <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>Вебсайт</strong></a>
   &nbsp;&middot;&nbsp;
+  <a href="https://docs.autoclip.tv"><strong>Документація</strong></a>
+  &nbsp;&middot;&nbsp;
   <a href="https://github.com/zhouxiaoka/autoclip/releases/latest"><strong>Завантажити</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://zhouxiaoka.github.io/autoclip_intro/features/game-streams/"><strong>Повтори стримів (v1.6)</strong></a>

@@ -24,7 +24,7 @@ Aplikasi ini gratis; model cloud dikenai biaya sesuai pemakaian. Buka editor kap
 </p>
 <!-- hero-cta:end -->
 
-**[Situs Web](https://zhouxiaoka.github.io/autoclip_intro/)** · **[Unduh versi desktop](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [Pustaka kasus](https://zhouxiaoka.github.io/autoclip_intro/cases/) · [Riset](../research/2026-10-what-drives-views/article-en.md) · [Mulai cepat](#quick-start) · [Dokumentasi](#documentation) · [Laporkan masalah](https://github.com/zhouxiaoka/autoclip/issues/new/choose)
+**[Situs Web](https://zhouxiaoka.github.io/autoclip_intro/)** · **[Dokumentasi](https://docs.autoclip.tv)** · **[Unduh versi desktop](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [Pustaka kasus](https://zhouxiaoka.github.io/autoclip_intro/cases/) · [Riset](../research/2026-10-what-drives-views/article-en.md) · [Mulai cepat](#quick-start) · [Dokumentasi](#documentation) · [Laporkan masalah](https://github.com/zhouxiaoka/autoclip/issues/new/choose)
 
   <a href="../../README.md">English</a> · <a href="README-ZH.md">简体中文</a> · <a href="README-ZH-TW.md">繁體中文</a> · <a href="README-JA.md">日本語</a> · <a href="README-KO.md">한국어</a> · <a href="README-ES.md">Español</a> · <a href="README-PT.md">Português</a> · <a href="README-RU.md">Русский</a> · <a href="README-FR.md">Français</a> · <strong>Bahasa Indonesia</strong> · <a href="README-TR.md">Türkçe</a> · <a href="README-VI.md">Tiếng Việt</a> · <a href="README-DE.md">Deutsch</a> · <a href="README-IT.md">Italiano</a> · <a href="README-PL.md">Polski</a> · <a href="README-TH.md">ไทย</a> · <a href="README-NL.md">Nederlands</a> · <a href="README-UK.md">Українська</a> · <a href="README-HI.md">हिन्दी</a> · <a href="README-AR.md">العربية</a>
 

@@ -34,6 +34,8 @@
 <p>
   <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>官网</strong></a>
   &nbsp;&middot;&nbsp;
+  <a href="https://docs.autoclip.tv/cn/introduction"><strong>文档</strong></a>
+  &nbsp;&middot;&nbsp;
   <a href="https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/"><strong>AI 风格克隆 (新)</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://zhouxiaoka.github.io/autoclip_intro/templates/"><strong>模板库 (36)</strong></a>
