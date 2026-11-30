@@ -196,6 +196,16 @@ jobs:
           printf 'LLM_PROVIDER=openai\nOPENAI_BASE_URL=http://llm.example.test/v1\nAPI_MODEL_NAME=smoke-model\n' > .env
           docker compose up -d --no-build redis autoclip celery-worker
 
+      - name: Guarded installer child starts under container PID 1
+        run: |
+          docker compose run --rm --no-deps --entrypoint python autoclip -c '
+          import os, sys
+          from backend.services import pip_install
+          assert os.getpid() == 1
+          code, lines = pip_install.stream([sys.executable, "-c", "print(123)"], 10, 10)
+          assert code == 0 and lines == ["123"], (code, lines)
+          '
+
       - name: Wait for API health
         run: |
           for i in $(seq 1 60); do
