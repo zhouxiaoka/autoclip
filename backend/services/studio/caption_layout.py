@@ -102,11 +102,18 @@ def _cut(text: str, limit: float) -> int:
             best, best_rank = i + 1, rank
     if best is not None:
         return best
-    acc = 0.0
+    acc, after_separator = 0.0, None
     for i, ch in enumerate(text):
         acc += width(ch)
         if acc > limit:
-            return max(1, i)
+            cut = max(1, i)
+            # A number wider than the line breaks after one of its separators, not inside a group of digits.
+            inside_number = ch.isdigit() or (ch in ',:：' and text[i + 1:i + 2].isdigit())
+            if after_separator and inside_number and text[after_separator:cut].isdigit():
+                return after_separator
+            return cut
+        if ch in ',:：' and text[i - 1:i].isdigit() and text[i + 1:i + 2].isdigit():
+            after_separator = i + 1
     return len(text)
 
 

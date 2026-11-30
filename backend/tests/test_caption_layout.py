@@ -166,6 +166,15 @@ def test_a_number_is_never_split_or_respaced_at_its_separator(text, limit):
         assert any(number in line for line in pages), pages
 
 
+@pytest.mark.parametrize('text, limit, expected', [
+    ('USD1,000,000', 6, ['USD1,000,', '000']),
+    ('ratio16:9:4:3:21:9:32:9:1:1:5:4:3:2', 10, ['ratio16:9:4:3:21:', '9:32:9:1:1:5:4:3:2']),
+])
+def test_a_number_wider_than_the_line_breaks_after_a_separator(text, limit, expected):
+    assert cl.lines_for(text, limit) == expected
+    assert cl.page_lines(text, limit) == expected
+
+
 def test_punctuation_after_a_number_still_ends_the_clause():
     assert cl.lines_for('We made 1,000,000 dollars in 2,500 days', 24) == ['We made 1,000,000 dollars in 2,500 days']
     assert cl.lines_for('in 2020, 300 people came: 12 stayed', 15) == ['in 2020, 300 people came:', '12 stayed']
