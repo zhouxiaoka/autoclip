@@ -84,8 +84,11 @@ def _out_of_number(text: str, cut: int, limit: float) -> int:
     """`cut`, moved out of a number it lands in: before the number when that fits a line, else after a separator."""
     for number in NUMBER.finditer(text):
         if number.start() < cut < number.end():
-            if number.start() and width(number.group()) <= limit:
-                return number.start()
+            start = number.start()
+            while start and text[start - 1] in NO_LINE_END:
+                start -= 1
+            if start and width(text[start:number.end()]) <= limit:
+                return start
             separators = [m.end() for m in re.finditer('[,:：]', text[:cut]) if m.start() > number.start()]
             return separators[-1] if separators else cut
     return cut
@@ -101,9 +104,6 @@ def _cut(text: str, limit: float) -> int:
         nxt = text[i + 1]
         if nxt in NO_LINE_START or nxt in _KANA_NO_LINE_START or ch in NO_LINE_END:
             continue
-        # Full-width digits count as CJK, but two of them are not a joint.
-        if ch.isdigit() and nxt.isdigit():
-            continue
         if ch == ' ':
             rank = 5 if _word_before(text, i) in _FUNCTION else 0
         elif ch in AFTER or nxt in BEFORE:
@@ -116,7 +116,8 @@ def _cut(text: str, limit: float) -> int:
         if best_rank is None or rank < best_rank or (rank == best_rank and acc >= limit * 0.5):
             best, best_rank = i + 1, rank
     if best is not None:
-        return best
+        # Full-width digits and the full-width colon count as CJK, so a joint can fall inside a number.
+        return _out_of_number(text, best, limit)
     acc = 0.0
     for i, ch in enumerate(text):
         acc += width(ch)
