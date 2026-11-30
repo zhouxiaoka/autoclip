@@ -369,13 +369,28 @@ def _parse_sse_response(response: requests.Response, *, model: str, has_images: 
     )
 
 
-def _post_stream(url: str, headers: dict[str, str], payload: dict[str, Any], timeout: float) -> requests.Response:
+def _normalize_timeout(timeout: float | tuple[float, float]) -> tuple[float, float]:
+    """Accept either a read timeout float or an existing (connect, read) tuple."""
+    if isinstance(timeout, tuple) and len(timeout) == 2:
+        connect, read = float(timeout[0]), float(timeout[1])
+        return (connect, read)
+    read = float(timeout)
+    return (min(15.0, read), read)
+
+
+def _post_stream(
+    url: str,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+    timeout: float | tuple[float, float],
+) -> requests.Response:
+    req_timeout = _normalize_timeout(timeout)
     try:
         return requests.post(
             url,
             headers=headers,
             json=payload,
-            timeout=(15.0, timeout),
+            timeout=req_timeout,
             stream=True,
             allow_redirects=False,
         )
@@ -387,7 +402,7 @@ def _post_stream(url: str, headers: dict[str, str], payload: dict[str, Any], tim
                 url,
                 headers=headers,
                 json=payload,
-                timeout=(15.0, timeout),
+                timeout=req_timeout,
                 stream=True,
                 allow_redirects=False,
             )
@@ -414,7 +429,7 @@ def call_responses_stream(
     token_provider: Callable[[bool], str],
     instructions: Optional[str] = None,
     extra_kwargs: Optional[dict[str, Any]] = None,
-    timeout: float = 180.0,
+    timeout: float | tuple[float, float] = 180.0,
 ) -> ResponsesResult:
     """Execute a streaming POST /v1/responses call with 401 refresh and bounded 520/5xx retries."""
     url = f"{api_base.rstrip('/')}/responses"
@@ -461,6 +476,19 @@ def call_responses_stream(
                     err_body = resp.text[:1024]
                 raise _classify_http_error(resp.status_code, err_body, has_images=has_images)
             return _parse_sse_response(resp, model=model, has_images=has_images)
+        except requests.exceptions.Timeout:
+            raise ResponsesTransportError("timeout", "ChatGPT response timed out.", retryable=True) from None
+        except requests.RequestException:
+            if transient_attempt < len(RETRY_BACKOFFS_SEC):
+                time.sleep(RETRY_BACKOFFS_SEC[transient_attempt])
+                transient_attempt += 1
+                continue
+            raise ResponsesTransportError(
+                "stream_interrupted",
+                "ChatGPT response stream ended before completion.",
+                http_status=resp.status_code,
+                retryable=True,
+            ) from None
         except ResponsesTransportError as exc:
             if exc.retryable and exc.code in ("stream_interrupted", "upstream_transient") and transient_attempt < len(RETRY_BACKOFFS_SEC):
                 time.sleep(RETRY_BACKOFFS_SEC[transient_attempt])

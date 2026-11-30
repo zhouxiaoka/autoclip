@@ -14,20 +14,21 @@ _（本周尚无改动）_
 ### 要点
 
 #### English
-- Fixed the "Street" template's solid black lower third (#751): now renders full-bleed 9:16 video with a smooth bottom gradient scrim
+- Fixed Sign in with ChatGPT (Beta) analysis crashes caused by nested HTTP timeout tuples and Gemini 2.5 Flash connection probes spending their token budget on thinking
+- Fixed the "Street" template's solid black lower third (#751) and 4 Windows template preview MP4s (`streamer_split`, `gta_wasted`, `streamer_pip`, `meme_setup`) encoded in `yuvj420p`
 - Fixed caption line breaks splitting numbers/times like `1,000,000` or `10:30` (#749) and caption sizing on portrait/rotated exports (#750)
-- Improved Japanese video support on YouTube landscape and template labels, plus Ollama `qwen3.5` local analysis stability (#752)
-- Fixed Docker web serving, PID 1 Whisper install guard, and Uvicorn access-log redaction (#728–#731)
+- Improved Japanese video support on YouTube landscape and template labels, plus Ollama `qwen3.5` local analysis stability (#752) and Docker self-hosting (#728–#731)
 
 #### 中文
-- 修复「街头快剪」模板下半屏纯黑遮挡（#751），改为全画幅 9:16 铺底与柔和底部渐变遮罩
+- 修复 ChatGPT 订阅登录（Beta）分析时因嵌套超时参数导致的报错，以及 Gemini 2.5 Flash 连接测试被默认思考耗尽 token 导致失败的问题
+- 修复「街头快剪」模板下半屏纯黑遮挡（#751），以及 4 款模板（`streamer_split`、`gta_wasted`、`streamer_pip`、`meme_setup`）因 `yuvj420p` 像素格式在 Windows 预览失败的问题
 - 修复字幕把 `1,000,000`、`10:30` 等数字/时间拆断换行（#749），以及原画竖屏/旋转视频导出字幕字号偏大的问题（#750）
-- 补齐日语素材在 YouTube 横屏与模板 SDK 标签的日语保留，并加固本地 Ollama `qwen3.5` 分析稳定性（#752）
-- 修复 Docker Web 访问、PID 1 下 Whisper 安装与 Uvicorn 日志脱敏等自托管问题（#728–#731）
+- 补齐日语素材在 YouTube 横屏与模板 SDK 标签的日语保留，加固本地 Ollama `qwen3.5` 稳定性（#752）与 Docker 自托管（#728–#731）
 
 ### Fixes & Improvements
 
-- **Full-Bleed Street Template (#751)**: Updated the built-in **Street** (`street`) template from a top-1290px window with a solid black lower third to full-bleed `1080×1920` 9:16 framing with a translucent bottom gradient scrim (automatically hidden when no caption or speaker label is shown), while preserving its `1.00 ↔ 1.22` punch-in rhythm.
+- **Sign in with ChatGPT & Gemini 2.5 Flash Reliability**: Fixed `ChatGPTSubscriptionProvider` passing a `(connect, read)` timeout tuple into `_post_stream`'s nested tuple (which threw `ValueError: Invalid timeout` and caused `analyze / timeout` failures across Windows and macOS), plus mapped mid-stream read timeouts cleanly; set `thinking_budget: 0` on official `gemini-2.5-flash` connection and trial probes so `maxOutputTokens=16` is no longer exhausted by thinking tokens.
+- **Full-Bleed Street Template & Windows Template Previews (#751)**: Updated the built-in **Street** (`street`) template from a top-1290px window with a solid black lower third to full-bleed `1080×1920` 9:16 framing with a translucent bottom gradient scrim (automatically hidden when no caption or speaker label is shown), while preserving its `1.00 ↔ 1.22` punch-in rhythm; re-encoded `streamer_split`, `gta_wasted`, `streamer_pip`, and `meme_setup` preview MP4s from `yuvj420p` to standard TV-range `yuv420p` for reliable Windows WebView2 playback.
 - **Subtitle Typography & Export Sizing (#749 / #750, thanks `@HEOJUNFO`)**: Preserved commas and colons inside numbers and clock times (`1,000,000`, `10:30`, `16:9`) so they are never respaced or split mid-number (#749); aligned subtitle line budget and font size with the actual output frame including phone `90°/270°` display rotation metadata, and bumped the caption cache key to `_captions-v3` (#750).
 - **Japanese & Local Ollama Reliability (#752)**: Extended Japanese language preservation (`effective_audience_language`) to `youtube_long` landscape exports and titles, added native Japanese labels (`ja`) and international fallback to `ac-template-sdk.js`; hardened Ollama `qwen3`/`qwen3.5` requests with OpenAI-compatible `reasoning_effort: "none"` alongside `think: false` (with HTTP 400 retry stripping) and stripped unclosed `<think>` tags in studio JSON decoding (#752).
 - **Docker, Logging & Contributor Docs (#728 / #729 / #730 / #731 / #747, thanks `@wqlC`, `@thanhhfishyu`, `@Zotixxx`)**: Fixed Linux `child_guard.py` killing Whisper install subprocesses under Docker PID 1 (#728); preserved Uvicorn `AccessFormatter` tuple arguments during secret redaction (#729); served built web assets from FastAPI in `mode="web"` with corrected Docker Compose ports/healthchecks (#730); untracked runtime artifacts (`backend/dump.rdb`, `backend/system_health_report.json`, #731); added English contributing guide (`CONTRIBUTING.en.md`, #747).
@@ -35,7 +36,8 @@ _（本周尚无改动）_
 
 ### 修复与改进
 
-- **街头快剪全画幅优化（#751）**：内置「街头快剪（`street`）」模板由原先上方 1290px 窗口 + 下方纯黑底改为全画幅 `1080×1920` 铺底与底部半透明暗色渐变遮罩（无字幕或无说话人标签时自动隐藏遮罩），同时完整保留 `1.00 ↔ 1.22` 节奏推进。
+- **ChatGPT 订阅通道与 Gemini 2.5 Flash 探活修复**：修复 `ChatGPTSubscriptionProvider` 将 `(connect, read)` 超时二元组重复嵌套传入 `requests.post` 导致双端分析必现 `Invalid timeout`（`analyze / timeout`）的问题，并补齐流式读取超时捕获；为官方 `gemini-2.5-flash` 连接测试与试跑探测补齐 `thinking_budget: 0`，避免 `maxOutputTokens=16` 被默认思考耗尽导致测试连接失败。
+- **街头快剪全画幅优化与 Windows 模板预览修复（#751）**：内置「街头快剪（`street`）」模板由原先上方 1290px 窗口 + 下方纯黑底改为全画幅 `1080×1920` 铺底与底部半透明暗色渐变遮罩（无字幕或无说话人标签时自动隐藏遮罩），同时完整保留 `1.00 ↔ 1.22` 节奏推进；将 `streamer_split`、`gta_wasted`、`streamer_pip`、`meme_setup` 4 套模板预览视频由 `yuvj420p` 重编码为标准 `yuv420p`，解决 Windows WebView2 预览解码失败问题。
 - **字幕排版与导出字号修复（#749 / #750，感谢 `@HEOJUNFO`）**：修复数字与时间里的 `,` / `:` / `：`（如 `1,000,000`、`10:30`、`16:9`）被误判为断句符导致插空格或从数字中间换行的问题（#749）；修复原画竖屏、`layout=none` 及手机 `90°/270°` 旋转视频导出时字幕行宽与字号未按实际输出画幅计算的问题，并将字幕缓存键升级为 `_captions-v3`（#750）。
 - **日语支持补全与本地 Ollama 稳定性（#752）**：将日语保留逻辑同步补齐至 `youtube_long` 横屏导出与标题生成，为共享模板 SDK（`ac-template-sdk.js`）新增日语标签（`ja`）与非中文国际兜底；为本地 Ollama `qwen3`/`qwen3.5` 请求同时传入 OpenAI 兼容的 `reasoning_effort: "none"` 与 `think: false`（遇 400 自动回退重试），并在 Studio JSON 解析中兼容剥离未闭合的 `<think>` 标签（#752）。
 - **Docker 自托管、日志与贡献文档（#728 / #729 / #730 / #731 / #747，感谢 `@wqlC`、`@thanhhfishyu`、`@Zotixxx`）**：修复 Docker 容器 PID 1 环境下 `child_guard.py` 误杀 Whisper 安装子进程（#728）；修复日志脱敏破坏 Uvicorn 访问日志五元组格式导致报错（#729）；支持 `mode="web"` 直接托管前端构建产物并修正 Compose 端口与健康检查（#730）；移除误跟踪的运行时文件（#731）；新增英文贡献指南 `CONTRIBUTING.en.md`（#747）。
