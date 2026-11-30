@@ -342,7 +342,7 @@ def export_clip(req: ExportRequest) -> Dict[str, Any]:
     if req.layout:
         slug += f"_{req.layout}"
     if req.subtitles and not studio:
-        slug += '_captions-v2'
+        slug += '_captions-v3'
     if req.brand_outro:
         slug += "_autoclip-outro-v1"
     out_path = out_dir / f"{slug}.mp4"
