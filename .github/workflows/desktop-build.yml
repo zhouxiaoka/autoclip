@@ -373,15 +373,18 @@ jobs:
         shell: bash
         env:
           HAS_SIGNPATH_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN != '' && 'true' || 'false' }}
+          ENABLE_RELEASE_SIGNING: ${{ vars.ENABLE_SIGNPATH_RELEASE_SIGNING == 'true' && 'true' || 'false' }}
           INPUT_POLICY: ${{ inputs.windows_signing_policy }}
         run: |
           set -euo pipefail
           if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
             POLICY="release-signing"
             REQUIRE_VALID="true"
-            if [ "$HAS_SIGNPATH_TOKEN" != "true" ]; then
+            if [ "$ENABLE_RELEASE_SIGNING" != "true" ]; then
+              ENABLED="false"
+            elif [ "$HAS_SIGNPATH_TOKEN" != "true" ]; then
               if [ "${GITHUB_REPOSITORY:-}" = "zhouxiaoka/autoclip" ]; then
-                echo "ERROR: SIGNPATH_API_TOKEN is required for tagged Windows release builds" >&2
+                echo "ERROR: SIGNPATH_API_TOKEN is required when ENABLE_SIGNPATH_RELEASE_SIGNING=true on tagged Windows release builds" >&2
                 exit 1
               fi
               ENABLED="false"
@@ -402,7 +405,7 @@ jobs:
             echo "policy=$POLICY"
             echo "require_valid=$REQUIRE_VALID"
           } >> "$GITHUB_OUTPUT"
-          echo "Windows SignPath signing: enabled=$ENABLED policy=$POLICY require_valid=$REQUIRE_VALID"
+          echo "Windows SignPath signing: enabled=$ENABLED policy=$POLICY require_valid=$REQUIRE_VALID release_flag=$ENABLE_RELEASE_SIGNING"
 
       - name: Build desktop app (PBS route)
         env:
