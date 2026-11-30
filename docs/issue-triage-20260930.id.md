@@ -1,0 +1,38 @@
+# Perbaikan dan Penerimaan issue GitHub (2026-09-30)
+
+Baseline `main/e2b2e49a`, cabang perbaikan `codex/issue-triage-fixes-20260930`, pengiriman [PR #236](https://github.com/zhouxiaoka/autoclip/pull/236). Meninjau seluruh 40 issue terbuka. Merge berarti mainline sudah diperbaiki, tidak berarti sudah merilis paket instalasi versi baru atau mereproduksi materi pribadi pelapor.
+
+## Perbaikan
+
+- **#230 / #231:** Kartu kegagalan sebelumnya tidak merender isi error yang sudah dipersistenkan, sekarang menampilkan error yang dapat disalin dan di-escape, serta menyediakan petunjuk pemulihan berdasarkan dependensi, model, memori, jaringan, izin, dan track audio.
+- **Whisper:** Cache tidak lengkap tidak lagi dilaporkan salah sebagai sudah diunduh; file wajib harus ada dan tidak kosong, snapshot lengkap dimuat langsung offline, kompatibel dengan alias `large`. Runtime memeriksa impor nyata, menghindari DLL rusak salah dinilai terinstal; instalasi mencegah re-entrance dan membaca log pip dengan UTF-8.
+- Transkripsi Windows nyata mereproduksi **`av.open()` tidak menerima `metadata_errors`**. PyAV 19 menghapus parameter yang masih digunakan faster-whisper. Instalasi baru membatasi `av<19`; saat sudah ada PyAV 19, hanya untuk error kompatibilitas ini menggunakan ffmpeg mesin untuk mendekode menjadi array monaural 16 kHz lalu mentranskripsi, tidak mengubah PyAV global. Dasar upstream: [PyAV changelog](https://github.com/PyAV-Org/PyAV/blob/main/CHANGELOG.rst), [faster-whisper audio](https://github.com/SYSTRAN/faster-whisper/blob/master/faster_whisper/audio.py). Ini menjelaskan kegagalan di lingkungan penerimaan, tidak menyimpulkan semua pengguna historis memiliki akar penyebab ini.
+- **#123:** step1 / step5 membaca jumlah karakter chunk dan jumlah entri kumpulan yang disimpan, berlaku untuk tugas berikutnya; blok subtitle mempertahankan cue lengkap dan waktu absolut. Outline JSON yang diminta prompt klasifikasi sekarang dapat di-parse; kumpulan valid dengan kurang dari tiga item tidak lagi dibuang.
+- **#197 / #183:** Melanjutkan perbaikan parsing tautan mainline, menambahkan retry jaringan/segmen terbatas untuk unduhan video; saat unduhan subtitle gagal fallback ke hanya video, saat error format YouTube mencoba HLS. Error permanen tetap gagal, tidak menyamarankan sukses. Ini bukan jaminan ketersediaan untuk jaringan wilayah apa pun atau video terbatas.
+- Produksi video nyata menemukan log penyelesaian membaca field counter step6 yang salah, sekarang konsisten dengan jumlah artefak aktual.
+
+## Bukti Verifikasi
+
+- [Penerimaan instalasi overwrite Windows](https://github.com/zhouxiaoka/autoclip/actions/runs/36687128296): menginstal v1.4.0 resmi, mensimulasikan Python lama menduduki `_asyncio.pyd`, menggunakan artefak build mainline existing `36546843402` untuk upgrade overwrite; proses lama diakhiri, ffmpeg bawaan menghasilkan video, penemuan ffmpeg yt-dlp, kesehatan backend, dan penjaga sumber semua lulus. Paket ini memverifikasi perbaikan installer/media #221 sebelumnya, bukan paket build baru PR ini. Laporan berada di log langkah (workflow asli tidak menemukan artefak JSON).
+- Ditambahkan `.github/workflows/issue-recovery.yml`: Windows Python 3.13 menginstal runtime Whisper nyata, mengunduh tiny, mentranskripsi offline 12 detik materi jalur Mandarin wawancara publik; serta di direktori dependensi independen dan proses baru memuat PyAV 19 lalu memverifikasi pemulihan. CI menghasilkan laporan `windows-issue-recovery`. Kegagalan nyata putaran pertama membantu menemukan masalah kompatibilitas PyAV; hasil akhir lihat pemeriksaan PR.
+- Pengguna secara eksplisit mengotorisasi dua penerimaan sampel kecil berbayar DashScope/qwen-plus: CLI dan MCP masing-masing memproses 90 detik pertama wawancara publik dan SRT pendamping, keduanya selesai dan masing-masing menghasilkan 2 video non-kosong. Exit code CLI 0; MCP memanggil `start_clip_job` lalu polling `get_job_status` hingga completed (memanggil fungsi alat langsung, tidak mengklaim memverifikasi protokol transmisi MCP). Menggunakan `category=speech`, `min_score=0.5`, output fallback tanpa skor 0.5, 0 kumpulan; ini membuktikan jalur dapat menghasilkan video, tidak menggantikan penerimaan ambang default atau kualitas editing.
+- Proyek CLI `31235423-f079-43fe-83e7-157a9bb288b6`, proyek MCP `aa7a699d-5056-4245-acc2-ec66e351f462`; catatan lokal `/tmp/autoclip-recovery-live/cli-output.log`, `mcp-result.json`, tidak ada kunci yang masuk repositori.
+- Backend lokal lengkap saat itu 746 lulus / 2 dilewati, satu-satunya tes HTTP yang dibatasi port listen sandbox lulus terpisah di lingkungan yang mengizinkan listen. Regresi baru yang ditambahkan dicakup CI final. Frontend 167 item existing dan 3 item kartu kegagalan baru, pemeriksaan tipe, dan build lulus. Regresi tertarget Whisper 24 item lulus (termasuk fallback array ffmpeg).
+- Deteksi cache model tidak mencakup hash bobot; ASR nyata mempertahankan subtitle biasa, tidak mengklaim penerimaan kualitas penyelarasan level kata lulus.
+
+## Batasan Penutupan issue
+
+| Kategori | Dasar Penanganan |
+| --- | --- |
+| #230, #231, #225, #173, #172, #164, #160 | Regresi instalasi runtime, perbaikan cache, transkripsi offline, pemulihan PyAV 19, dan tampilan error; coba lagi setelah menginstal Whisper dan mengunduh tiny/base, atau impor SRT. Ditutup setelah merge perbaikan dan penerimaan Windows lulus untuk issue implementasi terkait. |
+| #224, #175, #18 | Perbaikan installer, media JPEG/pratinjau, anti-re-entrance tugas, dan proteksi biaya mainline existing, ditambah jalur pemulihan kali ini; verifikasi upgrade overwrite Windows dan regresi media/biaya. Biaya model nyata video panjang bergantung pada input dan penyedia, tidak dijanjikan gratis. |
+| #197, #183, #163 | Perbaikan parsing tautan, field progres, dan pemulihan unduhan terbatas kali ini; pembatasan jaringan platform nyata tetap harus direproduksi terpisah berdasarkan tautan/log spesifik. |
+| #123, #121 | Pengaturan sudah diimplementasikan dan dua penerimaan sampel kecil CLI/MCP nyata selesai, dapat ditutup. |
+| #200, #181, #180, #177, #176, #162, #161 | Umpan balik ini dengan jelas kekurangan API Key / alamat layanan lokal, termasuk pencarian bantuan konfigurasi berulang. Menyediakan langkah mengisi model, kunci, atau memulai layanan lokal dan menguji koneksi; konfigurasi valid diverifikasi dengan dua produksi video nyata. Menutup pencarian bantuan tidak berarti mengisi kredensial pelapor. |
+| #217, #198, #195, #182 | Laporan mencakup timeline kosong dari model berbeda, materi pendek/iklan; perbaikan outline JSON kali ini membantu, tetapi produksi pidato qwen-plus 90 detik tidak membuktikan pemulihan input ini. Masih memerlukan SRT mentah yang disamarkan, timeline mentah model, dan durasi video; tidak boleh melaporkan palsu sebagai sudah diperbaiki. |
+| #159, #158 | Tidak ada isi error atau materi. #158 adalah umpan balik berulang, dapat digabung ke #159; masalah yang tidak ditemukan tidak ditandai selesai diperbaiki. |
+| #125 | Sudah ada bukti rilis resmi dan penerima umpan balik nyata, sudah ditutup. |
+| #124, #118, #116 | Masih masing-masing memerlukan penayangan video manual, alur provider/video desktop Windows lengkap, perbandingan kualitas 5 menit dan 60 menit; penerimaan kali ini tidak berpura-pura sebagai hasil tersebut. |
+| #122, #119, #117, #120, #115, #114, #67, #96 | Rencana fitur independen atau postingan status terpin, tidak termasuk cakupan merge bugfix kali ini. |
+
+#222 / #223 sebelumnya dipindahkan ke draf Project atas permintaan maintainer, bukan penyelesaian implementasi, mempertahankan status existing. Catatan penutupan akhir dan permintaan reproduksi sisanya mengacu pada komentar masing-masing issue.
