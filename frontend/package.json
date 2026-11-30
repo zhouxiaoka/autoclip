@@ -21,10 +21,10 @@
     "@tauri-apps/plugin-notification": "^2.8.0",
     "@tauri-apps/plugin-process": "^2.3.1",
     "@tauri-apps/plugin-shell": "^2.0.0-rc",
-    "@tauri-apps/plugin-updater": "^2.11.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "@types/react-beautiful-dnd": "^13.1.8",
     "antd": "^5.12.8",
-    "axios": "^1.6.2",
+    "axios": "^1.21.1",
     "dayjs": "^1.11.10",
     "i18next": "26.4.2",
     "posthog-js": "1.455.4",
@@ -34,7 +34,7 @@
     "react-dropzone": "^14.2.3",
     "react-i18next": "17.0.14",
     "react-player": "^2.13.0",
-    "react-router-dom": "^6.20.1",
+    "react-router-dom": "^6.30.6",
     "zustand": "^4.4.7"
   },
   "devDependencies": {
