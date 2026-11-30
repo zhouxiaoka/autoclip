@@ -759,7 +759,8 @@ def _snapshotted_captions(generation) -> bool:
     return bool(generation['output_captions'])
 
 
-def _apply_strategy(draft, strategy_id, *, burned_subtitles=False, layout=None, output_captions=True):
+def _apply_strategy(draft, strategy_id, *, burned_subtitles=False, layout=None, output_captions=True,
+                    source_lang=None, burned_language=None):
     """Materialize platform packaging defaults without reinterpreting content.
 
     When the source already has subtitles in the picture, do not stack a second track, and
@@ -783,8 +784,14 @@ def _apply_strategy(draft, strategy_id, *, burned_subtitles=False, layout=None, 
     )
     if strategy.template == 'landscape' and strategy_id != 'original' and value.get('language', 'source') == 'source':
         # No template packaging here: the legacy captions and hook are translated at render time
-        # (skipped when already in this language), so English YouTube never burns Chinese text.
-        value['language'] = strategy.audience_language
+        # (skipped when already in this language), so English YouTube never burns Chinese text
+        # while Japanese footage keeps Japanese captions unless burned English captions exist.
+        from backend.services.studio.packaging import effective_audience_language
+        value['language'] = effective_audience_language(
+            strategy.audience_language,
+            source_lang or 'other',
+            burned_language=burned_language,
+        )
     if burned_subtitles:
         value['subtitles'] = False
     if not output_captions:
@@ -1269,11 +1276,26 @@ def _apply_framing(project_id, value, strategy_id, video, burned, cache, portrai
     return {**value, 'scenes': scenes, 'layout': layout}, framing
 
 
-def _audience_title(value, strategy_id, post):
+def _draft_source_language(value, cache) -> str:
+    """Detect the clip's spoken/subtitle language from cached SRT rows (falling back to draft text)."""
+    from backend.services.studio import packaging
+    entries = (cache or {}).get('entries') or []
+    lines = packaging.draft_lines(entries, value.get('scenes') or []) if entries else []
+    if lines:
+        return packaging.source_language([line['text'] for line in lines])
+    return packaging.source_language([str(value.get('title') or ''), str(value.get('hook') or '')])
+
+
+def _audience_title(value, strategy_id, post, *, source_lang=None, burned_language=None):
     """The version's title in its audience's language: clip titles are written in Chinese."""
     from backend.services.platform_strategy import platform_strategy
-    from backend.services.studio.packaging import CJK
-    audience = (value.get('packaging') or {}).get('audience_language') or platform_strategy(strategy_id).audience_language
+    from backend.services.studio.packaging import CJK, effective_audience_language
+    pkg_audience = (value.get('packaging') or {}).get('audience_language')
+    audience = pkg_audience or effective_audience_language(
+        platform_strategy(strategy_id).audience_language,
+        source_lang or 'other',
+        burned_language=burned_language,
+    )
     if audience != 'en' or not CJK.search(value.get('title') or ''):
         return value
     from backend.services.studio.packaging import foreign_for
@@ -1812,9 +1834,14 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
     with llm_usage.timed('post_copy'):
         posts = _posts_for(project_id, [(strategy_id, value) for strategy_id, value, _, _, now, _, _, _source in planned if now], packaging_cache)
     for strategy_id, value, trimmed, framed, now, use_html, rank_fallback, source_id in planned:
+        src_lang = _draft_source_language(value, packaging_cache)
+        burned_lang = packaging_cache.get('burned_language')
         if now:
             value = _apply_packaging(project_id, value, strategy_id, burned, packaging_cache)
-            value = _audience_title(value, strategy_id, posts.get((_content_key(value), strategy_id)))
+            value = _audience_title(
+                value, strategy_id, posts.get((_content_key(value), strategy_id)),
+                source_lang=src_lang, burned_language=burned_lang,
+            )
         layout = 'crop' if use_html and framed != 'full_frame_captions' else (value.get('layout') if framed else None)
         # Rank skips the overlay. Only the interview window is put back on the 9:16 crop.
         # Blur stays blur. Burned-in captions stay on the classic fallback. A classic
@@ -1823,7 +1850,11 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
             # When speaker detection ran and confirmed no face track (full_frame), keep full width on
             # a blurred 9:16 backdrop instead of blindly center-cropping off subjects/slides.
             layout = 'blur' if framed == 'full_frame' else 'crop'
-        draft = _apply_strategy(value, strategy_id, burned_subtitles=burned, layout=layout, output_captions=_snapshotted_captions(generation))
+        draft = _apply_strategy(
+            value, strategy_id, burned_subtitles=burned, layout=layout,
+            output_captions=_snapshotted_captions(generation),
+            source_lang=src_lang, burned_language=burned_lang,
+        )
         derived_drafts.append(draft.model_dump())
         variants.append({
             'id': uuid.uuid4().hex, 'draft_id': draft.id, 'draft_revision': draft.revision,
@@ -2253,11 +2284,20 @@ def _produce_on_demand(project_id, variant_id):
         _prefetch_packaging(project_id, [(strategy_id, value)], burned, packaging_cache)
         value = _apply_packaging(project_id, value, strategy_id, burned, packaging_cache)
         posts = _posts_for(project_id, [(strategy_id, value)], packaging_cache)
-        value = _audience_title(value, strategy_id, posts.get((_content_key(value), strategy_id)))
+        src_lang = _draft_source_language(value, packaging_cache)
+        burned_lang = packaging_cache.get('burned_language')
+        value = _audience_title(
+            value, strategy_id, posts.get((_content_key(value), strategy_id)),
+            source_lang=src_lang, burned_language=burned_lang,
+        )
         layout = value.get('layout') if framed else None
         if portrait_crop and framed != 'full_frame_captions' and layout == 'window':
             layout = 'blur' if framed == 'full_frame' else 'crop'
-        draft = _apply_strategy(value, strategy_id, burned_subtitles=burned, layout=layout, output_captions=_snapshotted_captions(state.get('generation'))).model_dump()
+        draft = _apply_strategy(
+            value, strategy_id, burned_subtitles=burned, layout=layout,
+            output_captions=_snapshotted_captions(state.get('generation')),
+            source_lang=src_lang, burned_language=burned_lang,
+        ).model_dump()
 
         def ready(data):
             for index, item in enumerate(data['drafts']):

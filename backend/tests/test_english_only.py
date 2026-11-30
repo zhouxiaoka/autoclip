@@ -69,8 +69,14 @@ def test_an_english_version_without_an_english_title_uses_an_english_caption():
 def test_landscape_versions_caption_in_their_audiences_language():
     draft = {'id': 'd', 'title': 't', 'scenes': [{'id': 's', 'label': 'x', 'start': 0.0, 'end': 90.0}], 'language': 'source'}
     assert jobs._apply_strategy(draft, 'youtube_long').language == 'en'
+    assert jobs._apply_strategy(draft, 'youtube_long', source_lang='ja').language == 'ja'
+    assert jobs._apply_strategy(draft, 'youtube_long', source_lang='ja', burned_language='en').language == 'en'
+    assert jobs._apply_strategy(draft, 'bilibili', source_lang='ja').language == 'zh'
     assert jobs._apply_strategy(draft, 'bilibili').language == 'zh'
     assert jobs._apply_strategy(draft, 'original').language == 'source'
+    ja_title = {'title': '日本語ポッドキャストのハイライト', 'packaging': None}
+    assert jobs._audience_title(ja_title, 'youtube_long', None, source_lang='ja')['title'] == '日本語ポッドキャストのハイライト'
+    assert jobs._audience_title(ja_title, 'youtube_long', None, source_lang='ja', burned_language='en')['title'] == 'Untitled clip'
     english = [{'text': 'a good investor is like a flight instructor who lets you fly'}]
     assert not render._needs_translation('en', 'Fly alone', english)
     assert render._needs_translation('en', '好的投资人', english), 'a Chinese hook on English YouTube is translated'
