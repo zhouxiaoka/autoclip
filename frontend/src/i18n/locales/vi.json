@@ -2616,5 +2616,9 @@
   "切换到 {{name}}": "Chuyển sang {{name}}",
   "成片满意吗？去 GitHub 点个 Star 支持开源": "Hài lòng với clip này? Hãy tặng Star cho AutoClip trên GitHub để ủng hộ mã nguồn mở.",
   "去 GitHub 点个 Star": "Tặng Star trên GitHub",
-  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "Cảm ơn bạn! Nếu AutoClip hữu ích, hãy tặng Star trên GitHub hoặc chia sẻ clip của bạn."
+  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "Cảm ơn bạn! Nếu AutoClip hữu ích, hãy tặng Star trên GitHub hoặc chia sẻ clip của bạn.",
+  "studio.tab.clip": "Cắt ghép",
+  "studio.tab.frame": "Khung hình",
+  "studio.tab.text": "Phụ đề",
+  "studio.switch_clip": "Đổi đoạn"
 }

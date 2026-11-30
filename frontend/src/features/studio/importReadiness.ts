@@ -13,7 +13,39 @@ export interface ReadinessCheck {
   label?: string | null
 }
 
-import type { HardwareTier } from '../../analytics/lifecycle'
+export interface HardwareTier {
+  ram_tier: '<=8gb' | '16gb' | '32gb+' | 'unknown'
+  gpu_tier: 'apple_silicon' | 'discrete' | 'integrated' | 'cpu_only' | 'unknown'
+  low_spec: boolean
+}
+
+type HardwareTierListener = (hardware: HardwareTier) => void
+let cachedHardwareTier: HardwareTier | null = null
+const hardwareListeners = new Set<HardwareTierListener>()
+
+export function registerHardwareTier(hardware?: HardwareTier | null): void {
+  if (!hardware) return
+  cachedHardwareTier = hardware
+  for (const listener of hardwareListeners) {
+    try { listener(hardware) } catch { /* ignore */ }
+  }
+}
+
+export function getHardwareTier(): HardwareTier | null {
+  return cachedHardwareTier
+}
+
+export function isLowSpecHardware(): boolean {
+  return Boolean(cachedHardwareTier?.low_spec)
+}
+
+export function subscribeHardwareTier(listener: HardwareTierListener): () => void {
+  hardwareListeners.add(listener)
+  if (cachedHardwareTier) {
+    try { listener(cachedHardwareTier) } catch { /* ignore */ }
+  }
+  return () => { hardwareListeners.delete(listener) }
+}
 
 export interface ImportReadiness {
   analysis_mode: AnalysisMode

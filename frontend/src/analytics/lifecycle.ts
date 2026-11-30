@@ -11,6 +11,9 @@
 import { getVersion } from '@tauri-apps/api/app'
 import { posthog, captureBusinessEvent, isAnalyticsEnabled } from './posthog'
 import { runtimeProperties } from './runtime'
+import { getHardwareTier, subscribeHardwareTier, type HardwareTier } from '../features/studio/importReadiness'
+
+export { registerHardwareTier, isLowSpecHardware, type HardwareTier } from '../features/studio/importReadiness'
 
 const INSTALL_FLAG_KEY = 'autoclip.analytics.installed'
 const LAST_VERSION_KEY = 'autoclip.analytics.lastVersion'
@@ -41,18 +44,7 @@ function safeSet(key: string, value: string): void {
   }
 }
 
-export interface HardwareTier {
-  ram_tier: '<=8gb' | '16gb' | '32gb+' | 'unknown'
-  gpu_tier: 'apple_silicon' | 'discrete' | 'integrated' | 'cpu_only' | 'unknown'
-  low_spec: boolean
-}
-
-let cachedHardwareTier: HardwareTier | null = null
-
-/** Register coarse hardware tier super-properties (RAM/GPU buckets only, no device IDs). */
-export function registerHardwareTier(hardware?: HardwareTier | null): void {
-  if (!hardware) return
-  cachedHardwareTier = hardware
+function applyHardwareSuperProperties(hardware: HardwareTier): void {
   if (!isAnalyticsEnabled() || typeof posthog?.register !== 'function') return
   try {
     posthog.register({
@@ -63,9 +55,7 @@ export function registerHardwareTier(hardware?: HardwareTier | null): void {
   } catch { /* ignore */ }
 }
 
-export function isLowSpecHardware(): boolean {
-  return Boolean(cachedHardwareTier?.low_spec)
-}
+subscribeHardwareTier(applyHardwareSuperProperties)
 
 export interface RuntimeInfo { version: string; os: string; arch: string; locale: string }
 let runtimeInfo: RuntimeInfo = { version: import.meta.env.VITE_APP_VERSION || 'unknown', ...runtimeProperties(), locale: typeof navigator !== 'undefined' ? navigator.language : '' }
@@ -88,6 +78,7 @@ export async function trackLaunch(): Promise<void> {
   if (!isAnalyticsEnabled() || typeof posthog?.register !== 'function') return
 
   // 全局属性：后续每条事件自动携带
+  const cachedHardwareTier = getHardwareTier()
   try {
     posthog.register({
       app_version: appVersion,

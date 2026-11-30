@@ -2616,5 +2616,9 @@
   "切换到 {{name}}": "切換到 {{name}}",
   "成片满意吗？去 GitHub 点个 Star 支持开源": "成片滿意嗎？到 GitHub 點個 Star 支持開源",
   "去 GitHub 点个 Star": "到 GitHub 點個 Star",
-  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "謝謝回饋。如果覺得好用，歡迎到 GitHub 點個 Star 或分享成片案例。"
+  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "謝謝回饋。如果覺得好用，歡迎到 GitHub 點個 Star 或分享成片案例。",
+  "studio.tab.clip": "剪輯",
+  "studio.tab.frame": "畫面",
+  "studio.tab.text": "字幕與標題",
+  "studio.switch_clip": "切換片段"
 }

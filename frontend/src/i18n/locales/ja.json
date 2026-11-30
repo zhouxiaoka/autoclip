@@ -2616,5 +2616,9 @@
   "切换到 {{name}}": "{{name}} に切り替える",
   "成片满意吗？去 GitHub 点个 Star 支持开源": "仕上がりに満足しましたか？GitHub で Star を付けてオープンソースを応援してください。",
   "去 GitHub 点个 Star": "GitHub で Star を付ける",
-  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "フィードバックありがとうございます。気に入っていただけたら GitHub で Star や活用事例の共有をお願いします。"
+  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "フィードバックありがとうございます。気に入っていただけたら GitHub で Star や活用事例の共有をお願いします。",
+  "studio.tab.clip": "編集",
+  "studio.tab.frame": "画面",
+  "studio.tab.text": "字幕・タイトル",
+  "studio.switch_clip": "クリップ切替"
 }

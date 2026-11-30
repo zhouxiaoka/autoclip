@@ -2616,5 +2616,9 @@
   "切换到 {{name}}": "Passer à {{name}}",
   "成片满意吗？去 GitHub 点个 Star 支持开源": "Satisfait de ce clip ? Ajoutez une étoile à AutoClip sur GitHub pour soutenir l'open source.",
   "去 GitHub 点个 Star": "Mettre une étoile sur GitHub",
-  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "Merci ! Si AutoClip vous a aidé, ajoutez une étoile sur GitHub ou partagez votre exemple."
+  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "Merci ! Si AutoClip vous a aidé, ajoutez une étoile sur GitHub ou partagez votre exemple.",
+  "studio.tab.clip": "Clip",
+  "studio.tab.frame": "Cadrage",
+  "studio.tab.text": "Sous-titres",
+  "studio.switch_clip": "Changer de clip"
 }

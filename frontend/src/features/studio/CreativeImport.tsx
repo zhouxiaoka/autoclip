@@ -12,7 +12,6 @@ import { studioApi, errorText, errorCode } from './api'
 import { trackAsrReadiness, trackAutoChoiceOverridden, trackImportPreviewShown, trackOneClickStarted, trackOneClickUndone, trackQuickOutputPlatforms } from '../../analytics/studio'
 import { telemetryId } from '../../analytics/workflow'
 import { featureSnapshot, flagAssigned, flagEnabled, flagValue, useFlag } from '../../analytics/flags'
-import { isLowSpecHardware } from '../../analytics/lifecycle'
 import TemplatePicker, { templateImportFields, type HtmlTemplateChoice } from './TemplatePicker'
 import { OutputCaptionsSwitch } from '../settings/OutputCaptionsSetting'
 import { OutputBrandingSwitch } from '../settings/OutputBrandingSetting'
@@ -21,7 +20,7 @@ import { readStyle } from './editingStyleSession'
 import { defaultImportOptions, FIRST_WINDOW_END_SEC, ImportOptions } from './types'
 import ImportPreferences from './ImportPreferences'
 import { speechApi } from '../../services/api'
-import { CLOUD_TRANSCRIPTION_DESTINATION, analysisNeedsSetup, asrReadinessProperties, durationBucket, probeReadiness, repairDestination, submissionBlock, transcriptionRoute, visibleIssues, type ImportReadiness, type ReadinessCheck, type ReadinessIssue } from './importReadiness'
+import { CLOUD_TRANSCRIPTION_DESTINATION, analysisNeedsSetup, asrReadinessProperties, durationBucket, isLowSpecHardware, probeReadiness, repairDestination, submissionBlock, transcriptionRoute, visibleIssues, type ImportReadiness, type ReadinessCheck, type ReadinessIssue } from './importReadiness'
 import ImportSetupCard from './ImportSetupCard'
 import { platformLabel } from './platformLabel'
 import { hasSuccessHistory, readRememberedPlatforms, resolvePlatforms, samePlatforms, takeReuseImport, writeRememberedPlatforms, type PlatformSource } from './platformMemory'
@@ -324,7 +323,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     const code = readiness?.checks?.transcription?.code
     const warmAfterSetup = !blocked && !analysisBlocked && (code === 'whisper_not_installed' || code === 'whisper_model_missing')
     if (!shouldBackgroundInstallWhisper(allowLink, code) && !warmAfterSetup) return
-    if (recoverRef.current.state.phase !== 'idle') return
+    if (recoverRef.current?.state?.phase !== 'idle') return
     if (!claimBackgroundWhisperInstall()) return
     // #371 & v1.6.5 warmup: once AI analysis is ready, warm local transcription in the background
     // so the 95% of imports without subtitles don't stall after submit.

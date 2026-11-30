@@ -2616,5 +2616,9 @@
   "切换到 {{name}}": "{{name}} sağlayıcısına geç",
   "成片满意吗？去 GitHub 点个 Star 支持开源": "Klipten memnun kaldınız mı? Açık kaynağı desteklemek için GitHub'da AutoClip'e yıldız verin.",
   "去 GitHub 点个 Star": "GitHub'da Yıldız Ver",
-  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "Teşekkürler! AutoClip işinize yaradıysa GitHub'da yıldız verebilir veya klibinizi paylaşabilirsiniz."
+  "谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。": "Teşekkürler! AutoClip işinize yaradıysa GitHub'da yıldız verebilir veya klibinizi paylaşabilirsiniz.",
+  "studio.tab.clip": "Klip",
+  "studio.tab.frame": "Kadraj",
+  "studio.tab.text": "Altyazı",
+  "studio.switch_clip": "Klip değiştir"
 }
