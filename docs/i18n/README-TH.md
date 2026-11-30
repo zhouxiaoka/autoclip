@@ -34,6 +34,8 @@
 <p>
   <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>เว็บไซต์</strong></a>
   &nbsp;&middot;&nbsp;
+  <a href="https://docs.autoclip.tv"><strong>เอกสาร</strong></a>
+  &nbsp;&middot;&nbsp;
   <a href="https://github.com/zhouxiaoka/autoclip/releases/latest"><strong>ดาวน์โหลด</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://zhouxiaoka.github.io/autoclip_intro/features/game-streams/"><strong>รีเพลย์ไลฟ์ (v1.6)</strong></a>
