@@ -41,6 +41,25 @@ docker compose ps
 
 默认编排同时启动主应用、Redis、Celery Worker、Celery Beat 和 Flower。它面向本地或可信网络使用；若部署到公网，需要另行设置访问控制与网络隔离，尤其不要直接开放 Redis 和 Flower。
 
+生产镜像由后端同时提供打包后的前端和 API，容器内监听 8000；宿主机的 3000 和 8000 都映射到该端口。页面使用同源 `/api/v1`，更换宿主机端口不需要重建前端。Worker / Beat 不运行 HTTP 服务，不使用镜像中的 API 健康检查；Worker 就绪可通过 `docker compose exec celery-worker celery -A backend.core.celery_app inspect ping` 核对。
+
+## MCP 接入
+
+镜像包含 stdio MCP 服务，可让本机 MCP 客户端通过正在运行的容器接入：
+
+```json
+{
+  "mcpServers": {
+    "autoclip": {
+      "command": "docker",
+      "args": ["exec", "-i", "autoclip-app", "python", "-m", "backend.mcp_server"]
+    }
+  }
+}
+```
+
+OrbStack 可在 `args` 的 `exec` 前加入 `"--context", "orbstack"`；自定义容器名时替换 `autoclip-app`。使用 `-i`，不要加 `-t`。该方式是 stdio，不提供 HTTP `/mcp` 地址。Compose 的 `AUTOCLIP_DATA_DIR=/app/data` 让 MCP 与 Web 共用持久化配置和项目；素材路径须为容器可见的路径。一次后台任务应保持 MCP 客户端连接，直至任务完成。
+
 ## 模型与字幕
 
 支持的提供商与环境变量以 [env.example](../env.example) 和 [docker-compose.yml](../docker-compose.yml) 为准。Web 设置页可以保存模型配置，不需要仅靠环境变量。
@@ -80,7 +99,7 @@ curl -f http://localhost:8000/api/v1/health/
 | 模型测试失败 | 提供商、模型名、API Key 和保存的 Base URL；本地模型是否能从容器访问 |
 | 没有生成片段 | 按字幕、分析、评分、导出阶段排查，见 [FAQ](FAQ.md) |
 
-修改宿主机端口时，只修改映射左侧，例如 `"3001:3000"`，再使用新的宿主机端口访问。不要删除数据库来解决启动问题。
+修改宿主机端口时，只修改映射左侧，例如 `"3001:8000"`，再使用新的宿主机端口访问。不要删除数据库来解决启动问题。
 
 ## 数据与备份
 
