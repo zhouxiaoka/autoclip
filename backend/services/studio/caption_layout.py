@@ -15,7 +15,8 @@ from itertools import pairwise
 # spaces, so a line may break between any two of them and pieces join without a space.
 CJK = re.compile(r'[\u3000-\u30ff\u31f0-\u31ff\u3400-\u9fff\uff00-\uffef]')
 ARABIC_DIACRITICS = re.compile(r'[\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7-\u06E8\u06EA-\u06ED]')
-CLAUSE = re.compile(r'[^，。！？!?；;、,：:،؛؟۔]+[，。！？!?；;、,：:،؛؟۔]*')
+# A comma or colon between two digits is part of the number (1,000,000, 10:30, 16:9), not a clause end.
+CLAUSE = re.compile(r'(?:[^，。！？!?；;、,：:،؛؟۔]|(?<=\d)[,:：](?=\d))+[，。！？!?；;、,：:،؛؟۔]*')
 AFTER = set('的了着过地得们吗呢吧啊')
 BEFORE = set('和与及在把被就而但又还也都让对从向为')
 # 避头尾: a line does not open on a closer, or end on an opener.
