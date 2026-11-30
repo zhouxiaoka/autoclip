@@ -2601,5 +2601,16 @@
   "原频道/出处": "Source channel / credit",
   "关闭后隐藏画面中的原频道名与出处标注。": "Turn off to hide the original channel name and source credit in the video.",
   "画面标题/片头": "Title / Opening Card",
-  "关闭后隐藏画面中的片头标题卡与顶部大标题。": "Turn off to hide burned opening title cards and top headlines."
+  "关闭后隐藏画面中的片头标题卡与顶部大标题。": "Turn off to hide burned opening title cards and top headlines.",
+  "去停顿": "Remove pauses",
+  "正在检测画面中的长停顿…": "Detecting long pauses…",
+  "已剪掉 {{count}} 处长停顿，共省去 {{sec}} 秒。": "Trimmed {{count}} long pauses, saving {{sec}}s.",
+  "当前片段已经很紧凑，没有明显长停顿。": "This clip is already tight with no long pauses.",
+  "自动剪掉口播中的长停顿与气口，保留自然换气，不影响字幕同步。": "Trim dead air and long pauses while keeping natural breathing and synced captions.",
+  "一键去停顿": "Trim pauses",
+  "还原停顿": "Restore pauses",
+  "去停顿分析失败，请稍后重试": "Pause detection failed. Please try again.",
+  "免 API Key 快捷开始": "Quick start without an API key",
+  "一键连接本机 Ollama（{{model}}）": "Connect local Ollama ({{model}})",
+  "用 ChatGPT 订阅登录（免密钥）": "Sign in with ChatGPT (no API key)"
 }

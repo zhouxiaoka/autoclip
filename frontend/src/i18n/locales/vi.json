@@ -2601,5 +2601,16 @@
   "原频道/出处": "Kênh / nguồn gốc",
   "关闭后隐藏画面中的原频道名与出处标注。": "Tắt để ẩn tên kênh gốc và chú thích nguồn trong video.",
   "画面标题/片头": "Tiêu đề / Thẻ mở đầu",
-  "关闭后隐藏画面中的片头标题卡与顶部大标题。": "Tắt để ẩn thẻ tiêu đề mở đầu và tiêu đề phía trên trong video."
+  "关闭后隐藏画面中的片头标题卡与顶部大标题。": "Tắt để ẩn thẻ tiêu đề mở đầu và tiêu đề phía trên trong video.",
+  "去停顿": "Cắt khoảng lặng",
+  "正在检测画面中的长停顿…": "Đang phát hiện khoảng lặng dài…",
+  "已剪掉 {{count}} 处长停顿，共省去 {{sec}} 秒。": "Đã cắt {{count}} khoảng lặng dài, tiết kiệm {{sec}} giây.",
+  "当前片段已经很紧凑，没有明显长停顿。": "Đoạn clip này đã gọn, không có khoảng lặng dài đáng kể.",
+  "自动剪掉口播中的长停顿与气口，保留自然换气，不影响字幕同步。": "Tự động cắt bỏ khoảng lặng dài mà vẫn giữ nhịp thở tự nhiên và đồng bộ phụ đề.",
+  "一键去停顿": "Cắt khoảng lặng",
+  "还原停顿": "Khôi phục khoảng lặng",
+  "去停顿分析失败，请稍后重试": "Phân tích khoảng lặng thất bại, vui lòng thử lại.",
+  "免 API Key 快捷开始": "Bắt đầu nhanh không cần API Key",
+  "一键连接本机 Ollama（{{model}}）": "Kết nối nhanh Ollama cục bộ ({{model}})",
+  "用 ChatGPT 订阅登录（免密钥）": "Đăng nhập bằng ChatGPT (không cần key)"
 }

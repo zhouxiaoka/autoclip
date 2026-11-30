@@ -1244,6 +1244,43 @@ def auto_frame(project_id: str, body: Draft, db: Session = Depends(get_db)):
         capture_studio_exception(error, 'auto_frame')
         raise HTTPException(502, '自动取景失败，可手动调整取景位置') from None
 
+
+@router.post('/{project_id}/trim-silences')
+def trim_silences(
+    project_id: str,
+    body: Draft,
+    min_silence_sec: float = Query(0.70, ge=0.3, le=3.0),
+    keep_pad_sec: float = Query(0.14, ge=0.04, le=0.5),
+    db: Session = Depends(get_db),
+):
+    """Detect and trim long silent pauses in the draft's scenes. Pure analysis: nothing is saved."""
+    from backend.pipeline.quality import to_seconds
+    from backend.services.publish_export import _load_srt_entries
+    from backend.services.studio import silence_trim
+    project_or_404(project_id, db)
+    video = call(jobs.source, project_id)
+    extra_cues: list[tuple[float, float]] = []
+    if not (body.packaging and body.packaging.cues):
+        try:
+            for entry in _load_srt_entries(project_id):
+                start = to_seconds(entry.get('start_time'))
+                end = to_seconds(entry.get('end_time'))
+                if end > start:
+                    extra_cues.append((start, end))
+        except Exception:  # noqa: BLE001 - speech guard is optional when no SRT exists
+            extra_cues = []
+    try:
+        return silence_trim.trim_draft_silences(
+            video,
+            body,
+            extra_cues=extra_cues,
+            min_silence_sec=min_silence_sec,
+            keep_pad_sec=keep_pad_sec,
+        )
+    except Exception as error:
+        capture_studio_exception(error, 'trim_silences')
+        raise HTTPException(502, '去停顿分析失败，请稍后重试') from None
+
 @router.post('/{project_id}/drafts/{draft_id}/export')
 def export(project_id: str, draft_id: str, body: ExportDraftRequest | None = None, db: Session = Depends(get_db)):
     project_or_404(project_id, db)

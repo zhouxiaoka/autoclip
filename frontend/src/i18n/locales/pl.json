@@ -2601,5 +2601,16 @@
   "原频道/出处": "Oryginalny kanał / źródło",
   "关闭后隐藏画面中的原频道名与出处标注。": "Wyłącz, aby ukryć nazwę oryginalnego kanału i informację o źródle w filmie.",
   "画面标题/片头": "Tytuł / Karta otwarcia",
-  "关闭后隐藏画面中的片头标题卡与顶部大标题。": "Wyłącz, aby ukryć początkowe karty tytułowe i górne nagłówki."
+  "关闭后隐藏画面中的片头标题卡与顶部大标题。": "Wyłącz, aby ukryć początkowe karty tytułowe i górne nagłówki.",
+  "去停顿": "Usuń pauzy",
+  "正在检测画面中的长停顿…": "Wykrywanie długich pauz…",
+  "已剪掉 {{count}} 处长停顿，共省去 {{sec}} 秒。": "Wycięto {{count}} długich pauz, oszczędzając {{sec}} s.",
+  "当前片段已经很紧凑，没有明显长停顿。": "Ten klip jest już zwarty i nie ma długich pauz.",
+  "自动剪掉口播中的长停顿与气口，保留自然换气，不影响字幕同步。": "Automatycznie wycina długie cisze, zachowując naturalny oddech i synchronizację napisów.",
+  "一键去停顿": "Wytnij pauzy",
+  "还原停顿": "Przywróć pauzy",
+  "去停顿分析失败，请稍后重试": "Nie udało się wykryć pauz. Spróbuj ponownie.",
+  "免 API Key 快捷开始": "Szybki start bez klucza API",
+  "一键连接本机 Ollama（{{model}}）": "Połącz lokalną Ollama ({{model}})",
+  "用 ChatGPT 订阅登录（免密钥）": "Zaloguj przez ChatGPT (bez klucza)"
 }

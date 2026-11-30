@@ -15,7 +15,7 @@ import CandidatePicker from './CandidatePicker'
 import TitleArtwork from './TitleArtwork'
 import DraftVariantDialog from './DraftVariantDialog'
 import { titlePresets, isArtworkStyle } from './titlePresets'
-import DraftSettingsPanel, { type FramingState } from './DraftSettingsPanel'
+import DraftSettingsPanel, { type FramingState, type SilenceTrimState } from './DraftSettingsPanel'
 import { draftExportState } from './draftExportState'
 import { savedDraftOverrides } from './overrides'
 import { flagAssigned, useFlag } from '../../analytics/flags'
@@ -137,6 +137,33 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   const [suggestion, setSuggestion] = useState<Draft | null>(null)
   const [undo, setUndo] = useState<Draft | null>(null)
+  const [silenceTrim, setSilenceTrim] = useState<SilenceTrimState>({ busy: false })
+  const [preTrimScenes, setPreTrimScenes] = useState<Scene[] | null>(null)
+  const trimSilences = async () => {
+    if (!draft) return
+    setSilenceTrim({ busy: true })
+    try {
+      const res = await studioApi.trimSilences(projectId, draft)
+      if (res.removed_count > 0 && res.scenes.length > 0) {
+        setPreTrimScenes(draft.scenes)
+        setUndo(draft)
+        patch({ scenes: res.scenes })
+        setSelected(0)
+        setSilenceTrim({ busy: false, canUndo: true, result: { removed_count: res.removed_count, removed_sec: res.removed_sec } })
+      } else {
+        setSilenceTrim({ busy: false, canUndo: !!preTrimScenes, result: { removed_count: 0, removed_sec: 0 } })
+      }
+    } catch (e) {
+      setSilenceTrim({ busy: false, canUndo: !!preTrimScenes, error: t(errorText(e)) })
+    }
+  }
+  const undoSilenceTrim = () => {
+    if (!draft || !preTrimScenes) return
+    patch({ scenes: preTrimScenes })
+    setPreTrimScenes(null)
+    setSelected(0)
+    setSilenceTrim({ busy: false })
+  }
   const video = useRef<HTMLVideoElement>(null)
   const localKey = `autoclip.studio.${projectId}.${draftId}`
   const dirty = !!draft && JSON.stringify(draft) !== saved
@@ -257,6 +284,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       </section>
       <DraftSettingsPanel templateEditable={templatesOn} draft={draft} patch={patch} scene={scene} currentTime={currentTime} onShot={setShot}
         framing={framing} onAutoFrame={() => void autoFrame()} onInstallFraming={() => void installFraming()} onPortrait={applyPortrait}
+        silenceTrim={silenceTrim} onTrimSilences={() => void trimSilences()} onUndoSilenceTrim={undoSilenceTrim}
         coverControl={previewUrl && currentJob ? <ExportCoverButton projectId={projectId} job={currentJob} variant={coverVariant} /> : undefined} /></div>
     </fieldset>
     {active && <div className="studio-render-state"><ProgressLine percent={active.percent}/><span className="studio-muted">{active.status==='queued'?t("等待渲染"):t("渲染成片")} · {active.percent}%</span></div>}

@@ -19,12 +19,19 @@ export interface FramingState {
   error?: string
 }
 
+export interface SilenceTrimState {
+  busy: boolean
+  result?: { removed_count: number; removed_sec: number }
+  canUndo?: boolean
+  error?: string
+}
+
 /**
  * Right-hand settings of the Studio editor as one column of setting rows (see DESIGN.md → Row).
  * Top to bottom: name → subtitles (whole clip) → audio → frame + speaker framing → opening title
  * (optional, folded) → text language → cover. Everything has a working default.
  */
-export default function DraftSettingsPanel({ draft, patch, templateEditable, scene, currentTime, onShot, framing, onAutoFrame, onInstallFraming, onPortrait, coverControl }: {
+export default function DraftSettingsPanel({ draft, patch, templateEditable, scene, currentTime, onShot, framing, onAutoFrame, onInstallFraming, onPortrait, silenceTrim, onTrimSilences, onUndoSilenceTrim, coverControl }: {
   draft: Draft
   templateEditable?: boolean
   patch: (changes: Partial<Draft>) => void
@@ -37,6 +44,9 @@ export default function DraftSettingsPanel({ draft, patch, templateEditable, sce
   onAutoFrame: () => void
   onInstallFraming: () => void
   onPortrait: () => void
+  silenceTrim?: SilenceTrimState
+  onTrimSilences?: () => void
+  onUndoSilenceTrim?: () => void
   coverControl?: React.ReactNode
 }) {
   const { installed } = useTemplateCatalog()
@@ -84,6 +94,20 @@ export default function DraftSettingsPanel({ draft, patch, templateEditable, sce
       <Row label={t("原声")} hint={t("关闭后成片静音。")}>
         <Switch size="small" checked={draft.original_audio} onChange={value => patch({ original_audio: value })} />
       </Row>
+      {draft.original_audio && onTrimSilences && <Row stack label={t("去停顿")} hint={
+        silenceTrim?.busy ? t("正在检测画面中的长停顿…")
+        : silenceTrim?.error ? silenceTrim.error
+        : silenceTrim?.result
+          ? (silenceTrim.result.removed_count > 0
+            ? t("已剪掉 {{count}} 处长停顿，共省去 {{sec}} 秒。", { count: silenceTrim.result.removed_count, sec: silenceTrim.result.removed_sec.toFixed(1) })
+            : t("当前片段已经很紧凑，没有明显长停顿。"))
+        : t("自动剪掉口播中的长停顿与气口，保留自然换气，不影响字幕同步。")
+      }>
+        <div className="studio-actions">
+          <Btn size="sm" loading={silenceTrim?.busy} disabled={silenceTrim?.busy} onClick={onTrimSilences}>{t("一键去停顿")}</Btn>
+          {silenceTrim?.canUndo && onUndoSilenceTrim && <Btn size="sm" variant="text" disabled={silenceTrim?.busy} onClick={onUndoSilenceTrim}>{t("还原停顿")}</Btn>}
+        </div>
+      </Row>}
 
       <Row label={t("画幅")}>
         <Segmented size="sm" ariaLabel={t("画幅")} value={draft.aspect}
