@@ -2599,5 +2599,7 @@
   "settings.providers.chatgpt_subscription.models_pending": "Sign in with ChatGPT to fetch available models from your plan automatically.",
   "settings.providers.chatgpt_subscription.flag_disabled": "Sign in with ChatGPT (Beta) is temporarily paused. Please use an API-key provider for now.",
   "原频道/出处": "Source channel / credit",
-  "关闭后隐藏画面中的原频道名与出处标注。": "Turn off to hide the original channel name and source credit in the video."
+  "关闭后隐藏画面中的原频道名与出处标注。": "Turn off to hide the original channel name and source credit in the video.",
+  "画面标题/片头": "Title / Opening Card",
+  "关闭后隐藏画面中的片头标题卡与顶部大标题。": "Turn off to hide burned opening title cards and top headlines."
 }

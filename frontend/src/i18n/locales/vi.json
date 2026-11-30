@@ -2599,5 +2599,7 @@
   "settings.providers.chatgpt_subscription.models_pending": "Đăng nhập bằng ChatGPT để tự động tải danh sách mô hình khả dụng trong gói của bạn.",
   "settings.providers.chatgpt_subscription.flag_disabled": "Đăng nhập bằng gói ChatGPT (Beta) đang tạm ngưng. Vui lòng dùng nhà cung cấp API Key trước.",
   "原频道/出处": "Kênh / nguồn gốc",
-  "关闭后隐藏画面中的原频道名与出处标注。": "Tắt để ẩn tên kênh gốc và chú thích nguồn trong video."
+  "关闭后隐藏画面中的原频道名与出处标注。": "Tắt để ẩn tên kênh gốc và chú thích nguồn trong video.",
+  "画面标题/片头": "Tiêu đề / Thẻ mở đầu",
+  "关闭后隐藏画面中的片头标题卡与顶部大标题。": "Tắt để ẩn thẻ tiêu đề mở đầu và tiêu đề phía trên trong video."
 }
