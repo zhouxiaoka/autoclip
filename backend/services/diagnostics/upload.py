@@ -194,6 +194,13 @@ class UrllibTransport:
     def _json(self, url: str, body: dict, headers: dict, *, allowed_base: str = "") -> dict:
         parsed = urlparse(url)
         host = (parsed.hostname or "").lower()
+        default_host = (urlparse(DEFAULT_ENDPOINT).hostname or "").lower()
+        if (
+            os.getenv("PYTEST_CURRENT_TEST")
+            and host == default_host
+            and os.getenv("AUTOCLIP_DIAGNOSTICS_ALLOW_LIVE_IN_TESTS") != "1"
+        ):
+            raise PermanentUploadError("blocked production diagnostics upload during pytest")
         configured = urlparse(allowed_base or endpoint()).hostname
         if host not in {"127.0.0.1", "localhost", "::1"} and host != (configured or "").lower():
             raise Offline("endpoint_host_rejected")
