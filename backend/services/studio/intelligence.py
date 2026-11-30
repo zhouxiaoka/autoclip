@@ -198,6 +198,7 @@ def vision_call(content, config=None, *, allow_event_list=False):
         asks_for_max_completion_tokens,
         disables_qwen_thinking,
         guarded_chat_kwargs,
+        is_local_url,
         to_max_completion_tokens,
         token_param_kwargs,
     )
@@ -336,13 +337,16 @@ def vision_call(content, config=None, *, allow_event_list=False):
                         result = load(body)
                     elif (
                         error.code == 400
-                        and any(k in body for k in ('enable_thinking', 'thinking', 'think'))
-                        and _rejects_thinking_param(type('E', (), {'status_code': 400, '__str__': lambda self: detail})())
+                        and any(k in body for k in ('enable_thinking', 'thinking', 'think', 'reasoning_effort'))
+                        and (
+                            _rejects_thinking_param(type('E', (), {'status_code': 400, '__str__': lambda self: detail})())
+                            or is_local_url(base)
+                        )
                     ):
                         error.close()
                         read_detail['text'] = None
                         _telem['retries'] += 1
-                        body = {k: v for k, v in body.items() if k not in ('enable_thinking', 'thinking', 'think')}
+                        body = {k: v for k, v in body.items() if k not in ('enable_thinking', 'thinking', 'think', 'reasoning_effort')}
                         result = load(body)
                     else:
                         raise

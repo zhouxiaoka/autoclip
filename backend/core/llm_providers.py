@@ -716,7 +716,9 @@ class OpenAIProvider(LLMProvider):
                         and asks_for_max_completion_tokens(error):
                     retry_payload = to_max_completion_tokens(payload)
                     logger.info("模型 %s 不支持 max_tokens，改用 max_completion_tokens 重试一次", sanitize_model(model))
-                elif _rejects_thinking_param(error):
+                elif getattr(error, "status_code", None) == 400 and (
+                    _rejects_thinking_param(error) or is_local_url(self.base_url)
+                ):
                     retry_payload = _strip_thinking_extra_body(payload)
                     if retry_payload is not None:
                         logger.info("接口拒绝关闭思考参数，移除 thinking/enable_thinking 后重试一次 (%s)", sanitize_model(model))

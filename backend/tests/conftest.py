@@ -21,6 +21,8 @@ sys.path.append(str(project_root))
 # 必须在任何 backend.core.database 导入之前设置。
 _TEST_DB_DIR = tempfile.mkdtemp(prefix="autoclip-tests-")
 os.environ.setdefault("DATABASE_URL", f"sqlite:///{Path(_TEST_DB_DIR) / 'autoclip.db'}")
+# Prevent background studio tests from spawning daemon uploads to the production diagnostics Worker.
+os.environ.setdefault("AUTOCLIP_DIAGNOSTICS_SYNC", "1")
 
 
 def pytest_configure(config):
