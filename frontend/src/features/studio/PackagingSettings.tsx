@@ -45,6 +45,9 @@ export default function PackagingSettings({ draft, patch }: { draft: Draft; patc
     <Row label={t('字幕')} hint={t('关闭后成片不压字幕，标题和名牌保留。')}>
       <Switch size="small" checked={packaging.captions_enabled !== false} onChange={checked => update({ captions_enabled: checked })} aria-label={t('字幕')} />
     </Row>
+    <Row label={t('画面标题/片头')} hint={t('关闭后隐藏画面中的片头标题卡与顶部大标题。')}>
+      <Switch size="small" checked={packaging.title_enabled !== false} onChange={checked => update({ title_enabled: checked })} aria-label={t('画面标题/片头')} />
+    </Row>
     {(Boolean(packaging.issue) || packaging.issue_enabled === false || (packaging.template as string) === 'editorial') && <Row label={t('原频道/出处')} hint={t('关闭后隐藏画面中的原频道名与出处标注。')}>
       <Switch size="small" checked={packaging.issue_enabled !== false} onChange={checked => update({ issue_enabled: checked })} aria-label={t('原频道/出处')} />
     </Row>}

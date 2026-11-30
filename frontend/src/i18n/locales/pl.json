@@ -2599,5 +2599,7 @@
   "settings.providers.chatgpt_subscription.models_pending": "Zaloguj się przez ChatGPT, aby automatycznie pobrać dostępne modele z Twojego planu.",
   "settings.providers.chatgpt_subscription.flag_disabled": "Logowanie subskrypcją ChatGPT (Beta) jest tymczasowo wstrzymane. Skorzystaj na razie z dostawcy z kluczem API.",
   "原频道/出处": "Oryginalny kanał / źródło",
-  "关闭后隐藏画面中的原频道名与出处标注。": "Wyłącz, aby ukryć nazwę oryginalnego kanału i informację o źródle w filmie."
+  "关闭后隐藏画面中的原频道名与出处标注。": "Wyłącz, aby ukryć nazwę oryginalnego kanału i informację o źródle w filmie.",
+  "画面标题/片头": "Tytuł / Karta otwarcia",
+  "关闭后隐藏画面中的片头标题卡与顶部大标题。": "Wyłącz, aby ukryć początkowe karty tytułowe i górne nagłówki."
 }

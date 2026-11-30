@@ -2599,5 +2599,7 @@
   "settings.providers.chatgpt_subscription.models_pending": "Log in met ChatGPT om beschikbare modellen uit je abonnement automatisch op te halen.",
   "settings.providers.chatgpt_subscription.flag_disabled": "Inloggen met een ChatGPT-abonnement (Beta) is tijdelijk gepauzeerd. Gebruik voorlopig een provider met een API-sleutel.",
   "原频道/出处": "Origineel kanaal / bron",
-  "关闭后隐藏画面中的原频道名与出处标注。": "Schakel uit om de oorspronkelijke kanaalnaam en bronvermelding in de video te verbergen."
+  "关闭后隐藏画面中的原频道名与出处标注。": "Schakel uit om de oorspronkelijke kanaalnaam en bronvermelding in de video te verbergen.",
+  "画面标题/片头": "Titel / Introkaart",
+  "关闭后隐藏画面中的片头标题卡与顶部大标题。": "Schakel uit om ingebrande intro-titelkaarten en koppen te verbergen."
 }

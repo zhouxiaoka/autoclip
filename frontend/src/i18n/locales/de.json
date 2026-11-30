@@ -2599,5 +2599,7 @@
   "settings.providers.chatgpt_subscription.models_pending": "Melde dich bei ChatGPT an, um verfügbare Modelle deines Abos automatisch abzurufen.",
   "settings.providers.chatgpt_subscription.flag_disabled": "Die Anmeldung mit einem ChatGPT-Abo (Beta) ist vorübergehend pausiert. Bitte nutze vorerst einen API-Key-Anbieter.",
   "原频道/出处": "Originalkanal / Quelle",
-  "关闭后隐藏画面中的原频道名与出处标注。": "Deaktivieren, um den ursprünglichen Kanalnamen und die Quellenangabe im Video auszublenden."
+  "关闭后隐藏画面中的原频道名与出处标注。": "Deaktivieren, um den ursprünglichen Kanalnamen und die Quellenangabe im Video auszublenden.",
+  "画面标题/片头": "Titel / Intro-Karte",
+  "关闭后隐藏画面中的片头标题卡与顶部大标题。": "Deaktivieren, um eingebrannte Intro-Titelkarten und Überschriften auszublenden."
 }

@@ -2599,5 +2599,7 @@
   "settings.providers.chatgpt_subscription.models_pending": "完成 ChatGPT 登入後，將自動拉取訂閱可用模型。",
   "settings.providers.chatgpt_subscription.flag_disabled": "ChatGPT 訂閱登入（Beta）目前暫停開放，請先使用 API Key 服務商。",
   "原频道/出处": "原頻道/出處",
-  "关闭后隐藏画面中的原频道名与出处标注。": "關閉後隱藏畫面中的原頻道名稱與出處標註。"
+  "关闭后隐藏画面中的原频道名与出处标注。": "關閉後隱藏畫面中的原頻道名稱與出處標註。",
+  "画面标题/片头": "畫面標題/片頭",
+  "关闭后隐藏画面中的片头标题卡与顶部大标题。": "關閉後隱藏畫面中的片頭標題卡與頂部大標題。"
 }

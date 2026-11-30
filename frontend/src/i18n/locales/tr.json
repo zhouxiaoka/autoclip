@@ -2599,5 +2599,7 @@
   "settings.providers.chatgpt_subscription.models_pending": "Planınızdaki kullanılabilir modelleri otomatik almak için ChatGPT ile giriş yapın.",
   "settings.providers.chatgpt_subscription.flag_disabled": "ChatGPT aboneliğiyle oturum açma (Beta) geçici olarak duraklatıldı. Şimdilik API anahtarlı bir sağlayıcı kullanın.",
   "原频道/出处": "Orijinal kanal / kaynak",
-  "关闭后隐藏画面中的原频道名与出处标注。": "Videodaki orijinal kanal adını ve kaynak bilgisini gizlemek için kapatın."
+  "关闭后隐藏画面中的原频道名与出处标注。": "Videodaki orijinal kanal adını ve kaynak bilgisini gizlemek için kapatın.",
+  "画面标题/片头": "Başlık / Açılış Kartı",
+  "关闭后隐藏画面中的片头标题卡与顶部大标题。": "Videodaki açılış başlık kartlarını ve üst başlıkları gizlemek için kapatın."
 }

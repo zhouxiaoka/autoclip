@@ -2599,5 +2599,7 @@
   "settings.providers.chatgpt_subscription.models_pending": "Masuk dengan ChatGPT untuk mengambil daftar model yang tersedia di paket Anda secara otomatis.",
   "settings.providers.chatgpt_subscription.flag_disabled": "Masuk dengan langganan ChatGPT (Beta) dijeda sementara. Gunakan penyedia kunci API untuk sementara.",
   "原频道/出处": "Saluran / sumber asli",
-  "关闭后隐藏画面中的原频道名与出处标注。": "Matikan untuk menyembunyikan nama saluran asli dan kredit sumber di video."
+  "关闭后隐藏画面中的原频道名与出处标注。": "Matikan untuk menyembunyikan nama saluran asli dan kredit sumber di video.",
+  "画面标题/片头": "Judul / Kartu Pembuka",
+  "关闭后隐藏画面中的片头标题卡与顶部大标题。": "Matikan untuk menyembunyikan kartu judul pembuka dan judul atas."
 }

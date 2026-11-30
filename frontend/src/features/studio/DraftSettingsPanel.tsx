@@ -91,7 +91,7 @@ export default function DraftSettingsPanel({ draft, patch, templateEditable, sce
           onChange={value => patch({ aspect: value, ...(value === 'portrait' ? { layout: 'crop' as const } : {}) })} />
       </Row>
       {draft.aspect !== 'original' && <Row label={t("构图")} hint={cropping ? t("主体铺满画面，自动对准说话的人。") : t("保留完整画面，两侧留边或模糊背景。")}>
-        <Segmented size="sm" ariaLabel={t("构图")} value={draft.layout}
+        <Segmented size="sm" ariaLabel={t("构图")} value={draft.layout === 'window' ? 'blur' : draft.layout}
           options={[{ value: 'crop', label: t("满屏") }, { value: 'blur', label: t("模糊背景") }, { value: 'fit', label: t("留边") }]}
           onChange={value => patch({ layout: value })} />
       </Row>}
