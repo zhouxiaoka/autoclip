@@ -595,6 +595,10 @@
       "status": "keep",
       "domain": "studio"
     },
+    "studio_nle_exported": {
+      "status": "keep",
+      "domain": "studio"
+    },
     "mcp_tool_called": {
       "status": "keep",
       "domain": "mcp",

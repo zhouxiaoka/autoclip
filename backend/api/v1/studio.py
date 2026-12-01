@@ -1309,6 +1309,130 @@ def export(project_id: str, draft_id: str, body: ExportDraftRequest | None = Non
         return call(jobs.export, project_id, draft, html_template=draft.html_template)
     return call(jobs.export, project_id, draft)
 
+class ExportNleRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    format: Literal['premiere_xml', 'fcpxml', 'edl', 'jianying', 'capcut']
+    delivery: Literal['zip', 'local_draft'] = 'zip'
+    revision: Optional[int] = None
+
+
+@router.get('/nle/destinations')
+def nle_destinations():
+    """Detect local desktop NLE draft folders (JianyingPro / CapCut)."""
+    from backend.core.path_utils import is_desktop_mode
+    from backend.services.studio import nle_export
+    desktop = is_desktop_mode()
+    if not desktop:
+        return {
+            'desktop': False,
+            'jianying': {'detected': False, 'path': ''},
+            'capcut': {'detected': False, 'path': ''},
+        }
+    dirs = nle_export.detect_local_nle_draft_dirs()
+    return {
+        'desktop': True,
+        'jianying': dirs.get('jianying', {'detected': False, 'path': ''}),
+        'capcut': dirs.get('capcut', {'detected': False, 'path': ''}),
+    }
+
+
+@router.post('/{project_id}/drafts/{draft_id}/export-nle')
+def export_nle(project_id: str, draft_id: str, body: ExportNleRequest, db: Session = Depends(get_db)):
+    """Export a Studio draft as a native NLE project (Premiere/Resolve/FCP/EDL/Jianying/CapCut)."""
+    from backend.core.path_utils import is_desktop_mode
+    from backend.pipeline.quality import to_seconds
+    from backend.services.publish_export import _load_srt_entries, _probe
+    from backend.services.studio import nle_export
+
+    project_or_404(project_id, db)
+    state = store.read(project_id)
+    raw = next((d for d in state['drafts'] if d['id'] == draft_id), None)
+    if not raw:
+        raise HTTPException(404, '草稿不存在')
+    if body.revision is not None and body.revision != raw['revision']:
+        raise HTTPException(409, '草稿已在另一窗口更新，请重新加载后再导出')
+
+    draft = Draft.model_validate(raw)
+    call(validate_draft, project_id, draft)
+    video = call(jobs.source, project_id)
+    probe_info = _probe(video)
+
+    fallback_cues: list[tuple[float, float, str]] = []
+    if not (draft.packaging and draft.packaging.cues):
+        try:
+            for entry in _load_srt_entries(project_id):
+                start = to_seconds(entry.get('start_time'))
+                end = to_seconds(entry.get('end_time'))
+                text = (entry.get('text') or '').strip()
+                if end > start and text:
+                    fallback_cues.append((start, end, text))
+        except Exception:  # noqa: BLE001 - subtitles are optional for NLE export
+            fallback_cues = []
+
+    ir = call(nle_export.build_nle_ir, project_id, draft, video, probe_info, fallback_cues)
+
+    if body.delivery == 'local_draft':
+        if not is_desktop_mode():
+            raise HTTPException(400, '本地草稿直写仅支持桌面版，请改用 ZIP 下载')
+        if body.format not in ('jianying', 'capcut'):
+            raise HTTPException(422, '仅剪映或 CapCut 草稿支持直接写入本地目录')
+        dest = call(nle_export.write_local_jianying_draft, ir, body.format)
+        return {
+            'delivery': 'local_draft',
+            'format': body.format,
+            'written_path': str(dest),
+            'draft_name': dest.name,
+            'scene_count': len(ir.scenes),
+            'cue_count': len(ir.cues),
+        }
+
+    filename, payload = call(nle_export.package_nle_archive, ir, body.format)
+    artifact_id = f'nle-{uuid.uuid4().hex[:16]}'
+    nle_dir = store.directory(project_id) / 'output' / 'studio' / 'nle'
+    nle_dir.mkdir(parents=True, exist_ok=True)
+    zip_path = nle_dir / f'{artifact_id}.zip'
+    meta_path = nle_dir / f'{artifact_id}.json'
+    zip_path.write_bytes(payload)
+    meta_path.write_text(json.dumps({'filename': filename}, ensure_ascii=False), encoding='utf-8')
+    return {
+        'delivery': 'zip',
+        'format': body.format,
+        'artifact_id': artifact_id,
+        'filename': filename,
+        'size_bytes': len(payload),
+        'scene_count': len(ir.scenes),
+        'cue_count': len(ir.cues),
+    }
+
+
+@router.get('/{project_id}/nle/{artifact_id}')
+def download_nle_archive(project_id: str, artifact_id: str, db: Session = Depends(get_db)):
+    """Download a previously packaged NLE project archive."""
+    from urllib.parse import quote
+    from backend.services.studio import nle_export
+
+    project_or_404(project_id, db)
+    safe_id = call(nle_export.validate_artifact_id, artifact_id)
+    nle_dir = (store.directory(project_id) / 'output' / 'studio' / 'nle').resolve()
+    zip_path = (nle_dir / f'{safe_id}.zip').resolve()
+    if zip_path.parent != nle_dir or not zip_path.is_file():
+        raise HTTPException(404, '工程文件不存在或已过期')
+    filename = f'{safe_id}.zip'
+    meta_path = nle_dir / f'{safe_id}.json'
+    if meta_path.is_file():
+        try:
+            meta = json.loads(meta_path.read_text(encoding='utf-8'))
+            if isinstance(meta.get('filename'), str) and meta['filename'].strip():
+                filename = meta['filename'].strip()
+        except Exception:  # noqa: BLE001 - fall back to artifact_id filename
+            pass
+    return FileResponse(
+        zip_path,
+        media_type='application/zip',
+        headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(filename)}"},
+    )
+
+
 @router.get('/{project_id}/exports/{job_id}/video')
 def rendered_video(project_id: str, job_id: str, download: bool = False, db: Session = Depends(get_db)):
     project_or_404(project_id, db)

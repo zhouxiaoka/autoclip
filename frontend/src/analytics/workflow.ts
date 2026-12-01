@@ -121,6 +121,8 @@ export function safeStudioProperties(value: Record<string, unknown> | null = {})
     suggestion: ['switch_model', 'install_transcription', 'change_material', 'keep_window', 'none'],
     action: ['switch_model', 'install_transcription', 'change_material', 'example'],
     choice: ['background', 'quit'],
+    nle_format: ['premiere_xml', 'fcpxml', 'edl', 'jianying', 'capcut'],
+    nle_delivery: ['zip', 'local_draft'],
   }
   const TEMPLATE_KEYS = new Set(['template', 'requested_template', 'from_template', 'to_template', 'recommended', 'recommended_template'])
   const TEMPLATE_SLUG = /^[a-z][a-z0-9_-]{1,31}$/

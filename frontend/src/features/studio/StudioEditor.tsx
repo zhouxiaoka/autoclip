@@ -45,6 +45,7 @@ import EditorTopbar from './editor/EditorTopbar'
 import ClipRail from './editor/ClipRail'
 import TimelineStrip from './editor/TimelineStrip'
 import EditorInspector from './editor/EditorInspector'
+import NleExportPanel from './editor/NleExportPanel'
 import './studio.css'
 import './editor/editor-workbench.css'
 
@@ -136,6 +137,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const [sourceSize, setSourceSize] = useState({ width: 1920, height: 1080 })
   const [showVariant, setShowVariant] = useState(false)
   const [showExport, setShowExport] = useState(false)
+  const [exportMode, setExportMode] = useState<'mp4' | 'nle'>('mp4')
+  const [nleBusy, setNleBusy] = useState(false)
   const [showRendered, setShowRendered] = useState(false)
   const [playbackError, setPlaybackError] = useState(false)
   const [sourcePreview, setSourcePreview] = useState<SourcePreview>({ status: 'idle' })
@@ -960,10 +963,11 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
       <Dialog
         open={showExport}
-        onClose={() => !busy && setShowExport(false)}
+        className="wb-export-dialog"
+        onClose={() => { if (!busy && !nleBusy) { setShowExport(false); setExportMode('mp4') } }}
         title={previewUrl ? t("已导出成片") : t("导出成片")}
         description={previewUrl ? t("当前版本已渲染完成，可直接下载已有成片，或重新渲染新版本。") : t("保存当前修改并渲染；已有输出会保留在导出记录。")}
-        footer={
+        footer={exportMode === 'mp4' ? (
           <div className="studio-actions">
             <Btn disabled={!!busy} onClick={() => setShowExport(false)}>{t('关闭')}</Btn>
             {previewUrl && <Btn loading={busy === 'render' || !!active} disabled={!!active} onClick={render}>{t("重新渲染")}</Btn>}
@@ -976,25 +980,50 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
               ? <StudioDownloadLink className="ac-btn ac-btn--cta" projectId={projectId} jobId={currentJob!.job_id} />
               : <Btn variant="cta" loading={busy === 'render' || !!active} disabled={!!active} onClick={render}>{t('确认导出')}</Btn>}
           </div>
-        }
+        ) : undefined}
       >
-        <div className="ac-row studio-export-title"><b>{t('成片')}</b><span title={draft.title}>{draft.title}</span></div>
-        <Row label={t('格式')}>MP4 · 30 fps</Row>
-        <Row label={t('画幅')}>{draft.aspect === 'portrait' ? '1080 × 1920' : draft.aspect === 'landscape' ? '1920 × 1080' : t('保持原尺寸')}</Row>
-        <Row label={t('文字语言')}>{draft.language === 'source' ? t('原语言') : languages.find(l => l.value === draft.language)?.label}</Row>
-        <Row label={t('片头标题')}>{draft.hook ? t(titlePresets.find(preset => preset.value === (draft.title_style || 'plain'))?.label ?? '') : t('无开头文字')}</Row>
-        <Row label={t('原声')}>{draft.original_audio ? t('保留') : t('已关闭')}</Row>
-        <Row label={t("字幕")}>{subtitlesOn?t("字幕压进画面"):t("已关闭")}</Row>
-        {showExport && previewUrl && currentJob
-          ? <ExportCover key={currentJob.job_id} projectId={projectId} job={currentJob} variant={coverVariant} />
-          : <Row label={t('封面')}>{t('导出时自动生成')}</Row>}
-        {currentJob?.status === 'completed' && !!currentJob.result?.warnings?.length && (
-          <div role="status" className="studio-muted">{currentJob.result.warnings.map(w => <p key={w}>{t(w)}</p>)}</div>
+        <div className="wb-export-mode">
+          <Segmented
+            value={exportMode}
+            onChange={v => { if (!nleBusy) setExportMode(v) }}
+            options={[
+              { value: 'mp4', label: t('studio.nle.modeMp4') },
+              { value: 'nle', label: t('studio.nle.modeNle') },
+            ]}
+          />
+        </div>
+
+        {exportMode === 'mp4' ? (
+          <>
+            <div className="ac-row studio-export-title"><b>{t('成片')}</b><span title={draft.title}>{draft.title}</span></div>
+            <Row label={t('格式')}>MP4 · 30 fps</Row>
+            <Row label={t('画幅')}>{draft.aspect === 'portrait' ? '1080 × 1920' : draft.aspect === 'landscape' ? '1920 × 1080' : t('保持原尺寸')}</Row>
+            <Row label={t('文字语言')}>{draft.language === 'source' ? t('原语言') : languages.find(l => l.value === draft.language)?.label}</Row>
+            <Row label={t('片头标题')}>{draft.hook ? t(titlePresets.find(preset => preset.value === (draft.title_style || 'plain'))?.label ?? '') : t('无开头文字')}</Row>
+            <Row label={t('原声')}>{draft.original_audio ? t('保留') : t('已关闭')}</Row>
+            <Row label={t("字幕")}>{subtitlesOn?t("字幕压进画面"):t("已关闭")}</Row>
+            {showExport && previewUrl && currentJob
+              ? <ExportCover key={currentJob.job_id} projectId={projectId} job={currentJob} variant={coverVariant} />
+              : <Row label={t('封面')}>{t('导出时自动生成')}</Row>}
+            {currentJob?.status === 'completed' && !!currentJob.result?.warnings?.length && (
+              <div role="status" className="studio-muted">{currentJob.result.warnings.map(w => <p key={w}>{t(w)}</p>)}</div>
+            )}
+            {active && <ProgressLine percent={active.percent} />}
+            {!previewUrl && <p className="studio-muted">{t('任务在后台继续，关闭面板不会取消渲染。')}</p>}
+            {error && <p className="studio-error">{error}</p>}
+            {currentJob?.status === 'failed' && <p className="studio-error">{t(currentJob.error || '')}</p>}
+          </>
+        ) : (
+          <NleExportPanel
+            projectId={projectId}
+            draft={draft}
+            subtitlesOn={subtitlesOn}
+            cueCount={effectiveCues.length}
+            onBeforeExport={saveNow}
+            onClose={() => { setShowExport(false); setExportMode('mp4') }}
+            onBusyChange={setNleBusy}
+          />
         )}
-        {active && <ProgressLine percent={active.percent} />}
-        {!previewUrl && <p className="studio-muted">{t('任务在后台继续，关闭面板不会取消渲染。')}</p>}
-        {error && <p className="studio-error">{error}</p>}
-        {currentJob?.status === 'failed' && <p className="studio-error">{t(currentJob.error || '')}</p>}
       </Dialog>
     </div>
   )
