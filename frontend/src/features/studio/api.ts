@@ -6,10 +6,17 @@ import { workflow } from '../../analytics/observer'
 import api from '../../services/api'
 import type { ImportReadiness } from './importReadiness'
 import { probeConfig } from './transcriptionRecovery'
-import { Draft, Workspace, RenderJob, Language, CandidateList, ImportOptions, Goal, AnalysisMode, AnalysisPreferences, SubtitleCue, FramingStatus, AutoFrameResult, PlatformStrategySummary, OutputVariant, PostCopy } from './types'
+import { Draft, Workspace, RenderJob, Language, CandidateList, ImportOptions, Goal, AnalysisMode, AnalysisPreferences, SubtitleCue, FramingStatus, AutoFrameResult, PlatformStrategySummary, OutputVariant, PostCopy, HookPackage } from './types'
 import { noteWorkspaceCompletion } from './noticeRuntime'
 import { effectiveSubtitles } from './subtitleState'
 export type SourcePreview = { status: 'idle' | 'queued' | 'running' | 'completed' | 'failed'; version?: string; error?: string }
+export type NleFormat = 'premiere_xml' | 'fcpxml' | 'edl' | 'jianying' | 'capcut'
+export type NleDelivery = 'zip' | 'local_draft'
+export type NleDestination = { detected: boolean; path: string }
+export type NleDestinations = { desktop: boolean; jianying: NleDestination; capcut: NleDestination }
+export type NleExportResult =
+  | { delivery: 'zip'; format: NleFormat; artifact_id: string; filename: string; size_bytes: number; scene_count: number; cue_count: number }
+  | { delivery: 'local_draft'; format: NleFormat; written_path: string; draft_name: string; scene_count: number; cue_count: number }
 export function draftProperties(draft?: Partial<Draft>): Properties {
   const packaging = draft?.packaging
   return safeStudioProperties({ aspect: draft?.aspect, subtitle_enabled: draft ? effectiveSubtitles(draft) : undefined, title_style: draft?.title_style,
@@ -156,7 +163,13 @@ signal); every HTTP answer (even a 500) is seen. */
   save: (pid: string, draft: Draft): Promise<Draft> => observeStudioOperation('studio_draft_save', () => api.put(`/studio/${pid}/drafts/${draft.id}`, draft), undefined, { ...workflow.context(pid), ...draftProperties(draft) }),
   duplicate: (pid: string, draft: Draft, title: string, language: Language): Promise<Draft> => observeStudioOperation('studio_draft_duplicate', () => api.post(`/studio/${pid}/drafts/${draft.id}/duplicate`, { draft, title, language }), undefined, { ...workflow.context(pid), ...draftProperties(draft) }),
   rewrite: (pid: string, draft: Draft, instruction: string): Promise<Draft> => observeStudioOperation('studio_rewrite', () => api.post(`/studio/${pid}/rewrite`, { draft, instruction }, { timeout: 310000 }), undefined, { ...workflow.context(pid), ...draftProperties(draft) }),
+  hookVariants: (pid: string, draft: Draft): Promise<HookPackage> => api.post(`/studio/${pid}/hook-variants`, draft, { timeout: 120000 }),
   trimSilences: (pid: string, draft: Draft): Promise<{ scenes: Draft['scenes']; removed_count: number; removed_sec: number; original_duration_sec: number; new_duration_sec: number }> => api.post(`/studio/${pid}/trim-silences`, draft, { timeout: 90000 }),
+  nleDestinations: (): Promise<NleDestinations> => api.get('/studio/nle/destinations'),
+  exportNle: (pid: string, draftId: string, body: { format: NleFormat; delivery: NleDelivery; revision?: number }): Promise<NleExportResult> =>
+    api.post(`/studio/${pid}/drafts/${draftId}/export-nle`, body, { timeout: 60000 }),
+  nleDownloadPath: (pid: string, artifactId: string) => `/studio/${encodeURIComponent(pid)}/nle/${encodeURIComponent(artifactId)}`,
+  nleDownloadUrl: (pid: string, artifactId: string) => `${api.defaults.baseURL}/studio/${encodeURIComponent(pid)}/nle/${encodeURIComponent(artifactId)}`,
   export: (pid: string, draft: string, revision: number, settings?: Partial<Draft>, variantId?: string): Promise<RenderJob> => observeStudioOperation('studio_export', () => api.post(`/studio/${pid}/drafts/${draft}/export`, { revision, ...(variantId ? { variant_id: variantId } : {}) }), (job: RenderJob, props) => workflow.watch('studio-export', job.job_id, pid, undefined, { ...props, ...workflow.context(pid, job.job_id) }), { ...workflow.context(pid), ...draftProperties(settings) }),
   thumbnail: (pid: string, draft: string, revision: number, job?: string) => `${api.defaults.baseURL}/studio/${pid}/drafts/${draft}/thumbnail?revision=${revision}${job ? `&job_id=${job}` : ''}`,
   video: (pid: string, jid: string, download = false) => `${api.defaults.baseURL}/studio/${pid}/exports/${jid}/video${download ? '?download=true' : ''}`,

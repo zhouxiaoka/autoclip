@@ -83,7 +83,7 @@ async function mount(entry, render) {
     'analytics/posthog.ts': { captureBusinessEvent() { return false }, isAnalyticsEnabled: () => false, onAnalyticsPreferenceChange() {} },
     'analytics/experience.ts': { trackExperience() {} },
     'analytics/observer.ts': { workflow: { context: () => ({}) } },
-    'analytics/flags.ts': { flagAssigned: () => false, flagEnabled: () => false },
+    'analytics/flags.ts': { flagAssigned: () => false, flagEnabled: () => false, useFlag: () => true },
     'analytics/studio.ts': { trackLegacyEntry() {} },
   }
   const restore = installGlobals({

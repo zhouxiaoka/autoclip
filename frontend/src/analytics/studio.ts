@@ -131,6 +131,33 @@ export function trackOutputShare(projectId: string, properties: { share_target: 
   captureBusinessEvent('studio_output_shared', safeStudioProperties({ ...workflow.context(projectId), ...properties }))
 }
 
+/** Native NLE project export telemetry: format & delivery enums only, never file paths or draft titles. */
+export function trackNleExported(
+  projectId: string,
+  properties: {
+    nle_format: 'premiere_xml' | 'fcpxml' | 'edl' | 'jianying' | 'capcut'
+    nle_delivery: 'zip' | 'local_draft'
+    aspect?: string
+    subtitle_enabled?: boolean
+    scene_count?: number
+  },
+) {
+  captureBusinessEvent('studio_nle_exported', safeStudioProperties({ ...workflow.context(projectId), ...properties }))
+}
+
+/** Hook Studio opening headline & highlight lead-in usage: enums/booleans/counts only, never user text. */
+export function trackHookApplied(
+  projectId: string,
+  properties: {
+    hook_angle: 'contrarian' | 'result' | 'question' | 'custom'
+    has_lead_in?: boolean
+    created_versions?: number
+    aspect?: string
+  },
+) {
+  captureBusinessEvent('studio_hook_applied', safeStudioProperties({ ...workflow.context(projectId), ...properties }))
+}
+
 /** First play of a rendered output video on a result card; enum properties only. */
 export function trackOutputPlayed(projectId: string, properties: VariantProperties = {}) {
   captureBusinessEvent('studio_output_played', safeStudioProperties({ ...workflow.context(projectId), ...properties }))

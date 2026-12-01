@@ -380,7 +380,7 @@ def generate_openai(
     root = seedream_root(base_url) if seedream else openai_root(base_url)
     http = _session_for(root, session)
     headers = _bearer(api_key, base_url)
-    model = request.model.strip() or (SEEDREAM_DEFAULT_MODEL if seedream else "gpt-image-1")
+    model = request.model.strip() or (SEEDREAM_DEFAULT_MODEL if seedream else "gpt-image-2.5-flare")
     size = seedream_size(request.width, request.height) if seedream else openai_size(request.width, request.height, model)
 
     if request.reference and seedream:

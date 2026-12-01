@@ -7,7 +7,45 @@
 
 ## [未发布]
 
-- 项目结果页新增原片时间线。可以按原素材时码浏览草稿镜头或已有切片，点击一段即可回看上下文。
+_（本周尚无改动）_
+
+## [1.6.6] - 2026-12-01
+
+### 要点
+
+#### English
+- Redesigned the **Studio Editor Workbench**: 3-pane desktop layout with a collapsible draft rail, continuous multi-scene virtual timeline (trim, split, undo/redo, autosave), direct stage framing drag, and contextual inspector
+- Added **Hook Studio (First 3 Seconds)**: generate 3 opening hook headlines with multi-select batch version creation, plus an independent grounded **Highlight Lead-in** switch to preview and prepend a high-energy soundbite at `0:00`
+- Added **Native NLE Project Export**: export non-destructive timelines with synchronized SRT subtitles and `[HOOK]` markers to **Premiere Pro / DaVinci Resolve (XML)**, **Final Cut Pro (FCPXML)**, **EDL**, and **JianyingPro / CapCut** (including 1-click local desktop draft writing)
+- Added **Source Timeline** on the project results page (#761), expanded the **Turnkey MCP Agent Ecosystem** (#758), fixed the **Windows Sign in with ChatGPT 2560-byte Credential Manager loop** via DPAPI (#760), and updated the default blank OpenAI cover model to `gpt-image-2.5-flare` (#764)
+
+#### 中文
+- 全新升级 **Studio 三栏精剪工作台**：左侧可折叠草稿列表、底部连续多镜头虚拟时间轴（支持修剪、分割、撤销/重做与自动保存）、画面直拖取景与右侧分 Tab 检查器
+- 新增 **「开场 · 黄金前 3 秒」（Hook Studio）**：一键生成 3 种角度的开场大字方案并支持多选批量存为新版本，同时独立支持「高光原声前置」开关，可试听并把精彩片段前置到 `0:00` 冷开场
+- 新增 **剪辑工程无损导出（NLE Export）**：支持导出 **Premiere Pro / DaVinci Resolve（XML）**、**Final Cut Pro（FCPXML）**、**EDL** 与 **剪映 / CapCut 草稿**（桌面端支持直写本机剪映/CapCut 草稿目录），完整保留分段、画幅构图、字幕与 `[HOOK]` 标记
+- 新增项目结果页**原片时间线**与全量切片翻页修复（#761）、升级 **MCP Agent 工具生态**（#758）、修复 **Windows 端 ChatGPT 订阅登录 2560 字节凭据超限死循环**（#760），并将 OpenAI 封面留空默认模型更新为 `gpt-image-2.5-flare`（#764）
+
+### Fixes & Improvements
+
+- **Studio 3-Pane Workbench (`studio_workbench_v2`)**: Rebuilt `StudioEditor` into a 3-pane desktop workspace with a collapsible `ClipRail`, continuous `TimelineStrip` (drag-trim handles, playhead split `S`, one-click Tight Cut, keyboard shortcuts, undo/redo, and 1.5s autosave), direct horizontal crop drag on the video stage, contextual `EditorInspector`, and quick workbench entrypoints on `ProjectCard` and `ProjectDetailPage`.
+- **Hook Studio — First 3 Seconds (`studio_hook_studio_v1`)**: Added `Scene.role` (`main` / `hook`), reserved `Draft.audio_tracks` for upcoming multi-track audio workflows, added `POST /api/v1/studio/{project_id}/hook-variants` (3 orthogonal hook headline angles + strictly grounded highlight cue candidates), and built `HookPanel` with multi-select batch draft creation, decoupled **Highlight Lead-in** audition & `0:00` prepend toggle, `[HOOK]` NLE markers, and `studio_hook_applied` analytics.
+- **Native NLE Project Export (`studio_nle_export_v1`)**: Added `backend/services/studio/nle_export.py` and Studio NLE routes (`/nle/destinations`, `/drafts/{draft_id}/export-nle`, `/nle/{artifact_id}`) supporting Premiere/Resolve FCP7 XML, Final Cut Pro FCPXML 1.10, CMX 3600 EDL, and JianyingPro / CapCut `draft_content.json` (ZIP archive download or direct local draft folder write in desktop mode), integrated into the Export dialog via a `Render MP4 | Export NLE Project` switcher with `studio_nle_exported` analytics.
+- **Feature Flags & Kill-Switches**: Gated `studio_workbench_v2`, `studio_nle_export_v1`, and `studio_hook_studio_v1` across frontend (`flags.defaults.json`, `flags.ts`, `FlagOverrides.tsx`) and backend (`features.py`, 503 kill-switches in `studio.py`), supporting remote/local overrides, `autoclip_safe_mode`, and `AUTOCLIP_FLAGS`.
+- **Source Timeline & Clip Pagination Fixes (#761, thanks `@Deeeeex`)**: Added `SourceTimeline` on the project results page to inspect draft scenes and existing clips along the source video timeline; fixed `projectApi.getClips` pagination beyond 20 clips with explicit incomplete-list retry handling and millisecond timestamps; hardened `PublishClipPage` / `PublishWeekPage` against stale cover responses and cross-project mismatches.
+- **Turnkey MCP Agent Ecosystem (#758)**: Expanded `backend/mcp_server.py`, `skills/autoclip`, `.cursor/rules/autoclip.mdc`, and `mcpb/manifest.json` with `list_recordings`, OBS gaming highlight workflows, MCP prompts, and agent recipes.
+- **Windows Sign in with ChatGPT Credential Storage (#760)**: Switched Windows SIWC token storage to per-user DPAPI encrypted files (`_WindowsDpapiStore`) with atomic unique temporary file replacement to bypass Windows Credential Manager's 2560-byte `CRED_MAX_CREDENTIAL_BLOB_SIZE` limit, transparently migrating and cleaning up legacy `WinVaultKeyring` entries on read/write/delete.
+- **OpenAI Default Cover Model (#764, thanks `@pcbeingused33`)**: Updated the blank-model fallback for OpenAI-compatible cover generation and editing from deprecated `gpt-image-1` to `gpt-image-2.5-flare`.
+
+### 修复与改进
+
+- **Studio 三栏精剪工作台（`studio_workbench_v2`）**：将 `StudioEditor` 升级为左侧可折叠草稿条、中部画幅预览与连续多镜头虚拟时间轴（支持修剪把手、`S` 键分割、一键去停顿、撤销/重做与 1.5s 自动保存）、右侧分 Tab 属性检查器的三栏桌面工作台，支持画面直拖取景，并在首页项目卡片与项目详情页新增快捷切换入口。
+- **「开场 · 黄金前 3 秒」（`studio_hook_studio_v1`）**：新增 `Scene.role`（`main` / `hook`）并预留多轨音频结构 `Draft.audio_tracks`；新增 `POST /api/v1/studio/{project_id}/hook-variants` 接口生成 3 个角度的开场大字文案与严基于原片字幕的高光前置候选；右侧新增独立解耦的「开场大字方案」（支持多选批量「存为新版本」）与「高光原声前置」试听/一键前置开关，并同步输出 NLE `[HOOK]` 标记与 `studio_hook_applied` 埋点。
+- **剪辑工程无损导出（`studio_nle_export_v1`）**：新增 `nle_export.py` 与 `/nle/destinations`、`/export-nle`、`/nle/{artifact_id}` 接口，支持导出 Premiere / DaVinci Resolve（FCP7 XML）、Final Cut Pro（FCPXML 1.10）、CMX 3600 EDL 及剪映 / CapCut 草稿工程（支持 ZIP 下载与桌面端一键直写本机草稿目录），并接入导出弹窗模式切换器与 `studio_nle_exported` 埋点。
+- **新功能 Feature Flag 开关与后端熔断**：为 `studio_workbench_v2`、`studio_nle_export_v1`、`studio_hook_studio_v1` 全链路接入前后端特性开关（默认开启），支持远程/设置页本地开关、`autoclip_safe_mode` 安全模式全关及后端 `AUTOCLIP_FLAGS` 503 紧急熔断。
+- **项目结果页原片时间线与切片翻页修复（#761，感谢 `@Deeeeex`）**：新增 `SourceTimeline` 组件按原片时码浏览草稿镜头或已有切片并点击跳转上下文；修复 `projectApi.getClips` 旧版仅拉取第 1 页（20 条）的问题，改为全量翻页去重并补充未加载完整提示与重试按钮；修复发布页异步封面响应覆盖用户编辑的竞态。
+- **MCP Agent 生态扩展（#758）**：在 `mcp_server.py`、`skills/autoclip`、`.cursor/rules/autoclip.mdc` 与 `mcpb/manifest.json` 中补齐 `list_recordings`、OBS 游戏高光流、MCP 提示词模板与 Agent 使用配方。
+- **Windows ChatGPT 订阅登录凭据超限修复（#760）**：在 Windows 端默认使用用户态 DPAPI 加密文件存储 SIWC OAuth 凭据（采用唯一临时文件原子替换），彻底规避 Windows Credential Manager 2560 字节上限导致的登录成功后仍被踢回未登录的问题，并在读取/写入/注销时自动迁移并清理旧凭据库残留。
+- **OpenAI 封面默认模型更新（#764，感谢 `@pcbeingused33`）**：修复 OpenAI 兼容封面生成与编辑在模型留空时仍回落至已停用 `gpt-image-1` 的问题，统一更新为 `gpt-image-2.5-flare`。
 
 ## [1.6.5] - 2026-11-30
 
@@ -897,7 +935,8 @@
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.5...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.6...HEAD
+- [1.6.6]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.5...v1.6.6
 - [1.6.5]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.4...v1.6.5
 - [1.6.4]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.3...v1.6.4
 - [1.6.3]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.2...v1.6.3

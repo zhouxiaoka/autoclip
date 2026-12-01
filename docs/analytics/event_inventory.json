@@ -595,6 +595,10 @@
       "status": "keep",
       "domain": "studio"
     },
+    "studio_nle_exported": {
+      "status": "keep",
+      "domain": "studio"
+    },
     "mcp_tool_called": {
       "status": "keep",
       "domain": "mcp",
@@ -832,6 +836,10 @@
     "quit_prompt": {
       "status": "keep",
       "domain": "desktop"
+    },
+    "studio_hook_applied": {
+      "status": "keep",
+      "domain": "studio"
     }
   }
 }

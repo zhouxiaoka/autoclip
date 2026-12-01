@@ -1,0 +1,41 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+
+const read = rel => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8')
+
+test('L2 Studio Workbench routing and entrypoints are wired across Home, Project, and App', () => {
+  const app = read('src/App.tsx')
+  const detail = read('src/pages/ProjectDetailPage.tsx')
+  const card = read('src/components/ProjectCard.tsx')
+  assert.match(app, /path="\/project\/:id\/studio"/)
+  assert.match(app, /path="\/project\/:id\/studio\/:draftId"/)
+  assert.match(app, /inStudioWorkbench/)
+  assert.match(detail, /studio\.workbench\.view_studio/)
+  assert.match(detail, /navigate\(`\/project\/\$\{currentProject\.id\}\/studio`\)/)
+  assert.match(card, /navigate\(`\/project\/\$\{project\.id\}\/studio`\)/)
+})
+
+test('StudioEditor wires 3-pane workbench, virtual continuous playback, crop drag, autosave, and shortcuts', () => {
+  const editor = read('src/features/studio/StudioEditor.tsx')
+  assert.match(editor, /EditorTopbar/)
+  assert.match(editor, /ClipRail/)
+  assert.match(editor, /TimelineStrip/)
+  assert.match(editor, /EditorInspector/)
+  assert.match(editor, /AUTOSAVE_DELAY_MS = 1500/)
+  assert.match(editor, /onStagePointerDown/)
+  assert.match(editor, /splitSceneAt/)
+  assert.match(editor, /e\.code === 'Space'/)
+  assert.match(editor, /type: e\.shiftKey \? 'REDO' : 'UNDO'/)
+})
+
+test('EditorInspector includes visual style cards, 4 tabs, and inline packaging cue editing', () => {
+  const inspector = read('src/features/studio/editor/EditorInspector.tsx')
+  assert.match(inspector, /studio\.workbench\.tab_frame/)
+  assert.match(inspector, /studio\.workbench\.tab_subtitle/)
+  assert.match(inspector, /studio\.workbench\.tab_packaging/)
+  assert.match(inspector, /studio\.workbench\.tab_ai/)
+  assert.match(inspector, /posterForTemplate/)
+  assert.match(inspector, /patchPackagingCueText/)
+})

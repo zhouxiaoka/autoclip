@@ -433,6 +433,23 @@
       "burned_captions",
       "cover_frame",
       "cover_check"
+    ],
+    "nle_format": [
+      "premiere_xml",
+      "fcpxml",
+      "edl",
+      "jianying",
+      "capcut"
+    ],
+    "nle_delivery": [
+      "zip",
+      "local_draft"
+    ],
+    "hook_angle": [
+      "contrarian",
+      "result",
+      "question",
+      "custom"
     ]
   },
   "attribution": {
@@ -1552,6 +1569,50 @@
       "enums": {
         "provider": "provider",
         "outcome": "subscription_auth_outcome"
+      }
+    },
+    "studio_nle_exported": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "nle_format",
+        "nle_delivery"
+      ],
+      "enums": {
+        "nle_format": "nle_format",
+        "nle_delivery": "nle_delivery",
+        "aspect": "aspect"
+      },
+      "optional_properties": {
+        "subtitle_enabled": {
+          "description": "Whether clip-synced captions were included."
+        },
+        "scene_count": {
+          "description": "Number of timeline scenes exported.",
+          "format": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "studio_hook_applied": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "hook_angle"
+      ],
+      "enums": {
+        "hook_angle": "hook_angle",
+        "aspect": "aspect"
+      },
+      "optional_properties": {
+        "has_lead_in": {
+          "description": "Whether a highlight lead-in scene is prepended at 0:00."
+        },
+        "created_versions": {
+          "description": "Number of new draft versions created in a batch.",
+          "format": "integer",
+          "minimum": 0
+        }
       }
     }
   }

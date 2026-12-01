@@ -16,6 +16,7 @@ function renderCard(status, error, progressMessage, extra = {}, navigate = () =>
     '../services/api': { projectApi: {} },
     '../features/studio/api': { studioApi: { retry: extra.studioRetry || (async () => ({})) } },
     '../utils/externalLinks': { openExternalLink: (url) => { opened.push(url); if (extra.onExternal) extra.onExternal(url) } },
+    '../analytics/flags': { useFlag: () => true },
     './UnifiedStatusBar': { UnifiedStatusBar: () => null },
     './FeedbackDialog': { __esModule: true, default: () => null },
     '../features/diagnostics/DiagnosticsDialog': { __esModule: true, default: () => null },
