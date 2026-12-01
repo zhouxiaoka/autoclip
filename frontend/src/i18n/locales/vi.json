@@ -1095,6 +1095,7 @@
   "{{start}}–{{end}} 秒": "{{start}}–{{end}} giây",
   "用于新成片": "Dùng cho video mới",
   "切片列表未加载完整。": "Không thể tải đầy đủ danh sách đoạn cắt.",
+  "该项目中没有这个切片。": "Dự án này không có đoạn cắt này.",
   "原片时间线": "Dòng thời gian của video gốc",
   "按原片时间查看草稿镜头": "Xem các cảnh trong bản nháp theo thứ tự trong video gốc",
   "按原片时间查看切片": "Xem các đoạn cắt theo thứ tự trong video gốc",

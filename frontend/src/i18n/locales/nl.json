@@ -1095,6 +1095,7 @@
   "{{start}}–{{end}} 秒": "{{start}}–{{end}} s",
   "用于新成片": "Gebruiken in nieuwe video",
   "切片列表未加载完整。": "De cliplijst kon niet volledig worden geladen.",
+  "该项目中没有这个切片。": "Deze clip staat niet in dit project.",
   "原片时间线": "Tijdlijn van de bronvideo",
   "按原片时间查看草稿镜头": "Scènes uit concepten bekijken in de volgorde van de bronvideo",
   "按原片时间查看切片": "Clips bekijken in de volgorde van de bronvideo",

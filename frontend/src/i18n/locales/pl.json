@@ -1095,6 +1095,7 @@
   "{{start}}–{{end}} 秒": "{{start}}–{{end}} s",
   "用于新成片": "Użyj w nowym filmie",
   "切片列表未加载完整。": "Nie udało się wczytać pełnej listy klipów.",
+  "该项目中没有这个切片。": "W tym projekcie nie ma tego klipu.",
   "原片时间线": "Oś czasu nagrania źródłowego",
   "按原片时间查看草稿镜头": "Przeglądaj sceny ze szkiców w kolejności nagrania źródłowego",
   "按原片时间查看切片": "Przeglądaj klipy w kolejności nagrania źródłowego",

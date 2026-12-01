@@ -1095,6 +1095,7 @@
   "{{start}}–{{end}} 秒": "{{start}}–{{end}} dtk",
   "用于新成片": "Gunakan di video baru",
   "切片列表未加载完整。": "Daftar klip tidak dapat dimuat sepenuhnya.",
+  "该项目中没有这个切片。": "Klip ini tidak ada di proyek ini.",
   "原片时间线": "Linimasa video asli",
   "按原片时间查看草稿镜头": "Lihat adegan draf sesuai urutan dalam video asli",
   "按原片时间查看切片": "Lihat klip sesuai urutan dalam video asli",

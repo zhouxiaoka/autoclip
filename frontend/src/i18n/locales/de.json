@@ -1095,6 +1095,7 @@
   "{{start}}–{{end}} 秒": "{{start}}–{{end}} s",
   "用于新成片": "Für neues Video verwenden",
   "切片列表未加载完整。": "Die Clipliste konnte nicht vollständig geladen werden.",
+  "该项目中没有这个切片。": "Dieser Clip ist in diesem Projekt nicht vorhanden.",
   "原片时间线": "Zeitleiste des Originalvideos",
   "按原片时间查看草稿镜头": "Szenen der Entwürfe in der Reihenfolge des Originalvideos ansehen",
   "按原片时间查看切片": "Clips in der Reihenfolge des Originalvideos ansehen",

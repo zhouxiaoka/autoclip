@@ -1095,6 +1095,7 @@
   "{{start}}–{{end}} 秒": "{{start}}–{{end}} s",
   "用于新成片": "Usar en nuevo vídeo",
   "切片列表未加载完整。": "No se ha podido cargar la lista completa de clips.",
+  "该项目中没有这个切片。": "Este clip no está en este proyecto.",
   "原片时间线": "Línea de tiempo del vídeo original",
   "按原片时间查看草稿镜头": "Ver las escenas de los borradores en el orden del vídeo original",
   "按原片时间查看切片": "Ver los clips en el orden del vídeo original",
