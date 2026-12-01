@@ -45,6 +45,35 @@ class _MemoryKeyring:
         self.items.pop((service, account), None)
 
 
+def test_windows_dpapi_store_migrates_legacy_keyring_credentials():
+    legacy = _MemoryKeyring()
+    dpapi = _MemoryKeyring()
+    legacy.set_password("siwc", "account", "existing-record")
+    store = chatgpt_siwc._WindowsDpapiMigratingStore(dpapi, legacy)
+
+    assert store.get_password("siwc", "account") == "existing-record"
+    assert dpapi.get_password("siwc", "account") == "existing-record"
+    assert legacy.get_password("siwc", "account") is None
+
+
+def test_windows_dpapi_store_accepts_large_records_and_removes_legacy_copy():
+    legacy = _MemoryKeyring()
+    dpapi = _MemoryKeyring()
+    legacy.set_password("siwc", "account", "old-record")
+    store = chatgpt_siwc._WindowsDpapiMigratingStore(dpapi, legacy)
+    large_record = "x" * 4096
+
+    store.set_password("siwc", "account", large_record)
+
+    assert dpapi.get_password("siwc", "account") == large_record
+    assert legacy.get_password("siwc", "account") is None
+
+    store.delete_password("siwc", "account")
+
+    assert dpapi.get_password("siwc", "account") is None
+    assert legacy.get_password("siwc", "account") is None
+
+
 def _b64uint(n: int) -> str:
     raw = n.to_bytes((n.bit_length() + 7) // 8, "big")
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")

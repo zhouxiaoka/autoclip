@@ -266,9 +266,71 @@ class _WindowsDpapiStore:
             pass
 
 
+class _WindowsDpapiMigratingStore:
+    """Use DPAPI for SIWC records and migrate existing Windows Vault entries on read."""
+
+    def __init__(self, dpapi_store: Any, legacy_store: Any | None) -> None:
+        self._dpapi_store = dpapi_store
+        self._legacy_store = legacy_store
+
+    def _delete_legacy(self, service: str, account: str) -> None:
+        if self._legacy_store is None:
+            return
+        try:
+            self._legacy_store.delete_password(service, account)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "Failed to remove migrated SIWC credentials from Windows Vault: %s",
+                type(exc).__name__,
+            )
+
+    def get_password(self, service: str, account: str) -> Optional[str]:
+        value = self._dpapi_store.get_password(service, account)
+        if value is not None:
+            self._delete_legacy(service, account)
+            return value
+        if self._legacy_store is None:
+            return None
+        value = self._legacy_store.get_password(service, account)
+        if value is None:
+            return None
+        try:
+            self._dpapi_store.set_password(service, account, value)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "Failed to migrate SIWC credentials to DPAPI: %s", type(exc).__name__
+            )
+            return value
+        self._delete_legacy(service, account)
+        return value
+
+    def set_password(self, service: str, account: str, value: str) -> None:
+        self._dpapi_store.set_password(service, account, value)
+        self._delete_legacy(service, account)
+
+    def delete_password(self, service: str, account: str) -> None:
+        try:
+            self._dpapi_store.delete_password(service, account)
+        finally:
+            if self._legacy_store is not None:
+                self._legacy_store.delete_password(service, account)
+
+
 def _get_store():
     if _test_store_override is not None:
         return _test_store_override
+    if (
+        sys.platform == "win32"
+        and hasattr(ctypes, "windll")
+        and hasattr(ctypes.windll, "crypt32")  # type: ignore[attr-defined]
+    ):
+        try:
+            from backend.services.obs.settings import keychain
+
+            legacy_store = keychain()
+        except Exception:  # noqa: BLE001
+            legacy_store = None
+        return _WindowsDpapiMigratingStore(_WindowsDpapiStore(), legacy_store)
     try:
         from backend.services.obs.settings import keychain
 
@@ -279,14 +341,11 @@ def _get_store():
         security_bin = shutil.which("security") or ("/usr/bin/security" if os.path.isfile("/usr/bin/security") else None)
         if security_bin:
             return _MacOSKeychainStore(security_bin)
-    elif sys.platform == "win32":
-        if hasattr(ctypes, "windll") and hasattr(ctypes.windll, "crypt32"):  # type: ignore[attr-defined]
-            return _WindowsDpapiStore()
     raise RuntimeError("credential_store")
 
 
 def keychain_available() -> bool:
-    """True when an OS-encrypted credential store (macOS Keychain / Windows Vault) is available."""
+    """True when macOS Keychain or the Windows DPAPI-backed SIWC store is available."""
     if _test_store_override is not None:
         return True
     if sys.platform not in ("darwin", "win32"):
