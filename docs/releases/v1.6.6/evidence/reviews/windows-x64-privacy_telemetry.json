@@ -1,6 +1,6 @@
 {
   "contract": "impact-inheritance/v1",
-  "reviewed_at": "2026-12-01T13:07:03Z",
+  "reviewed_at": "2026-12-01T13:08:52Z",
   "reviewer": "zhouxiaoka (product owner)",
   "reason": "Tagged Desktop Build #46641582330 builds the exact same source commit 597d0ecddb9f62e4ef141f7b82db5ec377cb2322 as untagged Desktop Build #46615980016 (0-byte git diff; Internal Acceptance run #46641402266 passed). All 19/20 executed dual-platform installed-package cases and all 5 v1.6.6 regressions remain unaffected and are supplemented by 24/24 (100%) provider-e2e live+mock verification on #46641582330 and pre-promotion release asset / updater manifest inspection.",
   "target": {

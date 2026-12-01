@@ -13,7 +13,7 @@
     "windows-x64",
     "macos-arm64"
   ],
-  "label": "v166-feature-flags-and-kill-switches",
+  "label": "regression v166-feature-flags-and-kill-switches",
   "completed_at": "2026-12-01T11:32:50Z",
   "build": {
     "path": "evidence/origin-build-run-46615980016.json",

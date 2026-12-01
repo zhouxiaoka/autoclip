@@ -13,7 +13,7 @@
     "windows-x64",
     "macos-arm64"
   ],
-  "label": "v166-pr761-source-timeline-pr764-cover-default-pr758-mcp",
+  "label": "regression v166-pr761-source-timeline-pr764-cover-default-pr758-mcp",
   "completed_at": "2026-12-01T11:34:22Z",
   "build": {
     "path": "evidence/origin-build-run-46615980016.json",

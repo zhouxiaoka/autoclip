@@ -27,35 +27,35 @@
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:14:14Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/windows-x64-clean_install.json"
         },
         "upgrade_legacy": {
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:13:47Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/windows-x64-upgrade_legacy.json"
         },
         "model_settings": {
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:16:57Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/windows-x64-model_settings.json"
         },
         "local_without_subtitles": {
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:23:09Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/windows-x64-local_without_subtitles.json"
         },
         "local_with_subtitles": {
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:34:22Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/windows-x64-local_with_subtitles.json"
         },
         "link_import": {
@@ -66,28 +66,28 @@
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:36:52Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/windows-x64-visual_generation.json"
         },
         "failure_recovery": {
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:14:30Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/windows-x64-failure_recovery.json"
         },
         "output_delivery": {
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:36:53Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/windows-x64-output_delivery.json"
         },
         "privacy_telemetry": {
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:36:53Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/windows-x64-privacy_telemetry.json"
         }
       }
@@ -101,70 +101,70 @@
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T10:19:23Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/macos-arm64-clean_install.json"
         },
         "upgrade_legacy": {
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:30:44Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/macos-arm64-upgrade_legacy.json"
         },
         "model_settings": {
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:06:04Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/macos-arm64-model_settings.json"
         },
         "local_without_subtitles": {
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:27:45Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/macos-arm64-local_without_subtitles.json"
         },
         "local_with_subtitles": {
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:06:04Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/macos-arm64-local_with_subtitles.json"
         },
         "link_import": {
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:28:55Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/macos-arm64-link_import.json"
         },
         "visual_generation": {
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:30:20Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/macos-arm64-visual_generation.json"
         },
         "failure_recovery": {
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:26:58Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/macos-arm64-failure_recovery.json"
         },
         "output_delivery": {
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:30:21Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/macos-arm64-output_delivery.json"
         },
         "privacy_telemetry": {
           "status": "passed",
           "evidence_mode": "inherited",
           "completed_at": "2026-12-01T11:30:21Z",
-          "reviewed_at": "2026-12-01T13:07:03Z",
+          "reviewed_at": "2026-12-01T13:08:52Z",
           "evidence": "evidence/reviews/macos-arm64-privacy_telemetry.json"
         }
       }
@@ -179,7 +179,7 @@
       "status": "passed",
       "evidence_mode": "inherited",
       "completed_at": "2026-12-01T11:32:50Z",
-      "reviewed_at": "2026-12-01T13:07:03Z",
+      "reviewed_at": "2026-12-01T13:08:52Z",
       "evidence": "evidence/reviews/reg-1-v166-issue-760-windows-siwc-dpap.json"
     },
     {
@@ -191,7 +191,7 @@
       "status": "passed",
       "evidence_mode": "inherited",
       "completed_at": "2026-12-01T11:34:22Z",
-      "reviewed_at": "2026-12-01T13:07:03Z",
+      "reviewed_at": "2026-12-01T13:08:52Z",
       "evidence": "evidence/reviews/reg-2-v166-studio-workbench-and-hook-s.json"
     },
     {
@@ -203,7 +203,7 @@
       "status": "passed",
       "evidence_mode": "inherited",
       "completed_at": "2026-12-01T11:34:22Z",
-      "reviewed_at": "2026-12-01T13:07:03Z",
+      "reviewed_at": "2026-12-01T13:08:52Z",
       "evidence": "evidence/reviews/reg-3-v166-native-nle-project-export-5.json"
     },
     {
@@ -215,7 +215,7 @@
       "status": "passed",
       "evidence_mode": "inherited",
       "completed_at": "2026-12-01T11:32:50Z",
-      "reviewed_at": "2026-12-01T13:07:03Z",
+      "reviewed_at": "2026-12-01T13:08:52Z",
       "evidence": "evidence/reviews/reg-4-v166-feature-flags-and-kill-swit.json"
     },
     {
@@ -227,7 +227,7 @@
       "status": "passed",
       "evidence_mode": "inherited",
       "completed_at": "2026-12-01T11:34:22Z",
-      "reviewed_at": "2026-12-01T13:07:03Z",
+      "reviewed_at": "2026-12-01T13:08:52Z",
       "evidence": "evidence/reviews/reg-5-v166-pr761-source-timeline-pr764.json"
     }
   ],
@@ -239,11 +239,11 @@
   },
   "owner_waiver": {
     "name": "zhouxiaoka (product owner)",
-    "approved_at": "2026-12-01T13:07:33Z",
+    "approved_at": "2026-12-01T13:09:22Z",
     "reason": "Owner explicitly authorized (1) waiving windows-x64/link_import on the China-mainland cloud QA VM due to Bilibili HTTP 412 datacenter anti-bot (passed on macOS arm64 DMG; clean 4.2s source_blocked exit on WinQA), (2) shipping unsigned Windows tagged release pending SignPath production certificate, and (3) waiving the 6-hour pre-release observation window after confirming 24/24 provider-e2e live+mock pass, 0 v1.6.6 issues, 19/20 dual-platform installed-package acceptance (Internal Acceptance #46641402266), and feature-flag kill-switches for studio_workbench_v2, studio_nle_export_v1, and studio_hook_studio_v1."
   },
   "approval": {
     "name": "zhouxiaoka (product owner)",
-    "approved_at": "2026-12-01T13:07:33Z"
+    "approved_at": "2026-12-01T13:09:22Z"
   }
 }

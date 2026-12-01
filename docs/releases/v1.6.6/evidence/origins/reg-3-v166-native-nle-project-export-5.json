@@ -13,7 +13,7 @@
     "windows-x64",
     "macos-arm64"
   ],
-  "label": "v166-native-nle-project-export-5-formats",
+  "label": "regression v166-native-nle-project-export-5-formats",
   "completed_at": "2026-12-01T11:34:22Z",
   "build": {
     "path": "evidence/origin-build-run-46615980016.json",

@@ -12,7 +12,7 @@
   "platforms": [
     "windows-x64"
   ],
-  "label": "v166-issue-760-windows-siwc-dpapi",
+  "label": "regression v166-issue-760-windows-siwc-dpapi",
   "completed_at": "2026-12-01T11:32:50Z",
   "build": {
     "path": "evidence/origin-build-run-46615980016.json",
