@@ -4,7 +4,7 @@ Rows are cut into clauses at punctuation, each clause gets its own line when it 
 are paired into screens; so line breaks land on punctuation whenever the text allows. A clause
 wider than one line is cut at a natural joint (after 的/了/着…, before 和/在/但…, or a space),
 never through the middle when a better joint exists. Screen time is shared by displayed width.
-Widths count a full-width character (Han, kana) as 1 and Latin as 0.55.
+Widths count a full-width character (Han, kana, Hangul syllables) as 1 and Latin as 0.55.
 """
 from __future__ import annotations
 
@@ -14,6 +14,8 @@ from itertools import pairwise
 # CJK punctuation, kana, Han and full-width forms: one full-width cell each, written without
 # spaces, so a line may break between any two of them and pieces join without a space.
 CJK = re.compile(r'[\u3000-\u30ff\u31f0-\u31ff\u3400-\u9fff\uff00-\uffef]')
+# Hangul syllables are wide but usually space-separated; leave CJK's joining rules unchanged.
+_HANGUL_SYLLABLE = re.compile(r'[\uac00-\ud7a3]')
 ARABIC_DIACRITICS = re.compile(r'[\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7-\u06E8\u06EA-\u06ED]')
 # A comma or colon between two digits is part of the number (1,000,000, 10:30, 16:9), not a clause end.
 CLAUSE = re.compile(r'(?:[^，。！？!?；;、,：:،؛؟۔]|(?<=\d)[,:：](?=\d))+[，。！？!?；;、,：:،؛؟۔]*')
@@ -77,7 +79,11 @@ def _word_before(text: str, index: int) -> str:
 
 
 def width(text: str) -> float:
-    return sum(0.0 if ARABIC_DIACRITICS.match(ch) else (1 if CJK.match(ch) else 0.55) for ch in text)
+    return sum(
+        0.0 if ARABIC_DIACRITICS.match(ch) else
+        1 if CJK.match(ch) or _HANGUL_SYLLABLE.match(ch) else 0.55
+        for ch in text
+    )
 
 
 def _out_of_number(text: str, cut: int, limit: float) -> int:
