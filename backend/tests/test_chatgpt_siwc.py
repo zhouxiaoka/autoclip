@@ -475,3 +475,90 @@ def test_start_sign_in_endpoint_respects_kill_switch_flag(monkeypatch):
         settings_api.start_chatgpt_subscription_sign_in()
     assert exc_info.value.status_code == 503
     assert exc_info.value.detail["code"] == "disabled"
+
+
+def test_windows_siwc_large_record_uses_dpapi_not_2560_byte_credwrite(tmp_path, monkeypatch):
+    """Regression for #760: Windows CredWrite caps generic credentials at 2560 UTF-16LE bytes."""
+    from types import SimpleNamespace
+    from backend.services.obs import settings as obs_settings
+
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("AUTOCLIP_APP_DIR", str(tmp_path))
+    monkeypatch.setattr(chatgpt_siwc, "_test_store_override", None)
+    monkeypatch.setattr(chatgpt_siwc.sys, "platform", "win32")
+
+    class _CappedWinVaultKeyring(_MemoryKeyring):
+        def set_password(self, service: str, account: str, value: str):
+            # WinVaultKeyring encodes password as UTF-16LE and Win32 CredWrite enforces 2560 bytes.
+            if len(value.encode("utf-16-le")) > 2560:
+                raise RuntimeError("(1783, 'CredWrite', 'The stub received bad data')")
+            super().set_password(service, account, value)
+
+    capped_vault = _CappedWinVaultKeyring()
+    monkeypatch.setattr(obs_settings, "keychain", lambda: capped_vault)
+    monkeypatch.setattr(chatgpt_siwc.ctypes, "windll", SimpleNamespace(crypt32=object()), raising=False)
+    monkeypatch.setattr(chatgpt_siwc._WindowsDpapiStore, "_protect", lambda self, data: b"DPAPI:" + data)
+    monkeypatch.setattr(
+        chatgpt_siwc._WindowsDpapiStore,
+        "_unprotect",
+        lambda self, data: data[len(b"DPAPI:") :] if data.startswith(b"DPAPI:") else (_ for _ in ()).throw(RuntimeError("bad")),
+    )
+
+    large_record = {
+        "client_id": "oaiapp_dyn_win_760",
+        "access_token": "eyJ" + ("A" * 1600),
+        "refresh_token": "rt_" + ("B" * 400),
+        "id_token": "eyJ" + ("C" * 1800),
+        "expires_at": int(time.time()) + 3600,
+        "account_label": "u***@example.com",
+    }
+    assert len(json.dumps(large_record).encode("utf-16-le")) > 2560
+
+    chatgpt_siwc._write_record("chatgpt_subscription", large_record)
+    loaded = chatgpt_siwc._read_record("chatgpt_subscription")
+    assert loaded == large_record
+    assert capped_vault.items == {}
+
+    chatgpt_siwc._delete_record("chatgpt_subscription")
+    assert chatgpt_siwc._read_record("chatgpt_subscription") is None
+
+
+def test_windows_siwc_migrates_legacy_winvault_record_to_dpapi_and_cleans_up(tmp_path, monkeypatch):
+    """Existing small records saved in Windows Credential Manager migrate cleanly into DPAPI."""
+    from types import SimpleNamespace
+    from backend.services.obs import settings as obs_settings
+
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("AUTOCLIP_APP_DIR", str(tmp_path))
+    monkeypatch.setattr(chatgpt_siwc, "_test_store_override", None)
+    monkeypatch.setattr(chatgpt_siwc.sys, "platform", "win32")
+
+    legacy_vault = _MemoryKeyring()
+    monkeypatch.setattr(obs_settings, "keychain", lambda: legacy_vault)
+    monkeypatch.setattr(chatgpt_siwc.ctypes, "windll", SimpleNamespace(crypt32=object()), raising=False)
+    monkeypatch.setattr(chatgpt_siwc._WindowsDpapiStore, "_protect", lambda self, data: b"DPAPI:" + data)
+    monkeypatch.setattr(
+        chatgpt_siwc._WindowsDpapiStore,
+        "_unprotect",
+        lambda self, data: data[len(b"DPAPI:") :] if data.startswith(b"DPAPI:") else (_ for _ in ()).throw(RuntimeError("bad")),
+    )
+
+    legacy_record = {
+        "client_id": "oaiapp_legacy",
+        "access_token": "small-token",
+        "refresh_token": "small-refresh",
+    }
+    service = chatgpt_siwc._service_name("chatgpt_subscription")
+    account = chatgpt_siwc._credential_account()
+    legacy_vault.set_password(service, account, json.dumps(legacy_record))
+
+    # Reading migrates from legacy WinVaultKeyring into DPAPI store and removes the old entry.
+    loaded = chatgpt_siwc._read_record("chatgpt_subscription")
+    assert loaded == legacy_record
+    assert legacy_vault.get_password(service, account) is None
+
+    # Deleting removes both DPAPI and any re-seeded legacy entry.
+    legacy_vault.set_password(service, account, json.dumps(legacy_record))
+    chatgpt_siwc._delete_record("chatgpt_subscription")
+    assert chatgpt_siwc._read_record("chatgpt_subscription") is None
+    assert legacy_vault.get_password(service, account) is None

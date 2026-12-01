@@ -255,9 +255,16 @@ class _WindowsDpapiStore:
         path = self._vault_file(service, account)
         path.parent.mkdir(parents=True, exist_ok=True)
         encrypted = self._protect(value.encode("utf-8"))
-        tmp = path.with_suffix(".tmp")
-        tmp.write_bytes(encrypted)
-        os.replace(tmp, path)
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp")
+        try:
+            tmp.write_bytes(encrypted)
+            os.replace(tmp, path)
+        except Exception:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
 
     def delete_password(self, service: str, account: str) -> None:
         try:
@@ -266,9 +273,27 @@ class _WindowsDpapiStore:
             pass
 
 
+def _legacy_windows_keychain():
+    """Best-effort handle to keyring's WinVaultKeyring for migrating/cleaning pre-#760 Windows records."""
+    if _test_store_override is not None or sys.platform != "win32":
+        return None
+    try:
+        from backend.services.obs.settings import keychain
+
+        return keychain()
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _get_store():
     if _test_store_override is not None:
         return _test_store_override
+    # Windows generic credentials (WinVaultKeyring / CredWrite) enforce a 2560-byte UTF-16LE
+    # blob cap (~1280 ASCII chars), which real OpenAI OIDC SIWC records routinely exceed (#760).
+    # Use OS-native per-user DPAPI file encryption as the primary Windows store instead.
+    if sys.platform == "win32":
+        if hasattr(ctypes, "windll") and hasattr(ctypes.windll, "crypt32"):  # type: ignore[attr-defined]
+            return _WindowsDpapiStore()
     try:
         from backend.services.obs.settings import keychain
 
@@ -279,9 +304,6 @@ def _get_store():
         security_bin = shutil.which("security") or ("/usr/bin/security" if os.path.isfile("/usr/bin/security") else None)
         if security_bin:
             return _MacOSKeychainStore(security_bin)
-    elif sys.platform == "win32":
-        if hasattr(ctypes, "windll") and hasattr(ctypes.windll, "crypt32"):  # type: ignore[attr-defined]
-            return _WindowsDpapiStore()
     raise RuntimeError("credential_store")
 
 
@@ -317,7 +339,23 @@ def _connected_marker(connection_id: str):
 def _read_record(connection_id: str) -> Optional[dict[str, Any]]:
     try:
         store = _get_store()
-        raw = store.get_password(_service_name(connection_id), _credential_account())
+        service = _service_name(connection_id)
+        account = _credential_account()
+        raw = store.get_password(service, account)
+        if not raw and isinstance(store, _WindowsDpapiStore):
+            legacy = _legacy_windows_keychain()
+            if legacy is not None:
+                try:
+                    legacy_raw = legacy.get_password(service, account)
+                except Exception:  # noqa: BLE001
+                    legacy_raw = None
+                if legacy_raw:
+                    raw = legacy_raw
+                    try:
+                        store.set_password(service, account, legacy_raw)
+                        legacy.delete_password(service, account)
+                    except Exception:  # noqa: BLE001
+                        pass
         if not raw:
             return None
         data = json.loads(raw)
@@ -357,14 +395,23 @@ def _write_record(connection_id: str, record: dict[str, Any]) -> None:
 
 
 def _delete_record(connection_id: str) -> None:
+    service = _service_name(connection_id)
+    account = _credential_account()
+    store = None
     try:
         store = _get_store()
-        service = _service_name(connection_id)
-        account = _credential_account()
         if store.get_password(service, account):
             store.delete_password(service, account)
     except Exception as exc:  # noqa: BLE001
         logger.warning("Failed to delete SIWC credentials from OS keychain: %s", type(exc).__name__)
+    if isinstance(store, _WindowsDpapiStore):
+        legacy = _legacy_windows_keychain()
+        if legacy is not None:
+            try:
+                if legacy.get_password(service, account):
+                    legacy.delete_password(service, account)
+            except Exception:  # noqa: BLE001
+                pass
     try:
         _connected_marker(connection_id).unlink(missing_ok=True)
     except OSError:
