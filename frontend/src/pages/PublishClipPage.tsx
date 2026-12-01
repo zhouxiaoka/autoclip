@@ -144,7 +144,9 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const [results, setResults] = useState<PlatformResult[]>([])
   const [cover, setCover] = useState<CoverView | null>(null)
   // Keep an untouched field distinct from one the user cleared while the cover was loading.
-  const [coverTitle = '', setCoverTitle] = useState<string>()
+  const [defaultCoverTitle, setDefaultCoverTitle] = useState('')
+  const [editedCoverTitle, setEditedCoverTitle] = useState<string>()
+  const coverTitle = editedCoverTitle ?? defaultCoverTitle
   const [coverSubtitle = '', setCoverSubtitle] = useState<string>()
   const [coverBadge = '', setCoverBadge] = useState<string>()
   const [coverBusy, setCoverBusy] = useState(false)
@@ -190,7 +192,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
         }
         const nextTitle = clip?.generated_title || clip?.title || ''
         setClipTitle(nextTitle)
-        setCoverTitle(current => current ?? (existing?.title || nextTitle))
+        setDefaultCoverTitle(existing?.title || nextTitle)
         if (existing && hasCover) {
           setCover(existing)
           const { subtitle, badge } = existing
@@ -269,7 +271,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
     try {
       const started = await coverApi.start(projectId, clipId, {
         platform: coverPlatform(selected),
-        title: automatic ? undefined : (coverTitle || title).trim() || undefined,
+        title: automatic ? editedCoverTitle?.trim() : (coverTitle || title).trim() || undefined,
         subtitle: coverSubtitle.trim() || undefined,
         badge: coverBadge.trim() || undefined,
       })
@@ -554,7 +556,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
                         </div>
                       )}
                     </div>
-                    <input className="ac-input" aria-label={t("封面标题")} placeholder={t("封面标题")} value={coverTitle} onChange={(e) => setCoverTitle(e.target.value)} />
+                    <input className="ac-input" aria-label={t("封面标题")} placeholder={t("封面标题")} value={coverTitle} onChange={(e) => setEditedCoverTitle(e.target.value)} />
                     <input className="ac-input" aria-label={t("封面副标题")} placeholder={t("封面副标题")} value={coverSubtitle} onChange={(e) => setCoverSubtitle(e.target.value)} />
                     <input className="ac-input" aria-label={t("封面角标")} placeholder={t("封面角标")} value={coverBadge} onChange={(e) => setCoverBadge(e.target.value)} />
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

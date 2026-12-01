@@ -41,7 +41,11 @@ after(() => {
 })
 
 async function mount({ rows = [other], complete = false, cover = emptyCover, configured = true, recover = false, projectError, props = {}, routed = false } = {}) {
-  const calls = { lists: 0, profiles: 0, coverReads: 0, covers: 0, publishes: 0 }
+  const calls = {
+    lists: 0, profiles: 0, coverReads: 0, publishes: 0,
+    coverBodies: [],
+    get covers() { return this.coverBodies.length },
+  }
   const projectApi = {
     getProject: async () => {
       if (projectError) throw projectError
@@ -78,7 +82,10 @@ async function mount({ rows = [other], complete = false, cover = emptyCover, con
         if (cover?.response) throw cover
         return cover
       },
-      start: async () => { calls.covers++; return { ok: true, url: 'data:image/png;base64,' } },
+      start: async (_projectId, _clipId, body) => {
+        calls.coverBodies.push(JSON.parse(JSON.stringify(body)))
+        return { ok: true, url: 'data:image/png;base64,' }
+      },
     } },
   })
   host = document.body.appendChild(document.createElement('div'))
@@ -177,13 +184,13 @@ function deferred() {
   return { promise, resolve }
 }
 
-const coverInput = label => host.querySelector('input[aria-label="' + label + '"]')
+const textInput = label => host.querySelector('input[aria-label="' + label + '"]')
 const coverLabels = ['封面标题', '封面副标题', '封面角标']
-const coverValues = () => coverLabels.map(label => coverInput(label).value)
+const coverValues = () => coverLabels.map(label => textInput(label).value)
 const savedText = { ...existingCover, title: 'Saved title', subtitle: 'Saved subtitle', badge: 'Saved badge' }
 
-async function editCover(label, value) {
-  const input = coverInput(label)
+async function editInput(label, value) {
+  const input = textInput(label)
   await React.act(async () => {
     Object.getOwnPropertyDescriptor(browser.HTMLInputElement.prototype, 'value').set.call(input, value)
     input.dispatchEvent(new browser.Event('input', { bubbles: true }))
@@ -196,10 +203,10 @@ test('late cover text preserves edits in all three fields, including an intentio
   assert.equal(calls.profiles, 1)
   assert.ok(button('生成封面').disabled)
   assert.ok(button('开始发布').disabled)
-  await editCover('封面标题', 'My title')
-  await editCover('封面副标题', 'Temporary subtitle')
-  await editCover('封面副标题', '')
-  await editCover('封面角标', 'My badge')
+  await editInput('封面标题', 'My title')
+  await editInput('封面副标题', 'Temporary subtitle')
+  await editInput('封面副标题', '')
+  await editInput('封面角标', 'My badge')
   await React.act(async () => { button('生成封面').click(); button('开始发布').click() })
   assert.deepEqual([calls.coverReads, calls.covers, calls.publishes], [1, 0, 0])
   await React.act(async () => pending.resolve(savedText))
@@ -211,7 +218,7 @@ test('late cover text preserves edits in all three fields, including an intentio
 test('a delayed response populates only untouched fields, including the clip title fallback', async () => {
   const pending = deferred()
   await mount({ rows: [target], cover: pending.promise })
-  await editCover('封面副标题', 'My subtitle')
+  await editInput('封面副标题', 'My subtitle')
   await React.act(async () => pending.resolve({ ...savedText, title: '' }))
   assert.deepEqual(coverValues(), [target.title, 'My subtitle', savedText.badge])
 })
@@ -220,7 +227,7 @@ test('navigating to a new publish route resets edits and ignores the old clip re
   const first = deferred()
   const second = deferred()
   const calls = await mount({ rows: [target, other], routed: true, cover: id => id === target.id ? first.promise : second.promise })
-  await editCover('封面标题', 'First clip edit')
+  await editInput('封面标题', 'First clip edit')
   await React.act(async () => router.navigate('/project/project/publish/other'))
   await React.act(async () => first.resolve({ ...savedText, title: 'First clip result' }))
   assert.deepEqual(coverValues(), ['', '', ''])
@@ -230,3 +237,27 @@ test('navigating to a new publish route resets edits and ignores the old clip re
   assert.deepEqual(coverValues(), [savedText.title, savedText.subtitle, savedText.badge])
   assert.equal(button('开始发布').disabled, false)
 })
+
+for (const [name, edits, expectedTitle] of [
+  ['untouched', [], undefined],
+  ['edited', ['  My cover title  '], 'My cover title'],
+  ['cleared', ['Temporary title', ''], ''],
+]) {
+  test('first automatic cover request with ' + name + ' cover title', async () => {
+    const pending = deferred()
+    const calls = await mount({ rows: [target], cover: pending.promise })
+    assert.equal(calls.profiles, 1)
+    await editInput('标题', 'Title for publishing')
+    for (const value of edits) await editInput('封面标题', value)
+    assert.ok(button('生成封面').disabled)
+    assert.ok(button('开始发布').disabled)
+    assert.deepEqual([calls.coverReads, calls.covers, calls.publishes], [1, 0, 0])
+
+    await React.act(async () => pending.resolve(emptyCover))
+    assert.equal(textInput('封面标题').value, edits.length ? edits.at(-1) : target.title)
+    assert.equal(textInput('标题').value, 'Title for publishing')
+    assert.deepEqual([calls.covers, calls.publishes], [1, 0])
+    assert.equal(Object.hasOwn(calls.coverBodies[0], 'title'), expectedTitle !== undefined)
+    assert.equal(calls.coverBodies[0].title, expectedTitle)
+  })
+}
