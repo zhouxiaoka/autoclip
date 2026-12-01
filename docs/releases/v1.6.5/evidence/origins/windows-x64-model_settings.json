@@ -1,0 +1,32 @@
+{
+  "status": "passed",
+  "commit": "3bd0c7b715eacf40f2d500c1856536822224112d",
+  "build_run_id": 46540551836,
+  "assets": {
+    "AutoClip Desktop_1.6.5_aarch64.dmg": "b9d25f490590670403ba5ee5bb2fa08f83450625194e127e156d4b5464f07b6b",
+    "AutoClip Desktop_1.6.5_x64-setup.exe": "ffd7f155228e794aa65e3f7df7e1732ed013e499a1d1316d546e8bde2c47d4fb",
+    "AutoClip Desktop_1.6.5_x64-setup.exe.sig": "f72cd867f913310e9090696b9f69c6e982ea2b75aaaf7cc0af3d87b4c1d7a72e",
+    "AutoClip.Desktop_1.6.5_aarch64.app.tar.gz": "cecd9974fbb35cfb7dc0dc943c331a42b343378d5bbfde4295b40d012c684bb9",
+    "AutoClip.Desktop_1.6.5_aarch64.app.tar.gz.sig": "48123de805a2147889eb9f4ad384f20cb712c202579e12523a5402b4ebc52953"
+  },
+  "platforms": [
+    "windows-x64"
+  ],
+  "label": "windows-x64/model_settings",
+  "completed_at": "2026-12-01T00:43:50Z",
+  "build": {
+    "path": "evidence/origin-build-run-46540551836.json",
+    "sha256": "437ffe9fc411eca4e297edd68ac29beae7e0589b97278d1b7c71aa0df3fb60bb"
+  },
+  "provenance": {
+    "path": "evidence/origin-provenance-46540551836.json",
+    "sha256": "bdce9c9089846872fc1cf836c4db7c381a63a5ebd10aa357ee8a44c0a769ef8b"
+  },
+  "evidence": {
+    "path": "evidence/windows-1.6.5-summary.json",
+    "sha256": "00f578a9cab14182c694e73148ee0f1c24401f41c500f7c79c96056c616c1aab"
+  },
+  "assertions": [
+    "windows-x64.model_settings.passed"
+  ]
+}

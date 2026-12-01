@@ -1,0 +1,36 @@
+{
+  "tag": "v1.6.5",
+  "commit": "3bd0c7b715eacf40f2d500c1856536822224112d",
+  "window_utc": {
+    "from": "2026-12-01T01:20:49Z",
+    "to": "2026-12-01T04:22:35Z"
+  },
+  "github_v165_issues": 0,
+  "github_release_downloads": {
+    "windows_setup_exe": 11,
+    "macos_dmg": 3,
+    "macos_updater_tar_gz": 2
+  },
+  "posthog_production": {
+    "devices": {
+      "windows-x64": 4,
+      "macos-arm64": 0
+    },
+    "total_events": 241,
+    "crashes_or_exceptions": 0,
+    "notable_successes": {
+      "app_opened": 6,
+      "model_discovery_finished": 49,
+      "example_project_open_finished": 3,
+      "studio_auto_frame_finished": 1,
+      "studio_template_clone_saved": 1,
+      "llm_request_finished": 3
+    },
+    "completed_generation_or_export_flows": {
+      "windows-x64": 0,
+      "macos-arm64": 0
+    }
+  },
+  "sentry_status": "Free monthly error quota exhausted (5006/5000, resets 2026-12-05); ingestion paused since 2026-11-26T19:27Z.",
+  "decision": "Product owner explicitly authorized early promotion via owner_waiver after ~3h clean prerelease check and full pre-tag dual-platform acceptance (Internal Acceptance run 46549187418)."
+}

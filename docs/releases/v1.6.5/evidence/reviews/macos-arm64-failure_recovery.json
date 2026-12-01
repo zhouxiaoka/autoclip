@@ -1,0 +1,60 @@
+{
+  "contract": "impact-inheritance/v1",
+  "reviewer": "zhouxiaoka (product owner)",
+  "reviewed_at": "2026-12-01T04:33:26Z",
+  "reason": "Tagged Desktop Build 46549362077 builds the exact same source commit 3bd0c7b715eacf40f2d500c1856536822224112d as Internal Acceptance Desktop Build 46540551836 (zero-byte git diff; Internal Acceptance run 46549187418 passed). All installed-package assertions executed on Build 46540551836 remain unaffected.",
+  "target": {
+    "commit": "3bd0c7b715eacf40f2d500c1856536822224112d",
+    "build_run_id": 46549362077,
+    "assets": {
+      "AutoClip.Desktop_1.6.5_aarch64.app.tar.gz": "f13666a01d72fc09001423c37597376bb5b2294554dd2977ef14bc0f2abd4052",
+      "AutoClip.Desktop_1.6.5_aarch64.app.tar.gz.sig": "b4d82014fa50dca87204517e6f95b47986b65e41e7c726cc35149db03c9ea622",
+      "AutoClip.Desktop_1.6.5_aarch64.dmg": "b92414bceaacf11164c220f66aa214387d6dc68eb6267ad645b9c08061dadd00",
+      "AutoClip.Desktop_1.6.5_x64-setup.exe": "295546343741f498ab6b8c6c2067e7a5883b7b4cc0f39c3ce99ce79222475d15",
+      "AutoClip.Desktop_1.6.5_x64-setup.exe.sig": "5695c8284c6089f9d82ef09e4baaba2ae3b15aad32b5a209982f3eadffb2bb14",
+      "autoclip-1.6.5-cli-mcp.zip": "c0e5569ceee977a10be18e519663120ef1f07392492ee8fd13ae7ad94c3bb0a4",
+      "autoclip_mcp-1.6.5-py3-none-any.whl": "8e6bb31cf6984680bbe17e509c909832a81ad1efe9850d8829588f588c09b271",
+      "build-provenance.json": "84ffb08d7317510b059646c33d0f57500322812c0daa8918609b1aa144b89c27",
+      "latest.json": "d4ade3701081dd1ae7e89fd477336b50916d2e3d310e95d80a0405c82930b031",
+      "python-release-sha256.txt": "2200ccd852571902d8500d30676375e81ffd295dde787f00232c3867845f865a"
+    },
+    "platforms": [
+      "macos-arm64"
+    ],
+    "label": "macos-arm64/failure_recovery"
+  },
+  "required_assertions": [
+    "macos-arm64.failure_recovery.passed"
+  ],
+  "affected_assertions": [],
+  "inherited_assertions": [
+    "macos-arm64.failure_recovery.passed"
+  ],
+  "fresh": [],
+  "origin": {
+    "path": "evidence/origins/macos-arm64-failure_recovery.json",
+    "sha256": "d0174489949508f03876b985c211c492fbcd61d4ce252a93de0c06ea571f35dc"
+  },
+  "runtime_evidence": {
+    "path": "evidence/macos-1.6.5-summary.json",
+    "sha256": "07c4ec857be89e52dcb2c1ac94463323a4717548500bc683b6692b366f681c0b"
+  },
+  "diff": {
+    "path": "evidence/diff-3bd0c7b7-3bd0c7b7.json",
+    "sha256": "63879484591ff1fcf9db796927a89fdea7348b7f115dff1bf0956bb9a8faee9a"
+  },
+  "dependencies": [
+    {
+      "path": "src-tauri/tauri.conf.json",
+      "sha256": "477915c763c09d18873c23ca39d31946be3996c69686cc129bd85666c7d0e901"
+    },
+    {
+      "path": "scripts/lib/desktop_build_common.sh",
+      "sha256": "fe842de6011ae5bc48dc024e2d653030c758548e91bb4e0cc0559ecb6535be94"
+    },
+    {
+      "path": "backend/desktop_main.py",
+      "sha256": "aff4d9b0b039fffd633921abf4256e229c8c1d95bfa9bfd6583106074602e5a0"
+    }
+  ]
+}
