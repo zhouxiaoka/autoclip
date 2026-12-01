@@ -13,8 +13,8 @@
     "type": "git",
     "url": "https://github.com/zhouxiaoka/autoclip"
   },
-  "homepage": "https://zhouxiaoka.github.io/autoclip_intro/",
-  "documentation": "https://github.com/zhouxiaoka/autoclip/blob/main/docs/CLI_AND_MCP.md",
+  "homepage": "https://autoclip.tv",
+  "documentation": "https://docs.autoclip.tv/en/mcp",
   "support": "https://github.com/zhouxiaoka/autoclip/issues",
   "icon": "icon.png",
   "server": {

@@ -17,21 +17,42 @@ class StyleDisabled(Exception):
 
 def start(source: str, platforms: list[str], *, name: str | None = None, srt_path: str | None = None,
           instruction: str = '', browser: str | None = None, portrait_style: str = 'auto',
-          template: str | None = None) -> str:
+          template: str | None = None, goal: str = 'auto', replay_source: str | None = None,
+          max_clips: int | None = None, start_sec: float | None = None, end_sec: float | None = None,
+          portrait_layout: str = 'auto') -> str:
     from backend.core.database import SessionLocal, create_tables
     from backend.schemas.project import ProjectCreate
     from backend.services.project_service import ProjectService
     from backend.services.local_runner import RunRequest, place_video
     from backend.services.studio import jobs, store
     from backend.services.studio.features import flag_enabled, resolve_features
-    from backend.services.studio.models import ImportOptions
+    from backend.services.studio.models import ImportOptions, SourceWindow
     from backend.services.studio.template_choice import style_for_request
 
     style_for_request(template)
     if template is not None and not flag_enabled(resolve_features(), 'mcp_v2_tools'):
         raise StyleDisabled('剪辑风格尚未开放，请设置 AUTOCLIP_FLAGS=mcp_v2_tools=on')
-    options = ImportOptions(auto_start=True, platforms=platforms, instruction=instruction, portrait_style=portrait_style,
-                            html_template=template)
+    effective_instruction = (instruction or '').strip()
+    if max_clips is not None:
+        cap_hint = f'最多精选并导出 {int(max_clips)} 条高光片段。'
+        effective_instruction = f'{effective_instruction}\n{cap_hint}'.strip() if effective_instruction else cap_hint
+    source_window = None
+    if end_sec is not None:
+        source_window = SourceWindow(start=float(start_sec or 0.0), end=float(end_sec))
+    elif start_sec is not None and start_sec > 0:
+        raise ValueError('指定 start_sec 时必须同时提供大于它的 end_sec')
+    options = ImportOptions(
+        auto_start=True,
+        platforms=platforms,
+        instruction=effective_instruction,
+        portrait_style=portrait_style,
+        portrait_layout=portrait_layout,
+        html_template=template,
+        goal=goal,
+        replay_source=replay_source,
+        max_clips=max_clips,
+        source_window=source_window,
+    )
     parsed = urlparse(source)
     url = None
     if parsed.scheme in ('http', 'https'):

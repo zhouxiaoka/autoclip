@@ -142,16 +142,110 @@ def render_from_plan_tool(
         return {'ok': False, 'error_code': 'failed', 'error': str(error), 'llm_calls': 0}
 
 
-@server.tool(name='start_quick_output', description='一键出片：本地视频或 HTTPS 的 YouTube / B 站链接，按 platforms 自动制作视频、封面和发布文案。template 可选 editorial / street / news / cinema / classic，且只在 mcp_v2_tools 打开时接受；关闭时传了风格返回 disabled。返回的 template 是实际用的风格，requested_template 是请求值。共用桌面 AI 与片尾设置，立即返回 project_id；之后用 get_quick_output_status 查询。')
+@server.tool(
+    name='list_recordings',
+    description='只读扫描本机 OBS 录屏或指定目录下的视频文件，按修改时间倒序返回绝对路径、大小与时长线索。适合「扫描昨晚的 OBS 录屏」等一句话场景。',
+)
+def list_recordings(
+    directory: Optional[str] = None,
+    limit: int = 10,
+    since_hours: Optional[float] = None,
+) -> Dict[str, Any]:
+    from datetime import datetime, timezone
+
+    video_exts = {'.mp4', '.mkv', '.mov', '.webm', '.avi', '.flv'}
+    candidates: List[Path] = []
+    if directory and directory.strip():
+        candidates.append(Path(directory).expanduser())
+    else:
+        try:
+            from backend.services.obs import settings as obs_settings
+            obs_dir = (obs_settings.read() or {}).get('directory')
+            if isinstance(obs_dir, str) and obs_dir.strip():
+                candidates.append(Path(obs_dir).expanduser())
+        except Exception:  # noqa: BLE001
+            pass
+        home = Path.home()
+        candidates.extend([home / 'Movies', home / 'Videos'])
+
+    target_dir: Optional[Path] = None
+    for cand in candidates:
+        try:
+            resolved = cand.resolve()
+            if resolved.is_dir():
+                target_dir = resolved
+                break
+        except OSError:
+            continue
+
+    if target_dir is None:
+        return {
+            'ok': False,
+            'error_code': 'invalid_input',
+            'error': '未找到可用的录屏目录，请显式传入 directory 参数（例如 OBS 设置中的录像路径）。',
+            'recordings': [],
+        }
+
+    cap = max(1, min(int(limit or 10), 50))
+    now_ts = time.time()
+    cutoff_ts = now_ts - float(since_hours) * 3600.0 if since_hours is not None else None
+    found: List[tuple[float, Dict[str, Any]]] = []
+    try:
+        for entry in target_dir.iterdir():
+            if not entry.is_file() or entry.suffix.lower() not in video_exts:
+                continue
+            stat = entry.stat()
+            if cutoff_ts is not None and stat.st_mtime < cutoff_ts:
+                continue
+            found.append((
+                stat.st_mtime,
+                {
+                    'name': entry.name,
+                    'path': str(entry.resolve()),
+                    'size_mb': round(stat.st_size / (1024 * 1024), 2),
+                    'modified_at': datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat(),
+                    'age_hours': round(max(0.0, (now_ts - stat.st_mtime) / 3600.0), 2),
+                },
+            ))
+    except OSError as error:
+        return {'ok': False, 'error_code': 'failed', 'error': str(error), 'recordings': []}
+
+    found.sort(key=lambda pair: pair[0], reverse=True)
+    return {
+        'ok': True,
+        'directory': str(target_dir),
+        'count': len(found[:cap]),
+        'recordings': [item for _, item in found[:cap]],
+    }
+
+
+@server.tool(name='start_quick_output', description='一键出片：本地视频或 HTTPS 的 YouTube / B 站链接，按 platforms 自动制作视频、封面和发布文案。支持 goal（auto/content/highlight/promo）、replay_source（obs/twitch_file 等游戏直播录屏源）、max_clips（1-20 数量上限）、start_sec/end_sec（超长录屏时间窗口）、portrait_layout（auto/crop/blur）以及 template（editorial/street/news/cinema/classic 及云端已安装模板，需 mcp_v2_tools 打开）。立即返回 project_id，之后用 get_quick_output_status 查询。')
 def start_quick_output(source: str, platforms: Optional[List[str]] = None, name: Optional[str] = None,
                        srt_path: Optional[str] = None, instruction: str = '', browser: Optional[str] = None,
-                       portrait_style: str = 'auto', template: Optional[str] = None) -> Dict[str, Any]:
+                       portrait_style: str = 'auto', template: Optional[str] = None,
+                       goal: str = 'auto', replay_source: Optional[str] = None,
+                       max_clips: Optional[int] = None, start_sec: Optional[float] = None,
+                       end_sec: Optional[float] = None, portrait_layout: str = 'auto') -> Dict[str, Any]:
     from backend.services import mcp_jobs
     from backend.services import quick_output_runner as quick
     from backend.services.studio.template_choice import style_for_request
     try:
-        project_id = quick.start(source, platforms or ['douyin'], name=name, srt_path=srt_path, instruction=instruction,
-                                 browser=browser, portrait_style=portrait_style, template=template)
+        project_id = quick.start(
+            source,
+            platforms or ['douyin'],
+            name=name,
+            srt_path=srt_path,
+            instruction=instruction,
+            browser=browser,
+            portrait_style=portrait_style,
+            template=template,
+            goal=goal,
+            replay_source=replay_source,
+            max_clips=max_clips,
+            start_sec=start_sec,
+            end_sec=end_sec,
+            portrait_layout=portrait_layout,
+        )
     except quick.StyleDisabled as error:
         return {'ok': False, 'error_code': 'disabled', 'error': str(error),
                 **mcp_jobs.progress_fields(status='failed')}
@@ -581,6 +675,99 @@ async def _call_tool(name, arguments, context=None):
 
 
 server.call_tool = _call_tool  # type: ignore[method-assign]
+
+
+# ---------------------------------------------------------------- MCP prompt recipes ---
+@server.prompt(
+    name='clip_obs_gaming_highlights',
+    description='扫描昨晚的 OBS 游戏录屏，找出团灭/尖叫/反杀等高光片段，配高亮情绪字幕并导出多条竖屏 Shorts/TikTok/抖音。',
+)
+def prompt_clip_obs_gaming_highlights(
+    focus: str = '团灭、尖叫、残血反杀与爆笑翻车',
+    max_clips: int = 5,
+    platform: str = 'youtube_shorts',
+    since_hours: int = 24,
+) -> str:
+    return (
+        f'请按以下步骤帮我把最近的 OBS 录屏做成游戏高光竖屏短视频：\n'
+        f'1. 先调用 `check_environment` 确认本机 ffmpeg 与模型环境就绪。\n'
+        f'2. 调用 `list_recordings(since_hours={since_hours}, limit=10)` 找出昨晚或最近的 OBS 录屏绝对路径；如找到多条，优先选最新且体积最大的录屏并向我确认。\n'
+        f'3. 调用 `list_styles` 查看已安装风格，优先选高对比情绪字幕模板（如 `street`、`streamer_pip` 或 `streamer_split`）。\n'
+        f'4. 调用 `start_quick_output`，传入：\n'
+        f'   - `source`: 选中的录屏绝对路径\n'
+        f'   - `platforms`: ["{platform}"]\n'
+        f'   - `goal`: "highlight"\n'
+        f'   - `replay_source`: "obs"\n'
+        f'   - `max_clips`: {max_clips}\n'
+        f'   - `portrait_layout`: "crop"\n'
+        f'   - `template`: 选定的情绪字幕模板\n'
+        f'   - `instruction`: "重点找出{focus}片段，保留完整反应前因后果，字幕突出情绪关键词"\n'
+        f'5. 按 `poll_after_sec` 轮询 `get_quick_output_status`，完成后带 `export_kits=true` 返回每条成片的视频、封面、文案与 ZIP 路径。'
+    )
+
+
+@server.prompt(
+    name='clip_podcast_to_shorts',
+    description='把一条 YouTube/B 站播客或本地访谈长视频切成多平台竖屏成片、封面与发布包。',
+)
+def prompt_clip_podcast_to_shorts(
+    source: str,
+    platforms: str = 'youtube_shorts,douyin',
+    template: str = 'editorial',
+    max_clips: int = 5,
+) -> str:
+    return (
+        f'请使用 AutoClip 处理 `{source}`：\n'
+        f'1. 调用 `get_version` 与 `list_styles` 确认版本与 `{template}` 风格可用。\n'
+        f'2. 调用 `start_quick_output(source="{source}", platforms={[p.strip() for p in platforms.split(",") if p.strip()]}, goal="content", template="{template}", max_clips={max_clips}, portrait_layout="crop")`。\n'
+        f'3. 按 `poll_after_sec` 轮询 `get_quick_output_status` 并汇报进度。\n'
+        f'4. 终态后调用 `get_quick_output_status(project_id=..., export_kits=true)` 交付视频、封面、发布文案与 ZIP 路径。'
+    )
+
+
+@server.prompt(
+    name='clip_zero_api_key',
+    description='零 API Key 模式：本地下载转写后，直接由当前 Claude Code / Cursor / Codex 宿主 Agent 读字幕选段并调用本地渲染引擎出片。',
+)
+def prompt_clip_zero_api_key(
+    source: str,
+    platform: str = 'youtube_shorts',
+    template: str = 'editorial',
+) -> str:
+    return (
+        f'请使用零 API Key 模式处理 `{source}`（不消耗额外模型 API Key，直接复用当前 Agent 能力）：\n'
+        f'1. 调用 `prepare_media(source="{source}")` 在本地完成下载与字幕转写，获取 `project_id` 与 `srt_path`。\n'
+        f'2. 阅读字幕内容，亲自挑选 3–5 个观点完整、开头自带钩子的高光片段，规划好每条的 `start`、`end`、`title`、`hook`、`cover_title`、`caption`、`tags`。\n'
+        f'3. 调用 `render_from_plan(project_id=..., clips=[...], platforms=["{platform}"], template="{template}", export_kits=true)` 完成本地渲染并交付成片、封面与发布包。'
+    )
+
+
+@server.prompt(
+    name='clone_viral_style',
+    description='参考一条爆款短视频，提取并克隆其字幕排版/配色风格为全新 AutoClip 模板并套用出片。',
+)
+def prompt_clone_viral_style(reference_video: str, target_video: str) -> str:
+    return (
+        f'请按 `skills/template-cloner/SKILL.md` 拆解参考视频 `{reference_video}` 的视觉排版、字体与配色，生成并热安装为新的 AutoClip 模板；'
+        f'然后调用 `list_styles` 确认新模板已就绪，再用 `start_quick_output` 把 `{target_video}` 按新模板渲染成片并导出发布包。'
+    )
+
+
+@server.prompt(
+    name='batch_repurpose_folder',
+    description='串行扫描本地目录中的多条长视频，依次生成发布包并汇总结果表。',
+)
+def prompt_batch_repurpose_folder(
+    directory: str,
+    platform: str = 'douyin',
+    template: str = 'editorial',
+) -> str:
+    return (
+        f'请串行批量处理目录 `{directory}` 中的视频（一次只提交一条，禁止并行）：\n'
+        f'1. 调用 `list_recordings(directory="{directory}", limit=20)` 列出全部待处理视频并与我确认清单。\n'
+        f'2. 逐条调用 `start_quick_output(source=..., platforms=["{platform}"], template="{template}")` 并轮询至终态后 `export_kits=true`。\n'
+        f'3. 全部完成后汇总成表格（来源、project_id、状态、发布包 ZIP 路径）；失败项单独列出，不重跑已成功条目。'
+    )
 
 
 # ---------------------------------------------------------------- entry ---

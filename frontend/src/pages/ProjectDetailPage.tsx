@@ -123,12 +123,17 @@ const ProjectDetailPage: React.FC = () => {
       if (version !== loadVersion.current) return
       if (project.status === 'completed') {
         try {
+          let clipsIncomplete = false
           const [clips, collections] = await Promise.all([
-            projectApi.getClips(id),
+            projectApi.getClips(id, () => { clipsIncomplete = true }),
             projectApi.getCollections(id)
           ])
           if (version !== loadVersion.current) return
-          const projectWithData = { ...project, clips: clips || [], collections: collections || [] }
+          const previousClips = currentProject?.id === id ? currentProject.clips : project.clips
+          const projectWithData = {
+            ...project, clips: clipsIncomplete && !clips.length ? previousClips || [] : clips,
+            clipsIncomplete, collections: collections || [],
+          }
           setCurrentProject(projectWithData)
           // 同步更新项目列表，避免页面与列表状态漂移
           upsertProject(projectWithData)
@@ -338,10 +343,9 @@ const ProjectDetailPage: React.FC = () => {
             <div className="ac-meta">
               {isVisual ? <span>{t('智能制作')}</span> : isCompleted ? (
                 <>
-                  <span>{t("切片数量", { count: clips.length })}</span>
-                  <span className="dot" />
+                  {!currentProject.clipsIncomplete && <><span>{t("切片数量", { count: clips.length })}</span><span className="dot" /></>}
                   <span>{t("合集数量", { count: collections.length })}</span>
-                  {totalClipSec > 0 && (
+                  {!currentProject.clipsIncomplete && totalClipSec > 0 && (
                     <>
                       <span className="dot" />
                       <span>{t("共")} <span className="ac-mono">{fmtDuration(totalClipSec)}</span></span>
@@ -404,6 +408,10 @@ const ProjectDetailPage: React.FC = () => {
         </div>
       </header>
 
+      {currentProject.clipsIncomplete && <div role="status" className="studio-actions">
+        <span>{t('切片列表未加载完整。')}</span>
+        <Btn size="sm" onClick={() => void loadProject()}>{t('重试')}</Btn>
+      </div>}
       {liveFailure && <FailureHint active project={currentProject} />}
       {isCompleted || isVisual ? (
         <StudioResults key={currentProject.id} project={currentProject} onCreateCollection={() => setShowCreateCollection(true)} onReload={loadProject}>

@@ -332,7 +332,20 @@ Docker / CLI 环境变量同样可用：`LLM_PROVIDER=ollama LLM_MODEL=qwen2.5:7
 
 ---
 
-## 5. 测试
+## 5. Cursor / Claude Code / Codex 开箱即用配方
+
+- **Cursor 一键安装 MCP**：[点击一键添加到 Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=autoclip&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJhdXRvY2xpcC1tY3AiXX0=)，仓库内置 `.cursor/rules/autoclip.mdc` 规则。
+- **内置 MCP Prompts**（安装后在 Claude Code / Cursor / Codex / Antigravity 里可直接调用）：
+  - `clip_obs_gaming_highlights`：`list_recordings` 扫描昨晚 OBS 录屏 → `start_quick_output(goal="highlight", replay_source="obs", max_clips=5, portrait_layout="crop", template="street")` 一句话导出 5 条高光竖屏 Shorts（超长录屏支持 `start_sec` / `end_sec` 窗口）
+  - `clip_podcast_to_shorts`：播客/访谈链接一键出多平台发布包
+  - `clip_zero_api_key`：零 API Key 模式（`prepare_media` → 宿主 Agent 读字幕选段 → `render_from_plan`）
+  - `clone_viral_style`：复刻爆款参考视频样式并出片
+  - `batch_repurpose_folder`：串行批量处理整个目录
+- 完整一句话 Prompt 配方手册见 [skills/autoclip/references/recipes.md](../skills/autoclip/references/recipes.md)。
+
+---
+
+## 6. 测试
 
 ```bash
 cd backend && python -m pytest tests/test_local_presets.py tests/test_cli.py -q
