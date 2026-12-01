@@ -54,6 +54,7 @@ export interface Project {
   video_category?: string
   thumbnail?: string
   clips?: Clip[]
+  clipsIncomplete?: boolean
   collections?: Collection[]
   current_step?: number
   total_steps?: number
