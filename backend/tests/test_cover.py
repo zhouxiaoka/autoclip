@@ -142,6 +142,29 @@ def test_openai_provider_uses_edits_then_falls_back_on_unsupported(data_dir):
     assert session.calls[0][1].endswith("/images/edits")
 
 
+@pytest.mark.parametrize(
+    ("reference", "endpoint", "payload_key"),
+    [(None, "generations", "json"), (b"jpg", "edits", "data")],
+)
+def test_openai_cover_with_blank_model_uses_supported_default(data_dir, reference, endpoint, payload_key):
+    from backend.core.image_providers import ImageRequest, generate_openai
+
+    session = _Session([_Resp(200, {"data": [{"b64_json": "aW1hZ2U="}]})])
+    result = generate_openai(
+        api_key="sk-test",
+        base_url="https://api.openai.com/v1",
+        request=ImageRequest(prompt="hi", width=1080, height=1920, model="", reference=reference),
+        session=session,
+    )
+
+    assert result == b"image"
+    [(method, url, options)] = session.calls
+    assert method == "POST"
+    assert url == f"https://api.openai.com/v1/images/{endpoint}"
+    assert options[payload_key]["model"] == "gpt-image-2.5-flare"
+    assert options[payload_key]["size"] == "1088x1920"
+
+
 def test_gpt_image_2_gets_the_platform_ratio_and_falls_back_to_the_legacy_one(data_dir):
     import base64
     from backend.core.image_providers import ImageRequest, generate_openai, openai_size
