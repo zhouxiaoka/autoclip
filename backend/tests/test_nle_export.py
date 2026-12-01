@@ -5,6 +5,7 @@ import io
 import json
 import xml.etree.ElementTree as ET
 import zipfile
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -181,6 +182,27 @@ def test_render_fcpxml_and_edl(tmp_path):
     assert 'FCM: NON-DROP FRAME' in edl
     assert '001  AX       AA/V  C        00:00:00:00 00:00:05:00 00:00:00:00 00:00:05:00' in edl
     assert '002  AX       AA/V  C        00:00:10:00 00:00:18:00 00:00:05:00 00:00:13:00' in edl
+
+
+@pytest.mark.parametrize(('captions', 'original_audio', 'expected_tags'), [
+    (False, True, ['adjust-transform', 'marker']),
+    (False, False, ['adjust-transform', 'adjust-volume', 'marker']),
+    (True, True, ['adjust-transform', 'title', 'marker']),
+    (True, False, ['adjust-transform', 'adjust-volume', 'title', 'marker']),
+])
+def test_fcpxml_asset_clip_child_order(tmp_path, captions, original_audio, expected_tags):
+    draft = _sample_draft(original_audio=original_audio)
+    draft.packaging.captions_enabled = captions
+    ir = nle_export.build_nle_ir('proj-1', draft, tmp_path / 'clip.mp4')
+    clips = ET.fromstring(nle_export.render_fcpxml(ir)).findall('.//spine/asset-clip')
+
+    for clip, scene in zip(clips, draft.scenes, strict=True):
+        assert [child.tag for child in clip] == expected_tags
+        assert clip.find('marker').get('value') == scene.label
+    if captions:
+        title = clips[1].find('title')
+        assert title.findtext('text/text-style') == '第二段核心结论'
+        assert Fraction(title.get('offset').removesuffix('s')) == 11
 
 
 @pytest.mark.parametrize(('target_app', 'app_id', 'app_source'), [('jianying', 3704, 'lv'), ('capcut', 359289, 'cc')])
