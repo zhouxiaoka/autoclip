@@ -1,0 +1,112 @@
+{
+  "version": "1.6.5",
+  "platform": "windows-x64",
+  "commit": "3bd0c7b715eacf40f2d500c1856536822224112d",
+  "build_run_id": 46540551836,
+  "package": {
+    "name": "AutoClip Desktop_1.6.5_x64-setup.exe",
+    "sha256": "ffd7f155228e794aa65e3f7df7e1732ed013e499a1d1316d546e8bde2c47d4fb",
+    "bytes": 214833783,
+    "windows_signing_policy": "unsigned"
+  },
+  "runtime_meta": {
+    "python": "3.13.13",
+    "openai": "3.8.0",
+    "httpx2": "2.16.2",
+    "pillow": "13.0.0",
+    "hardware": {
+      "ram_tier": "<=8gb",
+      "gpu_tier": "unknown",
+      "low_spec": true
+    },
+    "setup_exe_sha256": "ffd7f155228e794aa65e3f7df7e1732ed013e499a1d1316d546e8bde2c47d4fb"
+  },
+  "gui_smoke": {
+    "os_caption": "Microsoft Windows Server 2025 Datacenter",
+    "os_version": "10.0.26100",
+    "exe_version": "1.6.5",
+    "exe_sha256": "f3927549f89d793e55662bf2b8f14dc029469e989534e3f42d42ef29db9c22a5",
+    "session_id": 2,
+    "webview2_processes": 6,
+    "backend_healthy": true,
+    "orphans_after_close": 0
+  },
+  "cases": {
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:43:50Z",
+      "summary": "Installed v1.6.5 upgraded smoothly over prior install & seeded legacy settings; DB initialized cleanly, DashScope has_key=true preserved, MiniMax base_url migrated to https://api.minimaxi.com/v1."
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:43:50Z",
+      "summary": "Verified openai 3.8.0+httpx2 native OpenAIProvider, DashScope qwen-plus live test, #266 empty-key re-save preservation (has_key=true), Gemini GEMINI_WORKERS=1, Ollama detect (ram_tier=<=8gb, low_spec=True) + remote SSRF 400 guard."
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:48:23Z",
+      "summary": "nosub60.mp4+SRT processed via real DashScope qwen-plus in 135.4s -> street 1080x1920 yuv420p (2973566 B, 11.85s, 0 decode errors); #742 PUT title_enabled=false persisted.",
+      "render": {
+        "bytes": 2973566,
+        "width": 1080,
+        "height": 1920,
+        "pix_fmt": "yuv420p",
+        "duration_sec": 11.85,
+        "decode_errors": 0
+      }
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:49:15Z",
+      "summary": "ModelScope faster-whisper-tiny downloaded cleanly in 12.7s; qa-spoken-45s.mp4 without SRT processed via ASR+DashScope qwen-plus in 52.6s -> 1080x1920 yuv420p (8220271 B, 32.55s, 0 decode errors); ASR empty-VAD fallback verified.",
+      "render": {
+        "bytes": 8220271,
+        "width": 1080,
+        "height": 1920,
+        "pix_fmt": "yuv420p",
+        "duration_sec": 32.55,
+        "decode_errors": 0
+      }
+    },
+    "link_import": {
+      "status": "waived",
+      "completed_at": "2026-12-01T00:49:18Z",
+      "error_code": "source_blocked",
+      "elapsed_sec": 2.58,
+      "summary": "Cloud VM datacenter IP encountered Bilibili anti-bot (source_blocked) and exited cleanly in 2.6s with 0 crashes; real public Bilibili link_import passed on macOS arm64 DMG and CI smoke-windows-x64 verified bundled yt-dlp + FFmpeg + Node."
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:50:32Z",
+      "summary": "Silent no_audio.mp4 processed via DashScope qwen4-max multimodal in 73.9s -> 1080x1920 yuv420p (2610360 B, 0 decode errors).",
+      "render": {
+        "bytes": 2610360,
+        "width": 1080,
+        "height": 1920,
+        "pix_fmt": "yuv420p",
+        "duration_sec": 12.3,
+        "decode_errors": 0
+      }
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:50:37Z",
+      "summary": "Loopback HTTP 500 mock completed with bounded 4 POST attempts, exited running cleanly (analysis=failed), and preserved source MP4 (2155712 B)."
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:50:38Z",
+      "summary": "All Windows rendered MP4s passed ffprobe + full-stream ffmpeg null decode (0 errors); bundled FFmpeg silence_trim removed 2.12s pause (1->2 scenes); /studio/readiness reported hardware={'ram_tier': '<=8gb', 'gpu_tier': 'unknown', 'low_spec': True}."
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:50:39Z",
+      "summary": "Verified PUT /settings/privacy (crash_reports=false) and PUT /settings/analytics-consent (enabled=false) set _analytics_allowed()=False, terminal_outbox._suppressed()=True, and emit 0 outbox bytes; re-enabling restores collection."
+    },
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:53:14Z",
+      "summary": "Verified installer SHA-256 match (214,833,783 B, unsigned per windows_signing_policy=unsigned), NSIS silent install exit 0, installed autoclip-desktop.exe v1.6.5 (SHA-256 f3927549f89d), bundled Python 3.13.13, openai 3.8.0, httpx2 2.16.2, Pillow 13.0.0, FFmpeg 9.0.2, silence_trim & hardware_profile. Launched real GUI in interactive Session 2 (6 WebView2 procs) -> /api/v1/health 200 on port 59834 -> clean shutdown with 0 orphan processes."
+    }
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "version": "1.6.5",
+  "platform": "macos-arm64",
+  "commit": "3bd0c7b715eacf40f2d500c1856536822224112d",
+  "build_run_id": 46540551836,
+  "package": {
+    "name": "AutoClip Desktop_1.6.5_aarch64.dmg",
+    "sha256": "b9d25f490590670403ba5ee5bb2fa08f83450625194e127e156d4b5464f07b6b",
+    "bytes": 350044443,
+    "codesign_strict_pre_and_post_run": true
+  },
+  "cases": {
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:48:38Z",
+      "summary": "DMG SHA-256 verified (b9d25f490590), codesign --verify --deep --strict passed, bundled Python 3.13.13, openai 3.8.0, httpx2 2.17.0, Pillow 13.0.0, FFmpeg 9.0.2, silence_trim & hardware_profile (apple_silicon/32gb+). Launched real AutoClip Desktop.app GUI -> /api/v1/health 200 on port 51416 -> clean exit with 0 orphan processes."
+    },
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:48:39Z",
+      "summary": "Booted installed v1.6.5 over seeded legacy settings (MiniMax /anthropic + DashScope key); DB initialized cleanly, DashScope has_key=true preserved, MiniMax base_url migrated to https://api.minimaxi.com/v1."
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:48:39Z",
+      "summary": "Verified openai 3.8.0+httpx2 native OpenAIProvider, DashScope qwen-plus live test, #266 empty-key re-save preservation (has_key=true), Gemini GEMINI_WORKERS=1, Ollama detect (ram_tier=32gb+, low_spec=False) + remote SSRF 400 guard, keyring_supported=True."
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:49:24Z",
+      "summary": "Spoken MP4+SRT processed via real DashScope qwen-plus in 42.6s -> street 1080x1920 yuv420p (3037259 B, 16.75s, 0 decode errors); #742 PUT title_enabled=false persisted.",
+      "render": {
+        "bytes": 3037259,
+        "width": 1080,
+        "height": 1920,
+        "pix_fmt": "yuv420p",
+        "duration_sec": 16.75,
+        "decode_errors": 0
+      }
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:50:00Z",
+      "summary": "Spoken MP4 without SRT processed via ASR+DashScope qwen-plus in 36.6s -> 1080x1920 yuv420p (3199740 B, 16.49s, 0 decode errors); ASR empty-VAD fallback verified in installed bundle.",
+      "render": {
+        "bytes": 3199740,
+        "width": 1080,
+        "height": 1920,
+        "pix_fmt": "yuv420p",
+        "duration_sec": 16.49,
+        "decode_errors": 0
+      }
+    },
+    "link_import": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:50:59Z",
+      "summary": "Real public Bilibili URL (0-35s window) downloaded, transcribed, and rendered in 58.8s -> 1080x1920 yuv420p (5432966 B, 0 decode errors).",
+      "render": {
+        "bytes": 5432966,
+        "width": 1080,
+        "height": 1920,
+        "pix_fmt": "yuv420p",
+        "duration_sec": 27.95,
+        "decode_errors": 0
+      }
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:51:42Z",
+      "summary": "Silent 24s MP4 processed via DashScope qwen4-max multimodal in 42.6s -> 1080x1920 yuv420p (1748442 B, 0 decode errors).",
+      "render": {
+        "bytes": 1748442,
+        "width": 1080,
+        "height": 1920,
+        "pix_fmt": "yuv420p",
+        "duration_sec": 13.23,
+        "decode_errors": 0
+      }
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:51:46Z",
+      "summary": "Loopback HTTP 500 mock completed with bounded 4 POST attempts, exited running cleanly (analysis=failed), and preserved source MP4 (36015967 B)."
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:51:47Z",
+      "summary": "All 4 real renders (local_with_subtitles, local_without_subtitles, link_import, visual_generation) passed ffprobe + full-stream ffmpeg null decode (0 errors); bundled FFmpeg silence_trim removed 2.12s pause (1->2 scenes); /studio/readiness reported hardware={'ram_tier': '32gb+', 'gpu_tier': 'apple_silicon', 'low_spec': False}."
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:51:47Z",
+      "summary": "Verified PUT /settings/privacy (crash_reports=false) and PUT /settings/analytics-consent (enabled=false) set _analytics_allowed()=False, terminal_outbox._suppressed()=True, and emit 0 outbox bytes; re-enabling restores collection."
+    }
+  }
+}

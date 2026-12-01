@@ -1,0 +1,28 @@
+{
+  "version": "1.6.5",
+  "commit": "3bd0c7b715eacf40f2d500c1856536822224112d",
+  "build_run_id": 46540551836,
+  "completed_at": "2026-12-01T00:53:14Z",
+  "regressions": {
+    "v165-openai-httpx2-native-timeout-and-client": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:53:14Z",
+      "summary": "Verified shipped portable Python with openai 3.8.0 + httpx2 on both macOS arm64 and Windows x64 instantiates OpenAIProvider and DashScopeProvider with native openai.Timeout / DefaultHttpxClient with zero TypeError, passes real DashScope qwen-plus & qwen4-max calls, and passes loopback HTTP 500 failure recovery."
+    },
+    "v165-whisper-modelscope-china-fallback-and-vad-retry": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:46:07Z",
+      "summary": "On China-mainland WinQA CVM (where hf-mirror 302->xethub.hf.co stalled at 0 B in v1.6.4), installed Whisper runtime in 124.1s and auto download_plan=['modelscope', 'hf-mirror', 'huggingface'] downloaded faster-whisper-tiny (75538270 B) via modelscope in 12.7s without stalling. Offline faster-whisper-tiny transcribed qa-spoken-45s.mp4 -> 1080x1920 H.264 MP4 (0 decode errors). Verified ASR empty-VAD vad_filter=False fallback shipped on both platforms."
+    },
+    "v165-street-fullbleed-751-title-toggle-742-and-silence-trim": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:53:14Z",
+      "summary": "Verified on both macOS arm64 and Windows x64: street template renders 1080x1920 yuv420p full-bleed MP4 with 0 decode errors; #742 PUT /drafts/{id} persists title_enabled=false; bundled FFmpeg silence_trim (Tight Cut) removes 2.12s silence gap splitting 1 scene into 2."
+    },
+    "v165-activation-hardware-tier-gemini-guard-and-plan-a-editor": {
+      "status": "passed",
+      "completed_at": "2026-12-01T00:53:14Z",
+      "summary": "Verified on both macOS arm64 and Windows x64: /api/v1/studio/readiness reports anonymous hardware buckets (apple_silicon/32gb+/low_spec=false on Mac; <=8gb/low_spec=true on WinQA), /api/v1/settings/ollama/detect enforces localhost SSRF 400 guard and low-spec filtering, GEMINI_WORKERS=1 + 429 fallback shipped, and Plan A 3-tab Studio Editor, FirstRunSetup zero-key shortcuts, 1-click key switch, and post-save GitHub Star prompt visually verified across ZH/EN."
+    }
+  }
+}
