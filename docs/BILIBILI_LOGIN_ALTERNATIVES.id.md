@@ -68,7 +68,7 @@ Metode login scan mudah memicu mekanisme kontrol risiko Bilibili, menyebabkan lo
 - Situasi semua metode lain tidak tersedia
 
 **Cara Penggunaan:**
-1. Klik「Mulai Login Scan QR」
+1. Klik "Mulai Login Scan QR"
 2. Gunakan APP Bilibili untuk scan kode QR
 3. Konfirmasi login di APP
 

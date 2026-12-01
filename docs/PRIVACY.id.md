@@ -79,8 +79,8 @@ Laporan crash **tidak berisi** konten video, subtitle/teks transkripsi, nama fil
 
 Kami hanya menggunakan data anonim di atas untuk:
 
-1. Statistik penggunaan fitur dan漏斗 produk (seperti konversi impor ke produksi);
-2. Menemukan dan memperbaiki缺陷, meningkatkan stabilitas dan performa;
+1. Statistik penggunaan fitur dan corong produk (seperti konversi impor ke produksi);
+2. Menemukan dan memperbaiki kecacatan, meningkatkan stabilitas dan performa;
 3. Menilai efek perubahan desain, merencanakan arah produk.
 
 Kami **tidak akan** menggunakan data tersebut untuk iklan, dan **tidak akan** menjual informasi Anda apa pun.
@@ -119,7 +119,7 @@ Jika perlu exercising hak-hak di atas atau mengajukan komplain, hubungi kami mel
 
 ## VI. Lintas Batas Data
 
-Statistik penggunaan anonim disimpan oleh PostHog, laporan crash disimpan oleh Sentry di server wilayah **Amerika Serikat**, mungkin melibatkan penyediaan informasi pribadi ke luar wilayah Republik Rakyat Tiongkok. Kami telah berusaha membatasi data transmisi yang ditransfer menjadi data teknis yang tidak dapat mengidentifikasi identitas. **〔Item Tinjauan Hukum: Jalur kepatuhan untuk penyediaan lintas batas (persetujuan terpisah / kontrak standar / evaluasi keamanan) perlu dikonfirmasi berdasarkan Bab III Hukum Perlindungan Informasi Pribadi〕**
+Statistik penggunaan anonim disimpan oleh PostHog, laporan crash disimpan oleh Sentry di server wilayah **Amerika Serikat**, mungkin melibatkan penyediaan informasi pribadi ke luar wilayah Republik Rakyat Tiongkok. Kami telah berusaha membatasi data transmisi yang ditransfer menjadi data teknis yang tidak dapat mengidentifikasi identitas. **[Item Tinjauan Hukum: Jalur kepatuhan untuk penyediaan lintas batas (persetujuan terpisah / kontrak standar / evaluasi keamanan) perlu dikonfirmasi berdasarkan Bab III Hukum Perlindungan Informasi Pribadi]**
 
 ---
 
@@ -192,14 +192,14 @@ Jika ada pertanyaan, komentar, atau komplain mengenai kebijakan privasi ini atau
 | Pasal VI Lintas Batas Data (PostHog AS) | PIPL memerlukan jalur kepatuhan yang jelas untuk penyediaan lintas batas (persetujuan terpisah / kontrak standar / evaluasi keamanan) | Tinggi |
 | Kualifikasi "Anonim" | Apakah identifikator perangkat + data perilaku constitutes informasi pribadi yang dapat diidentifikasi, mempengaruhi apakah perlu persetujuan terpisah | Tinggi |
 | Pasal V Periode Retensi Data | Perlu mengisi dan memverifikasi durasi retensi spesifik | Sedang |
-| Pasal X Fitur Direncanakan (agen cloud memproses teks pengguna) | Perlu ditulis ulang menjadi条款 resmi dan persetujuan terpisah sebelum peluncuran | Sedang (sebelum peluncuran) |
-| Rilis Luar Negeri (GDPR/CCPA) | Tambahkan章节 yang sesuai sebelum berkembang ke pasar luar negeri | Rendah (Berdasarkan Roadmap Phase 3) |
+| Pasal X Fitur Direncanakan (agen cloud memproses teks pengguna) | Perlu ditulis ulang menjadi klausul resmi dan persetujuan terpisah sebelum peluncuran | Sedang (sebelum peluncuran) |
+| Rilis Luar Negeri (GDPR/CCPA) | Tambahkan bab yang sesuai sebelum berkembang ke pasar luar negeri | Rendah (Berdasarkan Roadmap Phase 3) |
 
 ## Daftar Periksa Implementasi
 
 - [x] Isi email kontak, alamat situs web/repositori, periode retensi data
 - [ ] Tinjauan hukum jalur lintas batas dan "persetujuan terpisah"
-- [ ] Tampilkan入口 kebijakan privasi / prompt persetujuan pada peluncuran pertama dalam aplikasi
+- [ ] Tampilkan titik masuk kebijakan privasi / prompt persetujuan pada peluncuran pertama dalam aplikasi
 - [ ] Publikasikan kebijakan yang sama di situs web dan jaga konsistensi versi
 - [ ] Tambahkan tautan kebijakan ini di samping sakelar "Privasi dan Data" di halaman pengaturan
 - [ ] Atur strategi retensi data di backend PostHog, konsisten dengan Pasal V

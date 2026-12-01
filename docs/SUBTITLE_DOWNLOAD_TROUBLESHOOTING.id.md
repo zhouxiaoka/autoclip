@@ -13,7 +13,7 @@ Panduan ini membantu pengguna menyelesaikan masalah kegagalan unduhan subtitle v
 
 ### Menggunakan Alat Diagnosa
 
-Kami menyediakan alat diagnosa khusus untuk membantu排查 masalah:
+Kami menyediakan alat diagnosa khusus untuk membantu menelusuri masalah:
 
 ```bash
 # Periksa pengaturan pengenalan suara
@@ -37,7 +37,7 @@ python scripts/debug_subtitle_download.py https://www.youtube.com/watch?v=dQw4w9
      - Pilih browser yang sesuai (Chrome, Firefox, Safari, dll.)
      - Pastikan browser memiliki status login Bilibili
 
-2. **"未找到字幕文件" (File subtitle tidak ditemukan)**
+2. **"File subtitle tidak ditemukan"**
    - **Penyebab**: Video mungkin tidak memiliki subtitle atau unduhan subtitle gagal
    - **Solusi**:
      - Periksa apakah video memiliki subtitle (lihat di halaman web Bilibili)
@@ -147,7 +147,7 @@ whisper --help
 # Pilih model berdasarkan kebutuhan
 models = {
     "tiny": "39MB, tercepat, akurasi lebih rendah",
-    "base": "74MB,较 cepat, akurasi menengah (direkomendasikan)",
+    "base": "74MB, lebih cepat, akurasi menengah (direkomendasikan)",
     "small": "244MB, kecepatan menengah, akurasi lebih tinggi",
     "medium": "769MB, lebih lambat, akurasi sangat tinggi",
     "large": "1550MB, paling lambat, akurasi tertinggi"

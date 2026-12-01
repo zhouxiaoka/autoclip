@@ -42,4 +42,4 @@ Windows dan Linux memerlukan single-instance untuk mengumpulkan peluncuran kedua
 
 Penyimpanan tetap mencatat status gagal, menghasilkan tetap dihalangi saat gagal validasi. Kunci tidak valid, penolakan izin, atau kuota tidak cukup tidak lagi hanya menampilkan "Tersimpan", tetapi menjelaskan kunci tidak melalui validasi. Keterlambatan jaringan sementara seperti timeout menampilkan bahwa konfirmasi kali ini gagal. Alibaba Cloud Bailian menggunakan jalur penyimpanan yang sama, 401 dicatat sebagai kunci tidak valid.
 
-Antarmuka kustom ketika belum ada model analisis, terlebih dahulu menempatkan id model untuk deteksi, agar dapat发出 permintaan validasi; kemudian dapat diubah di pengaturan.
+Antarmuka kustom ketika belum ada model analisis, terlebih dahulu menempatkan id model untuk deteksi, agar dapat mengirimkan permintaan validasi; kemudian dapat diubah di pengaturan.

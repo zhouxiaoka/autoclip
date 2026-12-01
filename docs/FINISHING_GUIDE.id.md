@@ -24,13 +24,13 @@ Teks pembuka hanya ditampilkan di **shot pertama maksimal 4 detik**, tidak berla
 | Minimalis Besar | Menyampaikan informasi langsung dengan teks besar yang jelas |
 | Kartu Subtitle Frosted | Informasi lebih banyak, menginginkan visual lebih restrained |
 
-Ini adalah Kegunaan visual, tidak mewakili jaminan kinerja iklan. Template tidak secara otomatis判断真假 gameplay atau mengidentifikasi semua HUD, perlu ditinjau satu per satu.
+Ini adalah Kegunaan visual, tidak mewakili jaminan kinerja iklan. Template tidak secara otomatis membedakan gameplay asli/palsu atau mengidentifikasi semua HUD, perlu ditinjau satu per satu.
 
 ## Kasus Umum
 
 - **Masih ada margin**: Periksa apakah "Framing" adalah "Framing Layar Penuh"; rasio 9:16 hanya menentukan ukuran video hasil.
 - **Judul terlalu panjang**: Perpendek teks atau enter manual, maksimal tiga baris. Panjang mungkin berubah setelah terjemahan, render ulang untuk konfirmasi.
 - **Judul menghilang lebih awal**: Saat shot pertama kurang dari 4 detik, pembuka berakhir dengan shot tersebut; dapat menyesuaikan panjang shot pertama.
-- **Subtitle atau suara asli tidak muncul**: Lihat提示 hasil ekspor. Tanpa subtitle/track audio yang tersedia di materi sumber, tidak akan mengisi kekosongan.
+- **Subtitle atau suara asli tidak muncul**: Lihat petunjuk hasil ekspor. Tanpa subtitle/track audio yang tersedia di materi sumber, tidak akan mengisi kekosongan.
 - **Pratinjau teks gagal**: Klik "Coba Lagi"; gagal rendering mempertahankan draf dan video hasil lama, dapat melihat alasan sebelum ekspor.
 - **Menginginkan perubahan warna per kata**: Fase pertama tidak menyediakan karaoke atau animasi per karakter, telah dimasukkan ke jadwal berikutnya.

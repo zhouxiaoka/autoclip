@@ -17,12 +17,12 @@ Impor ─▶ Unduh ─▶ Tentukan metode produksi ─▶ Suara ke subtitle ─�
 | 4 | Suara ke subtitle (lewati jika sudah ada subtitle) | `utils/speech_recognizer.py` | Whisper lokal (gratis, menggunakan CPU); atau ASR cloud | Berdasarkan durasi audio |
 | 5 | Outline | `pipeline/step1_outline.py` | Model teks | Per 5000 kata per chunk |
 | 6 | Timeline | `pipeline/step2_timeline.py` | Model teks | 1 kali per chunk |
-| 7 | Scoring + pilih klip | `pipeline/step3_scoring.py`、`quality.select_clips` | Model teks | 1 kali per chunk; batas jumlah lihat di bawah |
+| 7 | Scoring + pilih klip | `pipeline/step3_scoring.py`, `quality.select_clips` | Model teks | 1 kali per chunk; batas jumlah lihat di bawah |
 | 8 | Judul | `pipeline/step4_title.py` | Model teks | 1 kali per chunk |
 | 9 | Pemurnian titik potong | `studio/boundaries.py` | Model teks | 1 kali per klip (kecil) |
 | 10 | Framing pembicara | `studio/framing.py` | Tidak ada (deteksi wajah lokal) | 1 kali per klip, semua platform potret berbagi |
 | 11 | Packaging: judul, subtitle/terjemahan, identitas, tag review, warna emosi | `studio/packaging.py` | Model teks | 1 kali per klip × per template; bahasa sama tidak mengulang sumber |
-| 12 | Render + kredit akhir | `studio/render.py`、`packaging_render.py`、`output_branding.py` | Tidak ada (1 kali jika landscape dan perlu terjemahan) | 1 kali encoding per versi platform |
+| 12 | Render + kredit akhir | `studio/render.py`, `packaging_render.py`, `output_branding.py` | Tidak ada (1 kali jika landscape dan perlu terjemahan) | 1 kali encoding per versi platform |
 
 ## Yang Dipotong Kali Ini
 
@@ -34,7 +34,7 @@ Impor ─▶ Unduh ─▶ Tentukan metode produksi ─▶ Suara ke subtitle ─�
 
 ## Jumlah Klip
 
-Ditentukan oleh durasi video sumber (`pipeline/quality.py` `profile_for`), scoring ≥0.7 semua dipertahankan, kurang dari batas bawah diisi sesuai pembagian, lebih dari上限 dipotong sesuai scoring:
+Ditentukan oleh durasi video sumber (`pipeline/quality.py` `profile_for`), scoring ≥0.7 semua dipertahankan, kurang dari batas bawah diisi sesuai pembagian, lebih dari batas atas dipotong sesuai scoring:
 
 | Video Sumber | Panjang Per Segmen | Minimal | Maksimum |
 |---|---|---|---|

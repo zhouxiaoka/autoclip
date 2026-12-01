@@ -35,7 +35,7 @@ Sebagian besar umpan balik pengguna adalah S2. Memperlakukan S2 sebagai S1 akan 
 - [ ] CI main hijau: `gh run list --branch main --limit 1`
 - [ ] `python scripts/bump_version.py --check` nomor versi konsisten
 - [ ] Pemeriksaan terpadu lokal: `python scripts/quality_gate.py --report /absolute/local/evidence/quality.json`; catat commit dan perubahan yang belum terkirim
-- [ ] Membaca ulang `CHANGELOG.md [Belum Dirilis]`: berorientasi pengguna, dapat dipetakan ke issue / PR, tidak ada jalur internal / kunci; dan tulis satu paragraf singkat terpisah untuk jendela pembaruan dalam aplikasi `### Poin` (memuat `#### 中文` dan `#### English`, masing-masing 3–5 entri pendek murni berorientasi pengguna, tidak menulis arsitektur internal/protokol tanda tangan/Sentry/CI/nomor PR, untuk ditulis `write_updater_manifest.py` ke `latest.json`)
+- [ ] Membaca ulang `CHANGELOG.md [Belum Dirilis]`: berorientasi pengguna, dapat dipetakan ke issue / PR, tidak ada jalur internal / kunci; dan tulis satu paragraf singkat terpisah untuk jendela pembaruan dalam aplikasi `### Poin` (memuat `#### Tionghoa` dan `#### English`, masing-masing 3–5 entri pendek murni berorientasi pengguna, tidak menulis arsitektur internal/protokol tanda tangan/Sentry/CI/nomor PR, untuk ditulis `write_updater_manifest.py` ke `latest.json`)
 - [ ] Tier pengujian aktual penyedia: saat punya kredensial PostHog, jalankan `python scripts/provider_quality_report.py`, cocokkan `backend/presets/provider_quality.json` memakai laju sukses tingkat perangkat 14 hari terakhir dan p50 durasi sukses; saat tidak punya kredensial, skrip hanya mencetak HogQL, tidak menghalangi rilis
 
 ### 3.2 Sebelum Label: Build Internal dan Penerimaan Produk Dual-Platform

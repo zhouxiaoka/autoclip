@@ -53,7 +53,7 @@ src/utils/api_key_manager.py
 **Fitur:**
 - Penyimpanan terenkripsi kunci API
 - Validasi format kunci
-- Manajemen过期 otomatis
+- Manajemen kedaluwarsa otomatis
 - Pelacakan statistik penggunaan
 
 ### 4. Lapisan Pipeline Pemrosesan (Pipeline Layer)

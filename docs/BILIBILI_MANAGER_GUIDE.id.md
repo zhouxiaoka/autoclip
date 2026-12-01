@@ -23,13 +23,13 @@ Fitur manajer Bilibili baru dirancang untuk pengguna pemula, menyediakan pengala
 ### Langkah Pertama: Tambah Akun Bilibili
 
 1. **Masuk ke Halaman Pengaturan**
-   - Klik navigasi kiri「Pengaturan」
-   - Pilih tab「Manajemen Akun Bilibili」
+   - Klik navigasi kiri "Pengaturan"
+   - Pilih tab "Manajemen Akun Bilibili"
 
 2. **Tambah Akun**
-   - Klik tombol「Kelola Akun Bilibili」
-   - Pilih tab「Manajemen Akun」
-   - Klik tombol「Tambah Akun」
+   - Klik tombol "Kelola Akun Bilibili"
+   - Pilih tab "Manajemen Akun"
+   - Klik tombol "Tambah Akun"
 
 3. **Dapatkan Cookie**
    - Buka situs Bilibili dan login
@@ -38,19 +38,19 @@ Fitur manajer Bilibili baru dirancang untuk pengguna pemula, menyediakan pengala
    - Refresh halaman
    - Temukan permintaan apa saja, klik untuk lihat
    - Di Request Headers temukan field Cookie
-   - Copy nilai Cookie (tidak termasuk prefix「Cookie: 」)
+   - Copy nilai Cookie (tidak termasuk prefix "Cookie: ")
 
 4. **Impor Akun**
    - Isi nama akun (untuk identifikasi)
    - Paste konten Cookie
-   - Klik「Tambah Akun」
+   - Klik "Tambah Akun"
 
 ### Langkah Kedua: Submit Clip
 
 1. **Pilih Clip**
    - Masuk ke halaman detail proyek
    - Temukan clip yang akan disubmit
-   - Klik tombol「Submit」di kartu clip
+   - Klik tombol "Submit" di kartu clip
 
 2. **Konfigurasi Info Submit**
    - Pilih akun Bilibili yang akan digunakan
@@ -59,7 +59,7 @@ Fitur manajer Bilibili baru dirancang untuk pengguna pemula, menyediakan pengala
    - Tambahkan deskripsi dan tag (opsional)
 
 3. **Mulai Submit**
-   - Klik tombol「Mulai Submit」
+   - Klik tombol "Mulai Submit"
    - Sistem akan memproses submit di latar belakang
    - Setelah submit selesai akan menampilkan notifikasi sukses
 
@@ -72,9 +72,9 @@ Fitur manajer Bilibili baru dirancang untuk pengguna pemula, menyediakan pengala
 - **Masa Berlaku**: Cookie biasanya berlaku 7-30 hari, perlu diperbarui setelah expired
 
 ### Tips Manajemen Akun
-- **Pengaturan Nama**: Gunakan nama bermakna, seperti「Akun Utama」「Akun Cadangan」
+- **Pengaturan Nama**: Gunakan nama bermakna, seperti "Akun Utama" "Akun Cadangan"
 - **Cek Rutin**: Disarankan cek status akun secara rutin, perbarui Cookie expired tepat waktu
-- **Strategi Multi-Akun**: Dapat set akun dengan fungsi berbeda, seperti「Akun Tes」「Akun Formal」
+- **Strategi Multi-Akun**: Dapat set akun dengan fungsi berbeda, seperti "Akun Tes" "Akun Formal"
 
 ### Tips Optimasi Submit
 - **Optimasi Judul**: Gunakan judul menarik, hindari terlalu panjang
@@ -92,7 +92,7 @@ Fitur manajer Bilibili baru dirancang untuk pengguna pemula, menyediakan pengala
 ### Batasan Penggunaan
 - **Batas Upload**: Patuhi aturan dan batasan upload Bilibili
 - **Norma Konten**: Pastikan konten sesuai norma komunitas Bilibili
-- **Kontrol Frekuensi**: Hindari submit频繁, hindari trigger risk control
+- **Kontrol Frekuensi**: Hindari submit terlalu sering, hindari trigger risk control
 
 ### Pemecahan Masalah
 - **Cookie Tidak Valid**: Cek format dan masa berlaku Cookie

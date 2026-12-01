@@ -21,7 +21,7 @@ Area Issue pernah dicampur "tidak bisa digunakan" dan "menurut saya seharusnya".
 | Featurebase / Productlane | Tidak digunakan | Versi gratis tidak memiliki API untuk Agent, berbayar mulai dari biaya bulanan |
 | Linear | Tidak digunakan | Tidak cocok sebagai tempat publik mengajukan permintaan |
 
-Pengguna yang tidak membuka GitHub menggunakan feedback dalam aplikasi. Mengikuti bahasa antarmuka. Klik kirim tidak melihat sakelar statistik anonim: kalimat masuk PostHog terlebih dahulu, ditulis ke GitHub setiap jam oleh `.github/workflows/ingest-feedback.yml`. Masalah buka Issue, ide buka Ideas, lainnya buka Q&A. Postingan ini带 `from-app` atau nomor feedback, hanya kotak masuk, tidak langsung menjadi kartu roadmap. Email tidak ditulis ke postingan publik. Ketika tidak ada konfigurasi atau kegagalan jaringan, aplikasi membuka halaman GitHub yang telah diisi.
+Pengguna yang tidak membuka GitHub menggunakan feedback dalam aplikasi. Mengikuti bahasa antarmuka. Klik kirim tidak melihat sakelar statistik anonim: kalimat masuk PostHog terlebih dahulu, ditulis ke GitHub setiap jam oleh `.github/workflows/ingest-feedback.yml`. Masalah buka Issue, ide buka Ideas, lainnya buka Q&A. Postingan ini membawa `from-app` atau nomor feedback, hanya kotak masuk, tidak langsung menjadi kartu roadmap. Email tidak ditulis ke postingan publik. Ketika tidak ada konfigurasi atau kegagalan jaringan, aplikasi membuka halaman GitHub yang telah diisi.
 
 ## Tiga Saluran
 
@@ -30,7 +30,7 @@ Pengguna
   │
   ├─ Ide, penggunaan, model, pertanyaan → Discussions
   ├─ Bug yang dapat direproduksi → Issue (template bug)
-  └─ Tidak ingin menggunakan GitHub → Feedback aplikasi (otomatis写入 Issue atau Discussions)
+  └─ Tidak ingin menggunakan GitHub → Feedback aplikasi (otomatis ditulis ke Issue atau Discussions)
           │
           ▼
      Produk Agent klasterisasi, deduplikasi, peringkingan
@@ -74,7 +74,7 @@ Project bernama **AutoClip Roadmap**, ditetapkan publik. Status hanya enam kolom
 | Kolom | Arti | Siapa yang memasukkannya |
 | --- | --- | --- |
 | Exploring | Muncul di komunitas, belum decided dikerjakan atau tidak | Agent dapat menyarankan, dimasukkan setelah manusia mengangguk |
-| Researching | Layak弄清楚 cara dan ruang lingkup | Harus dikonfirmasi manusia |
+| Researching | Layak memastikan cara dan ruang lingkup | Harus dikonfirmasi manusia |
 | Planned | Sudah berkomitmen, belum ditulis | Harus dikonfirmasi manusia |
 | Building | Sedang dikerjakan, atau kode sudah di main, belum rilis | Harus dikonfirmasi manusia |
 | Testing | Ada paket atau versi dapat dijalankan, menunggu manusia melihat | Harus dikonfirmasi manusia |
@@ -108,7 +108,7 @@ Ketika Anda mengatakan "tindakan yang paling didorong tinggi 30 hari terakhir, b
 
 ## Papan Awal
 
-Di bawah adalah versi pertama yang diurutkan sesuai状态 repositori 2026-09-21, bukan hasil voting komunitas.
+Di bawah adalah versi pertama yang diurutkan sesuai status repositori 2026-09-21, bukan hasil voting komunitas.
 Testing kosong: belum ada entri "ada paket, sedang diverifikasi pengguna". Sejarah versi yang telah dirilis ditulis di deskripsi Project, tidak membuka Issue terpisah.
 
 Field lengkap di [roadmap-seed.json](community/roadmap-seed.json).
@@ -152,7 +152,7 @@ Rilis berikutnya melihat apa yang sudah terkumpul di Building, tidak menentukan 
 3. **Antarmuka plugin identifikasi dan scoring umum masih dievaluasi.** #67 sudah mengimplementasikan SenseVoiceSmall opsional sesuai persyaratan integrasi maintainer 2026-09-30, lihat [PR #244](https://github.com/zhouxiaoka/autoclip/pull/244) dan [Konfigurasi Model](AI_MODEL_CONFIGURATION.id.md#sensevoice-lokal-67); entry transkripsi saat ini bertanggung jawab untuk routing seragam, timestamp kata harus lengkap, monoton, dan tidak melampaui audio. Pengiriman ini tidak mewakili semua model FunASR atau kerangka plugin umum selesai. Akun masih menunggu notarisasi dan penandatanganan kode selesai, tidak membuka karena bahasa antarmuka sudah diluncurkan.
 4. **Permintaan komunitas baru tidak menyelip di depan keempat hal ini** kecuali itu replikasi salah satunya, misalnya klip hasil kosong.
 
-Quackback hanya dimulai proyek ketika memenuhi ketiga kondisi berikut, tidak满足 satu kondisi lanjut gunakan GitHub:
+Quackback hanya dimulai proyek ketika memenuhi ketiga kondisi berikut, tidak memenuhi satu kondisi lanjut gunakan GitHub:
 
 - Selama empat minggu berturut-turut, postingan baru dari non-kontributor di Ideas dan Use Cases melimpah sehingga triage mingguan tidak tertangani
 - Di feedback aplikasi, pengguna tanpa GitHub menjadi mayoritas, sementara PostHog sudah tidak dapat membuat roadmap publik

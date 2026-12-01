@@ -6,7 +6,7 @@ Feedback pengguna menunjukkan impor cookie gagal, menampilkan error "Request fai
 
 ## Analisis Masalah
 
-Setelah排查, ditemukan masalah berikut:
+Setelah penelusuran, ditemukan masalah berikut:
 
 1. **Ketidakcocokan Format Data**: Format data cookie yang diteruskan API tidak sesuai dengan format yang diharapkan `bilibili_service.py`
 2. **Logika Validasi Cookie**: Fungsi validasi mengharapkan struktur data tertentu, tetapi yang diteruskan sebenarnya adalah dictionary cookie mentah

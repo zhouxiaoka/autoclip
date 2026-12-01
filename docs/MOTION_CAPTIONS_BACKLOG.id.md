@@ -1,6 +1,6 @@
 # Subtitle Gerak: Tindak Lanjut Berikutnya
 
-2026-09-22 pengguna secara eksplisit meminta「pengemasan video final diselesaikan dulu, subtitle gerak dijadwalkan kemudian」. Karaoke, highlight per kata, dan sapuan warna per huruf tidak masuk dalam pengiriman pengemasan putaran ini, juga bukan dependensi baru RC 1.4. Versi dan tanggal spesifik dijadwalkan terpisah, saat ini tidak melanjutkan pengembangan.
+2026-09-22 pengguna secara eksplisit meminta "pengemasan video final diselesaikan dulu, subtitle gerak dijadwalkan kemudian". Karaoke, highlight per kata, dan sapuan warna per huruf tidak masuk dalam pengiriman pengemasan putaran ini, juga bukan dependensi baru RC 1.4. Versi dan tanggal spesifik dijadwalkan terpisah, saat ini tidak melanjutkan pengembangan.
 
 Dasar yang ada dipertahankan: permintaan Whisper lokal mengambil waktu kata nyata, menyimpan file samping dengan hash SRT; parsing subtitle membedakan waktu ASR dan estimasi, editing/terjemahan membuat penyelarasan lama tidak berlaku. Saat ini tidak ada saklar efek gerak yang dapat dioperasikan pengguna.
 

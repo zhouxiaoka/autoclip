@@ -78,7 +78,7 @@ curl -f http://localhost:8000/api/v1/health/
 | Proyek terus mengantri | Apakah `celery-worker` dan Redis sehat, apakah parameter antrian khusus dari orkestrasi dipertahankan |
 | Permission denied / database read-only | Apakah `data/`, `logs/`, `uploads/` dapat ditulis pengguna container |
 | Pengujian model gagal | Penyedia, nama model, API Key dan Base URL yang disimpan; apakah model lokal dapat diakses dari container |
-| Tidak menghasilkan klip |排查 subtitle, analisis, skor, tahap ekspor, lihat [FAQ](FAQ.id.md) |
+| Tidak menghasilkan klip | Telusuri subtitle, analisis, skor, tahap ekspor, lihat [FAQ](FAQ.id.md) |
 
 Saat mengubah port host host, hanya ubah sisi kiri pemetaan, misalnya `"3001:3000"`, lalu akses dengan port host host yang baru. Jangan hapus database untuk mengatasi masalah mulai.
 

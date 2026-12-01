@@ -9,7 +9,7 @@ Tanggal pembaruan tidak sama dengan validitas. Untuk menentukan apakah file dapa
 | `frontend/` | UI bersama Web dan desktop, satu-satunya dependensi Node dan file lock |
 | `backend/` | Web, desktop, CLI, MCP, dan pemrosesan transkripsi/edit |
 | `src-tauri/` | Host desktop dan konfigurasi Rust; build menggunakan `cargo tauri` |
-| `scripts/` | Build, validasi,维护 komunitas, dan logika manajemen runtime bersama |
+| `scripts/` | Build, validasi, pemeliharaan komunitas, dan logika manajemen runtime bersama |
 | `docs/README.md` | Indeks dokumentasi penggunaan dan pengembangan |
 | `requirements.txt` / `pyproject.toml` | Dependensi Python dan entry point paket CLI/MCP, bukan file duplikat |
 | `Dockerfile*` / `docker-compose*.yml` | Rute container berbeda untuk Web produksi dan pengembangan sumber |
@@ -45,4 +45,4 @@ Mempertahankan nama file agar perintah, bookmark, dan kebiasaan penggunaan yang 
 - SYSTEM_REBUILD_GUIDE ditandai sebagai catatan troubleshooting sejarah; snapshot lama di bawah HANDOFF, CHANGELOG, dan catatan validasi yang ada dipertahankan sebagai bukti yang dapat dilacak, bukan sebagai langkah operasi saat ini.
 - Backup sementara, kunci, model yang diunduh, dan artifact mengikuti [kebijakan arsip](REPOSITORY_ARCHIVE_POLICY.id.md) tetap di luar Git, tidak boleh menghapus data mesin pengguna hanya karena pengaturan ini.
 
-Untuk pembersihan file selanjutnya, pertama perbarui referensi dan verifikasi rute yang terpengaruh, lalu hapus implementasi yang tidak memiliki Kegunaan; jangan hanya menilai berdasarkan标签 `last year` GitHub.
+Untuk pembersihan file selanjutnya, pertama perbarui referensi dan verifikasi rute yang terpengaruh, lalu hapus implementasi yang tidak memiliki Kegunaan; jangan hanya menilai berdasarkan label `last year` GitHub.

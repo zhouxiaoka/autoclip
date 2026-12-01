@@ -15,12 +15,12 @@
 
 ## Instalasi dan Penggunaan
 
-| Konten | 中文 | English | Indonesian |
+| Konten | Tionghoa | English | Indonesian |
 | --- | --- | --- | --- |
-| Instalasi dan Produksi Pertama | [安装指南](USER_INSTALLATION_GUIDE.md) | [Installation](USER_INSTALLATION_GUIDE.en.md) | [Panduan Instalasi](USER_INSTALLATION_GUIDE.id.md) |
-| Biaya, Subtitle, Model, dan Pemecahan Masalah | [常见问题](FAQ.md) | [FAQ](FAQ.en.md) | [FAQ](FAQ.id.md) |
+| Instalasi dan Produksi Pertama | [Panduan Instalasi](USER_INSTALLATION_GUIDE.md) | [Installation](USER_INSTALLATION_GUIDE.en.md) | [Panduan Instalasi](USER_INSTALLATION_GUIDE.id.md) |
+| Biaya, Subtitle, Model, dan Pemecahan Masalah | [Pertanyaan Umum](FAQ.md) | [FAQ](FAQ.en.md) | [FAQ](FAQ.id.md) |
 | Penyebaran Docker dan Cadangan | [Docker](DOCKER.md) | [Docker](DOCKER.en.md) | [Docker](DOCKER.id.md) |
-| Keterangan Privasi | [中文](PRIVACY.md) | [English](PRIVACY.en.md) | [Privasi](PRIVACY.id.md) |
+| Keterangan Privasi | [Tionghoa](PRIVACY.md) | [English](PRIVACY.en.md) | [Privasi](PRIVACY.id.md) |
 
 ## Pengembangan dan Lanjutan
 

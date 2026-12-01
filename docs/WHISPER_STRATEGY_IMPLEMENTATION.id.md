@@ -175,7 +175,7 @@ sudo apt install ffmpeg  # Ubuntu
 4. **Biaya Lebih Rendah**: Penggunaan gratis, tanpa biaya API
 
 ### Skenario Penerapan
-Strategi ini特别适合:
+Strategi ini sangat cocok untuk:
 - Skenario yang membutuhkan pengeditan subtitle berkualitas tinggi
 - Pemrosesan konten multi-bahasa
 - Proyek dengan persyaratan presisi timestamp tinggi

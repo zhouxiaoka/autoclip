@@ -37,7 +37,7 @@ whisper --help
 
 **Pilihan Model:**
 - `tiny`: 39MB, tercepat, akurasi lebih rendah
-- `base`: 74MB,较 cepat, akurasi menengah (default)
+- `base`: 74MB, lebih cepat, akurasi menengah (default)
 - `small`: 244MB, kecepatan menengah, akurasi lebih tinggi
 - `medium`: 769MB, lebih lambat, akurasi sangat tinggi
 - `large`: 1550MB, paling lambat, akurasi tertinggi

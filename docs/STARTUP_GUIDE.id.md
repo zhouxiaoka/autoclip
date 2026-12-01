@@ -21,13 +21,13 @@ Edit `.env` untuk mengonfigurasi model dan Redis, lihat [env.example](env.exampl
 ```bash
 ./start_autoclip.sh             # Jalankan di foreground, Ctrl+C hentikan layanan startup ini
 ./quick_start.sh                # Proses startup yang sama, setelah pemeriksaan health masuk ke background
-./status_autoclip.sh            # Mengembalikan status non-nol表示服务缺失或检查失败
+./status_autoclip.sh            # Mengembalikan status non-nol sebagai indikasi layanan hilang atau pemeriksaan gagal
 ./stop_autoclip.sh              # Hentikan layanan dan sub-proses yang dicatat untuk checkout saat ini
 ```
 
 Skrip dijalankan dari direktori tempatnya berada, dapat dipanggil dari direktori lain. Mode background juga dapat menggunakan `./start_autoclip.sh --detach`. API default `http://localhost:8000`, web `http://localhost:3000`; gunakan variabel lingkungan `BACKEND_PORT` / `FRONTEND_PORT` untuk menyesuaikan. Launcher tidak akan membunuh proses lain yang menggunakan port; konfirmasi layanan yang bersangkutan lalu tangani konflik port.
 
-Catatan operasi disimpan di `backend.pid` / `frontend.pid` / `celery.pid` dan `.pid.json` yang sesuai, log berada di `logs/`. Verifikasi perintah proses, direktori kerja, dan waktu pembuatan sebelum menghentikan; ketika tidak dapat mengonfirmasi kepemilikan akan error, tidak akan mencari global dan终止 Vite/Celery. Redis mungkin dibagikan dengan proyek lain, skrip berhenti tidak akan menutupnya.
+Catatan operasi disimpan di `backend.pid` / `frontend.pid` / `celery.pid` dan `.pid.json` yang sesuai, log berada di `logs/`. Verifikasi perintah proses, direktori kerja, dan waktu pembuatan sebelum menghentikan; ketika tidak dapat mengonfirmasi kepemilikan akan error, tidak akan mencari global dan menghentikan Vite/Celery. Redis mungkin dibagikan dengan proyek lain, skrip berhenti tidak akan menutupnya.
 
 Database dibuat oleh fungsi inisialisasi bersama. Apabila diperlukan jalankan `python init_database.py`, tidak akan menghapus data yang ada; jangan gunakan penghapusan database untuk mengatasi kegagalan mulai.
 

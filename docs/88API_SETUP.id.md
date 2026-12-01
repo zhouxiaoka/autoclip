@@ -12,10 +12,10 @@ Daftar melalui [Tautan Promosi Eksklusif AutoClip](https://88api.ai/sign-up?aff=
 
 ### Versi Baru: Pilih 88API Langsung
 
-1. Buka「Pengaturan → Penyedia dan Model」, pilih **88API** di grup「Direkomendasikan」; dapat juga dikonfigurasi di halaman utama saat pertama kali digunakan.
+1. Buka "Pengaturan → Penyedia dan Model", pilih **88API** di grup "Direkomendasikan"; dapat juga dikonfigurasi di halaman utama saat pertama kali digunakan.
 2. Isi 88API Key. Alamat interface sudah disetel ke `https://api.88api.ai/v1`, tidak perlu diisi manual. `https://88api.ai/v1` yang sudah disimpan masih dapat digunakan, tidak akan diubah.
-3. Tunggu daftar model akun dimuat, pilih model untuk analisis subtitle; jika perlu melihat gambar, pilih model visual di「Pemahaman Visual」.
-4. Klik「Tes Koneksi」, lalu simpan. Verifikasi efek analisis aktual dengan materi pendek terlebih dahulu.
+3. Tunggu daftar model akun dimuat, pilih model untuk analisis subtitle; jika perlu melihat gambar, pilih model visual di "Pemahaman Visual".
+4. Klik "Tes Koneksi", lalu simpan. Verifikasi efek analisis aktual dengan materi pendek terlebih dahulu.
 
 Tidak ada default model teks atau daftar akun yang disetel, ID model akurat dan hak akses mengacu pada daftar yang dikembalikan akun. Tanpa Key, gambar dan direktori suara yang ditampilkan hanya referensi, tidak mewakili hak akun.
 
@@ -24,7 +24,7 @@ Tidak ada default model teks atau daftar akun yang disetel, ID model akurat dan 
 
 ### Versi Lama: Masuk Melalui Interface Kompatibel OpenAI
 
-Jika daftar penyedia belum menampilkan 88API, pilih「Custom OpenAI Compatible Interface」, isi konten berikut:
+Jika daftar penyedia belum menampilkan 88API, pilih "Custom OpenAI Compatible Interface", isi konten berikut:
 
 | Item Konfigurasi | Konten |
 | --- | --- |
@@ -33,7 +33,7 @@ Jika daftar penyedia belum menampilkan 88API, pilih「Custom OpenAI Compatible I
 | API Key | API Key yang dibuat di dashboard 88API |
 | Model | ID model akurat yang tersedia dan mendukung Chat Completions untuk akun saat ini |
 
-`/v1` di alamat hanya diisi sekali, jangan tambahkan `/chat/completions`. Setelah memilih model, klik「Tes Koneksi」, lalu simpan.
+`/v1` di alamat hanya diisi sekali, jangan tambahkan `/chat/completions`. Setelah memilih model, klik "Tes Koneksi", lalu simpan.
 
 ## CLI / MCP
 

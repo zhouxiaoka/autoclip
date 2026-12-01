@@ -1,6 +1,6 @@
 # AutoClip Baris Perintah, MCP, dan Model Lokal
 
-**Bahasa Indonesia** · [English](MCP.en.md) · [日本語](MCP.ja.md) · [한국어](MCP.ko.md) · [Español](MCP.es.md) · [Deutsch](MCP.de.md)
+**Bahasa Indonesia** · [English](MCP.en.md) · [JA](MCP.ja.md) · [한국어](MCP.ko.md) · [Español](MCP.es.md) · [Deutsch](MCP.de.md)
 
 Tiga penggunaan yang ditujukan untuk developer, semua menggunakan pipa dan direktori data yang sama dengan aplikasi desktop:
 
@@ -94,7 +94,7 @@ autoclip --version
 Tanpa menginstal paket: `python -m backend.cli ...` (di akar repositori).
 
 Memerlukan ffmpeg di PATH (`brew install ffmpeg`). Video tanpa subtitle memerlukan Whisper lokal: `pip install faster-whisper`,
-atau di aplikasi desktop 「Pengaturan → Model Default → Ubah Suara ke Teks」instal satu klik (kedua berbagi direktori model).
+atau di aplikasi desktop "Pengaturan → Model Default → Ubah Suara ke Teks" instal satu klik (kedua berbagi direktori model).
 
 Periksa kesehatan terlebih dahulu:
 
@@ -310,7 +310,7 @@ Inti adalah antarmuka kompatibel OpenAI + `base_url`, preset hanya mengisi alama
 | `ollama` | `http://localhost:11434/v1` | `qwen2.5:7b` | `ollama pull qwen2.5:7b`; efek analisis subtitle Mandarin stabil |
 | `lmstudio` | `http://localhost:1234/v1` | (mengacu pada yang terdaftar server) | Muat model di LM Studio dan mulai Local Server |
 
-**Halaman Pengaturan**: dropdown penyedia model menambahkan 「Ollama (Lokal)」「LM Studio (Lokal)」; setelah dipilih menampilkan alamat layanan (port dapat diubah / mesin LAN),
+**Halaman Pengaturan**: dropdown penyedia model menambahkan "Ollama (Lokal)" "LM Studio (Lokal)"; setelah dipilih menampilkan alamat layanan (port dapat diubah / mesin LAN),
 mengambil `/v1/models` secara otomatis menampilkan model pilihan, menyembunyikan API Key. Saat beralih kembali ke provider cloud, nama model otomatis kembali ke default provider tersebut.
 
 **Backend**: `settings.json` menyimpan `llm_provider` sebagai `ollama` / `lmstudio`, `LLMManager._apply_local_preset` menguraikan saat memuat menjadi

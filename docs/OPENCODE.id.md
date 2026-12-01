@@ -40,7 +40,7 @@ Perintah ini melakukan:
 | `--scope global` (default) | Konfigurasi global `~/.config/opencode/opencode.json` |
 | `--scope project --dir <direktori>` | Hanya berlaku di proyek ini: `<direktori>/opencode.json` |
 | `--name <nama>` | Nama layanan di konfigurasi (default `autoclip`; tool di opencode akan memiliki awalan `autoclip_`) |
-| `--print` / `--json` | Hanya cetak potongan /输出 laporan yang dapat dibaca mesin |
+| `--print` / `--json` | Hanya cetak potongan /keluaran laporan yang dapat dibaca mesin |
 
 Variabel lingkungan: jika `OPENCODE_CONFIG` diatur, tulis secara ketat ke file yang ditunjuknya, tidak mengubah `.jsonc` di direktori yang sama; jika `XDG_CONFIG_HOME` diatur, gunakan `$XDG_CONFIG_HOME/opencode/opencode.json`.
 

@@ -37,7 +37,7 @@ Sistem **tidak perlu** menginstal Python / ffmpeg terlebih dahulu — skrip meny
 ```bash
 # Picu manual: halaman repositori → Actions → "Desktop Build (macOS arm64)" → Run workflow
 
-# Atau trigger dengan tag, dan otomatis挂载 DMG ke GitHub Release:
+# Atau trigger dengan tag, dan otomatis memasang DMG ke GitHub Release:
 git tag v1.0.0
 git push origin v1.0.0
 ```
@@ -58,7 +58,7 @@ Jalankan app di command line untuk melihat output backend:
 ```
 Seharusnya terlihat `Backend started on port: XXXXX` dan `Application startup complete`.
 
-| Gejala |排查 |
+| Gejala | penelusuran |
 |------|------|
 | `ModuleNotFoundError: No module named 'X'` | Tambahkan `X` ke `requirements.txt` dan build ulang (pemeriksaan dependensi saat build seharusnya sudah menangkap, seharusnya tidak terjadi)|
 | Jendela layar hitam | Frontend tidak ter-mount, lihat konsol WebView; biasanya masalah build/resource |

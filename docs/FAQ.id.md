@@ -75,7 +75,7 @@ Anda masih dapat menggunakan Whisper lokal. Video tanpa subtitle harus mengunduh
 
 ### Bagaimana jika menginstal Whisper di Windows masih mengatakan mlx-whisper hanya mendukung Apple Silicon?
 
-Jika menginstal Whisper lokal dari Pengaturan → Model default → "Ucapan ke subtitle" masih menampilkan error merah 「mlx-whisper hanya mendukung Apple Silicon (macOS)」 di Windows atau sistem non-Mac lainnya, perbarui ke **v1.3.3** atau lebih baru (termasuk [#145](https://github.com/zhouxiaoka/autoclip/pull/145)). Di desktop, gunakan Pengaturan → Aplikasi → Periksa pembaruan, atau unduh dari [Releases](https://github.com/zhouxiaoka/autoclip/releases). Build lama menampilkan pesan itu dan memblokir instalasi secara keliru. Setelah Anda memperbarui, instal lagi. Lihat [#141](https://github.com/zhouxiaoka/autoclip/issues/141).
+Jika menginstal Whisper lokal dari Pengaturan → Model default → "Ucapan ke subtitle" masih menampilkan error merah "mlx-whisper hanya mendukung Apple Silicon (macOS)" di Windows atau sistem non-Mac lainnya, perbarui ke **v1.3.3** atau lebih baru (termasuk [#145](https://github.com/zhouxiaoka/autoclip/pull/145)). Di desktop, gunakan Pengaturan → Aplikasi → Periksa pembaruan, atau unduh dari [Releases](https://github.com/zhouxiaoka/autoclip/releases). Build lama menampilkan pesan itu dan memblokir instalasi secara keliru. Setelah Anda memperbarui, instal lagi. Lihat [#141](https://github.com/zhouxiaoka/autoclip/issues/141).
 
 ### Mengapa tidak ada klip yang dihasilkan?
 
