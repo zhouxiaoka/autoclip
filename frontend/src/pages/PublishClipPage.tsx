@@ -143,9 +143,10 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const [error, setError] = useState<string | null>(null)
   const [results, setResults] = useState<PlatformResult[]>([])
   const [cover, setCover] = useState<CoverView | null>(null)
-  const [coverTitle, setCoverTitle] = useState('')
-  const [coverSubtitle, setCoverSubtitle] = useState('')
-  const [coverBadge, setCoverBadge] = useState('')
+  // Keep an untouched field distinct from one the user cleared while the cover was loading.
+  const [coverTitle = '', setCoverTitle] = useState<string>()
+  const [coverSubtitle = '', setCoverSubtitle] = useState<string>()
+  const [coverBadge = '', setCoverBadge] = useState<string>()
   const [coverBusy, setCoverBusy] = useState(false)
   const [coverHint, setCoverHint] = useState<string | null>(null)
   const coverJob = useRef(0)
@@ -189,11 +190,12 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
         }
         const nextTitle = clip?.generated_title || clip?.title || ''
         setClipTitle(nextTitle)
-        setCoverTitle(existing?.title || nextTitle)
+        setCoverTitle(current => current ?? (existing?.title || nextTitle))
         if (existing && hasCover) {
           setCover(existing)
-          if (existing.subtitle) setCoverSubtitle(existing.subtitle)
-          if (existing.badge) setCoverBadge(existing.badge)
+          const { subtitle, badge } = existing
+          if (subtitle) setCoverSubtitle(current => current ?? subtitle)
+          if (badge) setCoverBadge(current => current ?? badge)
         }
         setTarget('confirmed')
       } catch (err) {

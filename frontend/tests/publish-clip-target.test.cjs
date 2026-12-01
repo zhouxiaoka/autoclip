@@ -12,7 +12,7 @@ const existingCover = { ok: true, platform: 'bilibili', url: 'data:image/png;bas
 const failure = (status, detail) => ({ response: { status, data: { detail } } })
 const missing = failure(404, '项目 project 没有切片 target')
 const button = label => [...host.querySelectorAll('button')].find(node => node.textContent === label)
-let browser, ui, root, host
+let browser, ui, root, host, router
 
 before(async () => {
   const { Window } = await import('happy-dom')
@@ -26,6 +26,8 @@ before(async () => {
 
 afterEach(() => {
   if (root) React.act(() => root.unmount())
+  router?.dispose()
+  router = null
   host?.remove()
   root = null
 })
@@ -38,7 +40,7 @@ after(() => {
   delete global.window
 })
 
-async function mount({ rows = [other], complete = false, cover = emptyCover, configured = true, recover = false, projectError, props = {} } = {}) {
+async function mount({ rows = [other], complete = false, cover = emptyCover, configured = true, recover = false, projectError, props = {}, routed = false } = {}) {
   const calls = { lists: 0, profiles: 0, coverReads: 0, covers: 0, publishes: 0 }
   const projectApi = {
     getProject: async () => {
@@ -53,11 +55,12 @@ async function mount({ rows = [other], complete = false, cover = emptyCover, con
     },
     getClipVideoUrl: () => 'data:video/mp4;base64,',
   }
-  const { PublishClip } = loadTs(src('pages/PublishClipPage.tsx'), {
+  const route = require('react-router-dom')
+  const { PublishClip, default: PublishClipPage } = loadTs(src('pages/PublishClipPage.tsx'), {
     '../services/api': { projectApi },
     '../analytics/studio': {}, '../analytics/observer': { workflow: { generation: () => 1, active: () => false } },
     '../i18n': { default: { language: 'zh' }, t: key => key }, 'react-i18next': { useTranslation() {} },
-    'react-router-dom': { useNavigate: () => () => {} }, '../ui': ui, './publish-clip.css': {},
+    'react-router-dom': routed ? route : { useNavigate: () => () => {} }, '../ui': ui, './publish-clip.css': {},
     '../features/studio/api': {}, '../utils/externalLinks': {},
     '../publish/uploadPostApi': { uploadPostApi: {
       getConfig: async () => ({ configured, user: 'test-profile' }),
@@ -67,9 +70,11 @@ async function mount({ rows = [other], complete = false, cover = emptyCover, con
     '../publish/bilibiliApi': { bilibiliApi: { getConfig: async () => ({ configured }) } },
     '../publish/coverApi': { coverApi: {
       get: async (projectId, clipId, platform) => {
-        assert.deepEqual([projectId, clipId, platform], ['project', target.id, 'bilibili'])
+        assert.deepEqual([projectId, platform], ['project', 'bilibili'])
+        if (!routed) assert.equal(clipId, target.id)
         calls.coverReads++
         if (recover && calls.coverReads > 1) return emptyCover
+        if (typeof cover === 'function') return cover(clipId)
         if (cover?.response) throw cover
         return cover
       },
@@ -78,7 +83,14 @@ async function mount({ rows = [other], complete = false, cover = emptyCover, con
   })
   host = document.body.appendChild(document.createElement('div'))
   root = require('react-dom/client').createRoot(host)
-  await React.act(async () => root.render(React.createElement(PublishClip, { projectId: 'project', clipId: target.id, search: '', ...props })))
+  let page = React.createElement(PublishClip, { projectId: 'project', clipId: target.id, search: '', ...props })
+  if (routed) {
+    router = route.createMemoryRouter([{ path: '/project/:id/publish/:clipId', element: React.createElement(PublishClipPage) }], {
+      initialEntries: ['/project/project/publish/target'],
+    })
+    page = React.createElement(route.RouterProvider, { router, future: { v7_startTransition: true } })
+  }
+  await React.act(async () => root.render(page))
   return calls
 }
 
@@ -157,4 +169,64 @@ test('the embedded Studio export keeps its existing publish confirmation and ski
   assert.equal(button('开始发布').disabled, false)
   await React.act(async () => button('开始发布').click())
   assert.deepEqual([calls.lists, calls.profiles, calls.coverReads, calls.covers, calls.publishes], [0, 1, 0, 0, 1])
+})
+
+function deferred() {
+  let resolve
+  const promise = new Promise(done => { resolve = done })
+  return { promise, resolve }
+}
+
+const coverInput = label => host.querySelector('input[aria-label="' + label + '"]')
+const coverLabels = ['封面标题', '封面副标题', '封面角标']
+const coverValues = () => coverLabels.map(label => coverInput(label).value)
+const savedText = { ...existingCover, title: 'Saved title', subtitle: 'Saved subtitle', badge: 'Saved badge' }
+
+async function editCover(label, value) {
+  const input = coverInput(label)
+  await React.act(async () => {
+    Object.getOwnPropertyDescriptor(browser.HTMLInputElement.prototype, 'value').set.call(input, value)
+    input.dispatchEvent(new browser.Event('input', { bubbles: true }))
+  })
+}
+
+test('late cover text preserves edits in all three fields, including an intentional clear', async () => {
+  const pending = deferred()
+  const calls = await mount({ cover: pending.promise })
+  assert.equal(calls.profiles, 1)
+  assert.ok(button('生成封面').disabled)
+  assert.ok(button('开始发布').disabled)
+  await editCover('封面标题', 'My title')
+  await editCover('封面副标题', 'Temporary subtitle')
+  await editCover('封面副标题', '')
+  await editCover('封面角标', 'My badge')
+  await React.act(async () => { button('生成封面').click(); button('开始发布').click() })
+  assert.deepEqual([calls.coverReads, calls.covers, calls.publishes], [1, 0, 0])
+  await React.act(async () => pending.resolve(savedText))
+  assert.deepEqual(coverValues(), ['My title', '', 'My badge'])
+  assert.equal(button('开始发布').disabled, false)
+  assert.deepEqual([calls.covers, calls.publishes], [0, 0])
+})
+
+test('a delayed response populates only untouched fields, including the clip title fallback', async () => {
+  const pending = deferred()
+  await mount({ rows: [target], cover: pending.promise })
+  await editCover('封面副标题', 'My subtitle')
+  await React.act(async () => pending.resolve({ ...savedText, title: '' }))
+  assert.deepEqual(coverValues(), [target.title, 'My subtitle', savedText.badge])
+})
+
+test('navigating to a new publish route resets edits and ignores the old clip response', async () => {
+  const first = deferred()
+  const second = deferred()
+  const calls = await mount({ rows: [target, other], routed: true, cover: id => id === target.id ? first.promise : second.promise })
+  await editCover('封面标题', 'First clip edit')
+  await React.act(async () => router.navigate('/project/project/publish/other'))
+  await React.act(async () => first.resolve({ ...savedText, title: 'First clip result' }))
+  assert.deepEqual(coverValues(), ['', '', ''])
+  assert.ok(button('开始发布').disabled)
+  assert.deepEqual([calls.coverReads, calls.covers, calls.publishes], [2, 0, 0])
+  await React.act(async () => second.resolve(savedText))
+  assert.deepEqual(coverValues(), [savedText.title, savedText.subtitle, savedText.badge])
+  assert.equal(button('开始发布').disabled, false)
 })
