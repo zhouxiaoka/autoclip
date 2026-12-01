@@ -512,13 +512,30 @@ export const projectApi = {
     try {
       // 只从数据库获取数据，不再回退到文件系统
       console.log('🔍 Calling clips API for project:', projectId)
-      const response = await api.get(`/clips/?project_id=${projectId}`)
-      console.log('📦 Raw API response:', response)
-      const clips = (response as any).items || response || []
+      type SourceClip = {
+        id: string; title: string; start_time: number; end_time: number; duration?: number; score?: number
+        clip_metadata?: Partial<Pick<Clip, 'recommend_reason' | 'outline' | 'content' | 'chunk_index'>>
+      }
+      type ClipPage = { items: SourceClip[]; pagination?: { pages: number; has_next: boolean } }
+      const clipsById = new Map<string, SourceClip>()
+      let lastPage = 1
+      for (let page = 1; page <= lastPage; page++) {
+        const response = await api.get<unknown, ClipPage | SourceClip[]>('/clips/', {
+          params: { project_id: projectId, page, size: 100 },
+        })
+        const items = Array.isArray(response) ? response : response.items
+        for (const clip of items) {
+          if (!clipsById.has(clip.id)) clipsById.set(clip.id, clip)
+        }
+        if (Array.isArray(response) || !response.pagination?.has_next || !items.length) break
+        // A project can gain clips while paging. A new load will pick up later pages.
+        if (page === 1) lastPage = response.pagination.pages
+      }
+      const clips = Array.from(clipsById.values())
       console.log('📋 Extracted clips:', clips.length, 'clips found')
       
       // 转换后端数据格式为前端期望的格式
-      const convertedClips = clips.map((clip: any) => {
+      const convertedClips = clips.map(clip => {
         // 转换秒数为时间字符串格式
         const formatSecondsToTime = (seconds: number) => {
           const hours = Math.floor(seconds / 3600)
