@@ -477,6 +477,16 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
             </> : <>
               <time className="meta" dateTime={project.created_at}>{dayjs(project.created_at).fromNow()}</time>
               <div className="ac-card-actions">
+                {normalizedStatus === 'completed' && (
+                  <Btn
+                    variant="text"
+                    size="sm"
+                    onClick={() => navigate(`/project/${project.id}/studio`)}
+                    title={t('studio.workbench.open_workbench')}
+                  >
+                    {t('studio.workbench.view_studio')}
+                  </Btn>
+                )}
                 {(normalizedStatus === 'processing' || normalizedStatus === 'importing') && !isManaged && <Btn variant="text" size="sm" loading={isRetrying} onClick={() => handleRetry()} title={t("重新提交任务")}><Icon.Refresh /></Btn>}
                 <Btn variant="danger" size="sm" onClick={() => setDeleteOpen(true)} title={t("删除")} aria-label={t("删除")}><Icon.Trash /></Btn>
               </div>

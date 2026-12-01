@@ -27,7 +27,7 @@ import FeedbackDialog from '../components/FeedbackDialog'
 import DiagnosticsDialog from '../features/diagnostics/DiagnosticsDialog'
 import FailureHint from '../features/diagnostics/FailureHint'
 import { nextLiveFailure } from '../features/diagnostics/failureHintPolicy'
-import { Btn, Icon, parseTimecode, fmtDuration } from '../ui'
+import { Btn, Icon, Segmented, parseTimecode, fmtDuration } from '../ui'
 import { openExternalLink } from '../utils/externalLinks'
 import { flagAssigned } from '../analytics/flags'
 import { trackLegacyEntry } from '../analytics/studio'
@@ -373,7 +373,19 @@ const ProjectDetailPage: React.FC = () => {
             </div>
           </div>
           {isCompleted && (
-            <Btn onClick={() => navigate(`/project/${currentProject.id}/publish`)}>{t("发布记录")}</Btn>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '0 0 auto' }}>
+              <Segmented
+                size="sm"
+                ariaLabel={t('studio.workbench.view_switch')}
+                value="overview"
+                options={[
+                  { value: 'overview', label: t('studio.workbench.view_overview') },
+                  { value: 'studio', label: t('studio.workbench.view_studio') },
+                ]}
+                onChange={value => { if (value === 'studio') navigate(`/project/${currentProject.id}/studio`) }}
+              />
+              <Btn onClick={() => navigate(`/project/${currentProject.id}/publish`)}>{t("发布记录")}</Btn>
+            </div>
           )}
           {!isVisual && currentProject.status === 'pending' && (
             <Btn variant="cta" onClick={() => { trackLegacyEntry({ legacy_action: 'start_processing' }, flagAssigned('hide_legacy_entrypoints')); void handleStartProcessing() }} loading={statusLoading}>{t("开始处理")}</Btn>

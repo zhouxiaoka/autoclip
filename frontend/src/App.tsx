@@ -42,14 +42,16 @@ function SponsorPromoHost() {
 
 function App() {
   console.log('🎬 App组件已加载');
+  const location = useLocation()
   usePageviewTracking()
   useEffect(() => startWorkflowObserver(), [])
   useEffect(() => startKeyGuideWatch(), [])
+  const inStudioWorkbench = /^\/project\/[^/]+\/studio(\/[^/]+)?$/.test(location.pathname) && !new URLSearchParams(location.search).get('publish')
 
   return (
     <UpdateProvider>
       <Layout>
-        <Header />
+        {!inStudioWorkbench && <Header />}
         <SponsorPromoHost />
         <SettingsReturnListener />
         <KeyGuidePrompt />
@@ -60,6 +62,7 @@ function App() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/import/:id" element={<ImportReview />} />
+            <Route path="/project/:id/studio" element={<StudioEditor />} />
             <Route path="/project/:id/studio/:draftId" element={<StudioEditor />} />
             <Route path="/project/:id/publish/week" element={<PublishWeekPage />} />
             <Route path="/project/:id/publish/:clipId" element={<PublishClipPage />} />

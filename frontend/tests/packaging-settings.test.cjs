@@ -5,11 +5,13 @@ const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8')
 const settings=read('src/features/studio/PackagingSettings.tsx')
 const panel=read('src/features/studio/DraftSettingsPanel.tsx')
 const editor=read('src/features/studio/StudioEditor.tsx')
+const reducer=read('src/features/studio/editor/editorReducer.ts')
 const types=read('src/features/studio/types.ts')
 
 test('draft edits keep template packaging intact on save',()=>{
  assert.match(types,/packaging\?: Packaging \| null/)
- assert.match(editor,/const patch = \(changes: Partial<Draft>\) => \{ if \(draft\) \{ setDraft\(\{\.\.\.draft, \.\.\.changes\}\)/)
+ assert.match(editor,/dispatch\(\{ type: 'PATCH', changes, coalesceKey \}\)/)
+ assert.match(reducer,/const nextDraft: Draft = \{ \.\.\.state\.draft, \.\.\.action\.changes \}/)
  assert.match(settings,/patch\(\{ packaging: \{ \.\.\.packaging, \.\.\.changes \} \}\)/)
 })
 
