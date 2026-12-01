@@ -29,13 +29,14 @@ import FailureHint from '../features/diagnostics/FailureHint'
 import { nextLiveFailure } from '../features/diagnostics/failureHintPolicy'
 import { Btn, Icon, Segmented, parseTimecode, fmtDuration } from '../ui'
 import { openExternalLink } from '../utils/externalLinks'
-import { flagAssigned } from '../analytics/flags'
+import { flagAssigned, useFlag } from '../analytics/flags'
 import { trackLegacyEntry } from '../analytics/studio'
 
 const ProjectDetailPage: React.FC = () => {
   useTranslation()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const workbenchOn = useFlag('studio_workbench_v2') === true
   const {
     currentProject,
     setCurrentProject,
@@ -374,16 +375,18 @@ const ProjectDetailPage: React.FC = () => {
           </div>
           {isCompleted && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '0 0 auto' }}>
-              <Segmented
-                size="sm"
-                ariaLabel={t('studio.workbench.view_switch')}
-                value="overview"
-                options={[
-                  { value: 'overview', label: t('studio.workbench.view_overview') },
-                  { value: 'studio', label: t('studio.workbench.view_studio') },
-                ]}
-                onChange={value => { if (value === 'studio') navigate(`/project/${currentProject.id}/studio`) }}
-              />
+              {workbenchOn && (
+                <Segmented
+                  size="sm"
+                  ariaLabel={t('studio.workbench.view_switch')}
+                  value="overview"
+                  options={[
+                    { value: 'overview', label: t('studio.workbench.view_overview') },
+                    { value: 'studio', label: t('studio.workbench.view_studio') },
+                  ]}
+                  onChange={value => { if (value === 'studio') navigate(`/project/${currentProject.id}/studio`) }}
+                />
+              )}
               <Btn onClick={() => navigate(`/project/${currentProject.id}/publish`)}>{t("发布记录")}</Btn>
             </div>
           )}

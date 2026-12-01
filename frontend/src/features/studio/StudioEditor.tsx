@@ -119,6 +119,9 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const [searchParams, setSearchParams] = useSearchParams()
   const publishJobId = searchParams.get('publish')
   const templatesOn = useFlag('pkg_templates_v1') === true
+  const workbenchOn = useFlag('studio_workbench_v2') === true
+  const nleExportOn = useFlag('studio_nle_export_v1') === true
+  const hookStudioOn = useFlag('studio_hook_studio_v1') === true
   const variantId = searchParams.get('variant') || undefined
   const { workspace, error: loadError, loading, loaded, refresh } = useWorkspace(projectId)
   const currentProject = useProjectStore(s => s.currentProject)
@@ -659,6 +662,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   const showPkgTitle = !showRendered && !!draft.packaging && draft.packaging.title_enabled !== false && !!draft.packaging.title_lines?.some(l => l.trim())
   const aspectDims = draft.aspect === 'portrait' ? '9:16 · 1080×1920' : draft.aspect === 'landscape' ? '16:9 · 1920×1080' : `${sourceSize.width}×${sourceSize.height}`
+  const effectiveExportMode: 'mp4' | 'nle' = nleExportOn ? exportMode : 'mp4'
+  const effectiveRailCollapsed = !workbenchOn || railCollapsed
 
   return (
     <div className="studio-wb">
@@ -666,7 +671,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
         projectName={projectName}
         draft={draft}
         drafts={workspace.drafts}
-        showCompactSwitcher={railCollapsed}
+        showCompactSwitcher={workbenchOn && railCollapsed}
         saveStatus={saveStatus}
         canUndo={past.length > 0}
         canRedo={future.length > 0}
@@ -685,7 +690,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       />
 
       <fieldset disabled={!!busy} className="studio-fieldset" style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        <div className={`studio-wb-body${railCollapsed ? ' is-rail-collapsed' : ''}`}>
+        <div className={`studio-wb-body${effectiveRailCollapsed ? ' is-rail-collapsed' : ''}`}>
           <ClipRail
             projectId={projectId}
             drafts={workspace.drafts}
@@ -700,7 +705,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
           <section className="studio-wb-center">
             <div className="studio-wb-stage-bar">
               <div className="studio-wb-stage-bar-group">
-                {railCollapsed && (
+                {workbenchOn && railCollapsed && (
                   <button
                     type="button"
                     className="studio-wb-icon-btn"
@@ -880,17 +885,18 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
                 dispatch({ type: 'REPLACE_DRAFT', draft: { ...draft, scenes: nextScenes }, selectedScene: Math.max(0, idx - 1) })
                 setShowRendered(false)
               }}
-              onOpenHook={() => {
+              onOpenHook={hookStudioOn ? () => {
                 setInspectorTab('hook')
                 setShowRendered(false)
                 seekClipTime(0)
-              }}
+              } : undefined}
             />
           </section>
 
           <EditorInspector
             projectId={projectId}
             templateEditable={templatesOn}
+            hookEnabled={hookStudioOn}
             activeTab={inspectorTab}
             onTabChange={setInspectorTab}
             onPreviewOpening={() => {
@@ -988,7 +994,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
         onClose={() => { if (!busy && !nleBusy) { setShowExport(false); setExportMode('mp4') } }}
         title={previewUrl ? t("已导出成片") : t("导出成片")}
         description={previewUrl ? t("当前版本已渲染完成，可直接下载已有成片，或重新渲染新版本。") : t("保存当前修改并渲染；已有输出会保留在导出记录。")}
-        footer={exportMode === 'mp4' ? (
+        footer={effectiveExportMode === 'mp4' ? (
           <div className="studio-actions">
             <Btn disabled={!!busy} onClick={() => setShowExport(false)}>{t('关闭')}</Btn>
             {previewUrl && <Btn loading={busy === 'render' || !!active} disabled={!!active} onClick={render}>{t("重新渲染")}</Btn>}
@@ -1003,18 +1009,20 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
           </div>
         ) : undefined}
       >
-        <div className="wb-export-mode">
-          <Segmented
-            value={exportMode}
-            onChange={v => { if (!nleBusy) setExportMode(v) }}
-            options={[
-              { value: 'mp4', label: t('studio.nle.modeMp4') },
-              { value: 'nle', label: t('studio.nle.modeNle') },
-            ]}
-          />
-        </div>
+        {nleExportOn && (
+          <div className="wb-export-mode">
+            <Segmented
+              value={effectiveExportMode}
+              onChange={v => { if (!nleBusy) setExportMode(v) }}
+              options={[
+                { value: 'mp4', label: t('studio.nle.modeMp4') },
+                { value: 'nle', label: t('studio.nle.modeNle') },
+              ]}
+            />
+          </div>
+        )}
 
-        {exportMode === 'mp4' ? (
+        {effectiveExportMode === 'mp4' ? (
           <>
             <div className="ac-row studio-export-title"><b>{t('成片')}</b><span title={draft.title}>{draft.title}</span></div>
             <Row label={t('格式')}>MP4 · 30 fps</Row>

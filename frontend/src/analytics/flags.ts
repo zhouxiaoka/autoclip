@@ -36,6 +36,9 @@ export const FLAG_NAMES = [
   'studio_template_cloner_v1',
   'mcp_v2_tools',
   'chatgpt_subscription_v1',
+  'studio_workbench_v2',
+  'studio_nle_export_v1',
+  'studio_hook_studio_v1',
 ] as const
 
 export type FlagName = (typeof FLAG_NAMES)[number]
@@ -61,6 +64,9 @@ export const FLAG_SPEC: Record<FlagName, FlagSpec> = {
   studio_template_cloner_v1: { kind: 'boolean' },
   mcp_v2_tools: { kind: 'boolean' },
   chatgpt_subscription_v1: { kind: 'boolean' },
+  studio_workbench_v2: { kind: 'boolean' },
+  studio_nle_export_v1: { kind: 'boolean' },
+  studio_hook_studio_v1: { kind: 'boolean' },
 }
 
 export const FLAG_DEFAULTS = defaultsJson as { [K in FlagName]: FlagValue }
@@ -121,6 +127,9 @@ const SAFE_OFF: Partial<Record<FlagName, FlagValue>> = {
   studio_template_cloner_v1: false,
   mcp_v2_tools: false,
   chatgpt_subscription_v1: false,
+  studio_workbench_v2: false,
+  studio_nle_export_v1: false,
+  studio_hook_studio_v1: false,
 }
 
 export function safeOff(name: FlagName): FlagValue {

@@ -40,6 +40,8 @@ def test_filter_redacts_gemini_key_url_in_msg_args_and_exception():
     ('{"api_key": "plainsecret99"}', "plainsecret99"),
     ("model=sk-1234567890abcdef", "1234567890abcdef"),  # X3: key pasted in model field
     ("x-goog-api-key: AIzaSyFAKE1234567890", "FAKE1234567890"),
+    ("x-goog-api-key: AQ.Ab8RN6FAKE1234567890", "Ab8RN6FAKE1234567890"),
+    ("failed with bare token AQ.Ab8RN6BARE9876543210 in body", "Ab8RN6BARE9876543210"),
 ])
 def test_filter_redacts_common_key_shapes(raw, secret):
     from backend.core.log_redaction import RedactingFilter

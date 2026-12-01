@@ -24,6 +24,9 @@ const LABELS: Record<FlagName, string> = {
   studio_template_cloner_v1: 'editing_style.clone.title',
   mcp_v2_tools: 'MCP 新工具（取消任务、剪辑风格列表）',
   chatgpt_subscription_v1: 'settings.providers.chatgpt_subscription.name',
+  studio_workbench_v2: 'studio.workbench.open_workbench',
+  studio_nle_export_v1: 'studio.nle.modeNle',
+  studio_hook_studio_v1: 'studio.hook.title',
 }
 
 const VARIANT_LABELS: Record<string, string> = {

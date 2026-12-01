@@ -22,6 +22,7 @@ function renderCard(project, connectionCount) {
     '../services/api': { projectApi: {} },
     '../features/studio/api': { studioApi: { retry: async () => ({}) } },
     '../utils/externalLinks': { openExternalLink() {} },
+    '../analytics/flags': { useFlag: () => true },
     './UnifiedStatusBar': { UnifiedStatusBar: () => null },
     './FeedbackDialog': { __esModule: true, default: () => null },
     '../features/diagnostics/DiagnosticsDialog': { __esModule: true, default: () => null },

@@ -20,6 +20,7 @@ import SwitchModelDialog from '../features/studio/SwitchModelDialog'
 import type { SwitchModelOption } from '../features/studio/switchModelOptions'
 import { weakLocalTimelineFailure } from '../utils/timelineFailure'
 import { isSourceDownloading, readDownloadProgress } from '../utils/downloadProgress'
+import { useFlag } from '../analytics/flags'
 // import { 
 //   getProjectStatusConfig, 
 //   calculateProjectProgress, 
@@ -71,6 +72,7 @@ function suggestLine(name: string) {
 const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, onChangeVideo, onClick, replacement, switchOptions, connectionCount, onSwitchAndRetry }) => {
   useTranslation()
   const navigate = useNavigate()
+  const workbenchOn = useFlag('studio_workbench_v2') === true
   const creative = project.settings?.creative || project.processing_config?.creative
   const isVisual = ['highlight', 'promo'].includes(creative?.goal)
   const isManaged = isVisual || !!project.settings?.smart_import || !!project.processing_config?.smart_import
@@ -477,7 +479,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
             </> : <>
               <time className="meta" dateTime={project.created_at}>{dayjs(project.created_at).fromNow()}</time>
               <div className="ac-card-actions">
-                {normalizedStatus === 'completed' && (
+                {workbenchOn && normalizedStatus === 'completed' && (
                   <Btn
                     variant="text"
                     size="sm"

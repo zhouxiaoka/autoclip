@@ -366,3 +366,23 @@ def test_http_nle_export_local_draft_on_desktop(monkeypatch, tmp_path):
     written = Path(body['written_path'])
     assert written.parent == jy_root.resolve()
     assert (written / 'draft_content.json').is_file()
+
+
+def test_http_nle_export_feature_flag_kill_switch(monkeypatch, tmp_path):
+    client, _ = _build_test_client(monkeypatch, tmp_path, desktop=False)
+    monkeypatch.setenv('AUTOCLIP_FLAGS', 'studio_nle_export_v1=off')
+
+    dest_res = client.get('/api/v1/studio/nle/destinations')
+    assert dest_res.status_code == 503
+    assert dest_res.json()['detail']['code'] == 'disabled'
+
+    exp_res = client.post(
+        '/api/v1/studio/proj-1/drafts/draft-nle-1/export-nle',
+        json={'format': 'premiere_xml', 'delivery': 'zip', 'revision': 3},
+    )
+    assert exp_res.status_code == 503
+    assert exp_res.json()['detail']['code'] == 'disabled'
+
+    dl_res = client.get('/api/v1/studio/proj-1/nle/nle-deadbeef')
+    assert dl_res.status_code == 503
+    assert dl_res.json()['detail']['code'] == 'disabled'

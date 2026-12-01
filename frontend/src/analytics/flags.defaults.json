@@ -15,5 +15,8 @@
   "pkg_template_picker_visual": true,
   "studio_template_cloner_v1": true,
   "mcp_v2_tools": true,
-  "chatgpt_subscription_v1": true
+  "chatgpt_subscription_v1": true,
+  "studio_workbench_v2": true,
+  "studio_nle_export_v1": true,
+  "studio_hook_studio_v1": true
 }

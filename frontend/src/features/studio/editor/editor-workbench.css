@@ -683,6 +683,10 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
+.studio-wb-inspector-tabs.is-4-tabs .ac-seg {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .studio-wb-inspector-tabs .ac-seg button {
   justify-content: center;
   padding-left: 4px;

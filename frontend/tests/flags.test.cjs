@@ -44,7 +44,16 @@ function load(options = {}) {
   return { flags: module.exports, calls, storage, remote, setAnalytics: value => { enabled = value } }
 }
 
-const DEFAULT_ON = ['pkg_templates_v1', 'pkg_template_picker_visual', 'studio_template_cloner_v1', 'mcp_v2_tools', 'chatgpt_subscription_v1']
+const DEFAULT_ON = [
+  'pkg_templates_v1',
+  'pkg_template_picker_visual',
+  'studio_template_cloner_v1',
+  'mcp_v2_tools',
+  'chatgpt_subscription_v1',
+  'studio_workbench_v2',
+  'studio_nle_export_v1',
+  'studio_hook_studio_v1',
+]
 
 test('build defaults: off except the 1.5.7 default-on features', () => {
   const { flags } = load()
@@ -178,6 +187,9 @@ test('default-on styles stay on with analytics off and turn off remotely, locall
   safe.flags.setFlagOverride('autoclip_safe_mode', true)
   assert.equal(safe.flags.flagEnabled('pkg_templates_v1'), false)
   assert.equal(safe.flags.flagEnabled('mcp_v2_tools'), false)
+  assert.equal(safe.flags.flagEnabled('studio_workbench_v2'), false)
+  assert.equal(safe.flags.flagEnabled('studio_nle_export_v1'), false)
+  assert.equal(safe.flags.flagEnabled('studio_hook_studio_v1'), false)
   assert.equal(safe.flags.flagOrigin('pkg_templates_v1'), 'safe_mode')
 })
 

@@ -136,3 +136,16 @@ def test_http_hook_variants_route(monkeypatch):
     body = res.json()
     assert body['variants'][0]['angle'] == 'contrarian'
     assert body['highlights'][0]['start'] == pytest.approx(24.0)
+
+
+def test_http_hook_variants_feature_flag_kill_switch(monkeypatch):
+    draft, _ = _draft_with_cues()
+    monkeypatch.setenv('AUTOCLIP_FLAGS', 'studio_hook_studio_v1=off')
+    app = FastAPI()
+    app.include_router(studio_api.router, prefix='/api/v1/studio')
+    app.dependency_overrides[get_db] = lambda: None
+    client = TestClient(app)
+
+    res = client.post('/api/v1/studio/p1/hook-variants', json=draft.model_dump())
+    assert res.status_code == 503
+    assert res.json()['detail']['code'] == 'disabled'

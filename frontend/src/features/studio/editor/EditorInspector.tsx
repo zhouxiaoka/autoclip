@@ -39,6 +39,7 @@ export default function EditorInspector({
   draft,
   patch,
   templateEditable,
+  hookEnabled = true,
   activeTab,
   onTabChange,
   onPreviewOpening,
@@ -68,6 +69,7 @@ export default function EditorInspector({
   projectId: string
   draft: Draft
   templateEditable?: boolean
+  hookEnabled?: boolean
   activeTab?: InspectorTab
   onTabChange?: (tab: InspectorTab) => void
   onPreviewOpening: () => void
@@ -97,10 +99,18 @@ export default function EditorInspector({
 }) {
   const [innerTab, setInnerTab] = useState<InspectorTab>('frame')
   const tab = activeTab ?? innerTab
+  const effectiveTab: InspectorTab = tab === 'hook' && !hookEnabled ? 'frame' : tab
   const setTab = (next: InspectorTab) => {
     setInnerTab(next)
     onTabChange?.(next)
   }
+  const tabOptions: { value: InspectorTab; label: string }[] = [
+    { value: 'frame', label: t('studio.workbench.tab_frame') },
+    { value: 'subtitle', label: t('studio.workbench.tab_subtitle') },
+    ...(hookEnabled ? [{ value: 'hook' as const, label: t('studio.hook.tabLabel') }] : []),
+    { value: 'packaging', label: t('studio.workbench.tab_packaging') },
+    { value: 'ai', label: t('studio.workbench.tab_ai') },
+  ]
   const { installed } = useTemplateCatalog()
   const locale = getLocale()
 
@@ -125,25 +135,19 @@ export default function EditorInspector({
 
   return (
     <aside className="studio-wb-inspector" aria-label={t('成片设置')}>
-      <div className="studio-wb-inspector-tabs">
+      <div className={`studio-wb-inspector-tabs${hookEnabled ? '' : ' is-4-tabs'}`}>
         <Segmented
           size="sm"
           ariaLabel={t('成片设置')}
-          value={tab}
-          options={[
-            { value: 'frame', label: t('studio.workbench.tab_frame') },
-            { value: 'subtitle', label: t('studio.workbench.tab_subtitle') },
-            { value: 'hook', label: t('studio.hook.tabLabel') },
-            { value: 'packaging', label: t('studio.workbench.tab_packaging') },
-            { value: 'ai', label: t('studio.workbench.tab_ai') },
-          ]}
+          value={effectiveTab}
+          options={tabOptions}
           onChange={value => setTab(value as InspectorTab)}
         />
       </div>
 
       <div className="studio-wb-inspector-body">
         <div className="ac-rows">
-          {tab === 'frame' && (
+          {effectiveTab === 'frame' && (
             <>
               {showTemplate && installed.length > 0 && (
                 <Row stack label={t('editing_style.title')}>
@@ -282,7 +286,7 @@ export default function EditorInspector({
             </>
           )}
 
-          {tab === 'subtitle' && (
+          {effectiveTab === 'subtitle' && (
             <>
               {draft.packaging ? (
                 <Row label={t('字幕')} hint={t('关闭后成片不压字幕，标题和名牌保留。')}>
@@ -381,7 +385,7 @@ export default function EditorInspector({
             </>
           )}
 
-          {tab === 'hook' && (
+          {effectiveTab === 'hook' && hookEnabled && (
             <HookPanel
               projectId={projectId}
               draft={draft}
@@ -393,7 +397,7 @@ export default function EditorInspector({
             />
           )}
 
-          {tab === 'packaging' && (
+          {effectiveTab === 'packaging' && (
             <>
               <Row stack label={t('成片名称')}>
                 <input
@@ -507,7 +511,7 @@ export default function EditorInspector({
             </>
           )}
 
-          {tab === 'ai' && (
+          {effectiveTab === 'ai' && (
             <>
               <Row stack label={t('文案修改要求')}>
                 <textarea

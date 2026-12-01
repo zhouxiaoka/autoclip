@@ -36,6 +36,12 @@ def project_or_404(project_id: str, db: Session):
         raise HTTPException(404, '项目不存在')
     return project
 
+
+def _require_feature(name: str, message: str) -> None:
+    from backend.services.studio.features import flag_enabled, resolve_features
+    if not flag_enabled(resolve_features(), name):
+        raise HTTPException(503, {'code': 'disabled', 'message': message})
+
 from backend.core.failure_attribution import ModelResponseInvalid  
 
 def call(fn, *args, **kwargs):
@@ -1200,6 +1206,7 @@ def rewrite(project_id: str, body: RewriteRequest, db: Session = Depends(get_db)
 @router.post('/{project_id}/hook-variants')
 def hook_variants(project_id: str, body: Draft, db: Session = Depends(get_db)):
     """Generate 3 orthogonal opening hook headlines + grounded highlight lead-in candidates. Pure analysis."""
+    _require_feature('studio_hook_studio_v1', '开场实验室暂未开启')
     from backend.pipeline.quality import to_seconds
     from backend.services.publish_export import _load_srt_entries
     from backend.services.studio import hooks
@@ -1362,6 +1369,7 @@ class ExportNleRequest(BaseModel):
 @router.get('/nle/destinations')
 def nle_destinations():
     """Detect local desktop NLE draft folders (JianyingPro / CapCut)."""
+    _require_feature('studio_nle_export_v1', '剪辑工程导出暂未开启')
     from backend.core.path_utils import is_desktop_mode
     from backend.services.studio import nle_export
     desktop = is_desktop_mode()
@@ -1382,6 +1390,7 @@ def nle_destinations():
 @router.post('/{project_id}/drafts/{draft_id}/export-nle')
 def export_nle(project_id: str, draft_id: str, body: ExportNleRequest, db: Session = Depends(get_db)):
     """Export a Studio draft as a native NLE project (Premiere/Resolve/FCP/EDL/Jianying/CapCut)."""
+    _require_feature('studio_nle_export_v1', '剪辑工程导出暂未开启')
     from backend.core.path_utils import is_desktop_mode
     from backend.pipeline.quality import to_seconds
     from backend.services.publish_export import _load_srt_entries, _probe
@@ -1451,6 +1460,7 @@ def export_nle(project_id: str, draft_id: str, body: ExportNleRequest, db: Sessi
 @router.get('/{project_id}/nle/{artifact_id}')
 def download_nle_archive(project_id: str, artifact_id: str, db: Session = Depends(get_db)):
     """Download a previously packaged NLE project archive."""
+    _require_feature('studio_nle_export_v1', '剪辑工程导出暂未开启')
     from urllib.parse import quote
     from backend.services.studio import nle_export
 
