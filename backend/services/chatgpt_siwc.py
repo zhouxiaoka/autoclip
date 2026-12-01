@@ -1016,7 +1016,8 @@ def get_status(connection_id: str = "chatgpt_subscription") -> dict[str, Any]:
             "needs_reauth": False,
         }
     try:
-        record = _read_record(connection_id)
+        with _conn_lock(connection_id):
+            record = _read_record(connection_id)
     except SIWCError:
         return {
             "supported": False,
