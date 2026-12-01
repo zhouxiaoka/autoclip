@@ -185,3 +185,21 @@ def test_punctuation_after_a_number_still_ends_the_clause():
     assert cl.lines_for('We made 1,000,000 dollars in 2,500 days', 24) == ['We made 1,000,000 dollars in 2,500 days']
     assert cl.lines_for('in 2020, 300 people came: 12 stayed', 15) == ['in 2020, 300 people came:', '12 stayed']
     assert cl.lines_for('一共1,000，其中300：已完成', 6) == ['一共1,000，', '其中300：', '已完成']
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        '영상 속에서 가장 인상 깊었던 장면을 골라서 짧은 영상으로 만들어 봤습니다',
+        '오늘은 AI를 활용해 영상의 중요한 부분을 빠르게 찾아보겠습니다',
+    ],
+)
+def test_korean_syllables_fit_in_caption_screens(text):
+    limit = 15
+    screens = [page[2] for page in cl.timed_screens(text, 0, 8, limit)]
+    assert screens
+    assert ' '.join(s.replace('\\N', ' ') for s in screens) == text
+    for screen in screens:
+        lines = screen.split('\\N')
+        assert 1 <= len(lines) <= 2
+        assert all(cells(line) <= limit + 1e-6 for line in lines)
