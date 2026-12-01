@@ -187,14 +187,24 @@ jobs:
       - name: Build image
         run: docker compose build autoclip
 
-      - name: Start redis + api + worker
+      - name: Start the default Compose stack
         run: |
           # Bind-mounted dirs are created root-owned by the daemon; the container runs as
           # a non-root user, so pre-create them writable.
           mkdir -p data logs uploads && chmod -R 777 data logs uploads
           # A throwaway .env, the way DOCKER.md tells users to configure the LLM.
           printf 'LLM_PROVIDER=openai\nOPENAI_BASE_URL=http://llm.example.test/v1\nAPI_MODEL_NAME=smoke-model\n' > .env
-          docker compose up -d --no-build redis autoclip celery-worker
+          docker compose up -d --no-build
+
+      - name: Guarded installer child starts under container PID 1
+        run: |
+          docker compose run --rm --no-deps --entrypoint python autoclip -c '
+          import os, sys
+          from backend.services import pip_install
+          assert os.getpid() == 1
+          code, lines = pip_install.stream([sys.executable, "-c", "print(123)"], 10, 10)
+          assert code == 0 and lines == ["123"], (code, lines)
+          '
 
       - name: Wait for API health
         run: |
@@ -205,6 +215,25 @@ jobs:
             sleep 3
           done
           echo "API never became healthy"; exit 1
+
+      - name: Production frontend and API share the published origin
+        run: |
+          curl -fsS http://localhost:3000/ -o /tmp/autoclip-index.html
+          grep -q '<script' /tmp/autoclip-index.html
+          asset=$(python -c 'import re; print(re.search(r"src=\"(\./assets/[^\"]+\.js)\"", open("/tmp/autoclip-index.html").read())[1])')
+          curl -fsS "http://localhost:3000/${asset#./}" -o /dev/null
+          curl -fsS http://localhost:3000/api/v1/health/
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/assets/not-found.js)" = 404
+
+      - name: Flower serves its dashboard without restarting
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:5555/ >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:5555/ >/dev/null
+          test "$(docker inspect --format '{{.RestartCount}}' "$(docker compose ps -q flower)")" = 0
+          docker compose logs --no-color flower
 
       - name: yt-dlp is importable on the image's Python
         run: docker compose exec -T autoclip python -m yt_dlp --version

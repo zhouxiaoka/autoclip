@@ -33,6 +33,8 @@ export type SaveToastKind = 'saved' | 'invalid' | 'failed' | 'unverified'
 
 const PREFIXES: Array<[RegExp, string]> = [
   [/^AIza[0-9A-Za-z\-_]{20,}/, 'gemini'],
+  [/^AQ\.[0-9A-Za-z\-_.]{16,}/, 'gemini'],
+  [/^gsk_[0-9A-Za-z\-_]{20,}/, 'groq'],
   [/^xai-[A-Za-z0-9\-_]{16,}/, 'grok'],
   [/^sk-proj-[A-Za-z0-9\-_]{16,}/, 'openai'],
   [/^sk-svcacct-[A-Za-z0-9\-_]{16,}/, 'openai'],

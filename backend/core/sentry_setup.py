@@ -157,14 +157,16 @@ def _transport_code(error: BaseException) -> str | None:
     ``httpx.TimeoutException`` maps to ``timeout``.
     """
     import ssl
-    try:
-        import httpx
-        httpx_timeout = (httpx.TimeoutException,)
-        httpx_request = (httpx.RequestError,)
-    except ImportError:
-        httpx_timeout = ()
-        httpx_request = ()
-    if httpx_timeout and isinstance(error, httpx_timeout):
+    httpx_timeout: list[type[BaseException]] = []
+    httpx_request: list[type[BaseException]] = []
+    for mod_name in ("httpx", "httpx2"):
+        try:
+            mod = __import__(mod_name)
+            httpx_timeout.append(mod.TimeoutException)
+            httpx_request.append(mod.RequestError)
+        except (ImportError, AttributeError):
+            pass
+    if httpx_timeout and isinstance(error, tuple(httpx_timeout)):
         return "timeout"
     if isinstance(error, (ConnectionError, ssl.SSLError, *httpx_request)):
         return "network"

@@ -13,11 +13,52 @@ export interface ReadinessCheck {
   label?: string | null
 }
 
+export interface HardwareTier {
+  ram_tier: '<=8gb' | '16gb' | '32gb+' | 'unknown'
+  gpu_tier: 'apple_silicon' | 'discrete' | 'integrated' | 'cpu_only' | 'unknown'
+  low_spec: boolean
+}
+
+type HardwareTierListener = (hardware: HardwareTier) => void
+let cachedHardwareTier: HardwareTier | null = null
+const hardwareListeners = new Set<HardwareTierListener>()
+
+export function registerHardwareTier(hardware?: HardwareTier | null): void {
+  if (!hardware) return
+  cachedHardwareTier = hardware
+  for (const listener of hardwareListeners) {
+    try { listener(hardware) } catch { /* ignore */ }
+  }
+}
+
+export function getHardwareTier(): HardwareTier | null {
+  return cachedHardwareTier
+}
+
+export function isLowSpecHardware(): boolean {
+  if (cachedHardwareTier) return Boolean(cachedHardwareTier.low_spec)
+  if (typeof window !== 'undefined') {
+    const hw = (window as unknown as { __AUTOCLIP_HARDWARE_TIER__?: HardwareTier | null }).__AUTOCLIP_HARDWARE_TIER__
+    if (hw) return Boolean(hw.low_spec)
+  }
+  return false
+}
+
+export function subscribeHardwareTier(listener: HardwareTierListener): () => void {
+  hardwareListeners.add(listener)
+  if (cachedHardwareTier) {
+    try { listener(cachedHardwareTier) } catch { /* ignore */ }
+  }
+  return () => { hardwareListeners.delete(listener) }
+}
+
 export interface ImportReadiness {
   analysis_mode: AnalysisMode
   ready: boolean
   /** Required by batch submissions so an older backend cannot silently ignore operation IDs. */
   batch_import_receipts?: boolean
+  /** Coarse hardware tier buckets for telemetry and <=8GB low-spec guardrails. */
+  hardware?: HardwareTier | null
   /** Older or partial backends may omit the object or single checks (AUTOCLIP-FRONTEND-C). */
   checks?: {
     analysis?: ReadinessCheck | null

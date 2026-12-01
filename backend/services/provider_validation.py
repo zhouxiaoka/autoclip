@@ -318,7 +318,7 @@ def _rejects_probe_thinking_400(text: str) -> bool:
     blob = (text or '').lower()
     return any(
         token in blob
-        for token in ('enable_thinking', 'thinking', 'think', 'extra_body', 'unrecognized', 'unknown parameter', 'unknown field', 'unsupported')
+        for token in ('enable_thinking', 'thinking', 'think', 'reasoning_effort', 'reasoning', 'extra_body', 'unrecognized', 'unknown parameter', 'unknown field', 'unsupported')
     )
 
 
@@ -382,6 +382,8 @@ def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *,
     from backend.core import gemini_transport
     native = gemini_transport.is_official_gemini(provider, base)
     if native:
+        if model.removeprefix('models/').lower().startswith('gemini-2.5-flash') and 'thinking_budget' not in payload:
+            payload['thinking_budget'] = 0
         url, headers, payload = gemini_transport.request(base, api_key, payload)
     stream_retried = False
     probe_timeout = LOCAL_PROBE_TIMEOUT if is_local_url(base) else PROBE_TIMEOUT
@@ -394,10 +396,10 @@ def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *,
             # Older local servers (Ollama / LM Studio) or strict relays may reject thinking flags with HTTP 400.
             if (
                 resp.status_code == 400
-                and any(key in payload for key in ('think', 'enable_thinking', 'thinking'))
+                and any(key in payload for key in ('think', 'enable_thinking', 'thinking', 'reasoning_effort'))
                 and _rejects_probe_thinking_400(resp.text or '')
             ):
-                payload = {k: v for k, v in payload.items() if k not in ('think', 'enable_thinking', 'thinking')}
+                payload = {k: v for k, v in payload.items() if k not in ('think', 'enable_thinking', 'thinking', 'reasoning_effort')}
                 resp = client.post(url, json=payload, headers=headers)
             # Relay / Azure / OpenRouter models that require max_completion_tokens on HTTP 400.
             if resp.status_code == 400 and 'max_tokens' in payload and asks_for_max_completion_tokens(resp.text or ''):
@@ -963,6 +965,7 @@ def _trial_once(base: str, api_key: str, model: str, full_input: str, provider: 
             }
     import httpx
     from backend.core.llm_providers import (
+        _ollama_thinking_chat_kwargs,
         asks_for_max_completion_tokens,
         guarded_chat_kwargs,
         http_chat_body,
@@ -971,11 +974,11 @@ def _trial_once(base: str, api_key: str, model: str, full_input: str, provider: 
     )
 
     from backend.core.custom_request_options import apply_chat_options
-    payload = http_chat_body(token_param_kwargs(model, base, guarded_chat_kwargs(base, apply_chat_options({
+    payload = http_chat_body(token_param_kwargs(model, base, _ollama_thinking_chat_kwargs(base, guarded_chat_kwargs(base, apply_chat_options({
         'model': model,
         'messages': [{'role': 'user', 'content': full_input}],
         'max_tokens': TRIAL_MAX_TOKENS,
-    }, options or {}))))
+    }, options or {})))))
     payload['stream'] = False
     # Prefer JSON object mode when the gateway understands it; ignore 400 and retry once without.
     payload['response_format'] = {'type': 'json_object'}
@@ -984,6 +987,8 @@ def _trial_once(base: str, api_key: str, model: str, full_input: str, provider: 
     from backend.core import gemini_transport
     native = gemini_transport.is_official_gemini(provider, base)
     if native:
+        if model.removeprefix('models/').lower().startswith('gemini-2.5-flash') and 'thinking_budget' not in payload:
+            payload['thinking_budget'] = 0
         url, headers, payload = gemini_transport.request(base, api_key, payload)
     from backend.core.provider_model_fetch import _should_retry_direct_without_proxy
     started = time.monotonic()

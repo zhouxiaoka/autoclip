@@ -1,0 +1,32 @@
+---
+description: Turnkey AutoClip MCP & CLI rules for clipping YouTube/Bilibili links, podcasts, and OBS gaming recordings into vertical Shorts/TikTok/Douyin/Xiaohongshu publish kits.
+alwaysApply: false
+---
+
+# AutoClip Agent Workflow (Cursor Rule)
+
+When the user asks to clip long videos, scan OBS/gaming recordings, extract podcast highlights, add stylized captions/covers, or build short-video publish kits:
+
+## 1. Cold-Start Check
+- Prefer AutoClip MCP tools (`uvx autoclip-mcp`) when available; never shell out manually if MCP tools are present.
+- On the first call in a session (or if any tool fails), call `check_environment` and `get_version` first. If `ffmpeg` / `ffprobe` or model credentials are missing, guide the user clearly before starting a job.
+- Never hardcode or print API keys in tool arguments or chat; AutoClip reads the desktop app's saved settings or `AUTOCLIP_API_KEY`.
+
+## 2. Choose the Right Flow
+- **OBS / Gaming Highlights ("扫描昨晚的 OBS 录屏，找团灭和尖叫片段，导出 5 条竖屏 Shorts")**:
+  1. Call `list_recordings(since_hours=24, limit=10)` (or explicit `directory`) to locate the recording path.
+  2. Call `list_styles` and choose a high-impact caption template (`street`, `streamer_pip`, `streamer_split`, etc.).
+  3. Call `start_quick_output(source=..., platforms=['youtube_shorts'], goal='highlight', replay_source='obs', max_clips=5, portrait_layout='crop', template='street', instruction='...')`.
+  4. For 3h+ recordings without subtitles, optionally pass `start_sec` / `end_sec` to process a targeted window first.
+- **Podcast / Interview / Course URL or Local Video**:
+  1. Call `list_styles` to pick an installed style (`editorial`, `street`, `cinema`, `classic`, or gallery templates).
+  2. Call `start_quick_output(source=..., platforms=[...], goal='content', template=..., max_clips=...)`.
+- **Zero-API-Key Mode (Reuse Cursor / Claude / Codex Subscription)**:
+  1. Call `prepare_media(source=...)` (0 LLM calls; downloads & transcribes locally).
+  2. Read the returned `srt_path` / transcript directly in this Agent, choose clip timestamps + titles + hooks.
+  3. Call `render_from_plan(project_id=..., clips=[...], platforms=[...], template=..., export_kits=True)`.
+
+## 3. Polling & Delivery
+- Poll `get_quick_output_status(project_id)` at `poll_after_sec` (default 10s), summarizing `progress`, `stage`, and `eta`.
+- Once terminal (`completed` / `partial`), call `get_quick_output_status(project_id, export_kits=True)` and deliver full local paths for: **video, cover, post copy, and publish kit ZIP**.
+- Batch jobs: submit strictly one video at a time (never in parallel).

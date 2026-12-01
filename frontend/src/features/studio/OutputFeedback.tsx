@@ -4,10 +4,10 @@ import { Btn } from '../../ui'
 import { OUTPUT_ISSUE_TAGS, trackOutputRating, trackOutputShare, type OutputIssueTag, type VariantProperties } from '../../analytics/studio'
 import { submitFeedback } from '../../analytics/feedback'
 import { openExternalLink } from '../../utils/externalLinks'
-import { USE_CASE_URL } from './outputShare'
+import { markStarPrompted, REPO_URL, USE_CASE_URL } from './outputShare'
 
 type Rating = 'ready' | 'needs_edit' | 'unusable'
-type Trigger = 'card_dislike' | 'post_download'
+type Trigger = 'card_dislike' | 'post_download' | 'star_prompt'
 
 const ISSUE_LABELS: Record<OutputIssueTag, string> = {
   text_overlap: '字幕/标题叠字',
@@ -35,11 +35,20 @@ export default function OutputFeedback({
   onSubmitted?: () => void
   onDone: () => void
 }) {
-  const [step, setStep] = useState<'rate' | 'tags' | 'done'>(trigger === 'card_dislike' ? 'tags' : 'rate')
+  const [step, setStep] = useState<'rate' | 'tags' | 'done' | 'star'>(
+    trigger === 'card_dislike' ? 'tags' : trigger === 'star_prompt' ? 'star' : 'rate',
+  )
   const [rating, setRating] = useState<Rating>(trigger === 'card_dislike' ? 'unusable' : 'ready')
   const [selected, setSelected] = useState<OutputIssueTag[]>([])
   const [note, setNote] = useState('')
   const [submitting, setSubmitting] = useState(false)
+
+  const openGitHubStar = () => {
+    markStarPrompted(true)
+    trackOutputShare(projectId, { share_target: 'github_star', ...variant })
+    void openExternalLink(REPO_URL)
+    onDone()
+  }
 
   const toggleTag = (tag: OutputIssueTag) => {
     setSelected(prev => (prev.includes(tag) ? prev.filter(item => item !== tag) : [...prev, tag]))
@@ -48,7 +57,7 @@ export default function OutputFeedback({
   const chooseRating = (value: Rating) => {
     setRating(value)
     if (value === 'ready') {
-      trackOutputRating(projectId, { output_rating: value, rating_trigger: trigger, ...variant })
+      trackOutputRating(projectId, { output_rating: value, rating_trigger: trigger === 'star_prompt' ? 'post_download' : trigger, ...variant })
       setStep('done')
       onSubmitted?.()
       return
@@ -62,7 +71,7 @@ export default function OutputFeedback({
     try {
       trackOutputRating(projectId, {
         output_rating: rating,
-        rating_trigger: trigger,
+        rating_trigger: trigger === 'star_prompt' ? 'post_download' : trigger,
         ...(selected.length ? { issue_tags: selected } : {}),
         ...variant,
       })
@@ -142,6 +151,16 @@ export default function OutputFeedback({
     </div>
   }
 
+  if (step === 'star') {
+    return <div className="studio-output-feedback" role="status" data-testid="output-star-prompt">
+      <span className="studio-output-hint">{t('成片满意吗？去 GitHub 点个 Star 支持开源')}</span>
+      <div className="studio-output-feedback-actions">
+        <Btn size="sm" variant="cta" onClick={openGitHubStar}>{t('去 GitHub 点个 Star')}</Btn>
+        <Btn size="sm" variant="text" onClick={onDone} aria-label={t('关闭')}>×</Btn>
+      </div>
+    </div>
+  }
+
   if (rating !== 'ready') {
     return <div className="studio-output-feedback-done" role="status">
       <span>{t('已收到反馈，将用于优化模板与剪辑策略')}</span>
@@ -149,9 +168,10 @@ export default function OutputFeedback({
     </div>
   }
 
-  return <div className="studio-output-feedback" role="status">
-    <span className="studio-output-hint">{t('谢谢反馈。愿意把这条成片分享为使用案例吗？')}</span>
+  return <div className="studio-output-feedback" role="status" data-testid="output-ready-followup">
+    <span className="studio-output-hint">{t('谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。')}</span>
     <div className="studio-output-feedback-actions">
+      <Btn size="sm" variant="cta" onClick={openGitHubStar}>{t('去 GitHub 点个 Star')}</Btn>
       <Btn size="sm" variant="text" onClick={() => { trackOutputShare(projectId, { share_target: 'use_case_discussion', ...variant }); void openExternalLink(USE_CASE_URL); onDone() }}>{t('分享使用案例')}</Btn>
       <Btn size="sm" variant="text" onClick={onDone}>{t('关闭')}</Btn>
     </div>

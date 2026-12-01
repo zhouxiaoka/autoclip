@@ -8,7 +8,7 @@ import OutputFeedback from './OutputFeedback'
 import { Draft, OutputVariant, RenderJob, languages } from './types'
 import { exportPoster, studioApi } from './api'
 import { outputAnalytics, studioPublishPreviewPath } from './outputVariantPublish'
-import { markRatingAsked, shouldAskRating } from './outputShare'
+import { markRatingAsked, markStarPrompted, shouldAskRating, shouldAskStar } from './outputShare'
 import { platformLabel } from './platformLabel'
 import { packagingLabel, packagingFallbackHint } from './packagingLabel'
 import './quick-output.css'
@@ -40,7 +40,7 @@ function variantAspectLabel(variant: OutputVariant, draft?: Draft, job?: RenderJ
 export default function OutputVariantCard({ projectId, variant, draft, job, onRetry, onProduce, onViewed, recommendation, billable }: { projectId: string; variant: OutputVariant; draft?: Draft; job?: RenderJob; onRetry: () => void; onProduce: () => void; onViewed?: () => void; recommendation?: { recommended_template?: VariantProperties['recommended_template']; accepted_recommendation?: boolean }; billable?: boolean }) {
   const navigate = useNavigate()
   const post = variant.post
-  const [feedbackMode, setFeedbackMode] = useState<'post_download' | 'card_dislike' | null>(null)
+  const [feedbackMode, setFeedbackMode] = useState<'post_download' | 'card_dislike' | 'star_prompt' | null>(null)
   const [feedbackSent, setFeedbackSent] = useState(false)
   const playedRef = useRef(false)
   const packaging = draft?.packaging
@@ -61,7 +61,13 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
   const productionDetails = [outroEnabled ? t('包含 Made with AutoClip 片尾') : t('不含品牌片尾'), packaging && packagingLabel(packaging), variant.framing && t(framingHints[variant.framing])].filter(Boolean).join(' · ')
   const downloaded = () => {
     onViewed?.()
-    if (!shouldAskRating(projectId)) return
+    if (!shouldAskRating(projectId)) {
+      if (shouldAskStar()) {
+        markStarPrompted(false)
+        setFeedbackMode('star_prompt')
+      }
+      return
+    }
     markRatingAsked(projectId)
     setFeedbackMode('post_download')
   }
@@ -82,7 +88,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
         {completed && variant.render_job_id
           ? <Btn size="sm" onClick={() => navigate(studioPublishPreviewPath(projectId, job.draft_id, job.job_id, variant.id))}>{t('发布')}</Btn>
           : draft && <Btn variant="text" onClick={() => navigate(`/project/${projectId}/studio/${draft.id}?variant=${encodeURIComponent(variant.id)}`)}>{t('预览与修改')}</Btn>}
-        {hasEdit && <Btn size="sm" className="studio-card-edit-btn" title={t('编辑')} aria-label={`${t('编辑')} · ${title}`} onClick={() => navigate(`/project/${projectId}/studio/${draft.id}?variant=${encodeURIComponent(variant.id)}&export=${encodeURIComponent(variant.render_job_id!)}`)}><Icon.Edit size={15} /></Btn>}
+        {hasEdit && <Btn size="sm" className="studio-card-edit-btn" title={t('编辑')} aria-label={`${t('编辑')} · ${title}`} onClick={() => navigate(`/project/${projectId}/studio/${draft.id}?variant=${encodeURIComponent(variant.id)}&export=${encodeURIComponent(variant.render_job_id!)}`)}><Icon.Edit size={14} /><span>{t('编辑')}</span></Btn>}
         {completed && variant.render_job_id && <Btn size="sm" variant="text" className={`studio-card-dislike-btn${feedbackMode === 'card_dislike' ? ' is-active' : ''}${feedbackSent ? ' is-sent' : ''}`} title={t('效果不好？点此反馈')} aria-label={`${t('效果不好？点此反馈')} · ${title}`} aria-pressed={feedbackMode === 'card_dislike'} onClick={toggleDislike}><Icon.ThumbsDown size={15} /></Btn>}
         {failed && <Btn variant="text" onClick={onRetry}>{t('重试这条')}</Btn>}
         {onDemand && <Btn variant="text" onClick={onProduce}>{t('生成这条')}</Btn>}

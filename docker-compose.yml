@@ -26,7 +26,7 @@ services:
     restart: unless-stopped
     ports:
       - "8000:8000"  # 后端API
-      - "3000:3000"  # 前端界面
+      - "3000:8000"  # 前端界面和 /api 共用后端监听端口
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
@@ -34,6 +34,7 @@ services:
     environment:
       - REDIS_URL=redis://redis:6379/0
       - DATABASE_URL=sqlite:///./data/autoclip.db
+      - AUTOCLIP_DATA_DIR=/app/data
       - ENVIRONMENT=production
       - DEBUG=false
       - LOG_LEVEL=INFO
@@ -95,6 +96,9 @@ services:
     # 任务通过 celery_app.task_routes 被路由到专用队列；不带 -Q 的 worker 只消费默认的
     # `celery` 队列，流水线任务会一直堆在 `processing` 里没人执行，项目永远卡在处理中。
     command: celery -A backend.core.celery_app worker --loglevel=info --concurrency=2 -Q celery,processing,video,notification,upload
+    # Workers do not run the image's HTTP server; inspect Celery for readiness.
+    healthcheck:
+      disable: true
     depends_on:
       redis:
         condition: service_healthy
@@ -119,6 +123,8 @@ services:
       - DEBUG=false
       - LOG_LEVEL=INFO
     command: celery -A backend.core.celery_app beat --loglevel=info
+    healthcheck:
+      disable: true
     depends_on:
       redis:
         condition: service_healthy
@@ -140,6 +146,8 @@ services:
       - DATABASE_URL=sqlite:///./data/autoclip.db
       - ENVIRONMENT=production
     command: celery -A backend.core.celery_app flower --port=5555
+    healthcheck:
+      disable: true
     depends_on:
       redis:
         condition: service_healthy

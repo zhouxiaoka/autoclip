@@ -15,6 +15,7 @@ minutes after the backend exited.
 from __future__ import annotations
 
 import atexit
+from functools import partial
 import logging
 import os
 import signal
@@ -90,12 +91,14 @@ def _assign_to_job(proc: subprocess.Popen) -> bool:
 
 
 # ---------------------------------------------------------------- POSIX
-def _linux_pdeathsig() -> None:  # runs in the child between fork and exec
+def _linux_pdeathsig(expected_parent: int) -> None:  # runs in the child between fork and exec
     try:
         import ctypes
         libc = ctypes.CDLL("libc.so.6", use_errno=True)
         libc.prctl(1, int(signal.SIGKILL), 0, 0, 0)  # PR_SET_PDEATHSIG
-        if os.getppid() == 1:  # parent already gone before prctl took effect
+        # PID 1 can be the live backend in a container. Detect reparenting
+        # against the PID captured before fork, including non-init subreapers.
+        if os.getppid() != expected_parent:
             os._exit(1)
     except Exception:
         pass
@@ -107,7 +110,7 @@ def popen_kwargs() -> dict:
         return {}
     kwargs: dict = {"start_new_session": True}
     if sys.platform.startswith("linux"):
-        kwargs["preexec_fn"] = _linux_pdeathsig
+        kwargs["preexec_fn"] = partial(_linux_pdeathsig, os.getpid())
     return kwargs
 
 

@@ -510,18 +510,19 @@ def test_street_paints_the_listing_guest_and_not_the_cover_title():
     assert any(rect['slot'] == 'hook' for rect in painted['10.0']['rects'])
 
 
-def test_street_picture_pads_a_1290_window_without_moving_the_draft():
+def test_street_picture_uses_full_portrait_frame_without_black_lower_half():
     from backend.services.studio.models import Draft, Scene
     from backend.services.studio.packaging_render import street_picture
 
     scene = Scene(id='s', start=0, end=4, crop_x=0.2)
     draft = Draft(id='d', title='t', scenes=[scene], layout='crop', crop_x=0.2)
     graph, label = street_picture(draft, scene, 1920, 1080)
-    assert 'crop=1080:1290' in graph
-    assert 'pad=1080:1920:0:0:black' in graph
-    assert 'crop=1080:1920' not in graph
+    assert 'crop=1080:1920' in graph
+    assert 'pad=1080:1920:0:0:black' not in graph
     assert label == 'base'
     assert scene.crop_x == 0.2 and draft.crop_x == 0.2
+    css = (TEMPLATES / 'street' / 'style.css').read_text(encoding='utf-8')
+    assert 'linear-gradient(' in css and 'background: #000;' not in css.split('#field', 1)[1].split('}', 1)[0]
 
 
 def test_word_times_light_only_a_textual_or_digit_keyword():

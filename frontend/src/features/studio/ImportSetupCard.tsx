@@ -137,6 +137,26 @@ export default function ImportSetupCard({ onExample, exampleBusy = false, keptMa
     const result = await connect.connect()
     if (result.ok && !result.validationFailed) done('connect')
   }
+  const [ollamaConnecting, setOllamaConnecting] = useState(false)
+  const ollamaReady = Boolean(connect.localOllama?.available && connect.localOllama.recommended_model)
+  const showZeroKey = step === 'provider' && (Boolean(connect.chatgptSubscriptionAvailable) || ollamaReady)
+  const quickConnectOllama = async () => {
+    if (!connect.localOllama?.recommended_model || !connect.connectLocalOllama) return
+    setOllamaConnecting(true)
+    try {
+      const result = await connect.connectLocalOllama(connect.localOllama.recommended_model, connect.localOllama.base_url)
+      if (result.ok) {
+        trackExperience('setup_step_done', {
+          placement: 'import_card',
+          step: 'connect',
+          presentation_id: presentation.current,
+          provider: telemetryProvider('ollama'),
+        })
+      }
+    } finally {
+      setOllamaConnecting(false)
+    }
+  }
   const promoId = (id: string | null | undefined): string | null =>
     isTrustedSponsorId(id) ? id! : null
   const keyHref = () => {
@@ -172,6 +192,21 @@ export default function ImportSetupCard({ onExample, exampleBusy = false, keptMa
           {provider === id && <Icon.Check />}
         </button>
       })}
+    </div>}
+    {showZeroKey && <div className="ac-import-zero-key">
+      <span className="studio-muted">{t('免 API Key 快捷开始')}</span>
+      <div className="studio-actions">
+        {ollamaReady && connect.localOllama?.recommended_model && (
+          <Btn size="sm" loading={ollamaConnecting} disabled={!connect.settings || connect.saving || ollamaConnecting} onClick={() => void quickConnectOllama()}>
+            {t('一键连接本机 Ollama（{{model}}）', { model: connect.localOllama.recommended_model })}
+          </Btn>
+        )}
+        {connect.chatgptSubscriptionAvailable && (
+          <Btn size="sm" disabled={connect.saving || ollamaConnecting} onClick={() => navigate('/settings?section=ai&return_import=1&provider=chatgpt_subscription', { state: { settingsEntry: 'home_setup' } })}>
+            {t('用 ChatGPT 订阅登录（免密钥）')}
+          </Btn>
+        )}
+      </div>
     </div>}
     {step === 'key' && <label className="studio-field">
       {t('API 密钥')}

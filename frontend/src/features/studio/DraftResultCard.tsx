@@ -63,7 +63,7 @@ export default function DraftResultCard({ projectId, draft, jobs, onEdit, onExpo
         {completed
           ? <>
               <Btn size="sm" aria-label={`${t('发布')} · ${draft.title}`} onClick={() => navigate(studioPublishPreviewPath(projectId, draft.id, completed.job_id))}>{t('发布')}</Btn>
-              <Btn size="sm" className="studio-card-edit-btn" data-testid="draft-edit-btn" data-draft-id={draft.id} title={t('编辑')} aria-label={`${t('预览与修改')} · ${draft.title}`} onClick={onEdit}><Icon.Edit size={15} /></Btn>
+              <Btn size="sm" className="studio-card-edit-btn" data-testid="draft-edit-btn" data-draft-id={draft.id} title={t('编辑')} aria-label={`${t('预览与修改')} · ${draft.title}`} onClick={onEdit}><Icon.Edit size={14} /><span>{t('编辑')}</span></Btn>
             </>
           : <Btn size="sm" data-testid="draft-edit-btn" data-draft-id={draft.id} aria-label={`${t('预览与修改')} · ${draft.title}`} onClick={onEdit}>{t('预览与修改')}</Btn>}
       </div></div>

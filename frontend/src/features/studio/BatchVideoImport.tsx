@@ -3,10 +3,10 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import { Btn } from '../../ui'
-import { featureSnapshot, flagEnabled } from '../../analytics/flags'
+import { featureSnapshot, flagAssigned, flagEnabled } from '../../analytics/flags'
 import { telemetryId } from '../../analytics/workflow'
 import { studioApi } from './api'
-import { submissionBlock } from './importReadiness'
+import { isLowSpecHardware, submissionBlock } from './importReadiness'
 import { batchImportBody, BatchImportQueue, hasImportOperationRandom, isBatchProjectId, type BatchItem } from './batchImportQueue'
 import PlatformPicker from './PlatformPicker'
 import ImportPreferences from './ImportPreferences'
@@ -107,7 +107,11 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
       if (!queue.maySubmit()) return { status: 'blocked', issue: 'batchImport.paused' }
       if (!hasImportOperationRandom()) return { status: 'blocked', issue: 'batchImport.secureRandomUnavailable' }
       const template = templateImportFields(flagEnabled('pkg_templates_v1'), snapshot.options.html_template, undefined).html_template
-      const body = batchImportBody(item, snapshot, telemetryId(), featureSnapshot(), template)
+      const baseFeatures = featureSnapshot()
+      const features = isLowSpecHardware() && !flagAssigned('render_top_first')
+        ? { ...baseFeatures, render_top_first: 'top3' as const }
+        : baseFeatures
+      const body = batchImportBody(item, snapshot, telemetryId(), features, template)
       try {
         const receipt = await studioApi.import(body)
         // Invalid/lost receipts may already have created a project; initial upload cannot be replayed safely.

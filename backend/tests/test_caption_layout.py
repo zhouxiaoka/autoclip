@@ -143,3 +143,45 @@ def test_chinese_and_english_lines_keep_their_breaks():
         'and that hands-on style', 'shaped a whole generation']
     assert cl.lines_for('Paul 以前常说，这会周期性发生。', 8) == ['Paul 以前常说，', '这会周期性发生。']
     assert cl.width(LONG_ZH) == 45 and abs(cl.width(LONG_EN) - 129 * 0.55) < 1e-6
+
+
+NUMBERS = {
+    'We made 1,000,000 dollars in 2,500 days': ['1,000,000', '2,500'],
+    'The meeting starts at 10:30 and ends at 11:45 tonight': ['10:30', '11:45'],
+    'Revenue grew to $3,200,000, up from $1,250,000 last year': ['3,200,000', '1,250,000'],
+    '这个项目花了1,000,000元，大概在10:30开始': ['1,000,000', '10:30'],
+    '比分是3：1，晚上8：30开始': ['3：1', '8：30'],
+}
+
+
+@pytest.mark.parametrize('text', list(NUMBERS))
+@pytest.mark.parametrize('limit', [6, 11, 15, 24])
+def test_a_number_is_never_split_or_respaced_at_its_separator(text, limit):
+    """A comma or colon between two digits is not a clause end: `1, 000, 000` and `10:` / `30` are wrong."""
+    lines = cl.lines_for(text, limit)
+    pages = cl.page_lines(text, limit)
+    assert ''.join(pages) == text
+    for number in NUMBERS[text]:
+        assert any(number in line for line in lines), lines
+        assert any(number in line for line in pages), pages
+
+
+@pytest.mark.parametrize('text, limit, expected', [
+    ('USD1,000,000', 6, ['USD', '1,000,000']),
+    ('ratio16:9:4:3:21:9:32:9:1:1:5:4:3:2', 10, ['ratio16:9:4:3:21:', '9:32:9:1:1:5:4:3:2']),
+    ('１２,３４５,６７８', 6, ['１２,', '３４５,', '６７８']),
+    ('总共１２,３４５,６７８元', 6, ['总共１２,', '３４５,', '６７８元']),
+    ('总共１２：３４', 6, ['总共', '１２：３４']),
+    ('一１２：３４', 5, ['一', '１２：３４']),
+    ('他说（１２：３４）', 7, ['他说', '（１２：３４）']),
+    ('１２：３４.', 5, ['１２：３４', '.']),
+])
+def test_a_number_in_a_clause_wider_than_the_line_keeps_its_digit_groups(text, limit, expected):
+    assert cl.lines_for(text, limit) == expected
+    assert cl.page_lines(text, limit) == expected
+
+
+def test_punctuation_after_a_number_still_ends_the_clause():
+    assert cl.lines_for('We made 1,000,000 dollars in 2,500 days', 24) == ['We made 1,000,000 dollars in 2,500 days']
+    assert cl.lines_for('in 2020, 300 people came: 12 stayed', 15) == ['in 2020, 300 people came:', '12 stayed']
+    assert cl.lines_for('一共1,000，其中300：已完成', 6) == ['一共1,000，', '其中300：', '已完成']

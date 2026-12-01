@@ -1,3 +1,4 @@
+import { Select } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { t } from '../../i18n'
 import StudioDownloadLink from './StudioDownloadLink'
@@ -15,7 +16,7 @@ import CandidatePicker from './CandidatePicker'
 import TitleArtwork from './TitleArtwork'
 import DraftVariantDialog from './DraftVariantDialog'
 import { titlePresets, isArtworkStyle } from './titlePresets'
-import DraftSettingsPanel, { type FramingState } from './DraftSettingsPanel'
+import DraftSettingsPanel, { type FramingState, type SilenceTrimState } from './DraftSettingsPanel'
 import { draftExportState } from './draftExportState'
 import { savedDraftOverrides } from './overrides'
 import { flagAssigned, useFlag } from '../../analytics/flags'
@@ -137,6 +138,33 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   const [suggestion, setSuggestion] = useState<Draft | null>(null)
   const [undo, setUndo] = useState<Draft | null>(null)
+  const [silenceTrim, setSilenceTrim] = useState<SilenceTrimState>({ busy: false })
+  const [preTrimScenes, setPreTrimScenes] = useState<Scene[] | null>(null)
+  const trimSilences = async () => {
+    if (!draft) return
+    setSilenceTrim({ busy: true })
+    try {
+      const res = await studioApi.trimSilences(projectId, draft)
+      if (res.removed_count > 0 && res.scenes.length > 0) {
+        setPreTrimScenes(draft.scenes)
+        setUndo(draft)
+        patch({ scenes: res.scenes })
+        setSelected(0)
+        setSilenceTrim({ busy: false, canUndo: true, result: { removed_count: res.removed_count, removed_sec: res.removed_sec } })
+      } else {
+        setSilenceTrim({ busy: false, canUndo: !!preTrimScenes, result: { removed_count: 0, removed_sec: 0 } })
+      }
+    } catch (e) {
+      setSilenceTrim({ busy: false, canUndo: !!preTrimScenes, error: t(errorText(e)) })
+    }
+  }
+  const undoSilenceTrim = () => {
+    if (!draft || !preTrimScenes) return
+    patch({ scenes: preTrimScenes })
+    setPreTrimScenes(null)
+    setSelected(0)
+    setSilenceTrim({ busy: false })
+  }
   const video = useRef<HTMLVideoElement>(null)
   const localKey = `autoclip.studio.${projectId}.${draftId}`
   const dirty = !!draft && JSON.stringify(draft) !== saved
@@ -226,16 +254,35 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const coverVariant = workspace.output_variants?.find(v => v.render_job_id === currentJob?.job_id && (!variantId || v.id === variantId))
   const activeCue = cues.find(c => c.start <= currentTime && currentTime < c.end)
   const updateScene = (i: number, update: Partial<Scene>) => patch({ scenes: draft.scenes.map((s, index) => index === i ? {...s,...update} : s) })
+  const switchDraft = (nextDraftId: string) => {
+    if (!nextDraftId || nextDraftId === draftId) return
+    const nextVariant = workspace.output_variants?.find(v => v.draft_id === nextDraftId)
+    const params = new URLSearchParams()
+    if (nextVariant) params.set('variant', nextVariant.id)
+    if (nextVariant?.render_job_id) params.set('export', nextVariant.render_job_id)
+    const qs = params.toString()
+    navigate(`/project/${projectId}/studio/${nextDraftId}${qs ? `?${qs}` : ''}`)
+  }
   return <div className="ac-page studio-editor-page">
-    <button className="ac-back" onClick={() => navigate(`/project/${projectId}`)}>{t("‹ 返回项目")}</button>
+    <div className="studio-editor-nav">
+      <button className="ac-back" onClick={() => navigate(`/project/${projectId}`)}>{t("‹ 返回项目")}</button>
+      {workspace.drafts.length > 1 && <div className="studio-draft-switcher">
+        <span className="studio-muted">{t('studio.switch_clip')}</span>
+        <Select
+          size="small"
+          aria-label={t('studio.switch_clip')}
+          style={{ minWidth: 200, maxWidth: 320 }}
+          value={draftId}
+          options={workspace.drafts.map((item, idx) => ({
+            value: item.id,
+            label: `${idx + 1}/${workspace.drafts.length} · ${item.title || item.id}`,
+          }))}
+          onChange={switchDraft}
+        />
+      </div>}
+    </div>
     <header className="studio-row studio-editor-head"><div><h1 className="ac-title">{draft.title}</h1><span className="studio-muted">{dirty ? t("有修改未保存 · 本机暂存") : t("草稿已保存")} · V{draft.revision} · {fmtDuration(draftDuration(draft))}</span></div><div className="studio-actions"><Btn variant="text" disabled={!!busy} onClick={() => setShowVariant(true)}>{t("另存为新版本")}</Btn><Btn disabled={!!busy || !dirty} loading={busy==='save'} onClick={() => perform('save', async () => {await save()})}>{t("保存草稿")}</Btn><Btn variant={previewUrl ? undefined : 'cta'} disabled={!!busy} onClick={() => setShowExport(true)}>{previewUrl ? t("查看已导出") : t("导出成片")}</Btn>{previewUrl && currentJob && <Btn variant="cta" onClick={() => navigate(studioPublishPreviewPath(projectId, draftId, currentJob.job_id, coverVariant?.id))}>{t('发布')}</Btn>}</div></header>
     {loadError && <p className="studio-error">{t("任务状态暂时无法更新：")}{t(loadError)}</p>}
-    {!showRendered && (sourcePreview.status !== 'completed' || playbackError) && <details open={playbackError || ['queued', 'running', 'failed'].includes(sourcePreview.status)} className="studio-muted">
-      <summary>{t('生成兼容预览')}</summary>
-      <p>{t('原片无法播放时，可生成兼容预览；原片不变，不调用模型。')}</p>
-      {sourcePreview.error && <p className="studio-error">{t(sourcePreview.error)}</p>}
-      <Btn disabled={['queued', 'running'].includes(sourcePreview.status)} onClick={preparePreview}>{t(['queued', 'running'].includes(sourcePreview.status) ? '正在生成兼容预览，长视频可能需要几分钟…' : '生成兼容预览')}</Btn>
-    </details>}
     <fieldset disabled={!!busy} className="studio-fieldset">
       <div className="studio-editor-grid"><section className="studio-editor-main"><div className="studio-editor-sticky"><div className={`studio-stage studio-stage--${draft.aspect}`}>
         <div className="studio-video-frame" style={{aspectRatio: draft.aspect==='portrait'?'9/16':draft.aspect==='landscape'?'16/9':undefined}}>
@@ -254,9 +301,16 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
         <Btn size="sm" disabled={draft.scenes.length >= 30} onClick={() => setPicker('append')}>{t("追加镜头")}</Btn>
         {draft.scenes.map((s,i)=><div className="studio-scene-row" key={s.id}><Btn size="sm" onClick={()=>{setSelected(i);setShowRendered(false)}}>{i+1}. {s.label}</Btn><label>{t("起点（秒）")}<input type="number" min={0} step={.1} value={s.start} onChange={e=>updateScene(i,{start:Number(e.target.value)})}/></label><label>{t("终点（秒）")}<input type="number" min={0} step={.1} value={s.end} onChange={e=>updateScene(i,{end:Number(e.target.value)})}/></label><div className="studio-actions"><Btn size="sm" onClick={() => setPicker(i)}>{t("替换")}</Btn><Btn size="sm" disabled={i===0} onClick={()=>patch({scenes:moveScene(draft,i,-1).scenes})}>{t("上移")}</Btn><Btn size="sm" disabled={i===draft.scenes.length-1} onClick={()=>patch({scenes:moveScene(draft,i,1).scenes})}>{t("下移")}</Btn><Btn size="sm" disabled={draft.scenes.length===1} onClick={()=>{patch({scenes:draft.scenes.filter((_,index)=>index!==i)});setSelected(0)}}>{t("移除")}</Btn></div></div>)}
       </details>
+      {!showRendered && (sourcePreview.status !== 'completed' || playbackError) && <details open={playbackError || ['queued', 'running', 'failed'].includes(sourcePreview.status)} className="studio-muted studio-compat-details">
+        <summary>{t('生成兼容预览')}</summary>
+        <p>{t('原片无法播放时，可生成兼容预览；原片不变，不调用模型。')}</p>
+        {sourcePreview.error && <p className="studio-error">{t(sourcePreview.error)}</p>}
+        <Btn size="sm" disabled={['queued', 'running'].includes(sourcePreview.status)} onClick={preparePreview}>{t(['queued', 'running'].includes(sourcePreview.status) ? '正在生成兼容预览，长视频可能需要几分钟…' : '生成兼容预览')}</Btn>
+      </details>}
       </section>
       <DraftSettingsPanel templateEditable={templatesOn} draft={draft} patch={patch} scene={scene} currentTime={currentTime} onShot={setShot}
         framing={framing} onAutoFrame={() => void autoFrame()} onInstallFraming={() => void installFraming()} onPortrait={applyPortrait}
+        silenceTrim={silenceTrim} onTrimSilences={() => void trimSilences()} onUndoSilenceTrim={undoSilenceTrim}
         coverControl={previewUrl && currentJob ? <ExportCoverButton projectId={projectId} job={currentJob} variant={coverVariant} /> : undefined} /></div>
     </fieldset>
     {active && <div className="studio-render-state"><ProgressLine percent={active.percent}/><span className="studio-muted">{active.status==='queued'?t("等待渲染"):t("渲染成片")} · {active.percent}%</span></div>}

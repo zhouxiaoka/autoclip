@@ -186,15 +186,22 @@ def test_header_only_auth_with_official_url_never_contacts_public_provider(monke
     import httpx
     from backend.core.llm_providers import OpenAIProvider
     requests = []
-    def send(self, request):
-        requests.append(request)
-        body = json.loads(request.content)
-        chunk = {'id': 'fixture', 'object': 'chat.completion.chunk', 'created': 1,
-                 'model': body['model'], 'choices': [{'index': 0, 'delta': {'content': 'fixture-ok'}, 'finish_reason': 'stop'}]}
-        return httpx.Response(200, request=request, headers={'Content-Type': 'text/event-stream'},
-                              content=('data: ' + json.dumps(chunk) + '\n\ndata: [DONE]\n\n').encode())
+    def _make_send(resp_cls):
+        def send(self, request):
+            requests.append(request)
+            body = json.loads(request.content)
+            chunk = {'id': 'fixture', 'object': 'chat.completion.chunk', 'created': 1,
+                     'model': body['model'], 'choices': [{'index': 0, 'delta': {'content': 'fixture-ok'}, 'finish_reason': 'stop'}]}
+            return resp_cls(200, request=request, headers={'Content-Type': 'text/event-stream'},
+                            content=('data: ' + json.dumps(chunk) + '\n\ndata: [DONE]\n\n').encode())
+        return send
     # Intercept beneath Client.send so real request hooks still run, but no socket can open.
-    monkeypatch.setattr(httpx.Client, '_send_single_request', send)
+    monkeypatch.setattr(httpx.Client, '_send_single_request', _make_send(httpx.Response))
+    try:
+        import httpx2
+        monkeypatch.setattr(httpx2.Client, '_send_single_request', _make_send(httpx2.Response))
+    except ImportError:
+        pass
     provider = OpenAIProvider(api_key='', model_name='gpt-4o-mini', base_url='https://api.openai.com/v1',
                               http_headers={'authorization': 'Bearer fixture-official-header'})
     try:

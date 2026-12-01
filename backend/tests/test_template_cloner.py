@@ -154,3 +154,34 @@ def test_packaged_desktop_bundle_finds_sdk_example_and_ytdlp_without_repo_root(t
     monkeypatch.setattr(cloner.shutil, 'which', lambda _name: None)
     cmd = cloner._ytdlp_cmd()
     assert cmd[-2:] == ['-m', 'yt_dlp']
+
+
+def test_shared_sdk_labels_support_japanese_and_international_fallback():
+    import json
+    import shutil
+    import subprocess
+
+    node = shutil.which('node')
+    assert node, 'node is required to evaluate ac-template-sdk.js'
+    repo_root = Path(__file__).resolve().parents[2]
+    sdk = repo_root / 'backend' / 'assets' / 'templates' / '_shared' / 'ac-template-sdk.js'
+    script = (
+        f'const fs = require("fs"); const vm = require("vm");'
+        f'const ctx = {{ window: {{}} }}; ctx.globalThis = ctx; ctx.window = ctx;'
+        f'vm.runInNewContext(fs.readFileSync({json.dumps(str(sdk))}, "utf8"), ctx);'
+        f'console.log(JSON.stringify({{'
+        f'  zh: ctx.ACTemplate.labels({{ audience_language: "zh" }}),'
+        f'  en: ctx.ACTemplate.labels({{ audience_language: "en" }}),'
+        f'  ja: ctx.ACTemplate.labels({{ audience_language: "ja" }}),'
+        f'  ko: ctx.ACTemplate.labels({{ audience_language: "ko" }}),'
+        f'  legacy: ctx.ACTemplate.labels({{}})'
+        f'}}));'
+    )
+    out = subprocess.check_output([node, '-e', script], text=True)
+    res = json.loads(out)
+    assert res['zh']['host'] == '主持人：'
+    assert res['en']['host'] == 'Host: '
+    assert res['ja']['host'] == '司会：'
+    assert res['ja']['guest'] == 'ゲスト：'
+    assert res['ko'] == res['en']
+    assert res['legacy'] == res['zh']

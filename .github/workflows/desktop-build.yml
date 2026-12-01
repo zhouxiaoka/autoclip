@@ -31,6 +31,14 @@ on:
         description: "Build Windows x64 installer"
         type: boolean
         default: true
+      windows_signing_policy:
+        description: "SignPath Windows signing policy (workflow_dispatch only; tagged releases always use release-signing)"
+        type: choice
+        default: test-signing
+        options:
+          - test-signing
+          - release-signing
+          - unsigned
   push:
     tags:
       - 'v*'
@@ -361,6 +369,54 @@ jobs:
         shell: bash
         run: bash scripts/install_tauri_cli.sh
 
+      - name: Resolve Windows code signing policy
+        id: signpath_policy
+        shell: bash
+        env:
+          HAS_SIGNPATH_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN != '' && 'true' || 'false' }}
+          ENABLE_RELEASE_SIGNING: ${{ vars.ENABLE_SIGNPATH_RELEASE_SIGNING == 'true' && 'true' || 'false' }}
+          INPUT_POLICY: ${{ inputs.windows_signing_policy }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            POLICY="release-signing"
+            REQUIRE_VALID="true"
+            if [ "$ENABLE_RELEASE_SIGNING" != "true" ]; then
+              ENABLED="false"
+            elif [ "$HAS_SIGNPATH_TOKEN" != "true" ]; then
+              if [ "${GITHUB_REPOSITORY:-}" = "zhouxiaoka/autoclip" ]; then
+                echo "ERROR: SIGNPATH_API_TOKEN is required when ENABLE_SIGNPATH_RELEASE_SIGNING=true on tagged Windows release builds" >&2
+                exit 1
+              fi
+              ENABLED="false"
+            else
+              ENABLED="true"
+            fi
+          else
+            POLICY="${INPUT_POLICY:-test-signing}"
+            case "$POLICY" in
+              unsigned)
+                REQUIRE_VALID="false"
+                ENABLED="false"
+                ;;
+              test-signing)
+                REQUIRE_VALID="false"
+                ENABLED="$HAS_SIGNPATH_TOKEN"
+                ;;
+              release-signing)
+                REQUIRE_VALID="true"
+                ENABLED="$HAS_SIGNPATH_TOKEN"
+                ;;
+              *) echo "ERROR: unsupported windows_signing_policy: $POLICY" >&2; exit 1 ;;
+            esac
+          fi
+          {
+            echo "enabled=$ENABLED"
+            echo "policy=$POLICY"
+            echo "require_valid=$REQUIRE_VALID"
+          } >> "$GITHUB_OUTPUT"
+          echo "Windows SignPath signing: enabled=$ENABLED policy=$POLICY require_valid=$REQUIRE_VALID release_flag=$ENABLE_RELEASE_SIGNING"
+
       - name: Build desktop app (PBS route)
         env:
           AUTOCLIP_TWITCH_CLIENT_ID: ${{ vars.AUTOCLIP_TWITCH_CLIENT_ID }}
@@ -375,7 +431,135 @@ jobs:
           SENTRY_UPLOAD_SOURCEMAPS: ${{ secrets.VITE_PUBLIC_SENTRY_DSN != '' && 'true' || 'false' }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          AUTOCLIP_WINDOWS_SKIP_BUNDLE: ${{ steps.signpath_policy.outputs.enabled == 'true' && '1' || '0' }}
         run: bash scripts/build_windows_x64.sh
+
+      - name: Upload unsigned Windows app binary for SignPath
+        id: upload_unsigned_app
+        if: steps.signpath_policy.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-windows-app-exe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: src-tauri/target/release/autoclip-desktop.exe
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Sign Windows app binary via SignPath
+        if: steps.signpath_policy.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: '65a43232-a570-414e-a1c4-3995cd3754e9'
+          project-slug: 'autoclip'
+          artifact-configuration-slug: 'initial'
+          signing-policy-slug: ${{ steps.signpath_policy.outputs.policy }}
+          github-artifact-id: ${{ steps.upload_unsigned_app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: '1800'
+          output-artifact-directory: build/signpath-signed-app
+
+      - name: Apply and verify signed Windows app binary
+        if: steps.signpath_policy.outputs.enabled == 'true'
+        shell: pwsh
+        env:
+          REQUIRE_VALID: ${{ steps.signpath_policy.outputs.require_valid }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $signed = Join-Path (Get-Location) 'build/signpath-signed-app/autoclip-desktop.exe'
+          $target = Join-Path (Get-Location) 'src-tauri/target/release/autoclip-desktop.exe'
+          if (-not (Test-Path -LiteralPath $signed -PathType Leaf)) {
+            throw "Signed app binary not found: $signed"
+          }
+          Copy-Item -LiteralPath $signed -Destination $target -Force
+          Remove-Item -LiteralPath 'build/signpath-signed-app' -Recurse -Force
+          if ($env:REQUIRE_VALID -eq 'true') {
+            ./scripts/verify_windows_authenticode.ps1 -Path $target -RequireValid
+          } else {
+            ./scripts/verify_windows_authenticode.ps1 -Path $target
+          }
+
+      - name: Bundle signed Windows app into NSIS installer
+        if: steps.signpath_policy.outputs.enabled == 'true'
+        shell: bash
+        env:
+          REQUIRE_VALID: ${{ steps.signpath_policy.outputs.require_valid }}
+        run: |
+          set -euo pipefail
+          (cd src-tauri && cargo tauri bundle --bundles nsis)
+          if [ "$REQUIRE_VALID" = "true" ]; then
+            pwsh -NoProfile -File scripts/verify_windows_authenticode.ps1 -Path src-tauri/target/release/autoclip-desktop.exe -RequireValid
+          else
+            pwsh -NoProfile -File scripts/verify_windows_authenticode.ps1 -Path src-tauri/target/release/autoclip-desktop.exe
+          fi
+
+      - name: Upload unsigned Windows installer for SignPath
+        id: upload_unsigned_installer
+        if: steps.signpath_policy.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-windows-installer-exe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Sign Windows installer via SignPath
+        if: steps.signpath_policy.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: '65a43232-a570-414e-a1c4-3995cd3754e9'
+          project-slug: 'autoclip'
+          artifact-configuration-slug: 'initial'
+          signing-policy-slug: ${{ steps.signpath_policy.outputs.policy }}
+          github-artifact-id: ${{ steps.upload_unsigned_installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: '1800'
+          output-artifact-directory: build/signpath-signed-installer
+
+      - name: Apply and verify signed Windows installer
+        if: steps.signpath_policy.outputs.enabled == 'true'
+        shell: pwsh
+        env:
+          REQUIRE_VALID: ${{ steps.signpath_policy.outputs.require_valid }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $signedDir = Join-Path (Get-Location) 'build/signpath-signed-installer'
+          $nsisDir = Join-Path (Get-Location) 'src-tauri/target/release/bundle/nsis'
+          $signedExes = @(Get-ChildItem -LiteralPath $signedDir -Recurse -File -Filter '*-setup.exe')
+          if ($signedExes.Count -ne 1) {
+            throw "Expected exactly 1 signed *-setup.exe under $signedDir, found $($signedExes.Count)"
+          }
+          $origExes = @(Get-ChildItem -LiteralPath $nsisDir -File -Filter '*-setup.exe')
+          if ($origExes.Count -ne 1) {
+            throw "Expected exactly 1 unsigned *-setup.exe under $nsisDir, found $($origExes.Count)"
+          }
+          if ($signedExes[0].Name -cne $origExes[0].Name) {
+            throw "Signed installer name '$($signedExes[0].Name)' does not match built installer '$($origExes[0].Name)'"
+          }
+          Copy-Item -LiteralPath $signedExes[0].FullName -Destination $origExes[0].FullName -Force
+          Remove-Item -LiteralPath $signedDir -Recurse -Force
+          Remove-Item -Path (Join-Path $nsisDir '*.sig') -Force -ErrorAction SilentlyContinue
+          if ($env:REQUIRE_VALID -eq 'true') {
+            ./scripts/verify_windows_authenticode.ps1 -Path $origExes[0].FullName -RequireValid
+          } else {
+            ./scripts/verify_windows_authenticode.ps1 -Path $origExes[0].FullName
+          }
+
+      - name: Sign Windows updater artifact after Authenticode signing
+        if: steps.signpath_policy.outputs.enabled == 'true'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          source scripts/lib/sign_updater.sh
+          INSTALLER="$(ls src-tauri/target/release/bundle/nsis/*-setup.exe 2>/dev/null | head -1)"
+          if [ -z "$INSTALLER" ]; then
+            echo "ERROR: signed NSIS installer not found" >&2
+            exit 1
+          fi
+          sign_updater_artifact "$INSTALLER"
 
       # E9: per-run exe sha256 so the Windows acceptance machine can verify what it installs,
       # on every Windows build (the full internal-desktop-provenance needs macOS + dispatch).
@@ -454,7 +638,7 @@ jobs:
       - name: Keep shipped bundles out of the Rust cache
         if: always()
         shell: bash
-        run: rm -rf src-tauri/target/release/bundle
+        run: rm -rf src-tauri/target/release/bundle build/signpath-signed-app build/signpath-signed-installer
 
   # 没有 Windows 真机时的替代冒烟：在干净的 windows-latest 上装上一个正式版，
   # 模拟旧版后端残留锁住 _asyncio.pyd，再静默覆盖安装本次构建，然后用安装目录里的 Python

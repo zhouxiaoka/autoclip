@@ -374,6 +374,7 @@
 .ac-setup-dialog.ac-ai-settings .ac-row-label { padding-top: 0; }
 .ac-setup-dialog.ac-ai-settings .ac-rows .ac-row:first-child { padding-top: 4px; }
 .ac-setup-dialog.ac-ai-settings .ac-sponsor { margin: 12px 0 4px; }
+.ac-setup-dialog .ac-import-zero-key { margin-top: 12px; }
 .ac-setup-status { padding-top: 14px; border-top: 1px solid var(--ac-line); }
 .ac-setup-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; width: 100%; }
 .ac-setup-foot > .ac-btn--text { margin-right: auto; }

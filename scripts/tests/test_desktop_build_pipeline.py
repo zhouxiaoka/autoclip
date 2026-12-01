@@ -206,6 +206,38 @@ class DesktopBuildWorkflowTests(unittest.TestCase):
             text = (ROOT / 'scripts' / name).read_text(encoding='utf-8')
             self.assertLess(text.index('clean_shipped_bundles'), text.index('cargo tauri build'))
 
+    def test_windows_signpath_two_phase_signing_precedes_updater_sig_and_provenance(self):
+        win = self.jobs['build-windows-x64']
+        ordered_steps = (
+            'Resolve Windows code signing policy',
+            'Build desktop app (PBS route)',
+            'Upload unsigned Windows app binary for SignPath',
+            'Sign Windows app binary via SignPath',
+            'Apply and verify signed Windows app binary',
+            'Bundle signed Windows app into NSIS installer',
+            'Upload unsigned Windows installer for SignPath',
+            'Sign Windows installer via SignPath',
+            'Apply and verify signed Windows installer',
+            'Sign Windows updater artifact after Authenticode signing',
+            'Record Windows installer sha256',
+            'Upload installer artifact',
+        )
+        positions = [win.index(step) for step in ordered_steps]
+        self.assertEqual(positions, sorted(positions))
+        self.assertEqual(win.count('signpath/github-action-submit-signing-request@v3'), 2)
+        self.assertIn("organization-id: '65a43232-a570-414e-a1c4-3995cd3754e9'", win)
+        self.assertIn("project-slug: 'autoclip'", win)
+        self.assertIn("artifact-configuration-slug: 'initial'", win)
+        self.assertIn('AUTOCLIP_WINDOWS_SKIP_BUNDLE', win)
+        self.assertIn('cargo tauri bundle --bundles nsis', win)
+        self.assertIn('scripts/verify_windows_authenticode.ps1', win)
+        # Temporary unsigned artifacts must not match the shipped autoclip-desktop-* pattern.
+        self.assertNotIn('name: autoclip-desktop-unsigned', win)
+        self.assertTrue((ROOT / 'scripts/verify_windows_authenticode.ps1').is_file())
+        build_script = (ROOT / 'scripts/build_windows_x64.sh').read_text(encoding='utf-8')
+        self.assertIn('AUTOCLIP_WINDOWS_SKIP_BUNDLE', build_script)
+        self.assertIn('cargo tauri build --no-bundle', build_script)
+
 
 class PinAndQaTests(unittest.TestCase):
     def test_pin_files_reject_ranges_and_bind_official_urls(self):
