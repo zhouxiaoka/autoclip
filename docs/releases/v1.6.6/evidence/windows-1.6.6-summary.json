@@ -1,0 +1,103 @@
+{
+  "platform": "windows-x64",
+  "version": "1.6.6",
+  "commit": "597d0ecddb9f62e4ef141f7b82db5ec377cb2322",
+  "build_run_id": 46615980016,
+  "package": {
+    "filename": "AutoClip Desktop_1.6.6_x64-setup.exe",
+    "sha256": "74797fe5a143543845e2574d704207af02f4fcc0b32c0587cf91b8308acacb83",
+    "authenticode_note": "Internal build signed with SignPath test-signing policy (CN=Test certificate for 'AutoClip [OSS]'); tagged v1.6.6 release build stays unsigned pending SignPath production certificate."
+  },
+  "environment": {
+    "os": "Microsoft Windows Server 2025 Datacenter x64 (Build 10.0.26100)",
+    "machine": "Cloud x64 VM in China mainland (interactive RDP Session 2); not a physical Windows 11 desktop",
+    "portable_python": "3.13.13",
+    "bundled_ffmpeg": "9.0.2"
+  },
+  "checks": {
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:14:14Z",
+      "summary": "Clean Session 2 install and launch verified version 1.6.6, health, readiness, updater check, and clean shutdown."
+    },
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:13:47Z",
+      "summary": "Installed 1.6.5, seeded project/settings, kept app running with leftover python locking _asyncio.pyd, and silently upgraded in-place to 1.6.6; verified nle_export.py marker present and legacy state preserved."
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:16:57Z",
+      "provider": "dashscope",
+      "model": "qwen-plus",
+      "summary": "Real DashScope qwen-plus connection test, save, and #266 blank-key resave (both field_absent and explicit_null) passed."
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:34:22Z",
+      "provider": "dashscope",
+      "model": "qwen-plus",
+      "input": "45s spoken MP4 + SRT",
+      "elapsed_sec": 91.1,
+      "mp4": {
+        "bytes": 9877646,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 38.79,
+        "decode_errors": 0
+      }
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:23:09Z",
+      "provider": "dashscope",
+      "asr": "local faster-whisper 1.2.1 (base)",
+      "analysis_model": "qwen-plus",
+      "input": "60s spoken MP4 without SRT",
+      "elapsed_sec": 101.7,
+      "mp4": {
+        "duration_sec": 44.05,
+        "decode_errors": 0
+      }
+    },
+    "link_import": {
+      "status": "waived",
+      "completed_at": "2026-12-01T11:37:46Z",
+      "summary": "China-mainland cloud VM datacenter IP encountered Bilibili HTTP 412 anti-bot; exited cleanly in 4.2s with error_code=source_blocked, 0 crashes, and 0 LLM calls. Covered by macOS arm64 1.6.6 real Bilibili link_import pass (66.9s, 0 decode errors) and CI smoke-windows-x64 bundled yt-dlp/FFmpeg check; waived by product owner."
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:36:52Z",
+      "provider": "dashscope",
+      "model": "qwen4-max",
+      "input": "45s silent MP4 with allow_send_frame=true",
+      "elapsed_sec": 150.5,
+      "mp4": {
+        "bytes": 3465064,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 17.3,
+        "decode_errors": 0
+      }
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:14:30Z",
+      "summary": "winqa_probe failure scenario and final project list verification passed with zero projects stuck in processing."
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:36:53Z",
+      "summary": "Verified 3 rendered Windows MP4 outputs (38.79s SRT, 44.05s Whisper no-SRT, 17.30s Visual) via bundled ffprobe.exe and full-file ffmpeg.exe decode (0 errors) plus 5 NLE ZIP archives."
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:36:53Z",
+      "summary": "Verified privacy endpoint reports analytics=false, crash_reports=false, distinct_id=null, and terminal-outbox.json size unchanged after emit_checked."
+    }
+  }
+}

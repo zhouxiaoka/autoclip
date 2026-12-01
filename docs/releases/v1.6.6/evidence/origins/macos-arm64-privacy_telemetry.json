@@ -1,0 +1,32 @@
+{
+  "status": "passed",
+  "commit": "597d0ecddb9f62e4ef141f7b82db5ec377cb2322",
+  "build_run_id": 46615980016,
+  "assets": {
+    "AutoClip Desktop_1.6.6_aarch64.dmg": "d7402f829153593ff2328bc9fa7f9b54a6b517f05feeee8223437d2c4e224445",
+    "AutoClip Desktop_1.6.6_x64-setup.exe": "74797fe5a143543845e2574d704207af02f4fcc0b32c0587cf91b8308acacb83",
+    "AutoClip Desktop_1.6.6_x64-setup.exe.sig": "70ead0cd38dcb21cb0cf205147f43dceff233e737e5a5a960bf605affc9a7746",
+    "AutoClip.Desktop_1.6.6_aarch64.app.tar.gz": "5846efbfe4ebfe1f174bc782c485b85181aedece850dd73cd86a2277626d80ef",
+    "AutoClip.Desktop_1.6.6_aarch64.app.tar.gz.sig": "9a393218ba7f7c29d7dae8c71736a0e9909201260bf7ab65ab2f8f56c8874691"
+  },
+  "platforms": [
+    "macos-arm64"
+  ],
+  "label": "macos-arm64/privacy_telemetry",
+  "completed_at": "2026-12-01T11:30:21Z",
+  "build": {
+    "path": "evidence/origin-build-run-46615980016.json",
+    "sha256": "458ce4b503f560edf29bf611ca009cb2e856a2afa55c7074d10327a44106ce7c"
+  },
+  "provenance": {
+    "path": "evidence/origin-provenance-46615980016.json",
+    "sha256": "826dc4d1e1e082847ab116c4afddbc8ff114e5cf12a39c4b668f9ef7ca9c2a09"
+  },
+  "evidence": {
+    "path": "evidence/macos-1.6.6-summary.json",
+    "sha256": "18d01416bf575693cce9827148ac124cb4d46504c1efefff327a156e5b0d310b"
+  },
+  "assertions": [
+    "macos-arm64.privacy_telemetry.passed"
+  ]
+}

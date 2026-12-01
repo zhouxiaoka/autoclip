@@ -1,0 +1,114 @@
+{
+  "platform": "macos-arm64",
+  "version": "1.6.6",
+  "commit": "597d0ecddb9f62e4ef141f7b82db5ec377cb2322",
+  "build_run_id": 46615980016,
+  "package": {
+    "filename": "AutoClip Desktop_1.6.6_aarch64.dmg",
+    "sha256": "d7402f829153593ff2328bc9fa7f9b54a6b517f05feeee8223437d2c4e224445"
+  },
+  "environment": {
+    "os": "macOS 26.6.2 (Build 25G83) arm64",
+    "machine": "Apple Silicon Mac (native arm64, no emulation)",
+    "portable_python": "3.13.13",
+    "bundled_ffmpeg": "9.0.2"
+  },
+  "checks": {
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-01T10:19:23Z",
+      "summary": "Mounted verified DMG, verified CFBundleShortVersionString=1.6.6 and ad-hoc Mach-O arm64 codesign seal; launched native Tauri AutoClip Desktop binary in isolated data dir; spawned bundled portable Python 3.13.13 backend responding 1.6.6 on /desktop/info with parent_watch active; clean shutdown left zero orphan backend processes."
+    },
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:30:44Z",
+      "summary": "Launched 1.6.6 native Tauri binary against populated legacy data dir containing existing project DB rows, API key connection, and blank-model OpenAI cover config; existing project and masked credential preserved without blocking model settings."
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:06:04Z",
+      "summary": "Tested and saved real DashScope qwen-plus connection through /api/v1/settings/ai-models and /test; blank-key resave preserved stored credential."
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:06:04Z",
+      "provider": "dashscope",
+      "model": "qwen-plus",
+      "input": "bundled example spoken MP4 + SRT",
+      "elapsed_sec": 123.5,
+      "draft_count": 4,
+      "mp4": {
+        "bytes": 8313924,
+        "width": 1080,
+        "height": 1920,
+        "audio_codec": "aac",
+        "duration_sec": 51.59,
+        "decode_errors": 0
+      }
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:27:45Z",
+      "provider": "dashscope",
+      "asr_model": "qwen-audio-3.1-asr-flash",
+      "analysis_model": "qwen-plus",
+      "input": "45s spoken MP4 without SRT",
+      "elapsed_sec": 44.2,
+      "mp4": {
+        "bytes": 7477777,
+        "width": 1080,
+        "height": 1920,
+        "audio_codec": "aac",
+        "duration_sec": 46.92,
+        "decode_errors": 0
+      }
+    },
+    "link_import": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:28:55Z",
+      "provider": "dashscope",
+      "model": "qwen-plus",
+      "input": "public Bilibili spoken video 0-45s window",
+      "elapsed_sec": 66.9,
+      "mp4": {
+        "bytes": 26407844,
+        "width": 1080,
+        "height": 1920,
+        "audio_codec": "aac",
+        "duration_sec": 27.95,
+        "decode_errors": 0
+      }
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:30:20Z",
+      "provider": "dashscope",
+      "model": "qwen4-max",
+      "input": "45s silent MP4 with allow_send_frame=true",
+      "elapsed_sec": 81.7,
+      "mp4": {
+        "bytes": 4099280,
+        "width": 1080,
+        "height": 1920,
+        "audio_codec": null,
+        "duration_sec": 16.23,
+        "decode_errors": 0
+      }
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:26:58Z",
+      "summary": "Invalid API key cleanly rejected on connection test; corrected key saved and succeeded without stuck jobs or lost settings."
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:30:21Z",
+      "summary": "Verified 5 rendered MP4 artifacts (including 14.5s Hook lead-in portrait render + live SRT/No-SRT/Link/Visual renders) with bundled ffprobe 9.0.2 and full-file ffmpeg decode (0 errors across all outputs) plus 3 visually inspected built-UI screenshots."
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-01T11:30:21Z",
+      "summary": "With analytics and crash_reports disabled, terminal-outbox.json remained unchanged (zero telemetry emission)."
+    }
+  }
+}

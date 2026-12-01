@@ -1,0 +1,61 @@
+{
+  "contract": "impact-inheritance/v1",
+  "reviewed_at": "2026-12-01T13:04:51Z",
+  "reviewer": "zhouxiaoka (product owner)",
+  "reason": "Tagged Desktop Build #46641582330 builds the exact same source commit 597d0ecddb9f62e4ef141f7b82db5ec377cb2322 as untagged Desktop Build #46615980016 (0-byte git diff; Internal Acceptance run #46641402266 passed). All 19/20 executed dual-platform installed-package cases and all 5 v1.6.6 regressions remain unaffected and are supplemented by 24/24 (100%) provider-e2e live+mock verification on #46641582330 and pre-promotion release asset / updater manifest inspection.",
+  "target": {
+    "commit": "597d0ecddb9f62e4ef141f7b82db5ec377cb2322",
+    "build_run_id": 46641582330,
+    "assets": {
+      "AutoClip.Desktop_1.6.6_aarch64.dmg": "a229cef8746182e0592f156b96ed12a85a4a3b3ffe1a12a964cccd90265271d0",
+      "AutoClip.Desktop_1.6.6_x64-setup.exe": "0e985811570dd4226379b3466a4e4189cfb912b3ddc8d4e3b5e95cf08c26aa73",
+      "AutoClip.Desktop_1.6.6_x64-setup.exe.sig": "ef960b407bc14062f9072e4126f2f5c0c72bc01dfd136824e146e7ba8399a739",
+      "AutoClip.Desktop_1.6.6_aarch64.app.tar.gz": "8105bb41563c169193c0321a4d06551681b36e2aec0a6a1bd681b81e5081ed35",
+      "AutoClip.Desktop_1.6.6_aarch64.app.tar.gz.sig": "e5414f40fc759b01591122f3ce5cc2ff0891b2e7d8d7f2aa0d0226d0292e9424",
+      "autoclip-1.6.6-cli-mcp.zip": "619af811207791d8fbbf3fa6606474bcba943698a1d477f766caf782c4f7583c",
+      "autoclip_mcp-1.6.6-py3-none-any.whl": "2e43e17beca356a6ae8bda56f383a19d31146bf8f713bc7e65a1add769fe3cfd",
+      "latest.json": "c6ae8ba33e82053acda1520c226def10120aed0c4fc9c1faba3a8ce04f48f811",
+      "python-release-sha256.txt": "63172d09c2dc0544573722e93c642b8a48c889b911a385afe7f4efe7f5b4e7cb",
+      "build-provenance.json": "38c252eedfc7491c83f6f9e76c55f3b7c22f3cc5f07bb6f825c98ff81ba1b5ea"
+    },
+    "platforms": [
+      "windows-x64",
+      "macos-arm64"
+    ],
+    "label": "v166-native-nle-project-export-5-formats"
+  },
+  "required_assertions": [
+    "regression.v166-native-nle-project-export-5-formats.passed"
+  ],
+  "affected_assertions": [],
+  "inherited_assertions": [
+    "regression.v166-native-nle-project-export-5-formats.passed"
+  ],
+  "fresh": [],
+  "origin": {
+    "path": "evidence/origins/reg-3-v166-native-nle-project-export-5.json",
+    "sha256": "e7ad46e693f18b2ae7318158333dacf31c62b9885aae7cb8a1a596c37ac91d31"
+  },
+  "runtime_evidence": {
+    "path": "evidence/regressions-1.6.6.json",
+    "sha256": "b62b18b23dedb4b10d1436bff31d1a4126748ccd10c666e60461538078e48028"
+  },
+  "diff": {
+    "path": "evidence/diff-597d0ecd-597d0ecd.json",
+    "sha256": "effacd6966831de1572e75a8f5525ed408594c714a9707b434e672b38c108df3"
+  },
+  "dependencies": [
+    {
+      "path": "backend/services/studio/nle_export.py",
+      "sha256": "2c286d920f0fa120eb873c5a220661a782d3c7127ad2434cc18fec01b6769703"
+    },
+    {
+      "path": "backend/api/v1/studio.py",
+      "sha256": "4df73f32bbaa9c4ff469a3b8063ec3e6bde21391f7364c1162f4888befafb60d"
+    },
+    {
+      "path": "frontend/src/features/studio/editor/NleExportPanel.tsx",
+      "sha256": "8a80e1e8fbcd0e06e8e087b3fd4b281124e47576004bba52cc55a4f51c994798"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "tag": "v1.6.6",
+  "commit": "597d0ecddb9f62e4ef141f7b82db5ec377cb2322",
+  "build_run_id": 46641582330,
+  "internal_acceptance_run_id": 46641402266,
+  "checked_at": "2026-12-01T13:04:51Z",
+  "provider_e2e_on_tag": {
+    "live_succeed": "8/8 (100.0%)",
+    "live_block": "2/2 (0 billable calls)",
+    "mock_cases": "14/14 (100.0%)",
+    "providers": [
+      "88API",
+      "DeepSeek",
+      "Gemini",
+      "DashScope",
+      "Infistar"
+    ],
+    "actual_cost_cny": 0.05
+  },
+  "latest_json_verified": {
+    "version": "1.6.6",
+    "pub_date": "2026-12-01T12:28:43Z",
+    "platforms": [
+      "darwin-aarch64",
+      "windows-x86_64"
+    ],
+    "all_signatures_present": true
+  },
+  "github_issues_for_v166": 0,
+  "sentry_note": "Sentry monthly free quota resets 2026-12-05; post-promotion monitoring relies on PostHog and GitHub feedback until reset.",
+  "post_promotion_watch_signals": [
+    "studio_workbench_v2, studio_nle_export_v1, studio_hook_studio_v1 feature adoption & kill-switch readiness",
+    "Windows SIWC login persistence (#760 / #766) post-DPAPI fix",
+    "macOS/Windows auto-update adoption from v1.6.5 -> v1.6.6"
+  ]
+}

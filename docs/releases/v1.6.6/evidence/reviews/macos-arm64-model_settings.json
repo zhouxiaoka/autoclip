@@ -1,0 +1,60 @@
+{
+  "contract": "impact-inheritance/v1",
+  "reviewed_at": "2026-12-01T13:04:51Z",
+  "reviewer": "zhouxiaoka (product owner)",
+  "reason": "Tagged Desktop Build #46641582330 builds the exact same source commit 597d0ecddb9f62e4ef141f7b82db5ec377cb2322 as untagged Desktop Build #46615980016 (0-byte git diff; Internal Acceptance run #46641402266 passed). All 19/20 executed dual-platform installed-package cases and all 5 v1.6.6 regressions remain unaffected and are supplemented by 24/24 (100%) provider-e2e live+mock verification on #46641582330 and pre-promotion release asset / updater manifest inspection.",
+  "target": {
+    "commit": "597d0ecddb9f62e4ef141f7b82db5ec377cb2322",
+    "build_run_id": 46641582330,
+    "assets": {
+      "AutoClip.Desktop_1.6.6_aarch64.dmg": "a229cef8746182e0592f156b96ed12a85a4a3b3ffe1a12a964cccd90265271d0",
+      "AutoClip.Desktop_1.6.6_x64-setup.exe": "0e985811570dd4226379b3466a4e4189cfb912b3ddc8d4e3b5e95cf08c26aa73",
+      "AutoClip.Desktop_1.6.6_x64-setup.exe.sig": "ef960b407bc14062f9072e4126f2f5c0c72bc01dfd136824e146e7ba8399a739",
+      "AutoClip.Desktop_1.6.6_aarch64.app.tar.gz": "8105bb41563c169193c0321a4d06551681b36e2aec0a6a1bd681b81e5081ed35",
+      "AutoClip.Desktop_1.6.6_aarch64.app.tar.gz.sig": "e5414f40fc759b01591122f3ce5cc2ff0891b2e7d8d7f2aa0d0226d0292e9424",
+      "autoclip-1.6.6-cli-mcp.zip": "619af811207791d8fbbf3fa6606474bcba943698a1d477f766caf782c4f7583c",
+      "autoclip_mcp-1.6.6-py3-none-any.whl": "2e43e17beca356a6ae8bda56f383a19d31146bf8f713bc7e65a1add769fe3cfd",
+      "latest.json": "c6ae8ba33e82053acda1520c226def10120aed0c4fc9c1faba3a8ce04f48f811",
+      "python-release-sha256.txt": "63172d09c2dc0544573722e93c642b8a48c889b911a385afe7f4efe7f5b4e7cb",
+      "build-provenance.json": "38c252eedfc7491c83f6f9e76c55f3b7c22f3cc5f07bb6f825c98ff81ba1b5ea"
+    },
+    "platforms": [
+      "macos-arm64"
+    ],
+    "label": "macos-arm64/model_settings"
+  },
+  "required_assertions": [
+    "macos-arm64.model_settings.passed"
+  ],
+  "affected_assertions": [],
+  "inherited_assertions": [
+    "macos-arm64.model_settings.passed"
+  ],
+  "fresh": [],
+  "origin": {
+    "path": "evidence/origins/macos-arm64-model_settings.json",
+    "sha256": "95f10a1160d45ae9c605aa9e32d5627095c46f53a47ab32facee314e2e5f438e"
+  },
+  "runtime_evidence": {
+    "path": "evidence/macos-1.6.6-summary.json",
+    "sha256": "18d01416bf575693cce9827148ac124cb4d46504c1efefff327a156e5b0d310b"
+  },
+  "diff": {
+    "path": "evidence/diff-597d0ecd-597d0ecd.json",
+    "sha256": "effacd6966831de1572e75a8f5525ed408594c714a9707b434e672b38c108df3"
+  },
+  "dependencies": [
+    {
+      "path": "backend/api/v1/settings.py",
+      "sha256": "46665800df65114d8a971dc529f8eae1669cd1b7c5da4753c88e23f169adf245"
+    },
+    {
+      "path": "backend/presets/provider_presets.json",
+      "sha256": "84624f68ddc7ef6da6fbddbb136975061eded5799d36cf161eb821af2cfe73f2"
+    },
+    {
+      "path": "backend/services/chatgpt_siwc.py",
+      "sha256": "cc61a1e7c0ca00ff5109b1771e1646cf18e60cd4ee0588e974e6984fbed45eb1"
+    }
+  ]
+}
