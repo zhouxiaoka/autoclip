@@ -1094,6 +1094,7 @@
   "全片初筛采样间隔约 {{seconds}} 秒。": "Intervalo inicial de amostragem: cerca de {{seconds}} s.",
   "{{start}}–{{end}} 秒": "{{start}}–{{end}} s",
   "用于新成片": "Usar em novo vídeo",
+  "切片列表未加载完整。": "Não foi possível carregar a lista completa de clipes.",
   "原片时间线": "Linha do tempo do vídeo original",
   "按原片时间查看草稿镜头": "Ver as cenas dos rascunhos na ordem do vídeo original",
   "按原片时间查看切片": "Ver os clipes na ordem do vídeo original",

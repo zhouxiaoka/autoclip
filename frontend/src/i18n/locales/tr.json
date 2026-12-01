@@ -1094,6 +1094,7 @@
   "全片初筛采样间隔约 {{seconds}} 秒。": "İlk tam video örnekleme aralığı: yaklaşık {{seconds}} sn.",
   "{{start}}–{{end}} 秒": "{{start}}–{{end}} sn",
   "用于新成片": "Yeni videoda kullan",
+  "切片列表未加载完整。": "Klip listesinin tamamı yüklenemedi.",
   "原片时间线": "Kaynak videonun zaman çizelgesi",
   "按原片时间查看草稿镜头": "Taslak sahnelerini kaynak videodaki sırayla görüntüle",
   "按原片时间查看切片": "Klipleri kaynak videodaki sırayla görüntüle",

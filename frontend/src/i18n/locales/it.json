@@ -1094,6 +1094,7 @@
   "全片初筛采样间隔约 {{seconds}} 秒。": "Intervallo di campionamento iniziale sull'intero video: circa {{seconds}} s.",
   "{{start}}–{{end}} 秒": "{{start}}–{{end}} s",
   "用于新成片": "Usa nel nuovo video",
+  "切片列表未加载完整。": "Impossibile caricare l’elenco completo delle clip.",
   "原片时间线": "Timeline del video originale",
   "按原片时间查看草稿镜头": "Sfoglia le scene delle bozze nell’ordine del video originale",
   "按原片时间查看切片": "Sfoglia le clip nell’ordine del video originale",

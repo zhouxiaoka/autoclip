@@ -1094,6 +1094,7 @@
   "全片初筛采样间隔约 {{seconds}} 秒。": "Intervalle initial d’échantillonnage : environ {{seconds}} s.",
   "{{start}}–{{end}} 秒": "{{start}}–{{end}} s",
   "用于新成片": "Utiliser dans une nouvelle vidéo",
+  "切片列表未加载完整。": "La liste des extraits n’a pas pu être chargée en entier.",
   "原片时间线": "Chronologie de la vidéo source",
   "按原片时间查看草稿镜头": "Parcourir les scènes des brouillons dans l’ordre de la vidéo source",
   "按原片时间查看切片": "Parcourir les extraits dans l’ordre de la vidéo source",

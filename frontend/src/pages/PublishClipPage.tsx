@@ -157,7 +157,10 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
         if (project) {
           let clips = project.clips || []
           if (!clips.length) {
-            try { clips = await projectApi.getClips(projectId) } catch { clips = [] }
+            let incomplete = false
+            clips = await projectApi.getClips(projectId, () => { incomplete = true })
+            if (cancelled || runId.current !== session) return
+            if (incomplete && !clips.some(clip => clip.id === clipId)) throw new Error(t('切片列表未加载完整。'))
           }
           const clip = clips.find((item) => item.id === clipId)
           const nextTitle = clip?.generated_title || clip?.title || ''
