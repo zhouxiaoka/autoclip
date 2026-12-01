@@ -1,0 +1,47 @@
+{
+  "version": "1.6.6",
+  "commit": "597d0ecddb9f62e4ef141f7b82db5ec377cb2322",
+  "build_run_id": 46615980016,
+  "regressions": [
+    {
+      "id": "v166-issue-760-windows-siwc-dpapi",
+      "platforms": ["windows-x64"],
+      "status": "passed",
+      "completed_at": "2026-12-01T11:32:50Z",
+      "trigger": "Windows Credential Manager rejects Sign in with ChatGPT OAuth JSON records larger than 2560 bytes.",
+      "verification": "Executed chatgpt_siwc._get_store() inside installed Windows x64 1.6.6 portable Python 3.13.13; confirmed _WindowsDpapiStore primary store encrypted a 4548-byte JSON OAuth payload via OS CryptProtectData into 4774 bytes on disk with zero plaintext, restored exact payload via CryptUnprotectData, and removed the vault file on delete."
+    },
+    {
+      "id": "v166-studio-workbench-and-hook-studio-v1",
+      "platforms": ["windows-x64", "macos-arm64"],
+      "status": "passed",
+      "completed_at": "2026-12-01T11:34:22Z",
+      "trigger": "Studio 3-pane workbench redesign and Hook Studio ('First 3 Seconds') headline generation + grounded highlight lead-in.",
+      "verification": "Verified POST /api/v1/studio/{pid}/hook-variants with real DashScope qwen-plus on both macOS arm64 (4.1s) and Windows x64 (5.2s): returned 3 orthogonal angles (contrarian, result, question) and 3 transcript-grounded highlights; verified role='hook' lead-in MP4 export (14.5s, 1080x1920, 0 decode errors) and visually inspected real 1.6.6 UI screenshots."
+    },
+    {
+      "id": "v166-native-nle-project-export-5-formats",
+      "platforms": ["windows-x64", "macos-arm64"],
+      "status": "passed",
+      "completed_at": "2026-12-01T11:34:22Z",
+      "trigger": "Native NLE project export for Premiere/Resolve XML, FCPXML 1.10, CMX 3600 EDL, JianyingPro, and CapCut.",
+      "verification": "Verified GET /api/v1/studio/nle/destinations (desktop=true) and POST /export-nle + ZIP download for all 5 formats on both macOS arm64 and Windows x64 installed packages; validated well-formed XML/JSON, 1080x1920 canvas config, synchronized subtitles.srt, and [HOOK] markers."
+    },
+    {
+      "id": "v166-feature-flags-and-kill-switches",
+      "platforms": ["windows-x64", "macos-arm64"],
+      "status": "passed",
+      "completed_at": "2026-12-01T11:32:50Z",
+      "trigger": "Feature flags studio_workbench_v2, studio_nle_export_v1, and studio_hook_studio_v1 with safe-mode off and backend 503 kill-switches.",
+      "verification": "Verified DEFAULTS=True and SAFE_OFF=False on both installed bundles; verified AUTOCLIP_FLAGS=studio_nle_export_v1=off,studio_hook_studio_v1=off causes /nle/destinations, /export-nle, and /hook-variants to return HTTP 503 code='disabled' on the installed desktop backend."
+    },
+    {
+      "id": "v166-pr761-source-timeline-pr764-cover-default-pr758-mcp",
+      "platforms": ["windows-x64", "macos-arm64"],
+      "status": "passed",
+      "completed_at": "2026-12-01T11:34:22Z",
+      "trigger": "PR #761 source timeline & clips pagination (>20 clips), PR #764 OpenAI default cover model gpt-image-2.5-flare, PR #758 MCP ecosystem & aligned 1.6.6 server.json/mcpb versions.",
+      "verification": "Verified 25-clip single-page size=100 fetch and rendered UI on macOS arm64, HTTP 200 clips pagination on Windows x64, gpt-image-2.5-flare default in installed image_providers.py on both platforms, and Desktop Build #46615980016 passing 5483/5483 backend tests including test_python_package.py and test_mcpb_bundle.py."
+    }
+  ]
+}
