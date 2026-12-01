@@ -6,7 +6,7 @@ import { workflow } from '../../analytics/observer'
 import api from '../../services/api'
 import type { ImportReadiness } from './importReadiness'
 import { probeConfig } from './transcriptionRecovery'
-import { Draft, Workspace, RenderJob, Language, CandidateList, ImportOptions, Goal, AnalysisMode, AnalysisPreferences, SubtitleCue, FramingStatus, AutoFrameResult, PlatformStrategySummary, OutputVariant, PostCopy } from './types'
+import { Draft, Workspace, RenderJob, Language, CandidateList, ImportOptions, Goal, AnalysisMode, AnalysisPreferences, SubtitleCue, FramingStatus, AutoFrameResult, PlatformStrategySummary, OutputVariant, PostCopy, HookPackage } from './types'
 import { noteWorkspaceCompletion } from './noticeRuntime'
 import { effectiveSubtitles } from './subtitleState'
 export type SourcePreview = { status: 'idle' | 'queued' | 'running' | 'completed' | 'failed'; version?: string; error?: string }
@@ -163,6 +163,7 @@ signal); every HTTP answer (even a 500) is seen. */
   save: (pid: string, draft: Draft): Promise<Draft> => observeStudioOperation('studio_draft_save', () => api.put(`/studio/${pid}/drafts/${draft.id}`, draft), undefined, { ...workflow.context(pid), ...draftProperties(draft) }),
   duplicate: (pid: string, draft: Draft, title: string, language: Language): Promise<Draft> => observeStudioOperation('studio_draft_duplicate', () => api.post(`/studio/${pid}/drafts/${draft.id}/duplicate`, { draft, title, language }), undefined, { ...workflow.context(pid), ...draftProperties(draft) }),
   rewrite: (pid: string, draft: Draft, instruction: string): Promise<Draft> => observeStudioOperation('studio_rewrite', () => api.post(`/studio/${pid}/rewrite`, { draft, instruction }, { timeout: 310000 }), undefined, { ...workflow.context(pid), ...draftProperties(draft) }),
+  hookVariants: (pid: string, draft: Draft): Promise<HookPackage> => api.post(`/studio/${pid}/hook-variants`, draft, { timeout: 120000 }),
   trimSilences: (pid: string, draft: Draft): Promise<{ scenes: Draft['scenes']; removed_count: number; removed_sec: number; original_duration_sec: number; new_duration_sec: number }> => api.post(`/studio/${pid}/trim-silences`, draft, { timeout: 90000 }),
   nleDestinations: (): Promise<NleDestinations> => api.get('/studio/nle/destinations'),
   exportNle: (pid: string, draftId: string, body: { format: NleFormat; delivery: NleDelivery; revision?: number }): Promise<NleExportResult> =>

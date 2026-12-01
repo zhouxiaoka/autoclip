@@ -3,6 +3,7 @@ import { t } from '../../../i18n'
 import { Btn, fmtDuration } from '../../../ui'
 import type { Scene } from '../types'
 import {
+  findHighlightLeadIn,
   mapCuesToClipMarkers,
   trimSceneEdge,
   type TimelineTrackSlot,
@@ -70,6 +71,7 @@ export default function TimelineStrip({
   onReplaceScene,
   onMoveScene,
   onDeleteScene,
+  onOpenHook,
 }: {
   timeline: VirtualTimeline
   scenes: Scene[]
@@ -97,6 +99,7 @@ export default function TimelineStrip({
   onReplaceScene: (index: number) => void
   onMoveScene: (index: number, delta: number) => void
   onDeleteScene: (index: number) => void
+  onOpenHook?: () => void
 }) {
   const trackRef = useRef<HTMLDivElement>(null)
   const [fineOpen, setFineOpen] = useState(false)
@@ -105,6 +108,7 @@ export default function TimelineStrip({
   const playheadPct = Math.min(99.7, Math.max(0.1, (clampedTime / displayTotal) * 100))
   const cueMarkers = mapCuesToClipMarkers(timeline, cues)
   const activeScene = scenes[selectedScene] || scenes[0]
+  const hookLeadIn = findHighlightLeadIn(scenes)
 
   const seekFromClientX = (clientX: number) => {
     const rect = trackRef.current?.getBoundingClientRect()
@@ -168,6 +172,17 @@ export default function TimelineStrip({
         <div className="studio-wb-transport-group">
           {!showRendered && (
             <>
+              {onOpenHook && (
+                <button
+                  type="button"
+                  className={`studio-wb-hook-chip${hookLeadIn ? ' is-set' : ''}`}
+                  onClick={onOpenHook}
+                >
+                  {hookLeadIn
+                    ? t('studio.hook.timelineChipActive', { duration: (hookLeadIn.end - hookLeadIn.start).toFixed(1) })
+                    : t('studio.hook.timelineChipEmpty')}
+                </button>
+              )}
               <Btn
                 size="sm"
                 disabled={scenes.length >= 30}
@@ -215,10 +230,11 @@ export default function TimelineStrip({
           {timeline.segments.map(seg => {
             const pct = (seg.duration / Math.max(timeline.totalDuration, 0.1)) * 100
             const isSel = seg.sceneIndex === selectedScene
+            const isHook = seg.scene.role === 'hook'
             return (
               <div
                 key={seg.scene.id}
-                className={`studio-wb-scene-block${isSel ? ' is-selected' : ''}`}
+                className={`studio-wb-scene-block${isSel ? ' is-selected' : ''}${isHook ? ' is-hook' : ''}`}
                 style={{ flex: `${pct} 0 0` }}
                 onClick={e => {
                   onSelectScene(seg.sceneIndex)
@@ -234,7 +250,8 @@ export default function TimelineStrip({
                   />
                 )}
                 <div className="studio-wb-scene-label">
-                  {seg.sceneIndex + 1}. {seg.scene.label}
+                  {isHook && <span className="studio-wb-hook-badge">{t('studio.hook.tabLabel')}</span>}
+                  <span>{isHook ? seg.scene.label : `${seg.sceneIndex + 1}. ${seg.scene.label}`}</span>
                 </div>
                 <div className="studio-wb-scene-meta ac-mono">
                   {seg.duration.toFixed(1)}s

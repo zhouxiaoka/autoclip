@@ -22,6 +22,7 @@ import PackagingSettings from '../PackagingSettings'
 import type { FramingState, SilenceTrimState } from '../DraftSettingsPanel'
 import type { SourcePreview } from '../api'
 import { patchPackagingCueText } from './virtualTimeline'
+import HookPanel from './HookPanel'
 
 const ACCENT_DEFAULT: Record<string, string> = {
   comic: '#ffe52d',
@@ -31,12 +32,17 @@ const ACCENT_DEFAULT: Record<string, string> = {
   frosted: '#00e6dc',
 }
 
-export type InspectorTab = 'frame' | 'subtitle' | 'packaging' | 'ai'
+export type InspectorTab = 'frame' | 'subtitle' | 'hook' | 'packaging' | 'ai'
 
 export default function EditorInspector({
+  projectId,
   draft,
   patch,
   templateEditable,
+  activeTab,
+  onTabChange,
+  onPreviewOpening,
+  onVersionsCreated,
   scene,
   currentTime,
   cues,
@@ -59,8 +65,13 @@ export default function EditorInspector({
   showRendered,
   onPreparePreview,
 }: {
+  projectId: string
   draft: Draft
   templateEditable?: boolean
+  activeTab?: InspectorTab
+  onTabChange?: (tab: InspectorTab) => void
+  onPreviewOpening: () => void
+  onVersionsCreated: () => void
   patch: (changes: Partial<Draft>, coalesceKey?: string) => void
   scene?: Scene
   currentTime: number
@@ -84,7 +95,12 @@ export default function EditorInspector({
   showRendered: boolean
   onPreparePreview: () => void
 }) {
-  const [tab, setTab] = useState<InspectorTab>('frame')
+  const [innerTab, setInnerTab] = useState<InspectorTab>('frame')
+  const tab = activeTab ?? innerTab
+  const setTab = (next: InspectorTab) => {
+    setInnerTab(next)
+    onTabChange?.(next)
+  }
   const { installed } = useTemplateCatalog()
   const locale = getLocale()
 
@@ -117,6 +133,7 @@ export default function EditorInspector({
           options={[
             { value: 'frame', label: t('studio.workbench.tab_frame') },
             { value: 'subtitle', label: t('studio.workbench.tab_subtitle') },
+            { value: 'hook', label: t('studio.hook.tabLabel') },
             { value: 'packaging', label: t('studio.workbench.tab_packaging') },
             { value: 'ai', label: t('studio.workbench.tab_ai') },
           ]}
@@ -362,6 +379,18 @@ export default function EditorInspector({
                 )}
               </Row>
             </>
+          )}
+
+          {tab === 'hook' && (
+            <HookPanel
+              projectId={projectId}
+              draft={draft}
+              cues={cues}
+              patch={patch}
+              onPreviewOpening={onPreviewOpening}
+              onAuditionSource={onSeekSourceTime}
+              onVersionsCreated={onVersionsCreated}
+            />
           )}
 
           {tab === 'packaging' && (

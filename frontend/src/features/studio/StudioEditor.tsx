@@ -44,7 +44,7 @@ import { editorReducer, initialEditorState, isDraftDirty } from './editor/editor
 import EditorTopbar from './editor/EditorTopbar'
 import ClipRail from './editor/ClipRail'
 import TimelineStrip from './editor/TimelineStrip'
-import EditorInspector from './editor/EditorInspector'
+import EditorInspector, { type InspectorTab } from './editor/EditorInspector'
 import NleExportPanel from './editor/NleExportPanel'
 import './studio.css'
 import './editor/editor-workbench.css'
@@ -128,6 +128,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const { draft, savedSnapshot, past, future, selectedScene, saveStatus } = state
 
   const [railCollapsed, setRailCollapsed] = useState(false)
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('frame')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -792,6 +793,13 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
                   </div>
                 )}
 
+                {!showRendered && scene?.role === 'hook' && (
+                  <div className="studio-wb-hook-pill">
+                    <i aria-hidden="true" />
+                    <span>{t('studio.hook.stageBadge', { duration: (scene.end - scene.start).toFixed(1) })}</span>
+                  </div>
+                )}
+
                 {showPkgTitle && (
                   <div className="studio-wb-pkg-title">
                     <div className="studio-wb-pkg-title-l1">{draft.packaging!.title_lines[0]}</div>
@@ -872,11 +880,24 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
                 dispatch({ type: 'REPLACE_DRAFT', draft: { ...draft, scenes: nextScenes }, selectedScene: Math.max(0, idx - 1) })
                 setShowRendered(false)
               }}
+              onOpenHook={() => {
+                setInspectorTab('hook')
+                setShowRendered(false)
+                seekClipTime(0)
+              }}
             />
           </section>
 
           <EditorInspector
+            projectId={projectId}
             templateEditable={templatesOn}
+            activeTab={inspectorTab}
+            onTabChange={setInspectorTab}
+            onPreviewOpening={() => {
+              setShowRendered(false)
+              seekClipTime(0)
+            }}
+            onVersionsCreated={refresh}
             draft={draft}
             patch={patch}
             scene={scene}

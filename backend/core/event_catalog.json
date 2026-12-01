@@ -444,6 +444,12 @@
     "nle_delivery": [
       "zip",
       "local_draft"
+    ],
+    "hook_angle": [
+      "contrarian",
+      "result",
+      "question",
+      "custom"
     ]
   },
   "attribution": {
@@ -1585,6 +1591,27 @@
           "description": "Number of timeline scenes exported.",
           "format": "integer",
           "minimum": 1
+        }
+      }
+    },
+    "studio_hook_applied": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "hook_angle"
+      ],
+      "enums": {
+        "hook_angle": "hook_angle",
+        "aspect": "aspect"
+      },
+      "optional_properties": {
+        "has_lead_in": {
+          "description": "Whether a highlight lead-in scene is prepended at 0:00."
+        },
+        "created_versions": {
+          "description": "Number of new draft versions created in a batch.",
+          "format": "integer",
+          "minimum": 0
         }
       }
     }

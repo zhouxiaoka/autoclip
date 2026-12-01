@@ -1197,6 +1197,49 @@ def rewrite(project_id: str, body: RewriteRequest, db: Session = Depends(get_db)
         raise HTTPException(502, '生成文案失败，请检查模型设置后重试；原稿未改动') from None
     return candidate
 
+@router.post('/{project_id}/hook-variants')
+def hook_variants(project_id: str, body: Draft, db: Session = Depends(get_db)):
+    """Generate 3 orthogonal opening hook headlines + grounded highlight lead-in candidates. Pure analysis."""
+    from backend.pipeline.quality import to_seconds
+    from backend.services.publish_export import _load_srt_entries
+    from backend.services.studio import hooks
+
+    project_or_404(project_id, db)
+    state = store.read(project_id)
+    if not any(d['id'] == body.id for d in state.get('drafts', [])):
+        raise HTTPException(404, '草稿不存在')
+
+    cues: list[tuple[float, float, str]] = []
+    if body.packaging and body.packaging.cues:
+        for c in body.packaging.cues:
+            txt = (c.text or '').strip()
+            if txt and c.end > c.start:
+                cues.append((float(c.start), float(c.end), txt))
+    else:
+        try:
+            for entry in _load_srt_entries(project_id):
+                start = to_seconds(entry.get('start_time'))
+                end = to_seconds(entry.get('end_time'))
+                txt = (entry.get('text') or '').strip()
+                if txt and end > start:
+                    cues.append((start, end, txt))
+        except Exception:  # noqa: BLE001 - cues optional when no SRT exists
+            cues = []
+
+    variant_match = next(
+        (v for v in state.get('output_variants', []) if v.get('draft_id') == body.id),
+        None,
+    )
+    strategy_id = (variant_match or {}).get('strategy_id')
+    try:
+        return hooks.generate_hook_package(body, cues, strategy_id=strategy_id)
+    except QuotaExhausted:
+        raise HTTPException(422, {'code': 'insufficient_quota', 'message': sentence('insufficient_quota')}) from None
+    except Exception as error:
+        capture_studio_exception(error, 'hook_variants')
+        raise HTTPException(502, '生成开场方案失败，请检查模型设置后重试') from None
+
+
 @router.get('/{project_id}/subtitles')
 def subtitles(project_id: str, db: Session = Depends(get_db), draft_id: Optional[str] = None,
               width: int = Query(1080, ge=1, le=32768), height: int = Query(1920, ge=1, le=32768),

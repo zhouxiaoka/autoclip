@@ -237,3 +237,104 @@ export function patchPackagingCueText(draft: Draft, cueIndex: number, nextText: 
   const nextCues = pkg.cues.map((cue, idx) => (idx === cueIndex ? { ...cue, text: cleaned } : cue))
   return { ...pkg, cues: nextCues }
 }
+
+/** Find an active highlight lead-in scene (`role === 'hook'`) at the front of the timeline. */
+export function findHighlightLeadIn(scenes: Scene[]): Scene | undefined {
+  return scenes.find(sc => sc.role === 'hook')
+}
+
+/** Split an opening headline cleanly into 1–2 balanced lines for `packaging.title_lines` (<= 40 chars/line). */
+export function splitOpeningHeadline(text: string): string[] {
+  const clean = text.replace(/\r/g, '').trim()
+  if (!clean) return []
+  if (clean.includes('\n')) {
+    return clean.split('\n').map(l => l.trim().slice(0, 40)).filter(Boolean).slice(0, 2)
+  }
+  if (clean.length <= 12) return [clean]
+  // Prefer natural punctuation break near the midpoint.
+  const mid = Math.floor(clean.length / 2)
+  const breakMarks = /[，,。！？!?\s]/
+  let best = -1
+  let bestDist = Infinity
+  for (let i = 4; i < clean.length - 3; i += 1) {
+    if (breakMarks.test(clean[i])) {
+      const dist = Math.abs(i - mid)
+      if (dist < bestDist) {
+        bestDist = dist
+        best = i
+      }
+    }
+  }
+  if (best > 0) {
+    const first = clean.slice(0, best + (clean[best] === ' ' ? 0 : 1)).trim().slice(0, 40)
+    const second = clean.slice(best + 1).trim().slice(0, 40)
+    if (first && second) return [first, second]
+  }
+  return [clean.slice(0, mid).trim().slice(0, 40), clean.slice(mid).trim().slice(0, 40)].filter(Boolean)
+}
+
+/** Build a Draft patch applying an opening headline (works on both packaging & standalone drafts). */
+export function buildOpeningHeadlinePatch(
+  draft: Draft,
+  text: string,
+  recommendedStyle?: Draft['title_style'],
+): Partial<Draft> {
+  const cleaned = text.slice(0, 120)
+  const patch: Partial<Draft> = { hook: cleaned }
+  if (draft.packaging) {
+    const lines = splitOpeningHeadline(cleaned)
+    patch.packaging = {
+      ...draft.packaging,
+      title_lines: lines.length ? lines : draft.packaging.title_lines,
+      title_enabled: lines.length > 0,
+    }
+  } else if (recommendedStyle) {
+    const isArt = !['plain', 'impact', 'card'].includes(recommendedStyle)
+    patch.title_style = recommendedStyle
+    patch.title_template_version = isArt ? 6 : 1
+    patch.title_accent = null
+  }
+  return patch
+}
+
+/**
+ * Prepend or replace the `role === 'hook'` highlight lead-in scene at index 0,
+ * inheriting exact crop framing (`crop_x` / rebased `crop_track`) from its source scene.
+ */
+export function applyHighlightLeadIn(
+  draft: Draft,
+  highlight: { start: number; end: number; scene_id?: string; quote?: string },
+  newId: string,
+  label: string,
+): Scene[] {
+  const baseScenes = draft.scenes.filter(s => s.role !== 'hook')
+  const start = roundTenth(Math.max(0, highlight.start))
+  const end = roundTenth(Math.max(start + 0.5, highlight.end))
+  const donor =
+    baseScenes.find(s => highlight.scene_id && s.id === highlight.scene_id) ||
+    baseScenes.find(s => start >= s.start - 0.1 && end <= s.end + 0.1) ||
+    baseScenes[0]
+
+  const inheritedCropX = donor?.crop_x ?? draft.crop_x ?? 0.5
+  const inheritedTrack = donor?.crop_track?.length
+    ? rebaseCropTrack(donor.crop_track, donor.start, start, end, inheritedCropX)
+    : undefined
+
+  const hookScene: Scene = {
+    id: newId,
+    role: 'hook',
+    label: label.slice(0, 120),
+    start,
+    end,
+    evidence: (highlight.quote || '').slice(0, 1000),
+    crop_x: inheritedCropX,
+    ...(inheritedTrack ? { crop_track: inheritedTrack } : {}),
+  }
+  return [hookScene, ...baseScenes].slice(0, 30)
+}
+
+/** Remove any `role === 'hook'` highlight lead-in scene without ever emptying the timeline. */
+export function removeHighlightLeadIn(scenes: Scene[]): Scene[] {
+  const remaining = scenes.filter(s => s.role !== 'hook')
+  return remaining.length ? remaining : scenes
+}

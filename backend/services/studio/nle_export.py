@@ -55,6 +55,7 @@ class NleSceneItem:
     clip_end: float
     crop_x: float
     frame_mode: Literal['crop', 'fit']
+    role: Literal['main', 'hook'] = 'main'
 
     @property
     def duration(self) -> float:
@@ -236,16 +237,20 @@ def build_nle_ir(
         first_pt = sc.crop_track[0] if sc.crop_track else None
         crop_x = float(first_pt.crop_x) if first_pt is not None else float(sc.crop_x if sc.crop_x is not None else draft.crop_x)
         mode: Literal['crop', 'fit'] = (first_pt.mode if first_pt is not None else 'crop')
+        role: Literal['main', 'hook'] = 'hook' if sc.role == 'hook' else 'main'
+        base_label = sc.label or f'Scene {idx + 1}'
+        label = base_label if role != 'hook' or base_label.startswith('[HOOK]') else f'[HOOK] {base_label}'
         scenes.append(NleSceneItem(
             index=idx,
             scene_id=sc.id,
-            label=sc.label or f'Scene {idx + 1}',
+            label=label,
             source_start=float(sc.start),
             source_end=float(sc.end),
             clip_start=cursor,
             clip_end=cursor + dur,
             crop_x=max(0.0, min(1.0, crop_x)),
             frame_mode=mode,
+            role=role,
         ))
         cursor += dur
 
