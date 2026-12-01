@@ -45,6 +45,7 @@ const PublishWeekPage: React.FC = () => {
     let cancelled = false
     const load = async () => {
       setLoading(true)
+      setConfigured(false)
       setError(null)
       try {
         const [cfg, recordRes, loaded] = await Promise.all([

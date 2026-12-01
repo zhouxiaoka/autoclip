@@ -27,7 +27,19 @@ declare module 'axios' {
   }
 }
 
-// 格式化时间函数（暂时未使用，保留备用）
+function clipTimecode(seconds: number, metadataTime: unknown): string {
+  const totalMs = Math.round(seconds * 1000)
+  const whole = Math.floor(totalMs / 1000)
+  const clock = [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60]
+    .map(part => String(part).padStart(2, '0')).join(':')
+  let ms = totalMs % 1000
+  // Some imports store whole seconds in the DB and the precise source timecode in metadata.
+  if (Number.isInteger(seconds) && typeof metadataTime === 'string') {
+    const match = /^(\d+:\d{2}:\d{2})[,.](\d{1,3})$/.exec(metadataTime.trim())
+    if (match && match[1] === clock) ms = Number(match[2].padEnd(3, '0'))
+  }
+  return ms ? `${clock}.${String(ms).padStart(3, '0')}` : clock
+}
 
 const api = axios.create({
   baseURL: apiConfigManager.getBaseUrl(),
@@ -508,51 +520,56 @@ export const projectApi = {
   },
 
   // 获取项目切片
-  getClips: async (projectId: string): Promise<any[]> => {
-    try {
-      // 只从数据库获取数据，不再回退到文件系统
-      console.log('🔍 Calling clips API for project:', projectId)
-      const response = await api.get(`/clips/?project_id=${projectId}`)
-      console.log('📦 Raw API response:', response)
-      const clips = (response as any).items || response || []
-      console.log('📋 Extracted clips:', clips.length, 'clips found')
-      
-      // 转换后端数据格式为前端期望的格式
-      const convertedClips = clips.map((clip: any) => {
-        // 转换秒数为时间字符串格式
-        const formatSecondsToTime = (seconds: number) => {
-          const hours = Math.floor(seconds / 3600)
-          const minutes = Math.floor((seconds % 3600) / 60)
-          const secs = Math.floor(seconds % 60)
-          return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
-        }
-        
-        // 获取metadata中的内容
-        const metadata = clip.clip_metadata || {}
-        
-        return {
-          id: clip.id,
-          title: clip.title,
-          generated_title: clip.title,
-          start_time: formatSecondsToTime(clip.start_time),
-          end_time: formatSecondsToTime(clip.end_time),
-          duration: clip.duration || 0,
-          final_score: clip.score || 0,
-          recommend_reason: metadata.recommend_reason || '',
-          outline: metadata.outline || '',
-          // 只使用metadata中的content，避免使用description（可能是转写文本）
-          content: metadata.content || [],
-          chunk_index: metadata.chunk_index || 0
-        }
-      })
-      
-      console.log('✅ Converted clips:', convertedClips.length, 'clips')
-      console.log('📄 First clip sample:', convertedClips[0])
-      return convertedClips
-    } catch (error) {
-      console.error('❌ Failed to get clips:', error)
-      return []
+  getClips: async (projectId: string, onIncomplete?: () => void): Promise<any[]> => {
+    type SourceClip = {
+      id: string; title: string; start_time: number; end_time: number; duration?: number; score?: number
+      clip_metadata?: Partial<Pick<Clip, 'start_time' | 'end_time' | 'recommend_reason' | 'outline' | 'content' | 'chunk_index'>>
     }
+    type ClipPage = { items: SourceClip[]; pagination?: { total?: number; pages: number; has_next: boolean } }
+    const clipsById = new Map<string, SourceClip>()
+    try {
+      let lastPage = 1
+      let expectedTotal: number | undefined
+      for (let page = 1; page <= lastPage; page++) {
+        const response = await api.get<unknown, ClipPage | SourceClip[]>('/clips/', {
+          params: { project_id: projectId, page, size: 100 },
+        })
+        const items = Array.isArray(response) ? response : response.items
+        for (const clip of items) {
+          if (!clipsById.has(clip.id)) clipsById.set(clip.id, clip)
+        }
+        if (Array.isArray(response)) break
+        if (page === 1) {
+          lastPage = response.pagination?.pages ?? 1
+          expectedTotal = response.pagination?.total
+        }
+        // Some backends return every filtered row on page one despite reporting more pages.
+        if (!response.pagination?.has_next || !items.length || clipsById.size === expectedTotal) break
+      }
+      if (expectedTotal !== undefined && clipsById.size < expectedTotal) throw new Error(t('切片列表未加载完整。'))
+    } catch (error) {
+      if (!onIncomplete) throw error
+      onIncomplete()
+    }
+    return Array.from(clipsById.values(), clip => {
+      // 获取metadata中的内容
+      const metadata = clip.clip_metadata || {}
+
+      return {
+        id: clip.id,
+        title: clip.title,
+        generated_title: clip.title,
+        start_time: clipTimecode(clip.start_time, metadata.start_time),
+        end_time: clipTimecode(clip.end_time, metadata.end_time),
+        duration: clip.duration || 0,
+        final_score: clip.score || 0,
+        recommend_reason: metadata.recommend_reason || '',
+        outline: metadata.outline || '',
+        // 只使用metadata中的content，避免使用description（可能是转写文本）
+        content: metadata.content || [],
+        chunk_index: metadata.chunk_index || 0
+      }
+    })
   },
 
   // 获取项目合集

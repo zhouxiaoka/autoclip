@@ -97,6 +97,7 @@ function renderStudioResultsForRemake(project) {
     if (name === './ExportHistory') return { default: empty }
     if (name === './PlanEditDialog') return { default: empty }
     if (name === './PlanSummary') return { default: empty }
+    if (name === './SourceTimeline') return { default: empty }
     if (name === './DiagnosePanel') return { default: empty }
     if (name === './SwitchModelDialog') return { default: empty }
     if (name === '../diagnostics/FailureHint') return { default: empty }

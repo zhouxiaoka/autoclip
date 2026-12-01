@@ -24,6 +24,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 type Track = { kind: 'upload-post' | 'bilibili'; jobId: string }
 
+function isNotFound(error: unknown, detail: string): boolean {
+  const response = (error as { response?: { status: number; data?: { detail?: string } } })?.response
+  return response?.status === 404 && response.data?.detail === detail
+}
+
 function translatedCoverHint(warning?: string | null, detail?: string | null): string | null {
   if (!warning) return null
   const head = t(String(warning))
@@ -114,6 +119,9 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const runId = useRef(0)
 
   const [clipTitle, setClipTitle] = useState('')
+  const [target, setTarget] = useState<'checking' | 'confirmed' | 'unverified' | 'missing'>('checking')
+  const [clipAttempt, setClipAttempt] = useState(0)
+  const targetConfirmed = embedded || target === 'confirmed'
   const [loading, setLoading] = useState(true)
   const [configured, setConfigured] = useState(false)
   const [biliConfigured, setBiliConfigured] = useState(false)
@@ -135,12 +143,70 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const [error, setError] = useState<string | null>(null)
   const [results, setResults] = useState<PlatformResult[]>([])
   const [cover, setCover] = useState<CoverView | null>(null)
-  const [coverTitle, setCoverTitle] = useState('')
-  const [coverSubtitle, setCoverSubtitle] = useState('')
-  const [coverBadge, setCoverBadge] = useState('')
+  // Keep an untouched field distinct from one the user cleared while the cover was loading.
+  const [defaultCoverTitle, setDefaultCoverTitle] = useState('')
+  const [editedCoverTitle, setEditedCoverTitle] = useState<string>()
+  const coverTitle = editedCoverTitle ?? defaultCoverTitle
+  const [coverSubtitle = '', setCoverSubtitle] = useState<string>()
+  const [coverBadge = '', setCoverBadge] = useState<string>()
   const [coverBusy, setCoverBusy] = useState(false)
   const [coverHint, setCoverHint] = useState<string | null>(null)
   const coverJob = useRef(0)
+
+  useEffect(() => {
+    if (embedded) return
+    let active = true
+    const loadTarget = async () => {
+      setTarget('checking')
+      try {
+        const project = await projectApi.getProject(projectId)
+        if (!active) return
+        let incomplete = !!project.clipsIncomplete
+        const clips = project.clips?.length ? project.clips
+          : await projectApi.getClips(projectId, () => { incomplete = true })
+        if (!active) return
+        const clip = clips.find(item => item.id === clipId)
+        if (!clip && !incomplete) {
+          setTarget('missing')
+          return
+        }
+
+        // This read checks the same project-scoped clip metadata as both publishers.
+        // A valid response with no cover still confirms the clip.
+        let existing: CoverView | undefined
+        try {
+          existing = await coverApi.get(projectId, clipId, 'bilibili')
+        } catch (err) {
+          if (!active) return
+          if (isNotFound(err, `项目 ${projectId} 没有切片 ${clipId}`)) {
+            setTarget('missing')
+            return
+          }
+        }
+        if (!active) return
+        const hasCover = existing?.ok === true && typeof existing.url === 'string' && !!existing.url
+        const targetInMetadata = existing?.platform === 'bilibili' && (hasCover || (existing.ok === false && existing.url === null))
+        if (!clip && !targetInMetadata) {
+          setTarget('unverified')
+          return
+        }
+        const nextTitle = clip?.generated_title || clip?.title || ''
+        setClipTitle(nextTitle)
+        setDefaultCoverTitle(existing?.title || nextTitle)
+        if (existing && hasCover) {
+          setCover(existing)
+          const { subtitle, badge } = existing
+          if (subtitle) setCoverSubtitle(current => current ?? subtitle)
+          if (badge) setCoverBadge(current => current ?? badge)
+        }
+        setTarget('confirmed')
+      } catch (err) {
+        if (active) setTarget(isNotFound(err, 'Project not found') ? 'missing' : 'unverified')
+      }
+    }
+    void loadTarget()
+    return () => { active = false }
+  }, [projectId, clipId, embedded, clipAttempt])
 
   useEffect(() => {
     const session = ++runId.current
@@ -148,31 +214,11 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
     const load = async () => {
       setLoading(true)
       try {
-        const [project, cfg, bili] = await Promise.all([
-          embedded ? null : projectApi.getProject(projectId),
+        const [cfg, bili] = await Promise.all([
           uploadPostApi.getConfig(),
           bilibiliApi.getConfig(),
         ])
         if (cancelled || runId.current !== session) return
-        if (project) {
-          let clips = project.clips || []
-          if (!clips.length) {
-            try { clips = await projectApi.getClips(projectId) } catch { clips = [] }
-          }
-          const clip = clips.find((item) => item.id === clipId)
-          const nextTitle = clip?.generated_title || clip?.title || ''
-          setClipTitle(nextTitle)
-          setCoverTitle(nextTitle)
-          try {
-            const existing = await coverApi.get(projectId, clipId, 'bilibili')
-            if (!cancelled && runId.current === session && existing?.ok && existing.url) {
-              setCover(existing)
-              if (existing.title) setCoverTitle(existing.title)
-              if (existing.subtitle) setCoverSubtitle(existing.subtitle)
-              if (existing.badge) setCoverBadge(existing.badge)
-            }
-          } catch { /* 没有封面时忽略 */ }
-        }
         setConfigured(cfg.configured)
         setBiliConfigured(bili.configured)
         let list: UploadPostProfile[] = []
@@ -212,20 +258,20 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   // Covers are on by default: make one as soon as the page is ready so the user sees it instead of an empty box.
   const autoCover = useRef(false)
   useEffect(() => {
-    if (studioJobId || loading || !ready || error || cover || coverBusy || autoCover.current) return
+    if (!targetConfirmed || studioJobId || loading || !ready || error || cover || coverBusy || autoCover.current) return
     autoCover.current = true
     void generateCover(true)
-  }, [studioJobId, loading, ready, error, cover, coverBusy])
+  }, [targetConfirmed, studioJobId, loading, ready, error, cover, coverBusy])
 
   const generateCover = async (automatic = false) => {
-    if (!projectId || !clipId || coverBusy) return
+    if (!targetConfirmed || !projectId || !clipId || coverBusy) return
     const session = ++coverJob.current
     setCoverBusy(true)
     setCoverHint(null)
     try {
       const started = await coverApi.start(projectId, clipId, {
         platform: coverPlatform(selected),
-        title: automatic ? undefined : (coverTitle || title).trim() || undefined,
+        title: automatic ? editedCoverTitle?.trim() : (coverTitle || title).trim() || undefined,
         subtitle: coverSubtitle.trim() || undefined,
         badge: coverBadge.trim() || undefined,
       })
@@ -267,6 +313,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const longYoutube = selected.includes('youtube') && title.trim().length > 100
 
   const publish = async () => {
+    if (!targetConfirmed) return
     const overseas = selected.filter((item) => item !== 'bilibili')
     const sendBili = selected.includes('bilibili')
     if (!overseas.length && !sendBili) {
@@ -427,16 +474,21 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
             ? t("正在渲成片并提交")
             : null
 
-  const showMedia = !loading && !!clipId
+  const showMedia = !loading && targetConfirmed && !!clipId
   const settingsLink = () => navigate('/settings?section=publish')
 
   const coverImage = cover?.url?.startsWith('/api/v1/') ? mediaUrl(cover.url.slice('/api/v1'.length)) : cover?.url
-  const loadingState = loading && <div className="publish-loading" role="status"><StatusDot tone="accent" label={t("还在处理中")} /></div>
+  const loadingState = (loading || (!embedded && target === 'checking')) && <div className="publish-loading" role="status"><StatusDot tone="accent" label={t("还在处理中")} /></div>
   const controls = !loading && <div className="publish-controls">
           <div className="publish-panel-head">
             <h2>{t(ready ? '发布设置' : '发布账号')}</h2>
             <a href={publishGuideHref(i18n.language)} onClick={(e) => { e.preventDefault(); void openExternalLink(publishGuideHref(i18n.language)) }}>{t("操作教程")}<Icon.External size={12} /></a>
           </div>
+          {target === 'unverified' && <div role="status">
+            <p>{t('切片列表未加载完整。')}</p>
+            <Btn size="sm" onClick={() => setClipAttempt(n => n + 1)}>{t('重试')}</Btn>
+          </div>}
+          {target === 'missing' && <p role="status">{t('该项目中没有这个切片。')}</p>}
           {!ready && !error && <div className="publish-account-setup">
             <p>{t('连接账号后，即可将成片发布到平台。')}</p>
             <Btn size="sm" variant="cta" onClick={settingsLink}>{t('配置发布账号')}</Btn>
@@ -504,11 +556,11 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
                         </div>
                       )}
                     </div>
-                    <input className="ac-input" aria-label={t("封面标题")} placeholder={t("封面标题")} value={coverTitle} onChange={(e) => setCoverTitle(e.target.value)} />
+                    <input className="ac-input" aria-label={t("封面标题")} placeholder={t("封面标题")} value={coverTitle} onChange={(e) => setEditedCoverTitle(e.target.value)} />
                     <input className="ac-input" aria-label={t("封面副标题")} placeholder={t("封面副标题")} value={coverSubtitle} onChange={(e) => setCoverSubtitle(e.target.value)} />
                     <input className="ac-input" aria-label={t("封面角标")} placeholder={t("封面角标")} value={coverBadge} onChange={(e) => setCoverBadge(e.target.value)} />
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <Btn size="sm" loading={coverBusy} disabled={busy} onClick={() => void generateCover()}>
+                      <Btn size="sm" loading={coverBusy} disabled={!targetConfirmed || busy} onClick={() => void generateCover()}>
                         {cover?.url ? t("重新生成封面") : t("生成封面")}
                       </Btn>
                       <Btn size="sm" onClick={() => navigate('/settings?section=cover')}>{t("封面设置")}</Btn>
@@ -568,7 +620,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           {ready && (
             <div className="publish-submit">
               {phase !== 'done' && phase !== 'partial' && phase !== 'scheduled' && (
-                <Btn variant="cta" loading={phase === 'running' || phase === 'waiting'} disabled={!selected.length || savingFile} onClick={() => void publish()}>
+                <Btn variant="cta" loading={phase === 'running' || phase === 'waiting'} disabled={!targetConfirmed || !selected.length || savingFile} onClick={() => void publish()}>
                   {when === 'later' ? t("排期发布") : t("开始发布")}
                 </Btn>
               )}

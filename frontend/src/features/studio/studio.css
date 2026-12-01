@@ -208,3 +208,15 @@
 .studio-cover-fields label { font-size: 13px; color: var(--ac-sub); }
 .studio-cover-fields label:first-child { display: grid; gap: 4px; width: 100%; }
 .studio-export-cover .studio-error { flex-basis:100%; }
+
+.studio-timeline { margin-top:16px; font-size:13px; color:var(--ac-sub); }
+.studio-timeline select { max-width:100%; border:1px solid var(--ac-line); border-radius:6px; padding:4px 8px; font:inherit; background:var(--ac-card); color:var(--ac-ink); }
+.studio-timeline ol { padding:0; margin:8px 0 0; max-height:22rem; overflow:auto; list-style:none; }
+.studio-timeline li button { width:100%; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 12px; align-items:baseline; padding:10px 8px; border:0; border-radius:6px; background:transparent; color:var(--ac-ink); text-align:start; font:inherit; cursor:pointer; }
+.studio-timeline li button:hover, .studio-timeline li button[aria-pressed=true] { background:var(--ac-line-2); }
+.studio-timeline li button:focus-visible { outline:2px solid var(--ac-accent); outline-offset:-2px; }
+.studio-timeline li button > span:first-child { overflow-wrap:anywhere; }
+.studio-timeline bdi { font-size:12px; color:var(--ac-sub); }
+.studio-timeline-track { position:relative; grid-column:1 / -1; height:4px; background:var(--ac-line); border-radius:4px; overflow:hidden; }
+.studio-timeline-track i { position:absolute; top:0; bottom:0; min-width:2px; border-radius:inherit; background:var(--ac-sub); }
+.studio-timeline [aria-pressed=true] i { background:var(--ac-accent); }
