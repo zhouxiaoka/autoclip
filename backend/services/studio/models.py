@@ -392,6 +392,8 @@ class ImportOptions(BaseModel):
     platforms: list[str] = Field(default_factory=lambda: ['douyin'], min_length=1, max_length=8)
     auto_start: bool = False
     portrait_style: Literal['auto', 'interview', 'podcast'] = 'auto'
+    portrait_layout: Literal['auto', 'crop', 'blur'] = 'auto'
+    max_clips: int | None = Field(default=None, ge=1, le=20)
     html_template: str | None = None
     recommended_template: str | None = None
     branding: BrandingOptions = Field(default_factory=BrandingOptions)
