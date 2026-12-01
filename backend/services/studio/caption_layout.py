@@ -15,7 +15,9 @@ from itertools import pairwise
 # spaces, so a line may break between any two of them and pieces join without a space.
 CJK = re.compile(r'[\u3000-\u30ff\u31f0-\u31ff\u3400-\u9fff\uff00-\uffef]')
 ARABIC_DIACRITICS = re.compile(r'[\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7-\u06E8\u06EA-\u06ED]')
-CLAUSE = re.compile(r'[^，。！？!?；;、,：:،؛؟۔]+[，。！？!?；;、,：:،؛؟۔]*')
+# A comma or colon between two digits is part of the number (1,000,000, 10:30, 16:9), not a clause end.
+CLAUSE = re.compile(r'(?:[^，。！？!?；;、,：:،؛؟۔]|(?<=\d)[,:：](?=\d))+[，。！？!?；;、,：:،؛؟۔]*')
+NUMBER = re.compile(r'\d+(?:[,:：]\d+)+')
 AFTER = set('的了着过地得们吗呢吧啊')
 BEFORE = set('和与及在把被就而但又还也都让对从向为')
 # 避头尾: a line does not open on a closer, or end on an opener.
@@ -78,6 +80,21 @@ def width(text: str) -> float:
     return sum(0.0 if ARABIC_DIACRITICS.match(ch) else (1 if CJK.match(ch) else 0.55) for ch in text)
 
 
+def _out_of_number(text: str, cut: int, limit: float) -> int:
+    """`cut`, moved out of a number it lands in: to an end of the number when that fits a line, else after a separator."""
+    for number in NUMBER.finditer(text):
+        if number.start() < cut < number.end():
+            start = number.start()
+            while start and text[start - 1] in NO_LINE_END:
+                start -= 1
+            if width(text[start:number.end()]) <= limit:
+                # A clause that opens with the number keeps it and breaks after it, like any token without a joint.
+                return start or number.end()
+            separators = [m.end() for m in re.finditer('[,:：]', text[:cut]) if m.start() > number.start()]
+            return separators[-1] if separators else cut
+    return cut
+
+
 def _cut(text: str, limit: float) -> int:
     """Where to cut a clause wider than `limit`: the latest natural joint that still fits."""
     best, best_rank, acc = None, None, 0.0
@@ -100,12 +117,13 @@ def _cut(text: str, limit: float) -> int:
         if best_rank is None or rank < best_rank or (rank == best_rank and acc >= limit * 0.5):
             best, best_rank = i + 1, rank
     if best is not None:
-        return best
+        # Full-width digits and the full-width colon count as CJK, so a joint can fall inside a number.
+        return _out_of_number(text, best, limit)
     acc = 0.0
     for i, ch in enumerate(text):
         acc += width(ch)
         if acc > limit:
-            return max(1, i)
+            return _out_of_number(text, max(1, i), limit)
     return len(text)
 
 

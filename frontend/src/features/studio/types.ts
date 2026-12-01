@@ -59,7 +59,7 @@ export interface Packaging {
   cues: { start: number; end: number; text: string; original: string }[]
   speakers: { at: number; name: string; role: string }[]
   tags: { at: number; text: string }[]; tags_enabled: boolean; captions_enabled?: boolean
-  issue?: string; issue_enabled?: boolean
+  issue?: string; issue_enabled?: boolean; title_enabled?: boolean
   highlights: { at: number; text: string }[]
   burned_captions: boolean; fallback: boolean
   fallback_captions?: 'source' | 'translated' | null

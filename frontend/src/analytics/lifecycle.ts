@@ -12,6 +12,12 @@ import { getVersion } from '@tauri-apps/api/app'
 import { posthog, captureBusinessEvent, isAnalyticsEnabled } from './posthog'
 import { runtimeProperties } from './runtime'
 
+export interface HardwareTier {
+  ram_tier: '<=8gb' | '16gb' | '32gb+' | 'unknown'
+  gpu_tier: 'apple_silicon' | 'discrete' | 'integrated' | 'cpu_only' | 'unknown'
+  low_spec: boolean
+}
+
 const INSTALL_FLAG_KEY = 'autoclip.analytics.installed'
 const LAST_VERSION_KEY = 'autoclip.analytics.lastVersion'
 const SESSION_COUNT_KEY = 'autoclip.analytics.sessionCount'
@@ -41,6 +47,28 @@ function safeSet(key: string, value: string): void {
   }
 }
 
+function readWindowHardwareTier(): HardwareTier | null {
+  if (typeof window === 'undefined') return null
+  return ((window as unknown as { __AUTOCLIP_HARDWARE_TIER__?: HardwareTier | null }).__AUTOCLIP_HARDWARE_TIER__) || null
+}
+
+function applyHardwareSuperProperties(hardware?: HardwareTier | null): void {
+  if (!hardware || !isAnalyticsEnabled() || typeof posthog?.register !== 'function') return
+  try {
+    posthog.register({
+      ram_tier: hardware.ram_tier,
+      gpu_tier: hardware.gpu_tier,
+      low_spec: Boolean(hardware.low_spec),
+    })
+  } catch { /* ignore */ }
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('autoclip:hardware-tier', (event: Event) => {
+    applyHardwareSuperProperties((event as CustomEvent<HardwareTier | null>).detail)
+  })
+}
+
 export interface RuntimeInfo { version: string; os: string; arch: string; locale: string }
 let runtimeInfo: RuntimeInfo = { version: import.meta.env.VITE_APP_VERSION || 'unknown', ...runtimeProperties(), locale: typeof navigator !== 'undefined' ? navigator.language : '' }
 
@@ -62,6 +90,7 @@ export async function trackLaunch(): Promise<void> {
   if (!isAnalyticsEnabled() || typeof posthog?.register !== 'function') return
 
   // 全局属性：后续每条事件自动携带
+  const cachedHardwareTier = readWindowHardwareTier()
   try {
     posthog.register({
       app_version: appVersion,
@@ -69,6 +98,11 @@ export async function trackLaunch(): Promise<void> {
       arch,
       app_locale: locale,
       analytics_environment: import.meta.env.DEV ? 'development' : 'production',
+      ...(cachedHardwareTier ? {
+        ram_tier: cachedHardwareTier.ram_tier,
+        gpu_tier: cachedHardwareTier.gpu_tier,
+        low_spec: Boolean(cachedHardwareTier.low_spec),
+      } : {}),
     })
   } catch { return }
 

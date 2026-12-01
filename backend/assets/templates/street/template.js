@@ -1,4 +1,4 @@
-/* 街头快剪，1080×1920。画面在模板外铺到 y=1290，这里从 1290 起是实心黑。
+/* 街头快剪，1080×1920。全屏 9:16 铺底，下方仅在有字幕或标签时叠一层柔和暗色渐变遮罩以保证可读性。
    中文一次一句，访谈竖屏约 64px（描边约 10px），可以换行，不用 nowrap 把长句截在右边。
    fitZh 在换行之后改行内字号；样式表不能用 font-size !important 挡住它。
    英文原句留在这一句换走之前，同样换行，不省略号截断。关键词从说到的那一刻起保持黄绿。
@@ -283,6 +283,10 @@
     }
     var label = labelFor(moment);
     var sticker = titleSticker(t);
+    var field = document.getElementById("field");
+    if (field) {
+      field.style.display = (phrase || label || sticker) ? "" : "none";
+    }
     var topic = document.getElementById("topic");
     topic.textContent = label;
     topic.style.display = label ? "" : "none";
@@ -294,7 +298,7 @@
     }
     document.getElementById("num").innerHTML = numberHtml(t);
     paintStickers(t);
-    return [text || "", zh.className, en.innerHTML, label, scale, numberHtml(t), sticker].join("|");
+    return [text || "", zh.className, en.innerHTML, label, scale, numberHtml(t), sticker, field ? field.style.display : ""].join("|");
   };
 
   window.occupiedRects = function (t) {

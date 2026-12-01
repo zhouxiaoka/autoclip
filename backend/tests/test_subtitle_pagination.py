@@ -73,3 +73,9 @@ def test_full_width_scripts_page_within_the_line_budget(language, w, h, style):
     for _, _, lines in screens:
         assert len(lines) <= 2
         assert all(sum(1 if unicodedata.east_asian_width(ch) in 'WF' else 0.55 for ch in line) <= limit + 1e-6 for line in lines)
+
+
+def test_numbers_and_clock_times_reach_the_srt_as_written():
+    text = 'We made 1,000,000 dollars by 10:30'
+    body = slice_srt([{'start_time': '00:00:00,000', 'end_time': '00:00:04,000', 'text': text}], 0, 4, 24)
+    assert [lines for _, _, lines in rows(body)] == [[text]]

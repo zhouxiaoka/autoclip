@@ -802,7 +802,7 @@ class SpeechRecognizer:
 
             def transcribe_with_vad_fallback(model):
                 try:
-                    return transcribe(model, vad_filter=True)
+                    collected, info = transcribe(model, vad_filter=True)
                 except stop_errors:
                     raise
                 except Exception as exc:  # noqa: BLE001
@@ -813,6 +813,12 @@ class SpeechRecognizer:
                         type(exc).__name__,
                     )
                     return transcribe(model, vad_filter=False)
+                if any((seg.get("text") or "").strip() for seg in collected):
+                    return collected, info
+                # Quiet or noisy phone/creator speech can be completely dropped by Silero VAD.
+                # Retry once with vad_filter=False before failing as transcription_empty.
+                logger.info("开启静音过滤未识别到语音，改为关闭静音过滤重试一次")
+                return transcribe(model, vad_filter=False)
 
             try:
                 model = load_model(device, compute_type)

@@ -49,7 +49,17 @@ export const studioApi = {
     const framed = result.scenes.filter(s => s.crop_x !== null).length
     captureBusinessEvent('studio_auto_frame_finished', safeStudioProperties({ ...props, outcome: 'completed', framing_outcome: framed ? 'framed' : 'no_detection', framed_count: framed, scene_count: result.scenes.length, fit_count: result.scenes.reduce((n,s) => n + s.fit_shots, 0) }))
   }, { ...workflow.context(pid), trigger, ...draftProperties(draft) }),
-  readiness: (): Promise<ImportReadiness> => api.get('/studio/readiness'),
+  readiness: (): Promise<ImportReadiness> =>
+    api.get<unknown, ImportReadiness>('/studio/readiness').then(res => {
+      if (res?.hardware && typeof window !== 'undefined') {
+        const win = window as unknown as { __AUTOCLIP_HARDWARE_TIER__?: ImportReadiness['hardware'] }
+        win.__AUTOCLIP_HARDWARE_TIER__ = res.hardware
+        if (typeof CustomEvent !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('autoclip:hardware-tier', { detail: res.hardware }))
+        }
+      }
+      return res
+    }),
   /** F4: info-only URL probe before download (10s). */
   inspectUrl: (body: { url: string; browser?: string; analysis_mode?: string }): Promise<{
     title?: string | null
@@ -146,6 +156,7 @@ signal); every HTTP answer (even a 500) is seen. */
   save: (pid: string, draft: Draft): Promise<Draft> => observeStudioOperation('studio_draft_save', () => api.put(`/studio/${pid}/drafts/${draft.id}`, draft), undefined, { ...workflow.context(pid), ...draftProperties(draft) }),
   duplicate: (pid: string, draft: Draft, title: string, language: Language): Promise<Draft> => observeStudioOperation('studio_draft_duplicate', () => api.post(`/studio/${pid}/drafts/${draft.id}/duplicate`, { draft, title, language }), undefined, { ...workflow.context(pid), ...draftProperties(draft) }),
   rewrite: (pid: string, draft: Draft, instruction: string): Promise<Draft> => observeStudioOperation('studio_rewrite', () => api.post(`/studio/${pid}/rewrite`, { draft, instruction }, { timeout: 310000 }), undefined, { ...workflow.context(pid), ...draftProperties(draft) }),
+  trimSilences: (pid: string, draft: Draft): Promise<{ scenes: Draft['scenes']; removed_count: number; removed_sec: number; original_duration_sec: number; new_duration_sec: number }> => api.post(`/studio/${pid}/trim-silences`, draft, { timeout: 90000 }),
   export: (pid: string, draft: string, revision: number, settings?: Partial<Draft>, variantId?: string): Promise<RenderJob> => observeStudioOperation('studio_export', () => api.post(`/studio/${pid}/drafts/${draft}/export`, { revision, ...(variantId ? { variant_id: variantId } : {}) }), (job: RenderJob, props) => workflow.watch('studio-export', job.job_id, pid, undefined, { ...props, ...workflow.context(pid, job.job_id) }), { ...workflow.context(pid), ...draftProperties(settings) }),
   thumbnail: (pid: string, draft: string, revision: number, job?: string) => `${api.defaults.baseURL}/studio/${pid}/drafts/${draft}/thumbnail?revision=${revision}${job ? `&job_id=${job}` : ''}`,
   video: (pid: string, jid: string, download = false) => `${api.defaults.baseURL}/studio/${pid}/exports/${jid}/video${download ? '?download=true' : ''}`,

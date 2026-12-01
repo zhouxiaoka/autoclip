@@ -428,3 +428,34 @@ test('first_run_choices hides settings-only sponsors from the first-run modal wh
     await mounted.close()
   }
 })
+
+test('first-run modal surfaces zero-key shortcuts for detected local Ollama and ChatGPT subscription', async () => {
+  const { events, navigations, store, render } = renderFirstRun()
+  const ollamaCalls = []
+  store.localOllama = {
+    available: true,
+    base_url: 'http://127.0.0.1:11434/v1',
+    models: ['qwen3.5:4b'],
+    recommended_model: 'qwen3.5:4b',
+  }
+  store.chatgptSubscriptionAvailable = true
+  store.connectLocalOllama = async (model, baseUrl) => {
+    ollamaCalls.push({ model, baseUrl })
+    return { ok: true }
+  }
+  const nodes = flatten(render())
+  const buttons = nodes.filter(n => n?.type === 'button')
+  const ollamaBtn = buttons.find(n => String(n.props.children).includes('Ollama'))
+  const chatgptBtn = buttons.find(n => String(n.props.children).includes('ChatGPT'))
+  assert.ok(ollamaBtn, 'Expected local Ollama quick-connect button in FirstRunSetup')
+  assert.ok(chatgptBtn, 'Expected ChatGPT subscription shortcut in FirstRunSetup')
+
+  ollamaBtn.props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(ollamaCalls, [{ model: 'qwen3.5:4b', baseUrl: 'http://127.0.0.1:11434/v1' }])
+  assert.equal(events.some(e => e.event === 'setup_action' && e.props.action === 'connect_recommended' && e.props.provider === 'ollama'), true)
+
+  chatgptBtn.props.onClick()
+  assert.equal(navigations[0], '/settings?section=ai&return_import=1&provider=chatgpt_subscription')
+  assert.equal(events.some(e => e.event === 'setup_action' && e.props.action === 'open_settings' && e.props.provider === 'chatgpt_subscription'), true)
+})

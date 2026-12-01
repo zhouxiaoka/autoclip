@@ -401,3 +401,68 @@ test('import card drops an unselected promotion, keeps a keyed provider, and can
     }
   }
 })
+
+test('import setup card exposes zero-key ChatGPT subscription and 1-click local Ollama shortcuts', async () => {
+  const { Window } = require('happy-dom')
+  const window = new Window({ url: 'http://localhost/' })
+  const previous = { window: globalThis.window, document: globalThis.document, navigator: globalThis.navigator, HTMLElement: globalThis.HTMLElement, IS_REACT_ACT_ENVIRONMENT: globalThis.IS_REACT_ACT_ENVIRONMENT }
+  globalThis.window = window
+  globalThis.document = window.document
+  globalThis.navigator = window.navigator
+  globalThis.HTMLElement = window.HTMLElement
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const calls = []
+  const events = []
+  const store = {
+    settings: { saved: false, connections: [], analysis: null },
+    saving: false,
+    error: '',
+    selectProvider() {},
+    setKey() {},
+    connect: async () => ({ ok: true }),
+    chatgptSubscriptionAvailable: true,
+    localOllama: { available: true, base_url: 'http://127.0.0.1:11434/v1', models: ['qwen3.5:4b'], recommended_model: 'qwen3.5:4b' },
+    connectLocalOllama: async (model, baseUrl) => { calls.push(['ollama', model, baseUrl]); return { ok: true } },
+  }
+  try {
+    const Card = loadTs(path.join(__dirname, '../src/features/studio/ImportSetupCard.tsx'), {
+      __globals: { window, document: window.document, navigator: window.navigator, HTMLElement: window.HTMLElement },
+      'react-i18next': { useTranslation() {} },
+      'react-router-dom': { useNavigate: () => (to, opts) => calls.push(['nav', to, opts]) },
+      '../../i18n': { t: (text, vars) => vars ? text.replace(/\{\{(\w+)\}\}/g, (_, k) => String(vars[k] ?? '')) : text },
+      '../../ui': {
+        Btn: ({ children, onClick, disabled }) => React.createElement('button', { type: 'button', onClick, disabled }, children),
+        Icon: { Check: () => React.createElement('i', null, 'check') },
+      },
+      '../../analytics/experience': { trackExperience: (event, props) => events.push({ event, props }) },
+      '../../analytics/events': { trackSponsorLinkOpened() {} },
+      '../../analytics/successRateContract': { telemetryProvider: value => value },
+      '../../analytics/workflow': { telemetryId: () => 't-bbbbbbbbbbbb' },
+      '../../utils/externalLinks': { openExternalLink() {} },
+      '../settings/useQuickConnect': { useQuickConnect: () => store },
+      '../settings/providers': loadTs('providers.ts', { '../../i18n': i18n }),
+      './studio.css': {},
+    }, path.join(__dirname, '../src/features/studio')).default
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    await act(async () => { root.render(React.createElement(Card)) })
+    const ollamaBtn = button(host, '一键连接本机 Ollama（qwen3.5:4b）')
+    const siwcBtn = button(host, '用 ChatGPT 订阅登录（免密钥）')
+    assert.ok(ollamaBtn)
+    assert.ok(siwcBtn)
+    await act(async () => { ollamaBtn.click() })
+    assert.deepEqual(calls[0], ['ollama', 'qwen3.5:4b', 'http://127.0.0.1:11434/v1'])
+    assert.equal(events.some(e => e.event === 'setup_step_done' && e.props.provider === 'ollama'), true)
+    await act(async () => { siwcBtn.click() })
+    assert.equal(calls[1][0], 'nav')
+    assert.equal(calls[1][1], '/settings?section=ai&return_import=1&provider=chatgpt_subscription')
+    await act(async () => { root.unmount() })
+  } finally {
+    window.happyDOM.abort?.(); window.close()
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete globalThis[key]
+      else globalThis[key] = value
+    }
+  }
+})

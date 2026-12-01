@@ -77,7 +77,7 @@ export function safeStudioProperties(value: Record<string, unknown> | null = {})
     outcome: ['success', 'error', 'partial', 'downgraded', 'skipped', 'recommended', 'manual', 'fallback', 'scheduled', 'inbox', 'unknown', 'auto_started'],
     download_mode: ['native', 'browser'], gateway: ['bilibili', 'upload-post'],
     title_style: ['plain', 'impact', 'card', 'comic', 'neon', 'arena', 'editorial', 'pixel', 'frosted'],
-    share_target: ['copy_caption', 'use_case_discussion', 'copy_and_save'],
+    share_target: ['copy_caption', 'use_case_discussion', 'copy_and_save', 'github_star'],
     output_rating: ['ready', 'needs_edit', 'unusable'],
     rating_trigger: ['card_dislike', 'post_download'],
     template: ['interview_zh', 'podcast_en', 'landscape', 'none', 'editorial', 'street', 'news', 'cinema', 'classic'],

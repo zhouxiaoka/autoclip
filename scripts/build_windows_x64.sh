@@ -83,11 +83,22 @@ build_frontend
 # declares resources/{python,backend,ffmpeg} and restricts targets to nsis.
 echo "==> Building Tauri application (this takes a few minutes)"
 clean_shipped_bundles
-(cd src-tauri && cargo tauri build --bundles nsis)
+if [ "${AUTOCLIP_WINDOWS_SKIP_BUNDLE:-0}" = "1" ]; then
+    (cd src-tauri && cargo tauri build --no-bundle)
+else
+    (cd src-tauri && cargo tauri build --bundles nsis)
+fi
 
 # CI has Visual C++ installed; inspect the actual exe before it can hide missing DLLs.
 "$PORTABLE_PY" -B scripts/windows_desktop_crt.py --exe src-tauri/target/release/autoclip-desktop.exe \
     --report src-tauri/target/release/desktop-crt.json
+
+if [ "${AUTOCLIP_WINDOWS_SKIP_BUNDLE:-0}" = "1" ]; then
+    echo ""
+    echo "==> Binary build complete (NSIS bundle deferred for external Authenticode signing)"
+    echo "    Binary: src-tauri/target/release/autoclip-desktop.exe"
+    exit 0
+fi
 
 APP_VERSION="$(app_version)"
 NSIS_DIR="src-tauri/target/release/bundle/nsis"

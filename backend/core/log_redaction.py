@@ -103,8 +103,15 @@ class RedactingFilter(logging.Filter):
             message = record.getMessage()
         except Exception:  # noqa: BLE001 - bad format args; fall back to raw msg
             message = str(record.msg)
-        record.msg = redact_text(message)
-        record.args = ()
+        if record.name == "uvicorn.access" and isinstance(record.args, tuple) and len(record.args) == 5:
+            # AccessFormatter unpacks the request fields after filters run. Keep
+            # their shape (including the numeric status), but never their secrets.
+            record.msg = redact_text(str(record.msg))
+            record.args = tuple(redact_text(value) if isinstance(value, str) else value
+                                for value in record.args)
+        else:
+            record.msg = redact_text(message)
+            record.args = ()
         if record.exc_info and not record.exc_text:
             record.exc_text = self._formatter.formatException(record.exc_info)
         if record.exc_text:

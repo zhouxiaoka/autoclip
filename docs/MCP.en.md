@@ -53,17 +53,31 @@ Once connected, just ask your agent in natural language:
 | `get_version` | Return the installed AutoClip package version |
 | `list_styles` | List available packaging styles (`editorial`, `street`, `news`, `cinema`, `classic`, plus cloud templates) |
 | `start_quick_output` | Start an async clipping + packaging job (accepts local path or HTTPS YouTube/Bilibili URL) |
+| `list_recordings` | Read-only scan of OBS / local recording folders (`directory`, `limit`, `since_hours`) sorted newest-first |
 | `get_quick_output_status` | Poll `progress`, `stage`, `eta`, `poll_after_sec`, and retrieve final `video_path`, `cover_path`, `post`, and `kit_path` |
 | `cancel_job` | Safely terminate an active job's FFmpeg processes and keep any already-completed clips |
 
-### Example `start_quick_output` Payload
+### One-Click Cursor Install & Built-in MCP Prompt Recipes
+- **Cursor One-Click MCP Install**: [Add AutoClip to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=autoclip&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJhdXRvY2xpcC1tY3AiXX0=) (also ships `.cursor/rules/autoclip.mdc` for repo-aware workflows).
+- **Built-in MCP Prompts** (available via `/` in Claude Code, Cursor, Codex, and Antigravity):
+  - `clip_obs_gaming_highlights` — Scan last night's OBS recording (`list_recordings`) → detect wipes/screams (`goal: "highlight"`, `replay_source: "obs"`) → export `N` vertical Shorts with punchy captions
+  - `clip_podcast_to_shorts` — Repurpose a podcast/interview link or file into multi-platform publish kits
+  - `clip_zero_api_key` — Zero-API-key workflow (`prepare_media` → host Agent plans clips → `render_from_plan`)
+  - `clone_viral_style` — Clone a reference clip's visual template and render with it
+  - `batch_repurpose_folder` — Serially repurpose a folder of recordings into a summary table
+- Full one-sentence recipes: [`skills/autoclip/references/recipes.md`](../skills/autoclip/references/recipes.md).
+
+### Example `start_quick_output` Payload (OBS Gaming Highlights)
 ```json
 {
-  "source": "/absolute/path/talk.mp4",
-  "srt_path": "/absolute/path/talk.srt",
-  "platforms": ["tiktok", "youtube_shorts"],
-  "portrait_style": "podcast",
-  "template": "editorial"
+  "source": "/absolute/path/obs_3h_stream.mkv",
+  "platforms": ["youtube_shorts"],
+  "goal": "highlight",
+  "replay_source": "obs",
+  "max_clips": 5,
+  "portrait_layout": "crop",
+  "template": "street",
+  "instruction": "Find all team wipes and screaming reactions with punchy highlight captions"
 }
 ```
 

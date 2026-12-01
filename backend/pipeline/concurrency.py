@@ -19,12 +19,13 @@ from typing import Any, TypeVar
 
 T = TypeVar('T')
 CLOUD_WORKERS = 4
-# Gemini free tier is about 5–15 requests/minute. The cloud-wide pool of 4
-# (outline chunks plus later steps) trips that limit immediately.
+# Gemini free tier is about 5–10 requests/minute. Even 2 parallel workers trip
+# that limit across multi-chunk outline/scoring runs; keep Gemini sequential by
+# default while honoring AUTOCLIP_LLM_CONCURRENCY overrides.
 # Match both the native `gemini` provider and any OpenAI-compatible gateway
 # whose model id starts with `gemini-` (Charlie P2 #14: prefix cover, not
 # native-provider-only).
-GEMINI_WORKERS = 2
+GEMINI_WORKERS = 1
 
 _lock = threading.Condition()
 _limit: int | None = None

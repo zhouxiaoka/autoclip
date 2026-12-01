@@ -201,14 +201,24 @@ def test_gemini_default_model_404_fallback_and_thinking_budget():
 
 def test_ollama_thinking_disabled_and_job_budget_legacy_fallback():
     from backend.core import job_budget, llm_providers
+    from backend.services.studio.intelligence import decode_json
 
     req = llm_providers._ollama_thinking_chat_kwargs(
         "http://127.0.0.1:11434/v1",
         {"model": "qwen3.5:4b", "messages": [{"role": "user", "content": "hi"}]},
     )
     assert req["extra_body"]["think"] is False
+    assert req["extra_body"]["reasoning_effort"] == "none"
+    # User-specified reasoning_effort is preserved rather than overridden.
+    explicit = llm_providers._ollama_thinking_chat_kwargs(
+        "http://127.0.0.1:11434/v1",
+        {"model": "qwen3.5:4b", "reasoning_effort": "low", "messages": [{"role": "user", "content": "hi"}]},
+    )
+    assert explicit["reasoning_effort"] == "low" and "reasoning_effort" not in explicit["extra_body"]
     stripped = llm_providers._strip_thinking_extra_body(req)
     assert stripped is not None and "extra_body" not in stripped
+    assert llm_providers._rejects_thinking_param(type("Err", (), {"status_code": 400, "__str__": lambda self: "unsupported parameter: reasoning_effort"})()) is True
+    assert decode_json('<think>reasoning\n{"clips": [1]}') == {"clips": [1]}
 
     # Legacy settings fallback when ai_model_settings.load() returns None
     fake_mgr = type("Mgr", (), {"settings": {"llm_provider": "openai", "openai_base_url": "http://127.0.0.1:11434/v1"}})()

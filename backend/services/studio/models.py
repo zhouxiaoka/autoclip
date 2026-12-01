@@ -170,6 +170,8 @@ class Packaging(BaseModel):
     issue: str = Field(default='', max_length=80)
     # #722: allow hiding the original channel/source folio on editorial-style templates.
     issue_enabled: bool = True
+    # #742: allow hiding burned opening/cover title cards on templates such as podcast_dark.
+    title_enabled: bool = True
     emphasis: list[PackagingMark] = Field(default_factory=list, max_length=12)
     numbers: list[PackagingNumber] = Field(default_factory=list, max_length=6)
     gloss: list[PackagingGloss] = Field(default_factory=list, max_length=6)
@@ -390,6 +392,8 @@ class ImportOptions(BaseModel):
     platforms: list[str] = Field(default_factory=lambda: ['douyin'], min_length=1, max_length=8)
     auto_start: bool = False
     portrait_style: Literal['auto', 'interview', 'podcast'] = 'auto'
+    portrait_layout: Literal['auto', 'crop', 'blur'] = 'auto'
+    max_clips: int | None = Field(default=None, ge=1, le=20)
     html_template: str | None = None
     recommended_template: str | None = None
     branding: BrandingOptions = Field(default_factory=BrandingOptions)

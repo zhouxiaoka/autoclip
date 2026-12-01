@@ -301,12 +301,12 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
     return _header(look) + '\n'.join(out.lines) + '\n'
 
 
-STREET_WINDOW = (1080, 1290)
+STREET_WINDOW = (1080, 1920)
 PORTRAIT_FRAME = (1080, 1920)
 
 
 def _recast_crop(crop_x: float, source_w: int, source_h: int) -> float:
-    """Same speaker centre, expressed for the 1080×1290 street window instead of 9:16."""
+    """Same speaker centre, expressed for STREET_WINDOW (full 9:16 since #751)."""
     from backend.services.studio.framing import crop_x_for_center, window_fraction
     if source_w < 2 or source_h < 2:
         return crop_x
@@ -373,11 +373,11 @@ def _punch_chain(scale: float, spans: list[tuple[float, float]], face_y: float, 
 
 
 def street_picture(draft: Draft, scene: Scene, source_w: int, source_h: int, index: int | None = None) -> tuple[str, str]:
-    """Cover-crop the tracked speaker into the top 1080×1290 window and leave black below.
+    """Cover-crop the tracked speaker across the full 1080×1920 frame without black lower padding.
 
-    The draft keeps the 9:16 crop_x so a classic fallback still frames the same face.
-    Only this picture retargets that centre onto the shorter window the preview uses.
-    With the scene ``index``, the window takes the template's step punch-ins (``street_punches``).
+    Issue #751: padding the bottom third with solid black made Douyin/vertical clips look broken.
+    The street overlay now uses a translucent bottom gradient scrim for caption contrast while
+    preserving full-bleed 9:16 footage and the template's 1.00 <-> 1.22 step punch-ins.
     """
     fallback = scene.crop_x if scene.crop_x is not None else draft.crop_x
     points = []
@@ -389,7 +389,6 @@ def street_picture(draft: Draft, scene: Scene, source_w: int, source_h: int, ind
     })
     graph, label = picture_only(draft, recast, *STREET_WINDOW)
     if graph.endswith('[base]'):
-        window = 'win'
         if index is not None:
             scale, spans = street_punches(draft, index)
             if spans:
@@ -400,9 +399,8 @@ def street_picture(draft: Draft, scene: Scene, source_w: int, source_h: int, ind
                 except Exception:
                     pass
                 graph = graph[:-6] + '[win];' + _punch_chain(scale, spans, face_y, *STREET_WINDOW)
-                window = 'punched'
-                return graph + f';[{window}]pad=1080:1920:0:0:black,setsar=1[base]', 'base'
-        graph = graph[:-6] + '[win];[win]pad=1080:1920:0:0:black,setsar=1[base]'
+                return graph + ';[punched]setsar=1[base]', 'base'
+        graph = graph[:-6] + '[win];[win]setsar=1[base]'
         return graph, 'base'
     return graph, label
 

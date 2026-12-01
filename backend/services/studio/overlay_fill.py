@@ -1712,8 +1712,11 @@ def paint_fill(fill: dict, packaging, template: str | None = None) -> dict:
     has captions off also clears the deck chrome.
     """
     layout = _caption_layout(template)
-    # Card templates (e.g. interview_card) declare burn_cover_title: the headline is part of the frame.
-    painted = fill if (layout and layout.burn_cover_title) else _without_video_title(fill)
+    title_on = _get(packaging, 'title_enabled', True) is not False
+    # Card templates (e.g. interview_card, podcast_dark) declare burn_cover_title unless disabled (#742).
+    painted = fill if (title_on and layout and layout.burn_cover_title) else _without_video_title(fill)
+    if not title_on:
+        painted = {**painted, 'title': '', 'kicker': '', 'deck': '', 'hook_trk': ''}
     if _get(packaging, 'captions_enabled', True) is not False:
         return painted
     if template_registry.is_html_template(template):

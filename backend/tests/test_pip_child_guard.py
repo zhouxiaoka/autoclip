@@ -12,6 +12,7 @@ import textwrap
 import threading
 import time
 from pathlib import Path
+from unittest.mock import Mock
 
 import psutil
 import pytest
@@ -66,6 +67,28 @@ def _cleanup(pid: int) -> None:
         psutil.Process(pid).kill()
     except psutil.Error:
         pass
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux parent-death protection")
+@pytest.mark.parametrize("parent,current,exits", [(1, 1, False), (42, 42, False), (42, 1, True), (42, 73, True)])
+def test_parent_guard_checks_identity_instead_of_pid_one(monkeypatch, parent, current, exits):
+    import ctypes
+
+    libc = Mock()
+    exit_child = Mock()
+    monkeypatch.setattr(ctypes, "CDLL", lambda *args, **kwargs: libc)
+    monkeypatch.setattr(child_guard.os, "getpid", lambda: parent)
+    before_fork = child_guard.popen_kwargs()
+    # In the forked child getpid is different; only its parent must match.
+    monkeypatch.setattr(child_guard.os, "getpid", lambda: 99)
+    monkeypatch.setattr(child_guard.os, "getppid", lambda: current)
+    monkeypatch.setattr(child_guard.os, "_exit", exit_child)
+    before_fork["preexec_fn"]()
+    libc.prctl.assert_called_once_with(1, int(signal.SIGKILL), 0, 0, 0)
+    if exits:
+        exit_child.assert_called_once_with(1)
+    else:
+        exit_child.assert_not_called()
 
 
 @pytest.mark.skipif(sys.platform == "darwin", reason="macOS has no Job Object / PDEATHSIG for kill -9")

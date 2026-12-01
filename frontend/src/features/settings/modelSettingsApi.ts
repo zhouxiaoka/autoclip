@@ -121,6 +121,8 @@ export const modelSettingsApi = {
     api.post<unknown, ValidationResult>('/settings/ai-models/test', { connection: wireRequestOptions(connection), model, vision, purpose, probe_kind: probeKind, language: opts?.language || 'zh' }, opts?.signal ? { signal: opts.signal } : undefined),
   fetchList: (connection: Connection) => api.post<unknown, FetchListResult>('/settings/ai-models/fetch-list', { connection: wireRequestOptions(connection) }),
   /** T3: stream Ollama pull progress. Caller reads the Response body as SSE. */
+  ollamaDetect: (signal?: AbortSignal) =>
+    api.get<unknown, { available: boolean; base_url: string; models: string[]; recommended_model: string | null }>('/settings/ollama/detect', { signal, timeout: 2500 }),
   ollamaPull: (model: string, baseUrl: string, signal?: AbortSignal) =>
     fetch(buildApiUrl('/settings/ollama/pull'), {
       method: 'POST',

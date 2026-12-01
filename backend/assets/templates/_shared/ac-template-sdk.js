@@ -3,7 +3,7 @@
 (function (global) {
   'use strict';
 
-  var HOST_ROLE = /主持|host|interviewer/i;
+  var HOST_ROLE = /主持|host|interviewer|司会|mc/i;
   var LABELS = {
     zh: {
       guest: '本段嘉宾 ',
@@ -18,6 +18,13 @@
       source: 'Source: ',
       excerpt: 'Excerpt, edited',
       translated: 'AI-assisted translated subtitles'
+    },
+    ja: {
+      guest: 'ゲスト：',
+      host: '司会：',
+      source: '出典：',
+      excerpt: '抜粋・編集済み',
+      translated: 'AI補助字幕編集'
     }
   };
 
@@ -29,7 +36,9 @@
   }
 
   function labels(data) {
-    return LABELS[(data && data.audience_language) === 'en' ? 'en' : 'zh'];
+    var lang = data && data.audience_language;
+    if (lang && LABELS[lang]) return LABELS[lang];
+    return lang ? LABELS.en : LABELS.zh;
   }
 
   function moments(data) {

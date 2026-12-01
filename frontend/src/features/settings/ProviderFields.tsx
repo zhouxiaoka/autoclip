@@ -125,7 +125,12 @@ export default function ProviderFields({ connection, ariaPrefix = '', hideProvid
           if (url !== connection.base_url) onEdit({ base_url: url })
         }} />
     </Row>}
-    {showHint && <p className="ac-note">{keyHintCopy(liveHint)}</p>}
+    {showHint && <p className="ac-note">
+      {keyHintCopy(liveHint)}
+      {liveHint !== 'compatible' && liveHint in PROVIDERS && (
+        <> <button type="button" className="ac-link-button" data-testid="switch-hinted-provider" onClick={() => onChoose(liveHint)}>{t('切换到 {{name}}', { name: PROVIDERS[liveHint].short })}</button></>
+      )}
+    </p>}
     {shownError && <p className={transient ? 'ac-note' : 'ac-note ac-note--error'} role={transient ? 'status' : 'alert'}>{validationCopy(shownError)}</p>}
     {failed && errorType === 'insufficient_quota' && placement === 'home_setup' && (() => {
       const target = rechargeTarget(key)

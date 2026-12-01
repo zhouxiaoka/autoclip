@@ -36,7 +36,8 @@ def test_without_an_index_the_window_is_unchanged():
     assert 'enable=' not in graph.split('[win]')[-1]
     graph, label = street_picture(draft, scene, 1920, 1080, index=0)
     assert "overlay=0:0:enable='between(t,0.000,1.499)'" in graph
-    assert graph.endswith('[punched]pad=1080:1920:0:0:black,setsar=1[base]') and label == 'base'
+    assert graph.endswith('[punched]setsar=1[base]') and label == 'base'
+    assert 'pad=1080:1920:0:0:black' not in graph
 
 
 def _square_width(frame: bytes, width: int, height: int) -> int:
@@ -63,6 +64,6 @@ def test_rendered_window_is_122_percent_larger_on_punched_frames():
     size = 1080 * 1920
     frames = [done.stdout[i * size:(i + 1) * size] for i in range(len(picks))]
     tight, wide, again = (_square_width(frame, 1080, 1920) for frame in frames)
-    assert wide == pytest.approx(200 * 1290 / 1080, abs=4)
+    assert wide == pytest.approx(200 * 1920 / 1080, abs=4)
     assert tight / wide == pytest.approx(1.22, abs=0.02)
     assert again / wide == pytest.approx(1.22, abs=0.02)

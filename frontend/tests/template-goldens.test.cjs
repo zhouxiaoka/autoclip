@@ -155,7 +155,9 @@ test('a moving progress bar is not a new overlay frame', () => {
 test('street and editorial css match the measured preview', () => {
   const street = fs.readFileSync(path.join(root, 'street', 'style.css'), 'utf8')
   const editorial = fs.readFileSync(path.join(root, 'editorial', 'style.css'), 'utf8')
-  assert.match(street, /#field[\s\S]*top:\s*1290px/)
+  assert.match(street, /#field[\s\S]*top:\s*1120px/)
+  assert.match(street, /#field[\s\S]*linear-gradient\(/)
+  assert.doesNotMatch(street.split('#field')[1].split('}')[0], /background:\s*#000/)
   assert.match(street, /#zh[\s\S]*font-size:\s*64px/)
   assert.doesNotMatch(street, /#zh\.k/)
   assert.doesNotMatch(street, /font-size:\s*100px/)

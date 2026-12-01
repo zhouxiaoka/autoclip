@@ -55,7 +55,7 @@ RUN apt-get update && apt-get install -y \
 COPY requirements.txt ./
 
 # 安装Python依赖
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt flower==2.2.0
 
 # 第三阶段：最终镜像
 FROM python:3.11-slim
@@ -103,7 +103,8 @@ RUN chmod -R 755 data logs
 USER autoclip
 
 # 暴露端口
-EXPOSE 8000 3000
+# Web UI and API share the same listener; Compose publishes it on 3000 and 8000.
+EXPOSE 8000
 
 # 健康检查
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \

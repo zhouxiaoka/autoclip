@@ -404,7 +404,7 @@
 }
 
 .studio-output-card .ac-card-actions--with-edit {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px 32px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto 32px;
 }
 
 .studio-output-card .ac-card-actions > * {
@@ -421,22 +421,25 @@
   word-break: break-word;
 }
 
-.studio-output-card .ac-card-actions > .studio-card-edit-btn,
+.studio-output-card .ac-card-actions > .studio-card-edit-btn {
+  align-items: center;
+  color: var(--ac-sub);
+  display: inline-flex;
+  gap: 4px;
+  justify-content: center;
+  padding: 0 10px;
+  white-space: nowrap;
+  width: auto;
+}
+
 .studio-output-card .ac-card-actions > .studio-card-dislike-btn {
   align-items: center;
+  border-color: transparent;
   display: inline-flex;
   justify-content: center;
   min-width: 32px;
   padding: 0;
   width: 32px;
-}
-
-.studio-output-card .ac-card-actions > .studio-card-edit-btn {
-  color: var(--ac-sub);
-}
-
-.studio-output-card .ac-card-actions > .studio-card-dislike-btn {
-  border-color: transparent;
 }
 
 .studio-output-card .ac-card-actions > .studio-card-edit-btn:hover {
