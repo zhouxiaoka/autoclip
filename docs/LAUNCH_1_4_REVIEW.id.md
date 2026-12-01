@@ -49,3 +49,11 @@ Kunci tidak boleh muncul di contoh, log, statistik, atau screenshot. Demo menggu
 Import a video, confirm a suggested workflow, then edit, style and export in one workspace. Use subtitle analysis to manage costs, or visual analysis to find on-screen events. You choose the workflow and model provider.
 
 Subtitle workflows need usable subtitles or transcription. Optional visual screening requires separate consent; full analysis starts only after confirmation. Promotional outputs are editable drafts that need review, not ads with proven campaign performance. Cloud providers receive the relevant text or sampled frames for the operations you enable. Processing costs depend on your selected services and usage.
+
+### Salinan inti bahasa Indonesia
+
+**Ubah momen terbaik dari video panjang menjadi klip pendek yang bisa Anda bagikan.**
+
+Impor video, konfirmasi alur kerja yang disarankan, lalu edit, beri gaya, dan ekspor dalam satu ruang kerja. Gunakan analisis subtitle untuk mengendalikan biaya, atau analisis visual untuk menemukan peristiwa di layar. Anda yang memilih alur kerja dan penyedia model.
+
+Alur kerja subtitle memerlukan subtitle atau transkripsi yang dapat digunakan. Penyaringan visual opsional memerlukan persetujuan terpisah; analisis penuh hanya dimulai setelah konfirmasi. Output promosi adalah draf yang dapat diedit dan perlu ditinjau, bukan iklan dengan performa kampanye yang terbukti. Penyedia cloud menerima teks terkait atau frame sampel untuk operasi yang Anda aktifkan. Biaya pemrosesan bergantung pada layanan dan penggunaan yang Anda pilih.
