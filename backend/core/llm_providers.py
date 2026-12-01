@@ -1054,18 +1054,38 @@ class ChatGPTSubscriptionProvider(LLMProvider):
         except (chatgpt_siwc.SIWCError, ResponsesTransportError) as exc:
             from backend.core.job_budget import promote_if_budget_spent
             promote_if_budget_spent(exc)
+            inferred_status = exc.http_status
+            if inferred_status is None:
+                if exc.code == "subscription_reconnect":
+                    inferred_status = 401
+                elif exc.code == "subscription_quota":
+                    inferred_status = 429
+                elif exc.code in ("access_denied", "permission_denied"):
+                    inferred_status = 403
+                elif exc.code == "model_not_found":
+                    inferred_status = 404
             transport = ProviderTransportError(
                 exc.message,
-                http_status=exc.http_status or (401 if exc.code == "subscription_reconnect" else 429 if exc.code == "subscription_quota" else None),
+                http_status=inferred_status,
                 timed_out=(exc.code == "timeout"),
             )
-            transport.body = {"error": {"code": exc.code, "message": exc.message}}
-            logger.error("ChatGPT Subscription 调用失败: %s", sanitize_exception_text(transport))
+            raw_body = getattr(exc, "body", None)
+            if isinstance(raw_body, dict) and raw_body:
+                transport.body = raw_body
+            else:
+                upstream_code = getattr(exc, "upstream_code", "") or exc.code
+                transport.body = {"error": {"code": upstream_code, "message": exc.message}}
+            logger.error(
+                "ChatGPT Subscription 调用失败: %s (code=%s http_status=%s)",
+                sanitize_exception_text(transport),
+                exc.code,
+                inferred_status,
+            )
             raise log_safe_exception(transport) from None
         except Exception as e:
             from backend.core.job_budget import promote_if_budget_spent
             promote_if_budget_spent(e)
-            logger.error("ChatGPT Subscription 调用失败: %s", sanitize_exception_text(e))
+            logger.error("ChatGPT Subscription 调用失败: %s (exc=%s)", sanitize_exception_text(e), type(e).__name__)
             raise log_safe_exception(e) from None
 
     def test_connection(self) -> bool:

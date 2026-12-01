@@ -395,7 +395,7 @@ export default function ProviderDetail({
             <h4 className="ac-provider-models-title">
               {t('可用模型')}
               <span className="count">{fetched ? (persisted ? `${t('在选择器显示')} ${models.filter(x => enabledSet.has(x.id)).length} / ${models.length}` : models.length) : t('测通后获取')}</span>
-              {persisted && (persisted.api_key || persisted.has_key) && (
+              {persisted && (persisted.api_key || persisted.has_key || (kind === 'oauth_subscription' && connected)) && (
                 <Btn variant="text" size="sm" disabled={!!listing} onClick={() => void m.discover(persisted, true)}>{t('刷新')}</Btn>
               )}
             </h4>

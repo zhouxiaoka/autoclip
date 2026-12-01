@@ -633,16 +633,33 @@ def _validate_chatgpt_subscription(
             timeout=20.0,
         )
     except (chatgpt_siwc.SIWCError, ResponsesTransportError) as exc:
-        err_type = (
-            UpstreamErrorType.INSUFFICIENT_QUOTA
-            if exc.code == 'subscription_quota'
-            else UpstreamErrorType.INVALID_KEY
-            if exc.code in ('subscription_reconnect', 'access_denied')
-            else UpstreamErrorType.TIMEOUT
-            if exc.code == 'timeout'
-            else UpstreamErrorType.CONNECTION
+        if exc.code == 'subscription_quota':
+            classified = _as_type(UpstreamErrorType.INSUFFICIENT_QUOTA)
+        elif exc.code == 'subscription_reconnect':
+            classified = _as_type(UpstreamErrorType.INVALID_KEY)
+        elif exc.code in ('access_denied', 'permission_denied'):
+            classified = _as_type(UpstreamErrorType.PERMISSION_DENIED)
+        elif exc.code == 'model_not_found':
+            classified = _as_type(UpstreamErrorType.MODEL_NOT_FOUND)
+        elif exc.code == 'timeout':
+            classified = _as_type(UpstreamErrorType.TIMEOUT)
+        elif exc.code == 'upstream_transient':
+            classified = _as_type(UpstreamErrorType.UPSTREAM_UNAVAILABLE)
+        elif exc.code in ('network_error', 'stream_interrupted'):
+            classified = _as_type(UpstreamErrorType.CONNECTION)
+        else:
+            raw_body = getattr(exc, 'body', None)
+            classified = classify_upstream_error(exc.http_status, raw_body)
+            if classified.error_type is UpstreamErrorType.UNKNOWN and exc.http_status is None:
+                classified = _as_type(UpstreamErrorType.UNKNOWN)
+        upstream_code = getattr(exc, 'upstream_code', '') or (exc.code if exc.code not in ('upstream_error',) else '')
+        return _failed(
+            _with_detail(classified, http_status=exc.http_status, upstream_code=upstream_code),
+            base,
+            None,
+            models,
+            http_status=exc.http_status,
         )
-        return _failed(_as_type(err_type), base, None, models, http_status=exc.http_status)
 
     # Best-effort 1x1 vision probe; never blocks validation.
     try:

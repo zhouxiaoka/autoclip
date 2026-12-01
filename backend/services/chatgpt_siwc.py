@@ -25,7 +25,7 @@ from typing import Any, Callable, Optional
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import requests
-from jose import JWTError, jwt as jose_jwt
+from jose import JOSEError, JWTError, jwt as jose_jwt
 
 from backend.core.failure_logging import failure_logger
 from backend.core.path_utils import get_data_directory
@@ -562,7 +562,7 @@ def verify_id_token(
 
     try:
         header = jose_jwt.get_unverified_header(id_token)
-    except JWTError:
+    except JOSEError:
         raise SIWCError("invalid_id_token", "ChatGPT identity token is malformed.") from None
 
     kid = header.get("kid")
@@ -586,7 +586,7 @@ def verify_id_token(
             issuer=doc["issuer"],
             options={"verify_at_hash": False},
         )
-    except JWTError:
+    except JOSEError:
         raise SIWCError("invalid_id_token", "ChatGPT identity could not be verified. Please sign in again.") from None
 
     sub = payload.get("sub")
