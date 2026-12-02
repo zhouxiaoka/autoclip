@@ -19,12 +19,12 @@
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://autoclip.tv/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
 
-**[官網](https://autoclip.tv/)** · **[文件](https://docs.autoclip.tv/cn/introduction)** · **[下載桌面版](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [案例庫](https://autoclip.tv/cases/) · [研究](../research/2026-10-what-drives-views/article-zh.md) · [快速開始](#快速開始) · [文件](#文件) · [問題回報](https://github.com/zhouxiaoka/autoclip/issues/new/choose)
+**[官網](https://zhouxiaoka.github.io/autoclip_intro/)** · **[文件](https://docs.autoclip.tv/cn/introduction)** · **[下載桌面版](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [案例庫](https://zhouxiaoka.github.io/autoclip_intro/cases/) · [研究](../research/2026-10-what-drives-views/article-zh.md) · [快速開始](#快速開始) · [文件](#文件) · [問題回報](https://github.com/zhouxiaoka/autoclip/issues/new/choose)
 
   <a href="../../README.md">English</a> · <a href="README-ZH.md">简体中文</a> · <strong>繁體中文</strong> · <a href="README-JA.md">日本語</a> · <a href="README-KO.md">한국어</a> · <a href="README-ES.md">Español</a> · <a href="README-PT.md">Português</a> · <a href="README-RU.md">Русский</a> · <a href="README-FR.md">Français</a> · <a href="README-ID.md">Bahasa Indonesia</a> · <a href="README-TR.md">Türkçe</a> · <a href="README-VI.md">Tiếng Việt</a> · <a href="README-DE.md">Deutsch</a> · <a href="README-IT.md">Italiano</a> · <a href="README-PL.md">Polski</a> · <a href="README-TH.md">ไทย</a> · <a href="README-NL.md">Nederlands</a> · <a href="README-UK.md">Українська</a> · <a href="README-HI.md">हिन्दी</a> · <a href="README-AR.md">العربية</a>
 
@@ -47,40 +47,6 @@
 </div>
 
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
-
-
-### 🎬 42-Second Tour · Studio Workbench · Hook Studio · Native NLE Export · MCP Agents
-
-<p align="center">
-  <a href="https://autoclip.tv/assets/video/autoclip-v1.6-tour.mp4">
-    <img src="../images/v1.6/autoclip-v1.6-tour-poster.jpg" alt="Watch the 42-second AutoClip v1.6 Product Tour" width="100%">
-  </a><br>
-  <em>▶ <a href="https://autoclip.tv/assets/video/autoclip-v1.6-tour.mp4"><strong>Watch 1080p Tour (42s)</strong></a> · <a href="https://docs.autoclip.tv"><strong>Docs (8 Languages)</strong></a> · <a href="https://autoclip.tv/features/studio-nle/"><strong>Studio &amp; NLE Export</strong></a> · <a href="https://autoclip.tv/features/style-cloner/"><strong>✦ AI Style Cloner (36 Templates)</strong></a></em>
-</p>
-
-<table width="100%">
-<tr>
-<td align="center" valign="top" width="50%">
-<img src="../images/v1.6/workbench-dario-en.gif" alt="Studio 3-Pane Workbench"><br>
-<em><strong>Studio 3-Pane Workbench</strong> (Dario &amp; Daniela Amodei) — multi-scene timeline, S-split, direct framing drag &amp; Source Timeline</em>
-</td>
-<td align="center" valign="top" width="50%">
-<img src="../images/v1.6/hook-studio-musk-en.gif" alt="Hook Studio First 3 Seconds"><br>
-<em><strong>Hook Studio (First 3 Seconds)</strong> (Elon Musk) — 3 opening angles, batch A/B versions &amp; 0:00 Highlight Audio Lead-In</em>
-</td>
-</tr>
-<tr>
-<td align="center" valign="top" width="50%">
-<img src="../images/v1.6/nle-export-garry-en.gif" alt="Native NLE Project Export"><br>
-<em><strong>Native NLE Export</strong> (Garry Tan, YC) — 1-click CapCut / Jianying local drafts + Premiere, DaVinci Resolve, FCPX &amp; EDL</em>
-</td>
-<td align="center" valign="top" width="50%">
-<img src="../images/v1.6/mcp-agent-terminal.jpg" alt="Turnkey MCP for Claude Code & Cursor"><br>
-<em><strong>AI Agents &amp; Zero-Key ChatGPT Sign-In</strong> — 1-prompt OBS clipping via Claude Code / Cursor / Codex (<code>uvx autoclip-mcp</code>)</em>
-</td>
-</tr>
-</table>
-
 
 **[最新正式版](https://github.com/zhouxiaoka/autoclip/releases/latest)**，桌面版、CLI 與 MCP 同步更新。版本以 `autoclip --version` 與 MCP `get_version` 為準。一鍵出片、字幕分頁、人物取景與長影片佇列修復詳見 [更新日誌](../../CHANGELOG.md)。舊版使用者請升級。
 
@@ -214,7 +180,7 @@
 
 </details>
 
-影片、封面與發佈文案請見 **[官網案例庫 →](https://autoclip.tv/cases/)**，歡迎[投稿你的成片](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell)。原片版權歸原作者所有，僅作效果展示。
+影片、封面與發佈文案請見 **[官網案例庫 →](https://zhouxiaoka.github.io/autoclip_intro/cases/)**，歡迎[投稿你的成片](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell)。原片版權歸原作者所有，僅作效果展示。
 
 ## 能做什麼
 
@@ -275,21 +241,15 @@ Intel Mac 目前沒有桌面安裝包，與 Linux 一樣請使用 Docker 或 CLI
 **CLI / MCP（Claude Code、Codex、OpenCode 與腳本）**
 
 ```bash
-# Claude Code — install skills + MCP server in one step
-/plugin marketplace add zhouxiaoka/autoclip
-
-# OpenAI Codex — install skills + MCP server
-codex plugin marketplace add zhouxiaoka/autoclip && codex plugin add autoclip@autoclip
-
-# Standalone MCP server / CLI
 uvx autoclip-mcp
 pip install autoclip-mcp
 npx skills add zhouxiaoka/autoclip
 
-# Zero-API-key split workflow (let Claude Code / Cursor / Codex select clips directly)
-autoclip ingest talk.mp4 --srt talk.srt --json
-autoclip render PROJECT_ID --plan plan.json
+autoclip --version
+autoclip produce talk.mp4 --srt talk.srt --platform tiktok --portrait-style podcast --json
+autoclip outputs PROJECT_ID --export-kits
 ```
+
 <details>
 <summary>离线 Wheel、源码安装与 MCPB 打包</summary>
 
@@ -302,6 +262,7 @@ python -m pip install --force-reinstall --no-deps autoclip_mcp-*-py3-none-any.wh
 # Or install from source
 python -m pip install --no-deps .
 ```
+
 離線安裝 `.whl` 時請保留原始檔名（不要改短或重新命名，否則 `pip` 會報 `Invalid wheel filename`）。
 
 如需本地构建 MCPB 包而不发布，运行 `python scripts/pack_mcpb.py`（不自动执行 `smithery mcp publish`）。
@@ -318,6 +279,7 @@ cp env.example .env
 mkdir -p data logs uploads
 docker compose up -d --build
 ```
+
 開啟 Web UI：`http://localhost:3000`（後端 API 文件：`http://localhost:8000/docs`）。掛載權限與自訂網域設定見 [Docker 指南](../DOCKER.md)。
 ## 模型設定
 

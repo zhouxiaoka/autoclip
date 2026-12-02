@@ -24,7 +24,7 @@
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://autoclip.tv/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
@@ -32,15 +32,15 @@
 <br>
 
 <p>
-  <a href="https://autoclip.tv/"><strong>वेबसाइट</strong></a>
+  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>वेबसाइट</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://docs.autoclip.tv"><strong>दस्तावेज़</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://github.com/zhouxiaoka/autoclip/releases/latest"><strong>डाउनलोड</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://autoclip.tv/features/game-streams/"><strong>लाइव रीप्ले (v1.6)</strong></a>
+  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/game-streams/"><strong>लाइव रीप्ले (v1.6)</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://autoclip.tv/cases/?lang=en"><strong>शोकेस</strong></a>
+  <a href="https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en"><strong>शोकेस</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="#quick-start"><strong>त्वरित शुरुआत</strong></a>
   &nbsp;&middot;&nbsp;
@@ -86,40 +86,6 @@
 **डिज़ाइन से ही लोकल-फ़र्स्ट:** कटिंग और रेंडरिंग सीधे आपके कंप्यूटर पर चलते हैं, बिना किसी अपलोड कतार और बिना किसी मासिक शुल्क के। अपनी खुद की API की लाएं या **Ollama / LM Studio + Whisper / SenseVoice** के साथ 100% ऑफ़लाइन चलाएं।
 
 ![AutoClip v1.6 लाइव स्ट्रीम रीप्ले वॉकथ्रू](../images/v1.6/autoclip-v1.6-demo.gif)
-
-
-### 🎬 42-Second Tour · Studio Workbench · Hook Studio · Native NLE Export · MCP Agents
-
-<p align="center">
-  <a href="https://autoclip.tv/assets/video/autoclip-v1.6-tour.mp4">
-    <img src="../images/v1.6/autoclip-v1.6-tour-poster.jpg" alt="Watch the 42-second AutoClip v1.6 Product Tour" width="100%">
-  </a><br>
-  <em>▶ <a href="https://autoclip.tv/assets/video/autoclip-v1.6-tour.mp4"><strong>Watch 1080p Tour (42s)</strong></a> · <a href="https://docs.autoclip.tv"><strong>Docs (8 Languages)</strong></a> · <a href="https://autoclip.tv/features/studio-nle/"><strong>Studio &amp; NLE Export</strong></a> · <a href="https://autoclip.tv/features/style-cloner/"><strong>✦ AI Style Cloner (36 Templates)</strong></a></em>
-</p>
-
-<table width="100%">
-<tr>
-<td align="center" valign="top" width="50%">
-<img src="../images/v1.6/workbench-dario-en.gif" alt="Studio 3-Pane Workbench"><br>
-<em><strong>Studio 3-Pane Workbench</strong> (Dario &amp; Daniela Amodei) — multi-scene timeline, S-split, direct framing drag &amp; Source Timeline</em>
-</td>
-<td align="center" valign="top" width="50%">
-<img src="../images/v1.6/hook-studio-musk-en.gif" alt="Hook Studio First 3 Seconds"><br>
-<em><strong>Hook Studio (First 3 Seconds)</strong> (Elon Musk) — 3 opening angles, batch A/B versions &amp; 0:00 Highlight Audio Lead-In</em>
-</td>
-</tr>
-<tr>
-<td align="center" valign="top" width="50%">
-<img src="../images/v1.6/nle-export-garry-en.gif" alt="Native NLE Project Export"><br>
-<em><strong>Native NLE Export</strong> (Garry Tan, YC) — 1-click CapCut / Jianying local drafts + Premiere, DaVinci Resolve, FCPX &amp; EDL</em>
-</td>
-<td align="center" valign="top" width="50%">
-<img src="../images/v1.6/mcp-agent-terminal.jpg" alt="Turnkey MCP for Claude Code & Cursor"><br>
-<em><strong>AI Agents &amp; Zero-Key ChatGPT Sign-In</strong> — 1-prompt OBS clipping via Claude Code / Cursor / Codex (<code>uvx autoclip-mcp</code>)</em>
-</td>
-</tr>
-</table>
-
 
 <p align="center"><em>होम → 6 लाइव रीप्ले स्रोत → OBS WebSocket सेटअप → Twitch इम्पोर्ट → कैप्शन और वन-क्लिक पब्लिश के साथ तैयार क्लिप।</em></p>
 
@@ -299,7 +265,7 @@ AutoClip द्वारा रेंडर किए गए पूरे क्
 
 </details>
 
-**[शोकेस →](https://autoclip.tv/cases/?lang=en)** में 16+ क्लिप्स, कवर और पोस्ट कॉपी देखें, या [अपने खुद के क्लिप्स साझा करें](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell)। स्रोत कॉपीराइट उनके मूल क्रिएटर्स के पास रहते हैं।
+**[शोकेस →](https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en)** में 16+ क्लिप्स, कवर और पोस्ट कॉपी देखें, या [अपने खुद के क्लिप्स साझा करें](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell)। स्रोत कॉपीराइट उनके मूल क्रिएटर्स के पास रहते हैं।
 
 ---
 
@@ -326,21 +292,15 @@ AutoClip द्वारा रेंडर किए गए पूरे क्
 AI कोडिंग एजेंट्स को सीधे आपके टर्मिनल से वीडियो क्लिप करने दें (`claude mcp add autoclip -- uvx autoclip-mcp`)। पूर्ण MCP सेटअप गाइड: **[English](../MCP.en.md)** · [简体中文](../CLI_AND_MCP.md) · [日本語](../MCP.ja.md) · [한국어](../MCP.ko.md) · [Español](../MCP.es.md) · [Deutsch](../MCP.de.md)।
 
 ```bash
-# Claude Code — install skills + MCP server in one step
-/plugin marketplace add zhouxiaoka/autoclip
-
-# OpenAI Codex — install skills + MCP server
-codex plugin marketplace add zhouxiaoka/autoclip && codex plugin add autoclip@autoclip
-
-# Standalone MCP server / CLI
 uvx autoclip-mcp
 pip install autoclip-mcp
 npx skills add zhouxiaoka/autoclip
 
-# Zero-API-key split workflow (let Claude Code / Cursor / Codex select clips directly)
-autoclip ingest talk.mp4 --srt talk.srt --json
-autoclip render PROJECT_ID --plan plan.json
+autoclip --version
+autoclip produce talk.mp4 --srt talk.srt --platform tiktok --portrait-style podcast --json
+autoclip outputs PROJECT_ID --export-kits
 ```
+
 <details>
 <summary>ऑफ़लाइन व्हील, स्रोत इंस्टॉल और MCPB पैकेजिंग</summary>
 
@@ -353,6 +313,7 @@ python -m pip install --force-reinstall --no-deps autoclip_mcp-*-py3-none-any.wh
 # Or install from source
 python -m pip install --no-deps .
 ```
+
 ऑफ़लाइन `.whl` इंस्टॉल करते समय मूल फ़ाइल नाम बनाए रखें (इसे छोटा या रीनेम न करें, वरना `pip` `Invalid wheel filename` त्रुटि देगा)।
 
 बिना पब्लिश किए लोकल MCPB बंडल बनाने के लिए, `python scripts/pack_mcpb.py` चलाएं (कभी भी `smithery mcp publish` स्वचालित रूप से न चलाएं)।
@@ -369,6 +330,7 @@ cp env.example .env
 mkdir -p data logs uploads
 docker compose up -d --build
 ```
+
 `http://localhost:3000` पर वेब UI खोलें (`http://localhost:8000/docs` पर API दस्तावेज़)। बाइंड-माउंट अनुमतियों और कस्टम ओरिजिन के लिए [Docker गाइड](../DOCKER.en.md) देखें।
 
 ---
