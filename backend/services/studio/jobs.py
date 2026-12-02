@@ -3025,7 +3025,7 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                             isinstance(c, dict) and c.get('start_time') and c.get('end_time')
                             for c in (subtitle_clips or ())
                         )
-                        if not drafts and (not subtitle_clips or has_timed_clips):
+                        if not drafts and has_timed_clips:
                             raise ContentPipelineFailure('ANALYZE', '没有提取到可用片段，请重试或调整片段范围。', code='timeline_empty')
                     if goal == 'highlight':
                         from backend.services.studio.subtitle_highlights import make_highlights

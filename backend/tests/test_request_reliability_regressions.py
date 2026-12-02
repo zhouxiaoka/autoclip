@@ -238,10 +238,10 @@ def test_llm_manager_hot_reload_is_atomic_and_preserves_previous_provider_on_err
 
     def failing_load():
         observed_during_load.append(mgr.current_provider)
-        raise ValueError("broken saved settings")
+        raise OSError("temporary file lock")
 
     monkeypatch.setattr(mgr, "_load_settings", failing_load)
-    with pytest.raises(ValueError):
+    with pytest.raises(OSError):
         mgr._reload_if_settings_changed()
 
     assert observed_during_load == [previous_provider]

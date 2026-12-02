@@ -67,7 +67,8 @@ class LLMManager:
 
     def _reload_if_settings_changed(self) -> None:
         """设置页保存后 settings.json 会变；API 进程与 Celery worker 都要在下一次调用时拿到新配置，
-        而不是等重启。先构建新配置与提供商再原子切换，避免并发读取看到空值或重载失败破坏可用路由。"""
+        而不是等重启。先构建新配置与提供商再原子切换，避免并发读取看到空值；仅在明确配置无效（ValueError）
+        时清空旧提供商防止继续调用已删除连接，瞬时读取异常（OSError）则保留上一个可用路由。"""
         with _settings_lock:
             mtime = self._current_settings_mtime()
             content_hash = self._current_settings_hash()
@@ -81,8 +82,12 @@ class LLMManager:
                 prev_hash = self._settings_hash
                 try:
                     new_settings = self._load_settings()
-                except Exception:
-                    # Keep the previously working route intact if the changed file cannot be loaded.
+                except ValueError:
+                    # Explicitly broken/removed connection must not keep billing the previous provider.
+                    self.current_provider = None
+                    raise
+                except OSError:
+                    # Transient disk/lock read error: keep the previously working route intact.
                     self.current_provider = prev_provider
                     self.settings = prev_settings
                     self._route_identity = prev_identity
@@ -92,8 +97,6 @@ class LLMManager:
                     raise
                 self.settings = new_settings
                 self._initialize_provider()
-                if self.current_provider is None and prev_provider is not None and not new_settings:
-                    self.current_provider = prev_provider
 
     def _snapshot_call_route(self) -> _CallRoute:
         """Refresh before candidate selection, then pin this run's connection."""
