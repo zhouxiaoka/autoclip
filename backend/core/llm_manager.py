@@ -672,6 +672,7 @@ class LLMManager:
                 )
             content = response.content
             from backend.core import llm_usage
+            llm_usage.set_last_finish_reason(getattr(response, "finish_reason", None))
             llm_usage.record(response.model or chosen, response.usage,
                              prompt_chars=len(provider._build_full_input(prompt, input_data)), completion_chars=len(content or ""))
             if cache_path is not None:

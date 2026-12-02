@@ -958,6 +958,13 @@ class GeminiProvider(LLMProvider):
             full_input = self._build_full_input(prompt, input_data)
 
             model = self.request_model()
+            original_model = model
+            is_official = gemini_transport.is_official_gemini('gemini', self.base_url)
+            if is_official:
+                from backend.core.model_recovery import remembered_model
+                cached = remembered_model('gemini', self.base_url, self.api_key, original_model, purpose='analysis')
+                if cached:
+                    model = cached
             from backend.core.job_budget import clip_job_active, clip_job_read_timeout
             from backend.core.llm_stream import budget_watch
 
@@ -1031,6 +1038,9 @@ class GeminiProvider(LLMProvider):
                     try:
                         result = _send(candidate)
                         model = candidate
+                        if status == 404 and is_official and candidate != original_model:
+                            from backend.core.model_recovery import remember_model
+                            remember_model('gemini', self.base_url, self.api_key, original_model, candidate, purpose='analysis')
                         break
                     except requests.HTTPError as fb_err:
                         last_err = fb_err

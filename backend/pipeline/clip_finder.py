@@ -251,8 +251,48 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
     multi_window = len(spans) > 1
     max_format_attempts = 2
     max_transport_retries = 3
+    max_split_depth = 2
+    _TRUNCATED_REASONS = frozenset({'length', 'max_tokens', 'max_output_tokens'})
+    _CONTEXT_TOKENS = (
+        'context length', 'maximum context', 'context_length_exceeded',
+        'prompt is too long', 'request entity too large', 'payload too large',
+        'token limit', 'too many tokens', 'exceeds the maximum', 'input is too long',
+    )
+    _MODERATION_TOKENS = (
+        'data_inspection_failed', 'inappropriate content', 'content_filter',
+        'content_policy', 'safety', 'recitation', 'blockreason', 'prohibited_content',
+    )
 
-    def run_window(span):
+    def _error_blob(error: BaseException) -> str:
+        from backend.core.upstream_errors import http_error_parts
+        _st, body = http_error_parts(error)
+        return f'{error} {body}'.lower()
+
+    def _is_context_too_long(error: BaseException, status: int | None) -> bool:
+        if status == 413:
+            return True
+        if status in (400, None):
+            blob = _error_blob(error)
+            return any(tok in blob for tok in _CONTEXT_TOKENS)
+        return False
+
+    def _is_content_filtered(error: BaseException, status: int | None) -> bool:
+        if status in (400, 200, None):
+            blob = _error_blob(error)
+            return any(tok in blob for tok in _MODERATION_TOKENS)
+        return False
+
+    def _split_and_run(first: int, last: int, depth: int):
+        mid = (first + last) // 2
+        if mid <= first or mid >= last:
+            return None
+        logger.info('Clip finder splitting window %s-%s into %s-%s and %s-%s (depth %d)', first, last, first, mid, mid + 1, last, depth + 1)
+        left = run_window((first, mid), depth + 1)
+        right = run_window((mid + 1, last), depth + 1)
+        combined = [*(left or ()), *(right or ())]
+        return combined or None
+
+    def run_window(span, depth: int = 0):
         first, last = span
         share = min(1.0, (rows[last]['end'] - rows[first]['start']) / total)
         count_lo, count_hi = _window_count(profile, share)
@@ -267,12 +307,21 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
                 raise failures[0]
             checkpoint()
             try:
+                from backend.core import llm_usage
+                llm_usage.set_last_finish_reason(None)
                 raw = call(prompt, payload)
                 try:
                     return _parse(raw, first, last, rows, profile)
                 except ValueError as error:
                     raise ModelResponseInvalid(str(error)) from error
             except ModelResponseInvalid:
+                from backend.core import llm_usage
+                if (
+                    llm_usage.last_finish_reason() in _TRUNCATED_REASONS
+                    and depth < max_split_depth
+                    and last - first >= 4
+                ):
+                    return _split_and_run(first, last, depth)
                 format_attempts += 1
                 logger.warning('Clip finder window %s-%s has invalid output (attempt %d)', first, last, format_attempts)
                 if format_attempts >= max_format_attempts:
@@ -284,7 +333,12 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
                 # HTTP/transport failures never become format repairs or legacy fallback.
                 # Keep the same error object so redacted request attribution survives.
                 promote_if_budget_spent(error)
-                info, _status, retry_after = classify_for_retry(error)
+                info, status, retry_after = classify_for_retry(error)
+                if _is_context_too_long(error, status) and depth < max_split_depth and last - first >= 4:
+                    return _split_and_run(first, last, depth)
+                if _is_content_filtered(error, status) and (multi_window or depth > 0):
+                    logger.warning('Clip finder window %s-%s blocked by content moderation; skipping window', first, last)
+                    return None
                 if not info.retryable:
                     raise
                 if info.error_type.value == 'rate_limited':

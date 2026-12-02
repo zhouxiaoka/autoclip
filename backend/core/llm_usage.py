@@ -17,8 +17,17 @@ from typing import Any
 
 _sink: contextvars.ContextVar[Path | None] = contextvars.ContextVar('llm_usage_sink', default=None)
 _stage: contextvars.ContextVar[str] = contextvars.ContextVar('llm_usage_stage', default='other')
+_last_finish_reason: contextvars.ContextVar[str | None] = contextvars.ContextVar('llm_last_finish_reason', default=None)
 _lock = threading.Lock()
 FILE = 'llm_usage.jsonl'
+
+
+def set_last_finish_reason(reason: str | None) -> None:
+    _last_finish_reason.set((reason or '').strip().lower() or None)
+
+
+def last_finish_reason() -> str | None:
+    return _last_finish_reason.get()
 
 
 def usage_path(project_id: str) -> Path:
