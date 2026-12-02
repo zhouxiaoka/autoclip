@@ -252,6 +252,8 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
     def report_progress(p):
         try:
             update(percent=p)
+        except (project_cancellation.JobStopped, project_cancellation.ProjectDeleted, FileNotFoundError):
+            raise
         except (OSError, TimeoutError, store.LockTimeout) as err:
             logger.warning('Studio render progress write skipped (%s)', type(err).__name__)
 
@@ -890,10 +892,11 @@ def _complete_thought_bounds(project_id, clips, *, refine_indices=None):
             # hits a transient Windows OSError (PYTHON-FASTAPI-8K).
             logger.warning('audio silence probe unavailable for project %s; continuing without silence snap', project_id)
         try:
+            refine_kwargs = {'refine_indices': refine_indices} if refine_indices is not None else {}
             if clip_job_active():
                 with clip_step_budget(120, reserve_seconds=60):
-                    return boundaries.refine_clips(rows, clips, call, silences, refine_indices=refine_indices)
-            return boundaries.refine_clips(rows, clips, call, silences, refine_indices=refine_indices)
+                    return boundaries.refine_clips(rows, clips, call, silences, **refine_kwargs)
+            return boundaries.refine_clips(rows, clips, call, silences, **refine_kwargs)
         except JobDurationExceeded:
             if budget_expired():
                 raise
@@ -953,11 +956,12 @@ def _drafts_from_content_clips(
         picked.append((clip, start, end))
     if not picked:
         return []
-    refine_indices = None
+    clip_spans = [(s, e) for _, s, e in picked]
     if len(picked) > AUTO_RENDER_LIMIT:
         top_order = sorted(range(len(picked)), key=lambda i: _score(picked[i][0]), reverse=True)
-        refine_indices = set(top_order[:AUTO_RENDER_LIMIT])
-    bounds = _complete_thought_bounds(project_id, [(s, e) for _, s, e in picked], refine_indices=refine_indices)
+        bounds = _complete_thought_bounds(project_id, clip_spans, refine_indices=set(top_order[:AUTO_RENDER_LIMIT]))
+    else:
+        bounds = _complete_thought_bounds(project_id, clip_spans)
     win_start = win_end = None
     if isinstance(window, dict) and window.get('end') is not None:
         try:

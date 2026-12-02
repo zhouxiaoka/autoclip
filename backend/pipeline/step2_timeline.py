@@ -246,7 +246,7 @@ class TimelineExtractor:
                 srt_entries = sorted(current_srt_entries, key=lambda cue: to_seconds(cue["start_time"]))
                 effective_profile = profile or profile_from_srt(srt_entries)
                 refined, report = refine_timeline(all_timeline_data, srt_entries, effective_profile)
-                if not refined and all_timeline_data and effective_profile.min_clip_sec > SHORT_MIN_CLIP_SEC:
+                if not refined and (len(all_timeline_data) >= 2 or profile is None) and effective_profile.min_clip_sec > SHORT_MIN_CLIP_SEC:
                     relaxed = dataclasses.replace(effective_profile, min_clip_sec=SHORT_MIN_CLIP_SEC)
                     refined, report = refine_timeline(all_timeline_data, srt_entries, relaxed)
                     if refined:

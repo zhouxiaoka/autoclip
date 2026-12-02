@@ -2,8 +2,8 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const vm = require('node:vm')
 const ts = require('typescript')
+const { runInSandbox } = require('./vm-sandbox.cjs')
 
 function loadTs(filePath) {
   const source = fs.readFileSync(filePath, 'utf8')
@@ -11,7 +11,7 @@ function loadTs(filePath) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   })
   const mod = { exports: {} }
-  vm.runInNewContext(outputText, { module: mod, exports: mod.exports, require })
+  runInSandbox(outputText, { module: mod, exports: mod.exports, require })
   return mod.exports
 }
 

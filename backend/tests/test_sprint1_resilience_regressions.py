@@ -160,11 +160,17 @@ def test_step2_timeline_relaxes_min_clip_sec_instead_of_returning_zero_clips(tmp
         {"index": 2, "start_time": "00:05:00,000", "end_time": "00:05:30,000", "text": "第二段精彩内容。"},
         {"index": 3, "start_time": "00:20:00,000", "end_time": "00:20:10,000", "text": "结尾。"},
     ]
-    outlines = [{"title": "主题一", "chunk_index": 0, "subtopics": ["要点"]}]
+    outlines = [
+        {"title": "主题一", "chunk_index": 0, "subtopics": ["要点1"]},
+        {"title": "主题二", "chunk_index": 0, "subtopics": ["要点2"]},
+    ]
 
     class _FakeLLM:
         def call_with_retry(self, *a, **k):
-            return '[{"outline": "主题一", "start_time": "00:00:00,000", "end_time": "00:00:30,000"}]'
+            return (
+                '[{"outline": "主题一", "start_time": "00:00:00,000", "end_time": "00:00:30,000"},'
+                ' {"outline": "主题二", "start_time": "00:05:00,000", "end_time": "00:05:30,000"}]'
+            )
 
         def parse_json_response(self, raw):
             import json
@@ -180,7 +186,7 @@ def test_step2_timeline_relaxes_min_clip_sec_instead_of_returning_zero_clips(tmp
     extractor.llm_client = _FakeLLM()
     extractor.timeline_prompt = "extract"
     result = extractor.extract_timeline(outlines)
-    assert len(result) == 1
+    assert len(result) == 2
 
 
 def test_visual_route_drops_single_oob_candidate_and_keeps_scan_when_refine_times_out(monkeypatch, tmp_path):
