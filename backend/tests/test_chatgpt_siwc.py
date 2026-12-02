@@ -727,3 +727,39 @@ def test_model_registry_discover_uses_live_siwc_models_when_connected(siwc_env, 
     ids = [m["id"] for m in live["models"]]
     assert ids == ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra"]
     assert all(m["analysis"] is True and m["kind"] == "language" for m in live["models"])
+
+
+@pytest.mark.parametrize("exc_cls_name", ["JobStopped", "ProjectDeleted", "ServiceRestarted"])
+def test_responses_stream_propagates_cancellation_exceptions_unchanged(siwc_env, monkeypatch, exc_cls_name):
+    """Regression: cancellation raised during SSE parsing must not be wrapped as ResponsesTransportError."""
+    import io
+    import requests
+    from backend.core import openai_responses_transport as ort
+    from backend.core import project_cancellation
+
+    _complete_browser_sign_in(siwc_env)
+    exc_cls = getattr(project_cancellation, exc_cls_name)
+
+    def _sse_resp(*a, **kw) -> requests.Response:
+        resp = requests.Response()
+        resp.status_code = 200
+        resp.headers["content-type"] = "text/event-stream; charset=utf-8"
+        resp.encoding = "utf-8"
+        resp.raw = io.BytesIO(b'data: {"type":"response.output_text.delta","delta":"hi"}\n\n')
+        resp.raw.decode_content = True
+        resp._content = False
+        return resp
+
+    monkeypatch.setattr(ort.requests, "post", _sse_resp)
+    monkeypatch.setattr(
+        project_cancellation,
+        "checkpoint",
+        lambda *_a, **_kw: (_ for _ in ()).throw(exc_cls() if exc_cls_name == "ServiceRestarted" else exc_cls("stopped")),
+    )
+    with pytest.raises(exc_cls):
+        ort.call_responses_stream(
+            api_base=siwc_env["api_base"],
+            model="gpt-5.4-mini",
+            input_messages=[{"role": "user", "content": "hi"}],
+            token_provider=lambda _force: "tok-test",
+        )

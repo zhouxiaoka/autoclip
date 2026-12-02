@@ -201,7 +201,8 @@ export const UpdateProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const found = live.current
     if (!found) return
-    if (shouldDeferUpdatePrompt(activeRunsRef.current)) {
+    const liveRuns = runningCount(useProjectStore.getState().projects, getKeepAwakeController().getSources())
+    if (shouldDeferUpdatePrompt(liveRuns)) {
       setDeferredToast(true)
       return
     }
