@@ -200,6 +200,32 @@ def _tracked(stage):
     return wrap
 
 
+def _is_transient_render_error(error: BaseException) -> bool:
+    """Transient file-lock / I/O / subprocess timeout errors eligible for one bounded render retry."""
+    from backend.core import project_cancellation
+    from backend.core.failure_codes import UserFacingError
+    from backend.core.job_budget import JobDurationExceeded, budget_expired
+    if isinstance(
+        error,
+        (
+            project_cancellation.JobStopped,
+            project_cancellation.ProjectDeleted,
+            project_cancellation.ServiceRestarted,
+            JobDurationExceeded,
+            UserFacingError,
+            FileNotFoundError,
+        ),
+    ):
+        return False
+    if budget_expired():
+        return False
+    if isinstance(error, (PermissionError, TimeoutError)):
+        return True
+    if getattr(error, 'winerror', None) in {5, 32, 33}:
+        return True
+    return studio_error_code(error) in {'file_locked', 'timeout'}
+
+
 @_tracked('render')
 def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None, html_fallback=None, safe_area='xiaohongshu', requested_template=None):
     from backend.core import project_cancellation
@@ -254,10 +280,22 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                 render_kwargs.update(html_fallback=html_fallback, features=features)
                 if template_registry.is_html_template(requested_template):
                     render_kwargs['requested_template'] = requested_template
-            result = render_draft(
-                project_id, source(project_id), draft, job_id, lambda p: update(percent=p),
-                **render_kwargs,
-            )
+            try:
+                result = render_draft(
+                    project_id, source(project_id), draft, job_id, lambda p: update(percent=p),
+                    **render_kwargs,
+                )
+            except Exception as first_error:
+                if not _is_transient_render_error(first_error):
+                    raise
+                logger.warning('Studio render transient failure (%s); retrying once', type(first_error).__name__)
+                import time
+                time.sleep(0.5)
+                project_cancellation.checkpoint(project_id)
+                result = render_draft(
+                    project_id, source(project_id), draft, job_id, lambda p: update(percent=p),
+                    **render_kwargs,
+                )
         elapsed = round((monotonic() - started) * 1000)
         if isinstance(result, dict) and result.get('template_render'):
             from backend.services.studio.template_telemetry import host_facts, render_event
@@ -2983,6 +3021,12 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                             )
                             if drafts:
                                 store.change(project_id, lambda data, drafts=drafts: _add_confirmed_drafts(data, drafts))
+                        has_timed_clips = any(
+                            isinstance(c, dict) and c.get('start_time') and c.get('end_time')
+                            for c in (subtitle_clips or ())
+                        )
+                        if not drafts and (not subtitle_clips or has_timed_clips):
+                            raise ContentPipelineFailure('ANALYZE', '没有提取到可用片段，请重试或调整片段范围。', code='timeline_empty')
                     if goal == 'highlight':
                         from backend.services.studio.subtitle_highlights import make_highlights
                         drafts = make_highlights(subtitle_clips, prefs, intelligence._probe(video).get('duration'))

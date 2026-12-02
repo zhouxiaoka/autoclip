@@ -111,7 +111,7 @@ def _apply_cue_translation(hook, entries, title, aligned):
 
 def _translate_hook_and_cues(language, hook, entries, warnings):
     """Translate by cue number. One retry within a bounded budget, then source text fills any gap."""
-    from backend.core.job_budget import JobDurationExceeded, clip_step_budget
+    from backend.core.job_budget import JobDurationExceeded, budget_expired, clip_step_budget
 
     payload = [{'n': index, 'text': entry.get('text', '')} for index, entry in enumerate(entries, start=1)]
     source_count = len(entries)
@@ -126,8 +126,15 @@ def _translate_hook_and_cues(language, hook, entries, warnings):
                     return _apply_cue_translation(hook, entries, title, aligned)
                 if best is None or len(aligned) >= len(best[1]):
                     best = (title, aligned, returned)
-    except (project_cancellation.ProjectDeleted, project_cancellation.JobStopped, project_cancellation.ServiceRestarted, JobDurationExceeded):
+    except (project_cancellation.ProjectDeleted, project_cancellation.JobStopped, project_cancellation.ServiceRestarted):
         raise
+    except JobDurationExceeded:
+        if budget_expired():
+            raise
+        logger.warning('subtitle translation step budget exceeded, keeping source captions')
+        if best is None:
+            warnings.append('部分字幕未能翻译，已保留原文')
+            return hook
     except Exception as error:  # noqa: BLE001 - keep rendering with source captions on transient LLM failure
         logger.warning('subtitle translation failed, keeping source captions: %s', type(error).__name__)
         if best is None:

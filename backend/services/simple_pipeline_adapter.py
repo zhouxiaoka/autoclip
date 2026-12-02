@@ -488,9 +488,10 @@ class SimplePipelineAdapter:
             # 阶段2: 字幕处理
             emit_progress(self.project_id, "SUBTITLE", "开始字幕处理")
             
-            if decision['skip_transcription'] and TextProcessor.has_usable_srt(srt_candidate):
-                logger.info(f"R3: 复用现有SRT文件: {srt_candidate}")
-                srt_path = srt_candidate
+            reused_srt = Path(decision['srt_path']) if decision.get('srt_path') else srt_candidate
+            if decision['skip_transcription'] and TextProcessor.has_usable_srt(reused_srt):
+                logger.info(f"R3: 复用现有SRT文件: {reused_srt}")
+                srt_path = reused_srt
             elif input_srt_path and TextProcessor.has_usable_srt(Path(input_srt_path)) and not fresh:
                 logger.info(f"使用现有SRT文件: {input_srt_path}")
                 srt_path = Path(input_srt_path)
