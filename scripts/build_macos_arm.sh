@@ -109,11 +109,21 @@ echo "==> Creating DMG"
 APP_VERSION="$(app_version)"
 DMG_PATH="src-tauri/target/release/bundle/macos/AutoClip Desktop_${APP_VERSION}_aarch64.dmg"
 rm -f "$DMG_PATH"
+# Use a dedicated ephemeral build venv for dmgbuild so the bundled portable Python stays untouched.
+DMG_VENV="build/dmgbuild-venv"
+if [ ! -x "$DMG_VENV/bin/python" ]; then
+    python3 -m venv "$DMG_VENV"
+    "$DMG_VENV/bin/pip" install --quiet --disable-pip-version-check "dmgbuild==2.0.0"
+fi
 # ULMO uses LZMA (native on macOS 10.15+, including all Apple Silicon Macs) and cuts DMG size ~40-50%.
-hdiutil create -volname "AutoClip Desktop" \
-    -srcfolder "$APP_PATH" \
-    -ov -format ULMO \
-    "$DMG_PATH"
+"$DMG_VENV/bin/python" "$PROJECT_ROOT/scripts/make_macos_dmg.py" \
+    --app "$APP_PATH" \
+    --output "$DMG_PATH" \
+    --volname "AutoClip Desktop" \
+    --bg-1x "$PROJECT_ROOT/src-tauri/icons/dmg-background.png" \
+    --bg-2x "$PROJECT_ROOT/src-tauri/icons/dmg-background@2x.png" \
+    --icon "$PROJECT_ROOT/src-tauri/icons/icon.icns" \
+    --format ULMO
 echo "OK"
 
 # ---- updater tarball（注入资源后再打，用户手装仍用上面的 DMG）----
