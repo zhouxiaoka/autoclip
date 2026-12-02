@@ -378,3 +378,126 @@ def test_native_runtime_error_metadata(route, status, code, reason, expected, wi
         assert caught.value.attribution.upstream_error_type == expected
         assert caught.value.http_status == status
     assert_native(calls)
+
+
+def test_gemini_25_flash_404_falls_back_to_3x_in_text_and_vision(monkeypatch):
+    """PostHog v1.6.6 regression: Google retired gemini-2.5-flash on 2026-12-01 (404 on new keys)."""
+    import urllib.error
+    from backend.core import job_budget
+
+    seen_text = []
+
+    def fake_post(url, headers=None, json=None, auth=None, timeout=None, stream=False):
+        seen_text.append(url)
+        resp = requests.Response()
+        resp.url = url
+        if 'gemini-2.5-flash' in url or 'gemini-3.8-flash' in url:
+            resp.status_code = 404
+            resp.raw = io.BytesIO(b'{"error":{"status":"NOT_FOUND","message":"model not found"}}')
+        else:
+            resp.status_code = 200
+            resp.raw = io.BytesIO(b'{"candidates":[{"content":{"parts":[{"text":"ok-35"}]},"finishReason":"STOP"}]}')
+        return resp
+
+    provider = GeminiProvider(KEY, model_name='gemini-2.5-flash', base_url=BASE)
+    with monkeypatch.context() as mp, job_budget.bound_clip_job():
+        mp.setattr(requests, 'post', fake_post)
+        res = provider.call('hello')
+    assert res.content == 'ok-35'
+    assert res.model == 'gemini-3.5-flash-lite'
+    assert len(seen_text) == 3
+    assert 'gemini-2.5-flash' in seen_text[0]
+    assert 'gemini-3.8-flash' in seen_text[1]
+    assert 'gemini-3.5-flash-lite' in seen_text[2]
+
+    seen_vision = []
+
+    class _FakeResp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(req, timeout=None):
+        seen_vision.append(req.full_url)
+        if 'gemini-2.5-flash' in req.full_url:
+            raise urllib.error.HTTPError(
+                req.full_url, 404, 'Not Found', {},
+                io.BytesIO(b'{"error":{"status":"NOT_FOUND","message":"model not found"}}'),
+            )
+        return _FakeResp(b'{"candidates":[{"content":{"parts":[{"text":"{\\"goal\\":\\"ok\\"}"}]},"finishReason":"STOP"}]}')
+
+    cfg = {
+        'provider': 'gemini', 'api_key': KEY, 'base_url': BASE,
+        'model': 'gemini-2.5-flash', 'model_source': 'user', 'quick_screening': True,
+    }
+    with monkeypatch.context() as mp:
+        mp.setattr(intelligence.urllib.request, 'urlopen', fake_urlopen)
+        ans = intelligence.vision_call([{'type': 'text', 'text': 'check'}], config=cfg)
+    assert ans == {'goal': 'ok'}
+    assert len(seen_vision) == 2
+    assert 'gemini-3.8-flash' in seen_vision[1]
+
+
+def test_gemini_38_flash_503_falls_back_during_active_clip_job(monkeypatch):
+    """PostHog v1.6.6 regression: gemini-3.8-flash 503 overload falls back to sibling Flash during clip jobs."""
+    from backend.core import job_budget
+
+    seen = []
+
+    def fake_post(url, headers=None, json=None, auth=None, timeout=None, stream=False):
+        seen.append(url)
+        resp = requests.Response()
+        resp.url = url
+        if 'gemini-3.8-flash' in url:
+            resp.status_code = 503
+            resp.raw = io.BytesIO(b'{"error":{"status":"UNAVAILABLE","message":"high demand"}}')
+        else:
+            resp.status_code = 200
+            resp.raw = io.BytesIO(b'{"candidates":[{"content":{"parts":[{"text":"recovered"}]},"finishReason":"STOP"}]}')
+        return resp
+
+    provider = GeminiProvider(KEY, model_name='gemini-3.8-flash', base_url=BASE)
+    with monkeypatch.context() as mp, job_budget.bound_clip_job():
+        mp.setattr(requests, 'post', fake_post)
+        res = provider.call('hello')
+    assert res.content == 'recovered'
+    assert res.model == 'gemini-3.5-flash-lite'
+    assert len(seen) == 2
+
+
+def test_provider_validation_gemini_25_404_uses_gemini_fallback_candidates(monkeypatch):
+    """When gemini-2.5-flash returns 404 and gemini-3.8-flash is overloaded (503), validation falls back to 3.5-flash-lite."""
+    from backend.core.provider_model_fetch import AccountModelList
+    from backend.core.upstream_errors import UpstreamErrorType
+    from backend.services import provider_validation as pv
+
+    probed = []
+
+    def fake_get_models(base, api_key, provider, **kwargs):
+        models = ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite']
+        fetched = AccountModelList(
+            ok=True,
+            source='account',
+            models=models,
+            recommended={'analysis': ['gemini-2.5-flash', 'gemini-3.8-flash']},
+            base_url_host='generativelanguage.googleapis.com',
+        )
+        return models, None, fetched
+
+    def fake_probe(base, api_key, model, **kwargs):
+        probed.append(model)
+        if model == 'gemini-2.5-flash':
+            return pv._with_detail(pv._as_type(UpstreamErrorType.MODEL_NOT_FOUND), 404)
+        if model == 'gemini-3.8-flash':
+            return pv._with_detail(pv._as_type(UpstreamErrorType.UPSTREAM_UNAVAILABLE), 503)
+        return None
+
+    monkeypatch.setattr(pv, '_get_models', fake_get_models)
+    monkeypatch.setattr(pv, '_probe', fake_probe)
+    conn = pv.ai_models.Connection(id='g1', name='Gemini', provider='gemini', api_key=KEY)
+    res = pv._validate_resolved(conn, 'gemini-2.5-flash', purpose='analysis')
+    assert res.ok is True
+    assert res.validated_model == 'gemini-3.5-flash-lite'
+    assert probed == ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite']

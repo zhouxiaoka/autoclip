@@ -197,6 +197,7 @@ def vision_call(content, config=None, *, allow_event_list=False):
         _rejects_thinking_param,
         asks_for_max_completion_tokens,
         disables_qwen_thinking,
+        gemini_fallback_candidates,
         guarded_chat_kwargs,
         is_local_url,
         to_max_completion_tokens,
@@ -319,6 +320,7 @@ def vision_call(content, config=None, *, allow_event_list=False):
     # A 400 that already consumed the body (max_tokens probe) must still be classifiable.
     read_detail = {'text': None}
     tried_substitute = False
+    tried_gemini_models: set[str] = {model.removeprefix('models/').strip().lower()}
     try:
         while True:
             read_detail['text'] = None
@@ -365,18 +367,23 @@ def vision_call(content, config=None, *, allow_event_list=False):
                 from backend.core.llm_retry import studio_code_for
                 from backend.core.upstream_errors import UpstreamErrorType, classify_upstream_error
                 info = classify_upstream_error(status, detail)
-                # Official Gemini retired preset default (e.g. gemini-3.8-flash) -> fall back to gemini-2.5-flash even for user-saved models.
-                if (
-                    native
-                    and status == 404
-                    and not tried_substitute
-                    and model.removeprefix('models/').strip().lower() in _GEMINI_RETIRED_PRESET_MODELS
-                ):
-                    tried_substitute = True
-                    _telem['retries'] += 1
-                    model = _GEMINI_FALLBACK_MODEL
-                    body = build_body(model)
-                    continue
+                # Official Gemini retired preset / 2.5->3.x 404 or clip-job 503 fallback.
+                if native and status in (404, 503):
+                    from backend.core.job_budget import clip_job_active
+                    gemini_candidates = [
+                        c for c in gemini_fallback_candidates(
+                            model,
+                            status,
+                            active_clip_job=bool(clip_job_active() or config.get('quick_screening')),
+                        )
+                        if c not in tried_gemini_models
+                    ]
+                    if gemini_candidates:
+                        model = gemini_candidates[0]
+                        tried_gemini_models.add(model)
+                        _telem['retries'] += 1
+                        body = build_body(model)
+                        continue
                 # The saved id is gone. Ask the account list once and retry that call once.
                 if allow_substitute and not tried_substitute and info.error_type is UpstreamErrorType.MODEL_NOT_FOUND:
                     tried_substitute = True

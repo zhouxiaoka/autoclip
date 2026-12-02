@@ -839,6 +839,44 @@ _GEMINI_RETIRED_PRESET_MODELS = frozenset({
 })
 _GEMINI_FALLBACK_MODEL = "gemini-2.5-flash"
 _GEMINI_LITE_FALLBACK_MODEL = "gemini-2.5-flash-lite"
+_GEMINI_3X_PRIMARY_FALLBACK = "gemini-3.8-flash"
+_GEMINI_3X_LITE_FALLBACK = "gemini-3.5-flash-lite"
+
+
+def gemini_fallback_candidates(
+    model: str,
+    status: int | None,
+    *,
+    active_clip_job: bool = False,
+) -> tuple[str, ...]:
+    """Bounded official-Gemini fallback chain for 404 model retirement and 429/503 clip-job resilience."""
+    bare = (model or "").removeprefix("models/").strip().lower()
+    if not bare.startswith("gemini-"):
+        return ()
+    if status == 404:
+        if bare in _GEMINI_RETIRED_PRESET_MODELS or bare.startswith("gemini-3."):
+            pool = (_GEMINI_FALLBACK_MODEL, _GEMINI_3X_LITE_FALLBACK, _GEMINI_LITE_FALLBACK_MODEL)
+        elif bare.startswith("gemini-2.5-"):
+            # Google retired Gemini 2.5 for new keys on 2026-12-01; fall back to 3.x Flash tiers.
+            pool = (_GEMINI_3X_PRIMARY_FALLBACK, _GEMINI_3X_LITE_FALLBACK)
+        else:
+            return ()
+        return tuple(c for c in pool if c != bare)[:2]
+    if status == 429 and active_clip_job:
+        pool = (
+            (_GEMINI_LITE_FALLBACK_MODEL, _GEMINI_3X_LITE_FALLBACK)
+            if bare.startswith("gemini-2.5-")
+            else (_GEMINI_3X_LITE_FALLBACK, _GEMINI_LITE_FALLBACK_MODEL)
+        )
+        return tuple(c for c in pool if c != bare)[:1]
+    if status == 503 and active_clip_job:
+        pool = (
+            (_GEMINI_LITE_FALLBACK_MODEL, _GEMINI_3X_LITE_FALLBACK)
+            if bare == _GEMINI_FALLBACK_MODEL
+            else (_GEMINI_3X_LITE_FALLBACK, _GEMINI_LITE_FALLBACK_MODEL)
+        )
+        return tuple(c for c in pool if c != bare)[:1]
+    return ()
 
 
 class GeminiProvider(LLMProvider):
@@ -888,34 +926,34 @@ class GeminiProvider(LLMProvider):
                 result = _send(model)
             except requests.HTTPError as err:
                 status = getattr(getattr(err, 'response', None), 'status_code', None)
-                bare = model.removeprefix('models/').strip().lower()
                 is_official = gemini_transport.is_official_gemini('gemini', self.base_url)
-                if (
-                    status == 404
-                    and is_official
-                    and (bare in _GEMINI_RETIRED_PRESET_MODELS or bare.startswith("gemini-3."))
-                ):
-                    logger.info("Gemini 预设模型 %s 返回 404，自动回退至 %s 重试一次", sanitize_model(model), _GEMINI_FALLBACK_MODEL)
-                    model = _GEMINI_FALLBACK_MODEL
-                    result = _send(model)
-                elif (
-                    status == 429
-                    and is_official
-                    and clip_job_active()
-                    and bare != _GEMINI_LITE_FALLBACK_MODEL
-                    and bare.startswith("gemini-")
-                ):
-                    # Free-tier Gemini grants a separate, higher quota bucket to gemini-2.5-flash-lite.
-                    # During an active clip job, try falling back once before failing the chunk.
-                    logger.info(
-                        "Gemini 模型 %s 触发 429 限流/配额上限，自动降级至 %s 重试一次",
-                        sanitize_model(model),
-                        _GEMINI_LITE_FALLBACK_MODEL,
-                    )
-                    model = _GEMINI_LITE_FALLBACK_MODEL
-                    result = _send(model)
-                else:
+                fallbacks = (
+                    gemini_fallback_candidates(model, status, active_clip_job=clip_job_active())
+                    if is_official
+                    else ()
+                )
+                if not fallbacks:
                     raise
+                last_err: requests.HTTPError = err
+                result = None
+                for candidate in fallbacks:
+                    logger.info(
+                        "Gemini 模型 %s 返回 HTTP %s，自动回退至 %s 重试",
+                        sanitize_model(model),
+                        status,
+                        candidate,
+                    )
+                    try:
+                        result = _send(candidate)
+                        model = candidate
+                        break
+                    except requests.HTTPError as fb_err:
+                        last_err = fb_err
+                        fb_status = getattr(getattr(fb_err, 'response', None), 'status_code', None)
+                        if fb_status != 404:
+                            raise
+                if result is None:
+                    raise last_err
             choice = result['choices'][0]
             return LLMResponse(
                 content=choice['message']['content'],

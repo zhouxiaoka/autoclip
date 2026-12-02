@@ -758,6 +758,12 @@ def _validate_resolved(
             for m in (extras.get('recommended', {}).get('analysis') or []):
                 if m in models and m != selected and m not in live_candidates:
                     live_candidates.append(m)
+            from backend.core import gemini_transport
+            if gemini_transport.is_official_gemini(resolved.provider, base):
+                from backend.core.llm_providers import gemini_fallback_candidates
+                for m in gemini_fallback_candidates(selected, getattr(probe_error, 'http_status', None) or 404):
+                    if m in models and m != selected and m not in live_candidates:
+                        live_candidates.append(m)
             if not live_candidates:
                 live_candidates = [m for m in models if m != selected][:2]
             for fallback_model in live_candidates[:3]:
