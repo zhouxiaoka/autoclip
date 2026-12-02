@@ -240,3 +240,18 @@ def test_plain_export_names_the_resolved_font_and_sets_the_bundled_fonts_dir(tmp
     fontsdir = f"fontsdir='{str(FONT_DIR.resolve()).replace(chr(92), '/')}'"
     assert fontsdir in windows and fontsdir in mac
     assert cjk_font_family(Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")) == "Noto Sans CJK SC"
+
+
+def test_macos_heiti_fallback_uses_an_installed_family_name(tmp_path):
+    # macOS releases without PingFang.ttc fall back to STHeiti Light.ttc, whose
+    # installed family is "Heiti SC". "STHeiti" is not an installed family, so
+    # CoreText resolves it as a downloadable font and CTFontCreateWithName waits
+    # on the font registry; in a headless backend the libass subtitles filter
+    # never returns and the render times out.
+    heiti = Path("/System/Library/Fonts/STHeiti Light.ttc")
+    assert cjk_font_family(heiti) == "Heiti SC"
+    assert cjk_font_family(Path("/System/Library/Fonts/STHeiti Medium.ttc")) == "Heiti SC"
+    srt = tmp_path / "a.srt"
+    srt.write_text("1\n00:00:00,000 --> 00:00:01,000\n字\n", encoding="utf-8")
+    graph, _ = _build_filter(ExportRequest("p", "c", layout="fit"), {"layout": "fit", "w": 1920, "h": 1080}, srt, None, heiti)
+    assert "FontName=Heiti SC" in graph and "FontName=STHeiti" not in graph
