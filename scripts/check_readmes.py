@@ -23,8 +23,6 @@ GUIDES = (
     "docs/FAQ.md", "docs/FAQ.en.md", "docs/images/README.md",
     "CONTRIBUTING.md", "CODE_SIGNING.md", "TRANSLATING.md", "docs/MULTI_LLM_PROVIDER_GUIDE.md",
     "docs/MCP.en.md", "docs/MCP.ja.md", "docs/MCP.ko.md", "docs/MCP.es.md", "docs/MCP.de.md",
-    "docs/INFISTAR_SETUP.md", "docs/INFISTAR_SETUP.en.md",
-    "docs/88API_SETUP.md", "docs/88API_SETUP.en.md",
     "docs/research/2026-10-what-drives-views/README.md",
     "docs/research/2026-10-what-drives-views/article-zh.md",
     "docs/research/2026-10-what-drives-views/article-en.md",

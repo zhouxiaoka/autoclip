@@ -24,7 +24,7 @@ class PersonalContactQrGuardTests(unittest.TestCase):
             "qrcode.svg",
             "WechatOutlined.js",
             "favicon.png",
-            "infistar-logo.svg",
+            "apimart.png",
         ):
             self.assertFalse(check.is_personal_contact_qr_name(name), name)
 
