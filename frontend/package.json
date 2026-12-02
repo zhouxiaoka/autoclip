@@ -14,7 +14,7 @@
   "dependencies": {
     "@ant-design/icons": "^5.2.6",
     "@sentry/react": "^10.73.0",
-    "@tailwindcss/postcss": "^4.1.13",
+    "@tailwindcss/postcss": "^4.3.5",
     "@tauri-apps/api": "^2.8.0",
     "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
     "@tauri-apps/plugin-deep-link": "^2.6.2",
