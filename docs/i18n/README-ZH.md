@@ -322,6 +322,10 @@ python -m pip install --force-reinstall --no-deps autoclip_mcp-*-py3-none-any.wh
 python -m pip install --no-deps .
 ```
 
+离线安装请保留原始 `.whl` 文件名（勿改名，否则 `pip` 会报 `Invalid wheel filename`）。
+
+如需本地构建 MCPB 包但不自动发布，请运行 `python scripts/pack_mcpb.py`（切勿自动执行 `smithery mcp publish`）。
+
 </details>
 完整配置与 5 套内置配方见 **[在线 MCP 指南](https://docs.autoclip.tv/cn/mcp)**（[GitHub 中文指南](../CLI_AND_MCP.md)）。
 
