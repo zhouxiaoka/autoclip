@@ -1,58 +1,60 @@
-import { useState } from 'react'
-import { Select, Switch } from 'antd'
+import { useMemo, useState } from 'react'
+import { Modal, Switch } from 'antd'
 import { getLocale, t } from '../../../i18n'
 import { pipInstallErrorText } from '../../../utils/pipInstallError'
 import { Btn, ProgressLine, Row, Segmented, StatusDot, fmtDuration } from '../../../ui'
+import { useFlag } from '../../../analytics/flags'
 import {
   CropPoint,
   Draft,
+  Packaging,
   Scene,
   SubtitleCue,
-  cropAt,
   frameModeAt,
-  languages,
   shotIndexAt,
-  subtitleStyles,
 } from '../types'
-import { titlePresets, titleVersions, isArtworkStyle, titleDesignThumbnails } from '../titlePresets'
 import { isBuiltinTemplate } from '../editingStyle'
 import { posterForTemplate } from '../editingStyleMedia'
-import { resolveLocalizedCopy, useTemplateCatalog } from '../templateCatalogClient'
-import PackagingSettings from '../PackagingSettings'
+import {
+  installRemoteTemplate,
+  resolveLocalizedCopy,
+  useTemplateCatalog,
+} from '../templateCatalogClient'
+import TemplateCloneModal from '../TemplateCloneModal'
 import type { FramingState, SilenceTrimState } from '../DraftSettingsPanel'
-import type { SourcePreview } from '../api'
 import { patchPackagingCueText } from './virtualTimeline'
-import HookPanel from './HookPanel'
 
-const ACCENT_DEFAULT: Record<string, string> = {
-  comic: '#ffe52d',
-  neon: '#ccff00',
-  editorial: '#ff4826',
-  pixel: '#ed327c',
-  frosted: '#00e6dc',
+export type InspectorTab = 'style' | 'text'
+
+const TITLE_MAX: Record<Packaging['audience_language'], number> = { zh: 12, en: 36, ja: 16 }
+
+const BoltSvg = () => (
+  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M9 2L4 9h4l-1 5 5-7H8l1-5Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+  </svg>
+)
+
+function autoGrowTextarea(el: HTMLTextAreaElement | null) {
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${el.scrollHeight}px`
 }
 
-export type InspectorTab = 'frame' | 'subtitle' | 'hook' | 'packaging' | 'ai'
-
 export default function EditorInspector({
-  projectId,
   draft,
   patch,
   templateEditable,
-  hookEnabled = true,
   activeTab,
   onTabChange,
-  onPreviewOpening,
-  onVersionsCreated,
   scene,
   currentTime,
   cues,
+  sourceCues,
   onSeekSourceTime,
   onShot,
   framing,
   onAutoFrame,
   onInstallFraming,
-  onPortrait,
   silenceTrim,
   onTrimSilences,
   onUndoSilenceTrim,
@@ -61,29 +63,25 @@ export default function EditorInspector({
   onInstructionChange,
   onRewrite,
   rewriteBusy,
-  sourcePreview,
-  playbackError,
-  showRendered,
-  onPreparePreview,
+  onExtendStartToCue,
+  onExtendEndToCue,
+  onTrimFirstCue,
+  onTrimLastCue,
 }: {
-  projectId: string
   draft: Draft
+  patch: (changes: Partial<Draft>, coalesceKey?: string) => void
   templateEditable?: boolean
-  hookEnabled?: boolean
   activeTab?: InspectorTab
   onTabChange?: (tab: InspectorTab) => void
-  onPreviewOpening: () => void
-  onVersionsCreated: () => void
-  patch: (changes: Partial<Draft>, coalesceKey?: string) => void
   scene?: Scene
   currentTime: number
   cues: SubtitleCue[]
+  sourceCues: SubtitleCue[]
   onSeekSourceTime: (sourceSec: number) => void
   onShot: (sceneId: string, changes: Partial<CropPoint>, coalesceKey?: string) => void
   framing: FramingState
   onAutoFrame: () => void
   onInstallFraming: () => void
-  onPortrait: () => void
   silenceTrim?: SilenceTrimState
   onTrimSilences?: () => void
   onUndoSilenceTrim?: () => void
@@ -92,122 +90,180 @@ export default function EditorInspector({
   onInstructionChange: (value: string) => void
   onRewrite: () => void
   rewriteBusy: boolean
-  sourcePreview: SourcePreview
-  playbackError: boolean
-  showRendered: boolean
-  onPreparePreview: () => void
+  onExtendStartToCue: (cue: SubtitleCue) => void
+  onExtendEndToCue: (cue: SubtitleCue) => void
+  onTrimFirstCue: () => void
+  onTrimLastCue: () => void
 }) {
-  const [innerTab, setInnerTab] = useState<InspectorTab>('frame')
+  const [innerTab, setInnerTab] = useState<InspectorTab>('style')
+  const [galleryOpen, setGalleryOpen] = useState(false)
+  const [cloneOpen, setCloneOpen] = useState(false)
+  const [installingId, setInstallingId] = useState<string | null>(null)
+  const [rewriteOpen, setRewriteOpen] = useState(false)
+
   const tab = activeTab ?? innerTab
-  const effectiveTab: InspectorTab = tab === 'hook' && !hookEnabled ? 'frame' : tab
   const setTab = (next: InspectorTab) => {
     setInnerTab(next)
     onTabChange?.(next)
   }
-  const tabOptions: { value: InspectorTab; label: string }[] = [
-    { value: 'frame', label: t('studio.workbench.tab_frame') },
-    { value: 'subtitle', label: t('studio.workbench.tab_subtitle') },
-    ...(hookEnabled ? [{ value: 'hook' as const, label: t('studio.hook.tabLabel') }] : []),
-    { value: 'packaging', label: t('studio.workbench.tab_packaging') },
-    { value: 'ai', label: t('studio.workbench.tab_ai') },
-  ]
-  const { installed } = useTemplateCatalog()
+
+  const clonerEnabled = useFlag('studio_template_cloner_v1') === true
+  const { items: catalogItems, installed } = useTemplateCatalog()
   const locale = getLocale()
 
   const showTemplate = templateEditable && draft.aspect === 'portrait'
-  const designed = showTemplate && !!draft.html_template && draft.html_template !== 'classic'
-  const artwork = isArtworkStyle(draft.title_style)
-  const style = draft.title_style || 'plain'
   const cropping = draft.aspect !== 'original' && draft.layout === 'crop'
-  const sceneCrop = cropAt(scene, currentTime, draft.crop_x ?? 0.5)
   const tracked = !!scene?.crop_track?.length
   const shotMode = frameModeAt(scene, currentTime)
   const shotIndex = shotIndexAt(scene, currentTime)
   const runtime = framing.status?.status
 
-  const pkgCues = draft.packaging?.cues?.length ? draft.packaging.cues : null
+  const pkg = draft.packaging
+  const updatePkg = (changes: Partial<Packaging>) => {
+    if (!pkg) return
+    patch({ packaging: { ...pkg, ...changes } })
+  }
+
+  const subtitlesOn = pkg ? pkg.captions_enabled !== false : draft.subtitles
+  const pkgCues = pkg?.cues?.length ? pkg.cues : null
   const displayCues = pkgCues || cues
-  const quickPrompts = [
-    t('studio.workbench.prompt_hook'),
-    t('studio.workbench.prompt_short'),
-    t('studio.workbench.prompt_casual'),
-  ]
+
+  // Neighboring source sentences before firstScene.start and after lastScene.end
+  const firstStart = draft.scenes[0]?.start ?? 0
+  const lastEnd = draft.scenes[draft.scenes.length - 1]?.end ?? 0
+
+  const { prevSourceCue, nextSourceCue } = useMemo(() => {
+    if (!sourceCues.length || !draft.scenes.length) return { prevSourceCue: null, nextSourceCue: null }
+    let prev: SubtitleCue | null = null
+    let next: SubtitleCue | null = null
+    for (const c of sourceCues) {
+      if (c.end <= firstStart + 0.15 && c.start < firstStart - 0.15) {
+        if (!prev || c.end > prev.end) prev = c
+      }
+      if (c.start >= lastEnd - 0.15 && c.end > lastEnd + 0.15) {
+        if (!next || c.start < next.start) next = c
+      }
+    }
+    return { prevSourceCue: prev, nextSourceCue: next }
+  }, [sourceCues, draft.scenes.length, firstStart, lastEnd])
+
+  // Featured 3 vertical templates in sidebar (always include currently selected template first if not in top 3)
+  const featuredTemplates = useMemo(() => {
+    const selectedId = draft.html_template || 'classic'
+    const top = installed.slice(0, 3)
+    if (top.some(i => i.id === selectedId)) return top
+    const active = installed.find(i => i.id === selectedId)
+    return active ? [active, ...installed.filter(i => i.id !== selectedId).slice(0, 2)] : top
+  }, [installed, draft.html_template])
+
+  const templateName = (item: (typeof catalogItems)[number]) =>
+    isBuiltinTemplate(item.id)
+      ? t(`editing_style.${item.id}.name`)
+      : resolveLocalizedCopy(item.name, locale, item.id)
+
+  const handleInstallAndSelect = async (id: string) => {
+    if (installingId) return
+    setInstallingId(id)
+    try {
+      await installRemoteTemplate(id)
+      patch({ html_template: id })
+      setGalleryOpen(false)
+    } finally {
+      setInstallingId(null)
+    }
+  }
+
+  const titleMax = pkg ? (TITLE_MAX[pkg.audience_language] ?? 24) : 120
+  const titleLines = pkg ? [pkg.title_lines[0] ?? '', pkg.title_lines[1] ?? ''] : [draft.hook ?? '']
+  const setPkgTitleLine = (index: number, value: string) => {
+    if (!pkg) return
+    const next = [...titleLines]
+    next[index] = value.slice(0, titleMax)
+    updatePkg({ title_lines: next[1]?.trim() ? [next[0], next[1]] : [next[0]] })
+  }
 
   return (
     <aside className="studio-wb-inspector" aria-label={t('成片设置')}>
-      <div className={`studio-wb-inspector-tabs${hookEnabled ? '' : ' is-4-tabs'}`}>
+      <div className="studio-wb-inspector-tabs studio-wb-inspector-tabs--2">
         <Segmented
           size="sm"
           ariaLabel={t('成片设置')}
-          value={effectiveTab}
-          options={tabOptions}
+          value={tab}
+          options={[
+            { value: 'style', label: t('样式') },
+            { value: 'text', label: t('文案与字幕') },
+          ]}
           onChange={value => setTab(value as InspectorTab)}
         />
       </div>
 
       <div className="studio-wb-inspector-body">
-        <div className="ac-rows">
-          {effectiveTab === 'frame' && (
-            <>
-              {showTemplate && installed.length > 0 && (
-                <Row stack label={t('editing_style.title')}>
-                  <div className="studio-wb-style-grid" role="radiogroup" aria-label={t('editing_style.title')}>
-                    {installed.map(item => {
-                      const label = isBuiltinTemplate(item.id)
-                        ? t(`editing_style.${item.id}.name`)
-                        : resolveLocalizedCopy(item.name, locale, item.id)
-                      const checked = (draft.html_template || 'classic') === item.id
-                      return (
-                        <button
-                          type="button"
-                          key={item.id}
-                          role="radio"
-                          aria-checked={checked}
-                          className="studio-wb-style-card"
-                          onClick={() => patch({ html_template: item.id })}
-                        >
-                          <div className="studio-wb-style-thumb">
-                            <img src={posterForTemplate(item.id, item)} alt="" loading="lazy" />
-                          </div>
-                          <span className="studio-wb-style-name">{label}</span>
-                        </button>
-                      )
-                    })}
+        {tab === 'style' ? (
+          <div className="studio-wb-stack">
+            {showTemplate && installed.length > 0 && (
+              <div className="studio-wb-section">
+                <div className="studio-wb-sec-head">
+                  <span className="studio-wb-sec-label">{t('模板')}</span>
+                  <div className="studio-wb-sec-actions">
+                    {clonerEnabled && (
+                      <button type="button" className="studio-wb-pill-btn" onClick={() => setCloneOpen(true)}>
+                        {t('editing_style.clone.btn')}
+                      </button>
+                    )}
+                    {catalogItems.length > 3 && (
+                      <button type="button" className="studio-wb-pill-btn" onClick={() => setGalleryOpen(true)}>
+                        {t('editing_style.view_all', { count: catalogItems.length })} ›
+                      </button>
+                    )}
                   </div>
-                </Row>
-              )}
-
-              <Row label={t('画幅')}>
-                <div className="studio-actions" style={{ gap: 6 }}>
-                  {draft.aspect !== 'portrait' && (
-                    <Btn size="sm" variant="text" onClick={onPortrait}>{t('一键竖屏')}</Btn>
-                  )}
-                  <Segmented
-                    size="sm"
-                    ariaLabel={t('画幅')}
-                    value={draft.aspect}
-                    options={[
-                      { value: 'original', label: t('原画幅') },
-                      { value: 'portrait', label: '9:16' },
-                      { value: 'landscape', label: '16:9' },
-                    ]}
-                    onChange={value => patch({ aspect: value, ...(value === 'portrait' ? { layout: 'crop' as const } : {}) })}
-                  />
                 </div>
+                <div className="studio-wb-tpl-grid-916" role="radiogroup" aria-label={t('模板')}>
+                  {featuredTemplates.map(item => {
+                    const checked = (draft.html_template || 'classic') === item.id
+                    return (
+                      <button
+                        type="button"
+                        key={item.id}
+                        role="radio"
+                        aria-checked={checked}
+                        className="studio-wb-tpl-card"
+                        onClick={() => patch({ html_template: item.id })}
+                      >
+                        <div className="studio-wb-tpl-thumb-916">
+                          <img src={posterForTemplate(item.id, item)} alt="" loading="lazy" />
+                        </div>
+                        <span className="studio-wb-tpl-name">{templateName(item)}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="studio-wb-section ac-rows">
+              <Row label={t('画幅')}>
+                <Segmented
+                  size="sm"
+                  ariaLabel={t('画幅')}
+                  value={draft.aspect}
+                  options={[
+                    { value: 'original', label: t('原画幅') },
+                    { value: 'portrait', label: '9:16' },
+                    { value: 'landscape', label: '16:9' },
+                  ]}
+                  onChange={value => patch({ aspect: value, ...(value === 'portrait' ? { layout: 'crop' as const } : {}) })}
+                />
               </Row>
 
               {draft.aspect !== 'original' && (
-                <Row
-                  label={t('构图')}
-                  hint={cropping ? t('主体铺满画面，自动对准说话的人。') : t('保留完整画面，两侧留边或模糊背景。')}
-                >
+                <Row label={t('构图')}>
                   <Segmented
                     size="sm"
                     ariaLabel={t('构图')}
                     value={draft.layout}
                     options={[
                       { value: 'crop', label: t('满屏') },
-                      { value: 'blur', label: t('模糊背景') },
+                      { value: 'blur', label: t('模糊') },
                       { value: 'fit', label: t('留边') },
                     ]}
                     onChange={value => patch({ layout: value })}
@@ -216,379 +272,326 @@ export default function EditorInspector({
               )}
 
               {cropping && (
-                <Row
-                  stack
-                  label={t('取景')}
-                  hint={
-                    runtime === 'not_installed'
-                      ? t('首次使用需下载人物识别组件（约 {{size}} MB），之后按镜头自动对准说话的人；没有人物的画面（引用卡、PPT）会完整显示。', { size: framing.status?.size_mb ?? 45 })
-                      : runtime === 'installing'
-                        ? (framing.status?.message || t('正在下载人物识别组件…'))
-                        : framing.busy
-                          ? t('正在按镜头识别人物位置…')
-                          : framing.error
-                            ? framing.error
-                            : framing.result
-                              ? (framing.result.framed
-                                ? t('已按 {{shots}} 个镜头自动取景，{{fit}} 个没有人物的镜头改为完整显示。播放到某个镜头时可单独调整它。', framing.result)
-                                : t('没有识别到人物，请手动调整取景位置。'))
-                              : tracked
-                                ? t('studio.workbench.crop_drag_hint')
-                                : t('studio.workbench.crop_drag_hint')
-                  }
-                >
-                  {runtime === 'not_installed' && <Btn size="sm" onClick={onInstallFraming}>{t('下载并自动取景')}</Btn>}
-                  {runtime === 'installing' && <ProgressLine percent={framing.status?.progress ?? 5} />}
-                  {runtime === 'error' && <StatusDot tone="error" label={pipInstallErrorText(t, framing.status)} />}
-                  {runtime === 'error' && <Btn size="sm" onClick={onInstallFraming}>{t('重新安装')}</Btn>}
-                  {runtime === 'installed' && !framing.busy && (
-                    <Btn size="sm" onClick={onAutoFrame}>
-                      {framing.result ? t('重新自动取景') : t('自动取景')}
-                    </Btn>
-                  )}
-                  {scene && (
-                    <div className="studio-shot-controls">
-                      {tracked && (
-                        <span className="studio-muted ac-mono">
-                          {t('镜头 {{n}}/{{total}}', { n: shotIndex + 1, total: scene.crop_track!.length })}
-                        </span>
-                      )}
+                <Row label={t('人物居中')}>
+                  <div className="studio-actions" style={{ gap: 6 }}>
+                    {runtime === 'not_installed' && (
+                      <Btn size="sm" onClick={onInstallFraming}>{t('安装自动取景')}</Btn>
+                    )}
+                    {runtime === 'installing' && (
+                      <div style={{ width: 120 }}><ProgressLine percent={framing.status?.progress ?? 5} /></div>
+                    )}
+                    {runtime === 'error' && (
+                      <>
+                        <StatusDot tone="error" label={pipInstallErrorText(t, framing.status)} />
+                        <Btn size="sm" onClick={onInstallFraming}>{t('重试')}</Btn>
+                      </>
+                    )}
+                    {runtime === 'installed' && (
+                      <Btn size="sm" loading={framing.busy} disabled={framing.busy} onClick={onAutoFrame}>
+                        {t('自动取景')}
+                      </Btn>
+                    )}
+                    {scene && tracked && (
                       <Segmented
                         size="sm"
                         ariaLabel={t('当前镜头显示方式')}
                         value={shotMode}
                         disabled={framing.busy}
                         options={[
-                          { value: 'crop', label: t('对准人物') },
-                          { value: 'fit', label: t('完整画面') },
+                          { value: 'crop', label: t('裁切') },
+                          { value: 'fit', label: t('完整') },
                         ]}
-                        onChange={value => onShot(scene.id, { mode: value })}
+                        onChange={value => onShot(scene.id, { mode: value as CropPoint['mode'] })}
                       />
-                    </div>
-                  )}
-                  <input
-                    aria-label={t('取景位置')}
-                    type="range"
-                    min="0"
-                    max="1"
-                    step=".01"
-                    value={sceneCrop}
-                    disabled={framing.busy || shotMode === 'fit'}
-                    onChange={e => {
-                      let next = Number(e.target.value)
-                      if (Math.abs(next - 0.5) < 0.015) next = 0.5
-                      if (scene) onShot(scene.id, { crop_x: next }, `crop:${scene.id}`)
-                      else patch({ crop_x: next }, 'crop:draft')
-                    }}
-                  />
-                </Row>
-              )}
-            </>
-          )}
-
-          {effectiveTab === 'subtitle' && (
-            <>
-              {draft.packaging ? (
-                <Row label={t('字幕')} hint={t('关闭后成片不压字幕，标题和名牌保留。')}>
-                  <Switch
-                    size="small"
-                    checked={draft.packaging.captions_enabled !== false}
-                    onChange={checked => patch({ packaging: { ...draft.packaging!, captions_enabled: checked } })}
-                    aria-label={t('字幕')}
-                  />
-                </Row>
-              ) : (
-                <Row label={t('字幕')} hint={t('把字幕压进画面，整条成片统一样式。')}>
-                  <Switch size="small" checked={draft.subtitles} onChange={value => patch({ subtitles: value })} />
-                </Row>
-              )}
-
-              {!draft.packaging && !designed && draft.subtitles && (
-                <Row stack label={t('字幕样式')}>
-                  <div className="studio-tiles" role="radiogroup" aria-label={t('字幕样式')}>
-                    {subtitleStyles.map(preset => (
-                      <button
-                        type="button"
-                        key={preset.value}
-                        className="studio-tile"
-                        role="radio"
-                        aria-checked={(draft.subtitle_style || 'clean') === preset.value}
-                        onClick={() => patch({ subtitle_style: preset.value })}
-                      >
-                        <span className="studio-tile-sample">
-                          <span className={`studio-caption studio-caption--${preset.value}`}>{t('这里是字幕效果')}</span>
-                        </span>
-                        <span className="studio-tile-label">{t(preset.label)}</span>
-                      </button>
-                    ))}
-                  </div>
-                </Row>
-              )}
-
-              {!draft.packaging && (
-                <Row label={t('文字语言')} hint={t('选择翻译语言后，渲染时会翻译片头文字与字幕。')}>
-                  <Select
-                    aria-label={t('文字语言')}
-                    size="small"
-                    style={{ width: 140 }}
-                    value={draft.language}
-                    options={languages.map(l => ({ value: l.value, label: l.value === 'source' ? t('原语言') : l.label }))}
-                    onChange={value => patch({ language: value as Draft['language'] })}
-                  />
-                </Row>
-              )}
-
-              <Row
-                stack
-                label={t('studio.workbench.transcript_title')}
-                hint={pkgCues ? t('studio.workbench.transcript_edit_hint') : t('studio.workbench.transcript_jump_hint')}
-              >
-                {displayCues.length === 0 ? (
-                  <p className="studio-muted" style={{ margin: 0 }}>{t('studio.workbench.transcript_empty')}</p>
-                ) : (
-                  <div className="studio-wb-cue-list">
-                    {displayCues.map((cue, idx) => {
-                      const isActive = cue.start <= currentTime && currentTime < cue.end
-                      return (
-                        <div
-                          key={`${cue.start}-${idx}`}
-                          className={`studio-wb-cue-card${isActive ? ' is-active' : ''}`}
-                          onClick={() => onSeekSourceTime(cue.start + 0.05)}
-                        >
-                          <div className="studio-wb-cue-head ac-mono">
-                            <span>{fmtDuration(cue.start)} – {fmtDuration(cue.end)}</span>
-                            <span>{pkgCues ? t('studio.workbench.editable') : t('studio.workbench.jump')}</span>
-                          </div>
-                          {pkgCues ? (
-                            <input
-                              className="studio-wb-cue-input"
-                              aria-label={`${t('studio.workbench.transcript_line')} ${idx + 1}`}
-                              value={cue.text}
-                              onClick={e => {
-                                e.stopPropagation()
-                                onSeekSourceTime(cue.start + 0.05)
-                              }}
-                              onChange={e => {
-                                const nextPkg = patchPackagingCueText(draft, idx, e.target.value)
-                                if (nextPkg) patch({ packaging: nextPkg }, `cue:${idx}`)
-                              }}
-                            />
-                          ) : (
-                            <p className="studio-wb-cue-readonly">{cue.text}</p>
-                          )}
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </Row>
-            </>
-          )}
-
-          {effectiveTab === 'hook' && hookEnabled && (
-            <HookPanel
-              projectId={projectId}
-              draft={draft}
-              cues={cues}
-              patch={patch}
-              onPreviewOpening={onPreviewOpening}
-              onAuditionSource={onSeekSourceTime}
-              onVersionsCreated={onVersionsCreated}
-            />
-          )}
-
-          {effectiveTab === 'packaging' && (
-            <>
-              <Row stack label={t('成片名称')}>
-                <input
-                  className="ac-input"
-                  aria-label={t('成片名称')}
-                  maxLength={200}
-                  value={draft.title}
-                  onChange={e => patch({ title: e.target.value }, 'title')}
-                />
-              </Row>
-
-              {draft.packaging ? (
-                <PackagingSettings draft={draft} patch={changes => patch(changes)} />
-              ) : !designed && (
-                <details className="ac-disclosure" open={!!draft.hook.trim() || undefined}>
-                  <summary>{t('片头文字（可选）')}</summary>
-                  <Row stack label={t('片头文字')} hint={t('在第一个镜头上显示最多 4 秒的大字，适合游戏、推广类内容；访谈、讲解可以留空。')}>
-                    <textarea
-                      className="ac-input ac-textarea"
-                      style={{ minHeight: 56 }}
-                      aria-label={t('片头标题文字')}
-                      maxLength={120}
-                      value={draft.hook}
-                      placeholder={t('例如：一个问题，或一句结论')}
-                      onChange={e => patch({ hook: e.target.value }, 'hook')}
-                    />
-                  </Row>
-                  {!!draft.hook.trim() && (
-                    <>
-                      <Row stack label={t('片头样式')} hint={t('缩略图为设计参考，实际文字效果见左侧预览。')}>
-                        <div className="studio-tiles studio-tiles--3" role="radiogroup" aria-label={t('片头样式')}>
-                          {titlePresets.map(preset => (
-                            <button
-                              type="button"
-                              key={preset.value}
-                              className="studio-tile"
-                              role="radio"
-                              aria-checked={style === preset.value}
-                              onClick={() => patch({ title_style: preset.value, title_template_version: isArtworkStyle(preset.value) ? 6 : 1, title_accent: null })}
-                            >
-                              {titleDesignThumbnails[preset.value]
-                                ? <img className="studio-tile-image" src={titleDesignThumbnails[preset.value]} alt="" width={360} height={240} />
-                                : <span className="studio-tile-sample studio-tile-sample--center"><span className={`studio-hook studio-hook--${preset.value}`}>{t('片头')}</span></span>}
-                              <span className="studio-tile-label">{t(preset.label)}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </Row>
-                      {artwork && (
-                        <details className="ac-disclosure">
-                          <summary>{t('调整文字样式')}</summary>
-                          <Row label={t('样式版本')}>
-                            <Select
-                              aria-label={t('样式版本')}
-                              size="small"
-                              style={{ width: 160 }}
-                              value={draft.title_template_version ?? 1}
-                              options={titleVersions(draft.title_style).map(v => ({ value: v.value, label: t(v.label) }))}
-                              onChange={value => patch({ title_template_version: value as Draft['title_template_version'] })}
-                            />
-                          </Row>
-                          <Row label={t('强调色')}>
-                            <input
-                              type="color"
-                              aria-label={t('标题强调色')}
-                              value={draft.title_accent || ACCENT_DEFAULT[style] || '#dfff00'}
-                              onChange={e => patch({ title_accent: e.target.value }, 'title_accent')}
-                            />
-                          </Row>
-                          <Row stack label={t('文字大小')}>
-                            <input
-                              type="range"
-                              aria-label={t('文字大小')}
-                              min=".75"
-                              max="1.2"
-                              step=".05"
-                              value={draft.title_scale ?? 1}
-                              onChange={e => patch({ title_scale: Number(e.target.value) }, 'title_scale')}
-                            />
-                          </Row>
-                          <Row stack label={t('文字位置')}>
-                            <input
-                              type="range"
-                              aria-label={t('文字位置')}
-                              min=".06"
-                              max=".70"
-                              step=".01"
-                              value={draft.title_y ?? 0.12}
-                              onChange={e => patch({ title_y: Number(e.target.value) }, 'title_y')}
-                            />
-                          </Row>
-                          {!['pixel', 'frosted'].includes(style) && (
-                            <Row label={t('入场动效')} hint={t('翻译与动效以渲染结果为准；支持手动换行。')}>
-                              <Switch size="small" checked={draft.title_motion ?? true} onChange={value => patch({ title_motion: value })} />
-                            </Row>
-                          )}
-                        </details>
-                      )}
-                    </>
-                  )}
-                </details>
-              )}
-
-              <Row label={t('原声')} hint={t('关闭后成片静音。')}>
-                <Switch size="small" checked={draft.original_audio} onChange={value => patch({ original_audio: value })} />
-              </Row>
-
-              <Row label={t('封面')}>
-                {coverControl ?? t('导出时自动生成')}
-              </Row>
-            </>
-          )}
-
-          {effectiveTab === 'ai' && (
-            <>
-              <Row stack label={t('文案修改要求')}>
-                <textarea
-                  className="ac-input ac-textarea"
-                  style={{ minHeight: 72 }}
-                  aria-label={t('文案修改要求')}
-                  placeholder={t('告诉 AI 怎么改文案，例如：开头改成一个简短的问题')}
-                  value={instruction}
-                  onChange={e => onInstructionChange(e.target.value)}
-                />
-                <div className="studio-wb-chips">
-                  {quickPrompts.map(q => (
-                    <button
-                      type="button"
-                      key={q}
-                      className="studio-wb-chip"
-                      onClick={() => onInstructionChange(q)}
-                    >
-                      {q}
-                    </button>
-                  ))}
-                </div>
-                <Btn variant="cta" size="sm" loading={rewriteBusy} disabled={!instruction.trim()} onClick={onRewrite}>
-                  {t('改一版文案')}
-                </Btn>
-              </Row>
-
-              {draft.original_audio && onTrimSilences && (
-                <Row
-                  stack
-                  label={t('去停顿')}
-                  hint={
-                    silenceTrim?.busy ? t('正在检测画面中的长停顿…')
-                      : silenceTrim?.error ? silenceTrim.error
-                        : silenceTrim?.result
-                          ? (silenceTrim.result.removed_count > 0
-                            ? t('已剪掉 {{count}} 处长停顿，共省去 {{sec}} 秒。', { count: silenceTrim.result.removed_count, sec: silenceTrim.result.removed_sec.toFixed(1) })
-                            : t('当前片段已经很紧凑，没有明显长停顿。'))
-                          : t('自动剪掉口播中的长停顿与气口，保留自然换气，不影响字幕同步。')
-                  }
-                >
-                  <div className="studio-actions">
-                    <Btn size="sm" loading={silenceTrim?.busy} disabled={silenceTrim?.busy} onClick={onTrimSilences}>
-                      {t('一键去停顿')}
-                    </Btn>
-                    {silenceTrim?.canUndo && onUndoSilenceTrim && (
-                      <Btn size="sm" variant="text" disabled={silenceTrim?.busy} onClick={onUndoSilenceTrim}>
-                        {t('还原停顿')}
-                      </Btn>
                     )}
                   </div>
                 </Row>
               )}
+              {cropping && tracked && scene && (
+                <div className="studio-wb-micro-meta ac-mono">
+                  {t('镜头 {{n}}/{{total}}', { n: shotIndex + 1, total: scene.crop_track!.length })}
+                </div>
+              )}
+            </div>
 
-              {!showRendered && (sourcePreview.status !== 'completed' || playbackError) && (
-                <Row stack label={t('生成兼容预览')}>
-                  <details
-                    open={playbackError || ['queued', 'running', 'failed'].includes(sourcePreview.status)}
-                    className="studio-muted"
-                  >
-                    <summary style={{ cursor: 'pointer', fontSize: 12 }}>{t('生成兼容预览')}</summary>
-                    <p style={{ margin: '6px 0 8px' }}>{t('原片无法播放时，可生成兼容预览；原片不变，不调用模型。')}</p>
-                    {sourcePreview.error && <p className="studio-error">{t(sourcePreview.error)}</p>}
-                    <Btn
-                      size="sm"
-                      disabled={['queued', 'running'].includes(sourcePreview.status)}
-                      onClick={onPreparePreview}
-                    >
-                      {t(['queued', 'running'].includes(sourcePreview.status) ? '正在生成兼容预览，长视频可能需要几分钟…' : '生成兼容预览')}
-                    </Btn>
-                  </details>
+            <div className="studio-wb-section ac-rows">
+              <Row label={t('字幕')}>
+                <Switch
+                  size="small"
+                  checked={subtitlesOn}
+                  onChange={checked => {
+                    if (pkg) updatePkg({ captions_enabled: checked })
+                    else patch({ subtitles: checked })
+                  }}
+                />
+              </Row>
+              {pkg && (
+                <Row label={t('顶部标题')}>
+                  <Switch
+                    size="small"
+                    checked={pkg.title_enabled !== false}
+                    onChange={checked => updatePkg({ title_enabled: checked })}
+                  />
                 </Row>
               )}
-            </>
-          )}
-        </div>
+              {pkg && (Boolean(pkg.issue) || pkg.issue_enabled === false || (pkg.template as string) === 'editorial') && (
+                <Row label={t('出处标注')}>
+                  <Switch
+                    size="small"
+                    checked={pkg.issue_enabled !== false}
+                    onChange={checked => updatePkg({ issue_enabled: checked })}
+                  />
+                </Row>
+              )}
+              <Row label={t('原声')}>
+                <Switch
+                  size="small"
+                  checked={draft.original_audio}
+                  onChange={checked => patch({ original_audio: checked })}
+                />
+              </Row>
+              {coverControl && (
+                <Row label={t('封面')}>{coverControl}</Row>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="studio-wb-stack">
+            <div className="studio-wb-section">
+              <div className="studio-wb-sec-head">
+                <span className="studio-wb-sec-label">{t('画面标题')}</span>
+                <button
+                  type="button"
+                  className={`studio-wb-pill-btn${rewriteOpen ? ' is-on' : ''}`}
+                  onClick={() => setRewriteOpen(v => !v)}
+                >
+                  ✨ {t('AI 润色')}
+                </button>
+              </div>
+              {pkg ? (
+                <div className="studio-wb-title-lines">
+                  <input
+                    className="ac-input"
+                    aria-label={t('标题第 {{n}} 行', { n: 1 })}
+                    maxLength={titleMax}
+                    value={titleLines[0]}
+                    placeholder={t('第一行')}
+                    onChange={e => setPkgTitleLine(0, e.target.value)}
+                  />
+                  <input
+                    className="ac-input studio-wb-title-accent"
+                    aria-label={t('标题第 {{n}} 行', { n: 2 })}
+                    maxLength={titleMax}
+                    value={titleLines[1] ?? ''}
+                    placeholder={t('第二行（可选）')}
+                    onChange={e => setPkgTitleLine(1, e.target.value)}
+                  />
+                </div>
+              ) : (
+                <textarea
+                  className="ac-input ac-textarea"
+                  rows={2}
+                  aria-label={t('片头标题文字')}
+                  maxLength={120}
+                  value={draft.hook}
+                  placeholder={t('输入画面标题（留空则不显示）')}
+                  onChange={e => patch({ hook: e.target.value }, 'hook')}
+                />
+              )}
+
+              {rewriteOpen && (
+                <div className="studio-wb-rewrite-box">
+                  <input
+                    className="ac-input"
+                    aria-label={t('文案修改要求')}
+                    placeholder={t('例如：改成更抓人的反问句')}
+                    value={instruction}
+                    onChange={e => onInstructionChange(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter' && instruction.trim()) onRewrite() }}
+                  />
+                  <Btn size="sm" variant="cta" loading={rewriteBusy} disabled={!instruction.trim()} onClick={onRewrite}>
+                    {t('改写')}
+                  </Btn>
+                </div>
+              )}
+            </div>
+
+            <div className="studio-wb-section studio-wb-transcript-sec">
+              <div className="studio-wb-sec-head">
+                <span className="studio-wb-sec-label">{t('台词与字幕')}</span>
+                {draft.original_audio && onTrimSilences && (
+                  silenceTrim?.canUndo && onUndoSilenceTrim ? (
+                    <button type="button" className="studio-wb-pill-btn" disabled={silenceTrim.busy} onClick={onUndoSilenceTrim}>
+                      {t('还原停顿')}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="studio-wb-pill-btn"
+                      disabled={silenceTrim?.busy}
+                      onClick={onTrimSilences}
+                    >
+                      <BoltSvg />
+                      <span>{silenceTrim?.busy ? t('处理中…') : t('去停顿')}</span>
+                    </button>
+                  )
+                )}
+              </div>
+
+              {prevSourceCue && (
+                <div className="studio-wb-edge-nudge">
+                  <span className="studio-wb-edge-preview" title={prevSourceCue.text}>
+                    {prevSourceCue.text}
+                  </span>
+                  <button
+                    type="button"
+                    className="studio-wb-edge-btn"
+                    onClick={() => onExtendStartToCue(prevSourceCue)}
+                  >
+                    + {t('收进开头')}
+                  </button>
+                </div>
+              )}
+
+              {displayCues.length === 0 ? (
+                <div className="studio-muted" style={{ padding: '12px 0' }}>
+                  {t('暂无字幕台词')}
+                </div>
+              ) : (
+                <div className="studio-wb-transcript">
+                  {displayCues.map((cue, idx) => {
+                    const isActive = currentTime >= cue.start && currentTime <= cue.end
+                    const isFirst = idx === 0 && displayCues.length > 1
+                    const isLast = idx === displayCues.length - 1 && displayCues.length > 1
+                    return (
+                      <div
+                        key={`${cue.start}-${cue.end}-${idx}`}
+                        className={`studio-wb-cue-card${isActive ? ' is-active' : ''}`}
+                        onClick={() => onSeekSourceTime(cue.start)}
+                      >
+                        <div className="studio-wb-cue-head">
+                          <span className="studio-wb-cue-time ac-mono">
+                            {fmtDuration(cue.start)} – {fmtDuration(cue.end)}
+                          </span>
+                          {isFirst && (
+                            <button
+                              type="button"
+                              className="studio-wb-cue-trim"
+                              onClick={e => { e.stopPropagation(); onTrimFirstCue() }}
+                            >
+                              {t('裁掉开头')}
+                            </button>
+                          )}
+                          {isLast && (
+                            <button
+                              type="button"
+                              className="studio-wb-cue-trim"
+                              onClick={e => { e.stopPropagation(); onTrimLastCue() }}
+                            >
+                              {t('裁掉结尾')}
+                            </button>
+                          )}
+                        </div>
+                        {pkgCues ? (
+                          <textarea
+                            className="studio-wb-cue-textarea"
+                            rows={Math.max(2, Math.ceil(cue.text.length / 20))}
+                            aria-label={t('修改台词')}
+                            value={cue.text}
+                            ref={autoGrowTextarea}
+                            onClick={e => e.stopPropagation()}
+                            onFocus={() => onSeekSourceTime(cue.start)}
+                            onChange={e => {
+                              autoGrowTextarea(e.currentTarget)
+                              const nextPkg = patchPackagingCueText(draft, idx, e.target.value)
+                              if (nextPkg) patch({ packaging: nextPkg }, `cue:${idx}`)
+                            }}
+                          />
+                        ) : (
+                          <div className="studio-wb-cue-readonly">{cue.text}</div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+
+              {nextSourceCue && (
+                <div className="studio-wb-edge-nudge">
+                  <span className="studio-wb-edge-preview" title={nextSourceCue.text}>
+                    {nextSourceCue.text}
+                  </span>
+                  <button
+                    type="button"
+                    className="studio-wb-edge-btn"
+                    onClick={() => onExtendEndToCue(nextSourceCue)}
+                  >
+                    + {t('收进结尾')}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
+
+      <Modal
+        open={galleryOpen}
+        onCancel={() => setGalleryOpen(false)}
+        footer={null}
+        centered
+        width={880}
+        title={t('editing_style.gallery_title')}
+        className="studio-style-gallery-modal"
+      >
+        <div className="studio-style-modal-grid">
+          {catalogItems.map(item => {
+            const checked = (draft.html_template || 'classic') === item.id
+            const busy = installingId === item.id
+            return (
+              <div
+                key={item.id}
+                className={`studio-style-card${checked ? ' is-selected' : ''}${!item.installed ? ' studio-style-card--remote' : ''}`}
+                onClick={() => {
+                  if (item.installed) {
+                    patch({ html_template: item.id })
+                    setGalleryOpen(false)
+                  }
+                }}
+              >
+                <div className="studio-style-thumb">
+                  <img src={posterForTemplate(item.id, item)} alt="" loading="lazy" />
+                  {!item.installed && (
+                    <button
+                      type="button"
+                      className="studio-style-install-btn"
+                      disabled={busy}
+                      onClick={e => { e.stopPropagation(); void handleInstallAndSelect(item.id) }}
+                    >
+                      {busy ? t('editing_style.installing') : t('editing_style.install')}
+                    </button>
+                  )}
+                  {item.installed && (
+                    <span className={`studio-style-radio${checked ? ' is-on' : ''}`} aria-hidden="true">{checked ? '✓' : ''}</span>
+                  )}
+                </div>
+                <div className="studio-style-name">{templateName(item)}</div>
+              </div>
+            )
+          })}
+        </div>
+      </Modal>
+
+      {clonerEnabled && (
+        <TemplateCloneModal
+          open={cloneOpen}
+          onClose={() => setCloneOpen(false)}
+          onSaved={id => {
+            setCloneOpen(false)
+            patch({ html_template: id })
+          }}
+        />
+      )}
     </aside>
   )
 }

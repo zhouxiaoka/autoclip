@@ -99,22 +99,12 @@ test('virtualTimeline hook helpers split headlines, prepend lead-in with inherit
   assert.equal(vt.findHighlightLeadIn(removed), undefined)
 })
 
-test('HookPanel, EditorInspector, TimelineStrip, and StudioEditor wire Hook Studio v1 cleanly', () => {
-  const inspector = fs.readFileSync(path.join(ROOT, 'frontend/src/features/studio/editor/EditorInspector.tsx'), 'utf8')
-  const timeline = fs.readFileSync(path.join(ROOT, 'frontend/src/features/studio/editor/TimelineStrip.tsx'), 'utf8')
+test('HookPanel keeps Hook Studio v1 contract intact while retired from default 2-tab Clip Editor', () => {
   const panel = fs.readFileSync(path.join(ROOT, 'frontend/src/features/studio/editor/HookPanel.tsx'), 'utf8')
-  const editor = fs.readFileSync(path.join(ROOT, 'frontend/src/features/studio/StudioEditor.tsx'), 'utf8')
-
-  assert.ok(inspector.includes("value: 'hook'"))
-  assert.ok(inspector.includes('<HookPanel'))
-  assert.ok(timeline.includes('studio-wb-hook-chip'))
-  assert.ok(timeline.includes('studio-wb-hook-badge'))
   assert.ok(panel.includes('studioApi.hookVariants('))
   assert.ok(panel.includes('studioApi.duplicate('))
   assert.ok(panel.includes('wb-hook__skeletons'))
   assert.ok(panel.includes('type="checkbox"'))
-  assert.ok(editor.includes('studio-wb-hook-pill'))
-  assert.ok(editor.includes("setInspectorTab('hook')"))
 })
 
 test('every studio.hook.* key referenced in UI exists in all 20 locale files', () => {

@@ -1,39 +1,33 @@
 import { useTranslation } from 'react-i18next'
+import { message } from 'antd'
 import { t } from '../../i18n'
-import StudioDownloadLink from './StudioDownloadLink'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Btn, Dialog, ProgressLine, Row, Segmented } from '../../ui'
+import { Btn, Dialog, ProgressLine } from '../../ui'
 import { studioApi, errorText, type SourcePreview } from './api'
 import { useWorkspace } from './useWorkspace'
 import StudioPublishPreview from './StudioPublishPreview'
-import { outputAnalytics, studioPublishPreviewPath } from './outputVariantPublish'
-import ExportCover, { ExportCoverButton } from './ExportCover'
+import { outputAnalytics } from './outputVariantPublish'
+import { ExportCoverButton } from './ExportCover'
+import { isDesktopDownload, saveStudioExport } from './nativeDownload'
+import { markOutputTaken, savedDraftOverrides } from './overrides'
 import {
   CropPoint,
   Draft,
   Scene,
   SubtitleCue,
-  languages,
   draftError,
-  moveScene,
-  applyCandidate,
-  portraitDesign,
   cropAt,
   frameModeAt,
   patchShot,
 } from './types'
-import CandidatePicker from './CandidatePicker'
 import TitleArtwork from './TitleArtwork'
-import DraftVariantDialog from './DraftVariantDialog'
-import { titlePresets, isArtworkStyle } from './titlePresets'
+import { isArtworkStyle } from './titlePresets'
 import type { FramingState, SilenceTrimState } from './DraftSettingsPanel'
 import { draftExportState } from './draftExportState'
-import { savedDraftOverrides } from './overrides'
 import { flagAssigned, useFlag } from '../../analytics/flags'
-import { trackAutoChoiceOverridden } from '../../analytics/studio'
+import { observeStudioDownload, studioDownloadRequested, trackAutoChoiceOverridden } from '../../analytics/studio'
 import { effectiveSubtitles } from './subtitleState'
-import { useProjectStore } from '../../store/useProjectStore'
 import {
   buildTimeline,
   clipToSource,
@@ -42,7 +36,6 @@ import {
 } from './editor/virtualTimeline'
 import { editorReducer, initialEditorState, isDraftDirty } from './editor/editorReducer'
 import EditorTopbar from './editor/EditorTopbar'
-import ClipRail from './editor/ClipRail'
 import TimelineStrip from './editor/TimelineStrip'
 import EditorInspector, { type InspectorTab } from './editor/EditorInspector'
 import NleExportPanel from './editor/NleExportPanel'
@@ -51,13 +44,6 @@ import './editor/editor-workbench.css'
 
 const AUTOSAVE_DELAY_MS = 1500
 
-const RailExpandIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <rect x="2" y="2.5" width="12" height="11" rx="2" stroke="currentColor" strokeWidth="1.4" />
-    <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.4" />
-  </svg>
-)
-
 export default function StudioEditor() {
   const { id, draftId } = useParams()
   if (!id) return null
@@ -65,7 +51,7 @@ export default function StudioEditor() {
   return <Editor key={`${id}:${draftId}`} projectId={id} draftId={draftId} />
 }
 
-/** Supports `/project/:id/studio` L2 direct entry by opening the first ready or newest draft. */
+/** Supports `/project/:id/studio` direct entry by opening the first ready or newest draft. */
 function StudioDraftRedirect({ projectId }: { projectId: string }) {
   useTranslation()
   const navigate = useNavigate()
@@ -119,39 +105,31 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const [searchParams, setSearchParams] = useSearchParams()
   const publishJobId = searchParams.get('publish')
   const templatesOn = useFlag('pkg_templates_v1') === true
-  const workbenchOn = useFlag('studio_workbench_v2') === true
   const nleExportOn = useFlag('studio_nle_export_v1') === true
-  const hookStudioOn = useFlag('studio_hook_studio_v1') === true
   const variantId = searchParams.get('variant') || undefined
   const { workspace, error: loadError, loading, loaded, refresh } = useWorkspace(projectId)
-  const currentProject = useProjectStore(s => s.currentProject)
-  const projectName = currentProject?.id === projectId ? currentProject.name : ''
 
   const [state, dispatch] = useReducer(editorReducer, initialEditorState)
   const { draft, savedSnapshot, past, future, selectedScene, saveStatus } = state
 
-  const [railCollapsed, setRailCollapsed] = useState(false)
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('frame')
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('style')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [instruction, setInstruction] = useState('')
-  const [picker, setPicker] = useState<number | 'append' | null>(null)
   const [sourceDuration, setSourceDuration] = useState<number>()
   const [sourceSize, setSourceSize] = useState({ width: 1920, height: 1080 })
-  const [showVariant, setShowVariant] = useState(false)
-  const [showExport, setShowExport] = useState(false)
-  const [exportMode, setExportMode] = useState<'mp4' | 'nle'>('mp4')
+  const [showNleModal, setShowNleModal] = useState(false)
   const [nleBusy, setNleBusy] = useState(false)
-  const [showRendered, setShowRendered] = useState(false)
+  const [downloadingMp4, setDownloadingMp4] = useState(false)
   const [playbackError, setPlaybackError] = useState(false)
   const [sourcePreview, setSourcePreview] = useState<SourcePreview>({ status: 'idle' })
   const [cues, setCues] = useState<SubtitleCue[]>([])
+  const [sourceCues, setSourceCues] = useState<SubtitleCue[]>([])
   const [currentTime, setCurrentTime] = useState(0)
   const [clipTime, setClipTime] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(false)
-  const [renderedDuration, setRenderedDuration] = useState(0)
   const [framing, setFraming] = useState<FramingState>({ busy: false })
   const [suggestion, setSuggestion] = useState<Draft | null>(null)
   const [silenceTrim, setSilenceTrim] = useState<SilenceTrimState>({ busy: false })
@@ -160,6 +138,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   const video = useRef<HTMLVideoElement>(null)
   const pendingSeekRef = useRef<{ sourceTime: number; autoPlay: boolean } | null>(null)
+  const pendingDownloadJobRef = useRef<string | null>(null)
   const savingPromiseRef = useRef<Promise<Draft> | null>(null)
   const draftRef = useRef<Draft | null>(draft)
   const savedSnapshotRef = useRef(savedSnapshot)
@@ -183,12 +162,20 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   useEffect(() => {
     if (!aspect) return
     const controller = new AbortController()
-    setCues([])
     studioApi.subtitles(projectId, draftId, width, height, draft?.subtitle_style, controller.signal)
       .then(v => { if (!controller.signal.aborted) setCues(v.cues) })
       .catch(() => { if (!controller.signal.aborted) setCues([]) })
     return () => controller.abort()
-  }, [projectId, draftId, aspect, width, height, draft?.subtitle_style, draft?.revision])
+  }, [projectId, draftId, aspect, width, height, draft?.subtitle_style])
+
+  // Load full-source SRT cues once so user can extend/trim start & end by neighboring sentences.
+  useEffect(() => {
+    const controller = new AbortController()
+    studioApi.subtitles(projectId, undefined, 1080, 1920, 'clean', controller.signal)
+      .then(v => { if (!controller.signal.aborted) setSourceCues(v.cues) })
+      .catch(() => { if (!controller.signal.aborted) setSourceCues([]) })
+    return () => controller.abort()
+  }, [projectId])
 
   useEffect(() => {
     if (framing.status?.status !== 'installing') return
@@ -232,7 +219,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       const cached = JSON.parse(localStorage.getItem(localKey) || 'null') as Draft | null
       if (cached && cached.revision === server.revision && cached.id === server.id && !draftError(cached)) {
         dispatch({ type: 'INIT', draft: { ...server, ...cached }, serverSnapshot })
-        setNotice('已恢复本机暂存的修改')
+        setNotice(t('已恢复本机暂存的修改'))
         return
       }
     } catch { /* Damaged local cache never hides the server draft. */ }
@@ -246,7 +233,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       if (dirty) localStorage.setItem(localKey, JSON.stringify(draft))
       else localStorage.removeItem(localKey)
     } catch {
-      setNotice('本机暂存不可用，请及时保存草稿')
+      setNotice(t('本机暂存不可用，请及时保存草稿'))
     }
     const warn = (e: BeforeUnloadEvent) => { if (dirty) { e.preventDefault(); e.returnValue = '' } }
     window.addEventListener('beforeunload', warn)
@@ -255,7 +242,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   const patch = useCallback((changes: Partial<Draft>, coalesceKey?: string) => {
     dispatch({ type: 'PATCH', changes, coalesceKey })
-    setShowRendered(false)
     setError('')
   }, [])
 
@@ -276,7 +262,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       }
       const result = await studioApi.save(projectId, current)
       for (const field of fields) trackAutoChoiceOverridden({ field, stage: 'editor' }, true)
-      dispatch({ type: 'COMMIT_SAVED', serverDraft: result, preserveLocalIfChanged: true })
+      dispatch({ type: 'COMMIT_SAVED', serverDraft: result, preserveLocalIfChanged: true, sentSnapshot: currentSnap })
       refresh()
       return result
     })()
@@ -356,15 +342,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     )
   }, [currentTime, patch])
 
-  const applyPortrait = () => {
-    if (!draft) return
-    const next = portraitDesign(draft)
-    dispatch({ type: 'REPLACE_DRAFT', draft: next })
-    setShowRendered(false)
-    setFraming(f => ({ ...f, result: undefined }))
-    void autoFrame(next, 'portrait_preset')
-  }
-
   const trimSilences = async () => {
     if (!draft) return
     setSilenceTrim({ busy: true })
@@ -373,7 +350,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       if (res.removed_count > 0 && res.scenes.length > 0) {
         setPreTrimScenes(draft.scenes)
         dispatch({ type: 'REPLACE_DRAFT', draft: { ...draft, scenes: res.scenes }, selectedScene: 0 })
-        setShowRendered(false)
         setSilenceTrim({ busy: false, canUndo: true, result: { removed_count: res.removed_count, removed_sec: res.removed_sec } })
       } else {
         setSilenceTrim({ busy: false, canUndo: !!preTrimScenes, result: { removed_count: 0, removed_sec: 0 } })
@@ -387,89 +363,119 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     if (!draft || !preTrimScenes) return
     dispatch({ type: 'REPLACE_DRAFT', draft: { ...draft, scenes: preTrimScenes }, selectedScene: 0 })
     setPreTrimScenes(null)
-    setShowRendered(false)
     setSilenceTrim({ busy: false })
   }
 
-  // Seek on the unified virtual clip timeline (maps cleanly across all scenes).
   const seekClipTime = useCallback((nextClipSec: number) => {
     const v = video.current
-    if (showRendered) {
-      const clamped = Math.max(0, Math.min(nextClipSec, renderedDuration || nextClipSec))
-      setClipTime(clamped)
-      setCurrentTime(clamped)
-      if (v) v.currentTime = clamped
-      return
-    }
     const loc = clipToSource(timeline, nextClipSec)
     if (!loc) return
     dispatch({ type: 'SELECT_SCENE', index: loc.sceneIndex })
     setClipTime(Math.max(0, Math.min(nextClipSec, timeline.totalDuration)))
     setCurrentTime(loc.sourceTime)
     if (v) v.currentTime = loc.sourceTime
-  }, [showRendered, renderedDuration, timeline])
+  }, [timeline])
 
   const seekSourceTime = useCallback((sourceSec: number) => {
-    if (showRendered) setShowRendered(false)
     const idx = timeline.segments.findIndex(seg => sourceSec >= seg.scene.start - 0.05 && sourceSec <= seg.scene.end + 0.05)
     const targetIdx = idx >= 0 ? idx : selectedScene
     dispatch({ type: 'SELECT_SCENE', index: targetIdx })
     setCurrentTime(sourceSec)
     setClipTime(sourceToClip(timeline, targetIdx, sourceSec))
     if (video.current) video.current.currentTime = sourceSec
-  }, [showRendered, timeline, selectedScene])
+  }, [timeline, selectedScene])
 
   const togglePlay = useCallback(() => {
     const v = video.current
     if (!v) return
     if (v.paused) {
-      if (!showRendered && scene && (v.currentTime < scene.start - 0.1 || v.currentTime >= scene.end - 0.05)) {
+      if (scene && (v.currentTime < scene.start - 0.1 || v.currentTime >= scene.end - 0.05)) {
         v.currentTime = scene.start
       }
       void v.play().catch(() => undefined)
     } else {
       v.pause()
     }
-  }, [showRendered, scene])
+  }, [scene])
 
   const splitAtPlayhead = useCallback(() => {
-    if (!draft || showRendered) return
+    if (!draft) return
     const res = splitSceneAt(draft.scenes, clipTime, crypto.randomUUID().replace(/-/g, '').slice(0, 12))
     if (!res.didSplit) {
       setNotice(t('studio.workbench.split_too_close'))
       return
     }
     dispatch({ type: 'REPLACE_DRAFT', draft: { ...draft, scenes: res.scenes }, selectedScene: res.selectedIndex })
-    setShowRendered(false)
     setNotice(t('studio.workbench.split_done'))
-  }, [draft, showRendered, clipTime])
+  }, [draft, clipTime])
+
+  // Sentence-level start/end extension & trimming against full source SRT.
+  const extendStartToCue = useCallback((cue: SubtitleCue) => {
+    if (!draft || !draft.scenes.length) return
+    const nextStart = Math.max(0, Number(cue.start.toFixed(2)))
+    const nextScenes = draft.scenes.map((sc, i) => (i === 0 ? { ...sc, start: Math.min(nextStart, sc.end - 0.5) } : sc))
+    const nextPkg = draft.packaging?.cues
+      ? {
+          ...draft.packaging,
+          cues: [{ start: cue.start, end: cue.end, text: cue.text, original: cue.text }, ...draft.packaging.cues]
+            .sort((a, b) => a.start - b.start),
+        }
+      : draft.packaging
+    patch({ scenes: nextScenes, ...(nextPkg ? { packaging: nextPkg } : {}) })
+    seekSourceTime(nextStart)
+  }, [draft, patch, seekSourceTime])
+
+  const extendEndToCue = useCallback((cue: SubtitleCue) => {
+    if (!draft || !draft.scenes.length) return
+    const maxEnd = sourceDuration ?? cue.end
+    const nextEnd = Math.min(maxEnd, Number(cue.end.toFixed(2)))
+    const lastIdx = draft.scenes.length - 1
+    const nextScenes = draft.scenes.map((sc, i) => (i === lastIdx ? { ...sc, end: Math.max(nextEnd, sc.start + 0.5) } : sc))
+    const nextPkg = draft.packaging?.cues
+      ? {
+          ...draft.packaging,
+          cues: [...draft.packaging.cues, { start: cue.start, end: cue.end, text: cue.text, original: cue.text }]
+            .sort((a, b) => a.start - b.start),
+        }
+      : draft.packaging
+    patch({ scenes: nextScenes, ...(nextPkg ? { packaging: nextPkg } : {}) })
+    seekSourceTime(cue.start)
+  }, [draft, sourceDuration, patch, seekSourceTime])
+
+  const trimFirstCue = useCallback(() => {
+    if (!draft || !draft.scenes.length) return
+    const list = draft.packaging?.cues?.length ? draft.packaging.cues : cues
+    if (list.length < 2) return
+    const nextStart = Number(list[1].start.toFixed(2))
+    const first = draft.scenes[0]
+    if (nextStart >= first.end - 0.5) return
+    const nextScenes = draft.scenes.map((sc, i) => (i === 0 ? { ...sc, start: nextStart } : sc))
+    const nextPkg = draft.packaging?.cues?.length
+      ? { ...draft.packaging, cues: draft.packaging.cues.slice(1) }
+      : draft.packaging
+    patch({ scenes: nextScenes, ...(nextPkg ? { packaging: nextPkg } : {}) })
+    seekSourceTime(nextStart)
+  }, [draft, cues, patch, seekSourceTime])
+
+  const trimLastCue = useCallback(() => {
+    if (!draft || !draft.scenes.length) return
+    const list = draft.packaging?.cues?.length ? draft.packaging.cues : cues
+    if (list.length < 2) return
+    const nextEnd = Number(list[list.length - 2].end.toFixed(2))
+    const lastIdx = draft.scenes.length - 1
+    const last = draft.scenes[lastIdx]
+    if (nextEnd <= last.start + 0.5) return
+    const nextScenes = draft.scenes.map((sc, i) => (i === lastIdx ? { ...sc, end: nextEnd } : sc))
+    const nextPkg = draft.packaging?.cues?.length
+      ? { ...draft.packaging, cues: draft.packaging.cues.slice(0, -1) }
+      : draft.packaging
+    patch({ scenes: nextScenes, ...(nextPkg ? { packaging: nextPkg } : {}) })
+    seekSourceTime(Math.max(last.start, nextEnd - 1.5))
+  }, [draft, cues, patch, seekSourceTime])
 
   useEffect(() => {
     if (draft) setMuted(!draft.original_audio)
   }, [draft?.original_audio])
-
-  // Keep video aligned when switching between source & rendered modes.
-  useEffect(() => {
-    const v = video.current
-    if (!v || !scene) return
-    if (!showRendered) {
-      v.currentTime = scene.start
-      setCurrentTime(scene.start)
-      setClipTime(sourceToClip(timeline, selectedScene, scene.start))
-    } else {
-      setClipTime(0)
-    }
-  }, [showRendered])
-
-  const switchDraft = useCallback((nextDraftId: string) => {
-    if (!nextDraftId || nextDraftId === draftId) return
-    const nextVariant = workspace.output_variants?.find(v => v.draft_id === nextDraftId)
-    const params = new URLSearchParams()
-    if (nextVariant) params.set('variant', nextVariant.id)
-    if (nextVariant?.render_job_id) params.set('export', nextVariant.render_job_id)
-    const qs = params.toString()
-    navigate(`/project/${projectId}/studio/${nextDraftId}${qs ? `?${qs}` : ''}`)
-  }, [draftId, workspace.output_variants, navigate, projectId])
 
   // Global desktop keyboard shortcuts (skipped while typing in inputs).
   useEffect(() => {
@@ -483,40 +489,26 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault()
         dispatch({ type: e.shiftKey ? 'REDO' : 'UNDO' })
-        setShowRendered(false)
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault()
         dispatch({ type: 'REDO' })
-        setShowRendered(false)
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault()
         void saveNow().catch(err => setError(t(errorText(err))))
-      } else if ((e.metaKey || e.ctrlKey) && e.key === '\\') {
-        e.preventDefault()
-        setRailCollapsed(v => !v)
       } else if ((e.key === 's' || e.key === 'S') && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault()
         splitAtPlayhead()
       } else if (e.key === 'ArrowRight') {
         e.preventDefault()
-        seekClipTime(clipTime + (e.shiftKey ? 2 : 0.5))
+        seekClipTime(clipTime + (e.shiftKey ? 1 : 0.1))
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault()
-        seekClipTime(clipTime - (e.shiftKey ? 2 : 0.5))
-      } else if (e.key === '[' || e.key === ']') {
-        const idx = workspace.drafts.findIndex(d => d.id === draftId)
-        if (idx >= 0) {
-          const next = workspace.drafts[idx + (e.key === ']' ? 1 : -1)]
-          if (next) {
-            e.preventDefault()
-            switchDraft(next.id)
-          }
-        }
+        seekClipTime(clipTime - (e.shiftKey ? 1 : 0.1))
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [publishJobId, togglePlay, saveNow, splitAtPlayhead, seekClipTime, clipTime, workspace.drafts, draftId, switchDraft])
+  }, [publishJobId, togglePlay, saveNow, splitAtPlayhead, seekClipTime, clipTime])
 
   const perform = async (kind: string, action: () => Promise<void>) => {
     setBusy(kind)
@@ -524,21 +516,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     try { await action() }
     catch (e) { setError(t(errorText(e))) }
     finally { setBusy('') }
-  }
-
-  const render = async () => {
-    await perform('render', async () => {
-      const savedDraft = await saveNow()
-      const job = await studioApi.export(projectId, savedDraft.id, savedDraft.revision, savedDraft, variantId)
-      setSearchParams({ ...(variantId && { variant: variantId }), export: job.job_id }, { replace: true })
-      refresh()
-      setNotice('渲染已开始，可以离开页面，之后在导出记录查看')
-    })
-  }
-
-  const rewrite = async () => {
-    if (!draft || !instruction.trim()) return
-    await perform('rewrite', async () => setSuggestion(await studioApi.rewrite(projectId, draft, instruction.trim())))
   }
 
   const jobs = workspace.jobs.filter(j => j.draft_id === draftId)
@@ -549,6 +526,66 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const exportState = draft ? draftExportState(draft, versionJobs, standalone) : undefined
   const currentJob = !dirty ? exportState?.completed || exportState?.failure : undefined
   const active = jobs.find(j => j.status === 'queued' || j.status === 'running')
+
+  const triggerDownloadJob = useCallback(async (jobId: string) => {
+    setDownloadingMp4(true)
+    try {
+      if (isDesktopDownload()) {
+        await observeStudioDownload(() => saveStudioExport(projectId, jobId), projectId, jobId)
+        markOutputTaken(projectId)
+        message.success(t('已保存到下载文件夹'))
+      } else {
+        markOutputTaken(projectId)
+        studioDownloadRequested(projectId, jobId)
+        const a = document.createElement('a')
+        a.href = studioApi.video(projectId, jobId, true)
+        a.download = ''
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+      }
+    } catch (e) {
+      setError(t(errorText(e)))
+    } finally {
+      setDownloadingMp4(false)
+    }
+  }, [projectId])
+
+  // Auto-save to disk as soon as a newly triggered Export MP4 job completes!
+  useEffect(() => {
+    const pendingId = pendingDownloadJobRef.current
+    if (!pendingId) return
+    const finished = jobs.find(j => j.job_id === pendingId)
+    if (!finished) return
+    if (finished.status === 'completed') {
+      pendingDownloadJobRef.current = null
+      setNotice('')
+      void triggerDownloadJob(finished.job_id)
+    } else if (finished.status === 'failed') {
+      pendingDownloadJobRef.current = null
+      setError(t(finished.error || '渲染失败'))
+    }
+  }, [jobs, triggerDownloadJob])
+
+  const exportAndSaveMp4 = async () => {
+    if (!dirty && currentJob?.status === 'completed') {
+      await triggerDownloadJob(currentJob.job_id)
+      return
+    }
+    await perform('render', async () => {
+      const savedDraft = await saveNow()
+      const job = await studioApi.export(projectId, savedDraft.id, savedDraft.revision, savedDraft, variantId)
+      pendingDownloadJobRef.current = job.job_id
+      setSearchParams({ ...(variantId && { variant: variantId }), export: job.job_id }, { replace: true })
+      refresh()
+      setNotice(t('正在渲染最新成片，完成后自动保存…'))
+    })
+  }
+
+  const rewrite = async () => {
+    if (!draft || !instruction.trim()) return
+    await perform('rewrite', async () => setSuggestion(await studioApi.rewrite(projectId, draft, instruction.trim())))
+  }
 
   if (publishJobId && loaded) {
     const publishedDraft = workspace.drafts.find(item => item.id === draftId)
@@ -585,15 +622,13 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   }
 
   const subtitlesOn = effectiveSubtitles(draft)
-  const previewUrl = currentJob?.status === 'completed' ? studioApi.video(projectId, currentJob.job_id) : ''
   const coverVariant = workspace.output_variants?.find(v => v.render_job_id === currentJob?.job_id && (!variantId || v.id === variantId))
   const effectiveCues = draft.packaging?.cues?.length ? draft.packaging.cues : cues
   const activeCue = effectiveCues.find(c => c.start <= currentTime && currentTime < c.end)
   const shotMode = frameModeAt(scene, currentTime)
   const currentCropX = cropAt(scene, currentTime, draft.crop_x ?? 0.5)
-  const canDragCrop = !showRendered && cropping && shotMode !== 'fit' && !!scene
+  const canDragCrop = cropping && shotMode !== 'fit' && !!scene
 
-  // Direct-manipulation horizontal crop drag on the video stage (with 0.50 magnetic center snap).
   const onStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!canDragCrop || !scene) return
     const startX = e.clientX
@@ -617,9 +652,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     const onUp = () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
-      if (moved) {
-        window.setTimeout(() => setDraggingCrop(false), 60)
-      }
+      if (moved) window.setTimeout(() => setDraggingCrop(false), 60)
     }
 
     window.addEventListener('pointermove', onMove)
@@ -629,16 +662,10 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const handleTimeUpdate = () => {
     const v = video.current
     if (!v) return
-    if (showRendered) {
-      setCurrentTime(v.currentTime)
-      setClipTime(v.currentTime)
-      return
-    }
     setCurrentTime(v.currentTime)
     if (!scene) return
     setClipTime(sourceToClip(timeline, selectedScene, v.currentTime))
 
-    // Seamless continuous multi-scene playback: step smoothly to next scene at end!
     if (v.currentTime >= scene.end - 0.04) {
       const nextIdx = selectedScene + 1
       if (nextIdx < draft.scenes.length) {
@@ -660,84 +687,41 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     }
   }
 
-  const showPkgTitle = !showRendered && !!draft.packaging && draft.packaging.title_enabled !== false && !!draft.packaging.title_lines?.some(l => l.trim())
+  const showPkgTitle = !!draft.packaging && draft.packaging.title_enabled !== false && !!draft.packaging.title_lines?.some(l => l.trim())
   const aspectDims = draft.aspect === 'portrait' ? '9:16 · 1080×1920' : draft.aspect === 'landscape' ? '16:9 · 1920×1080' : `${sourceSize.width}×${sourceSize.height}`
-  const effectiveExportMode: 'mp4' | 'nle' = nleExportOn ? exportMode : 'mp4'
-  const effectiveRailCollapsed = !workbenchOn || railCollapsed
 
   return (
     <div className="studio-wb">
       <EditorTopbar
-        projectName={projectName}
         draft={draft}
-        drafts={workspace.drafts}
-        showCompactSwitcher={workbenchOn && railCollapsed}
         saveStatus={saveStatus}
         canUndo={past.length > 0}
         canRedo={future.length > 0}
         busy={busy}
-        exportLabel={previewUrl ? t("查看已导出") : t("导出成片")}
-        exportCta={!previewUrl}
-        canPublish={Boolean(previewUrl && currentJob)}
+        exportBusy={busy === 'render' || !!active || downloadingMp4}
+        nleEnabled={nleExportOn}
         onBackOverview={() => navigate(`/project/${projectId}`)}
-        onSwitchDraft={switchDraft}
-        onUndo={() => { dispatch({ type: 'UNDO' }); setShowRendered(false) }}
-        onRedo={() => { dispatch({ type: 'REDO' }); setShowRendered(false) }}
-        onSaveNow={() => void perform('save', async () => { await saveNow(); setNotice('草稿已保存') })}
-        onDuplicate={() => setShowVariant(true)}
-        onExport={() => setShowExport(true)}
-        onPublish={previewUrl && currentJob ? () => navigate(studioPublishPreviewPath(projectId, draftId, currentJob.job_id, coverVariant?.id)) : undefined}
+        onRenameTitle={nextTitle => patch({ title: nextTitle }, 'title')}
+        onUndo={() => dispatch({ type: 'UNDO' })}
+        onRedo={() => dispatch({ type: 'REDO' })}
+        onSaveNow={() => void perform('save', async () => { await saveNow() })}
+        onExportMp4={() => void exportAndSaveMp4()}
+        onExportNle={() => setShowNleModal(true)}
       />
 
       <fieldset disabled={!!busy} className="studio-fieldset" style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        <div className={`studio-wb-body${effectiveRailCollapsed ? ' is-rail-collapsed' : ''}`}>
-          <ClipRail
-            projectId={projectId}
-            drafts={workspace.drafts}
-            activeDraftId={draftId}
-            variants={workspace.output_variants || []}
-            jobs={workspace.jobs}
-            onSelect={switchDraft}
-            onCollapse={() => setRailCollapsed(true)}
-            onNewFromCandidate={() => setPicker('append')}
-          />
-
+        <div className="studio-wb-body studio-wb-body--2col">
           <section className="studio-wb-center">
             <div className="studio-wb-stage-bar">
               <div className="studio-wb-stage-bar-group">
-                {workbenchOn && railCollapsed && (
-                  <button
-                    type="button"
-                    className="studio-wb-icon-btn"
-                    aria-label={t('studio.workbench.expand_rail')}
-                    title={`${t('studio.workbench.expand_rail')} (⌘\\)`}
-                    onClick={() => setRailCollapsed(false)}
+                {playbackError && (
+                  <Btn
+                    size="sm"
+                    disabled={['queued', 'running'].includes(sourcePreview.status)}
+                    onClick={() => void preparePreview()}
                   >
-                    <RailExpandIcon />
-                  </button>
-                )}
-                <Segmented
-                  size="sm"
-                  ariaLabel={t('studio.workbench.preview_mode')}
-                  value={showRendered && previewUrl ? 'rendered' : 'source'}
-                  options={[
-                    { value: 'source', label: t('studio.workbench.mode_source') },
-                    { value: 'rendered', label: previewUrl ? t('studio.workbench.mode_rendered') : t('studio.workbench.mode_not_rendered') },
-                  ]}
-                  onChange={val => {
-                    if (val === 'rendered') {
-                      if (previewUrl) setShowRendered(true)
-                      else void render()
-                    } else {
-                      setShowRendered(false)
-                    }
-                  }}
-                />
-                {dirty && (
-                  <span className="studio-wb-save-pill">
-                    <span className="studio-wb-dot studio-wb-dot--warn" />
-                    <span>{t('studio.workbench.unexported_changes')}</span>
-                  </span>
+                    {['queued', 'running'].includes(sourcePreview.status) ? t('正在生成兼容预览…') : t('原片无法播放 · 生成兼容预览')}
+                  </Btn>
                 )}
               </div>
               <div className="studio-wb-stage-meta ac-mono">
@@ -761,47 +745,34 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
                   onError={() => setPlaybackError(true)}
                   onLoadedData={() => setPlaybackError(false)}
                   src={
-                    showRendered && previewUrl
-                      ? previewUrl
-                      : sourcePreview.status === 'completed' && sourcePreview.version
-                        ? studioApi.compatibleSource(projectId, sourcePreview.version)
-                        : studioApi.source(projectId)
+                    sourcePreview.status === 'completed' && sourcePreview.version
+                      ? studioApi.compatibleSource(projectId, sourcePreview.version)
+                      : studioApi.source(projectId)
                   }
                   style={{
-                    objectFit: showRendered || draft.layout !== 'crop' || shotMode === 'fit' ? 'contain' : 'cover',
+                    objectFit: draft.layout !== 'crop' || shotMode === 'fit' ? 'contain' : 'cover',
                     objectPosition: `${currentCropX * 100}% 50%`,
                   }}
                   onClick={() => { if (!draggingCrop) togglePlay() }}
                   onLoadedMetadata={() => {
                     const v = video.current
                     if (!v) return
-                    if (showRendered) {
-                      setRenderedDuration(v.duration)
-                    } else {
-                      setSourceDuration(v.duration)
-                      if (v.videoWidth && v.videoHeight) setSourceSize({ width: v.videoWidth, height: v.videoHeight })
-                      if (pendingSeekRef.current) {
-                        v.currentTime = pendingSeekRef.current.sourceTime
-                        if (pendingSeekRef.current.autoPlay) void v.play().catch(() => undefined)
-                        pendingSeekRef.current = null
-                      } else if (scene) {
-                        v.currentTime = scene.start
-                      }
+                    setSourceDuration(v.duration)
+                    if (v.videoWidth && v.videoHeight) setSourceSize({ width: v.videoWidth, height: v.videoHeight })
+                    if (pendingSeekRef.current) {
+                      v.currentTime = pendingSeekRef.current.sourceTime
+                      if (pendingSeekRef.current.autoPlay) void v.play().catch(() => undefined)
+                      pendingSeekRef.current = null
+                    } else if (scene) {
+                      v.currentTime = scene.start
                     }
                   }}
                   onTimeUpdate={handleTimeUpdate}
                 />
 
-                {!showRendered && subtitlesOn && activeCue && (
+                {subtitlesOn && activeCue && (
                   <div className={`studio-caption-overlay studio-caption studio-caption--${draft.subtitle_style || 'clean'}`}>
                     {activeCue.text}
-                  </div>
-                )}
-
-                {!showRendered && scene?.role === 'hook' && (
-                  <div className="studio-wb-hook-pill">
-                    <i aria-hidden="true" />
-                    <span>{t('studio.hook.stageBadge', { duration: (scene.end - scene.start).toFixed(1) })}</span>
                   </div>
                 )}
 
@@ -814,10 +785,10 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
                   </div>
                 )}
 
-                {!showRendered && !draft.packaging && selectedScene === 0 && draft.hook && !artworkStyle && (
+                {!draft.packaging && selectedScene === 0 && draft.hook && !artworkStyle && (
                   <div className={`studio-hook studio-hook--${draft.title_style || 'plain'}`}>{draft.hook}</div>
                 )}
-                {!showRendered && !draft.packaging && selectedScene === 0 && draft.hook && artworkStyle && (
+                {!draft.packaging && selectedScene === 0 && draft.hook && artworkStyle && (
                   <TitleArtwork projectId={projectId} draft={draft} />
                 )}
 
@@ -825,7 +796,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
                   <div className="studio-wb-crop-guide" aria-hidden="true">
                     <div className="studio-wb-crop-safe" />
                     <div className={`studio-wb-crop-center${Math.abs(currentCropX - 0.5) < 0.02 ? ' is-snapped' : ''}`} />
-                    <div className="studio-wb-crop-hint">{t('studio.workbench.drag_crop_overlay')}</div>
                   </div>
                 )}
               </div>
@@ -840,14 +810,11 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
                       <span className="studio-muted">{active.status === 'queued' ? t('等待渲染') : t('渲染成片')} · {active.percent}%</span>
                     </div>
                   )}
-                  {loadError && <span className="studio-error">{t('任务状态暂时无法更新：')}{t(loadError)}</span>}
+                  {loadError && <span className="studio-error">{t(loadError)}</span>}
                   {error && <span className="studio-error" role="alert">{error}</span>}
                   {currentJob?.status === 'failed' && <span className="studio-error" role="alert">{t(currentJob.error || '')}</span>}
-                  {!error && !loadError && !active && notice && <span className="studio-muted" role="status">{t(notice)}</span>}
+                  {!error && !loadError && !active && notice && <span className="studio-muted" role="status">{notice}</span>}
                 </div>
-                {currentJob?.result?.warnings?.map(w => (
-                  <span className="studio-muted" key={w}>{t(w)}</span>
-                ))}
               </div>
             )}
 
@@ -858,119 +825,57 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
               clipTime={clipTime}
               playing={playing}
               muted={muted}
-              showRendered={showRendered}
-              renderedDuration={renderedDuration}
               sourceDuration={sourceDuration}
-              cues={effectiveCues}
-              originalAudio={draft.original_audio}
-              silenceTrim={silenceTrim}
               onTogglePlay={togglePlay}
               onToggleMute={() => setMuted(m => !m)}
               onSeekClipTime={seekClipTime}
+              onSeekSourceTime={seekSourceTime}
               onSelectScene={idx => dispatch({ type: 'SELECT_SCENE', index: idx })}
               onTrimScenes={(nextScenes, coalesceKey) => patch({ scenes: nextScenes }, coalesceKey)}
               onSplitAtPlayhead={splitAtPlayhead}
-              onTrimSilences={() => void trimSilences()}
-              onUndoSilenceTrim={undoSilenceTrim}
-              onAppendScene={() => setPicker('append')}
-              onReplaceScene={idx => setPicker(idx)}
-              onMoveScene={(idx, delta) => {
-                const moved = moveScene(draft, idx, delta)
-                dispatch({ type: 'REPLACE_DRAFT', draft: moved, selectedScene: idx + delta })
-                setShowRendered(false)
-              }}
               onDeleteScene={idx => {
                 if (draft.scenes.length <= 1) return
                 const nextScenes = draft.scenes.filter((_, i) => i !== idx)
                 dispatch({ type: 'REPLACE_DRAFT', draft: { ...draft, scenes: nextScenes }, selectedScene: Math.max(0, idx - 1) })
-                setShowRendered(false)
               }}
-              onOpenHook={hookStudioOn ? () => {
-                setInspectorTab('hook')
-                setShowRendered(false)
-                seekClipTime(0)
-              } : undefined}
             />
           </section>
 
           <EditorInspector
-            projectId={projectId}
             templateEditable={templatesOn}
-            hookEnabled={hookStudioOn}
             activeTab={inspectorTab}
             onTabChange={setInspectorTab}
-            onPreviewOpening={() => {
-              setShowRendered(false)
-              seekClipTime(0)
-            }}
-            onVersionsCreated={refresh}
             draft={draft}
             patch={patch}
             scene={scene}
             currentTime={currentTime}
             cues={cues}
+            sourceCues={sourceCues}
             onSeekSourceTime={seekSourceTime}
             onShot={setShot}
             framing={framing}
             onAutoFrame={() => void autoFrame()}
             onInstallFraming={() => void installFraming()}
-            onPortrait={applyPortrait}
             silenceTrim={silenceTrim}
             onTrimSilences={() => void trimSilences()}
             onUndoSilenceTrim={undoSilenceTrim}
-            coverControl={previewUrl && currentJob ? <ExportCoverButton projectId={projectId} job={currentJob} variant={coverVariant} /> : undefined}
+            coverControl={currentJob?.status === 'completed' ? <ExportCoverButton projectId={projectId} job={currentJob} variant={coverVariant} /> : undefined}
             instruction={instruction}
             onInstructionChange={setInstruction}
             onRewrite={() => void rewrite()}
             rewriteBusy={busy === 'rewrite'}
-            sourcePreview={sourcePreview}
-            playbackError={playbackError}
-            showRendered={showRendered}
-            onPreparePreview={() => void preparePreview()}
+            onExtendStartToCue={extendStartToCue}
+            onExtendEndToCue={extendEndToCue}
+            onTrimFirstCue={trimFirstCue}
+            onTrimLastCue={trimLastCue}
           />
         </div>
       </fieldset>
-
-      {picker !== null && (
-        <CandidatePicker
-          projectId={projectId}
-          mode={picker === 'append' ? 'append' : 'replace'}
-          onClose={() => setPicker(null)}
-          onChoose={candidate => {
-            try {
-              const next = applyCandidate(draft, candidate, picker, crypto.randomUUID())
-              dispatch({
-                type: 'REPLACE_DRAFT',
-                draft: next,
-                selectedScene: picker === 'append' ? draft.scenes.length : picker,
-              })
-              setShowRendered(false)
-              setPicker(null)
-              setNotice('镜头已更新，请保存后重新渲染。换镜头后请核对开头文案是否仍符合画面。')
-            } catch (e) {
-              setPicker(null)
-              setError(t(errorText(e)))
-            }
-          }}
-        />
-      )}
-
-      <DraftVariantDialog
-        open={showVariant}
-        projectId={projectId}
-        draft={draft}
-        onClose={() => setShowVariant(false)}
-        onCreated={created => {
-          try { localStorage.removeItem(localKey) } catch { /* The new server draft is already durable. */ }
-          navigate(`/project/${projectId}/studio/${created.id}`)
-        }}
-      />
 
       <Dialog
         open={!!suggestion}
         onClose={() => setSuggestion(null)}
         title={t('查看文案修改')}
-        description={t('确认后应用到当前草稿，镜头与声音保持原设置。')}
         footer={
           <div className="studio-actions">
             <Btn onClick={() => setSuggestion(null)}>{t('保留原稿')}</Btn>
@@ -978,7 +883,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
               if (suggestion) {
                 dispatch({ type: 'REPLACE_DRAFT', draft: { ...suggestion, revision: draft.revision } })
                 setSuggestion(null)
-                setShowRendered(false)
               }
             }}>{t('应用修改')}</Btn>
           </div>
@@ -988,72 +892,24 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
         <p>{suggestion?.hook || t('无开头文字')}</p>
       </Dialog>
 
-      <Dialog
-        open={showExport}
-        className="wb-export-dialog"
-        onClose={() => { if (!busy && !nleBusy) { setShowExport(false); setExportMode('mp4') } }}
-        title={previewUrl ? t("已导出成片") : t("导出成片")}
-        description={previewUrl ? t("当前版本已渲染完成，可直接下载已有成片，或重新渲染新版本。") : t("保存当前修改并渲染；已有输出会保留在导出记录。")}
-        footer={effectiveExportMode === 'mp4' ? (
-          <div className="studio-actions">
-            <Btn disabled={!!busy} onClick={() => setShowExport(false)}>{t('关闭')}</Btn>
-            {previewUrl && <Btn loading={busy === 'render' || !!active} disabled={!!active} onClick={render}>{t("重新渲染")}</Btn>}
-            {previewUrl && (
-              <Btn onClick={() => { setShowExport(false); navigate(studioPublishPreviewPath(projectId, draftId, currentJob!.job_id, coverVariant?.id)) }}>
-                {t('发布这版成片')}
-              </Btn>
-            )}
-            {previewUrl
-              ? <StudioDownloadLink className="ac-btn ac-btn--cta" projectId={projectId} jobId={currentJob!.job_id} />
-              : <Btn variant="cta" loading={busy === 'render' || !!active} disabled={!!active} onClick={render}>{t('确认导出')}</Btn>}
-          </div>
-        ) : undefined}
-      >
-        {nleExportOn && (
-          <div className="wb-export-mode">
-            <Segmented
-              value={effectiveExportMode}
-              onChange={v => { if (!nleBusy) setExportMode(v) }}
-              options={[
-                { value: 'mp4', label: t('studio.nle.modeMp4') },
-                { value: 'nle', label: t('studio.nle.modeNle') },
-              ]}
-            />
-          </div>
-        )}
-
-        {effectiveExportMode === 'mp4' ? (
-          <>
-            <div className="ac-row studio-export-title"><b>{t('成片')}</b><span title={draft.title}>{draft.title}</span></div>
-            <Row label={t('格式')}>MP4 · 30 fps</Row>
-            <Row label={t('画幅')}>{draft.aspect === 'portrait' ? '1080 × 1920' : draft.aspect === 'landscape' ? '1920 × 1080' : t('保持原尺寸')}</Row>
-            <Row label={t('文字语言')}>{draft.language === 'source' ? t('原语言') : languages.find(l => l.value === draft.language)?.label}</Row>
-            <Row label={t('片头标题')}>{draft.hook ? t(titlePresets.find(preset => preset.value === (draft.title_style || 'plain'))?.label ?? '') : t('无开头文字')}</Row>
-            <Row label={t('原声')}>{draft.original_audio ? t('保留') : t('已关闭')}</Row>
-            <Row label={t("字幕")}>{subtitlesOn?t("字幕压进画面"):t("已关闭")}</Row>
-            {showExport && previewUrl && currentJob
-              ? <ExportCover key={currentJob.job_id} projectId={projectId} job={currentJob} variant={coverVariant} />
-              : <Row label={t('封面')}>{t('导出时自动生成')}</Row>}
-            {currentJob?.status === 'completed' && !!currentJob.result?.warnings?.length && (
-              <div role="status" className="studio-muted">{currentJob.result.warnings.map(w => <p key={w}>{t(w)}</p>)}</div>
-            )}
-            {active && <ProgressLine percent={active.percent} />}
-            {!previewUrl && <p className="studio-muted">{t('任务在后台继续，关闭面板不会取消渲染。')}</p>}
-            {error && <p className="studio-error">{error}</p>}
-            {currentJob?.status === 'failed' && <p className="studio-error">{t(currentJob.error || '')}</p>}
-          </>
-        ) : (
+      {nleExportOn && (
+        <Dialog
+          open={showNleModal}
+          className="wb-export-dialog"
+          onClose={() => { if (!nleBusy) setShowNleModal(false) }}
+          title={t('studio.nle.modeNle')}
+        >
           <NleExportPanel
             projectId={projectId}
             draft={draft}
             subtitlesOn={subtitlesOn}
             cueCount={effectiveCues.length}
             onBeforeExport={saveNow}
-            onClose={() => { setShowExport(false); setExportMode('mp4') }}
+            onClose={() => setShowNleModal(false)}
             onBusyChange={setNleBusy}
           />
-        )}
-      </Dialog>
+        </Dialog>
+      )}
     </div>
   )
 }

@@ -11,10 +11,9 @@ test('projectApi.getProjects fetches larger pages and follows has_next paginatio
   assert.match(apiSrc, /pagination\?\.has_next/)
 })
 
-test('StudioEditor distinguishes already-rendered download dialog from fresh export and offers re-render', () => {
+test('StudioEditor reuses completed export when clean and renders fresh MP4 when dirty', () => {
   const editorSrc = read('src/features/studio/StudioEditor.tsx')
-  assert.match(editorSrc, /previewUrl\s*\?\s*t\("查看已导出"\)\s*:\s*t\("导出成片"\)/)
-  assert.match(editorSrc, /title=\{previewUrl\s*\?\s*t\("已导出成片"\)\s*:\s*t\("导出成片"\)\}/)
-  assert.match(editorSrc, /当前版本已渲染完成，可直接下载已有成片，或重新渲染新版本。/)
-  assert.match(editorSrc, /onClick=\{render\}>\{t\("重新渲染"\)\}/)
+  assert.match(editorSrc, /if \(!dirty && currentJob\?\.status === 'completed'\)/)
+  assert.match(editorSrc, /triggerDownloadJob\(currentJob\.job_id\)/)
+  assert.match(editorSrc, /studioApi\.export\(projectId, savedDraft\.id, savedDraft\.revision/)
 })

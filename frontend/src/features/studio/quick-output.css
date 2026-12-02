@@ -411,14 +411,15 @@
   border: 1px solid var(--ac-line);
   border-radius: 8px;
   font-size: 12px;
-  height: auto;
-  line-height: 1.35;
+  height: 34px;
+  line-height: 1.2;
   min-height: 34px;
   min-width: 0;
-  overflow-wrap: anywhere;
-  padding: 7px 6px;
+  overflow: hidden;
+  padding: 0 10px;
   text-align: center;
-  word-break: break-word;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .studio-output-card .ac-card-actions > .studio-card-edit-btn {
@@ -635,10 +636,11 @@
   flex-wrap: nowrap;
   gap: var(--style-gap);
   align-items: flex-start;
-  margin: 0;
-  padding: 6px 2px 4px;
+  margin: 0 -8px;
+  padding: 10px 8px 6px;
   overflow-x: auto;
   scroll-behavior: smooth;
+  scroll-padding-inline: 8px;
   scroll-snap-type: x proximity;
   scrollbar-width: none;
 }

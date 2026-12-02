@@ -17,25 +17,28 @@ test('L2 Studio Workbench routing and entrypoints are wired across Home, Project
   assert.match(card, /navigate\(`\/project\/\$\{project\.id\}\/studio`\)/)
 })
 
-test('StudioEditor wires 3-pane workbench, virtual continuous playback, crop drag, autosave, and shortcuts', () => {
+test('StudioEditor wires 2-column Clip Editor, continuous playback, crop drag, autosave, and shortcuts', () => {
   const editor = read('src/features/studio/StudioEditor.tsx')
   assert.match(editor, /EditorTopbar/)
-  assert.match(editor, /ClipRail/)
+  assert.match(editor, /studio-wb-body--2col/)
   assert.match(editor, /TimelineStrip/)
   assert.match(editor, /EditorInspector/)
   assert.match(editor, /AUTOSAVE_DELAY_MS = 1500/)
+  assert.match(editor, /sentSnapshot: currentSnap/)
   assert.match(editor, /onStagePointerDown/)
   assert.match(editor, /splitSceneAt/)
   assert.match(editor, /e\.code === 'Space'/)
   assert.match(editor, /type: e\.shiftKey \? 'REDO' : 'UNDO'/)
 })
 
-test('EditorInspector includes visual style cards, 4 tabs, and inline packaging cue editing', () => {
+test('EditorInspector includes 9:16 vertical template cards, 2 focused tabs (Style/Text), and inline multi-line cue editing', () => {
   const inspector = read('src/features/studio/editor/EditorInspector.tsx')
-  assert.match(inspector, /studio\.workbench\.tab_frame/)
-  assert.match(inspector, /studio\.workbench\.tab_subtitle/)
-  assert.match(inspector, /studio\.workbench\.tab_packaging/)
-  assert.match(inspector, /studio\.workbench\.tab_ai/)
+  assert.match(inspector, /value: 'style'/)
+  assert.match(inspector, /value: 'text'/)
+  assert.match(inspector, /studio-wb-tpl-thumb-916/)
   assert.match(inspector, /posterForTemplate/)
   assert.match(inspector, /patchPackagingCueText/)
+  assert.match(inspector, /studio-wb-cue-textarea/)
+  assert.match(inspector, /onExtendStartToCue/)
+  assert.match(inspector, /onExtendEndToCue/)
 })
