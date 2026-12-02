@@ -309,6 +309,18 @@ def render_draft(project_id, video, draft: Draft, job_id, progress, *, brand_out
         )
 
 
+def _canvas_matches_frame(spec, width: int, height: int) -> bool:
+    """Whether an HTML template's declared canvas aspects cover the rendered (width, height)."""
+    aspects = set(getattr(getattr(spec, 'canvas', None), 'aspects', ()) or ())
+    if not aspects:
+        return True
+    if height > width:
+        return 'portrait' in aspects
+    if width > height:
+        return 'landscape' in aspects
+    return 'square' in aspects
+
+
 def _encode_draft(
     project_id, video, draft, job_id, progress, info, w, h, warnings, keep_audio,
     entries, hook, font, *, brand_outro, html_template, html_fallback, features, safe_area,
@@ -327,55 +339,62 @@ def _encode_draft(
         from backend.services.studio.templates.registry import TemplateRegistryError, get
         try:
             overlay_spec = get(html_template)
-            overlay_grade = overlay_spec.base.grade or ''
-            overlay_packaging = draft.packaging
-            if overlay_packaging is None:
-                # Standalone drafts already translated these rows for the editor's language.
-                # Feed those same timed captions to HTML. Keep the classic fallback intact.
-                from backend.services.studio.packaging import draft_lines
-                overlay_packaging = {
-                    'captions_enabled': draft.subtitles, 'audience_language': draft.language,
-                    'cues': draft_lines(entries, [scene.model_dump() for scene in draft.scenes]),
-                }
-            effective_cp_overrides = draft.creator_pack
-            if overlay_spec and overlay_spec.base.creator_pack is not None:
-                from backend.services.studio import creator_pack as cp_mod
-                cp_spec = overlay_spec.base.creator_pack
-                pack = cp_mod.load_pack(template_registry.resolve_dir(html_template))
-                clip_start = min((s.start for s in draft.scenes), default=0.0)
-                clip_end = max((s.end for s in draft.scenes), default=0.0)
-                effective_cp_overrides = cp_mod.resolve_auto_camera_overrides(
-                    draft.creator_pack,
-                    video,
-                    layout_id=cp_spec.default_layout,
-                    start=clip_start,
-                    end=clip_end if clip_end > clip_start else None,
-                    pack=pack,
+            if packaging_html.templates_requested(features) and not _canvas_matches_frame(overlay_spec, w, h):
+                overlay_spec = None
+                overlay_job = packaging_html.OverlayJob(
+                    None, 'classic', False, 'aspect_mismatch', 'none', 'skipped',
+                    requested_template=html_template,
                 )
-            overlay_job = packaging_html.prepare_overlay(
-                project_id, html_template, overlay_packaging,
-                sum(audio.scene_duration(scene) for scene in draft.scenes),
-                features=features, safe_area=safe_area, scenes=draft.scenes,
-                creator_pack_overrides=effective_cp_overrides,
-            )
-            if (
-                overlay_job
-                and overlay_job.path
-                and overlay_spec
-                and overlay_spec.base.subject_layer
-                and overlay_spec.overlay.back_entry
-            ):
-                from backend.services.studio import subject_matte
-                if subject_matte.ensure_ready():
-                    back_job = packaging_html.prepare_overlay(
-                        project_id, html_template, overlay_packaging,
-                        sum(audio.scene_duration(scene) for scene in draft.scenes),
-                        features=features, safe_area=safe_area, scenes=draft.scenes,
-                        creator_pack_overrides=effective_cp_overrides,
-                        entry=overlay_spec.overlay.back_entry,
+            else:
+                overlay_grade = overlay_spec.base.grade or ''
+                overlay_packaging = draft.packaging
+                if overlay_packaging is None:
+                    # Standalone drafts already translated these rows for the editor's language.
+                    # Feed those same timed captions to HTML. Keep the classic fallback intact.
+                    from backend.services.studio.packaging import draft_lines
+                    overlay_packaging = {
+                        'captions_enabled': draft.subtitles, 'audience_language': draft.language,
+                        'cues': draft_lines(entries, [scene.model_dump() for scene in draft.scenes]),
+                    }
+                effective_cp_overrides = draft.creator_pack
+                if overlay_spec and overlay_spec.base.creator_pack is not None:
+                    from backend.services.studio import creator_pack as cp_mod
+                    cp_spec = overlay_spec.base.creator_pack
+                    pack = cp_mod.load_pack(template_registry.resolve_dir(html_template))
+                    clip_start = min((s.start for s in draft.scenes), default=0.0)
+                    clip_end = max((s.end for s in draft.scenes), default=0.0)
+                    effective_cp_overrides = cp_mod.resolve_auto_camera_overrides(
+                        draft.creator_pack,
+                        video,
+                        layout_id=cp_spec.default_layout,
+                        start=clip_start,
+                        end=clip_end if clip_end > clip_start else None,
+                        pack=pack,
                     )
-                    if back_job and back_job.path:
-                        back_overlay_path = back_job.path
+                overlay_job = packaging_html.prepare_overlay(
+                    project_id, html_template, overlay_packaging,
+                    sum(audio.scene_duration(scene) for scene in draft.scenes),
+                    features=features, safe_area=safe_area, scenes=draft.scenes,
+                    creator_pack_overrides=effective_cp_overrides,
+                )
+                if (
+                    overlay_job
+                    and overlay_job.path
+                    and overlay_spec
+                    and overlay_spec.base.subject_layer
+                    and overlay_spec.overlay.back_entry
+                ):
+                    from backend.services.studio import subject_matte
+                    if subject_matte.ensure_ready():
+                        back_job = packaging_html.prepare_overlay(
+                            project_id, html_template, overlay_packaging,
+                            sum(audio.scene_duration(scene) for scene in draft.scenes),
+                            features=features, safe_area=safe_area, scenes=draft.scenes,
+                            creator_pack_overrides=effective_cp_overrides,
+                            entry=overlay_spec.overlay.back_entry,
+                        )
+                        if back_job and back_job.path:
+                            back_overlay_path = back_job.path
         except (project_cancellation.ProjectDeleted, project_cancellation.JobStopped):
             raise
         except Exception as error:  # noqa: BLE001 - overlay capture/fill failure always degrades to classic
@@ -505,7 +524,12 @@ def _encode_draft(
                         elif packaged:
                             from backend.services.studio import packaging_render
                             ass_path = folder / f'{i}.ass'
-                            ass_path.write_text(packaging_render.scene_ass(draft.packaging, draft.scenes, i, layout=draft.layout), encoding='utf-8')
+                            ass_path.write_text(
+                                packaging_render.scene_ass(
+                                    draft.packaging, draft.scenes, i, layout=draft.layout, width=w, height=h,
+                                ),
+                                encoding='utf-8',
+                            )
                             built = packaging_render.scene_video_graph(draft, scene, i, ass_path, w, h)
                         else:
                             built = _build_filter(req, spec, srt if body else None, title if hook and i == 0 and draft.title_style == 'plain' else None, font, draft.subtitle_style)
