@@ -1070,7 +1070,9 @@ class ChatGPTSubscriptionProvider(LLMProvider):
                 timed_out=(exc.code == "timeout"),
             )
             raw_body = getattr(exc, "body", None)
-            if isinstance(raw_body, dict) and raw_body:
+            if exc.code in ("network_error", "stream_interrupted"):
+                transport.body = "connection error"
+            elif isinstance(raw_body, dict) and raw_body:
                 transport.body = raw_body
             else:
                 upstream_code = getattr(exc, "upstream_code", "") or exc.code

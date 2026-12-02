@@ -677,6 +677,16 @@ def test_siwc_validation_and_provider_classify_http_and_sse_errors_accurately(si
         prov.call("hello")
     assert classify_exception(exc_info.value).error_type is UpstreamErrorType.MODEL_NOT_FOUND
 
+    # 3. network_error classifies as CONNECTION instead of collapsing to unknown.
+    monkeypatch.setattr(
+        ort,
+        "call_responses_stream",
+        lambda **kw: (_ for _ in ()).throw(ResponsesTransportError("network_error", "Could not reach ChatGPT.", retryable=True)),
+    )
+    with pytest.raises(Exception) as net_exc:
+        prov.call("hello")
+    assert classify_exception(net_exc.value).error_type is UpstreamErrorType.CONNECTION
+
 
 def test_model_registry_discover_uses_live_siwc_models_when_connected(siwc_env, monkeypatch):
     """Regression for #771 Part 2: /ai-models/discover must return live account models for connected SIWC."""
