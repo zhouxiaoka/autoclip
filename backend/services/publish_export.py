@@ -98,7 +98,9 @@ def cjk_font_family(font: Path) -> str:
     stem = font.name.lower()
     families = (
         ('pingfang', 'PingFang SC'),
-        ('stheiti', 'STHeiti'),
+        # STHeiti Light/Medium.ttc install the family "Heiti SC"; "STHeiti" is only a
+        # downloadable-font name, and CoreText blocks on that download in a headless render.
+        ('stheiti', 'Heiti SC'),
         ('arial unicode', 'Arial Unicode MS'),
         ('notosanscjk', 'Noto Sans CJK SC'),
         ('wqy', 'WenQuanYi Micro Hei'),
