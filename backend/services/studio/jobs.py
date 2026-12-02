@@ -249,6 +249,12 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
             job.update(values)
         store.change(project_id, mutate)
 
+    def report_progress(p):
+        try:
+            update(percent=p)
+        except (OSError, TimeoutError, store.LockTimeout) as err:
+            logger.warning('Studio render progress write skipped (%s)', type(err).__name__)
+
     def _schedule_qa():
         """Enqueue shadow checks only after the export is already completed."""
         nonlocal qa_scheduled
@@ -282,7 +288,7 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                     render_kwargs['requested_template'] = requested_template
             try:
                 result = render_draft(
-                    project_id, source(project_id), draft, job_id, lambda p: update(percent=p),
+                    project_id, source(project_id), draft, job_id, report_progress,
                     **render_kwargs,
                 )
             except Exception as first_error:
@@ -293,7 +299,7 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                 time.sleep(0.5)
                 project_cancellation.checkpoint(project_id)
                 result = render_draft(
-                    project_id, source(project_id), draft, job_id, lambda p: update(percent=p),
+                    project_id, source(project_id), draft, job_id, report_progress,
                     **render_kwargs,
                 )
         elapsed = round((monotonic() - started) * 1000)
@@ -856,8 +862,9 @@ def _apply_strategy(draft, strategy_id, *, burned_subtitles=False, layout=None, 
     return Draft.model_validate(value)
 
 
-def _complete_thought_bounds(project_id, clips):
+def _complete_thought_bounds(project_id, clips, *, refine_indices=None):
     """Clip bounds that start and end on complete sentences, and complete thoughts when a text model is set up."""
+    from backend.core.job_budget import JobDurationExceeded, budget_expired, clip_job_active, clip_step_budget
     from backend.services.studio import boundaries
     try:
         from backend.services.publish_export import _load_srt_entries
@@ -882,7 +889,16 @@ def _complete_thought_bounds(project_id, clips):
             # Optional silence snapping must never abort production if ffprobe/ffmpeg
             # hits a transient Windows OSError (PYTHON-FASTAPI-8K).
             logger.warning('audio silence probe unavailable for project %s; continuing without silence snap', project_id)
-        return boundaries.refine_clips(rows, clips, call, silences)
+        try:
+            if clip_job_active():
+                with clip_step_budget(120, reserve_seconds=60):
+                    return boundaries.refine_clips(rows, clips, call, silences, refine_indices=refine_indices)
+            return boundaries.refine_clips(rows, clips, call, silences, refine_indices=refine_indices)
+        except JobDurationExceeded:
+            if budget_expired():
+                raise
+            logger.warning('Boundary refinement step budget exhausted for project %s; keeping sentence bounds', project_id)
+            return [boundaries.sentence_bounds(rows, s, e, silences) for s, e in clips]
 
 
 MAX_DRAFT_OVERLAP = 0.5  # share of the shorter clip two content drafts may have in common
@@ -937,7 +953,11 @@ def _drafts_from_content_clips(
         picked.append((clip, start, end))
     if not picked:
         return []
-    bounds = _complete_thought_bounds(project_id, [(s, e) for _, s, e in picked])
+    refine_indices = None
+    if len(picked) > AUTO_RENDER_LIMIT:
+        top_order = sorted(range(len(picked)), key=lambda i: _score(picked[i][0]), reverse=True)
+        refine_indices = set(top_order[:AUTO_RENDER_LIMIT])
+    bounds = _complete_thought_bounds(project_id, [(s, e) for _, s, e in picked], refine_indices=refine_indices)
     win_start = win_end = None
     if isinstance(window, dict) and window.get('end') is not None:
         try:
@@ -2841,7 +2861,14 @@ def confirm_project(project_id, body):
         if plan.get('id') != body.plan_id or (state.get('analysis') or {}).get('status') != 'awaiting_confirmation':
             raise store.ConflictError('方案已变化或任务已开始，请刷新后确认')
         route = body.analysis_mode or plan.get('recommended_analysis', 'subtitle')
-        _check_production_route(project_id, route, body.goals)
+    # Run external preflight / ffprobe checks outside the global store lock so other projects stay responsive.
+    _check_production_route(project_id, route, body.goals)
+    with store.lock:
+        state = store.recover(project_id)
+        plan = state.get('plan') or {}
+        if plan.get('id') != body.plan_id or (state.get('analysis') or {}).get('status') != 'awaiting_confirmation':
+            raise store.ConflictError('方案已变化或任务已开始，请刷新后确认')
+        route = body.analysis_mode or plan.get('recommended_analysis', 'subtitle')
         previous = deepcopy(state)
         plan['confirmed_analysis'] = route
         plan['selected_goals'] = body.goals

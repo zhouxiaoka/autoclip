@@ -42,6 +42,7 @@ class LLMManager:
         
         self.settings_file = settings_file or self._get_default_settings_file()
         self.current_provider: Optional[LLMProvider] = None
+        self._init_error_type: Optional[str] = None
         self._settings_mtime: Optional[float] = None
         self._settings_hash = None
         self.settings = self._load_settings()
@@ -381,6 +382,7 @@ class LLMManager:
     
     def _initialize_provider(self):
         """初始化当前提供商"""
+        self._init_error_type = None
         try:
             provider_type = ProviderType(self.settings.get("llm_provider", "dashscope"))
             model_name = self.settings.get("model_name", "qwen-plus")
@@ -419,6 +421,7 @@ class LLMManager:
                 
         except Exception as e:
             logger.error("初始化提供商失败: %s", sanitize_exception_text(e))
+            self._init_error_type = type(e).__name__
             self.current_provider = None
 
     def _get_provider_kwargs(self, provider_type: ProviderType) -> Dict[str, Any]:
@@ -649,6 +652,9 @@ class LLMManager:
             logger.info("LLM 缓存命中")
             return cache_path.read_text(encoding="utf-8")
         if not provider:
+            init_error = (info.get("init_error_type") if isinstance(info, dict) else None) or getattr(self, "_init_error_type", None)
+            if init_error:
+                raise RuntimeError(f"LLM提供商初始化失败 ({init_error})，请检查服务商配置或重启应用")
             raise ValueError("未配置LLM提供商，请自备 API Key 并到「设置 → 服务商与模型」填写")
 
         saved = str(info.get("model") or getattr(provider, "model_name", "") or "").strip()
@@ -859,6 +865,8 @@ class LLMManager:
         if self.settings.get('connection_provider'):
             info['provider'] = self.settings['connection_provider']
             info['display_name'] = self.settings['connection_name']
+        if getattr(self, "_init_error_type", None) and self.current_provider is None:
+            info["init_error_type"] = self._init_error_type
         return info
     
     def _get_provider_display_name(self, provider_type: ProviderType) -> str:

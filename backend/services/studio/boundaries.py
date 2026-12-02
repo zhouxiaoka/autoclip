@@ -376,7 +376,7 @@ def neighbor_limits(clips: list[tuple[float, float]]) -> list[tuple[float, float
 
 
 def refine_clips(rows: list[Row], clips: list[tuple[float, float]], call: Callable[[str, dict], dict] | None = None,
-                 silences: SilenceFinder | None = None) -> list[tuple[float, float]]:
+                 silences: SilenceFinder | None = None, *, refine_indices: set[int] | None = None) -> list[tuple[float, float]]:
     """Sentence-snapped bounds for every clip; model-refined where the model gives a valid answer.
 
     A model answer that reaches into a neighbouring clip keeps pass 1 instead.
@@ -385,8 +385,15 @@ def refine_clips(rows: list[Row], clips: list[tuple[float, float]], call: Callab
     if call is None or not rows:
         return snapped
 
+    from backend.core.job_budget import budget_expired
+    from backend.pipeline.concurrency import effective_workers
+
     def one(item):
-        (s, e), fallback, (lo, hi) = item
+        idx, (s, e), fallback, (lo, hi) = item
+        if refine_indices is not None and idx not in refine_indices:
+            return fallback
+        if budget_expired():
+            return fallback
         try:
             refined = refine_with_model(rows, s, e, call, silences)
         except Exception as error:  # noqa: BLE001 - boundary polish never blocks output
@@ -400,5 +407,9 @@ def refine_clips(rows: list[Row], clips: list[tuple[float, float]], call: Callab
         return refined
 
     from backend.core.llm_usage import run_in_context
-    with ThreadPoolExecutor(max_workers=4, thread_name_prefix='studio-bounds') as pool:
-        return list(pool.map(run_in_context(one), zip(clips, snapped, neighbor_limits(clips))))
+    workers = max(1, min(4, int(effective_workers() or 1)))
+    items = list(zip(range(len(clips)), clips, snapped, neighbor_limits(clips)))
+    if workers <= 1:
+        return [one(item) for item in items]
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='studio-bounds') as pool:
+        return list(pool.map(run_in_context(one), items))
