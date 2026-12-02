@@ -131,3 +131,126 @@ def test_template_filters_truncates_overlong_hook_instead_of_aborting_render(tmp
     # Direct title_layout contract remains strict for validation tests.
     with pytest.raises(ValueError, match="太长"):
         titles.title_layout("非常长的文字" * 100, "card", 1080, 1920)
+
+
+def test_classic_scene_render_degrades_to_clean_video_when_subtitle_filter_fails(monkeypatch, tmp_path):
+    """When classic subtitle/title filter encoding fails, render retries once without subtitle/title filters and warns."""
+    from types import SimpleNamespace
+    from backend.services import video_encoder
+    from backend.services.studio import audio, render
+    from backend.services.studio.models import Draft, Scene
+
+    proj = tmp_path / "proj"
+    (proj / "output" / "studio").mkdir(parents=True)
+    monkeypatch.setattr(render, "directory", lambda _pid: proj)
+    monkeypatch.setattr(render.project_cancellation, "checkpoint", lambda _pid: None)
+    monkeypatch.setattr(render.project_cancellation, "run", lambda cmd, **kw: (Path(cmd[-1]).write_bytes(b"mp4"), SimpleNamespace(returncode=0, stdout=b"", stderr=b""))[1])
+    monkeypatch.setattr(render, "_probe", lambda _p: {"width": 1080, "height": 1920, "duration": 10.0, "fps": 30.0})
+    monkeypatch.setattr(render, "_decoded_video_seconds", lambda _p, _fps, _exp: 10.0)
+    monkeypatch.setattr(render, "_replace_output", lambda src, dst: dst.write_bytes(src.read_bytes()))
+    monkeypatch.setattr("backend.services.output_branding.append_outro", lambda src, dst, **_k: (dst.write_bytes(src.read_bytes()), False)[1])
+    monkeypatch.setattr(audio, "scene_duration", lambda s: s.end - s.start)
+
+    seen_cmds = []
+
+    def fake_run_with_fallback(build_fn, _run_fn):
+        full = build_fn("libx264")
+        seen_cmds.append(full)
+        if len(seen_cmds) == 1:
+            return SimpleNamespace(returncode=1, stderr="libass subtitle filter failed")
+        Path(full[-1]).write_bytes(b"mkv")
+        return SimpleNamespace(returncode=0, stderr="")
+
+    monkeypatch.setattr(video_encoder, "run_with_fallback", fake_run_with_fallback)
+
+    draft = Draft(
+        id="d1",
+        title="Subtitle fallback",
+        scenes=[Scene(id="s1", label="A", start=0.0, end=10.0)],
+        subtitles=True,
+        hook="开场标题",
+        title_style="plain",
+        aspect="portrait",
+    )
+    entries = [{"start_time": "00:00:00,000", "end_time": "00:00:05,000", "text": "字幕内容"}]
+    warnings = []
+    from backend.services.studio.packaging_render import FONT_DIR
+    result = render._encode_draft(
+        "p1", tmp_path / "src.mp4", draft, "j1", lambda _p: None,
+        {"width": 1080, "height": 1920, "duration": 20.0},
+        1080, 1920, warnings, False, entries, "开场标题", FONT_DIR / "NotoSansSC-Medium.ttf",
+        brand_outro=False, html_template=None, html_fallback=None,
+        features=None, safe_area="xiaohongshu", requested_template=None,
+    )
+    assert len(seen_cmds) == 2
+    assert "subtitles=" in " ".join(seen_cmds[0])
+    assert "subtitles=" not in " ".join(seen_cmds[1])
+    assert "drawtext=" not in " ".join(seen_cmds[1])
+    assert any("降级" in w for w in result["warnings"])
+
+
+def test_store_replace_state_survives_five_transient_windows_permission_locks(monkeypatch, tmp_path):
+    """_replace_state retries long enough (~1.8s) to survive brief Windows Defender/Explorer locks."""
+    from backend.services.studio import store
+
+    src = tmp_path / "a.tmp"
+    dst = tmp_path / "a.json"
+    src.write_text("{}", encoding="utf-8")
+
+    attempts = {"n": 0}
+    real_replace = store.os.replace
+
+    def flaky_replace(a, b):
+        attempts["n"] += 1
+        if attempts["n"] <= 5:
+            err = PermissionError("sharing violation")
+            err.winerror = 32
+            raise err
+        return real_replace(a, b)
+
+    monkeypatch.setattr(store.os, "replace", flaky_replace)
+    monkeypatch.setattr(store, "sleep", lambda _s: None)
+    store._replace_state(src, dst)
+    assert attempts["n"] == 6
+    assert dst.read_text(encoding="utf-8") == "{}"
+
+
+def test_sensevoice_worker_uses_project_cancellation_and_bounded_timeout(monkeypatch, tmp_path):
+    """SenseVoice worker runs via project_cancellation.run, transcribe bounds timeout, and worker sets HF timeouts."""
+    import wave
+    from types import SimpleNamespace
+    from backend.core import project_cancellation
+    from backend.services import sensevoice_runtime
+
+    called = []
+
+    def fake_cancel_run(cmd, **kwargs):
+        called.append((cmd, kwargs))
+        # When ffmpeg extracts audio, write a valid 1-second wav file
+        if "-ac" in cmd:
+            wav_path = Path(cmd[-1])
+            with wave.open(str(wav_path), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(16000)
+                wf.writeframes(b"\x00\x00" * 16000)
+        elif "sensevoice_worker.py" in " ".join(cmd):
+            res_idx = cmd.index("--result") + 1
+            Path(cmd[res_idx]).write_text('[{"text": "你好", "words": ["你", "好"], "timestamp": [[0, 400], [450, 900]]}]', encoding="utf-8")
+        return SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(project_cancellation, "run", fake_cancel_run)
+    monkeypatch.setattr(sensevoice_runtime, "root", lambda: tmp_path)
+    monkeypatch.setattr(sensevoice_runtime, "status", lambda: {"status": "ready"})
+
+    with project_cancellation.bind("p1"):
+        out = sensevoice_runtime.transcribe(tmp_path / "in.mp4", output=tmp_path / "out.srt", timeout=0)
+    assert out.is_file()
+    worker_calls = [(c, kw) for c, kw in called if "sensevoice_worker.py" in " ".join(c)]
+    assert len(worker_calls) == 1
+    assert isinstance(worker_calls[0][1].get("timeout"), (int, float))
+    assert worker_calls[0][1]["timeout"] >= 600
+
+    worker_src = (Path(sensevoice_runtime.__file__).with_name("sensevoice_worker.py")).read_text(encoding="utf-8")
+    assert "HF_HUB_DOWNLOAD_TIMEOUT" in worker_src
+    assert "HF_HUB_ETAG_TIMEOUT" in worker_src

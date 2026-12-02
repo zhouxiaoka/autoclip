@@ -41,6 +41,8 @@ def main():
     sys.path.insert(0, str(runtime))
     os.environ.update(OMP_NUM_THREADS='2', MKL_NUM_THREADS='2', NUMBA_NUM_THREADS='2',
                       HF_HOME=str(args.root / 'models'), HF_HUB_DISABLE_PROGRESS_BARS='1')
+    os.environ.setdefault('HF_HUB_DOWNLOAD_TIMEOUT', '120')
+    os.environ.setdefault('HF_HUB_ETAG_TIMEOUT', '30')
     if args.action == 'transcribe':
         os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', MODELSCOPE_OFFLINE='1')
     if args.deny_network:

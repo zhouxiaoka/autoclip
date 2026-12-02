@@ -604,6 +604,42 @@ def _encode_draft(
                             overlay_path = None
                             overlay_job = OverlayJob(None, 'classic', True, 'encode', 'encode', 'downgraded', requested_template=html_template or 'classic')
                             raise HtmlRetry()
+                        if proc.returncode and not scene_overlay and (packaged or bool(body) or artwork is not None or (hook and i == 0)):
+                            bare_built = _build_filter(req, spec, None, None, None, draft.subtitle_style)
+                            bare_cmd = [get_ffmpeg_path(), '-v', 'error', *render_limits.input_args(), '-ss', str(scene.start), '-i', str(video)]
+                            if keep_audio:
+                                bare_cmd += ['-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000']
+                            bare_cmd += ['-t', str(duration)]
+                            bare_graph = None
+                            if bare_built:
+                                bare_graph, bare_last = bare_built
+                                bare_graph = bare_graph.replace(f'[fg]scale={w}:-2[fg2]', f'[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[fg2]')
+                                if draft.layout == 'crop':
+                                    from backend.services.studio.framing import layout_filter
+                                    bare_graph = bare_graph.replace(f'[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}[base]', layout_filter(scene, draft.crop_x, w, h))
+                                bare_cmd += ['-map', f'[{bare_last}]']
+                            else:
+                                bare_cmd += ['-map', '0:v:0']
+                            if keep_audio:
+                                bare_graph = ';'.join(filter(None, [bare_graph, audio.cut_filters(1, duration)]))
+                                bare_cmd += ['-map', '[audioout]', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2']
+                            else:
+                                bare_cmd += ['-an']
+                            if bare_graph:
+                                bare_cmd += ['-filter_complex', bare_graph]
+
+                            def build_bare(name, base=bare_cmd, clip_path=clip_path, pack_name=pack_name):
+                                return [*base, *video_encoder.packaging_h264_args(
+                                    w, h, visual=None, packaging=pack_name, name=name,
+                                ), '-r', '30', *render_limits.output_args(), '-y', str(clip_path)]
+
+                            logger.warning('Classic scene %d filter render failed; retrying without subtitle/title overlay', i)
+                            fallback_proc = video_encoder.run_with_fallback(build_bare, run)
+                            if fallback_proc.returncode == 0:
+                                proc = fallback_proc
+                                degrade_note = '字幕或标题滤镜渲染失败，已降级为纯净成片'
+                                if degrade_note not in warnings:
+                                    warnings.append(degrade_note)
                         if proc.returncode:
                             raise RuntimeError('渲染镜头失败：' + proc.stderr[-600:])
                         parts.append(clip_path)

@@ -136,6 +136,13 @@ def _log_subprocess_failure(stage, log):
     logger.error('SenseVoice %s failed: %s', stage, log.read().decode('utf-8', errors='replace'))
 
 
+def _run_subprocess(command, **kwargs):
+    from backend.core import project_cancellation
+    if project_cancellation._current.get():
+        return project_cancellation.run(command, **kwargs)
+    return subprocess.run(command, **kwargs)
+
+
 def worker(action, result, audio=None, language='auto', timeout=None, deny_network=False):
     command = [sys.executable, '-S', str(Path(__file__).with_name('sensevoice_worker.py')),
                action, '--root', str(root()), '--result', str(result), '--language', language]
@@ -146,9 +153,9 @@ def worker(action, result, audio=None, language='auto', timeout=None, deny_netwo
     # Logs can contain private text. Keep them in the local diagnostic log only.
     with tempfile.TemporaryFile() as log:
         try:
-            completed = subprocess.run(command, stdout=log, stderr=log, timeout=timeout,
-                                       env={**os.environ, 'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8',
-                                            'PYTHONFAULTHANDLER': '1'})
+            completed = _run_subprocess(command, stdout=log, stderr=log, timeout=timeout,
+                                        env={**os.environ, 'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8',
+                                             'PYTHONFAULTHANDLER': '1'})
         except subprocess.TimeoutExpired:
             _log_subprocess_failure('worker timeout', log)
             raise  # Preserve the transcription timeout classification.
@@ -244,6 +251,7 @@ def uninstall():
 
 
 def transcribe(video, output=None, language='auto', timeout=0, *, deny_network=False):
+    from backend.core import project_cancellation
     from backend.services.sensevoice_alignment import aligned_cues
     from backend.utils.speech_recognizer import SpeechRecognitionError, SpeechRecognizer
     from backend.utils.word_timing import write_word_timing
@@ -252,18 +260,19 @@ def transcribe(video, output=None, language='auto', timeout=0, *, deny_network=F
         raise SpeechRecognitionError('SenseVoiceSmall 支持中文、粤语、英语、日语和韩语，请选择支持的语言或自动检测')
     output = Path(output) if output else Path(video).with_suffix('.srt')
     try:
-        with operation(), tempfile.TemporaryDirectory(prefix='autoclip-sensevoice-') as temporary:
+        with operation(), tempfile.TemporaryDirectory(prefix='autoclip-sensevoice-', ignore_cleanup_errors=True) as temporary:
             if status()['status'] != 'ready':
                 raise RuntimeError('SenseVoice 尚未就绪，请到「设置 → 默认模型 → 语音转字幕」准备 SenseVoiceSmall 模型')
             audio, result = Path(temporary) / 'audio.wav', Path(temporary) / 'result.json'
-            extracted = subprocess.run([get_ffmpeg_path(), '-nostdin', '-v', 'error', '-y', '-i', str(video),
-                                        '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', str(audio)],
-                                       capture_output=True, timeout=timeout or 300)
+            extracted = _run_subprocess([get_ffmpeg_path(), '-nostdin', '-v', 'error', '-y', '-i', str(video),
+                                         '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', str(audio)],
+                                        capture_output=True, timeout=timeout or 300)
             if extracted.returncode:
                 raise RuntimeError('SenseVoice 无法读取视频音轨，请确认视频包含可播放的人声')
             with wave.open(str(audio), 'rb') as source:
                 duration_ms = source.getnframes() * 1000 // source.getframerate()
-            worker('transcribe', result, audio, language, timeout or None, deny_network)
+            worker_timeout = timeout if timeout else max(600, int(duration_ms / 1000 * 3) + 120)
+            worker('transcribe', result, audio, language, worker_timeout, deny_network)
             cues = aligned_cues(json.loads(result.read_text(encoding='utf-8')), duration_ms)
             output.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=output.parent, delete=False) as stream:
@@ -275,6 +284,8 @@ def transcribe(video, output=None, language='auto', timeout=0, *, deny_network=F
             finally:
                 pending.unlink(missing_ok=True)
             return output
+    except (project_cancellation.JobStopped, project_cancellation.ProjectDeleted):
+        raise
     except subprocess.TimeoutExpired:
         raise SpeechRecognitionError('SenseVoice 转写超时，请缩短视频或增加转写超时时间') from None
     except (RuntimeError, ValueError, OSError) as exc:
