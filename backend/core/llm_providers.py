@@ -379,6 +379,41 @@ def _openai_http_client(**kwargs):
     return httpx.Client(**kwargs)
 
 
+def _has_system_proxy() -> bool:
+    try:
+        import urllib.request
+        return bool(urllib.request.getproxies())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _is_proxy_connect_error(error: BaseException) -> bool:
+    try:
+        import httpx
+        if isinstance(error, (httpx.ProxyError, httpx.ConnectError, httpx.ConnectTimeout)):
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import requests
+        if isinstance(error, (requests.exceptions.ProxyError, requests.exceptions.ConnectionError)):
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    name = type(error).__name__.lower()
+    if any(tok in name for tok in ("proxyerror", "connecterror", "apiconnectionerror")):
+        return True
+    cause = getattr(error, "__cause__", None)
+    return isinstance(cause, BaseException) and cause is not error and _is_proxy_connect_error(cause)
+
+
+def _should_retry_direct_without_proxy(error: BaseException, base_url: Optional[str]) -> bool:
+    """Match provider_validation: retry once with trust_env=False when a stale system proxy breaks a cloud call."""
+    if is_local_url(base_url):
+        return False
+    return _is_proxy_connect_error(error) and _has_system_proxy()
+
+
 def make_openai_http_client(base_url: Optional[str]):
     """本地地址 → 不信任环境 / 系统代理的 HTTP 客户端；其它返回 None（用 SDK 默认）。"""
     if not is_local_url(base_url):
@@ -738,32 +773,55 @@ class OpenAIProvider(LLMProvider):
             try:
                 response = create_openai_chat(
                     client, payload, request_timeout, lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC))
-            except Exception as error:  # noqa: BLE001 - retry targeted HTTP 400 compatibility rejections once
-                retry_payload = None
-                if payload.get("max_tokens") is not None and getattr(error, "status_code", None) == 400 \
-                        and asks_for_max_completion_tokens(error):
-                    retry_payload = to_max_completion_tokens(payload)
-                    logger.info("模型 %s 不支持 max_tokens，改用 max_completion_tokens 重试一次", sanitize_model(model))
-                elif getattr(error, "status_code", None) == 400 and (
-                    _rejects_thinking_param(error) or is_local_url(self.base_url)
-                ):
-                    retry_payload = _strip_thinking_extra_body(payload)
-                    if retry_payload is not None:
-                        logger.info("接口拒绝关闭思考参数，移除 thinking/enable_thinking 后重试一次 (%s)", sanitize_model(model))
-                    elif is_local_url(self.base_url) and payload.get("stream") is True:
-                        retry_payload = {**payload, "stream": False}
-                        logger.info("本地接口返回 400，改用非流式重试一次 (%s)", sanitize_model(model))
-                if retry_payload is None:
-                    raise
-                # The manager reserved the first SDK call, not this compatibility
-                # resend. Reserve its SDK retries too before issuing another request.
-                from backend.core.llm_degrade import consume_chunk_call
-                if not consume_chunk_call():
-                    raise
-                response = create_openai_chat(
-                    client, retry_payload,
-                    _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
-                    lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC))
+            except Exception as error:  # noqa: BLE001 - retry targeted HTTP 400 or stale-proxy connection once
+                if _should_retry_direct_without_proxy(error, self.base_url) and not getattr(self, "kwargs", {}).get("http_headers"):
+                    try:
+                        import openai
+                        direct_http = _openai_http_client(trust_env=False)
+                        direct_kwargs = {
+                            "api_key": self.api_key,
+                            "max_retries": 0,
+                            "timeout": _openai_timeout(LLM_READ_TIMEOUT_SEC, connect=LLM_CONNECT_TIMEOUT_SEC),
+                            "http_client": direct_http,
+                        }
+                        if self.base_url:
+                            direct_kwargs["base_url"] = self.base_url
+                        direct_client = openai.OpenAI(**direct_kwargs)
+                        logger.info("系统代理连接失败，尝试直连重试一次 (%s)", sanitize_model(model))
+                        response = create_openai_chat(
+                            direct_client,
+                            payload,
+                            _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
+                            lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
+                        )
+                    except Exception:
+                        raise error from None
+                else:
+                    retry_payload = None
+                    if payload.get("max_tokens") is not None and getattr(error, "status_code", None) == 400 \
+                            and asks_for_max_completion_tokens(error):
+                        retry_payload = to_max_completion_tokens(payload)
+                        logger.info("模型 %s 不支持 max_tokens，改用 max_completion_tokens 重试一次", sanitize_model(model))
+                    elif getattr(error, "status_code", None) == 400 and (
+                        _rejects_thinking_param(error) or is_local_url(self.base_url)
+                    ):
+                        retry_payload = _strip_thinking_extra_body(payload)
+                        if retry_payload is not None:
+                            logger.info("接口拒绝关闭思考参数，移除 thinking/enable_thinking 后重试一次 (%s)", sanitize_model(model))
+                        elif is_local_url(self.base_url) and payload.get("stream") is True:
+                            retry_payload = {**payload, "stream": False}
+                            logger.info("本地接口返回 400，改用非流式重试一次 (%s)", sanitize_model(model))
+                    if retry_payload is None:
+                        raise
+                    # The manager reserved the first SDK call, not this compatibility
+                    # resend. Reserve its SDK retries too before issuing another request.
+                    from backend.core.llm_degrade import consume_chunk_call
+                    if not consume_chunk_call():
+                        raise
+                    response = create_openai_chat(
+                        client, retry_payload,
+                        _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
+                        lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC))
             collected = collect_sdk(response)
             usage = collected.usage
             if usage:
@@ -920,13 +978,34 @@ class GeminiProvider(LLMProvider):
                     payload['thinking_budget'] = kwargs['thinking_budget']
                 url, headers, body = gemini_transport.request(self.base_url, self.api_key, payload)
                 timeout = clip_job_read_timeout(LLM_READ_TIMEOUT_SEC)
-                with requests.post(url, headers=headers, json=body,
-                                   auth=gemini_transport.native_auth,
-                                   timeout=(min(LLM_CONNECT_TIMEOUT_SEC, timeout), timeout), stream=True) as response:
-                    with budget_watch(response):
-                        response_body = response.content
-                        response.raise_for_status()
-                        return gemini_transport.completion(json.loads(response_body))
+                req_timeout = (min(LLM_CONNECT_TIMEOUT_SEC, timeout), timeout)
+
+                def _read_post(post_fn):
+                    with post_fn(
+                        url,
+                        headers=headers,
+                        json=body,
+                        auth=gemini_transport.native_auth,
+                        timeout=req_timeout,
+                        stream=True,
+                    ) as response:
+                        with budget_watch(response):
+                            response_body = response.content
+                            response.raise_for_status()
+                            return gemini_transport.completion(json.loads(response_body))
+
+                try:
+                    return _read_post(requests.post)
+                except requests.exceptions.RequestException as first_exc:
+                    if not _should_retry_direct_without_proxy(first_exc, self.base_url):
+                        raise
+                    logger.info("Gemini 系统代理连接失败，尝试直连重试一次 (%s)", sanitize_model(target_model))
+                    with requests.Session() as direct_session:
+                        direct_session.trust_env = False
+                        try:
+                            return _read_post(direct_session.post)
+                        except requests.exceptions.RequestException:
+                            raise first_exc from None
 
             try:
                 result = _send(model)
@@ -1108,13 +1187,24 @@ class ChatGPTSubscriptionProvider(LLMProvider):
                     inferred_status = 403
                 elif exc.code == "model_not_found":
                     inferred_status = 404
+                elif exc.code == "upstream_transient":
+                    inferred_status = 503
             transport = ProviderTransportError(
                 exc.message,
                 http_status=inferred_status,
                 timed_out=(exc.code == "timeout"),
             )
             raw_body = getattr(exc, "body", None)
-            if exc.code in ("network_error", "stream_interrupted"):
+            _SIWC_CONNECTION_CODES = frozenset({
+                "network_error",
+                "stream_interrupted",
+                "discovery_failed",
+                "identity_verification_unavailable",
+                "invalid_stream",
+                "response_incomplete",
+                "transport_error",
+            })
+            if exc.code in _SIWC_CONNECTION_CODES or (inferred_status is None and getattr(exc, "retryable", False)):
                 transport.body = "connection error"
             elif isinstance(raw_body, dict) and raw_body:
                 transport.body = raw_body

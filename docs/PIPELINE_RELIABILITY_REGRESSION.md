@@ -10,9 +10,12 @@ errors could become an incorrect `transcription_empty` result.
 - Only invalid model output may enter format repair / legacy analysis. HTTP,
   transport and unknown runtime errors retain their original exception and
   request attribution. Quota, key and endpoint failures stop after one call.
-- A clip window has at most two request callbacks, shared across format and
-  transport repairs. Transient failures retain bounded backoff; exhausted
-  transport retries never start legacy analysis. Existing SDK-level limits and
+- A clip window separates format repairs (at most 2 attempts) from transient
+  transport retries (at most 3 retries with bounded exponential backoff /
+  `Retry-After`, never starting legacy analysis when exhausted). In multi-window
+  runs, a window that exhausts transient retries drops only that window so
+  surviving windows still produce clips; permanent provider errors (auth, quota,
+  endpoint) still abort queued windows immediately. Existing SDK-level limits and
   the enclosing job time budget still apply, so callback counts are not claims
   about the exact number of HTTP packets sent by every SDK.
 - The first terminal window failure stops queued windows and wakes sibling

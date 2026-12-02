@@ -1107,12 +1107,23 @@ def ensure_access_token(
         _write_record(connection_id, record)
 
         if isinstance(id_token, str) and id_token:
-            identity = verify_id_token(id_token, client_id, cfg=cfg)
-            if record.get("subject") and identity["subject"] != record["subject"]:
-                record.pop("pending_refresh", None)
-                _mark_needs_reauth(connection_id, record)
-                raise SIWCError("account_mismatch", "Refreshed ChatGPT identity did not match the connected account.")
-            record["account_label"] = identity["account_label"]
+            try:
+                identity = verify_id_token(id_token, client_id, cfg=cfg)
+            except SIWCError as exc:
+                if exc.retryable or exc.code in ("identity_verification_unavailable", "discovery_failed"):
+                    logger.warning(
+                        "SIWC JWKS verification temporarily unavailable during token refresh (%s); using freshly issued access token",
+                        exc.code,
+                    )
+                    identity = None
+                else:
+                    raise
+            if identity is not None:
+                if record.get("subject") and identity["subject"] != record["subject"]:
+                    record.pop("pending_refresh", None)
+                    _mark_needs_reauth(connection_id, record)
+                    raise SIWCError("account_mismatch", "Refreshed ChatGPT identity did not match the connected account.")
+                record["account_label"] = identity["account_label"]
 
         record.update(**tokens, status="connected")
         record.pop("pending_refresh", None)

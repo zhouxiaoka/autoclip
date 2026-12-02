@@ -387,26 +387,32 @@ def _parse_sse_response(response: requests.Response, *, model: str, has_images: 
             )
         return False
 
+    from backend.core.llm_stream import budget_watch
+    from backend.core.project_cancellation import checkpoint
+
     # Decode raw bytes explicitly as UTF-8 instead of relying on requests' response.encoding:
     # - Missing Content-Type leaves encoding=None (iter_lines(decode_unicode=True) yields bytes -> TypeError).
     # - text/event-stream without charset defaults to ISO-8859-1 in requests -> UTF-8 mojibake.
-    for raw_line in response.iter_lines(decode_unicode=False):
-        if raw_line is None:
-            continue
-        if isinstance(raw_line, (bytes, bytearray)):
-            line = raw_line.decode("utf-8", errors="replace").rstrip("\r")
-        else:
-            line = str(raw_line).rstrip("\r")
-        if line == "":
-            if data_lines:
-                if process_event("\n".join(data_lines)):
-                    break
-                data_lines.clear()
-            continue
-        if line.startswith(":"):
-            continue
-        if line.startswith("data:"):
-            data_lines.append(line[5:].lstrip(" "))
+    with budget_watch(response):
+        for raw_line in response.iter_lines(decode_unicode=False):
+            checkpoint()
+            if raw_line is None:
+                continue
+            if isinstance(raw_line, (bytes, bytearray)):
+                line = raw_line.decode("utf-8", errors="replace").rstrip("\r")
+            else:
+                line = str(raw_line).rstrip("\r")
+            if line == "":
+                if data_lines:
+                    if process_event("\n".join(data_lines)):
+                        break
+                    data_lines.clear()
+                continue
+            if line.startswith(":"):
+                continue
+            if line.startswith("data:"):
+                data_lines.append(line[5:].lstrip(" "))
+        checkpoint()
 
     if data_lines and not completed:
         process_event("\n".join(data_lines))
