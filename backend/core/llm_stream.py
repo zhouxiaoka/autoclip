@@ -585,6 +585,10 @@ def _collect_requests(response: Any) -> CollectedChat:
         return collect_sse(stripped.splitlines())
     if stripped.startswith("{"):
         return from_chat_json(json.loads(stripped))
+    low = stripped[:256].lower()
+    if "text/html" in ctype or low.startswith(("<!doctype html", "<html", "<head", "<title")):
+        status = _coerce_status(getattr(response, "status_code", None)) or 200
+        raise StreamError("unexpected html completion", status_code=status, body=stripped[:512])
     raise ValueError("invalid completion")
 
 

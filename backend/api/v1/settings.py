@@ -353,6 +353,11 @@ def test_connection_assignment(body: ConnectionTestRequest):
         from backend.core.connection_test_codes import connection_test_error_code
         from backend.core.upstream_errors import network_kind_of, http_error_parts
         from backend.core.connection_test_codes import safe_http_status
+        logger.warning(
+            "Provider connection test hit unexpected exception: provider=%s exc=%s",
+            body.connection.provider,
+            type(exc).__name__,
+        )
         classified = classify_exception(exc)
         status = http_error_parts(exc)[0]  # e.g. the visual probe's 401/429/503 (VisionRequestError.http_status)
         return {

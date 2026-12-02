@@ -212,26 +212,91 @@ def _candidates(
     return out
 
 
+import threading
+import time
+
+_COVER_VISION_CIRCUIT_LOCK = threading.Lock()
+_COVER_VISION_CIRCUIT: dict[str, float] = {}
+_COVER_VISION_CIRCUIT_TTL_SEC = 600.0
+_COVER_VISION_TRIP_STATUSES = frozenset({400, 401, 402, 403, 404, 429})
+_COVER_VISION_TRIP_CODES = frozenset({
+    'vision_unsupported',
+    'authentication',
+    'insufficient_quota',
+    'rate_limited',
+    'model_not_found',
+})
+_LOCAL_VISION_CANDIDATES = 3
+_LOCAL_THUMB_WIDTH = 256
+
+
+def clear_cover_vision_circuit() -> None:
+    """Reset the in-process cover-frame vision circuit breaker (used by tests)."""
+    with _COVER_VISION_CIRCUIT_LOCK:
+        _COVER_VISION_CIRCUIT.clear()
+
+
+def _cover_circuit_open(key: str) -> bool:
+    if not key or key == '|':
+        return False
+    now = time.monotonic()
+    with _COVER_VISION_CIRCUIT_LOCK:
+        until = _COVER_VISION_CIRCUIT.get(key)
+        if until is None:
+            return False
+        if now >= until:
+            _COVER_VISION_CIRCUIT.pop(key, None)
+            return False
+        return True
+
+
+def _trip_cover_circuit(key: str) -> None:
+    if not key or key == '|':
+        return
+    with _COVER_VISION_CIRCUIT_LOCK:
+        if len(_COVER_VISION_CIRCUIT) >= 64:
+            _COVER_VISION_CIRCUIT.clear()
+        _COVER_VISION_CIRCUIT[key] = time.monotonic() + _COVER_VISION_CIRCUIT_TTL_SEC
+
+
 def _choose_with_vision(candidates, guest: str, host: str) -> tuple[int, bool] | None:
     """(index, is the guest) chosen by the vision model, or None when it is not set up or fails."""
-    from backend.services.studio import intelligence
+    from backend.core.llm_providers import is_local_url
+    from backend.services.studio import intelligence, vision_settings
     if not candidates or not intelligence.source_frame_analysis_allowed():
         return None
+    try:
+        cfg = vision_settings.effective()
+    except Exception:  # noqa: BLE001
+        return None
+    base_url = str(cfg.get('base_url') or '').strip().rstrip('/')
+    circuit_key = vision_settings._fingerprint(cfg)
+    if _cover_circuit_open(circuit_key):
+        return None
+    local_ep = is_local_url(base_url)
+    selected_candidates = candidates[:_LOCAL_VISION_CANDIDATES] if local_ep else candidates
     who = (f'受访嘉宾是 {guest}。' if guest else '') + (f'主持人是 {host}。' if host else '')
-    content = [{'type': 'text', 'text': CHOOSE_PROMPT.format(n=len(candidates), who=who)}]
-    for index, (frame, *_rest) in enumerate(candidates, 1):
-        content += [{'type': 'text', 'text': f'画面 {index}'}, {'type': 'image_url', 'image_url': {'url': _thumb(frame)}}]
+    content = [{'type': 'text', 'text': CHOOSE_PROMPT.format(n=len(selected_candidates), who=who)}]
+    for index, (frame, *_rest) in enumerate(selected_candidates, 1):
+        thumb_url = _thumb(frame, _LOCAL_THUMB_WIDTH) if local_ep else _thumb(frame)
+        content += [
+            {'type': 'text', 'text': f'画面 {index}'},
+            {'type': 'image_url', 'image_url': {'url': thumb_url}},
+        ]
     try:
         from backend.core import llm_usage
-        from backend.services.studio.vision_settings import effective
         with llm_usage.stage('cover_frame'):
-            answer = intelligence.vision_call(content, {**effective(), 'quick_screening': True}) or {}
+            answer = intelligence.vision_call(content, {**cfg, 'quick_screening': True}) or {}
         best = int(answer.get('best') or 0)
+    except intelligence.VisionRequestError as exc:
+        if exc.http_status in _COVER_VISION_TRIP_STATUSES or exc.code in _COVER_VISION_TRIP_CODES:
+            _trip_cover_circuit(circuit_key)
+        return None
     except Exception:  # noqa: BLE001 - fall back to the local choice
         return None
-    if 1 <= best <= len(candidates):
+    if 1 <= best <= len(selected_candidates):
         return best - 1, True
-    return None if not answer else (max(range(len(candidates)), key=lambda i: (candidates[i][3], candidates[i][2])), False)
+    return None if not answer else (max(range(len(selected_candidates)), key=lambda i: (selected_candidates[i][3], selected_candidates[i][2])), False)
 
 
 def _camera_frame(jpeg: bytes) -> bool:

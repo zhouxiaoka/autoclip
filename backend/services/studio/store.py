@@ -429,7 +429,7 @@ lock.after_release = _after_store_release
 def _replace_state(temporary, destination):
     # Windows readers (including external observers/virus scanners) can briefly
     # deny atomic replacement. Retry the same complete snapshot, never mutate twice.
-    delays = (.02, .05, .1, .2)
+    delays = (.05, .2, .5, 1.0)
     for attempt in range(len(delays) + 1):
         try:
             os.replace(temporary, destination)

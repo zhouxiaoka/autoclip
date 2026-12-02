@@ -41,6 +41,11 @@ export function rememberReminder(storage: Writer, version: string, now: number):
   storage.setItem(LAST_REMINDED_AT_KEY, String(now))
 }
 
+/** 有项目正在制作/渲染时延后弹出更新提醒与重启安装，避免中途重启后端造成中断。 */
+export function shouldDeferUpdatePrompt(activeRuns: number): boolean {
+  return activeRuns > 0
+}
+
 export function shouldCheckAutomatically(storage: Reader, now: number, interval = UPDATE_CHECK_INTERVAL_MS): boolean {
   if (!areRemindersEnabled(storage)) return false
   if (storage.getItem(LAST_RESULT_KEY) === 'available') return true

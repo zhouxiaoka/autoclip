@@ -35,6 +35,9 @@ export function recommendedModelIds(settings: ModelSettings, connection: Connect
   const candidates = preset?.candidates
   const ids = new Set(models.map(m => m.id))
   const language = models.filter(m => m.analysis).map(m => m.id)
+  if (connection.provider === 'chatgpt_subscription' && language.length) {
+    return [...new Set([...assignedModels(settings, connection.id).filter(id => ids.has(id)), ...language])]
+  }
   const image = models.filter(m => m.image).map(m => m.id)
   const selectableAsr = models.filter(m => m.asr && m.asr_supported && !m.asr_preview).map(m => m.id)
   const fromCatalog = (list?: string[]) => (list || []).filter(id => ids.has(id))

@@ -92,22 +92,23 @@ def request(base_url: str, api_key: str, payload: dict) -> tuple[str, dict, dict
 
 
 def completion(data: dict) -> dict:
+    from backend.core.failure_attribution import ModelResponseInvalid
     if not isinstance(data, dict):
-        raise ValueError('Gemini returned an invalid response')
+        raise ModelResponseInvalid('Gemini returned an invalid response')
     feedback = data.get('promptFeedback') or {}
     if feedback.get('blockReason'):
-        raise ValueError('Gemini blocked the prompt (promptFeedback.blockReason)')
+        raise ModelResponseInvalid('Gemini blocked the prompt (promptFeedback.blockReason)')
     candidates = data.get('candidates') or []
     if not candidates:
-        raise ValueError('Gemini returned no candidates')
+        raise ModelResponseInvalid('Gemini returned no candidates')
     candidate = candidates[0]
     reason = candidate.get('finishReason')
     text = ''.join(part.get('text', '') for part in (candidate.get('content') or {}).get('parts', [])
                    if not part.get('thought'))
     if reason not in (None, 'STOP', 'MAX_TOKENS'):
-        raise ValueError(f'Gemini did not complete the response ({reason})')
+        raise ModelResponseInvalid(f'Gemini did not complete the response ({reason})')
     if not text and reason != 'MAX_TOKENS':
-        raise ValueError('Gemini returned empty text')
+        raise ModelResponseInvalid('Gemini returned empty text')
     usage = data.get('usageMetadata') or {}
     return {'choices': [{'message': {'content': text},
                          'finish_reason': 'length' if reason == 'MAX_TOKENS' else 'stop'}],

@@ -241,9 +241,20 @@ class TimelineExtractor:
         # 5. 程序化校正：对齐字幕边界 / 时长上下限 / 去重合并（docs/QUALITY_AND_PUBLISH_PLAN.md 线 1-B）
         if all_timeline_data:
             try:
-                from .quality import refine_timeline
+                from .quality import SHORT_MIN_CLIP_SEC, profile_from_srt, refine_timeline
+                import dataclasses
                 srt_entries = sorted(current_srt_entries, key=lambda cue: to_seconds(cue["start_time"]))
-                refined, report = refine_timeline(all_timeline_data, srt_entries, profile)
+                effective_profile = profile or profile_from_srt(srt_entries)
+                refined, report = refine_timeline(all_timeline_data, srt_entries, effective_profile)
+                if not refined and (len(all_timeline_data) >= 2 or profile is None) and effective_profile.min_clip_sec > SHORT_MIN_CLIP_SEC:
+                    relaxed = dataclasses.replace(effective_profile, min_clip_sec=SHORT_MIN_CLIP_SEC)
+                    refined, report = refine_timeline(all_timeline_data, srt_entries, relaxed)
+                    if refined:
+                        report["relaxed_min_clip_sec"] = SHORT_MIN_CLIP_SEC
+                        logger.info(
+                            "时间线校正放宽最短时长 %ss → %ss，保留 %d 段",
+                            effective_profile.min_clip_sec, SHORT_MIN_CLIP_SEC, len(refined),
+                        )
                 save_report({"step2": report}, self.metadata_dir)
                 self.extraction_report["minimum_seconds"] = report["profile"]["min_clip_sec"]
                 self.extraction_report["total_seconds"] = report["profile"]["total_sec"]

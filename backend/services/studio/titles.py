@@ -45,6 +45,27 @@ def title_layout(text, style, w, h):
     return lines, size
 
 
+def fit_title_layout(text, style, w, h):
+    """Like title_layout, but truncates an overlong hook with an ellipsis so rendering never aborts."""
+    try:
+        return title_layout(text, style, w, h)
+    except UserFacingError:
+        cleaned = ' '.join(text.split())
+        lo, hi = 1, max(1, len(cleaned) - 1)
+        best = None
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            candidate = cleaned[:mid].rstrip() + '…'
+            try:
+                best = title_layout(candidate, style, w, h)
+                lo = mid + 1
+            except UserFacingError:
+                hi = mid - 1
+        if best is not None:
+            return best
+        return [cleaned[:1] + '…'], max(12, round(min(w * .04, h * .06)))
+
+
 def title_font(text, fallback):
     if text.isascii():
         paths = ['/System/Library/Fonts/Supplemental/Arial Bold.ttf',
@@ -54,11 +75,15 @@ def title_font(text, fallback):
         paths = ['C:/Windows/Fonts/msyhbd.ttc',
                  '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc',
                  '/System/Library/Fonts/STHeiti Medium.ttc']
-    return next((Path(p) for p in paths if Path(p).is_file()), fallback)
+    found = next((Path(p) for p in paths if Path(p).is_file()), fallback)
+    if found is None:
+        from backend.services.publish_export import resolve_cjk_font
+        found = resolve_cjk_font()
+    return found
 
 
 def template_filters(hook, style, w, h, folder, fallback, last, duration):
-    lines, size = title_layout(hook, style, w, h)
+    lines, size = fit_title_layout(hook, style, w, h)
     font = title_font(hook, fallback)
     end = min(4, duration)
     enable = f"between(t,0,{end})"

@@ -7,12 +7,14 @@ token refresh on 401.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import time
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 import requests
+import urllib3
 
 from backend.core.failure_logging import failure_logger
 
@@ -60,6 +62,7 @@ class ResponsesTransportError(RuntimeError):
         http_status: Optional[int] = None,
         retryable: bool = False,
         body: Any = None,
+        upstream_code: str = "",
     ) -> None:
         super().__init__(message)
         self.code = code
@@ -68,6 +71,7 @@ class ResponsesTransportError(RuntimeError):
         self.status_code = http_status
         self.retryable = retryable
         self.body = body
+        self.upstream_code = upstream_code
 
 
 class ResponsesModalityUnsupportedError(ResponsesTransportError):
@@ -194,6 +198,7 @@ def _classify_http_error(
             http_status=status_code,
             retryable=False,
             body=raw_body,
+            upstream_code=err_code,
         )
     if status_code == 429 or any(
         k in f"{err_code} {err_msg}".lower()
@@ -205,6 +210,27 @@ def _classify_http_error(
             http_status=status_code,
             retryable=False,
             body=raw_body,
+            upstream_code=err_code,
+        )
+    if err_code in ("model_not_found", "model_not_available") or (
+        status_code == 404 and any(k in f"{err_code} {err_msg}".lower() for k in ("model", "does not exist", "not found"))
+    ):
+        return ResponsesTransportError(
+            "model_not_found",
+            err_msg or f"ChatGPT model is unavailable (HTTP {status_code}).",
+            http_status=status_code,
+            retryable=False,
+            body=raw_body,
+            upstream_code=err_code or "model_not_found",
+        )
+    if status_code == 403 or err_code in ("access_denied", "permission_denied", "forbidden"):
+        return ResponsesTransportError(
+            "permission_denied",
+            err_msg or f"ChatGPT model access denied (HTTP {status_code}).",
+            http_status=status_code,
+            retryable=False,
+            body=raw_body,
+            upstream_code=err_code or "permission_denied",
         )
     if status_code in TRANSIENT_HTTP_STATUSES or status_code >= 500:
         return ResponsesTransportError(
@@ -213,6 +239,7 @@ def _classify_http_error(
             http_status=status_code,
             retryable=True,
             body=raw_body,
+            upstream_code=err_code,
         )
     return ResponsesTransportError(
         "upstream_error",
@@ -220,6 +247,7 @@ def _classify_http_error(
         http_status=status_code,
         retryable=False,
         body=raw_body,
+        upstream_code=err_code,
     )
 
 
@@ -232,6 +260,8 @@ def _extract_completed_text(resp_obj: Any) -> str:
     for item in resp_obj.get("output") or []:
         if not isinstance(item, dict):
             continue
+        if isinstance(item.get("text"), str) and item.get("type") in ("output_text", "text"):
+            parts.append(item["text"])
         for content in item.get("content") or []:
             if isinstance(content, dict) and content.get("type") in ("output_text", "text"):
                 text = content.get("text")
@@ -292,8 +322,17 @@ def _parse_sse_response(response: requests.Response, *, model: str, has_images: 
     resolved_model = model
     data_lines: list[str] = []
 
+    def _append_text(piece: str) -> None:
+        nonlocal total_bytes
+        if not piece:
+            return
+        total_bytes += len(piece.encode("utf-8"))
+        if total_bytes > MAX_RESPONSE_BYTES:
+            raise ResponsesTransportError("response_too_large", "ChatGPT response exceeded size limit.")
+        chunks.append(piece)
+
     def process_event(raw_data: str) -> bool:
-        nonlocal total_bytes, completed, usage, resolved_model
+        nonlocal completed, usage, resolved_model
         stripped = raw_data.strip()
         if not stripped or stripped == "[DONE]":
             return False
@@ -307,16 +346,29 @@ def _parse_sse_response(response: requests.Response, *, model: str, has_images: 
         if etype == "response.output_text.delta":
             delta = event.get("delta")
             if isinstance(delta, str):
-                total_bytes += len(delta.encode("utf-8"))
-                if total_bytes > MAX_RESPONSE_BYTES:
-                    raise ResponsesTransportError("response_too_large", "ChatGPT response exceeded size limit.")
-                chunks.append(delta)
-        elif etype == "response.completed":
+                _append_text(delta)
+            elif isinstance(delta, dict) and isinstance(delta.get("text"), str):
+                _append_text(delta["text"])
+        elif etype == "response.output_text.done":
+            if not chunks and isinstance(event.get("text"), str) and event["text"]:
+                _append_text(event["text"])
+        elif etype in ("response.completed", "response.done"):
             resp_obj = event.get("response")
+            if isinstance(resp_obj, dict):
+                status = str(resp_obj.get("status") or "").lower()
+                if status == "failed" or resp_obj.get("error"):
+                    raise _classify_http_error(response.status_code, resp_obj, has_images=has_images)
+                if status == "incomplete":
+                    raise ResponsesTransportError(
+                        "response_incomplete",
+                        "ChatGPT stopped before completing the response.",
+                        http_status=response.status_code,
+                        retryable=True,
+                    )
             if not chunks:
                 fallback = _extract_completed_text(resp_obj)
                 if fallback:
-                    chunks.append(fallback)
+                    _append_text(fallback)
             if isinstance(resp_obj, dict):
                 usage = _normalize_usage(resp_obj.get("usage"))
                 if isinstance(resp_obj.get("model"), str) and resp_obj["model"]:
@@ -335,20 +387,32 @@ def _parse_sse_response(response: requests.Response, *, model: str, has_images: 
             )
         return False
 
-    for raw_line in response.iter_lines(decode_unicode=True):
-        if raw_line is None:
-            continue
-        line = raw_line.rstrip("\r")
-        if line == "":
-            if data_lines:
-                if process_event("\n".join(data_lines)):
-                    break
-                data_lines.clear()
-            continue
-        if line.startswith(":"):
-            continue
-        if line.startswith("data:"):
-            data_lines.append(line[5:].lstrip(" "))
+    from backend.core.llm_stream import budget_watch
+    from backend.core.project_cancellation import checkpoint
+
+    # Decode raw bytes explicitly as UTF-8 instead of relying on requests' response.encoding:
+    # - Missing Content-Type leaves encoding=None (iter_lines(decode_unicode=True) yields bytes -> TypeError).
+    # - text/event-stream without charset defaults to ISO-8859-1 in requests -> UTF-8 mojibake.
+    with budget_watch(response):
+        for raw_line in response.iter_lines(decode_unicode=False):
+            checkpoint()
+            if raw_line is None:
+                continue
+            if isinstance(raw_line, (bytes, bytearray)):
+                line = raw_line.decode("utf-8", errors="replace").rstrip("\r")
+            else:
+                line = str(raw_line).rstrip("\r")
+            if line == "":
+                if data_lines:
+                    if process_event("\n".join(data_lines)):
+                        break
+                    data_lines.clear()
+                continue
+            if line.startswith(":"):
+                continue
+            if line.startswith("data:"):
+                data_lines.append(line[5:].lstrip(" "))
+        checkpoint()
 
     if data_lines and not completed:
         process_event("\n".join(data_lines))
@@ -454,12 +518,19 @@ def call_responses_stream(
             resp = _post_stream(url, headers, payload, timeout=timeout)
         except requests.exceptions.Timeout:
             raise ResponsesTransportError("timeout", "ChatGPT response timed out.", retryable=True) from None
-        except requests.RequestException:
+        except (requests.RequestException, urllib3.exceptions.HTTPError, http.client.HTTPException):
             if transient_attempt < len(RETRY_BACKOFFS_SEC):
                 time.sleep(RETRY_BACKOFFS_SEC[transient_attempt])
                 transient_attempt += 1
                 continue
             raise ResponsesTransportError("network_error", "Could not reach ChatGPT.", retryable=True) from None
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("SIWC /v1/responses post failed unexpectedly: exc=%s", type(exc).__name__)
+            raise ResponsesTransportError(
+                "transport_error",
+                f"ChatGPT transport error ({type(exc).__name__}).",
+                retryable=False,
+            ) from None
 
         try:
             if resp.status_code == 401 and not refreshed_on_401:
@@ -478,7 +549,7 @@ def call_responses_stream(
             return _parse_sse_response(resp, model=model, has_images=has_images)
         except requests.exceptions.Timeout:
             raise ResponsesTransportError("timeout", "ChatGPT response timed out.", retryable=True) from None
-        except requests.RequestException:
+        except (requests.RequestException, urllib3.exceptions.HTTPError, http.client.HTTPException):
             if transient_attempt < len(RETRY_BACKOFFS_SEC):
                 time.sleep(RETRY_BACKOFFS_SEC[transient_attempt])
                 transient_attempt += 1
@@ -495,6 +566,19 @@ def call_responses_stream(
                 transient_attempt += 1
                 continue
             raise
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "SIWC /v1/responses stream parse failed unexpectedly: exc=%s http_status=%s content_type=%s",
+                type(exc).__name__,
+                getattr(resp, "status_code", None),
+                (resp.headers.get("content-type") or "").split(";", 1)[0].strip().lower()[:64],
+            )
+            raise ResponsesTransportError(
+                "invalid_stream",
+                f"ChatGPT response stream failed ({type(exc).__name__}).",
+                http_status=getattr(resp, "status_code", None),
+                retryable=False,
+            ) from None
         finally:
             try:
                 resp.close()

@@ -11,6 +11,9 @@
   src-tauri/Cargo.toml       version = "..."（[package] 段）
   src-tauri/Cargo.lock       autoclip-desktop 的 version
   pyproject.toml             version = "..."（[project] 段）
+  server.json                顶层 "version" 与 packages[].version
+  mcpb/manifest.json         "version"
+  mcpb/pyproject.toml        [project] version 与 autoclip-mcp==... 依赖版本
   backend/core/desktop_config.py  AUTOCLIP_APP_VERSION 的回退值
   backend/__init__.py        CLI / MCP 的 __version__
   CHANGELOG.md               [未发布] → [X.Y.Z] - YYYY-MM-DD，再插入一个空的 [未发布]；底部 compare 链接
@@ -40,13 +43,18 @@ TAURI_CONF = ROOT / "src-tauri" / "tauri.conf.json"
 CARGO_TOML = ROOT / "src-tauri" / "Cargo.toml"
 CARGO_LOCK = ROOT / "src-tauri" / "Cargo.lock"
 PYPROJECT = ROOT / "pyproject.toml"
+SERVER_JSON = ROOT / "server.json"
+MCPB_MANIFEST = ROOT / "mcpb" / "manifest.json"
+MCPB_PYPROJECT = ROOT / "mcpb" / "pyproject.toml"
 DESKTOP_CONFIG = ROOT / "backend" / "core" / "desktop_config.py"
 PACKAGE_INIT = ROOT / "backend" / "__init__.py"
 CHANGELOG = ROOT / "CHANGELOG.md"
 
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 LOCK_VERSION = re.compile(r'(^name = "autoclip-desktop"\nversion = ")[^"]+("$)', re.MULTILINE)
+MCPB_DEP_VERSION = re.compile(r'("autoclip-mcp==)[^"]+(")')
 PYPROJECT_KEY = "pyproject.toml"
+PYPI_VERSION_KEYS = frozenset({"pyproject.toml", "server.json:package", "mcpb/pyproject.toml:dep"})
 
 
 def pypi_version_matches_product(product: str, pypi: str) -> bool:
@@ -81,6 +89,22 @@ def current_versions() -> dict[str, str]:
     m = re.search(r'^\[project\][^\[]*?^version\s*=\s*"([^"]+)"', _read(PYPROJECT), re.MULTILINE | re.DOTALL)
     out["pyproject.toml"] = m.group(1) if m else "?"
 
+    if SERVER_JSON.is_file():
+        srv = json.loads(_read(SERVER_JSON))
+        out["server.json"] = str(srv.get("version") or "?")
+        pkgs = srv.get("packages") or []
+        out["server.json:package"] = str(pkgs[0].get("version") or "?") if pkgs and isinstance(pkgs[0], dict) else "?"
+
+    if MCPB_MANIFEST.is_file():
+        out["mcpb/manifest.json"] = str(json.loads(_read(MCPB_MANIFEST)).get("version") or "?")
+
+    if MCPB_PYPROJECT.is_file():
+        mcpb_text = _read(MCPB_PYPROJECT)
+        m = re.search(r'^\[project\][^\[]*?^version\s*=\s*"([^"]+)"', mcpb_text, re.MULTILINE | re.DOTALL)
+        out["mcpb/pyproject.toml"] = m.group(1) if m else "?"
+        m_dep = MCPB_DEP_VERSION.search(mcpb_text)
+        out["mcpb/pyproject.toml:dep"] = m_dep.group(0).split("==", 1)[1].rstrip('"') if m_dep else "?"
+
     m = re.search(r'os\.getenv\("AUTOCLIP_APP_VERSION",\s*"([^"]+)"\)', _read(DESKTOP_CONFIG))
     out["desktop_config.py"] = m.group(1) if m else "?"
     m = re.search(r'^__version__\s*=\s*"([^"]+)"', _read(PACKAGE_INIT), re.MULTILINE)
@@ -109,6 +133,26 @@ def set_version(new: str) -> None:
         raise SystemExit("Cargo.lock 里没找到 autoclip-desktop 版本")
     _write(CARGO_LOCK, locked)
     _write(PYPROJECT, _sub_section(_read(PYPROJECT), "project"))
+
+    if SERVER_JSON.is_file():
+        srv = json.loads(_read(SERVER_JSON))
+        srv["version"] = new
+        for pkg in srv.get("packages") or []:
+            if isinstance(pkg, dict) and pkg.get("identifier") == "autoclip-mcp":
+                pkg["version"] = new
+        _write(SERVER_JSON, json.dumps(srv, ensure_ascii=False, indent=2) + "\n")
+
+    if MCPB_MANIFEST.is_file():
+        manifest = json.loads(_read(MCPB_MANIFEST))
+        manifest["version"] = new
+        _write(MCPB_MANIFEST, json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+
+    if MCPB_PYPROJECT.is_file():
+        mcpb_text = _sub_section(_read(MCPB_PYPROJECT), "project")
+        mcpb_text, dep_n = MCPB_DEP_VERSION.subn(rf'\g<1>{new}\g<2>', mcpb_text, count=1)
+        if dep_n != 1:
+            raise SystemExit("mcpb/pyproject.toml 里没找到 autoclip-mcp== 依赖版本")
+        _write(MCPB_PYPROJECT, mcpb_text)
 
     dc = _read(DESKTOP_CONFIG)
     dc_new, n = re.subn(r'(os\.getenv\("AUTOCLIP_APP_VERSION",\s*")[^"]+(")', rf"\g<1>{new}\g<2>", dc, count=1)
@@ -169,13 +213,18 @@ def main(argv: list[str] | None = None) -> int:
 
     versions = current_versions()
     if args.check or not args.version:
-        product_versions = {k: v for k, v in versions.items() if k != PYPROJECT_KEY}
+        product_versions = {k: v for k, v in versions.items() if k not in PYPI_VERSION_KEYS}
         distinct = set(product_versions.values())
         pypi = versions.get(PYPROJECT_KEY, "")
+        pypi_versions = {k: v for k, v in versions.items() if k in PYPI_VERSION_KEYS}
         for k, v in versions.items():
-            print(f"{k:20s} {v}")
+            print(f"{k:24s} {v}")
         product = next(iter(distinct)) if len(distinct) == 1 else ""
-        if len(distinct) != 1 or not pypi_version_matches_product(product, pypi):
+        if (
+            len(distinct) != 1
+            or not pypi_version_matches_product(product, pypi)
+            or any(v != pypi for v in pypi_versions.values())
+        ):
             print("版本号不一致", file=sys.stderr)
             return 1
         if pypi == product:
@@ -193,7 +242,12 @@ def main(argv: list[str] | None = None) -> int:
     print(f"已把 {', '.join(versions)} 改为 {new}，CHANGELOG 已滚动到 [{new}] - {args.date}")
 
     if args.commit:
-        files = [str(p.relative_to(ROOT)) for p in (TAURI_CONF, CARGO_TOML, CARGO_LOCK, PYPROJECT, DESKTOP_CONFIG, PACKAGE_INIT, CHANGELOG)]
+        candidates = (
+            TAURI_CONF, CARGO_TOML, CARGO_LOCK, PYPROJECT,
+            SERVER_JSON, MCPB_MANIFEST, MCPB_PYPROJECT,
+            DESKTOP_CONFIG, PACKAGE_INIT, CHANGELOG,
+        )
+        files = [str(p.relative_to(ROOT)) for p in candidates if p.is_file()]
         subprocess.run(["git", "add", *files], cwd=ROOT, check=True)
         subprocess.run(["git", "commit", "-m", f"chore: release v{new}"], cwd=ROOT, check=True)
         print("已提交未公开候选源码。下一步：推送候选分支，运行未打标签的 Desktop Build；双平台产品验收和 Internal Acceptance 通过后，才在被验收提交创建带验收回执的标签。")

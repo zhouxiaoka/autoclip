@@ -61,10 +61,11 @@ from backend.services.studio.render import render_draft
 from backend.services.studio.store import directory
 from backend.services.studio.title_art import png_bytes
 from backend.services.publish_export import _probe
-pid='bundle-smoke';directory(pid).mkdir(parents=True,exist_ok=True)
+pid='bundle-smoke';(directory(pid)/'raw').mkdir(parents=True,exist_ok=True)
+(directory(pid)/'raw/input.srt').write_text('1\n00:00:00,000 --> 00:00:01,000\n中文字幕测试 Subtitle OK\n',encoding='utf-8')
 for style in ['comic','neon','arena','editorial','pixel','frosted']:
  assert png_bytes('极限过弯\nCAN YOU ESCAPE?',style,1080,1920,version=6).startswith(b'\x89PNG')
-d=Draft(id='bundle',title='Bundle smoke',hook='极限过弯\nCAN YOU ESCAPE?',title_style='comic',title_template_version=6,title_motion=False,aspect='portrait',subtitles=False,scenes=[Scene(id='fixture',start=0,end=1)])
+d=Draft(id='bundle',title='Bundle smoke',hook='极限过弯\nCAN YOU ESCAPE?',title_style='comic',title_template_version=6,title_motion=False,aspect='portrait',subtitles=True,scenes=[Scene(id='fixture',start=0,end=1)])
 source=root/'fixture.mp4'
 subprocess.run([str(resources/'ffmpeg/ffmpeg'), '-v', 'error', '-f', 'lavfi', '-i',
                 'testsrc2=size=640x360:rate=30:duration=1.2', '-f', 'lavfi', '-i',

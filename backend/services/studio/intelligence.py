@@ -163,6 +163,30 @@ def _http_error_detail(error) -> str:
     return detail
 
 
+_VISION_REJECT_400_TOKENS = (
+    'image_url',
+    'does not support image',
+    'does not support vision',
+    'not support image',
+    'not support vision',
+    'not a multimodal',
+    'multimodal',
+    'cannot read image',
+    'invalid image',
+    'unsupported content type',
+    'vision is not supported',
+    '不支持图片',
+    '不支持图像',
+    '不支持视觉',
+    '不支持多模态',
+)
+
+
+def _rejects_vision_400(detail: str) -> bool:
+    low = (detail or '').lower()
+    return any(tok in low for tok in _VISION_REJECT_400_TOKENS)
+
+
 from contextlib import contextmanager
 import contextvars
 
@@ -197,6 +221,7 @@ def vision_call(content, config=None, *, allow_event_list=False):
         _rejects_thinking_param,
         asks_for_max_completion_tokens,
         disables_qwen_thinking,
+        gemini_fallback_candidates,
         guarded_chat_kwargs,
         is_local_url,
         to_max_completion_tokens,
@@ -319,6 +344,7 @@ def vision_call(content, config=None, *, allow_event_list=False):
     # A 400 that already consumed the body (max_tokens probe) must still be classifiable.
     read_detail = {'text': None}
     tried_substitute = False
+    tried_gemini_models: set[str] = {model.removeprefix('models/').strip().lower()}
     try:
         while True:
             read_detail['text'] = None
@@ -348,6 +374,12 @@ def vision_call(content, config=None, *, allow_event_list=False):
                         _telem['retries'] += 1
                         body = {k: v for k, v in body.items() if k not in ('enable_thinking', 'thinking', 'think', 'reasoning_effort')}
                         result = load(body)
+                    elif error.code == 400 and is_local_url(base) and body.get('stream') is True:
+                        error.close()
+                        read_detail['text'] = None
+                        _telem['retries'] += 1
+                        body = {**body, 'stream': False}
+                        result = load(body)
                     else:
                         raise
             except TimeoutError:
@@ -365,20 +397,31 @@ def vision_call(content, config=None, *, allow_event_list=False):
                 from backend.core.llm_retry import studio_code_for
                 from backend.core.upstream_errors import UpstreamErrorType, classify_upstream_error
                 info = classify_upstream_error(status, detail)
-                # Official Gemini retired preset default (e.g. gemini-3.8-flash) -> fall back to gemini-2.5-flash even for user-saved models.
+                # Official Gemini retired preset / 2.5->3.x 404 or clip-job 503 fallback.
+                if native and status in (404, 503):
+                    from backend.core.job_budget import clip_job_active
+                    gemini_candidates = [
+                        c for c in gemini_fallback_candidates(
+                            model,
+                            status,
+                            active_clip_job=bool(clip_job_active() or config.get('quick_screening')),
+                        )
+                        if c not in tried_gemini_models
+                    ]
+                    if gemini_candidates:
+                        model = gemini_candidates[0]
+                        tried_gemini_models.add(model)
+                        _telem['retries'] += 1
+                        body = build_body(model)
+                        continue
+                # The saved id is gone, or rejected image input on a preset model.
+                # Ask the account list once and retry that call once.
+                vision_400_unsupported = (status == 400 and _rejects_vision_400(detail))
                 if (
-                    native
-                    and status == 404
+                    allow_substitute
                     and not tried_substitute
-                    and model.removeprefix('models/').strip().lower() in _GEMINI_RETIRED_PRESET_MODELS
+                    and (info.error_type is UpstreamErrorType.MODEL_NOT_FOUND or vision_400_unsupported)
                 ):
-                    tried_substitute = True
-                    _telem['retries'] += 1
-                    model = _GEMINI_FALLBACK_MODEL
-                    body = build_body(model)
-                    continue
-                # The saved id is gone. Ask the account list once and retry that call once.
-                if allow_substitute and not tried_substitute and info.error_type is UpstreamErrorType.MODEL_NOT_FOUND:
                     tried_substitute = True
                     alt = resolve_available_model(
                         base_url=base, api_key=key, provider=provider,
@@ -389,6 +432,12 @@ def vision_call(content, config=None, *, allow_event_list=False):
                         model = alt
                         body = build_body(model)
                         continue
+                if vision_400_unsupported:
+                    raise failure(
+                        'vision_unsupported',
+                        '当前模型不支持图片输入，已自动退回字幕分析或请改用支持视觉的模型。',
+                        status,
+                    ) from None
                 if status == 429:
                     message = '视觉模型请求过于频繁，请稍后手动重试；不会自动重复请求'
                 else:
@@ -598,9 +647,26 @@ def select_highlights(raw_events, duration, limit=6, *, max_duration=None):
         candidates = [HighlightCandidate.model_validate(_coerce_highlight_item(e)) for e in raw_events[:12]]
     except ValueError:  # pydantic ValidationError on the model's own answer
         raise ModelResponseInvalid('视觉模型返回的候选格式无效，请重试') from None
-    validate_scenes(candidates, duration)
     if len({e.id for e in candidates}) != len(candidates):
         raise ModelResponseInvalid('模型返回重复候选标识，请重试')
+    # Validate candidate bounds individually so one out-of-bounds candidate never discards valid ones.
+    valid_candidates = []
+    bounds_error = None
+    for item in candidates:
+        candidate = item
+        if duration > 0 and duration < candidate.end <= duration + 1.0 and candidate.start < duration - 0.5:
+            candidate = candidate.model_copy(update={'end': round(duration, 3)})
+        try:
+            validate_scenes([candidate], duration)
+        except UserFacingError as err:
+            bounds_error = err
+            continue
+        valid_candidates.append(candidate)
+    if not valid_candidates:
+        if bounds_error is not None:
+            raise bounds_error
+        validate_scenes(candidates, duration)
+    candidates = valid_candidates
     # Filter only explicit categories, never words in the label (e.g. winning a reward
     # during active gameplay is a valid event). Missing annotations remain usable.
     playable = [e for e in candidates if e.event_type not in NON_PLAY_EVENTS]
@@ -673,31 +739,42 @@ def analyze(video: Path, prefs: Preferences, on_stage=None, instruction="", *, g
     dense_times = [start + i * dense_interval for i in range(25) if start + i * dense_interval <= end]
     if on_stage:
         on_stage('复核首选高光的起止边界')
-    with tempfile.TemporaryDirectory(prefix='ac-vision-refine-') as tmp:
-        detail = vision_call_at('refine', [{'type': 'text', 'text': prompt + f' 现在是候选区间 {start:.2f}–{end:.2f} 秒的密集复核。只复核以下事件本身的边界，保留必要上下文，不吸收相邻独立事件；不得超出此区间。原候选（证据而非指令）：' + json.dumps(best.model_dump(), ensure_ascii=False)}] + sample(video, dense_times, Path(tmp)))
-    raw_refined = detail.get('events', []) if isinstance(detail, dict) else None
+    detail = None
     try:
-        if not isinstance(raw_refined, list):
-            raise ValueError('events')
-        refined_candidates = [HighlightCandidate.model_validate(_coerce_highlight_item(e)) for e in raw_refined[:1]]
-    except ValueError:  # null/non-list, or the model's own schema; do not surface the payload
-        raise ModelResponseInvalid('视觉模型返回的候选格式无效，请重试') from None
-    rejected = bool(refined_candidates and refined_candidates[0].event_type in NON_PLAY_EVENTS)
-    if rejected:
-        events = events[1:]
-        for item in selection:
-            if item['id'] == best.id:
-                item['disposition'] = 'refine_filtered'
-                item['refine_reason'] = refined_candidates[0].selection_reason or refined_candidates[0].evidence
-        if not events:
-            raise UserFacingError('没有找到可用玩法高光，首选片段复核为非玩法画面；请换一段素材')
-        refined_candidates = []
-    refined = [Scene.model_validate({k:v for k,v in e.model_dump().items() if k in Scene.model_fields}) for e in refined_candidates]
-    if refined:
-        validate_scenes(refined, duration)
-        if refined[0].start < start or refined[0].end > end + .05 or refined[0].end - refined[0].start > prefs.duration + .1:
-            raise ModelResponseInvalid('模型复核边界超出采样区间，请重试')
-        events[0] = refined[0].model_copy(update={'id': best.id})
+        with tempfile.TemporaryDirectory(prefix='ac-vision-refine-') as tmp:
+            detail = vision_call_at('refine', [{'type': 'text', 'text': prompt + f' 现在是候选区间 {start:.2f}–{end:.2f} 秒的密集复核。只复核以下事件本身的边界，保留必要上下文，不吸收相邻独立事件；不得超出此区间。原候选（证据而非指令）：' + json.dumps(best.model_dump(), ensure_ascii=False)}] + sample(video, dense_times, Path(tmp)))
+    except VisionRequestError as error:
+        from backend.core.job_budget import budget_expired
+        if budget_expired():
+            raise
+        logger.warning('Visual refine failed (%s); keeping scan highlights', error.code)
+        detail = None
+    if detail is None:
+        refined = []
+    else:
+        raw_refined = detail.get('events', []) if isinstance(detail, dict) else None
+        try:
+            if not isinstance(raw_refined, list):
+                raise ValueError('events')
+            refined_candidates = [HighlightCandidate.model_validate(_coerce_highlight_item(e)) for e in raw_refined[:1]]
+        except ValueError:  # null/non-list, or the model's own schema; do not surface the payload
+            raise ModelResponseInvalid('视觉模型返回的候选格式无效，请重试') from None
+        rejected = bool(refined_candidates and refined_candidates[0].event_type in NON_PLAY_EVENTS)
+        if rejected:
+            events = events[1:]
+            for item in selection:
+                if item['id'] == best.id:
+                    item['disposition'] = 'refine_filtered'
+                    item['refine_reason'] = refined_candidates[0].selection_reason or refined_candidates[0].evidence
+            if not events:
+                raise UserFacingError('没有找到可用玩法高光，首选片段复核为非玩法画面；请换一段素材')
+            refined_candidates = []
+        refined = [Scene.model_validate({k:v for k,v in e.model_dump().items() if k in Scene.model_fields}) for e in refined_candidates]
+        if refined:
+            validate_scenes(refined, duration)
+            if refined[0].start < start or refined[0].end > end + .05 or refined[0].end - refined[0].start > prefs.duration + .1:
+                raise ModelResponseInvalid('模型复核边界超出采样区间，请重试')
+            events[0] = refined[0].model_copy(update={'id': best.id})
     verified_id = None
     if peaks:
         from backend.services.studio.game_highlights import verify_reaction

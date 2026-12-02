@@ -405,7 +405,10 @@ def endpoint_provider_ready(connection: Connection) -> bool:
     preset = get_provider(connection.catalog_provider_id or connection.provider)
     if not preset or preset.base_url or preset.protocol == 'local':
         return True
-    return bool(connection.base_url.strip()) and connection.validation_status in ('ok', 'transient')
+    return bool(connection.base_url.strip()) and (
+        connection.validation_status in ('ok', 'transient')
+        or (connection.validation_status == 'failed' and connection.validation_error_type == 'unknown')
+    )
 
 
 def connection_for(settings: ModelSettings, assignment: Assignment) -> Connection:
@@ -423,6 +426,9 @@ def failed_check(connection: Connection, purpose: Scenario, model: str) -> bool:
 
 def failure_scope(connection: Connection, purpose: Scenario, model: str) -> str | None:
     if connection.validation_status == 'failed':
+        # Unclassified probe failures warn in settings without permanently blocking generation.
+        if connection.validation_error_type == 'unknown':
+            return None
         return 'validation_failed'
     if any(check.purpose == purpose and check.model == model for check in connection.failed_model_checks):
         return 'model_validation_failed'

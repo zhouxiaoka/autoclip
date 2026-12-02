@@ -25,7 +25,7 @@ from typing import Any, Callable, Optional
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import requests
-from jose import JWTError, jwt as jose_jwt
+from jose import JOSEError, JWTError, jwt as jose_jwt
 
 from backend.core.failure_logging import failure_logger
 from backend.core.path_utils import get_data_directory
@@ -562,7 +562,7 @@ def verify_id_token(
 
     try:
         header = jose_jwt.get_unverified_header(id_token)
-    except JWTError:
+    except JOSEError:
         raise SIWCError("invalid_id_token", "ChatGPT identity token is malformed.") from None
 
     kid = header.get("kid")
@@ -586,7 +586,7 @@ def verify_id_token(
             issuer=doc["issuer"],
             options={"verify_at_hash": False},
         )
-    except JWTError:
+    except JOSEError:
         raise SIWCError("invalid_id_token", "ChatGPT identity could not be verified. Please sign in again.") from None
 
     sub = payload.get("sub")
@@ -1107,12 +1107,23 @@ def ensure_access_token(
         _write_record(connection_id, record)
 
         if isinstance(id_token, str) and id_token:
-            identity = verify_id_token(id_token, client_id, cfg=cfg)
-            if record.get("subject") and identity["subject"] != record["subject"]:
-                record.pop("pending_refresh", None)
-                _mark_needs_reauth(connection_id, record)
-                raise SIWCError("account_mismatch", "Refreshed ChatGPT identity did not match the connected account.")
-            record["account_label"] = identity["account_label"]
+            try:
+                identity = verify_id_token(id_token, client_id, cfg=cfg)
+            except SIWCError as exc:
+                if exc.retryable or exc.code in ("identity_verification_unavailable", "discovery_failed"):
+                    logger.warning(
+                        "SIWC JWKS verification temporarily unavailable during token refresh (%s); using freshly issued access token",
+                        exc.code,
+                    )
+                    identity = None
+                else:
+                    raise
+            if identity is not None:
+                if record.get("subject") and identity["subject"] != record["subject"]:
+                    record.pop("pending_refresh", None)
+                    _mark_needs_reauth(connection_id, record)
+                    raise SIWCError("account_mismatch", "Refreshed ChatGPT identity did not match the connected account.")
+                record["account_label"] = identity["account_label"]
 
         record.update(**tokens, status="connected")
         record.pop("pending_refresh", None)

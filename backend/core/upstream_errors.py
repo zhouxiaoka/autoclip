@@ -96,21 +96,27 @@ _MODEL_HINTS = (
     "model_not_found", "does not exist", "model not exist", "no available channel",
     "没有可用渠道", "模型不存在", "is not found",
 )
+_MODEL_NOT_FOUND_RE = re.compile(r"\bmodel\b.{0,80}\bnot\s+found\b")
 _RATE_HINTS = ("rate limit", "too many requests", "retry later", "throttl", "频率")
 _TIMEOUT_HINTS = ("timeout", "timed out", "deadline exceeded", "read timed out")
 _CONNECTION_HINTS = (
     "connection error", "connection reset", "connecterror", "connect error",
     "name or service not known", "nodename nor servname", "connection refused",
     "network is unreachable", "failed to establish", "apiconnectionerror",
+    "winerror 10054", "winerror 10053", "incompleteread", "incomplete read",
+    "peer closed connection", "remoteprotocolerror", "chunkedencodingerror",
+    "invalid stream event", "stream closed", "proxyerror",
 )
 _TIMEOUT_NAMES = frozenset({
     "timeouterror", "apitimeouterror", "readtimeout", "connecttimeout",
+    "writetimeout", "pooltimeout", "timeoutexception",
     "deadlineexceeded", "timeoutexpired",
 })
 _CONNECTION_NAMES = frozenset({
     "connectionerror", "apiconnectionerror", "connecterror", "connectionreseterror",
     "connectionabortederror", "connectionrefusederror", "brokenpipeerror",
-    "oserror", "urlerror",
+    "oserror", "urlerror", "remoteprotocolerror", "readerror", "writeerror",
+    "proxyerror", "protocolerror", "chunkedencodingerror", "httpexception",
 })
 
 
@@ -171,12 +177,50 @@ def classify_provider_429(body: str) -> ClassifiedUpstreamError:
     return classify_upstream_error(429)
 
 
+def _transport_class_fallback(error: BaseException) -> UpstreamErrorType | None:
+    """Classify real transport/socket exceptions by base class when no HTTP status was returned."""
+    import http.client
+    try:
+        import httpx
+        httpx_timeout: tuple[type[BaseException], ...] = (httpx.TimeoutException,)
+        httpx_transport: tuple[type[BaseException], ...] = (httpx.TransportError,)
+    except Exception:  # noqa: BLE001
+        httpx_timeout = ()
+        httpx_transport = ()
+    try:
+        import requests
+        req_timeout: tuple[type[BaseException], ...] = (requests.exceptions.Timeout,)
+        req_transport: tuple[type[BaseException], ...] = (requests.exceptions.RequestException,)
+    except Exception:  # noqa: BLE001
+        req_timeout = ()
+        req_transport = ()
+    seen: set[int] = set()
+    cur: BaseException | None = error
+    while cur is not None and id(cur) not in seen and len(seen) < 12:
+        seen.add(id(cur))
+        if isinstance(cur, (TimeoutError, *httpx_timeout, *req_timeout)):
+            return UpstreamErrorType.TIMEOUT
+        if isinstance(cur, (OSError, http.client.HTTPException, *httpx_transport, *req_transport)):
+            return UpstreamErrorType.CONNECTION
+        cur = cur.__cause__
+    return None
+
+
 def classify_exception(error: BaseException, *, finish_reason: str | None = None) -> ClassifiedUpstreamError:
     """从常见 SDK 异常取出状态码和响应体再分类。不改变异常、不重试。"""
     status, body = http_error_parts(error)
-    return classify_upstream_error(
+    classified = classify_upstream_error(
         status, body, finish_reason=finish_reason, error_name=type(error).__name__,
     )
+    if classified.error_type is UpstreamErrorType.UNKNOWN and status is None:
+        fallback = _transport_class_fallback(error)
+        if fallback is not None:
+            return ClassifiedUpstreamError(
+                error_type=fallback,
+                retryable=fallback in RETRYABLE_TYPES,
+                hint_key=HINT_KEYS[fallback],
+            )
+    return classified
 
 
 def http_error_parts(error: BaseException) -> tuple[int | None, Any]:
@@ -211,9 +255,9 @@ def _classify(
     reason = (finish_reason or "").strip().lower()
     if reason in _LENGTH_REASONS:
         return UpstreamErrorType.OUTPUT_TRUNCATED
-    # A gateway HTML page on 502/503/504 is an outage, not a wrong /v1 URL.
+    # A gateway HTML page on any 5xx (including Cloudflare 520-524/530) is an outage, not a wrong /v1 URL.
     if _looks_like_html(text, payload):
-        if status in {500, 502, 503, 504}:
+        if status is not None and 500 <= status <= 599:
             return UpstreamErrorType.UPSTREAM_UNAVAILABLE
         return UpstreamErrorType.BAD_ENDPOINT
 
@@ -244,7 +288,7 @@ def _classify(
         return UpstreamErrorType.BAD_ENDPOINT
     if status == 429:
         return UpstreamErrorType.RATE_LIMITED
-    if status in {500, 502, 503, 504}:
+    if status is not None and 500 <= status <= 599:
         return UpstreamErrorType.UPSTREAM_UNAVAILABLE
     if status == 408:
         return UpstreamErrorType.TIMEOUT
@@ -312,7 +356,10 @@ def _from_hints(blob: str, status: int | None) -> UpstreamErrorType | None:
         return UpstreamErrorType.INSUFFICIENT_QUOTA
     if _channel_outage(blob) and status in {500, 502, 503, 504}:
         return None
-    if _contains(blob, _MODEL_HINTS) and status in {400, 404, 503, None}:
+    if (
+        _contains(blob, _MODEL_HINTS)
+        or (status in {400, 404} and bool(_MODEL_NOT_FOUND_RE.search(blob)))
+    ) and status in {400, 404, 503, None}:
         return UpstreamErrorType.MODEL_NOT_FOUND
     if status == 429 or (status is None and _contains(blob, _RATE_HINTS)):
         if _contains(blob, _RATE_HINTS) and status in {429, None}:

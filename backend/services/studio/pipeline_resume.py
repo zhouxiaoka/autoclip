@@ -172,10 +172,26 @@ def model_matches(stamp: dict | None, prompt_files: dict | None = None) -> bool:
     )
 
 
-def srt_reusable(video: Path, srt: Path | None, stamp: dict | None) -> bool:
-    """True when input.srt exists and matches the stamped source (or legacy: srt exists, no stamp)."""
+def find_reusable_srt(video: Path, srt: Path | None, metadata_dir: Path | None = None) -> Path | None:
+    """Locate a usable SRT in raw/ or transcribed metadata/."""
     from backend.utils.text_processor import TextProcessor
-    if not TextProcessor.has_usable_srt(srt):
+    candidates: list[Path] = []
+    if srt is not None:
+        candidates.append(Path(srt))
+    if metadata_dir is not None:
+        meta = Path(metadata_dir)
+        candidates.append(meta / f'{Path(video).stem}.srt')
+        candidates.append(meta / 'input.srt')
+    for candidate in candidates:
+        if TextProcessor.has_usable_srt(candidate):
+            return candidate
+    return None
+
+
+def srt_reusable(video: Path, srt: Path | None, stamp: dict | None, *, metadata_dir: Path | None = None) -> bool:
+    """True when a usable SRT exists in raw/ or metadata/ and matches the stamped source."""
+    found = find_reusable_srt(video, srt, metadata_dir)
+    if found is None:
         return False
     if stamp is None:
         # Legacy projects without a stamp: keep prior behavior (use existing srt).
@@ -247,7 +263,9 @@ def decide_resume(
         }
 
     stamp = read_stamp(metadata_dir)
-    skip_transcription = srt_reusable(video, srt, stamp)
+    resolved_srt = find_reusable_srt(video, srt, metadata_dir)
+    skip_transcription = srt_reusable(video, resolved_srt, stamp, metadata_dir=metadata_dir)
+    srt_path_str = str(resolved_srt) if (skip_transcription and resolved_srt is not None) else None
     stamp_ok = model_matches(stamp, prompt_files)
 
     if not stamp_ok and invalidate:
@@ -263,6 +281,7 @@ def decide_resume(
             'start_step': 'step1',
             'reuse_steps': frozenset(),
             'stamp_ok': stamp_ok,
+            'srt_path': None,
         }
 
     if not stamp_ok:
@@ -273,6 +292,7 @@ def decide_resume(
             'start_step': 'step1',
             'reuse_steps': frozenset(),
             'stamp_ok': False,
+            'srt_path': srt_path_str,
         }
 
     # P2 #11: Studio clips_only one-pass only writes step4_titles.json. If that
@@ -295,6 +315,7 @@ def decide_resume(
                 'start_step': 'done',
                 'reuse_steps': frozenset({'step4'}),
                 'stamp_ok': True,
+                'srt_path': srt_path_str,
             }
 
     missing = first_missing_step(metadata_dir)
@@ -307,6 +328,7 @@ def decide_resume(
             'start_step': 'done',
             'reuse_steps': reuse,
             'stamp_ok': True,
+            'srt_path': srt_path_str,
         }
 
     # Have artifacts for every step before `missing`.
@@ -327,6 +349,7 @@ def decide_resume(
         'start_step': missing,
         'reuse_steps': frozenset(reuse),
         'stamp_ok': True,
+        'srt_path': srt_path_str,
     }
 
 
@@ -364,6 +387,11 @@ def clear_pipeline_cache(metadata_dir: Path, *, raw_dir: Path | None = None) -> 
         stamp_path = metadata_dir / STAMP_NAME
         if stamp_path.is_file():
             stamp_path.unlink()
+        # Generated ASR subtitles live in metadata/; remove them on a fresh redo while
+        # leaving any user-attached or platform subtitles in raw/ untouched.
+        for generated_srt in metadata_dir.glob('*.srt'):
+            if generated_srt.is_file():
+                generated_srt.unlink()
     if raw_dir is not None and srt_origin == 'asr':
         srt = Path(raw_dir) / 'input.srt'
         if srt.is_file():

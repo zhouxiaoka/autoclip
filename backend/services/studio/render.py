@@ -111,7 +111,7 @@ def _apply_cue_translation(hook, entries, title, aligned):
 
 def _translate_hook_and_cues(language, hook, entries, warnings):
     """Translate by cue number. One retry within a bounded budget, then source text fills any gap."""
-    from backend.core.job_budget import JobDurationExceeded, clip_step_budget
+    from backend.core.job_budget import JobDurationExceeded, budget_expired, clip_step_budget
 
     payload = [{'n': index, 'text': entry.get('text', '')} for index, entry in enumerate(entries, start=1)]
     source_count = len(entries)
@@ -126,8 +126,15 @@ def _translate_hook_and_cues(language, hook, entries, warnings):
                     return _apply_cue_translation(hook, entries, title, aligned)
                 if best is None or len(aligned) >= len(best[1]):
                     best = (title, aligned, returned)
-    except (project_cancellation.ProjectDeleted, project_cancellation.JobStopped, project_cancellation.ServiceRestarted, JobDurationExceeded):
+    except (project_cancellation.ProjectDeleted, project_cancellation.JobStopped, project_cancellation.ServiceRestarted):
         raise
+    except JobDurationExceeded:
+        if budget_expired():
+            raise
+        logger.warning('subtitle translation step budget exceeded, keeping source captions')
+        if best is None:
+            warnings.append('部分字幕未能翻译，已保留原文')
+            return hook
     except Exception as error:  # noqa: BLE001 - keep rendering with source captions on transient LLM failure
         logger.warning('subtitle translation failed, keeping source captions: %s', type(error).__name__)
         if best is None:
@@ -220,21 +227,49 @@ def _decoded_video_seconds(path, fps, expected) -> float:
 
 def _replace_output(src: Path, dst: Path) -> None:
     """Retry atomic output promotion briefly when Windows Defender/Explorer locks a fresh mp4."""
-    import time
-    delays = (0.05, 0.1, 0.2, 0.4, 0.8)
-    for attempt in range(len(delays) + 1):
-        try:
-            os.replace(src, dst)
-            return
-        except PermissionError as error:
-            if getattr(error, 'winerror', None) not in (5, 32, 33) or attempt == len(delays):
-                raise
-            time.sleep(delays[attempt])
+    from backend.services.output_branding import replace_file_with_retry
+    replace_file_with_retry(src, dst)
+
+
+def _source_duration_for_render(video: Path, info: dict) -> float:
+    duration = float(info.get('duration') or 0)
+    if duration > 0:
+        return duration
+    try:
+        from backend.services.studio import preflight
+        probed = preflight.probe_from_info(video, info)
+        if probed.duration is not None and probed.duration > 0:
+            return float(probed.duration)
+    except Exception:  # noqa: BLE001
+        pass
+    return duration
+
+
+def _clamp_scenes_to_video_stream(draft: Draft, info: dict) -> Draft:
+    """Clamp scenes to the video stream end when audio/container outruns video frames."""
+    try:
+        video_dur = float(info.get('video_duration') or 0)
+    except (TypeError, ValueError):
+        return draft
+    if not (math.isfinite(video_dur) and video_dur > 0):
+        return draft
+    if all(scene.end <= video_dur for scene in draft.scenes):
+        return draft
+    clamped = []
+    for scene in draft.scenes:
+        if scene.end <= video_dur:
+            clamped.append(scene)
+        elif scene.start < video_dur - 0.1:
+            clamped.append(scene.model_copy(update={'end': round(video_dur, 3)}))
+    if not clamped:
+        return draft
+    return draft.model_copy(update={'scenes': clamped})
 
 
 def render_draft(project_id, video, draft: Draft, job_id, progress, *, brand_outro=False, html_template=None, html_fallback=None, features=None, safe_area='xiaohongshu', requested_template=None):
     info = _probe(video)
-    validate_scenes(draft.scenes, info.get('duration', 0))
+    draft = _clamp_scenes_to_video_stream(draft, info)
+    validate_scenes(draft.scenes, _source_duration_for_render(Path(video), info))
     source_w, source_h = info.get('width'), info.get('height')
     # FFmpeg auto-rotates before applying the layout filter.
     if info.get('rotation', 0) % 180 == 90:
@@ -343,7 +378,10 @@ def _encode_draft(
                         back_overlay_path = back_job.path
         except (project_cancellation.ProjectDeleted, project_cancellation.JobStopped):
             raise
-        except (TemplateRegistryError, OSError) as error:
+        except Exception as error:  # noqa: BLE001 - overlay capture/fill failure always degrades to classic
+            from backend.core.job_budget import JobDurationExceeded
+            if isinstance(error, JobDurationExceeded):
+                raise
             packaging_html.report_overlay_failure(error)
             overlay_job = packaging_html.OverlayJob(None, 'classic', True, 'capture', 'capture', 'downgraded', requested_template=html_template)
         overlay_path = overlay_job.path if overlay_job else None
@@ -359,7 +397,7 @@ def _encode_draft(
     partial = out_dir / f'{job_id}.part.mp4'
     ready = out_dir / f'{job_id}.ready.part.mp4'
     try:
-        with tempfile.TemporaryDirectory(prefix='ac-studio-render-') as temp:
+        with tempfile.TemporaryDirectory(prefix='ac-studio-render-', ignore_cleanup_errors=True) as temp:
             folder = Path(temp)
             offsets = _output_offsets(draft)
             clip_total = (offsets[-1] + audio.scene_duration(draft.scenes[-1])) if draft.scenes else 0.0
@@ -566,6 +604,42 @@ def _encode_draft(
                             overlay_path = None
                             overlay_job = OverlayJob(None, 'classic', True, 'encode', 'encode', 'downgraded', requested_template=html_template or 'classic')
                             raise HtmlRetry()
+                        if proc.returncode and not scene_overlay and (packaged or bool(body) or artwork is not None or (hook and i == 0)):
+                            bare_built = _build_filter(req, spec, None, None, None, draft.subtitle_style)
+                            bare_cmd = [get_ffmpeg_path(), '-v', 'error', *render_limits.input_args(), '-ss', str(scene.start), '-i', str(video)]
+                            if keep_audio:
+                                bare_cmd += ['-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000']
+                            bare_cmd += ['-t', str(duration)]
+                            bare_graph = None
+                            if bare_built:
+                                bare_graph, bare_last = bare_built
+                                bare_graph = bare_graph.replace(f'[fg]scale={w}:-2[fg2]', f'[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[fg2]')
+                                if draft.layout == 'crop':
+                                    from backend.services.studio.framing import layout_filter
+                                    bare_graph = bare_graph.replace(f'[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}[base]', layout_filter(scene, draft.crop_x, w, h))
+                                bare_cmd += ['-map', f'[{bare_last}]']
+                            else:
+                                bare_cmd += ['-map', '0:v:0']
+                            if keep_audio:
+                                bare_graph = ';'.join(filter(None, [bare_graph, audio.cut_filters(1, duration)]))
+                                bare_cmd += ['-map', '[audioout]', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2']
+                            else:
+                                bare_cmd += ['-an']
+                            if bare_graph:
+                                bare_cmd += ['-filter_complex', bare_graph]
+
+                            def build_bare(name, base=bare_cmd, clip_path=clip_path, pack_name=pack_name):
+                                return [*base, *video_encoder.packaging_h264_args(
+                                    w, h, visual=None, packaging=pack_name, name=name,
+                                ), '-r', '30', *render_limits.output_args(), '-y', str(clip_path)]
+
+                            logger.warning('Classic scene %d filter render failed; retrying without subtitle/title overlay', i)
+                            fallback_proc = video_encoder.run_with_fallback(build_bare, run)
+                            if fallback_proc.returncode == 0:
+                                proc = fallback_proc
+                                degrade_note = '字幕或标题滤镜渲染失败，已降级为纯净成片'
+                                if degrade_note not in warnings:
+                                    warnings.append(degrade_note)
                         if proc.returncode:
                             raise RuntimeError('渲染镜头失败：' + proc.stderr[-600:])
                         parts.append(clip_path)
@@ -672,4 +746,3 @@ def _encode_draft(
                 leftover.unlink(missing_ok=True)
             except OSError:
                 pass
-        ready.unlink(missing_ok=True)

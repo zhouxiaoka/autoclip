@@ -566,8 +566,7 @@ def render_fcpxml(ir: NleTimelineIR) -> str:
             'format': 'r1',
             'audioRole': 'dialogue',
         })
-        if not ir.original_audio:
-            ET.SubElement(clip, 'adjust-volume', amount='-96dB')
+        # FCPXML 1.10 orders video adjustments, audio adjustments, connected items, then markers.
         rel_scale, shift_ratio = _crop_transform_metrics(
             ir.source_width, ir.source_height, ir.canvas_width, ir.canvas_height,
             ir.layout, sc.frame_mode, sc.crop_x,
@@ -577,11 +576,8 @@ def render_fcpxml(ir: NleTimelineIR) -> str:
                 'position': f'{shift_ratio * 100:.2f} 0',
                 'scale': f'{rel_scale:.4f} {rel_scale:.4f}',
             })
-        ET.SubElement(clip, 'marker', {
-            'start': rat(sc.source_start),
-            'duration': rat(0.1),
-            'value': sc.label,
-        })
+        if not ir.original_audio:
+            ET.SubElement(clip, 'adjust-volume', amount='-96dB')
 
         # Attach overlapping cues as connected titles on lane 1
         for cue in ir.cues:
@@ -600,6 +596,12 @@ def render_fcpxml(ir: NleTimelineIR) -> str:
                 ET.SubElement(text_el, 'text-style', ref=f'ts-{cue.index}').text = cue.text
                 tsd = ET.SubElement(tnode, 'text-style-def', id=f'ts-{cue.index}')
                 ET.SubElement(tsd, 'text-style', {'font': 'PingFang SC', 'fontSize': '54', 'alignment': 'center'})
+
+        ET.SubElement(clip, 'marker', {
+            'start': rat(sc.source_start),
+            'duration': rat(0.1),
+            'value': sc.label,
+        })
 
     return _pretty_xml(root, doctype='<!DOCTYPE fcpxml>')
 

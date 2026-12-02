@@ -42,6 +42,7 @@ class LLMManager:
         
         self.settings_file = settings_file or self._get_default_settings_file()
         self.current_provider: Optional[LLMProvider] = None
+        self._init_error_type: Optional[str] = None
         self._settings_mtime: Optional[float] = None
         self._settings_hash = None
         self.settings = self._load_settings()
@@ -67,14 +68,35 @@ class LLMManager:
 
     def _reload_if_settings_changed(self) -> None:
         """设置页保存后 settings.json 会变；API 进程与 Celery worker 都要在下一次调用时拿到新配置，
-        而不是等重启。"""
+        而不是等重启。先构建新配置与提供商再原子切换，避免并发读取看到空值；仅在明确配置无效（ValueError）
+        时清空旧提供商防止继续调用已删除连接，瞬时读取异常（OSError）则保留上一个可用路由。"""
         with _settings_lock:
             mtime = self._current_settings_mtime()
             content_hash = self._current_settings_hash()
             if mtime != self._settings_mtime or content_hash != self._settings_hash:
                 logger.info("检测到 settings.json 变化，重新加载 LLM 配置")
-                self.current_provider = None
-                self.settings = self._load_settings()
+                prev_provider = self.current_provider
+                prev_settings = self.settings
+                prev_identity = getattr(self, "_route_identity", None)
+                prev_options = getattr(self, "_custom_request_options", None)
+                prev_mtime = self._settings_mtime
+                prev_hash = self._settings_hash
+                try:
+                    new_settings = self._load_settings()
+                except ValueError:
+                    # Explicitly broken/removed connection must not keep billing the previous provider.
+                    self.current_provider = None
+                    raise
+                except OSError:
+                    # Transient disk/lock read error: keep the previously working route intact.
+                    self.current_provider = prev_provider
+                    self.settings = prev_settings
+                    self._route_identity = prev_identity
+                    self._custom_request_options = prev_options
+                    self._settings_mtime = prev_mtime
+                    self._settings_hash = prev_hash
+                    raise
+                self.settings = new_settings
                 self._initialize_provider()
 
     def _snapshot_call_route(self) -> _CallRoute:
@@ -360,6 +382,7 @@ class LLMManager:
     
     def _initialize_provider(self):
         """初始化当前提供商"""
+        self._init_error_type = None
         try:
             provider_type = ProviderType(self.settings.get("llm_provider", "dashscope"))
             model_name = self.settings.get("model_name", "qwen-plus")
@@ -398,6 +421,7 @@ class LLMManager:
                 
         except Exception as e:
             logger.error("初始化提供商失败: %s", sanitize_exception_text(e))
+            self._init_error_type = type(e).__name__
             self.current_provider = None
 
     def _get_provider_kwargs(self, provider_type: ProviderType) -> Dict[str, Any]:
@@ -628,6 +652,9 @@ class LLMManager:
             logger.info("LLM 缓存命中")
             return cache_path.read_text(encoding="utf-8")
         if not provider:
+            init_error = (info.get("init_error_type") if isinstance(info, dict) else None) or getattr(self, "_init_error_type", None)
+            if init_error:
+                raise RuntimeError(f"LLM提供商初始化失败 ({init_error})，请检查服务商配置或重启应用")
             raise ValueError("未配置LLM提供商，请自备 API Key 并到「设置 → 服务商与模型」填写")
 
         saved = str(info.get("model") or getattr(provider, "model_name", "") or "").strip()
@@ -651,6 +678,7 @@ class LLMManager:
                 )
             content = response.content
             from backend.core import llm_usage
+            llm_usage.set_last_finish_reason(getattr(response, "finish_reason", None))
             llm_usage.record(response.model or chosen, response.usage,
                              prompt_chars=len(provider._build_full_input(prompt, input_data)), completion_chars=len(content or ""))
             if cache_path is not None:
@@ -837,6 +865,8 @@ class LLMManager:
         if self.settings.get('connection_provider'):
             info['provider'] = self.settings['connection_provider']
             info['display_name'] = self.settings['connection_name']
+        if getattr(self, "_init_error_type", None) and self.current_provider is None:
+            info["init_error_type"] = self._init_error_type
         return info
     
     def _get_provider_display_name(self, provider_type: ProviderType) -> str:

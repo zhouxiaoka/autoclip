@@ -98,8 +98,11 @@ def cjk_font_family(font: Path) -> str:
     stem = font.name.lower()
     families = (
         ('pingfang', 'PingFang SC'),
-        ('stheiti', 'STHeiti'),
+        # STHeiti Light/Medium.ttc install the family "Heiti SC"; "STHeiti" is only a
+        # downloadable-font name, and CoreText blocks on that download in a headless render.
+        ('stheiti', 'Heiti SC'),
         ('arial unicode', 'Arial Unicode MS'),
+        ('notosanssc', 'Noto Sans SC Medium'),
         ('notosanscjk', 'Noto Sans CJK SC'),
         ('wqy', 'WenQuanYi Micro Hei'),
         ('droidsansfallback', 'Droid Sans Fallback'),
@@ -127,6 +130,14 @@ def resolve_cjk_font() -> Optional[Path]:
         Path("C:/Windows/Fonts/msyh.ttc"),
         Path("C:/Windows/Fonts/msyh.ttf"),
     ]
+    try:
+        from backend.services.studio.packaging_render import FONT_DIR
+        candidates.extend([
+            FONT_DIR / "NotoSansSC-Medium.ttf",
+            FONT_DIR / "NotoSansSC.ttf",
+        ])
+    except Exception:  # noqa: BLE001
+        pass
     for p in candidates:
         if p.exists():
             return p
@@ -426,20 +437,27 @@ def export_clip(req: ExportRequest) -> Dict[str, Any]:
 def _probe(path: Path) -> Dict[str, Any]:
     try:
         cmd = [get_ffprobe_path(), "-v", "error", "-select_streams", "v:0", "-show_entries",
-               "stream=width,height,avg_frame_rate,codec_name:stream_side_data=rotation:format=duration",
+               "stream=width,height,avg_frame_rate,codec_name,duration:stream_side_data=rotation:format=duration",
                "-of", "json", str(path)]
         raw = subprocess.check_output(cmd, text=True, encoding="utf-8", errors="ignore", timeout=20)
         data = json.loads(raw)
         stream = (data.get("streams") or [{}])[0]
         rate = str(stream.get('avg_frame_rate') or '0/1').split('/')
         fps = float(rate[0]) / float(rate[1]) if len(rate) == 2 and float(rate[1]) else 0
-        return {
+        out = {
             "width": stream.get("width"),
             "height": stream.get("height"),
             "rotation": next((side["rotation"] for side in stream.get("side_data_list", []) if "rotation" in side), 0),
             "fps": round(fps, 3), "video_codec": stream.get("codec_name"),
             "duration": round(float((data.get("format") or {}).get("duration") or 0), 2),
         }
+        try:
+            v_dur = float(stream.get("duration") or 0)
+            if v_dur > 0:
+                out["video_duration"] = round(v_dur, 2)
+        except (TypeError, ValueError):
+            pass
+        return out
     except Exception as e:  # noqa: BLE001
         logger.debug(f"ffprobe 失败: {e}")
         return {}

@@ -701,16 +701,23 @@ class WhisperModelManager:
         repo_id = self.model_configs[model_name]["repo_id"]
         try:
             whisper_runtime.ensure_on_path()
+            # Bound socket read stalls inside huggingface_hub BEFORE importing it (and update
+            # module constants directly if it was already imported earlier in this process).
+            os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", str(int(_HF_STALL_TIMEOUT_SEC)))
+            os.environ.setdefault("HF_HUB_ETAG_TIMEOUT", "15")
             from huggingface_hub import snapshot_download
+            try:
+                from huggingface_hub import constants as _hf_constants
+                _hf_constants.HF_HUB_DOWNLOAD_TIMEOUT = int(_HF_STALL_TIMEOUT_SEC)
+                _hf_constants.HF_HUB_ETAG_TIMEOUT = 15
+            except Exception:  # noqa: BLE001
+                pass
             _silence_download_progress()
             plan = download_plan()
             failures = []
             for index, (source, endpoint) in enumerate(plan):
                 if source != "modelscope" and endpoint != OFFICIAL_ENDPOINT:
                     _disable_xet()
-                # Bound socket read stalls inside huggingface_hub so a blocked CDN redirect fails over instead of hanging.
-                os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", str(int(_HF_STALL_TIMEOUT_SEC)))
-                os.environ.setdefault("HF_HUB_ETAG_TIMEOUT", "15")
                 logger.info("开始下载 Whisper 模型 %s (%s, 源 %s)", model_name, repo_id, source)
                 args = dict(repo_id=repo_id, cache_dir=str(whisper_runtime.get_models_dir() / "hub"), endpoint=endpoint)
                 # A bad snapshot file is deleted and fetched again with a normal download.

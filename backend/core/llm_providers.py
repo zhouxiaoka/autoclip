@@ -379,6 +379,41 @@ def _openai_http_client(**kwargs):
     return httpx.Client(**kwargs)
 
 
+def _has_system_proxy() -> bool:
+    try:
+        import urllib.request
+        return bool(urllib.request.getproxies())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _is_proxy_connect_error(error: BaseException) -> bool:
+    try:
+        import httpx
+        if isinstance(error, (httpx.ProxyError, httpx.ConnectError, httpx.ConnectTimeout)):
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import requests
+        if isinstance(error, (requests.exceptions.ProxyError, requests.exceptions.ConnectionError)):
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    name = type(error).__name__.lower()
+    if any(tok in name for tok in ("proxyerror", "connecterror", "apiconnectionerror")):
+        return True
+    cause = getattr(error, "__cause__", None)
+    return isinstance(cause, BaseException) and cause is not error and _is_proxy_connect_error(cause)
+
+
+def _should_retry_direct_without_proxy(error: BaseException, base_url: Optional[str]) -> bool:
+    """Match provider_validation: retry once with trust_env=False when a stale system proxy breaks a cloud call."""
+    if is_local_url(base_url):
+        return False
+    return _is_proxy_connect_error(error) and _has_system_proxy()
+
+
 def make_openai_http_client(base_url: Optional[str]):
     """本地地址 → 不信任环境 / 系统代理的 HTTP 客户端；其它返回 None（用 SDK 默认）。"""
     if not is_local_url(base_url):
@@ -543,16 +578,19 @@ def _ollama_thinking_chat_kwargs(base_url: Optional[str], request: Dict[str, Any
 
 
 def _strip_thinking_extra_body(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    extra = payload.get("extra_body")
     keys = ("enable_thinking", "thinking", "think", "reasoning_effort")
-    if not isinstance(extra, dict) or not any(k in extra for k in keys):
+    extra = payload.get("extra_body")
+    has_extra = isinstance(extra, dict) and any(k in extra for k in keys)
+    has_top = any(k in payload for k in keys)
+    if not has_extra and not has_top:
         return None
-    stripped_extra = {k: v for k, v in extra.items() if k not in keys}
-    cleaned = dict(payload)
-    if stripped_extra:
-        cleaned["extra_body"] = stripped_extra
-    else:
-        cleaned.pop("extra_body", None)
+    cleaned = {k: v for k, v in payload.items() if k not in keys}
+    if has_extra:
+        stripped_extra = {k: v for k, v in extra.items() if k not in keys}
+        if stripped_extra:
+            cleaned["extra_body"] = stripped_extra
+        else:
+            cleaned.pop("extra_body", None)
     return cleaned
 
 
@@ -735,29 +773,55 @@ class OpenAIProvider(LLMProvider):
             try:
                 response = create_openai_chat(
                     client, payload, request_timeout, lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC))
-            except Exception as error:  # noqa: BLE001 - retry targeted HTTP 400 compatibility rejections once
-                retry_payload = None
-                if payload.get("max_tokens") is not None and getattr(error, "status_code", None) == 400 \
-                        and asks_for_max_completion_tokens(error):
-                    retry_payload = to_max_completion_tokens(payload)
-                    logger.info("模型 %s 不支持 max_tokens，改用 max_completion_tokens 重试一次", sanitize_model(model))
-                elif getattr(error, "status_code", None) == 400 and (
-                    _rejects_thinking_param(error) or is_local_url(self.base_url)
-                ):
-                    retry_payload = _strip_thinking_extra_body(payload)
-                    if retry_payload is not None:
-                        logger.info("接口拒绝关闭思考参数，移除 thinking/enable_thinking 后重试一次 (%s)", sanitize_model(model))
-                if retry_payload is None:
-                    raise
-                # The manager reserved the first SDK call, not this compatibility
-                # resend. Reserve its SDK retries too before issuing another request.
-                from backend.core.llm_degrade import consume_chunk_call
-                if not consume_chunk_call():
-                    raise
-                response = create_openai_chat(
-                    client, retry_payload,
-                    _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
-                    lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC))
+            except Exception as error:  # noqa: BLE001 - retry targeted HTTP 400 or stale-proxy connection once
+                if _should_retry_direct_without_proxy(error, self.base_url) and not getattr(self, "kwargs", {}).get("http_headers"):
+                    try:
+                        import openai
+                        direct_http = _openai_http_client(trust_env=False)
+                        direct_kwargs = {
+                            "api_key": self.api_key,
+                            "max_retries": 0,
+                            "timeout": _openai_timeout(LLM_READ_TIMEOUT_SEC, connect=LLM_CONNECT_TIMEOUT_SEC),
+                            "http_client": direct_http,
+                        }
+                        if self.base_url:
+                            direct_kwargs["base_url"] = self.base_url
+                        direct_client = openai.OpenAI(**direct_kwargs)
+                        logger.info("系统代理连接失败，尝试直连重试一次 (%s)", sanitize_model(model))
+                        response = create_openai_chat(
+                            direct_client,
+                            payload,
+                            _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
+                            lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
+                        )
+                    except Exception:
+                        raise error from None
+                else:
+                    retry_payload = None
+                    if payload.get("max_tokens") is not None and getattr(error, "status_code", None) == 400 \
+                            and asks_for_max_completion_tokens(error):
+                        retry_payload = to_max_completion_tokens(payload)
+                        logger.info("模型 %s 不支持 max_tokens，改用 max_completion_tokens 重试一次", sanitize_model(model))
+                    elif getattr(error, "status_code", None) == 400 and (
+                        _rejects_thinking_param(error) or is_local_url(self.base_url)
+                    ):
+                        retry_payload = _strip_thinking_extra_body(payload)
+                        if retry_payload is not None:
+                            logger.info("接口拒绝关闭思考参数，移除 thinking/enable_thinking 后重试一次 (%s)", sanitize_model(model))
+                        elif is_local_url(self.base_url) and payload.get("stream") is True:
+                            retry_payload = {**payload, "stream": False}
+                            logger.info("本地接口返回 400，改用非流式重试一次 (%s)", sanitize_model(model))
+                    if retry_payload is None:
+                        raise
+                    # The manager reserved the first SDK call, not this compatibility
+                    # resend. Reserve its SDK retries too before issuing another request.
+                    from backend.core.llm_degrade import consume_chunk_call
+                    if not consume_chunk_call():
+                        raise
+                    response = create_openai_chat(
+                        client, retry_payload,
+                        _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
+                        lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC))
             collected = collect_sdk(response)
             usage = collected.usage
             if usage:
@@ -839,6 +903,44 @@ _GEMINI_RETIRED_PRESET_MODELS = frozenset({
 })
 _GEMINI_FALLBACK_MODEL = "gemini-2.5-flash"
 _GEMINI_LITE_FALLBACK_MODEL = "gemini-2.5-flash-lite"
+_GEMINI_3X_PRIMARY_FALLBACK = "gemini-3.8-flash"
+_GEMINI_3X_LITE_FALLBACK = "gemini-3.5-flash-lite"
+
+
+def gemini_fallback_candidates(
+    model: str,
+    status: int | None,
+    *,
+    active_clip_job: bool = False,
+) -> tuple[str, ...]:
+    """Bounded official-Gemini fallback chain for 404 model retirement and 429/503 clip-job resilience."""
+    bare = (model or "").removeprefix("models/").strip().lower()
+    if not bare.startswith("gemini-"):
+        return ()
+    if status == 404:
+        if bare in _GEMINI_RETIRED_PRESET_MODELS or bare.startswith(("gemini-3.", "gemini-3-")):
+            pool = (_GEMINI_FALLBACK_MODEL, _GEMINI_3X_LITE_FALLBACK, _GEMINI_LITE_FALLBACK_MODEL)
+        elif bare.startswith("gemini-2.5-"):
+            # Google retired Gemini 2.5 for new keys on 2026-12-01; fall back to 3.x Flash tiers.
+            pool = (_GEMINI_3X_PRIMARY_FALLBACK, _GEMINI_3X_LITE_FALLBACK)
+        else:
+            return ()
+        return tuple(c for c in pool if c != bare)[:2]
+    if status == 429 and active_clip_job:
+        pool = (
+            (_GEMINI_LITE_FALLBACK_MODEL, _GEMINI_3X_LITE_FALLBACK)
+            if bare.startswith("gemini-2.5-")
+            else (_GEMINI_3X_LITE_FALLBACK, _GEMINI_LITE_FALLBACK_MODEL)
+        )
+        return tuple(c for c in pool if c != bare)[:1]
+    if status == 503 and active_clip_job:
+        pool = (
+            (_GEMINI_LITE_FALLBACK_MODEL, _GEMINI_3X_LITE_FALLBACK)
+            if bare == _GEMINI_FALLBACK_MODEL
+            else (_GEMINI_3X_LITE_FALLBACK, _GEMINI_LITE_FALLBACK_MODEL)
+        )
+        return tuple(c for c in pool if c != bare)[:1]
+    return ()
 
 
 class GeminiProvider(LLMProvider):
@@ -856,6 +958,13 @@ class GeminiProvider(LLMProvider):
             full_input = self._build_full_input(prompt, input_data)
 
             model = self.request_model()
+            original_model = model
+            is_official = gemini_transport.is_official_gemini('gemini', self.base_url)
+            if is_official:
+                from backend.core.model_recovery import remembered_model
+                cached = remembered_model('gemini', self.base_url, self.api_key, original_model, purpose='analysis')
+                if cached:
+                    model = cached
             from backend.core.job_budget import clip_job_active, clip_job_read_timeout
             from backend.core.llm_stream import budget_watch
 
@@ -876,46 +985,70 @@ class GeminiProvider(LLMProvider):
                     payload['thinking_budget'] = kwargs['thinking_budget']
                 url, headers, body = gemini_transport.request(self.base_url, self.api_key, payload)
                 timeout = clip_job_read_timeout(LLM_READ_TIMEOUT_SEC)
-                with requests.post(url, headers=headers, json=body,
-                                   auth=gemini_transport.native_auth,
-                                   timeout=(min(LLM_CONNECT_TIMEOUT_SEC, timeout), timeout), stream=True) as response:
-                    with budget_watch(response):
-                        response_body = response.content
-                        response.raise_for_status()
-                        return gemini_transport.completion(json.loads(response_body))
+                req_timeout = (min(LLM_CONNECT_TIMEOUT_SEC, timeout), timeout)
+
+                def _read_post(post_fn):
+                    with post_fn(
+                        url,
+                        headers=headers,
+                        json=body,
+                        auth=gemini_transport.native_auth,
+                        timeout=req_timeout,
+                        stream=True,
+                    ) as response:
+                        with budget_watch(response):
+                            response_body = response.content
+                            response.raise_for_status()
+                            return gemini_transport.completion(json.loads(response_body))
+
+                try:
+                    return _read_post(requests.post)
+                except requests.exceptions.RequestException as first_exc:
+                    if not _should_retry_direct_without_proxy(first_exc, self.base_url):
+                        raise
+                    logger.info("Gemini 系统代理连接失败，尝试直连重试一次 (%s)", sanitize_model(target_model))
+                    with requests.Session() as direct_session:
+                        direct_session.trust_env = False
+                        try:
+                            return _read_post(direct_session.post)
+                        except requests.exceptions.RequestException:
+                            raise first_exc from None
 
             try:
                 result = _send(model)
             except requests.HTTPError as err:
                 status = getattr(getattr(err, 'response', None), 'status_code', None)
-                bare = model.removeprefix('models/').strip().lower()
                 is_official = gemini_transport.is_official_gemini('gemini', self.base_url)
-                if (
-                    status == 404
-                    and is_official
-                    and (bare in _GEMINI_RETIRED_PRESET_MODELS or bare.startswith("gemini-3."))
-                ):
-                    logger.info("Gemini 预设模型 %s 返回 404，自动回退至 %s 重试一次", sanitize_model(model), _GEMINI_FALLBACK_MODEL)
-                    model = _GEMINI_FALLBACK_MODEL
-                    result = _send(model)
-                elif (
-                    status == 429
-                    and is_official
-                    and clip_job_active()
-                    and bare != _GEMINI_LITE_FALLBACK_MODEL
-                    and bare.startswith("gemini-")
-                ):
-                    # Free-tier Gemini grants a separate, higher quota bucket to gemini-2.5-flash-lite.
-                    # During an active clip job, try falling back once before failing the chunk.
-                    logger.info(
-                        "Gemini 模型 %s 触发 429 限流/配额上限，自动降级至 %s 重试一次",
-                        sanitize_model(model),
-                        _GEMINI_LITE_FALLBACK_MODEL,
-                    )
-                    model = _GEMINI_LITE_FALLBACK_MODEL
-                    result = _send(model)
-                else:
+                fallbacks = (
+                    gemini_fallback_candidates(model, status, active_clip_job=clip_job_active())
+                    if is_official
+                    else ()
+                )
+                if not fallbacks:
                     raise
+                last_err: requests.HTTPError = err
+                result = None
+                for candidate in fallbacks:
+                    logger.info(
+                        "Gemini 模型 %s 返回 HTTP %s，自动回退至 %s 重试",
+                        sanitize_model(model),
+                        status,
+                        candidate,
+                    )
+                    try:
+                        result = _send(candidate)
+                        model = candidate
+                        if status == 404 and is_official and candidate != original_model:
+                            from backend.core.model_recovery import remember_model
+                            remember_model('gemini', self.base_url, self.api_key, original_model, candidate, purpose='analysis')
+                        break
+                    except requests.HTTPError as fb_err:
+                        last_err = fb_err
+                        fb_status = getattr(getattr(fb_err, 'response', None), 'status_code', None)
+                        if fb_status not in (404, 503) and not (fb_status == 429 and clip_job_active()):
+                            raise
+                if result is None:
+                    raise last_err
             choice = result['choices'][0]
             return LLMResponse(
                 content=choice['message']['content'],
@@ -1054,18 +1187,51 @@ class ChatGPTSubscriptionProvider(LLMProvider):
         except (chatgpt_siwc.SIWCError, ResponsesTransportError) as exc:
             from backend.core.job_budget import promote_if_budget_spent
             promote_if_budget_spent(exc)
+            inferred_status = exc.http_status
+            if inferred_status is None:
+                if exc.code == "subscription_reconnect":
+                    inferred_status = 401
+                elif exc.code == "subscription_quota":
+                    inferred_status = 429
+                elif exc.code in ("access_denied", "permission_denied"):
+                    inferred_status = 403
+                elif exc.code == "model_not_found":
+                    inferred_status = 404
+                elif exc.code == "upstream_transient":
+                    inferred_status = 503
             transport = ProviderTransportError(
                 exc.message,
-                http_status=exc.http_status or (401 if exc.code == "subscription_reconnect" else 429 if exc.code == "subscription_quota" else None),
+                http_status=inferred_status,
                 timed_out=(exc.code == "timeout"),
             )
-            transport.body = {"error": {"code": exc.code, "message": exc.message}}
-            logger.error("ChatGPT Subscription 调用失败: %s", sanitize_exception_text(transport))
+            raw_body = getattr(exc, "body", None)
+            _SIWC_CONNECTION_CODES = frozenset({
+                "network_error",
+                "stream_interrupted",
+                "discovery_failed",
+                "identity_verification_unavailable",
+                "invalid_stream",
+                "response_incomplete",
+                "transport_error",
+            })
+            if exc.code in _SIWC_CONNECTION_CODES or (inferred_status is None and getattr(exc, "retryable", False)):
+                transport.body = "connection error"
+            elif isinstance(raw_body, dict) and raw_body:
+                transport.body = raw_body
+            else:
+                upstream_code = getattr(exc, "upstream_code", "") or exc.code
+                transport.body = {"error": {"code": upstream_code, "message": exc.message}}
+            logger.error(
+                "ChatGPT Subscription 调用失败: %s (code=%s http_status=%s)",
+                sanitize_exception_text(transport),
+                exc.code,
+                inferred_status,
+            )
             raise log_safe_exception(transport) from None
         except Exception as e:
             from backend.core.job_budget import promote_if_budget_spent
             promote_if_budget_spent(e)
-            logger.error("ChatGPT Subscription 调用失败: %s", sanitize_exception_text(e))
+            logger.error("ChatGPT Subscription 调用失败: %s (exc=%s)", sanitize_exception_text(e), type(e).__name__)
             raise log_safe_exception(e) from None
 
     def test_connection(self) -> bool:

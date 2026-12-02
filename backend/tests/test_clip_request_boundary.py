@@ -74,7 +74,7 @@ def test_format_repair_is_still_available(one_pass, monkeypatch):
 
 @pytest.mark.parametrize('status', [429, 503])
 @pytest.mark.parametrize('recovers', [True, False])
-def test_transient_failure_has_one_bounded_retry_without_legacy(one_pass, monkeypatch, status, recovers):
+def test_transient_failure_has_bounded_retries_without_legacy(one_pass, monkeypatch, status, recovers):
     error = ProviderFailure(status, 'rate_limit_exceeded' if status == 429 else 'unavailable')
     calls = []
     monkeypatch.setattr(clip_finder, 'backoff_seconds', lambda *a: 0)
@@ -86,25 +86,28 @@ def test_transient_failure_has_one_bounded_retry_without_legacy(one_pass, monkey
     monkeypatch.setattr(intelligence, 'text_json', call)
     if recovers:
         assert one_pass()[0]['generated_title'] == '完整观点'
+        assert len(calls) == 2 and calls[0] == calls[1]
     else:
         with pytest.raises(ProviderFailure) as caught:
             one_pass()
         assert caught.value is error
-    assert len(calls) == 2 and calls[0] == calls[1]
+        assert len(calls) == 4 and all(c == calls[0] for c in calls)
     concurrency.reset_limiter()
 
 
-def test_format_then_transport_failure_does_not_reset_retry_budget(one_pass, monkeypatch):
+def test_format_then_transport_failure_keeps_separate_budgets(one_pass, monkeypatch):
     calls = []
+    monkeypatch.setattr(clip_finder, 'backoff_seconds', lambda *a: 0)
     def call(*args):
         calls.append(args)
         if len(calls) == 1:
             return {'invalid': True}
-        raise ProviderFailure(503, 'unavailable')
+        if len(calls) == 2:
+            raise ProviderFailure(503, 'unavailable')
+        return {'clips': [{'start': 0, 'end': 0, 'title': '完整观点', 'score': 0.9}]}
     monkeypatch.setattr(intelligence, 'text_json', call)
-    with pytest.raises(ProviderFailure):
-        one_pass()
-    assert len(calls) == 2
+    assert one_pass()[0]['generated_title'] == '完整观点'
+    assert len(calls) == 3
 
 
 def test_spent_job_budget_stops_before_retry(one_pass, monkeypatch):

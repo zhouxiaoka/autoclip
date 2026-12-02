@@ -41,10 +41,10 @@ def workers() -> int:
             pass
     try:
         from backend.core.llm_manager import get_llm_manager
+        from backend.core.local_presets import is_local_model
         settings = get_llm_manager().settings
-        base = str(settings.get('openai_base_url') or '')
         provider = str(settings.get('llm_provider') or '').strip().lower()
-        if settings.get('llm_provider_preset') or 'localhost' in base or '127.0.0.1' in base:
+        if is_local_model(settings):
             return 1
         model = str(settings.get('model_name') or '').strip().lower()
         if provider == 'gemini' or model.startswith('gemini-'):

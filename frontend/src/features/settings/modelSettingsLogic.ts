@@ -25,7 +25,12 @@ export const presetKey = (c: Connection): ProviderKey =>
 
 /** The connection can actually serve requests: credentials present, or a service that needs none. */
 export const connectionReady = (c: Connection) =>
-  endpointProviderReady(c) && (!!(c.api_key || c.has_key) || !!PROVIDERS[c.provider as ProviderKey]?.local || (presetKey(c) === 'compatible' && !!c.base_url))
+  endpointProviderReady(c) && (
+    !!(c.api_key || c.has_key)
+    || (c.provider === 'chatgpt_subscription' && Boolean(c.oauth_status?.connected))
+    || !!PROVIDERS[c.provider as ProviderKey]?.local
+    || (presetKey(c) === 'compatible' && !!c.base_url)
+  )
 
 export const cleanBinding = (connection_id: string): Assignment => ({ connection_id, model: '', capability: 'auto', model_source: 'preset' })
 export const mainConnection = (s: ModelSettings) => s.connections.find(c => c.id === s.analysis?.connection_id)
@@ -305,6 +310,7 @@ export function saveIssue(s: ModelSettings, allowAccountOnly = false): SaveIssue
 export function persistableConnection(c: Connection, active: Set<string | undefined>): boolean {
   if (active.has(c.id)) return true
   if (c.api_key || c.has_key) return true
+  if (c.provider === 'chatgpt_subscription' && Boolean(c.oauth_status?.connected)) return true
   if (PROVIDERS[c.provider as ProviderKey]?.local) return true
   return presetKey(c) === 'compatible' && !!c.base_url.trim()
 }

@@ -20,6 +20,7 @@ import {
   parseUpdateNotes,
   previewNotes,
   rememberReminder,
+  shouldDeferUpdatePrompt,
   SNOOZE_KEY,
   writeRemindersEnabled,
 } from './updateSchedule'
@@ -104,7 +105,13 @@ export const UpdateProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [error, setError] = useState(previewKind === 'failed' ? 'offline' : '')
   const [toastVisible, setToastVisible] = useState(previewKind === 'ready' || previewKind === 'failed')
   const [reminderVisible, setReminderVisible] = useState(previewKind === 'available')
+  const [deferredToast, setDeferredToast] = useState(false)
+  const [deferredReminder, setDeferredReminder] = useState(false)
   const [remindersEnabled, setRemindersEnabledState] = useState(readRemindersEnabled)
+  const projects = useProjectStore(state => state.projects)
+  const activeRuns = runningCount(projects, getKeepAwakeController().getSources())
+  const activeRunsRef = useRef(activeRuns)
+  activeRunsRef.current = activeRuns
   const live = useRef<AppUpdate | null>(null)
   const generation = useRef(0)
   const phaseRef = useRef(phase)
@@ -137,7 +144,13 @@ export const UpdateProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (token !== generation.current) return
       setPercent(100)
       setPhase('ready')
-      if (readSnooze() !== found.version) setToastVisible(true)
+      if (readSnooze() !== found.version) {
+        if (shouldDeferUpdatePrompt(activeRunsRef.current)) {
+          setDeferredToast(true)
+        } else {
+          setToastVisible(true)
+        }
+      }
     } catch (err) {
       if (token !== generation.current) return
       setError(displayError(err))
@@ -188,6 +201,10 @@ export const UpdateProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const found = live.current
     if (!found) return
+    if (shouldDeferUpdatePrompt(activeRunsRef.current)) {
+      setDeferredToast(true)
+      return
+    }
     setPhase('restarting')
     setToastVisible(true)
     try {
@@ -238,10 +255,28 @@ export const UpdateProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setVersion(found.version)
     setRawNotes(found.body || '')
     setError('')
-    setReminderVisible(true)
-    const storage = localStore()
-    if (storage) rememberReminder(storage, found.version, Date.now())
+    if (shouldDeferUpdatePrompt(activeRunsRef.current)) {
+      setDeferredReminder(true)
+    } else {
+      setReminderVisible(true)
+      const storage = localStore()
+      if (storage) rememberReminder(storage, found.version, Date.now())
+    }
   }, [])
+
+  useEffect(() => {
+    if (shouldDeferUpdatePrompt(activeRuns)) return
+    if (deferredToast && phase === 'ready') {
+      setDeferredToast(false)
+      if (readSnooze() !== version) setToastVisible(true)
+    }
+    if (deferredReminder && live.current) {
+      setDeferredReminder(false)
+      setReminderVisible(true)
+      const storage = localStore()
+      if (storage) rememberReminder(storage, live.current.version, Date.now())
+    }
+  }, [activeRuns, deferredToast, deferredReminder, phase, version])
 
   const dismissReminder = useCallback(() => {
     setReminderVisible(false)
@@ -407,7 +442,7 @@ export const UpdateToast: React.FC = () => {
           <Btn size="sm" variant={update.phase === 'ready' && activeRuns > 0 ? 'cta' : undefined} onClick={update.snooze}>{t('暂不')}</Btn>
         )}
         {update.phase === 'ready' && (
-          <Btn size="sm" variant={activeRuns > 0 ? undefined : 'cta'} onClick={() => void update.restart()}>{t('更新并重启')}</Btn>
+          <Btn size="sm" variant={activeRuns > 0 ? undefined : 'cta'} disabled={activeRuns > 0} onClick={() => void update.restart()}>{t('更新并重启')}</Btn>
         )}
         {update.phase === 'failed' && (
           <Btn size="sm" variant="cta" onClick={() => void update.retry()}>{t('重试')}</Btn>

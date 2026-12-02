@@ -562,6 +562,57 @@ async def _discover_from_provider(connection, refresh=False):
     endpoint = chat_endpoint(connection, '')
     public = await _infistar_public(refresh) if _is_infistar(connection) else None
     local = connection.provider in {'ollama', 'lmstudio'} or (connection.base_url and is_local_url(connection.base_url))
+    if connection.provider == 'chatgpt_subscription':
+        from backend.services import chatgpt_siwc
+        status = chatgpt_siwc.get_status(connection.id)
+        if not status.get('connected'):
+            await _ensure_metadata()
+            data = _read()
+            raw = list(model_catalog.CURATED_MODELS.get(connection.provider, []))
+            return {
+                'models': _records(connection, raw, data),
+                'source': 'catalog',
+                'preview': True,
+                'updated_at': data.get('metadata', {}).get('updated_at'),
+                'warning': '公开目录预览，登录 ChatGPT 订阅后确认账号可用模型。',
+            }
+        scope = _scope(connection)
+        cached = _read().get(scope)
+        if cached and cached.get('capability_version') == _CAPABILITY_VERSION and not refresh and time.time() - cached.get('updated_at', 0) < 300:
+            return {**cached, 'source': 'cache'}
+        try:
+            items = await asyncio.to_thread(chatgpt_siwc.list_models, connection.id)
+        except Exception:  # noqa: BLE001
+            if cached:
+                models = cached['models'] if cached.get('capability_version') == _CAPABILITY_VERSION else _upgrade_cached_models(connection, cached)
+                return {**cached, 'models': models, 'capability_version': _CAPABILITY_VERSION, 'source': 'cache', 'warning': '模型列表刷新失败，正在使用上次成功的列表'}
+            fallback = list(model_catalog.CURATED_MODELS.get(connection.provider, []))
+            return {
+                'models': _records(connection, fallback, _read()),
+                'source': 'catalog',
+                'updated_at': None,
+                'preview': True,
+                'warning': '账号模型列表获取失败，当前为参考目录；请检查连接后刷新。',
+            }
+        cap = 'multimodal' if getattr(connection, 'supports_vision', None) is True else 'text'
+        raw_siwc = [
+            {
+                'id': item['id'],
+                'display_name': item.get('display_name') or item['id'],
+                'capability': cap,
+                'output_modalities': ['text'],
+            }
+            for item in items
+            if isinstance(item, dict) and item.get('id')
+        ]
+        value = {
+            'models': _records(connection, raw_siwc, _read()),
+            'source': 'live',
+            'updated_at': time.time(),
+            'capability_version': _CAPABILITY_VERSION,
+        }
+        _update(scope, value)
+        return value
     if not endpoint['api_key'] and not endpoint.get('http_headers') and not local:
         if public:
             raw = public['models']

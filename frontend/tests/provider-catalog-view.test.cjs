@@ -487,3 +487,26 @@ test('chatgpt_subscription_v1 kill switch hides unconfigured ChatGPT subscriptio
   const offSavedIds = view.filterCatalog('', 'all', withSaved, false).map(row => row.id)
   assert.equal(offSavedIds.includes('chatgpt_subscription'), true)
 })
+
+test('chatgpt_subscription surfaces all live account language models in picker visibility and setup (#771)', () => {
+  const vis = loadTs('modelVisibility.ts')
+  const setup = loadTs('providerModelSetup.ts')
+  const conn = {
+    id: 'chatgpt_subscription', name: 'ChatGPT', provider: 'chatgpt_subscription',
+    base_url: 'https://api.openai.com/v1', api_key: '', has_key: true,
+    image_api: 'auto', image_base_url: '',
+  }
+  const liveModels = [
+    { id: 'gpt-6.2-sol', analysis: true, capability: 'text', kind: 'language' },
+    { id: 'gpt-6.2-astra', analysis: true, capability: 'text', kind: 'language' },
+    { id: 'gpt-6.1-terra', analysis: true, capability: 'text', kind: 'language' },
+  ]
+  const state = { ...blank(), connections: [conn] }
+  const visible = vis.recommendedModelIds(state, conn, liveModels)
+  assert.equal(JSON.stringify(visible), JSON.stringify(['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra']))
+
+  const configured = setup.recommendProviderSetup(state, conn, { source: 'live', preview: false, models: liveModels })
+  assert.ok(configured)
+  assert.equal(configured.analysis.connection_id, 'chatgpt_subscription')
+  assert.equal(configured.analysis.model, 'gpt-6.2-sol')
+})
