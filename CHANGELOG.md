@@ -14,31 +14,37 @@ _（本周尚无改动）_
 ### 要点
 
 #### English
-- Fixed **Sign in with ChatGPT (Beta)** connection tests and Studio generation failures (#771, #773, #772, #759): repaired SSE UTF-8 decoding, `JOSEError` token verification, accurate upstream error classification (`network_error` / `stream_interrupted` / 403 / 404), and live account model discovery in Settings
-- Added **Google Gemini 2.5 Flash 404 & 3.8 Flash 503 resilience**: official Gemini text, vision, and connection tests now automatically fall back across `gemini-3.8-flash` / `gemini-3.5-flash-lite` on retired-model 404s and active clip-job 503 overload spikes
-- Fixed **Final Cut Pro FCPXML 1.10 schema element order** (`#770`, thanks `@Deeeeex`) so exported `<asset-clip>` timelines import cleanly without DTD validation errors
-- Fixed **macOS Chinese subtitle rendering hang** (`#778`, fixes `#777`, thanks `@pedroberaldo87`) by replacing the missing `STHeiti` fallback family with the installed `Heiti SC` font family
+- Fixed **Sign in with ChatGPT (Beta)** connection tests, settings save readiness, and Studio generation failures (#771, #773, #772, #759): repaired SSE UTF-8 decoding, `JOSEError` token verification, accurate upstream error classification (`network_error` / `stream_interrupted` / 403 / 404), OAuth save persistence, and live account model discovery in Settings
+- Hardened **Google Gemini 404 & 503 resilience**: official Gemini text, vision, and connection tests now automatically fall back across `gemini-2.5-*`, `gemini-3.*`, and `gemini-3-flash-preview` on retired-model 404s and active clip-job 503 overload spikes (including chained 404 → 503 fallback to `gemini-3.5-flash-lite`)
+- Fixed **Ollama local 404/400 failures & `cover_frame` vision storms**: classified Ollama's `model '...' not found` 404 as `MODEL_NOT_FOUND` (unlocking automatic fallback to pulled local models), stripped top-level `reasoning_effort` and retried local HTTP 400 non-stream, capped local `cover_frame` thumbnails, added a `cover_frame` circuit breaker, and auto-substituted vision-unsupported 400 preset models (e.g. APIMart `deepseek-v4-flash`)
+- Integrated community fixes for **Final Cut Pro FCPXML 1.10 schema order** (`#770`, thanks `@Deeeeex`), **macOS `Heiti SC` Chinese subtitle rendering hang** (`#778`, fixes `#777`, thanks `@pedroberaldo87`), **Korean Hangul full-width caption wrapping** (`#776`, thanks `@jasonkim9068`), and **DashScope ASR `/v1` URL normalization**
 
 #### 中文
-- 修复 **ChatGPT 订阅登录（Beta）连接测试与成片失败**（#771、#773、#772、#759）：修复 SSE 流 UTF-8 解码与事件解析、`JOSEError` 令牌校验、`network_error`/`stream_interrupted`/403/404 错误精准归类，并支持在设置页直接刷新并展示账号可用模型列表
-- 增强 **Google Gemini 2.5 Flash 404 与 3.8 Flash 503 自动回退**：官方 Gemini 在遇到已下线模型 404 或剪辑任务期间 503 过载时，文本分析、视觉看帧与连接测试自动回退至 `gemini-3.8-flash` / `gemini-3.5-flash-lite`
-- 修复 **Final Cut Pro FCPXML 1.10 子元素顺序**（PR #770，感谢 `@Deeeeex`），确保导出的 `<asset-clip>` 工程符合 DTD 规范可无报错导入
-- 修复 **macOS 中文字幕导出卡顿/字体缺失**（PR #778，修复 #777，感谢 `@pedroberaldo87`），将缺失的 `STHeiti` 字体回退改为系统已安装的 `Heiti SC`
+- 修复 **ChatGPT 订阅登录（Beta）连接测试、设置保存与成片失败**（#771、#773、#772、#759）：修复 SSE 流 UTF-8 解码与事件解析、`JOSEError` 令牌校验、`network_error`/`stream_interrupted`/403/404 错误精准归类、OAuth 连接保存就绪判定，并支持在设置页直接刷新展示账号可用模型列表
+- 全面加固 **Google Gemini 404 与 503 自动回退**：官方 Gemini 文本、视觉与连接测试现已覆盖 `gemini-2.5-*`、`gemini-3.*` 与 `gemini-3-flash-preview` 下线 404 及剪辑任务期间 503 过载回退（支持 404 → 503 链式继续回退至 `gemini-3.5-flash-lite`）
+- 修复 **Ollama 本地 404/400 失败与 `cover_frame` 视觉重复刷错**：修复 Ollama `model '...' not found` 404 误报为 `bad_base_url` 的问题（解锁连接测试自动切换本机已拉取模型）；剥离顶层 `reasoning_effort` 并对本地 400 增加非流式重试；为 `cover_frame` 增加 `(base_url, model)` 熔断器与本机候选图上限，并在预设模型视觉 400 不支持时自动切换同服务商视觉模型（解决 APIMart `deepseek-v4-flash` 高频 400）
+- 合入社区修复：**Final Cut Pro FCPXML 1.10 子元素顺序**（PR #770，感谢 `@Deeeeex`）、**macOS 中文字幕 `STHeiti` → `Heiti SC` 卡死修复**（PR #778，修复 #777，感谢 `@pedroberaldo87`）、**韩文音节全角字幕换行宽度**（PR #776，感谢 `@jasonkim9068`），以及 **DashScope 云端转写 `/v1` 地址规范化**
 
 ### Fixes & Improvements
 
-- **Sign in with ChatGPT (SIWC) Transport & Live Models (#771, #773, #772, #759)**: Switched `openai_responses_transport.py` SSE parsing to explicit UTF-8 byte decoding (`iter_lines(decode_unicode=False)`), handled `response.done`, object `delta`, `output_text.done`, and `failed`/`incomplete` terminal events, caught `JOSEError` in `verify_id_token`, classified `network_error`/`stream_interrupted` as `connection` instead of `unknown`, preserved upstream 403/404 codes, and enabled live `chatgpt_subscription` model discovery with a Refresh action in `ProviderDetail`.
-- **Gemini 2.5 Flash 404 & 3.8 Flash 503 Fallback**: Added shared bounded `gemini_fallback_candidates()` across `GeminiProvider.call()`, Studio `vision_call()`, and `provider_validation._validate_resolved()` so retired `gemini-2.5-flash` 404s and active clip-job `gemini-3.8-flash` 503 overloads gracefully fall back to available sibling Flash models.
+- **Sign in with ChatGPT (SIWC) Transport, Save Readiness & Live Models (#771, #773, #772, #759)**: Switched `openai_responses_transport.py` SSE parsing to explicit UTF-8 byte decoding (`iter_lines(decode_unicode=False)`), handled `response.done`, object `delta`, `output_text.done`, and `failed`/`incomplete` terminal events, caught `JOSEError` in `verify_id_token`, classified `network_error`/`stream_interrupted` as `connection` instead of `unknown`, recognized connected `oauth_status` in `connectionReady`/`persistableConnection`, and enabled live `chatgpt_subscription` model discovery with a Refresh action in `ProviderDetail`.
+- **Gemini 404 & 503 Resilience**: Added shared bounded `gemini_fallback_candidates()` across `GeminiProvider.call()`, Studio `vision_call()`, and `provider_validation._validate_resolved()` covering `gemini-2.5-*`, `gemini-3.*`, and `gemini-3-*` (`gemini-3-flash-preview`) 404s, active clip-job 503 overloads, and chained 404 → 503 recovery.
+- **Ollama 404/400 & Vision Cover-Frame Hardening**: Matched `model ... not found` HTTP 404 as `UpstreamErrorType.MODEL_NOT_FOUND` in `upstream_errors.py`; stripped top-level `reasoning_effort` and added single non-stream 400 fallback for local URLs in `OpenAIProvider.call()` and `intelligence.vision_call()`; classified vision HTTP 400 rejections as `vision_unsupported` with preset auto-substitution; capped local `cover_frame` candidates to 3×256px thumbnails and added a 10-minute `(base_url, model)` circuit breaker in `cover_design.py`.
+- **DashScope Cloud ASR URL Normalization**: Normalized custom DashScope URLs ending in `/v1` before appending `/api/v1` in `cloud_transcription.py` to prevent `/v1/api/v1` HTTP 404s.
 - **FCPXML 1.10 DTD Compliance (PR #770, thanks `@Deeeeex`)**: Reordered `<asset-clip>` children in `backend/services/studio/nle_export.py` to match the FCPXML 1.10 schema (`<adjust-transform>` before `<marker>` and `<title>`).
 - **macOS `Heiti SC` Subtitle Fallback (PR #778, fixes #777, thanks `@pedroberaldo87`)**: Replaced the nonexistent `STHeiti` font family with `Heiti SC` in macOS subtitle fallback configuration to avoid CoreText font scan hangs during Studio framing/render.
+- **Korean Hangul Caption Layout Width (PR #776, thanks `@jasonkim9068`)**: Counted precomposed Hangul syllables as full-width cells in `caption_layout.py` so Korean and mixed Korean/Latin lines wrap within the line limit.
 - **Release Tooling Guardrail**: Extended `scripts/bump_version.py` to keep `server.json`, `mcpb/manifest.json`, and `mcpb/pyproject.toml` synchronized and verified in `--check`.
 
 ### 修复与改进
 
-- **ChatGPT 订阅登录（SIWC）流式传输与实时模型列表（#771、#773、#772、#759）**：将 `openai_responses_transport.py` 改为显式 UTF-8 字节流解码，补全 `response.done`、对象 `delta`、`output_text.done` 及 `failed`/`incomplete` 终态处理；在 `verify_id_token` 中捕获 `JOSEError`；将 `network_error`/`stream_interrupted` 精准归类为 `connection` 而非 `unknown`；并在设置页接入 `chatgpt_subscription` 实时模型发现与刷新按钮。
-- **Gemini 2.5 Flash 404 与 3.8 Flash 503 自动回退**：在 `GeminiProvider.call()`、Studio `vision_call()` 与 `provider_validation._validate_resolved()` 中接入统一的 `gemini_fallback_candidates()` 回退策略，应对官方模型下线（404）与剪辑任务高峰期过载（503）。
+- **ChatGPT 订阅登录（SIWC）流式传输、保存就绪与实时模型列表（#771、#773、#772、#759）**：将 `openai_responses_transport.py` 改为显式 UTF-8 字节流解码，补全 `response.done`、对象 `delta`、`output_text.done` 及 `failed`/`incomplete` 终态处理；在 `verify_id_token` 中捕获 `JOSEError`；将 `network_error`/`stream_interrupted` 精准归类为 `connection`；在前端 `connectionReady`/`persistableConnection` 中识别已连接 OAuth 状态；并在设置页接入实时模型发现与刷新按钮。
+- **Gemini 404 与 503 自动回退**：在 `GeminiProvider.call()`、Studio `vision_call()` 与 `provider_validation._validate_resolved()` 中接入统一的 `gemini_fallback_candidates()` 回退策略，覆盖 `gemini-2.5-*`、`gemini-3.*`、`gemini-3-flash-preview` 404、剪辑任务 503 过载及 404 → 503 链式回退。
+- **Ollama 404/400 与 `cover_frame` 视觉保护**：在 `upstream_errors.py` 中将 `model ... not found` 404 识别为 `MODEL_NOT_FOUND`；剥离顶层 `reasoning_effort` 并对本地地址 400 补齐一次非流式重试；将模型视觉 400 拒收归类为 `vision_unsupported` 并对预设模型自动替换同服务商视觉模型；在 `cover_design.py` 中对本地模型限缩至 3 张 256px 缩略图并加入 10 分钟 `(base_url, model)` 熔断器。
+- **DashScope 云端转写 URL 规范化**：在 `cloud_transcription.py` 中去除末尾 `/v1` 后再拼接 `/api/v1`，避免拼出 `/v1/api/v1` 404。
 - **FCPXML 1.10 节点顺序修复（PR #770，感谢 `@Deeeeex`）**：按 FCPXML 1.10 DTD 规范调整 `nle_export.py` 中 `<asset-clip>` 子元素顺序（`<adjust-transform>` 位于 `<marker>` 与 `<title>` 之前）。
 - **macOS `Heiti SC` 字幕字体回退修复（PR #778，修复 #777，感谢 `@pedroberaldo87`）**：将 macOS 字幕默认回退字体从不存在的 `STHeiti` 替换为系统内置 `Heiti SC`，消除渲染阶段 CoreText 字体扫描卡死。
+- **韩文全角字幕换行宽度修复（PR #776，感谢 `@jasonkim9068`）**：在 `caption_layout.py` 中将预组合韩文音节按全角宽度计算，修复韩文及韩英混排字幕超宽溢出。
 - **发版版本号同步防呆**：扩展 `scripts/bump_version.py`，同步更新并校验 `server.json`、`mcpb/manifest.json` 与 `mcpb/pyproject.toml`。
 
 ## [1.6.6] - 2026-12-01
