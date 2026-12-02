@@ -605,7 +605,8 @@ def _encode_draft(
                             overlay_job = OverlayJob(None, 'classic', True, 'encode', 'encode', 'downgraded', requested_template=html_template or 'classic')
                             raise HtmlRetry()
                         if proc.returncode and not scene_overlay and (packaged or bool(body) or artwork is not None or (hook and i == 0)):
-                            bare_built = _build_filter(req, spec, None, None, None, draft.subtitle_style)
+                            bare_req = req if draft.layout in ('crop', 'blur', 'fit', 'keep') else ExportRequest(project_id, draft.id, layout='fit')
+                            bare_built = _build_filter(bare_req, spec, None, None, None, draft.subtitle_style)
                             bare_cmd = [get_ffmpeg_path(), '-v', 'error', *render_limits.input_args(), '-ss', str(scene.start), '-i', str(video)]
                             if keep_audio:
                                 bare_cmd += ['-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000']
