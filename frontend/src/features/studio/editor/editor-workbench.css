@@ -2303,3 +2303,9 @@
 .studio-wb-scene-block.is-trimming .studio-wb-trim-handle {
   z-index: 3;
 }
+
+.studio-wb-icon-btn--danger:hover:not(:disabled) {
+  color: var(--ac-error);
+  border-color: color-mix(in srgb, var(--ac-error) 45%, var(--ac-line));
+  background: color-mix(in srgb, var(--ac-error) 10%, var(--ac-card));
+}

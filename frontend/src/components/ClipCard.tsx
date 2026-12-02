@@ -6,6 +6,7 @@ import { message } from 'antd'
 import { Clip } from '../store/useProjectStore'
 import EditableTitle from './EditableTitle'
 import ClipVideo from './ClipVideo'
+import OutputFeedback from '../features/studio/OutputFeedback'
 import { Btn, Icon, parseTimecode, fmtDuration, fmtClock } from '../ui'
 import '../features/studio/quick-output.css'
 
@@ -23,6 +24,8 @@ const ClipCard: React.FC<ClipCardProps> = ({ clip, videoUrl, onDownload, project
   useTranslation()
   const navigate = useNavigate()
   const [videoThumbnail, setVideoThumbnail] = useState<string | null>(null)
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [feedbackSent, setFeedbackSent] = useState(false)
 
   const openPublish = () => {
     if (!projectId) return
@@ -121,8 +124,30 @@ const ClipCard: React.FC<ClipCardProps> = ({ clip, videoUrl, onDownload, project
                 <span>{t("编辑")}</span>
               </Btn>
             )}
+            {projectId && (
+              <Btn
+                size="sm"
+                variant="text"
+                className={`studio-card-dislike-btn${feedbackOpen ? ' is-active' : ''}${feedbackSent ? ' is-sent' : ''}`}
+                title={t('效果不好？点此反馈')}
+                aria-label={`${t('效果不好？点此反馈')} · ${title}`}
+                aria-pressed={feedbackOpen}
+                onClick={() => setFeedbackOpen(v => !v)}
+              >
+                <Icon.ThumbsDown size={15} />
+              </Btn>
+            )}
           </div>
         </div>
+        {projectId && feedbackOpen && (
+          <OutputFeedback
+            projectId={projectId}
+            variant={{}}
+            trigger="card_dislike"
+            onSubmitted={() => setFeedbackSent(true)}
+            onDone={() => setFeedbackOpen(false)}
+          />
+        )}
       </div>
     </article>
   )

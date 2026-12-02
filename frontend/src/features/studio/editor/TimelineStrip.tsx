@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { t } from '../../../i18n'
-import { Btn } from '../../../ui'
 import type { Scene } from '../types'
 import {
   trimSceneEdge,
@@ -28,10 +27,16 @@ const SoundSvg = ({ muted }: { muted: boolean }) => (
 )
 
 const SplitSvg = () => (
-  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <circle cx="4.5" cy="4.5" r="1.7" stroke="currentColor" strokeWidth="1.3" />
-    <circle cx="4.5" cy="11.5" r="1.7" stroke="currentColor" strokeWidth="1.3" />
-    <path d="M6 5.6L13 11.5M6 10.4L13 4.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <circle cx="4.5" cy="4.5" r="1.7" stroke="currentColor" strokeWidth="1.35" />
+    <circle cx="4.5" cy="11.5" r="1.7" stroke="currentColor" strokeWidth="1.35" />
+    <path d="M6 5.6L13 11.5M6 10.4L13 4.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+  </svg>
+)
+
+const TrashSvg = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M3 4.5h10M6 4.5V3.3c0-.44.36-.8.8-.8h2.4c.44 0 .8.36.8.8v1.2M4.3 4.5l.6 8.2c.04.45.42.8.88.8h4.44c.46 0 .84-.35.88-.8l.6-8.2M6.7 7.2v3.8M9.3 7.2v3.8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 )
 
@@ -267,24 +272,27 @@ export default function TimelineStrip({
         </div>
 
         <div className="studio-wb-transport-group">
-          <Btn
-            size="sm"
+          {scenes.length > 1 && (
+            <button
+              type="button"
+              className="studio-wb-icon-btn studio-wb-icon-btn--danger"
+              aria-label={t('删除选中段')}
+              title={t('删除选中段')}
+              onClick={() => onDeleteScene(selectedScene)}
+            >
+              <TrashSvg />
+            </button>
+          )}
+          <button
+            type="button"
+            className="studio-wb-icon-btn"
             disabled={scenes.length >= 30}
+            aria-label={t('studio.workbench.split_scene')}
             title={`${t('studio.workbench.split_scene')} (S)`}
             onClick={onSplitAtPlayhead}
           >
             <SplitSvg />
-            <span>{t('studio.workbench.split_scene')}</span>
-          </Btn>
-          {scenes.length > 1 && (
-            <Btn
-              size="sm"
-              variant="text"
-              onClick={() => onDeleteScene(selectedScene)}
-            >
-              {t('删除选中段')}
-            </Btn>
-          )}
+          </button>
         </div>
       </div>
 

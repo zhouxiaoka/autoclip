@@ -116,7 +116,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('style')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const [instruction, setInstruction] = useState('')
   const [sourceDuration, setSourceDuration] = useState<number>()
   const [sourceSize, setSourceSize] = useState({ width: 1920, height: 1080 })
@@ -220,7 +219,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       const cached = JSON.parse(localStorage.getItem(localKey) || 'null') as Draft | null
       if (cached && cached.revision === server.revision && cached.id === server.id && !draftError(cached)) {
         dispatch({ type: 'INIT', draft: { ...server, ...cached }, serverSnapshot })
-        setNotice(t('已恢复本机暂存的修改'))
         return
       }
     } catch { /* Damaged local cache never hides the server draft. */ }
@@ -234,7 +232,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       if (dirty) localStorage.setItem(localKey, JSON.stringify(draft))
       else localStorage.removeItem(localKey)
     } catch {
-      setNotice(t('本机暂存不可用，请及时保存草稿'))
+      /* ignore unavailable localStorage */
     }
     const warn = (e: BeforeUnloadEvent) => { if (dirty) { e.preventDefault(); e.returnValue = '' } }
     window.addEventListener('beforeunload', warn)
@@ -402,12 +400,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const splitAtPlayhead = useCallback(() => {
     if (!draft) return
     const res = splitSceneAt(draft.scenes, clipTime, crypto.randomUUID().replace(/-/g, '').slice(0, 12))
-    if (!res.didSplit) {
-      setNotice(t('studio.workbench.split_too_close'))
-      return
-    }
+    if (!res.didSplit) return
     dispatch({ type: 'REPLACE_DRAFT', draft: { ...draft, scenes: res.scenes }, selectedScene: res.selectedIndex })
-    setNotice(t('studio.workbench.split_done'))
   }, [draft, clipTime])
 
   // Sentence-level start/end extension & trimming against full source SRT.
@@ -566,7 +560,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     if (!finished) return
     if (finished.status === 'completed') {
       pendingDownloadJobRef.current = null
-      setNotice('')
       void triggerDownloadJob(finished.job_id)
     } else if (finished.status === 'failed') {
       pendingDownloadJobRef.current = null
@@ -585,7 +578,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       pendingDownloadJobRef.current = job.job_id
       setSearchParams({ ...(variantId && { variant: variantId }), export: job.job_id }, { replace: true })
       refresh()
-      setNotice(t('正在渲染最新成片，完成后自动保存…'))
     })
   }
 
@@ -817,7 +809,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
               </div>
             </div>
 
-            {(active || loadError || error || currentJob?.status === 'failed' || notice) && (
+            {(active || loadError || error || currentJob?.status === 'failed') && (
               <div className="studio-wb-banner">
                 <div style={{ flex: 1, minWidth: 0 }}>
                   {active && (
@@ -829,7 +821,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
                   {loadError && <span className="studio-error">{t(loadError)}</span>}
                   {error && <span className="studio-error" role="alert">{error}</span>}
                   {currentJob?.status === 'failed' && <span className="studio-error" role="alert">{t(currentJob.error || '')}</span>}
-                  {!error && !loadError && !active && notice && <span className="studio-muted" role="status">{notice}</span>}
                 </div>
               </div>
             )}
