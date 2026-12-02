@@ -31,10 +31,13 @@ test('StudioEditor wires 2-column Clip Editor, continuous playback, crop drag, a
   assert.match(editor, /type: e\.shiftKey \? 'REDO' : 'UNDO'/)
 })
 
-test('EditorInspector includes 9:16 vertical template cards, 2 focused tabs (Style/Text), and inline multi-line cue editing', () => {
+test('EditorInspector includes 9:16 vertical template cards, 4 MECE tabs (Frame/Captions/Hook/Cover), and inline multi-line cue editing', () => {
   const inspector = read('src/features/studio/editor/EditorInspector.tsx')
-  assert.match(inspector, /value: 'style'/)
-  assert.match(inspector, /value: 'text'/)
+  assert.match(inspector, /value: 'frame'/)
+  assert.match(inspector, /value: 'captions'/)
+  assert.match(inspector, /value: 'hook'/)
+  assert.match(inspector, /value: 'cover'/)
+  assert.match(inspector, /<HookPanel/)
   assert.match(inspector, /studio-wb-tpl-thumb-916/)
   assert.match(inspector, /posterForTemplate/)
   assert.match(inspector, /upsertEditableCueText/)

@@ -14,7 +14,6 @@ import { markOutputTaken, savedDraftOverrides } from './overrides'
 import {
   CropPoint,
   Draft,
-  Scene,
   SubtitleCue,
   draftError,
   cropAt,
@@ -23,7 +22,7 @@ import {
 } from './types'
 import TitleArtwork from './TitleArtwork'
 import { isArtworkStyle } from './titlePresets'
-import type { FramingState, SilenceTrimState } from './DraftSettingsPanel'
+import type { FramingState } from './DraftSettingsPanel'
 import { draftExportState } from './draftExportState'
 import { flagAssigned, useFlag } from '../../analytics/flags'
 import { observeStudioDownload, studioDownloadRequested, trackAutoChoiceOverridden } from '../../analytics/studio'
@@ -113,10 +112,9 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const [state, dispatch] = useReducer(editorReducer, initialEditorState)
   const { draft, savedSnapshot, past, future, selectedScene, saveStatus } = state
 
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('style')
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('frame')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const [instruction, setInstruction] = useState('')
   const [sourceDuration, setSourceDuration] = useState<number>()
   const [sourceSize, setSourceSize] = useState({ width: 1920, height: 1080 })
   const [showNleModal, setShowNleModal] = useState(false)
@@ -131,9 +129,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(false)
   const [framing, setFraming] = useState<FramingState>({ busy: false })
-  const [suggestion, setSuggestion] = useState<Draft | null>(null)
-  const [silenceTrim, setSilenceTrim] = useState<SilenceTrimState>({ busy: false })
-  const [preTrimScenes, setPreTrimScenes] = useState<Scene[] | null>(null)
   const [draggingCrop, setDraggingCrop] = useState(false)
 
   const video = useRef<HTMLVideoElement>(null)
@@ -340,30 +335,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       coalesceKey,
     )
   }, [currentTime, patch])
-
-  const trimSilences = async () => {
-    if (!draft) return
-    setSilenceTrim({ busy: true })
-    try {
-      const res = await studioApi.trimSilences(projectId, draft)
-      if (res.removed_count > 0 && res.scenes.length > 0) {
-        setPreTrimScenes(draft.scenes)
-        dispatch({ type: 'REPLACE_DRAFT', draft: { ...draft, scenes: res.scenes }, selectedScene: 0 })
-        setSilenceTrim({ busy: false, canUndo: true, result: { removed_count: res.removed_count, removed_sec: res.removed_sec } })
-      } else {
-        setSilenceTrim({ busy: false, canUndo: !!preTrimScenes, result: { removed_count: 0, removed_sec: 0 } })
-      }
-    } catch (e) {
-      setSilenceTrim({ busy: false, canUndo: !!preTrimScenes, error: t(errorText(e)) })
-    }
-  }
-
-  const undoSilenceTrim = () => {
-    if (!draft || !preTrimScenes) return
-    dispatch({ type: 'REPLACE_DRAFT', draft: { ...draft, scenes: preTrimScenes }, selectedScene: 0 })
-    setPreTrimScenes(null)
-    setSilenceTrim({ busy: false })
-  }
 
   const seekClipTime = useCallback((nextClipSec: number) => {
     const v = video.current
@@ -581,10 +552,15 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     })
   }
 
-  const rewrite = async () => {
-    if (!draft || !instruction.trim()) return
-    await perform('rewrite', async () => setSuggestion(await studioApi.rewrite(projectId, draft, instruction.trim())))
-  }
+  const previewOpening = useCallback(() => {
+    seekClipTime(0)
+  }, [seekClipTime])
+
+  const auditionSource = useCallback((sourceSec: number) => {
+    seekSourceTime(sourceSec)
+    const v = video.current
+    if (v && v.paused) void v.play().catch(() => undefined)
+  }, [seekSourceTime])
 
   if (publishJobId && loaded) {
     const publishedDraft = workspace.drafts.find(item => item.id === draftId)
@@ -850,6 +826,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
           </section>
 
           <EditorInspector
+            projectId={projectId}
             templateEditable={templatesOn}
             activeTab={inspectorTab}
             onTabChange={setInspectorTab}
@@ -860,20 +837,16 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
             cues={cues}
             sourceCues={sourceCues}
             onSeekSourceTime={seekSourceTime}
+            onPreviewOpening={previewOpening}
+            onAuditionSource={auditionSource}
+            onVersionsCreated={refresh}
             onShot={setShot}
             framing={framing}
             onAutoFrame={() => void autoFrame()}
             onInstallFraming={() => void installFraming()}
-            silenceTrim={silenceTrim}
-            onTrimSilences={() => void trimSilences()}
-            onUndoSilenceTrim={undoSilenceTrim}
             coverControl={currentJob?.status === 'completed' ? <ExportCover key={currentJob.job_id} projectId={projectId} job={currentJob} variant={coverVariant} currentTime={currentTime} onCoverChanged={refresh} /> : undefined}
             onExportForCover={() => void exportAndSaveMp4()}
             exportBusy={busy === 'render' || !!active || downloadingMp4}
-            instruction={instruction}
-            onInstructionChange={setInstruction}
-            onRewrite={() => void rewrite()}
-            rewriteBusy={busy === 'rewrite'}
             onExtendStartToCue={extendStartToCue}
             onExtendEndToCue={extendEndToCue}
             onTrimFirstCue={trimFirstCue}
@@ -881,26 +854,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
           />
         </div>
       </fieldset>
-
-      <Dialog
-        open={!!suggestion}
-        onClose={() => setSuggestion(null)}
-        title={t('查看文案修改')}
-        footer={
-          <div className="studio-actions">
-            <Btn onClick={() => setSuggestion(null)}>{t('保留原稿')}</Btn>
-            <Btn variant="cta" onClick={() => {
-              if (suggestion) {
-                dispatch({ type: 'REPLACE_DRAFT', draft: { ...suggestion, revision: draft.revision } })
-                setSuggestion(null)
-              }
-            }}>{t('应用修改')}</Btn>
-          </div>
-        }
-      >
-        <p>{suggestion?.title}</p>
-        <p>{suggestion?.hook || t('无开头文字')}</p>
-      </Dialog>
 
       {nleExportOn && (
         <Dialog

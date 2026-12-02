@@ -2021,6 +2021,17 @@
   grid-template-columns: repeat(3, 1fr);
 }
 
+.studio-wb-inspector-tabs--4 .ac-seg {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.studio-wb-captions-toggle {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ac-line-2);
+}
+
 .studio-wb-stack {
   display: flex;
   flex-direction: column;
