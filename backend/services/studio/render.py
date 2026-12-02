@@ -227,21 +227,27 @@ def _decoded_video_seconds(path, fps, expected) -> float:
 
 def _replace_output(src: Path, dst: Path) -> None:
     """Retry atomic output promotion briefly when Windows Defender/Explorer locks a fresh mp4."""
-    import time
-    delays = (0.05, 0.1, 0.2, 0.4, 0.8)
-    for attempt in range(len(delays) + 1):
-        try:
-            os.replace(src, dst)
-            return
-        except PermissionError as error:
-            if getattr(error, 'winerror', None) not in (5, 32, 33) or attempt == len(delays):
-                raise
-            time.sleep(delays[attempt])
+    from backend.services.output_branding import replace_file_with_retry
+    replace_file_with_retry(src, dst)
+
+
+def _source_duration_for_render(video: Path, info: dict) -> float:
+    duration = float(info.get('duration') or 0)
+    if duration > 0:
+        return duration
+    try:
+        from backend.services.studio import preflight
+        probed = preflight.probe_from_info(video, info)
+        if probed.duration is not None and probed.duration > 0:
+            return float(probed.duration)
+    except Exception:  # noqa: BLE001
+        pass
+    return duration
 
 
 def render_draft(project_id, video, draft: Draft, job_id, progress, *, brand_outro=False, html_template=None, html_fallback=None, features=None, safe_area='xiaohongshu', requested_template=None):
     info = _probe(video)
-    validate_scenes(draft.scenes, info.get('duration', 0))
+    validate_scenes(draft.scenes, _source_duration_for_render(Path(video), info))
     source_w, source_h = info.get('width'), info.get('height')
     # FFmpeg auto-rotates before applying the layout filter.
     if info.get('rotation', 0) % 180 == 90:
@@ -366,7 +372,7 @@ def _encode_draft(
     partial = out_dir / f'{job_id}.part.mp4'
     ready = out_dir / f'{job_id}.ready.part.mp4'
     try:
-        with tempfile.TemporaryDirectory(prefix='ac-studio-render-') as temp:
+        with tempfile.TemporaryDirectory(prefix='ac-studio-render-', ignore_cleanup_errors=True) as temp:
             folder = Path(temp)
             offsets = _output_offsets(draft)
             clip_total = (offsets[-1] + audio.scene_duration(draft.scenes[-1])) if draft.scenes else 0.0
@@ -679,4 +685,3 @@ def _encode_draft(
                 leftover.unlink(missing_ok=True)
             except OSError:
                 pass
-        ready.unlink(missing_ok=True)
