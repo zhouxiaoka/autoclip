@@ -24,7 +24,7 @@
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://autoclip.tv/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
@@ -32,15 +32,15 @@
 <br>
 
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>เว็บไซต์</strong></a>
+  <a href="https://autoclip.tv/"><strong>เว็บไซต์</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://docs.autoclip.tv"><strong>เอกสาร</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://github.com/zhouxiaoka/autoclip/releases/latest"><strong>ดาวน์โหลด</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/game-streams/"><strong>รีเพลย์ไลฟ์ (v1.6)</strong></a>
+  <a href="https://autoclip.tv/features/game-streams/"><strong>รีเพลย์ไลฟ์ (v1.6)</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en"><strong>ตัวอย่างผลงาน</strong></a>
+  <a href="https://autoclip.tv/cases/?lang=en"><strong>ตัวอย่างผลงาน</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="#quick-start"><strong>เริ่มต้นใช้งาน</strong></a>
   &nbsp;&middot;&nbsp;
@@ -86,6 +86,40 @@
 **ออกแบบให้ทำงานบนเครื่องเป็นหลัก:** การตัดต่อและเรนเดอร์รันบนคอมพิวเตอร์ของคุณโดยตรง ไม่มีคิวอัปโหลดและไม่มีค่าบริการรายเดือน นำ API Key ของคุณมาใช้เอง หรือรันแบบออฟไลน์ 100% ด้วย **Ollama / LM Studio + Whisper / SenseVoice**
 
 ![AutoClip v1.6 Live Stream Replays Walkthrough](../images/v1.6/autoclip-v1.6-demo.gif)
+
+
+### 🎬 42-Second Tour · Studio Workbench · Hook Studio · Native NLE Export · MCP Agents
+
+<p align="center">
+  <a href="https://autoclip.tv/assets/video/autoclip-v1.6-tour.mp4">
+    <img src="../images/v1.6/autoclip-v1.6-tour-poster.jpg" alt="Watch the 42-second AutoClip v1.6 Product Tour" width="100%">
+  </a><br>
+  <em>▶ <a href="https://autoclip.tv/assets/video/autoclip-v1.6-tour.mp4"><strong>Watch 1080p Tour (42s)</strong></a> · <a href="https://docs.autoclip.tv"><strong>Docs (8 Languages)</strong></a> · <a href="https://autoclip.tv/features/studio-nle/"><strong>Studio &amp; NLE Export</strong></a> · <a href="https://autoclip.tv/features/style-cloner/"><strong>✦ AI Style Cloner (36 Templates)</strong></a></em>
+</p>
+
+<table width="100%">
+<tr>
+<td align="center" valign="top" width="50%">
+<img src="../images/v1.6/workbench-dario-en.gif" alt="Studio 3-Pane Workbench"><br>
+<em><strong>Studio 3-Pane Workbench</strong> (Dario &amp; Daniela Amodei) — multi-scene timeline, S-split, direct framing drag &amp; Source Timeline</em>
+</td>
+<td align="center" valign="top" width="50%">
+<img src="../images/v1.6/hook-studio-musk-en.gif" alt="Hook Studio First 3 Seconds"><br>
+<em><strong>Hook Studio (First 3 Seconds)</strong> (Elon Musk) — 3 opening angles, batch A/B versions &amp; 0:00 Highlight Audio Lead-In</em>
+</td>
+</tr>
+<tr>
+<td align="center" valign="top" width="50%">
+<img src="../images/v1.6/nle-export-garry-en.gif" alt="Native NLE Project Export"><br>
+<em><strong>Native NLE Export</strong> (Garry Tan, YC) — 1-click CapCut / Jianying local drafts + Premiere, DaVinci Resolve, FCPX &amp; EDL</em>
+</td>
+<td align="center" valign="top" width="50%">
+<img src="../images/v1.6/mcp-agent-terminal.jpg" alt="Turnkey MCP for Claude Code & Cursor"><br>
+<em><strong>AI Agents &amp; Zero-Key ChatGPT Sign-In</strong> — 1-prompt OBS clipping via Claude Code / Cursor / Codex (<code>uvx autoclip-mcp</code>)</em>
+</td>
+</tr>
+</table>
+
 
 <p align="center"><em>หน้าแรก → แหล่งรีเพลย์ไลฟ์ 6 ช่องทาง → ตั้งค่า OBS WebSocket → นำเข้าจาก Twitch → คลิปสำเร็จรูปพร้อมคำบรรยายและเผยแพร่ในคลิกเดียว</em></p>
 
@@ -265,7 +299,7 @@
 
 </details>
 
-ดูคลิป ภาพปก และข้อความโพสต์เพิ่มเติมกว่า 16+ รายการได้ที่ **[คลังตัวอย่างผลงาน →](https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en)** หรือ [แชร์คลิปของคุณเอง](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell) ลิขสิทธิ์ของวิดีโอต้นฉบับยังคงเป็นของผู้สร้างสรรค์เดิม
+ดูคลิป ภาพปก และข้อความโพสต์เพิ่มเติมกว่า 16+ รายการได้ที่ **[คลังตัวอย่างผลงาน →](https://autoclip.tv/cases/?lang=en)** หรือ [แชร์คลิปของคุณเอง](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell) ลิขสิทธิ์ของวิดีโอต้นฉบับยังคงเป็นของผู้สร้างสรรค์เดิม
 
 ---
 
@@ -292,15 +326,21 @@
 ให้ AI coding agents ตัดคลิปวิดีโอจากเทอร์มินัลของคุณได้โดยตรง (`claude mcp add autoclip -- uvx autoclip-mcp`) คู่มือการตั้งค่า MCP ฉบับเต็ม: **[English](../MCP.en.md)** · [简体中文](../CLI_AND_MCP.md) · [日本語](../MCP.ja.md) · [한국어](../MCP.ko.md) · [Español](../MCP.es.md) · [Deutsch](../MCP.de.md)
 
 ```bash
+# Claude Code — install skills + MCP server in one step
+/plugin marketplace add zhouxiaoka/autoclip
+
+# OpenAI Codex — install skills + MCP server
+codex plugin marketplace add zhouxiaoka/autoclip && codex plugin add autoclip@autoclip
+
+# Standalone MCP server / CLI
 uvx autoclip-mcp
 pip install autoclip-mcp
 npx skills add zhouxiaoka/autoclip
 
-autoclip --version
-autoclip produce talk.mp4 --srt talk.srt --platform tiktok --portrait-style podcast --json
-autoclip outputs PROJECT_ID --export-kits
+# Zero-API-key split workflow (let Claude Code / Cursor / Codex select clips directly)
+autoclip ingest talk.mp4 --srt talk.srt --json
+autoclip render PROJECT_ID --plan plan.json
 ```
-
 <details>
 <summary>การติดตั้งจาก Wheel แบบออฟไลน์, ซอร์สโค้ด และการแพ็ก MCPB</summary>
 
@@ -313,7 +353,6 @@ python -m pip install --force-reinstall --no-deps autoclip_mcp-*-py3-none-any.wh
 # Or install from source
 python -m pip install --no-deps .
 ```
-
 คงชื่อไฟล์ `.whl` เดิมไว้เมื่อติดตั้งแบบออฟไลน์ (อย่าย่อหรือเปลี่ยนชื่อ ไม่เช่นนั้น `pip` จะแจ้ง `Invalid wheel filename`)
 
 หากต้องการสร้างแพ็กเกจ MCPB บนเครื่องโดยไม่เผยแพร่ ให้รัน `python scripts/pack_mcpb.py` (ห้ามรัน `smithery mcp publish` โดยอัตโนมัติ)
@@ -330,7 +369,6 @@ cp env.example .env
 mkdir -p data logs uploads
 docker compose up -d --build
 ```
-
 เปิด Web UI ได้ที่ `http://localhost:3000` (เอกสาร API ที่ `http://localhost:8000/docs`) ดู [คู่มือ Docker](../DOCKER.en.md) สำหรับสิทธิ์ของ bind-mount และการตั้งค่าโดเมน/origin แบบกำหนดเอง
 
 ---
