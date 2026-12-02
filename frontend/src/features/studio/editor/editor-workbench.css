@@ -2243,3 +2243,63 @@
 .studio-wb-edge-btn:hover {
   text-decoration: underline;
 }
+
+/* Crisp circular +/- icon buttons for sentence-level trim & extend */
+.studio-wb-cue-icon-btn {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--ac-line);
+  background: var(--ac-card);
+  color: var(--ac-sub);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+  padding: 0;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform 120ms ease;
+}
+
+.studio-wb-cue-icon-btn--add {
+  color: var(--ac-ok);
+  border-color: color-mix(in srgb, var(--ac-ok) 36%, var(--ac-line));
+}
+
+.studio-wb-cue-icon-btn--add:hover {
+  background: color-mix(in srgb, var(--ac-ok) 14%, var(--ac-card));
+  border-color: var(--ac-ok);
+  transform: scale(1.06);
+}
+
+.studio-wb-cue-icon-btn--remove:hover {
+  color: var(--ac-error);
+  border-color: color-mix(in srgb, var(--ac-error) 45%, var(--ac-line));
+  background: color-mix(in srgb, var(--ac-error) 10%, var(--ac-card));
+  transform: scale(1.06);
+}
+
+/* Translucent trimmed-out mask while dragging gold handles */
+.studio-wb-trim-mask {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--ac-ink) 22%, transparent);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.studio-wb-trim-mask--left {
+  left: 0;
+  border-radius: 7px 0 0 7px;
+}
+
+.studio-wb-trim-mask--right {
+  right: 0;
+  border-radius: 0 7px 7px 0;
+}
+
+.studio-wb-scene-block.is-trimming .studio-wb-trim-handle {
+  z-index: 3;
+}

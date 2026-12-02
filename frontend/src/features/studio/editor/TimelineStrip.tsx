@@ -53,6 +53,7 @@ export default function TimelineStrip({
   muted,
   sourceDuration,
   onTogglePlay,
+  onPauseForDrag,
   onToggleMute,
   onSeekClipTime,
   onSeekSourceTime,
@@ -69,6 +70,7 @@ export default function TimelineStrip({
   muted: boolean
   sourceDuration?: number
   onTogglePlay: () => void
+  onPauseForDrag?: () => void
   onToggleMute: () => void
   onSeekClipTime: (clipSec: number) => void
   onSeekSourceTime: (sourceSec: number) => void
@@ -79,9 +81,16 @@ export default function TimelineStrip({
 }) {
   const activeTrackRef = useRef<HTMLDivElement>(null)
   const rafRef = useRef<number | null>(null)
-  const [trimTip, setTrimTip] = useState<{ side: 'start' | 'end'; text: string } | null>(null)
+  const [trimDrag, setTrimDrag] = useState<{
+    index: number
+    edge: 'start' | 'end'
+    insetLeftPct: number
+    insetRightPct: number
+    tipText: string
+    previewDuration: number
+  } | null>(null)
 
-  const displayTotal = Math.max(timeline.totalDuration, 0.1)
+  const displayTotal = Math.max(trimDrag ? trimDrag.previewDuration : timeline.totalDuration, 0.1)
   const clampedTime = Math.max(0, Math.min(clipTime, displayTotal))
   const playheadPct = Math.min(99.8, Math.max(0.2, (clampedTime / displayTotal) * 100))
 
@@ -94,7 +103,7 @@ export default function TimelineStrip({
     const rect = activeTrackRef.current?.getBoundingClientRect()
     if (!rect || rect.width <= 0) return
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
-    const target = ratio * displayTotal
+    const target = ratio * Math.max(timeline.totalDuration, 0.1)
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
     rafRef.current = requestAnimationFrame(() => {
       rafRef.current = null
@@ -105,6 +114,7 @@ export default function TimelineStrip({
   const startScrub = (e: React.PointerEvent) => {
     e.preventDefault()
     e.stopPropagation()
+    onPauseForDrag?.()
     const targetEl = e.currentTarget as HTMLElement
     try { targetEl.setPointerCapture(e.pointerId) } catch { /* ignore */ }
     scheduleSeekFromClientX(e.clientX)
@@ -124,6 +134,7 @@ export default function TimelineStrip({
   const startHandleDrag = (index: number, edge: 'start' | 'end', e: React.PointerEvent) => {
     e.preventDefault()
     e.stopPropagation()
+    onPauseForDrag?.()
     const target = scenes[index]
     const rect = activeTrackRef.current?.getBoundingClientRect()
     if (!target || !rect || rect.width <= 0) return
@@ -131,30 +142,61 @@ export default function TimelineStrip({
     try { handleEl.setPointerCapture(e.pointerId) } catch { /* ignore */ }
 
     const startX = e.clientX
+    const origScenes = scenes
     const origEdge = edge === 'start' ? target.start : target.end
-    const total = Math.max(timeline.totalDuration, 1)
+    const origSegDur = Math.max(target.end - target.start, 0.1)
+    const origTotal = Math.max(timeline.totalDuration, 0.5)
     const coalesceKey = `trim:${target.id}:${edge}:${Date.now()}`
+    let latestScenes: Scene[] | null = null
+    let latestEdge = origEdge
 
     const onMove = (ev: PointerEvent) => {
-      const dxSec = ((ev.clientX - startX) / rect.width) * total
+      const dxSec = ((ev.clientX - startX) / rect.width) * origTotal
       const desired = origEdge + dxSec
-      const next = trimSceneEdge(scenes, index, edge, desired, sourceDuration)
-      if (next !== scenes) {
-        const updated = next[index]
-        const actualEdge = edge === 'start' ? updated.start : updated.end
-        const delta = edge === 'start' ? origEdge - actualEdge : actualEdge - origEdge
-        const sign = delta >= 0 ? '+' : ''
-        setTrimTip({ side: edge, text: `${sign}${delta.toFixed(1)}s` })
-        if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
-        rafRef.current = requestAnimationFrame(() => {
-          rafRef.current = null
-          onTrimScenes(next, coalesceKey)
-          onSeekSourceTime(actualEdge)
-        })
-      }
+      const next = trimSceneEdge(origScenes, index, edge, desired, sourceDuration)
+      const updated = next[index]
+      const actualEdge = edge === 'start' ? updated.start : updated.end
+      const delta = edge === 'start' ? origEdge - actualEdge : actualEdge - origEdge
+      const sign = delta >= 0 ? '+' : ''
+      const insetLeftPct = edge === 'start' && actualEdge > origEdge
+        ? Math.min(88, ((actualEdge - origEdge) / origSegDur) * 100)
+        : 0
+      const insetRightPct = edge === 'end' && actualEdge < origEdge
+        ? Math.min(88, ((origEdge - actualEdge) / origSegDur) * 100)
+        : 0
+      const previewDuration = next.reduce((sum, sc) => sum + Math.max(0.1, sc.end - sc.start), 0)
+
+      latestScenes = next !== origScenes ? next : null
+      latestEdge = actualEdge
+
+      setTrimDrag({
+        index,
+        edge,
+        insetLeftPct,
+        insetRightPct,
+        tipText: `${sign}${delta.toFixed(1)}s`,
+        previewDuration,
+      })
+
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null
+        onSeekSourceTime(actualEdge)
+      })
     }
+
     const onUp = (ev: PointerEvent) => {
-      setTrimTip(null)
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current)
+        rafRef.current = null
+      }
+      setTrimDrag(null)
+      if (latestScenes) {
+        onTrimScenes(latestScenes, coalesceKey)
+        const updated = latestScenes[index]
+        const clampedEdge = Math.max(updated.start, Math.min(latestEdge, updated.end))
+        onSeekSourceTime(clampedEdge)
+      }
       try { handleEl.releasePointerCapture(ev.pointerId) } catch { /* ignore */ }
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
@@ -268,18 +310,26 @@ export default function TimelineStrip({
             const isSel = seg.sceneIndex === selectedScene
             const isOuterLeft = idx === 0
             const isOuterRight = idx === timeline.segments.length - 1
+            const activeTrim = trimDrag && trimDrag.index === seg.sceneIndex ? trimDrag : null
             return (
               <div
                 key={seg.scene.id}
-                className={`studio-wb-scene-block${isSel ? ' is-selected' : ''}`}
+                className={`studio-wb-scene-block${isSel ? ' is-selected' : ''}${activeTrim ? ' is-trimming' : ''}`}
                 style={{ flex: `${pct} 0 0` }}
                 onClick={e => {
                   onSelectScene(seg.sceneIndex)
                   e.stopPropagation()
                 }}
               >
+                {activeTrim && activeTrim.insetLeftPct > 0 && (
+                  <div className="studio-wb-trim-mask studio-wb-trim-mask--left" style={{ width: `${activeTrim.insetLeftPct}%` }} />
+                )}
+                {activeTrim && activeTrim.insetRightPct > 0 && (
+                  <div className="studio-wb-trim-mask studio-wb-trim-mask--right" style={{ width: `${activeTrim.insetRightPct}%` }} />
+                )}
                 <span
                   className={`studio-wb-trim-handle studio-wb-trim-handle--left${isOuterLeft ? ' is-outer' : ''}`}
+                  style={activeTrim?.edge === 'start' && activeTrim.insetLeftPct > 0 ? { left: `${activeTrim.insetLeftPct}%` } : undefined}
                   title={t('studio.workbench.trim_start_hint')}
                   onPointerDown={e => startHandleDrag(seg.sceneIndex, 'start', e)}
                 />
@@ -288,6 +338,7 @@ export default function TimelineStrip({
                 </div>
                 <span
                   className={`studio-wb-trim-handle studio-wb-trim-handle--right${isOuterRight ? ' is-outer' : ''}`}
+                  style={activeTrim?.edge === 'end' && activeTrim.insetRightPct > 0 ? { right: `${activeTrim.insetRightPct}%` } : undefined}
                   title={t('studio.workbench.trim_end_hint')}
                   onPointerDown={e => startHandleDrag(seg.sceneIndex, 'end', e)}
                 />
@@ -295,23 +346,34 @@ export default function TimelineStrip({
             )
           })}
 
-          {trimTip && (
-            <div className={`studio-wb-trim-tip studio-wb-trim-tip--${trimTip.side} ac-mono`}>
-              {trimTip.text}
+          {trimDrag && (
+            <div
+              className={`studio-wb-trim-tip studio-wb-trim-tip--${trimDrag.edge} ac-mono`}
+              style={
+                trimDrag.edge === 'start' && trimDrag.insetLeftPct > 0
+                  ? { left: `${trimDrag.insetLeftPct}%` }
+                  : trimDrag.edge === 'end' && trimDrag.insetRightPct > 0
+                    ? { right: `${trimDrag.insetRightPct}%` }
+                    : undefined
+              }
+            >
+              {trimDrag.tipText}
             </div>
           )}
 
-          <div
-            className="studio-wb-playhead"
-            style={{ left: `${playheadPct}%` }}
-            role="slider"
-            aria-label={t('播放进度')}
-            aria-valuemin={0}
-            aria-valuemax={Number(displayTotal.toFixed(1))}
-            aria-valuenow={Number(clampedTime.toFixed(1))}
-            tabIndex={0}
-            onPointerDown={startScrub}
-          />
+          {!trimDrag && (
+            <div
+              className="studio-wb-playhead"
+              style={{ left: `${playheadPct}%` }}
+              role="slider"
+              aria-label={t('播放进度')}
+              aria-valuemin={0}
+              aria-valuemax={Number(displayTotal.toFixed(1))}
+              aria-valuenow={Number(clampedTime.toFixed(1))}
+              tabIndex={0}
+              onPointerDown={startScrub}
+            />
+          )}
         </div>
 
         {canExtendRight && (

@@ -22,7 +22,7 @@ import {
 } from '../templateCatalogClient'
 import TemplateCloneModal from '../TemplateCloneModal'
 import type { FramingState, SilenceTrimState } from '../DraftSettingsPanel'
-import { patchPackagingCueText } from './virtualTimeline'
+import { cuesInScenes, upsertEditableCueText } from './virtualTimeline'
 
 export type InspectorTab = 'style' | 'text'
 
@@ -31,6 +31,18 @@ const TITLE_MAX: Record<Packaging['audience_language'], number> = { zh: 12, en: 
 const BoltSvg = () => (
   <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <path d="M9 2L4 9h4l-1 5 5-7H8l1-5Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+  </svg>
+)
+
+const PlusSvg = () => (
+  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M8 3.2v9.6M3.2 8h9.6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+  </svg>
+)
+
+const MinusSvg = () => (
+  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M3.5 8h9" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
   </svg>
 )
 
@@ -100,6 +112,7 @@ export default function EditorInspector({
   const [cloneOpen, setCloneOpen] = useState(false)
   const [installingId, setInstallingId] = useState<string | null>(null)
   const [rewriteOpen, setRewriteOpen] = useState(false)
+  const [editingCue, setEditingCue] = useState<{ key: string; value: string } | null>(null)
 
   const tab = activeTab ?? innerTab
   const setTab = (next: InspectorTab) => {
@@ -126,26 +139,31 @@ export default function EditorInspector({
 
   const subtitlesOn = pkg ? pkg.captions_enabled !== false : draft.subtitles
   const pkgCues = pkg?.cues?.length ? pkg.cues : null
-  const displayCues = pkgCues || cues
+  const displayCues = useMemo(
+    () => cuesInScenes(pkgCues || cues, draft.scenes),
+    [pkgCues, cues, draft.scenes],
+  )
 
-  // Neighboring source sentences before firstScene.start and after lastScene.end
+  // Neighboring source sentences strictly outside firstScene.start / lastScene.end
   const firstStart = draft.scenes[0]?.start ?? 0
   const lastEnd = draft.scenes[draft.scenes.length - 1]?.end ?? 0
 
   const { prevSourceCue, nextSourceCue } = useMemo(() => {
     if (!sourceCues.length || !draft.scenes.length) return { prevSourceCue: null, nextSourceCue: null }
+    const shownKeys = new Set(displayCues.map(c => `${c.start.toFixed(2)}:${c.end.toFixed(2)}`))
     let prev: SubtitleCue | null = null
     let next: SubtitleCue | null = null
     for (const c of sourceCues) {
-      if (c.end <= firstStart + 0.15 && c.start < firstStart - 0.15) {
+      if (shownKeys.has(`${c.start.toFixed(2)}:${c.end.toFixed(2)}`)) continue
+      if (c.end <= firstStart + 0.08 && c.start < firstStart - 0.08) {
         if (!prev || c.end > prev.end) prev = c
       }
-      if (c.start >= lastEnd - 0.15 && c.end > lastEnd + 0.15) {
+      if (c.start >= lastEnd - 0.08 && c.end > lastEnd + 0.08) {
         if (!next || c.start < next.start) next = c
       }
     }
     return { prevSourceCue: prev, nextSourceCue: next }
-  }, [sourceCues, draft.scenes.length, firstStart, lastEnd])
+  }, [sourceCues, displayCues, draft.scenes.length, firstStart, lastEnd])
 
   // Featured 3 vertical templates in sidebar (always include currently selected template first if not in top 3)
   const featuredTemplates = useMemo(() => {
@@ -445,10 +463,12 @@ export default function EditorInspector({
                   </span>
                   <button
                     type="button"
-                    className="studio-wb-edge-btn"
+                    className="studio-wb-cue-icon-btn studio-wb-cue-icon-btn--add"
+                    aria-label={t('收进开头')}
+                    title={t('收进开头')}
                     onClick={() => onExtendStartToCue(prevSourceCue)}
                   >
-                    + {t('收进开头')}
+                    <PlusSvg />
                   </button>
                 </div>
               )}
@@ -460,12 +480,14 @@ export default function EditorInspector({
               ) : (
                 <div className="studio-wb-transcript">
                   {displayCues.map((cue, idx) => {
+                    const cueKey = `${cue.start.toFixed(2)}-${cue.end.toFixed(2)}`
                     const isActive = currentTime >= cue.start && currentTime <= cue.end
                     const isFirst = idx === 0 && displayCues.length > 1
                     const isLast = idx === displayCues.length - 1 && displayCues.length > 1
+                    const cueValue = editingCue?.key === cueKey ? editingCue.value : cue.text
                     return (
                       <div
-                        key={`${cue.start}-${cue.end}-${idx}`}
+                        key={`${cueKey}-${idx}`}
                         className={`studio-wb-cue-card${isActive ? ' is-active' : ''}`}
                         onClick={() => onSeekSourceTime(cue.start)}
                       >
@@ -476,40 +498,46 @@ export default function EditorInspector({
                           {isFirst && (
                             <button
                               type="button"
-                              className="studio-wb-cue-trim"
+                              className="studio-wb-cue-icon-btn studio-wb-cue-icon-btn--remove"
+                              aria-label={t('裁掉开头')}
+                              title={t('裁掉开头')}
                               onClick={e => { e.stopPropagation(); onTrimFirstCue() }}
                             >
-                              {t('裁掉开头')}
+                              <MinusSvg />
                             </button>
                           )}
                           {isLast && (
                             <button
                               type="button"
-                              className="studio-wb-cue-trim"
+                              className="studio-wb-cue-icon-btn studio-wb-cue-icon-btn--remove"
+                              aria-label={t('裁掉结尾')}
+                              title={t('裁掉结尾')}
                               onClick={e => { e.stopPropagation(); onTrimLastCue() }}
                             >
-                              {t('裁掉结尾')}
+                              <MinusSvg />
                             </button>
                           )}
                         </div>
-                        {pkgCues ? (
-                          <textarea
-                            className="studio-wb-cue-textarea"
-                            rows={Math.max(2, Math.ceil(cue.text.length / 20))}
-                            aria-label={t('修改台词')}
-                            value={cue.text}
-                            ref={autoGrowTextarea}
-                            onClick={e => e.stopPropagation()}
-                            onFocus={() => onSeekSourceTime(cue.start)}
-                            onChange={e => {
-                              autoGrowTextarea(e.currentTarget)
-                              const nextPkg = patchPackagingCueText(draft, idx, e.target.value)
-                              if (nextPkg) patch({ packaging: nextPkg }, `cue:${idx}`)
-                            }}
-                          />
-                        ) : (
-                          <div className="studio-wb-cue-readonly">{cue.text}</div>
-                        )}
+                        <textarea
+                          className="studio-wb-cue-textarea"
+                          rows={Math.max(1, Math.ceil(cueValue.length / 26))}
+                          aria-label={t('修改台词')}
+                          value={cueValue}
+                          ref={autoGrowTextarea}
+                          onClick={e => e.stopPropagation()}
+                          onFocus={() => {
+                            setEditingCue({ key: cueKey, value: cue.text })
+                            onSeekSourceTime(cue.start)
+                          }}
+                          onBlur={() => setEditingCue(null)}
+                          onChange={e => {
+                            const val = e.target.value
+                            setEditingCue({ key: cueKey, value: val })
+                            autoGrowTextarea(e.currentTarget)
+                            const nextPkg = upsertEditableCueText(draft, displayCues, cue, val)
+                            if (nextPkg) patch({ packaging: nextPkg }, `cue:${cueKey}`)
+                          }}
+                        />
                       </div>
                     )
                   })}
@@ -523,10 +551,12 @@ export default function EditorInspector({
                   </span>
                   <button
                     type="button"
-                    className="studio-wb-edge-btn"
+                    className="studio-wb-cue-icon-btn studio-wb-cue-icon-btn--add"
+                    aria-label={t('收进结尾')}
+                    title={t('收进结尾')}
                     onClick={() => onExtendEndToCue(nextSourceCue)}
                   >
-                    + {t('收进结尾')}
+                    <PlusSvg />
                   </button>
                 </div>
               )}

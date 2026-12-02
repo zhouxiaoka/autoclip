@@ -545,9 +545,9 @@ test('existing settings entries stay on their own failures', () => {
   assert.equal(labels(invalid).includes('重试'), false)
 })
 
-test('manual results count drafts separately, hide redundant source clips when drafts exist, and keep clip-only projects reachable', () => {
+test('manual managed results count drafts separately, hide redundant source clips when drafts exist, and keep clip-only projects reachable', () => {
   const { Window } = require('happy-dom')
-  const mixed = { drafts: [{ id: 'd1' }, { id: 'd2' }], clips: [{ id: 'c1' }] }
+  const mixed = { drafts: [{ id: 'd1' }, { id: 'd2' }], clips: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }] }
   const view = (automatic, items) => {
     const { document } = new Window()
     document.body.innerHTML = render(automatic, 'production', 'completed', [], [], undefined, undefined, '', '', items)

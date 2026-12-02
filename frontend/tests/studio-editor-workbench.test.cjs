@@ -37,7 +37,7 @@ test('EditorInspector includes 9:16 vertical template cards, 2 focused tabs (Sty
   assert.match(inspector, /value: 'text'/)
   assert.match(inspector, /studio-wb-tpl-thumb-916/)
   assert.match(inspector, /posterForTemplate/)
-  assert.match(inspector, /patchPackagingCueText/)
+  assert.match(inspector, /upsertEditableCueText/)
   assert.match(inspector, /studio-wb-cue-textarea/)
   assert.match(inspector, /onExtendStartToCue/)
   assert.match(inspector, /onExtendEndToCue/)

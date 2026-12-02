@@ -31,6 +31,7 @@ import { effectiveSubtitles } from './subtitleState'
 import {
   buildTimeline,
   clipToSource,
+  cuesInScenes,
   sourceToClip,
   splitSceneAt,
 } from './editor/virtualTimeline'
@@ -417,8 +418,10 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     const nextPkg = draft.packaging?.cues
       ? {
           ...draft.packaging,
-          cues: [{ start: cue.start, end: cue.end, text: cue.text, original: cue.text }, ...draft.packaging.cues]
-            .sort((a, b) => a.start - b.start),
+          cues: [
+            { start: cue.start, end: cue.end, text: cue.text, original: cue.text },
+            ...draft.packaging.cues.filter(c => Math.abs(c.start - cue.start) >= 0.02 || Math.abs(c.end - cue.end) >= 0.02),
+          ].sort((a, b) => a.start - b.start),
         }
       : draft.packaging
     patch({ scenes: nextScenes, ...(nextPkg ? { packaging: nextPkg } : {}) })
@@ -434,8 +437,10 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     const nextPkg = draft.packaging?.cues
       ? {
           ...draft.packaging,
-          cues: [...draft.packaging.cues, { start: cue.start, end: cue.end, text: cue.text, original: cue.text }]
-            .sort((a, b) => a.start - b.start),
+          cues: [
+            ...draft.packaging.cues.filter(c => Math.abs(c.start - cue.start) >= 0.02 || Math.abs(c.end - cue.end) >= 0.02),
+            { start: cue.start, end: cue.end, text: cue.text, original: cue.text },
+          ].sort((a, b) => a.start - b.start),
         }
       : draft.packaging
     patch({ scenes: nextScenes, ...(nextPkg ? { packaging: nextPkg } : {}) })
@@ -444,14 +449,15 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   const trimFirstCue = useCallback(() => {
     if (!draft || !draft.scenes.length) return
-    const list = draft.packaging?.cues?.length ? draft.packaging.cues : cues
-    if (list.length < 2) return
-    const nextStart = Number(list[1].start.toFixed(2))
+    const rawList = draft.packaging?.cues?.length ? draft.packaging.cues : cues
+    const visible = cuesInScenes(rawList, draft.scenes)
+    if (visible.length < 2) return
     const first = draft.scenes[0]
+    const nextStart = Number(Math.max(first.start + 0.05, visible[1].start).toFixed(2))
     if (nextStart >= first.end - 0.5) return
     const nextScenes = draft.scenes.map((sc, i) => (i === 0 ? { ...sc, start: nextStart } : sc))
     const nextPkg = draft.packaging?.cues?.length
-      ? { ...draft.packaging, cues: draft.packaging.cues.slice(1) }
+      ? { ...draft.packaging, cues: draft.packaging.cues.filter(c => c.end > nextStart + 0.05) }
       : draft.packaging
     patch({ scenes: nextScenes, ...(nextPkg ? { packaging: nextPkg } : {}) })
     seekSourceTime(nextStart)
@@ -459,15 +465,16 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   const trimLastCue = useCallback(() => {
     if (!draft || !draft.scenes.length) return
-    const list = draft.packaging?.cues?.length ? draft.packaging.cues : cues
-    if (list.length < 2) return
-    const nextEnd = Number(list[list.length - 2].end.toFixed(2))
+    const rawList = draft.packaging?.cues?.length ? draft.packaging.cues : cues
+    const visible = cuesInScenes(rawList, draft.scenes)
+    if (visible.length < 2) return
     const lastIdx = draft.scenes.length - 1
     const last = draft.scenes[lastIdx]
+    const nextEnd = Number(Math.min(last.end - 0.05, visible[visible.length - 2].end).toFixed(2))
     if (nextEnd <= last.start + 0.5) return
     const nextScenes = draft.scenes.map((sc, i) => (i === lastIdx ? { ...sc, end: nextEnd } : sc))
     const nextPkg = draft.packaging?.cues?.length
-      ? { ...draft.packaging, cues: draft.packaging.cues.slice(0, -1) }
+      ? { ...draft.packaging, cues: draft.packaging.cues.filter(c => c.start < nextEnd - 0.05) }
       : draft.packaging
     patch({ scenes: nextScenes, ...(nextPkg ? { packaging: nextPkg } : {}) })
     seekSourceTime(Math.max(last.start, nextEnd - 1.5))
@@ -665,6 +672,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     setCurrentTime(v.currentTime)
     if (!scene) return
     setClipTime(sourceToClip(timeline, selectedScene, v.currentTime))
+    // Never auto-advance or bounce back to 0:00 while paused, scrubbing, or dragging trim handles.
+    if (v.paused) return
 
     if (v.currentTime >= scene.end - 0.04) {
       const nextIdx = selectedScene + 1
@@ -834,6 +843,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
               muted={muted}
               sourceDuration={sourceDuration}
               onTogglePlay={togglePlay}
+              onPauseForDrag={() => { video.current?.pause() }}
               onToggleMute={() => setMuted(m => !m)}
               onSeekClipTime={seekClipTime}
               onSeekSourceTime={seekSourceTime}
