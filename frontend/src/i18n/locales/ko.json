@@ -1371,7 +1371,7 @@
   "使用自定义型号": "Use custom model",
   "可选。使用视频截帧无需配置模型，也不会产生生图费用。": "Optional. Video frames need no model and incur no image generation charges.",
   "封面来源": "Cover source",
-  "AI 生成": "AI generation",
+  "AI 生成": "AI 생성",
   "保存后，返回项目导入视频即可开始。": "After saving, return to Projects and import a video to begin.",
   "设置已保存": "Settings saved",
   "首次使用，保存后生效": "First setup; save to apply",
@@ -2781,5 +2781,9 @@
   "查看大图": "크게 보기",
   "仅提交文字与标签，不含视频与字幕内容": "태그와 메모만 전송되며 영상이나 자막은 포함되지 않습니다.",
   "导出成片后会自动生成对应比例的封面": "영상을 내보내면 비율에 맞는 커버가 자동으로 생성됩니다.",
-  "导出并生成封面": "내보내기 및 커버 생성"
+  "导出并生成封面": "내보내기 및 커버 생성",
+  "生成模式": "생성 모드",
+  "排版": "레이아웃",
+  "选择参考画面": "참고 프레임 선택",
+  "当前画面": "현재 프레임"
 }

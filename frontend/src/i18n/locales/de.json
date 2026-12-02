@@ -1371,7 +1371,7 @@
   "使用自定义型号": "Benutzerdefiniertes Modell verwenden",
   "可选。使用视频截帧无需配置模型，也不会产生生图费用。": "Optional. Videoframes erfordern kein Modell und verursachen keine Bildgenerierungskosten.",
   "封面来源": "Cover-Quelle",
-  "AI 生成": "KI-Generierung",
+  "AI 生成": "KI-Erstellung",
   "保存后，返回项目导入视频即可开始。": "Kehre nach dem Speichern zu den Projekten zurück und importiere ein Video, um zu starten.",
   "设置已保存": "Einstellungen gespeichert",
   "首次使用，保存后生效": "Ersteinrichtung; zum Anwenden speichern",
@@ -2781,5 +2781,9 @@
   "查看大图": "Vollbild ansehen",
   "仅提交文字与标签，不含视频与字幕内容": "Es werden nur Tags und Notiz gesendet – kein Video, keine Untertitel.",
   "导出成片后会自动生成对应比例的封面": "Nach dem Export wird automatisch ein passendes Cover erstellt.",
-  "导出并生成封面": "Exportieren & Cover erstellen"
+  "导出并生成封面": "Exportieren & Cover erstellen",
+  "生成模式": "Modus",
+  "排版": "Layout",
+  "选择参考画面": "Referenzbild",
+  "当前画面": "Aktuelles Bild"
 }

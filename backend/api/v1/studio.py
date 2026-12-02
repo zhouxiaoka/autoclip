@@ -785,6 +785,13 @@ def source_video(project_id: str, db: Session = Depends(get_db)):
     path = call(jobs.source, project_id)
     return FileResponse(path)
 
+@router.get('/{project_id}/frame')
+def source_frame(project_id: str, t: float = Query(0.0, ge=0.0), db: Session = Depends(get_db)):
+    from backend.services.studio.thumbnails import source_frame_at
+    project_or_404(project_id, db)
+    data = call(source_frame_at, project_id, t)
+    return Response(data, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=3600'})
+
 @router.get('/{project_id}/drafts/{draft_id}/thumbnail')
 def draft_thumbnail(project_id: str, draft_id: str, revision: int = Query(..., ge=1),
                     job_id: Optional[str] = Query(None, pattern=r'^[a-f0-9]{32}$'), db: Session = Depends(get_db)):

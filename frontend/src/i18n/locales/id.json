@@ -1371,7 +1371,7 @@
   "使用自定义型号": "Gunakan model kustom",
   "可选。使用视频截帧无需配置模型，也不会产生生图费用。": "Opsional. Frame video tidak memerlukan model dan tidak dikenakan biaya pembuatan gambar.",
   "封面来源": "Sumber sampul",
-  "AI 生成": "Pembuatan AI",
+  "AI 生成": "Buat AI",
   "保存后，返回项目导入视频即可开始。": "Setelah disimpan, kembali ke Proyek dan impor video untuk memulai.",
   "设置已保存": "Pengaturan disimpan",
   "首次使用，保存后生效": "Pengaturan awal; simpan untuk menerapkan",
@@ -2781,5 +2781,9 @@
   "查看大图": "Lihat ukuran penuh",
   "仅提交文字与标签，不含视频与字幕内容": "Hanya tag dan catatan yang dikirim, tanpa video atau subtitle.",
   "导出成片后会自动生成对应比例的封面": "Sampul yang sesuai dibuat otomatis setelah video diekspor.",
-  "导出并生成封面": "Ekspor & buat sampul"
+  "导出并生成封面": "Ekspor & buat sampul",
+  "生成模式": "Mode",
+  "排版": "Tata letak",
+  "选择参考画面": "Pilih frame referensi",
+  "当前画面": "Frame saat ini"
 }

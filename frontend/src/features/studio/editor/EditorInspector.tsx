@@ -128,7 +128,18 @@ export default function EditorInspector({
   const { items: catalogItems, installed } = useTemplateCatalog()
   const locale = getLocale()
 
-  const showTemplate = templateEditable && draft.aspect === 'portrait'
+  const showTemplate = Boolean(templateEditable)
+  const selectTemplate = (templateId: string) => {
+    if (draft.aspect !== 'portrait') {
+      patch({
+        html_template: templateId,
+        aspect: 'portrait',
+        layout: draft.layout === 'fit' ? 'crop' : draft.layout,
+      })
+    } else {
+      patch({ html_template: templateId })
+    }
+  }
   const cropping = draft.aspect !== 'original' && draft.layout === 'crop'
   const tracked = !!scene?.crop_track?.length
   const shotMode = frameModeAt(scene, currentTime)
@@ -188,7 +199,7 @@ export default function EditorInspector({
     setInstallingId(id)
     try {
       await installRemoteTemplate(id)
-      patch({ html_template: id })
+      selectTemplate(id)
       setGalleryOpen(false)
     } finally {
       setInstallingId(null)
@@ -250,7 +261,7 @@ export default function EditorInspector({
                         role="radio"
                         aria-checked={checked}
                         className="studio-wb-tpl-card"
-                        onClick={() => patch({ html_template: item.id })}
+                        onClick={() => selectTemplate(item.id)}
                       >
                         <div className="studio-wb-tpl-thumb-916">
                           <img src={posterForTemplate(item.id, item)} alt="" loading="lazy" />
@@ -599,7 +610,7 @@ export default function EditorInspector({
                 className={`studio-style-card${checked ? ' is-selected' : ''}${!item.installed ? ' studio-style-card--remote' : ''}`}
                 onClick={() => {
                   if (item.installed) {
-                    patch({ html_template: item.id })
+                    selectTemplate(item.id)
                     setGalleryOpen(false)
                   }
                 }}

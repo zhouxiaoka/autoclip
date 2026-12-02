@@ -7,34 +7,52 @@ import { Clip } from '../store/useProjectStore'
 import EditableTitle from './EditableTitle'
 import ClipVideo from './ClipVideo'
 import OutputFeedback from '../features/studio/OutputFeedback'
+import StudioDownloadLink from '../features/studio/StudioDownloadLink'
+import { exportPoster, studioApi } from '../features/studio/api'
+import { draftDuration, type Draft, type RenderJob } from '../features/studio/types'
+import { studioPublishPreviewPath } from '../features/studio/outputVariantPublish'
 import { Btn, Icon, parseTimecode, fmtDuration, fmtClock } from '../ui'
 import '../features/studio/quick-output.css'
 
 interface ClipCardProps {
   onEdit?: () => void
   clip: Clip
+  draft?: Draft
+  completedJob?: RenderJob
   videoUrl?: string
   onDownload: (clipId: string) => void
   projectId?: string
   onClipUpdate?: (clipId: string, updates: Partial<Clip>) => void
 }
 
-// Unified VideoCard — identical visual hierarchy & action bar to OutputVariantCard / DraftResultCard.
-const ClipCard: React.FC<ClipCardProps> = ({ clip, videoUrl, onDownload, projectId, onClipUpdate, onEdit }) => {
+// Unified VideoCard — identical visual hierarchy & action bar to OutputVariantCard / DraftResultCard,
+// synced with the latest edited draft aspect/duration and exported video + cover.
+const ClipCard: React.FC<ClipCardProps> = ({ clip, draft, completedJob, videoUrl, onDownload, projectId, onClipUpdate, onEdit }) => {
   useTranslation()
   const navigate = useNavigate()
   const [videoThumbnail, setVideoThumbnail] = useState<string | null>(null)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [feedbackSent, setFeedbackSent] = useState(false)
 
+  const resolvedVideoUrl = completedJob && projectId
+    ? studioApi.video(projectId, completedJob.job_id)
+    : videoUrl
+  const resolvedCoverUrl = completedJob && projectId
+    ? exportPoster(projectId, completedJob)
+    : undefined
+
   const openPublish = () => {
     if (!projectId) return
+    if (completedJob && draft) {
+      navigate(studioPublishPreviewPath(projectId, draft.id, completedJob.job_id))
+      return
+    }
     navigate(`/project/${projectId}/publish/${clip.id}`)
   }
 
-  // 封面取约 1 秒处的一帧。先设 currentTime 再设 src 不会生效，首帧又常常是黑的。
+  // Fallback thumbnail from 1s frame only when no generated cover exists yet.
   useEffect(() => {
-    if (!videoUrl) return
+    if (!resolvedVideoUrl || resolvedCoverUrl) return
     let cancelled = false
     const video = document.createElement('video')
     video.crossOrigin = 'anonymous'
@@ -66,9 +84,9 @@ const ClipCard: React.FC<ClipCardProps> = ({ clip, videoUrl, onDownload, project
     const cleanup = () => { video.src = ''; video.load() }
     video.addEventListener('loadeddata', onLoaded, { once: true })
     video.addEventListener('error', cleanup, { once: true })
-    video.src = videoUrl
+    video.src = resolvedVideoUrl
     return () => { cancelled = true; cleanup() }
-  }, [videoUrl])
+  }, [resolvedVideoUrl, resolvedCoverUrl])
 
   const handleDownload = async () => {
     try {
@@ -79,17 +97,25 @@ const ClipCard: React.FC<ClipCardProps> = ({ clip, videoUrl, onDownload, project
     }
   }
 
-  const durationSec = Math.max(0, parseTimecode(clip.end_time) - parseTimecode(clip.start_time))
-  const title = clip.title || clip.generated_title || t("未命名片段")
-  const metaLine = `${t('原画幅')} · ${fmtClock(clip.start_time)}–${fmtClock(clip.end_time)}`
+  const clipDurationSec = Math.max(0, parseTimecode(clip.end_time) - parseTimecode(clip.start_time))
+  const durationSec = completedJob?.result?.duration ?? (draft ? draftDuration(draft) : clipDurationSec)
+  const title = draft?.title || clip.title || clip.generated_title || t("未命名片段")
+  const aspectLabel = draft?.aspect === 'portrait'
+    ? t('9:16 竖屏')
+    : draft?.aspect === 'landscape'
+      ? t('16:9 横屏')
+      : t('原画幅')
+  const metaLine = draft
+    ? `${aspectLabel} · ${fmtDuration(durationSec)}`
+    : `${aspectLabel} · ${fmtClock(clip.start_time)}–${fmtClock(clip.end_time)}`
 
   return (
     <article className="ac-card studio-output-card" aria-label={title}>
       <div className="studio-variant-thumb">
-        {videoUrl ? (
+        {resolvedVideoUrl ? (
           <ClipVideo
-            url={videoUrl}
-            poster={videoThumbnail || undefined}
+            url={resolvedVideoUrl}
+            poster={resolvedCoverUrl || videoThumbnail || undefined}
             className="studio-variant-video"
           />
         ) : (
@@ -110,7 +136,15 @@ const ClipCard: React.FC<ClipCardProps> = ({ clip, videoUrl, onDownload, project
         <p className="studio-result-meta">{metaLine}</p>
         <div className="ac-card-foot">
           <div className={`ac-card-actions${onEdit ? ' ac-card-actions--with-edit' : ''}`}>
-            <Btn size="sm" variant="cta" className="studio-output-download" onClick={handleDownload}>{t("下载")}</Btn>
+            {completedJob && projectId ? (
+              <StudioDownloadLink
+                className="studio-output-download"
+                projectId={projectId}
+                jobId={completedJob.job_id}
+              />
+            ) : (
+              <Btn size="sm" variant="cta" className="studio-output-download" onClick={handleDownload}>{t("下载")}</Btn>
+            )}
             {projectId && <Btn size="sm" onClick={openPublish}>{t("发布")}</Btn>}
             {onEdit && (
               <Btn

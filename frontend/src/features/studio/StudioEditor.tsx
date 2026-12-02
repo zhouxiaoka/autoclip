@@ -867,7 +867,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
             silenceTrim={silenceTrim}
             onTrimSilences={() => void trimSilences()}
             onUndoSilenceTrim={undoSilenceTrim}
-            coverControl={currentJob?.status === 'completed' ? <ExportCover key={currentJob.job_id} projectId={projectId} job={currentJob} variant={coverVariant} onCoverChanged={refresh} /> : undefined}
+            coverControl={currentJob?.status === 'completed' ? <ExportCover key={currentJob.job_id} projectId={projectId} job={currentJob} variant={coverVariant} currentTime={currentTime} onCoverChanged={refresh} /> : undefined}
             onExportForCover={() => void exportAndSaveMp4()}
             exportBusy={busy === 'render' || !!active || downloadingMp4}
             instruction={instruction}

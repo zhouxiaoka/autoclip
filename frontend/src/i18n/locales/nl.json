@@ -2781,5 +2781,9 @@
   "查看大图": "Volledige grootte bekijken",
   "仅提交文字与标签，不含视频与字幕内容": "Alleen tags en notitie worden verzonden, geen video of ondertiteling.",
   "导出成片后会自动生成对应比例的封面": "Na export wordt automatisch een passende cover gegenereerd.",
-  "导出并生成封面": "Exporteren & cover genereren"
+  "导出并生成封面": "Exporteren & cover genereren",
+  "生成模式": "Modus",
+  "排版": "Indeling",
+  "选择参考画面": "Referentieframe",
+  "当前画面": "Huidig frame"
 }

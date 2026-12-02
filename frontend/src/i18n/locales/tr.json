@@ -1371,7 +1371,7 @@
   "使用自定义型号": "Özel model kullan",
   "可选。使用视频截帧无需配置模型，也不会产生生图费用。": "İsteğe bağlı. Video kareleri model gerektirmez ve görsel oluşturma ücreti doğurmaz.",
   "封面来源": "Kapak kaynağı",
-  "AI 生成": "AI üretimi",
+  "AI 生成": "YZ Oluştur",
   "保存后，返回项目导入视频即可开始。": "Kaydettikten sonra Projeler'e dönüp başlamak için bir video içe aktarın.",
   "设置已保存": "Ayarlar kaydedildi",
   "首次使用，保存后生效": "İlk kurulum; uygulamak için kaydedin",
@@ -2781,5 +2781,9 @@
   "查看大图": "Tam boyut görüntüle",
   "仅提交文字与标签，不含视频与字幕内容": "Yalnızca etiketler ve not gönderilir; video veya altyazı dahil edilmez.",
   "导出成片后会自动生成对应比例的封面": "Video dışa aktarıldığında uygun kapak otomatik oluşturulur.",
-  "导出并生成封面": "Dışa aktar ve kapak oluştur"
+  "导出并生成封面": "Dışa aktar ve kapak oluştur",
+  "生成模式": "Mod",
+  "排版": "Düzen",
+  "选择参考画面": "Referans kare seç",
+  "当前画面": "Mevcut kare"
 }

@@ -1371,7 +1371,7 @@
   "使用自定义型号": "Użyj własnego modelu",
   "可选。使用视频截帧无需配置模型，也不会产生生图费用。": "Opcjonalne. Klatki wideo nie wymagają modelu i nie generują opłat za tworzenie obrazów.",
   "封面来源": "Źródło okładki",
-  "AI 生成": "Generowanie AI",
+  "AI 生成": "Generuj AI",
   "保存后，返回项目导入视频即可开始。": "Po zapisaniu wróć do Projektów i zaimportuj wideo, aby zacząć.",
   "设置已保存": "Zapisano ustawienia",
   "首次使用，保存后生效": "Pierwsza konfiguracja; zapisz, aby zastosować",
@@ -2781,5 +2781,9 @@
   "查看大图": "Zobacz w pełnym rozmiarze",
   "仅提交文字与标签，不含视频与字幕内容": "Wysyłane są tylko tagi i notatka — bez wideo i napisów.",
   "导出成片后会自动生成对应比例的封面": "Dopasowana okładka generuje się automatycznie po eksporcie wideo.",
-  "导出并生成封面": "Eksportuj i wygeneruj okładkę"
+  "导出并生成封面": "Eksportuj i wygeneruj okładkę",
+  "生成模式": "Tryb",
+  "排版": "Układ",
+  "选择参考画面": "Wybierz klatkę odniesienia",
+  "当前画面": "Bieżąca klatka"
 }

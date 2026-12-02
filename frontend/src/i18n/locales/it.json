@@ -1371,7 +1371,7 @@
   "使用自定义型号": "Usa modello personalizzato",
   "可选。使用视频截帧无需配置模型，也不会产生生图费用。": "Opzionale. I fotogrammi video non richiedono alcun modello e non comportano costi di generazione immagini.",
   "封面来源": "Origine copertina",
-  "AI 生成": "Generazione IA",
+  "AI 生成": "Genera con IA",
   "保存后，返回项目导入视频即可开始。": "Dopo il salvataggio, torna a Progetti e importa un video per iniziare.",
   "设置已保存": "Impostazioni salvate",
   "首次使用，保存后生效": "Prima configurazione; salva per applicare",
@@ -2781,5 +2781,9 @@
   "查看大图": "Visualizza a dimensione piena",
   "仅提交文字与标签，不含视频与字幕内容": "Vengono inviati solo tag e note, senza video né sottotitoli.",
   "导出成片后会自动生成对应比例的封面": "Una copertina adatta viene generata automaticamente dopo l’esportazione.",
-  "导出并生成封面": "Esporta e genera copertina"
+  "导出并生成封面": "Esporta e genera copertina",
+  "生成模式": "Modalità",
+  "排版": "Layout",
+  "选择参考画面": "Fotogramma di riferimento",
+  "当前画面": "Fotogramma corrente"
 }
