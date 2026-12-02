@@ -22,6 +22,7 @@ test('template render facts stay enumerable and drop captions and paths', () => 
   assert.equal(props.encoder, 'h264_nvenc')
   assert.equal(props.downgraded, false)
   assert.equal(props.downgrade_reason, 'rank')
+  assert.equal(workflow.safeStudioProperties({ downgrade_reason: 'aspect_mismatch', outcome: 'skipped' }).downgrade_reason, 'aspect_mismatch')
   assert.equal(props.outcome, 'skipped')
   assert.equal(props.os, 'macos')
   assert.equal(workflow.safeStudioProperties({ os: 'darwin', outcome: 'completed' }).os, 'macos')
