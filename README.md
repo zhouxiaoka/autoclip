@@ -81,25 +81,26 @@
 
 ---
 
-## Watch the 42-Second Product Tour
+## Product Tour
 
 <p align="center">
   <a href="https://autoclip.tv/assets/video/autoclip-v1.6-tour.mp4">
-    <img src="docs/images/v1.6/autoclip-v1.6-tour-poster.jpg" alt="Watch the 42-second AutoClip v1.6 Product Tour — Studio Workbench, Hook Studio, Native NLE Export & MCP Agents" width="100%">
+    <img src="docs/images/v1.6/autoclip-v1.6-tour-poster.jpg" alt="Watch the AutoClip Product Tour — Studio Workbench, Hook Studio, Native NLE Export & MCP Agents" width="100%">
   </a><br>
-  <em>▶ <a href="https://autoclip.tv/assets/video/autoclip-v1.6-tour.mp4"><strong>Watch full 1080p tour (42s)</strong></a> — Studio 3-Pane Workbench · Hook Studio (First 3 Seconds) · Native CapCut / Premiere / Resolve / FCPX Export · Source Timeline · MCP Agents</em>
+  <em>▶ <a href="https://autoclip.tv/assets/video/autoclip-v1.6-tour.mp4"><strong>Watch full 1080p tour (47s)</strong></a> — Studio 3-Pane Workbench · Hook Studio (First 3 Seconds) · Native CapCut / Premiere / Resolve / FCPX Export · Source Timeline · MCP Agents</em>
 </p>
 
-## How AutoClip Works (The 4-Act Creator Flow)
+## How AutoClip Works
 
-Cloud clipping tools lock you into generic templates and monthly minute quotas. Pro editors make you scrub 3-hour recordings by hand. **AutoClip automates the tedious 80% locally, and keeps you in full control of the final 20%:**
+AutoClip automates the tedious 80% locally, and keeps you in full control of the final 20% — with zero cloud lock-in.
 
-| Stage | What AutoClip Does Locally |
-| :--- | :--- |
-| **1. Ingest Anything** | Drop YouTube / Bilibili URLs, queue **batch local videos**, or use the **Live Replay** tab across **6 sources** (OBS Studio WebSocket auto-capture, Twitch, YouTube, Kick, Discord &amp; local recordings). |
-| **2. AI Cuts &amp; Clones Your Style** | AI picks viral moments, aligns word-level captions (**20 languages + RTL**), tracks speakers &amp; webcams, and styles clips with **36 flagship templates** (5 local ONNX **3D depth** + 2 **GSAP motion**) or **✦ AI Style Cloner + Brand Kit**. |
-| **3. Direct the Final 20%** | Open the **3-Pane Studio Workbench** to drag-trim scenes, split (`S`), drag framing directly on stage, generate **First 3 Seconds** hooks + `0:00` **Highlight Audio Lead-In**, and check every cut on the **Source Timeline**. |
-| **4. Ship Anywhere, Zero Lock-In** | Export finished MP4s with AI covers &amp; one-click publishing — **or export lossless native NLE timelines** straight into **CapCut / Jianying Pro** (1-click local draft write), **Premiere Pro / DaVinci Resolve (XML)**, **Final Cut Pro (FCPXML)**, and **EDL**. |
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/v1.6/creator-flow-en-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/v1.6/creator-flow-en-light.png">
+    <img src="docs/images/v1.6/creator-flow-en-light.png" alt="How AutoClip Works — 4-Step Local-First Creator Flow: Ingest Anything → AI Cuts & Styles → Direct in Studio → Ship Anywhere" width="100%">
+  </picture>
+</p>
 
 ---
 

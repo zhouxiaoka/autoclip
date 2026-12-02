@@ -81,23 +81,26 @@
 
 ---
 
-## 42 秒全景产品演示
+## 全景产品演示
 
 <p align="center">
   <a href="https://autoclip.tv/assets/video/autoclip-v1.6-tour.mp4">
-    <img src="../images/v1.6/autoclip-v1.6-tour-poster.jpg" alt="观看 42 秒 AutoClip 全景功能演示" width="100%">
+    <img src="../images/v1.6/autoclip-v1.6-tour-poster.jpg" alt="观看 AutoClip 全景功能演示" width="100%">
   </a><br>
-  <em>▶ <a href="https://autoclip.tv/assets/video/autoclip-v1.6-tour.mp4"><strong>点击播放 1080p 完整演示（42 秒）</strong></a> — 三栏精剪工作台 · Hook Studio 黄金前 3 秒 · 剪映/PR/达芬奇/FCPX 无损导出 · 原片时间线 · MCP Agent 一句话出片</em>
+  <em>▶ <a href="https://autoclip.tv/assets/video/autoclip-v1.6-tour.mp4"><strong>点击播放 1080p 完整演示（47 秒）</strong></a> — 三栏精剪工作台 · Hook Studio 黄金前 3 秒 · 剪映/PR/达芬奇/FCPX 无损导出 · 原片时间线 · MCP Agent 一句话出片</em>
 </p>
 
-## 四幕创作闭环（AI 干完 80% 粗活，你掌控最后 20%）
+## 工作流一览
 
-| 阶段 | AutoClip 在本机为你做什么 |
-| :--- | :--- |
-| **1. 任何素材，零门槛进来** | 粘贴 B 站 / YouTube 链接、多视频独立批量队列，或使用 **直播回放** 入口直连 **6 大渠道**（OBS Studio 下播自动剪、Twitch、YouTube、Kick、Discord 与本地录像）。 |
-| **2. AI 挑片 &amp; 克隆爆款风格** | 智能挑高光、词级精准多语字幕（**20 语界面 + RTL**）、说话人与主播摄像头 ROI 追踪、**36 套旗舰模板**（5 套本地 ONNX **3D 穿人景深** + 2 套 **GSAP 动效**）与 **✦ AI 克隆风格 + Brand Kit**。 |
-| **3. 拒绝黑盒，掌控最后 20%** | 进 **三栏 Studio 精剪工作台** 拖剪时间轴、`S` 键分割、一键去停顿、画面直拖取景；用 **Hook Studio** 生成 3 角度开场大字 + `0:00` **高光原声前置**；在 **原片时间线** 一眼核对上下文。 |
-| **4. 随你交付，绝不锁死** | 直接渲染成片 + AI 封面 + 一键发布多平台 —— **或无损导出原生剪辑工程**：桌面端**一键直写本机剪映专业版 / CapCut 草稿**，以及 **Premiere Pro / 达芬奇（XML）**、**Final Cut Pro（FCPXML）** 与 **EDL**。 |
+AI 在本机自动完成 80% 粗活，你随时接管并掌控最后 20%，全程无云端锁定。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/v1.6/creator-flow-zh-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="../images/v1.6/creator-flow-zh-light.png">
+    <img src="../images/v1.6/creator-flow-zh-light.png" alt="AutoClip 四步本地创作闭环：任意素材导入 → AI 挑片与克隆风格 → Studio 桌面精剪 → 多端直出无锁定" width="100%">
+  </picture>
+</p>
 
 ---
 
