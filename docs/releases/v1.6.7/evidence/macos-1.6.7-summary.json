@@ -1,0 +1,176 @@
+{
+  "platform": "macos-arm64",
+  "version": "1.6.7",
+  "commit": "6915d8ea0f8b56ae153f189fd2e05aafb807a104",
+  "build_run_id": 46859299635,
+  "package": {
+    "filename": "AutoClip Desktop_1.6.7_aarch64.dmg",
+    "sha256": "7f5685b52d4b77f34f17dae27ee36748d9d6faf14eee094eebfb6067dd6b4c83"
+  },
+  "environment": {
+    "os": "macOS 26.6.2 (Build 25G83) arm64",
+    "machine": "Apple Silicon Mac (native arm64, no emulation)",
+    "portable_python": "3.13.13",
+    "bundled_ffmpeg": "9.0.2"
+  },
+  "checks": {
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-02T11:47:07Z",
+      "summary": "Mounted verified 1.6.7 DMG, verified CFBundleShortVersionString=1.6.7 and strict ad-hoc arm64 codesign seal (20789 sealed files); launched native Tauri AutoClip Desktop binary in isolated dir; bundled portable Python 3.13.13 + FFmpeg 9.0.2 responded on /desktop/info (1.6.7) and /api/v1/studio/readiness; clean shutdown left 0 orphan backend processes."
+    },
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-02T11:47:10Z",
+      "summary": "Launched 1.6.7 native Tauri binary against populated legacy data dir with existing DashScope connection, unconfigured optional cover connection, and privacy opt-out; masked credential and privacy opt-out preserved cleanly without blocking model settings; 0 orphan processes on exit."
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-02T11:47:15Z",
+      "summary": "Tested and saved real DashScope qwen-plus + qwen-audio-3.1-asr-flash via /api/v1/settings/ai-models/test and PUT; blank-key resave preserved stored credential."
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-02T11:47:15Z",
+      "summary": "Invalid DashScope API key cleanly rejected with error_type=invalid_key without hanging; corrected key saved and succeeded cleanly."
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-02T11:50:22Z",
+      "provider": "dashscope",
+      "model": "qwen-plus",
+      "input": "bundled example spoken MP4 + SRT (Chinese/space filename)",
+      "elapsed_sec": 187.5,
+      "draft_count": 6,
+      "mp4": {
+        "bytes": 7049134,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 45.89,
+        "decode_errors": 0
+      }
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-02T11:51:03Z",
+      "provider": "dashscope",
+      "asr_model": "qwen-audio-3.1-asr-flash",
+      "analysis_model": "qwen-plus",
+      "input": "45s spoken MP4 without SRT",
+      "elapsed_sec": 41.0,
+      "mp4": {
+        "bytes": 7489206,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 46.89,
+        "decode_errors": 0
+      }
+    },
+    "link_import": {
+      "status": "passed",
+      "completed_at": "2026-12-02T11:52:38Z",
+      "provider": "dashscope",
+      "model": "qwen-plus",
+      "input": "public Bilibili spoken video 0-45s window",
+      "elapsed_sec": 95.0,
+      "mp4": {
+        "bytes": 2722835,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 14.22,
+        "decode_errors": 0
+      }
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-02T11:53:29Z",
+      "provider": "dashscope",
+      "model": "qwen4-max",
+      "input": "45s silent MP4 with allow_send_frame=true",
+      "elapsed_sec": 50.7,
+      "mp4": {
+        "bytes": 1370755,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 10.23,
+        "decode_errors": 0
+      }
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-02T11:53:29Z",
+      "summary": "Verified all 4 real rendered MP4 outputs (SRT w/ Chinese-space filename, No-SRT ASR, Bilibili Link, Visual) with bundled ffprobe 9.0.2 and full-file ffmpeg decode (0 errors across all outputs) plus FCPXML 1.10 export.",
+      "outputs": {
+        "local_with_subtitles": {
+          "bytes": 7049134,
+          "width": 1080,
+          "height": 1920,
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 45.89,
+          "decode_errors": 0
+        },
+        "local_without_subtitles": {
+          "bytes": 7489206,
+          "width": 1080,
+          "height": 1920,
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 46.89,
+          "decode_errors": 0
+        },
+        "link_import": {
+          "bytes": 2722835,
+          "width": 1080,
+          "height": 1920,
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 14.22,
+          "decode_errors": 0
+        },
+        "visual_generation": {
+          "bytes": 1370755,
+          "width": 1080,
+          "height": 1920,
+          "video_codec": "h264",
+          "audio_codec": null,
+          "duration_sec": 10.23,
+          "decode_errors": 0
+        }
+      }
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-02T11:53:29Z",
+      "summary": "Verified privacy opt-out persists via PUT /api/v1/settings/privacy to isolated privacy.json and disables analytics/crash reporting; production app version stamped 1.6.7 on macOS arm64."
+    }
+  },
+  "regressions": {
+    "ollama_404_model_not_found": {
+      "status": "passed",
+      "platform": "macos-arm64",
+      "completed_at": "2026-12-02T11:47:13Z",
+      "summary": "Installed 1.6.7 backend classified Ollama HTTP 404 'model ... not found' as error_type=model_not_found (instead of bad_base_url) during live /api/v1/settings/ai-models/test."
+    },
+    "fcpxml_110_dtd_order": {
+      "status": "passed",
+      "platform": "macos-arm64",
+      "completed_at": "2026-12-02T11:50:22Z",
+      "summary": "Exported real FCPXML 1.10 from installed 1.6.7 backend; verified <adjust-transform> precedes <marker>/<title>."
+    },
+    "macos_heiti_sc_and_bundled_font": {
+      "status": "passed",
+      "platform": "macos-arm64",
+      "completed_at": "2026-12-02T11:53:30Z",
+      "summary": "Verified inside installed 1.6.7 (6915d8ea) bundle: STHeiti->Heiti SC, bundled NotoSansSC fallback, Hangul full-width width, Gemini 3-preview 503->3.5-flash-lite, Cloudflare 522->upstream_unavailable, Ollama 404->model_not_found, unknown probe non-blocking, overlong hook ellipsis truncation, and redesigned Instrument Serif Retina DMG layout."
+    }
+  }
+}

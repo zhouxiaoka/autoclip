@@ -1,0 +1,60 @@
+{
+  "contract": "impact-inheritance/v1",
+  "reviewed_at": "2026-12-02T14:37:14Z",
+  "reviewer": "zhouxiaoka (product owner)",
+  "reason": "Tagged Desktop Build #46891651710 builds the exact same frozen source commit 6915d8ea0f8b56ae153f189fd2e05aafb807a104 as untagged Desktop Build #46859299635 (0-byte git diff; Internal Acceptance run #46891395243 passed). All 19/20 executed dual-platform installed-package cases and all 4 v1.6.7 stability & macOS DMG regressions remain unaffected and are supplemented by all-green tagged Desktop Build #46891651710 (including provider-e2e live+mock, smoke-windows-x64, and verified updater latest.json signatures).",
+  "target": {
+    "commit": "6915d8ea0f8b56ae153f189fd2e05aafb807a104",
+    "build_run_id": 46891651710,
+    "assets": {
+      "AutoClip.Desktop_1.6.7_aarch64.app.tar.gz": "12c81d1bee300c810fab6095165df95847d09f06ee8f4242f1a044ed53e99ae4",
+      "AutoClip.Desktop_1.6.7_aarch64.app.tar.gz.sig": "0739602a2ff9a62e92bd910a8b5d0b33e049b12526481d6bbaf7ecd8e0e95a56",
+      "AutoClip.Desktop_1.6.7_aarch64.dmg": "2cc5d2f438b59f0db824e1df0cd518cb7f46ed9b7f6d74cf5343c0b604661c05",
+      "AutoClip.Desktop_1.6.7_x64-setup.exe": "80735b26fc4129a3b64ba3e29de092c2aba9537e2a41eaefa79d13898f891067",
+      "AutoClip.Desktop_1.6.7_x64-setup.exe.sig": "1625ba2aaf473936b4c4a0225edddd4e4005c8a552416aa6a024b563691537d1",
+      "autoclip-1.6.7-cli-mcp.zip": "d9b458efc20f49efb21a8a71eb734e2b69984563e824033d8ada75daa66f459c",
+      "autoclip_mcp-1.6.7-py3-none-any.whl": "3d9b94c3bc7ffde02668526af9cc934d98993645e93f577682222d54230e00e9",
+      "build-provenance.json": "45a4d53ef524849c203104ac78762397f1af883bf2e3ab7250df7d408b381e19",
+      "latest.json": "b59258a53fe1eadbeeed5e7bfefd5850ac25a066cc9ad48ecb0a6558c165af03",
+      "python-release-sha256.txt": "e17cdfaf42d6083dfdbe5980c3a2b8409c4c9a1f42538a036e90aebff1337528"
+    },
+    "platforms": [
+      "macos-arm64"
+    ],
+    "label": "macos-arm64/link_import"
+  },
+  "required_assertions": [
+    "macos-arm64.link_import.passed"
+  ],
+  "affected_assertions": [],
+  "inherited_assertions": [
+    "macos-arm64.link_import.passed"
+  ],
+  "fresh": [],
+  "origin": {
+    "path": "evidence/origins/macos-arm64-link_import.json",
+    "sha256": "fc14c3395e95302bdd873c6489fb1e1f566a7e346f92ca9be31841fdf62ce4cd"
+  },
+  "runtime_evidence": {
+    "path": "evidence/macos-1.6.7-summary.json",
+    "sha256": "2f8af507d85638ecaac80effd0bbf5e8140943362d714d889807028e53851252"
+  },
+  "diff": {
+    "path": "evidence/diff-6915d8ea-6915d8ea.json",
+    "sha256": "e59c74126c2a223e0cec58968f3ca7f35cbd53d23938b85bfe88877f8620f2ae"
+  },
+  "dependencies": [
+    {
+      "path": "src-tauri/tauri.conf.json",
+      "sha256": "2b8da999067bb864e645210a02e86cdbf2f489bd0cabe7ac4649ef6e6c3e46d9"
+    },
+    {
+      "path": "scripts/lib/desktop_build_common.sh",
+      "sha256": "fe842de6011ae5bc48dc024e2d653030c758548e91bb4e0cc0559ecb6535be94"
+    },
+    {
+      "path": "backend/desktop_main.py",
+      "sha256": "aff4d9b0b039fffd633921abf4256e229c8c1d95bfa9bfd6583106074602e5a0"
+    }
+  ]
+}

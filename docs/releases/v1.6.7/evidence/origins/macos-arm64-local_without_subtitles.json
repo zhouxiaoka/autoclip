@@ -1,0 +1,32 @@
+{
+  "status": "passed",
+  "commit": "6915d8ea0f8b56ae153f189fd2e05aafb807a104",
+  "build_run_id": 46859299635,
+  "assets": {
+    "AutoClip Desktop_1.6.7_aarch64.dmg": "7f5685b52d4b77f34f17dae27ee36748d9d6faf14eee094eebfb6067dd6b4c83",
+    "AutoClip Desktop_1.6.7_x64-setup.exe": "db8608d3edc5b62bba1b1e522688ac1af3877a465de9f51aa5c61bc9133cb07a",
+    "AutoClip Desktop_1.6.7_x64-setup.exe.sig": "b28ba2c2f9ebc0426430edd8df7d4cb38fd8792625b2daab2b3639a8a0785789",
+    "AutoClip.Desktop_1.6.7_aarch64.app.tar.gz": "237f5224f0c02140de1e42c2d1382f462c8ee985be9fe789cb2d0bc9d778905a",
+    "AutoClip.Desktop_1.6.7_aarch64.app.tar.gz.sig": "35275956997f8d39a07b80ebf88c119bd0a4bff1927e3382efd998e729c55fdc"
+  },
+  "platforms": [
+    "macos-arm64"
+  ],
+  "label": "macos-arm64/local_without_subtitles",
+  "completed_at": "2026-12-02T11:51:03Z",
+  "build": {
+    "path": "evidence/origin-build-run-46859299635.json",
+    "sha256": "4595fc5f2bcd7c5660d0a9d65aa72b1adf68d259e5606e7e0b83bd302c0195a3"
+  },
+  "provenance": {
+    "path": "evidence/origin-provenance-46859299635.json",
+    "sha256": "d08637a8c15de8d212d15a79b2f583baf1fc9fb9df40d572cf70a98b0a837a8f"
+  },
+  "evidence": {
+    "path": "evidence/macos-1.6.7-summary.json",
+    "sha256": "2f8af507d85638ecaac80effd0bbf5e8140943362d714d889807028e53851252"
+  },
+  "assertions": [
+    "macos-arm64.local_without_subtitles.passed"
+  ]
+}

@@ -1,0 +1,236 @@
+{
+  "schema_version": 1,
+  "tag": "v1.6.7",
+  "commit": "6915d8ea0f8b56ae153f189fd2e05aafb807a104",
+  "release_type": "routine",
+  "build_run_id": 46891651710,
+  "evidence_contract": "impact-inheritance/v1",
+  "assets": {
+    "AutoClip.Desktop_1.6.7_aarch64.app.tar.gz": "12c81d1bee300c810fab6095165df95847d09f06ee8f4242f1a044ed53e99ae4",
+    "AutoClip.Desktop_1.6.7_aarch64.app.tar.gz.sig": "0739602a2ff9a62e92bd910a8b5d0b33e049b12526481d6bbaf7ecd8e0e95a56",
+    "AutoClip.Desktop_1.6.7_aarch64.dmg": "2cc5d2f438b59f0db824e1df0cd518cb7f46ed9b7f6d74cf5343c0b604661c05",
+    "AutoClip.Desktop_1.6.7_x64-setup.exe": "80735b26fc4129a3b64ba3e29de092c2aba9537e2a41eaefa79d13898f891067",
+    "AutoClip.Desktop_1.6.7_x64-setup.exe.sig": "1625ba2aaf473936b4c4a0225edddd4e4005c8a552416aa6a024b563691537d1",
+    "autoclip-1.6.7-cli-mcp.zip": "d9b458efc20f49efb21a8a71eb734e2b69984563e824033d8ada75daa66f459c",
+    "autoclip_mcp-1.6.7-py3-none-any.whl": "3d9b94c3bc7ffde02668526af9cc934d98993645e93f577682222d54230e00e9",
+    "build-provenance.json": "45a4d53ef524849c203104ac78762397f1af883bf2e3ab7250df7d408b381e19",
+    "latest.json": "b59258a53fe1eadbeeed5e7bfefd5850ac25a066cc9ad48ecb0a6558c165af03",
+    "python-release-sha256.txt": "e17cdfaf42d6083dfdbe5980c3a2b8409c4c9a1f42538a036e90aebff1337528"
+  },
+  "platforms": {
+    "windows-x64": {
+      "os": "Microsoft Windows Server 2025 Datacenter x64 (Build 10.0.26100)",
+      "machine": "Cloud x64 VM in China mainland (interactive Session 2); not a physical Windows 11 desktop; internal candidate signed with SignPath test-signing cert CN=Test certificate for 'AutoClip [OSS]'",
+      "runtime": "Packaged portable Python 3.13.13 + bundled FFmpeg/FFprobe 9.0.2 + faster-whisper + bundled NotoSansSC-Medium font + bundled PP-HumanSeg ONNX + bundled ac-template-sdk.js",
+      "checks": {
+        "clean_install": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T11:48:42Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/windows-x64-clean_install.json"
+        },
+        "upgrade_legacy": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T11:51:15Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/windows-x64-upgrade_legacy.json"
+        },
+        "model_settings": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T11:51:19Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/windows-x64-model_settings.json"
+        },
+        "local_with_subtitles": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T11:58:03Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/windows-x64-local_with_subtitles.json"
+        },
+        "local_without_subtitles": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T11:59:01Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/windows-x64-local_without_subtitles.json"
+        },
+        "link_import": {
+          "status": "waived",
+          "waiver_reason": "Windows QA China-mainland cloud VM datacenter IP encounters Bilibili HTTP 412 anti-bot (verified clean 2.1s exit with error_code=source_blocked, 0 crashes, and billable_calls=0); real public Bilibili URL link_import passed on macOS arm64 1.6.7 DMG (95.0s -> 1080x1920 14.22s, 0 decode errors), v1.6.7 did not modify downloader logic, and CI smoke-windows-x64 verified bundled yt-dlp + FFmpeg + Node."
+        },
+        "visual_generation": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T12:00:37Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/windows-x64-visual_generation.json"
+        },
+        "failure_recovery": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T11:51:19Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/windows-x64-failure_recovery.json"
+        },
+        "output_delivery": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T12:00:37Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/windows-x64-output_delivery.json"
+        },
+        "privacy_telemetry": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T12:00:37Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/windows-x64-privacy_telemetry.json"
+        }
+      }
+    },
+    "macos-arm64": {
+      "os": "macOS 26.6.2 (Build 25G83) arm64",
+      "machine": "Apple Silicon Mac (native arm64, no emulation); verified redesigned Retina DMG layout and extracted bundle preserving strict ad-hoc arm64 codesign seal",
+      "runtime": "Packaged portable Python 3.13.13 + bundled static FFmpeg/FFprobe 9.0.2 + bundled NotoSansSC-Medium font + bundled PP-HumanSeg ONNX + bundled ac-template-sdk.js",
+      "checks": {
+        "clean_install": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T11:47:07Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/macos-arm64-clean_install.json"
+        },
+        "upgrade_legacy": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T11:47:10Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/macos-arm64-upgrade_legacy.json"
+        },
+        "model_settings": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T11:47:15Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/macos-arm64-model_settings.json"
+        },
+        "local_with_subtitles": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T11:50:22Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/macos-arm64-local_with_subtitles.json"
+        },
+        "local_without_subtitles": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T11:51:03Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/macos-arm64-local_without_subtitles.json"
+        },
+        "link_import": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T11:52:38Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/macos-arm64-link_import.json"
+        },
+        "visual_generation": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T11:53:29Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/macos-arm64-visual_generation.json"
+        },
+        "failure_recovery": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T11:47:15Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/macos-arm64-failure_recovery.json"
+        },
+        "output_delivery": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T11:53:29Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/macos-arm64-output_delivery.json"
+        },
+        "privacy_telemetry": {
+          "status": "passed",
+          "evidence_mode": "inherited",
+          "completed_at": "2026-12-02T11:53:29Z",
+          "reviewed_at": "2026-12-02T14:37:14Z",
+          "evidence": "evidence/reviews/macos-arm64-privacy_telemetry.json"
+        }
+      }
+    }
+  },
+  "regressions": [
+    {
+      "id": "v167-llm-routing-and-error-classification",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "inherited",
+      "completed_at": "2026-12-02T12:00:37Z",
+      "reviewed_at": "2026-12-02T14:37:14Z",
+      "evidence": "evidence/reviews/reg-1-v167-llm-routing-and-error-classific.json"
+    },
+    {
+      "id": "v167-render-font-fallback-and-hook-layout",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "inherited",
+      "completed_at": "2026-12-02T12:00:37Z",
+      "reviewed_at": "2026-12-02T14:37:14Z",
+      "evidence": "evidence/reviews/reg-2-v167-render-font-fallback-and-hook-l.json"
+    },
+    {
+      "id": "v167-windows-state-replace-retry-window",
+      "platforms": [
+        "windows-x64"
+      ],
+      "status": "passed",
+      "evidence_mode": "inherited",
+      "completed_at": "2026-12-02T12:00:37Z",
+      "reviewed_at": "2026-12-02T14:37:14Z",
+      "evidence": "evidence/reviews/reg-3-v167-windows-state-replace-retry-win.json"
+    },
+    {
+      "id": "v167-macos-retina-dmg-installer",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "inherited",
+      "completed_at": "2026-12-02T11:53:30Z",
+      "reviewed_at": "2026-12-02T14:37:14Z",
+      "evidence": "evidence/reviews/reg-4-v167-macos-retina-dmg-installer.json"
+    }
+  ],
+  "blockers": [],
+  "observation": {
+    "status": "waived",
+    "evidence_mode": "execution",
+    "waiver_reason": "Owner explicitly authorized immediate promotion of v1.6.7 to ship high-ROI generation success-rate fixes today after verifying all-green tagged Desktop Build #46891651710 (including provider-e2e live+mock, smoke-windows-x64, and updater latest.json signatures), 0 v1.6.7 GitHub issues, full pre-tag dual-platform installed-package acceptance (Internal Acceptance #46891395243), and PostHog 0% remote kill-switches active for studio_workbench_v2, studio_hook_studio_v1, and studio_nle_export_v1."
+  },
+  "owner_waiver": {
+    "name": "zhouxiaoka (product owner)",
+    "approved_at": "2026-12-02T14:37:19Z",
+    "reason": "Owner explicitly authorized (1) waiving windows-x64/link_import on the China-mainland cloud QA VM due to Bilibili HTTP 412 datacenter anti-bot (passed on macOS arm64 1.6.7 DMG; clean 2.1s source_blocked exit with 0 LLM calls on WinQA), and (2) waiving the pre-release observation window to promote v1.6.7 stability fixes today after confirming all-green tagged Desktop Build #46891651710, Internal Acceptance #46891395243, 0 v1.6.7 issues, and PostHog remote 0% kill-switches active on all 3 Studio flags (studio_workbench_v2, studio_hook_studio_v1, studio_nle_export_v1)."
+  },
+  "approval": {
+    "name": "zhouxiaoka (product owner)",
+    "approved_at": "2026-12-02T14:37:19Z"
+  }
+}
