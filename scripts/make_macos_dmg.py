@@ -20,10 +20,10 @@ WINDOW_WIDTH = 660
 WINDOW_HEIGHT = 400
 ICON_SIZE = 104
 TEXT_SIZE = 13
-# Coordinates match the two 196x194 cards in src-tauri/icons/dmg-background@2x.png
-# (left card centered at x=185, right card centered at x=475, icon midline y=214).
-APP_POS = (185, 214)
-APPS_POS = (475, 214)
+# Coordinates match the two 198x202 cards in src-tauri/icons/dmg-background@2x.png
+# (left card centered at x=185, right card centered at x=475, icon midline y=220).
+APP_POS = (185, 220)
+APPS_POS = (475, 220)
 
 
 def _combine_retina_tiff(bg_1x: Path, bg_2x: Path, dest_tiff: Path) -> Path:
