@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+
+reviews:
+  # Focus on real bugs, concurrency, error handling, and security; minimize style nitpicks.
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: false
+  high_level_summary_in_walkthrough: false
+  collapse_walkthrough: true
+  changed_files_summary: false
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  poem: false
+  in_progress_fortune: false
+  # Keep structured AI-agent prompts so local coding agents can verify and fix Major findings cleanly.
+  enable_prompt_for_ai_agents: true
+
+  path_filters:
+    - "!README.md"
+    - "!docs/**"
+    - "!CHANGELOG.md"
+    - "!frontend/src/i18n/locales/**"
+    - "!package-lock.json"
+    - "!frontend/package-lock.json"
+    - "!src-tauri/Cargo.lock"
+    - "!**/__pycache__/**"
+    - "!dist/**"
+    - "!build/**"
+
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+    ignore_title_keywords:
+      - "WIP"
+      - "DO NOT MERGE"
+      - "docs(readme)"
+      - "docs(i18n)"
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "AGENTS.md"
+      - "docs/TESTING_ACCEPTANCE.md"
+  learnings:
+    scope: local
