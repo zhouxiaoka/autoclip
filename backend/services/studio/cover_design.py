@@ -216,7 +216,7 @@ import threading
 import time
 
 _COVER_VISION_CIRCUIT_LOCK = threading.Lock()
-_COVER_VISION_CIRCUIT: dict[tuple[str, str], float] = {}
+_COVER_VISION_CIRCUIT: dict[str, float] = {}
 _COVER_VISION_CIRCUIT_TTL_SEC = 600.0
 _COVER_VISION_TRIP_STATUSES = frozenset({400, 401, 402, 403, 404, 429})
 _COVER_VISION_TRIP_CODES = frozenset({
@@ -236,8 +236,8 @@ def clear_cover_vision_circuit() -> None:
         _COVER_VISION_CIRCUIT.clear()
 
 
-def _cover_circuit_open(key: tuple[str, str]) -> bool:
-    if not key[0] or not key[1]:
+def _cover_circuit_open(key: str) -> bool:
+    if not key or key == '|':
         return False
     now = time.monotonic()
     with _COVER_VISION_CIRCUIT_LOCK:
@@ -250,8 +250,8 @@ def _cover_circuit_open(key: tuple[str, str]) -> bool:
         return True
 
 
-def _trip_cover_circuit(key: tuple[str, str]) -> None:
-    if not key[0] or not key[1]:
+def _trip_cover_circuit(key: str) -> None:
+    if not key or key == '|':
         return
     with _COVER_VISION_CIRCUIT_LOCK:
         if len(_COVER_VISION_CIRCUIT) >= 64:
@@ -262,28 +262,26 @@ def _trip_cover_circuit(key: tuple[str, str]) -> None:
 def _choose_with_vision(candidates, guest: str, host: str) -> tuple[int, bool] | None:
     """(index, is the guest) chosen by the vision model, or None when it is not set up or fails."""
     from backend.core.llm_providers import is_local_url
-    from backend.services.studio import intelligence
-    from backend.services.studio.vision_settings import effective
+    from backend.services.studio import intelligence, vision_settings
     if not candidates or not intelligence.source_frame_analysis_allowed():
         return None
     try:
-        cfg = effective()
+        cfg = vision_settings.effective()
     except Exception:  # noqa: BLE001
         return None
     base_url = str(cfg.get('base_url') or '').strip().rstrip('/')
-    model_name = str(cfg.get('model') or '').strip()
-    circuit_key = (base_url, model_name)
+    circuit_key = vision_settings._fingerprint(cfg)
     if _cover_circuit_open(circuit_key):
         return None
-    local_ep = is_local_url(base_url) or str(cfg.get('provider') or '').strip().lower() in {'ollama', 'lmstudio'}
+    local_ep = is_local_url(base_url)
     selected_candidates = candidates[:_LOCAL_VISION_CANDIDATES] if local_ep else candidates
-    thumb_width = _LOCAL_THUMB_WIDTH if local_ep else 384
     who = (f'受访嘉宾是 {guest}。' if guest else '') + (f'主持人是 {host}。' if host else '')
     content = [{'type': 'text', 'text': CHOOSE_PROMPT.format(n=len(selected_candidates), who=who)}]
     for index, (frame, *_rest) in enumerate(selected_candidates, 1):
+        thumb_url = _thumb(frame, _LOCAL_THUMB_WIDTH) if local_ep else _thumb(frame)
         content += [
             {'type': 'text', 'text': f'画面 {index}'},
-            {'type': 'image_url', 'image_url': {'url': _thumb(frame, width=thumb_width)}},
+            {'type': 'image_url', 'image_url': {'url': thumb_url}},
         ]
     try:
         from backend.core import llm_usage
