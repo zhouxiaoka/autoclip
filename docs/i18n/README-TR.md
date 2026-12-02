@@ -370,6 +370,15 @@ Docker içinde `localhost` konteynerin kendisidir. Konteynerin erişebildiği bi
       Bu projeye sponsor olduğu için <strong>APIMart</strong>'a teşekkürler! <strong>APIMart</strong>, yapay zekâ görsel ve video üretimi için düşük maliyetli bir API platformudur — GPT-Image-2 <strong>görsel başına 0,006 $</strong>'dan başlar, dolar başına <strong>160+</strong> görsel. Tek bir asenkron API hem görsel hem video kapsar: görev gönderin, bir kimlik alın, sonuçları polling veya callback ile çekin. Zaman aşımı olmadan on binlerce görseli toplu üretin, kodu değiştirmeden model değiştirin. Aylık ücret yok, kullandıkça öde — başlamak için <a href="https://go.apimart.ai/tw-autoclip">buradan kaydolun</a>.
     </td>
   </tr>
+  <tr>
+    <td align="center" width="140">
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><strong>SSY Cloud</strong></a>
+    </td>
+    <td>
+      AutoClip’e sponsor olduğu için <strong>SSY Cloud (胜算云)</strong>’a teşekkürler! <strong>SSY Cloud</strong>, OpenAI uyumlu hepsi bir arada bir AI model yönlendirici ağ geçididir — tek bir API anahtarıyla önde gelen dil, görüntü, görsel ve video modellerine erişebilirsiniz; uç nokta AutoClip’te önceden yapılandırılmıştır. <strong>¥5 ücretsiz kredi</strong> kazanmak için bu <a href="https://www.shengsuanyun.com/?from=AutoClip">AutoClip bağlantısıyla kaydolun</a>.
+    </td>
+  </tr>
 </table>
 
 ## Önerilen bağlantı

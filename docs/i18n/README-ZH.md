@@ -368,6 +368,15 @@ Apple Silicon Mac 实测（LLM 费用按 `qwen-plus` 估算，不含云端转写
       感谢 <strong>APIMart</strong> 赞助 AutoClip！<strong>APIMart</strong> 提供低成本 AI 生图与视频生成 API，GPT-Image-2 低至 <strong>$0.006/张</strong>，按量计费无月费 —— <a href="https://go.apimart.ai/tw-autoclip">立即注册体验</a>。
     </td>
   </tr>
+  <tr>
+    <td align="center" width="140">
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="胜算云" width="88"></a><br>
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><strong>胜算云</strong></a>
+    </td>
+    <td>
+      感谢 <strong>胜算云（SSY Cloud）</strong> 赞助了本项目！<strong>胜算云</strong> 是一站式 AI 模型聚合路由平台，一个 API Key 即可调用主流语言、视觉、图像与视频大模型，完全兼容 OpenAI 接口，AutoClip 已内置预设地址，开箱即用。通过此 AutoClip 专属<a href="https://www.shengsuanyun.com/?from=AutoClip">注册链接</a>注册即可获得 <strong>5 元体验余额</strong>。
+    </td>
+  </tr>
 </table>
 
 ---
