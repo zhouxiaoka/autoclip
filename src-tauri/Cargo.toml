@@ -1,6 +1,6 @@
 [package]
 name = "autoclip-desktop"
-version = "1.6.6"
+version = "1.6.7"
 description = "AutoClip Desktop Application"
 authors = ["AutoClip Team"]
 license = "MIT"

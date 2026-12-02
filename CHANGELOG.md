@@ -9,6 +9,38 @@
 
 _（本周尚无改动）_
 
+## [1.6.7] - 2026-12-02
+
+### 要点
+
+#### English
+- Fixed **Sign in with ChatGPT (Beta)** connection tests and Studio generation failures (#771, #773, #772, #759): repaired SSE UTF-8 decoding, `JOSEError` token verification, accurate upstream error classification (`network_error` / `stream_interrupted` / 403 / 404), and live account model discovery in Settings
+- Added **Google Gemini 2.5 Flash 404 & 3.8 Flash 503 resilience**: official Gemini text, vision, and connection tests now automatically fall back across `gemini-3.8-flash` / `gemini-3.5-flash-lite` on retired-model 404s and active clip-job 503 overload spikes
+- Fixed **Final Cut Pro FCPXML 1.10 schema element order** (`#770`, thanks `@Deeeeex`) so exported `<asset-clip>` timelines import cleanly without DTD validation errors
+- Fixed **macOS Chinese subtitle rendering hang** (`#778`, fixes `#777`, thanks `@pedroberaldo87`) by replacing the missing `STHeiti` fallback family with the installed `Heiti SC` font family
+
+#### 中文
+- 修复 **ChatGPT 订阅登录（Beta）连接测试与成片失败**（#771、#773、#772、#759）：修复 SSE 流 UTF-8 解码与事件解析、`JOSEError` 令牌校验、`network_error`/`stream_interrupted`/403/404 错误精准归类，并支持在设置页直接刷新并展示账号可用模型列表
+- 增强 **Google Gemini 2.5 Flash 404 与 3.8 Flash 503 自动回退**：官方 Gemini 在遇到已下线模型 404 或剪辑任务期间 503 过载时，文本分析、视觉看帧与连接测试自动回退至 `gemini-3.8-flash` / `gemini-3.5-flash-lite`
+- 修复 **Final Cut Pro FCPXML 1.10 子元素顺序**（PR #770，感谢 `@Deeeeex`），确保导出的 `<asset-clip>` 工程符合 DTD 规范可无报错导入
+- 修复 **macOS 中文字幕导出卡顿/字体缺失**（PR #778，修复 #777，感谢 `@pedroberaldo87`），将缺失的 `STHeiti` 字体回退改为系统已安装的 `Heiti SC`
+
+### Fixes & Improvements
+
+- **Sign in with ChatGPT (SIWC) Transport & Live Models (#771, #773, #772, #759)**: Switched `openai_responses_transport.py` SSE parsing to explicit UTF-8 byte decoding (`iter_lines(decode_unicode=False)`), handled `response.done`, object `delta`, `output_text.done`, and `failed`/`incomplete` terminal events, caught `JOSEError` in `verify_id_token`, classified `network_error`/`stream_interrupted` as `connection` instead of `unknown`, preserved upstream 403/404 codes, and enabled live `chatgpt_subscription` model discovery with a Refresh action in `ProviderDetail`.
+- **Gemini 2.5 Flash 404 & 3.8 Flash 503 Fallback**: Added shared bounded `gemini_fallback_candidates()` across `GeminiProvider.call()`, Studio `vision_call()`, and `provider_validation._validate_resolved()` so retired `gemini-2.5-flash` 404s and active clip-job `gemini-3.8-flash` 503 overloads gracefully fall back to available sibling Flash models.
+- **FCPXML 1.10 DTD Compliance (PR #770, thanks `@Deeeeex`)**: Reordered `<asset-clip>` children in `backend/services/studio/nle_export.py` to match the FCPXML 1.10 schema (`<adjust-transform>` before `<marker>` and `<title>`).
+- **macOS `Heiti SC` Subtitle Fallback (PR #778, fixes #777, thanks `@pedroberaldo87`)**: Replaced the nonexistent `STHeiti` font family with `Heiti SC` in macOS subtitle fallback configuration to avoid CoreText font scan hangs during Studio framing/render.
+- **Release Tooling Guardrail**: Extended `scripts/bump_version.py` to keep `server.json`, `mcpb/manifest.json`, and `mcpb/pyproject.toml` synchronized and verified in `--check`.
+
+### 修复与改进
+
+- **ChatGPT 订阅登录（SIWC）流式传输与实时模型列表（#771、#773、#772、#759）**：将 `openai_responses_transport.py` 改为显式 UTF-8 字节流解码，补全 `response.done`、对象 `delta`、`output_text.done` 及 `failed`/`incomplete` 终态处理；在 `verify_id_token` 中捕获 `JOSEError`；将 `network_error`/`stream_interrupted` 精准归类为 `connection` 而非 `unknown`；并在设置页接入 `chatgpt_subscription` 实时模型发现与刷新按钮。
+- **Gemini 2.5 Flash 404 与 3.8 Flash 503 自动回退**：在 `GeminiProvider.call()`、Studio `vision_call()` 与 `provider_validation._validate_resolved()` 中接入统一的 `gemini_fallback_candidates()` 回退策略，应对官方模型下线（404）与剪辑任务高峰期过载（503）。
+- **FCPXML 1.10 节点顺序修复（PR #770，感谢 `@Deeeeex`）**：按 FCPXML 1.10 DTD 规范调整 `nle_export.py` 中 `<asset-clip>` 子元素顺序（`<adjust-transform>` 位于 `<marker>` 与 `<title>` 之前）。
+- **macOS `Heiti SC` 字幕字体回退修复（PR #778，修复 #777，感谢 `@pedroberaldo87`）**：将 macOS 字幕默认回退字体从不存在的 `STHeiti` 替换为系统内置 `Heiti SC`，消除渲染阶段 CoreText 字体扫描卡死。
+- **发版版本号同步防呆**：扩展 `scripts/bump_version.py`，同步更新并校验 `server.json`、`mcpb/manifest.json` 与 `mcpb/pyproject.toml`。
+
 ## [1.6.6] - 2026-12-01
 
 ### 要点
