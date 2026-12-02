@@ -35,7 +35,7 @@ DEFAULTS: dict[str, bool | str] = {
     'chatgpt_subscription_v1': True,
     'studio_workbench_v2': False,
     'studio_nle_export_v1': True,
-    'studio_hook_studio_v1': True,
+    'studio_hook_studio_v1': False,
 }
 
 # Safe mode value when it differs from the build default (default-on features).

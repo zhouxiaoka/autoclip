@@ -552,16 +552,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     })
   }
 
-  const previewOpening = useCallback(() => {
-    seekClipTime(0)
-  }, [seekClipTime])
-
-  const auditionSource = useCallback((sourceSec: number) => {
-    seekSourceTime(sourceSec)
-    const v = video.current
-    if (v && v.paused) void v.play().catch(() => undefined)
-  }, [seekSourceTime])
-
   if (publishJobId && loaded) {
     const publishedDraft = workspace.drafts.find(item => item.id === draftId)
     const job = jobs.find(j => j.job_id === publishJobId && j.status === 'completed')
@@ -826,7 +816,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
           </section>
 
           <EditorInspector
-            projectId={projectId}
             templateEditable={templatesOn}
             activeTab={inspectorTab}
             onTabChange={setInspectorTab}
@@ -837,9 +826,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
             cues={cues}
             sourceCues={sourceCues}
             onSeekSourceTime={seekSourceTime}
-            onPreviewOpening={previewOpening}
-            onAuditionSource={auditionSource}
-            onVersionsCreated={refresh}
             onShot={setShot}
             framing={framing}
             onAutoFrame={() => void autoFrame()}

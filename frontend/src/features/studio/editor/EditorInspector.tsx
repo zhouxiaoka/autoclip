@@ -22,10 +22,9 @@ import {
 } from '../templateCatalogClient'
 import TemplateCloneModal from '../TemplateCloneModal'
 import type { FramingState } from '../DraftSettingsPanel'
-import HookPanel from './HookPanel'
-import { cuesInScenes, upsertEditableCueText } from './virtualTimeline'
+import { buildOpeningHeadlinePatch, cuesInScenes, upsertEditableCueText } from './virtualTimeline'
 
-export type InspectorTab = 'frame' | 'captions' | 'hook' | 'cover'
+export type InspectorTab = 'frame' | 'captions' | 'cover'
 
 const PlusSvg = () => (
   <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -46,7 +45,6 @@ function autoGrowTextarea(el: HTMLTextAreaElement | null) {
 }
 
 export default function EditorInspector({
-  projectId,
   draft,
   patch,
   templateEditable,
@@ -57,9 +55,6 @@ export default function EditorInspector({
   cues,
   sourceCues,
   onSeekSourceTime,
-  onPreviewOpening,
-  onAuditionSource,
-  onVersionsCreated,
   onShot,
   framing,
   onAutoFrame,
@@ -72,7 +67,6 @@ export default function EditorInspector({
   onTrimFirstCue,
   onTrimLastCue,
 }: {
-  projectId: string
   draft: Draft
   patch: (changes: Partial<Draft>, coalesceKey?: string) => void
   templateEditable?: boolean
@@ -83,9 +77,6 @@ export default function EditorInspector({
   cues: SubtitleCue[]
   sourceCues: SubtitleCue[]
   onSeekSourceTime: (sourceSec: number) => void
-  onPreviewOpening: () => void
-  onAuditionSource: (sourceSec: number) => void
-  onVersionsCreated: () => void
   onShot: (sceneId: string, changes: Partial<CropPoint>, coalesceKey?: string) => void
   framing: FramingState
   onAutoFrame: () => void
@@ -138,6 +129,7 @@ export default function EditorInspector({
     patch({ packaging: { ...pkg, ...changes } })
   }
 
+  const headlineValue = pkg?.title_lines?.length ? pkg.title_lines.join('\n') : (draft.hook || '')
   const subtitlesOn = pkg ? pkg.captions_enabled !== false : draft.subtitles
   const pkgCues = pkg?.cues?.length ? pkg.cues : null
   const displayCues = useMemo(
@@ -194,7 +186,7 @@ export default function EditorInspector({
 
   return (
     <aside className="studio-wb-inspector" aria-label={t('成片设置')}>
-      <div className="studio-wb-inspector-tabs studio-wb-inspector-tabs--4">
+      <div className="studio-wb-inspector-tabs studio-wb-inspector-tabs--3">
         <Segmented
           size="sm"
           ariaLabel={t('成片设置')}
@@ -202,7 +194,6 @@ export default function EditorInspector({
           options={[
             { value: 'frame', label: t('画面') },
             { value: 'captions', label: t('字幕') },
-            { value: 'hook', label: t('开场') },
             { value: 'cover', label: t('封面') },
           ]}
           onChange={value => setTab(value as InspectorTab)}
@@ -319,9 +310,6 @@ export default function EditorInspector({
                       )}
                     </div>
                   </Row>
-                  {runtime === 'installing' && (
-                    <ProgressLine percent={framing.status?.progress} />
-                  )}
                   {runtime === 'error' && (
                     <div className="studio-actions">
                       <StatusDot tone="error" label={pipInstallErrorText(t, framing.status)} />
@@ -338,6 +326,18 @@ export default function EditorInspector({
                   )}
                 </>
               )}
+            </div>
+
+            <div className="studio-wb-section">
+              <span className="studio-wb-sec-label">{t('画面标题')}</span>
+              <input
+                className="ac-input"
+                aria-label={t('画面标题')}
+                maxLength={120}
+                value={headlineValue}
+                placeholder={t('输入画面标题（留空则不显示）')}
+                onChange={e => patch(buildOpeningHeadlinePatch(draft, e.target.value), 'hook')}
+              />
             </div>
           </div>
         ) : tab === 'captions' ? (
@@ -463,16 +463,6 @@ export default function EditorInspector({
               )}
             </div>
           </div>
-        ) : tab === 'hook' ? (
-          <HookPanel
-            projectId={projectId}
-            draft={draft}
-            cues={displayCues}
-            patch={patch}
-            onPreviewOpening={onPreviewOpening}
-            onAuditionSource={onAuditionSource}
-            onVersionsCreated={onVersionsCreated}
-          />
         ) : (
           <div className="studio-wb-stack">
             {coverControl ?? (

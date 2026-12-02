@@ -18,5 +18,5 @@
   "chatgpt_subscription_v1": true,
   "studio_workbench_v2": false,
   "studio_nle_export_v1": true,
-  "studio_hook_studio_v1": true
+  "studio_hook_studio_v1": false
 }
