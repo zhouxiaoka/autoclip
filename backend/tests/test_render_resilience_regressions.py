@@ -189,8 +189,8 @@ def test_classic_scene_render_degrades_to_clean_video_when_subtitle_filter_fails
     assert any("降级" in w for w in result["warnings"])
 
 
-def test_store_replace_state_survives_five_transient_windows_permission_locks(monkeypatch, tmp_path):
-    """_replace_state retries long enough (~1.8s) to survive brief Windows Defender/Explorer locks."""
+def test_store_replace_state_survives_four_transient_windows_locks_with_wider_window(monkeypatch, tmp_path):
+    """_replace_state stays within 5 total attempts while widening total backoff >= 1.5s for Defender/Explorer locks."""
     from backend.services.studio import store
 
     src = tmp_path / "a.tmp"
@@ -198,20 +198,22 @@ def test_store_replace_state_survives_five_transient_windows_permission_locks(mo
     src.write_text("{}", encoding="utf-8")
 
     attempts = {"n": 0}
+    slept = []
     real_replace = store.os.replace
 
     def flaky_replace(a, b):
         attempts["n"] += 1
-        if attempts["n"] <= 5:
+        if attempts["n"] <= 4:
             err = PermissionError("sharing violation")
             err.winerror = 32
             raise err
         return real_replace(a, b)
 
     monkeypatch.setattr(store.os, "replace", flaky_replace)
-    monkeypatch.setattr(store, "sleep", lambda _s: None)
+    monkeypatch.setattr(store, "sleep", lambda s: slept.append(s))
     store._replace_state(src, dst)
-    assert attempts["n"] == 6
+    assert attempts["n"] == 5
+    assert sum(slept) >= 1.5
     assert dst.read_text(encoding="utf-8") == "{}"
 
 
