@@ -6,9 +6,9 @@
 
 # AutoClip
 
-### 放入链接、视频或直播回放，直接生成可发布成片。
+### 开源、本地优先的 AI 视频创作工作站 —— 从数小时原片到爆款成片，或一键无损直通剪映 / PR / 达芬奇。
 
-开源、本机剪辑与渲染的 AI 切片工具，覆盖 **播客、访谈与游戏直播回放** —— 自动取景、烧录字幕、生成封面与标题文案。
+**绝不锁死创作者的开源 OpusClip 替代品** —— 一键 **✦ 克隆爆款风格**、打磨 **黄金前 3 秒 Hook**、在 **三栏桌面精剪工作台** 微调切点与构图、**无损直写剪映 / CapCut 草稿或导出 Premiere / 达芬奇 / Final Cut Pro 工程**，还能让 **Claude Code &amp; Cursor** 用一句话帮你剪片。零订阅费，素材不离本机，MIT 开源。
 
 <br>
 
@@ -24,7 +24,7 @@
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://autoclip.tv/#download"><img src="../images/download-button.svg" alt="下载 AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
@@ -32,25 +32,23 @@
 <br>
 
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>官网</strong></a>
+  <a href="https://autoclip.tv/"><strong>官网</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://docs.autoclip.tv/cn/introduction"><strong>文档</strong></a>
+  <a href="https://docs.autoclip.tv/cn/introduction"><strong>文档站</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/"><strong>AI 风格克隆 (新)</strong></a>
+  <a href="https://autoclip.tv/features/studio-nle/"><strong>精剪工作台 &amp; 剪映/NLE 导出（新）</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/templates/"><strong>模板库 (36)</strong></a>
+  <a href="https://autoclip.tv/features/style-cloner/"><strong>AI 克隆风格</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://github.com/zhouxiaoka/autoclip/releases/latest"><strong>下载桌面版</strong></a>
+  <a href="https://autoclip.tv/templates/"><strong>36 套模板画廊</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/game-streams/"><strong>直播回放 (v1.6)</strong></a>
+  <a href="https://autoclip.tv/features/game-streams/"><strong>直播回放</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/cases/"><strong>案例库</strong></a>
+  <a href="https://autoclip.tv/cases/"><strong>成片案例</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="#quick-start"><strong>快速开始</strong></a>
+  <a href="#quick-start"><strong>快速上手</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="#documentation"><strong>文档</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://github.com/zhouxiaoka/autoclip/issues/new/choose"><strong>问题反馈</strong></a>
+  <a href="https://github.com/zhouxiaoka/autoclip/issues/new/choose"><strong>反馈 Issues</strong></a>
 </p>
 
 <p>
@@ -60,20 +58,20 @@
 <br>
 
 <p>
-  ⭐ <em>免费开源（MIT）、无月费订阅 —— 剪辑与渲染全部在你的电脑上完成。觉得好用欢迎点一个 Star！</em>
+  ⭐ <em>完全免费、MIT 开源、零订阅月费 —— 支持 <strong>Sign in with ChatGPT 免 Key 登录</strong>、<strong>Ollama 100% 离线免费</strong> 或自带云端密钥。如果帮你省下大量剪片时间，欢迎点个 Star！</em>
 </p>
 
 <!-- top-sponsors:start -->
 <table width="100%">
   <tr>
     <td align="center" width="50%">
-      <a href="https://go.apimart.ai/tw-autoclip"><img src="../../docs/sponsors/apimart.png" alt="APIMart" width="64"></a><br>
+      <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart.png" alt="APIMart" width="64"></a><br>
       <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a><br>
-      <sub>Low-cost AI image &amp; video API · GPT-Image-2 from $0.006/img</sub>
+      <sub>低成本 AI 生图与视频 API · GPT-Image-2 低至 $0.006/张</sub>
     </td>
     <td align="center" width="50%">
-      <a href="mailto:christine_zhouye@163.com?subject=AutoClip%20Sponsor%20%2F%20Provider%20Partnership"><strong>Sponsor / Partner with AutoClip</strong></a><br>
-      <sub>Put your AI API or creator tool in front of AutoClip users worldwide (cloud dynamic provider listing supported, zero client release needed).<br><a href="mailto:christine_zhouye@163.com">christine_zhouye@163.com</a></sub>
+      <a href="mailto:christine_zhouye@163.com?subject=AutoClip%20Sponsor%20%2F%20Provider%20Partnership"><strong>赞助 / 模型商合作</strong></a><br>
+      <sub>将你的 AI API 或创作者工具展示给全球 AutoClip 用户（支持云端动态接入，无需等客户端发版）。<br><a href="mailto:christine_zhouye@163.com">christine_zhouye@163.com</a></sub>
     </td>
   </tr>
 </table>
@@ -83,75 +81,130 @@
 
 ---
 
-## 产品概览
+## 42 秒全景产品演示
 
-贴入链接、拖入本地视频，或接入 **直播回放** —— AutoClip 自动挑选高光片段、跟随说话人取景、烧录字幕、生成封面，直接输出适配抖音、小红书、TikTok、Shorts、Reels、B 站与 YouTube 的可发布成片。
+<p align="center">
+  <a href="https://autoclip.tv/assets/video/autoclip-v1.6-tour.mp4">
+    <img src="../images/v1.6/autoclip-v1.6-tour-poster.jpg" alt="观看 42 秒 AutoClip 全景功能演示" width="100%">
+  </a><br>
+  <em>▶ <a href="https://autoclip.tv/assets/video/autoclip-v1.6-tour.mp4"><strong>点击播放 1080p 完整演示（42 秒）</strong></a> — 三栏精剪工作台 · Hook Studio 黄金前 3 秒 · 剪映/PR/达芬奇/FCPX 无损导出 · 原片时间线 · MCP Agent 一句话出片</em>
+</p>
 
-**本机优先：** 剪辑与渲染全部在本机完成，无需上传原片排队，也没有订阅费。支持自带云端 API Key，或搭配 **Ollama / LM Studio + Whisper / SenseVoice** 实现 100% 离线运行。
+## 四幕创作闭环（AI 干完 80% 粗活，你掌控最后 20%）
 
-![AutoClip v1.6 直播回放切片演示](../images/v1.6/autoclip-v1.6-demo.gif)
-
-<p align="center"><em>首页 → 6 路直播回放入口 → OBS WebSocket 配置 → Twitch 导入 → 成片卡与一键发布。</em></p>
+| 阶段 | AutoClip 在本机为你做什么 |
+| :--- | :--- |
+| **1. 任何素材，零门槛进来** | 粘贴 B 站 / YouTube 链接、多视频独立批量队列，或使用 **直播回放** 入口直连 **6 大渠道**（OBS Studio 下播自动剪、Twitch、YouTube、Kick、Discord 与本地录像）。 |
+| **2. AI 挑片 &amp; 克隆爆款风格** | 智能挑高光、词级精准多语字幕（**20 语界面 + RTL**）、说话人与主播摄像头 ROI 追踪、**36 套旗舰模板**（5 套本地 ONNX **3D 穿人景深** + 2 套 **GSAP 动效**）与 **✦ AI 克隆风格 + Brand Kit**。 |
+| **3. 拒绝黑盒，掌控最后 20%** | 进 **三栏 Studio 精剪工作台** 拖剪时间轴、`S` 键分割、一键去停顿、画面直拖取景；用 **Hook Studio** 生成 3 角度开场大字 + `0:00` **高光原声前置**；在 **原片时间线** 一眼核对上下文。 |
+| **4. 随你交付，绝不锁死** | 直接渲染成片 + AI 封面 + 一键发布多平台 —— **或无损导出原生剪辑工程**：桌面端**一键直写本机剪映专业版 / CapCut 草稿**，以及 **Premiere Pro / 达芬奇（XML）**、**Final Cut Pro（FCPXML）** 与 **EDL**。 |
 
 ---
 
-## v1.6 新特性
+## 核心功能实机 Showcase（2026 最新高热原片真跑）
 
-| 能力 | 说明 |
-| :--- | :--- |
-| **✦ AI 风格克隆 (`v1.6`)** | **克隆一次，永远复用** —— 拖入任意爆款短视频参考，约 60 秒自动拆解字体排版、配色、动效与 3D 景深，生成可分享的 `.zip` 模板包。支持用你自己的视频实时预览、保存 **Brand Kit 品牌色**、一键导入/卸载模板。**[了解 AI 风格克隆 →](https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/)** |
-| **36 款视觉模板 & GSAP 动效** | 5 款内置 + **31 款热更新爆款模板**（含 **14 款品牌变量旗舰模板**、**5 款本机 ONNX 3D 人像后置景深模板**，以及 **2 款 GSAP 重锤/流光动效旗舰** `重锤动效` 与 `流光卡片`）。在线浏览 **[模板库](https://zhouxiaoka.github.io/autoclip_intro/templates/)**。 |
-| **6 路直播回放** | 首页独立 **直播回放** 入口，覆盖 **OBS Studio、Twitch、YouTube、Kick、Discord 与其他本地录像**。 |
-| **OBS 下播自动接管** | 页内配置 OBS WebSocket（`4455`），无损裁剪（`-c copy`）并自动衔接出片队列。 |
-| **游戏高光引擎** | 泛化游戏高光识别，支持 **8 秒+** 独立短高光片段，视觉/OCR 预算更紧凑。 |
-| **原位切换平台重做** | 统一可播放成片卡，一键切换目标平台重做且保留既有成片。 |
-| **20 国语言** | 桌面 UI、系统托盘与 README 全面支持 20 种语言，支持阿拉伯语 RTL 字幕。 |
+### 1. 三栏 Studio 精剪工作台 &amp; 项目结果页「原片时间线」
 
-### ✦ AI 风格克隆与品牌变量模板
+> **AI 做粗剪，你来定精修。** 左侧可折叠草稿栏、底部连续多镜头虚拟时间轴（拖拽修剪、`S` 键分割、一键去停顿、撤销/重做、1.5s 自动保存）、舞台直拖水平取景与右侧五合一检查器。**[查看工作台文档 →](https://docs.autoclip.tv/cn/workflows/studio-workbench)**
 
-> **克隆一次，永远复用。** 把你刷到的任何爆款 Shorts / 抖音 / 小红书风格变成自己的本机永久模板，一键套用品牌色与字号，从此每条切片都是你的专属视觉风格。**[查看专题介绍与实测案例 →](https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/)**
+<p align="center">
+  <img src="../images/v1.6/workbench-dario-en.gif" alt="AutoClip 三栏 Studio 精剪工作台实操动图" width="100%"><br>
+  <em>实拍案例：Anthropic CEO Dario &amp; Daniela Amodei（42 分钟访谈）— 12 条 AI 挑片、36 套旗舰风格、连续多镜头时间轴与实时预览。</em>
+</p>
+
+<table width="100%">
+<tr>
+<td align="center" valign="top" width="50%">
+<img src="../images/v1.6/source-timeline-dario-zh.jpg" alt="项目结果页原片时间线"><br>
+<em><strong>原片时间线</strong> — 按 42:05 原片等比例尺纵览每条切片位置，点击秒跳毫秒切入点核对上下文。</em>
+</td>
+<td align="center" valign="top" width="50%">
+<img src="../images/v1.6/workbench-dario-zh.jpg" alt="三栏精剪工作台中文界面"><br>
+<em><strong>完整 20 语本地化界面</strong> — 中文/英文/日韩/阿语 RTL 无缝切换，右侧单栏掌控画面、字幕、开场与包装。</em>
+</td>
+</tr>
+</table>
+
+---
+
+### 2.「开场 · 黄金前 3 秒」Hook Studio
+
+> **黄金前 3 秒留住每一位观众。** 一键生成 3 种不同切入角度的开场大字（**反常识 / 数据结果 / 悬念提问**），多选即可批量存为 A/B 测试草稿；独立打开 **高光原声前置** 开关，试听并把片中最炸金句前置到 `0:00` 做冷开场（导出 NLE 自动写入 `[HOOK]` 标记）。
+
+<p align="center">
+  <img src="../images/v1.6/hook-studio-musk-en.gif" alt="Hook Studio 黄金前 3 秒动态演示（Elon Musk 访谈）" width="100%"><br>
+  <em>实拍案例：Elon Musk 最新访谈 — 基于真实台词生成 3 角度开场大字、多选批量创建版本 + 0:00 前置 4.3 秒高能原声冷开场。</em>
+</p>
+
+---
+
+### 3. 原生剪辑工程无损导出（剪映 · CapCut · Premiere · 达芬奇 · Final Cut Pro · EDL）
+
+> **告别云端黑盒锁死。** 在导出弹窗切换 **导出剪辑工程**，无损保留全部切点、画幅构图、同步 SRT 字幕与 `[HOOK]` 标记 —— 桌面端支持**一键直写本机剪映专业版 / CapCut 草稿目录**，零手动导入！**[查看 NLE 导出指南 →](https://docs.autoclip.tv/cn/workflows/nle-export)**
+
+<p align="center">
+  <img src="../images/v1.6/nle-export-garry-en.gif" alt="原生 NLE 无损工程导出动图（Garry Tan YC 访谈）" width="100%"><br>
+  <em>实拍案例：YC CEO Garry Tan 访谈 — 秒级无损导出剪映专业版、CapCut、Premiere Pro / 达芬奇（XML）、Final Cut Pro（FCPXML 1.10）与 EDL。</em>
+</p>
+
+---
+
+### 4. ✦ AI 克隆风格、品牌色记忆（Brand Kit）与 36 套旗舰模板
+
+> **克隆一次，永远复用。** 丢入任意喜欢的爆款参考视频，~60 秒提取字体、配色、动效与 3D 景深生成本地 `.zip` 模板包 —— 直接用**你自己的视频渲染 3 秒实拍预览**、自然语言多轮微调、一键保存 **Brand Kit 品牌色**；内置 **36 套旗舰模板**（含 **5 套本地 ONNX 3D 穿人景深模板** 与 **2 套 GSAP 动效标杆** `kinetic_slam_pro` / `cinema_card_motion`）。**[体验 AI 克隆风格 →](https://autoclip.tv/features/style-cloner/)** · **[浏览 36 套模板画廊 →](https://autoclip.tv/templates/)**
 
 <table width="100%">
 <tr>
 <td align="center" valign="top" width="52%">
-<img src="../images/v1.6/style-cloner-bar.png" alt="AutoClip 风格选择栏：品牌变量调节、AI 克隆风格与模板包导入"><br>
-<em>36 款视觉模板 · 品牌色 / 字号 / 3D 景深实时微调 · ✦ 克隆风格 &amp; .zip 导入</em>
+<img src="../images/v1.6/style-cloner-bar.png" alt="AutoClip 模板选择栏与品牌变量"><br>
+<em>36 套模板 · 单行实时调节品牌色 / 字号 / 3D 景深 · 一键 ✦ 克隆风格与 .zip 导入</em>
 </td>
 <td align="center" valign="top" width="48%">
-<img src="../images/v1.6/style-cloner-modal.png" alt="AutoClip AI 风格克隆弹窗"><br>
-<em>拖入参考视频 → 用当前视频实时预览 → 打包 .zip 永久复用与分享</em>
+<img src="../images/v1.6/style-cloner-modal.png" alt="AI 克隆风格弹窗"><br>
+<em>丢入参考片 → 自有素材 3 秒实拍预览 → 自然语言微调并导出 .zip</em>
 </td>
 </tr>
 </table>
 
+---
+
+### 5. 直播回放 6 大渠道 &amp; OBS 下播自动剪
+
+> 专属 **直播回放** 入口支持 **OBS Studio、Twitch、YouTube、Kick、Discord 与本地录像**。连接 OBS WebSocket（`4455`）优先无损裁剪（`-c copy`）、下播自动排队出片，搭配 YuNet 主播摄像头 ROI 自动分屏/画中画模板。**[查看直播回放指南 →](https://autoclip.tv/features/game-streams/)**
+
+<p align="center">
+  <img src="../images/v1.6/autoclip-v1.6-demo.gif" alt="AutoClip 直播回放与 OBS 自动出片演示" width="100%"><br>
+  <em>首页 → 6 大直播回放源 → OBS WebSocket 设置 → Twitch 导入 → 带字幕成片与一键发布。</em>
+</p>
+
 <details>
-<summary>📸 应用界面截图（5 张）</summary>
+<summary>📸 更多直播回放中文界面截图（5 张）</summary>
 
 <table width="100%">
 <tr>
 <td align="center" valign="top" width="50%">
-<img src="../images/v1.6/zh-01-home.jpg" alt="首页三大入口：链接导入、文件导入、直播回放"><br>
-<em>首页 —— 链接导入、文件导入与直播回放</em>
+<img src="../images/v1.6/zh-01-home.jpg" alt="首页：链接导入、文件批量队列与直播回放"><br>
+<em>首页 — 链接、批量文件队列与直播回放</em>
 </td>
 <td align="center" valign="top" width="50%">
-<img src="../images/v1.6/zh-02-replays-obs.jpg" alt="直播回放 6 路渠道选择"><br>
-<em>直播回放 —— 6 路渠道选择</em>
+<img src="../images/v1.6/zh-02-replays-obs.jpg" alt="直播回放 6 大渠道"><br>
+<em>直播回放 — 6 大直播渠道</em>
 </td>
 </tr>
 <tr>
 <td align="center" valign="top" width="50%">
-<img src="../images/v1.6/zh-03-replays-obs-settings.jpg" alt="OBS Studio WebSocket 页内连接设置"><br>
-<em>OBS Studio WebSocket 页内设置</em>
+<img src="../images/v1.6/zh-03-replays-obs-settings.jpg" alt="OBS Studio WebSocket 内联配置"><br>
+<em>OBS Studio WebSocket 内联配置</em>
 </td>
 <td align="center" valign="top" width="50%">
-<img src="../images/v1.6/zh-04-replays-twitch.jpg" alt="Twitch 回放与本地录像导入"><br>
-<em>Twitch 回放快捷入口与本地录像导入</em>
+<img src="../images/v1.6/zh-04-replays-twitch.jpg" alt="Twitch 回放导入"><br>
+<em>Twitch 回放与本地录像导入</em>
 </td>
 </tr>
 <tr>
 <td align="center" valign="top" colspan="2">
-<img src="../images/v1.6/zh-05-result-card.jpg" width="75%" alt="统一成片卡与一键发布"><br>
-<em>成片卡 —— 保留渠道来源归属、竖屏取景、字幕与一键下载 / 发布 / 重做</em>
+<img src="../images/v1.6/zh-05-result-card.jpg" width="75%" alt="带来源记录的成片结果卡片"><br>
+<em>成片结果卡 — 9:16 构图、字幕与一键下载 / 发布 / 重做</em>
 </td>
 </tr>
 </table>
@@ -160,172 +213,104 @@
 
 ---
 
-## 真实成片
+### 6. 零门槛 AI 接入 &amp; 开箱即用的 MCP Agent 生态
 
-点击截图或 **▶ 播放** 直接观看 AutoClip 渲染的完整成片；下方语言指成片烧录字幕语言。
-
-### 竖版 · 访谈与播客
-
-<table width="100%">
-<tr>
-<td align="center" valign="top" width="25%">
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/gates-ezra/01.mp4?v=2026-10-01g"><img src="../images/demos/gates-ezra-01.jpg" width="180" alt="Bill Gates"></a><br>
-<strong>Bill Gates</strong><br>
-访谈式 · 抖音 · 中文<br>
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/gates-ezra/01.mp4?v=2026-10-01g">▶ 播放 1:01</a> · <a href="https://www.youtube.com/watch?v=A_156w0aYtU">原片</a>
-</td>
-<td align="center" valign="top" width="25%">
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/ai-labs-debate/01.mp4?v=2026-10-01g"><img src="../images/demos/ai-labs-debate-01.jpg" width="180" alt="AI Experts Debate"></a><br>
-<strong>AI Experts Debate</strong><br>
-访谈式 · Shorts · 英文<br>
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/ai-labs-debate/01.mp4?v=2026-10-01g">▶ 播放 1:25</a> · <a href="https://www.youtube.com/watch?v=OhOmLqR5nN4">原片</a>
-</td>
-<td align="center" valign="top" width="25%">
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/robbins-36months/01.mp4?v=2026-10-01g"><img src="../images/demos/robbins-36months-01.jpg" width="180" alt="Tony Robbins"></a><br>
-<strong>Tony Robbins</strong><br>
-满屏播客 · 抖音 · 中文<br>
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/robbins-36months/01.mp4?v=2026-10-01g">▶ 播放 1:45</a> · <a href="https://www.youtube.com/watch?v=DuRcrbP3kag">原片</a>
-</td>
-<td align="center" valign="top" width="25%">
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/garfield-poehler/01.mp4?v=2026-10-01g"><img src="../images/demos/garfield-poehler-01.jpg" width="180" alt="Andrew Garfield × Amy Poehler"></a><br>
-<strong>Garfield × Poehler</strong><br>
-满屏播客 · Shorts · 英文<br>
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/garfield-poehler/01.mp4?v=2026-10-01g">▶ 播放 1:01</a> · <a href="https://www.youtube.com/watch?v=OJV8AaWCxQQ">原片</a>
-</td>
-</tr>
-</table>
-
-### 横版 · 保留原画幅
+> **没有 API Key 也能立刻用！** 支持 **ChatGPT 订阅（Beta）** 一键免 Key 登录（系统钥匙串 / Windows DPAPI 加密）、**Ollama 100% 离线免费**，也支持用 **Claude Code / Cursor / Codex** 一句话扫描 3 小时 OBS 录屏出 5 条 Shorts（支持**零 API Key 拆步出片** `prepare_media` + `render_from_plan`、`list_recordings` 与 5 套内置配方）。**[AI 接入文档 →](https://docs.autoclip.tv/cn/providers)** · **[MCP &amp; Agent 文档 →](https://docs.autoclip.tv/cn/mcp)**
 
 <table width="100%">
 <tr>
 <td align="center" valign="top" width="50%">
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/luyu-tongliya/01.mp4?v=2026-10-01g"><img src="../images/demos/luyu-tongliya-01.jpg" width="360" alt="佟丽娅 × 鲁豫"></a><br>
-<strong>佟丽娅 × 鲁豫</strong> · 16:9 · B 站 · 中文<br>
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/luyu-tongliya/01.mp4?v=2026-10-01g">▶ 播放 1:41</a> · <a href="https://www.bilibili.com/video/BV1qheu6kEFV/">原片</a>
+<img src="../images/v1.6/mcp-agent-terminal.jpg" alt="Claude Code 一句话调用 autoclip-mcp 剪辑 OBS 录屏"><br>
+<em><strong>开箱即用 MCP Agent</strong> — 在 Claude Code / Cursor / Codex 中一句话完成 OBS 录屏高光剪辑。</em>
 </td>
 <td align="center" valign="top" width="50%">
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/altman-uses-ai/01.mp4?v=2026-10-01g"><img src="../images/demos/altman-uses-ai-01.jpg" width="360" alt="Sam Altman"></a><br>
-<strong>Sam Altman</strong> · 16:9 · B 站 · 中文<br>
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/altman-uses-ai/01.mp4?v=2026-10-01g">▶ 播放 2:02</a> · <a href="https://www.youtube.com/watch?v=jZh55CQwSh8">原片</a>
+<img src="../images/v1.6/siwc-chatgpt-zh.jpg" alt="AutoClip 设置页 Sign in with ChatGPT 免 Key 登录"><br>
+<em><strong>ChatGPT 订阅免 Key 登录</strong> — 直接用现有订阅，或切换 Ollama 离线 / 20+ 云端服务商。</em>
 </td>
 </tr>
 </table>
 
-<details>
-<summary>查看更多 10 条真实成片</summary>
+---
+
+## 真实成片播放墙
+
+点击任意缩略图或 **▶ 播放** 查看 AutoClip 真实导出的完整成片。
 
 <table width="100%">
 <tr>
 <td align="center" valign="top" width="25%">
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/neumann-doac/01.mp4?v=2026-10-01g"><img src="../images/demos/neumann-doac-01.jpg" width="180" alt="Adam Neumann"></a><br>
-<strong>Adam Neumann</strong><br>
-满屏播客 · TikTok · 英文<br>
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/neumann-doac/01.mp4?v=2026-10-01g">▶ 播放 0:59</a> · <a href="https://www.youtube.com/watch?v=IQ4JVWdj4Q0">原片</a>
-</td>
-<td align="center" valign="top" width="25%">
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/luyu-xiaoqi/02.mp4?v=2026-10-01g"><img src="../images/demos/luyu-xiaoqi-02.jpg" width="180" alt="小奇 × 鲁豫"></a><br>
-<strong>小奇 × 鲁豫</strong><br>
-访谈式 · 抖音 · 中文<br>
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/luyu-xiaoqi/02.mp4?v=2026-10-01g">▶ 播放 0:50</a> · <a href="https://www.bilibili.com/video/BV1ighy6AEPz/">原片</a>
-</td>
-<td align="center" valign="top" width="25%">
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/luyu-guokeyu/01.mp4?v=2026-10-01g"><img src="../images/demos/luyu-guokeyu-01.jpg" width="180" alt="郭柯宇 × 鲁豫"></a><br>
-<strong>郭柯宇 × 鲁豫</strong><br>
-访谈式 · 抖音 · 中文<br>
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/luyu-guokeyu/01.mp4?v=2026-10-01g">▶ 播放 1:11</a> · <a href="https://www.bilibili.com/video/BV1LDYV6HEXR/">原片</a>
-</td>
-<td align="center" valign="top" width="25%">
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/dafoe-hot-ones/01.mp4?v=2026-10-01g"><img src="../images/demos/dafoe-hot-ones-01.jpg" width="180" alt="Willem Dafoe"></a><br>
-<strong>Willem Dafoe</strong><br>
-满屏播客 · TikTok · 英文<br>
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/dafoe-hot-ones/01.mp4?v=2026-10-01g">▶ 播放 1:07</a> · <a href="https://www.youtube.com/watch?v=YqugY2zTIoI">原片</a>
-</td>
-</tr>
-<tr>
-<td align="center" valign="top" width="25%">
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/tim-luoyonghao/01.mp4?v=2026-10-01g"><img src="../images/demos/tim-luoyonghao-01.jpg" width="180" alt="TIM × 罗永浩"></a><br>
-<strong>TIM × 罗永浩</strong><br>
-访谈式 · 抖音 · 中文<br>
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/tim-luoyonghao/01.mp4?v=2026-10-01g">▶ 播放 1:05</a> · <a href="https://www.bilibili.com/video/BV1B5xkzPEhx/">原片</a>
-</td>
-<td align="center" valign="top" width="25%">
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/jensen-dwarkesh/01.mp4?v=2026-10-01g"><img src="../images/demos/jensen-dwarkesh-01.jpg" width="180" alt="Jensen Huang"></a><br>
-<strong>Jensen Huang</strong><br>
-访谈式 · 小红书 · 中文<br>
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/jensen-dwarkesh/01.mp4?v=2026-10-01g"><img src="../images/demos/jensen-dwarkesh-01.jpg" width="180" alt="黄仁勋"></a><br>
+<strong>黄仁勋（Jensen Huang）</strong><br>
+访谈 · 小红书 · 中文<br>
 <a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/jensen-dwarkesh/01.mp4?v=2026-10-01g">▶ 播放 1:17</a> · <a href="https://www.youtube.com/watch?v=Hrbq66XqtCo">原片</a>
+</td>
+<td align="center" valign="top" width="25%">
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/tim-luoyonghao/01.mp4?v=2026-10-01g"><img src="../images/demos/tim-luoyonghao-01.jpg" width="180" alt="影视飓风 TIM × 罗永浩"></a><br>
+<strong>TIM × 罗永浩</strong><br>
+访谈 · 抖音 · 中文<br>
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/tim-luoyonghao/01.mp4?v=2026-10-01g">▶ 播放 1:05</a> · <a href="https://www.bilibili.com/video/BV1B5xkzPEhx/">原片</a>
 </td>
 <td align="center" valign="top" width="25%">
 <a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/karpathy-dwarkesh/01.mp4?v=2026-10-01g"><img src="../images/demos/karpathy-dwarkesh-01.jpg" width="180" alt="Andrej Karpathy"></a><br>
 <strong>Andrej Karpathy</strong><br>
-访谈式 · 抖音 · 中文<br>
+访谈 · 抖音 · 中文<br>
 <a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/karpathy-dwarkesh/01.mp4?v=2026-10-01g">▶ 播放 0:43</a> · <a href="https://www.youtube.com/watch?v=lXUZvyajciY">原片</a>
-</td>
-<td align="center" valign="top" width="25%">
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/apple-a20/01.mp4?v=2026-10-01g"><img src="../images/demos/apple-a20-01.jpg" width="180" alt="A20 Pro"></a><br>
-<strong>A20 Pro</strong><br>
-访谈式 · 小红书 · 中文<br>
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/apple-a20/01.mp4?v=2026-10-01g">▶ 播放 2:00</a> · <a href="https://www.bilibili.com/video/BV1e4Y96FEaJ/">原片</a>
-</td>
-</tr>
-<tr>
-<td align="center" valign="top" width="25%">
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/stallone-nyt/01.mp4?v=2026-10-01g"><img src="../images/demos/stallone-nyt-01.jpg" width="180" alt="Sylvester Stallone"></a><br>
-<strong>Sylvester Stallone</strong><br>
-访谈式 · 抖音 · 中文<br>
-<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/stallone-nyt/01.mp4?v=2026-10-01g">▶ 播放 1:39</a> · <a href="https://www.youtube.com/watch?v=ccs-B_nTfZs">原片</a>
 </td>
 <td align="center" valign="top" width="25%">
 <a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/mrbeast-colin-samir/01.mp4?v=2026-10-01g"><img src="../images/demos/mrbeast-colin-samir-01.jpg" width="180" alt="MrBeast"></a><br>
 <strong>MrBeast</strong><br>
-满屏播客 · TikTok · 英文<br>
+播客 · TikTok · 英文<br>
 <a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/mrbeast-colin-samir/01.mp4?v=2026-10-01g">▶ 播放 1:42</a> · <a href="https://www.youtube.com/watch?v=9IQ_ldV9z_A">原片</a>
 </td>
-<td></td>
-<td></td>
 </tr>
 </table>
 
-</details>
-
-更多 16+ 完整成片、封面与文案请见 **[官网案例库 →](https://zhouxiaoka.github.io/autoclip_intro/cases/)**，欢迎[投稿你的成片](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell)。原片版权归原作者，仅作效果展示。
+前往 **[成片案例库 →](https://autoclip.tv/cases/)** 浏览全部 25+ 完整有声成片、封面与发布文案。原片版权归原作者所有。
 
 ---
 
 <a id="quick-start"></a>
 
-## 快速开始
+## 快速上手
 
-| 使用场景 | 推荐方式 | 环境要求 |
+| 使用方式 | 推荐安装命令 | 环境要求 |
 | :--- | :--- | :--- |
-| **桌面端（最省心）** | 前往 [Releases](https://github.com/zhouxiaoka/autoclip/releases/latest) 下载 `.dmg` / `-setup.exe` | Apple Silicon macOS 或 Windows 10/11 x64（内置 Python 与 FFmpeg） |
-| **AI Agent / CLI / MCP** | `uvx autoclip-mcp` 或 `npx skills add zhouxiaoka/autoclip` | Python 3.10+（推荐 3.11）与 FFmpeg |
-| **自建 Web / Linux / Intel Mac** | `docker compose up -d --build` | Docker 与 Compose v2 |
+| **桌面客户端（最省心）** | 前往 [autoclip.tv/#download](https://autoclip.tv/#download) 或 [Releases](https://github.com/zhouxiaoka/autoclip/releases/latest) 下载 `.dmg` / `-setup.exe` | Apple Silicon macOS 或 Windows 10/11 x64（已内置 Python 与 FFmpeg，20 语界面） |
+| **AI Agent / CLI / MCP** | `/plugin marketplace add zhouxiaoka/autoclip` 或 `uvx autoclip-mcp` | Python 3.10+ 与 FFmpeg |
+| **Docker / 私有部署** | `docker compose up -d --build` | Docker &amp; Compose v2 |
 
-### 1. 桌面端
+### 1. 桌面端 2 分钟出片
 
-1. 前往 **[GitHub Releases](https://github.com/zhouxiaoka/autoclip/releases/latest)** 下载最新安装包（Apple Silicon macOS 选 `aarch64.dmg`，Windows 选 `x64-setup.exe`），已内置便携 Python 与 FFmpeg。
-2. 打开 **设置**，选择云端模型服务商（或启动 Ollama / LM Studio），测试连接后保存；也可以免 Key 直接点 **先看自带示例** 体验。
-3. 贴入链接、拖入本地文件，或切到 **直播回放** 连接 OBS / 导入录像，选好发布平台点 **生成**。
+1. 从 **[autoclip.tv/#download](https://autoclip.tv/#download)** 下载最新安装包（macOS Apple Silicon 选 `aarch64.dmg`，Windows 选 `x64-setup.exe`）。
+2. 打开 **设置 → 模型与供应商**，任选一种方式接入：
+   - **ChatGPT 订阅（Beta）**：无需申请 API Key，一键登录
+   - **Ollama / LM Studio**：100% 离线免费（自动兼容 `qwen3`/`qwen3.5` 思考标签）
+   - **云端 API Key**：百炼、DeepSeek、Gemini、OpenAI 等 20+ 服务商
+3. 贴入链接、批量拖入视频或切到 **直播回放**，点击 **开始制作**；出片后随时进 **三栏工作台** 精剪或一键直写 **剪映 / CapCut / PR / 达芬奇 / FCPX**。
 
-> **第一次上手？** 直接看 **[2 分钟桌面版图文动图指南 →](../QUICKSTART.md)**（含安装防拦截、复制 Key 自动填入与出片操作动图，无需付费代配置）。
+> **第一次用？** 查看 **[2 分钟图文动图快速上手指南 →](https://docs.autoclip.tv/cn/quickstart)**（[GitHub 版](../QUICKSTART.md)）。
 
-> 安装包均在公开 GitHub Actions（`Desktop Build`）构建，支持通过 `build-provenance.json` 校验 SHA-256；代码签名与公证进展跟踪见 [#119](https://github.com/zhouxiaoka/autoclip/issues/119)。
-
-### 2. CLI 与 MCP（Claude Code、Codex、OpenCode 与脚本）
+### 2. CLI &amp; MCP（Claude Code、Cursor、Codex、OpenCode）
 
 ```bash
+# Claude Code — install skills + MCP server in one step
+/plugin marketplace add zhouxiaoka/autoclip
+
+# OpenAI Codex — install skills + MCP server
+codex plugin marketplace add zhouxiaoka/autoclip && codex plugin add autoclip@autoclip
+
+# Standalone MCP server / CLI
 uvx autoclip-mcp
 pip install autoclip-mcp
 npx skills add zhouxiaoka/autoclip
 
-autoclip --version
-autoclip produce talk.mp4 --srt talk.srt --platform tiktok --portrait-style podcast --json
-autoclip outputs PROJECT_ID --export-kits
+# Zero-API-key split workflow (let Claude Code / Cursor / Codex select clips directly)
+autoclip ingest talk.mp4 --srt talk.srt --json
+autoclip render PROJECT_ID --plan plan.json
 ```
 
 <details>
-<summary>离线 Wheel、源码安装与 MCPB 打包</summary>
+<summary>离线 Wheel 包、源码安装与 MCPB 打包</summary>
 
 ```bash
 # Install from a downloaded CLI/MCP release ZIP wheel
@@ -337,14 +322,10 @@ python -m pip install --force-reinstall --no-deps autoclip_mcp-*-py3-none-any.wh
 python -m pip install --no-deps .
 ```
 
-离线安装 `.whl` 时请保留原始文件名（不要改短或重命名，否则 `pip` 会报 `Invalid wheel filename`）。
-
-如需本地构建 MCPB 包而不发布，运行 `python scripts/pack_mcpb.py`（不自动执行 `smithery mcp publish`）。
-
 </details>
+完整配置与 5 套内置配方见 **[在线 MCP 指南](https://docs.autoclip.tv/cn/mcp)**（[GitHub 中文指南](../CLI_AND_MCP.md)）。
 
-
-### 3. Docker / Web
+### 3. Docker 私有部署
 
 ```bash
 git clone https://github.com/zhouxiaoka/autoclip.git
@@ -353,23 +334,22 @@ cp env.example .env
 mkdir -p data logs uploads
 docker compose up -d --build
 ```
-
-浏览器打开 `http://localhost:3000`（后端 API 文档在 `http://localhost:8000/docs`）。绑定挂载权限与自定义域名配置见 [Docker 指南](../DOCKER.md)。
+浏览器访问 `http://localhost:3000` 即可使用（详见 [Docker 部署文档](https://docs.autoclip.tv/cn/docker)）。
 
 ---
 
-## 实测耗时与费用
+## 实测参考
 
-在 Apple Silicon Mac 上实测（文本模型费用按 `qwen-plus` 用量估算，不含云端语音识别与 AI 生图，实际账单以服务商为准）：
+Apple Silicon Mac 实测（LLM 费用按 `qwen-plus` 估算，不含云端转写与 AI 生图）：
 
-| 输入条件 | 原片素材 | 耗时与产出 | 估算文本模型费用 |
+| 素材类型 | 原片 | 耗时与产出 | 预估 LLM 成本 |
 | :--- | :--- | ---: | ---: |
-| **自带作者字幕** | Jensen Huang · 1h 43m（英 → 小红书） | **7.5 分钟 / 10 条** | **¥0.09** |
-| **无字幕（本地 Whisper）** | TIM × 罗永浩 · 2h 52m（中 → 抖音） | 29.5 分钟 / 10 条 | ¥0.20 |
+| **自带字幕** | 黄仁勋访谈 · 1 小时 43 分（英 → 小红书） | **7.5 分钟 / 10 条成片** | **¥0.09** |
+| **无字幕（本地 Whisper）** | 影视飓风 TIM × 罗永浩 · 2 小时 52 分（中 → 抖音） | 29.5 分钟 / 10 条成片 | ¥0.20 |
 
 ---
 
-## 特别感谢 ❤️
+## 赞助商 ❤️
 
 <table>
   <tr>
@@ -378,77 +358,19 @@ docker compose up -d --build
       <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
     </td>
     <td>
-      感谢 <strong>APIMart</strong> 赞助了本项目！<strong>APIMart</strong> 是专注 AI 图片/视频生成的低价 API 平台，GPT-Image-2 低至 <strong>$0.006/张</strong>，1 美元可出图 <strong>160+</strong> 张。图片、视频一套异步 API 通吃，提交任务拿 ID、回调取结果，跑批万张不超时、换模型不改代码。按量付费、无月费，通过此<a href="https://go.apimart.ai/tw-autoclip">注册链接</a>注册即可开用。
+      感谢 <strong>APIMart</strong> 赞助 AutoClip！<strong>APIMart</strong> 提供低成本 AI 生图与视频生成 API，GPT-Image-2 低至 <strong>$0.006/张</strong>，按量计费无月费 —— <a href="https://go.apimart.ai/tw-autoclip">立即注册体验</a>。
     </td>
   </tr>
 </table>
 
-## 阿里云百炼云端转写
-
-*以下为推荐返佣链接（独立于上方赞助商）：* 先注册阿里云，再去百炼控制台创建 API Key，回到 AutoClip **设置 → 默认模型 → 语音转字幕** 中开启百炼云端语音识别。
-
-1. [阿里云注册](https://www.aliyun.com/benefit?userCode=qmyj6jch)（返佣链接）
-2. [百炼控制台](https://bailian.console.aliyun.com/) — 创建 API Key
-
 ---
 
-## 常见问题
+## 文档与社区
 
-<details>
-<summary>需要付费或 API Key 吗？</summary>
-
-软件免费开源（MIT）。云端分析、云端转写与 AI 封面使用你自己的 API Key，按服务商计费（本地文字封面默认免费）；使用 Ollama / LM Studio 无需云端 Key。直发投稿使用你自己的 B 站或 [Upload-Post](https://www.upload-post.com) 账号。
-
-</details>
-
-<details>
-<summary>我的视频会上传吗？</summary>
-
-剪辑与渲染都在本机完成。云端分析仅发送字幕文本；视觉模型仅发送抽帧图片；云端转写会上传音频。搭配本地模型 + Whisper / SenseVoice 可全程离线。统计与崩溃报告可在设置中关闭，详见 [隐私说明](../PRIVACY.md)。
-
-</details>
-
-<details>
-<summary>什么视频效果最好？</summary>
-
-播客、访谈、讲座、课程与游戏直播回放（OBS / Twitch / YouTube / Kick / Discord）。带作者字幕的素材最快；无字幕可使用本地 Whisper / SenseVoice 或云端转写。游戏画面或少对话直播建议开启支持视觉的模型。
-
-</details>
-
-<details>
-<summary>为什么没有生成片段？</summary>
-
-先看失败阶段：字幕/转写、模型连通、FFmpeg、磁盘空间或平台时长要求（YouTube 长视频要求 ≥180 秒，短视频请选 Shorts / TikTok / 抖音 / B 站）。仍无法解决请附 `autoclip --version`、系统、模型与脱敏日志提 Issue，或先查看 [已知问题 (#96)](https://github.com/zhouxiaoka/autoclip/issues/96)。
-
-</details>
-
-[完整排错指南](../FAQ.md) · [已知问题](https://github.com/zhouxiaoka/autoclip/issues/96)
-
----
-
-<a id="documentation"></a>
-
-## 文档
-
-| 主题 | 指南 |
-| :--- | :--- |
-| 安装与首次出片 | **[2 分钟动图快速上手](../QUICKSTART.md)** · [安装指南](../USER_INSTALLATION_GUIDE.md) |
-| 自部署与 Agent | [Docker](../DOCKER.md) · [CLI 与 MCP](../CLI_AND_MCP.md) · [Agent Skill](../../skills/autoclip/SKILL.md) · [OpenCode](../OPENCODE.md) |
-| 模型与排错 | [多模型配置](../MULTI_LLM_PROVIDER_GUIDE.md) · [常见问题](../FAQ.md) |
-| 版本与隐私 | [更新日志](../../CHANGELOG.md) · [路线图](../ROADMAP.md) · [社区看板](../COMMUNITY_BOARD.md) · [隐私说明](../PRIVACY.md) |
-| 专题研究 | [什么决定播放量](../research/2026-10-what-drives-views/article-zh.md) · [English](../research/2026-10-what-drives-views/article-en.md) |
-| 参与贡献与翻译 | [贡献指南](../../CONTRIBUTING.md) · [多语言说明](../i18n.md) |
-
-## 参与贡献
-
-欢迎提交修复、出片样例、使用反馈和翻译改进。如果 AutoClip 帮到了你，欢迎给项目一个 ⭐ Star。
-
-- **提问与交流：** [GitHub Discussions](https://github.com/zhouxiaoka/autoclip/discussions) · [第一次出片问答](https://github.com/zhouxiaoka/autoclip/discussions/128) · [分享想法](https://github.com/zhouxiaoka/autoclip/discussions/129)
-- **报告故障：** 使用 [Issue 模板](https://github.com/zhouxiaoka/autoclip/issues/new/choose)，附上系统、版本、所选模型、复现步骤与已脱敏日志
-- **合作联系：** [christine_zhouye@163.com](mailto:christine_zhouye@163.com)
-
-个人维护，回复时间不固定，不提供即时客服或一对一部署服务。
+- **在线文档站（8 语）**：[https://docs.autoclip.tv/cn/introduction](https://docs.autoclip.tv/cn/introduction)
+- **核心指南**：[三栏精剪与黄金前 3 秒](https://docs.autoclip.tv/cn/workflows/studio-workbench) · [剪映/PR/达芬奇无损导出](https://docs.autoclip.tv/cn/workflows/nle-export) · [✦ 克隆风格与 36 模板](https://docs.autoclip.tv/cn/workflows/style-cloner) · [ChatGPT 登录与模型接入](https://docs.autoclip.tv/cn/providers) · [MCP &amp; Agent 生态](https://docs.autoclip.tv/cn/mcp)
+- **社区讨论**：[GitHub Discussions](https://github.com/zhouxiaoka/autoclip/discussions) · [提交 Issue](https://github.com/zhouxiaoka/autoclip/issues/new/choose) · [Crowdin 协助翻译](https://crowdin.com/project/autoclip)
 
 ![Star History](https://api.star-history.com/svg?repos=zhouxiaoka/autoclip&type=Date)
 
-基于 FastAPI、React、Tauri、FFmpeg、yt-dlp、Whisper 与 FunASR 构建。[MIT License](../../LICENSE)。
+基于 FastAPI、React、Tauri、FFmpeg、yt-dlp、Whisper 与 FunASR 构建。[MIT 开源协议](../../LICENSE)。
