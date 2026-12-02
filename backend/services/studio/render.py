@@ -245,8 +245,30 @@ def _source_duration_for_render(video: Path, info: dict) -> float:
     return duration
 
 
+def _clamp_scenes_to_video_stream(draft: Draft, info: dict) -> Draft:
+    """Clamp scenes to the video stream end when audio/container outruns video frames."""
+    try:
+        video_dur = float(info.get('video_duration') or 0)
+    except (TypeError, ValueError):
+        return draft
+    if not (math.isfinite(video_dur) and video_dur > 0):
+        return draft
+    if all(scene.end <= video_dur for scene in draft.scenes):
+        return draft
+    clamped = []
+    for scene in draft.scenes:
+        if scene.end <= video_dur:
+            clamped.append(scene)
+        elif scene.start < video_dur - 0.1:
+            clamped.append(scene.model_copy(update={'end': round(video_dur, 3)}))
+    if not clamped:
+        return draft
+    return draft.model_copy(update={'scenes': clamped})
+
+
 def render_draft(project_id, video, draft: Draft, job_id, progress, *, brand_outro=False, html_template=None, html_fallback=None, features=None, safe_area='xiaohongshu', requested_template=None):
     info = _probe(video)
+    draft = _clamp_scenes_to_video_stream(draft, info)
     validate_scenes(draft.scenes, _source_duration_for_render(Path(video), info))
     source_w, source_h = info.get('width'), info.get('height')
     # FFmpeg auto-rotates before applying the layout filter.
@@ -356,7 +378,10 @@ def _encode_draft(
                         back_overlay_path = back_job.path
         except (project_cancellation.ProjectDeleted, project_cancellation.JobStopped):
             raise
-        except (TemplateRegistryError, OSError) as error:
+        except Exception as error:  # noqa: BLE001 - overlay capture/fill failure always degrades to classic
+            from backend.core.job_budget import JobDurationExceeded
+            if isinstance(error, JobDurationExceeded):
+                raise
             packaging_html.report_overlay_failure(error)
             overlay_job = packaging_html.OverlayJob(None, 'classic', True, 'capture', 'capture', 'downgraded', requested_template=html_template)
         overlay_path = overlay_job.path if overlay_job else None
