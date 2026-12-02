@@ -338,7 +338,14 @@
 }
 
 .studio-wb-video-wrap--original {
-  max-width: 100%;
+  width: min(100%, 760px, calc(min(60vh, 560px) * var(--stage-ratio, 1.7778)));
+  max-height: min(60vh, 560px);
+  aspect-ratio: 16 / 9;
+}
+
+.studio-wb-video-wrap--original.is-original-portrait {
+  width: auto;
+  height: 100%;
   max-height: min(60vh, 560px);
 }
 

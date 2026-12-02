@@ -82,8 +82,15 @@ export default function EditorTopbar({
     const onOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false)
     }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
     window.addEventListener('mousedown', onOutside)
-    return () => window.removeEventListener('mousedown', onOutside)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onOutside)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [menuOpen])
 
   const commitTitle = () => {

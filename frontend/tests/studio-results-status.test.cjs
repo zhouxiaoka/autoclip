@@ -545,7 +545,7 @@ test('existing settings entries stay on their own failures', () => {
   assert.equal(labels(invalid).includes('重试'), false)
 })
 
-test('manual results count drafts separately and keep source actions reachable, including clip-only projects', () => {
+test('manual results count drafts separately, hide redundant source clips when drafts exist, and keep clip-only projects reachable', () => {
   const { Window } = require('happy-dom')
   const mixed = { drafts: [{ id: 'd1' }, { id: 'd2' }], clips: [{ id: 'c1' }] }
   const view = (automatic, items) => {
@@ -556,7 +556,7 @@ test('manual results count drafts separately and keep source actions reachable, 
   const document = view(false, mixed)
   assert.equal(document.querySelector('section').dataset.count, '2')
   assert.doesNotMatch(document.querySelector('.studio-result-grid').textContent, /source-card/)
-  assert.match(document.querySelector('details').textContent, /source-card/)
+  assert.equal(document.querySelector('details'), null)
   assert.match(view(false, {clips: mixed.clips}).querySelector('.studio-result-grid').textContent, /source-card/)
   assert.doesNotMatch(view(true, mixed).body.textContent, /source-card/)
 })

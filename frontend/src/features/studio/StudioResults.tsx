@@ -403,7 +403,7 @@ export default function StudioResults({ project, children, onCreateCollection, o
       </div>
     </div>}
     {actionError&&<p className="studio-error" role="alert">{actionError}</p>}
-    {!automatic && (showDraftList && loaded && legacyCount > 0 || (!(variants.length || workspace.drafts.length) && (sourceCount > 0 || workspace.analysis?.coverage))) && <details className="studio-details studio-source-details" open={workspace.events.length > 0 && !(variants.length || workspace.drafts.length)}><summary>{visual ? t('高光片段') : t('来源片段')} <span className="ac-mono">{sourceCount}</span></summary>
+    {!automatic && !(variants.length || workspace.drafts.length) && (sourceCount > 0 || workspace.analysis?.coverage) && <details className="studio-details studio-source-details" open={workspace.events.length > 0}><summary>{visual ? t('高光片段') : t('来源片段')} <span className="ac-mono">{sourceCount}</span></summary>
       {workspace.analysis?.coverage && <p className="studio-muted">{workspace.analysis.coverage.note}</p>}
       {workspace.events.map(e=><div className="studio-source-row" key={e.id}><div><b>{e.label}</b><p className="studio-muted">{t('{{start}}–{{end}} 秒', { start: e.start.toFixed(1), end: e.end.toFixed(1) })} · {e.evidence}</p></div><div className="studio-actions"><Btn size="sm" onClick={()=>setPreview(e)}>{t("查看原片")}</Btn><Btn size="sm" disabled={!!busy} loading={busy===e.id} onClick={()=>act(e.id,async()=>{const d=await studioApi.eventDraft(project.id,e.id);navigate(`/project/${project.id}/studio/${d.id}`)})}>{t("用于新成片")}</Btn></div></div>)}
       {showDraftList && loaded && legacyCount > 0 && <div className="ac-grid-3 studio-result-grid studio-source-grid">{children}</div>}

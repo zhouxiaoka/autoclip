@@ -731,8 +731,15 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
             <div className="studio-wb-stage-area">
               <div
-                className={`studio-wb-video-wrap studio-wb-video-wrap--${draft.aspect}${canDragCrop ? ' is-croppable' : ''}${draggingCrop ? ' is-dragging' : ''}`}
-                style={{ aspectRatio: draft.aspect === 'portrait' ? '9/16' : draft.aspect === 'landscape' ? '16/9' : undefined }}
+                className={`studio-wb-video-wrap studio-wb-video-wrap--${draft.aspect}${draft.aspect === 'original' && sourceSize.height > sourceSize.width ? ' is-original-portrait' : ''}${canDragCrop ? ' is-croppable' : ''}${draggingCrop ? ' is-dragging' : ''}`}
+                style={{
+                  aspectRatio: draft.aspect === 'portrait'
+                    ? '9 / 16'
+                    : draft.aspect === 'landscape'
+                      ? '16 / 9'
+                      : `${sourceSize.width || 16} / ${sourceSize.height || 9}`,
+                  ['--stage-ratio' as string]: String((sourceSize.width || 16) / (sourceSize.height || 9)),
+                }}
                 onPointerDown={onStagePointerDown}
               >
                 <video
