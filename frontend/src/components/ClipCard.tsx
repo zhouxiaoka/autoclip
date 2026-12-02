@@ -92,7 +92,7 @@ const ClipCard: React.FC<ClipCardProps> = ({ clip, videoUrl, onDownload, project
         ) : (
           <span className="play" aria-hidden="true">▷</span>
         )}
-        {durationSec > 0 && <span className="ac-tag ac-tag--br">{fmtDuration(durationSec)}</span>}
+        {durationSec > 0 && <span className="ac-tag ac-tag--tr">{fmtDuration(durationSec)}</span>}
       </div>
 
       <div className="ac-card-body">

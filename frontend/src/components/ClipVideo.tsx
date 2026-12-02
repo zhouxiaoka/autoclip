@@ -40,7 +40,7 @@ export default function ClipVideo({ url, poster, className, playing, onPlay, onP
   }, [playing, url, failed])
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%', background: 'var(--ac-thumb)' }}>
+    <div style={{ position: 'relative', width: '100%', height: '100%', background: '#141418' }}>
       <video
         ref={ref}
         className={className}
@@ -49,7 +49,7 @@ export default function ClipVideo({ url, poster, className, playing, onPlay, onP
         controls
         playsInline
         preload="metadata"
-        style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain', background: 'var(--ac-thumb)' }}
+        style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain', background: '#141418' }}
         onPlay={onPlay}
         onPause={onPause}
         onEnded={onEnded}

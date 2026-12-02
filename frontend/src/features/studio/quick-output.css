@@ -68,12 +68,13 @@
 
 .studio-variant-thumb {
   align-items: center;
-  background: var(--ac-thumb);
+  background: #141418;
   border-radius: 12px 12px 0 0;
   color: var(--ac-sub);
   display: flex;
   justify-content: center;
   height: clamp(240px, 25vw, 300px);
+  overflow: hidden;
   position: relative;
 }
 
