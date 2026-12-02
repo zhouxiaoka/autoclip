@@ -131,6 +131,19 @@
   color: var(--ac-sub);
 }
 
+.studio-output-feedback-panel,
+.studio-feedback-dialog {
+  max-width: 420px;
+}
+
+.studio-output-feedback-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
 .studio-output-feedback-panel {
   background: var(--ac-bg);
   border: 1px solid var(--ac-line);
