@@ -2777,5 +2777,9 @@
   "裁切": "Crop",
   "完整": "Full",
   "切换为浅色外观": "Switch to light mode",
-  "切换为深色外观": "Switch to dark mode"
+  "切换为深色外观": "Switch to dark mode",
+  "查看大图": "Xem kích thước đầy đủ",
+  "仅提交文字与标签，不含视频与字幕内容": "Chỉ gửi thẻ và ghi chú, không kèm video hay phụ đề.",
+  "导出成片后会自动生成对应比例的封面": "Ảnh bìa phù hợp sẽ tự động được tạo sau khi xuất video.",
+  "导出并生成封面": "Xuất & tạo ảnh bìa"
 }

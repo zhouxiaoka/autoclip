@@ -2777,5 +2777,9 @@
   "裁切": "Crop",
   "完整": "Full",
   "切换为浅色外观": "Switch to light mode",
-  "切换为深色外观": "Switch to dark mode"
+  "切换为深色外观": "Switch to dark mode",
+  "查看大图": "View full size",
+  "仅提交文字与标签，不含视频与字幕内容": "Only your tags and note are sent — no video or subtitles.",
+  "导出成片后会自动生成对应比例的封面": "A matching cover is generated automatically once the video is exported.",
+  "导出并生成封面": "Export & generate cover"
 }

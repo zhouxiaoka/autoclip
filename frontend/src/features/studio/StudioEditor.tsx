@@ -8,7 +8,7 @@ import { studioApi, errorText, type SourcePreview } from './api'
 import { useWorkspace } from './useWorkspace'
 import StudioPublishPreview from './StudioPublishPreview'
 import { outputAnalytics } from './outputVariantPublish'
-import { ExportCoverButton } from './ExportCover'
+import ExportCover from './ExportCover'
 import { isDesktopDownload, saveStudioExport } from './nativeDownload'
 import { markOutputTaken, savedDraftOverrides } from './overrides'
 import {
@@ -867,7 +867,9 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
             silenceTrim={silenceTrim}
             onTrimSilences={() => void trimSilences()}
             onUndoSilenceTrim={undoSilenceTrim}
-            coverControl={currentJob?.status === 'completed' ? <ExportCoverButton projectId={projectId} job={currentJob} variant={coverVariant} /> : undefined}
+            coverControl={currentJob?.status === 'completed' ? <ExportCover key={currentJob.job_id} projectId={projectId} job={currentJob} variant={coverVariant} onCoverChanged={refresh} /> : undefined}
+            onExportForCover={() => void exportAndSaveMp4()}
+            exportBusy={busy === 'render' || !!active || downloadingMp4}
             instruction={instruction}
             onInstructionChange={setInstruction}
             onRewrite={() => void rewrite()}

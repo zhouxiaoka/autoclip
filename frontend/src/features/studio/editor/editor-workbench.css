@@ -2015,6 +2015,12 @@
   grid-template-columns: 1fr 1fr;
 }
 
+.studio-wb-inspector-tabs--3 .ac-seg {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .studio-wb-stack {
   display: flex;
   flex-direction: column;

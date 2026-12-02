@@ -3,10 +3,31 @@ import { message } from 'antd'
 import { t } from '../../i18n'
 import { coverApi, type CoverDesign } from '../../publish/coverApi'
 import api from '../../services/api'
-import { Btn, Dialog } from '../../ui'
+import { Btn, Dialog, Segmented, fmtDuration } from '../../ui'
 import { exportCoverSlot, studioApi } from './api'
 import { isDesktopDownload, saveLocalFile } from './nativeDownload'
 import type { OutputVariant, RenderJob } from './types'
+
+const ZoomSvg = () => (
+  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <circle cx="7.2" cy="7.2" r="4.7" stroke="currentColor" strokeWidth="1.4" />
+    <path d="M10.8 10.8L14 14M7.2 5.2v4M5.2 7.2h4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+  </svg>
+)
+
+const DownloadSvg = () => (
+  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M8 2.5v7.5m0 0L5.2 7.2M8 10l2.8-2.8M3 12.8h10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)
+
+const COVER_RECIPES: readonly [CoverDesign['recipe'], string][] = [
+  ['auto', '自动'],
+  ['photo_focus', '原帧排版'],
+  ['culture_editorial', '文化访谈'],
+  ['tech_question', '观点提问'],
+  ['bold_statement', '鲜明态度'],
+]
 
 type Props = {
   projectId: string; job: RenderJob; variant?: OutputVariant
@@ -76,6 +97,7 @@ export default function ExportCover({ projectId, job, variant, coverStamp = 0, o
   const [frameLocked, setFrameLocked] = useState(false)
   const [warning, setWarning] = useState('')
   const [statusNotices, setStatusNotices] = useState<string[]>([])
+  const [lightboxOpen, setLightboxOpen] = useState(false)
   const variantId = variant?.id
   useEffect(() => {
     let active = true
@@ -157,36 +179,187 @@ export default function ExportCover({ projectId, job, variant, coverStamp = 0, o
       if (mounted.current) setError(t('封面生成失败，请重试'))
     } finally { if (mounted.current) setBusy(false) }
   }
-  return <section className="studio-export-cover" aria-label={t('封面')}>
-    <div><b>{t('封面')}</b>
-      {pending ? <span role="status">{t('正在生成封面')}</span> : missing
-        ? <Btn size="sm" onClick={generate}>{t('生成封面')}</Btn>
-        : loadedUrl === url && <a className="ac-btn ac-btn--sm" href={url} download={`${clip}.jpg`} onClick={event => {
-          if (!isDesktopDownload()) return
-          event.preventDefault()
-          void saveLocalFile(path).then(() => message.success(t('封面已保存')), () => message.error(t('下载失败，请稍后重试')))
-        }}>{t('下载封面')}</a>}
-      {!pending && !missing && loadedUrl === url && <Btn size="sm" variant="text" onClick={generate}>{t('重新生成封面')}</Btn>}
+  const notices = statusNotices.length > 0 ? statusNotices : (warning ? [warning] : [])
+  const hasImage = !pending && !missing && loadedUrl === url
+  const handleDownloadClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!isDesktopDownload()) return
+    event.preventDefault()
+    void saveLocalFile(path).then(() => message.success(t('封面已保存')), () => message.error(t('下载失败，请稍后重试')))
+  }
+  const frameMode = design.frame_time !== undefined ? 'custom' : design.change_frame ? 'next' : 'keep'
+
+  return <section className="studio-cover-panel" aria-label={t('封面')}>
+    <div className="studio-cover-stage">
+      {pending ? (
+        <div className="studio-cover-placeholder" role="status">
+          <span className="spin" />
+          <span>{t('正在生成封面')}</span>
+        </div>
+      ) : missing ? (
+        <div className="studio-cover-placeholder">
+          <span>{t('封面')}</span>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="studio-cover-stage-btn"
+          aria-label={t('查看大图')}
+          title={t('查看大图')}
+          onClick={() => { if (hasImage) setLightboxOpen(true) }}
+        >
+          <img
+            src={url}
+            alt={t('封面')}
+            onLoad={() => setLoadedUrl(url)}
+            onError={() => { if (variantPath) setMissingVariantFile(true); else setFailedUrl(url) }}
+          />
+          {hasImage && (
+            <span className="studio-cover-zoom-pill">
+              <ZoomSvg />
+              <span>{t('查看大图')}</span>
+            </span>
+          )}
+        </button>
+      )}
     </div>
-    {!pending && !missing && <img src={url} alt={t('封面')} onLoad={() => setLoadedUrl(url)} onError={() => { if (variantPath) setMissingVariantFile(true); else setFailedUrl(url) }} />}
-    {!pending && (statusNotices.length > 0 ? statusNotices : (warning ? [warning] : [])).map(note => (
-      <span key={note} role="status" className="studio-muted">{note}</span>
-    ))}
-    {!pending && <div className="studio-cover-fields">
-      <label>{t('封面标题')}<input className="ac-input" value={headline ?? savedTitle} placeholder={job.title}
-        maxLength={100} onChange={e => setHeadline(e.target.value)} /></label>
-      <label>{t('封面风格')}<select value={design.recipe} onChange={e => setDesign({ ...design, recipe: e.target.value as CoverDesign['recipe'] })}>
-        {([['auto','自动'],['photo_focus','原帧排版'],['culture_editorial','文化访谈'],['tech_question','观点提问'],['bold_statement','鲜明态度']] as const)
-          .map(([value,label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
-      <label>{t('封面制作方式')}<select value={design.mode} onChange={e => setDesign({ ...design, mode: e.target.value as CoverDesign['mode'] })}>
-        <option value="crop_grade_text_only">{t('原帧排版')}</option><option value="editorial_edit">{t('模型编辑')}</option></select></label>
-      <label>{t('封面取帧')}<select disabled={frameLocked} value={design.frame_time ?? (design.change_frame ? 'next' : '')}
-        onChange={e => setDesign({ ...design, change_frame: e.target.value === 'next', frame_time: !e.target.value || e.target.value === 'next' ? undefined : Number(e.target.value) })}>
-        <option value="">{t('保留当前帧')}</option><option value="next">{t('重选镜头')}</option>
-        {times.map(at => <option key={at} value={at}>{at.toFixed(2)} s</option>)}</select></label>
-      {askReference && design.mode === 'editorial_edit' && <label><input type="checkbox" checked={referenceOnce} onChange={e => setReferenceOnce(e.target.checked)} /> {t('仅本次将所选视频帧发送给封面模型')}</label>}
-    </div>}
+
+    <div className="studio-cover-actions">
+      <Btn size="sm" variant="cta" loading={pending} disabled={pending} onClick={() => void generate()}>
+        {t(missing ? '生成封面' : '重新生成封面')}
+      </Btn>
+      {hasImage && (
+        <a className="ac-btn ac-btn--sm studio-cover-dl-btn" href={url} download={`${clip}.jpg`} onClick={handleDownloadClick}>
+          <DownloadSvg />
+          <span>{t('下载封面')}</span>
+        </a>
+      )}
+    </div>
+
+    {!pending && notices.length > 0 && (
+      <div className="studio-cover-notices">
+        {notices.map(note => (
+          <p key={note} role="status" className="studio-cover-notice">{note}</p>
+        ))}
+      </div>
+    )}
+
+    {!pending && (
+      <div className="studio-cover-form">
+        <div className="studio-cover-field">
+          <span className="studio-cover-field-label">{t('封面标题')}</span>
+          <input
+            className="ac-input"
+            aria-label={t('封面标题')}
+            value={headline ?? savedTitle}
+            placeholder={job.title}
+            maxLength={100}
+            onChange={e => setHeadline(e.target.value)}
+          />
+        </div>
+
+        <div className="studio-cover-field">
+          <span className="studio-cover-field-label">{t('封面风格')}</span>
+          <div className="studio-cover-chips" role="radiogroup" aria-label={t('封面风格')}>
+            {COVER_RECIPES.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={design.recipe === value}
+                className={`studio-cover-chip${design.recipe === value ? ' is-on' : ''}`}
+                onClick={() => setDesign({ ...design, recipe: value })}
+              >
+                {t(label)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="studio-cover-field studio-cover-field--row">
+          <span className="studio-cover-field-label">{t('封面制作方式')}</span>
+          <Segmented
+            size="sm"
+            ariaLabel={t('封面制作方式')}
+            value={design.mode}
+            options={[
+              { value: 'crop_grade_text_only', label: t('原帧排版') },
+              { value: 'editorial_edit', label: t('模型编辑') },
+            ]}
+            onChange={value => setDesign({ ...design, mode: value as CoverDesign['mode'] })}
+          />
+        </div>
+
+        {askReference && design.mode === 'editorial_edit' && (
+          <label className="studio-cover-check">
+            <input type="checkbox" checked={referenceOnce} onChange={e => setReferenceOnce(e.target.checked)} />
+            <span>{t('仅本次将所选视频帧发送给封面模型')}</span>
+          </label>
+        )}
+
+        {!frameLocked && (
+          <div className="studio-cover-field">
+            <div className="studio-cover-field--row">
+              <span className="studio-cover-field-label">{t('封面取帧')}</span>
+              <Segmented
+                size="sm"
+                ariaLabel={t('封面取帧')}
+                value={frameMode === 'next' ? 'next' : 'keep'}
+                options={[
+                  { value: 'keep', label: t('保留当前帧') },
+                  { value: 'next', label: t('重选镜头') },
+                ]}
+                onChange={value => setDesign({
+                  ...design,
+                  change_frame: value === 'next',
+                  frame_time: undefined,
+                })}
+              />
+            </div>
+            {times.length > 0 && (
+              <div className="studio-cover-times">
+                {times.map(at => {
+                  const selected = design.frame_time === at
+                  return (
+                    <button
+                      key={at}
+                      type="button"
+                      className={`studio-cover-time-chip ac-mono${selected ? ' is-on' : ''}`}
+                      onClick={() => setDesign({ ...design, change_frame: false, frame_time: selected ? undefined : at })}
+                    >
+                      {fmtDuration(at)}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    )}
+
     {error && <p className="studio-error" role="alert">{error}</p>}
+
+    {lightboxOpen && hasImage && (
+      <Dialog
+        open
+        onClose={() => setLightboxOpen(false)}
+        title={t('封面')}
+        className="studio-cover-lightbox"
+        footer={
+          <div className="studio-cover-lightbox-foot">
+            <a className="ac-btn ac-btn--cta ac-btn--sm studio-cover-dl-btn" href={url} download={`${clip}.jpg`} onClick={handleDownloadClick}>
+              <DownloadSvg />
+              <span>{t('下载封面')}</span>
+            </a>
+            <Btn size="sm" onClick={() => setLightboxOpen(false)}>{t('关闭')}</Btn>
+          </div>
+        }
+      >
+        <div className="studio-cover-lightbox-body">
+          <img src={url} alt={t('封面')} />
+        </div>
+      </Dialog>
+    )}
   </section>
 }
 

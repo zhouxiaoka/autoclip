@@ -24,7 +24,7 @@ import TemplateCloneModal from '../TemplateCloneModal'
 import type { FramingState, SilenceTrimState } from '../DraftSettingsPanel'
 import { cuesInScenes, upsertEditableCueText } from './virtualTimeline'
 
-export type InspectorTab = 'style' | 'text'
+export type InspectorTab = 'style' | 'text' | 'cover'
 
 const TITLE_MAX: Record<Packaging['audience_language'], number> = { zh: 12, en: 36, ja: 16 }
 
@@ -71,6 +71,8 @@ export default function EditorInspector({
   onTrimSilences,
   onUndoSilenceTrim,
   coverControl,
+  onExportForCover,
+  exportBusy,
   instruction,
   onInstructionChange,
   onRewrite,
@@ -98,6 +100,8 @@ export default function EditorInspector({
   onTrimSilences?: () => void
   onUndoSilenceTrim?: () => void
   coverControl?: React.ReactNode
+  onExportForCover?: () => void
+  exportBusy?: boolean
   instruction: string
   onInstructionChange: (value: string) => void
   onRewrite: () => void
@@ -202,7 +206,7 @@ export default function EditorInspector({
 
   return (
     <aside className="studio-wb-inspector" aria-label={t('成片设置')}>
-      <div className="studio-wb-inspector-tabs studio-wb-inspector-tabs--2">
+      <div className="studio-wb-inspector-tabs studio-wb-inspector-tabs--3">
         <Segmented
           size="sm"
           ariaLabel={t('成片设置')}
@@ -210,6 +214,7 @@ export default function EditorInspector({
           options={[
             { value: 'style', label: t('样式') },
             { value: 'text', label: t('文案与字幕') },
+            { value: 'cover', label: t('封面') },
           ]}
           onChange={value => setTab(value as InspectorTab)}
         />
@@ -368,10 +373,20 @@ export default function EditorInspector({
                   onChange={checked => patch({ original_audio: checked })}
                 />
               </Row>
-              {coverControl && (
-                <Row label={t('封面')}>{coverControl}</Row>
-              )}
             </div>
+          </div>
+        ) : tab === 'cover' ? (
+          <div className="studio-wb-stack">
+            {coverControl ?? (
+              <div className="studio-cover-empty">
+                <p className="studio-muted">{t('导出成片后会自动生成对应比例的封面')}</p>
+                {onExportForCover && (
+                  <Btn size="sm" variant="cta" loading={exportBusy} disabled={exportBusy} onClick={onExportForCover}>
+                    {t('导出并生成封面')}
+                  </Btn>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <div className="studio-wb-stack">

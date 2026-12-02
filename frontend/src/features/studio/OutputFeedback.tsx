@@ -119,10 +119,13 @@ export default function OutputFeedback({
       className="studio-feedback-dialog"
       footer={
         <div className="studio-output-feedback-foot">
-          <span className="studio-output-feedback-privacy">{t('不含视频与字幕内容')}</span>
-          <Btn size="sm" variant="cta" disabled={!canSubmit || submitting} onClick={() => void submitTags()}>
-            {t('提交反馈')}
-          </Btn>
+          <span className="studio-output-feedback-privacy">{t('仅提交文字与标签，不含视频与字幕内容')}</span>
+          <div className="studio-output-feedback-foot-btns">
+            <Btn size="sm" variant="text" onClick={onDone}>{t('取消')}</Btn>
+            <Btn size="sm" variant="cta" disabled={!canSubmit || submitting} onClick={() => void submitTags()}>
+              {t('提交反馈')}
+            </Btn>
+          </div>
         </div>
       }
     >
