@@ -1,0 +1,41 @@
+{
+  "version": "1.6.7",
+  "commit": "6915d8ea0f8b56ae153f189fd2e05aafb807a104",
+  "build_run_id": 46859299635,
+  "regressions": {
+    "v167-llm-routing-and-error-classification": {
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "completed_at": "2026-12-02T12:00:37Z",
+      "status": "passed",
+      "summary": "Verified inside installed 1.6.7 bundles on both macOS arm64 and Windows x64: Ollama HTTP 404 'model ... not found' classified as error_type=model_not_found during live /api/v1/settings/ai-models/test; Gemini 3-preview 503 fallback includes gemini-3.5-flash-lite; Cloudflare 522 HTML classified as upstream_unavailable; unknown validation probe does not block analysis routing; full local quality gate passed 5,522/5,522 backend tests + 1,143/1,143 frontend tests."
+    },
+    "v167-render-font-fallback-and-hook-layout": {
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "completed_at": "2026-12-02T12:00:37Z",
+      "status": "passed",
+      "summary": "Verified inside installed 1.6.7 bundles on both platforms: bundled NotoSansSC-Medium fallback resolves cleanly (plus macOS STHeiti->Heiti SC), Hangul width returns full-width 2.0, overlong hook title truncates cleanly with ellipsis (1..3 lines) without layout crash, and FCPXML 1.10 export places <adjust-transform> before <marker>/<title> on real rendered drafts."
+    },
+    "v167-windows-state-replace-retry-window": {
+      "platforms": [
+        "windows-x64"
+      ],
+      "completed_at": "2026-12-02T12:00:37Z",
+      "status": "passed",
+      "summary": "Verified on live Windows Server 2025 x64 inside installed 1.6.7 portable Python: studio store._replace_state recovers from 4 consecutive WinError 32 sharing violations (5 total attempts across 1.75s backoff window) and atomically commits state JSON; CI Windows media runtime regressions also passed."
+    },
+    "v167-macos-retina-dmg-installer": {
+      "platforms": [
+        "macos-arm64"
+      ],
+      "completed_at": "2026-12-02T11:53:30Z",
+      "status": "passed",
+      "summary": "Verified installed AutoClip Desktop_1.6.7_aarch64.dmg from Desktop Build 46859299635: mounts cleanly with deterministic .DS_Store (AutoClip Desktop.app at (185,220), Applications -> /Applications symlink at (475,220)), HiDPI .background.tiff (775,560 B, Instrument Serif upright Auto + italic Clip + Geist 'Drag to Applications', zero hardcoded Chinese), custom .VolumeIcon.icns, CFBundleShortVersionString=1.6.7, and intact strict ad-hoc arm64 codesign seal (20,789 files)."
+    }
+  }
+}

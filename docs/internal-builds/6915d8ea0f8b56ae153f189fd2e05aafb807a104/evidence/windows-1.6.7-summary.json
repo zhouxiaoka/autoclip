@@ -1,0 +1,161 @@
+{
+  "platform": "windows-x64",
+  "version": "1.6.7",
+  "commit": "6915d8ea0f8b56ae153f189fd2e05aafb807a104",
+  "build_run_id": 46859299635,
+  "package": {
+    "filename": "AutoClip Desktop_1.6.7_x64-setup.exe",
+    "sha256": "db8608d3edc5b62bba1b1e522688ac1af3877a465de9f51aa5c61bc9133cb07a"
+  },
+  "environment": {
+    "os": "Microsoft Windows Server 2025 Datacenter x64 (Build 10.0.26100)",
+    "machine": "Cloud x64 VM in China mainland (interactive Session 2); SignPath test-signed internal candidate",
+    "portable_python": "3.13.13",
+    "bundled_ffmpeg": "9.0.2",
+    "installed_exe_sha256": "2b5ae38ea1b472124c522428bd88e0d1445b2f4acc9cc38ca84dc0d2e8004fa3"
+  },
+  "checks": {
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-02T11:48:42Z",
+      "summary": "Verified SHA-256 of AutoClip Desktop_1.6.7_x64-setup.exe against internal-build-provenance.json, ran silent install (ProductVersion 1.6.7, SignPath test-signing cert CN=Test certificate for 'AutoClip [OSS]'), launched real autoclip-desktop.exe in interactive Session 2 (6 msedgewebview2.exe processes, bundled Python 3.13.13 + FFmpeg 9.0.2 healthy on local desktop port), and verified clean close left 0 orphan processes.",
+      "session_id": 2,
+      "webview2_processes": 6,
+      "backend_healthy": true,
+      "orphans_after_close": 0
+    },
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-02T11:51:15Z",
+      "summary": "Upgraded installed 1.6.7 over legacy data dir with DashScope key, blank-model cover connection, and privacy opt-out; masked credential and privacy opt-out preserved cleanly without blocking model settings."
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-02T11:51:19Z",
+      "summary": "Tested and saved real DashScope qwen-plus + qwen-audio-3.1-asr-flash on Windows x64; resave omitting api_key preserved credential."
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-02T11:51:19Z",
+      "summary": "Invalid DashScope API key cleanly rejected with error_type=invalid_key without hanging; corrected key saved and succeeded."
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-02T11:58:03Z",
+      "provider": "dashscope",
+      "model": "qwen-plus",
+      "input": "bundled example spoken MP4 + SRT (Chinese/space filename)",
+      "elapsed_sec": 403.6,
+      "mp4": {
+        "bytes": 22680478,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 89.92,
+        "decode_errors": 0
+      }
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-02T11:59:01Z",
+      "provider": "dashscope",
+      "asr_model": "qwen-audio-3.1-asr-flash",
+      "analysis_model": "qwen-plus",
+      "input": "45s spoken MP4 without SRT",
+      "elapsed_sec": 57.4,
+      "mp4": {
+        "bytes": 11757381,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 46.82,
+        "decode_errors": 0
+      }
+    },
+    "link_import": {
+      "status": "blocked_datacenter_ip",
+      "completed_at": "2026-12-02T11:59:03Z",
+      "elapsed_sec": 2.1,
+      "error_code": "source_blocked",
+      "summary": "WinQA datacenter IP returned clean failure error_code=source_blocked billable_calls=0"
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-02T12:00:37Z",
+      "provider": "dashscope",
+      "model": "qwen4-max",
+      "input": "45s silent MP4 with allow_send_frame=true",
+      "elapsed_sec": 94.0,
+      "mp4": {
+        "bytes": 3940402,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 17.3,
+        "decode_errors": 0
+      }
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-02T12:00:37Z",
+      "summary": "Verified all 3 real rendered Windows MP4 outputs with bundled ffprobe.exe 9.0.2 and full-file ffmpeg.exe decode (0 errors) plus FCPXML 1.10 export.",
+      "outputs": {
+        "local_with_subtitles": {
+          "bytes": 22680478,
+          "width": 1080,
+          "height": 1920,
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 89.92,
+          "decode_errors": 0
+        },
+        "local_without_subtitles": {
+          "bytes": 11757381,
+          "width": 1080,
+          "height": 1920,
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 46.82,
+          "decode_errors": 0
+        },
+        "visual_generation": {
+          "bytes": 3940402,
+          "width": 1080,
+          "height": 1920,
+          "video_codec": "h264",
+          "audio_codec": null,
+          "duration_sec": 17.3,
+          "decode_errors": 0
+        }
+      }
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-02T12:00:37Z",
+      "summary": "Verified analytics & crash_reports opt-out persist via PUT /api/v1/settings/analytics-consent and /privacy to isolated privacy.json on Windows x64."
+    }
+  },
+  "regressions": {
+    "ollama_404_model_not_found_win": {
+      "status": "passed",
+      "platform": "windows-x64",
+      "completed_at": "2026-12-02T11:51:18Z",
+      "summary": "Installed Windows 1.6.7 backend classified Ollama HTTP 404 model-not-found as error_type=model_not_found."
+    },
+    "fcpxml_110_dtd_order_win": {
+      "status": "passed",
+      "platform": "windows-x64",
+      "completed_at": "2026-12-02T11:58:03Z",
+      "summary": "Exported real FCPXML 1.10 on Windows x64; verified <adjust-transform> precedes <marker>/<title>."
+    },
+    "installed_bundle_v167_fixes_win": {
+      "status": "passed",
+      "platform": "windows-x64",
+      "completed_at": "2026-12-02T12:00:37Z",
+      "summary": "Verified inside installed Windows x64 1.6.7 (6915d8ea) bundle: WinError 32 state-replace 5-attempt/1.75s retry, bundled CJK font fallback, Hangul width, Gemini 3-preview 503->3.5-flash-lite, Cloudflare 522->upstream_unavailable, Ollama 404->model_not_found, unknown probe non-blocking, and overlong hook ellipsis truncation."
+    }
+  }
+}
