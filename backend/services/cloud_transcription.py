@@ -186,11 +186,11 @@ def _send_chunk(client, connection, model, audio, language):
     headers = {'Authorization': 'Bearer ' + endpoint['api_key']} if endpoint['api_key'] else {}
     if route == 'dashscope':
         base = (connection.base_url or 'https://dashscope.aliyuncs.com/compatible-mode/v1').strip().rstrip('/')
-        for suffix in ('/compatible-mode/v1', '/compatible-mode'):
-            if base.endswith(suffix):
-                base = base[:-len(suffix)].rstrip('/')
-                break
         if not base.endswith('/api/v1'):
+            for suffix in ('/compatible-mode/v1', '/compatible-mode', '/v1'):
+                if base.endswith(suffix):
+                    base = base[:-len(suffix)].rstrip('/')
+                    break
             base += '/api/v1'
         params = {'format': 'wav', 'sample_rate': '16000'}
         if language != 'auto':

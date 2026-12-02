@@ -543,16 +543,19 @@ def _ollama_thinking_chat_kwargs(base_url: Optional[str], request: Dict[str, Any
 
 
 def _strip_thinking_extra_body(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    extra = payload.get("extra_body")
     keys = ("enable_thinking", "thinking", "think", "reasoning_effort")
-    if not isinstance(extra, dict) or not any(k in extra for k in keys):
+    extra = payload.get("extra_body")
+    has_extra = isinstance(extra, dict) and any(k in extra for k in keys)
+    has_top = any(k in payload for k in keys)
+    if not has_extra and not has_top:
         return None
-    stripped_extra = {k: v for k, v in extra.items() if k not in keys}
-    cleaned = dict(payload)
-    if stripped_extra:
-        cleaned["extra_body"] = stripped_extra
-    else:
-        cleaned.pop("extra_body", None)
+    cleaned = {k: v for k, v in payload.items() if k not in keys}
+    if has_extra:
+        stripped_extra = {k: v for k, v in extra.items() if k not in keys}
+        if stripped_extra:
+            cleaned["extra_body"] = stripped_extra
+        else:
+            cleaned.pop("extra_body", None)
     return cleaned
 
 
@@ -747,6 +750,9 @@ class OpenAIProvider(LLMProvider):
                     retry_payload = _strip_thinking_extra_body(payload)
                     if retry_payload is not None:
                         logger.info("接口拒绝关闭思考参数，移除 thinking/enable_thinking 后重试一次 (%s)", sanitize_model(model))
+                    elif is_local_url(self.base_url) and payload.get("stream") is True:
+                        retry_payload = {**payload, "stream": False}
+                        logger.info("本地接口返回 400，改用非流式重试一次 (%s)", sanitize_model(model))
                 if retry_payload is None:
                     raise
                 # The manager reserved the first SDK call, not this compatibility
@@ -854,7 +860,7 @@ def gemini_fallback_candidates(
     if not bare.startswith("gemini-"):
         return ()
     if status == 404:
-        if bare in _GEMINI_RETIRED_PRESET_MODELS or bare.startswith("gemini-3."):
+        if bare in _GEMINI_RETIRED_PRESET_MODELS or bare.startswith(("gemini-3.", "gemini-3-")):
             pool = (_GEMINI_FALLBACK_MODEL, _GEMINI_3X_LITE_FALLBACK, _GEMINI_LITE_FALLBACK_MODEL)
         elif bare.startswith("gemini-2.5-"):
             # Google retired Gemini 2.5 for new keys on 2026-12-01; fall back to 3.x Flash tiers.
@@ -950,7 +956,7 @@ class GeminiProvider(LLMProvider):
                     except requests.HTTPError as fb_err:
                         last_err = fb_err
                         fb_status = getattr(getattr(fb_err, 'response', None), 'status_code', None)
-                        if fb_status != 404:
+                        if fb_status not in (404, 503) and not (fb_status == 429 and clip_job_active()):
                             raise
                 if result is None:
                     raise last_err

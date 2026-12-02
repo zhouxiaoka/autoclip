@@ -96,6 +96,7 @@ _MODEL_HINTS = (
     "model_not_found", "does not exist", "model not exist", "no available channel",
     "没有可用渠道", "模型不存在", "is not found",
 )
+_MODEL_NOT_FOUND_RE = re.compile(r"\bmodel\b.{0,80}\bnot\s+found\b")
 _RATE_HINTS = ("rate limit", "too many requests", "retry later", "throttl", "频率")
 _TIMEOUT_HINTS = ("timeout", "timed out", "deadline exceeded", "read timed out")
 _CONNECTION_HINTS = (
@@ -312,7 +313,10 @@ def _from_hints(blob: str, status: int | None) -> UpstreamErrorType | None:
         return UpstreamErrorType.INSUFFICIENT_QUOTA
     if _channel_outage(blob) and status in {500, 502, 503, 504}:
         return None
-    if _contains(blob, _MODEL_HINTS) and status in {400, 404, 503, None}:
+    if (
+        _contains(blob, _MODEL_HINTS)
+        or (status in {400, 404} and bool(_MODEL_NOT_FOUND_RE.search(blob)))
+    ) and status in {400, 404, 503, None}:
         return UpstreamErrorType.MODEL_NOT_FOUND
     if status == 429 or (status is None and _contains(blob, _RATE_HINTS)):
         if _contains(blob, _RATE_HINTS) and status in {429, None}:

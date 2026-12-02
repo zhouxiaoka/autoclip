@@ -518,3 +518,21 @@ test('a real catalog draft accepts empty/default metadata on first save without 
   assert.deepEqual(plain(options.wireRequestOptions(merged.connections[0]).http_headers), { 'X-Workspace': 'fixture-first-save' })
   assert.equal(options.requestScopeIdentity(row), options.requestScopeIdentity(returned.connections[0]))
 })
+
+test('connected chatgpt_subscription connection is ready and persistable even before has_key reload', () => {
+  const siwc = conn('chatgpt_subscription', 'chatgpt_subscription', {
+    api_key: '',
+    has_key: false,
+    oauth_status: {
+      supported: true,
+      connected: true,
+      status: 'connected',
+      account_label: 'user@example.com',
+      needs_reauth: false,
+    },
+  })
+  assert.equal(logic.connectionReady(siwc), true)
+  assert.equal(logic.persistableConnection(siwc, new Set()), true)
+  const doc = { ...fresh(), analysis: null, connections: [siwc] }
+  assert.equal(logic.saveIssue(doc, true), null)
+})

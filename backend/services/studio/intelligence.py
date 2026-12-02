@@ -163,6 +163,30 @@ def _http_error_detail(error) -> str:
     return detail
 
 
+_VISION_REJECT_400_TOKENS = (
+    'image_url',
+    'does not support image',
+    'does not support vision',
+    'not support image',
+    'not support vision',
+    'not a multimodal',
+    'multimodal',
+    'cannot read image',
+    'invalid image',
+    'unsupported content type',
+    'vision is not supported',
+    '不支持图片',
+    '不支持图像',
+    '不支持视觉',
+    '不支持多模态',
+)
+
+
+def _rejects_vision_400(detail: str) -> bool:
+    low = (detail or '').lower()
+    return any(tok in low for tok in _VISION_REJECT_400_TOKENS)
+
+
 from contextlib import contextmanager
 import contextvars
 
@@ -350,6 +374,12 @@ def vision_call(content, config=None, *, allow_event_list=False):
                         _telem['retries'] += 1
                         body = {k: v for k, v in body.items() if k not in ('enable_thinking', 'thinking', 'think', 'reasoning_effort')}
                         result = load(body)
+                    elif error.code == 400 and is_local_url(base) and body.get('stream') is True:
+                        error.close()
+                        read_detail['text'] = None
+                        _telem['retries'] += 1
+                        body = {**body, 'stream': False}
+                        result = load(body)
                     else:
                         raise
             except TimeoutError:
@@ -384,8 +414,14 @@ def vision_call(content, config=None, *, allow_event_list=False):
                         _telem['retries'] += 1
                         body = build_body(model)
                         continue
-                # The saved id is gone. Ask the account list once and retry that call once.
-                if allow_substitute and not tried_substitute and info.error_type is UpstreamErrorType.MODEL_NOT_FOUND:
+                # The saved id is gone, or rejected image input on a preset model.
+                # Ask the account list once and retry that call once.
+                vision_400_unsupported = (status == 400 and _rejects_vision_400(detail))
+                if (
+                    allow_substitute
+                    and not tried_substitute
+                    and (info.error_type is UpstreamErrorType.MODEL_NOT_FOUND or vision_400_unsupported)
+                ):
                     tried_substitute = True
                     alt = resolve_available_model(
                         base_url=base, api_key=key, provider=provider,
@@ -396,6 +432,12 @@ def vision_call(content, config=None, *, allow_event_list=False):
                         model = alt
                         body = build_body(model)
                         continue
+                if vision_400_unsupported:
+                    raise failure(
+                        'vision_unsupported',
+                        '当前模型不支持图片输入，已自动退回字幕分析或请改用支持视觉的模型。',
+                        status,
+                    ) from None
                 if status == 429:
                     message = '视觉模型请求过于频繁，请稍后手动重试；不会自动重复请求'
                 else:
