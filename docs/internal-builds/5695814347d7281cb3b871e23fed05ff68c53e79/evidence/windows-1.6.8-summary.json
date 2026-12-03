@@ -1,0 +1,115 @@
+{
+  "platform": "windows-x64",
+  "version": "1.6.8",
+  "commit": "5695814347d7281cb3b871e23fed05ff68c53e79",
+  "build_run_id": 47122765824,
+  "package": {
+    "filename": "AutoClip Desktop_1.6.8_x64-setup.exe",
+    "sha256": "34a30dcc3bd2fdfd857951f4f6541b0cecce8dd3669540b5ea54eb68ce873fa4"
+  },
+  "environment": {
+    "os": "Microsoft Windows Server 2025 Datacenter x64 (Build 10.0.26100)",
+    "machine": "Cloud x64 VM in China mainland (interactive Session 2); SignPath test-signed internal candidate",
+    "portable_python": "3.13.13",
+    "bundled_ffmpeg": "9.0.2",
+    "installed_exe_sha256": "e03c88c8fddd5fdb709f619057e83410c4244a8b270a28acc4cc4fdaadb9e516",
+    "binary_changed_vs_167": true
+  },
+  "checks": {
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:45:06Z",
+      "summary": "Verified SHA-256 of AutoClip Desktop_1.6.8_x64-setup.exe against internal-build-provenance.json, ran silent upgrade install (ProductVersion 1.6.8, SignPath test-signing cert CN=Test certificate for 'AutoClip [OSS]'), launched real autoclip-desktop.exe in interactive Session 2 (12 msedgewebview2.exe processes, bundled Python 3.13.13 + FFmpeg 9.0.2 healthy on PID-bound port), captured live Session 2 WebView2 UI screenshot confirming 1.6.8 home screen and always-visible templates, and verified clean close left 0 desktop and 0 orphan python processes.",
+      "session_id": 2,
+      "webview2_processes": 12,
+      "backend_healthy": true,
+      "orphans_after_close": 0
+    },
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:32:37Z",
+      "summary": "Upgraded over v1.6.7 preserving existing user projects, saved provider connection, and privacy opt-out without blocking model settings."
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:32:38Z",
+      "summary": "Tested and saved real DashScope qwen-plus + qwen-audio-3.1-asr-flash + qwen4-max on Windows x64; blank-key resave preserved stored credential."
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:32:37Z",
+      "summary": "Invalid DashScope API key cleanly rejected with error_type=invalid_key without hanging; corrected key saved and succeeded."
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:37:41Z",
+      "provider": "dashscope",
+      "model": "qwen-plus",
+      "input": "bundled example spoken MP4 + SRT (Chinese/space filename)",
+      "elapsed_sec": 303.7,
+      "draft_count": 4,
+      "reg_798_server_ease_roundtrip_ok": true,
+      "mp4": {
+        "bytes": 12709812,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 51.59,
+        "decode_errors": 0
+      }
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:39:01Z",
+      "provider": "dashscope",
+      "asr_model": "qwen-audio-3.1-asr-flash",
+      "analysis_model": "qwen-plus",
+      "input": "45s spoken MP4 without SRT",
+      "elapsed_sec": 79.5,
+      "mp4": {
+        "bytes": 11828606,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 46.89,
+        "decode_errors": 0
+      }
+    },
+    "link_import": {
+      "status": "blocked_datacenter_ip",
+      "completed_at": "2026-12-03T16:39:05Z",
+      "elapsed_sec": 4.2,
+      "error_code": "source_blocked",
+      "summary": "WinQA China-mainland cloud VM datacenter IP returned clean failure error_code=source_blocked in 4.2s with 0 crashes and billable_calls=0; covered by owner_waiver (same condition as v1.6.7) with live public Bilibili link_import passed on macOS arm64 1.6.8 DMG."
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:40:18Z",
+      "provider": "dashscope",
+      "model": "qwen4-max",
+      "input": "45s silent MP4 with allow_send_frame=true",
+      "elapsed_sec": 73.4,
+      "mp4": {
+        "bytes": 2307119,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 10.3,
+        "decode_errors": 0
+      }
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:40:18Z",
+      "summary": "Verified all 3 real rendered Windows MP4 outputs (SRT Chinese/space filename, No-SRT DashScope ASR, Visual) with bundled ffprobe.exe 9.0.2 and full-file ffmpeg.exe decode (0 errors) plus FCPXML 1.10 export."
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:32:37Z",
+      "summary": "Verified analytics & crash_reports opt-out persist via PUT /api/v1/settings/analytics-consent and /privacy on live Windows x64 1.6.8 desktop backend."
+    }
+  }
+}
