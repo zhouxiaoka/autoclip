@@ -12,10 +12,10 @@ function history(i18n){
   'react/jsx-runtime':require('react/jsx-runtime'),
   'react-i18next':{useTranslation:()=>({t:s=>i18n.t(s)})},
   '../../i18n':{t:s=>i18n.t(s),getLocale:()=>i18n.language},
-  '../../ui':{Dialog:p=>React.createElement('section',null,p.children),ProgressLine:()=>null},
-  'react-router-dom':{Link:p=>React.createElement('a',{href:p.to},p.children)},
+  '../../ui':{Dialog:p=>React.createElement('section',{className:p.className},p.children),ProgressLine:()=>null,Icon:{Film:()=>null,Down:()=>null,External:()=>null}},
+  'react-router-dom':{Link:p=>React.createElement('a',{href:p.to,className:p.className},p.children)},
   './outputVariantPublish':require('./load-ts.cjs').loadTs(path.join(root,'outputVariantPublish.ts')),
-  './StudioDownloadLink':{default:()=>null},
+  './StudioDownloadLink':{default:p=>React.createElement('a',{className:p.className,href:`/download/${p.jobId}`},i18n.t('下载成片'))},
  }
  runInSandbox(ts.transpileModule(fs.readFileSync(path.join(root,'ExportHistory.tsx'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:id=>{assert.ok(mocks[id],id);return mocks[id]}})
  return exports.default
@@ -26,11 +26,14 @@ test('export history renders localized server warnings/restart errors in all eig
  const base={title,draft_id:'draft-2',revision:2,created_at:'2026-09-25T00:00:00Z'}
  const table=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../backend/core/failure_messages.json'),'utf8'))
  const restart=table.service_restarted
- const jobs=[{...base,job_id:'ok',status:'completed',result:{warnings:[title]}},{...base,job_id:'restart',status:'failed',error:restart},{...base,job_id:'unknown',status:'failed',error:unknown}]
+ const jobs=[{...base,job_id:'ok',status:'completed',result:{warnings:[title]}},{...base,job_id:'restart',status:'failed',error:restart},{...base,job_id:'unknown',status:'failed',error:unknown},{...base,job_id:'queued',status:'queued',percent:0}]
  for(const lang of langs){
   await i.changeLanguage(lang)
   const html=renderToStaticMarkup(React.createElement(History,{open:true,onClose(){},projectId:'p',jobs}))
   assert.ok(html.includes('/project/p/studio/draft-2?publish=ok'),lang+' publish link')
+  assert.match(html,/class="studio-history-actions"><a class="ac-btn studio-history-download" href="\/download\/ok"[^>]*>[^<]+<\/a><a [^>]*class="ac-btn studio-history-publish"/)
+  assert.equal((html.match(/class="studio-history-actions"/g)||[]).length,1,lang+' only completed jobs have actions')
+  assert.ok(html.includes(catalogs[lang].排队中),lang+' queued export')
   assert.ok(html.includes('<b>'+title+'</b>'),lang+' source title preserved')
   assert.ok(html.includes(catalogs[lang][title]),lang+' warning')
   assert.ok(html.includes(catalogs[lang][restart].replaceAll("'", '&#x27;')),lang+' restart')

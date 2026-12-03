@@ -192,7 +192,7 @@ test('ExportHistory displays matched variant post title consistently with result
     'react/jsx-runtime': require('react/jsx-runtime'),
     'react-i18next': { useTranslation: () => ({ t: s => s }) },
     '../../i18n': { t: s => s, getLocale: () => 'zh' },
-    '../../ui': { Dialog: p => React.createElement('section', null, p.children), ProgressLine: () => null },
+    '../../ui': { Dialog: p => React.createElement('section', null, p.children), ProgressLine: () => null, Icon: { Film: () => null, Down: () => null, External: () => null } },
     'react-router-dom': { Link: p => React.createElement('a', { href: p.to }, p.children) },
     './outputVariantPublish': loadTs(path.join(root, 'outputVariantPublish.ts')),
     './StudioDownloadLink': { default: () => null },
