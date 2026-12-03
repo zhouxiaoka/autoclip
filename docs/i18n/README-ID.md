@@ -307,7 +307,16 @@ Di dalam Docker, `localhost` mengacu pada kontainer itu sendiri. Arahkan ke alam
       Terima kasih kepada <strong>APIMart</strong> yang telah mensponsori proyek ini! <strong>APIMart</strong> adalah platform API berbiaya rendah untuk pembuatan gambar &amp; video AI — GPT-Image-2 mulai dari <strong>$0.006/gambar</strong>, <strong>160+</strong> gambar per dolar. Satu API asinkron mencakup gambar dan video sekaligus: kirim tugas, dapatkan ID, ambil hasil melalui polling atau callback. Proses puluhan ribu gambar secara batch tanpa timeout, ganti model tanpa mengubah kode. Bayar sesuai pemakaian tanpa biaya bulanan — <a href="https://go.apimart.ai/tw-autoclip">daftar di sini</a> untuk memulai.
     </td>
   </tr>
-  </table>
+  <tr>
+    <td align="center" width="140">
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><strong>SSY Cloud</strong></a>
+    </td>
+    <td>
+      Terima kasih kepada <strong>SSY Cloud (胜算云)</strong> yang telah mensponsori AutoClip! <strong>SSY Cloud</strong> adalah gateway router model AI serba guna yang kompatibel dengan OpenAI — satu API key untuk model bahasa, visi, gambar, dan video terkemuka, dengan endpoint yang sudah terpasang di AutoClip. Daftar melalui <a href="https://www.shengsuanyun.com/?from=AutoClip">tautan AutoClip ini</a> untuk mendapatkan <strong>bonus saldo ¥5</strong>.
+    </td>
+  </tr>
+</table>
 
 ## Tautan rekomendasi
 

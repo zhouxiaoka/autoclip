@@ -305,7 +305,16 @@ Dentro de Docker, `localhost` es el contenedor. Usa una dirección del host alca
       ¡Gracias a <strong>APIMart</strong> por patrocinar este proyecto! <strong>APIMart</strong> es una plataforma de API de bajo coste para la generación de imágenes y vídeos con IA: GPT-Image-2 desde <strong>$0.006/image</strong>, más de <strong>160</strong> imágenes por dólar. Una sola API asíncrona cubre imagen y vídeo: envía una tarea, recibe un ID y obtén los resultados mediante polling o callback. Procesa decenas de miles de imágenes por lotes sin tiempos de espera y cambia de modelo sin modificar el código. Pago por uso, sin cuota mensual — <a href="https://go.apimart.ai/tw-autoclip">regístrate aquí</a> para empezar.
     </td>
   </tr>
-  </table>
+  <tr>
+    <td align="center" width="140">
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><strong>SSY Cloud</strong></a>
+    </td>
+    <td>
+      ¡Gracias a <strong>SSY Cloud (胜算云)</strong> por patrocinar AutoClip! <strong>SSY Cloud</strong> es una pasarela todo en uno compatible con OpenAI: una sola clave API da acceso a los principales modelos de lenguaje, visión, imagen y video, con el endpoint preconfigurado en AutoClip. Regístrate con este <a href="https://www.shengsuanyun.com/?from=AutoClip">enlace de AutoClip</a> para recibir <strong>¥5 de crédito gratis</strong>.
+    </td>
+  </tr>
+</table>
 
 ## Preguntas frecuentes
 

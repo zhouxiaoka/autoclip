@@ -358,6 +358,15 @@ Pomiary wykonane na komputerze Mac z Apple Silicon (koszt LLM oszacowany dla `qw
       Podziękowania dla <strong>APIMart</strong> za sponsorowanie AutoClip! <strong>APIMart</strong> to niskokosztowa platforma API do generowania obrazów i wideo AI — GPT-Image-2 już od <strong>$0.006/obraz</strong> (<strong>160+</strong> obrazów za dolara). Jedno asynchroniczne API obsługuje zarówno obrazy, jak i wideo: wyślij zadanie, odbierz ID i pobierz wyniki przez polling lub callback. Przetwarzaj dziesiątki tysięcy obrazów wsadowo bez przekroczeń czasu i przełączaj modele bez zmian w kodzie. Płatność za zużycie bez miesięcznego abonamentu — <a href="https://go.apimart.ai/tw-autoclip">zarejestruj się tutaj</a>.
     </td>
   </tr>
+  <tr>
+    <td align="center" width="140">
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><strong>SSY Cloud</strong></a>
+    </td>
+    <td>
+      Dziękujemy <strong>SSY Cloud (胜算云)</strong> za sponsorowanie AutoClip! <strong>SSY Cloud</strong> to kompleksowa brama modeli AI zgodna z OpenAI — jeden klucz API daje dostęp do czołowych modeli językowych, wizyjnych, graficznych i wideo, z gotowym presetem w AutoClip. Zarejestruj się przez ten <a href="https://www.shengsuanyun.com/?from=AutoClip">link AutoClip</a>, aby otrzymać <strong>¥5 darmowych środków</strong>.
+    </td>
+  </tr>
 </table>
 
 ## Transkrypcja w chmurze (Alibaba Cloud)

@@ -305,7 +305,16 @@ Docker 存取宿主機模型服務時，`localhost` 指向容器本身，需改�
       感謝 <strong>APIMart</strong> 贊助了本專案！<strong>APIMart</strong> 是專注於 AI 圖片／影片生成的低價 API 平台，GPT-Image-2 低至 <strong>$0.006/張</strong>，1 美元可產出 <strong>160+</strong> 張圖片。圖片、影片一套非同步 API 通吃，送出任務取得 ID、透過回呼取得結果，大量批次處理上萬張不逾時、更換模型免改程式碼。依用量計費、無月費，透過此<a href="https://go.apimart.ai/tw-autoclip">註冊連結</a>註冊即可開始使用。
     </td>
   </tr>
-  </table>
+  <tr>
+    <td align="center" width="140">
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="勝算雲" width="88"></a><br>
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><strong>勝算雲</strong></a>
+    </td>
+    <td>
+      感謝 <strong>勝算雲（SSY Cloud）</strong> 贊助了本專案！<strong>勝算雲</strong> 是一站式 AI 模型聚合路由平台，一個 API Key 即可呼叫主流語言、視覺、圖像與影片大模型，完整相容 OpenAI 介面，AutoClip 已內建預設位址，開箱即用。透過此 AutoClip 專屬<a href="https://www.shengsuanyun.com/?from=AutoClip">註冊連結</a>註冊即可獲得 <strong>5 元體驗餘額</strong>。
+    </td>
+  </tr>
+</table>
 
 ## 推薦連結
 

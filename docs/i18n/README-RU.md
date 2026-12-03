@@ -305,7 +305,16 @@ docker compose up -d --build
       Благодарим <strong>APIMart</strong> за поддержку этого проекта! <strong>APIMart</strong> — недорогая API-платформа для генерации изображений и видео с помощью ИИ: GPT-Image-2 от <strong>$0.006/image</strong>, более <strong>160</strong> изображений за один доллар. Один асинхронный API охватывает и изображения, и видео: отправьте задачу, получите ID и заберите результат опросом или через callback. Пакетная обработка десятков тысяч изображений без таймаутов, смена модели без изменения кода. Оплата по факту использования, без ежемесячной платы — <a href="https://go.apimart.ai/tw-autoclip">зарегистрируйтесь здесь</a>, чтобы начать.
     </td>
   </tr>
-  </table>
+  <tr>
+    <td align="center" width="140">
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><strong>SSY Cloud</strong></a>
+    </td>
+    <td>
+      Спасибо <strong>SSY Cloud (胜算云)</strong> за спонсорскую поддержку AutoClip! <strong>SSY Cloud</strong> — единый OpenAI-совместимый шлюз AI-моделей: один API-ключ открывает доступ к ведущим языковым, визуальным, графическим и видеомоделям, а адрес уже преднастроен в AutoClip. Зарегистрируйтесь по этой <a href="https://www.shengsuanyun.com/?from=AutoClip">ссылке AutoClip</a>, чтобы получить <strong>¥5 бонусного баланса</strong>.
+    </td>
+  </tr>
+</table>
 
 ## Частые вопросы
 

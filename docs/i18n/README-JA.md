@@ -305,7 +305,16 @@ Docker 内の `localhost` はコンテナ自身です。ホストのモデルに
       本プロジェクトをスポンサーしてくださった <strong>APIMart</strong> に感謝します！<strong>APIMart</strong> は AI 画像・動画生成向けの低価格 API プラットフォームです。GPT-Image-2 は <strong>$0.006/image</strong> から、1 ドルで <strong>160</strong> 枚以上の画像を生成できます。画像と動画を一つの非同期 API で扱えます。タスクを送信して ID を受け取り、ポーリングまたはコールバックで結果を取得します。タイムアウトなしで数万枚を一括処理でき、コードを変えずにモデルを切り替えられます。月額料金のない従量課金です。<a href="https://go.apimart.ai/tw-autoclip">こちらから登録</a>して始められます。
     </td>
   </tr>
-  </table>
+  <tr>
+    <td align="center" width="140">
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><strong>SSY Cloud</strong></a>
+    </td>
+    <td>
+      AutoClip をご支援いただいている <strong>SSY Cloud（勝算雲）</strong> に感謝します！<strong>SSY Cloud</strong> は OpenAI 互換のオールインワン AI モデルゲートウェイで、1 つの API キーで主要な言語・ビジョン・画像・動画モデルを利用でき、エンドポイントも AutoClip にプリセット済みです。こちらの <a href="https://www.shengsuanyun.com/?from=AutoClip">AutoClip 専用登録リンク</a> から登録すると <strong>5 元分のクレジット</strong> が付与されます。
+    </td>
+  </tr>
+</table>
 
 ## よくある質問
 

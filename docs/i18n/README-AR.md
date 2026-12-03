@@ -358,6 +358,15 @@ docker compose up -d --build
       شكرًا لـ <strong>APIMart</strong> على رعاية AutoClip! تُعد <strong>APIMart</strong> منصة API منخفضة التكلفة لتوليد الصور والفيديو بالذكاء الاصطناعي — GPT-Image-2 بدءًا من <strong>$0.006/صورة</strong> (<strong>160+</strong> صورة لكل دولار). واجهة API غير متزامنة واحدة تغطي الصور والفيديو معًا: أرسل مهمة، واحصل على معرّف، واسحب النتائج عبر الاستطلاع أو callback. نفّذ دفعات من عشرات الآلاف من الصور دون انقطاع المهلة وبدّل النماذج دون تغيير الشيفرة. الدفع حسب الاستخدام دون رسوم شهرية — <a href="https://go.apimart.ai/tw-autoclip">سجّل من هنا</a>.
     </td>
   </tr>
+  <tr>
+    <td align="center" width="140">
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><strong>SSY Cloud</strong></a>
+    </td>
+    <td>
+      شكرًا لـ <strong>SSY Cloud (胜算云)</strong> على رعاية AutoClip! <strong>SSY Cloud</strong> هي بوابة توجيه شاملة لنماذج الذكاء الاصطناعي متوافقة مع OpenAI — مفتاح API واحد يتيح لك الوصول إلى أبرز نماذج اللغة والرؤية والصور والفيديو مع نقطة نهاية مهيأة مسبقًا في AutoClip. سجّل عبر <a href="https://www.shengsuanyun.com/?from=AutoClip">رابط AutoClip المخصص</a> للحصول على <strong>رصيد مجاني بقيمة ¥5</strong>.
+    </td>
+  </tr>
 </table>
 
 ## التفريغ السحابي (Alibaba Cloud)

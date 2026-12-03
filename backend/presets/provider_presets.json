@@ -373,6 +373,7 @@
       "group": "popular",
       "protocol": "openai-completions",
       "base_url": "https://api.deepseek.com",
+      "billing_probe": "deepseek_balance",
       "docs_url": "https://platform.deepseek.com/api_keys",
       "default_model": "deepseek-flash",
       "catalog": [

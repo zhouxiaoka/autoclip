@@ -358,6 +358,15 @@ Gemeten op een Apple Silicon Mac (LLM-kosten geschat met `qwen-plus`; exclusief 
       Dank aan <strong>APIMart</strong> voor het sponsoren van AutoClip! <strong>APIMart</strong> is een voordelig API-platform voor AI-beeld- en videogeneratie — GPT-Image-2 vanaf <strong>$0.006/afbeelding</strong> (<strong>160+</strong> afbeeldingen per dollar). Eén asynchrone API dekt zowel beeld als video: dien een taak in, ontvang een ID en haal resultaten op via polling of callback. Verwerk tienduizenden afbeeldingen in batch zonder time-outs en wissel van model zonder code te wijzigen. Pay-as-you-go zonder maandelijkse kosten — <a href="https://go.apimart.ai/tw-autoclip">meld je hier aan</a>.
     </td>
   </tr>
+  <tr>
+    <td align="center" width="140">
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><strong>SSY Cloud</strong></a>
+    </td>
+    <td>
+      Bedankt aan <strong>SSY Cloud (胜算云)</strong> voor het sponsoren van AutoClip! <strong>SSY Cloud</strong> is een alles-in-één OpenAI-compatibele AI-modelgateway — één API-sleutel geeft toegang tot toonaangevende taal-, visie-, beeld- en videomodellen, met een vooraf ingesteld endpoint in AutoClip. Meld je aan via deze <a href="https://www.shengsuanyun.com/?from=AutoClip">AutoClip-link</a> voor <strong>¥5 gratis tegoed</strong>.
+    </td>
+  </tr>
 </table>
 
 ## Cloudtranscriptie (Alibaba Cloud)

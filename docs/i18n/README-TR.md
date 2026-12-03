@@ -300,36 +300,20 @@ Docker içinde `localhost` konteynerin kendisidir. Konteynerin erişebildiği bi
 <table>
   <tr>
     <td align="center" width="140">
-      <a href="https://88api.ai/sign-up?aff=2PIc"><img src="../sponsors/88api-logo.jpg" alt="88API" width="88"></a><br>
-      <a href="https://88api.ai/sign-up?aff=2PIc"><strong>88API</strong></a>
-    </td>
-    <td>
-      AutoClip'e sponsor olduğu için <strong>88API Token Platform</strong>'a teşekkürler! GPT, Claude, Gemini, Grok, DeepSeek, Kimi ve GLM modellerini transkript analizi, öne çıkan anların seçimi ve başlık üretimi için bir araya getiriyor.<br>
-      🎨 <strong>Medya yetenekleri</strong>: Platform, GPT-Image, Seedance, Veo, MiniMax Hailuo H3, Kling, Whisper ve TTS dahil görsel, video ve ses modelleri sunuyor. AutoClip uyumlu analiz, kapak görseli ve transkripsiyon API'lerini kullanır.<br>
-      🏷️ <strong>Hizmet ve faturalandırma</strong>: İş ortağı; yurt dışı kurumsal işletme, canlı destek, fatura ve 1:1 bakiye yükleme oranı bildiriyor; platform koşulları geçerlidir.<br>
-      🎁 <strong>Yeni kullanıcı fırsatı</strong>: <a href="https://88api.ai/sign-up?aff=2PIc">referans kayıt bağlantımızla</a> modelleri denemek için deneme kredisi alın; promosyon koşulları geçerlidir. <a href="../88API_SETUP.en.md">Kurulum kılavuzu</a>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="140">
-      <a href="https://www.infistar.cc/register?aff=XLK3BCM6&amp;ref_source=link"><img src="../sponsors/infistar-logo.svg" alt="Infistar" width="88"></a><br>
-      <a href="https://www.infistar.cc/register?aff=XLK3BCM6&amp;ref_source=link"><strong>Infistar.cc</strong></a>
-    </td>
-    <td>
-      AutoClip'e sponsor olduğu için <strong>Infistar.cc</strong>'ye teşekkürler! Çok modelli API hizmeti; uzun video transkript analizi, öne çıkan anların seçimi ve başlık üretimini destekleyebilir.<br>
-      ⚙️ <strong>Uyumlu kurulum</strong>: AutoClip'te OpenAI uyumlu sağlayıcıyı seçin; Base URL'yi, API anahtarınızı ve kullanılabilir bir modeli girin.<br>
-      🧩 <strong>Model seçimi</strong>: İş ortağı Claude, GPT, Gemini, DeepSeek ve diğer model ailelerini sunuyor. Transkript analizi ve öne çıkan an seçimini karşılaştırmak için uyumlu uç noktayı destekleyen modelleri seçin.<br>
-      🏷️ <strong>Fiyatlandırma ve hizmetler</strong>: İş ortağına göre seçili modeller resmi liste fiyatlarının <strong>%1'i kadar</strong> düşük maliyetlidir; RMB faturalandırma, fatura ve model orijinalliği doğrulaması sunulur. Uygun modeller, güncel fiyatlar ve hizmet koşulları için platformu kontrol edin.<br>
-      🎁 <strong>AutoClip fırsatı</strong>: Yeni kullanıcılar <a href="https://www.infistar.cc/register?aff=XLK3BCM6&amp;ref_source=link">referans kayıt bağlantımızla</a> <strong>5 $ deneme kredisi</strong> alabilir; promosyon koşulları geçerlidir. <a href="../INFISTAR_SETUP.en.md">Kurulum kılavuzu</a>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="140">
       <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart.png" alt="APIMart" width="88"></a><br>
       <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
     </td>
     <td>
       Bu projeye sponsor olduğu için <strong>APIMart</strong>'a teşekkürler! <strong>APIMart</strong>, yapay zekâ görsel ve video üretimi için düşük maliyetli bir API platformudur — GPT-Image-2 <strong>görsel başına 0,006 $</strong>'dan başlar, dolar başına <strong>160+</strong> görsel. Tek bir asenkron API hem görsel hem video kapsar: görev gönderin, bir kimlik alın, sonuçları polling veya callback ile çekin. Zaman aşımı olmadan on binlerce görseli toplu üretin, kodu değiştirmeden model değiştirin. Aylık ücret yok, kullandıkça öde — başlamak için <a href="https://go.apimart.ai/tw-autoclip">buradan kaydolun</a>.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="140">
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="SSY Cloud" width="88"></a><br>
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><strong>SSY Cloud</strong></a>
+    </td>
+    <td>
+      AutoClip’e sponsor olduğu için <strong>SSY Cloud (胜算云)</strong>’a teşekkürler! <strong>SSY Cloud</strong>, OpenAI uyumlu hepsi bir arada bir AI model yönlendirici ağ geçididir — tek bir API anahtarıyla önde gelen dil, görüntü, görsel ve video modellerine erişebilirsiniz; uç nokta AutoClip’te önceden yapılandırılmıştır. <strong>¥5 ücretsiz kredi</strong> kazanmak için bu <a href="https://www.shengsuanyun.com/?from=AutoClip">AutoClip bağlantısıyla kaydolun</a>.
     </td>
   </tr>
 </table>

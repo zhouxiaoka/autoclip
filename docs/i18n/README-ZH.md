@@ -381,6 +381,15 @@ docker compose up -d --build
       感谢 <strong>APIMart</strong> 赞助了本项目！<strong>APIMart</strong> 是专注 AI 图片/视频生成的低价 API 平台，GPT-Image-2 低至 <strong>$0.006/张</strong>，1 美元可出图 <strong>160+</strong> 张。图片、视频一套异步 API 通吃，提交任务拿 ID、回调取结果，跑批万张不超时、换模型不改代码。按量付费、无月费，通过此<a href="https://go.apimart.ai/tw-autoclip">注册链接</a>注册即可开用。
     </td>
   </tr>
+  <tr>
+    <td align="center" width="140">
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><img src="../sponsors/shengsuanyun.png" alt="胜算云" width="88"></a><br>
+      <a href="https://www.shengsuanyun.com/?from=AutoClip"><strong>胜算云</strong></a>
+    </td>
+    <td>
+      感谢 <strong>胜算云（SSY Cloud）</strong> 赞助了本项目！<strong>胜算云</strong> 是一站式 AI 模型聚合路由平台，一个 API Key 即可调用主流语言、视觉、图像与视频大模型，完全兼容 OpenAI 接口，AutoClip 已内置预设地址，开箱即用。通过此 AutoClip 专属<a href="https://www.shengsuanyun.com/?from=AutoClip">注册链接</a>注册即可获得 <strong>5 元体验余额</strong>。
+    </td>
+  </tr>
 </table>
 
 ## 阿里云百炼云端转写
