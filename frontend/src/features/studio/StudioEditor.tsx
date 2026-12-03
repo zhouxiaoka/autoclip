@@ -909,6 +909,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
             scene={scene}
             currentTime={currentTime}
             cues={cues}
+            timeline={timeline}
             onSeekSourceTime={seekSourceTime}
             onShot={setShot}
             framing={framing}

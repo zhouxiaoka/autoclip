@@ -32,10 +32,12 @@ test('StudioEditor wires 3-pane workbench, virtual continuous playback, crop dra
 
 test('EditorInspector includes visual style cards, 4 tabs, and inline packaging cue editing', () => {
   const inspector = read('src/features/studio/editor/EditorInspector.tsx')
+  const transcript = read('src/features/studio/editor/SubtitleTranscript.tsx')
   assert.match(inspector, /studio\.workbench\.tab_frame/)
   assert.match(inspector, /studio\.workbench\.tab_subtitle/)
   assert.match(inspector, /studio\.workbench\.tab_packaging/)
   assert.match(inspector, /studio\.workbench\.tab_ai/)
   assert.match(inspector, /posterForTemplate/)
-  assert.match(inspector, /patchPackagingCueText/)
+  assert.match(inspector, /<SubtitleTranscript/)
+  assert.match(transcript, /patchPackagingCueText/)
 })
