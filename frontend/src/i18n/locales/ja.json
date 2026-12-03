@@ -2740,5 +2740,12 @@
   "studio.hook.manualPlaceholder": "冒頭テロップを手入力（空欄で非表示）",
   "studio.hook.timelineChipEmpty": "+ 冒頭3秒",
   "studio.hook.timelineChipActive": "✦ 冒頭先出し · {{duration}}s",
-  "studio.hook.stageBadge": "0:00 先出し · {{duration}}s"
+  "studio.hook.stageBadge": "0:00 先出し · {{duration}}s",
+  "studio.autoEdit.title": "AI オート編集",
+  "studio.autoEdit.subtitle": "無音カット、冒頭フック、自動フレーミング、単語同期モーションカードをワンクリックで生成。",
+  "studio.autoEdit.badge": "v1.7 Beta",
+  "studio.autoEdit.skinLabel": "モーションスキン",
+  "studio.autoEdit.skin.kinetic_frameless": "フレームレスシネマ",
+  "studio.autoEdit.skin.warm_paper_collage": "ウォームペーパーコラージュ",
+  "studio.autoEdit.skin.swiss_editorial": "スイスエディトリアル"
 }

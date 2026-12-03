@@ -2740,5 +2740,12 @@
   "studio.hook.manualPlaceholder": "Type an opening headline (leave blank to hide)",
   "studio.hook.timelineChipEmpty": "+ Primeros 3s",
   "studio.hook.timelineChipActive": "✦ Lead-In · {{duration}}s",
-  "studio.hook.stageBadge": "0:00 Lead-In · {{duration}}s"
+  "studio.hook.stageBadge": "0:00 Lead-In · {{duration}}s",
+  "studio.autoEdit.title": "Edición automática IA",
+  "studio.autoEdit.subtitle": "Elimina silencios, añade gancho inicial, reencuadre dinámico y tarjetas animadas sincronizadas en un clic.",
+  "studio.autoEdit.badge": "v1.7 Beta",
+  "studio.autoEdit.skinLabel": "Estilo visual",
+  "studio.autoEdit.skin.kinetic_frameless": "Cine sin marcos",
+  "studio.autoEdit.skin.warm_paper_collage": "Collage papel cálido",
+  "studio.autoEdit.skin.swiss_editorial": "Editorial suizo"
 }

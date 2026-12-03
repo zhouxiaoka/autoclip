@@ -19,5 +19,6 @@
   "studio_workbench_v2": true,
   "studio_nle_export_v1": true,
   "studio_hook_studio_v1": true,
-  "studio_motion_spec_v3": false
+  "studio_motion_spec_v3": false,
+  "studio_auto_edit_v1": false
 }

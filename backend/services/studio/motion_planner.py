@@ -36,7 +36,7 @@ RULES (NON-NEGOTIABLE):
 1. Return ONLY raw JSON (no markdown fences, no commentary). Never output HTML, CSS, or pixel coordinates.
 2. Visual Restraint: output at most {max_cards} visual cards total for this {duration:.1f}s clip. Leave >= 1.2s gap between cards. Never turn a talking-head video into a PPT slideshow.
 3. Single Skin Lock: set style_recipe.skin to "{skin}" (one skin for the whole clip).
-4. Supported card kinds ONLY: "stat_kpi", "bullet_list", "keyword_pop", "trend_spark", "compare_ab".
+4. Supported built-in card kinds ONLY (permanently capped at 8): "stat_kpi", "bullet_list", "keyword_pop", "trend_spark", "compare_ab", "timeline_steps", "quote_callout", "chapter_stamp".
 5. Supported motion_in primitives ONLY: "rule_draw", "clip_wipe", "svg_stroke_draw", "slam_spring", "counter_roll", "stagger_cascade".
 6. Every card and camera beat MUST anchor to an exact anchor_word_id from the transcript list.
 7. Keep copy punchy and in the SAME language as the transcript:
@@ -45,6 +45,9 @@ RULES (NON-NEGOTIABLE):
    - keyword_pop props: {{"text": "1-3 WORDS", "sub": "SHORT SUB"}} (use depth_layer="back" only for the single biggest punchline)
    - trend_spark props: {{"title": "SHORT TITLE", "metric": "+10x", "points": [10, 22, 48, 100], "start_label": "2020", "end_label": "2025"}}
    - compare_ab props: {{"kicker": "VS", "left": {{"label": "OLD", "value": "..."}}, "right": {{"label": "NEW", "value": "..."}}, "winner": "right"}}
+   - timeline_steps props: {{"title": "TIMELINE", "steps": [{{"tag": "2009", "label": "NEURIPS"}}, {{"tag": "2025", "label": "SCALE"}}]}} (2-4 nodes)
+   - quote_callout props: {{"quote": "SHORT QUOTE", "highlight": "KEY PHRASE", "author": "NAME", "source": "EVENT"}}
+   - chapter_stamp props: {{"number": "01", "kicker": "PART ONE", "title": "THE REAL SHIFT"}}
 """
 
 
