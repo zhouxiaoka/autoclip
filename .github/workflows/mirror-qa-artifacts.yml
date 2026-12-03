@@ -138,7 +138,7 @@ jobs:
               SecretId=secret_id,
               SecretKey=secret_key,
               Scheme="https",
-              Timeout=120,
+              Timeout=600,
           )
           client = CosS3Client(config, retry=3)
 
@@ -181,8 +181,8 @@ jobs:
               already_synced = False
               try:
                   head = client.head_object(Bucket=bucket, Key=key)
-                  remote_sha = str(head.get("x-cos-meta-sha256") or "").strip().lower()
-                  remote_len = int(head.get("Content-Length") or -1)
+                  remote_sha = str(head.get("x-cos-meta-sha256") or head.get("X-Cos-Meta-Sha256") or "").strip().lower()
+                  remote_len = int(head.get("Content-Length") or head.get("content-length") or -1)
                   if remote_sha == digest and remote_len == size:
                       already_synced = True
               except CosServiceError as exc:
@@ -193,14 +193,20 @@ jobs:
               if already_synced:
                   status = "skipped (already synced)"
               else:
-                  client.upload_file(
-                      Bucket=bucket,
-                      LocalFilePath=str(path),
-                      Key=key,
-                      PartSize=8,
-                      MAXThread=8,
-                      Metadata={"x-cos-meta-sha256": digest},
-                  )
+                  # Use prefix-scoped single-stream put_object (supports up to 5 GB on COS)
+                  # instead of upload_file(), which calls bucket-root list_multipart_uploads.
+                  with path.open("rb") as fh:
+                      client.put_object(
+                          Bucket=bucket,
+                          Key=key,
+                          Body=fh,
+                          Metadata={"x-cos-meta-sha256": digest},
+                      )
+                  verify = client.head_object(Bucket=bucket, Key=key)
+                  v_sha = str(verify.get("x-cos-meta-sha256") or verify.get("X-Cos-Meta-Sha256") or "").strip().lower()
+                  v_len = int(verify.get("Content-Length") or verify.get("content-length") or -1)
+                  if v_sha != digest or v_len != size:
+                      raise SystemExit(f"Post-upload identity mismatch for {dest_name}: len={v_len}/{size}")
                   status = "uploaded"
               elapsed = round(time.monotonic() - t0, 1)
               rows.append((dest_name, size, digest, status, elapsed))
