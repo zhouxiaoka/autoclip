@@ -103,6 +103,7 @@ jobs:
           SHA8: ${{ steps.fetch.outputs.sha8 }}
         run: |
           python - <<'PY'
+          import concurrent.futures
           import hashlib
           import logging
           import os
@@ -138,9 +139,11 @@ jobs:
               SecretId=secret_id,
               SecretKey=secret_key,
               Scheme="https",
-              Timeout=600,
+              Timeout=120,
           )
           client = CosS3Client(config, retry=3)
+          PART_SIZE = 8 * 1024 * 1024
+          MAX_WORKERS = 8
 
           def sha256_file(path: pathlib.Path) -> str:
               h = hashlib.sha256()
@@ -152,8 +155,65 @@ jobs:
                       h.update(chunk)
               return h.hexdigest()
 
+          def upload_multipart_prefix_scoped(path: pathlib.Path, key: str, size: int, digest: str) -> None:
+              """8-thread concurrent multipart upload using only object-level prefix actions."""
+              init = client.create_multipart_upload(
+                  Bucket=bucket,
+                  Key=key,
+                  Metadata={"x-cos-meta-sha256": digest},
+              )
+              upload_id = init["UploadId"]
+              parts_spec: list[tuple[int, int, int]] = []
+              offset = 0
+              part_num = 1
+              while offset < size:
+                  length = min(PART_SIZE, size - offset)
+                  parts_spec.append((part_num, offset, length))
+                  offset += length
+                  part_num += 1
+
+              def _send_part(spec: tuple[int, int, int]) -> dict[str, object]:
+                  pnum, off, length = spec
+                  last_err: Exception | None = None
+                  for attempt in range(1, 4):
+                      try:
+                          with path.open("rb") as fh:
+                              fh.seek(off)
+                              data = fh.read(length)
+                          resp = client.upload_part(
+                              Bucket=bucket,
+                              Key=key,
+                              Body=data,
+                              PartNumber=pnum,
+                              UploadId=upload_id,
+                          )
+                          return {"PartNumber": pnum, "ETag": resp["ETag"]}
+                      except Exception as exc:
+                          last_err = exc
+                          if attempt < 3:
+                              time.sleep(attempt * 1.5)
+                  raise RuntimeError(f"Part {pnum} failed after 3 attempts: {type(last_err).__name__}")
+
+              try:
+                  with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+                      completed = list(pool.map(_send_part, parts_spec))
+                  completed.sort(key=lambda item: int(item["PartNumber"]))
+                  client.complete_multipart_upload(
+                      Bucket=bucket,
+                      Key=key,
+                      UploadId=upload_id,
+                      MultipartUpload={"Part": completed},
+                  )
+              except Exception:
+                  try:
+                      client.abort_multipart_upload(Bucket=bucket, Key=key, UploadId=upload_id)
+                  except Exception:
+                      pass
+                  raise
+
           root = pathlib.Path("downloads")
-          files = sorted(p for p in root.rglob("*") if p.is_file())
+          # Upload smallest files first (provenance/smoke/signatures) before large installers.
+          files = sorted((p for p in root.rglob("*") if p.is_file()), key=lambda p: (p.stat().st_size, p.name))
           if not files:
               raise SystemExit("No files extracted from downloaded artifacts")
 
@@ -193,24 +253,27 @@ jobs:
               if already_synced:
                   status = "skipped (already synced)"
               else:
-                  # Use prefix-scoped single-stream put_object (supports up to 5 GB on COS)
-                  # instead of upload_file(), which calls bucket-root list_multipart_uploads.
-                  with path.open("rb") as fh:
-                      client.put_object(
-                          Bucket=bucket,
-                          Key=key,
-                          Body=fh,
-                          Metadata={"x-cos-meta-sha256": digest},
-                      )
+                  if size <= PART_SIZE:
+                      with path.open("rb") as fh:
+                          client.put_object(
+                              Bucket=bucket,
+                              Key=key,
+                              Body=fh,
+                              Metadata={"x-cos-meta-sha256": digest},
+                          )
+                      status = "uploaded (single)"
+                  else:
+                      upload_multipart_prefix_scoped(path, key, size, digest)
+                      status = f"uploaded ({MAX_WORKERS}x multipart)"
                   verify = client.head_object(Bucket=bucket, Key=key)
                   v_sha = str(verify.get("x-cos-meta-sha256") or verify.get("X-Cos-Meta-Sha256") or "").strip().lower()
                   v_len = int(verify.get("Content-Length") or verify.get("content-length") or -1)
                   if v_sha != digest or v_len != size:
                       raise SystemExit(f"Post-upload identity mismatch for {dest_name}: len={v_len}/{size}")
-                  status = "uploaded"
               elapsed = round(time.monotonic() - t0, 1)
+              mbps = (size / (1024 * 1024)) / max(elapsed, 0.05)
               rows.append((dest_name, size, digest, status, elapsed))
-              print(f"{status:24s} | {dest_name} | {size} bytes | {digest[:16]}... | {elapsed}s")
+              print(f"{status:26s} | {dest_name} | {size} bytes | {digest[:16]}... | {elapsed}s ({mbps:.1f} MB/s)")
 
           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary_path:
