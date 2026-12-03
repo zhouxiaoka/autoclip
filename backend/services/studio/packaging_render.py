@@ -198,13 +198,23 @@ def _chunks(words, max_words=3, max_chars=18):
     return chunks + ([current] if current else [])
 
 
-def _nameplate(scene: _Scene, at: float, name: str, role: str, y: int) -> None:
+def _nameplate(scene: _Scene, at: float, name: str, role: str, y: int, *, scale: float = 1.0) -> None:
     end = at + NAMEPLATE_SEC
-    slide = lambda row, delay: f'{{\\an7\\move(-640,{row},72,{row},{delay},{delay + 300})\\fad(0,260)}}'
-    scene.add(5, at, end, 'PlateBar', f'{{\\an7\\move(-640,{y - 14},56,{y - 14},0,300)\\fad(0,260)\\p1}}m 0 0 l 8 0 8 {118 if role else 70} 0 {118 if role else 70}{{\\p0}}', carry=False)
+    if scale == 1.0:
+        off_x, bar_x, text_x, top_off, role_off, bar_w, bar_h = -640, 56, 72, 14, 66, 8, (118 if role else 70)
+    else:
+        off_x = -max(1, round(640 * scale))
+        bar_x = max(1, round(56 * scale))
+        text_x = max(bar_x + 2, round(72 * scale))
+        top_off = round(14 * scale)
+        role_off = max(1, round(66 * scale))
+        bar_w = max(1, round(8 * scale))
+        bar_h = max(1, round((118 if role else 70) * scale))
+    slide = lambda row, delay: f'{{\\an7\\move({off_x},{row},{text_x},{row},{delay},{delay + 300})\\fad(0,260)}}'
+    scene.add(5, at, end, 'PlateBar', f'{{\\an7\\move({off_x},{y - top_off},{bar_x},{y - top_off},0,300)\\fad(0,260)\\p1}}m 0 0 l {bar_w} 0 {bar_w} {bar_h} 0 {bar_h}{{\\p0}}', carry=False)
     scene.add(5, at, end, 'PlateName', slide(y, 0) + _esc(name), carry=False)
     if role:
-        scene.add(5, at, end, 'PlateRole', slide(y + 66, 80) + _esc(role), carry=False)
+        scene.add(5, at, end, 'PlateRole', slide(y + role_off, 80) + _esc(role), carry=False)
 
 
 def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing: dict | None = None, *, titles_only: bool = False, layout: str | None = None, width: int = W, height: int = H) -> str:
@@ -341,7 +351,7 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
     for speaker in packaging.speakers:
         at = to_output(speaker.at, rows)
         if at is not None:
-            _nameplate(out, at, speaker.name, speaker.role, plate_y)
+            _nameplate(out, at, speaker.name, speaker.role, plate_y, scale=scale if non_portrait else 1.0)
 
     if interview and packaging.tags_enabled and style != 'spotlight':
         if non_portrait:

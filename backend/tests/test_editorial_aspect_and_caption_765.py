@@ -122,6 +122,8 @@ def test_variant_export_drops_portrait_only_html_template_when_switched_to_lands
     assert len(captured) == 1
     assert captured[0]['aspect'] == 'landscape'
     assert 'html_template' not in captured[0]['kwargs']
+    assert captured[0]['kwargs']['html_fallback'] == 'aspect_mismatch'
+    assert captured[0]['kwargs']['requested_template'] == 'editorial'
     assert captured[0]['kwargs']['brand_outro'] is False
 
     # Portrait draft keeps its editorial template kwargs
@@ -129,6 +131,93 @@ def test_variant_export_drops_portrait_only_html_template_when_switched_to_lands
     studio_api.export('p1', 'd1', ExportDraftRequest(revision=2, variant_id='v1'), db=SimpleNamespace())
     assert len(captured) == 2
     assert captured[1]['kwargs']['html_template'] == 'editorial'
+
+    # Standalone draft with html_template switched to landscape also records aspect_mismatch fallback
+    standalone_state = {
+        'drafts': [
+            {
+                'id': 'd2',
+                'title': 'Standalone landscape',
+                'revision': 1,
+                'aspect': 'landscape',
+                'layout': 'fit',
+                'html_template': 'editorial',
+                'scenes': [{'id': 's1', 'start': 0.0, 'end': 3.0}],
+            }
+        ],
+        'output_variants': [],
+    }
+    monkeypatch.setattr(studio_api.store, 'read', lambda _pid: standalone_state)
+    studio_api.export('p1', 'd2', ExportDraftRequest(revision=1), db=SimpleNamespace())
+    assert len(captured) == 3
+    assert 'html_template' not in captured[2]['kwargs']
+    assert captured[2]['kwargs'] == {'html_fallback': 'aspect_mismatch', 'requested_template': 'editorial'}
+
+
+def test_jobs_export_and_render_preserve_aspect_mismatch_telemetry(tmp_path, monkeypatch):
+    from backend.services.studio import jobs
+
+    monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(tmp_path))
+    monkeypatch.setenv('AUTOCLIP_FLAGS', 'pkg_templates_v1=on')
+    root = store.directory('p1')
+    root.mkdir(parents=True)
+    source = _make_landscape_source(root)
+    draft = Draft(
+        id='d1',
+        title='Landscape fallback telemetry',
+        revision=2,
+        scenes=[Scene(id='s1', start=0.0, end=0.4)],
+        subtitles=False,
+        original_audio=False,
+        aspect='landscape',
+        layout='fit',
+    )
+    store.write('p1', {'drafts': [draft.model_dump()], 'jobs': [], 'output_variants': []})
+
+    submitted = []
+    monkeypatch.setattr(
+        jobs,
+        'render_executor',
+        SimpleNamespace(submit=lambda fn, *args, **kwargs: submitted.append((fn, args, kwargs))),
+    )
+
+    queued = jobs.export('p1', draft, html_fallback='aspect_mismatch', requested_template='editorial')
+    assert queued['template'] == 'classic'
+    assert queued['requested_template'] == 'editorial'
+    assert queued['html_fallback'] == 'aspect_mismatch'
+    assert 'html_template' not in queued
+    assert submitted[0][2]['html_fallback'] == 'aspect_mismatch'
+    assert submitted[0][2]['requested_template'] == 'editorial'
+    assert 'html_template' not in submitted[0][2]
+
+    result = render_draft(
+        'p1',
+        source,
+        draft,
+        'job-fallback-aspect',
+        lambda _p: None,
+        html_fallback='aspect_mismatch',
+        requested_template='editorial',
+        features={'pkg_templates_v1': True},
+    )
+    assert result['template'] == 'classic'
+    assert result['template_render']['outcome'] == 'skipped'
+    assert result['template_render']['downgrade_reason'] == 'aspect_mismatch'
+    assert result['template_render']['requested_template'] == 'editorial'
+
+    flag_off = render_draft(
+        'p1',
+        source,
+        draft,
+        'job-fallback-flag-off',
+        lambda _p: None,
+        html_fallback='aspect_mismatch',
+        requested_template='editorial',
+        features={'pkg_templates_v1': False},
+    )
+    assert flag_off['template'] == 'classic'
+    assert flag_off['template_render']['downgrade_reason'] == 'flag_off'
+    assert flag_off['template_render']['outcome'] == 'completed'
 
 
 @pytest.mark.parametrize('aspect', ['landscape', 'original'])
@@ -253,6 +342,35 @@ def test_packaging_render_non_portrait_coordinates_stay_in_bounds(template, styl
     assert 'PlayResX: 1080' in portrait_ass
     assert 'PlayResY: 1920' in portrait_ass
     assert '\\pos(540,' in portrait_ass or '\\move(540,' in portrait_ass
+
+
+@pytest.mark.parametrize(('width', 'height'), [(160, 90), (320, 180), (720, 720)])
+def test_packaging_render_small_non_portrait_nameplate_stays_in_bounds(width, height):
+    scenes = [Scene(id='s1', start=0.0, end=6.0)]
+    packaging = Packaging(
+        version=2,
+        template='interview_zh',
+        style='classic',
+        audience_language='zh',
+        cues=[PackagingCue(start=0.5, end=4.5, text='测试小分辨率横屏字幕')],
+        speakers=[PackagingSpeaker(at=0.5, name='Speaker Name', role='Host')],
+    )
+    ass = packaging_render.scene_ass(packaging, scenes, 0, layout='fit', width=width, height=height)
+    assert f'PlayResX: {width}' in ass
+    assert f'PlayResY: {height}' in ass
+    for x, y in _coords_from_ass(ass):
+        assert 0 <= x <= width, f'x={x} out of {width}'
+        assert 0 <= y <= height, f'y={y} out of {height}'
+    bar_match = re.search(r'PlateBar,,0,0,0,,\{\\an7\\move\(-?\d+,(\d+),(\d+),(\d+),.*?m 0 0 l (\d+) 0 \4 (\d+) 0 \5', ass)
+    assert bar_match is not None
+    bar_y, bar_x, _, bar_w, bar_h = (int(v) for v in bar_match.groups())
+    assert 0 <= bar_x and bar_x + bar_w <= width
+    assert 0 <= bar_y and bar_y + bar_h <= height
+    role_match = re.search(r'PlateRole,,0,0,0,,\{\\an7\\move\(-?\d+,(\d+),(\d+),(\d+),', ass)
+    assert role_match is not None
+    role_y, role_x, _ = (int(v) for v in role_match.groups())
+    assert 0 <= role_x <= width
+    assert 0 <= role_y <= height
 
 
 def test_scene_video_graph_window_layout_does_not_force_portrait_canvas_on_landscape(tmp_path):
