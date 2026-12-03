@@ -273,6 +273,50 @@ class TestMotionSpecV3PR1(unittest.TestCase):
             self.assertEqual(res.cards, [])
             self.assertTrue(any(f.code == 'custom_scene_unsafe_dropped' for f in res.findings))
 
+    def test_pr2_components_timeline_quote_chapter_sanitization(self) -> None:
+        words = _sample_words(20)
+        spec = EditingMotionSpecV3(
+            storytelling=StorytellingPlanSpec(
+                cards=[
+                    VisualCardSpec(
+                        id='tl1',
+                        kind='timeline_steps',
+                        anchor_word_id='w_002',
+                        props={
+                            'title': 'AI MILESTONES',
+                            'steps': [
+                                {'tag': '1974', 'label': 'NEURAL NETS', 'reveal_word_id': 'w_002'},
+                                {'tag': '2009', 'label': 'BUY NVIDIA', 'reveal_word_id': 'w_003'},
+                                {'tag': '2025', 'label': 'SCALE'},
+                                {'tag': '2026', 'label': 'AGENTS'},
+                                {'tag': '2030', 'label': 'EXTRA TRUNCATED'},
+                            ],
+                        },
+                    ),
+                    VisualCardSpec(
+                        id='q1',
+                        kind='quote_callout',
+                        anchor_word_id='w_007',
+                        props={'quote': 'They would all have to buy NVIDIA chips.', 'highlight': 'buy NVIDIA chips', 'author': 'Geoffrey Hinton'},
+                    ),
+                    VisualCardSpec(
+                        id='ch1',
+                        kind='chapter_stamp',
+                        anchor_word_id='w_012',
+                        props={'number': '02', 'kicker': 'PART TWO', 'title': 'WHY PREDICTIONS MATTER'},
+                    ),
+                ]
+            ),
+            style_recipe=StyleRecipeV3(skin='warm_paper_collage'),
+        )
+        res = validate_and_heal_motion_spec(spec, words=words, duration=45.0)
+        by_id = {c.id: c for c in res.cards}
+        self.assertEqual(set(by_id.keys()), {'tl1', 'q1', 'ch1'})
+        self.assertEqual(len(by_id['tl1'].props['steps']), 4)
+        self.assertEqual(by_id['q1'].props['highlight'], 'buy NVIDIA chips')
+        self.assertEqual(by_id['ch1'].props['number'], '02')
+        self.assertTrue(any(f.code == 'steps_truncated' for f in res.findings))
+
 
 if __name__ == '__main__':
     unittest.main()

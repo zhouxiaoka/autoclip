@@ -2740,5 +2740,12 @@
   "studio.hook.manualPlaceholder": "手动输入开头大字（留空不显示）",
   "studio.hook.timelineChipEmpty": "+ 黄金前3秒",
   "studio.hook.timelineChipActive": "✦ 黄金开场 · {{duration}}s",
-  "studio.hook.stageBadge": "0:00 高光前置 · {{duration}}s"
+  "studio.hook.stageBadge": "0:00 高光前置 · {{duration}}s",
+  "studio.autoEdit.title": "AI 自动精剪",
+  "studio.autoEdit.subtitle": "一键去停顿废话、黄金冷开场、动态人脸取景与词级视觉动效卡片直出。",
+  "studio.autoEdit.badge": "v1.7 Beta",
+  "studio.autoEdit.skinLabel": "动效皮肤",
+  "studio.autoEdit.skin.kinetic_frameless": "无框电影大字",
+  "studio.autoEdit.skin.warm_paper_collage": "暖白杂志剪报",
+  "studio.autoEdit.skin.swiss_editorial": "瑞士网格杂志"
 }

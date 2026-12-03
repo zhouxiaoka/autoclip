@@ -2740,5 +2740,12 @@
   "studio.hook.manualPlaceholder": "Type an opening headline (leave blank to hide)",
   "studio.hook.timelineChipEmpty": "+ Erste 3s",
   "studio.hook.timelineChipActive": "✦ Lead-In · {{duration}}s",
-  "studio.hook.stageBadge": "0:00 Lead-In · {{duration}}s"
+  "studio.hook.stageBadge": "0:00 Lead-In · {{duration}}s",
+  "studio.autoEdit.title": "AI Auto Edit",
+  "studio.autoEdit.subtitle": "Trim silences, add a cold open, dynamic framing, and word-anchored motion cards in one click.",
+  "studio.autoEdit.badge": "v1.7 Beta",
+  "studio.autoEdit.skinLabel": "Motion Skin",
+  "studio.autoEdit.skin.kinetic_frameless": "Kinetic Frameless",
+  "studio.autoEdit.skin.warm_paper_collage": "Warm Paper Collage",
+  "studio.autoEdit.skin.swiss_editorial": "Swiss Editorial"
 }

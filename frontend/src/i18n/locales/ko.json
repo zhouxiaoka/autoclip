@@ -2740,5 +2740,12 @@
   "studio.hook.manualPlaceholder": "오프닝 문구 직접 입력 (비워두면 숨김)",
   "studio.hook.timelineChipEmpty": "+ 초반 3초",
   "studio.hook.timelineChipActive": "✦ 오프닝 선공개 · {{duration}}s",
-  "studio.hook.stageBadge": "0:00 선공개 · {{duration}}s"
+  "studio.hook.stageBadge": "0:00 선공개 · {{duration}}s",
+  "studio.autoEdit.title": "AI 자동 편집",
+  "studio.autoEdit.subtitle": "무음 제거, 콜드 오픈, 동적 인물 추적 및 단어 동기화 모션 카드를 원클릭으로 완성합니다.",
+  "studio.autoEdit.badge": "v1.7 Beta",
+  "studio.autoEdit.skinLabel": "모션 스킨",
+  "studio.autoEdit.skin.kinetic_frameless": "키네틱 프레임리스",
+  "studio.autoEdit.skin.warm_paper_collage": "웜 페이퍼 콜라주",
+  "studio.autoEdit.skin.swiss_editorial": "스위스 에디토리얼"
 }
