@@ -1,0 +1,224 @@
+name: Mirror QA Artifacts
+
+# Fast datacenter-to-COS mirror for Desktop Build QA artifacts.
+#
+# Runs strictly via manual workflow_dispatch on protected branch `main` inside
+# the isolated `qa-transfer` environment. Downloads the requested Desktop Build
+# artifacts inside GitHub's runner network and uploads them idempotently with
+# x-cos-meta-sha256 metadata to the private transfer bucket without exposing
+# bucket names, regions, credentials, or URLs in logs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Completed Desktop Build workflow run ID"
+        type: string
+        required: true
+      artifacts:
+        description: "Comma-separated artifact names to mirror"
+        type: string
+        required: false
+        default: "autoclip-desktop-macos-arm64,autoclip-desktop-windows-x64,internal-desktop-provenance,windows-smoke-report"
+
+permissions:
+  actions: read
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    environment: qa-transfer
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+      ARTIFACTS_CSV: ${{ inputs.artifacts }}
+      QA_COS_SECRET_ID: ${{ secrets.QA_COS_SECRET_ID }}
+      QA_COS_SECRET_KEY: ${{ secrets.QA_COS_SECRET_KEY }}
+      QA_COS_BUCKET: ${{ secrets.QA_COS_BUCKET }}
+      QA_COS_REGION: ${{ secrets.QA_COS_REGION }}
+      QA_COS_PREFIX: ${{ secrets.QA_COS_PREFIX }}
+    steps:
+      - name: Validate Desktop Build run and download artifacts
+        id: fetch
+        run: |
+          set -euo pipefail
+          if ! [[ "$RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "Invalid run_id: must be numeric" >&2
+            exit 1
+          fi
+
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" > run.json
+          python3 - <<'PY'
+          import json, os, pathlib
+
+          run = json.loads(pathlib.Path("run.json").read_text(encoding="utf-8"))
+          wf_path = run.get("path", "")
+          status = run.get("status", "")
+          conclusion = run.get("conclusion", "")
+          head_sha = run.get("head_sha", "")
+          if wf_path != ".github/workflows/desktop-build.yml":
+              raise SystemExit(f"Refusing non-Desktop-Build workflow: {wf_path}")
+          if status != "completed" or conclusion != "success":
+              raise SystemExit(f"Run must be completed/success, got {status}/{conclusion}")
+          if len(head_sha) < 8:
+              raise SystemExit("Missing head_sha on run")
+
+          out = pathlib.Path(os.environ["GITHUB_OUTPUT"])
+          with out.open("a", encoding="utf-8") as fh:
+              fh.write(f"head_sha={head_sha}\n")
+              fh.write(f"sha8={head_sha[:8]}\n")
+          print(f"Verified Desktop Build run {run['id']} @ {head_sha[:8]}")
+          PY
+
+          mkdir -p downloads
+          IFS=',' read -ra NAMES <<< "$ARTIFACTS_CSV"
+          downloaded=0
+          for raw in "${NAMES[@]}"; do
+            name="$(echo "$raw" | xargs)"
+            [ -z "$name" ] && continue
+            if gh run download "$RUN_ID" --repo "$GH_REPO" -n "$name" -D "downloads/$name"; then
+              downloaded=$((downloaded + 1))
+              echo "Downloaded artifact: $name"
+            else
+              echo "Skipped missing artifact: $name"
+            fi
+          done
+          if [ "$downloaded" -eq 0 ]; then
+            echo "No requested artifacts could be downloaded" >&2
+            exit 1
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install COS SDK
+        run: python -m pip install --quiet --disable-pip-version-check cos-python-sdk-v5
+
+      - name: Upload artifacts idempotently to private transfer storage
+        env:
+          HEAD_SHA: ${{ steps.fetch.outputs.head_sha }}
+          SHA8: ${{ steps.fetch.outputs.sha8 }}
+        run: |
+          python - <<'PY'
+          import hashlib
+          import logging
+          import os
+          import pathlib
+          import time
+          from qcloud_cos import CosConfig, CosS3Client
+          from qcloud_cos.cos_exception import CosServiceError
+
+          # Mute SDK loggers so bucket names, URLs, or headers are never printed.
+          logging.basicConfig(level=logging.CRITICAL)
+          for logger_name in ("qcloud_cos", "qcloud_cos.cos_client", "qcloud_cos.cos_auth", "urllib3", "requests"):
+              lg = logging.getLogger(logger_name)
+              lg.setLevel(logging.CRITICAL)
+              lg.propagate = False
+              lg.disabled = True
+
+          secret_id = os.environ.get("QA_COS_SECRET_ID", "").strip()
+          secret_key = os.environ.get("QA_COS_SECRET_KEY", "").strip()
+          bucket = os.environ.get("QA_COS_BUCKET", "").strip()
+          region = os.environ.get("QA_COS_REGION", "").strip()
+          prefix = os.environ.get("QA_COS_PREFIX", "qa-transfer/").strip()
+          sha8 = os.environ["SHA8"].strip()
+          head_sha = os.environ["HEAD_SHA"].strip()
+          run_id = os.environ["RUN_ID"].strip()
+
+          if not all((secret_id, secret_key, bucket, region, prefix, sha8)):
+              raise SystemExit("Missing required QA_COS_* secrets in qa-transfer environment")
+          if not prefix.endswith("/"):
+              prefix += "/"
+
+          config = CosConfig(
+              Region=region,
+              SecretId=secret_id,
+              SecretKey=secret_key,
+              Scheme="https",
+              Timeout=120,
+          )
+          client = CosS3Client(config, retry=3)
+
+          def sha256_file(path: pathlib.Path) -> str:
+              h = hashlib.sha256()
+              with path.open("rb") as fh:
+                  while True:
+                      chunk = fh.read(1024 * 1024)
+                      if not chunk:
+                          break
+                      h.update(chunk)
+              return h.hexdigest()
+
+          root = pathlib.Path("downloads")
+          files = sorted(p for p in root.rglob("*") if p.is_file())
+          if not files:
+              raise SystemExit("No files extracted from downloaded artifacts")
+
+          seen_names: dict[str, str] = {}
+          rows: list[tuple[str, int, str, str, float]] = []
+
+          for path in files:
+              rel = path.relative_to(root)
+              artifact_dir = rel.parts[0]
+              base_name = path.name
+              digest = sha256_file(path)
+              size = path.stat().st_size
+
+              if base_name in seen_names:
+                  if seen_names[base_name] == digest:
+                      continue
+                  dest_name = f"{artifact_dir}__{base_name}"
+              else:
+                  seen_names[base_name] = digest
+                  dest_name = base_name
+
+              key = f"{prefix}{sha8}/{dest_name}"
+
+              # Idempotent check via x-cos-meta-sha256 metadata.
+              already_synced = False
+              try:
+                  head = client.head_object(Bucket=bucket, Key=key)
+                  remote_sha = str(head.get("x-cos-meta-sha256") or "").strip().lower()
+                  remote_len = int(head.get("Content-Length") or -1)
+                  if remote_sha == digest and remote_len == size:
+                      already_synced = True
+              except CosServiceError as exc:
+                  if exc.get_status_code() != 404:
+                      raise SystemExit(f"HEAD failed for {dest_name}: http={exc.get_status_code()} code={exc.get_error_code()}")
+
+              t0 = time.monotonic()
+              if already_synced:
+                  status = "skipped (already synced)"
+              else:
+                  client.upload_file(
+                      Bucket=bucket,
+                      LocalFilePath=str(path),
+                      Key=key,
+                      PartSize=8,
+                      MAXThread=8,
+                      Metadata={"x-cos-meta-sha256": digest},
+                  )
+                  status = "uploaded"
+              elapsed = round(time.monotonic() - t0, 1)
+              rows.append((dest_name, size, digest, status, elapsed))
+              print(f"{status:24s} | {dest_name} | {size} bytes | {digest[:16]}... | {elapsed}s")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              lines = [
+                  f"### Mirrored Desktop Build `{run_id}` (`{sha8}`)",
+                  "",
+                  f"- Source commit: `{head_sha}`",
+                  f"- Commit key segment: `{sha8}`",
+                  "",
+                  "| File | Size (bytes) | SHA-256 | Status | Time |",
+                  "| :--- | ---: | :--- | :--- | ---: |",
+              ]
+              for name, size, digest, status, elapsed in rows:
+                  lines.append(f"| `{name}` | `{size}` | `{digest}` | {status} | {elapsed}s |")
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(lines) + "\n")
+          PY
