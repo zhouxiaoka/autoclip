@@ -292,6 +292,14 @@ Di dalam Docker, `localhost` mengacu pada kontainer itu sendiri. Arahkan ke alam
 
 ## Terima kasih khusus ❤️
 
+<p>
+  <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
+</p>
+
+<p>Terima kasih kepada <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ModelGo</strong></a> sebagai sponsor utama AutoClip! <strong>ModelGo</strong> adalah platform agregasi model AI serba ada untuk developer, tim, dan perusahaan — menyediakan Claude, GPT, Gemini, DeepSeek, serta model gambar, audio, dan video terbaru. Kompatibel dengan protokol OpenAI dan Anthropic, uptime <strong>99,99%</strong>, dukungan teknis 24/7, pelacakan biaya per panggilan, dan batas anggaran.</p>
+
+<p>🎁 Daftar melalui <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>tautan eksklusif AutoClip</strong></a> untuk <strong>diskon 40% DeepSeek V4.1 Flash</strong> dan bonus hingga <strong>$25</strong> saat top-up pertama · <a href="../MODELGO_SETUP.en.md">Panduan</a></p>
+
 <table>
   <tr>
     <td align="center" width="140">

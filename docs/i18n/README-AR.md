@@ -343,6 +343,14 @@ docker compose up -d --build
 
 ## الراعي ❤️
 
+<p>
+  <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
+</p>
+
+<p>شكراً لـ <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ModelGo</strong></a> على الرعاية الرئيسية لمشروع AutoClip! تُعد <strong>ModelGo</strong> منصة متكاملة لتجميع نماذج الذكاء الاصطناعي للمطورين والفرق والشركات، وتوفر نماذج Claude وGPT وGemini وDeepSeek وأحدث نماذج الصور والصوت والفيديو. متوافقة مع بروتوكولي OpenAI وAnthropic بنسبة توفر <strong>99.99%</strong> ودعم فني على مدار الساعة مع متابعة تكلفة كل طلب وحدود الميزانية.</p>
+
+<p>🎁 سجّل عبر <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>رابط AutoClip الحصري</strong></a> للحصول على <strong>خصم 40% على DeepSeek V4.1 Flash</strong> ومكافأة تصل إلى <strong>25 دولاراً</strong> عند أول شحن · <a href="../MODELGO_SETUP.en.md">دليل الإعداد</a></p>
+
 <table>
   <tr>
     <td align="center" width="140">

@@ -343,6 +343,14 @@ Apple Silicon Mac पर मापा गया (LLM लागत `qwen-plus` �
 
 ## प्रायोजक ❤️
 
+<p>
+  <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
+</p>
+
+<p>AutoClip के मुख्य प्रायोजक <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ModelGo</strong></a> का धन्यवाद! <strong>ModelGo</strong> डेवलपर्स, टीमों और एंटरप्राइज़ के लिए एक ऑल-इन-वन AI मॉडल गेटवे है, जो Claude, GPT, Gemini, DeepSeek और नवीनतम इमेज, ऑडियो व वीडियो मल्टीमॉडल मॉडल प्रदान करता है। OpenAI और Anthropic प्रोटोकॉल के साथ संगत, <strong>99.99%</strong> अपटाइम, 24×7 तकनीकी सहायता, प्रति-कॉल बिलिंग और बजट सीमा नियंत्रण उपलब्ध है।</p>
+
+<p>🎁 इस <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>AutoClip विशेष लिंक</strong></a> से साइन अप करें और <strong>DeepSeek V4.1 Flash पर 40% छूट</strong> व पहले टॉप-अप पर <strong>$25 तक बोनस क्रेडिट</strong> पाएं · <a href="../MODELGO_SETUP.en.md">गाइड</a></p>
+
 <table>
   <tr>
     <td align="center" width="140">

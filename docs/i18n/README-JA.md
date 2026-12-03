@@ -290,6 +290,14 @@ Docker 内の `localhost` はコンテナ自身です。ホストのモデルに
 
 ## スポンサーへの感謝 ❤️
 
+<p>
+  <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
+</p>
+
+<p>AutoClip のフラッグシップスポンサーである <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ModelGo</strong></a> に感謝します！<strong>ModelGo</strong> は開発者・チーム・企業向けのオールインワン AI モデルゲートウェイで、Claude・GPT・Gemini・DeepSeek や最新の画像・音声・動画マルチモーダルモデルを 1 つの API キーで利用できます。OpenAI / Anthropic プロトコル両対応、稼働率 <strong>99.99%</strong>、24時間365日サポート、リクエスト単位の課金可視化と予算上限管理に対応。</p>
+
+<p>🎁 <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>AutoClip 専用リンク</strong></a>からの登録で <strong>DeepSeek V4.1 Flash 40% OFF</strong>、初回チャージで最大 <strong>$25 ボーナス</strong> · <a href="../MODELGO_SETUP.en.md">導入ガイド</a></p>
+
 <table>
   <tr>
     <td align="center" width="140">

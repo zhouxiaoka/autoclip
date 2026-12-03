@@ -290,6 +290,14 @@ Docker 안 `localhost`는 컨테이너입니다. 호스트 모델은 컨테이�
 
 ## 후원에 감사드립니다 ❤️
 
+<p>
+  <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
+</p>
+
+<p>AutoClip 플래그십 스폰서 <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ModelGo</strong></a>에 감사드립니다! <strong>ModelGo</strong>는 개발자·팀·기업을 위한 올인원 AI 모델 게이트웨이로 Claude, GPT, Gemini, DeepSeek 및 최신 이미지·오디오·비디오 멀티모달 모델을 지원합니다. OpenAI 및 Anthropic 프로토콜 호환, <strong>99.99%</strong> 가용성, 24/7 기술 지원, 호출별 비용 조회 및 예산 한도 관리를 제공합니다.</p>
+
+<p>🎁 <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>AutoClip 전용 링크</strong></a>로 가입 시 <strong>DeepSeek V4.1 Flash 40% 할인</strong>, 첫 충전 시 최대 <strong>$25 보너스</strong> · <a href="../MODELGO_SETUP.en.md">설정 가이드</a></p>
+
 <table>
   <tr>
     <td align="center" width="140">

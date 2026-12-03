@@ -366,6 +366,14 @@ docker compose up -d --build
 
 ## 特别感谢 ❤️
 
+<p>
+  <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-zh.jpg" alt="ModelGo" width="100%"></a>
+</p>
+
+<p>感谢 <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ModelGo</strong></a> 对本项目的旗舰赞助！<strong>ModelGo</strong> 是面向开发者、团队和企业的一站式 AI 模型聚合平台，提供 Claude、GPT、Gemini、DeepSeek 等热门模型和图片、语音、视频最新多模态模型。兼容 OpenAI 和 Anthropic 协议，服务可用性 <strong>99.99%</strong>，并提供 7×24 小时技术支持。调用费用逐笔可查，提供可视化看板，支持预算与消费上限管理。</p>
+
+<p>🎁 通过<a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>专属链接注册</strong></a>即享 <strong>6 折 DeepSeek V4.1 Flash</strong>，首次充值最高可享 <strong>25 美元奖励</strong> · <a href="../MODELGO_SETUP.md">接入教程</a></p>
+
 <table>
   <tr>
     <td align="center" width="140">

@@ -290,6 +290,14 @@ Docker 存取宿主機模型服務時，`localhost` 指向容器本身，需改�
 
 ## 特別感謝 ❤️
 
+<p>
+  <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-zh.jpg" alt="ModelGo" width="100%"></a>
+</p>
+
+<p>感謝 <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ModelGo</strong></a> 對本專案的旗艦贊助！<strong>ModelGo</strong> 是面向開發者、團隊與企業的一站式 AI 模型聚合平台，提供 Claude、GPT、Gemini、DeepSeek 等熱門模型及圖片、語音、影片最新多模態模型。相容 OpenAI 與 Anthropic 協定，服務可用性 <strong>99.99%</strong>，並提供 7×24 小時技術支援。呼叫費用逐筆可查，提供視覺化看板，支援預算與消費上限管理。</p>
+
+<p>🎁 透過<a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>專屬連結註冊</strong></a>即享 <strong>6 折 DeepSeek V4.1 Flash</strong>，首次儲值最高可享 <strong>25 美元獎勵</strong> · <a href="../MODELGO_SETUP.md">接入教學</a></p>
+
 <table>
   <tr>
     <td align="center" width="140">

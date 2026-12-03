@@ -343,6 +343,14 @@ Gemeten op een Apple Silicon Mac (LLM-kosten geschat met `qwen-plus`; exclusief 
 
 ## Sponsor ❤️
 
+<p>
+  <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
+</p>
+
+<p>Bedankt aan <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ModelGo</strong></a> als hoofdsponsor van AutoClip! <strong>ModelGo</strong> is een alles-in-één AI-modelgateway voor ontwikkelaars, teams en bedrijven met Claude, GPT, Gemini, DeepSeek en de nieuwste beeld-, audio- en videomodellen. Compatibel met OpenAI- en Anthropic-protocollen, <strong>99,99%</strong> uptime, 24/7 ondersteuning, transparante kosten per aanroep en budgetlimieten.</p>
+
+<p>🎁 Meld je aan via deze <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>exclusieve AutoClip-link</strong></a> voor <strong>40% korting op DeepSeek V4.1 Flash</strong> en tot <strong>$25 bonustegoed</strong> bij je eerste opwaardering · <a href="../MODELGO_SETUP.en.md">Handleiding</a></p>
+
 <table>
   <tr>
     <td align="center" width="140">

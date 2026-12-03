@@ -22,6 +22,7 @@ GUIDES = (
     "docs/USER_INSTALLATION_GUIDE.md", "docs/USER_INSTALLATION_GUIDE.en.md",
     "docs/FAQ.md", "docs/FAQ.en.md", "docs/images/README.md",
     "CONTRIBUTING.md", "CODE_SIGNING.md", "TRANSLATING.md", "docs/MULTI_LLM_PROVIDER_GUIDE.md",
+    "docs/MODELGO_SETUP.md", "docs/MODELGO_SETUP.en.md",
     "docs/MCP.en.md", "docs/MCP.ja.md", "docs/MCP.ko.md", "docs/MCP.es.md", "docs/MCP.de.md",
     "docs/research/2026-10-what-drives-views/README.md",
     "docs/research/2026-10-what-drives-views/article-zh.md",

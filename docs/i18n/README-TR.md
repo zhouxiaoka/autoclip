@@ -292,6 +292,14 @@ Docker içinde `localhost` konteynerin kendisidir. Konteynerin erişebildiği bi
 
 ## Özel teşekkürler ❤️
 
+<p>
+  <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
+</p>
+
+<p>AutoClip'in ana sponsoru <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ModelGo</strong></a>'ya teşekkürler! <strong>ModelGo</strong>; geliştiriciler, ekipler ve kurumlar için Claude, GPT, Gemini, DeepSeek ile güncel görsel, ses ve video modellerini tek çatı altında sunan yapay zeka API platformudur. OpenAI ve Anthropic protokolleriyle uyumlu, <strong>%99,99</strong> erişilebilirlik, 7/24 teknik destek, çağrı bazlı şeffaf faturalandırma ve bütçe limiti sunar.</p>
+
+<p>🎁 <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>AutoClip özel bağlantısı</strong></a> ile kaydolarak <strong>DeepSeek V4.1 Flash'ta %40 indirim</strong> ve ilk yüklemede <strong>$25'a kadar bonus kredi</strong> kazanın · <a href="../MODELGO_SETUP.en.md">Kurulum</a></p>
+
 <table>
   <tr>
     <td align="center" width="140">
