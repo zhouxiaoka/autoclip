@@ -6,6 +6,7 @@ pipeline on any validation or runtime failure.
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -16,7 +17,19 @@ MOTION_SPEC_V3_FLAG = 'studio_motion_spec_v3'
 
 MotionSkin = Literal['kinetic_frameless', 'warm_paper_collage', 'swiss_editorial']
 
-# PR-1 ships the first 5 flagship cards; PR-2 adds timeline_steps, quote_callout, chapter_stamp.
+# Architectural ceiling: built-in storytelling components are permanently capped at these 8.
+# Future generative micro-motions use the sandboxed ``custom_scene`` extension slot.
+BUILTIN_CARD_KINDS: frozenset[str] = frozenset({
+    'stat_kpi',
+    'bullet_list',
+    'keyword_pop',
+    'trend_spark',
+    'compare_ab',
+    'timeline_steps',
+    'quote_callout',
+    'chapter_stamp',
+})
+
 CardKind = Literal[
     'stat_kpi',
     'bullet_list',
@@ -26,6 +39,7 @@ CardKind = Literal[
     'timeline_steps',
     'quote_callout',
     'chapter_stamp',
+    'custom_scene',
 ]
 PR1_SUPPORTED_CARDS: frozenset[str] = frozenset({
     'stat_kpi',
@@ -34,6 +48,38 @@ PR1_SUPPORTED_CARDS: frozenset[str] = frozenset({
     'trend_spark',
     'compare_ab',
 })
+
+_UNSAFE_CUSTOM_SCENE_RE = re.compile(
+    r'(<\s*script\b|<\s*iframe\b|<\s*object\b|<\s*embed\b|<\s*foreignobject\b|'
+    r'\bon[a-z]+\s*=|javascript\s*:|https?\s*://|\beval\s*\(|\bFunction\s*\(|'
+    r'\bMath\.random\b|\bDate\.now\b|\bperformance\.now\b)',
+    re.IGNORECASE,
+)
+
+
+class CustomScenePayload(BaseModel):
+    """Sandboxed generative micro-motion extension slot (v1.7.x forward-compatible contract).
+
+    Allows future strong models to synthesize constrained offline SVG/HTML micro-scenes that
+    inherit Brand Kit CSS variables (--ac-accent, --ac-ink, --ac-font-scale) and pass the
+    same deterministic motion_validator geometry/contrast/safety gates.
+    """
+
+    model_config = ConfigDict(extra='forbid')
+
+    sandbox_version: Literal['1.0'] = '1.0'
+    markup: str = Field(min_length=1, max_length=12000)
+    css_scoped: str = Field(default='', max_length=4000)
+    uses_brand_vars: bool = True
+    fallback_kind: Literal['keyword_pop', 'stat_kpi'] = 'keyword_pop'
+    fallback_props: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode='after')
+    def _validate_sandbox_safety(self) -> 'CustomScenePayload':
+        for blob in (self.markup, self.css_scoped):
+            if _UNSAFE_CUSTOM_SCENE_RE.search(blob):
+                raise ValueError('custom_scene contains forbidden script, event handler, network URL, or nondeterministic call')
+        return self
 
 CardZone = Literal['upper_third', 'lower_mid', 'top_banner', 'center_stage']
 

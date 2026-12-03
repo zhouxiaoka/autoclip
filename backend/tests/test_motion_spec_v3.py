@@ -6,10 +6,12 @@ import unittest
 
 from backend.services.studio.motion_planner import plan_motion_spec_v3
 from backend.services.studio.motion_spec_v3 import (
+    BUILTIN_CARD_KINDS,
     MOTION_SPEC_V3_FLAG,
     CameraBeatSpec,
     CameraPlanSpec,
     ColdOpenSpec,
+    CustomScenePayload,
     EditingMotionSpecV3,
     PacingPlanSpec,
     StorytellingPlanSpec,
@@ -216,6 +218,60 @@ class TestMotionSpecV3PR1(unittest.TestCase):
         self.assertTrue(res.cards[0].auto_scrim)
         self.assertTrue(any(f.code == 'unresolved_anchor' for f in res.findings))
         self.assertTrue(any(f.code == 'low_contrast_scrim' for f in res.findings))
+
+    def test_builtin_card_ceiling_is_eight_and_custom_scene_sandbox_slot(self) -> None:
+        self.assertEqual(len(BUILTIN_CARD_KINDS), 8)
+        words = _sample_words(8)
+        safe_svg = '<svg viewBox="0 0 320 120"><path d="M10 100 L310 20" stroke="var(--ac-accent)" stroke-width="6"/></svg>'
+        spec = EditingMotionSpecV3(
+            storytelling=StorytellingPlanSpec(
+                cards=[
+                    VisualCardSpec(
+                        id='gen_1',
+                        kind='custom_scene',
+                        anchor_word_id='w_002',
+                        props={'sandbox_version': '1.0', 'markup': safe_svg, 'uses_brand_vars': True},
+                    )
+                ]
+            ),
+            style_recipe=StyleRecipeV3(skin='kinetic_frameless'),
+        )
+        # Default PR-1 drops custom_scene until v1.7.x enables allow_custom_scene=True
+        res_off = validate_and_heal_motion_spec(spec, words=words, duration=18.0)
+        self.assertEqual(res_off.cards, [])
+        self.assertTrue(any(f.code == 'unsupported_card_kind' for f in res_off.findings))
+
+        # With allow_custom_scene=True, passes through the exact same skin + chin-clearance gate
+        res_on = validate_and_heal_motion_spec(spec, words=words, duration=18.0, allow_custom_scene=True)
+        self.assertEqual(len(res_on.cards), 1)
+        self.assertEqual(res_on.cards[0].kind, 'custom_scene')
+        self.assertEqual(res_on.cards[0].skin, 'kinetic_frameless')
+
+    def test_custom_scene_rejects_unsafe_markup_and_external_urls(self) -> None:
+        words = _sample_words(8)
+        for bad_markup in (
+            '<svg><script>alert(1)</script></svg>',
+            '<div onload="evil()">hi</div>',
+            '<img src="https://evil.example/x.png"/>',
+            '<svg data-x="Math.random()"></svg>',
+        ):
+            with self.assertRaises(ValueError):
+                CustomScenePayload(markup=bad_markup)
+            spec = EditingMotionSpecV3(
+                storytelling=StorytellingPlanSpec(
+                    cards=[
+                        VisualCardSpec(
+                            id='bad_gen',
+                            kind='custom_scene',
+                            anchor_word_id='w_002',
+                            props={'markup': bad_markup},
+                        )
+                    ]
+                )
+            )
+            res = validate_and_heal_motion_spec(spec, words=words, duration=18.0, allow_custom_scene=True)
+            self.assertEqual(res.cards, [])
+            self.assertTrue(any(f.code == 'custom_scene_unsafe_dropped' for f in res.findings))
 
 
 if __name__ == '__main__':

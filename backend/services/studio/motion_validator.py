@@ -17,6 +17,7 @@ from typing import Any
 from backend.services.studio.motion_spec_v3 import (
     PR1_SUPPORTED_CARDS,
     CardZone,
+    CustomScenePayload,
     EditingMotionSpecV3,
     MotionSkin,
     VisualCardSpec,
@@ -378,6 +379,9 @@ def _sanitize_props(
         props['left'] = {'label': l_lbl, 'value': l_val}
         props['right'] = {'label': r_lbl, 'value': r_val}
         props['winner'] = winner
+    elif card.kind == 'custom_scene':
+        validated_scene = CustomScenePayload.model_validate(props)
+        props = validated_scene.model_dump()
     return props
 
 
@@ -391,6 +395,7 @@ def validate_and_heal_motion_spec(
     subtitle_box: tuple[int, int, int, int] = DEFAULT_SUBTITLE_BOX,
     measured_rects: dict[str, tuple[int, int, int, int]] | None = None,
     allowed_card_kinds: frozenset[str] = PR1_SUPPORTED_CARDS,
+    allow_custom_scene: bool = False,
 ) -> ValidationResult:
     """Run Visual Restraint + L1 (anchors/timing) -> L2 (dynamic chin +70px) -> L3 (Frame-0/WCAG)."""
     findings: list[ValidationFinding] = []
@@ -399,11 +404,12 @@ def validate_and_heal_motion_spec(
     locked_skin: MotionSkin = spec.style_recipe.skin
     min_gap_sec = max(MIN_RESTRAINT_GAP_SEC, spec.storytelling.min_gap_ms / 1000.0)
     card_cap = max_cards_for_duration(duration)
+    effective_allowed = allowed_card_kinds | ({'custom_scene'} if allow_custom_scene else frozenset())
 
     # --- L1: Resolve & repair visual cards ---
     prelim_cards: list[tuple[int, ResolvedCard]] = []
     for card in spec.storytelling.cards:
-        if card.kind not in allowed_card_kinds:
+        if card.kind not in effective_allowed:
             findings.append(
                 ValidationFinding('L1', 'unsupported_card_kind', card.id, 'dropped', f'Card kind {card.kind!r} not enabled in this build')
             )
@@ -431,7 +437,11 @@ def validate_and_heal_motion_spec(
             findings.append(ValidationFinding('L1', 'window_too_short', card.id, 'dropped', f'Remaining window {t1 - t0:.2f}s < 1.1s'))
             continue
 
-        props = _sanitize_props(card, word_map, t0, t1, findings)
+        try:
+            props = _sanitize_props(card, word_map, t0, t1, findings)
+        except Exception as exc:  # noqa: BLE001 — reject unsafe custom_scene payloads cleanly
+            findings.append(ValidationFinding('L1', 'custom_scene_unsafe_dropped', card.id, 'dropped', str(exc)))
+            continue
         count_finish: float | None = None
         if card.kind in ('stat_kpi', 'trend_spark'):
             count_finish = t0 + min(0.65, (t1 - t0) * 0.35)
