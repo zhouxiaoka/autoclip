@@ -366,10 +366,13 @@ def _encode_draft(
             packaging_html.report_overlay_failure(error)
             overlay_job = packaging_html.OverlayJob(None, 'classic', True, 'capture', 'capture', 'downgraded', requested_template=html_template)
         overlay_path = overlay_job.path if overlay_job else None
-    elif html_fallback == 'rank':
-        from backend.services.studio.packaging_html import OverlayJob
+    elif html_fallback in ('rank', 'aspect_mismatch'):
+        from backend.services.studio import packaging_html
         requested = requested_template if template_registry.is_html_template(requested_template) else 'classic'
-        overlay_job = OverlayJob(None, 'classic', False, 'rank', 'none', 'skipped', requested_template=requested)
+        if html_fallback == 'aspect_mismatch' and not packaging_html.templates_requested(features):
+            overlay_job = packaging_html.OverlayJob(None, 'classic', False, 'flag_off', 'none', 'completed', requested_template=requested)
+        else:
+            overlay_job = packaging_html.OverlayJob(None, 'classic', False, html_fallback, 'none', 'skipped', requested_template=requested)
     out_dir = directory(project_id) / 'output' / 'studio'
     if not directory(project_id).is_dir():
         raise project_cancellation.ProjectDeleted(project_id)

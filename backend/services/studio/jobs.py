@@ -71,8 +71,10 @@ def export(project_id, draft, *, brand_outro=False, _variant_identity=None, html
     if template_registry.is_html_template(html_template) and template_registry.is_html_template(style['template']):
         job['html_template'] = html_template
         job['html_safe_area'] = safe_area
-    elif html_fallback == 'rank':
-        job['html_fallback'] = 'rank'
+    elif html_fallback in ('rank', 'aspect_mismatch'):
+        job['html_fallback'] = html_fallback
+        if html_fallback == 'aspect_mismatch':
+            job['template'] = 'classic'
         if template_registry.is_html_template(requested_template):
             job['requested_template'] = requested_template
     if _variant_identity is not None:
