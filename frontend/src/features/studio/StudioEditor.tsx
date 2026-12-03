@@ -265,8 +265,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     if (!current) throw new Error(t('草稿不存在'))
     const invalid = draftError(current, sourceDuration)
     if (invalid) throw new Error(t(invalid))
-    const currentSnap = JSON.stringify(current)
-    if (currentSnap === savedSnapshotRef.current) return current
+    const submittedSnapshot = JSON.stringify(current)
+    if (submittedSnapshot === savedSnapshotRef.current) return current
 
     const run = (async () => {
       dispatch({ type: 'MARK_SAVING' })
@@ -276,7 +276,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       }
       const result = await studioApi.save(projectId, current)
       for (const field of fields) trackAutoChoiceOverridden({ field, stage: 'editor' }, true)
-      dispatch({ type: 'COMMIT_SAVED', serverDraft: result, preserveLocalIfChanged: true })
+      dispatch({ type: 'COMMIT_SAVED', serverDraft: result, submittedSnapshot })
       refresh()
       return result
     })()

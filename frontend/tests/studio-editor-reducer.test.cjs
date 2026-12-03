@@ -36,6 +36,7 @@ test('editorReducer supports 30-step undo/redo and preserves latest server revis
   // Simulate autosave bumping server revision to 3
   st = mod.editorReducer(st, {
     type: 'COMMIT_SAVED',
+    submittedSnapshot: JSON.stringify(st.draft),
     serverDraft: { ...st.draft, revision: 3 },
   })
   assert.equal(st.saveStatus, 'saved')
@@ -50,6 +51,68 @@ test('editorReducer supports 30-step undo/redo and preserves latest server revis
   st = mod.editorReducer(st, { type: 'REDO' })
   assert.equal(st.draft.title, 'Edit 2')
   assert.equal(st.draft.revision, 3)
+})
+
+const draftWithTitleLines = { ...baseDraft, packaging: { title_lines: ['First', 'Second'] } }
+
+test('clearing both title lines settles after the server drops the empty line', () => {
+  let st = mod.editorReducer(mod.initialEditorState, {
+    type: 'INIT',
+    draft: draftWithTitleLines,
+    serverSnapshot: JSON.stringify(draftWithTitleLines),
+  })
+  st = mod.editorReducer(st, { type: 'PATCH', changes: { packaging: { title_lines: [''] } } })
+  const submitted = st.draft
+  st = mod.editorReducer(st, { type: 'MARK_SAVING' })
+  st = mod.editorReducer(st, {
+    type: 'COMMIT_SAVED',
+    submittedSnapshot: JSON.stringify(submitted),
+    serverDraft: { ...submitted, revision: 3, packaging: { title_lines: [] } },
+  })
+
+  assert.equal(st.draft.revision, 3)
+  assert.equal(st.saveStatus, 'saved')
+  assert.equal(mod.isDraftDirty(st), false)
+  assert.deepEqual(st.draft.packaging.title_lines, [])
+})
+
+test('save replies preserve edits made while the request was in flight', () => {
+  let st = mod.editorReducer(mod.initialEditorState, {
+    type: 'INIT',
+    draft: draftWithTitleLines,
+    serverSnapshot: JSON.stringify(draftWithTitleLines),
+  })
+  st = mod.editorReducer(st, { type: 'PATCH', changes: { packaging: { title_lines: [''] } } })
+  const submitted = st.draft
+  st = mod.editorReducer(st, { type: 'MARK_SAVING' })
+  st = mod.editorReducer(st, { type: 'PATCH', changes: { packaging: { title_lines: ['New title'] } } })
+  const serverDraft = {
+    ...submitted,
+    revision: 3,
+    updated_at: '2026-12-01T00:01:00Z',
+    packaging: { title_lines: [] },
+  }
+  st = mod.editorReducer(st, {
+    type: 'COMMIT_SAVED',
+    submittedSnapshot: JSON.stringify(submitted),
+    serverDraft,
+  })
+
+  assert.equal(st.draft.revision, 3)
+  assert.equal(st.draft.updated_at, serverDraft.updated_at)
+  assert.equal(st.savedSnapshot, JSON.stringify(serverDraft))
+  assert.equal(st.saveStatus, 'dirty')
+  assert.equal(mod.isDraftDirty(st), true)
+  assert.deepEqual(st.draft.packaging.title_lines, ['New title'])
+
+  st = mod.editorReducer(st, {
+    type: 'COMMIT_SAVED',
+    submittedSnapshot: JSON.stringify(st.draft),
+    serverDraft: { ...st.draft, revision: 4 },
+  })
+  assert.equal(st.draft.revision, 4)
+  assert.equal(st.saveStatus, 'saved')
+  assert.equal(mod.isDraftDirty(st), false)
 })
 
 test('editorReducer coalesces continuous slider/drag patches into one undo entry', () => {
