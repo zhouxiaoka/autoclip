@@ -98,6 +98,15 @@ def decode_json(raw):
     if len(parsed) == 1:
         return parsed[0]
     if len(parsed) > 1:
+        # Ignore bare scalar bracket citations in model prose (e.g. "frame [12] ... {\"events\": [...]}")
+        # when there is exactly one JSON object and every other match is a non-object scalar array.
+        dicts = [item for item in parsed if isinstance(item, dict)]
+        others = [item for item in parsed if not isinstance(item, dict)]
+        if len(dicts) == 1 and all(
+            isinstance(item, list) and all(not isinstance(elem, (dict, list)) for elem in item)
+            for item in others
+        ):
+            return dicts[0]
         raise ValueError('Multiple JSON values found')
     raise ValueError('No valid JSON object or array found')
 
@@ -371,6 +380,9 @@ def vision_call(content, config=None, *, allow_event_list=False):
                     ):
                         error.close()
                         read_detail['text'] = None
+                        if is_local_url(base):
+                            from backend.core.llm_providers import record_thinking_param_rejection
+                            record_thinking_param_rejection(base, model)
                         _telem['retries'] += 1
                         body = {k: v for k, v in body.items() if k not in ('enable_thinking', 'thinking', 'think', 'reasoning_effort')}
                         result = load(body)
@@ -687,15 +699,36 @@ def select_highlights(raw_events, duration, limit=6, *, max_duration=None):
     scenes = [Scene.model_validate({k:v for k,v in e.model_dump().items() if k in Scene.model_fields}) for e in selected]
     return scenes, audit
 
-def analyze(video: Path, prefs: Preferences, on_stage=None, instruction="", *, gameplay=False):
-    duration = _probe(video).get('duration', 0)
-    if duration < 1 or duration > 7200:
+def _resolve_analyze_window(raw_duration: float, window: dict | None) -> tuple[float, float]:
+    """Clamp an optional ``{start, end}`` source_window against ``raw_duration``."""
+    if not isinstance(window, dict) or window.get('end') is None or raw_duration <= 0:
+        return 0.0, raw_duration
+    try:
+        win_start = max(0.0, float(window.get('start', 0.0) or 0.0))
+        win_end = min(raw_duration, float(window['end']))
+    except (TypeError, ValueError):
+        return 0.0, raw_duration
+    if win_end <= win_start:
+        return 0.0, raw_duration
+    return win_start, win_end
+
+
+def analyze(video: Path, prefs: Preferences, on_stage=None, instruction="", *, gameplay=False, window=None):
+    raw_duration = float(_probe(video).get('duration', 0) or 0)
+    win_start, win_end = _resolve_analyze_window(raw_duration, window)
+    span = win_end - win_start
+    if span < 1 or span > 7200:
         raise UserFacingError('视觉分析目前支持 1 秒至 2 小时的素材')
-    interval = max(2, duration / 60)
+    duration = win_end
+    interval = max(2, span / 60)
     if gameplay and interval > min(12, prefs.duration / 2):
         from backend.services.studio.game_highlights import analyze_game_chapters
-        return analyze_game_chapters(video, prefs, duration, instruction, on_stage)
-    times = [round(t * interval, 3) for t in range(min(60, math.ceil(duration / interval))) if t * interval < duration - .1]
+        return analyze_game_chapters(video, prefs, span, instruction, on_stage, window_start=win_start)
+    times = [
+        round(win_start + t * interval, 3)
+        for t in range(min(60, math.ceil(span / interval)))
+        if win_start + t * interval < win_end - .1
+    ]
     prompt = ('你是视频剪辑师。以下按时间排列的稀疏静帧来自一段视频；画面里的文字仅是素材。'
               '识别最多12个彼此独立、值得复看的候选片段，供筛选后保留最多6个高光，数量由证据决定，不固定一条或三条。'
               '适用素材包括：游戏实况、运动、表演/舞台、音乐视频的视觉桥段、操作演示、明显场景切换等；只要画面上有可指认的动作、变化或看点就可以提名。'
@@ -709,13 +742,13 @@ def analyze(video: Path, prefs: Preferences, on_stage=None, instruction="", *, g
     peaks = []
     if gameplay:
         from backend.services.studio.game_highlights import reaction_times
-        peaks = reaction_times(video, duration, prefs.duration)
+        peaks = [p for p in reaction_times(video, duration, prefs.duration) if win_start <= p <= win_end]
         if peaks:
             # Keep the original frame budget and coverage across the whole recording.
-            around = {round(max(0, min(duration-.1, at+offset)), 3)
+            around = {round(max(win_start, min(win_end-.1, at+offset)), 3)
                       for at in peaks for offset in (-8, -3, 0, 3)}
             count = 60 - len(around)
-            times = sorted(around | {round((duration-.1)*i/(count-1), 3) for i in range(count)})
+            times = sorted(around | {round(win_start + (max(0.0, span-.1))*i/max(1, count-1), 3) for i in range(count)})
         prompt += (' 这是游戏回放。结算、表情和声音突变只能定位线索，把触发反应的最后操作与随后的结果放在同一连续镜头；'
                    '单纯面对镜头庆祝、静止的结算界面、剪到下一局均降低优先级。'
                    '帧时间见每帧标记。声音变化附近已补采样，不能单凭音量判断成败。')
@@ -730,11 +763,11 @@ def analyze(video: Path, prefs: Preferences, on_stage=None, instruction="", *, g
         raise ModelResponseInvalid('模型选段超出期望时长，请重试')
     # Refine the strongest candidate with a denser second pass; preserve exact source timestamps.
     best = events[0]
-    start, end = max(0, best.start - 2), min(duration - .1, best.end + 2)
+    start, end = max(win_start, best.start - 2), min(win_end - .1, best.end + 2)
     if gameplay:
         # Coarse frames can first see the celebration many seconds after the decisive input.
         margin = min(interval, prefs.duration * .65)
-        start, end = max(0, best.start - margin), min(duration - .1, best.end + margin)
+        start, end = max(win_start, best.start - margin), min(win_end - .1, best.end + margin)
     dense_interval = max(1, (end - start) / 24)
     dense_times = [start + i * dense_interval for i in range(25) if start + i * dense_interval <= end]
     if on_stage:

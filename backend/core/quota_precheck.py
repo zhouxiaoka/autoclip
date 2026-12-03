@@ -101,11 +101,44 @@ def _probe_new_api(base_url: str, api_key: str) -> str:
     return 'exhausted' if remaining <= 0 else 'ok'
 
 
+def _probe_deepseek_balance(base_url: str, api_key: str) -> str:
+    """Probe DeepSeek's free zero-token ``GET /user/balance`` endpoint (fail-open)."""
+    root = _dashboard_base(base_url)
+    if not root or not api_key:
+        return 'unavailable'
+    try:
+        data = _get_json(f'{root}/user/balance', api_key)
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError, TypeError, OSError) as error:
+        logger.info('deepseek quota precheck unavailable: %s', type(error).__name__)
+        return 'unavailable'
+    except Exception as error:  # noqa: BLE001 - fail-open
+        logger.info('deepseek quota precheck unavailable: %s', type(error).__name__)
+        return 'unavailable'
+    if not isinstance(data, dict):
+        return 'unavailable'
+    available = data.get('is_available')
+    if isinstance(available, bool):
+        return 'ok' if available else 'exhausted'
+    infos = data.get('balance_infos')
+    if isinstance(infos, list) and infos:
+        balances: list[float] = []
+        for item in infos:
+            if not isinstance(item, dict):
+                continue
+            try:
+                balances.append(float(item.get('total_balance')))
+            except (TypeError, ValueError):
+                continue
+        if balances:
+            return 'ok' if any(val > 0 for val in balances) else 'exhausted'
+    return 'unavailable'
+
+
 def check_quota(*, provider: str | None, base_url: str | None, api_key: str | None,
                 force: bool = False) -> str:
     """Return a quota_precheck enum. Never raises. Never returns balance numbers."""
     probe = _preset_billing_probe(provider)
-    if probe != 'new_api':
+    if probe not in ('new_api', 'deepseek_balance'):
         return 'skipped'
     if not base_url or not api_key:
         return 'unavailable'
@@ -116,7 +149,12 @@ def check_quota(*, provider: str | None, base_url: str | None, api_key: str | No
         hit = _cache.get(cache_key)
         if not force and hit and now - hit[0] < _CACHE_TTL:
             return hit[1]
-    result = _probe_new_api(base_url, api_key) if probe == 'new_api' else 'skipped'
+    if probe == 'new_api':
+        result = _probe_new_api(base_url, api_key)
+    elif probe == 'deepseek_balance':
+        result = _probe_deepseek_balance(base_url, api_key)
+    else:
+        result = 'skipped'
     if result not in RESULTS:
         result = 'unavailable'
     with _lock:

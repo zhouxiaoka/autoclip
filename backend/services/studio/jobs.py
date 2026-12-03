@@ -1086,12 +1086,13 @@ def _content_drafts(project_id, plan, video, platforms=()):
     if not intelligence.ready():
         raise UserFacingError('请先在设置中配置视觉理解模型')
     try:
-        if plan.get('content_type') == 'gameplay' and prefs.goal == 'highlight':
-            events, coverage = analyze(video, prefs, gameplay=True)
-        else:
-            events, coverage = analyze(video, prefs)
-        drafts = make_drafts(events, prefs, plan.get('overrides', {}).get('instruction', ''), source_duration=intelligence._probe(video).get('duration'))
         window = (plan.get('overrides') or {}).get('source_window')
+        analyze_kwargs = {'window': window} if isinstance(window, dict) and window.get('end') is not None else {}
+        if plan.get('content_type') == 'gameplay' and prefs.goal == 'highlight':
+            events, coverage = analyze(video, prefs, gameplay=True, **analyze_kwargs)
+        else:
+            events, coverage = analyze(video, prefs, **analyze_kwargs)
+        drafts = make_drafts(events, prefs, plan.get('overrides', {}).get('instruction', ''), source_duration=intelligence._probe(video).get('duration'))
         if isinstance(window, dict) and window.get('end') is not None:
             try:
                 win_start = float(window.get('start', 0) or 0)
@@ -1333,7 +1334,26 @@ def _apply_framing(project_id, value, strategy_id, video, burned, cache, portrai
     if scenes is None:
         # Drop tracks inherited from another platform's framing: they were computed for a different window.
         plain = [{**scene, 'crop_x': None, 'crop_track': None, 'framing_source': None, 'framing_adjusted': False} for scene in value['scenes']]
-        return {**value, 'scenes': plain, 'layout': fallback_layout}, framing
+        layout = fallback_layout
+        explicit_layout = None
+        try:
+            explicit_layout = (store.read(project_id).get('generation') or {}).get('portrait_layout')
+        except Exception:  # noqa: BLE001 - unit tests without persisted project state
+            explicit_layout = None
+        if explicit_layout in ('crop', 'blur'):
+            layout = explicit_layout
+        elif not interview and layout == 'blur':
+            # #796: an already-vertical source (height > width) should not get blurred top/bottom
+            # bars when no face track is available; keep 'crop' to fill 9:16 cleanly.
+            try:
+                from backend.services.publish_export import _probe
+                info = _probe(video) or {}
+                sw, sh = int(info.get('width') or 0), int(info.get('height') or 0)
+                if sw > 0 and sh > 0 and sh > sw:
+                    layout = 'crop'
+            except Exception:  # noqa: BLE001
+                pass
+        return {**value, 'scenes': plain, 'layout': layout}, framing
     layout = 'crop' if portrait_crop or not interview else 'window'
     return {**value, 'scenes': scenes, 'layout': layout}, framing
 
@@ -2619,6 +2639,7 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
             'output_captions': load_output_captions().enabled,
             'auto_start': options.auto_start,
             'portrait_style': options.portrait_style,
+            **({'portrait_layout': options.portrait_layout} if getattr(options, 'portrait_layout', 'auto') != 'auto' else {}),
             **({'html_template': options.html_template} if getattr(options, 'html_template', None) else {}),
             **({'recommended_template': options.recommended_template} if getattr(options, 'recommended_template', None) else {}),
             **({'accepted_recommendation': options.html_template == options.recommended_template} if getattr(options, 'recommended_template', None) and getattr(options, 'html_template', None) else {}),

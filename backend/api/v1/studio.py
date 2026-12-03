@@ -897,6 +897,13 @@ def retry_command(project_id: str, body: RetryCommand, db: Session = Depends(get
             run_id, variants = call(jobs.retry_failed_variants, project_id, retry)
             receipt = attempts.by_key(call(store.read, project_id), body.idempotency_key) or attempts.current(call(store.read, project_id))
             return {'ok': True, 'analysis_run_id': run_id, 'attempt': attempts.public(receipt) if receipt else None, 'variants': variants}
+    if url is None:
+        recovered = call(store.recover, project_id)
+        confirmed_visual = (not prefs.auto_start and (recovered.get('plan') or {}).get('confirmed_analysis') == 'visual')
+        if not confirmed_visual and not attempts.by_key(recovered, body.idempotency_key):
+            from backend.services.studio import preflight
+            video = jobs.source(project_id)
+            call(preflight.check, preflight.ResolvedInputs(video, video.parent / 'input.srt', entry='studio', goal=prefs.goal))
     run_id = call(jobs.inspect_project, project_id, prefs, url, config.get('creative_browser'), retry=retry)
     receipt = attempts.by_key(call(store.read, project_id), body.idempotency_key)
     return {'ok': True, 'analysis_run_id': run_id, 'attempt': attempts.public(receipt) if receipt else None}
