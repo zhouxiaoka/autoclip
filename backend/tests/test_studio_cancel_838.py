@@ -91,6 +91,7 @@ def test_cancelled_render_is_rejected_before_bind_and_retry_still_runs(tmp_path,
     )
 
     monkeypatch.setattr(jobs, "_mark_stopped_project_if_processing", lambda _p: None)
+    monkeypatch.setattr(jobs, "mark_project", lambda *a, **k: None)
     jobs.cancel_project(pid)
 
     after_cancel = store.read(pid)
@@ -130,3 +131,112 @@ def test_cancelled_render_is_rejected_before_bind_and_retry_still_runs(tmp_path,
     jobs._render(pid, draft, "j_retry", _io_receipt=("render", "j_retry"))
     assert bind_calls == [pid]
     assert render_calls == ["j_retry"]
+
+
+def test_cancelled_production_tasks_are_rejected_before_bind_and_in_callbacks(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from backend.services.studio.models import Draft, Scene
+
+    monkeypatch.setattr(store, "get_projects_directory", lambda: tmp_path / "projects")
+    pid = "proj_prod_cancel_838"
+    (tmp_path / "projects" / pid / "metadata").mkdir(parents=True)
+    draft = Draft(id="d1", title="Clip", scenes=[Scene(id="s1", start=0, end=5)])
+    store.change(
+        pid,
+        lambda data: data.update(
+            drafts=[draft.model_dump()],
+            analysis={"status": "running", "phase": "production", "run_id": "run_old", "instance": store.INSTANCE},
+            generation={"status": "production", "attempt_id": "att_old", "requested_platforms": ["douyin"], "instance": store.INSTANCE},
+            output_variants=[
+                {
+                    "id": "v_prep",
+                    "draft_id": "d1",
+                    "strategy_id": "douyin",
+                    "status": "preparing",
+                    "preparation_run_id": "prep_old",
+                    "instance": store.INSTANCE,
+                },
+            ],
+        ),
+    )
+
+    monkeypatch.setattr(jobs, "_mark_stopped_project_if_processing", lambda _p: None)
+    monkeypatch.setattr(jobs, "mark_project", lambda *a, **k: None)
+    jobs.cancel_project(pid)
+
+    bind_calls: list[str] = []
+    derive_calls: list[str] = []
+    framing_calls: list[str] = []
+
+    @contextmanager
+    def spy_bind(p):
+        bind_calls.append(p)
+        yield
+
+    monkeypatch.setattr(project_cancellation, "bind", spy_bind)
+    monkeypatch.setattr(jobs, "source", lambda _p: tmp_path / "unused.mp4")
+    monkeypatch.setattr(jobs, "_initial_derive", lambda *a, **k: (derive_calls.append("derive"), ([], [], [], None))[1])
+    monkeypatch.setattr(jobs, "_apply_framing", lambda *a, **k: (framing_calls.append("frame"), (a[1], "crop"))[1])
+
+    # 1. Queued _auto_generate and _produce_on_demand from before cancel must bail BEFORE bind()
+    jobs._auto_generate(pid, {"content_type": "talk"}, _io_receipt=("analysis", "run_old", "production"))
+    jobs._produce_on_demand(pid, "v_prep", _io_receipt=("preparation", "v_prep", "prep_old"))
+    assert bind_calls == []
+    assert derive_calls == []
+    assert framing_calls == []
+
+    # 2. Stale _produce_on_demand token must STILL be rejected even after a fresh retry starts
+    store.change(
+        pid,
+        lambda data: data["output_variants"][0].update(
+            status="preparing", preparation_run_id="prep_new", instance=store.INSTANCE
+        ),
+    )
+    jobs._produce_on_demand(pid, "v_prep", _io_receipt=("preparation", "v_prep", "prep_old"))
+    assert bind_calls == []
+    assert framing_calls == []
+
+    # 3. _still_this_run must reject a cancelled generation even when attempt_id/run_id match
+    cancelled_state = store.read(pid)
+    assert jobs._still_this_run(cancelled_state, "att_old", "run_old") is False
+
+    # 4. A fresh _auto_generate retry with a new run_id & active state passes admission
+    store.change(
+        pid,
+        lambda data: (
+            data["analysis"].update(status="running", phase="production", run_id="run_new", error=None, error_code=None),
+            data["generation"].update(status="production", attempt_id="att_new", error=None, error_code=None),
+        ),
+    )
+    jobs._auto_generate(pid, {"content_type": "talk"}, _io_receipt=("analysis", "run_new", "production"))
+    assert bind_calls == [pid]
+    assert derive_calls == ["derive"]
+
+
+def test_cancel_project_preserves_variant_whose_render_job_already_completed(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "get_projects_directory", lambda: tmp_path / "projects")
+    pid = "proj_cover_race_838"
+    (tmp_path / "projects" / pid / "metadata").mkdir(parents=True)
+    store.change(
+        pid,
+        lambda data: data.update(
+            generation={"status": "rendering", "instance": store.INSTANCE},
+            jobs=[
+                {"job_id": "j_done_in_cover", "status": "completed", "cover_pending": True, "draft_id": "d1", "instance": store.INSTANCE},
+                {"job_id": "j_still_running", "status": "running", "draft_id": "d2", "instance": store.INSTANCE},
+            ],
+            output_variants=[
+                {"id": "v_cover_phase", "status": "running", "draft_id": "d1", "render_job_id": "j_done_in_cover"},
+                {"id": "v_unfinished", "status": "running", "draft_id": "d2", "render_job_id": "j_still_running"},
+            ],
+        ),
+    )
+
+    monkeypatch.setattr(jobs, "_mark_stopped_project_if_processing", lambda _p: None)
+    monkeypatch.setattr(jobs, "mark_project", lambda *a, **k: None)
+    jobs.cancel_project(pid)
+
+    after = store.read(pid)
+    by_var = {v["id"]: v for v in after["output_variants"]}
+    assert by_var["v_cover_phase"]["status"] == "completed"
+    assert by_var["v_unfinished"]["status"] == "cancelled"

@@ -148,6 +148,18 @@ def _freeze_phase_identity(project_id):
 
 
 _BUDGETED_STAGES = frozenset(('production', 'render'))
+_cancelled_projects: set[str] = set()
+
+
+def _is_cancelled_record(record) -> bool:
+    if not isinstance(record, dict):
+        return False
+    status = record.get('status')
+    if status == 'cancelled':
+        return True
+    if status == 'failed':
+        return bool(record.get('cancelled')) or record.get('error_code') == 'cancelled'
+    return False
 
 
 def _is_cancelled_render_job(project_id: str, job_id: str) -> bool:
@@ -159,6 +171,54 @@ def _is_cancelled_render_job(project_id: str, job_id: str) -> bool:
     for job in (data.get('jobs') or []):
         if isinstance(job, dict) and job.get('job_id') == job_id:
             return job.get('status') == 'cancelled'
+    return False
+
+
+def _is_stale_or_cancelled_production_task(project_id: str, identity, fn_name: str, args: tuple) -> bool:
+    """Return True if a queued production/screening task was cancelled or superseded before worker admission (#838)."""
+    try:
+        data = store.read(project_id)
+    except Exception:  # noqa: BLE001 - missing/unreadable project handled inside worker
+        return False
+    if not isinstance(data, dict):
+        return False
+    if isinstance(identity, (tuple, list)) and len(identity) >= 3 and identity[0] == 'preparation':
+        variant_id, prep_run_id = identity[1], identity[2]
+        variant = next(
+            (item for item in (data.get('output_variants') or []) if isinstance(item, dict) and item.get('id') == variant_id),
+            None,
+        )
+        if variant is None or variant.get('status') != 'preparing':
+            return True
+        if prep_run_id and variant.get('preparation_run_id') != prep_run_id:
+            return True
+        return False
+    if isinstance(identity, (tuple, list)) and len(identity) >= 3 and identity[0] == 'analysis' and identity[2] in ('production', 'screening'):
+        run_id = identity[1]
+        analysis = data.get('analysis') if isinstance(data.get('analysis'), dict) else {}
+        generation = data.get('generation') if isinstance(data.get('generation'), dict) else {}
+        if run_id and analysis.get('run_id') not in (None, run_id):
+            return True
+        if _is_cancelled_record(analysis) or _is_cancelled_record(generation):
+            return True
+        if analysis and analysis.get('status') not in ('running', 'queued'):
+            return True
+        if fn_name == '_auto_generate' and generation and generation.get('status') not in ('production', 'screening', 'running', 'queued'):
+            return True
+        return False
+    if fn_name == '_produce_on_demand' and args and isinstance(args[0], str):
+        variant_id = args[0]
+        variant = next(
+            (item for item in (data.get('output_variants') or []) if isinstance(item, dict) and item.get('id') == variant_id),
+            None,
+        )
+        if variant is not None and variant.get('status') == 'cancelled':
+            return True
+    if fn_name in ('_auto_generate', '_produce_selected', '_inspect'):
+        analysis = data.get('analysis') if isinstance(data.get('analysis'), dict) else {}
+        generation = data.get('generation') if isinstance(data.get('generation'), dict) else {}
+        if _is_cancelled_record(analysis) or _is_cancelled_record(generation):
+            return True
     return False
 
 
@@ -176,15 +236,19 @@ def _tracked(stage):
         @wraps(fn)
         def run(project_id, *args, **kwargs):
             identity = kwargs.pop('_io_receipt', None)
-            if stage == 'render':
-                admitted_job_id = (
-                    identity[1]
-                    if isinstance(identity, (tuple, list)) and len(identity) >= 2 and identity[0] == 'render'
-                    else (args[1] if len(args) >= 2 and isinstance(args[1], str) else None)
-                )
-                if admitted_job_id and _is_cancelled_render_job(project_id, admitted_job_id):
-                    return None
-            from backend.core.project_cancellation import ProjectDeleted, bind
+            from backend.core.project_cancellation import ProjectDeleted, bind, is_stopped
+            if project_id in _cancelled_projects or is_stopped(project_id):
+                if stage == 'render':
+                    admitted_job_id = (
+                        identity[1]
+                        if isinstance(identity, (tuple, list)) and len(identity) >= 2 and identity[0] == 'render'
+                        else (args[1] if len(args) >= 2 and isinstance(args[1], str) else kwargs.get('job_id'))
+                    )
+                    if admitted_job_id and _is_cancelled_render_job(project_id, admitted_job_id):
+                        return None
+                elif stage in ('production', 'screening'):
+                    if _is_stale_or_cancelled_production_task(project_id, identity, fn.__name__, args):
+                        return None
             from backend.core import llm_telemetry
             from backend.core.job_budget import bound_clip_job
             budget = bound_clip_job() if stage in _BUDGETED_STAGES else nullcontext()
@@ -434,6 +498,7 @@ def cancel_project(project_id: str) -> dict:
     """Stop active analysis/generation/render work for a project without deleting finished exports (#838)."""
     from backend.core import project_cancellation
 
+    _cancelled_projects.add(project_id)
     project_cancellation.stop(project_id)
     stopped = False
     with project_cancellation.record_stop():
@@ -444,13 +509,20 @@ def cancel_project(project_id: str) -> dict:
                 analysis['status'] = 'failed'
                 analysis['error'] = '已手动停止处理，可随时重试。'
                 analysis['error_code'] = 'cancelled'
+                analysis['cancelled'] = True
                 stopped = True
             generation = data.get('generation')
             if isinstance(generation, dict) and generation.get('status') in ('screening', 'production', 'rendering', 'running', 'queued'):
                 generation['status'] = 'failed'
                 generation['error'] = '已手动停止处理，可随时重试。'
                 generation['error_code'] = 'cancelled'
+                generation['cancelled'] = True
                 stopped = True
+            completed_job_ids = {
+                job.get('job_id')
+                for job in (data.get('jobs') or [])
+                if isinstance(job, dict) and job.get('status') == 'completed' and job.get('job_id')
+            }
             for job in data.get('jobs') or []:
                 if isinstance(job, dict) and job.get('status') in ('queued', 'running', 'preparing'):
                     job['status'] = 'cancelled'
@@ -458,6 +530,9 @@ def cancel_project(project_id: str) -> dict:
                     stopped = True
             for variant in data.get('output_variants') or []:
                 if isinstance(variant, dict) and variant.get('status') in ('queued', 'running', 'preparing'):
+                    if variant.get('render_job_id') in completed_job_ids:
+                        variant['status'] = 'completed'
+                        continue
                     if variant.get('status') == 'preparing':
                         variant['needs_prepare'] = True
                     variant['status'] = 'cancelled'
@@ -1934,6 +2009,8 @@ def _still_this_run(data, attempt_id, run_id) -> bool:
     generation = data.get('generation') or {}
     if attempt_id is not None and generation.get('attempt_id') != attempt_id:
         return False
+    if _is_cancelled_record(analysis) or _is_cancelled_record(generation):
+        return False
     open_now = attempts.current(data)
     if attempt_id is not None and open_now and open_now.get('attempt_id') != attempt_id:
         return False
@@ -1943,6 +2020,7 @@ def _still_this_run(data, attempt_id, run_id) -> bool:
 @_tracked('production')
 def _auto_generate(project_id, plan):
     """Produce and render platform variants after the cheap screening pass."""
+    from backend.core import project_cancellation
     from backend.core.job_budget import suspend_clip_job_budget
     started = monotonic()
     state = store.read(project_id)
@@ -1957,6 +2035,8 @@ def _auto_generate(project_id, plan):
         derived_drafts, variants, events, coverage = _initial_derive(project_id, plan, video, generation, platforms, branding, skipped)
 
         def persist(data):
+            if _is_cancelled_record(data.get('analysis')) or _is_cancelled_record(data.get('generation')):
+                raise project_cancellation.JobStopped(project_id)
             if not _still_this_run(data, attempt_id, run_id):
                 raise store.ConflictError('这次制作已结束')
             data['drafts'].extend({**draft, 'updated_at': store.now()} for draft in derived_drafts)
@@ -1975,6 +2055,8 @@ def _auto_generate(project_id, plan):
         if not variants:
             raise UserFacingError('只找到适合作为素材的短高光，已保存在下方片段列表中，可继续剪辑。')
         _dispatch_pending_variants(project_id)
+    except project_cancellation.JobStopped:
+        return
     except Exception as error:
         with suspend_clip_job_budget():
             _fail_generation(project_id, error, started, skipped, attempt_id, run_id)
@@ -2506,10 +2588,15 @@ def _submit_on_demand(project_id, variant_id, attempt_id):
 
 @_tracked('production')
 def _produce_on_demand(project_id, variant_id):
+    from backend.core import project_cancellation
     from backend.core.job_budget import JobDurationExceeded, suspend_clip_job_budget
+    preparation_run_id = None
     try:
         state = store.read(project_id)
         variant = next(item for item in state['output_variants'] if item['id'] == variant_id)
+        preparation_run_id = variant.get('preparation_run_id')
+        if variant.get('status') == 'cancelled':
+            return
         raw = next(item for item in state['drafts'] if item['id'] == variant['draft_id'])
         video = source(project_id)
         burned = _source_has_burned_subtitles(project_id, video)
@@ -2539,18 +2626,39 @@ def _produce_on_demand(project_id, variant_id):
         ).model_dump()
 
         def ready(data):
+            target = next((item for item in data.get('output_variants', []) if item['id'] == variant_id), None)
+            if not target or target.get('status') == 'cancelled':
+                return False
+            if preparation_run_id and target.get('preparation_run_id') != preparation_run_id:
+                return False
             for index, item in enumerate(data['drafts']):
                 if item['id'] == draft['id']:
                     data['drafts'][index] = {**draft, 'updated_at': store.now()}
-            target = next(item for item in data['output_variants'] if item['id'] == variant_id)
             if framed:
                 target['framing'] = framed
             if (_content_key(value), strategy_id) in posts:
                 target['post'] = posts[_content_key(value), strategy_id]
             target['status'] = 'queued'  # ready: only now may a dispatcher render it
             target.pop('instance', None)
-        store.change(project_id, ready)
-        _dispatch_pending_variants(project_id)
+            return True
+        if store.change(project_id, ready):
+            _dispatch_pending_variants(project_id)
+    except project_cancellation.JobStopped:
+        with project_cancellation.record_stop():
+            def cancelled(data):
+                target = next((item for item in data.get('output_variants', []) if item['id'] == variant_id), None)
+                if not target:
+                    return
+                if preparation_run_id and target.get('preparation_run_id') != preparation_run_id:
+                    return
+                if target.get('status') == 'preparing':
+                    target.update(status='cancelled', needs_prepare=True)
+                    target.pop('instance', None)
+            try:
+                store.change(project_id, cancelled)
+            except (FileNotFoundError, project_cancellation.ProjectDeleted):
+                pass
+        return
     except Exception as error:
         with suspend_clip_job_budget():
             store.raise_owned_read_error(error)  # noqa: BLE001 - the variant shows the failure and can be retried
@@ -2560,13 +2668,18 @@ def _produce_on_demand(project_id, variant_id):
             message = str(error) if isinstance(error, JobDurationExceeded) else '这条成片准备失败，请重试'
 
             def failed(data):
-                target = next(item for item in data['output_variants'] if item['id'] == variant_id)
+                target = next((item for item in data.get('output_variants', []) if item['id'] == variant_id), None)
+                if not target or target.get('status') == 'cancelled':
+                    return False
+                if preparation_run_id and target.get('preparation_run_id') != preparation_run_id:
+                    return False
                 target.update(status='failed', error=message, error_code=code, needs_prepare=True)
                 target.pop('instance', None)
                 _finish_generation(data)
+                return True
             try:
-                store.change(project_id, failed)
-                sync_project_completion(project_id)
+                if store.change(project_id, failed):
+                    sync_project_completion(project_id)
             except Exception:  # noqa: BLE001 - never lose the failure silently inside the executor
                 logger.exception('Could not record the on-demand failure')
 
