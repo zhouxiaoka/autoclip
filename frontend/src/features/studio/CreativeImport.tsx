@@ -276,6 +276,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const platformSource = useRef<PlatformSource>(restored?.platformSource || initialPlatforms.current.source)
   const overridden = useRef(false)
   const starting = useRef(false)
+  const inspectingSubmit = useRef(false)
   const recoverRef = useRef<RecoveryController>(null as unknown as RecoveryController)
   const submitRef = useRef<(trigger: 'paste' | 'drop' | 'button', fresh?: ImportReadiness | null, confirmed?: boolean) => Promise<void>>(async () => {})
   const allowLink = flagEnabled('link_import_without_whisper')
@@ -523,13 +524,25 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     if (trigger) trackOneClickUndone({ trigger }, flagAssigned('one_click_paste_start'))
   }
   const submit = async (trigger: 'paste' | 'drop' | 'button' = 'button', fresh?: ImportReadiness | null, confirmed = false) => {
-    if (starting.current) return
+    if (starting.current || inspectingSubmit.current) return
     if (trigger === 'button') setPending(null)
     let preview = urlPreview
     const normalizedUrl = source === 'link' ? (parseImportUrl(url) || url.trim()) : ''
     if (source === 'link' && normalizedUrl && normalizedUrl !== url) setUrl(normalizedUrl)
+    if (source === 'link' && normalizedUrl && !importUrlKind(normalizedUrl)) {
+      // Surface an immediate validation error instead of silently returning when inspect() rejects non-Bilibili/YouTube links (#831).
+      setError(t('请输入有效的B站或YouTube视频链接'))
+      return
+    }
     if (source === 'link' && normalizedUrl && !preview) {
-      preview = await runInspect(normalizedUrl, 'blur')
+      inspectingSubmit.current = true
+      setBusy(true)
+      try {
+        preview = await runInspect(normalizedUrl, 'blur')
+      } finally {
+        inspectingSubmit.current = false
+        setBusy(false)
+      }
       if (starting.current) return
       if (!preview && !inspectTimedOut.current) return
     }
