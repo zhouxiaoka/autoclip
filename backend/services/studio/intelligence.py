@@ -4,6 +4,7 @@ from backend.core.llm_stream import StreamError
 from backend.core import gemini_transport
 from backend.core.failure_attribution import ModelResponseInvalid  
 import base64
+import inspect
 import json
 import logging
 import math
@@ -147,11 +148,28 @@ class FrameExtractError(VisionRequestError):
         self.phase = 'sample'
 
 
+def _vision_call_accepts(param_name: str) -> bool:
+    try:
+        sig = inspect.signature(vision_call)
+    except (TypeError, ValueError):
+        return False
+    return param_name in sig.parameters or any(
+        p.kind is inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+    )
+
+
 def vision_call_at(phase, content):
     try:
+        kwargs = {}
         if phase in ('scan', 'refine'):
-            return vision_call(content, allow_event_list=True)
-        return vision_call(content)
+            kwargs['allow_event_list'] = True
+            if _vision_call_accepts('allow_frame_stepdown'):
+                kwargs['allow_frame_stepdown'] = True
+        elif _vision_call_accepts('allow_frame_stepdown'):
+            # Indexed frame phases (`game_outcomes`, `game_chapter`) cite ordinal frame numbers
+            # against the caller's timestamp list, so keep their frame count intact.
+            kwargs['allow_frame_stepdown'] = False
+        return vision_call(content, **kwargs)
     except VisionRequestError as error:
         error.phase = phase
         raise
@@ -212,7 +230,32 @@ def vision_degrade_hook(callback):
         _vision_before_emit_hook.reset(token)
 
 
-def vision_call(content, config=None, *, allow_event_list=False):
+def _step_down_vision_frames(content) -> list | None:
+    """Halve image frames in a heavy multi-frame vision payload (preserving first, last, and prompts)."""
+    if not isinstance(content, list):
+        return None
+    img_indices = [
+        idx for idx, part in enumerate(content)
+        if isinstance(part, dict) and part.get('type') == 'image_url'
+    ]
+    if len(img_indices) < 12:
+        return None
+    keep_img = {img_indices[0], img_indices[-1]}
+    for pos in range(0, len(img_indices), 2):
+        keep_img.add(img_indices[pos])
+    drop_indices: set[int] = set()
+    for idx in img_indices:
+        if idx not in keep_img:
+            drop_indices.add(idx)
+            # Drop the immediately preceding per-frame timestamp label paired with this dropped frame.
+            if idx > 0 and (idx - 1) not in keep_img:
+                prev = content[idx - 1]
+                if isinstance(prev, dict) and prev.get('type') == 'text' and len(str(prev.get('text') or '')) <= 48:
+                    drop_indices.add(idx - 1)
+    return [part for idx, part in enumerate(content) if idx not in drop_indices]
+
+
+def vision_call(content, config=None, *, allow_event_list=False, allow_frame_stepdown=True):
     from backend.core.project_cancellation import checkpoint
     checkpoint()  # the project was deleted: no more paid calls for it (RC156 #12)
     from backend.services.studio.vision_settings import effective
@@ -309,10 +352,10 @@ def vision_call(content, config=None, *, allow_event_list=False):
                         exc.http_status,
                     ) from None
                 except (chatgpt_siwc.SIWCError, ResponsesTransportError) as exc:
+                    if exc.code == 'timeout':
+                        raise TimeoutError(exc.message) from None
                     code = 'authentication' if exc.code == 'subscription_reconnect' else (
-                        'insufficient_quota' if exc.code == 'subscription_quota' else (
-                            'timeout' if exc.code == 'timeout' else 'connection'
-                        )
+                        'insufficient_quota' if exc.code == 'subscription_quota' else 'connection'
                     )
                     raise failure(code, exc.message, exc.http_status) from None
                 return {
@@ -353,6 +396,7 @@ def vision_call(content, config=None, *, allow_event_list=False):
     # A 400 that already consumed the body (max_tokens probe) must still be classifiable.
     read_detail = {'text': None}
     tried_substitute = False
+    tried_frame_stepdown = False
     tried_gemini_models: set[str] = {model.removeprefix('models/').strip().lower()}
     try:
         while True:
@@ -398,6 +442,15 @@ def vision_call(content, config=None, *, allow_event_list=False):
                 from backend.core.job_budget import JobDurationExceeded, budget_expired
                 if budget_expired():
                     raise JobDurationExceeded() from None
+                if allow_frame_stepdown and not tried_frame_stepdown:
+                    reduced = _step_down_vision_frames(content)
+                    if reduced is not None:
+                        tried_frame_stepdown = True
+                        content = reduced
+                        _telem['retries'] += 1
+                        logger.warning('Vision call timed out; retrying once with reduced frame count')
+                        body = build_body(model)
+                        continue
                 raise failure('timeout', '视觉模型响应超时，请稍后重试；原素材已保留。') from None
             except urllib.error.HTTPError as error:
                 status = error.code
@@ -468,6 +521,15 @@ def vision_call(content, config=None, *, allow_event_list=False):
                     from backend.core.job_budget import JobDurationExceeded, budget_expired
                     if budget_expired():
                         raise JobDurationExceeded() from None
+                    if allow_frame_stepdown and not tried_frame_stepdown:
+                        reduced = _step_down_vision_frames(content)
+                        if reduced is not None:
+                            tried_frame_stepdown = True
+                            content = reduced
+                            _telem['retries'] += 1
+                            logger.warning('Vision connection timed out; retrying once with reduced frame count')
+                            body = build_body(model)
+                            continue
                     raise failure('timeout', '视觉模型连接超时，请检查网络后重试；原素材已保留') from None
                 raise failure('connection', '无法连接视觉模型，请检查接口地址与网络后重试') from None
             except (OSError, EOFError, HTTPException):
@@ -719,7 +781,9 @@ def analyze(video: Path, prefs: Preferences, on_stage=None, instruction="", *, g
     span = win_end - win_start
     if span < 1 or span > 7200:
         raise UserFacingError('视觉分析目前支持 1 秒至 2 小时的素材')
+    from backend.core.job_budget import adapt_clip_job_for_duration, touch_clip_job_progress
     duration = win_end
+    adapt_clip_job_for_duration(span)
     interval = max(2, span / 60)
     if gameplay and interval > min(12, prefs.duration / 2):
         from backend.services.studio.game_highlights import analyze_game_chapters
@@ -758,6 +822,7 @@ def analyze(video: Path, prefs: Preferences, on_stage=None, instruction="", *, g
         on_stage('扫描画面，寻找候选高光')
     with tempfile.TemporaryDirectory(prefix='ac-vision-') as tmp:
         response = vision_call_at('scan', [{'type': 'text', 'text': prompt}] + sample(video, times, Path(tmp)))
+    touch_clip_job_progress()
     events, selection = select_highlights(response.get('events', []), duration, limit=12 if gameplay else 6, max_duration=prefs.duration)
     # Refine the strongest candidate with a denser second pass; preserve exact source timestamps.
     best = events[0]

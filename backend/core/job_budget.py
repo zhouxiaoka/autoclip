@@ -13,6 +13,7 @@ ContextVar here.
 from __future__ import annotations
 
 import os
+import threading
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -26,6 +27,12 @@ CLIP_JOB_BUDGET_SEC = 20 * 60
 # Local models (Ollama / LM Studio) have ~15m p50 on consumer Windows GPUs/CPUs;
 # give them a wider wall-clock cap so healthy local runs are not cut short mid-analysis.
 LOCAL_CLIP_JOB_BUDGET_SEC = 45 * 60
+# Progress-heartbeat keep-alive hard ceilings: healthy multi-chunk runs on long videos (#801)
+# or local consumer GPUs can refresh their idle window as chunks complete, but never run forever.
+CLOUD_MAX_HARD_BUDGET_SEC = 60 * 60
+LOCAL_MAX_HARD_BUDGET_SEC = 120 * 60
+CLOUD_HEARTBEAT_WINDOW_SEC = 15 * 60
+LOCAL_HEARTBEAT_WINDOW_SEC = 30 * 60
 
 
 class JobDurationExceeded(Exception):
@@ -36,15 +43,59 @@ class JobDurationExceeded(Exception):
 
 
 class _Budget:
-    def __init__(self, seconds: float, started: float) -> None:
+    def __init__(
+        self,
+        seconds: float,
+        started: float,
+        *,
+        hard_ceiling: Optional[float] = None,
+        heartbeat_window: Optional[float] = None,
+        extendable: bool = False,
+        is_local: bool = False,
+    ) -> None:
         self.seconds = seconds
         self.started = started
+        self.hard_ceiling = float(hard_ceiling) if hard_ceiling is not None else float(seconds)
+        self.heartbeat_window = float(heartbeat_window) if heartbeat_window is not None else float(seconds)
+        self.extendable = extendable
+        self.is_local = is_local
         self.paused_at: Optional[float] = None
         self.pause_depth = 0
+        self._lock = threading.Lock()
+
+    def elapsed(self) -> float:
+        end = self.paused_at if self.paused_at is not None else time.monotonic()
+        return max(0.0, end - self.started)
 
     def remaining(self) -> float:
-        end = self.paused_at if self.paused_at is not None else time.monotonic()
-        return self.seconds - (end - self.started)
+        return self.seconds - self.elapsed()
+
+    def touch(self, extension_seconds: Optional[float] = None) -> None:
+        with self._lock:
+            if not self.extendable or self.pause_depth > 0:
+                return
+            elapsed = self.elapsed()
+            if self.seconds - elapsed <= 0 or elapsed >= self.hard_ceiling:
+                return
+            window = float(extension_seconds) if extension_seconds is not None else self.heartbeat_window
+            target = min(self.hard_ceiling, elapsed + max(0.0, window))
+            if target > self.seconds:
+                self.seconds = target
+
+    def adapt_for_duration(self, source_duration_sec: float) -> None:
+        with self._lock:
+            if not self.extendable or not source_duration_sec or source_duration_sec <= 0:
+                return
+            if self.seconds - self.elapsed() <= 0:
+                return
+            scaled = _scaled_budget_for_duration(
+                LOCAL_CLIP_JOB_BUDGET_SEC if self.is_local else CLIP_JOB_BUDGET_SEC,
+                source_duration_sec,
+                is_local=self.is_local,
+            )
+            target = min(self.hard_ceiling, scaled)
+            if target > self.seconds:
+                self.seconds = target
 
 
 _current: ContextVar[Optional[_Budget]] = ContextVar("autoclip_clip_job_budget", default=None)
@@ -73,9 +124,16 @@ def _is_local_analysis_provider() -> bool:
         return False
 
 
-def clip_job_budget_seconds(*, local: Optional[bool] = None) -> float:
-    is_local = _is_local_analysis_provider() if local is None else bool(local)
-    default = float(LOCAL_CLIP_JOB_BUDGET_SEC if is_local else CLIP_JOB_BUDGET_SEC)
+def _scaled_budget_for_duration(base_seconds: float, source_duration_sec: Optional[float], *, is_local: bool) -> float:
+    if source_duration_sec is None or source_duration_sec <= 3600:
+        return float(base_seconds)
+    extra_half_hours = (float(source_duration_sec) - 3600.0) / 1800.0
+    step = (10 * 60.0) if is_local else (5 * 60.0)
+    ceiling = float(LOCAL_MAX_HARD_BUDGET_SEC if is_local else CLOUD_MAX_HARD_BUDGET_SEC)
+    return min(ceiling, float(base_seconds) + extra_half_hours * step)
+
+
+def _env_budget_override(is_local: bool) -> Optional[float]:
     env_names = ("AUTOCLIP_LOCAL_CLIP_JOB_BUDGET_SEC", "AUTOCLIP_CLIP_JOB_BUDGET_SEC") if is_local else ("AUTOCLIP_CLIP_JOB_BUDGET_SEC",)
     for name in env_names:
         raw = os.getenv(name)
@@ -87,7 +145,30 @@ def clip_job_budget_seconds(*, local: Optional[bool] = None) -> float:
             continue
         if value > 0:
             return value
-    return default
+    return None
+
+
+def clip_job_budget_seconds(*, local: Optional[bool] = None, source_duration_sec: Optional[float] = None) -> float:
+    is_local = _is_local_analysis_provider() if local is None else bool(local)
+    override = _env_budget_override(is_local)
+    if override is not None:
+        return override
+    default = float(LOCAL_CLIP_JOB_BUDGET_SEC if is_local else CLIP_JOB_BUDGET_SEC)
+    return _scaled_budget_for_duration(default, source_duration_sec, is_local=is_local)
+
+
+def touch_clip_job_progress(extension_seconds: Optional[float] = None) -> None:
+    """Record forward chunk/stage progress so healthy long/local runs stay alive up to hard ceiling."""
+    budget = _current.get()
+    if budget is not None:
+        budget.touch(extension_seconds)
+
+
+def adapt_clip_job_for_duration(source_duration_sec: Optional[float]) -> None:
+    """Scale an active default clip-job budget once source video duration (>1h) is known."""
+    budget = _current.get()
+    if budget is not None and source_duration_sec:
+        budget.adapt_for_duration(float(source_duration_sec))
 
 
 def clip_job_active() -> bool:
@@ -120,8 +201,27 @@ def bind_clip_job(seconds: Optional[float] = None):
     """Start the budget if this task does not already have one. Nested binds are no-ops."""
     if _current.get() is not None:
         return None
-    limit = clip_job_budget_seconds() if seconds is None else seconds
-    return _current.set(_Budget(float(limit), time.monotonic()))
+    if seconds is not None:
+        return _current.set(_Budget(float(seconds), time.monotonic(), extendable=False))
+    is_local = _is_local_analysis_provider()
+    override = _env_budget_override(is_local)
+    if override is not None:
+        return _current.set(_Budget(float(override), time.monotonic(), extendable=False, is_local=is_local))
+    limit = float(clip_job_budget_seconds())
+    ceiling = float(LOCAL_MAX_HARD_BUDGET_SEC if is_local else CLOUD_MAX_HARD_BUDGET_SEC)
+    heartbeat = float(LOCAL_HEARTBEAT_WINDOW_SEC if is_local else CLOUD_HEARTBEAT_WINDOW_SEC)
+    # Honor mocked/tightened default budgets (< 60s) without auto-extending them in unit tests.
+    extendable = limit >= 60.0
+    return _current.set(
+        _Budget(
+            limit,
+            time.monotonic(),
+            hard_ceiling=max(limit, ceiling) if extendable else limit,
+            heartbeat_window=heartbeat,
+            extendable=extendable,
+            is_local=is_local,
+        )
+    )
 
 
 def unbind_clip_job(token) -> None:

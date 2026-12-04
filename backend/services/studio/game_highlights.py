@@ -531,6 +531,8 @@ def review_outcomes(video, scenes, language, *, reaction_anchors=None, selection
                 )
                 parts.extend(intelligence.sample(video, times, Path(folder), width=768 if commentary_selection is not None else 640))
             response = intelligence.vision_call_at("game_outcomes", parts)
+        from backend.core.job_budget import touch_clip_job_progress
+        touch_clip_job_progress()
         rows = response.get("reviews") if isinstance(response, dict) else None
         if not isinstance(rows, list):
             raise ModelResponseInvalid("游戏结算复核格式无效，请重试")
@@ -914,6 +916,8 @@ def analyze_game_chapters(video, prefs, duration, instruction, on_stage, *, wind
                     part["text"] = f"第 {index} 帧，" + part["text"]
             parts.extend(frames)
             response = intelligence.vision_call_at("game_chapter", parts)
+            from backend.core.job_budget import touch_clip_job_progress
+            touch_clip_job_progress()
             tracks = [_read_counter_grid(Path(tmp), len(times), goal) for goal in goals]
         _reconcile_counter_tracks(tracks)
         chapter_samples = {

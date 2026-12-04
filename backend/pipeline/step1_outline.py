@@ -72,7 +72,9 @@ class OutlineExtractor:
             
         # 1.5 时长画像：短视频不能套播客参数（#59）。写盘给 step2 / step3 复用
         from .quality import profile_from_srt, save_profile
+        from backend.core.job_budget import adapt_clip_job_for_duration, touch_clip_job_progress
         profile = profile_from_srt(srt_data)
+        adapt_clip_job_for_duration(profile.total_sec)
         save_profile(profile, self.metadata_dir)
         outline_prompt = self.outline_prompt + profile.prompt_hint()
         logger.info(f"时长画像: {profile.tier}，总时长 {profile.total_sec:.0f}s，建议话题数 {profile.topics_hint}")
@@ -134,6 +136,7 @@ class OutlineExtractor:
                         continue
                     parsed = self._parse_outline_response(response, i)
                     if parsed:
+                        touch_clip_job_progress()
                         return parsed, None
                     if attempt >= MAX_ATTEMPTS - 1:
                         return [], None

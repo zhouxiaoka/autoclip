@@ -191,6 +191,8 @@ class TimelineExtractor:
                             )
                             chunk_report.update(self._last_parse_diagnostics)
                         if parsed_items:
+                            from backend.core.job_budget import touch_clip_job_progress
+                            touch_clip_job_progress()
                             chunk_report["outcome"] = "parsed"
                             chunk_output_path.write_text(
                                 json.dumps(parsed_items, ensure_ascii=False, indent=2), encoding='utf-8'
