@@ -286,14 +286,13 @@ class ImpactInheritanceTests(unittest.TestCase):
         self.fresh.update(self.target(self.platforms, self.label))
         self.current['evidence_contract'] = 'impact-inheritance/v1'
         self.sync()
-        # Still blocks: inheritance cannot shorten a 4-hour observation to 2 hours.
-        with self.assertRaisesRegex(release.GateError, '4 hours'):
-            fixture.validate()
-        fixture.built = fixture.now - dt.timedelta(hours=5)
-        fixture.build['updated_at'] = fixture.built.isoformat()
-        fixture.manifest['observation']['started_at'] = fixture.built.isoformat()
-        # Original completion is valid; review/fresh results must precede observation end.
+        # Post-build observation with real samples on both platforms passes without an artificial multi-hour wait.
         fixture.validate()
+        # Still blocks: observation cannot predate the tagged build, cannot be inherited, and cannot have zero samples.
+        fixture.manifest['observation']['started_at'] = (fixture.built - dt.timedelta(minutes=5)).isoformat()
+        with self.assertRaisesRegex(release.GateError, 'observation must occur after build'):
+            fixture.validate()
+        fixture.manifest['observation']['started_at'] = fixture.built.isoformat()
         fixture.manifest['observation']['evidence_mode'] = 'inherited'
         with self.assertRaisesRegex(release.GateError, 'observation cannot be inherited'):
             fixture.validate()
