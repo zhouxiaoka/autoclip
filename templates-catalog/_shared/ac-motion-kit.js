@@ -157,6 +157,39 @@
       }
       return '<div class="mk-cmp"><div class="mk-cmp-kicker">' + esc(p.kicker || 'COMPARISON') + '</div>' + grid + '</div>';
     }
+
+    if (card.kind === 'timeline_steps') {
+      var steps = Array.isArray(p.steps) ? p.steps : [];
+      var trackHtml = '<div class="mk-tl-track"><div class="mk-tl-line"></div><div class="mk-tl-line-lit"></div>' +
+        steps.map(function (st, idx) {
+          return '<div class="mk-tl-step" data-step-idx="' + idx + '"><span class="mk-tl-dot"></span><span class="mk-tl-tag">' + esc(st.tag || ('0' + (idx + 1))) + '</span><span class="mk-tl-lbl">' + esc(st.label || '') + '</span></div>';
+        }).join('') + '</div>';
+      if (isPaper) {
+        return '<div class="mk-paper mk-tl">' + GRAIN_SVG + '<div class="mk-paper-head"><span>' + esc(p.title || 'TIMELINE') + '</span><span class="tag">SEQ</span></div>' + trackHtml + '</div>';
+      }
+      return '<div class="mk-tl"><div class="mk-tl-head">' + esc(p.title || 'TIMELINE') + '</div>' + trackHtml + '</div>';
+    }
+
+    if (card.kind === 'quote_callout') {
+      var qHtml = esc(p.quote || '');
+      if (p.highlight) {
+        var hiEsc = esc(p.highlight);
+        qHtml = qHtml.replace(hiEsc, '<mark>' + hiEsc + '</mark>');
+      }
+      var meta = [p.author, p.source].filter(Boolean).join(' // ');
+      if (isPaper) {
+        return '<div class="mk-paper mk-quote">' + GRAIN_SVG + '<div class="mk-paper-head"><span>CLIPPING</span><span class="tag">QUOTE</span></div><div class="mk-q-text">“' + qHtml + '”</div>' + (meta ? '<div class="mk-q-meta">— ' + esc(meta) + '</div>' : '') + '</div>';
+      }
+      return '<div class="mk-quote">' + (isSwiss ? '' : '<div class="mk-q-mark">“</div>') + '<div class="mk-q-text">' + qHtml + '</div>' + (meta ? '<div class="mk-q-meta">— ' + esc(meta) + '</div>' : '') + '</div>';
+    }
+
+    if (card.kind === 'chapter_stamp') {
+      var inner = '<div class="mk-chap-rule"></div><div class="mk-chap-row"><span class="mk-chap-num">' + esc(p.number || '01') + '</span><div class="mk-chap-body"><span class="mk-chap-kicker">' + esc(p.kicker || 'PART') + '</span><span class="mk-chap-title">' + esc(p.title || '') + '</span></div></div>';
+      if (isPaper) {
+        return '<div class="mk-paper mk-chap">' + GRAIN_SVG + '<div class="mk-paper-head"><span>SECTION</span><span class="tag">' + esc(p.number || '01') + '</span></div>' + inner + '</div>';
+      }
+      return '<div class="mk-chap">' + inner + '</div>';
+    }
     return '';
   }
 
@@ -233,12 +266,14 @@
         el: slot,
         kpiEl: kpiEl,
         kpiParsed: kpiEl ? parseNumeric(kpiEl.textContent) : null,
-        ruleEl: slot.querySelector('.mk-rule, .mk-list-top-rule, .mk-swipe'),
+        ruleEl: slot.querySelector('.mk-rule, .mk-list-top-rule, .mk-swipe, .mk-chap-rule'),
         sparkPath: slot.querySelector('.mk-spark-path'),
         sparkArea: slot.querySelector('.mk-spark-area'),
         sparkDot: slot.querySelector('.mk-spark-dot'),
         rowEls: Array.prototype.slice.call(slot.querySelectorAll('[data-row-idx]')),
         nodeEls: Array.prototype.slice.call(slot.querySelectorAll('[data-node-idx]')),
+        stepEls: Array.prototype.slice.call(slot.querySelectorAll('[data-step-idx]')),
+        tlLit: slot.querySelector('.mk-tl-line-lit'),
         railLit: slot.querySelector('.mk-rail-lit'),
       };
     });
@@ -332,6 +367,26 @@
             var rowOp = rProg <= 0 ? 0 : quant((isAct ? 1.0 : 0.88) * easeOutCubic(rProg), 0.04);
             e.rowEls[j].style.opacity = String(rowOp);
             h += ':r' + j + '=' + rowOp + (isAct ? '!' : '');
+          }
+        }
+        // timeline_steps progressive SVG/line reveal
+        if (c.kind === 'timeline_steps' && e.stepEls.length) {
+          var steps = (c.props && c.props.steps) || [];
+          var actS = 0;
+          for (var s = 0; s < steps.length; s++) {
+            if (t >= (steps[s].reveal_at || c.start)) actS = s;
+          }
+          if (e.tlLit && steps.length > 1) {
+            var pct = Math.round((actS / (steps.length - 1)) * 96);
+            e.tlLit.style.width = pct + '%';
+          }
+          for (var si = 0; si < e.stepEls.length; si++) {
+            var revS = (steps[si] && steps[si].reveal_at) || c.start;
+            var sOp = t < revS ? 0.35 : (si === actS ? 1.0 : 0.86);
+            e.stepEls[si].classList.toggle('is-active', si === actS);
+            e.stepEls[si].classList.toggle('is-done', si < actS);
+            e.stepEls[si].style.opacity = String(sOp);
+            h += ':s' + si + '=' + (si === actS ? '1' : '0');
           }
         }
         hashParts.push(c.id + ':' + h);

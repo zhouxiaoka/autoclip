@@ -2740,5 +2740,12 @@
   "studio.hook.manualPlaceholder": "Type an opening headline (leave blank to hide)",
   "studio.hook.timelineChipEmpty": "+ First 3s",
   "studio.hook.timelineChipActive": "✦ Lead-In · {{duration}}s",
-  "studio.hook.stageBadge": "0:00 Lead-In · {{duration}}s"
+  "studio.hook.stageBadge": "0:00 Lead-In · {{duration}}s",
+  "studio.autoEdit.title": "ИИ Автомонтаж",
+  "studio.autoEdit.subtitle": "Удаление пауз, сильный хук в начале, автокадрирование и карточки по словам в один клик.",
+  "studio.autoEdit.badge": "v1.7 Beta",
+  "studio.autoEdit.skinLabel": "Стиль графики",
+  "studio.autoEdit.skin.kinetic_frameless": "Кино без рамок",
+  "studio.autoEdit.skin.warm_paper_collage": "Тёплый бумажный коллаж",
+  "studio.autoEdit.skin.swiss_editorial": "Швейцарская сетка"
 }

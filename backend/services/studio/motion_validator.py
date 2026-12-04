@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from backend.services.studio.motion_spec_v3 import (
-    PR1_SUPPORTED_CARDS,
+    BUILTIN_CARD_KINDS,
     CardZone,
     CustomScenePayload,
     EditingMotionSpecV3,
@@ -379,6 +379,58 @@ def _sanitize_props(
         props['left'] = {'label': l_lbl, 'value': l_val}
         props['right'] = {'label': r_lbl, 'value': r_val}
         props['winner'] = winner
+    elif card.kind == 'timeline_steps':
+        title, cut_t = _clamp_text(props.get('title', 'TIMELINE'), 22)
+        raw_steps = list(props.get('steps') or [])[:4]
+        if len(list(props.get('steps') or [])) > 4:
+            findings.append(ValidationFinding('L1', 'steps_truncated', card.id, 'repaired', 'Truncated timeline_steps to max 4 nodes'))
+        clean_steps: list[dict[str, Any]] = []
+        span = max(0.6, (end - start) * 0.65)
+        for idx, st in enumerate(raw_steps):
+            if isinstance(st, str):
+                tag, lbl, wid = f'0{idx + 1}', st, None
+            else:
+                tag = str(st.get('tag', f'0{idx + 1}'))
+                lbl = str(st.get('label', ''))
+                wid = st.get('reveal_word_id')
+            tag_c, _ = _clamp_text(tag, 10)
+            lbl_c, cut_l = _clamp_text(lbl, 16)
+            if cut_l:
+                findings.append(ValidationFinding('L1', 'copy_clamped', card.id, 'repaired', f'Clamped timeline step #{idx + 1}'))
+            if wid and wid in word_map:
+                rev = max(start, min(end - 0.5, word_map[wid].start))
+            else:
+                rev = start + (idx * (span / max(1, len(raw_steps))))
+            clean_steps.append({'tag': tag_c, 'label': lbl_c, 'reveal_at': round(rev, 3)})
+        if len(clean_steps) < 2:
+            clean_steps = [
+                {'tag': '01', 'label': 'START', 'reveal_at': round(start, 3)},
+                {'tag': '02', 'label': 'NOW', 'reveal_at': round(start + 0.5, 3)},
+            ]
+        if cut_t:
+            findings.append(ValidationFinding('L1', 'copy_clamped', card.id, 'repaired', 'Clamped timeline_steps title'))
+        props['title'] = title
+        props['steps'] = clean_steps
+    elif card.kind == 'quote_callout':
+        quote, cut_q = _clamp_text(props.get('quote', ''), 68)
+        author, cut_a = _clamp_text(props.get('author', ''), 24)
+        source, cut_s = _clamp_text(props.get('source', ''), 22)
+        highlight, _ = _clamp_text(props.get('highlight', ''), 26)
+        if cut_q or cut_a or cut_s:
+            findings.append(ValidationFinding('L1', 'copy_clamped', card.id, 'repaired', 'Clamped quote_callout copy'))
+        props['quote'] = quote or 'KEY INSIGHT'
+        props['author'] = author
+        props['source'] = source
+        props['highlight'] = highlight
+    elif card.kind == 'chapter_stamp':
+        num, cut_n = _clamp_text(props.get('number', '01'), 6)
+        title, cut_t = _clamp_text(props.get('title', 'CHAPTER'), 26)
+        kicker, cut_k = _clamp_text(props.get('kicker', 'PART'), 18)
+        if cut_n or cut_t or cut_k:
+            findings.append(ValidationFinding('L1', 'copy_clamped', card.id, 'repaired', 'Clamped chapter_stamp copy'))
+        props['number'] = num
+        props['title'] = title
+        props['kicker'] = kicker
     elif card.kind == 'custom_scene':
         validated_scene = CustomScenePayload.model_validate(props)
         props = validated_scene.model_dump()
@@ -394,7 +446,7 @@ def validate_and_heal_motion_spec(
     framing_samples: list[dict[str, Any]] | None = None,
     subtitle_box: tuple[int, int, int, int] = DEFAULT_SUBTITLE_BOX,
     measured_rects: dict[str, tuple[int, int, int, int]] | None = None,
-    allowed_card_kinds: frozenset[str] = PR1_SUPPORTED_CARDS,
+    allowed_card_kinds: frozenset[str] = BUILTIN_CARD_KINDS,
     allow_custom_scene: bool = False,
 ) -> ValidationResult:
     """Run Visual Restraint + L1 (anchors/timing) -> L2 (dynamic chin +70px) -> L3 (Frame-0/WCAG)."""
