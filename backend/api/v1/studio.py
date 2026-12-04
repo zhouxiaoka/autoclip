@@ -898,8 +898,9 @@ def retry_command(project_id: str, body: RetryCommand, db: Session = Depends(get
     config = project.processing_config or {}
     prefs = ImportOptions.model_validate(config['smart_import']) if 'smart_import' in config else ImportOptions.model_validate(Preferences.model_validate(config.get('creative', {})).model_dump())
     url = None
+    video = None
     try:
-        jobs.source(project_id)
+        video = jobs.source(project_id)
     except FileNotFoundError:
         url = (project.project_metadata or {}).get('source_url')
         if not url:
