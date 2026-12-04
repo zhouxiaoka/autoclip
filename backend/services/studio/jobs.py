@@ -150,6 +150,18 @@ def _freeze_phase_identity(project_id):
 _BUDGETED_STAGES = frozenset(('production', 'render'))
 
 
+def _is_cancelled_render_job(project_id: str, job_id: str) -> bool:
+    """Return True if a queued render job was already cancelled before worker admission (#838)."""
+    try:
+        data = store.read(project_id)
+    except Exception:  # noqa: BLE001 - missing/unreadable project handled inside worker
+        return False
+    for job in (data.get('jobs') or []):
+        if isinstance(job, dict) and job.get('job_id') == job_id:
+            return job.get('status') == 'cancelled'
+    return False
+
+
 def _tracked(stage):
     """Record model token usage of a studio job (first argument: project id) under `stage`.
 
@@ -164,6 +176,14 @@ def _tracked(stage):
         @wraps(fn)
         def run(project_id, *args, **kwargs):
             identity = kwargs.pop('_io_receipt', None)
+            if stage == 'render':
+                admitted_job_id = (
+                    identity[1]
+                    if isinstance(identity, (tuple, list)) and len(identity) >= 2 and identity[0] == 'render'
+                    else (args[1] if len(args) >= 2 and isinstance(args[1], str) else None)
+                )
+                if admitted_job_id and _is_cancelled_render_job(project_id, admitted_job_id):
+                    return None
             from backend.core.project_cancellation import ProjectDeleted, bind
             from backend.core import llm_telemetry
             from backend.core.job_budget import bound_clip_job
@@ -242,8 +262,10 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
             job = next(j for j in data['jobs'] if j['job_id'] == job_id)
             incoming = values.get('status')
             current = job.get('status')
-            # A cancel must not be overwritten by the render finishing, and a finished
-            # video must not be marked cancelled afterwards.
+            # A cancel must not be overwritten by the render starting or finishing, and a
+            # finished video must not be marked cancelled afterwards.
+            if current == 'cancelled' and incoming == 'running':
+                raise project_cancellation.JobStopped(project_id)
             if current == 'cancelled' and incoming == 'completed':
                 return
             if current == 'completed' and incoming == 'cancelled':
@@ -395,7 +417,7 @@ def cancel_project(project_id: str) -> dict:
                 analysis['error_code'] = 'cancelled'
                 stopped = True
             generation = data.get('generation')
-            if isinstance(generation, dict) and generation.get('status') in ('screening', 'rendering', 'running', 'queued'):
+            if isinstance(generation, dict) and generation.get('status') in ('screening', 'production', 'rendering', 'running', 'queued'):
                 generation['status'] = 'failed'
                 generation['error'] = '已手动停止处理，可随时重试。'
                 generation['error_code'] = 'cancelled'
@@ -407,6 +429,8 @@ def cancel_project(project_id: str) -> dict:
                     stopped = True
             for variant in data.get('output_variants') or []:
                 if isinstance(variant, dict) and variant.get('status') in ('queued', 'running', 'preparing'):
+                    if variant.get('status') == 'preparing':
+                        variant['needs_prepare'] = True
                     variant['status'] = 'cancelled'
                     stopped = True
         try:
@@ -2571,7 +2595,7 @@ def resumable_failed_variants(state) -> list[dict]:
     if not render_interrupted:
         return []
     draft_ids = {d.get('id') for d in (state.get('drafts') or []) if isinstance(d, dict) and d.get('id')}
-    failed = [item for item in variants if item.get('status') == 'failed' and item.get('draft_id') in draft_ids]
+    failed = [item for item in variants if item.get('status') in ('failed', 'cancelled') and item.get('draft_id') in draft_ids]
     return failed
 
 
@@ -2589,7 +2613,7 @@ def retry_failed_variants(project_id, retry=None):
 
     def update(data):
         draft_ids = {d.get('id') for d in (data.get('drafts') or []) if isinstance(d, dict) and d.get('id')}
-        targets = [item for item in data.get('output_variants', []) if item.get('id') in candidate_ids and item.get('status') == 'failed' and item.get('draft_id') in draft_ids]
+        targets = [item for item in data.get('output_variants', []) if item.get('id') in candidate_ids and item.get('status') in ('failed', 'cancelled') and item.get('draft_id') in draft_ids]
         if not targets:
             raise UserFacingError('没有可继续渲染的未完成版本')
         receipt = _variant_attempt(data, retry, targets[0])
@@ -2639,7 +2663,7 @@ def retry_variant(project_id, variant_id, retry=None):
     variant = next((item for item in state.get('output_variants', []) if item['id'] == variant_id), None)
     if not variant:
         raise FileNotFoundError('成片版本不存在')
-    if variant.get('status') != 'failed':
+    if variant.get('status') not in ('failed', 'cancelled'):
         raise UserFacingError('只有失败的成片版本可以重试')
     raw = next((item for item in state.get('drafts', []) if item['id'] == variant['draft_id']), None)
     if not raw:
@@ -2647,7 +2671,7 @@ def retry_variant(project_id, variant_id, retry=None):
     if variant.get('needs_prepare'):
         def prepare(data):
             item = next(value for value in data['output_variants'] if value['id'] == variant_id)
-            if item.get('status') != 'failed':
+            if item.get('status') not in ('failed', 'cancelled'):
                 raise UserFacingError('只有失败的成片版本可以重试')
             receipt = _variant_attempt(data, retry, item)
             data['analysis'] = {**store.attempt_identity(data.get('analysis'), data.get('generation')), **_carried_progress(data.get('analysis')), 'status': 'running', 'phase': 'rendering', 'run_id': receipt['run_id'], 'message': '正在重试成片版本', 'instance': store.INSTANCE, 'created_at': store.now()}
@@ -2657,7 +2681,7 @@ def retry_variant(project_id, variant_id, retry=None):
         return next(item for item in store.read(project_id)['output_variants'] if item['id'] == variant_id)
     def update(data):
         item = next(value for value in data['output_variants'] if value['id'] == variant_id)
-        if item.get('status') != 'failed':
+        if item.get('status') not in ('failed', 'cancelled'):
             raise UserFacingError('只有失败的成片版本可以重试')
         item.update(status='queued', render_attempt_id=uuid.uuid4().hex)
         item.pop('render_dispatch_claimed', None)

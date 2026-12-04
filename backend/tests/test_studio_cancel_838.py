@@ -66,3 +66,67 @@ def test_cancel_project_stops_active_work_and_preserves_completed_exports(tmp_pa
     by_var = {v["id"]: v for v in after["output_variants"]}
     assert by_var["v_done"]["status"] == "completed"
     assert by_var["v_run"]["status"] == "cancelled"
+
+
+def test_cancelled_render_is_rejected_before_bind_and_retry_still_runs(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from backend.services.studio.models import Draft, Scene
+
+    monkeypatch.setattr(store, "get_projects_directory", lambda: tmp_path / "projects")
+    pid = "proj_admit_838"
+    (tmp_path / "projects" / pid / "metadata").mkdir(parents=True)
+    draft = Draft(id="d1", title="Clip", scenes=[Scene(id="s1", start=0, end=5)])
+    store.change(
+        pid,
+        lambda data: data.update(
+            drafts=[draft.model_dump()],
+            generation={"status": "production", "auto_start": True, "instance": store.INSTANCE},
+            jobs=[
+                {"job_id": "j_cancelled", "status": "queued", "draft_id": "d1", "instance": store.INSTANCE},
+            ],
+            output_variants=[
+                {"id": "v_prep", "status": "preparing", "draft_id": "d1", "instance": store.INSTANCE, "preparation_run_id": "prep1"},
+            ],
+        ),
+    )
+
+    monkeypatch.setattr(jobs, "_mark_stopped_project_if_processing", lambda _p: None)
+    jobs.cancel_project(pid)
+
+    after_cancel = store.read(pid)
+    assert after_cancel["generation"]["status"] == "failed"
+    assert after_cancel["jobs"][0]["status"] == "cancelled"
+    assert after_cancel["output_variants"][0]["status"] == "cancelled"
+    assert after_cancel["output_variants"][0]["needs_prepare"] is True
+    # Cancelled variants remain eligible for aggregate resume
+    assert [v["id"] for v in jobs.resumable_failed_variants({**after_cancel, "generation": {**after_cancel["generation"], "status": "partial"}})] == ["v_prep"]
+
+    # Track whether bind() or render_draft() is invoked when the already-cancelled task starts
+    bind_calls: list[str] = []
+    render_calls: list[str] = []
+
+    @contextmanager
+    def spy_bind(p):
+        bind_calls.append(p)
+        yield
+
+    monkeypatch.setattr(project_cancellation, "bind", spy_bind)
+    monkeypatch.setattr(jobs, "render_draft", lambda *a, **k: (render_calls.append(a[3]), {"title": "Clip"})[1])
+    monkeypatch.setattr(jobs, "source", lambda _p: tmp_path / "unused.mp4")
+
+    # 1. Stale queued task whose job was cancelled must bail BEFORE bind() clears the stop marker
+    jobs._render(pid, draft, "j_cancelled", _io_receipt=("render", "j_cancelled"))
+    assert bind_calls == []
+    assert render_calls == []
+    assert store.read(pid)["jobs"][0]["status"] == "cancelled"
+
+    # 2. A newly accepted retry gets a fresh queued job_id and MUST still run cleanly
+    store.change(
+        pid,
+        lambda data: data["jobs"].append(
+            {"job_id": "j_retry", "status": "queued", "draft_id": "d1", "instance": store.INSTANCE}
+        ),
+    )
+    jobs._render(pid, draft, "j_retry", _io_receipt=("render", "j_retry"))
+    assert bind_calls == [pid]
+    assert render_calls == ["j_retry"]

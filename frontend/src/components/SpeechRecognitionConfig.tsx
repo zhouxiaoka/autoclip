@@ -21,6 +21,7 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
   const [models, setModels] = useState<WhisperModel[]>([])
   const [loading, setLoading] = useState(true)
   const pendingModel = useRef<string | null>(null)
+  const cancelRequested = useRef(false)
   const [preparing, setPreparing] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const timer = useRef<number | null>(null)
@@ -62,6 +63,12 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
   const handleInstall = async () => {
     try {
       await speechApi.installRuntime()
+      if (cancelRequested.current) {
+        await speechApi.cancelInstall().catch(() => undefined)
+        setPreparing(false)
+        await refresh()
+        return
+      }
       message.info(t("已开始安装"))
       setRuntime((p) => (p ? { ...p, status: 'installing', progress: 5 } : p))
       refresh()
@@ -85,6 +92,12 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
   const handleDownload = async (model: string) => {
     try {
       const result = await speechApi.downloadModel(model)
+      if (cancelRequested.current) {
+        await speechApi.cancelDownload(model).catch(() => undefined)
+        setPreparing(false)
+        await refresh()
+        return
+      }
       if (result?.status !== 'installed') {
         message.info(t("开始下载 {{value1}}", { value1: model }))
         setModels((prev) => prev.map((m) => (m.name === model ? { ...m, status: 'downloading' } : m)))
@@ -120,6 +133,7 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
   const downloading = selected?.status === 'downloading'
   const ready = installed && selected?.status === 'downloaded'
   const prepare = async () => {
+    cancelRequested.current = false
     setPreparing(true)
     if (installed) {
       await handleDownload(selectedModel)
@@ -131,6 +145,7 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
   }
   const handleCancel = async () => {
     if (cancelling) return
+    cancelRequested.current = true
     setCancelling(true)
     pendingModel.current = null
     try {
@@ -142,6 +157,7 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
       setPreparing(false)
       await refresh()
     } catch {
+      setPreparing(false)
       await refresh()
     } finally {
       setCancelling(false)
