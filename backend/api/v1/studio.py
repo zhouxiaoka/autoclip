@@ -791,6 +791,13 @@ def source_video(project_id: str, db: Session = Depends(get_db)):
     path = call(jobs.source, project_id)
     return FileResponse(path)
 
+@router.get('/{project_id}/frame')
+def source_frame(project_id: str, t: float = Query(0.0, ge=0.0), db: Session = Depends(get_db)):
+    from backend.services.studio.thumbnails import source_frame_at
+    project_or_404(project_id, db)
+    data = call(source_frame_at, project_id, t)
+    return Response(data, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=3600'})
+
 @router.get('/{project_id}/drafts/{draft_id}/thumbnail')
 def draft_thumbnail(project_id: str, draft_id: str, revision: int = Query(..., ge=1),
                     job_id: Optional[str] = Query(None, pattern=r'^[a-f0-9]{32}$'), db: Session = Depends(get_db)):
@@ -903,6 +910,13 @@ def retry_command(project_id: str, body: RetryCommand, db: Session = Depends(get
             run_id, variants = call(jobs.retry_failed_variants, project_id, retry)
             receipt = attempts.by_key(call(store.read, project_id), body.idempotency_key) or attempts.current(call(store.read, project_id))
             return {'ok': True, 'analysis_run_id': run_id, 'attempt': attempts.public(receipt) if receipt else None, 'variants': variants}
+    if url is None:
+        recovered = call(store.recover, project_id)
+        confirmed_visual = (not prefs.auto_start and (recovered.get('plan') or {}).get('confirmed_analysis') == 'visual')
+        if not confirmed_visual and not attempts.by_key(recovered, body.idempotency_key):
+            from backend.services.studio import preflight
+            video = jobs.source(project_id)
+            call(preflight.check, preflight.ResolvedInputs(video, video.parent / 'input.srt', entry='studio', goal=prefs.goal))
     run_id = call(jobs.inspect_project, project_id, prefs, url, config.get('creative_browser'), retry=retry)
     receipt = attempts.by_key(call(store.read, project_id), body.idempotency_key)
     return {'ok': True, 'analysis_run_id': run_id, 'attempt': attempts.public(receipt) if receipt else None}
@@ -1342,6 +1356,21 @@ def trim_silences(
         capture_studio_exception(error, 'trim_silences')
         raise HTTPException(502, '去停顿分析失败，请稍后重试') from None
 
+def _variant_template_supports_aspect(template_kwargs: dict, aspect: str) -> bool:
+    """Reject portrait-only HTML templates when the editor explicitly switched the draft to landscape."""
+    template = template_kwargs.get('html_template')
+    if not template or aspect == 'original':
+        return True
+    from backend.services.studio.templates import registry as template_registry
+    if not template_registry.is_html_template(template):
+        return True
+    try:
+        aspects = set(template_registry.get(template).canvas.aspects or ())
+    except Exception:
+        return True
+    return not aspects or aspect in aspects
+
+
 @router.post('/{project_id}/drafts/{draft_id}/export')
 def export(project_id: str, draft_id: str, body: ExportDraftRequest | None = None, db: Session = Depends(get_db)):
     project_or_404(project_id, db)
@@ -1359,10 +1388,23 @@ def export(project_id: str, draft_id: str, body: ExportDraftRequest | None = Non
         revision=draft.revision, aspect=draft.aspect,
     )
     if variant:
-        return call(jobs.export, project_id, draft, brand_outro=bool(variant.get('branding', {}).get('outro_enabled', True)), **jobs.template_export_kwargs(variant))
-    if (draft.aspect == 'portrait' and draft.html_template
+        template_kwargs = jobs.template_export_kwargs(variant)
+        if not _variant_template_supports_aspect(template_kwargs, draft.aspect):
+            template_kwargs = {
+                'html_fallback': 'aspect_mismatch',
+                'requested_template': template_kwargs['html_template'],
+            }
+        return call(jobs.export, project_id, draft, brand_outro=bool(variant.get('branding', {}).get('outro_enabled', True)), **template_kwargs)
+    if (draft.html_template
             and not any(item.get('draft_id') == draft_id for item in state.get('output_variants', []))):
-        return call(jobs.export, project_id, draft, html_template=draft.html_template)
+        if _variant_template_supports_aspect({'html_template': draft.html_template}, draft.aspect):
+            return call(jobs.export, project_id, draft, html_template=draft.html_template)
+        from backend.services.studio.templates import registry as template_registry
+        if template_registry.is_html_template(draft.html_template):
+            return call(
+                jobs.export, project_id, draft,
+                html_fallback='aspect_mismatch', requested_template=draft.html_template,
+            )
     return call(jobs.export, project_id, draft)
 
 class ExportNleRequest(BaseModel):

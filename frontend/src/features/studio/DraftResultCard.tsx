@@ -6,6 +6,7 @@ import { exportPoster, studioApi } from './api'
 import { trackOutputPlayed } from '../../analytics/studio'
 import { draftExportState, type ExportStatus } from './draftExportState'
 import StudioDownloadLink from './StudioDownloadLink'
+import OutputFeedback from './OutputFeedback'
 import { studioPublishPreviewPath } from './outputVariantPublish'
 import { Draft, RenderJob, draftDuration, languages } from './types'
 
@@ -23,6 +24,8 @@ export default function DraftResultCard({ projectId, draft, jobs, onEdit, onExpo
   const { status, completed, active, failure, previous } = draftExportState(draft, jobs)
   const thumbnail = studioApi.thumbnail(projectId, draft.id, draft.revision, completed?.job_id)
   const [failedThumbnail, setFailedThumbnail] = useState('')
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [feedbackSent, setFeedbackSent] = useState(false)
   const playedRef = useRef(false)
   const poster = completed && exportPoster(projectId, completed)
   const thumbnailLabel = completed ? t('当前 V{{revision}} 成片画面', { revision: draft.revision }) : t('原片缩略图 · 包装效果以导出为准')
@@ -64,9 +67,19 @@ export default function DraftResultCard({ projectId, draft, jobs, onEdit, onExpo
           ? <>
               <Btn size="sm" aria-label={`${t('发布')} · ${draft.title}`} onClick={() => navigate(studioPublishPreviewPath(projectId, draft.id, completed.job_id))}>{t('发布')}</Btn>
               <Btn size="sm" className="studio-card-edit-btn" data-testid="draft-edit-btn" data-draft-id={draft.id} title={t('编辑')} aria-label={`${t('预览与修改')} · ${draft.title}`} onClick={onEdit}><Icon.Edit size={14} /><span>{t('编辑')}</span></Btn>
+              <Btn size="sm" variant="text" className={`studio-card-dislike-btn${feedbackOpen ? ' is-active' : ''}${feedbackSent ? ' is-sent' : ''}`} title={t('效果不好？点此反馈')} aria-label={`${t('效果不好？点此反馈')} · ${draft.title}`} aria-pressed={feedbackOpen} onClick={() => setFeedbackOpen(v => !v)}><Icon.ThumbsDown size={15} /></Btn>
             </>
-          : <Btn size="sm" data-testid="draft-edit-btn" data-draft-id={draft.id} aria-label={`${t('预览与修改')} · ${draft.title}`} onClick={onEdit}>{t('预览与修改')}</Btn>}
+          : <Btn size="sm" className="studio-card-edit-btn" data-testid="draft-edit-btn" data-draft-id={draft.id} title={t('编辑')} aria-label={`${t('预览与修改')} · ${draft.title}`} onClick={onEdit}><Icon.Edit size={14} /><span>{t('编辑')}</span></Btn>}
       </div></div>
+      {feedbackOpen && (
+        <OutputFeedback
+          projectId={projectId}
+          variant={{}}
+          trigger="card_dislike"
+          onSubmitted={() => setFeedbackSent(true)}
+          onDone={() => setFeedbackOpen(false)}
+        />
+      )}
     </div>
   </article>
 }

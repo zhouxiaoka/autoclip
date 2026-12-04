@@ -9,6 +9,40 @@
 
 _（本周尚无改动）_
 
+## [1.6.8] - 2026-12-03
+
+### 要点
+
+#### English
+- Streamlined **Clip Editor & Unified `VideoCard`**: unified clip, draft, and output cards with dark cinema backdrop, non-overlapping duration badge, inline title edit, compact feedback modal, visual frame cover generator with dedicated **Cover** tab, and a focused 3-tab editor (`Frame | Captions | Cover`) alongside one-click **NLE Project Export** (Jianying / CapCut / Premiere / DaVinci / FCP)
+- Fixed **#798 infinite autosave loop** after one-click portrait framing (draft revision incrementing every 1.5s) and **#796 portrait blur bars** on already-vertical videos in `classic` / `tiktok` exports
+- Fixed **v1.6.7 P1 pipeline stability cluster** (PR #800, Refs #799): forwarded `source_window` to visual analysis for >2h videos, cached rejected Ollama thinking params (`think` / `reasoning_effort`) and tolerated bracketed frame refs in `decode_json`, added zero-balance precheck (`GET /user/balance`) for DeepSeek before billable calls, and ran `preflight.check` on subtitle-less retry to stop `whisper_not_installed` loops
+- Resolved **4 confirmed Major issues** from PR #794 (SIWC cancellation propagation, model-specific validation failure precedence, classic bare fallback layout safety, live updater deferral check) and **portrait HTML template aspect guard & editorial right-rail caption bounds** (PR #782, Refs #765, thanks `@YxYL6125`)
+
+#### 中文
+- **统一 `VideoCard` 与极简 3-Tab 编辑器收口**：统一高光片、草稿与成片卡片视觉与交互（影院暗底、不遮挡时长角标、行内改标题、轻量反馈弹窗、常显模板与可视化抽帧封面生成器），编辑器收敛为清爽三栏（`画面 | 字幕 | 封面`），并正式提供 **NLE 工程无损导出**（剪映 / CapCut / Premiere / DaVinci / FCP）
+- 修复 **#798 一键竖屏后自动保存无限循环**（草稿版本号每 1.5 秒自增、永远判定未保存）与 **#796 竖屏原片在 `classic` / `tiktok` 下异常出现模糊背景条**的问题
+- 修复 **v1.6.7 主链路 P1 稳定性聚类**（PR #800，关联 #799）：超长视频窗口（`source_window`）透传至视觉分析防止秒崩、缓存 Ollama 混合思考模型被拒参数并兼容正文帧号方括号、DeepSeek 零余额调用前免费预检（零计费拦截 HTTP 402）、Windows 无字幕链接重试前置 `preflight.check` 阻断 `whisper_not_installed` 死循环
+- 合入 **PR #794 四项高危修复**（SIWC 取消信号穿透、单模型校验失败优先级、经典裸视频兜底 `window` 布局容错、自动更新延迟判断读取实时任务数）以及 **PR #782 竖屏 HTML 模板切横屏保护与 `editorial` 字幕右侧安全区收敛**（关联 #765，感谢 `@YxYL6125`）
+
+### Fixes & Improvements
+
+- **Unified `VideoCard`, Lean 3-Tab Clip Editor & Visual Cover Generator**: Consolidated `ClipCard`, `DraftResultCard`, and `OutputVariantCard` into a single `VideoCard` with synchronized aspect/duration/cover display, inline title editing, compact feedback modal, always-visible templates on the home page, QuickTime-style trim/split with smooth handle dragging, inline scene-filtered caption editing, and a dedicated **Cover** tab with visual frame capture and lightbox preview; retired the standalone Hook tab in Edit to keep the editor focused as a lean 3-tab escape hatch (`Frame | Captions | Cover`).
+- **Autosave Stability (#798)**: Passed `sentSnapshot` on `COMMIT_SAVED` so backend-normalized default fields (such as `CropPoint.ease = 0` after one-click portrait auto-framing) cleanly reconcile to `saved` instead of looping 1.5s autosaves.
+- **P1 Pipeline Stability & Portrait Blur Fix (PR #800, Refs #799, #796)**: Forwarded `source_window` into `intelligence.analyze()` and `analyze_game_chapters()` so trimmed windows of >2h videos validate and sample strictly within `[start, end]`; added a thread-safe 10-minute `(base_url, model)` cache for rejected Ollama `think`/`reasoning_effort` params and allowed scalar bracket citations alongside a unique JSON object in `decode_json()`; added fail-open DeepSeek `GET /user/balance` precheck (`billable_calls_before_failure = 0`); enforced `preflight.check` on `retry_command` for local subtitle-less media; kept already-portrait sources in `crop` mode on non-interview vertical platforms instead of adding blur bars and wired `ImportOptions.portrait_layout` into `_apply_framing()`.
+- **SIWC, Settings, Render & Updater Hardening (PR #794)**: Propagated `JobStopped`/`ProjectDeleted`/`ServiceRestarted` out of `call_responses_stream()`, enforced explicit model-specific validation failures even when account probe failed with `unknown`, normalized non-bare `window` layout to `fit` in classic bare-video fallback, and read live `runningCount` before presenting desktop update prompts.
+- **Portrait HTML Template Aspect Guard & Editorial Caption Bounds (PR #782, Refs #765, thanks `@YxYL6125`)**: Skipped portrait-only HTML overlays (`downgrade_reason="aspect_mismatch"`) when exporting non-portrait drafts, scaled fallback ASS `PlayRes` and nameplate geometry to the actual output dimensions, bounded `#zh .p.acc` wrapping with centered pop origin, and tightened `editorial` right safe inset (`140px`) on right-rail platforms (`douyin`, `tiktok`, `instagram_reels`, `youtube_shorts`).
+- **Docs & Sponsor Housekeeping (PR #784, #791, #795)**: Added SSY Cloud sponsor credits across all 20 READMEs and fixed broken links in `SECURITY.md` (thanks `@es-77`).
+
+### 修复与改进
+
+- **统一 `VideoCard`、极简 3-Tab 编辑器与可视化封面生成器**：将原有三种卡片统一为 `VideoCard`，同步画幅/时长/封面与行内标题编辑，优化反馈弹窗与首屏常显模板；重构双栏编辑器并保留 `画面 | 字幕 | 封面` 三大核心标签页，新增抽帧可视化封面与大图预览。
+- **一键竖屏自动保存循环修复（#798）**：在 `COMMIT_SAVED` 中传入 `sentSnapshot` 比对发送快照，避免后端补全 `CropPoint.ease = 0` 等默认值后被误判为持续未保存而无限触发 1.5s 自动保存。
+- **v1.6.7 主链路 P1 稳定性与 #796 竖屏模糊修复（PR #800，关联 #799、#796）**：`intelligence.analyze()` 与 `analyze_game_chapters()` 接入 `source_window` 窗口校验与采样；为 Ollama 混合思考模型新增 10 分钟参数拒绝缓存并在 `decode_json()` 中兼容正文方括号引用；为 DeepSeek 接入 `GET /user/balance` 免费预检（0 余额零计费拦下 402）；在 `retry_command` 补齐无字幕本地素材 `preflight.check`；竖屏原片在无人物轨迹时保持 `crop` 不再强加模糊背景条，并透传 `portrait_layout`。
+- **SIWC、模型校验、渲染兜底与更新弹窗加固（PR #794）**：SIWC 流式解析穿透取消/删除/重启异常；账号未知探测告警不再屏蔽已明确失败的单模型校验；经典渲染裸视频兜底将 `window` 布局归一为 `fit`；桌面更新提示改为读取实时活跃任务数决定是否延迟弹出。
+- **竖屏 HTML 模板画幅守卫与 `editorial` 字幕安全区（PR #782，关联 #765，感谢 `@YxYL6125`）**：草稿切换非竖屏导出时跳过仅支持竖屏的 HTML 叠加层（遥测记录 `aspect_mismatch`）并按实际画幅缩放经典 ASS 与铭牌；约束 `editorial` 强调词折行与居中缩放，并在抖音/TikTok/Reels/Shorts 下收紧右侧安全边距至 `140px`。
+- **文档与赞助商整理（PR #784、#791、#795）**：20 语 README 同步胜算云赞助商说明，修复 `SECURITY.md` 失效相对链接（感谢 `@es-77`）。
+
 ## [1.6.7] - 2026-12-02
 
 ### 要点
@@ -977,7 +1011,8 @@ _（本周尚无改动）_
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.6...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.8...HEAD
+- [1.6.8]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.6...v1.6.8
 - [1.6.6]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.5...v1.6.6
 - [1.6.5]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.4...v1.6.5
 - [1.6.4]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.3...v1.6.4

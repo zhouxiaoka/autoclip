@@ -779,22 +779,24 @@ def _confirm_rollover(video, scene, audit, goals, samples, nominated_goal):
     return True
 
 
-def analyze_game_chapters(video, prefs, duration, instruction, on_stage):
+def analyze_game_chapters(video, prefs, duration, instruction, on_stage, *, window_start=0.0):
     # A single whole-replay scan lets the loud ending compete with every quiet
     # objective before any candidate gets its own review frames.
+    win_start = max(0.0, float(window_start or 0.0))
+    win_end = win_start + duration
     count = min(6, math.ceil(duration / 420))
-    peaks = reaction_times(video, duration, prefs.duration)
-    pair = verify_reaction(video, peaks[0], duration, prefs.duration) if peaks else None
+    peaks = [p for p in reaction_times(video, win_end, prefs.duration) if win_start <= p <= win_end]
+    pair = verify_reaction(video, peaks[0], win_end, prefs.duration) if peaks else None
     if peaks and not pair:
         # A dense nomination may return no pair (or unusable timestamps).
         # The audio landmark still deserves one independent visual review.
-        start = max(0, min(peaks[0] - .65 * prefs.duration, duration - prefs.duration))
-        pair = Scene(id="audio-landmark", start=start, end=min(duration, start + prefs.duration))
+        start = max(win_start, min(peaks[0] - .65 * prefs.duration, win_end - prefs.duration))
+        pair = Scene(id="audio-landmark", start=start, end=min(win_end, start + prefs.duration))
     scenes = [pair] if pair else []
     audit = {}
     anchors = {pair.id: (peaks[0] - 3, peaks[0] + 3)} if pair else {}
     chapter_ranges = []
-    goals = _read_game_objectives(video, duration)
+    goals = _read_game_objectives(video, win_end)
     goal_labels = [g["goal"] for g in goals]
     rollover_goals = [g for g in goals if g["mode"] == "rollover"]
     samples_by_scene = {}
@@ -816,10 +818,11 @@ def analyze_game_chapters(video, prefs, duration, instruction, on_stage):
     for chapter in range(count):
         if on_stage:
             on_stage(f"扫描游戏回放 {chapter + 1}/{count}")
-        left, right = duration * chapter / count, duration * (chapter + 1) / count
+        left = win_start + duration * chapter / count
+        right = win_start + duration * (chapter + 1) / count
         # A lead-in lets the next chapter see what changed across the boundary.
-        start = max(0, left - min(30, prefs.duration))
-        stop = min(right, duration - .1)
+        start = max(win_start, left - min(30, prefs.duration))
+        stop = min(right, win_end - .1)
         times = [start + (stop - start) * i / 47 for i in range(48)]
         chapter_ranges.append([left, right])
         with tempfile.TemporaryDirectory(prefix="ac-game-chapter-") as tmp:
@@ -856,7 +859,7 @@ def analyze_game_chapters(video, prefs, duration, instruction, on_stage):
             # Centre the cut on the observed change. A wide scout bracket may
             # miss the transition; the subsequent in-clip review must confirm it.
             pivot = (before + after) / 2
-            clip_start = max(0, min(pivot - prefs.duration / 2, duration - prefs.duration))
+            clip_start = max(win_start, min(pivot - prefs.duration / 2, win_end - prefs.duration))
             ident = f"chapter-{chapter + 1}-{n + 1}"
             scenes.append(Scene(id=ident, start=clip_start, end=min(duration, clip_start + prefs.duration),
                                 evidence=proof[:500]))

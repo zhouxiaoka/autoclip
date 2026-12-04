@@ -23,9 +23,9 @@ def test_frontend_and_backend_defaults_match_and_are_off():
     assert flag_enabled(DEFAULTS, 'studio_template_cloner_v1') is True
     assert flag_enabled(DEFAULTS, 'mcp_v2_tools') is True
     assert flag_enabled(DEFAULTS, 'chatgpt_subscription_v1') is True
-    assert flag_enabled(DEFAULTS, 'studio_workbench_v2') is True
+    assert flag_enabled(DEFAULTS, 'studio_workbench_v2') is False
     assert flag_enabled(DEFAULTS, 'studio_nle_export_v1') is True
-    assert flag_enabled(DEFAULTS, 'studio_hook_studio_v1') is True
+    assert flag_enabled(DEFAULTS, 'studio_hook_studio_v1') is False
     assert flag_enabled(DEFAULTS, 'studio_motion_spec_v3') is False
     assert flag_enabled(DEFAULTS, 'studio_auto_edit_v1') is False
     assert resolve_features({'studio_motion_spec_v3': True, 'autoclip_safe_mode': True}, env='')['studio_motion_spec_v3'] is False

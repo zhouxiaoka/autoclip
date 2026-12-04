@@ -510,3 +510,97 @@ test('chatgpt_subscription surfaces all live account language models in picker v
   assert.equal(configured.analysis.connection_id, 'chatgpt_subscription')
   assert.equal(configured.analysis.model, 'gpt-6.2-sol')
 })
+
+test('cloud sponsor pinned_top (order <= 0) promotes sponsor ahead of DeepSeek/DashScope while default keeps measured top-2', () => {
+  const i18nStub = { t: text => text }
+  const stateMod = loadTs('sponsorPromoState.ts')
+  const providersMod = loadTs('providers.ts', { '../../i18n': i18nStub, './sponsorPromoState': stateMod })
+  const promo = loadTs('sponsorPromo.ts', {
+    '../../i18n': i18nStub,
+    './sponsorPromoState': stateMod,
+    './providers': providersMod,
+  })
+  const catalogView = loadTs('providerCatalogView.ts', {
+    '../../i18n': i18nStub,
+    './sponsorPromoState': stateMod,
+    './providers': providersMod,
+  })
+
+  const dynamicProvider = {
+    id: 'modelgo',
+    name: { en: 'ModelGo', zh: 'ModelGo' },
+    base_url: 'https://api.modelgo.ai/v1',
+    register_url: 'https://modelgo.ai/?utm_source=autoclip',
+    docs_url: 'https://modelgo.ai/docs',
+    placeholder: 'sk-…',
+    capabilities: ['language', 'vision'],
+    group: 'recommended',
+    locales: ['zh', 'en'],
+  }
+
+  try {
+    // 1. Default (no pinned_top, i.e., cloud order >= 1): DeepSeek & DashScope stay #1, #2; sponsor is #3.
+    const defaultApplied = promo.applySponsorPromo({
+      source: 'remote',
+      choices: ['modelgo', 'apimart', 'other'],
+      default: 'modelgo',
+      statuses: { modelgo: 'healthy', apimart: 'healthy' },
+      notices: {},
+      register_urls: { modelgo: 'https://modelgo.ai/?utm_source=autoclip' },
+      providers: [dynamicProvider],
+      by_locale: {
+        zh: { choices: ['modelgo', 'apimart', 'other'], default: 'modelgo', register_urls: {} },
+        en: { choices: ['modelgo', 'other'], default: 'modelgo', register_urls: {} },
+      },
+      sequence: 100,
+    })
+    assert.ok(defaultApplied)
+    stateMod.setPromoLocale('zh')
+    stateMod.writePromoSnapshot(defaultApplied)
+    const defaultIds = catalogView.groupCatalog(catalogView.catalogProviders()).recommended.map(r => r.id)
+    assert.equal(defaultIds.slice(0, 4).join(','), 'deepseek,dashscope,modelgo,apimart')
+    assert.equal(providersMod.recommendedSetupProviders().slice(0, 4).join(','), 'deepseek,dashscope,modelgo,apimart')
+
+    // 2. Cloud pinned_top (order <= 0) for zh only: modelgo moves to #1 ahead of DeepSeek/DashScope in zh,
+    // while en (not pinned) keeps DeepSeek & DashScope at #1, #2.
+    const pinnedApplied = promo.applySponsorPromo({
+      source: 'remote',
+      choices: ['modelgo', 'apimart', 'other'],
+      default: 'modelgo',
+      pinned_top: ['modelgo'],
+      statuses: { modelgo: 'healthy', apimart: 'healthy' },
+      notices: {},
+      register_urls: { modelgo: 'https://modelgo.ai/?utm_source=autoclip' },
+      providers: [dynamicProvider],
+      by_locale: {
+        zh: { choices: ['modelgo', 'apimart', 'other'], default: 'modelgo', pinned_top: ['modelgo'], register_urls: {} },
+        en: { choices: ['modelgo', 'other'], default: 'modelgo', register_urls: {} },
+      },
+      sequence: 101,
+    })
+    assert.ok(pinnedApplied)
+    stateMod.setPromoLocale('zh')
+    stateMod.writePromoSnapshot(pinnedApplied)
+    const zhPinnedIds = catalogView.groupCatalog(catalogView.catalogProviders()).recommended.map(r => r.id)
+    assert.equal(zhPinnedIds.slice(0, 4).join(','), 'modelgo,deepseek,dashscope,apimart')
+    assert.equal(providersMod.recommendedSetupProviders().slice(0, 4).join(','), 'modelgo,deepseek,dashscope,apimart')
+
+    stateMod.setPromoLocale('en')
+    const enIds = catalogView.groupCatalog(catalogView.catalogProviders()).recommended.map(r => r.id)
+    assert.equal(enIds.slice(0, 3).join(','), 'deepseek,dashscope,modelgo')
+
+    // 3. Invalid pinned_top (unknown id or 'other') fails closed.
+    assert.equal(promo.applySponsorPromo({
+      source: 'remote',
+      choices: ['apimart', 'other'],
+      default: 'apimart',
+      pinned_top: ['other'],
+      statuses: { apimart: 'healthy' },
+      notices: {},
+      register_urls: {},
+    }), null)
+  } finally {
+    stateMod.setPromoLocale(null)
+    stateMod.writePromoSnapshot(null)
+  }
+})

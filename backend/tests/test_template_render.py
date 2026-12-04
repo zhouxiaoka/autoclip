@@ -188,7 +188,7 @@ def test_overlay_is_the_second_ffmpeg_input(tmp_path, monkeypatch):
     (root / 'raw').mkdir()
     source = root / 'raw' / 'input.mp4'
     overlay = tmp_path / 'overlay.mp4'
-    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=30:d=2', '-f', 'lavfi', '-i', 'sine=f=440:d=2', '-shortest', '-y', str(source)], check=True, capture_output=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=90x160:r=30:d=2', '-f', 'lavfi', '-i', 'sine=f=440:d=2', '-shortest', '-y', str(source)], check=True, capture_output=True)
     subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=white@0.3:s=64x64:d=2,format=rgba', '-y', str(overlay)], check=True, capture_output=True)
     (root / 'raw' / 'input.srt').write_text('1\n00:00:00,000 --> 00:00:01,000\nManual caption\n', encoding='utf-8')
 
@@ -297,7 +297,7 @@ def _source(root: Path) -> Path:
     (root / 'raw').mkdir(exist_ok=True)
     source = root / 'raw' / 'input.mp4'
     if not source.is_file():
-        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=30:d=2', '-f', 'lavfi', '-i', 'sine=f=440:d=2', '-shortest', '-y', str(source)], check=True, capture_output=True)
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=90x160:r=30:d=2', '-f', 'lavfi', '-i', 'sine=f=440:d=2', '-shortest', '-y', str(source)], check=True, capture_output=True)
     return source
 
 

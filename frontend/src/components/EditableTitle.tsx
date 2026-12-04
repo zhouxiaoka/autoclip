@@ -1,10 +1,9 @@
 import { t } from '../i18n'
 import { useTranslation } from 'react-i18next'
 import React, { useState, useRef, useEffect } from 'react'
-import { Input, Button, Space, message, Tooltip, Modal } from 'antd'
-import { EditOutlined, CheckOutlined } from '@ant-design/icons'
+import { message } from 'antd'
+import { EditOutlined } from '@ant-design/icons'
 import { projectApi } from '../services/api'
-import MagicWandIcon from './icons/MagicWandIcon'
 
 interface EditableTitleProps {
   title: string
@@ -21,39 +20,27 @@ const EditableTitle: React.FC<EditableTitleProps> = ({
   onTitleUpdate,
   maxLength = 200,
   style,
-  className
+  className,
 }) => {
   useTranslation()
   const [isEditing, setIsEditing] = useState(false)
   const [editValue, setEditValue] = useState(title)
   const [loading, setLoading] = useState(false)
-  const [generating, setGenerating] = useState(false)
-  const inputRef = useRef<any>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
-  // 当外部title变化时，同步内部状态
   useEffect(() => {
-    setEditValue(title)
-  }, [title])
-
-  // 当title变化时，如果不在编辑模式，确保显示最新值
-  useEffect(() => {
-    if (!isEditing) {
-      setEditValue(title)
-    }
+    if (!isEditing) setEditValue(title)
   }, [title, isEditing])
 
-  // 进入编辑模式时聚焦输入框
   useEffect(() => {
     if (isEditing && inputRef.current) {
       inputRef.current.focus()
-      // TextArea组件没有select方法，使用setSelectionRange代替
-      if (inputRef.current.setSelectionRange) {
-        inputRef.current.setSelectionRange(0, inputRef.current.value.length)
-      }
+      inputRef.current.select()
     }
   }, [isEditing])
 
-  const handleStartEdit = () => {
+  const handleStartEdit = (e: React.MouseEvent) => {
+    e.stopPropagation()
     setEditValue(title)
     setIsEditing(true)
   }
@@ -64,147 +51,87 @@ const EditableTitle: React.FC<EditableTitleProps> = ({
   }
 
   const handleSave = async () => {
+    if (loading) return
     const trimmedValue = editValue.trim()
-    
-    if (!trimmedValue) {
-      message.error(t("标题不能为空"))
-      return
-    }
-    
-    if (trimmedValue.length > maxLength) {
-      message.error(t("标题长度不能超过{{value1}}个字符", { value1: maxLength }))
-      return
-    }
-    
-    if (trimmedValue === title) {
+    if (!trimmedValue || trimmedValue === title) {
+      setEditValue(title)
       setIsEditing(false)
       return
     }
-
+    if (trimmedValue.length > maxLength) {
+      message.error(t('标题长度不能超过{{value1}}个字符', { value1: maxLength }))
+      return
+    }
     setLoading(true)
     try {
       await projectApi.updateClipTitle(clipId, trimmedValue)
-      message.success(t("标题更新成功"))
       setIsEditing(false)
-      // 先更新本地状态，再调用回调
       onTitleUpdate?.(trimmedValue)
-    } catch (error: any) {
-      console.error('更新标题失败:', error)
-      message.error(error.userMessage || error.message || t("更新标题失败"))
+    } catch (error: unknown) {
+      const err = error as { userMessage?: string; message?: string }
+      message.error(err.userMessage || err.message || t('更新标题失败'))
+      setEditValue(title)
+      setIsEditing(false)
     } finally {
       setLoading(false)
     }
   }
 
-  const handleGenerateTitle = async () => {
-    console.log('开始生成标题，clipId:', clipId)
-    setGenerating(true)
-    try {
-      const result = await projectApi.generateClipTitle(clipId)
-      console.log('生成标题结果:', result)
-      if (result.success && result.generated_title) {
-        setEditValue(result.generated_title)
-        message.success(t("标题生成成功，您可以继续编辑或点击保存"))
-      } else {
-        message.error(t("标题生成失败"))
-      }
-    } catch (error: any) {
-      console.error('生成标题失败:', error)
-      message.error(error.userMessage || error.message || t("生成标题失败"))
-    } finally {
-      setGenerating(false)
-    }
-  }
-
-  const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      handleSave()
-    } else if (e.key === 'Escape') {
-      handleCancel()
-    }
-  }
-
   if (isEditing) {
     return (
-      <Modal
-        title={t("编辑标题")}
-        open={isEditing}
-        onCancel={handleCancel}
-        footer={null}
-        width={600}
-        destroyOnClose
-        maskClosable={false}
-      >
-        <div style={{ marginBottom: '16px' }}>
-          <Input.TextArea
-            ref={inputRef}
-            value={editValue}
-            onChange={(e) => setEditValue(e.target.value)}
-            onKeyDown={handleKeyPress}
-            maxLength={maxLength}
-            placeholder={t("请输入标题")}
-            autoSize={{ minRows: 3, maxRows: 8 }}
-            style={{ 
-              resize: 'none',
-              fontSize: '14px',
-              lineHeight: '1.5'
-            }}
-          />
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ fontSize: '12px', color: '#666' }}>{t("字符数:")}{editValue.length}/{maxLength}
-          </div>
-          <Space>
-            <Tooltip title={t("AI生成标题")}>
-              <Button
-                icon={<MagicWandIcon />}
-                loading={generating}
-                onClick={() => {
-                  console.log('AI生成标题按钮被点击');
-                  handleGenerateTitle();
-                }}
-                disabled={loading}
-              >{t("AI生成")}</Button>
-            </Tooltip>
-            <Button onClick={handleCancel} disabled={loading || generating}>{t("取消")}</Button>
-            <Button
-              type="primary"
-              icon={<CheckOutlined />}
-              loading={loading}
-              onClick={handleSave}
-              disabled={generating}
-            >{t("保存")}</Button>
-          </Space>
-        </div>
-      </Modal>
+      <input
+        ref={inputRef}
+        type="text"
+        className={`ac-inline-title-input ${className || ''}`}
+        value={editValue}
+        maxLength={maxLength}
+        disabled={loading}
+        aria-label={t('编辑标题')}
+        onClick={e => e.stopPropagation()}
+        onChange={e => setEditValue(e.target.value)}
+        onBlur={() => void handleSave()}
+        onKeyDown={e => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            void handleSave()
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            handleCancel()
+          }
+        }}
+        style={{
+          width: '100%',
+          font: 'inherit',
+          color: 'var(--ac-ink)',
+          background: 'var(--ac-bg)',
+          border: '1px solid var(--ac-accent)',
+          borderRadius: 6,
+          padding: '2px 6px',
+          outline: 'none',
+          boxSizing: 'border-box',
+          ...style,
+        }}
+      />
     )
   }
 
   return (
-    <div
-      style={{
-        cursor: 'text',
-        ...style
-      }}
-      className={`ac-editable ${className || ''}`}
+    <span
+      className={className}
+      title={t('点击编辑标题')}
       onClick={handleStartEdit}
-      title={t("点击编辑标题")}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 6,
+        cursor: 'text',
+        maxWidth: '100%',
+        ...style,
+      }}
     >
-      <span style={{ wordBreak: 'break-word', display: 'inline' }}>
-        {title}
-        <EditOutlined
-          className="ac-editable-pen"
-          style={{
-            color: 'var(--ac-muted)',
-            fontSize: '11px',
-            opacity: 0,
-            transition: 'opacity 0.15s',
-            marginLeft: '6px',
-            display: 'inline'
-          }}
-        />
-      </span>
-    </div>
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</span>
+      <EditOutlined style={{ fontSize: 12, color: 'var(--ac-muted)', opacity: 0.65, flexShrink: 0 }} />
+    </span>
   )
 }
 

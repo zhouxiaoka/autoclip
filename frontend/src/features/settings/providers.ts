@@ -1,7 +1,7 @@
 import { t } from '../../i18n'
 import { compareRecommended, pickerBucket, qualityFor, type LatencyTier, type SuccessTier } from './providerQuality'
 import { getCatalog, getProvider } from './providerPresets'
-import { isTrustedSponsorId, promotionCurrentlyPromoted, promotionEligible, promotionRank, readDynamicProviders } from './sponsorPromoState'
+import { isTrustedSponsorId, promotionCurrentlyPromoted, promotionEligible, promotionPinnedTop, promotionRank, readDynamicProviders } from './sponsorPromoState'
 
 export type ProviderKey = 'dashscope' | 'openai' | 'compatible' | 'infistar' | 'api88' | 'apimart' | 'cometapi' | 'novita' | 'poyo' | 'gemini' | 'deepseek' | 'seed' | 'kimi' | 'glm' | 'grok' | 'ollama' | 'lmstudio'
 type LocalPreset = { baseUrl: string; defaultModel: string; docsUrl: string; app: string; contextHint: string; success_tier?: SuccessTier; latency_tier?: LatencyTier; caveat_key?: string }
@@ -101,15 +101,17 @@ export const PROVIDERS: Record<ProviderKey, ProviderEntry> = UI_KEYS.reduce((acc
 }, {} as Record<ProviderKey, ProviderEntry>)
 
 function recommendedCompare(a: string, b: string): number {
+  const entryA = PROVIDERS[a as ProviderKey]
+  const entryB = PROVIDERS[b as ProviderKey]
+  const cmp = compareRecommended(
+    { sponsor: Boolean(entryA?.sponsor) || promotionCurrentlyPromoted(a), pinned_top: promotionPinnedTop(a), success_tier: entryA?.success_tier, success_rate: qualityFor(a)?.success_rate },
+    { sponsor: Boolean(entryB?.sponsor) || promotionCurrentlyPromoted(b), pinned_top: promotionPinnedTop(b), success_tier: entryB?.success_tier, success_rate: qualityFor(b)?.success_rate },
+  )
+  if (cmp !== 0) return cmp
   const left = promotionRank(a)
   const right = promotionRank(b)
   if (left !== null && right !== null && left !== right) return left - right
-  const entryA = PROVIDERS[a as ProviderKey]
-  const entryB = PROVIDERS[b as ProviderKey]
-  return compareRecommended(
-    { sponsor: Boolean(entryA?.sponsor) || promotionCurrentlyPromoted(a), success_tier: entryA?.success_tier, success_rate: qualityFor(a)?.success_rate },
-    { sponsor: Boolean(entryB?.sponsor) || promotionCurrentlyPromoted(b), success_tier: entryB?.success_tier, success_rate: qualityFor(b)?.success_rate },
-  )
+  return 0
 }
 
 function visibleBucket(key: ProviderKey): ProviderGroup {

@@ -27,9 +27,9 @@ test('ExportCover maps frame_sending_disabled to opt-out notice instead of image
   assert.equal(mod.coverWarningMessage(undefined), '')
 })
 
-test('StudioEditor exported dialog does not duplicate old and new already-rendered descriptions', () => {
+test('StudioEditor uses one-step Export MP4 auto-save without duplicating legacy already-rendered descriptions', () => {
   const editorSrc = read('src/features/studio/StudioEditor.tsx')
-  assert.match(editorSrc, /当前版本已渲染完成，可直接下载已有成片，或重新渲染新版本。/)
+  assert.match(editorSrc, /const exportAndSaveMp4 = async/)
   assert.doesNotMatch(editorSrc, /当前版本已渲染完成，可以直接下载。/)
 })
 
@@ -40,8 +40,8 @@ test('StudioResults keeps same-source remake entry after leaving or restarting',
   assert.match(resultsSrc, /canRemake && <Btn[^>]+onClick=\{\(\) => openRemake\([^\n]+\)\}>\{t\('重做'\)\}/)
 })
 
-test('StudioResults displays completed export count on 导出记录 button when multiple versions exist', () => {
+test('StudioResults hides Export History button on automatic projects and keeps count on manual projects', () => {
   const resultsSrc = read('src/features/studio/StudioResults.tsx')
   assert.match(resultsSrc, /const completedExportCount = \(workspace\.jobs \|\| \[\]\)\.filter\(j => j\.status === 'completed'\)\.length/)
-  assert.match(resultsSrc, /\{t\("导出记录"\)\}\{completedExportCount > 0 && <> <span className="ac-mono">\{completedExportCount\}<\/span><\/>\}/)
+  assert.ok(resultsSrc.includes('{!automatic && completedExportCount > 0 && <Btn size="sm" onClick={()=>setHistory(true)}>{t("导出记录")} <span className="ac-mono">{completedExportCount}</span></Btn>}'))
 })

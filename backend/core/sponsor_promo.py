@@ -598,6 +598,9 @@ def _locale_slice(visible: list[dict[str, Any]], locale_key: Optional[str]) -> d
         "default": default,
         "register_urls": register_urls,
     }
+    pinned_top = [row["id"] for row in matched if row["order"] <= 0]
+    if pinned_top:
+        out["pinned_top"] = pinned_top
     if any(row.get("first_run") is False for row in visible):
         fr_matched = [row for row in matched if row.get("first_run") is not False]
         fr_choices = [row["id"] for row in fr_matched] + ["other"]
@@ -631,6 +634,8 @@ def promotion_view(payload: Mapping[str, Any], *, enabled: bool, source: str, lo
     if "first_run_choices" in active:
         view["first_run_choices"] = active["first_run_choices"]
         view["first_run_default"] = active["first_run_default"]
+    if "pinned_top" in active:
+        view["pinned_top"] = active["pinned_top"]
     if dynamic_providers:
         view["providers"] = dynamic_providers
     badges = {row["id"]: row["badge"] for row in rows if "badge" in row}

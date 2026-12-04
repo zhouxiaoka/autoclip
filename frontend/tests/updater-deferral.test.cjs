@@ -35,3 +35,22 @@ test('shouldDeferUpdatePrompt defers update interruption while projects are acti
     'UpdateToast must disable one-click restart while projects are actively running',
   )
 })
+
+test('UpdatePrompt restart reads fresh running count at action time instead of stale activeRunsRef', () => {
+  const promptSrc = fs.readFileSync(
+    path.join(__dirname, '../src/desktop/UpdatePrompt.tsx'),
+    'utf8',
+  )
+  const restartMatch = promptSrc.match(/const restart = useCallback\(async \(\) => \{[\s\S]*?\}, \[previewKind\]\)/)
+  assert.ok(restartMatch, 'restart callback must exist in UpdatePrompt.tsx')
+  const restartBody = restartMatch[0]
+  assert.ok(
+    restartBody.includes('useProjectStore.getState().projects') &&
+      restartBody.includes('getKeepAwakeController().getSources()'),
+    'restart() must compute live runningCount from store + keep-awake sources at click time',
+  )
+  assert.ok(
+    !restartBody.includes('activeRunsRef.current'),
+    'restart() must not rely on potentially stale render-time activeRunsRef.current',
+  )
+})

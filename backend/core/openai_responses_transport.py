@@ -17,6 +17,7 @@ import requests
 import urllib3
 
 from backend.core.failure_logging import failure_logger
+from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
 
 logger = failure_logger(__name__)
 
@@ -565,6 +566,8 @@ def call_responses_stream(
                 time.sleep(RETRY_BACKOFFS_SEC[transient_attempt])
                 transient_attempt += 1
                 continue
+            raise
+        except (JobStopped, ProjectDeleted, ServiceRestarted):
             raise
         except Exception as exc:  # noqa: BLE001
             logger.warning(

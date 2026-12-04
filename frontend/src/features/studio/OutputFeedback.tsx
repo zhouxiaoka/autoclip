@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { t } from '../../i18n'
-import { Btn } from '../../ui'
+import { Btn, Dialog } from '../../ui'
 import { OUTPUT_ISSUE_TAGS, trackOutputRating, trackOutputShare, type OutputIssueTag, type VariantProperties } from '../../analytics/studio'
 import { submitFeedback } from '../../analytics/feedback'
 import { openExternalLink } from '../../utils/externalLinks'
@@ -101,25 +101,35 @@ export default function OutputFeedback({
   }
 
   if (step === 'rate') {
-    return <div className="studio-output-feedback" role="group" aria-label={t('这条成片能直接用吗？')}>
-      <span className="studio-output-hint">{t('这条成片能直接用吗？')}</span>
-      <div className="studio-output-feedback-actions">
-        <Btn size="sm" variant="text" onClick={() => chooseRating('ready')}>{t('能直接用')}</Btn>
-        <Btn size="sm" variant="text" onClick={() => chooseRating('needs_edit')}>{t('改一下能用')}</Btn>
-        <Btn size="sm" variant="text" onClick={() => chooseRating('unusable')}>{t('不能用')}</Btn>
-        <Btn size="sm" variant="text" onClick={onDone} aria-label={t('关闭')}>×</Btn>
+    return <Dialog open onClose={onDone} title={t('这条成片能直接用吗？')} className="studio-feedback-dialog">
+      <div className="studio-output-feedback-modal-actions" role="group" aria-label={t('这条成片能直接用吗？')}>
+        <Btn size="sm" variant="cta" onClick={() => chooseRating('ready')}>{t('能直接用')}</Btn>
+        <Btn size="sm" onClick={() => chooseRating('needs_edit')}>{t('改一下能用')}</Btn>
+        <Btn size="sm" onClick={() => chooseRating('unusable')}>{t('不能用')}</Btn>
       </div>
-    </div>
+    </Dialog>
   }
 
   if (step === 'tags') {
     const canSubmit = selected.length > 0 || note.trim().length > 0
-    return <div className="studio-output-feedback-panel" role="group" aria-label={t('哪里不够理想？（可多选）')}>
-      <div className="studio-output-feedback-head">
-        <span className="studio-output-feedback-title">{t('哪里不够理想？（可多选）')}</span>
-        <button type="button" className="studio-output-feedback-close" onClick={onDone} aria-label={t('关闭')}>×</button>
-      </div>
-      <div className="studio-output-feedback-pills">
+    return <Dialog
+      open
+      onClose={onDone}
+      title={t('哪里不够理想？（可多选）')}
+      className="studio-feedback-dialog"
+      footer={
+        <div className="studio-output-feedback-foot">
+          <span className="studio-output-feedback-privacy">{t('仅提交文字与标签，不含视频与字幕内容')}</span>
+          <div className="studio-output-feedback-foot-btns">
+            <Btn size="sm" variant="text" onClick={onDone}>{t('取消')}</Btn>
+            <Btn size="sm" variant="cta" disabled={!canSubmit || submitting} onClick={() => void submitTags()}>
+              {t('提交反馈')}
+            </Btn>
+          </div>
+        </div>
+      }
+    >
+      <div className="studio-output-feedback-pills" role="group" aria-label={t('哪里不够理想？（可多选）')}>
         {OUTPUT_ISSUE_TAGS.map(tag => {
           const active = selected.includes(tag)
           return <button
@@ -142,38 +152,31 @@ export default function OutputFeedback({
         placeholder={t('补充一句具体问题（选填）')}
         aria-label={t('补充一句具体问题（选填）')}
       />
-      <div className="studio-output-feedback-foot">
-        <span className="studio-output-feedback-privacy">{t('不含视频与字幕内容')}</span>
-        <Btn size="sm" disabled={!canSubmit || submitting} onClick={() => void submitTags()}>
-          {t('提交反馈')}
-        </Btn>
-      </div>
-    </div>
+    </Dialog>
   }
 
   if (step === 'star') {
-    return <div className="studio-output-feedback" role="status" data-testid="output-star-prompt">
-      <span className="studio-output-hint">{t('成片满意吗？去 GitHub 点个 Star 支持开源')}</span>
-      <div className="studio-output-feedback-actions">
+    return <Dialog open onClose={onDone} title={t('成片满意吗？去 GitHub 点个 Star 支持开源')} className="studio-feedback-dialog">
+      <div className="studio-output-feedback-modal-actions" role="status" data-testid="output-star-prompt">
         <Btn size="sm" variant="cta" onClick={openGitHubStar}>{t('去 GitHub 点个 Star')}</Btn>
-        <Btn size="sm" variant="text" onClick={onDone} aria-label={t('关闭')}>×</Btn>
+        <Btn size="sm" variant="text" onClick={onDone}>{t('关闭')}</Btn>
       </div>
-    </div>
+    </Dialog>
   }
 
   if (rating !== 'ready') {
-    return <div className="studio-output-feedback-done" role="status">
-      <span>{t('已收到反馈，将用于优化模板与剪辑策略')}</span>
-      <button type="button" className="studio-output-feedback-close" onClick={onDone} aria-label={t('关闭')}>×</button>
-    </div>
+    return <Dialog open onClose={onDone} title={t('已收到反馈，将用于优化模板与剪辑策略')} className="studio-feedback-dialog">
+      <div className="studio-output-feedback-modal-actions" role="status">
+        <Btn size="sm" variant="cta" onClick={onDone}>{t('关闭')}</Btn>
+      </div>
+    </Dialog>
   }
 
-  return <div className="studio-output-feedback" role="status" data-testid="output-ready-followup">
-    <span className="studio-output-hint">{t('谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。')}</span>
-    <div className="studio-output-feedback-actions">
+  return <Dialog open onClose={onDone} title={t('谢谢反馈。如果觉得好用，欢迎去 GitHub 点个 Star 或分享成片案例。')} className="studio-feedback-dialog">
+    <div className="studio-output-feedback-modal-actions" role="status" data-testid="output-ready-followup">
       <Btn size="sm" variant="cta" onClick={openGitHubStar}>{t('去 GitHub 点个 Star')}</Btn>
-      <Btn size="sm" variant="text" onClick={() => { trackOutputShare(projectId, { share_target: 'use_case_discussion', ...variant }); void openExternalLink(USE_CASE_URL); onDone() }}>{t('分享使用案例')}</Btn>
+      <Btn size="sm" onClick={() => { trackOutputShare(projectId, { share_target: 'use_case_discussion', ...variant }); void openExternalLink(USE_CASE_URL); onDone() }}>{t('分享使用案例')}</Btn>
       <Btn size="sm" variant="text" onClick={onDone}>{t('关闭')}</Btn>
     </div>
-  </div>
+  </Dialog>
 }
