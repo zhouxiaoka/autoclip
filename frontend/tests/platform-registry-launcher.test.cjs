@@ -54,6 +54,11 @@ test('platformRegistry matches event_catalog.json and workflow telemetry allowli
   }
   assert.equal(registry.creatorUploadUrl('tiktok'), null)
   assert.equal(registry.creatorUploadUrl('bilibili'), null)
+  assert.equal(registry.isZhLocale('zh'), true)
+  assert.equal(registry.isZhLocale('zh-TW'), true)
+  assert.equal(registry.isZhLocale('en'), false)
+  assert.equal(registry.isZhLocale(''), false)
+  assert.equal(registry.isZhLocale(undefined), false)
 })
 
 test('PlatformPicker offline fallback defaults to 6 primary platforms and expands to all 13', async () => {
@@ -72,7 +77,7 @@ test('PlatformPicker offline fallback defaults to 6 primary platforms and expand
   rootNode = require('react-dom/client').createRoot(host)
   await React.act(async () => rootNode.render(React.createElement(PlatformPicker, { value: ['douyin'], onChange: () => {} })))
   const initialLabels = [...host.querySelectorAll('.studio-platform-option b')].map(el => el.textContent)
-  assert.deepEqual(initialLabels, ['douyin', 'xiaohongshu', 'wechat_channels', 'kuaishou', 'bilibili', 'youtube_shorts'])
+  assert.deepEqual(initialLabels, ['douyin', 'xiaohongshu', 'bilibili', 'youtube_shorts', 'tiktok', 'youtube_long'])
   const moreBtn = host.querySelector('.studio-platform-more-btn')
   assert.ok(moreBtn, 'expected + more platforms button')
   await React.act(async () => moreBtn.click())

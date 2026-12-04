@@ -236,10 +236,10 @@ export function creatorUploadUrl(strategyId: string): string | null {
 export const PRIMARY_ZH_PLATFORM_IDS: readonly string[] = [
   'douyin',
   'xiaohongshu',
-  'wechat_channels',
-  'kuaishou',
   'bilibili',
   'youtube_shorts',
+  'tiktok',
+  'youtube_long',
 ]
 
 export const PRIMARY_EN_PLATFORM_IDS: readonly string[] = [
@@ -253,7 +253,7 @@ export const PRIMARY_EN_PLATFORM_IDS: readonly string[] = [
 
 export function isZhLocale(language?: string | null): boolean {
   const raw = String(language || '').toLowerCase()
-  return !raw || raw.startsWith('zh')
+  return raw.startsWith('zh')
 }
 
 export function splitPlatformsForPicker<T extends { id: string }>(
