@@ -2797,6 +2797,8 @@
   "开场": "Pembuka",
   "显示字幕": "Tampilkan subtitle",
   "画面": "Visual",
+  "复制完整字幕": "Salin semua subtitle",
+  "已复制完整字幕": "Semua subtitle disalin",
   "publish.bili.section_desc": "Masuk dengan memindai kode QR di aplikasi Bilibili atau tempel tiga cookie secara manual. Setelah terhubung, Bilibili muncul di halaman Publikasi dan Jadwal Mingguan.",
   "publish.bili.qr_label": "Login kode QR",
   "publish.bili.qr_hint": "Pindai dengan aplikasi Bilibili di ponsel untuk otorisasi. Kredensial hanya disimpan di perangkat ini.",

@@ -599,6 +599,39 @@ test('cloud sponsor pinned_top (order <= 0) promotes sponsor ahead of DeepSeek/D
       notices: {},
       register_urls: {},
     }), null)
+
+    // 4. Expired dynamic sponsor (status = out_of_service while metadata stays in providers[])
+    //    is hidden from unconfigured users and preserved for already-configured users.
+    const expiredApplied = promo.applySponsorPromo({
+      source: 'remote',
+      choices: ['apimart', 'other'],
+      default: 'apimart',
+      statuses: { modelgo: 'out_of_service', apimart: 'healthy' },
+      notices: {},
+      register_urls: {},
+      providers: [dynamicProvider],
+      sequence: 102,
+    })
+    assert.ok(expiredApplied)
+    stateMod.setPromoLocale('zh')
+    stateMod.writePromoSnapshot(expiredApplied)
+    assert.equal(catalogView.filterCatalog('', 'all', blank()).some(r => r.id === 'modelgo'), false)
+    assert.equal(providersMod.recommendedSetupProviders().includes('modelgo'), false)
+    const configuredSettings = {
+      ...blank(),
+      connections: [{
+        id: 'conn-modelgo',
+        name: 'ModelGo',
+        provider: 'compatible',
+        catalog_provider_id: 'modelgo',
+        base_url: 'https://api.modelgo.ai/v1',
+        api_key: 'sk-existing',
+        has_key: true,
+        image_api: 'auto',
+        image_base_url: '',
+      }],
+    }
+    assert.equal(catalogView.filterCatalog('', 'all', configuredSettings).some(r => r.id === 'modelgo'), true)
   } finally {
     stateMod.setPromoLocale(null)
     stateMod.writePromoSnapshot(null)

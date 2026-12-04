@@ -2797,6 +2797,8 @@
   "开场": "Hook",
   "显示字幕": "Mostra sottotitoli",
   "画面": "Video",
+  "复制完整字幕": "Copia tutti i sottotitoli",
+  "已复制完整字幕": "Tutti i sottotitoli copiati",
   "publish.bili.section_desc": "Accedi scansionando il codice QR con l’app Bilibili oppure incolla manualmente i tre cookie. Una volta collegato, Bilibili apparirà in Pubblica e nel Piano settimanale.",
   "publish.bili.qr_label": "Accesso con codice QR",
   "publish.bili.qr_hint": "Scansiona con l’app mobile Bilibili per autorizzare. Le credenziali restano solo su questo dispositivo.",

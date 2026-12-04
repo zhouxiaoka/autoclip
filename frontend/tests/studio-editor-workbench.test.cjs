@@ -43,4 +43,7 @@ test('EditorInspector includes 9:16 vertical template cards, 3 lean MECE tabs (F
   assert.match(inspector, /studio-wb-cue-textarea/)
   assert.match(inspector, /onExtendStartToCue/)
   assert.match(inspector, /onExtendEndToCue/)
+  assert.match(inspector, /formatTranscriptText/)
+  assert.match(inspector, /copyText/)
+  assert.match(inspector, /t\('复制完整字幕'\)/)
 })

@@ -2797,6 +2797,8 @@
   "开场": "Opening",
   "显示字幕": "Ondertiteling tonen",
   "画面": "Beeld",
+  "复制完整字幕": "Alle ondertitels kopiëren",
+  "已复制完整字幕": "Alle ondertitels gekopieerd",
   "publish.bili.section_desc": "Log in door een QR-code te scannen met de Bilibili-app of plak handmatig je drie cookies. Na verbinding verschijnt Bilibili bij Publiceren en in het Weekschema.",
   "publish.bili.qr_label": "Inloggen met QR-code",
   "publish.bili.qr_hint": "Scan met de mobiele Bilibili-app om te autoriseren. Gegevens blijven alleen op dit apparaat opgeslagen.",

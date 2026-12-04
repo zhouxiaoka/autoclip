@@ -22,7 +22,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 SCHEMA = "autoclip.sponsor-promo/v1"
 SCHEMA_V2 = "autoclip.sponsor-promo/v2"
-SCHEMAS = frozenset({SCHEMA, SCHEMA_V2})
+SCHEMA_V3 = "autoclip.sponsor-promo/v3"
+SCHEMAS = frozenset({SCHEMA, SCHEMA_V2, SCHEMA_V3})
 STATUSES = frozenset({"healthy", "fault", "out_of_service"})
 LOCALES = frozenset({
     "zh", "en", "ja", "ko", "es", "fr", "pt", "ru", "id", "tr", "vi", "de",
@@ -37,6 +38,7 @@ SPONSOR_KEYS = frozenset({
     "id", "order", "new_user_default", "status", "notices",
     "register_url", "register_urls", "locales", "badge", "first_run",
 })
+SPONSOR_KEYS_V3 = SPONSOR_KEYS | frozenset({"starts_at", "ends_at"})
 DYNAMIC_PROVIDER_KEYS = frozenset({
     "id", "name", "base_url", "register_url", "docs_url",
     "placeholder", "capabilities", "hint", "offer", "candidates", "icon_url", "group", "locales",
@@ -390,7 +392,7 @@ def validate_payload(
     schema = payload.get("schema")
     if schema not in SCHEMAS or not isinstance(payload.get("sponsors"), list):
         return PromoDecision(False, "schema")
-    allowed_keys = PAYLOAD_KEYS_V2 if schema == SCHEMA_V2 else PAYLOAD_KEYS
+    allowed_keys = PAYLOAD_KEYS_V2 if schema in (SCHEMA_V2, SCHEMA_V3) else PAYLOAD_KEYS
     if set(payload) - allowed_keys:
         return PromoDecision(False, "schema")
     sequence = payload.get("sequence")
@@ -427,7 +429,7 @@ def validate_payload(
     if app < minimum or (maximum is not None and app > maximum):
         return PromoDecision(False, "incompatible")
     dynamic_providers: list[dict[str, Any]] = []
-    if schema == SCHEMA_V2 and "providers" in payload:
+    if schema in (SCHEMA_V2, SCHEMA_V3) and "providers" in payload:
         parsed_providers = _providers(payload["providers"])
         if parsed_providers is None:
             return PromoDecision(False, "providers")
@@ -439,7 +441,12 @@ def validate_payload(
         host = (urlparse(dp["register_url"]).hostname or "").lower().rstrip(".")
         if host:
             effective_hosts[dp["id"]] = host
-    sponsors = _sponsors(payload["sponsors"], effective_hosts, effective_allowed)
+    sponsors = _sponsors(
+        payload["sponsors"],
+        effective_hosts,
+        effective_allowed,
+        allow_schedule=(schema == SCHEMA_V3),
+    )
     if sponsors is None:
         return PromoDecision(False, "sponsors")
     cleaned = dict(payload)
@@ -449,15 +456,34 @@ def validate_payload(
     return PromoDecision(True, "ok", cleaned, None)
 
 
-def _sponsors(rows: list, hosts: Mapping[str, str], allowed: set[str]) -> Optional[list]:
+def _windows_overlap(
+    a_start: Optional[datetime],
+    a_end: Optional[datetime],
+    b_start: Optional[datetime],
+    b_end: Optional[datetime],
+) -> bool:
+    """Half-open UTC intervals [start, end). None means unbounded; touching boundary (a_end == b_start) is disjoint."""
+    a_before_b_end = b_end is None or a_start is None or a_start < b_end
+    b_before_a_end = a_end is None or b_start is None or b_start < a_end
+    return a_before_b_end and b_before_a_end
+
+
+def _sponsors(
+    rows: list,
+    hosts: Mapping[str, str],
+    allowed: set[str],
+    *,
+    allow_schedule: bool = False,
+) -> Optional[list]:
     if len(rows) > len(allowed):
         return None
+    allowed_row_keys = SPONSOR_KEYS_V3 if allow_schedule else SPONSOR_KEYS
     seen: set[str] = set()
-    orders: set[int] = set()
-    defaults_by_locale: dict[str, int] = {}
+    orders_windows: dict[int, list[tuple[Optional[datetime], Optional[datetime]]]] = {}
+    defaults_by_locale: dict[str, list[tuple[Optional[datetime], Optional[datetime]]]] = {}
     cleaned = []
     for row in rows:
-        if not isinstance(row, dict) or set(row) - SPONSOR_KEYS or not {"id", "order", "status"} <= set(row):
+        if not isinstance(row, dict) or set(row) - allowed_row_keys or not {"id", "order", "status"} <= set(row):
             return None
         sponsor_id = row.get("id")
         order = row.get("order")
@@ -469,6 +495,20 @@ def _sponsors(rows: list, hosts: Mapping[str, str], allowed: set[str]) -> Option
         if row.get("new_user_default") not in (None, True, False):
             return None
         if row.get("first_run") not in (None, True, False):
+            return None
+        raw_starts_at = row.get("starts_at")
+        raw_ends_at = row.get("ends_at")
+        starts_dt: Optional[datetime] = None
+        ends_dt: Optional[datetime] = None
+        if raw_starts_at is not None:
+            starts_dt = _stamp(raw_starts_at)
+            if starts_dt is None:
+                return None
+        if raw_ends_at is not None:
+            ends_dt = _stamp(raw_ends_at)
+            if ends_dt is None:
+                return None
+        if starts_dt is not None and ends_dt is not None and starts_dt >= ends_dt:
             return None
         raw_locales = row.get("locales")
         locales: Optional[list[str]] = None
@@ -518,20 +558,23 @@ def _sponsors(rows: list, hosts: Mapping[str, str], allowed: set[str]) -> Option
             if sponsor_id not in hosts:
                 return None
             if all_target_locales is None:
-                if defaults_by_locale:
-                    return None
-                defaults_by_locale["*"] = 1
+                for existing_windows in defaults_by_locale.values():
+                    if any(_windows_overlap(starts_dt, ends_dt, ws, we) for ws, we in existing_windows):
+                        return None
+                defaults_by_locale.setdefault("*", []).append((starts_dt, ends_dt))
                 for locale in LOCALES:
-                    defaults_by_locale[locale] = 1
+                    defaults_by_locale.setdefault(locale, []).append((starts_dt, ends_dt))
             else:
-                if defaults_by_locale.get("*"):
+                if any(_windows_overlap(starts_dt, ends_dt, ws, we) for ws, we in defaults_by_locale.get("*", [])):
                     return None
                 for locale in all_target_locales:
-                    defaults_by_locale[locale] = defaults_by_locale.get(locale, 0) + 1
-                    if defaults_by_locale[locale] > 1:
+                    if any(_windows_overlap(starts_dt, ends_dt, ws, we) for ws, we in defaults_by_locale.get(locale, [])):
                         return None
+                    defaults_by_locale.setdefault(locale, []).append((starts_dt, ends_dt))
+        if any(_windows_overlap(starts_dt, ends_dt, ws, we) for ws, we in orders_windows.get(order, [])):
+            return None
+        orders_windows.setdefault(order, []).append((starts_dt, ends_dt))
         seen.add(sponsor_id)
-        orders.add(order)
         item: dict[str, Any] = {
             "id": sponsor_id,
             "order": order,
@@ -549,9 +592,11 @@ def _sponsors(rows: list, hosts: Mapping[str, str], allowed: set[str]) -> Option
             item["badge"] = badge
         if row.get("first_run") is False:
             item["first_run"] = False
+        if raw_starts_at is not None:
+            item["starts_at"] = raw_starts_at
+        if raw_ends_at is not None:
+            item["ends_at"] = raw_ends_at
         cleaned.append(item)
-    if len(orders) != len(cleaned):
-        return None
     return cleaned
 
 
@@ -613,12 +658,57 @@ def _locale_slice(visible: list[dict[str, Any]], locale_key: Optional[str]) -> d
     return out
 
 
-def promotion_view(payload: Mapping[str, Any], *, enabled: bool, source: str, locale: Optional[str] = None) -> dict:
-    """New-user choices exclude paused and non-promoted providers. Status stays for saved users."""
+def _row_schedule_state(row: Mapping[str, Any], now: datetime) -> str:
+    """Return 'upcoming' before starts_at, 'expired' at/after ends_at, or 'active'."""
+    starts_dt = _stamp(row.get("starts_at")) if row.get("starts_at") is not None else None
+    ends_dt = _stamp(row.get("ends_at")) if row.get("ends_at") is not None else None
+    if starts_dt is not None and now < starts_dt:
+        return "upcoming"
+    if ends_dt is not None and now >= ends_dt:
+        return "expired"
+    return "active"
+
+
+def promotion_view(
+    payload: Mapping[str, Any],
+    *,
+    enabled: bool,
+    source: str,
+    locale: Optional[str] = None,
+    now: Optional[datetime] = None,
+) -> dict:
+    """New-user choices exclude paused, non-promoted, upcoming, and expired providers.
+
+    Expired dynamic providers remain in ``providers`` so already-configured users keep
+    working, while their effective status becomes ``out_of_service`` so unconfigured
+    users stop seeing them. Upcoming dynamic providers are omitted from ``providers``
+    until ``starts_at``.
+    """
+    current_time = now if now is not None else datetime.now(timezone.utc)
+    if current_time.tzinfo is None:
+        current_time = current_time.replace(tzinfo=timezone.utc)
     rows = sorted(payload.get("sponsors") or [], key=lambda item: item["order"])
     dynamic_providers = [dp for dp in (payload.get("providers") or []) if isinstance(dp, Mapping) and isinstance(dp.get("id"), str)]
-    promoted = set(builtin_sponsor_hosts()) | {dp["id"] for dp in dynamic_providers}
-    visible = [row for row in rows if row["status"] != "out_of_service" and row["id"] in promoted]
+    dynamic_ids = {dp["id"] for dp in dynamic_providers}
+    promoted = set(builtin_sponsor_hosts()) | dynamic_ids
+
+    schedule_states = {row["id"]: _row_schedule_state(row, current_time) for row in rows}
+    visible = [
+        row for row in rows
+        if row["status"] != "out_of_service"
+        and row["id"] in promoted
+        and schedule_states.get(row["id"]) == "active"
+    ]
+    effective_statuses = {
+        row["id"]: ("out_of_service" if schedule_states.get(row["id"]) != "active" else row["status"])
+        for row in rows
+        if not (row["id"] in dynamic_ids and schedule_states.get(row["id"]) == "upcoming")
+    }
+    exposed_providers = [
+        dp for dp in dynamic_providers
+        if schedule_states.get(dp["id"]) != "upcoming"
+    ]
+
     locale_key = normalize_locale(locale)
     active = _locale_slice(visible, locale_key)
     view: dict[str, Any] = {
@@ -626,8 +716,12 @@ def promotion_view(payload: Mapping[str, Any], *, enabled: bool, source: str, lo
         "enabled": enabled,
         "choices": active["choices"],
         "default": active["default"],
-        "statuses": {row["id"]: row["status"] for row in rows},
-        "notices": {row["id"]: row.get("notices") or {} for row in rows if row.get("notices")},
+        "statuses": effective_statuses,
+        "notices": {
+            row["id"]: row.get("notices") or {}
+            for row in rows
+            if row.get("notices") and schedule_states.get(row["id"]) != "upcoming"
+        },
         "register_urls": active["register_urls"],
         "sequence": payload.get("sequence"),
     }
@@ -636,9 +730,13 @@ def promotion_view(payload: Mapping[str, Any], *, enabled: bool, source: str, lo
         view["first_run_default"] = active["first_run_default"]
     if "pinned_top" in active:
         view["pinned_top"] = active["pinned_top"]
-    if dynamic_providers:
-        view["providers"] = dynamic_providers
-    badges = {row["id"]: row["badge"] for row in rows if "badge" in row}
+    if exposed_providers:
+        view["providers"] = exposed_providers
+    badges = {
+        row["id"]: row["badge"]
+        for row in rows
+        if "badge" in row and schedule_states.get(row["id"]) == "active"
+    }
     if badges:
         view["badges"] = badges
     if any(row.get("locales") is not None or row.get("register_urls") for row in rows):

@@ -2797,6 +2797,8 @@
   "开场": "Hook",
   "显示字幕": "Show captions",
   "画面": "Frame",
+  "复制完整字幕": "Copy full subtitles",
+  "已复制完整字幕": "Full subtitles copied",
   "publish.bili.section_desc": "Sign in by scanning a QR code with the Bilibili app, or paste your three cookies manually. Once connected, Bilibili appears in Publish and Weekly Schedule.",
   "publish.bili.qr_label": "QR code login",
   "publish.bili.qr_hint": "Scan with the Bilibili mobile app to authorize. Credentials stay on this device only.",

@@ -2797,6 +2797,8 @@
   "开场": "Haczyk",
   "显示字幕": "Pokaż napisy",
   "画面": "Kadr",
+  "复制完整字幕": "Kopiuj całe napisy",
+  "已复制完整字幕": "Skopiowano całe napisy",
   "publish.bili.section_desc": "Zaloguj się, skanując kod QR w aplikacji Bilibili, albo wklej ręcznie trzy pliki cookie. Po połączeniu Bilibili pojawi się w publikacji i harmonogramie tygodniowym.",
   "publish.bili.qr_label": "Logowanie kodem QR",
   "publish.bili.qr_hint": "Zeskanuj w aplikacji mobilnej Bilibili, aby autoryzować. Dane logowania są przechowywane wyłącznie na tym urządzeniu.",

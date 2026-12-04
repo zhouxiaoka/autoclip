@@ -1526,3 +1526,215 @@ def test_order_zero_or_negative_exposes_pinned_top_without_breaking_default_posi
     assert zh_view["by_locale"]["zh"]["pinned_top"] == ["apimart", "cloudgw"]
     assert zh_view["by_locale"]["en"]["pinned_top"] == ["cloudgw"]
     assert zh_view["by_locale"]["en"]["choices"] == ["cloudgw", "cometapi", "other"]
+
+
+def test_scheduled_starts_at_and_ends_at_lifecycle_and_handoff(tmp_path, profiles):
+    """Scheduled providers auto-launch at starts_at, auto-delist at ends_at, hand off cleanly, and preserve expired dynamic provider metadata for configured users."""
+    private, public = _keys()
+    clock = {"now": datetime(2026, 12, 7, 23, 59, 0, tzinfo=timezone.utc)}
+    month1 = _dynamic_provider(id="modelgo", register_url="https://modelgo.example/register", base_url="https://api.modelgo.example/v1")
+    month2 = _dynamic_provider(id="nextgw", register_url="https://nextgw.example/register", base_url="https://api.nextgw.example/v1")
+
+    payload = _payload(
+        sequence=95,
+        schema=sponsor_promo.SCHEMA_V3,
+        issued_at="2026-12-01T00:00:00Z",
+        expires_at="2027-06-01T00:00:00Z",
+        min_app="1.6.9",
+        max_app="1.9.9",
+        providers=[month1, month2],
+        sponsors=[
+            {
+                "id": "modelgo",
+                "order": 0,
+                "status": "healthy",
+                "new_user_default": True,
+                "locales": ["zh"],
+                "starts_at": "2026-12-08T00:00:00Z",
+                "ends_at": "2027-01-08T00:00:00Z",
+            },
+            {
+                "id": "nextgw",
+                "order": 0,
+                "status": "healthy",
+                "new_user_default": True,
+                "locales": ["zh"],
+                "starts_at": "2027-01-08T00:00:00Z",
+                "ends_at": "2027-02-08T00:00:00Z",
+            },
+            {
+                "id": "apimart",
+                "order": 1,
+                "status": "healthy",
+                "locales": ["zh"],
+            },
+        ],
+    )
+    cfg = PromoConfig(
+        enabled=True,
+        url="https://static.example/sponsor-promo.json",
+        v3_url="https://static.example/sponsor-promo-v3.json",
+        public_key=public,
+        min_sequence=1,
+    )
+    client = SponsorPromoClient(
+        cfg,
+        data_dir=tmp_path,
+        app_version="1.6.9",
+        http_get=lambda *_a, **_kw: _envelope(private, payload),
+        now=lambda: clock["now"],
+        busy=lambda: False,
+    )
+    assert client.refresh_sync() == "ok"
+
+    # 1. Before starts_at (2026-12-07 23:59Z): neither scheduled sponsor is live or leaked in providers[] or statuses.
+    v_before = client.view(locale="zh")
+    assert v_before["choices"] == ["apimart", "other"]
+    assert v_before["default"] == "apimart"
+    assert "pinned_top" not in v_before
+    assert "modelgo" not in v_before["statuses"]
+    assert "nextgw" not in v_before["statuses"]
+    assert [p["id"] for p in v_before.get("providers") or []] == []
+
+    # 2. Exactly at modelgo starts_at (2026-12-08 00:00Z): modelgo goes live as #1 pinned_top & default (from cache, no refetch!).
+    clock["now"] = datetime(2026, 12, 8, 0, 0, 0, tzinfo=timezone.utc)
+    v_m1 = client.view(locale="zh")
+    assert v_m1["choices"] == ["modelgo", "apimart", "other"]
+    assert v_m1["default"] == "modelgo"
+    assert v_m1["pinned_top"] == ["modelgo"]
+    assert v_m1["statuses"]["modelgo"] == "healthy"
+    assert "nextgw" not in v_m1["statuses"]
+    assert [p["id"] for p in v_m1.get("providers") or []] == ["modelgo"]
+
+    # 3. Exactly at handoff (2027-01-08 00:00Z): modelgo auto-delists, nextgw auto-launches!
+    #    Expired modelgo metadata stays in providers[] so already-configured users keep working, while status is out_of_service so new users cannot see it.
+    clock["now"] = datetime(2027, 1, 8, 0, 0, 0, tzinfo=timezone.utc)
+    v_m2 = client.view(locale="zh")
+    assert v_m2["choices"] == ["nextgw", "apimart", "other"]
+    assert v_m2["default"] == "nextgw"
+    assert v_m2["pinned_top"] == ["nextgw"]
+    assert v_m2["statuses"]["modelgo"] == "out_of_service"
+    assert v_m2["statuses"]["nextgw"] == "healthy"
+    assert {p["id"] for p in v_m2.get("providers") or []} == {"modelgo", "nextgw"}
+
+    # 4. After both expire (2027-02-08 00:00Z): both auto-delisted, apimart becomes fallback default cleanly.
+    clock["now"] = datetime(2027, 2, 8, 0, 0, 0, tzinfo=timezone.utc)
+    v_after = client.view(locale="zh")
+    assert v_after["choices"] == ["apimart", "other"]
+    assert v_after["default"] == "apimart"
+    assert "pinned_top" not in v_after
+    assert v_after["statuses"]["modelgo"] == "out_of_service"
+    assert v_after["statuses"]["nextgw"] == "out_of_service"
+    assert {p["id"] for p in v_after.get("providers") or []} == {"modelgo", "nextgw"}
+
+
+def test_scheduled_window_validation_rejects_bad_stamps_and_overlapping_windows(profiles):
+    # Invalid timestamp format
+    bad_stamp = _payload(
+        sequence=96,
+        schema=sponsor_promo.SCHEMA_V3,
+        max_app="1.9.9",
+        sponsors=[{"id": "apimart", "order": 1, "status": "healthy", "starts_at": "2026-12-08"}],
+    )
+    res_bad = sponsor_promo.validate_payload(
+        bad_stamp, app_version="1.6.9", now=NOW, hosts=sponsor_promo.builtin_sponsor_hosts(),
+        min_sequence=1, cache_sequence=None, retired=set(),
+    )
+    assert not res_bad.ok and res_bad.reason == "sponsors"
+
+    # Reversed or zero-length window (starts_at >= ends_at)
+    reversed_win = _payload(
+        sequence=97,
+        schema=sponsor_promo.SCHEMA_V3,
+        max_app="1.9.9",
+        sponsors=[{
+            "id": "apimart", "order": 1, "status": "healthy",
+            "starts_at": "2026-12-10T00:00:00Z", "ends_at": "2026-12-10T00:00:00Z",
+        }],
+    )
+    res_rev = sponsor_promo.validate_payload(
+        reversed_win, app_version="1.6.9", now=NOW, hosts=sponsor_promo.builtin_sponsor_hosts(),
+        min_sequence=1, cache_sequence=None, retired=set(),
+    )
+    assert not res_rev.ok and res_rev.reason == "sponsors"
+
+    # Overlapping new_user_default in same locale is rejected
+    overlap_default = _payload(
+        sequence=98,
+        schema=sponsor_promo.SCHEMA_V3,
+        max_app="1.9.9",
+        sponsors=[
+            {"id": "apimart", "order": 1, "status": "healthy", "new_user_default": True, "locales": ["zh"], "starts_at": "2026-12-01T00:00:00Z", "ends_at": "2027-01-10T00:00:00Z"},
+            {"id": "cometapi", "order": 2, "status": "healthy", "new_user_default": True, "locales": ["zh"], "starts_at": "2027-01-05T00:00:00Z", "ends_at": "2027-02-05T00:00:00Z"},
+        ],
+    )
+    res_od = sponsor_promo.validate_payload(
+        overlap_default, app_version="1.6.9", now=NOW, hosts=sponsor_promo.builtin_sponsor_hosts(),
+        min_sequence=1, cache_sequence=None, retired=set(),
+    )
+    assert not res_od.ok and res_od.reason == "sponsors"
+
+    # Overlapping identical order is rejected
+    overlap_order = _payload(
+        sequence=99,
+        schema=sponsor_promo.SCHEMA_V3,
+        max_app="1.9.9",
+        sponsors=[
+            {"id": "apimart", "order": 0, "status": "healthy", "starts_at": "2026-12-01T00:00:00Z", "ends_at": "2027-01-10T00:00:00Z"},
+            {"id": "cometapi", "order": 0, "status": "healthy", "starts_at": "2027-01-05T00:00:00Z", "ends_at": "2027-02-05T00:00:00Z"},
+        ],
+    )
+    res_oo = sponsor_promo.validate_payload(
+        overlap_order, app_version="1.6.9", now=NOW, hosts=sponsor_promo.builtin_sponsor_hosts(),
+        min_sequence=1, cache_sequence=None, retired=set(),
+    )
+    assert not res_oo.ok and res_oo.reason == "sponsors"
+
+    # v2 schema must reject starts_at/ends_at so maintainers cannot accidentally break legacy v1.6.0-v1.6.8 clients
+    v2_with_schedule = _payload(
+        sequence=100,
+        schema=sponsor_promo.SCHEMA_V2,
+        max_app="1.9.9",
+        sponsors=[{"id": "apimart", "order": 1, "status": "healthy", "starts_at": "2026-12-08T00:00:00Z"}],
+    )
+    res_v2 = sponsor_promo.validate_payload(
+        v2_with_schedule, app_version="1.6.9", now=NOW, hosts=sponsor_promo.builtin_sponsor_hosts(),
+        min_sequence=1, cache_sequence=None, retired=set(),
+    )
+    assert not res_v2.ok and res_v2.reason == "sponsors"
+
+
+def test_v3_url_falls_back_cleanly_to_v2_and_v1_and_packaged_config_exposes_v3(tmp_path, profiles):
+    packaged = load_packaged_config()
+    assert packaged.v3_url == "https://autoclip-sponsor-promo.autoclip-val-3f71ee83.workers.dev/sponsor-promo-v3.json"
+    assert packaged.v3_fallback_urls == (
+        "https://autoclip-config-1311545920.cos.ap-shanghai.myqcloud.com/sponsor-promo-v3.json",
+    )
+
+    private, public = _keys()
+    requested: list[str] = []
+    v2_doc = _envelope(private, _payload(sequence=100, schema=sponsor_promo.SCHEMA_V2, max_app="1.9.9"))
+
+    def http_get(url, **_kw):
+        requested.append(url)
+        if "v3.json" in url:
+            raise OSError("404 not published yet")
+        return v2_doc
+
+    cfg = PromoConfig(
+        enabled=True,
+        url="https://static.example/sponsor-promo.json",
+        v2_url="https://static.example/sponsor-promo-v2.json",
+        v3_url="https://static.example/sponsor-promo-v3.json",
+        v3_fallback_urls=("https://cos.example/sponsor-promo-v3.json",),
+        public_key=public,
+        min_sequence=1,
+    )
+    client = SponsorPromoClient(cfg, data_dir=tmp_path, app_version="1.6.9", http_get=http_get, now=lambda: NOW, busy=lambda: False)
+    assert client.refresh_sync() == "ok"
+    assert requested == [
+        "https://static.example/sponsor-promo-v3.json",
+        "https://cos.example/sponsor-promo-v3.json",
+        "https://static.example/sponsor-promo-v2.json",
+    ]
+

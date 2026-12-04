@@ -113,8 +113,11 @@ def estimate_shift(prev: bytes, curr: bytes, width: int, height: int) -> tuple[f
     the FFT finishes. Missing numpy or OpenCV is a skip, not a slow fallback.
     """
     try:
-        import cv2
+        from backend.services.studio import framing
         import numpy as np
+        cv2 = framing.load_cv2()
+        if cv2 is None:
+            raise ProbeError('unreadable')
     except ImportError:
         raise ProbeError('unreadable') from None
     if len(prev) != width * height or len(curr) != width * height or width < 8 or height < 8:

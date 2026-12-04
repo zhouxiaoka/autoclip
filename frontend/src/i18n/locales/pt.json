@@ -2797,6 +2797,8 @@
   "开场": "Gancho",
   "显示字幕": "Mostrar legendas",
   "画面": "Imagem",
+  "复制完整字幕": "Copiar legendas completas",
+  "已复制完整字幕": "Legendas completas copiadas",
   "publish.bili.section_desc": "Entre escaneando o QR Code no app Bilibili ou cole manualmente os três cookies. Depois de conectado, o Bilibili aparece em Publicar e na Agenda semanal.",
   "publish.bili.qr_label": "Login com QR Code",
   "publish.bili.qr_hint": "Escaneie com o app móvel do Bilibili para autorizar. As credenciais ficam apenas neste dispositivo.",

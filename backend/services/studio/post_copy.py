@@ -205,13 +205,19 @@ def _rejection_reason(error: BaseException, fallback_reason: str) -> str:
 
 def build_posts(title: str, lines: list[str], platforms: list[str], *, source: str = '',
                 burned_language: str | None = None,
+                requested_language: str | None = None,
                 call: Callable[[str, dict], dict] | None = None) -> dict[str, dict[str, Any]]:
     """{platform: {'title','description','tags'}}; never raises for model problems."""
     from backend.services.studio.packaging import effective_audience_language, source_language as detect_source_language
     platforms = [p for p in dict.fromkeys(platforms) if p in RULES]
     src_lang = detect_source_language(lines)
     platform_languages = {
-        p: effective_audience_language(RULES[p].language, src_lang, burned_language=burned_language)
+        p: effective_audience_language(
+            RULES[p].language,
+            src_lang,
+            burned_language=burned_language,
+            requested_language=requested_language,
+        )
         for p in platforms
     }
     posts = {platform: fallback(title, platform, language=platform_languages[platform]) for platform in platforms}

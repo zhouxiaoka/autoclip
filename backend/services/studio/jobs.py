@@ -1191,18 +1191,24 @@ def _source_has_burned_subtitles(project_id, video=None):
     return found
 
 
-def _caption_mask(project_id, strategy_id):
+def _caption_mask(project_id, strategy_id, *, requested_language=None):
     """The burned caption band to blur out of this version, or None.
 
-    An English platform must not show the source's Chinese (or other non-English) captions:
-    the band is blurred and the version is framed and captioned like a caption-free source.
+    An English platform must not show the source's Chinese (or other non-English) captions
+    unless the user explicitly requested a non-English output language: the band is blurred
+    and the version is framed and captioned like a caption-free source.
     """
     from backend.services.platform_strategy import platform_strategy
     generation = store.read(project_id).get('generation') or {}
     band, language = generation.get('burned_caption_band'), generation.get('burned_caption_language')
     if not (generation.get('source_has_burned_subtitles') and band and language and language != 'en'):
         return None
-    return list(band) if platform_strategy(strategy_id).audience_language == 'en' else None
+    target_audience = (
+        requested_language
+        if requested_language in ('zh', 'en', 'ja')
+        else platform_strategy(strategy_id).audience_language
+    )
+    return list(band) if target_audience == 'en' else None
 
 
 BURNED_LANGUAGE_PROMPT = (
@@ -1348,7 +1354,7 @@ def _apply_framing(project_id, value, strategy_id, video, burned, cache, portrai
         return value, None
     interview = strategy.template == 'interview_zh'
     fallback_layout = 'window' if interview else 'blur'
-    if burned and _caption_mask(project_id, strategy_id):
+    if burned and _caption_mask(project_id, strategy_id, requested_language=value.get('language')):
         burned = False  # the band is blurred out, so cropping cannot cut captions anyone reads
     if burned:
         plain = [{**scene, 'crop_x': None, 'crop_track': None, 'framing_source': None, 'framing_adjusted': False} for scene in value['scenes']]
@@ -1411,6 +1417,7 @@ def _audience_title(value, strategy_id, post, *, source_lang=None, burned_langua
         platform_strategy(strategy_id).audience_language,
         source_lang or 'other',
         burned_language=burned_language,
+        requested_language=value.get('language'),
     )
     if audience != 'en' or not CJK.search(value.get('title') or ''):
         return value
@@ -1447,7 +1454,8 @@ def _posts_for(project_id, items, cache):
         lines = [line['text'] for line in packaging.draft_lines(cache['entries'], value['scenes'])]
         title = ((value.get('packaging') or {}).get('title_lines') and ''.join(value['packaging']['title_lines'])) or value.get('title', '')
         posts = post_copy.build_posts(title, lines, platforms, source=cache.get('names', ''),
-                                      burned_language=cache.get('burned_language'))
+                                      burned_language=cache.get('burned_language'),
+                                      requested_language=value.get('language'))
         if (cache.get('gameplay') and 'original' in posts
                 and value.get('origin') in ('subtitle-highlight', 'visual-highlight')):
             # The original-format publish card shares the reviewed clip title.
@@ -1730,7 +1738,12 @@ def _prefetch_packaging(project_id, items, burned, cache):
     first = {}
     for strategy_id, value in items:
         strategy = _project_strategy(project_id, strategy_id)
-        key = (tuple((scene['start'], scene['end']) for scene in value['scenes']), strategy.template, strategy.audience_language)
+        key = (
+            tuple((scene['start'], scene['end']) for scene in value['scenes']),
+            strategy.template,
+            strategy.audience_language,
+            value.get('language') or 'source',
+        )
         first.setdefault(key, (strategy_id, value))
     def one(item):
         ensure_clip_job_budget()
@@ -1753,7 +1766,7 @@ def _apply_packaging(project_id, value, strategy_id, burned, cache, *, allow_mod
     reuses it. Only the subtitle rows this draft uses are sent.
     """
     strategy = _project_strategy(project_id, strategy_id)
-    mask = _caption_mask(project_id, strategy_id) if burned else None
+    mask = _caption_mask(project_id, strategy_id, requested_language=value.get('language')) if burned else None
     value = {**{key: item for key, item in value.items() if key != 'caption_mask'}, **({'caption_mask': mask} if mask else {})}
     if mask:
         burned = False
@@ -1761,7 +1774,12 @@ def _apply_packaging(project_id, value, strategy_id, burned, cache, *, allow_mod
         return {key: item for key, item in value.items() if key != 'packaging'}  # never inherit another template's packaging
     from backend.services.studio import packaging
     _packaging_inputs(project_id, cache)
-    key = (tuple((scene['start'], scene['end']) for scene in value['scenes']), strategy.template, strategy.audience_language)
+    key = (
+        tuple((scene['start'], scene['end']) for scene in value['scenes']),
+        strategy.template,
+        strategy.audience_language,
+        value.get('language') or 'source',
+    )
     if key not in cache:
         lines = packaging.draft_lines(cache['entries'], value['scenes'])
         used = cache.setdefault('palettes', [])

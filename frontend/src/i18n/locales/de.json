@@ -2797,6 +2797,8 @@
   "开场": "Hook",
   "显示字幕": "Untertitel anzeigen",
   "画面": "Bild",
+  "复制完整字幕": "Gesamte Untertitel kopieren",
+  "已复制完整字幕": "Gesamte Untertitel kopiert",
   "publish.bili.section_desc": "Melde dich per QR-Code in der Bilibili-App an oder füge deine drei Cookies manuell ein. Danach erscheint Bilibili auf der Veröffentlichungsseite und im Wochenplan.",
   "publish.bili.qr_label": "QR-Code-Anmeldung",
   "publish.bili.qr_hint": "Mit der Bilibili-App auf dem Smartphone scannen. Zugangsdaten bleiben ausschließlich auf diesem Gerät.",

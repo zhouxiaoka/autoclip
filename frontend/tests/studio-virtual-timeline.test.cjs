@@ -136,3 +136,17 @@ test('upsertEditableCueText scaffolds valid packaging for standalone drafts with
   assert.equal(pkg.cues[1].text, 'Second line')
   assert.equal(vt.upsertEditableCueText(standalone, visible, visible[0], '   '), null)
 })
+
+test('formatTranscriptText joins non-empty trimmed cue texts across lines', () => {
+  assert.equal(
+    vt.formatTranscriptText([
+      { text: '  第一句台词  ' },
+      { text: '   ' },
+      { text: '' },
+      { text: null },
+      { text: '第二句台词\n' },
+    ]),
+    '第一句台词\n第二句台词',
+  )
+  assert.equal(vt.formatTranscriptText([]), '')
+})

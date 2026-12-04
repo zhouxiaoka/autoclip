@@ -623,6 +623,14 @@ def validate_and_heal_motion_spec(
                 ValidationFinding('L2', 'faceless_center_released', rc.id, 'repaired', 'No face detected in shot; promoted to center_stage')
             )
 
+        # Anchor depth_layer="back" billboard near actual head_top so hair overlaps lower half cleanly
+        if rc.depth_layer == 'back':
+            if has_face and head_box is not None:
+                crown_y = max(80, head_box[1] - int(head_box[3] * 0.22))
+                rc.top_px = max(72, min(290, crown_y - 108))
+            else:
+                rc.top_px = 240
+
         # Enforce card_top >= face_bottom + 70px (plus ~38px collar breathing room when bottom space permits)
         if has_face and head_box is not None and rc.depth_layer != 'back' and rc.zone == 'lower_mid':
             face_bottom = head_box[1] + head_box[3]

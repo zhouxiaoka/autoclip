@@ -2797,6 +2797,8 @@
   "开场": "Mở đầu",
   "显示字幕": "Hiện phụ đề",
   "画面": "Khung hình",
+  "复制完整字幕": "Sao chép toàn bộ phụ đề",
+  "已复制完整字幕": "Đã sao chép toàn bộ phụ đề",
   "publish.bili.section_desc": "Đăng nhập bằng cách quét mã QR trên ứng dụng Bilibili hoặc dán thủ công ba cookie. Sau khi kết nối, Bilibili sẽ xuất hiện ở trang Đăng bài và Lịch tuần.",
   "publish.bili.qr_label": "Đăng nhập bằng mã QR",
   "publish.bili.qr_hint": "Quét bằng ứng dụng Bilibili trên điện thoại để ủy quyền. Thông tin đăng nhập chỉ lưu trên máy này.",

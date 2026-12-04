@@ -172,12 +172,14 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
           revision: action.serverDraft.revision,
           updated_at: action.serverDraft.updated_at,
         }
-        return {
-          ...state,
-          draft: merged,
-          savedSnapshot: snapshot,
-          saveStatus: 'dirty',
-          saveError: '',
+        if (computeStatus(merged, snapshot) === 'dirty') {
+          return {
+            ...state,
+            draft: merged,
+            savedSnapshot: snapshot,
+            saveStatus: 'dirty',
+            saveError: '',
+          }
         }
       }
       return {

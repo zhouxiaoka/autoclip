@@ -733,7 +733,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-noto-cjk
           python -m pip install -r requirements.txt
-          python -m pip install 'opencv-python-headless>=4.10'
+          python -m pip install 'opencv-python-headless>=4.10,<5'
           python -m pip wheel --no-deps --wheel-dir dist .
           python scripts/verify_python_wheel.py dist/autoclip_mcp-*-py3-none-any.whl --video backend/assets/example/source.mp4 --report "$RUNNER_TEMP/wheel-portrait-report.json"
           python scripts/build_python_release.py dist/autoclip_mcp-*-py3-none-any.whl --out "dist/autoclip-${GITHUB_REF_NAME#v}-cli-mcp.zip"

@@ -2096,6 +2096,12 @@
   background: color-mix(in srgb, var(--ac-accent) 12%, var(--ac-bg));
 }
 
+.studio-wb-pill-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 /* 9:16 Vertical Template Cards inside Inspector */
 .studio-wb-tpl-grid-916 {
   display: grid;

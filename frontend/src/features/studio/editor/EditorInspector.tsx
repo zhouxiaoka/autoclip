@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Modal, Switch } from 'antd'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Modal, Switch, message } from 'antd'
 import { getLocale, t } from '../../../i18n'
 import { pipInstallErrorText } from '../../../utils/pipInstallError'
 import { Btn, ProgressLine, Row, Segmented, StatusDot, fmtDuration } from '../../../ui'
@@ -22,7 +22,8 @@ import {
 } from '../templateCatalogClient'
 import TemplateCloneModal from '../TemplateCloneModal'
 import type { FramingState } from '../DraftSettingsPanel'
-import { buildOpeningHeadlinePatch, cuesInScenes, upsertEditableCueText } from './virtualTimeline'
+import { copyText } from '../outputShare'
+import { buildOpeningHeadlinePatch, cuesInScenes, formatTranscriptText, upsertEditableCueText } from './virtualTimeline'
 
 export type InspectorTab = 'frame' | 'captions' | 'cover'
 
@@ -94,6 +95,12 @@ export default function EditorInspector({
   const [cloneOpen, setCloneOpen] = useState(false)
   const [installingId, setInstallingId] = useState<string | null>(null)
   const [editingCue, setEditingCue] = useState<{ key: string; value: string } | null>(null)
+  const [copiedSubtitles, setCopiedSubtitles] = useState(false)
+  const copiedTimerRef = useRef<number | null>(null)
+
+  useEffect(() => () => {
+    if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current)
+  }, [])
 
   const tab = activeTab ?? innerTab
   const setTab = (next: InspectorTab) => {
@@ -136,6 +143,31 @@ export default function EditorInspector({
     () => cuesInScenes(pkgCues || cues, draft.scenes),
     [pkgCues, cues, draft.scenes],
   )
+  const transcriptText = useMemo(() => {
+    if (!editingCue) return formatTranscriptText(displayCues)
+    return formatTranscriptText(
+      displayCues.map(cue => {
+        const cueKey = `${cue.start.toFixed(2)}-${cue.end.toFixed(2)}`
+        return cueKey === editingCue.key ? { ...cue, text: editingCue.value } : cue
+      }),
+    )
+  }, [displayCues, editingCue])
+
+  const handleCopyTranscript = async () => {
+    if (!transcriptText) return
+    const ok = await copyText(transcriptText)
+    if (ok) {
+      setCopiedSubtitles(true)
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current)
+      copiedTimerRef.current = window.setTimeout(() => {
+        setCopiedSubtitles(false)
+        copiedTimerRef.current = null
+      }, 2000)
+      message.success(t('已复制完整字幕'))
+    } else {
+      message.error(t('复制失败，请稍后重试'))
+    }
+  }
 
   // Neighboring source sentences strictly outside firstScene.start / lastScene.end
   const firstStart = draft.scenes[0]?.start ?? 0
@@ -357,6 +389,17 @@ export default function EditorInspector({
             </div>
 
             <div className="studio-wb-section studio-wb-transcript-sec">
+              <div className="studio-wb-sec-head">
+                <span className="studio-wb-sec-label">{t('字幕')}</span>
+                <button
+                  type="button"
+                  className={`studio-wb-pill-btn${copiedSubtitles ? ' is-on' : ''}`}
+                  disabled={!transcriptText}
+                  onClick={() => void handleCopyTranscript()}
+                >
+                  {copiedSubtitles ? t('已复制完整字幕') : t('复制完整字幕')}
+                </button>
+              </div>
               {prevSourceCue && (
                 <div className="studio-wb-edge-nudge">
                   <span className="studio-wb-edge-preview" title={prevSourceCue.text}>

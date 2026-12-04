@@ -2797,6 +2797,8 @@
   "开场": "Gancho",
   "显示字幕": "Mostrar subtítulos",
   "画面": "Imagen",
+  "复制完整字幕": "Copiar subtítulos completos",
+  "已复制完整字幕": "Subtítulos completos copiados",
   "publish.bili.section_desc": "Inicia sesión escaneando el código QR con la app de Bilibili o pega manualmente tus tres cookies. Al conectarla, Bilibili aparecerá en Publicar y en la programación semanal.",
   "publish.bili.qr_label": "Inicio con código QR",
   "publish.bili.qr_hint": "Escanea con la app móvil de Bilibili para autorizar. Las credenciales solo se guardan en este equipo.",

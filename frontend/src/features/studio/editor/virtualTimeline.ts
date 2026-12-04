@@ -415,3 +415,11 @@ export function removeHighlightLeadIn(scenes: Scene[]): Scene[] {
   const remaining = scenes.filter(s => s.role !== 'hook')
   return remaining.length ? remaining : scenes
 }
+
+/** Join visible subtitle cues into plain multi-line transcript text for one-click copy. */
+export function formatTranscriptText(cues: ReadonlyArray<{ text?: string | null }>): string {
+  return cues
+    .map(cue => (cue.text ?? '').trim())
+    .filter(Boolean)
+    .join('\n')
+}
