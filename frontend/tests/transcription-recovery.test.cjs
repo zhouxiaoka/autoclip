@@ -1994,6 +1994,7 @@ async function mount(confirmPlan, poll = {}) {
     'react-i18next': { useTranslation() {} },
     '../../i18n': { default: { language: 'zh' }, t: (s, v) => v ? s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k]) : s },
     '../../publish/PlatformConnectors': { PlatformConnectorsDialog: () => null },
+    '../../publish/PlatformLogo': { PlatformLogo: () => null },
     '../../publish/connectorsApi': { connectorsApi: { getOverview: async () => { throw new Error('offline') } }, onConnectorsChanged: () => () => {} },
     'react-router-dom': { useNavigate: () => to => navs.push(to) },
     '../../ui': { Btn, Dialog: () => null, Row: ({ children }) => h('div', null, children), Segmented: () => null, fmtDuration: String },

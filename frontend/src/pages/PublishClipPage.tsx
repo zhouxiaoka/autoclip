@@ -1003,13 +1003,13 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           )}
           {error && <p role="alert" style={{ marginTop: 12, color: 'var(--ac-error)', fontSize: 13 }}>{error}</p>}
 
-          {ready && (
+          {(ready || (pendingRecovery && activeTracksRef.current.size > 0) || phase === 'done' || phase === 'partial' || phase === 'scheduled') && (
             <div className="publish-submit">
               {pendingRecovery && activeTracksRef.current.size > 0 ? (
                 <Btn variant="cta" loading={phase === 'running' || phase === 'waiting'} disabled={savingFile} onClick={() => void checkPendingStatus()}>
                   {t("重试")}
                 </Btn>
-              ) : phase !== 'done' && phase !== 'partial' && phase !== 'scheduled' ? (
+              ) : ready && phase !== 'done' && phase !== 'partial' && phase !== 'scheduled' ? (
                 <Btn variant="cta" loading={phase === 'running' || phase === 'waiting'} disabled={!targetConfirmed || !selected.length || savingFile} onClick={() => void publish()}>
                   {when === 'later' ? t("排期发布") : t("开始发布")}
                 </Btn>
