@@ -665,7 +665,8 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       return
     }
     setPending(null); clearPreview(); setFile(null); setSubtitle(null); setRemote(undefined)
-    batchSession.add(files, { options, platforms })
+    const batchOptions = autoEditFlag ? { ...options, workflow_mode: workflowMode, motion_skin: motionSkin } : options
+    batchSession.add(files, { options: batchOptions, platforms })
     setBatchActive(true)
   }
   const onDrop = (event: DragEvent<HTMLDivElement>) => {

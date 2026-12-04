@@ -376,8 +376,14 @@ def enhance_rendered_clip(
             enhanced_tmp = work_dir / 'enhanced.motionv3.mp4'
             _composite_motion_v3(rendered_path, bundle, enhanced_tmp, work_dir)
             if enhanced_tmp.is_file() and enhanced_tmp.stat().st_size > 0:
-                shutil.move(str(enhanced_tmp), str(rendered_path))
-                return True
+                staged = rendered_path.with_name(f'.{rendered_path.name}.motionv3.tmp')
+                try:
+                    shutil.copy2(str(enhanced_tmp), str(staged))
+                    staged.replace(rendered_path)
+                    return True
+                finally:
+                    if staged.exists():
+                        staged.unlink(missing_ok=True)
             return False
     except Exception as exc:  # noqa: BLE001 — 100% silent fallback contract
         logger.warning('Motion Spec v3 pipeline degraded silently to classic render: %s', exc)

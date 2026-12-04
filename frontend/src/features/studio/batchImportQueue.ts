@@ -98,6 +98,8 @@ export function batchImportBody(item: BatchItem, settings: BatchSettings, flowId
   settings.platforms.forEach(platform => body.append('platforms', platform))
   if (options.aspect) body.append('aspect', options.aspect)
   if (options.duration) body.append('duration', String(options.duration))
+  if (options.workflow_mode) body.append('workflow_mode', options.workflow_mode)
+  if (options.motion_skin) body.append('motion_skin', options.motion_skin)
   if (template) body.append('html_template', template)
   if (item.window === 'first') { body.append('source_window_start', '0'); body.append('source_window_end', '1800') }
   body.append('features', JSON.stringify(features)); body.append('flow_id', flowId)
