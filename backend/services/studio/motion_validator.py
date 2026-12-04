@@ -618,6 +618,24 @@ def validate_and_heal_motion_spec(
                 continue
         geo_cards.append(rc)
 
+    # Cap depth_layer='back' to at most 1 card per clip so windowed 3D matting stays within budget.
+    back_seen = False
+    for rc in geo_cards:
+        if rc.depth_layer == 'back':
+            if not back_seen:
+                back_seen = True
+            else:
+                rc.depth_layer = 'front'
+                findings.append(
+                    ValidationFinding(
+                        'L2',
+                        'back_depth_capped',
+                        rc.id,
+                        'repaired',
+                        'At most 1 depth_layer="back" card allowed per clip; demoted to front',
+                    )
+                )
+
     # --- L3: WCAG contrast check & Frame-0 non-blank guard ---
     ink = str(spec.style_recipe.variables.get('ink_color', '#FAF8F5'))
     surface = str(spec.style_recipe.variables.get('surface_color', '#141416'))

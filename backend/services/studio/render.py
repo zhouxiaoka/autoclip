@@ -704,9 +704,15 @@ def _encode_draft(
                             _skin = _raw_skin
                     except Exception:
                         pass
+                    motion_entries = entries
+                    if not motion_entries:
+                        try:
+                            motion_entries = _load_srt_entries(project_id)
+                        except Exception:
+                            motion_entries = []
                     motion_pipeline.enhance_rendered_clip(
                         draft=draft,
-                        entries=entries,
+                        entries=motion_entries,
                         rendered_path=partial,
                         features=features,
                         html_template=html_template,

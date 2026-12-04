@@ -375,6 +375,72 @@ class TestMotionSpecV3PR1(unittest.TestCase):
             )
             self.assertEqual(fake_mp4.read_bytes(), b'original-bytes')
 
+    def test_bundled_motion_kit_assets_match_catalog_bytes_and_resolve_first(self) -> None:
+        from pathlib import Path
+        from backend.services.studio import motion_pipeline
+
+        repo_root = Path(__file__).resolve().parents[2]
+        bundled_dir = repo_root / 'backend' / 'assets' / 'templates' / '_shared'
+        catalog_dir = repo_root / 'templates-catalog' / '_shared'
+        for name in ('ac-motion-kit.css', 'ac-motion-kit.js'):
+            bundled = bundled_dir / name
+            catalog = catalog_dir / name
+            self.assertTrue(bundled.is_file(), f'missing bundled {name}')
+            self.assertEqual(bundled.read_bytes(), catalog.read_bytes(), f'{name} drifted between backend/assets and templates-catalog')
+        self.assertEqual(motion_pipeline._shared_kit_dir(), bundled_dir)
+
+    def test_extract_word_tokens_supports_srt_string_and_float_timestamps(self) -> None:
+        from types import SimpleNamespace
+        from backend.services.studio import motion_pipeline
+
+        scenes = [SimpleNamespace(start=0.0, end=12.0)]
+        srt_entries = [
+            {'start_time': '00:00:01,500', 'end_time': '00:00:04,500', 'text': 'Fifty years of neural networks'},
+            {'start_time': '00:00:05.000', 'end_time': '00:00:08.000', 'text': 'Three clear receipts'},
+        ]
+        float_entries = [
+            {'start': 1.5, 'end': 4.5, 'text': 'Fifty years of neural networks'},
+            {'start': 5.0, 'end': 8.0, 'text': 'Three clear receipts'},
+        ]
+        w_srt, d_srt = motion_pipeline.extract_word_tokens_from_entries(srt_entries, scenes)
+        w_flt, d_flt = motion_pipeline.extract_word_tokens_from_entries(float_entries, scenes)
+        self.assertEqual(d_srt, 12.0)
+        self.assertEqual(d_flt, 12.0)
+        self.assertEqual([(w.text, w.start, w.end) for w in w_srt], [(w.text, w.start, w.end) for w in w_flt])
+
+    def test_validator_caps_back_depth_layer_to_single_card(self) -> None:
+        words = _sample_words(45)
+        spec = EditingMotionSpecV3(
+            style_recipe=StyleRecipeV3(skin='kinetic_frameless'),
+            storytelling=StorytellingPlanSpec(
+                cards=[
+                    VisualCardSpec(
+                        id='back_1',
+                        kind='keyword_pop',
+                        anchor_word_id='w_002',
+                        end_word_id='w_004',
+                        zone='upper_third',
+                        depth_layer='back',
+                        props={'text': 'FIRST'},
+                    ),
+                    VisualCardSpec(
+                        id='back_2',
+                        kind='keyword_pop',
+                        anchor_word_id='w_008',
+                        end_word_id='w_010',
+                        zone='upper_third',
+                        depth_layer='back',
+                        props={'text': 'SECOND'},
+                    ),
+                ]
+            ),
+        )
+        res = validate_and_heal_motion_spec(spec, words=words, duration=30.0)
+        back_cards = [c for c in res.cards if c.depth_layer == 'back']
+        self.assertEqual(len(back_cards), 1)
+        self.assertEqual(back_cards[0].id, 'back_1')
+        self.assertTrue(any(f.code == 'back_depth_capped' and f.target_id == 'back_2' for f in res.findings))
+
 
 if __name__ == '__main__':
     unittest.main()

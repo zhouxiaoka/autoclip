@@ -16,6 +16,7 @@ import hashlib
 import json
 import logging
 import math
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -24,8 +25,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from backend.pipeline.quality import to_seconds
 from backend.services import video_encoder
-from backend.services.studio import subject_matte
+from backend.services.studio import audio, subject_matte
 from backend.services.studio.motion_planner import LlmCallable, plan_motion_spec_v3
 from backend.services.studio.motion_spec_v3 import (
     MotionSkin,
@@ -37,10 +39,27 @@ from backend.utils.ffmpeg_utils import get_ffmpeg_path
 logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[3]
-SHARED_KIT_DIR = ROOT / 'templates-catalog' / '_shared'
+BUNDLED_KIT_DIR = ROOT / 'backend' / 'assets' / 'templates' / '_shared'
+CATALOG_KIT_DIR = ROOT / 'templates-catalog' / '_shared'
 FONTS_DIR = ROOT / 'backend' / 'assets' / 'fonts'
 FPS = 30
 W, H = 1080, 1920
+
+
+def _shared_kit_dir() -> Path:
+    """Resolve ac-motion-kit directory; desktop bundles ship backend/ without templates-catalog/."""
+    if (BUNDLED_KIT_DIR / 'ac-motion-kit.css').is_file() and (BUNDLED_KIT_DIR / 'ac-motion-kit.js').is_file():
+        return BUNDLED_KIT_DIR
+    return CATALOG_KIT_DIR
+
+
+def _entry_time_sec(row: dict[str, Any], primary: str, fallback: str) -> float:
+    raw = row.get(primary)
+    if raw is None or raw == '':
+        raw = row.get(fallback, 0.0)
+    if isinstance(raw, (int, float)):
+        return float(raw)
+    return float(to_seconds(str(raw)))
 
 
 @dataclass
@@ -64,8 +83,8 @@ def extract_word_tokens_from_entries(entries: list[dict[str, Any]], scenes: list
         if seg_dur <= 0:
             continue
         for row in entries or []:
-            r_start = float(row.get('start', 0.0))
-            r_end = float(row.get('end', 0.0))
+            r_start = _entry_time_sec(row, 'start_time', 'start')
+            r_end = _entry_time_sec(row, 'end_time', 'end')
             if r_end <= s_start or r_start >= s_end:
                 continue
             ov0 = max(s_start, r_start)
@@ -129,8 +148,9 @@ def _render_kit_layer_ffv1(
     """Capture transparent ac-motion-kit layer for [win_start, win_end] with state-hash dedup."""
     from playwright.sync_api import sync_playwright
 
-    css_text = (SHARED_KIT_DIR / 'ac-motion-kit.css').read_text(encoding='utf-8')
-    js_text = (SHARED_KIT_DIR / 'ac-motion-kit.js').read_text(encoding='utf-8')
+    kit_dir = _shared_kit_dir()
+    css_text = (kit_dir / 'ac-motion-kit.css').read_text(encoding='utf-8')
+    js_text = (kit_dir / 'ac-motion-kit.js').read_text(encoding='utf-8')
     barlow = FONTS_DIR / 'BarlowCondensed-Black.ttf'
     anton = FONTS_DIR / 'Anton-Regular.ttf'
     font_css = ''
@@ -141,13 +161,15 @@ def _render_kit_layer_ffv1(
 
     # Cards-only overlay (captions remain owned by AutoClip's existing template/ASS path to avoid double captions)
     render_payload = {**payload, 'captions': []}
+    safe_payload_json = json.dumps(render_payload, ensure_ascii=False).replace('</', '<\\/')
+    safe_layer_json = json.dumps(layer).replace('</', '<\\/')
     html_path = work_dir / f'motion_v3_{layer}.html'
     html_path.write_text(
         f'<!DOCTYPE html><html><head><meta charset="utf-8"><style>'
         f'{font_css}html,body{{margin:0;padding:0;width:{W}px;height:{H}px;background:transparent;overflow:hidden;}}'
         f'{css_text}</style></head><body><div id="root"></div><script>{js_text}</script>'
         f'<script>window.__kit=window.ACMotionKit.mount(document.getElementById("root"),'
-        f'{json.dumps(render_payload, ensure_ascii=False)},{{layer:{json.dumps(layer)}}});'
+        f'{safe_payload_json},{{layer:{safe_layer_json}}});'
         f'window.renderFrame=function(t){{return window.__kit.renderFrame(t);}};</script></body></html>',
         encoding='utf-8',
     )
@@ -251,28 +273,33 @@ def _composite_motion_v3(
     else:
         video_fc = '[0:v][1:v]overlay=0:0:shortest=1[vout]'
 
-    audio_filters: list[str] = []
-    mix_labels = ['[0:a]']
-    for idx, ev in enumerate(bundle.payload.get('sfx_events') or []):
-        wav = bundle.sfx_files.get(str(ev.get('sfx', '')))
-        if not wav or not wav.is_file():
-            continue
-        in_idx = sfx_in_offset + len(audio_filters)
-        ff_inputs += ['-i', str(wav)]
-        delay_ms = max(0, int(round(float(ev.get('t', 0.0)) * 1000)))
-        gain_db = float(ev.get('gain_db', -14.0))
-        lbl = f'[sfx{idx}]'
-        audio_filters.append(f'[{in_idx}:a]adelay={delay_ms}|{delay_ms},volume={gain_db:.1f}dB{lbl}')
-        mix_labels.append(lbl)
-
-    if audio_filters:
-        audio_fc = ';'.join(audio_filters) + f';{"".join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:normalize=0[aout]'
-    else:
-        audio_fc = '[0:a]anull[aout]'
-
+    base_has_audio = audio.has_audio(base_video)
     enc = video_encoder.encoder()
-    cmd_prefix = [ffmpeg, '-y', '-loglevel', 'error', *ff_inputs, '-filter_complex', f'{video_fc};{audio_fc}', '-map', '[vout]', '-map', '[aout]']
-    tail = ['-c:a', 'aac', '-b:a', '128k', str(dest_video)]
+    if base_has_audio:
+        audio_filters: list[str] = []
+        mix_labels = ['[0:a]']
+        for idx, ev in enumerate(bundle.payload.get('sfx_events') or []):
+            wav = bundle.sfx_files.get(str(ev.get('sfx', '')))
+            if not wav or not wav.is_file():
+                continue
+            in_idx = sfx_in_offset + len(audio_filters)
+            ff_inputs += ['-i', str(wav)]
+            delay_ms = max(0, int(round(float(ev.get('t', 0.0)) * 1000)))
+            gain_db = float(ev.get('gain_db', -14.0))
+            lbl = f'[sfx{idx}]'
+            audio_filters.append(f'[{in_idx}:a]adelay={delay_ms}|{delay_ms},volume={gain_db:.1f}dB{lbl}')
+            mix_labels.append(lbl)
+
+        if audio_filters:
+            audio_fc = ';'.join(audio_filters) + f';{"".join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:normalize=0[aout]'
+        else:
+            audio_fc = '[0:a]anull[aout]'
+
+        cmd_prefix = [ffmpeg, '-y', '-loglevel', 'error', *ff_inputs, '-filter_complex', f'{video_fc};{audio_fc}', '-map', '[vout]', '-map', '[aout]']
+        tail = ['-c:a', 'aac', '-b:a', '128k', str(dest_video)]
+    else:
+        cmd_prefix = [ffmpeg, '-y', '-loglevel', 'error', *ff_inputs, '-filter_complex', video_fc, '-map', '[vout]']
+        tail = ['-an', str(dest_video)]
     try:
         subprocess.run([*cmd_prefix, *video_encoder.h264_args(W, H, enc), *tail], check=True)
     except subprocess.CalledProcessError:
@@ -331,8 +358,10 @@ def enhance_rendered_clip(
             back_window: tuple[float, float] | None = None
             back_mkv: Path | None = None
             if back_cards:
-                d0 = max(0.0, min(float(c['start']) for c in back_cards) - 0.1)
-                d1 = min(duration, max(float(c['end']) for c in back_cards) + 0.1)
+                # Defensively matte only the single primary back-layer window (validator caps at 1).
+                primary_back = back_cards[0]
+                d0 = max(0.0, float(primary_back['start']) - 0.1)
+                d1 = min(duration, float(primary_back['end']) + 0.1)
                 back_window = (round(d0, 3), round(d1, 3))
                 back_mkv = _render_kit_layer_ffv1(payload, win_start=d0, win_end=d1, work_dir=work_dir, layer='back')
 
@@ -344,10 +373,10 @@ def enhance_rendered_clip(
                 back_window=back_window,
                 sfx_files=sfx_files,
             )
-            enhanced_tmp = rendered_path.with_name(f'{rendered_path.stem}.motionv3.mp4')
+            enhanced_tmp = work_dir / 'enhanced.motionv3.mp4'
             _composite_motion_v3(rendered_path, bundle, enhanced_tmp, work_dir)
             if enhanced_tmp.is_file() and enhanced_tmp.stat().st_size > 0:
-                enhanced_tmp.replace(rendered_path)
+                shutil.move(str(enhanced_tmp), str(rendered_path))
                 return True
             return False
     except Exception as exc:  # noqa: BLE001 — 100% silent fallback contract
