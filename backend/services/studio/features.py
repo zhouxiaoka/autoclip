@@ -36,6 +36,7 @@ DEFAULTS: dict[str, bool | str] = {
     'studio_workbench_v2': True,
     'studio_nle_export_v1': True,
     'studio_hook_studio_v1': True,
+    'studio_motion_spec_v3': False,
 }
 
 # Safe mode value when it differs from the build default (default-on features).
