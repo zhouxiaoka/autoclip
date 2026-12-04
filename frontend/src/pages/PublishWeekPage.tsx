@@ -33,6 +33,7 @@ const PublishWeekPage: React.FC = () => {
   const { id: projectId = '' } = useParams()
   const navigate = useNavigate()
   const runId = useRef(0)
+  const completedStepsRef = useRef<Set<string>>(new Set())
   const [clips, setClips] = useState<WeekClip[]>([])
   const [records, setRecords] = useState<WeekRecord[]>([])
   const [configured, setConfigured] = useState(false)
@@ -50,6 +51,7 @@ const PublishWeekPage: React.FC = () => {
 
   useEffect(() => {
     let cancelled = false
+    completedStepsRef.current.clear()
     const load = async () => {
       setLoading(true)
       setConfigured(false)
@@ -126,11 +128,13 @@ const PublishWeekPage: React.FC = () => {
     setError(null)
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
     try {
+      const overseasKey = overseas.slice().sort().join(',')
       for (let index = 0; index < fresh.length; index += 1) {
         if (runId.current !== session) return
         const slot = fresh[index]
         setProgress({ done: index + 1, total: fresh.length })
-        if (overseas.length) {
+        const upStepKey = `up:${slot.stamp}:${slot.clipId}:${user}:${overseasKey}`
+        if (overseas.length && !completedStepsRef.current.has(upStepKey)) {
           const started = await uploadPostApi.start(projectId, slot.clipId!, {
             platforms: overseas,
             user,
@@ -165,8 +169,10 @@ const PublishWeekPage: React.FC = () => {
             setRunning(false)
             return
           }
+          completedStepsRef.current.add(upStepKey)
         }
-        if (sendBili) {
+        const biliStepKey = `bili:${slot.stamp}:${slot.clipId}`
+        if (sendBili && !completedStepsRef.current.has(biliStepKey)) {
           const started = await bilibiliApi.start(projectId, slot.clipId!, {
             subtitles: true,
             title_card: true,
@@ -199,6 +205,7 @@ const PublishWeekPage: React.FC = () => {
             setRunning(false)
             return
           }
+          completedStepsRef.current.add(biliStepKey)
         }
       }
       if (runId.current !== session) return

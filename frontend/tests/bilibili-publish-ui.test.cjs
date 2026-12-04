@@ -215,3 +215,65 @@ test('PublishWeekPage supports Bilibili-only accounts and schedules via bilibili
   const confirmBtn = findButton('确认排期')
   assert.ok(confirmBtn && !confirmBtn.disabled)
 })
+
+test('PublishWeekPage retry after Bilibili failure skips already-accepted Upload-Post slots', async () => {
+  const upStarts = []
+  const biliStarts = []
+  let biliFailOnce = true
+  const origSetTimeout = global.setTimeout
+  global.setTimeout = (fn) => origSetTimeout(fn, 0)
+  try {
+    const { default: PublishWeekPage } = loadTs(src('pages/PublishWeekPage.tsx'), {
+      '../i18n': { getLocale: () => 'zh-CN', t: key => key },
+      'react-i18next': { useTranslation() {} },
+      'react-router-dom': { useParams: () => ({ id: 'p1' }), useNavigate: () => () => {} },
+      '../services/api': { projectApi: {
+        getClips: async () => [{ id: 'c1', title: '高分切片1', final_score: 0.95 }],
+      } },
+      '../ui': ui,
+      './publish-week.css': {},
+      '../publish/uploadPostApi': { uploadPostApi: {
+        getConfig: async () => ({ configured: true, user: 'u1' }),
+        profiles: async () => ({ profiles: [{ username: 'u1', connected_platforms: ['youtube'] }] }),
+        records: async () => ({ records: [] }),
+        start: async (_p, clipId, body) => { upStarts.push({ clipId, body }); return { job_id: 'up-1' } },
+        job: async () => ({ status: 'submitted' }),
+      } },
+      '../publish/bilibiliApi': {
+        DEFAULT_BILIBILI_PARTITIONS: [{ tid: 21, name: '生活 · 日常' }],
+        bilibiliApi: {
+          getConfig: async () => ({ configured: true, nickname: '周排期UP', partitions: [{ tid: 21, name: '生活 · 日常' }] }),
+          start: async (_p, clipId, body) => { biliStarts.push({ clipId, body }); return { job_id: 'b-' + biliStarts.length } },
+          job: async () => {
+            if (biliFailOnce) { biliFailOnce = false; return { status: 'failed', error: 'B站临时失败' } }
+            return { status: 'scheduled' }
+          },
+        },
+      },
+    })
+
+    host = document.body.appendChild(document.createElement('div'))
+    root = require('react-dom/client').createRoot(host)
+    await React.act(async () => root.render(React.createElement(PublishWeekPage)))
+
+    // Select Bilibili alongside YouTube
+    await React.act(async () => findButton('B站').click())
+    // First attempt: Upload-Post succeeds, Bilibili fails
+    await React.act(async () => {
+      findButton('确认排期').click()
+      await new Promise(resolve => origSetTimeout(resolve, 30))
+    })
+    assert.equal(upStarts.length, 1)
+    assert.equal(biliStarts.length, 1)
+
+    // Retry: Upload-Post must NOT be called again for the accepted slot; only Bilibili retries
+    await React.act(async () => {
+      findButton('确认排期').click()
+      await new Promise(resolve => origSetTimeout(resolve, 30))
+    })
+    assert.equal(upStarts.length, 1)
+    assert.equal(biliStarts.length, 2)
+  } finally {
+    global.setTimeout = origSetTimeout
+  }
+})

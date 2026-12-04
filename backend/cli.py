@@ -490,16 +490,15 @@ def _cli_bilibili_qr_login(args: argparse.Namespace) -> int:
     except bili.BilibiliError as e:
         _err(str(e))
         return 2
-    if not args.json:
-        try:
-            import qrcode
-            qr = qrcode.QRCode(border=1)
-            qr.add_data(started["qr_url"])
-            qr.make(fit=True)
-            qr.print_ascii(out=sys.stderr, invert=True)
-        except Exception:  # noqa: BLE001
-            print(started["qr_url"], file=sys.stderr)
-        print(_dim("请用手机 B 站 App 扫描上方二维码并确认登录（有效期 3 分钟）…"), file=sys.stderr)
+    try:
+        import qrcode
+        qr = qrcode.QRCode(border=1)
+        qr.add_data(started["qr_url"])
+        qr.make(fit=True)
+        qr.print_ascii(out=sys.stderr, invert=True)
+    except Exception:  # noqa: BLE001
+        print(started["qr_url"], file=sys.stderr)
+    print(_dim("请用手机 B 站 App 扫描上方二维码并确认登录（有效期 3 分钟）…"), file=sys.stderr)
     deadline = time.monotonic() + float(started.get("expires_in") or 180)
     last_status = ""
     while time.monotonic() < deadline:

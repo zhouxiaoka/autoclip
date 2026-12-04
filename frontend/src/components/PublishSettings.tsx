@@ -38,6 +38,7 @@ const PublishSettings: React.FC = () => {
   const [qrImage, setQrImage] = useState<string | null>(null)
   const [qrStatus, setQrStatus] = useState<'idle' | 'pending' | 'scanned' | 'expired'>('idle')
   const qrPollRef = useRef(0)
+  const qrStartRef = useRef(0)
   const [error, setError] = useState<string | null>(null)
 
   const loadProfiles = useCallback(async (preferred: string) => {
@@ -71,13 +72,18 @@ const PublishSettings: React.FC = () => {
   useEffect(() => { void load() }, [load])
 
   const stopQr = useCallback(() => {
+    qrStartRef.current += 1
     qrPollRef.current += 1
+    setQrLoading(false)
     setQrSessionId(null)
     setQrImage(null)
     setQrStatus('idle')
   }, [])
 
-  useEffect(() => () => { qrPollRef.current += 1 }, [])
+  useEffect(() => () => {
+    qrStartRef.current += 1
+    qrPollRef.current += 1
+  }, [])
 
   const qrPolling = Boolean(qrSessionId) && qrStatus !== 'expired'
 
@@ -119,17 +125,21 @@ const PublishSettings: React.FC = () => {
   }, [qrPolling, qrSessionId])
 
   const startQr = async () => {
+    const startGen = ++qrStartRef.current
+    qrPollRef.current += 1
     setQrLoading(true)
     setError(null)
     try {
       const started = await bilibiliApi.startQrLogin()
+      if (qrStartRef.current !== startGen) return
       setQrImage(started.qr_image)
       setQrSessionId(started.session_id)
       setQrStatus('pending')
     } catch (err) {
+      if (qrStartRef.current !== startGen) return
       setError(readApiDetail(err, t('发布失败')))
     } finally {
-      setQrLoading(false)
+      if (qrStartRef.current === startGen) setQrLoading(false)
     }
   }
 

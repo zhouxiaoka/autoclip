@@ -544,17 +544,40 @@ def publish_clip(
                 title=title, description=description, subtitles=subtitles, title_card=title_card,
                 scheduled_date=scheduled_date, timezone=timezone, extra=extra or {},
             ))
-        up_res = up.publish_clip(up.PublishRequest(
-            project_id=project_id, clip_id=clip_id, platforms=overseas_raw, user=user, preset=preset,
-            title=title, description=description, subtitles=subtitles, title_card=title_card,
-            scheduled_date=scheduled_date, timezone=timezone, extra=extra or {},
-        ))
-        bili_rec = bili.publish_clip(bili.BilibiliPublishRequest(
-            project_id=project_id, clip_id=clip_id, title=title, description=description,
-            subtitles=subtitles, title_card=title_card, scheduled_date=scheduled_date,
-            timezone=timezone, visibility=visibility, tid=tid,
-        ))
-        return {"ok": True, "upload_post": up_res, "bilibili": {"ok": True, **bili_rec}}
+        up_res: Dict[str, Any] | None = None
+        up_err: str | None = None
+        try:
+            up_res = up.publish_clip(up.PublishRequest(
+                project_id=project_id, clip_id=clip_id, platforms=overseas_raw, user=user, preset=preset,
+                title=title, description=description, subtitles=subtitles, title_card=title_card,
+                scheduled_date=scheduled_date, timezone=timezone, extra=extra or {},
+            ))
+        except Exception as e:  # noqa: BLE001
+            up_err = str(e)[:500]
+
+        bili_rec: Dict[str, Any] | None = None
+        bili_err: str | None = None
+        try:
+            bili_rec = bili.publish_clip(bili.BilibiliPublishRequest(
+                project_id=project_id, clip_id=clip_id, title=title, description=description,
+                subtitles=subtitles, title_card=title_card, scheduled_date=scheduled_date,
+                timezone=timezone, visibility=visibility, tid=tid,
+            ))
+        except Exception as e:  # noqa: BLE001
+            bili_err = str(e)[:500]
+
+        up_out = up_res if up_res is not None else {"ok": False, "error": up_err}
+        bili_out = {"ok": True, **bili_rec} if bili_rec is not None else {"ok": False, "error": bili_err}
+        if up_err or bili_err:
+            errors = [err for err in (up_err, bili_err) if err]
+            return {
+                "ok": False,
+                "partial": (up_res is not None) or (bili_rec is not None),
+                "error": "；".join(errors)[:500],
+                "upload_post": up_out,
+                "bilibili": bili_out,
+            }
+        return {"ok": True, "upload_post": up_out, "bilibili": bili_out}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": str(e)[:500]}
 

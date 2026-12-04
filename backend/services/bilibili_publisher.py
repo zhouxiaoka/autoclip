@@ -248,8 +248,16 @@ def _json_body(resp: requests.Response, what: str) -> dict[str, Any]:
     try:
         data = resp.json()
     except ValueError as exc:
+        if resp.status_code == 401:
+            raise BilibiliError("B 站登录状态已过期，请重新扫码登录或更新 Cookie。", 401) from exc
+        if resp.status_code == 403:
+            raise _api_error(-352, f"HTTP {resp.status_code}", what) from exc
         raise BilibiliError(f"{what}失败（HTTP {resp.status_code}）") from exc
     if not isinstance(data, dict):
+        if resp.status_code == 401:
+            raise BilibiliError("B 站登录状态已过期，请重新扫码登录或更新 Cookie。", 401)
+        if resp.status_code == 403:
+            raise _api_error(-352, f"HTTP {resp.status_code}", what)
         raise BilibiliError(f"{what}失败")
     if resp.status_code >= 400:
         if resp.status_code == 401:
@@ -600,6 +608,12 @@ def _upload_via_line(
                 timeout=120,
             )
             text = (put.text or "").strip()
+            if put.status_code == 401:
+                raise BilibiliError("B 站登录状态已过期，请重新扫码登录或更新 Cookie。", 401)
+            if put.status_code in (403, 412):
+                raise _api_error(-352, text or f"HTTP {put.status_code}", "分片上传")
+            if put.status_code == 429:
+                raise BilibiliError("B 站请求过于频繁（HTTP 429），请稍后再试。", 429)
             if put.status_code >= 400 or (text and text != "MULTIPART_PUT_SUCCESS"):
                 raise BilibiliError(f"分片上传失败: {text or put.status_code}")
     merged = http.post(
@@ -757,6 +771,7 @@ def publish_clip(req: BilibiliPublishRequest, session: requests.Session | None =
         title = f"切片 {req.clip_id}"
     description = req.description if req.description is not None else post.get("description", "")
     video_path = Path(export["path"])
+    dtime = schedule_unix(req.scheduled_date, req.timezone)
     uploaded = upload_video(
         cfg.cookie,
         video_path,

@@ -14,6 +14,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -223,7 +224,7 @@ async def get_bilibili_config():
 @router.post("/bilibili/qr-login")
 async def start_bilibili_qr_login():
     try:
-        res = bili.start_qr_login()
+        res = await asyncio.to_thread(bili.start_qr_login)
     except bili.BilibiliError as e:
         raise _bili_error(e)
     return {
@@ -239,7 +240,7 @@ async def poll_bilibili_qr_login(session_id: str):
     if not session_id or len(session_id) > 64 or not session_id.isalnum():
         raise HTTPException(status_code=400, detail="无效的扫码会话")
     try:
-        return bili.poll_qr_login(session_id)
+        return await asyncio.to_thread(bili.poll_qr_login, session_id)
     except bili.BilibiliError as e:
         raise _bili_error(e)
 

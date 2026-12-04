@@ -384,12 +384,23 @@ def test_upload_upos_multi_line_fallback_and_fail_fast_on_risk(data_dir, tmp_pat
     preuploads = [c for c in risk_session.calls if "preupload" in c[1]]
     assert len(preuploads) == 1
 
-    # Auth 401 on preupload must fail fast without trying remaining lines
-    auth_session = _Session([_Resp(401, {"code": -101, "message": "账号未登录"})])
+    # Auth 401 on preupload (even with empty/non-JSON body) must fail fast without trying remaining lines
+    auth_session = _Session([_Resp(401, None, text="")])
     with pytest.raises(BilibiliError, match="登录|过期") as auth_exc:
         upload_video(COOKIE, video, title="失效测试", description="", private=True, dtime=None, session=auth_session)
     assert auth_exc.value.status_code == 401
     assert len(auth_session.calls) == 1
+
+    # Chunk PUT HTTP 403 must fail fast without trying remaining lines
+    chunk_risk_session = _Session([
+        _Resp(200, {"OK": 1, "auth": "ak", "biz_id": 99, "chunk_size": 8, "endpoint": "//up.example", "upos_uri": "upos://ugc/r2.mp4"}),
+        _Resp(200, {"OK": 1, "upload_id": "up-r2"}),
+        _Resp(403, None, text="Forbidden"),
+    ])
+    with pytest.raises(BilibiliError, match="风控|验证") as chunk_exc:
+        upload_video(COOKIE, video, title="分片风控", description="", private=True, dtime=None, session=chunk_risk_session)
+    assert chunk_exc.value.status_code == 403
+    assert len([c for c in chunk_risk_session.calls if "preupload" in c[1]]) == 1
 
 
 def test_publish_rejects_invalid_tid_before_export(data_dir, monkeypatch):
@@ -476,6 +487,16 @@ def test_mcp_exposes_bilibili_publish_tools_and_telemetry(data_dir, monkeypatch)
 
     res2 = mcp_server.publish_clip("p1", "2", platforms=["bilibili"], tid=188)
     assert res2["bvid"] == "BV1mcp"
+
+    # Mixed provider: Upload-Post succeeds, Bilibili fails -> preserve Upload-Post request_id
+    from backend.services import upload_post_publisher as up
+    monkeypatch.setattr(up, "publish_clip", lambda req: {"ok": True, "request_id": "up-req-9", "status": "submitted"})
+    monkeypatch.setattr(bili, "publish_clip", lambda req: (_ for _ in ()).throw(bili.BilibiliError("还没有配置 B 站账号")))
+    partial = mcp_server.publish_clip("p1", "2", platforms=["tiktok", "bilibili"])
+    assert partial["ok"] is False
+    assert partial["partial"] is True
+    assert partial["upload_post"]["request_id"] == "up-req-9"
+    assert partial["bilibili"]["ok"] is False
 
 
 def test_verify_live_publish_uses_verify_api_key():
