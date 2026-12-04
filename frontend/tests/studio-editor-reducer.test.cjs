@@ -130,3 +130,60 @@ test('COMMIT_SAVED with sentSnapshot settles to saved even when backend normaliz
   assert.equal(st.draft.title, 'In-flight 2')
   assert.equal(st.draft.revision, 4)
 })
+
+test('COMMIT_SAVED settles to saved when in-flight local edits converge back to serverDraft (PR #814 boundary)', () => {
+  const withPkg = {
+    ...baseDraft,
+    packaging: {
+      version: 1,
+      template: 'interview_zh',
+      audience_language: 'zh',
+      source_language: 'zh',
+      title_lines: ['Line 1', 'Line 2'],
+      title_accent_line: 0,
+      cues: [],
+      speakers: [],
+      tags: [],
+      tags_enabled: false,
+      highlights: [],
+      burned_captions: false,
+      fallback: false,
+    },
+  }
+  let st = mod.editorReducer(mod.initialEditorState, {
+    type: 'INIT',
+    draft: withPkg,
+    serverSnapshot: JSON.stringify(withPkg),
+  })
+
+  // User clears both title lines -> autosave starts with sentSnapshot having ['', '']
+  st = mod.editorReducer(st, {
+    type: 'PATCH',
+    changes: { packaging: { ...withPkg.packaging, title_lines: ['', ''] } },
+  })
+  const sentSnapshot = JSON.stringify(st.draft)
+
+  // While save is in flight, local state edits to match what server normalized ([])
+  const serverDraft = {
+    ...st.draft,
+    revision: 3,
+    updated_at: '2026-12-04T09:00:00Z',
+    packaging: { ...withPkg.packaging, title_lines: [] },
+  }
+  st = mod.editorReducer(st, {
+    type: 'PATCH',
+    changes: { packaging: { ...withPkg.packaging, title_lines: [] } },
+  })
+  assert.notEqual(JSON.stringify(st.draft), sentSnapshot)
+
+  // Merged local draft now matches serverDraft exactly -> must settle to 'saved', not re-dirty
+  st = mod.editorReducer(st, {
+    type: 'COMMIT_SAVED',
+    serverDraft,
+    preserveLocalIfChanged: true,
+    sentSnapshot,
+  })
+  assert.equal(st.saveStatus, 'saved')
+  assert.equal(mod.isDraftDirty(st), false)
+  assert.equal(st.draft.revision, 3)
+})
