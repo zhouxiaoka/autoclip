@@ -325,6 +325,24 @@ def cancel_record(project_id: str, request_id: str, config: UploadPostConfig | N
     if record.get("provider") == "bilibili":
         from backend.services.bilibili_publisher import cancel_record as cancel_bilibili
         return cancel_bilibili(project_id, request_id, session=session)
+    if record.get("provider") == "zernio":
+        if record.get("status") == "cancelled":
+            return {"ok": True, "request_id": request_id, "status": "cancelled"}
+        if record.get("status") != "scheduled":
+            raise UploadPostError("只有还没发出的排期可以取消")
+        post_id = str(record.get("post_id") or "").strip()
+        if not post_id:
+            raise UploadPostError("这条排期没有远端编号，不能取消")
+        from backend.services.zernio_publisher import cancel_post as cancel_zernio
+        cancel_zernio(
+            post_id,
+            session=session,
+            expected_key_hash=record.get("api_key_hash") or None,
+        )
+        record["status"] = "cancelled"
+        record["cancelled_at"] = datetime.now(timezone.utc).isoformat()
+        path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+        return {"ok": True, "request_id": request_id, "status": "cancelled"}
     if record.get("status") != "scheduled":
         raise UploadPostError("只有还没发出的排期可以取消")
     job_id = str(record.get("job_id") or "").strip()

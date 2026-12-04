@@ -30,8 +30,4 @@ __all__ = [
     'cleanup_expired_data',
     'check_data_consistency',
     'cleanup_orphaned_data',
-    
-    # 投稿任务
-    'upload_clip_task',
-    'batch_upload_task'
 ] 

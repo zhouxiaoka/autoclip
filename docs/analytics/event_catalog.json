@@ -450,6 +450,29 @@
       "result",
       "question",
       "custom"
+    ],
+    "strategy_id": [
+      "douyin",
+      "xiaohongshu",
+      "wechat_channels",
+      "kuaishou",
+      "bilibili",
+      "tiktok",
+      "instagram_reels",
+      "youtube_shorts",
+      "youtube_long",
+      "x",
+      "linkedin",
+      "threads",
+      "bluesky",
+      "original"
+    ],
+    "share_target": [
+      "copy_caption",
+      "use_case_discussion",
+      "copy_and_save",
+      "github_star",
+      "creator_launcher"
     ]
   },
   "attribution": {

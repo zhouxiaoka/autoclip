@@ -1,7 +1,8 @@
 import { t } from '../../i18n'
 import { REPO_URL } from './outputShare'
+import { ENGLISH_STRATEGY_IDS } from './platformRegistry'
 
-const ENGLISH = new Set(['tiktok', 'instagram_reels', 'youtube_shorts', 'youtube_long'])
+const ENGLISH = ENGLISH_STRATEGY_IDS
 
 export type PackArtifact = 'combined' | 'cover_3x4'
 

@@ -1,0 +1,374 @@
+/* ==========================================================================
+   Platform Connectors · Plugin-style unified platform account management
+   Shared across Home modal, Settings → Publish, and in-place Publish dialogs.
+   ========================================================================== */
+
+.ac-connectors-dialog {
+  width: min(760px, calc(100vw - 40px));
+  max-height: calc(100vh - 48px);
+}
+
+.ac-auth-dialog {
+  width: min(520px, calc(100vw - 40px));
+}
+
+.ac-connectors-root {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.ac-connectors-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ac-connectors-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ac-sub);
+}
+
+.ac-connectors-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ac-connectors-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ac-connectors-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ac-ink);
+}
+
+.ac-connectors-group-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ac-sub);
+  line-height: 1.45;
+}
+
+.ac-connectors-group-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ac-connectors-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .ac-connectors-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ac-connector-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ac-line);
+  background: var(--ac-card);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.ac-connector-card:hover {
+  border-color: var(--ac-muted);
+}
+
+.ac-connector-card.is-connected {
+  border-color: color-mix(in srgb, var(--ac-ok, #16a34a) 32%, var(--ac-line));
+}
+
+.ac-connector-card.is-local {
+  background: color-mix(in srgb, var(--ac-ok, #16a34a) 3.5%, var(--ac-card));
+  border-color: color-mix(in srgb, var(--ac-ok, #16a34a) 22%, var(--ac-line));
+}
+
+.ac-connector-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ac-connector-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ac-connector-icon {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.ac-connector-titles {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ac-connector-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ac-ink);
+  line-height: 1.3;
+}
+
+.ac-connector-desc {
+  font-size: 11.5px;
+  color: var(--ac-sub);
+  line-height: 1.4;
+}
+
+.ac-connector-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ac-line-2);
+}
+
+.ac-connector-meta {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ac-sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-connector-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid var(--ac-line);
+  color: var(--ac-sub);
+  background: var(--ac-bg);
+  white-space: nowrap;
+}
+
+.ac-connector-pill--ok {
+  color: var(--ac-ok, #16a34a);
+  border-color: color-mix(in srgb, var(--ac-ok, #16a34a) 32%, var(--ac-line));
+  background: color-mix(in srgb, var(--ac-ok, #16a34a) 8%, transparent);
+}
+
+.ac-connector-pill--rec {
+  color: var(--ac-accent);
+  border-color: color-mix(in srgb, var(--ac-accent) 32%, var(--ac-line));
+  background: color-mix(in srgb, var(--ac-accent) 8%, transparent);
+}
+
+.ac-connector-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* ---- Auth dialog internals ---- */
+.ac-auth-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ac-auth-qr-box {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ac-line);
+  background: var(--ac-bg);
+  flex-wrap: wrap;
+}
+
+.ac-auth-qr-img {
+  width: 156px;
+  height: 156px;
+  border-radius: 10px;
+  border: 1px solid var(--ac-line);
+  background: #fff;
+  display: block;
+}
+
+.ac-auth-qr-meta {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ac-auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ac-auth-field label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ac-ink);
+}
+
+.ac-auth-field small {
+  font-size: 12px;
+  color: var(--ac-sub);
+  line-height: 1.45;
+}
+
+.ac-auth-card-error {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ac-error, #dc2626) 8%, var(--ac-card));
+  border: 1px solid color-mix(in srgb, var(--ac-error, #dc2626) 28%, var(--ac-line));
+  color: var(--ac-error, #dc2626);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.ac-auth-gateway-tabs {
+  display: flex;
+  align-items: center;
+}
+
+.ac-auth-gateway-segmented {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ac-auth-gateway-segmented > button {
+  justify-content: center;
+}
+
+.ac-auth-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ac-accent) 28%, var(--ac-line));
+  background: color-mix(in srgb, var(--ac-accent) 6%, var(--ac-card));
+  font-size: 12.5px;
+  color: var(--ac-ink);
+}
+
+.ac-auth-banner--neutral {
+  border-color: var(--ac-line);
+  background: var(--ac-bg);
+}
+
+.ac-auth-linked-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.ac-auth-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ac-auth-actions--spread {
+  justify-content: space-between;
+}
+
+/* ---- Publish page in-place destination chips ---- */
+.ac-dest-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.ac-dest-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ac-line);
+  background: var(--ac-card);
+  color: var(--ac-sub);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.ac-dest-pill:hover {
+  border-color: var(--ac-muted);
+  color: var(--ac-ink);
+}
+
+.ac-dest-pill[aria-pressed='true'] {
+  border-color: var(--ac-accent);
+  background: color-mix(in srgb, var(--ac-accent) 10%, var(--ac-card));
+  color: var(--ac-ink);
+}
+
+.ac-dest-pill--unconnected {
+  border-style: dashed;
+  color: var(--ac-muted);
+  background: transparent;
+}
+
+.ac-dest-pill--unconnected:hover {
+  border-color: var(--ac-accent);
+  color: var(--ac-ink);
+}
+
+.ac-dest-pill:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

@@ -7,12 +7,16 @@
 """
 from __future__ import annotations
 
+import base64
+import io
 import json
 import logging
 import os
 import threading
 import time
+import urllib.parse
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,11 +30,33 @@ logger = logging.getLogger(__name__)
 CONFIG_FILENAME = "bilibili.json"
 REQUIRED_COOKIE_FIELDS = ("SESSDATA", "bili_jct", "DedeUserID")
 TITLE_LIMIT = 80
-DEFAULT_TID = 21  # 生活
+DEFAULT_TID = 21  # 生活 · 日常
 SCHEDULE_LEAD_SEC = 2 * 60 * 60
+UPOS_LINES: tuple[str, ...] = ("bda2", "tx", "qn")
+PARTITIONS: tuple[dict[str, Any], ...] = (
+    {"tid": 21, "name": "生活 · 日常"},
+    {"tid": 188, "name": "科技 · 数码"},
+    {"tid": 201, "name": "知识 · 科学科普"},
+    {"tid": 207, "name": "知识 · 财经商业"},
+    {"tid": 17, "name": "游戏 · 单机游戏"},
+    {"tid": 171, "name": "游戏 · 电子竞技"},
+    {"tid": 181, "name": "影视 · 影视杂谈"},
+    {"tid": 5, "name": "娱乐"},
+    {"tid": 3, "name": "音乐"},
+    {"tid": 160, "name": "生活 · 综合"},
+)
+QR_GENERATE_URL = "https://passport.bilibili.com/x/passport-login/web/qrcode/generate"
+QR_POLL_URL = "https://passport.bilibili.com/x/passport-login/web/qrcode/poll"
+QR_SESSION_TTL_SEC = 240
+_QR_MAX_SESSIONS = 32
+_AUTH_CODES = frozenset({-101, -111, -102})
+_RISK_CODES = frozenset({21540, 21541, 21542, -352, -412})
+_RISK_KEYWORDS = ("验证码", "极验", "风控", "安全验证", "geetest", "captcha", "操作频繁", "请求过于频繁")
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 _jobs: dict[str, dict[str, Any]] = {}
 _jobs_lock = threading.Lock()
+_qr_sessions: dict[str, dict[str, Any]] = {}
+_qr_lock = threading.Lock()
 
 
 class BilibiliError(RuntimeError):
@@ -71,6 +97,7 @@ class BilibiliPublishRequest:
     scheduled_date: str | None = None
     timezone: str | None = None
     visibility: str = "private"
+    tid: int = DEFAULT_TID
 
 
 def config_path() -> Path:
@@ -123,7 +150,9 @@ def load_config() -> BilibiliConfig:
         except BilibiliError:
             logger.warning("环境变量 BILIBILI_COOKIE 缺少投稿所需字段")
             return BilibiliConfig(source="none")
-        return BilibiliConfig(cookie=cookie_header(parsed), nickname=nickname, uid=uid or parsed.get("DedeUserID", ""), source="env")
+        env_uid = parsed.get("DedeUserID", "")
+        env_nickname = nickname if (uid and env_uid and uid == env_uid) else ""
+        return BilibiliConfig(cookie=cookie_header(parsed), nickname=env_nickname, uid=env_uid, source="env")
     if file_cookie:
         return BilibiliConfig(cookie=file_cookie, nickname=nickname, uid=uid, source="file")
     return BilibiliConfig(source="none")
@@ -146,6 +175,8 @@ def save_config(cookie: str, nickname: str, uid: str) -> BilibiliConfig:
 
 
 def clear_config() -> None:
+    with _qr_lock:
+        _qr_sessions.clear()
     path = config_path()
     if path.exists():
         path.unlink()
@@ -162,16 +193,211 @@ def _headers(cookie: str, extra: dict[str, str] | None = None) -> dict[str, str]
     return headers
 
 
+def normalize_tid(tid: int | str | None) -> int:
+    """校验 B 站分区编号。空值回退到默认生活分区。"""
+    if tid is None or tid == "":
+        return DEFAULT_TID
+    try:
+        value = int(tid)
+    except (TypeError, ValueError) as exc:
+        raise BilibiliError(f"无效的 B 站分区编号: {tid}", 400) from exc
+    if value <= 0 or value > 99999:
+        raise BilibiliError(f"无效的 B 站分区编号: {tid}", 400)
+    return value
+
+
+def resolve_upos_lines(lines: Sequence[str] | None = None) -> tuple[str, ...]:
+    """返回本次投稿依次尝试的 UPOS CDN 线路列表。"""
+    candidates: list[str] = []
+    if lines:
+        raw_items = list(lines)
+    else:
+        env_line = (os.getenv("BILIBILI_UPCDN") or "").strip().lower()
+        raw_items = ([env_line] if env_line else []) + list(UPOS_LINES)
+    for item in raw_items:
+        line = str(item or "").strip().lower()
+        if line and line not in candidates:
+            candidates.append(line)
+    return tuple(candidates) or UPOS_LINES
+
+
+def _api_error(code: Any, message: Any, what: str) -> BilibiliError:
+    """把 B 站接口错误码映射成可读提示，明确识别登录过期与极验/风控拦截。"""
+    msg = str(message or "").strip()
+    lower = msg.lower()
+    if code in _AUTH_CODES or "未登录" in msg or "csrf" in lower:
+        return BilibiliError("B 站登录状态已过期，请重新扫码登录或更新 Cookie。", 401)
+    if code in _RISK_CODES or any(keyword in lower for keyword in _RISK_KEYWORDS):
+        detail = f"（{msg}）" if msg else ""
+        return BilibiliError(
+            f"B 站触发了安全验证（极验滑块/风控限制）{detail}。"
+            "请先在本机浏览器打开 B 站创作中心（member.bilibili.com）完成验证，或稍后重试、重新扫码登录。",
+            403,
+        )
+    if code == 21070 or ("重复" in msg and "稿件" in msg):
+        return BilibiliError(f"{what}失败：B 站提示稿件标题或内容重复，请修改标题后重试。", 400)
+    if code == 21015:
+        return BilibiliError("B 站定时发布时间无效，请确保晚于当前时间至少两小时。", 400)
+    return BilibiliError(msg or f"{what}失败")
+
+
 def _json_body(resp: requests.Response, what: str) -> dict[str, Any]:
+    if resp.status_code == 412:
+        raise BilibiliError(
+            "B 站触发了请求风控（HTTP 412）。请先在浏览器打开 member.bilibili.com，或更换网络/稍后重试。",
+            403,
+        )
+    if resp.status_code == 429:
+        raise BilibiliError("B 站请求过于频繁（HTTP 429），请稍后再试。", 429)
     try:
         data = resp.json()
     except ValueError as exc:
+        if resp.status_code == 401:
+            raise BilibiliError("B 站登录状态已过期，请重新扫码登录或更新 Cookie。", 401) from exc
+        if resp.status_code == 403:
+            raise _api_error(-352, f"HTTP {resp.status_code}", what) from exc
         raise BilibiliError(f"{what}失败（HTTP {resp.status_code}）") from exc
     if not isinstance(data, dict):
+        if resp.status_code == 401:
+            raise BilibiliError("B 站登录状态已过期，请重新扫码登录或更新 Cookie。", 401)
+        if resp.status_code == 403:
+            raise _api_error(-352, f"HTTP {resp.status_code}", what)
         raise BilibiliError(f"{what}失败")
     if resp.status_code >= 400:
+        if resp.status_code == 401:
+            raise BilibiliError(str(data.get("message") or "B 站登录状态已过期，请重新扫码登录或更新 Cookie。"), 401)
+        if resp.status_code == 403:
+            raise _api_error(-352, data.get("message") or f"HTTP {resp.status_code}", what)
         raise BilibiliError(str(data.get("message") or f"{what}失败（HTTP {resp.status_code}）"))
     return data
+
+
+def _prune_qr_sessions(now: float) -> None:
+    expired = [sid for sid, item in _qr_sessions.items() if now - item["created_at"] > QR_SESSION_TTL_SEC]
+    for sid in expired:
+        _qr_sessions.pop(sid, None)
+    if len(_qr_sessions) >= _QR_MAX_SESSIONS:
+        oldest = sorted(_qr_sessions.items(), key=lambda pair: pair[1]["created_at"])
+        for sid, _ in oldest[: len(_qr_sessions) - _QR_MAX_SESSIONS + 1]:
+            _qr_sessions.pop(sid, None)
+
+
+def make_qr_data_url(qr_url: str) -> str:
+    """把登录链接编码为本地 PNG data URL，不依赖任何第三方二维码服务。"""
+    import qrcode
+
+    qr = qrcode.QRCode(border=2, box_size=8)
+    qr.add_data(qr_url)
+    qr.make(fit=True)
+    image = qr.make_image(fill_color="black", back_color="white")
+    buf = io.BytesIO()
+    image.save(buf, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def start_qr_login(session: requests.Session | None = None) -> dict[str, Any]:
+    """向 B 站申请 Web 扫码登录二维码，会话保存在本机内存中。"""
+    http = session or requests.Session()
+    try:
+        resp = http.get(
+            QR_GENERATE_URL,
+            headers={"User-Agent": UA, "Referer": "https://passport.bilibili.com/login"},
+            timeout=15,
+        )
+    except requests.RequestException as exc:
+        raise BilibiliError(f"获取 B 站登录二维码失败（{type(exc).__name__}）") from exc
+    data = _json_body(resp, "获取登录二维码")
+    if data.get("code") != 0:
+        raise _api_error(data.get("code"), data.get("message"), "获取登录二维码")
+    info = data.get("data") if isinstance(data.get("data"), dict) else {}
+    qr_url = str(info.get("url") or "").strip()
+    qrcode_key = str(info.get("qrcode_key") or "").strip()
+    if not qr_url or not qrcode_key:
+        raise BilibiliError("获取登录二维码失败：B 站未返回有效二维码数据")
+    qr_image = make_qr_data_url(qr_url)
+    session_id = uuid.uuid4().hex
+    now = time.monotonic()
+    with _qr_lock:
+        _prune_qr_sessions(now)
+        _qr_sessions[session_id] = {"qrcode_key": qrcode_key, "created_at": now}
+    return {
+        "ok": True,
+        "session_id": session_id,
+        "qr_url": qr_url,
+        "qr_image": qr_image,
+        "expires_in": 180,
+    }
+
+
+def _extract_qr_cookies(resp: requests.Response, info: dict[str, Any], session: requests.Session | None = None) -> dict[str, str]:
+    """从 Set-Cookie 响应头、Session CookieJar 与回调 URL 参数提取投稿所需的三个 Cookie 字段。"""
+    merged: dict[str, str] = {}
+    url_text = str(info.get("url") or "").strip()
+    if url_text:
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(url_text).query)
+        for key, values in query.items():
+            if values and values[0]:
+                merged[key] = values[0]
+    for source in (getattr(session, "cookies", None), getattr(resp, "cookies", None)):
+        if source is None:
+            continue
+        if hasattr(source, "get_dict"):
+            for key, value in source.get_dict().items():
+                if value:
+                    merged[str(key)] = str(value)
+        elif isinstance(source, dict):
+            for key, value in source.items():
+                if value:
+                    merged[str(key)] = str(value)
+    return parse_cookie(cookie_header(merged))
+
+
+def poll_qr_login(session_id: str, session: requests.Session | None = None) -> dict[str, Any]:
+    """轮询 B 站扫码状态；确认后自动校验并持久化 Cookie（不把 Cookie 返给前端）。"""
+    sid = (session_id or "").strip()
+    with _qr_lock:
+        entry = _qr_sessions.get(sid)
+    if not entry:
+        raise BilibiliError("扫码会话不存在或已过期，请重新生成二维码。", 404)
+    if time.monotonic() - entry["created_at"] > QR_SESSION_TTL_SEC:
+        with _qr_lock:
+            _qr_sessions.pop(sid, None)
+        return {"ok": True, "status": "expired", "message": "二维码已过期，请刷新重试。"}
+    http = session or requests.Session()
+    try:
+        resp = http.get(
+            QR_POLL_URL,
+            params={"qrcode_key": entry["qrcode_key"]},
+            headers={"User-Agent": UA, "Referer": "https://passport.bilibili.com/login"},
+            timeout=15,
+        )
+    except requests.RequestException as exc:
+        raise BilibiliError(f"查询扫码状态失败（{type(exc).__name__}）") from exc
+    data = _json_body(resp, "查询扫码状态")
+    if data.get("code") != 0:
+        raise _api_error(data.get("code"), data.get("message"), "查询扫码状态")
+    info = data.get("data") if isinstance(data.get("data"), dict) else {}
+    poll_code = info.get("code")
+    if poll_code == 86101:
+        return {"ok": True, "status": "pending", "message": "等待 B 站 App 扫码"}
+    if poll_code == 86090:
+        return {"ok": True, "status": "scanned", "message": "已扫码，请在手机 B 站 App 确认登录"}
+    if poll_code == 86038:
+        with _qr_lock:
+            _qr_sessions.pop(sid, None)
+        return {"ok": True, "status": "expired", "message": "二维码已过期，请刷新重试。"}
+    if poll_code == 0:
+        with _qr_lock:
+            _qr_sessions.pop(sid, None)
+        parsed = _extract_qr_cookies(resp, info, session=http)
+        account = verify_cookie(cookie_header(parsed), session=http)
+        cfg = save_config(account["cookie"], account["nickname"], account["uid"])
+        payload: dict[str, Any] = {"ok": True, "status": "confirmed", **cfg.public()}
+        if cfg.source == "env":
+            payload["note"] = "已保存到文件，但当前进程用的是环境变量 BILIBILI_COOKIE"
+            payload["saved_fallback"] = {"nickname": account["nickname"], "uid": account["uid"]}
+        return payload
+    raise _api_error(poll_code, info.get("message"), "扫码登录")
 
 
 def verify_cookie(raw: str, session: requests.Session | None = None) -> dict[str, str]:
@@ -284,7 +510,6 @@ def upload_cover(
         raise BilibiliError("封面是空的")
     parsed = parse_cookie(cookie)
     header = cookie_header(parsed)
-    import base64
     data_uri = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii")
     resp = (session or requests.Session()).post(
         "https://member.bilibili.com/x/vu/web/cover/up",
@@ -295,7 +520,7 @@ def upload_cover(
     )
     result = _json_body(resp, "上传封面")
     if result.get("code") != 0:
-        raise BilibiliError(str(result.get("message") or "上传封面失败"))
+        raise _api_error(result.get("code"), result.get("message"), "上传封面")
     info = result.get("data") if isinstance(result.get("data"), dict) else {}
     url = str(info.get("url") or "").strip()
     if not url.startswith(("http://", "https://")):
@@ -314,32 +539,14 @@ def _upload_url(preupload: dict[str, Any]) -> str:
     return f"{endpoint}/{upos}"
 
 
-def upload_video(
-    cookie: str,
-    video_path: Path,
-    *,
-    title: str,
-    description: str,
-    private: bool,
-    dtime: int | None,
-    session: requests.Session | None = None,
-    cover_jpeg: bytes | None = None,
-    project_id: str | None = None,
-    clip_id: str | None = None,
-    tags: list[str] | None = None,
-) -> dict[str, Any]:
-    """把一个 mp4 投稿到 B 站，返回 bvid / aid。
-
-    封面：优先调用方传入的设计封面 / 已落盘封面；没有就成片截帧。
-    封面任一环节失败都不挡投稿。
-    """
-    parsed = parse_cookie(cookie)
-    header = cookie_header(parsed)
-    path = Path(video_path)
-    size = path.stat().st_size
-    if size <= 0:
-        raise BilibiliError("成片是空的")
-    http = session or requests.Session()
+def _upload_via_line(
+    http: requests.Session,
+    header: str,
+    path: Path,
+    size: int,
+    upcdn: str,
+) -> tuple[str, int]:
+    """通过单条 UPOS CDN 线路完成 preupload + 分片上传 + 合并，返回 (filename, biz_id)。"""
     pre = http.get(
         "https://member.bilibili.com/preupload",
         headers=_headers(header),
@@ -351,14 +558,16 @@ def upload_video(
             "ssl": 0,
             "version": "2.14.0",
             "build": "2140000",
-            "upcdn": "bda2",
+            "upcdn": upcdn,
             "probe_version": "20221109",
         },
         timeout=30,
     )
     preupload = _json_body(pre, "预上传")
+    if preupload.get("code") not in (None, 0):
+        raise _api_error(preupload.get("code"), preupload.get("message"), "预上传")
     if preupload.get("OK") != 1:
-        raise BilibiliError(str(preupload.get("message") or "预上传失败"))
+        raise _api_error(preupload.get("code"), preupload.get("message"), "预上传")
     url = _upload_url(preupload)
     auth = str(preupload.get("auth") or "")
     if not auth:
@@ -404,6 +613,12 @@ def upload_video(
                 timeout=120,
             )
             text = (put.text or "").strip()
+            if put.status_code == 401:
+                raise BilibiliError("B 站登录状态已过期，请重新扫码登录或更新 Cookie。", 401)
+            if put.status_code in (403, 412):
+                raise _api_error(-352, text or f"HTTP {put.status_code}", "分片上传")
+            if put.status_code == 429:
+                raise BilibiliError("B 站请求过于频繁（HTTP 429），请稍后再试。", 429)
             if put.status_code >= 400 or (text and text != "MULTIPART_PUT_SUCCESS"):
                 raise BilibiliError(f"分片上传失败: {text or put.status_code}")
     merged = http.post(
@@ -426,6 +641,58 @@ def upload_video(
     filename = os.path.splitext(key.removeprefix("upos://").lstrip("/"))[0]
     if not filename:
         raise BilibiliError("合并分片没有返回文件名")
+    return filename, biz_id
+
+
+def upload_video(
+    cookie: str,
+    video_path: Path,
+    *,
+    title: str,
+    description: str,
+    private: bool,
+    dtime: int | None,
+    session: requests.Session | None = None,
+    cover_jpeg: bytes | None = None,
+    project_id: str | None = None,
+    clip_id: str | None = None,
+    tags: list[str] | None = None,
+    tid: int = DEFAULT_TID,
+    lines: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """把一个 mp4 投稿到 B 站，返回 bvid / aid / line / tid。
+
+    UPOS 线路按 bda2 → tx → qn 自动容灾切换（鉴权失效或风控拦截直接报错不盲试）。
+    封面：优先调用方传入的设计封面 / 已落盘封面；没有就成片截帧。
+    封面任一环节失败都不挡投稿。
+    """
+    parsed = parse_cookie(cookie)
+    header = cookie_header(parsed)
+    target_tid = normalize_tid(tid)
+    path = Path(video_path)
+    size = path.stat().st_size
+    if size <= 0:
+        raise BilibiliError("成片是空的")
+    http = session or requests.Session()
+    filename = ""
+    biz_id = 0
+    used_line = ""
+    line_errors: list[str] = []
+    for upcdn in resolve_upos_lines(lines):
+        try:
+            filename, biz_id = _upload_via_line(http, header, path, size, upcdn)
+            used_line = upcdn
+            break
+        except BilibiliError as exc:
+            if exc.status_code in (401, 403, 429):
+                raise
+            logger.warning("B 站 UPOS 线路 %s 上传失败，尝试切换线路: %s", upcdn, exc)
+            line_errors.append(f"{upcdn}: {exc}")
+        except requests.RequestException as exc:
+            logger.warning("B 站 UPOS 线路 %s 网络异常，尝试切换线路: %s", upcdn, type(exc).__name__)
+            line_errors.append(f"{upcdn}: {type(exc).__name__}")
+    if not used_line:
+        raise BilibiliError(f"B 站视频上传失败，已尝试所有线路（{'；'.join(line_errors)}）")
     cover_url = ""
     try:
         jpeg = cover_jpeg
@@ -448,6 +715,7 @@ def upload_video(
         csrf=parsed["bili_jct"],
         filename=filename,
         cid=biz_id,
+        tid=target_tid,
         cover=cover_url,
         tags=tags,
     )
@@ -460,13 +728,13 @@ def upload_video(
     )
     result = _json_body(submitted, "投稿")
     if result.get("code") != 0:
-        raise BilibiliError(str(result.get("message") or "投稿失败"))
+        raise _api_error(result.get("code"), result.get("message"), "投稿")
     data = result.get("data") if isinstance(result.get("data"), dict) else {}
     bvid = str(data.get("bvid") or "")
     aid = data.get("aid")
     if not bvid:
         raise BilibiliError("投稿没有返回 BV 号")
-    return {"bvid": bvid, "aid": aid, "url": f"https://www.bilibili.com/video/{bvid}"}
+    return {"bvid": bvid, "aid": aid, "url": f"https://www.bilibili.com/video/{bvid}", "line": used_line, "tid": target_tid}
 
 
 def _write_record(project_id: str, record: dict[str, Any]) -> None:
@@ -482,6 +750,8 @@ def publish_clip(req: BilibiliPublishRequest, session: requests.Session | None =
     cfg = load_config()
     if not cfg.configured:
         raise BilibiliError("还没有配置 B 站账号")
+    target_tid = normalize_tid(req.tid)
+    dtime = schedule_unix(req.scheduled_date, req.timezone)
     variant_cover = None
     if req.output_variant_id:
         from backend.services.studio import publish_kit
@@ -505,8 +775,8 @@ def publish_clip(req: BilibiliPublishRequest, session: requests.Session | None =
     if not title:
         title = f"切片 {req.clip_id}"
     description = req.description if req.description is not None else post.get("description", "")
-    dtime = schedule_unix(req.scheduled_date, req.timezone)
     video_path = Path(export["path"])
+    dtime = schedule_unix(req.scheduled_date, req.timezone)
     uploaded = upload_video(
         cfg.cookie,
         video_path,
@@ -519,6 +789,7 @@ def publish_clip(req: BilibiliPublishRequest, session: requests.Session | None =
         clip_id=None if req.output_variant_id else req.clip_id,
         cover_jpeg=variant_cover.read_bytes() if variant_cover else None,
         tags=post.get("tags") or None,
+        tid=target_tid,
     )
     request_id = str(uuid.uuid4())
     record = {
@@ -529,6 +800,8 @@ def publish_clip(req: BilibiliPublishRequest, session: requests.Session | None =
         "clip_id": req.clip_id,
         "platforms": ["bilibili"],
         "title": title[:TITLE_LIMIT],
+        "tid": uploaded.get("tid", normalize_tid(req.tid)),
+        "line": uploaded.get("line"),
         "preset": export.get("preset", "bilibili"),
         "path": str(video_path),
         **({"studio_job_id": clip["studio_job_id"], "revision": clip["revision"]} if clip.get("source_type") == "studio" else {}),
@@ -573,7 +846,7 @@ def cancel_record(project_id: str, request_id: str, session: requests.Session | 
     )
     data = _json_body(resp, "取消排期")
     if data.get("code") not in (0, None):
-        raise BilibiliError(str(data.get("message") or "取消失败"))
+        raise _api_error(data.get("code"), data.get("message"), "取消排期")
     record["status"] = "cancelled"
     record["cancelled_at"] = datetime.now(timezone.utc).isoformat()
     path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")

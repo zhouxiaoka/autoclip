@@ -493,12 +493,10 @@ def export_clip(
 @server.tool(
     name="publish_clip",
     description=(
-        "把一条切片经 Upload-Post 发到海外平台（tiktok / instagram / youtube / facebook / linkedin / x / threads / "
-        "pinterest / bluesky …），一次可发多个平台。内部先按预设渲成片（竖屏平台默认 shorts 9:16），再异步提交；"
-        "返回 request_id，用 get_publish_status 查各平台结果。需要先配置 Upload-Post API Key"
-        "（环境变量 UPLOAD_POST_API_KEY，或 autoclip publish --api-key … --save）和 profile（user）。"
-        "extra 可透传平台字段，如 {\"privacy_level\": \"SELF_ONLY\", \"privacyStatus\": \"unlisted\"}；"
-        "scheduled_date（ISO-8601）定时发布。"
+        "把一条切片发到 B 站（bilibili，本机 Cookie 直投）或海外平台（经 Upload-Post：tiktok / instagram / youtube / "
+        "facebook / linkedin / x / threads / pinterest / bluesky …），一次可发多个平台。内部先按预设渲成片，再提交；"
+        "海外平台返回 request_id（用 get_publish_status 查结果），B 站直投返回 bvid / url。"
+        "extra 可透传海外平台字段；tid / visibility 控制 B 站分区与可见范围；scheduled_date（ISO-8601）定时发布。"
     ),
 )
 def publish_clip(
@@ -514,15 +512,111 @@ def publish_clip(
     scheduled_date: Optional[str] = None,
     timezone: Optional[str] = None,
     extra: Optional[Dict[str, Any]] = None,
+    tid: int = 21,
+    visibility: str = "private",
 ) -> Dict[str, Any]:
+    from backend.services import bilibili_publisher as bili
     from backend.services import upload_post_publisher as up
 
+    overseas_raw: List[str] = []
+    want_bili = False
+    for raw in platforms:
+        for part in str(raw).replace(";", ",").split(","):
+            name = part.strip().lower()
+            if not name:
+                continue
+            if name in ("bilibili", "b站"):
+                want_bili = True
+            else:
+                overseas_raw.append(name)
+
     try:
-        return up.publish_clip(up.PublishRequest(
-            project_id=project_id, clip_id=clip_id, platforms=platforms, user=user, preset=preset,
+        if want_bili and not overseas_raw:
+            record = bili.publish_clip(bili.BilibiliPublishRequest(
+                project_id=project_id, clip_id=clip_id, title=title, description=description,
+                subtitles=subtitles, title_card=title_card, scheduled_date=scheduled_date,
+                timezone=timezone, visibility=visibility, tid=tid,
+            ))
+            return {"ok": True, **record}
+        if not want_bili:
+            return up.publish_clip(up.PublishRequest(
+                project_id=project_id, clip_id=clip_id, platforms=overseas_raw or platforms, user=user, preset=preset,
+                title=title, description=description, subtitles=subtitles, title_card=title_card,
+                scheduled_date=scheduled_date, timezone=timezone, extra=extra or {},
+            ))
+        up_res: Dict[str, Any] | None = None
+        up_err: str | None = None
+        try:
+            up_res = up.publish_clip(up.PublishRequest(
+                project_id=project_id, clip_id=clip_id, platforms=overseas_raw, user=user, preset=preset,
+                title=title, description=description, subtitles=subtitles, title_card=title_card,
+                scheduled_date=scheduled_date, timezone=timezone, extra=extra or {},
+            ))
+        except Exception as e:  # noqa: BLE001
+            up_err = str(e)[:500]
+
+        bili_rec: Dict[str, Any] | None = None
+        bili_err: str | None = None
+        try:
+            bili_rec = bili.publish_clip(bili.BilibiliPublishRequest(
+                project_id=project_id, clip_id=clip_id, title=title, description=description,
+                subtitles=subtitles, title_card=title_card, scheduled_date=scheduled_date,
+                timezone=timezone, visibility=visibility, tid=tid,
+            ))
+        except Exception as e:  # noqa: BLE001
+            bili_err = str(e)[:500]
+
+        up_out = up_res if up_res is not None else {"ok": False, "error": up_err}
+        bili_out = {"ok": True, **bili_rec} if bili_rec is not None else {"ok": False, "error": bili_err}
+        if up_err or bili_err:
+            errors = [err for err in (up_err, bili_err) if err]
+            return {
+                "ok": False,
+                "partial": (up_res is not None) or (bili_rec is not None),
+                "error": "；".join(errors)[:500],
+                "upload_post": up_out,
+                "bilibili": bili_out,
+            }
+        return {"ok": True, "upload_post": up_out, "bilibili": bili_out}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": str(e)[:500]}
+
+
+@server.tool(
+    name="publish_bilibili",
+    description=(
+        "把一条切片直接投稿到 B 站（无需第三方网关，使用本机已登录的 B 站账号）。"
+        "支持 Studio 成品（clip_id='studio-...' 或传 output_variant_id）与普通切片；"
+        "UPOS 自动多线路容灾（bda2 / tx / qn）；默认 visibility='private'（仅自己可见），"
+        "tid 默认 21（生活·日常；如 188 科技、201 知识科普、17 游戏）；"
+        "scheduled_date（ISO-8601）定时发布需晚于当前时间至少 2 小时。"
+        "未配置账号时可在桌面端「设置 → 发布」扫码登录，或运行 `autoclip publish --bilibili-login`。"
+    ),
+)
+def publish_bilibili(
+    project_id: str,
+    clip_id: str,
+    title: Optional[str] = None,
+    description: Optional[str] = None,
+    tid: int = 21,
+    visibility: str = "private",
+    subtitles: bool = True,
+    title_card: bool = True,
+    scheduled_date: Optional[str] = None,
+    timezone: Optional[str] = None,
+    output_variant_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    from backend.services import bilibili_publisher as bili
+
+    if visibility not in ("private", "public"):
+        return {"ok": False, "error": "visibility 只能是 private 或 public"}
+    try:
+        record = bili.publish_clip(bili.BilibiliPublishRequest(
+            project_id=project_id, clip_id=clip_id, output_variant_id=output_variant_id,
             title=title, description=description, subtitles=subtitles, title_card=title_card,
-            scheduled_date=scheduled_date, timezone=timezone, extra=extra or {},
+            scheduled_date=scheduled_date, timezone=timezone, visibility=visibility, tid=tid,
         ))
+        return {"ok": True, **record}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": str(e)[:500]}
 
@@ -542,15 +636,24 @@ def get_publish_status(request_id: str, project_id: Optional[str] = None) -> Dic
 
 @server.tool(
     name="list_publish_profiles",
-    description="Upload-Post API Key 下的 profile（user）列表及各自已连接的平台；用户不知道该填哪个 user 时先调这个。同时返回当前配置是否就绪。",
+    description="查看 Upload-Post profile / 已连接海外平台，以及本机 B 站账号配置状态与可用分区。",
 )
 def list_publish_profiles() -> Dict[str, Any]:
+    from backend.services import bilibili_publisher as bili
     from backend.services import upload_post_publisher as up
 
     cfg = up.load_config()
-    out: Dict[str, Any] = {"configured": cfg.configured, "source": cfg.source, "default_user": cfg.user, "platforms": up.PLATFORMS}
+    bcfg = bili.load_config()
+    out: Dict[str, Any] = {
+        "configured": cfg.configured,
+        "source": cfg.source,
+        "default_user": cfg.user,
+        "platforms": up.PLATFORMS,
+        "bilibili": bcfg.public(),
+        "bilibili_partitions": list(bili.PARTITIONS),
+    }
     if not cfg.configured:
-        out["hint"] = "先设置 UPLOAD_POST_API_KEY 或 `autoclip publish --api-key … --user … --save`（https://app.upload-post.com/api-keys）"
+        out["hint"] = "先设置 UPLOAD_POST_API_KEY 或 `autoclip publish --api-key … --user … --save`（https://app.upload-post.com/api-keys）；B 站可用 `autoclip publish --bilibili-login` 扫码登录"
         return out
     try:
         out["profiles"] = up.list_profiles(cfg)

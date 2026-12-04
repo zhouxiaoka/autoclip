@@ -19,7 +19,9 @@ from backend.core.failure_codes import UserFacingError
 BUILTIN_TEMPLATE_IDS = ('editorial', 'street', 'news', 'cinema')
 HTML_TEMPLATE_IDS = BUILTIN_TEMPLATE_IDS
 STYLE_IDS = (*HTML_TEMPLATE_IDS, 'classic')
-SAFE_AREAS = ('xiaohongshu', 'douyin', 'tiktok', 'instagram_reels', 'youtube_shorts')
+from backend.services.platform_strategy import PORTRAIT_SAFE_AREAS
+
+SAFE_AREAS = PORTRAIT_SAFE_AREAS
 PACKAGING_FIELDS = ('title_lines', 'cues', 'kicker', 'emphasis', 'numbers', 'gloss', 'speakers', 'stickers')
 
 TEMPLATE_ID_RE = re.compile(r'^[a-z][a-z0-9_-]{1,31}$')
@@ -245,7 +247,10 @@ class OverlaySpec(BaseModel):
     # Optional behind-subject HTML layer (used when base.subject_layer is True).
     back_entry: Literal['back.html'] | None = None
     slots: dict[str, SlotSpec | list[SlotSpec]]
-    safe_area: Literal['xiaohongshu', 'douyin', 'tiktok', 'instagram_reels', 'youtube_shorts']
+    safe_area: Literal[
+        'douyin', 'xiaohongshu', 'wechat_channels', 'kuaishou',
+        'tiktok', 'instagram_reels', 'youtube_shorts', 'threads', 'bluesky',
+    ]
     limits: dict[str, float | int]
 
     @model_validator(mode='after')

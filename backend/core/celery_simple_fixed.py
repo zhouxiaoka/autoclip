@@ -52,7 +52,6 @@ celery_app.conf.update(
         'backend.tasks.video.*': {'queue': 'upload'},
         'backend.tasks.notification.*': {'queue': 'notification'},
         'backend.tasks.maintenance.*': {'queue': 'maintenance'},
-        'backend.tasks.upload.*': {'queue': 'upload'},
     },
     
     # 禁用自动发现，手动注册任务

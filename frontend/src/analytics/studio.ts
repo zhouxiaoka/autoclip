@@ -127,7 +127,7 @@ export function trackLegacyEntry(properties: Record<string, unknown>, assigned: 
 export type VariantProperties = { strategy_id?: string; template?: string; packaging_style?: string; framing?: string; artifact_type?: 'video' | 'publish_kit' | 'combined' | 'cover_3x4'; outro_applied?: boolean; recommended_template?: string; accepted_recommendation?: boolean }
 
 /** Share intent only: which enum target, never the caption, title or link text. */
-export function trackOutputShare(projectId: string, properties: { share_target: 'copy_caption' | 'use_case_discussion' | 'copy_and_save' | 'github_star' } & VariantProperties) {
+export function trackOutputShare(projectId: string, properties: { share_target: 'copy_caption' | 'use_case_discussion' | 'copy_and_save' | 'github_star' | 'creator_launcher' } & VariantProperties) {
   captureBusinessEvent('studio_output_shared', safeStudioProperties({ ...workflow.context(projectId), ...properties }))
 }
 

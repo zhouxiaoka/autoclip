@@ -19,7 +19,7 @@ function plain(value) {
   return JSON.parse(JSON.stringify(value))
 }
 
-const memory = load('../src/features/studio/platformMemory.ts')
+const memory = require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/features/studio/platformMemory.ts'))
 const paste = load('../src/features/studio/pasteStart.ts')
 const readiness = load('../src/features/studio/importReadiness.ts')
 const legacy = load('../src/features/studio/legacyEntrypoints.ts')

@@ -2,7 +2,7 @@ import { socialPublishObserved, socialPublishOutcome } from '../analytics/studio
 import { workflow } from '../analytics/observer'
 import i18n, { t } from '../i18n'
 import { useTranslation } from 'react-i18next'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import type { PostCopy } from '../features/studio/types'
 import './publish-clip.css'
@@ -12,7 +12,21 @@ import { mediaUrl, projectApi } from '../services/api'
 import { Btn, Icon, ProgressLine, Row, Segmented, StatusDot } from '../ui'
 import { openExternalLink } from '../utils/externalLinks'
 import { publishGuideHref } from '../publish/guide'
-import { bilibiliApi, type BilibiliJobView } from '../publish/bilibiliApi'
+import {
+  bilibiliApi, DEFAULT_BILIBILI_PARTITIONS, type BilibiliJobView, type BilibiliPartition,
+} from '../publish/bilibiliApi'
+import {
+  connectorsApi,
+  onConnectorsChanged,
+  type BlueskyPublishJobView,
+  type ConnectorsOverview,
+  type ZernioPublishJobView,
+} from '../publish/connectorsApi'
+import {
+  PlatformAuthDialog,
+  PlatformConnectorsDialog,
+  type AuthDialogTarget,
+} from '../publish/PlatformConnectors'
 import { coverApi, type CoverView } from '../publish/coverApi'
 import {
   buildSchedule, defaultPlatforms, platformLabel, privateExtra, publishDestinations, readApiDetail, renderPreset,
@@ -22,7 +36,25 @@ import { uploadPostApi, type PlatformResult, type PublishJobView, type UploadPos
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-type Track = { kind: 'upload-post' | 'bilibili'; jobId: string }
+type Track = { kind: 'upload-post' | 'bilibili' | 'zernio' | 'bluesky'; jobId: string; later: boolean }
+type SettledOutcome = {
+  failed: boolean
+  scheduled: boolean
+  accepted: boolean
+  results: PlatformResult[]
+  error?: string
+}
+
+const PUBLISHABLE_CATALOG: readonly AuthDialogTarget[] = [
+  'bilibili',
+  'youtube',
+  'tiktok',
+  'instagram',
+  'x',
+  'linkedin',
+  'threads',
+  'bluesky',
+]
 
 function isNotFound(error: unknown, detail: string): boolean {
   const response = (error as { response?: { status: number; data?: { detail?: string } } })?.response
@@ -44,36 +76,63 @@ function coverPlatform(platforms: string[]): 'bilibili' | 'douyin' {
   return 'bilibili'
 }
 
-function settleJob(job: PublishJobView | BilibiliJobView, later: boolean): {
+function settleJob(
+  job: PublishJobView | BilibiliJobView | ZernioPublishJobView | BlueskyPublishJobView,
+  later: boolean,
+): {
   pending: boolean
   failed: boolean
   scheduled: boolean
+  accepted: boolean
   results: PlatformResult[]
   error?: string
 } {
+  const warning = 'warning' in job && job.warning ? job.warning : undefined
   if (job.status === 'failed') {
-    return { pending: false, failed: true, scheduled: false, results: [], error: job.error }
+    const accepted = Boolean('accepted_post_id' in job && job.accepted_post_id)
+    return { pending: false, failed: true, scheduled: false, accepted, results: [], error: job.error }
   }
   if (job.status === 'queued' || job.status === 'running') {
-    return { pending: true, failed: false, scheduled: false, results: [] }
+    return { pending: true, failed: false, scheduled: false, accepted: false, results: [] }
   }
   const direct = 'results' in job && job.results ? job.results : []
-  if (job.status === 'completed' || job.status === 'scheduled') {
-    return { pending: false, failed: false, scheduled: job.status === 'scheduled' || later, results: direct }
+  if (job.status === 'scheduled') {
+    return { pending: false, failed: false, scheduled: true, accepted: true, results: direct, error: warning }
+  }
+  if (job.status === 'completed') {
+    return {
+      pending: false,
+      failed: direct.some((item) => !item.success && !item.skipped),
+      scheduled: later,
+      accepted: direct.some((item) => item.success || item.fallback_to_inbox),
+      results: direct,
+      error: warning,
+    }
   }
   if (job.status === 'submitted') {
     const remote = 'remote' in job ? job.remote : undefined
-    const results = remote?.results || direct
-    if (later) return { pending: false, failed: false, scheduled: true, results }
-    if (!remote?.final) return { pending: true, failed: false, scheduled: false, results }
+    const results = remote?.results?.length ? remote.results : direct
+    if (later) return { pending: false, failed: false, scheduled: true, accepted: true, results, error: warning }
+    if (!remote?.final) return { pending: true, failed: false, scheduled: false, accepted: true, results }
+    const remoteStatus = 'status' in remote ? remote.status : undefined
+    const remoteOk = 'ok' in remote ? remote.ok : undefined
+    const remoteFailed = remoteStatus === 'failed'
+      || remoteStatus === 'not_found'
+      || remoteOk === false
+      || results.some((item) => !item.success && !item.skipped)
+    const accepted = results.some((item) => item.success || item.fallback_to_inbox)
+      || remoteStatus === 'not_found'
+    const remoteError = remoteFailed ? (remote.message || undefined) : undefined
     return {
       pending: false,
-      failed: results.some((item) => !item.success && !item.skipped),
+      failed: remoteFailed,
       scheduled: false,
+      accepted,
       results,
+      error: remoteError || warning,
     }
   }
-  return { pending: true, failed: false, scheduled: false, results: [] }
+  return { pending: true, failed: false, scheduled: false, accepted: false, results: [] }
 }
 
 function defaultWhen(): string {
@@ -123,10 +182,19 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const [clipAttempt, setClipAttempt] = useState(0)
   const targetConfirmed = embedded || target === 'confirmed'
   const [loading, setLoading] = useState(true)
+  const [overview, setOverview] = useState<ConnectorsOverview | null>(null)
   const [configured, setConfigured] = useState(false)
   const [biliConfigured, setBiliConfigured] = useState(false)
+  const [bskyConfigured, setBskyConfigured] = useState(false)
+  const [zernioConfigured, setZernioConfigured] = useState(false)
+  const [zernioPlatforms, setZernioPlatforms] = useState<string[]>([])
+  const [zernioReconnect, setZernioReconnect] = useState<string[]>([])
+  const [biliPartitions, setBiliPartitions] = useState<BilibiliPartition[]>(() => DEFAULT_BILIBILI_PARTITIONS || [])
+  const [biliTid, setBiliTid] = useState<number>(21)
   const [profiles, setProfiles] = useState<UploadPostProfile[]>([])
   const [user, setUser] = useState('')
+  const userRef = useRef('')
+  userRef.current = user
   const [selected, setSelected] = useState<string[]>([])
   const [visibility, setVisibility] = useState<PublishVisibility>('private')
   const [when, setWhen] = useState<'now' | 'later'>('now')
@@ -143,7 +211,6 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const [error, setError] = useState<string | null>(null)
   const [results, setResults] = useState<PlatformResult[]>([])
   const [cover, setCover] = useState<CoverView | null>(null)
-  // Keep an untouched field distinct from one the user cleared while the cover was loading.
   const [defaultCoverTitle, setDefaultCoverTitle] = useState('')
   const [editedCoverTitle, setEditedCoverTitle] = useState<string>()
   const coverTitle = editedCoverTitle ?? defaultCoverTitle
@@ -151,7 +218,76 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const [coverBadge = '', setCoverBadge] = useState<string>()
   const [coverBusy, setCoverBusy] = useState(false)
   const [coverHint, setCoverHint] = useState<string | null>(null)
+  const [tiktokConsent, setTiktokConsent] = useState(false)
+  const [authDialogTarget, setAuthDialogTarget] = useState<AuthDialogTarget | null>(null)
+  const [connectorsOpen, setConnectorsOpen] = useState(false)
+  const [pendingRecovery, setPendingRecovery] = useState(false)
+  const activeTracksRef = useRef<Map<Track['kind'], Track>>(new Map())
+  const settledOutcomesRef = useRef<Map<string, SettledOutcome>>(new Map())
+  const startupFailuresRef = useRef<PlatformResult[]>([])
+  const startupErrorsRef = useRef<string[]>([])
+  const overviewReqRef = useRef(0)
   const coverJob = useRef(0)
+
+  const applyOverview = useCallback((data: ConnectorsOverview, autoSelectPlatform?: string) => {
+    overviewReqRef.current += 1
+    setOverview(data)
+    const upCh = data.channels.upload_post
+    const biliCh = data.channels.bilibili
+    const bskyCh = data.channels.bluesky
+    const zCh = data.channels.zernio
+    setConfigured(Boolean(upCh?.configured))
+    setBiliConfigured(Boolean(biliCh?.configured))
+    setBskyConfigured(Boolean(bskyCh?.configured))
+    setZernioConfigured(Boolean(zCh?.configured))
+    setZernioPlatforms(zCh?.connected_platforms || [])
+    setZernioReconnect(zCh?.reconnect_platforms || [])
+    if (biliCh?.partitions?.length) setBiliPartitions(biliCh.partitions)
+    const list = upCh?.profiles || []
+    const currentSelected = userRef.current
+    const nextUser = (currentSelected && list.some((p) => p.username === currentSelected))
+      ? currentSelected
+      : (list.some((p) => p.username === upCh?.user) ? (upCh?.user || '') : (list[0]?.username || upCh?.user || ''))
+    setProfiles(list)
+    setUser(nextUser)
+    const upConnected = list.find((p) => p.username === nextUser)?.connected_platforms || []
+    const combinedOverseas = Array.from(new Set([...(zCh?.connected_platforms || []), ...upConnected]))
+    const available = Array.from(new Set([
+      ...publishDestinations(combinedOverseas, Boolean(biliCh?.configured)),
+      ...(bskyCh?.configured ? ['bluesky'] : []),
+    ]))
+    setSelected((cur) => {
+      const stillValid = cur.filter((p) => available.includes(p))
+      if (autoSelectPlatform && available.includes(autoSelectPlatform)) {
+        return Array.from(new Set([...stillValid, autoSelectPlatform]))
+      }
+      if (autoSelectPlatform && (zCh?.connected_platforms?.length || upConnected.length)) {
+        const freshlyLit = combinedOverseas.filter((p) => available.includes(p))
+        if (freshlyLit.length) return Array.from(new Set([...stillValid, ...freshlyLit]))
+      }
+      return stillValid.length ? stillValid : defaultPlatforms(available)
+    })
+  }, [])
+
+  const refreshOverview = useCallback(async (autoSelectPlatform?: string) => {
+    const reqId = ++overviewReqRef.current
+    try {
+      const fresh = await connectorsApi.getOverview(true)
+      if (overviewReqRef.current !== reqId) return
+      if (fresh && fresh.channels) {
+        applyOverview(fresh, autoSelectPlatform)
+      }
+    } catch {
+      // Ignore transient refresh failure so active draft/publish state stays intact.
+    }
+  }, [applyOverview])
+
+  useEffect(() => {
+    if (typeof onConnectorsChanged !== 'function') return
+    return onConnectorsChanged(() => {
+      void refreshOverview()
+    })
+  }, [refreshOverview])
 
   useEffect(() => {
     if (embedded) return
@@ -171,8 +307,6 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           return
         }
 
-        // This read checks the same project-scoped clip metadata as both publishers.
-        // A valid response with no cover still confirms the clip.
         let existing: CoverView | undefined
         try {
           existing = await coverApi.get(projectId, clipId, 'bilibili')
@@ -211,9 +345,28 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   useEffect(() => {
     const session = ++runId.current
     let cancelled = false
+    activeTracksRef.current.clear()
+    settledOutcomesRef.current.clear()
+    startupFailuresRef.current = []
+    startupErrorsRef.current = []
+    setPendingRecovery(false)
+    setPhase('idle')
+    setResults([])
+    setError(null)
     const load = async () => {
       setLoading(true)
       try {
+        try {
+          const reqId = ++overviewReqRef.current
+          const data = await connectorsApi.getOverview(true)
+          if (cancelled || runId.current !== session || overviewReqRef.current !== reqId) return
+          if (data && data.channels) {
+            applyOverview(data)
+            return
+          }
+        } catch {
+          // Fall back to legacy Upload-Post + Bilibili endpoints when /connectors is unavailable.
+        }
         const [cfg, bili] = await Promise.all([
           uploadPostApi.getConfig(),
           bilibiliApi.getConfig(),
@@ -221,6 +374,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
         if (cancelled || runId.current !== session) return
         setConfigured(cfg.configured)
         setBiliConfigured(bili.configured)
+        if (bili.partitions?.length) setBiliPartitions(bili.partitions)
         let list: UploadPostProfile[] = []
         let next = ''
         if (cfg.configured) {
@@ -241,21 +395,39 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
     }
     void load()
     return () => { cancelled = true; runId.current++; coverJob.current++ }
-  }, [projectId, clipId, embedded])
+  }, [projectId, clipId, embedded, applyOverview])
+
+  const profile = profiles.find((p) => p.username === user)
+  const upConnected = profile?.connected_platforms || []
+  const connectedOverseas = Array.from(new Set([...zernioPlatforms, ...upConnected]))
+  const destinations = Array.from(new Set([
+    ...publishDestinations(connectedOverseas, biliConfigured),
+    ...(bskyConfigured ? ['bluesky'] : []),
+  ]))
+  const destinationSet = new Set(destinations)
+  const allCatalogPlatforms = Array.from(new Set<string>([...destinations, ...PUBLISHABLE_CATALOG]))
 
   const chooseUser = (next: string) => {
     setUser(next)
-    const connected = profiles.find((p) => p.username === next)?.connected_platforms || []
-    setSelected(defaultPlatforms(publishDestinations(connected, biliConfigured)))
+    const nextUpConnected = profiles.find((p) => p.username === next)?.connected_platforms || []
+    const combined = Array.from(new Set([...zernioPlatforms, ...nextUpConnected]))
+    const nextDest = Array.from(new Set([
+      ...publishDestinations(combined, biliConfigured),
+      ...(bskyConfigured ? ['bluesky'] : []),
+    ]))
+    setSelected(defaultPlatforms(nextDest))
   }
 
   const toggle = (platform: string) => {
+    if (!destinationSet.has(platform)) {
+      setAuthDialogTarget(platform as AuthDialogTarget)
+      return
+    }
     setSelected((cur) => cur.includes(platform) ? cur.filter((p) => p !== platform) : [...cur, platform])
   }
 
-  const ready = configured || biliConfigured
+  const ready = configured || biliConfigured || zernioConfigured || bskyConfigured
 
-  // Covers are on by default: make one as soon as the page is ready so the user sees it instead of an empty box.
   const autoCover = useRef(false)
   useEffect(() => {
     if (!targetConfirmed || studioJobId || loading || !ready || error || cover || coverBusy || autoCover.current) return
@@ -304,23 +476,155 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
     }
   }
 
-  const profile = profiles.find((p) => p.username === user)
-  const connected = profile?.connected_platforms || []
-  const destinations = publishDestinations(connected, biliConfigured)
-  const reconnect = (profile?.reconnect_platforms || []).map(platformLabel).join(' · ')
+  const reconnect = Array.from(new Set([...zernioReconnect, ...(profile?.reconnect_platforms || [])]))
+    .filter((p) => !destinationSet.has(p))
+    .map(platformLabel)
+    .join(' · ')
   const busy = phase === 'running' || phase === 'waiting' || savingFile
   const preset = renderPreset(selected)
   const longYoutube = selected.includes('youtube') && title.trim().length > 100
+  const needsTiktokConsent = selected.includes('tiktok') && zernioPlatforms.includes('tiktok')
+  const hasPublicOnlySelected = selected.some((p) =>
+    p === 'bluesky'
+    || (zernioPlatforms.includes(p) && p !== 'youtube' && p !== 'tiktok'),
+  )
+
+  const pollTracks = async (session: number) => {
+    const telemetryGeneration = workflow.generation()
+    const telemetryEnabled = workflow.active(telemetryGeneration)
+    const observed = new Set<string>(settledOutcomesRef.current.keys())
+    const deadline = Date.now() + 30 * 60 * 1000
+    let waitMs = 2000
+    let sawPending = false
+    let consecutivePollErrors = 0
+    setPendingRecovery(false)
+    while (Date.now() < deadline) {
+      if (runId.current !== session) return
+      await sleep(waitMs)
+      if (runId.current !== session) return
+      const unresolved = Array.from(activeTracksRef.current.values())
+      let pollErr: string | null = null
+      for (const track of unresolved) {
+        let job: PublishJobView | BilibiliJobView | ZernioPublishJobView | BlueskyPublishJobView
+        try {
+          job = track.kind === 'upload-post'
+            ? await uploadPostApi.job(track.jobId)
+            : track.kind === 'zernio'
+              ? await connectorsApi.zernioJob(track.jobId)
+              : track.kind === 'bluesky'
+                ? await connectorsApi.blueskyJob(track.jobId)
+                : await bilibiliApi.job(track.jobId)
+        } catch (err) {
+          if (runId.current !== session) return
+          pollErr = readApiDetail(err, t("发布失败"))
+          continue
+        }
+        if (runId.current !== session) return
+        const settled = settleJob(job, track.later)
+        if (!settled.pending) {
+          activeTracksRef.current.delete(track.kind)
+          settledOutcomesRef.current.set(track.jobId, {
+            failed: settled.failed,
+            scheduled: settled.scheduled,
+            accepted: settled.accepted,
+            results: settled.results,
+            error: settled.error,
+          })
+          if (!observed.has(track.jobId)) {
+            observed.add(track.jobId)
+            if (telemetryEnabled) socialPublishObserved(telemetryGeneration, {
+              ...workflow.context(projectId, studioJobId || undefined), source_type: studioJobId ? 'studio' : 'legacy', gateway: track.kind,
+              outcome: socialPublishOutcome(job.status, settled.scheduled, settled.results),
+            })
+          }
+        }
+      }
+      const startupFailures = startupFailuresRef.current
+      const startupErrors = startupErrorsRef.current
+      let failed = startupFailures.length > 0
+      let scheduled = false
+      let anyAccepted = false
+      let msg = startupErrors[0] || ''
+      const merged: PlatformResult[] = [...startupFailures]
+      for (const outcome of settledOutcomesRef.current.values()) {
+        if (outcome.failed) failed = true
+        if (outcome.scheduled) scheduled = true
+        if (outcome.accepted || outcome.scheduled || outcome.results.some((r) => r.success || r.fallback_to_inbox)) {
+          anyAccepted = true
+        }
+        if (outcome.error) msg = outcome.error
+        merged.push(...outcome.results)
+      }
+      const stillPending = activeTracksRef.current.size > 0
+      setResults(merged)
+      if (pollErr && stillPending) {
+        consecutivePollErrors += 1
+        if (consecutivePollErrors >= 3) {
+          setError(pollErr)
+          setPendingRecovery(true)
+          setPhase(anyAccepted ? 'partial' : 'failed')
+          return
+        }
+        setError(pollErr)
+        waitMs = Math.min(waitMs * 2, 10000)
+        continue
+      }
+      consecutivePollErrors = 0
+      setError(msg || null)
+      if (stillPending) {
+        sawPending = true
+        setPhase(merged.length ? 'waiting' : 'running')
+        setPercent(merged.length ? 72 : 36)
+        waitMs = merged.length ? 10000 : 2000
+        continue
+      }
+      setPercent(100)
+      setPendingRecovery(false)
+      if (failed && !anyAccepted) setPhase('failed')
+      else if (failed) setPhase('partial')
+      else if (scheduled) setPhase('scheduled')
+      else setPhase('done')
+      return
+    }
+    setError(sawPending ? t("已提交，正在等各平台结果") : t("正在渲成片并提交"))
+    setPendingRecovery(activeTracksRef.current.size > 0)
+    setPhase('partial')
+  }
+
+  const checkPendingStatus = async () => {
+    if (activeTracksRef.current.size === 0 || busy) return
+    const session = runId.current
+    setError(null)
+    setPhase('waiting')
+    await pollTracks(session)
+  }
 
   const publish = async () => {
     if (!targetConfirmed) return
-    const overseas = selected.filter((item) => item !== 'bilibili')
+    if (activeTracksRef.current.size > 0) {
+      await checkPendingStatus()
+      return
+    }
     const sendBili = selected.includes('bilibili')
-    if (!overseas.length && !sendBili) {
+    const sendBskyDirect = selected.includes('bluesky') && bskyConfigured
+    const remaining = selected.filter((item) => item !== 'bilibili' && !(item === 'bluesky' && sendBskyDirect))
+    const zernioSet = new Set(zernioPlatforms)
+    const zernioTargets = remaining.filter((item) => zernioSet.has(item))
+    const upTargets = remaining.filter((item) => !zernioSet.has(item))
+
+    if (!sendBili && !sendBskyDirect && !zernioTargets.length && !upTargets.length) {
       setError(t("至少选一个平台"))
       return
     }
-    if (overseas.length && !user) {
+    if (visibility === 'private' && (sendBskyDirect || upTargets.includes('bluesky') || zernioTargets.some((p) => p !== 'youtube' && p !== 'tiktok'))) {
+      setError(t('publish.connectors.public_only_hint'))
+      return
+    }
+    if (zernioTargets.includes('tiktok') && !tiktokConsent) {
+      setError(t('publish.connectors.tiktok_consent_required'))
+      return
+    }
+    if (upTargets.length && !user) {
       setError(t("还没有 profile。到 Upload-Post 创建一个，并连接要发布的账号。"))
       return
     }
@@ -329,22 +633,33 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
       setError(schedule.reason === 'empty' ? t("选择发出的时间") : t("时间要晚于现在"))
       return
     }
+    if (sendBskyDirect && when === 'later') {
+      setError(t('publish.connectors.bsky_no_schedule'))
+      return
+    }
+
     const session = runId.current
     const later = when === 'later'
+    settledOutcomesRef.current.clear()
+    startupFailuresRef.current = []
+    startupErrorsRef.current = []
+    setPendingRecovery(false)
     setError(null)
     setResults([])
     setPhase('running')
     setPercent(12)
-    const tracks: Track[] = []
-    const telemetryGeneration = workflow.generation()
-    const telemetryEnabled = workflow.active(telemetryGeneration)
-    const observed = new Set<string>()
-    try {
-      if (overseas.length) {
-        const started = await uploadPostApi.start(projectId, clipId, {
-          platforms: overseas,
-          user,
-          preset: renderPreset(overseas),
+    const recordStartFailure = (failedPlatforms: string[], err: unknown) => {
+      const detail = readApiDetail(err, t("发布失败"))
+      startupErrorsRef.current.push(detail)
+      for (const plat of failedPlatforms) {
+        startupFailuresRef.current.push({ platform: plat, success: false, error: detail })
+      }
+    }
+    if (zernioTargets.length && runId.current === session) {
+      try {
+        const started = await connectorsApi.startZernio(projectId, clipId, {
+          platforms: zernioTargets,
+          preset: renderPreset(zernioTargets),
           output_variant_id: variantTarget.uploadPost,
           title: title.trim() || undefined,
           description: description.trim() || undefined,
@@ -352,11 +667,58 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           title_card: titleCard,
           scheduled_date: schedule.scheduled_date,
           timezone: schedule.timezone,
-          extra: privateExtra(overseas, visibility),
+          visibility,
+          tiktok_consent: zernioTargets.includes('tiktok') ? tiktokConsent : false,
         })
-        tracks.push({ kind: 'upload-post', jobId: started.job_id })
+        if (runId.current !== session) return
+        activeTracksRef.current.set('zernio', { kind: 'zernio', jobId: started.job_id, later })
+      } catch (err) {
+        if (runId.current !== session) return
+        recordStartFailure(zernioTargets, err)
       }
-      if (sendBili) {
+    }
+    if (upTargets.length && runId.current === session) {
+      try {
+        const started = await uploadPostApi.start(projectId, clipId, {
+          platforms: upTargets,
+          user,
+          preset: renderPreset(upTargets),
+          output_variant_id: variantTarget.uploadPost,
+          title: title.trim() || undefined,
+          description: description.trim() || undefined,
+          subtitles,
+          title_card: titleCard,
+          scheduled_date: schedule.scheduled_date,
+          timezone: schedule.timezone,
+          extra: privateExtra(upTargets, visibility),
+        })
+        if (runId.current !== session) return
+        activeTracksRef.current.set('upload-post', { kind: 'upload-post', jobId: started.job_id, later })
+      } catch (err) {
+        if (runId.current !== session) return
+        recordStartFailure(upTargets, err)
+      }
+    }
+    if (sendBskyDirect && runId.current === session) {
+      try {
+        const started = await connectorsApi.startBluesky(projectId, clipId, {
+          preset: renderPreset(['bluesky']),
+          output_variant_id: variantTarget.uploadPost,
+          title: title.trim() || undefined,
+          description: description.trim() || undefined,
+          subtitles,
+          title_card: titleCard,
+          visibility,
+        })
+        if (runId.current !== session) return
+        activeTracksRef.current.set('bluesky', { kind: 'bluesky', jobId: started.job_id, later: false })
+      } catch (err) {
+        if (runId.current !== session) return
+        recordStartFailure(['bluesky'], err)
+      }
+    }
+    if (sendBili && runId.current === session) {
+      try {
         const started = await bilibiliApi.start(projectId, clipId, {
           output_variant_id: variantTarget.bilibili,
           title: title.trim() || undefined,
@@ -366,67 +728,27 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           scheduled_date: schedule.scheduled_date,
           timezone: schedule.timezone,
           visibility,
+          tid: biliTid,
         })
-        tracks.push({ kind: 'bilibili', jobId: started.job_id })
+        if (runId.current !== session) return
+        activeTracksRef.current.set('bilibili', { kind: 'bilibili', jobId: started.job_id, later })
+      } catch (err) {
+        if (runId.current !== session) return
+        recordStartFailure(['bilibili'], err)
       }
-    } catch (err) {
-      if (!tracks.length) {
-        setError(readApiDetail(err, t("发布失败")))
-        setPhase('failed')
-        return
-      }
-      setError(readApiDetail(err, t("发布失败")))
     }
     if (runId.current !== session) return
-    const deadline = Date.now() + 30 * 60 * 1000
-    let waitMs = 2000
-    let sawPending = false
-    while (Date.now() < deadline) {
-      if (runId.current !== session) return
-      await sleep(waitMs)
-      if (runId.current !== session) return
-      let pending = false
-      let failed = false
-      let scheduled = false
-      let message = ''
-      const merged: PlatformResult[] = []
-      for (const track of tracks) {
-        const job = track.kind === 'upload-post'
-          ? await uploadPostApi.job(track.jobId)
-          : await bilibiliApi.job(track.jobId)
-        if (runId.current !== session) return
-        const settled = settleJob(job, later)
-        if (!settled.pending && !observed.has(track.jobId)) {
-          observed.add(track.jobId)
-          if (telemetryEnabled) socialPublishObserved(telemetryGeneration, {
-            ...workflow.context(projectId, studioJobId || undefined), source_type: studioJobId ? 'studio' : 'legacy', gateway: track.kind,
-            outcome: socialPublishOutcome(job.status, settled.scheduled, settled.results),
-          })
-        }
-        if (settled.pending) pending = true
-        if (settled.failed) failed = true
-        if (settled.scheduled) scheduled = true
-        if (settled.error) message = settled.error
-        merged.push(...settled.results)
-      }
-      setResults(merged)
-      if (pending) {
-        sawPending = true
-        setPhase(merged.length ? 'waiting' : 'running')
-        setPercent(merged.length ? 72 : 36)
-        waitMs = merged.length ? 10000 : 2000
-        continue
-      }
-      setPercent(100)
-      if (message) setError(message)
-      if (failed && !merged.length) setPhase('failed')
-      else if (failed) setPhase('partial')
-      else if (scheduled) setPhase('scheduled')
-      else setPhase('done')
+    if (activeTracksRef.current.size === 0) {
+      setResults([...startupFailuresRef.current])
+      setError(startupErrorsRef.current[0] || t("发布失败"))
+      setPhase('failed')
       return
     }
-    setPhase(sawPending ? 'waiting' : 'running')
-    setError(sawPending ? t("已提交，正在等各平台结果") : t("正在渲成片并提交"))
+    if (startupErrorsRef.current.length) {
+      setResults([...startupFailuresRef.current])
+      setError(startupErrorsRef.current[0])
+    }
+    await pollTracks(session)
   }
 
   const downloadFile = async () => {
@@ -475,14 +797,24 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
             : null
 
   const showMedia = !loading && targetConfirmed && !!clipId
-  const settingsLink = () => navigate('/settings?section=publish')
+  const handleAuthorized = (plat: string, next?: ConnectorsOverview) => {
+    setError(null)
+    if (next) {
+      applyOverview(next, plat)
+    } else {
+      void refreshOverview(plat)
+    }
+  }
 
   const coverImage = cover?.url?.startsWith('/api/v1/') ? mediaUrl(cover.url.slice('/api/v1'.length)) : cover?.url
   const loadingState = (loading || (!embedded && target === 'checking')) && <div className="publish-loading" role="status"><StatusDot tone="accent" label={t("还在处理中")} /></div>
   const controls = !loading && <div className="publish-controls">
           <div className="publish-panel-head">
             <h2>{t(ready ? '发布设置' : '发布账号')}</h2>
-            <a href={publishGuideHref(i18n.language)} onClick={(e) => { e.preventDefault(); void openExternalLink(publishGuideHref(i18n.language)) }}>{t("操作教程")}<Icon.External size={12} /></a>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Btn size="sm" variant="text" onClick={() => setConnectorsOpen(true)}>{t('publish.connectors.manage_accounts')}</Btn>
+              <a href={publishGuideHref(i18n.language)} onClick={(e) => { e.preventDefault(); void openExternalLink(publishGuideHref(i18n.language)) }}>{t("操作教程")}<Icon.External size={12} /></a>
+            </div>
           </div>
           {target === 'unverified' && <div role="status">
             <p>{t('切片列表未加载完整。')}</p>
@@ -491,7 +823,19 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           {target === 'missing' && <p role="status">{t('该项目中没有这个切片。')}</p>}
           {!ready && !error && <div className="publish-account-setup">
             <p>{t('连接账号后，即可将成片发布到平台。')}</p>
-            <Btn size="sm" variant="cta" onClick={settingsLink}>{t('配置发布账号')}</Btn>
+            <div className="ac-dest-pills" style={{ marginBottom: 12 }}>
+              {PUBLISHABLE_CATALOG.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className="ac-dest-pill ac-dest-pill--unconnected"
+                  onClick={() => setAuthDialogTarget(p)}
+                >
+                  + {platformLabel(p)}
+                </button>
+              ))}
+            </div>
+            <Btn size="sm" variant="cta" onClick={() => setConnectorsOpen(true)}>{t('配置发布账号')}</Btn>
           </div>}
           <div className="publish-fields">
             {ready && (
@@ -502,16 +846,28 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
                       options={profiles.map((p) => ({ value: p.username, label: p.username }))} />}
                   </Row>
                 )}
-                {destinations.length > 0 && (
-                  <Row label={t("选择要发布的平台")} stack>
-                    <div className="ac-seg ac-seg--sm" role="group" aria-label={t("选择要发布的平台")}>
-                      {destinations.map((p) => (
-                        <button key={p} type="button" aria-pressed={selected.includes(p)} onClick={() => toggle(p)} disabled={busy}>{platformLabel(p)}</button>
-                      ))}
-                    </div>
-                  </Row>
-                )}
-                {configured && profiles.length > 0 && !connected.length && !biliConfigured && !reconnect && (
+                <Row label={t("选择要发布的平台")} hint={t('publish.connectors.click_to_connect_hint')} stack>
+                  <div className="ac-dest-pills" role="group" aria-label={t("选择要发布的平台")}>
+                    {allCatalogPlatforms.map((p) => {
+                      const isConnected = destinationSet.has(p)
+                      const isSelected = selected.includes(p)
+                      return (
+                        <button
+                          key={p}
+                          type="button"
+                          className={`ac-dest-pill${isConnected ? '' : ' ac-dest-pill--unconnected'}`}
+                          aria-pressed={isConnected ? isSelected : undefined}
+                          onClick={() => toggle(p)}
+                          disabled={busy}
+                        >
+                          {isConnected ? <i className="ac-dot ac-dot--ok" aria-hidden /> : <span aria-hidden>+</span>}
+                          <span>{platformLabel(p)}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </Row>
+                {configured && profiles.length > 0 && !upConnected.length && !zernioPlatforms.length && !biliConfigured && !bskyConfigured && !reconnect && (
                   <p style={{ color: 'var(--ac-sub)', fontSize: 13 }}>{t("这个账号还没有连接平台。")}</p>
                 )}
                 {reconnect && (
@@ -526,10 +882,40 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
                     <input className="ac-input" style={{ width: 220 }} type="datetime-local" aria-label={t("选择发出的时间")} value={whenValue} onChange={(e) => setWhenValue(e.target.value)} />
                   </Row>
                 )}
-                <Row label={t("可见范围")} hint={t("默认先发到自己看得到的地方。公开会直接出现在账号上。")}>
+                <Row
+                  label={t("可见范围")}
+                  hint={hasPublicOnlySelected ? t('publish.connectors.public_only_hint') : t("默认先发到自己看得到的地方。公开会直接出现在账号上。")}
+                >
                   <Segmented size="sm" ariaLabel={t("可见范围")} value={visibility} onChange={setVisibility}
                     options={[{ value: 'private', label: t("仅自己") }, { value: 'public', label: t("公开") }]} />
                 </Row>
+                {needsTiktokConsent && (
+                  <label className="studio-branding-option" style={{ marginTop: 8 }}>
+                    <input
+                      type="checkbox"
+                      checked={tiktokConsent}
+                      disabled={busy}
+                      onChange={(e) => setTiktokConsent(e.target.checked)}
+                    />
+                    <span>{t('publish.connectors.tiktok_consent_label')}</span>
+                  </label>
+                )}
+                {selected.includes('bilibili') && (
+                  <Row label={t("视频分区")} hint={t("publish.bili.partition_hint")}>
+                    <select
+                      className="ac-input"
+                      style={{ width: 220 }}
+                      aria-label={t("视频分区")}
+                      value={biliTid}
+                      disabled={busy}
+                      onChange={(e) => setBiliTid(Number(e.target.value) || 21)}
+                    >
+                      {biliPartitions.map((item) => (
+                        <option key={item.tid} value={item.tid}>{item.name}</option>
+                      ))}
+                    </select>
+                  </Row>
+                )}
                 {!embedded && <>
                 <Row wide label={t("标题")} hint={longYoutube ? t("YouTube 标题超过 100 字时会自动缩短。") : t("不填就用切片标题。")}>
                   <input className="ac-input" aria-label={t("标题")} value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -617,18 +1003,34 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           )}
           {error && <p role="alert" style={{ marginTop: 12, color: 'var(--ac-error)', fontSize: 13 }}>{error}</p>}
 
-          {ready && (
+          {(ready || (pendingRecovery && activeTracksRef.current.size > 0) || phase === 'done' || phase === 'partial' || phase === 'scheduled') && (
             <div className="publish-submit">
-              {phase !== 'done' && phase !== 'partial' && phase !== 'scheduled' && (
+              {pendingRecovery && activeTracksRef.current.size > 0 ? (
+                <Btn variant="cta" loading={phase === 'running' || phase === 'waiting'} disabled={savingFile} onClick={() => void checkPendingStatus()}>
+                  {t("重试")}
+                </Btn>
+              ) : ready && phase !== 'done' && phase !== 'partial' && phase !== 'scheduled' ? (
                 <Btn variant="cta" loading={phase === 'running' || phase === 'waiting'} disabled={!targetConfirmed || !selected.length || savingFile} onClick={() => void publish()}>
                   {when === 'later' ? t("排期发布") : t("开始发布")}
                 </Btn>
-              )}
+              ) : null}
               {(phase === 'done' || phase === 'partial' || phase === 'scheduled') && (
                 <Btn onClick={() => navigate(`/project/${projectId}/publish`)}>{t("查看发布记录")}</Btn>
               )}
             </div>
           )}
+          <PlatformAuthDialog
+            open={authDialogTarget !== null}
+            platform={authDialogTarget}
+            overview={overview}
+            onClose={() => setAuthDialogTarget(null)}
+            onAuthorized={handleAuthorized}
+          />
+          <PlatformConnectorsDialog
+            open={connectorsOpen}
+            onClose={() => setConnectorsOpen(false)}
+            onAuthorized={handleAuthorized}
+          />
         </div>
   if (embedded) return <section className="studio-publish-destinations">{loadingState}{controls}</section>
   return (

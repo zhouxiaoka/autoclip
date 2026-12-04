@@ -1992,7 +1992,10 @@ async function mount(confirmPlan, poll = {}) {
   const realErrorText = load('errorText.ts', {})
   const mocks = {
     'react-i18next': { useTranslation() {} },
-    '../../i18n': { t: (s, v) => v ? s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k]) : s },
+    '../../i18n': { default: { language: 'zh' }, t: (s, v) => v ? s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k]) : s },
+    '../../publish/PlatformConnectors': { PlatformConnectorsDialog: () => null },
+    '../../publish/PlatformLogo': { PlatformLogo: () => null },
+    '../../publish/connectorsApi': { connectorsApi: { getOverview: async () => { throw new Error('offline') } }, onConnectorsChanged: () => () => {} },
     'react-router-dom': { useNavigate: () => to => navs.push(to) },
     '../../ui': { Btn, Dialog: () => null, Row: ({ children }) => h('div', null, children), Segmented: () => null, fmtDuration: String },
     './types': { defaultImportOptions: {}, goalLabels: { content: '内容切片', highlight: '高光', promo: '推广' }, languages: [] },
