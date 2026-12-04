@@ -21,7 +21,9 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
   const [models, setModels] = useState<WhisperModel[]>([])
   const [loading, setLoading] = useState(true)
   const pendingModel = useRef<string | null>(null)
+  const cancelRequested = useRef(false)
   const [preparing, setPreparing] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   const timer = useRef<number | null>(null)
   const [modelSource, setModelSource] = useState<WhisperModelSource>('auto')
   useEffect(() => { speechApi.getModelSource().then(v => setModelSource(v.source)).catch(() => undefined) }, [])
@@ -61,6 +63,12 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
   const handleInstall = async () => {
     try {
       await speechApi.installRuntime()
+      if (cancelRequested.current) {
+        await speechApi.cancelInstall().catch(() => undefined)
+        setPreparing(false)
+        await refresh()
+        return
+      }
       message.info(t("已开始安装"))
       setRuntime((p) => (p ? { ...p, status: 'installing', progress: 5 } : p))
       refresh()
@@ -84,6 +92,12 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
   const handleDownload = async (model: string) => {
     try {
       const result = await speechApi.downloadModel(model)
+      if (cancelRequested.current) {
+        await speechApi.cancelDownload(model).catch(() => undefined)
+        setPreparing(false)
+        await refresh()
+        return
+      }
       if (result?.status !== 'installed') {
         message.info(t("开始下载 {{value1}}", { value1: model }))
         setModels((prev) => prev.map((m) => (m.name === model ? { ...m, status: 'downloading' } : m)))
@@ -119,6 +133,7 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
   const downloading = selected?.status === 'downloading'
   const ready = installed && selected?.status === 'downloaded'
   const prepare = async () => {
+    cancelRequested.current = false
     setPreparing(true)
     if (installed) {
       await handleDownload(selectedModel)
@@ -126,6 +141,26 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
     } else {
       pendingModel.current = selectedModel
       await handleInstall()
+    }
+  }
+  const handleCancel = async () => {
+    if (cancelling) return
+    cancelRequested.current = true
+    setCancelling(true)
+    pendingModel.current = null
+    try {
+      if (installing) {
+        await speechApi.cancelInstall()
+      } else if (downloading) {
+        await speechApi.cancelDownload(selectedModel)
+      }
+      setPreparing(false)
+      await refresh()
+    } catch {
+      setPreparing(false)
+      await refresh()
+    } finally {
+      setCancelling(false)
     }
   }
 
@@ -145,7 +180,9 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
       hint={runtime?.status === 'error' ? pipInstallErrorText(t, runtime) : selected?.status === 'error' && installed ? whisperModelErrorText(t, selected) : t('没有字幕的视频，第一次要下载本地转写组件（约 220 MB，国内网络约 15 分钟）。不想等可以改用云端转写。')}
       busyHint={installing ? t('正在准备组件…') : t('正在下载模型…')}
       disabled={runtime?.platform_supported === false || loading || !runtime}
-      onPrepare={() => void prepare()} />
+      onPrepare={() => void prepare()}
+      onCancel={() => void handleCancel()}
+      cancelling={cancelling} />
     {!runtime && !loading && <p className="ac-note">{t('暂时无法读取本地模型状态。')} <Btn variant="text" size="sm" onClick={() => void refresh()}>{t('重试')}</Btn></p>}
     <details className="ac-disclosure"><summary>{t('本地模型管理')}</summary>
       <Row label={t('模型下载源')} hint={t('自动：官方源连不上时改用 hf-mirror 镜像。')}>

@@ -82,6 +82,14 @@ async def whisper_install():
     return whisper_runtime.start_install()
 
 
+@router.post("/whisper/cancel-install")
+async def whisper_cancel_install():
+    """取消正在进行的 Whisper 运行时安装（#838）。"""
+    from backend.services import whisper_runtime
+    cancelled = whisper_runtime.cancel_install()
+    return {"cancelled": cancelled, "message": "已取消安装" if cancelled else "当前没有正在进行的安装"}
+
+
 @router.post("/whisper/uninstall")
 async def whisper_uninstall():
     """卸载 Whisper 运行时（不影响已下载的模型缓存可单独删除）。"""

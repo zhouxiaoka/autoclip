@@ -2881,5 +2881,7 @@
   "publish.connectors.tiktok_consent_required": "TikTok에 게시하기 전에 미리보기 확인 및 게시 동의에 체크하세요.",
   "publish.connectors.week_public_only_blocked": "Weekly scheduling submits as private by default. Selected global platforms publish publicly only — schedule them from the clip publish page with Public visibility.",
   "publish.connectors.gateway_switcher": "글로벌 게시 게이트웨이 선택",
-  "publish.connectors.upload_post_desc": "다중 플랫폼 원클릭 게시, 예약 게시 및 멀티 프로필 계정 그룹 관리를 지원합니다(YouTube, TikTok, Instagram, X, LinkedIn, Threads, Bluesky)."
+  "publish.connectors.upload_post_desc": "다중 플랫폼 원클릭 게시, 예약 게시 및 멀티 프로필 계정 그룹 관리를 지원합니다(YouTube, TikTok, Instagram, X, LinkedIn, Threads, Bluesky).",
+  "停止制作": "생성 중지",
+  "已手动停止处理，可随时重试。": "처리를 수동으로 중지했습니다. 언제든지 다시 시도할 수 있습니다."
 }

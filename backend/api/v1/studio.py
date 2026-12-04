@@ -1372,6 +1372,13 @@ def _variant_template_supports_aspect(template_kwargs: dict, aspect: str) -> boo
     return not aspects or aspect in aspects
 
 
+@router.post('/{project_id}/cancel')
+def cancel_studio_project(project_id: str, db: Session = Depends(get_db)):
+    """Stop active analysis/generation/render work for a project without deleting finished exports (#838)."""
+    project_or_404(project_id, db)
+    return call(jobs.cancel_project, project_id)
+
+
 @router.post('/{project_id}/drafts/{draft_id}/export')
 def export(project_id: str, draft_id: str, body: ExportDraftRequest | None = None, db: Session = Depends(get_db)):
     project_or_404(project_id, db)

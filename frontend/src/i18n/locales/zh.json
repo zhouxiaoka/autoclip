@@ -2881,5 +2881,7 @@
   "publish.connectors.tiktok_consent_required": "发布到 TikTok 前，请先勾选确认视频预览与发布条款。",
   "publish.connectors.week_public_only_blocked": "周排期默认以「仅自己可见」提交；所选海外平台仅支持公开，请在单条切片发布页选择「公开」后排期。",
   "publish.connectors.gateway_switcher": "选择海外聚合通道",
-  "publish.connectors.upload_post_desc": "支持多平台一键直发、定时排期与多 Profile 账号组管理（支持 YouTube / TikTok / Instagram / X / LinkedIn / Threads / Bluesky）。"
+  "publish.connectors.upload_post_desc": "支持多平台一键直发、定时排期与多 Profile 账号组管理（支持 YouTube / TikTok / Instagram / X / LinkedIn / Threads / Bluesky）。",
+  "停止制作": "停止制作",
+  "已手动停止处理，可随时重试。": "已手动停止处理，可随时重试。"
 }
