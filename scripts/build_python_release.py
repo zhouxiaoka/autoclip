@@ -36,7 +36,7 @@ Python 3.11+ and FFmpeg/FFprobe are required. In a fresh virtual environment:
 ```sh
 python -m pip install -r requirements.txt
 python -m pip install --force-reinstall --no-deps {wheel.name}
-python -m pip install 'opencv-python-headless>=4.10'
+python -m pip install 'opencv-python-headless>=4.10,<5'
 autoclip --version
 autoclip produce /absolute/path/video.mp4 --srt /absolute/path/video.srt --platform douyin --portrait-style podcast --json
 ```

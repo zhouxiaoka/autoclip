@@ -731,6 +731,32 @@ class TestMotionSpecV3PR1(unittest.TestCase):
         for w in words:
             self.assertLess(w.end - w.start, 3.5)
 
+    def test_depth_back_card_anchors_near_head_top(self) -> None:
+        words = _sample_words(12)
+        spec = EditingMotionSpecV3(
+            style_recipe=StyleRecipeV3(skin='swiss_editorial'),
+            storytelling=StorytellingPlanSpec(
+                cards=[
+                    VisualCardSpec(
+                        id='c_back',
+                        kind='keyword_pop',
+                        anchor_word_id='w_002',
+                        end_word_id='w_006',
+                        zone='upper_third',
+                        depth_layer='back',
+                        props={'text': 'NEW REVOLUTION', 'sub': 'JUST BEGINNING'},
+                    ),
+                ]
+            ),
+        )
+        # High portrait face (y=320, h=360) -> crown ~ 240 -> back card top_px lifted cleanly above 290
+        framing_samples = [{'t': 5.0, 'face_box': [340, 320, 400, 360]}]
+        resolved = validate_and_heal_motion_spec(spec, words=words, duration=15.0, framing_samples=framing_samples)
+        self.assertEqual(len(resolved.cards), 1)
+        self.assertEqual(resolved.cards[0].depth_layer, 'back')
+        self.assertLess(resolved.cards[0].top_px, 200)
+        self.assertGreaterEqual(resolved.cards[0].top_px, 72)
+
 
 if __name__ == '__main__':
     unittest.main()

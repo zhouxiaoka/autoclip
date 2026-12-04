@@ -42,7 +42,8 @@ from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
 logger = logging.getLogger(__name__)
 
-PACKAGES = ["opencv-python-headless>=4.10"]
+PACKAGES = ["opencv-python-headless>=4.10,<5"]
+MAX_CV2_MAJOR = 4  # OpenCV 5.0+ breaks PP-HumanSeg ONNX mask alignment
 MODEL = Path(__file__).resolve().parents[2] / "assets" / "models" / "face_detection_yunet_2023mar.onnx"
 IMPORT_NAME = "cv2"
 CUT_THRESHOLD = 0.3        # ffmpeg scene-change score that counts as a hard cut
@@ -121,6 +122,29 @@ def _purge_modules(before: set[str]) -> None:
             sys.modules.pop(name, None)
 
 
+def _cv2_major_version(cv2_mod: Any) -> int | None:
+    raw = str(getattr(cv2_mod, "__version__", "") or "").strip()
+    head = raw.split(".", 1)[0]
+    return int(head) if head.isdigit() else None
+
+
+def is_supported_cv2(cv2_mod: Any) -> bool:
+    """True only for OpenCV 4.x (5.0+ shifts PP-HumanSeg ONNX output masks)."""
+    major = _cv2_major_version(cv2_mod)
+    return major is not None and major <= MAX_CV2_MAJOR
+
+
+def _runtime_has_unsupported_cv2_dist() -> str | None:
+    """Inspect framing-runtime dist-info metadata for cv2 >= 5.0 even if host cv2 is already imported."""
+    install_dir = get_install_dir()
+    for entry in install_dir.glob("opencv_python_headless-*.dist-info"):
+        ver = entry.name[len("opencv_python_headless-") : -len(".dist-info")]
+        head = ver.split(".", 1)[0]
+        if head.isdigit() and int(head) > MAX_CV2_MAJOR:
+            return ver
+    return None
+
+
 def reset_cv2_cache() -> None:
     global _cv2, _cv2_error
     with _cv2_lock:
@@ -128,11 +152,16 @@ def reset_cv2_cache() -> None:
 
 
 def load_cv2() -> Any | None:
-    """Import cv2 once; None when the on-demand component is missing or broken. Never raises."""
+    """Import cv2 once; None when the on-demand component is missing, broken, or >= 5.0. Never raises."""
     global _cv2, _cv2_error
     with _cv2_lock:
         if _cv2 is not _UNSET:
             return _cv2
+        bad_dist = _runtime_has_unsupported_cv2_dist()
+        if bad_dist:
+            _cv2, _cv2_error = None, f"unsupported_cv2_version:{bad_dist}"
+            logger.warning("人物识别组件检测到不兼容的 OpenCV %s (>= 5.0)，需自动重装 4.x", bad_dist)
+            return None
         ensure_on_path()
         os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")  # the DNN backend prints a harmless warning per detector
         before = set(sys.modules)
@@ -141,6 +170,14 @@ def load_cv2() -> Any | None:
                 return None  # not installed yet: do not cache, an install may follow
             import cv2  # installed on demand
             import numpy  # noqa: F401  # cv2 needs a working numpy; fail here, not mid-detection
+            if not is_supported_cv2(cv2):
+                ver = str(getattr(cv2, "__version__", "?"))
+                _purge_modules(before)
+                for mod_name in [n for n in sys.modules if n == "cv2" or n.startswith("cv2.")]:
+                    sys.modules.pop(mod_name, None)
+                _cv2, _cv2_error = None, f"unsupported_cv2_version:{ver}"
+                logger.warning("人物识别组件检测到不兼容的 OpenCV %s (>= 5.0)，需自动重装 4.x", ver)
+                return None
             _cv2, _cv2_error = cv2, ""
         except Exception as error:  # noqa: BLE001 - ImportError, OSError from a broken wheel, ...
             _purge_modules(before)
@@ -180,6 +217,9 @@ def get_status() -> dict[str, Any]:
         state["status"] = "installed" if is_installed() else "not_installed"
     state["size_mb"] = 45
     if state["status"] != "installed":
+        if _cv2_error.startswith("unsupported_cv2_version:"):
+            state["needs_reinstall"] = True
+            state["message"] = "检测到不兼容的 OpenCV 5.x，需自动重装 4.x 组件"
         left = cooldown_remaining()
         if left:
             state["cooldown_seconds"] = int(left)
@@ -288,7 +328,7 @@ def start_install(index_url: str | None = None, *, manual: bool = False) -> dict
     if is_installed():
         _set_state(status="installed", progress=100, message="已安装")
         return {"started": False, "message": "已安装"}
-    if not manual:
+    if not manual and not _cv2_error.startswith("unsupported_cv2_version:"):
         left = cooldown_remaining()
         if left > 0:
             logger.info("人物识别组件上次自动安装失败，%d 分钟内不再自动重试；本次竖屏用完整画面", int(left // 60) + 1)

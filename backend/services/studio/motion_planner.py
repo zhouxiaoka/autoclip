@@ -49,7 +49,7 @@ RULES (NON-NEGOTIABLE):
 4. Keep copy punchy and in the SAME language as the transcript:
    - stat_kpi props: {{"value": "50", "unit": "YRS", "label": "SHORT LABEL", "count_from": 0}} (keep label <= 18 English chars or <= 8 Chinese chars to prevent truncation)
    - bullet_list props: {{"title": "SHORT TITLE", "items": [{{"text": "...", "reveal_word_id": "w_010"}}]}} (max 3 items)
-   - keyword_pop props: {{"text": "1-3 WORDS", "sub": "SHORT KICKER"}} (for CJK keep text <= 6 chars, sub <= 8 chars)
+   - keyword_pop props: {{"text": "1-2 SHORT WORDS", "sub": "SHORT KICKER"}} (for depth_layer="back" keep text <= 12 Latin chars or <= 5 CJK chars so it stays single-line above the hair; for front CJK keep text <= 6 chars, sub <= 8 chars)
    - trend_spark props: {{"title": "SHORT TITLE", "metric": "+10x", "points": [10, 22, 48, 100], "start_label": "2020", "end_label": "2025"}}
    - compare_ab props: {{"kicker": "VS", "left": {{"label": "OLD", "value": "..."}}, "right": {{"label": "NEW", "value": "..."}}, "winner": "right"}} (for CJK keep values <= 8 chars)
    - timeline_steps props: {{"title": "TIMELINE", "steps": [{{"tag": "2009", "label": "NEURIPS"}}, {{"tag": "2025", "label": "SCALE"}}]}} (2-4 nodes; for CJK keep labels <= 8 chars)
