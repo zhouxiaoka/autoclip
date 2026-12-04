@@ -2847,7 +2847,7 @@
   "publish.connectors.group_domestic": "Zero-Risk Local Launcher",
   "publish.connectors.group_domestic_desc": "No login & zero ban risk: one click copies caption + hashtags, reveals the video file, and opens the official creator upload page.",
   "publish.connectors.group_overseas": "Global Gateway Publishing",
-  "publish.connectors.group_overseas_desc": "Recommended: Zernio (getlate.dev — free 2 accounts incl. TikTok), or expand to use Upload-Post. Authorizing once activates all linked platforms.",
+  "publish.connectors.group_overseas_desc": "Supports both Zernio and Upload-Post global gateways. Authorize either one to automatically activate all linked platforms.",
   "publish.connectors.local_card_sub": "No login · Copy caption + locate video + open creator studio",
   "publish.connectors.local_ready_badge": "Local Zero-Risk Ready",
   "publish.connectors.local_zero_risk": "No login · Ready anytime",
@@ -2877,5 +2877,7 @@
   "publish.connectors.public_only_hint": "Bluesky, X, Instagram, LinkedIn, and Threads publish publicly only. Switch visibility to Public or deselect them.",
   "publish.connectors.tiktok_consent_label": "I confirmed the video preview and consent to publish this video to TikTok (comments, duet, and stitch enabled).",
   "publish.connectors.tiktok_consent_required": "Please confirm the video preview and TikTok publishing consent before publishing.",
-  "publish.connectors.week_public_only_blocked": "Weekly scheduling submits as private by default. Selected global platforms publish publicly only — schedule them from the clip publish page with Public visibility."
+  "publish.connectors.week_public_only_blocked": "Weekly scheduling submits as private by default. Selected global platforms publish publicly only — schedule them from the clip publish page with Public visibility.",
+  "publish.connectors.gateway_switcher": "Select global publishing gateway",
+  "publish.connectors.upload_post_desc": "Supports multi-platform instant publish, scheduling, and multi-profile account groups (YouTube, TikTok, Instagram, X, LinkedIn, Threads, Bluesky)."
 }

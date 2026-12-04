@@ -2847,7 +2847,7 @@
   "publish.connectors.group_domestic": "国内零风控直达",
   "publish.connectors.group_domestic_desc": "免登录、零封号风险：发片时一键复制标题正文标签 + 定位视频文件 + 拉起官方创作者上传页。",
   "publish.connectors.group_overseas": "海外聚合直发",
-  "publish.connectors.group_overseas_desc": "默认推荐 Zernio (getlate.dev，免费 2 账号含 TikTok)，也可折叠切换 Upload-Post；一次授权自动点亮已绑定平台。",
+  "publish.connectors.group_overseas_desc": "支持 Zernio 与 Upload-Post 两种海外聚合通道；任选其一授权后，自动点亮该通道下绑定的全部海外平台。",
   "publish.connectors.local_card_sub": "免登零封号 · 一键复制文案+定位文件+拉起创作者页",
   "publish.connectors.local_ready_badge": "本机零风控直达",
   "publish.connectors.local_zero_risk": "免登录 · 随时可用",
@@ -2870,12 +2870,14 @@
   "publish.connectors.zernio_free_badge": "Zernio 免费 2 账号含 TikTok",
   "publish.connectors.zernio_key_label": "Zernio API Key",
   "publish.connectors.zernio_key_missing": "请先填写 Zernio API Key",
-  "publish.connectors.zernio_rec_desc": "免费 2 个社交账号（含 TikTok / YouTube / Instagram / X / LinkedIn / Threads），统一接口直发与排期。",
+  "publish.connectors.zernio_rec_desc": "免费额度含 2 个社交账号（支持 TikTok / YouTube / Instagram / X / LinkedIn / Threads），统一接口直发与排期。",
   "publish.connectors.zernio_sync_hint": "密钥仅保存在本机，保存后自动拉取已绑定的全部海外平台并点亮对应卡片。",
   "publish.picker.collapse_more": "收起更多平台",
   "publish.picker.expand_more": "+ 更多平台（{{count}}）",
   "publish.connectors.public_only_hint": "Bluesky / X / Instagram / LinkedIn / Threads 仅支持公开发布，请将可见范围切为「公开」或取消勾选这些平台。",
   "publish.connectors.tiktok_consent_label": "我已确认视频预览，并同意通过 TikTok 发布此视频（允许评论、合拍与拼接）。",
   "publish.connectors.tiktok_consent_required": "发布到 TikTok 前，请先勾选确认视频预览与发布条款。",
-  "publish.connectors.week_public_only_blocked": "周排期默认以「仅自己可见」提交；所选海外平台仅支持公开，请在单条切片发布页选择「公开」后排期。"
+  "publish.connectors.week_public_only_blocked": "周排期默认以「仅自己可见」提交；所选海外平台仅支持公开，请在单条切片发布页选择「公开」后排期。",
+  "publish.connectors.gateway_switcher": "选择海外聚合通道",
+  "publish.connectors.upload_post_desc": "支持多平台一键直发、定时排期与多 Profile 账号组管理（支持 YouTube / TikTok / Instagram / X / LinkedIn / Threads / Bluesky）。"
 }

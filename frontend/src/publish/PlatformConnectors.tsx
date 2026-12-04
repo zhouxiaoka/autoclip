@@ -107,12 +107,16 @@ export const PlatformAuthDialog: React.FC<{
   const [savingBsky, setSavingBsky] = useState(false)
   const [clearingBsky, setClearingBsky] = useState(false)
 
+  // Overseas gateway tab (peer tabs: Zernio | Upload-Post)
+  const [overseasTab, setOverseasTab] = useState<'zernio' | 'upload_post'>('zernio')
+  const overseasTabTouchedRef = useRef(false)
+
   // Zernio state
   const [zernioKey, setZernioKey] = useState('')
   const [savingZernio, setSavingZernio] = useState(false)
   const [clearingZernio, setClearingZernio] = useState(false)
 
-  // Upload-Post fallback state
+  // Upload-Post state
   const [upKey, setUpKey] = useState('')
   const [upUser, setUpUser] = useState('')
   const [savingUp, setSavingUp] = useState(false)
@@ -174,9 +178,15 @@ export const PlatformAuthDialog: React.FC<{
     if (!open || !platform) {
       stopQr()
       setError(null)
+      overseasTabTouchedRef.current = false
       return
     }
     setError(null)
+    overseasTabTouchedRef.current = false
+    const preferUploadPost = Boolean(
+      initialOverview?.channels.upload_post.configured && !initialOverview?.channels.zernio.configured,
+    )
+    setOverseasTab(preferUploadPost ? 'upload_post' : 'zernio')
     if (!initialOverview) void refreshOverview()
     if (platform === 'bilibili') {
       void startQr()
@@ -186,6 +196,14 @@ export const PlatformAuthDialog: React.FC<{
       qrPollRef.current += 1
     }
   }, [open, platform, initialOverview, refreshOverview, startQr, stopQr])
+
+  // Sync default overseas tab once overview finishes loading (without overriding manual tab selection)
+  useEffect(() => {
+    if (!open || !overview || overseasTabTouchedRef.current) return
+    if (overview.channels.upload_post.configured && !overview.channels.zernio.configured) {
+      setOverseasTab('upload_post')
+    }
+  }, [open, overview])
 
   const qrPolling = open && platform === 'bilibili' && Boolean(qrSessionId) && qrStatus !== 'expired'
 
@@ -425,8 +443,6 @@ export const PlatformAuthDialog: React.FC<{
       ? t('publish.connectors.auth_bsky_desc')
       : t('publish.connectors.auth_overseas_desc')
 
-  const showUploadPostDefaultOpen = Boolean(upChannel?.configured && !zernioChannel?.configured)
-
   return (
     <Dialog
       open={open}
@@ -592,107 +608,147 @@ export const PlatformAuthDialog: React.FC<{
 
       {isOverseas && (
         <div className="ac-auth-panel">
-          <div className="ac-auth-banner">
-            <div>
-              <b>Zernio (getlate.dev)</b>
-              <div style={{ fontSize: 12, color: 'var(--ac-sub)', marginTop: 2 }}>
-                {t('publish.connectors.zernio_rec_desc')}
-              </div>
-            </div>
-            <span className="ac-connector-pill ac-connector-pill--rec">{t('publish.connectors.recommended')}</span>
-          </div>
-
-          {zernioChannel?.configured && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div className="ac-auth-actions ac-auth-actions--spread">
-                <StatusDot
-                  tone="ok"
-                  label={
-                    zernioChannel.api_key_masked
-                      ? t('当前密钥 {{key}}', { key: zernioChannel.api_key_masked })
-                      : t('已配置')
-                  }
-                />
-                {zernioChannel.source === 'file' && (
-                  <Btn size="sm" variant="danger" loading={clearingZernio} onClick={() => void clearZernio()}>
-                    {t('清除本机保存的密钥')}
-                  </Btn>
-                )}
-              </div>
-              {zernioChannel.connected_platforms.length > 0 && (
-                <div className="ac-auth-linked-chips">
-                  {zernioChannel.connected_platforms.map((p) => (
-                    <span key={p} className="ac-connector-pill ac-connector-pill--ok">
-                      <Icon.Check size={11} />{connectorName(p)}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {zernioChannel.error && <p className="ac-auth-card-error">{zernioChannel.error}</p>}
-            </div>
-          )}
-
-          <div className="ac-auth-field">
-            <label htmlFor="ac-zernio-key">
-              <span>{t('publish.connectors.zernio_key_label')}</span>
-              <span style={{ display: 'inline-flex', gap: 10 }}>
-                <a
-                  href={ZERNIO_URL}
-                  onClick={(e) => { e.preventDefault(); void openExternalLink(ZERNIO_URL) }}
-                  style={{ color: 'var(--ac-accent)', fontSize: 12 }}
-                >
-                  {t('publish.connectors.zernio_bind_accounts')}
-                </a>
-                <a
-                  href={ZERNIO_KEYS_URL}
-                  onClick={(e) => { e.preventDefault(); void openExternalLink(ZERNIO_KEYS_URL) }}
-                  style={{ color: 'var(--ac-accent)', fontSize: 12 }}
-                >
-                  {t('获取密钥')}
-                </a>
-              </span>
-            </label>
-            <input
-              id="ac-zernio-key"
-              className="ac-input ac-input--mono"
-              type="password"
-              name="zernio-api-key"
-              autoComplete="new-password"
-              spellCheck={false}
-              aria-label={t('publish.connectors.zernio_key_label')}
-              placeholder={zernioChannel?.api_key_masked || 'sk_live_...'}
-              value={zernioKey}
-              onChange={(e) => setZernioKey(e.target.value)}
+          <div className="ac-auth-gateway-tabs">
+            <Segmented
+              className="ac-segmented ac-auth-gateway-segmented"
+              size="sm"
+              ariaLabel={t('publish.connectors.gateway_switcher')}
+              value={overseasTab}
+              onChange={(next) => {
+                overseasTabTouchedRef.current = true
+                setError(null)
+                setOverseasTab(next as 'zernio' | 'upload_post')
+              }}
+              options={[
+                { value: 'zernio', label: zernioChannel?.configured ? 'Zernio ✓' : 'Zernio' },
+                { value: 'upload_post', label: upChannel?.configured ? 'Upload-Post ✓' : 'Upload-Post' },
+              ]}
             />
-            <small>{t('publish.connectors.zernio_sync_hint')}</small>
           </div>
 
-          <div className="ac-auth-actions">
-            <Btn size="sm" variant="cta" loading={savingZernio} onClick={() => void saveZernio()}>
-              {t('保存并校验')}
-            </Btn>
-          </div>
+          {overseasTab === 'zernio' ? (
+            <>
+              <div className="ac-auth-banner ac-auth-banner--neutral">
+                <div>
+                  <b>Zernio (getlate.dev)</b>
+                  <div style={{ fontSize: 12, color: 'var(--ac-sub)', marginTop: 2 }}>
+                    {t('publish.connectors.zernio_rec_desc')}
+                  </div>
+                </div>
+              </div>
 
-          <details className="ac-disclosure" style={{ marginTop: 4 }} open={showUploadPostDefaultOpen}>
-            <summary>{t('publish.connectors.upload_post_switch')}</summary>
-            <div className="ac-auth-panel" style={{ marginTop: 10 }}>
-              {upChannel?.configured && (
-                <div className="ac-auth-actions ac-auth-actions--spread">
-                  <StatusDot
-                    tone="ok"
-                    label={
-                      upChannel.api_key_masked
-                        ? t('当前密钥 {{key}}', { key: upChannel.api_key_masked })
-                        : t('已配置')
-                    }
-                  />
-                  {upChannel.source === 'file' && (
-                    <Btn size="sm" variant="danger" loading={clearingUp} onClick={() => void clearUploadPost()}>
-                      {t('清除本机保存的密钥')}
-                    </Btn>
+              {zernioChannel?.configured && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div className="ac-auth-actions ac-auth-actions--spread">
+                    <StatusDot
+                      tone="ok"
+                      label={
+                        zernioChannel.api_key_masked
+                          ? t('当前密钥 {{key}}', { key: zernioChannel.api_key_masked })
+                          : t('已配置')
+                      }
+                    />
+                    {zernioChannel.source === 'file' && (
+                      <Btn size="sm" variant="danger" loading={clearingZernio} onClick={() => void clearZernio()}>
+                        {t('清除本机保存的密钥')}
+                      </Btn>
+                    )}
+                  </div>
+                  {zernioChannel.connected_platforms.length > 0 && (
+                    <div className="ac-auth-linked-chips">
+                      {zernioChannel.connected_platforms.map((p) => (
+                        <span key={p} className="ac-connector-pill ac-connector-pill--ok">
+                          <Icon.Check size={11} />{connectorName(p)}
+                        </span>
+                      ))}
+                    </div>
                   )}
+                  {zernioChannel.error && <p className="ac-auth-card-error">{zernioChannel.error}</p>}
                 </div>
               )}
+
+              <div className="ac-auth-field">
+                <label htmlFor="ac-zernio-key">
+                  <span>{t('publish.connectors.zernio_key_label')}</span>
+                  <span style={{ display: 'inline-flex', gap: 10 }}>
+                    <a
+                      href={ZERNIO_URL}
+                      onClick={(e) => { e.preventDefault(); void openExternalLink(ZERNIO_URL) }}
+                      style={{ color: 'var(--ac-accent)', fontSize: 12 }}
+                    >
+                      {t('publish.connectors.zernio_bind_accounts')}
+                    </a>
+                    <a
+                      href={ZERNIO_KEYS_URL}
+                      onClick={(e) => { e.preventDefault(); void openExternalLink(ZERNIO_KEYS_URL) }}
+                      style={{ color: 'var(--ac-accent)', fontSize: 12 }}
+                    >
+                      {t('获取密钥')}
+                    </a>
+                  </span>
+                </label>
+                <input
+                  id="ac-zernio-key"
+                  className="ac-input ac-input--mono"
+                  type="password"
+                  name="zernio-api-key"
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  aria-label={t('publish.connectors.zernio_key_label')}
+                  placeholder={zernioChannel?.api_key_masked || 'sk_live_...'}
+                  value={zernioKey}
+                  onChange={(e) => setZernioKey(e.target.value)}
+                />
+                <small>{t('publish.connectors.zernio_sync_hint')}</small>
+              </div>
+
+              <div className="ac-auth-actions">
+                <Btn size="sm" variant="cta" loading={savingZernio} onClick={() => void saveZernio()}>
+                  {t('保存并校验')}
+                </Btn>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="ac-auth-banner ac-auth-banner--neutral">
+                <div>
+                  <b>Upload-Post (upload-post.com)</b>
+                  <div style={{ fontSize: 12, color: 'var(--ac-sub)', marginTop: 2 }}>
+                    {t('publish.connectors.upload_post_desc')}
+                  </div>
+                </div>
+              </div>
+
+              {upChannel?.configured && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div className="ac-auth-actions ac-auth-actions--spread">
+                    <StatusDot
+                      tone="ok"
+                      label={
+                        upChannel.api_key_masked
+                          ? t('当前密钥 {{key}}', { key: upChannel.api_key_masked })
+                          : t('已配置')
+                      }
+                    />
+                    {upChannel.source === 'file' && (
+                      <Btn size="sm" variant="danger" loading={clearingUp} onClick={() => void clearUploadPost()}>
+                        {t('清除本机保存的密钥')}
+                      </Btn>
+                    )}
+                  </div>
+                  {(upChannel.connected_platforms?.length || 0) > 0 && (
+                    <div className="ac-auth-linked-chips">
+                      {upChannel.connected_platforms.map((p) => (
+                        <span key={p} className="ac-connector-pill ac-connector-pill--ok">
+                          <Icon.Check size={11} />{connectorName(p)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {upChannel.error && <p className="ac-auth-card-error">{upChannel.error}</p>}
+                </div>
+              )}
+
               <div className="ac-auth-field">
                 <label htmlFor="ac-up-key">
                   <span>{t('发布密钥')}</span>
@@ -725,7 +781,9 @@ export const PlatformAuthDialog: React.FC<{
                   value={upKey}
                   onChange={(e) => setUpKey(e.target.value)}
                 />
+                <small>{t('publish.connectors.zernio_sync_hint')}</small>
               </div>
+
               {(upChannel?.profiles?.length || 0) > 0 && (
                 <div className="ac-auth-field">
                   <label>{t('默认账号')}</label>
@@ -739,13 +797,14 @@ export const PlatformAuthDialog: React.FC<{
                   />
                 </div>
               )}
+
               <div className="ac-auth-actions">
-                <Btn size="sm" loading={savingUp} onClick={() => void saveUploadPost()}>
+                <Btn size="sm" variant="cta" loading={savingUp} onClick={() => void saveUploadPost()}>
                   {t('保存并校验')}
                 </Btn>
               </div>
-            </div>
-          </details>
+            </>
+          )}
 
           {error && <p className="ac-auth-card-error" role="alert">{error}</p>}
         </div>
@@ -910,9 +969,7 @@ export const PlatformConnectors: React.FC<{
           <div>
             <h3 className="ac-connectors-group-title">
               {t('publish.connectors.group_overseas')}
-              <span className="ac-connector-pill ac-connector-pill--rec">
-                {t('publish.connectors.zernio_free_badge')}
-              </span>
+              <span className="ac-connector-pill">Zernio · Upload-Post</span>
             </h3>
             <p className="ac-connectors-group-sub">
               {overseasConnectedCount > 0

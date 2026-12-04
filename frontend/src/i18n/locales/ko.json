@@ -2847,7 +2847,7 @@
   "publish.connectors.group_domestic": "로컬 무위험 런처",
   "publish.connectors.group_domestic_desc": "No login & zero ban risk: one click copies caption + hashtags, reveals the video file, and opens the official creator upload page.",
   "publish.connectors.group_overseas": "글로벌 통합 게시",
-  "publish.connectors.group_overseas_desc": "Recommended: Zernio (getlate.dev — free 2 accounts incl. TikTok), or expand to use Upload-Post. Authorizing once activates all linked platforms.",
+  "publish.connectors.group_overseas_desc": "Zernio와 Upload-Post 글로벌 게이트웨이를 모두 지원합니다. 둘 중 하나만 인증하면 연결된 모든 해외 플랫폼이 자동으로 활성화됩니다.",
   "publish.connectors.local_card_sub": "No login · Copy caption + locate video + open creator studio",
   "publish.connectors.local_ready_badge": "로컬 무위험 준비됨",
   "publish.connectors.local_zero_risk": "No login · Ready anytime",
@@ -2870,12 +2870,14 @@
   "publish.connectors.zernio_free_badge": "Zernio · Free 2 accounts incl. TikTok",
   "publish.connectors.zernio_key_label": "Zernio API Key",
   "publish.connectors.zernio_key_missing": "Enter your Zernio API Key first.",
-  "publish.connectors.zernio_rec_desc": "Free tier includes 2 social accounts (TikTok, YouTube, Instagram, X, LinkedIn, Threads) with instant publish & scheduling.",
+  "publish.connectors.zernio_rec_desc": "무료 플랜에서 소셜 계정 2개(TikTok, YouTube, Instagram, X, LinkedIn, Threads)를 지원하며 즉시 게시와 예약 게시를 제공합니다.",
   "publish.connectors.zernio_sync_hint": "Stored locally on this machine. Saving automatically syncs and activates all linked platforms.",
   "publish.picker.collapse_more": "접기",
   "publish.picker.expand_more": "+ 더 많은 플랫폼 ({{count}})",
   "publish.connectors.public_only_hint": "Bluesky, X, Instagram, LinkedIn, Threads는 공개 게시만 지원합니다. 공개 범위를 공개로 변경하거나 선택을 해제하세요.",
   "publish.connectors.tiktok_consent_label": "동영상 미리보기를 확인했으며 TikTok 게시(댓글·듀엣·이어찍기 허용)에 동의합니다.",
   "publish.connectors.tiktok_consent_required": "TikTok에 게시하기 전에 미리보기 확인 및 게시 동의에 체크하세요.",
-  "publish.connectors.week_public_only_blocked": "Weekly scheduling submits as private by default. Selected global platforms publish publicly only — schedule them from the clip publish page with Public visibility."
+  "publish.connectors.week_public_only_blocked": "Weekly scheduling submits as private by default. Selected global platforms publish publicly only — schedule them from the clip publish page with Public visibility.",
+  "publish.connectors.gateway_switcher": "글로벌 게시 게이트웨이 선택",
+  "publish.connectors.upload_post_desc": "다중 플랫폼 원클릭 게시, 예약 게시 및 멀티 프로필 계정 그룹 관리를 지원합니다(YouTube, TikTok, Instagram, X, LinkedIn, Threads, Bluesky)."
 }

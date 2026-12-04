@@ -2847,7 +2847,7 @@
   "publish.connectors.group_domestic": "Zero-Risk Local Launcher",
   "publish.connectors.group_domestic_desc": "No login & zero ban risk: one click copies caption + hashtags, reveals the video file, and opens the official creator upload page.",
   "publish.connectors.group_overseas": "Global Gateway Publishing",
-  "publish.connectors.group_overseas_desc": "Recommended: Zernio (getlate.dev — free 2 accounts incl. TikTok), or expand to use Upload-Post. Authorizing once activates all linked platforms.",
+  "publish.connectors.group_overseas_desc": "Unterstützt sowohl Zernio als auch Upload-Post. Autorisiere eines der beiden Gateways, um alle verknüpften Plattformen automatisch zu aktivieren.",
   "publish.connectors.local_card_sub": "No login · Copy caption + locate video + open creator studio",
   "publish.connectors.local_ready_badge": "Local Zero-Risk Ready",
   "publish.connectors.local_zero_risk": "No login · Ready anytime",
@@ -2870,12 +2870,14 @@
   "publish.connectors.zernio_free_badge": "Zernio · Free 2 accounts incl. TikTok",
   "publish.connectors.zernio_key_label": "Zernio API Key",
   "publish.connectors.zernio_key_missing": "Enter your Zernio API Key first.",
-  "publish.connectors.zernio_rec_desc": "Free tier includes 2 social accounts (TikTok, YouTube, Instagram, X, LinkedIn, Threads) with instant publish & scheduling.",
+  "publish.connectors.zernio_rec_desc": "Kostenloser Tarif mit 2 Social-Konten (TikTok, YouTube, Instagram, X, LinkedIn, Threads) inkl. Sofortveröffentlichung und Zeitplanung.",
   "publish.connectors.zernio_sync_hint": "Stored locally on this machine. Saving automatically syncs and activates all linked platforms.",
   "publish.picker.collapse_more": "Show fewer platforms",
   "publish.picker.expand_more": "+ More platforms ({{count}})",
   "publish.connectors.public_only_hint": "Bluesky, X, Instagram, LinkedIn, and Threads publish publicly only. Switch visibility to Public or deselect them.",
   "publish.connectors.tiktok_consent_label": "I confirmed the video preview and consent to publish this video to TikTok (comments, duet, and stitch enabled).",
   "publish.connectors.tiktok_consent_required": "Please confirm the video preview and TikTok publishing consent before publishing.",
-  "publish.connectors.week_public_only_blocked": "Weekly scheduling submits as private by default. Selected global platforms publish publicly only — schedule them from the clip publish page with Public visibility."
+  "publish.connectors.week_public_only_blocked": "Weekly scheduling submits as private by default. Selected global platforms publish publicly only — schedule them from the clip publish page with Public visibility.",
+  "publish.connectors.gateway_switcher": "Globales Publishing-Gateway wählen",
+  "publish.connectors.upload_post_desc": "Unterstützt Multi-Plattform-Veröffentlichung, Zeitplanung und Multi-Profil-Kontogruppen (YouTube, TikTok, Instagram, X, LinkedIn, Threads, Bluesky)."
 }

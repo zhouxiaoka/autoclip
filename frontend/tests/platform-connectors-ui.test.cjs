@@ -278,3 +278,85 @@ test('PlatformConnectors renders native SVG brand logos for all 12 platforms', a
     assert.ok(svg, `Expected native SVG logo on platform card ${card.getAttribute('data-platform')}`)
   }
 })
+
+test('PlatformAuthDialog shows peer Zernio and Upload-Post tabs and defaults to Upload-Post when only Upload-Post is configured', async () => {
+  const savedUpCalls = []
+  const { PlatformAuthDialog } = loadTs(src('publish/PlatformConnectors.tsx'), {
+    '../i18n': { default: { language: 'zh' }, t: key => key },
+    'react-i18next': { useTranslation() {} },
+    antd: { message: { success() {}, error() {} } },
+    '../ui': ui,
+    '../utils/externalLinks': { openExternalLink: async () => {} },
+    './guide': { publishGuideHref: () => 'https://example.com/guide' },
+    './bilibiliApi': { bilibiliApi: {} },
+    './uploadPostApi': {
+      uploadPostApi: {
+        saveConfig: async (body) => {
+          savedUpCalls.push(body)
+          return { ok: true, account: { email: 'demo@upload-post.com' } }
+        },
+      },
+    },
+    './connectors.css': {},
+    './connectorsApi': {
+      connectorsApi: { getOverview: async () => makeOverview() },
+      notifyConnectorsChanged: () => {},
+      onConnectorsChanged: () => () => {},
+    },
+  })
+
+  // Case 1: neither configured -> defaults to Zernio, peer Upload-Post tab available (no <details> hiding it)
+  host = document.body.appendChild(document.createElement('div'))
+  root = require('react-dom/client').createRoot(host)
+  await React.act(async () => root.render(
+    React.createElement(PlatformAuthDialog, {
+      open: true,
+      platform: 'overseas',
+      overview: makeOverview(),
+      onClose: () => {},
+    }),
+  ))
+  assert.equal(document.body.querySelectorAll('details').length, 0)
+  assert.ok(document.body.querySelector('#ac-zernio-key'))
+  assert.equal(document.body.querySelector('#ac-up-key'), null)
+
+  // Switch to Upload-Post tab -> shows Upload-Post key input and saves
+  const upTab = [...document.body.querySelectorAll('button')].find(b => b.textContent.includes('Upload-Post'))
+  assert.ok(upTab)
+  await React.act(async () => upTab.click())
+  const upInput = document.body.querySelector('#ac-up-key')
+  assert.ok(upInput)
+  assert.equal(document.body.querySelector('#ac-zernio-key'), null)
+  const setVal = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+  await React.act(async () => {
+    setVal.call(upInput, 'up_live_peer_tab_key')
+    upInput.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+  const saveBtn = [...document.body.querySelectorAll('button')].find(b => b.textContent === '保存并校验')
+  await React.act(async () => saveBtn.click())
+  assert.equal(savedUpCalls.length, 1)
+  assert.equal(savedUpCalls[0].api_key, 'up_live_peer_tab_key')
+
+  // Case 2: only Upload-Post configured -> defaults directly to Upload-Post tab
+  const upOnly = makeOverview()
+  upOnly.channels.upload_post.configured = true
+  upOnly.channels.upload_post.api_key_masked = 'up_***123'
+  await React.act(async () => root.render(
+    React.createElement(PlatformAuthDialog, {
+      open: false,
+      platform: null,
+      overview: upOnly,
+      onClose: () => {},
+    }),
+  ))
+  await React.act(async () => root.render(
+    React.createElement(PlatformAuthDialog, {
+      open: true,
+      platform: 'youtube',
+      overview: upOnly,
+      onClose: () => {},
+    }),
+  ))
+  assert.ok(document.body.querySelector('#ac-up-key'))
+  assert.equal(document.body.querySelector('#ac-zernio-key'), null)
+})
