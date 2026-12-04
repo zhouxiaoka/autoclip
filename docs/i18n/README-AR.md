@@ -24,7 +24,7 @@
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
@@ -32,15 +32,15 @@
 <br>
 
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>الموقع الرسمي</strong></a>
+  <a href="https://autoclip.tv/en/"><strong>الموقع الرسمي</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://docs.autoclip.tv"><strong>التوثيق</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://github.com/zhouxiaoka/autoclip/releases/latest"><strong>التنزيل</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/game-streams/"><strong>إعادات البث المباشر (v1.6)</strong></a>
+  <a href="https://autoclip.tv/en/features/game-streams/"><strong>إعادات البث المباشر (v1.6)</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en"><strong>معرض النماذج</strong></a>
+  <a href="https://autoclip.tv/en/cases/"><strong>معرض النماذج</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="#quick-start"><strong>البدء السريع</strong></a>
   &nbsp;&middot;&nbsp;
@@ -260,7 +260,7 @@
 
 </details>
 
-تصفّح أكثر من 16 مقطعًا وغلافًا ونص نشر في **[معرض النماذج ←](https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en)**، أو [شارك مقاطعك الخاصة](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). تبقى حقوق الفيديوهات المصدرية لمبدعيها الأصليين.
+تصفّح أكثر من 16 مقطعًا وغلافًا ونص نشر في **[معرض النماذج ←](https://autoclip.tv/en/cases/)**، أو [شارك مقاطعك الخاصة](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). تبقى حقوق الفيديوهات المصدرية لمبدعيها الأصليين.
 
 ---
 

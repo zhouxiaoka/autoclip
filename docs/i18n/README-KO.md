@@ -19,12 +19,12 @@
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
 
-**[웹사이트](https://zhouxiaoka.github.io/autoclip_intro/)** · **[문서](https://docs.autoclip.tv/ko/introduction)** · **[데스크톱 받기](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [사례](https://zhouxiaoka.github.io/autoclip_intro/cases/) · [연구](../research/2026-10-what-drives-views/article-en.md) · [빠른 시작](#빠른-시작) · [문서](#문서) · [이슈](https://github.com/zhouxiaoka/autoclip/issues/new/choose)
+**[웹사이트](https://autoclip.tv/en/)** · **[문서](https://docs.autoclip.tv/ko/introduction)** · **[데스크톱 받기](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [사례](https://autoclip.tv/en/cases/) · [연구](../research/2026-10-what-drives-views/article-en.md) · [빠른 시작](#빠른-시작) · [문서](#문서) · [이슈](https://github.com/zhouxiaoka/autoclip/issues/new/choose)
 
   <a href="../../README.md">English</a> · <a href="README-ZH.md">简体中文</a> · <a href="README-ZH-TW.md">繁體中文</a> · <a href="README-JA.md">日本語</a> · <strong>한국어</strong> · <a href="README-ES.md">Español</a> · <a href="README-PT.md">Português</a> · <a href="README-RU.md">Русский</a> · <a href="README-FR.md">Français</a> · <a href="README-ID.md">Bahasa Indonesia</a> · <a href="README-TR.md">Türkçe</a> · <a href="README-VI.md">Tiếng Việt</a> · <a href="README-DE.md">Deutsch</a> · <a href="README-IT.md">Italiano</a> · <a href="README-PL.md">Polski</a> · <a href="README-TH.md">ไทย</a> · <a href="README-NL.md">Nederlands</a> · <a href="README-UK.md">Українська</a> · <a href="README-HI.md">हिन्दी</a> · <a href="README-AR.md">العربية</a>
 
@@ -175,7 +175,7 @@
 
 </details>
 
-영상, 커버와 게시 문구는 **[사례 라이브러리 →](https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=ko)** 에서 확인하고, [직접 만든 영상도 공유해 주세요](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). 원본 영상의 저작권은 원작자에게 있으며, 이 영상은 효과를 보여주기 위한 예시입니다.
+영상, 커버와 게시 문구는 **[사례 라이브러리 →](https://autoclip.tv/en/cases/)** 에서 확인하고, [직접 만든 영상도 공유해 주세요](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). 원본 영상의 저작권은 원작자에게 있으며, 이 영상은 효과를 보여주기 위한 예시입니다.
 
 ## 무엇을 하나요
 

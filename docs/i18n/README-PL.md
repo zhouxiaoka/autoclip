@@ -24,7 +24,7 @@
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
@@ -32,15 +32,15 @@
 <br>
 
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>Strona główna</strong></a>
+  <a href="https://autoclip.tv/en/"><strong>Strona główna</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://docs.autoclip.tv"><strong>Dokumentacja</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://github.com/zhouxiaoka/autoclip/releases/latest"><strong>Pobierz</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/game-streams/"><strong>Powtórki na żywo (v1.6)</strong></a>
+  <a href="https://autoclip.tv/en/features/game-streams/"><strong>Powtórki na żywo (v1.6)</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en"><strong>Przykłady</strong></a>
+  <a href="https://autoclip.tv/en/cases/"><strong>Przykłady</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="#quick-start"><strong>Szybki start</strong></a>
   &nbsp;&middot;&nbsp;
@@ -260,7 +260,7 @@ Podcast · TikTok · EN<br>
 
 </details>
 
-Przeglądaj ponad 16 klipów, okładek i gotowych opisów postów w **[Galerii przykładów →](https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en)** lub [udostępnij własne klipy](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). Prawa autorskie do materiałów źródłowych należą do ich oryginalnych twórców.
+Przeglądaj ponad 16 klipów, okładek i gotowych opisów postów w **[Galerii przykładów →](https://autoclip.tv/en/cases/)** lub [udostępnij własne klipy](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). Prawa autorskie do materiałów źródłowych należą do ich oryginalnych twórców.
 
 ---
 

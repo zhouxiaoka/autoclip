@@ -19,12 +19,12 @@ Die App ist kostenlos; Cloud-Modelle werden nach Verbrauch abgerechnet. Öffne j
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
 
-**[Website](https://zhouxiaoka.github.io/autoclip_intro/)** · **[Dokumentation](https://docs.autoclip.tv)** · **[Desktop-App herunterladen](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [Beispielsammlung](https://zhouxiaoka.github.io/autoclip_intro/cases/) · [Research](../research/2026-10-what-drives-views/article-en.md) · [Schnellstart](#quick-start) · [Dokumentation](#documentation) · [Problem melden](https://github.com/zhouxiaoka/autoclip/issues/new/choose)
+**[Website](https://autoclip.tv/en/)** · **[Dokumentation](https://docs.autoclip.tv)** · **[Desktop-App herunterladen](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [Beispielsammlung](https://autoclip.tv/en/cases/) · [Research](../research/2026-10-what-drives-views/article-en.md) · [Schnellstart](#quick-start) · [Dokumentation](#documentation) · [Problem melden](https://github.com/zhouxiaoka/autoclip/issues/new/choose)
 
   <a href="../../README.md">English</a> · <a href="README-ZH.md">简体中文</a> · <a href="README-ZH-TW.md">繁體中文</a> · <a href="README-JA.md">日本語</a> · <a href="README-KO.md">한국어</a> · <a href="README-ES.md">Español</a> · <a href="README-PT.md">Português</a> · <a href="README-RU.md">Русский</a> · <a href="README-FR.md">Français</a> · <a href="README-ID.md">Bahasa Indonesia</a> · <a href="README-TR.md">Türkçe</a> · <a href="README-VI.md">Tiếng Việt</a> · <strong>Deutsch</strong> · <a href="README-IT.md">Italiano</a> · <a href="README-PL.md">Polski</a> · <a href="README-TH.md">ไทย</a> · <a href="README-NL.md">Nederlands</a> · <a href="README-UK.md">Українська</a> · <a href="README-HI.md">हिन्दी</a> · <a href="README-AR.md">العربية</a>
 
@@ -175,7 +175,7 @@ Vollbild-Podcast · TikTok · Englisch<br>
 
 </details>
 
-Videos, Cover und Post-Texte findest du in der **[Beispielsammlung →](https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en)** – dort kannst du auch [deine eigenen Clips teilen](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). Die Quellvideos gehören ihren jeweiligen Urhebern; die Clips dienen ausschließlich zu Demonstrationszwecken.
+Videos, Cover und Post-Texte findest du in der **[Beispielsammlung →](https://autoclip.tv/en/cases/)** – dort kannst du auch [deine eigenen Clips teilen](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). Die Quellvideos gehören ihren jeweiligen Urhebern; die Clips dienen ausschließlich zu Demonstrationszwecken.
 
 ## Was AutoClip kann
 

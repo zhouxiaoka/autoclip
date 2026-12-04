@@ -24,7 +24,7 @@
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
@@ -32,15 +32,15 @@
 <br>
 
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>वेबसाइट</strong></a>
+  <a href="https://autoclip.tv/en/"><strong>वेबसाइट</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://docs.autoclip.tv"><strong>दस्तावेज़</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://github.com/zhouxiaoka/autoclip/releases/latest"><strong>डाउनलोड</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/game-streams/"><strong>लाइव रीप्ले (v1.6)</strong></a>
+  <a href="https://autoclip.tv/en/features/game-streams/"><strong>लाइव रीप्ले (v1.6)</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en"><strong>शोकेस</strong></a>
+  <a href="https://autoclip.tv/en/cases/"><strong>शोकेस</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="#quick-start"><strong>त्वरित शुरुआत</strong></a>
   &nbsp;&middot;&nbsp;
@@ -260,7 +260,7 @@ AutoClip द्वारा रेंडर किए गए पूरे क्
 
 </details>
 
-**[शोकेस →](https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en)** में 16+ क्लिप्स, कवर और पोस्ट कॉपी देखें, या [अपने खुद के क्लिप्स साझा करें](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell)। स्रोत कॉपीराइट उनके मूल क्रिएटर्स के पास रहते हैं।
+**[शोकेस →](https://autoclip.tv/en/cases/)** में 16+ क्लिप्स, कवर और पोस्ट कॉपी देखें, या [अपने खुद के क्लिप्स साझा करें](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell)। स्रोत कॉपीराइट उनके मूल क्रिएटर्स के पास रहते हैं।
 
 ---
 

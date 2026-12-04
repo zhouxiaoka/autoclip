@@ -19,12 +19,12 @@ Uygulama ücretsizdir; bulut modeller kullanıma göre ücretlendirilir. Ayarlam
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
 
-**[Web sitesi](https://zhouxiaoka.github.io/autoclip_intro/)** · **[Belgeler](https://docs.autoclip.tv)** · **[Masaüstü sürümünü indir](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [Örnek kütüphanesi](https://zhouxiaoka.github.io/autoclip_intro/cases/) · [Araştırma](../research/2026-10-what-drives-views/article-en.md) · [Hızlı başlangıç](#quick-start) · [Belgeler](#documentation) · [Sorun bildir](https://github.com/zhouxiaoka/autoclip/issues/new/choose)
+**[Web sitesi](https://autoclip.tv/en/)** · **[Belgeler](https://docs.autoclip.tv)** · **[Masaüstü sürümünü indir](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [Örnek kütüphanesi](https://autoclip.tv/en/cases/) · [Araştırma](../research/2026-10-what-drives-views/article-en.md) · [Hızlı başlangıç](#quick-start) · [Belgeler](#documentation) · [Sorun bildir](https://github.com/zhouxiaoka/autoclip/issues/new/choose)
 
   <a href="../../README.md">English</a> · <a href="README-ZH.md">简体中文</a> · <a href="README-ZH-TW.md">繁體中文</a> · <a href="README-JA.md">日本語</a> · <a href="README-KO.md">한국어</a> · <a href="README-ES.md">Español</a> · <a href="README-PT.md">Português</a> · <a href="README-RU.md">Русский</a> · <a href="README-FR.md">Français</a> · <a href="README-ID.md">Bahasa Indonesia</a> · <strong>Türkçe</strong> · <a href="README-VI.md">Tiếng Việt</a> · <a href="README-DE.md">Deutsch</a> · <a href="README-IT.md">Italiano</a> · <a href="README-PL.md">Polski</a> · <a href="README-TH.md">ไทย</a> · <a href="README-NL.md">Nederlands</a> · <a href="README-UK.md">Українська</a> · <a href="README-HI.md">हिन्दी</a> · <a href="README-AR.md">العربية</a>
 
@@ -175,7 +175,7 @@ Tam ekran podcast · TikTok · İngilizce<br>
 
 </details>
 
-Videoları, kapakları ve paylaşım metinlerini **[örnek kütüphanesinde →](https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en)** bulabilir, kendi kliplerinizi de [paylaşabilirsiniz](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). Kaynak videolar yapımcılarına aittir; bu klipler yalnızca tanıtım amacıyla gösterilmektedir.
+Videoları, kapakları ve paylaşım metinlerini **[örnek kütüphanesinde →](https://autoclip.tv/en/cases/)** bulabilir, kendi kliplerinizi de [paylaşabilirsiniz](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). Kaynak videolar yapımcılarına aittir; bu klipler yalnızca tanıtım amacıyla gösterilmektedir.
 
 ## Ne yapar?
 

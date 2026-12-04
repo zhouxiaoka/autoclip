@@ -19,12 +19,12 @@
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
 
-**[公式サイト](https://zhouxiaoka.github.io/autoclip_intro/)** · **[ドキュメント](https://docs.autoclip.tv/ja/introduction)** · **[デスクトップ版を入手](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [事例](https://zhouxiaoka.github.io/autoclip_intro/cases/) · [研究](../research/2026-10-what-drives-views/article-en.md) · [クイックスタート](#クイックスタート) · [ドキュメント](#ドキュメント) · [不具合報告](https://github.com/zhouxiaoka/autoclip/issues/new/choose)
+**[公式サイト](https://autoclip.tv/en/)** · **[ドキュメント](https://docs.autoclip.tv/ja/introduction)** · **[デスクトップ版を入手](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [事例](https://autoclip.tv/en/cases/) · [研究](../research/2026-10-what-drives-views/article-en.md) · [クイックスタート](#クイックスタート) · [ドキュメント](#ドキュメント) · [不具合報告](https://github.com/zhouxiaoka/autoclip/issues/new/choose)
 
   <a href="../../README.md">English</a> · <a href="README-ZH.md">简体中文</a> · <a href="README-ZH-TW.md">繁體中文</a> · <strong>日本語</strong> · <a href="README-KO.md">한국어</a> · <a href="README-ES.md">Español</a> · <a href="README-PT.md">Português</a> · <a href="README-RU.md">Русский</a> · <a href="README-FR.md">Français</a> · <a href="README-ID.md">Bahasa Indonesia</a> · <a href="README-TR.md">Türkçe</a> · <a href="README-VI.md">Tiếng Việt</a> · <a href="README-DE.md">Deutsch</a> · <a href="README-IT.md">Italiano</a> · <a href="README-PL.md">Polski</a> · <a href="README-TH.md">ไทย</a> · <a href="README-NL.md">Nederlands</a> · <a href="README-UK.md">Українська</a> · <a href="README-HI.md">हिन्दी</a> · <a href="README-AR.md">العربية</a>
 
@@ -175,7 +175,7 @@
 
 </details>
 
-動画・カバー・投稿文は **[事例ライブラリ →](https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=ja)** で確認できます。[あなたの動画も投稿してください](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell)。元動画の著作権は原作者に帰属し、ここでは効果の紹介のみを目的としています。
+動画・カバー・投稿文は **[事例ライブラリ →](https://autoclip.tv/en/cases/)** で確認できます。[あなたの動画も投稿してください](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell)。元動画の著作権は原作者に帰属し、ここでは効果の紹介のみを目的としています。
 
 ## できること
 

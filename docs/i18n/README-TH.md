@@ -24,7 +24,7 @@
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
@@ -32,15 +32,15 @@
 <br>
 
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>เว็บไซต์</strong></a>
+  <a href="https://autoclip.tv/en/"><strong>เว็บไซต์</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://docs.autoclip.tv"><strong>เอกสาร</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://github.com/zhouxiaoka/autoclip/releases/latest"><strong>ดาวน์โหลด</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/game-streams/"><strong>รีเพลย์ไลฟ์ (v1.6)</strong></a>
+  <a href="https://autoclip.tv/en/features/game-streams/"><strong>รีเพลย์ไลฟ์ (v1.6)</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en"><strong>ตัวอย่างผลงาน</strong></a>
+  <a href="https://autoclip.tv/en/cases/"><strong>ตัวอย่างผลงาน</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="#quick-start"><strong>เริ่มต้นใช้งาน</strong></a>
   &nbsp;&middot;&nbsp;
@@ -260,7 +260,7 @@
 
 </details>
 
-ดูคลิป ภาพปก และข้อความโพสต์เพิ่มเติมกว่า 16+ รายการได้ที่ **[คลังตัวอย่างผลงาน →](https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en)** หรือ [แชร์คลิปของคุณเอง](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell) ลิขสิทธิ์ของวิดีโอต้นฉบับยังคงเป็นของผู้สร้างสรรค์เดิม
+ดูคลิป ภาพปก และข้อความโพสต์เพิ่มเติมกว่า 16+ รายการได้ที่ **[คลังตัวอย่างผลงาน →](https://autoclip.tv/en/cases/)** หรือ [แชร์คลิปของคุณเอง](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell) ลิขสิทธิ์ของวิดีโอต้นฉบับยังคงเป็นของผู้สร้างสรรค์เดิม
 
 ---
 
