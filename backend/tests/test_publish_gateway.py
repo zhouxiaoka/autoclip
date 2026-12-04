@@ -1,0 +1,296 @@
+"""Unit tests for PublishGateway, Zernio, Bluesky ATProto, and /publish/connectors."""
+from __future__ import annotations
+
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from backend.api.v1 import publish as publish_api
+from backend.services import bluesky_publisher as bsky
+from backend.services import publish_gateway as gateway
+from backend.services import upload_post_publisher as up
+from backend.services import zernio_publisher as zernio
+
+
+class _FakeResp:
+    def __init__(self, status_code: int = 200, json_data=None, text: str = ""):
+        self.status_code = status_code
+        self._json = json_data
+        self.text = text
+
+    def json(self):
+        if isinstance(self._json, Exception):
+            raise self._json
+        return self._json
+
+
+class _RecordingSession:
+    def __init__(self, responses: list[_FakeResp]):
+        self._responses = list(responses)
+        self.calls: list[dict] = []
+
+    def _next(self, method: str, url: str, **kwargs):
+        self.calls.append({"method": method, "url": url, **kwargs})
+        assert self._responses, f"Unexpected {method} {url}"
+        return self._responses.pop(0)
+
+    def get(self, url: str, **kwargs):
+        return self._next("GET", url, **kwargs)
+
+    def post(self, url: str, **kwargs):
+        return self._next("POST", url, **kwargs)
+
+    def put(self, url: str, **kwargs):
+        return self._next("PUT", url, **kwargs)
+
+    def delete(self, url: str, **kwargs):
+        return self._next("DELETE", url, **kwargs)
+
+
+@pytest.fixture
+def isolated_data_dir(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
+    for var in (
+        "ZERNIO_API_KEY",
+        "LATE_API_KEY",
+        "ZERNIO_API_BASE",
+        "LATE_API_BASE",
+        "BLUESKY_HANDLE",
+        "BLUESKY_APP_PASSWORD",
+        "BLUESKY_PDS_URL",
+        "UPLOAD_POST_API_KEY",
+        "UPLOAD_POST_USER",
+        "BILIBILI_COOKIE",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr("backend.core.path_utils.get_data_directory", lambda: tmp_path)
+    return tmp_path
+
+
+def test_zernio_config_save_env_and_clear(isolated_data_dir: Path, monkeypatch):
+    assert not zernio.load_config().configured
+    saved = zernio.save_config("sk_live_test_123456")
+    assert saved.configured
+    assert saved.source == "file"
+    assert saved.masked_key() == "sk_l…3456"
+
+    monkeypatch.setenv("ZERNIO_API_KEY", "sk_env_override_9999")
+    env_cfg = zernio.load_config()
+    assert env_cfg.source == "env"
+    assert env_cfg.api_key == "sk_env_override_9999"
+
+    monkeypatch.delenv("ZERNIO_API_KEY")
+    zernio.clear_config()
+    assert not zernio.load_config().configured
+
+
+def test_zernio_verify_and_publish_presigned_flow(isolated_data_dir: Path, tmp_path: Path):
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"a" * 64)
+    cfg = zernio.save_config("sk_live_abc123")
+
+    fake = _RecordingSession([
+        _FakeResp(200, {
+            "accounts": [
+                {"_id": "acc_yt", "platform": "youtube", "displayName": "YT Chan", "isActive": True},
+                {"_id": "acc_tt", "platform": "tiktok", "username": "tt_creator", "isActive": True},
+                {"_id": "acc_x", "platform": "twitter", "username": "old_x", "reauthRequired": True},
+            ]
+        }),
+        _FakeResp(200, {
+            "uploadUrl": "https://storage.zernio.com/upload/abc",
+            "publicUrl": "https://cdn.zernio.com/media/clip.mp4",
+        }),
+        _FakeResp(200, text=""),
+        _FakeResp(201, {
+            "post": {
+                "_id": "post_987",
+                "status": "scheduled",
+                "platforms": [
+                    {"platform": "youtube", "status": "scheduled"},
+                    {"platform": "tiktok", "status": "scheduled"},
+                ],
+            }
+        }),
+    ])
+
+    with (
+        patch("backend.services.publish_export.load_clip_meta", return_value={"id": "c1", "title": "Launch Demo"}),
+        patch("backend.services.publish_export.export_clip", return_value={"ok": True, "path": str(video), "preset": "shorts"}),
+    ):
+        res = zernio.publish_clip(
+            zernio.ZernioPublishRequest(
+                project_id="proj-1",
+                clip_id="c1",
+                platforms=["youtube", "tiktok"],
+                scheduled_date="2026-12-10T09:00:00",
+                timezone="Asia/Shanghai",
+                visibility="private",
+            ),
+            config=cfg,
+            session=fake,
+        )
+
+    assert res["ok"] is True
+    assert res["request_id"] == "zernio_post_987"
+    assert res["status"] == "scheduled"
+    # Verify presign PUT omits Authorization header
+    put_call = fake.calls[2]
+    assert put_call["method"] == "PUT"
+    assert "Authorization" not in (put_call.get("headers") or {})
+    # Verify POST /posts includes privacy fields and schedule
+    post_body = fake.calls[3]["json"]
+    assert post_body["publishNow"] is False
+    assert post_body["scheduledFor"] == "2026-12-10T09:00:00"
+    assert post_body["mediaItems"] == [{"type": "video", "url": "https://cdn.zernio.com/media/clip.mp4"}]
+    yt_entry = next(p for p in post_body["platforms"] if p["platform"] == "youtube")
+    tt_entry = next(p for p in post_body["platforms"] if p["platform"] == "tiktok")
+    assert yt_entry["platformSpecificData"]["visibility"] == "private"
+    assert tt_entry["platformSpecificData"]["privacyLevel"] == "SELF_ONLY"
+
+    # Verify unified records + cancel_record dispatch for Zernio
+    records = up.list_records("proj-1")
+    assert len(records) == 1
+    assert records[0]["provider"] == "zernio"
+    assert records[0]["request_id"] == "zernio_post_987"
+
+    cancel_sess = _RecordingSession([_FakeResp(204, text="")])
+    cancelled = up.cancel_record("proj-1", "zernio_post_987", session=cancel_sess)
+    assert cancelled["status"] == "cancelled"
+    assert cancel_sess.calls[0]["method"] == "DELETE"
+    assert cancel_sess.calls[0]["url"].endswith("/posts/post_987")
+
+
+def test_bluesky_config_and_atproto_video_publish(isolated_data_dir: Path, tmp_path: Path):
+    assert bsky.normalize_handle("@alice") == "alice.bsky.social"
+    assert len(bsky.build_post_text("Title", "x" * 400)) <= bsky.POST_TEXT_LIMIT
+
+    video = tmp_path / "short.mp4"
+    video.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"b" * 48)
+    cfg = bsky.save_config("alice.bsky.social", "abcd-efgh-ijkl-mnop", did="did:plc:alice123")
+
+    # Direct Bluesky rejects scheduled_date clearly
+    with pytest.raises(bsky.BlueskyError, match="定时发布"):
+        bsky.publish_clip(
+            bsky.BlueskyPublishRequest(
+                project_id="proj-2",
+                clip_id="c2",
+                scheduled_date="2026-12-10T09:00:00",
+            ),
+            config=cfg,
+        )
+
+    blob = {"$type": "blob", "ref": {"$link": "bafkreitest"}, "mimeType": "video/mp4", "size": 60}
+    fake = _RecordingSession([
+        _FakeResp(200, {
+            "accessJwt": "jwt-access",
+            "did": "did:plc:alice123",
+            "handle": "alice.bsky.social",
+            "didDoc": {
+                "service": [{"id": "#atproto_pds", "serviceEndpoint": "https://morel.us-east.host.bsky.network"}]
+            },
+        }),
+        _FakeResp(200, {"token": "svc-jwt-1"}),
+        _FakeResp(409, {"error": "already_exists", "jobId": "job-409"}),
+        _FakeResp(200, {"jobStatus": {"jobId": "job-409", "state": "JOB_STATE_COMPLETED", "blob": blob}}),
+        _FakeResp(200, {"uri": "at://did:plc:alice123/app.bsky.feed.post/3kxyz", "cid": "bafycid"}),
+    ])
+
+    with (
+        patch("backend.services.publish_export.load_clip_meta", return_value={"id": "c2", "title": "Hello Bluesky"}),
+        patch("backend.services.publish_export.export_clip", return_value={"ok": True, "path": str(video), "preset": "douyin"}),
+    ):
+        res = bsky.publish_clip(
+            bsky.BlueskyPublishRequest(project_id="proj-2", clip_id="c2"),
+            config=cfg,
+            session=fake,
+            poll_interval_sec=0.0,
+        )
+
+    assert res["ok"] is True
+    assert res["request_id"] == "bluesky_3kxyz"
+    assert res["url"] == "https://bsky.app/profile/alice.bsky.social/post/3kxyz"
+    # Confirm getServiceAuth used user's actual PDS host from didDoc
+    svc_call = fake.calls[1]
+    assert svc_call["url"].startswith("https://morel.us-east.host.bsky.network/")
+    assert svc_call["params"]["aud"] == "did:web:morel.us-east.host.bsky.network"
+    assert svc_call["params"]["lxm"] == "com.atproto.repo.uploadBlob"
+    # Confirm createRecord embeds the uploaded video blob
+    rec_body = fake.calls[4]["json"]
+    assert rec_body["record"]["embed"]["$type"] == "app.bsky.embed.video"
+    assert rec_body["record"]["embed"]["video"] == blob
+
+
+def test_connectors_overview_aggregates_all_modes_and_isolates_errors(isolated_data_dir: Path):
+    zernio.save_config("sk_live_multi")
+    bsky.save_config("creator.bsky.social", "app-pass-123", did="did:plc:1")
+    up.save_config(api_key="up_expired_key", user="main")
+
+    with (
+        patch.object(
+            zernio,
+            "list_accounts",
+            return_value=[
+                {"account_id": "a1", "platform": "youtube", "username": "yt1", "display_name": "My YT", "active": True, "needs_reconnect": False},
+                {"account_id": "a2", "platform": "tiktok", "username": "tt1", "display_name": "My TT", "active": True, "needs_reconnect": False},
+            ],
+        ),
+        patch.object(up, "list_profiles", side_effect=up.UploadPostError("Invalid API key", 401)),
+    ):
+        overview = gateway.get_connectors_overview(fetch_remote=True)
+
+    # 3 authorized platforms: Bluesky + YouTube + TikTok (domestic local launchers excluded from authorized count)
+    assert overview["connected_count"] == 3
+    assert set(overview["connected_strategy_ids"]) == {"bluesky", "youtube_shorts", "youtube_long", "tiktok"}
+    assert overview["overseas_preferred"] == "zernio"
+    assert overview["channels"]["upload_post"]["error"]
+    cards = {c["platform"]: c for c in overview["platforms"]}
+    assert cards["youtube"]["connected"] is True
+    assert cards["youtube"]["gateway"] == "zernio"
+    assert cards["tiktok"]["connected"] is True
+    assert cards["bluesky"]["connected"] is True
+    assert cards["bluesky"]["gateway"] == "bluesky"
+    assert cards["bilibili"]["connected"] is False
+    for dom in ("douyin", "xiaohongshu", "wechat_channels", "kuaishou"):
+        assert cards[dom]["mode"] == "local_launcher"
+        assert cards[dom]["connected"] is True
+        assert cards[dom]["creator_upload_url"]
+
+
+def test_publish_api_connectors_zernio_and_bluesky_routes(isolated_data_dir: Path):
+    app = FastAPI()
+    app.include_router(publish_api.router, prefix="/api/v1")
+    client = TestClient(app)
+
+    r0 = client.get("/api/v1/publish/connectors")
+    assert r0.status_code == 200
+    body = r0.json()
+    assert body["connected_count"] == 0
+    assert len(body["platforms"]) == 12
+
+    with patch.object(
+        zernio,
+        "verify_api_key",
+        return_value={"ok": True, "accounts": [], "connected_platforms": ["youtube", "tiktok"], "reconnect_platforms": []},
+    ):
+        r1 = client.put("/api/v1/publish/zernio/config", json={"api_key": "sk_live_route_test"})
+    assert r1.status_code == 200
+    assert r1.json()["connected_platforms"] == ["youtube", "tiktok"]
+
+    with patch.object(
+        bsky,
+        "verify_credentials",
+        return_value={"ok": True, "handle": "demo.bsky.social", "did": "did:plc:demo", "pds_url": "https://bsky.social"},
+    ):
+        r2 = client.put(
+            "/api/v1/publish/bluesky/config",
+            json={"handle": "demo", "app_password": "xxxx-yyyy-zzzz-wwww"},
+        )
+    assert r2.status_code == 200
+    assert r2.json()["handle"] == "demo.bsky.social"
+
+    assert client.delete("/api/v1/publish/zernio/config").status_code == 200
+    assert client.delete("/api/v1/publish/bluesky/config").status_code == 200

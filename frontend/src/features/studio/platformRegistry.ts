@@ -231,3 +231,48 @@ export const PLATFORM_STRATEGIES_FALLBACK: PlatformStrategySummary[] = PLATFORM_
 export function creatorUploadUrl(strategyId: string): string | null {
   return PLATFORM_BY_ID[strategyId]?.creator_upload_url ?? null
 }
+
+/** First-screen 2x3 high-frequency platform sets by UI language. */
+export const PRIMARY_ZH_PLATFORM_IDS: readonly string[] = [
+  'douyin',
+  'xiaohongshu',
+  'wechat_channels',
+  'kuaishou',
+  'bilibili',
+  'youtube_shorts',
+]
+
+export const PRIMARY_EN_PLATFORM_IDS: readonly string[] = [
+  'tiktok',
+  'youtube_shorts',
+  'instagram_reels',
+  'youtube_long',
+  'x',
+  'linkedin',
+]
+
+export function isZhLocale(language?: string | null): boolean {
+  const raw = String(language || '').toLowerCase()
+  return !raw || raw.startsWith('zh')
+}
+
+export function splitPlatformsForPicker<T extends { id: string }>(
+  strategies: readonly T[],
+  zh: boolean,
+  includeOriginal = false,
+): { primary: T[]; more: T[] } {
+  const visible = strategies.filter(item => includeOriginal || item.id !== 'original')
+  const byId = new Map(visible.map(item => [item.id, item]))
+  const primaryIds = zh ? PRIMARY_ZH_PLATFORM_IDS : PRIMARY_EN_PLATFORM_IDS
+  const primary: T[] = []
+  const used = new Set<string>()
+  for (const id of primaryIds) {
+    const found = byId.get(id)
+    if (found) {
+      primary.push(found)
+      used.add(id)
+    }
+  }
+  const more = visible.filter(item => !used.has(item.id))
+  return { primary, more }
+}

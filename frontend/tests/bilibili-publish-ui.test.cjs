@@ -14,7 +14,7 @@ before(async () => {
   global.document = browser.document
   if (!global.navigator) global.navigator = browser.navigator
   global.IS_REACT_ACT_ENVIRONMENT = true
-  ui = loadTs(src('ui/index.tsx'), { 'react-dom': require('react-dom'), antd: {}, './ac.css': {} })
+  ui = loadTs(src('ui/index.tsx'), { __globals: { document: browser.document, window: browser }, react: { ...React, default: React }, 'react-dom': require('react-dom'), antd: { ConfigProvider: ({ children }) => children }, './ac.css': {} })
 })
 
 afterEach(() => {
@@ -33,72 +33,101 @@ after(() => {
 
 const findButton = text => [...host.querySelectorAll('button')].find(node => node.textContent.includes(text))
 
-test('PlatformPicker offline fallback includes instagram_reels alongside the other 6 platforms', async () => {
+test('PlatformPicker offline fallback includes instagram_reels when expanded and defaults to 6 platforms', async () => {
   const { default: PlatformPicker } = loadTs(src('features/studio/PlatformPicker.tsx'), {
-    '../../i18n': { t: key => key },
+    'react-i18next': { useTranslation() {} },
+    '../../i18n': { default: { language: 'zh' }, t: key => key },
+    '../../publish/PlatformConnectors': { PlatformConnectorsDialog: () => null },
+    '../../publish/connectorsApi': {
+      connectorsApi: { getOverview: async () => { throw new Error('offline') } },
+      onConnectorsChanged: () => () => {},
+    },
     './api': { studioApi: { platformStrategies: async () => { throw new Error('offline') } } },
     './platformLabel': { platformLabel: id => id },
   })
   host = document.body.appendChild(document.createElement('div'))
   root = require('react-dom/client').createRoot(host)
   await React.act(async () => root.render(React.createElement(PlatformPicker, { value: ['douyin'], onChange: () => {} })))
+  assert.equal(host.querySelectorAll('.studio-platform-option b').length, 6)
+  await React.act(async () => host.querySelector('.studio-platform-more-btn').click())
   const labels = [...host.querySelectorAll('.studio-platform-option b')].map(el => el.textContent)
   assert.ok(labels.includes('instagram_reels'), `expected instagram_reels in ${labels.join(', ')}`)
-  assert.equal(labels.length, 7)
+  assert.equal(labels.length, 13)
 })
 
-test('PublishSettings QR login polls pending -> scanned -> confirmed and updates connected status', async () => {
+test('PublishSettings QR login via PlatformConnectors polls pending -> scanned -> confirmed and updates connected status', async () => {
   const polls = [
     { status: 'scanned', session_id: 'qr1' },
     { status: 'confirmed', session_id: 'qr1', configured: true, nickname: '扫码UP', uid: '42', source: 'file' },
   ]
   const successes = []
+  let biliConnected = false
   const origSetTimeout = global.setTimeout
   const origClearTimeout = global.clearTimeout
   const queued = []
   global.setTimeout = (fn) => { queued.push(fn); return queued.length }
   global.clearTimeout = () => {}
 
+  const makeOverview = () => ({
+    connected_count: biliConnected ? 1 : 0,
+    connected_strategy_ids: biliConnected ? ['bilibili'] : [],
+    overseas_preferred: 'zernio',
+    platforms: [
+      { platform: 'bilibili', strategy_ids: ['bilibili'], mode: 'direct', connected: biliConnected, gateway: biliConnected ? 'bilibili' : null, account_label: biliConnected ? '扫码UP' : '', needs_reconnect: false, creator_upload_url: null },
+      { platform: 'bluesky', strategy_ids: ['bluesky'], mode: 'direct', connected: false, gateway: null, account_label: '', needs_reconnect: false, creator_upload_url: null },
+    ],
+    channels: {
+      bilibili: { configured: biliConnected, source: biliConnected ? 'file' : 'none', nickname: biliConnected ? '扫码UP' : '', uid: biliConnected ? '42' : '' },
+      bluesky: { configured: false, source: 'none', handle: '', did: '', pds_url: 'https://bsky.social' },
+      zernio: { configured: false, source: 'none', api_key_masked: '', accounts: [], connected_platforms: [], reconnect_platforms: [] },
+      upload_post: { configured: false, source: 'none', api_key_masked: '', user: '', profiles: [], connected_platforms: [], reconnect_platforms: [] },
+    },
+  })
+
   try {
-    const { default: PublishSettings } = loadTs(src('components/PublishSettings.tsx'), {
+    const { PlatformConnectors } = loadTs(src('publish/PlatformConnectors.tsx'), {
       '../i18n': { default: { language: 'zh' }, t: (key, vars) => vars?.name ? `${key}:${vars.name}` : key },
       'react-i18next': { useTranslation() {} },
       antd: { message: { success: msg => successes.push(msg) } },
       '../ui': ui,
       '../utils/externalLinks': { openExternalLink: () => {} },
-      '../publish/guide': { publishGuideHref: () => 'https://example.com' },
-      '../publish/uploadPostApi': { uploadPostApi: {
-        getConfig: async () => ({ configured: false, source: 'none', api_key_masked: '', user: '' }),
-        profiles: async () => ({ profiles: [] }),
-      } },
-      '../publish/bilibiliApi': { bilibiliApi: {
-        getConfig: async () => ({ configured: false, source: 'none', nickname: '', uid: '' }),
+      './guide': { publishGuideHref: () => 'https://example.com' },
+      './connectors.css': {},
+      './connectorsApi': {
+        connectorsApi: { getOverview: async () => makeOverview() },
+        onConnectorsChanged: () => () => {},
+        notifyConnectorsChanged: () => {},
+      },
+      './uploadPostApi': { uploadPostApi: {} },
+      './bilibiliApi': { bilibiliApi: {
         startQrLogin: async () => ({ session_id: 'qr1', qr_image: 'data:image/png;base64,AA', expires_in: 180 }),
-        pollQrLogin: async () => polls.shift() || { status: 'pending', session_id: 'qr1' },
+        pollQrLogin: async () => {
+          const next = polls.shift() || { status: 'pending', session_id: 'qr1' }
+          if (next.status === 'confirmed') biliConnected = true
+          return next
+        },
       } },
     })
 
     host = document.body.appendChild(document.createElement('div'))
     root = require('react-dom/client').createRoot(host)
-    await React.act(async () => root.render(React.createElement(PublishSettings)))
+    await React.act(async () => root.render(React.createElement(PlatformConnectors, { variant: 'settings' })))
 
-    assert.ok(findButton('publish.bili.qr_start'))
-    await React.act(async () => findButton('publish.bili.qr_start').click())
-    const img = host.querySelector('img')
+    const qrBtn = findButton('publish.connectors.qr_connect')
+    assert.ok(qrBtn)
+    await React.act(async () => qrBtn.click())
+    const img = document.body.querySelector('.ac-auth-qr-img')
     assert.ok(img && img.getAttribute('src').startsWith('data:image/png;base64,'))
-    assert.match(host.textContent, /publish\.bili\.qr_waiting/)
+    assert.match(document.body.textContent, /publish\.bili\.qr_waiting/)
 
-    // First poll -> scanned
     const firstTick = queued.shift()
     assert.ok(firstTick)
     await React.act(async () => { await firstTick() })
-    assert.match(host.textContent, /publish\.bili\.qr_scanned/)
+    assert.match(document.body.textContent, /publish\.bili\.qr_scanned/)
 
-    // Second poll -> confirmed
     const secondTick = queued.shift()
     assert.ok(secondTick)
     await React.act(async () => { await secondTick() })
-    assert.equal(host.querySelector('img'), null)
     assert.match(host.textContent, /扫码UP/)
     assert.ok(successes.some(m => m.includes('扫码UP')))
   } finally {
@@ -147,6 +176,8 @@ test('PublishClip passes selected Bilibili partition tid when publishing to bili
       get: async () => ({ ok: true, platform: 'bilibili', url: 'data:image/png;base64,' }),
       start: async () => ({ ok: true, url: 'data:image/png;base64,' }),
     } },
+    '../publish/connectorsApi': { connectorsApi: { getOverview: async () => { throw new Error('legacy stub') } } },
+    '../publish/PlatformConnectors': { PlatformAuthDialog: () => null, PlatformConnectorsDialog: () => null },
   })
 
   host = document.body.appendChild(document.createElement('div'))
@@ -196,6 +227,8 @@ test('PublishWeekPage supports Bilibili-only accounts and schedules via bilibili
       profiles: async () => ({ profiles: [] }),
       records: async () => ({ records: [] }),
     } },
+    '../publish/connectorsApi': { connectorsApi: { getOverview: async () => { throw new Error('legacy stub') } } },
+    '../publish/PlatformConnectors': { PlatformAuthDialog: () => null, PlatformConnectorsDialog: () => null },
     '../publish/bilibiliApi': {
       DEFAULT_BILIBILI_PARTITIONS: [{ tid: 21, name: '生活 · 日常' }, { tid: 188, name: '科技 · 科普' }],
       bilibiliApi: {
@@ -244,6 +277,8 @@ test('PublishWeekPage keeps Bilibili selectable when Upload-Post profile loading
       profiles: async () => { throw new Error('Upload-Post key expired') },
       records: async () => ({ records: [] }),
     } },
+    '../publish/connectorsApi': { connectorsApi: { getOverview: async () => { throw new Error('legacy stub') } } },
+    '../publish/PlatformConnectors': { PlatformAuthDialog: () => null, PlatformConnectorsDialog: () => null },
     '../publish/bilibiliApi': {
       DEFAULT_BILIBILI_PARTITIONS: [{ tid: 21, name: '生活 · 日常' }],
       bilibiliApi: {
@@ -284,6 +319,8 @@ test('PublishWeekPage retry after Bilibili failure skips already-accepted Upload
         start: async (_p, clipId, body) => { upStarts.push({ clipId, body }); return { job_id: 'up-1' } },
         job: async () => ({ status: 'submitted' }),
       } },
+      '../publish/connectorsApi': { connectorsApi: { getOverview: async () => { throw new Error('legacy stub') } } },
+      '../publish/PlatformConnectors': { PlatformAuthDialog: () => null, PlatformConnectorsDialog: () => null },
       '../publish/bilibiliApi': {
         DEFAULT_BILIBILI_PARTITIONS: [{ tid: 21, name: '生活 · 日常' }],
         bilibiliApi: {
@@ -345,6 +382,8 @@ test('PublishWeekPage resumes polling an in-flight Bilibili job after a poll err
         profiles: async () => ({ profiles: [] }),
         records: async () => ({ records: [] }),
       } },
+      '../publish/connectorsApi': { connectorsApi: { getOverview: async () => { throw new Error('legacy stub') } } },
+      '../publish/PlatformConnectors': { PlatformAuthDialog: () => null, PlatformConnectorsDialog: () => null },
       '../publish/bilibiliApi': {
         DEFAULT_BILIBILI_PARTITIONS: [{ tid: 21, name: '生活 · 日常' }],
         bilibiliApi: {

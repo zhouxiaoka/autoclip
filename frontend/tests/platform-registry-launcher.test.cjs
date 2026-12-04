@@ -56,19 +56,30 @@ test('platformRegistry matches event_catalog.json and workflow telemetry allowli
   assert.equal(registry.creatorUploadUrl('bilibili'), null)
 })
 
-test('PlatformPicker offline fallback renders all 13 selectable platforms', async () => {
+test('PlatformPicker offline fallback defaults to 6 primary platforms and expands to all 13', async () => {
   const { default: PlatformPicker } = loadTs(src('features/studio/PlatformPicker.tsx'), {
-    '../../i18n': { t: key => key },
+    'react-i18next': { useTranslation() {} },
+    '../../i18n': { default: { language: 'zh' }, t: (key, vars) => vars?.count !== undefined ? `${key}:${vars.count}` : key },
+    '../../publish/PlatformConnectors': { PlatformConnectorsDialog: () => null },
+    '../../publish/connectorsApi': {
+      connectorsApi: { getOverview: async () => { throw new Error('offline') } },
+      onConnectorsChanged: () => () => {},
+    },
     './api': { studioApi: { platformStrategies: async () => { throw new Error('offline') } } },
     './platformLabel': { platformLabel: id => id },
   })
   host = document.body.appendChild(document.createElement('div'))
   rootNode = require('react-dom/client').createRoot(host)
   await React.act(async () => rootNode.render(React.createElement(PlatformPicker, { value: ['douyin'], onChange: () => {} })))
-  const labels = [...host.querySelectorAll('.studio-platform-option b')].map(el => el.textContent)
-  assert.equal(labels.length, 13)
+  const initialLabels = [...host.querySelectorAll('.studio-platform-option b')].map(el => el.textContent)
+  assert.deepEqual(initialLabels, ['douyin', 'xiaohongshu', 'wechat_channels', 'kuaishou', 'bilibili', 'youtube_shorts'])
+  const moreBtn = host.querySelector('.studio-platform-more-btn')
+  assert.ok(moreBtn, 'expected + more platforms button')
+  await React.act(async () => moreBtn.click())
+  const expandedLabels = [...host.querySelectorAll('.studio-platform-option b')].map(el => el.textContent)
+  assert.equal(expandedLabels.length, 13)
   for (const expected of ['wechat_channels', 'kuaishou', 'x', 'linkedin', 'threads', 'bluesky', 'instagram_reels']) {
-    assert.ok(labels.includes(expected), `expected ${expected} in offline fallback`)
+    assert.ok(expandedLabels.includes(expected), `expected ${expected} in offline fallback`)
   }
 })
 

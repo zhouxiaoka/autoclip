@@ -72,6 +72,8 @@ async function mount({ rows = [other], complete = false, cover = emptyCover, con
       start: async () => { calls.publishes++; throw new Error('stub submission') },
     } },
     '../publish/bilibiliApi': { bilibiliApi: { getConfig: async () => ({ configured }) } },
+    '../publish/connectorsApi': { connectorsApi: { getOverview: async () => { throw new Error('legacy stub') } } },
+    '../publish/PlatformConnectors': { PlatformAuthDialog: () => null, PlatformConnectorsDialog: () => null },
     '../publish/coverApi': { coverApi: {
       get: async (projectId, clipId, platform) => {
         assert.deepEqual([projectId, platform], ['project', 'bilibili'])

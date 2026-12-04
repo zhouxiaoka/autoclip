@@ -22,9 +22,12 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from backend.services import bilibili_publisher as bili
+from backend.services import bluesky_publisher as bsky
 from backend.services import cover as cover_svc
-from backend.services.cover_brief import Options
+from backend.services import publish_gateway as gateway
 from backend.services import upload_post_publisher as up
+from backend.services import zernio_publisher as zernio
+from backend.services.cover_brief import Options
 
 router = APIRouter(prefix="/publish", tags=["publish"])
 
@@ -48,6 +51,40 @@ class BilibiliPublishBody(BaseModel):
     timezone: str | None = None
     visibility: str = Field("private", description="private 仅自己 / public 公开")
     tid: int = Field(bili.DEFAULT_TID, ge=1, le=99999, description="B 站投稿分区 ID，默认 21（生活·日常）")
+
+
+class ZernioConfigBody(BaseModel):
+    api_key: str = Field(..., description="Zernio (getlate.dev) API Key")
+
+
+class ZernioPublishBody(BaseModel):
+    platforms: list[str] = Field(..., description="youtube / tiktok / instagram / x / linkedin / threads / bluesky …")
+    preset: str | None = None
+    output_variant_id: str | None = Field(None, pattern=r'^[a-zA-Z0-9_-]{1,100}$')
+    title: str | None = None
+    description: str | None = None
+    subtitles: bool = True
+    title_card: bool = True
+    scheduled_date: str | None = None
+    timezone: str | None = None
+    visibility: str = Field("private", description="private 仅自己 / public 公开")
+
+
+class BlueskyConfigBody(BaseModel):
+    handle: str = Field(..., description="Bluesky Handle，例如 name.bsky.social")
+    app_password: str = Field(..., description="Bluesky App Password")
+    pds_url: str | None = Field(None, description="可选自定义 PDS 地址，默认 https://bsky.social")
+
+
+class BlueskyPublishBody(BaseModel):
+    preset: str | None = None
+    output_variant_id: str | None = Field(None, pattern=r'^[a-zA-Z0-9_-]{1,100}$')
+    title: str | None = None
+    description: str | None = None
+    subtitles: bool = True
+    title_card: bool = True
+    scheduled_date: str | None = None
+    timezone: str | None = None
 
 
 class PublishBody(BaseModel):
@@ -96,13 +133,40 @@ def _bili_error(exc: Exception) -> HTTPException:
     return HTTPException(status_code=500, detail=str(exc))
 
 
+def _zernio_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, zernio.ZernioError):
+        code = exc.status_code if exc.status_code in (400, 401, 402, 403, 404, 409, 422, 429) else 400
+        return HTTPException(status_code=code, detail=str(exc))
+    if isinstance(exc, (ValueError, FileNotFoundError)):
+        return HTTPException(status_code=400, detail=str(exc))
+    return HTTPException(status_code=500, detail=str(exc))
+
+
+def _bsky_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, bsky.BlueskyError):
+        code = exc.status_code if exc.status_code in (400, 401, 403, 404, 429) else 400
+        return HTTPException(status_code=code, detail=str(exc))
+    if isinstance(exc, (ValueError, FileNotFoundError)):
+        return HTTPException(status_code=400, detail=str(exc))
+    return HTTPException(status_code=500, detail=str(exc))
+
+
 def _http_error(e: Exception) -> HTTPException:
     if isinstance(e, up.UploadPostError):
         code = e.status_code if e.status_code in (401, 402, 403, 404, 409, 422, 429) else 400
         return HTTPException(status_code=code, detail=str(e))
+    if isinstance(e, zernio.ZernioError):
+        return _zernio_error(e)
+    if isinstance(e, bsky.BlueskyError):
+        return _bsky_error(e)
     if isinstance(e, (ValueError, FileNotFoundError)):
         return HTTPException(status_code=400, detail=str(e))
     return HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/connectors")
+async def get_publish_connectors(refresh: bool = True):
+    return await asyncio.to_thread(gateway.get_connectors_overview, fetch_remote=refresh)
 
 
 @router.get("/upload-post/config")
@@ -296,6 +360,164 @@ async def start_bilibili_publish(project_id: str, clip_id: str, body: BilibiliPu
 @router.get("/bilibili/jobs/{job_id}")
 async def get_bilibili_job(job_id: str):
     job = bili.get_publish_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="没有这个发布任务")
+    return job
+
+
+@router.get("/zernio/config")
+async def get_zernio_config():
+    return zernio.load_config().public()
+
+
+@router.put("/zernio/config")
+async def put_zernio_config(body: ZernioConfigBody):
+    key = body.api_key.strip()
+    if not key:
+        raise HTTPException(status_code=400, detail="api_key 不能为空")
+    try:
+        verified = await asyncio.to_thread(
+            zernio.verify_api_key,
+            zernio.ZernioConfig(api_key=key, base_url=zernio.load_config().base_url),
+        )
+    except Exception as exc:
+        raise _zernio_error(exc) from exc
+    cfg = zernio.save_config(key)
+    note = "已保存到文件，但当前进程用的是环境变量 ZERNIO_API_KEY" if cfg.source == "env" else None
+    return {
+        "ok": True,
+        **cfg.public(),
+        "accounts": verified["accounts"],
+        "connected_platforms": verified["connected_platforms"],
+        "reconnect_platforms": verified["reconnect_platforms"],
+        "note": note,
+    }
+
+
+@router.delete("/zernio/config")
+async def delete_zernio_config():
+    zernio.clear_config()
+    return {"ok": True, **zernio.load_config().public()}
+
+
+@router.get("/zernio/accounts")
+async def get_zernio_accounts():
+    try:
+        accounts = await asyncio.to_thread(zernio.list_accounts)
+        return {
+            "accounts": accounts,
+            "connected_platforms": sorted({acc["platform"] for acc in accounts if acc["active"]}),
+            "reconnect_platforms": sorted({acc["platform"] for acc in accounts if acc["needs_reconnect"]}),
+        }
+    except Exception as exc:
+        raise _zernio_error(exc) from exc
+
+
+@router.post("/zernio/{project_id}/clips/{clip_id}")
+async def start_zernio_publish(project_id: str, clip_id: str, body: ZernioPublishBody):
+    from backend.services.publish_export import PRESETS, load_clip_meta
+    try:
+        load_clip_meta(project_id, clip_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    try:
+        platforms = zernio.normalize_platforms(body.platforms)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if body.preset and body.preset not in PRESETS:
+        raise HTTPException(status_code=400, detail=f"未知预设: {body.preset}（可选 {', '.join(PRESETS)}）")
+    if body.visibility not in ("private", "public"):
+        raise HTTPException(status_code=400, detail="可见范围只能是 private 或 public")
+    if not zernio.load_config().configured:
+        raise HTTPException(status_code=400, detail="还没有配置 Zernio API Key")
+    return zernio.start_publish(zernio.ZernioPublishRequest(
+        project_id=project_id,
+        clip_id=clip_id,
+        platforms=platforms,
+        preset=body.preset,
+        output_variant_id=body.output_variant_id,
+        title=body.title,
+        description=body.description,
+        subtitles=body.subtitles,
+        title_card=body.title_card,
+        scheduled_date=body.scheduled_date,
+        timezone=body.timezone,
+        visibility=body.visibility,
+    ))
+
+
+@router.get("/zernio/jobs/{job_id}")
+async def get_zernio_job(job_id: str):
+    job = await asyncio.to_thread(zernio.get_publish_job, job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="没有这个发布任务")
+    return job
+
+
+@router.get("/bluesky/config")
+async def get_bluesky_config():
+    return bsky.load_config().public()
+
+
+@router.put("/bluesky/config")
+async def put_bluesky_config(body: BlueskyConfigBody):
+    handle = body.handle.strip()
+    app_password = body.app_password.strip()
+    if not handle or not app_password:
+        raise HTTPException(status_code=400, detail="Bluesky Handle 与 App Password 不能为空")
+    pds = (body.pds_url or "").strip() or bsky.DEFAULT_PDS_URL
+    try:
+        verified = await asyncio.to_thread(bsky.verify_credentials, handle, app_password, pds)
+    except Exception as exc:
+        raise _bsky_error(exc) from exc
+    cfg = bsky.save_config(
+        verified["handle"],
+        app_password,
+        did=verified["did"],
+        pds_url=verified["pds_url"],
+    )
+    payload = {"ok": True, **cfg.public()}
+    if cfg.source == "env":
+        payload["note"] = "已保存到文件，但当前进程用的是环境变量 BLUESKY_HANDLE / BLUESKY_APP_PASSWORD"
+    return payload
+
+
+@router.delete("/bluesky/config")
+async def delete_bluesky_config():
+    bsky.clear_config()
+    return {"ok": True, **bsky.load_config().public()}
+
+
+@router.post("/bluesky/{project_id}/clips/{clip_id}")
+async def start_bluesky_publish(project_id: str, clip_id: str, body: BlueskyPublishBody):
+    from backend.services.publish_export import PRESETS, load_clip_meta
+    try:
+        load_clip_meta(project_id, clip_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if body.preset and body.preset not in PRESETS:
+        raise HTTPException(status_code=400, detail=f"未知预设: {body.preset}（可选 {', '.join(PRESETS)}）")
+    if body.scheduled_date:
+        raise HTTPException(status_code=400, detail="Bluesky 直连暂不支持定时发布，请选择「现在发」或通过海外聚合通道排期。")
+    if not bsky.load_config().configured:
+        raise HTTPException(status_code=400, detail="还没有配置 Bluesky 账号")
+    return bsky.start_publish(bsky.BlueskyPublishRequest(
+        project_id=project_id,
+        clip_id=clip_id,
+        preset=body.preset,
+        output_variant_id=body.output_variant_id,
+        title=body.title,
+        description=body.description,
+        subtitles=body.subtitles,
+        title_card=body.title_card,
+        scheduled_date=body.scheduled_date,
+        timezone=body.timezone,
+    ))
+
+
+@router.get("/bluesky/jobs/{job_id}")
+async def get_bluesky_job(job_id: str):
+    job = bsky.get_publish_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="没有这个发布任务")
     return job

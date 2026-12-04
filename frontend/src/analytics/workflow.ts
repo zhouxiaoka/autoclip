@@ -75,7 +75,7 @@ export function safeStudioProperties(value: Record<string, unknown> | null = {})
     degrade_reason: ['vision_unavailable_subtitle_fallback', 'vision_invalid_subtitle_fallback', 'frame_extract_subtitle_fallback', 'source_too_long_subtitle_route'],
     subtitle_status: ['available', 'missing', 'invalid', 'unreadable', 'too_large'],
     outcome: ['success', 'error', 'partial', 'downgraded', 'skipped', 'recommended', 'manual', 'fallback', 'scheduled', 'inbox', 'unknown', 'auto_started'],
-    download_mode: ['native', 'browser'], gateway: ['bilibili', 'upload-post'],
+    download_mode: ['native', 'browser'], gateway: ['bilibili', 'upload-post', 'zernio', 'bluesky'],
     title_style: ['plain', 'impact', 'card', 'comic', 'neon', 'arena', 'editorial', 'pixel', 'frosted'],
     share_target: ['copy_caption', 'use_case_discussion', 'copy_and_save', 'github_star', 'creator_launcher'],
     output_rating: ['ready', 'needs_edit', 'unusable'],

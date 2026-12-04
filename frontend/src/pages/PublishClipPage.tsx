@@ -2,7 +2,7 @@ import { socialPublishObserved, socialPublishOutcome } from '../analytics/studio
 import { workflow } from '../analytics/observer'
 import i18n, { t } from '../i18n'
 import { useTranslation } from 'react-i18next'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import type { PostCopy } from '../features/studio/types'
 import './publish-clip.css'
@@ -15,6 +15,17 @@ import { publishGuideHref } from '../publish/guide'
 import {
   bilibiliApi, DEFAULT_BILIBILI_PARTITIONS, type BilibiliJobView, type BilibiliPartition,
 } from '../publish/bilibiliApi'
+import {
+  connectorsApi,
+  type BlueskyPublishJobView,
+  type ConnectorsOverview,
+  type ZernioPublishJobView,
+} from '../publish/connectorsApi'
+import {
+  PlatformAuthDialog,
+  PlatformConnectorsDialog,
+  type AuthDialogTarget,
+} from '../publish/PlatformConnectors'
 import { coverApi, type CoverView } from '../publish/coverApi'
 import {
   buildSchedule, defaultPlatforms, platformLabel, privateExtra, publishDestinations, readApiDetail, renderPreset,
@@ -24,7 +35,18 @@ import { uploadPostApi, type PlatformResult, type PublishJobView, type UploadPos
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-type Track = { kind: 'upload-post' | 'bilibili'; jobId: string }
+type Track = { kind: 'upload-post' | 'bilibili' | 'zernio' | 'bluesky'; jobId: string }
+
+const PUBLISHABLE_CATALOG: readonly AuthDialogTarget[] = [
+  'bilibili',
+  'youtube',
+  'tiktok',
+  'instagram',
+  'x',
+  'linkedin',
+  'threads',
+  'bluesky',
+]
 
 function isNotFound(error: unknown, detail: string): boolean {
   const response = (error as { response?: { status: number; data?: { detail?: string } } })?.response
@@ -46,7 +68,10 @@ function coverPlatform(platforms: string[]): 'bilibili' | 'douyin' {
   return 'bilibili'
 }
 
-function settleJob(job: PublishJobView | BilibiliJobView, later: boolean): {
+function settleJob(
+  job: PublishJobView | BilibiliJobView | ZernioPublishJobView | BlueskyPublishJobView,
+  later: boolean,
+): {
   pending: boolean
   failed: boolean
   scheduled: boolean
@@ -65,7 +90,7 @@ function settleJob(job: PublishJobView | BilibiliJobView, later: boolean): {
   }
   if (job.status === 'submitted') {
     const remote = 'remote' in job ? job.remote : undefined
-    const results = remote?.results || direct
+    const results = remote?.results?.length ? remote.results : direct
     if (later) return { pending: false, failed: false, scheduled: true, results }
     if (!remote?.final) return { pending: true, failed: false, scheduled: false, results }
     return {
@@ -125,8 +150,13 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const [clipAttempt, setClipAttempt] = useState(0)
   const targetConfirmed = embedded || target === 'confirmed'
   const [loading, setLoading] = useState(true)
+  const [overview, setOverview] = useState<ConnectorsOverview | null>(null)
   const [configured, setConfigured] = useState(false)
   const [biliConfigured, setBiliConfigured] = useState(false)
+  const [bskyConfigured, setBskyConfigured] = useState(false)
+  const [zernioConfigured, setZernioConfigured] = useState(false)
+  const [zernioPlatforms, setZernioPlatforms] = useState<string[]>([])
+  const [zernioReconnect, setZernioReconnect] = useState<string[]>([])
   const [biliPartitions, setBiliPartitions] = useState<BilibiliPartition[]>(() => DEFAULT_BILIBILI_PARTITIONS || [])
   const [biliTid, setBiliTid] = useState<number>(21)
   const [profiles, setProfiles] = useState<UploadPostProfile[]>([])
@@ -147,7 +177,6 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const [error, setError] = useState<string | null>(null)
   const [results, setResults] = useState<PlatformResult[]>([])
   const [cover, setCover] = useState<CoverView | null>(null)
-  // Keep an untouched field distinct from one the user cleared while the cover was loading.
   const [defaultCoverTitle, setDefaultCoverTitle] = useState('')
   const [editedCoverTitle, setEditedCoverTitle] = useState<string>()
   const coverTitle = editedCoverTitle ?? defaultCoverTitle
@@ -155,7 +184,45 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const [coverBadge = '', setCoverBadge] = useState<string>()
   const [coverBusy, setCoverBusy] = useState(false)
   const [coverHint, setCoverHint] = useState<string | null>(null)
+  const [authDialogTarget, setAuthDialogTarget] = useState<AuthDialogTarget | null>(null)
+  const [connectorsOpen, setConnectorsOpen] = useState(false)
   const coverJob = useRef(0)
+
+  const applyOverview = useCallback((data: ConnectorsOverview, autoSelectPlatform?: string) => {
+    setOverview(data)
+    const upCh = data.channels.upload_post
+    const biliCh = data.channels.bilibili
+    const bskyCh = data.channels.bluesky
+    const zCh = data.channels.zernio
+    setConfigured(Boolean(upCh?.configured))
+    setBiliConfigured(Boolean(biliCh?.configured))
+    setBskyConfigured(Boolean(bskyCh?.configured))
+    setZernioConfigured(Boolean(zCh?.configured))
+    setZernioPlatforms(zCh?.connected_platforms || [])
+    setZernioReconnect(zCh?.reconnect_platforms || [])
+    if (biliCh?.partitions?.length) setBiliPartitions(biliCh.partitions)
+    const list = upCh?.profiles || []
+    const nextUser = list.some((p) => p.username === upCh?.user) ? (upCh?.user || '') : (list[0]?.username || upCh?.user || '')
+    setProfiles(list)
+    setUser(nextUser)
+    const upConnected = list.find((p) => p.username === nextUser)?.connected_platforms || []
+    const combinedOverseas = Array.from(new Set([...(zCh?.connected_platforms || []), ...upConnected]))
+    const available = Array.from(new Set([
+      ...publishDestinations(combinedOverseas, Boolean(biliCh?.configured)),
+      ...(bskyCh?.configured ? ['bluesky'] : []),
+    ]))
+    setSelected((cur) => {
+      const stillValid = cur.filter((p) => available.includes(p))
+      if (autoSelectPlatform && available.includes(autoSelectPlatform)) {
+        return Array.from(new Set([...stillValid, autoSelectPlatform]))
+      }
+      if (autoSelectPlatform && (zCh?.connected_platforms?.length || upConnected.length)) {
+        const freshlyLit = combinedOverseas.filter((p) => available.includes(p))
+        if (freshlyLit.length) return Array.from(new Set([...stillValid, ...freshlyLit]))
+      }
+      return stillValid.length ? stillValid : defaultPlatforms(available)
+    })
+  }, [])
 
   useEffect(() => {
     if (embedded) return
@@ -175,8 +242,6 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           return
         }
 
-        // This read checks the same project-scoped clip metadata as both publishers.
-        // A valid response with no cover still confirms the clip.
         let existing: CoverView | undefined
         try {
           existing = await coverApi.get(projectId, clipId, 'bilibili')
@@ -218,6 +283,16 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
     const load = async () => {
       setLoading(true)
       try {
+        try {
+          const data = await connectorsApi.getOverview(true)
+          if (cancelled || runId.current !== session) return
+          if (data && data.channels) {
+            applyOverview(data)
+            return
+          }
+        } catch {
+          // Fall back to legacy Upload-Post + Bilibili endpoints when /connectors is unavailable.
+        }
         const [cfg, bili] = await Promise.all([
           uploadPostApi.getConfig(),
           bilibiliApi.getConfig(),
@@ -246,21 +321,39 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
     }
     void load()
     return () => { cancelled = true; runId.current++; coverJob.current++ }
-  }, [projectId, clipId, embedded])
+  }, [projectId, clipId, embedded, applyOverview])
+
+  const profile = profiles.find((p) => p.username === user)
+  const upConnected = profile?.connected_platforms || []
+  const connectedOverseas = Array.from(new Set([...zernioPlatforms, ...upConnected]))
+  const destinations = Array.from(new Set([
+    ...publishDestinations(connectedOverseas, biliConfigured),
+    ...(bskyConfigured ? ['bluesky'] : []),
+  ]))
+  const destinationSet = new Set(destinations)
+  const allCatalogPlatforms = Array.from(new Set<string>([...destinations, ...PUBLISHABLE_CATALOG]))
 
   const chooseUser = (next: string) => {
     setUser(next)
-    const connected = profiles.find((p) => p.username === next)?.connected_platforms || []
-    setSelected(defaultPlatforms(publishDestinations(connected, biliConfigured)))
+    const nextUpConnected = profiles.find((p) => p.username === next)?.connected_platforms || []
+    const combined = Array.from(new Set([...zernioPlatforms, ...nextUpConnected]))
+    const nextDest = Array.from(new Set([
+      ...publishDestinations(combined, biliConfigured),
+      ...(bskyConfigured ? ['bluesky'] : []),
+    ]))
+    setSelected(defaultPlatforms(nextDest))
   }
 
   const toggle = (platform: string) => {
+    if (!destinationSet.has(platform)) {
+      setAuthDialogTarget(platform as AuthDialogTarget)
+      return
+    }
     setSelected((cur) => cur.includes(platform) ? cur.filter((p) => p !== platform) : [...cur, platform])
   }
 
-  const ready = configured || biliConfigured
+  const ready = configured || biliConfigured || zernioConfigured || bskyConfigured
 
-  // Covers are on by default: make one as soon as the page is ready so the user sees it instead of an empty box.
   const autoCover = useRef(false)
   useEffect(() => {
     if (!targetConfirmed || studioJobId || loading || !ready || error || cover || coverBusy || autoCover.current) return
@@ -309,23 +402,28 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
     }
   }
 
-  const profile = profiles.find((p) => p.username === user)
-  const connected = profile?.connected_platforms || []
-  const destinations = publishDestinations(connected, biliConfigured)
-  const reconnect = (profile?.reconnect_platforms || []).map(platformLabel).join(' · ')
+  const reconnect = Array.from(new Set([...zernioReconnect, ...(profile?.reconnect_platforms || [])]))
+    .filter((p) => !destinationSet.has(p))
+    .map(platformLabel)
+    .join(' · ')
   const busy = phase === 'running' || phase === 'waiting' || savingFile
   const preset = renderPreset(selected)
   const longYoutube = selected.includes('youtube') && title.trim().length > 100
 
   const publish = async () => {
     if (!targetConfirmed) return
-    const overseas = selected.filter((item) => item !== 'bilibili')
     const sendBili = selected.includes('bilibili')
-    if (!overseas.length && !sendBili) {
+    const sendBskyDirect = selected.includes('bluesky') && bskyConfigured
+    const remaining = selected.filter((item) => item !== 'bilibili' && !(item === 'bluesky' && sendBskyDirect))
+    const zernioSet = new Set(zernioPlatforms)
+    const zernioTargets = remaining.filter((item) => zernioSet.has(item))
+    const upTargets = remaining.filter((item) => !zernioSet.has(item))
+
+    if (!sendBili && !sendBskyDirect && !zernioTargets.length && !upTargets.length) {
       setError(t("至少选一个平台"))
       return
     }
-    if (overseas.length && !user) {
+    if (upTargets.length && !user) {
       setError(t("还没有 profile。到 Upload-Post 创建一个，并连接要发布的账号。"))
       return
     }
@@ -334,6 +432,11 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
       setError(schedule.reason === 'empty' ? t("选择发出的时间") : t("时间要晚于现在"))
       return
     }
+    if (sendBskyDirect && when === 'later') {
+      setError(t('publish.connectors.bsky_no_schedule'))
+      return
+    }
+
     const session = runId.current
     const later = when === 'later'
     setError(null)
@@ -345,11 +448,10 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
     const telemetryEnabled = workflow.active(telemetryGeneration)
     const observed = new Set<string>()
     try {
-      if (overseas.length) {
-        const started = await uploadPostApi.start(projectId, clipId, {
-          platforms: overseas,
-          user,
-          preset: renderPreset(overseas),
+      if (zernioTargets.length) {
+        const started = await connectorsApi.startZernio(projectId, clipId, {
+          platforms: zernioTargets,
+          preset: renderPreset(zernioTargets),
           output_variant_id: variantTarget.uploadPost,
           title: title.trim() || undefined,
           description: description.trim() || undefined,
@@ -357,9 +459,36 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           title_card: titleCard,
           scheduled_date: schedule.scheduled_date,
           timezone: schedule.timezone,
-          extra: privateExtra(overseas, visibility),
+          visibility,
+        })
+        tracks.push({ kind: 'zernio', jobId: started.job_id })
+      }
+      if (upTargets.length) {
+        const started = await uploadPostApi.start(projectId, clipId, {
+          platforms: upTargets,
+          user,
+          preset: renderPreset(upTargets),
+          output_variant_id: variantTarget.uploadPost,
+          title: title.trim() || undefined,
+          description: description.trim() || undefined,
+          subtitles,
+          title_card: titleCard,
+          scheduled_date: schedule.scheduled_date,
+          timezone: schedule.timezone,
+          extra: privateExtra(upTargets, visibility),
         })
         tracks.push({ kind: 'upload-post', jobId: started.job_id })
+      }
+      if (sendBskyDirect) {
+        const started = await connectorsApi.startBluesky(projectId, clipId, {
+          preset: renderPreset(['bluesky']),
+          output_variant_id: variantTarget.uploadPost,
+          title: title.trim() || undefined,
+          description: description.trim() || undefined,
+          subtitles,
+          title_card: titleCard,
+        })
+        tracks.push({ kind: 'bluesky', jobId: started.job_id })
       }
       if (sendBili) {
         const started = await bilibiliApi.start(projectId, clipId, {
@@ -394,12 +523,16 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
       let pending = false
       let failed = false
       let scheduled = false
-      let message = ''
+      let msg = ''
       const merged: PlatformResult[] = []
       for (const track of tracks) {
         const job = track.kind === 'upload-post'
           ? await uploadPostApi.job(track.jobId)
-          : await bilibiliApi.job(track.jobId)
+          : track.kind === 'zernio'
+            ? await connectorsApi.zernioJob(track.jobId)
+            : track.kind === 'bluesky'
+              ? await connectorsApi.blueskyJob(track.jobId)
+              : await bilibiliApi.job(track.jobId)
         if (runId.current !== session) return
         const settled = settleJob(job, later)
         if (!settled.pending && !observed.has(track.jobId)) {
@@ -412,7 +545,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
         if (settled.pending) pending = true
         if (settled.failed) failed = true
         if (settled.scheduled) scheduled = true
-        if (settled.error) message = settled.error
+        if (settled.error) msg = settled.error
         merged.push(...settled.results)
       }
       setResults(merged)
@@ -424,7 +557,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
         continue
       }
       setPercent(100)
-      if (message) setError(message)
+      if (msg) setError(msg)
       if (failed && !merged.length) setPhase('failed')
       else if (failed) setPhase('partial')
       else if (scheduled) setPhase('scheduled')
@@ -481,14 +614,24 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
             : null
 
   const showMedia = !loading && targetConfirmed && !!clipId
-  const settingsLink = () => navigate('/settings?section=publish')
+  const handleAuthorized = (plat: string, next?: ConnectorsOverview) => {
+    setError(null)
+    if (next) {
+      applyOverview(next, plat)
+    } else {
+      void connectorsApi.getOverview(true).then((fresh) => applyOverview(fresh, plat)).catch(() => undefined)
+    }
+  }
 
   const coverImage = cover?.url?.startsWith('/api/v1/') ? mediaUrl(cover.url.slice('/api/v1'.length)) : cover?.url
   const loadingState = (loading || (!embedded && target === 'checking')) && <div className="publish-loading" role="status"><StatusDot tone="accent" label={t("还在处理中")} /></div>
   const controls = !loading && <div className="publish-controls">
           <div className="publish-panel-head">
             <h2>{t(ready ? '发布设置' : '发布账号')}</h2>
-            <a href={publishGuideHref(i18n.language)} onClick={(e) => { e.preventDefault(); void openExternalLink(publishGuideHref(i18n.language)) }}>{t("操作教程")}<Icon.External size={12} /></a>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Btn size="sm" variant="text" onClick={() => setConnectorsOpen(true)}>{t('publish.connectors.manage_accounts')}</Btn>
+              <a href={publishGuideHref(i18n.language)} onClick={(e) => { e.preventDefault(); void openExternalLink(publishGuideHref(i18n.language)) }}>{t("操作教程")}<Icon.External size={12} /></a>
+            </div>
           </div>
           {target === 'unverified' && <div role="status">
             <p>{t('切片列表未加载完整。')}</p>
@@ -497,27 +640,51 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           {target === 'missing' && <p role="status">{t('该项目中没有这个切片。')}</p>}
           {!ready && !error && <div className="publish-account-setup">
             <p>{t('连接账号后，即可将成片发布到平台。')}</p>
-            <Btn size="sm" variant="cta" onClick={settingsLink}>{t('配置发布账号')}</Btn>
+            <div className="ac-dest-pills" style={{ marginBottom: 12 }}>
+              {PUBLISHABLE_CATALOG.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className="ac-dest-pill ac-dest-pill--unconnected"
+                  onClick={() => setAuthDialogTarget(p)}
+                >
+                  + {platformLabel(p)}
+                </button>
+              ))}
+            </div>
+            <Btn size="sm" variant="cta" onClick={() => setConnectorsOpen(true)}>{t('配置发布账号')}</Btn>
           </div>}
           <div className="publish-fields">
             {ready && (
               <>
-                {profiles.length > 0 && (
+                {profiles.length > 0 && upConnected.length > 0 && (
                   <Row label={t("默认账号")}>
                     {profiles.length === 1 ? <span>{user}</span> : <Segmented size="sm" ariaLabel={t("默认账号")} value={user} onChange={chooseUser}
                       options={profiles.map((p) => ({ value: p.username, label: p.username }))} />}
                   </Row>
                 )}
-                {destinations.length > 0 && (
-                  <Row label={t("选择要发布的平台")} stack>
-                    <div className="ac-seg ac-seg--sm" role="group" aria-label={t("选择要发布的平台")}>
-                      {destinations.map((p) => (
-                        <button key={p} type="button" aria-pressed={selected.includes(p)} onClick={() => toggle(p)} disabled={busy}>{platformLabel(p)}</button>
-                      ))}
-                    </div>
-                  </Row>
-                )}
-                {configured && profiles.length > 0 && !connected.length && !biliConfigured && !reconnect && (
+                <Row label={t("选择要发布的平台")} hint={t('publish.connectors.click_to_connect_hint')} stack>
+                  <div className="ac-dest-pills" role="group" aria-label={t("选择要发布的平台")}>
+                    {allCatalogPlatforms.map((p) => {
+                      const isConnected = destinationSet.has(p)
+                      const isSelected = selected.includes(p)
+                      return (
+                        <button
+                          key={p}
+                          type="button"
+                          className={`ac-dest-pill${isConnected ? '' : ' ac-dest-pill--unconnected'}`}
+                          aria-pressed={isConnected ? isSelected : undefined}
+                          onClick={() => toggle(p)}
+                          disabled={busy}
+                        >
+                          {isConnected ? <i className="ac-dot ac-dot--ok" aria-hidden /> : <span aria-hidden>+</span>}
+                          <span>{platformLabel(p)}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </Row>
+                {configured && profiles.length > 0 && !upConnected.length && !zernioPlatforms.length && !biliConfigured && !bskyConfigured && !reconnect && (
                   <p style={{ color: 'var(--ac-sub)', fontSize: 13 }}>{t("这个账号还没有连接平台。")}</p>
                 )}
                 {reconnect && (
@@ -651,6 +818,18 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
               )}
             </div>
           )}
+          <PlatformAuthDialog
+            open={authDialogTarget !== null}
+            platform={authDialogTarget}
+            overview={overview}
+            onClose={() => setAuthDialogTarget(null)}
+            onAuthorized={handleAuthorized}
+          />
+          <PlatformConnectorsDialog
+            open={connectorsOpen}
+            onClose={() => setConnectorsOpen(false)}
+            onAuthorized={handleAuthorized}
+          />
         </div>
   if (embedded) return <section className="studio-publish-destinations">{loadingState}{controls}</section>
   return (
