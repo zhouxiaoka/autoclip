@@ -426,8 +426,8 @@ def _validate_schedule_window(scheduled_date: str, tz_name: str | None) -> None:
         if tz_name:
             try:
                 tz = ZoneInfo(tz_name)
-            except ZoneInfoNotFoundError:
-                tz = UTC
+            except (ZoneInfoNotFoundError, ValueError) as exc:
+                raise ZernioError(f"不认识的时区: {tz_name}", 400) from exc
         dt = dt.replace(tzinfo=tz)
     now = datetime.now(UTC)
     target_utc = dt.astimezone(UTC)

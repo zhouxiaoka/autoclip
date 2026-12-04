@@ -429,7 +429,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
       setError(t("至少选一个平台"))
       return
     }
-    if (visibility === 'private' && (sendBskyDirect || zernioTargets.some((p) => p !== 'youtube' && p !== 'tiktok'))) {
+    if (visibility === 'private' && (sendBskyDirect || upTargets.includes('bluesky') || zernioTargets.some((p) => p !== 'youtube' && p !== 'tiktok'))) {
       setError(t('publish.connectors.public_only_hint'))
       return
     }
