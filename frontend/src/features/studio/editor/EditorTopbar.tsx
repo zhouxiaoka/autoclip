@@ -1,6 +1,6 @@
-import { Select } from 'antd'
+import { useEffect, useRef, useState } from 'react'
 import { t } from '../../../i18n'
-import { Btn, Icon, Segmented } from '../../../ui'
+import { Icon } from '../../../ui'
 import { useTheme } from '../../../context/ThemeContext'
 import type { Draft } from '../types'
 import type { SaveStatus } from './editorReducer'
@@ -30,48 +30,75 @@ const MoonIcon = () => (
   </svg>
 )
 
+const CaretIcon = () => (
+  <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+    <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)
+
 export default function EditorTopbar({
-  projectName,
   draft,
-  drafts,
-  showCompactSwitcher,
   saveStatus,
   canUndo,
   canRedo,
   busy,
-  exportLabel,
-  exportCta,
-  canPublish,
+  exportBusy,
+  nleEnabled,
   onBackOverview,
-  onSwitchDraft,
+  onRenameTitle,
   onUndo,
   onRedo,
   onSaveNow,
-  onDuplicate,
-  onExport,
-  onPublish,
+  onExportMp4,
+  onExportNle,
 }: {
-  projectName: string
   draft: Draft
-  drafts: Draft[]
-  showCompactSwitcher: boolean
   saveStatus: SaveStatus
   canUndo: boolean
   canRedo: boolean
   busy: string
-  exportLabel: string
-  exportCta: boolean
-  canPublish: boolean
+  exportBusy: boolean
+  nleEnabled: boolean
   onBackOverview: () => void
-  onSwitchDraft: (draftId: string) => void
+  onRenameTitle: (nextTitle: string) => void
   onUndo: () => void
   onRedo: () => void
   onSaveNow: () => void
-  onDuplicate: () => void
-  onExport: () => void
-  onPublish?: () => void
+  onExportMp4: () => void
+  onExportNle: () => void
 }) {
   const { theme, toggleTheme } = useTheme()
+  const [editingTitle, setEditingTitle] = useState(false)
+  const [titleDraft, setTitleDraft] = useState(draft.title)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!editingTitle) setTitleDraft(draft.title)
+  }, [draft.title, editingTitle])
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    window.addEventListener('mousedown', onOutside)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onOutside)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [menuOpen])
+
+  const commitTitle = () => {
+    setEditingTitle(false)
+    const trimmed = titleDraft.trim()
+    if (trimmed && trimmed !== draft.title) onRenameTitle(trimmed)
+    else setTitleDraft(draft.title)
+  }
 
   const statusDot =
     saveStatus === 'saving' ? 'studio-wb-dot--accent'
@@ -92,49 +119,46 @@ export default function EditorTopbar({
           <Icon.Back size={14} />
           <span>{t('项目')}</span>
         </button>
-        <Segmented
-          size="sm"
-          ariaLabel={t('studio.workbench.view_switch')}
-          value="studio"
-          options={[
-            { value: 'overview', label: t('studio.workbench.view_overview') },
-            { value: 'studio', label: t('studio.workbench.view_studio') },
-          ]}
-          onChange={value => { if (value === 'overview') onBackOverview() }}
-        />
-        {showCompactSwitcher && drafts.length > 1 ? (
-          <Select
-            size="small"
-            aria-label={t('studio.switch_clip')}
-            style={{ minWidth: 170, maxWidth: 260 }}
-            value={draft.id}
-            options={drafts.map((item, idx) => ({
-              value: item.id,
-              label: `${idx + 1}/${drafts.length} · ${item.title || item.id}`,
-            }))}
-            onChange={onSwitchDraft}
+        <span className="studio-wb-divider" aria-hidden="true" />
+        {editingTitle ? (
+          <input
+            className="studio-wb-title-input"
+            aria-label={t('成片名称')}
+            maxLength={200}
+            autoFocus
+            value={titleDraft}
+            onChange={e => setTitleDraft(e.target.value)}
+            onBlur={commitTitle}
+            onKeyDown={e => {
+              if (e.key === 'Enter') commitTitle()
+              if (e.key === 'Escape') { setTitleDraft(draft.title); setEditingTitle(false) }
+            }}
           />
         ) : (
-          <span className="studio-wb-project-title" title={projectName || draft.title}>
-            {projectName || draft.title}
-          </span>
+          <button
+            type="button"
+            className="studio-wb-title-btn"
+            title={t('成片名称')}
+            onClick={() => setEditingTitle(true)}
+          >
+            <span className="studio-wb-project-title">{draft.title}</span>
+            <Icon.Edit size={12} />
+          </button>
         )}
-      </div>
-
-      <div className="studio-wb-topbar-center">
         <button
           type="button"
-          className="studio-wb-back"
+          className="studio-wb-save-btn"
           title={saveStatus === 'dirty' || saveStatus === 'error' ? t('保存草稿') : undefined}
           onClick={() => { if (saveStatus === 'dirty' || saveStatus === 'error') onSaveNow() }}
         >
           <span className="studio-wb-save-pill">
             <span className={`studio-wb-dot ${statusDot}`} />
             <span>{statusText}</span>
-            <span className="ac-mono">· V{draft.revision}</span>
           </span>
         </button>
-        <span className="studio-wb-divider" aria-hidden="true" />
+      </div>
+
+      <div className="studio-wb-topbar-right">
         <button
           type="button"
           className="studio-wb-icon-btn"
@@ -155,29 +179,61 @@ export default function EditorTopbar({
         >
           <RedoIcon />
         </button>
-      </div>
-
-      <div className="studio-wb-topbar-right">
         <button
           type="button"
-          className="studio-wb-icon-btn studio-wb-icon-btn--bordered"
-          aria-label={theme === 'dark' ? t('切换到亮色模式') : t('切换到暗色模式')}
-          title={theme === 'dark' ? t('切换到亮色模式') : t('切换到暗色模式')}
+          className="studio-wb-icon-btn"
+          aria-label={theme === 'dark' ? t('切换为浅色外观') : t('切换为深色外观')}
+          title={theme === 'dark' ? t('浅色') : t('深色')}
           onClick={toggleTheme}
         >
           {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
         </button>
-        <Btn size="sm" variant="text" disabled={!!busy} onClick={onDuplicate}>
-          {t('另存为新版本')}
-        </Btn>
-        <Btn size="sm" variant={exportCta ? 'cta' : undefined} disabled={!!busy} onClick={onExport}>
-          {exportLabel}
-        </Btn>
-        {canPublish && onPublish && (
-          <Btn size="sm" variant="cta" onClick={onPublish}>
-            {t('发布')}
-          </Btn>
-        )}
+
+        <div className="studio-wb-export-split" ref={menuRef}>
+          <button
+            type="button"
+            className={`ac-btn ac-btn--sm ac-btn--cta studio-wb-export-main${nleEnabled ? ' has-caret' : ''}`}
+            disabled={!!busy || exportBusy}
+            onClick={() => { setMenuOpen(false); onExportMp4() }}
+          >
+            {exportBusy ? t('正在导出…') : t('导出 MP4')}
+          </button>
+          {nleEnabled && (
+            <button
+              type="button"
+              className="ac-btn ac-btn--sm ac-btn--cta studio-wb-export-caret"
+              aria-label={t('更多导出方式')}
+              aria-expanded={menuOpen}
+              disabled={!!busy || exportBusy}
+              onClick={() => setMenuOpen(v => !v)}
+            >
+              <CaretIcon />
+            </button>
+          )}
+          {menuOpen && nleEnabled && (
+            <div className="studio-wb-export-menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                className="studio-wb-export-item"
+                onClick={() => { setMenuOpen(false); onExportMp4() }}
+              >
+                <b>{t('导出并保存 MP4')}</b>
+                <span>{t('渲染最新修改并直接保存到本地')}</span>
+              </button>
+              <div className="studio-wb-export-sep" />
+              <button
+                type="button"
+                role="menuitem"
+                className="studio-wb-export-item"
+                onClick={() => { setMenuOpen(false); onExportNle() }}
+              >
+                <b>{t('studio.nle.modeNle')}</b>
+                <span>{t('剪映 / CapCut / Final Cut / Premiere / DaVinci')}</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   )

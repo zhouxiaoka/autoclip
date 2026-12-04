@@ -11,6 +11,7 @@ Runs locally in <150ms with zero extra LLM calls:
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -27,6 +28,8 @@ from backend.services.studio.motion_spec_v3 import (
 CANVAS_W = 1080
 CANVAS_H = 1920
 CHIN_CLEARANCE_PX = 70
+COLLAR_BREATH_PX = 38
+MAX_BACK_DEPTH_SEC = 4.5
 MIN_RESTRAINT_GAP_SEC = 1.2
 
 # Canonical 1080x1920 vertical safe zones: (x, y, width, height)
@@ -460,6 +463,7 @@ def validate_and_heal_motion_spec(
 
     # --- L1: Resolve & repair visual cards ---
     prelim_cards: list[tuple[int, ResolvedCard]] = []
+    custom_scene_seen = False
     for card in spec.storytelling.cards:
         if card.kind not in effective_allowed:
             findings.append(
@@ -489,26 +493,50 @@ def validate_and_heal_motion_spec(
             findings.append(ValidationFinding('L1', 'window_too_short', card.id, 'dropped', f'Remaining window {t1 - t0:.2f}s < 1.1s'))
             continue
 
+        resolved_kind = card.kind
+        resolved_depth = card.depth_layer
         try:
+            if card.kind == 'custom_scene' and custom_scene_seen:
+                raise ValueError('At most 1 custom_scene card allowed per clip')
             props = _sanitize_props(card, word_map, t0, t1, findings)
-        except Exception as exc:  # noqa: BLE001 — reject unsafe custom_scene payloads cleanly
-            findings.append(ValidationFinding('L1', 'custom_scene_unsafe_dropped', card.id, 'dropped', str(exc)))
-            continue
+            if card.kind == 'custom_scene':
+                custom_scene_seen = True
+                resolved_depth = 'front'
+        except Exception as exc:  # noqa: BLE001 — degrade unsafe/extra custom_scene to fallback_card or drop
+            fb_kind = (card.props or {}).get('fallback_kind') if isinstance(card.props, dict) else None
+            fb_props = (card.props or {}).get('fallback_props') if isinstance(card.props, dict) else None
+            if card.kind == 'custom_scene' and fb_kind in BUILTIN_CARD_KINDS and isinstance(fb_props, dict) and fb_props:
+                fb_card = card.model_copy(update={'kind': fb_kind, 'props': dict(fb_props), 'depth_layer': 'front'})
+                props = _sanitize_props(fb_card, word_map, t0, t1, findings)
+                resolved_kind = fb_kind
+                resolved_depth = 'front'
+                findings.append(
+                    ValidationFinding(
+                        'L1',
+                        'custom_scene_degraded_to_fallback',
+                        card.id,
+                        'repaired',
+                        f'{exc}; degraded to built-in {fb_kind}',
+                    )
+                )
+            else:
+                findings.append(ValidationFinding('L1', 'custom_scene_unsafe_dropped', card.id, 'dropped', str(exc)))
+                continue
         count_finish: float | None = None
-        if card.kind in ('stat_kpi', 'trend_spark'):
+        if resolved_kind in ('stat_kpi', 'trend_spark'):
             count_finish = t0 + min(0.65, (t1 - t0) * 0.35)
 
         prelim_cards.append((
             card.priority,
             ResolvedCard(
                 id=card.id,
-                kind=card.kind,
+                kind=resolved_kind,
                 skin=locked_skin,
                 start=t0,
                 end=t1,
                 zone=card.zone,
                 top_px=ZONE_BOXES[card.zone][1],
-                depth_layer=card.depth_layer,
+                depth_layer=resolved_depth,
                 motion_in=card.motion_in,
                 motion_out=card.motion_out,
                 sfx_in=card.sfx_in,
@@ -553,6 +581,35 @@ def validate_and_heal_motion_spec(
                     continue
         non_overlapping.append(rc)
 
+    # Cap depth_layer='back' to at most 1 card per clip (and <= 4.5s window) BEFORE face-avoidance.
+    back_seen = False
+    for rc in non_overlapping:
+        if rc.depth_layer == 'back':
+            if not back_seen:
+                back_seen = True
+                if rc.end - rc.start > MAX_BACK_DEPTH_SEC:
+                    rc.end = round(rc.start + MAX_BACK_DEPTH_SEC, 3)
+                    findings.append(
+                        ValidationFinding(
+                            'L2',
+                            'back_depth_duration_capped',
+                            rc.id,
+                            'repaired',
+                            f'Capped back-layer 3D depth duration to <= {MAX_BACK_DEPTH_SEC:.1f}s (end={rc.end:.2f}s)',
+                        )
+                    )
+            else:
+                rc.depth_layer = 'front'
+                findings.append(
+                    ValidationFinding(
+                        'L2',
+                        'back_depth_capped',
+                        rc.id,
+                        'repaired',
+                        'At most 1 depth_layer="back" card allowed per clip; demoted to front',
+                    )
+                )
+
     # --- L2: Dynamic framing face avoidance + chin clearance >= face_bottom + 70px ---
     geo_cards: list[ResolvedCard] = []
     for rc in non_overlapping:
@@ -566,14 +623,25 @@ def validate_and_heal_motion_spec(
                 ValidationFinding('L2', 'faceless_center_released', rc.id, 'repaired', 'No face detected in shot; promoted to center_stage')
             )
 
-        # Enforce card_top >= face_bottom + 70px when placed below the face (lower_mid)
+        # Anchor depth_layer="back" billboard near actual head_top so hair overlaps lower half cleanly
+        if rc.depth_layer == 'back':
+            if has_face and head_box is not None:
+                crown_y = max(80, head_box[1] - int(head_box[3] * 0.22))
+                rc.top_px = max(72, min(290, crown_y - 108))
+            else:
+                rc.top_px = 240
+
+        # Enforce card_top >= face_bottom + 70px (plus ~38px collar breathing room when bottom space permits)
         if has_face and head_box is not None and rc.depth_layer != 'back' and rc.zone == 'lower_mid':
             face_bottom = head_box[1] + head_box[3]
+            card_h = _scaled_box('lower_mid', rc.card_scale)[3]
+            max_safe_top = subtitle_box[1] - card_h - 12
             min_top = face_bottom + CHIN_CLEARANCE_PX
-            if rc.top_px < min_top:
-                rc.top_px = min(min_top, subtitle_box[1] - 240)
+            preferred_top = min_top + COLLAR_BREATH_PX if (min_top + COLLAR_BREATH_PX <= max_safe_top) else min_top
+            if rc.top_px < preferred_top:
+                rc.top_px = min(preferred_top, max(min_top, max_safe_top))
                 findings.append(
-                    ValidationFinding('L2', 'chin_clearance_enforced', rc.id, 'repaired', f'Adjusted top_px to {rc.top_px} (>= face_bottom {face_bottom} + 70px)')
+                    ValidationFinding('L2', 'chin_clearance_enforced', rc.id, 'repaired', f'Adjusted top_px to {rc.top_px} (>= face_bottom {face_bottom} + {CHIN_CLEARANCE_PX}px)')
                 )
 
         rect = (measured_rects or {}).get(rc.id) or _scaled_box(rc.zone, rc.card_scale, top_override=rc.top_px)
@@ -618,7 +686,21 @@ def validate_and_heal_motion_spec(
                 continue
         geo_cards.append(rc)
 
-    # --- L3: WCAG contrast check & Frame-0 non-blank guard ---
+    # --- L3: Sanitize CSS color variables (prevent CSS url()/injection), WCAG contrast & Frame-0 guard ---
+    safe_color_defaults = {
+        'accent_color': '#F59E0B',
+        'ink_color': '#FAF8F5',
+        'surface_color': '#141416',
+        'muted_color': '#A1A1AA',
+    }
+    for key, fallback_hex in safe_color_defaults.items():
+        if key in spec.style_recipe.variables:
+            raw_val = str(spec.style_recipe.variables.get(key) or '').strip()
+            if not re.fullmatch(r'#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})', raw_val):
+                spec.style_recipe.variables[key] = fallback_hex
+                findings.append(
+                    ValidationFinding('L3', 'invalid_css_color_sanitized', key, 'repaired', f'Replaced unsafe {key} with {fallback_hex}')
+                )
     ink = str(spec.style_recipe.variables.get('ink_color', '#FAF8F5'))
     surface = str(spec.style_recipe.variables.get('surface_color', '#141416'))
     ratio = wcag_contrast_ratio(ink, surface)

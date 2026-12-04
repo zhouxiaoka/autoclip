@@ -5,6 +5,8 @@
 import json
 import os
 import re
+import threading
+import time
 from abc import ABC, abstractmethod
 from typing import Dict, Any, List, Optional, Union
 from enum import Enum
@@ -555,18 +557,57 @@ def relay_thinking_chat_kwargs(base_url: Optional[str], request: Dict[str, Any])
     return request
 
 
+_thinking_rejection_lock = threading.Lock()
+_THINKING_REJECTION_TTL_SEC = 600.0
+_THINKING_PARAM_REJECTED: dict[tuple[str, str], float] = {}
+
+
+def _thinking_rejection_key(base_url: Optional[str], model: Optional[str]) -> tuple[str, str]:
+    bare = (model or "").strip().lower().rsplit("/", 1)[-1]
+    return (normalize_base_url(base_url), bare)
+
+
+def thinking_param_rejected(base_url: Optional[str], model: Optional[str]) -> bool:
+    key = _thinking_rejection_key(base_url, model)
+    now = time.monotonic()
+    with _thinking_rejection_lock:
+        recorded = _THINKING_PARAM_REJECTED.get(key)
+        if recorded is None:
+            return False
+        if now - recorded >= _THINKING_REJECTION_TTL_SEC:
+            _THINKING_PARAM_REJECTED.pop(key, None)
+            return False
+        return True
+
+
+def record_thinking_param_rejection(base_url: Optional[str], model: Optional[str]) -> None:
+    key = _thinking_rejection_key(base_url, model)
+    if not key[0] and not key[1]:
+        return
+    with _thinking_rejection_lock:
+        _THINKING_PARAM_REJECTED[key] = time.monotonic()
+
+
+def clear_thinking_param_rejection_cache() -> None:
+    with _thinking_rejection_lock:
+        _THINKING_PARAM_REJECTED.clear()
+
+
 def _ollama_thinking_chat_kwargs(base_url: Optional[str], request: Dict[str, Any]) -> Dict[str, Any]:
     """Disable default deep thinking on local Ollama hybrid models (Qwen3/3.5, Gemma4) for structured JSON steps.
 
     Sends both Ollama's OpenAI-compatible ``reasoning_effort: "none"`` and extension ``think: False``
     so thinking is disabled across Ollama versions. If an older Ollama or local server rejects either
-    parameter with HTTP 400, OpenAIProvider.call() strips them and retries once.
+    parameter with HTTP 400, OpenAIProvider.call() / vision_call() strips them, caches the rejection
+    for ``(base_url, model)``, and retries once.
     """
     if not is_local_url(base_url):
         return request
     raw_model = (request.get("model") or "").strip().lower()
     bare_model = raw_model.rsplit("/", 1)[-1]
     if not bare_model.startswith(("qwen3", "gemma4")):
+        return request
+    if thinking_param_rejected(base_url, bare_model):
         return request
     guarded = dict(request)
     extra = dict(guarded.get("extra_body") or {})
@@ -807,6 +848,8 @@ class OpenAIProvider(LLMProvider):
                     ):
                         retry_payload = _strip_thinking_extra_body(payload)
                         if retry_payload is not None:
+                            if is_local_url(self.base_url):
+                                record_thinking_param_rejection(self.base_url, model)
                             logger.info("接口拒绝关闭思考参数，移除 thinking/enable_thinking 后重试一次 (%s)", sanitize_model(model))
                         elif is_local_url(self.base_url) and payload.get("stream") is True:
                             retry_payload = {**payload, "stream": False}

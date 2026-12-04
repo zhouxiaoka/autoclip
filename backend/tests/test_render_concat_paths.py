@@ -33,7 +33,7 @@ def test_classic_and_overlay_concat_paths_with_space_cjk_and_apostrophe(tmp_path
     store.directory('p1').mkdir(parents=True)
     source = nasty / 'input.mp4'
     overlay = nasty / 'overlay.mp4'
-    _ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=64x64:r=30:d=1', '-f', 'lavfi', '-i', 'sine=f=440:d=1', '-shortest', '-y', str(source))
+    _ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=36x64:r=30:d=1', '-f', 'lavfi', '-i', 'sine=f=440:d=1', '-shortest', '-y', str(source))
     _ffmpeg('-f', 'lavfi', '-i', 'color=c=white@0.3:s=64x64:d=1,format=rgba', '-y', str(overlay))
     real_temp = tempfile.TemporaryDirectory
 

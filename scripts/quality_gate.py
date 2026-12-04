@@ -69,6 +69,10 @@ def pytest_skips(path: Path):
         allowed = (module.endswith('test_upload_post_publisher') and name == 'test_live_upload_post_rejects_unknown_key') or (
             module.endswith('test_windows_asyncio') and name == 'test_windows_real_reset_and_subprocess' and os.name != 'nt') or (
             module.endswith('test_whisper_snapshot_repair') and name == 'test_real_hub_copy_layout_does_not_replace_an_existing_file') or (
+            module.split('.')[-1] == 'test_pip_child_guard'
+            and name == 'test_parent_guard_checks_identity_instead_of_pid_one'
+            and not sys.platform.startswith('linux')
+            and case.find('skipped').get('message') == 'Linux parent-death protection') or (
             sys.platform == 'darwin'
             and module.split('.')[-1] in {'test_pip_child_guard', 'test_framing_concurrency'}
             and name == 'test_pip_dies_when_backend_is_killed_hard'

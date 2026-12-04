@@ -114,6 +114,16 @@ class WebsiteReleaseSync(unittest.TestCase):
         self.assertIn("event_type\\\":\\\"autoclip-release\\\"", workflow)
         self.assertNotIn("repos/zhouxiaoka/autoclip_intro/dispatches", desktop)
 
+    def test_promote_workflow_auto_syncs_pypi_on_promote_only(self):
+        workflow = (ROOT / ".github" / "workflows" / "promote-release.yml").read_text(encoding="utf-8")
+        self.assertIn("actions: write", workflow)
+        self.assertIn("id: promote", workflow)
+        self.assertIn("name: Sync autoclip-mcp to PyPI", workflow)
+        self.assertIn("steps.promote.outcome == 'success'", workflow)
+        self.assertIn('MCP_TAG="mcp-$TAG"', workflow)
+        self.assertIn("actions/workflows/publish-pypi.yml/dispatches", workflow)
+        self.assertIn("git ls-remote --tags origin", workflow)
+
 
 if __name__ == "__main__":
     unittest.main()

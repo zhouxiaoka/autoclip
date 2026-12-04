@@ -23,7 +23,7 @@ export type EditorAction =
   | { type: 'REDO' }
   | { type: 'SELECT_SCENE'; index: number }
   | { type: 'MARK_SAVING' }
-  | { type: 'COMMIT_SAVED'; serverDraft: Draft; preserveLocalIfChanged?: boolean }
+  | { type: 'COMMIT_SAVED'; serverDraft: Draft; preserveLocalIfChanged?: boolean; sentSnapshot?: string }
   | { type: 'MARK_SAVE_ERROR'; error: string }
 
 export const initialEditorState: EditorState = {
@@ -157,18 +157,29 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
 
     case 'COMMIT_SAVED': {
       const snapshot = JSON.stringify(action.serverDraft)
-      if (action.preserveLocalIfChanged && state.draft && JSON.stringify({ ...state.draft, revision: action.serverDraft.revision, updated_at: action.serverDraft.updated_at }) !== snapshot) {
+      const localChangedDuringSave = Boolean(
+        action.preserveLocalIfChanged
+        && state.draft
+        && (
+          action.sentSnapshot !== undefined
+            ? JSON.stringify(state.draft) !== action.sentSnapshot
+            : JSON.stringify({ ...state.draft, revision: action.serverDraft.revision, updated_at: action.serverDraft.updated_at }) !== snapshot
+        ),
+      )
+      if (localChangedDuringSave && state.draft) {
         const merged: Draft = {
           ...state.draft,
           revision: action.serverDraft.revision,
           updated_at: action.serverDraft.updated_at,
         }
-        return {
-          ...state,
-          draft: merged,
-          savedSnapshot: snapshot,
-          saveStatus: 'dirty',
-          saveError: '',
+        if (computeStatus(merged, snapshot) === 'dirty') {
+          return {
+            ...state,
+            draft: merged,
+            savedSnapshot: snapshot,
+            saveStatus: 'dirty',
+            saveError: '',
+          }
         }
       }
       return {

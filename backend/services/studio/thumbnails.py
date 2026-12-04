@@ -88,3 +88,16 @@ def draft_frame(project_id: str, draft_id: str, revision: int, job_id: str | Non
         # Sample inside the scene, avoiding transition flashes at the cut boundary.
         timestamp = scene.start + min(3, (scene.end - scene.start) * .2)
     return _frame(str(video.resolve()), stat.st_mtime_ns, stat.st_size, round(timestamp, 3))
+
+
+def source_frame_at(project_id: str, at: float) -> bytes:
+    """Return a cached JPEG still from the project's source video at timestamp `at` seconds."""
+    if not math.isfinite(at) or at < 0:
+        raise UserFacingError('无效的取帧时间')
+    video = Path(jobs.source(project_id))
+    stat = video.stat()
+    if not stat.st_size:
+        raise UserFacingError('无法读取视频画面')
+    duration = _duration(str(video.resolve()), stat.st_mtime_ns, stat.st_size)
+    clamped = min(max(0.0, float(at)), max(0.0, duration - 0.05))
+    return _frame(str(video.resolve()), stat.st_mtime_ns, stat.st_size, round(clamped, 1))

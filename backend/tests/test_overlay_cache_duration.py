@@ -110,7 +110,7 @@ def test_editor_reexport_captions_off_does_not_cut_the_longer_clip(tmp_path, mon
     raw.mkdir(parents=True)
     source = raw / 'input.mp4'
     subprocess.run(
-        ['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=30:d=8',
+        ['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=180x320:r=30:d=8',
          '-f', 'lavfi', '-i', 'sine=f=440:d=8', '-shortest', '-y', str(source)],
         check=True, capture_output=True,
     )

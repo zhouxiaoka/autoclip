@@ -180,6 +180,109 @@ def request_chunk(client, connection, model, audio, language):
     return _send_chunk(client, connection, model, audio, language)
 
 
+_SRT_BLOCK_TIME = re.compile(
+    r'(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})'
+)
+
+
+def _segments_from_words(words) -> list[dict]:
+    """Group real word-level timestamps into sentence/phrase segments without inventing times."""
+    if not isinstance(words, list) or not words:
+        return []
+    grouped: list[dict] = []
+    buf: list[str] = []
+    seg_start: float | None = None
+    seg_end: float | None = None
+    for item in words:
+        if not isinstance(item, dict):
+            continue
+        token = str(item.get('word') or item.get('text') or '').strip()
+        if not token:
+            continue
+        try:
+            start = float(item['start'])
+            end = float(item['end'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (math.isfinite(start) and math.isfinite(end)) or start < 0 or end <= start:
+            continue
+        if seg_start is not None and seg_end is not None and (start - seg_end >= 0.8 or len(buf) >= 12):
+            grouped.append({'start': seg_start, 'end': seg_end, 'text': ' '.join(buf)})
+            buf = []
+            seg_start = None
+        if seg_start is None:
+            seg_start = start
+        buf.append(token)
+        seg_end = end
+        if token[-1:] in '.!?。！？':
+            grouped.append({'start': seg_start, 'end': seg_end, 'text': ' '.join(buf)})
+            buf = []
+            seg_start = None
+    if buf and seg_start is not None and seg_end is not None:
+        grouped.append({'start': seg_start, 'end': seg_end, 'text': ' '.join(buf)})
+    return grouped
+
+
+def _segments_from_chunks(chunks) -> list[dict]:
+    """Accept HF/Groq-style `chunks: [{'timestamp': [start, end], 'text': ...}]`."""
+    if not isinstance(chunks, list) or not chunks:
+        return []
+    out: list[dict] = []
+    for item in chunks:
+        if not isinstance(item, dict):
+            continue
+        ts = item.get('timestamp')
+        text = str(item.get('text') or '').strip()
+        if isinstance(ts, (list, tuple)) and len(ts) == 2 and text:
+            try:
+                start, end = float(ts[0]), float(ts[1])
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(start) and math.isfinite(end) and 0 <= start < end:
+                out.append({'start': start, 'end': end, 'text': text})
+    return out
+
+
+def _parse_srt_segments(raw_text: str) -> list[dict]:
+    """Parse genuine SRT cues returned by a response_format='srt' fallback."""
+    if not isinstance(raw_text, str) or '-->' not in raw_text:
+        return []
+    blocks = re.split(r'\r?\n\s*\r?\n', raw_text.strip())
+    out: list[dict] = []
+    for block in blocks:
+        lines = [line.strip() for line in block.splitlines() if line.strip()]
+        if len(lines) < 2:
+            continue
+        match_idx = next((idx for idx, line in enumerate(lines) if _SRT_BLOCK_TIME.search(line)), None)
+        if match_idx is None or match_idx + 1 >= len(lines):
+            continue
+        m = _SRT_BLOCK_TIME.search(lines[match_idx])
+        if not m:
+            continue
+        h1, m1, s1, ms1, h2, m2, s2, ms2 = m.groups()
+        start = int(h1) * 3600 + int(m1) * 60 + int(s1) + int(ms1.ljust(3, '0')) / 1000.0
+        end = int(h2) * 3600 + int(m2) * 60 + int(s2) + int(ms2.ljust(3, '0')) / 1000.0
+        text = ' '.join(lines[match_idx + 1:]).strip()
+        if text and end > start:
+            out.append({'start': start, 'end': end, 'text': text})
+    return out
+
+
+def _extract_openai_segments(payload: dict) -> list[dict] | None:
+    segments = payload.get('segments')
+    if isinstance(segments, list) and segments:
+        return segments
+    from_chunks = _segments_from_chunks(payload.get('chunks'))
+    if from_chunks:
+        return from_chunks
+    from_words = _segments_from_words(payload.get('words'))
+    if from_words:
+        return from_words
+    if isinstance(segments, list):
+        return segments
+    return None
+
+
 def _send_chunk(client, connection, model, audio, language):
     route = adapter(connection.provider, model)
     endpoint = chat_endpoint(connection, model)
@@ -229,12 +332,29 @@ def _send_chunk(client, connection, model, audio, language):
         data['timestamp_granularities[]'] = 'segment'
     if language != 'auto':
         data['language'] = language
+    url = endpoint['base_url'].rstrip('/') + '/audio/transcriptions'
     with audio.open('rb') as stream:
-        response = client.post(endpoint['base_url'].rstrip('/') + '/audio/transcriptions', headers=headers,
+        response = client.post(url, headers=headers,
                                data=data, files={'file': ('audio.wav', stream, 'audio/wav')})
     _check_status(response)
     payload = response.json()
-    segments = payload.get('segments')
+    segments = _extract_openai_segments(payload) if isinstance(payload, dict) else None
+    if segments is None and route == 'openai':
+        # Some OpenAI-compatible whisper-1 proxies ignore verbose_json segment granularities
+        # and only return real timestamps when response_format=srt is requested explicitly.
+        srt_data = {'model': model, 'response_format': 'srt'}
+        if language != 'auto':
+            srt_data['language'] = language
+        with audio.open('rb') as stream:
+            fallback_resp = client.post(url, headers=headers,
+                                        data=srt_data, files={'file': ('audio.wav', stream, 'audio/wav')})
+        if fallback_resp.status_code < 400:
+            parsed = _parse_srt_segments(fallback_resp.text)
+            if parsed:
+                return parsed, False
+        elif fallback_resp.status_code not in {400, 415, 422}:
+            # Propagate transient 5xx/429 and auth/quota 401/403 errors so chunk retry / attribution stays accurate.
+            _check_status(fallback_resp)
     if not isinstance(segments, list):
         raise CloudTranscriptionError('转写服务没有返回字幕时间戳，请使用支持 verbose_json 的模型。')
     return segments, False

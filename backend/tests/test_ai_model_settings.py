@@ -1377,3 +1377,19 @@ def test_unknown_ids_require_a_declaration_and_empty_metadata_defers_to_evidence
     ids, caps = _page_models({'data': raw}, 'openai-completions', 'dashscope')
     assert pick_available_vision_model('dashscope', ids, capabilities=caps) == 'qwen4-max'
     assert pick_available_vision_model('dashscope', ['fixture-text-only'], capabilities=caps) is None
+
+
+def test_failure_scope_preserves_model_specific_failure_after_unknown_account_probe():
+    """Regression: unknown account probe failure must not mask an explicit model-level validation failure."""
+    conn = ai.Connection(
+        id='gw',
+        name='Gateway',
+        provider='compatible',
+        base_url='https://gw.example/v1',
+        api_key='fixture-key',
+        validation_status='failed',
+        validation_error_type='unknown',
+        failed_model_checks=[ai.FailedModelCheck(purpose='analysis', model='gpt-4o', error_type='model_not_found')],
+    )
+    assert ai.failure_scope(conn, 'analysis', 'gpt-4o') == 'model_validation_failed'
+    assert ai.failure_scope(conn, 'analysis', 'gpt-5-mini') is None

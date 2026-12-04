@@ -92,9 +92,19 @@ def _stream_params(source: Path) -> dict:
     video = next((s for s in streams if s.get('codec_type') == 'video'), {})
     audio = next((s for s in streams if s.get('codec_type') == 'audio'), {})
     timescale = str(video.get('time_base', '1/15360')).split('/')[-1]
+    raw_fps = str(video.get('r_frame_rate') or '').strip()
+    fps_parts = raw_fps.split('/')
+    valid_fps = (
+        raw_fps
+        if raw_fps and (
+            (len(fps_parts) == 2 and fps_parts[0].isdigit() and fps_parts[1].isdigit() and int(fps_parts[0]) > 0 and int(fps_parts[1]) > 0)
+            or (len(fps_parts) == 1 and raw_fps.isdigit() and int(raw_fps) > 0)
+        )
+        else '30'
+    )
     return {
         'timescale': timescale if timescale.isdigit() else '15360',
-        'fps': video.get('r_frame_rate') or '30',
+        'fps': valid_fps,
         'sample_rate': str(audio.get('sample_rate') or 48000),
         'channels': int(audio.get('channels') or 2),
     }

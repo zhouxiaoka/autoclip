@@ -165,6 +165,8 @@ type ImportDraft = {
   platforms: string[]
   browser: string
   platformSource: PlatformSource
+  workflowMode?: 'clip' | 'auto_edit'
+  motionSkin?: 'kinetic_frameless' | 'warm_paper_collage' | 'swiss_editorial'
 }
 let settingsDraft: ImportDraft | null = null
 
@@ -222,6 +224,9 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     try { node.scrollIntoView({ block: 'center' }) } catch { /* not a browser */ }
   }, [assist])
   const [platforms, setPlatforms] = useState<string[]>(restored?.platforms || initialPlatforms.current.platforms)
+  const autoEditFlag = useFlag('studio_auto_edit_v1') === true
+  const [workflowMode, setWorkflowMode] = useState<'clip' | 'auto_edit'>(restored?.workflowMode || 'clip')
+  const [motionSkin, setMotionSkin] = useState<'kinetic_frameless' | 'warm_paper_collage' | 'swiss_editorial'>(restored?.motionSkin || 'kinetic_frameless')
   const [preferences, setPreferences] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -285,7 +290,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     transcriber?.ok === false && !transcriber.skippable
   const subtitleLabel = subtitle?.name || (platformSubtitles ? t('平台字幕') : '')
   const latestDraft = useRef<ImportDraft | null>(null)
-  latestDraft.current = { source, url, file, subtitle, options, platforms, browser, platformSource: platformSource.current }
+  latestDraft.current = { source, url, file, subtitle, options, platforms, browser, platformSource: platformSource.current, workflowMode, motionSkin }
   useEffect(() => () => {
     // The header Settings button can also interrupt an unfinished import.
     if (window.location?.hash?.split('?')[0] === '#/settings') settingsDraft = latestDraft.current
@@ -592,6 +597,10 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       const templateFields = templateImportFields(templatesOn, options.html_template, recommendation)
       if (templateFields.html_template) body.append('html_template', templateFields.html_template)
       if (templateFields.recommended_template) body.append('recommended_template', templateFields.recommended_template)
+      if (autoEditFlag) {
+        body.append('workflow_mode', workflowMode)
+        body.append('motion_skin', motionSkin)
+      }
       const baseFeatures = featureSnapshot()
       const features = isLowSpecHardware() && !flagAssigned('render_top_first')
         ? { ...baseFeatures, render_top_first: 'top3' as const }
@@ -656,7 +665,8 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       return
     }
     setPending(null); clearPreview(); setFile(null); setSubtitle(null); setRemote(undefined)
-    batchSession.add(files, { options, platforms })
+    const batchOptions = autoEditFlag ? { ...options, workflow_mode: workflowMode, motion_skin: motionSkin } : options
+    batchSession.add(files, { options: batchOptions, platforms })
     setBatchActive(true)
   }
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -726,6 +736,26 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     <h1 className="ac-title">{t("放入视频，直接生成可发布成片。")}</h1>
     <p className="studio-muted">{t("选择发布平台，AI 会自动挑选内容、完成剪辑与渲染。生成后可直接下载或继续编辑。")}</p>
     <div className="studio-import-box">
+      {autoEditFlag && <div className="studio-row" style={{ marginBottom: 8, gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <Segmented ariaLabel={t('studio.autoEdit.title')} value={workflowMode} onChange={v => { if (!busy) setWorkflowMode(v as 'clip' | 'auto_edit') }}
+          options={[
+            { value: 'clip', label: t('studio.mode.clip') },
+            { value: 'auto_edit', label: t('studio.autoEdit.title') },
+          ]} />
+        {workflowMode === 'auto_edit' && <Select
+          size="small"
+          disabled={busy}
+          aria-label={t('studio.autoEdit.skinLabel')}
+          value={motionSkin}
+          onChange={v => setMotionSkin(v)}
+          style={{ minWidth: 168 }}
+          options={[
+            { value: 'kinetic_frameless', label: t('studio.autoEdit.skin.kinetic_frameless') },
+            { value: 'warm_paper_collage', label: t('studio.autoEdit.skin.warm_paper_collage') },
+            { value: 'swiss_editorial', label: t('studio.autoEdit.skin.swiss_editorial') },
+          ]}
+        />}
+      </div>}
       {dropZone ? <>
         {activeRemote ? <div className="replay-selected-card">
           <div className="replay-selected-info">
