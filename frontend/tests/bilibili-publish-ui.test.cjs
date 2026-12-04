@@ -277,3 +277,62 @@ test('PublishWeekPage retry after Bilibili failure skips already-accepted Upload
     global.setTimeout = origSetTimeout
   }
 })
+
+test('PublishWeekPage resumes polling an in-flight Bilibili job after a poll error without duplicate start', async () => {
+  const biliStarts = []
+  const polledJobIds = []
+  let pollErrorOnce = true
+  const origSetTimeout = global.setTimeout
+  global.setTimeout = (fn) => origSetTimeout(fn, 0)
+  try {
+    const { default: PublishWeekPage } = loadTs(src('pages/PublishWeekPage.tsx'), {
+      '../i18n': { getLocale: () => 'zh-CN', t: key => key },
+      'react-i18next': { useTranslation() {} },
+      'react-router-dom': { useParams: () => ({ id: 'p1' }), useNavigate: () => () => {} },
+      '../services/api': { projectApi: {
+        getClips: async () => [{ id: 'c1', title: '高分切片1', final_score: 0.95 }],
+      } },
+      '../ui': ui,
+      './publish-week.css': {},
+      '../publish/uploadPostApi': { uploadPostApi: {
+        getConfig: async () => ({ configured: false, user: '' }),
+        profiles: async () => ({ profiles: [] }),
+        records: async () => ({ records: [] }),
+      } },
+      '../publish/bilibiliApi': {
+        DEFAULT_BILIBILI_PARTITIONS: [{ tid: 21, name: '生活 · 日常' }],
+        bilibiliApi: {
+          getConfig: async () => ({ configured: true, nickname: '周排期UP', partitions: [{ tid: 21, name: '生活 · 日常' }] }),
+          start: async () => { biliStarts.push(1); return { job_id: 'b-inflight-1' } },
+          job: async (jobId) => {
+            polledJobIds.push(jobId)
+            if (pollErrorOnce) { pollErrorOnce = false; throw new Error('network blip') }
+            return { status: 'scheduled' }
+          },
+        },
+      },
+    })
+
+    host = document.body.appendChild(document.createElement('div'))
+    root = require('react-dom/client').createRoot(host)
+    await React.act(async () => root.render(React.createElement(PublishWeekPage)))
+
+    // First confirm: start creates b-inflight-1, poll throws network blip
+    await React.act(async () => {
+      findButton('确认排期').click()
+      await new Promise(resolve => origSetTimeout(resolve, 30))
+    })
+    assert.equal(biliStarts.length, 1)
+    assert.deepEqual(polledJobIds, ['b-inflight-1'])
+
+    // Retry confirm: must resume polling b-inflight-1 without calling start a second time
+    await React.act(async () => {
+      findButton('确认排期').click()
+      await new Promise(resolve => origSetTimeout(resolve, 30))
+    })
+    assert.equal(biliStarts.length, 1)
+    assert.deepEqual(polledJobIds, ['b-inflight-1', 'b-inflight-1'])
+  } finally {
+    global.setTimeout = origSetTimeout
+  }
+})

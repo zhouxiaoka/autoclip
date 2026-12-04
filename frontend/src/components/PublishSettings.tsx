@@ -127,6 +127,9 @@ const PublishSettings: React.FC = () => {
   const startQr = async () => {
     const startGen = ++qrStartRef.current
     qrPollRef.current += 1
+    setQrSessionId(null)
+    setQrImage(null)
+    setQrStatus('idle')
     setQrLoading(true)
     setError(null)
     try {

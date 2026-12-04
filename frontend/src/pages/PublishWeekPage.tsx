@@ -34,6 +34,7 @@ const PublishWeekPage: React.FC = () => {
   const navigate = useNavigate()
   const runId = useRef(0)
   const completedStepsRef = useRef<Set<string>>(new Set())
+  const activeJobsRef = useRef<Map<string, string>>(new Map())
   const [clips, setClips] = useState<WeekClip[]>([])
   const [records, setRecords] = useState<WeekRecord[]>([])
   const [configured, setConfigured] = useState(false)
@@ -52,6 +53,7 @@ const PublishWeekPage: React.FC = () => {
   useEffect(() => {
     let cancelled = false
     completedStepsRef.current.clear()
+    activeJobsRef.current.clear()
     const load = async () => {
       setLoading(true)
       setConfigured(false)
@@ -119,7 +121,11 @@ const PublishWeekPage: React.FC = () => {
       setError(t("还没有 profile。到 Upload-Post 创建一个，并连接要发布的账号。"))
       return
     }
-    if (sendBili && fresh.some((slot) => slot.at.getTime() < Date.now() + 2 * 60 * 60 * 1000)) {
+    if (sendBili && fresh.some((slot) => {
+      const key = `bili:${slot.stamp}:${slot.clipId}`
+      if (completedStepsRef.current.has(key) || activeJobsRef.current.has(key)) return false
+      return slot.at.getTime() < Date.now() + 2 * 60 * 60 * 1000
+    })) {
       setError(t("B 站定时要晚于现在两小时。"))
       return
     }
@@ -135,16 +141,21 @@ const PublishWeekPage: React.FC = () => {
         setProgress({ done: index + 1, total: fresh.length })
         const upStepKey = `up:${slot.stamp}:${slot.clipId}:${user}:${overseasKey}`
         if (overseas.length && !completedStepsRef.current.has(upStepKey)) {
-          const started = await uploadPostApi.start(projectId, slot.clipId!, {
-            platforms: overseas,
-            user,
-            preset: renderPreset(overseas),
-            subtitles: true,
-            title_card: true,
-            scheduled_date: slot.stamp,
-            timezone,
-            extra: privateExtra(overseas, 'private'),
-          })
+          let jobId = activeJobsRef.current.get(upStepKey)
+          if (!jobId) {
+            const started = await uploadPostApi.start(projectId, slot.clipId!, {
+              platforms: overseas,
+              user,
+              preset: renderPreset(overseas),
+              subtitles: true,
+              title_card: true,
+              scheduled_date: slot.stamp,
+              timezone,
+              extra: privateExtra(overseas, 'private'),
+            })
+            jobId = started.job_id
+            activeJobsRef.current.set(upStepKey, jobId)
+          }
           if (runId.current !== session) return
           const deadline = Date.now() + 30 * 60 * 1000
           let submitted = false
@@ -152,14 +163,16 @@ const PublishWeekPage: React.FC = () => {
             if (runId.current !== session) return
             await sleep(2000)
             if (runId.current !== session) return
-            const job = await uploadPostApi.job(started.job_id)
+            const job = await uploadPostApi.job(jobId)
             if (runId.current !== session) return
             if (job.status === 'failed') {
+              activeJobsRef.current.delete(upStepKey)
               setError(job.error || t("发布失败"))
               setRunning(false)
               return
             }
             if (job.status === 'submitted') {
+              activeJobsRef.current.delete(upStepKey)
               submitted = true
               break
             }
@@ -173,14 +186,19 @@ const PublishWeekPage: React.FC = () => {
         }
         const biliStepKey = `bili:${slot.stamp}:${slot.clipId}`
         if (sendBili && !completedStepsRef.current.has(biliStepKey)) {
-          const started = await bilibiliApi.start(projectId, slot.clipId!, {
-            subtitles: true,
-            title_card: true,
-            scheduled_date: slot.stamp,
-            timezone,
-            visibility: 'private',
-            tid: biliTid,
-          })
+          let jobId = activeJobsRef.current.get(biliStepKey)
+          if (!jobId) {
+            const started = await bilibiliApi.start(projectId, slot.clipId!, {
+              subtitles: true,
+              title_card: true,
+              scheduled_date: slot.stamp,
+              timezone,
+              visibility: 'private',
+              tid: biliTid,
+            })
+            jobId = started.job_id
+            activeJobsRef.current.set(biliStepKey, jobId)
+          }
           if (runId.current !== session) return
           const deadline = Date.now() + 30 * 60 * 1000
           let submitted = false
@@ -188,14 +206,16 @@ const PublishWeekPage: React.FC = () => {
             if (runId.current !== session) return
             await sleep(2000)
             if (runId.current !== session) return
-            const job = await bilibiliApi.job(started.job_id)
+            const job = await bilibiliApi.job(jobId)
             if (runId.current !== session) return
             if (job.status === 'failed') {
+              activeJobsRef.current.delete(biliStepKey)
               setError(job.error || t("发布失败"))
               setRunning(false)
               return
             }
             if (job.status === 'scheduled' || job.status === 'completed') {
+              activeJobsRef.current.delete(biliStepKey)
               submitted = true
               break
             }
