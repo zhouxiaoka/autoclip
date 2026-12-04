@@ -2,7 +2,7 @@
 
 > English version: [CONTRIBUTING.en.md](CONTRIBUTING.en.md)
 
-AutoClip 接受故障修复、文档与翻译改进，以及已经确认范围的功能贡献。首次参与可先看 [README](README.md)、[仓库目录说明](docs/REPOSITORY_LAYOUT.md) 和 [当前状态](docs/HANDOFF.md)。个人业余维护，回复时间不固定。
+AutoClip 接受故障修复、文档与翻译改进，以及已经确认范围的功能贡献。首次参与可先看 [README](README.md)、[仓库目录说明](docs/REPOSITORY_LAYOUT.md) 和 [产品路线图](docs/ROADMAP.md)。个人业余维护，回复时间不固定。
 
 ## 先选择反馈入口
 

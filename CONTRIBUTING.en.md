@@ -1,6 +1,6 @@
 # Contributing Guide
 
-AutoClip accepts bug fixes, documentation and translation improvements, and feature contributions with a confirmed scope. If this is your first contribution, start with the [README](README.md), [repository layout](docs/REPOSITORY_LAYOUT.md), and [current status](docs/HANDOFF.md). This is maintained independently in personal spare time, so response times may vary.
+AutoClip accepts bug fixes, documentation and translation improvements, and feature contributions with a confirmed scope. If this is your first contribution, start with the [README](README.md), [repository layout](docs/REPOSITORY_LAYOUT.md), and [roadmap](docs/ROADMAP.md). This is maintained independently in personal spare time, so response times may vary.
 
 ## Choose a Feedback Channel
 
