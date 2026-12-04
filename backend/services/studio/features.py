@@ -38,6 +38,7 @@ DEFAULTS: dict[str, bool | str] = {
     'studio_hook_studio_v1': True,
     'studio_motion_spec_v3': False,
     'studio_auto_edit_v1': False,
+    'studio_motion_custom_scene_v1': False,
 }
 
 # Safe mode value when it differs from the build default (default-on features).

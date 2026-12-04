@@ -463,6 +463,7 @@ def validate_and_heal_motion_spec(
 
     # --- L1: Resolve & repair visual cards ---
     prelim_cards: list[tuple[int, ResolvedCard]] = []
+    custom_scene_seen = False
     for card in spec.storytelling.cards:
         if card.kind not in effective_allowed:
             findings.append(
@@ -492,26 +493,50 @@ def validate_and_heal_motion_spec(
             findings.append(ValidationFinding('L1', 'window_too_short', card.id, 'dropped', f'Remaining window {t1 - t0:.2f}s < 1.1s'))
             continue
 
+        resolved_kind = card.kind
+        resolved_depth = card.depth_layer
         try:
+            if card.kind == 'custom_scene' and custom_scene_seen:
+                raise ValueError('At most 1 custom_scene card allowed per clip')
             props = _sanitize_props(card, word_map, t0, t1, findings)
-        except Exception as exc:  # noqa: BLE001 — reject unsafe custom_scene payloads cleanly
-            findings.append(ValidationFinding('L1', 'custom_scene_unsafe_dropped', card.id, 'dropped', str(exc)))
-            continue
+            if card.kind == 'custom_scene':
+                custom_scene_seen = True
+                resolved_depth = 'front'
+        except Exception as exc:  # noqa: BLE001 — degrade unsafe/extra custom_scene to fallback_card or drop
+            fb_kind = (card.props or {}).get('fallback_kind') if isinstance(card.props, dict) else None
+            fb_props = (card.props or {}).get('fallback_props') if isinstance(card.props, dict) else None
+            if card.kind == 'custom_scene' and fb_kind in BUILTIN_CARD_KINDS and isinstance(fb_props, dict) and fb_props:
+                fb_card = card.model_copy(update={'kind': fb_kind, 'props': dict(fb_props), 'depth_layer': 'front'})
+                props = _sanitize_props(fb_card, word_map, t0, t1, findings)
+                resolved_kind = fb_kind
+                resolved_depth = 'front'
+                findings.append(
+                    ValidationFinding(
+                        'L1',
+                        'custom_scene_degraded_to_fallback',
+                        card.id,
+                        'repaired',
+                        f'{exc}; degraded to built-in {fb_kind}',
+                    )
+                )
+            else:
+                findings.append(ValidationFinding('L1', 'custom_scene_unsafe_dropped', card.id, 'dropped', str(exc)))
+                continue
         count_finish: float | None = None
-        if card.kind in ('stat_kpi', 'trend_spark'):
+        if resolved_kind in ('stat_kpi', 'trend_spark'):
             count_finish = t0 + min(0.65, (t1 - t0) * 0.35)
 
         prelim_cards.append((
             card.priority,
             ResolvedCard(
                 id=card.id,
-                kind=card.kind,
+                kind=resolved_kind,
                 skin=locked_skin,
                 start=t0,
                 end=t1,
                 zone=card.zone,
                 top_px=ZONE_BOXES[card.zone][1],
-                depth_layer=card.depth_layer,
+                depth_layer=resolved_depth,
                 motion_in=card.motion_in,
                 motion_out=card.motion_out,
                 sfx_in=card.sfx_in,

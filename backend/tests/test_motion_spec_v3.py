@@ -548,6 +548,156 @@ class TestMotionSpecV3PR1(unittest.TestCase):
         capped = auto_edit.parse_silencedetect_log(many_silences, duration=140.0)
         self.assertLessEqual(len(capped), auto_edit.MAX_AUTO_EDIT_SCENES)
 
+    def test_custom_scene_flag_requires_motion_v3_and_respects_safe_mode(self) -> None:
+        from backend.services.studio.motion_spec_v3 import MOTION_CUSTOM_SCENE_FLAG, custom_scene_v1_enabled
+
+        self.assertFalse(custom_scene_v1_enabled(None))
+        self.assertFalse(custom_scene_v1_enabled({MOTION_CUSTOM_SCENE_FLAG: True}))
+        self.assertTrue(custom_scene_v1_enabled({MOTION_SPEC_V3_FLAG: True, MOTION_CUSTOM_SCENE_FLAG: True}))
+        self.assertFalse(
+            custom_scene_v1_enabled({MOTION_SPEC_V3_FLAG: True, MOTION_CUSTOM_SCENE_FLAG: True, 'autoclip_safe_mode': True})
+        )
+
+    def test_custom_scene_security_attack_defense_matrix(self) -> None:
+        from pydantic import ValidationError
+
+        # Clean declarative SVG with internal fragment url(#g1) + CSS vars + paused keyframes MUST pass
+        clean = CustomScenePayload(
+            markup=(
+                '<svg viewBox="0 0 944 260" xmlns="http://www.w3.org/2000/svg">'
+                '<defs><linearGradient id="g1"><stop offset="0%" stop-color="var(--ac-accent)"/></linearGradient></defs>'
+                '<rect class="bar" x="40" y="90" width="400" height="40" fill="url(#g1)"/>'
+                '</svg>'
+            ),
+            css_scoped=(
+                '@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}'
+                '.bar{animation:grow 1.2s ease both;animation-play-state:paused;animation-delay:calc(var(--ac-t,0)*-1s);}'
+            ),
+            fallback_kind='stat_kpi',
+            fallback_props={'value': '10x', 'unit': 'SCALE', 'label': 'NEURAL GROWTH'},
+        )
+        self.assertEqual(clean.fallback_kind, 'stat_kpi')
+
+        attacks = [
+            ('<svg><script>alert(1)</script></svg>', ''),
+            ('<svg onload="alert(1)"><rect width="10" height="10"/></svg>', ''),
+            ('<svg><a href="javascript:alert(1)"><rect width="10" height="10"/></a></svg>', ''),
+            ('<svg><foreignObject><div>xss</div></foreignObject></svg>', ''),
+            ('<svg><iframe src="https://evil.test"></iframe></svg>', ''),
+            ('<svg><rect width="10" height="10"/></svg>', '@import url(https://evil.test/x.css);'),
+            ('<svg><rect width="10" height="10"/></svg>', '.a{background:url(http://169.254.169.254/latest);}'),
+            ('<svg><rect width="10" height="10"/></svg>', '.a{background:url(file:///etc/passwd);}'),
+            ('<svg><rect width="10" height="10"/></svg>', '.a{background:\\75rl(https://evil.test/a.png);}'),
+            ('<svg><use href="https://evil.test/s.svg#x"/></svg>', ''),
+            ('<div>not an svg root</div>', ''),
+            ('<svg>' + ('<rect width="1" height="1"/>' * 800) + '</svg>', ''),
+        ]
+        for markup, css in attacks:
+            with self.assertRaises(ValidationError, msg=f'Attack should be rejected: {markup[:40]} / {css[:40]}'):
+                CustomScenePayload(markup=markup, css_scoped=css)
+
+    def test_custom_scene_validator_cap_to_one_and_silent_fallback(self) -> None:
+        words = _sample_words(24)
+        valid_svg = '<svg viewBox="0 0 944 260"><circle cx="100" cy="130" r="40" fill="var(--ac-accent)"/></svg>'
+        spec = EditingMotionSpecV3(
+            style_recipe=StyleRecipeV3(skin='kinetic_frameless'),
+            storytelling=StorytellingPlanSpec(
+                cards=[
+                    VisualCardSpec(
+                        id='cs_unsafe',
+                        kind='custom_scene',
+                        anchor_word_id='w_001',
+                        end_word_id='w_003',
+                        zone='lower_mid',
+                        props={
+                            'markup': '<svg><script>evil()</script></svg>',
+                            'css_scoped': '',
+                            'fallback_kind': 'stat_kpi',
+                            'fallback_props': {'value': '50', 'unit': 'YRS', 'label': 'SAFE FALLBACK'},
+                        },
+                    ),
+                    VisualCardSpec(
+                        id='cs_good_1',
+                        kind='custom_scene',
+                        anchor_word_id='w_005',
+                        end_word_id='w_007',
+                        zone='lower_mid',
+                        props={
+                            'markup': valid_svg,
+                            'css_scoped': '',
+                            'fallback_kind': 'keyword_pop',
+                            'fallback_props': {'text': 'FALLBACK 1'},
+                        },
+                    ),
+                    VisualCardSpec(
+                        id='cs_extra_2',
+                        kind='custom_scene',
+                        anchor_word_id='w_009',
+                        end_word_id='w_011',
+                        zone='lower_mid',
+                        props={
+                            'markup': valid_svg,
+                            'css_scoped': '',
+                            'fallback_kind': 'keyword_pop',
+                            'fallback_props': {'text': 'SECOND DEGRADED'},
+                        },
+                    ),
+                ]
+            ),
+        )
+        res = validate_and_heal_motion_spec(spec, words=words, duration=30.0, allow_custom_scene=True)
+        by_id = {c.id: c for c in res.cards}
+        self.assertEqual(by_id['cs_unsafe'].kind, 'stat_kpi')
+        self.assertEqual(by_id['cs_good_1'].kind, 'custom_scene')
+        self.assertEqual(by_id['cs_extra_2'].kind, 'keyword_pop')
+        self.assertEqual(sum(1 for c in res.cards if c.kind == 'custom_scene'), 1)
+
+    def test_custom_scene_pixel_qc_blank_blob_and_degradation(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from PIL import Image, ImageDraw
+        from backend.services.studio import motion_pipeline
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            blank = tdir / 'blank.png'
+            Image.new('RGBA', (200, 100), (0, 0, 0, 0)).save(blank)
+            ok_b, cov_b = motion_pipeline.check_custom_scene_pixel_coverage(blank)
+            self.assertFalse(ok_b)
+            self.assertLess(cov_b, 0.005)
+
+            blob = tdir / 'blob.png'
+            Image.new('RGBA', (200, 100), (255, 0, 0, 255)).save(blob)
+            ok_bl, cov_bl = motion_pipeline.check_custom_scene_pixel_coverage(blob)
+            self.assertFalse(ok_bl)
+            self.assertGreater(cov_bl, 0.65)
+
+            good = tdir / 'good.png'
+            im = Image.new('RGBA', (200, 100), (0, 0, 0, 0))
+            ImageDraw.Draw(im).rectangle([20, 20, 100, 60], fill=(245, 158, 11, 255))
+            im.save(good)
+            ok_g, cov_g = motion_pipeline.check_custom_scene_pixel_coverage(good)
+            self.assertTrue(ok_g)
+            self.assertGreaterEqual(cov_g, 0.005)
+            self.assertLessEqual(cov_g, 0.65)
+
+            payload = {
+                'cards': [
+                    {
+                        'id': 'cs1',
+                        'kind': 'custom_scene',
+                        'props': {
+                            'markup': '<svg/>',
+                            'fallback_kind': 'keyword_pop',
+                            'fallback_props': {'text': 'DEGRADED'},
+                        },
+                    }
+                ]
+            }
+            degraded = motion_pipeline.degrade_custom_scene_card(payload, 'cs1')
+            self.assertEqual(degraded['cards'][0]['kind'], 'keyword_pop')
+            self.assertEqual(degraded['cards'][0]['props']['text'], 'DEGRADED')
+
 
 if __name__ == '__main__':
     unittest.main()

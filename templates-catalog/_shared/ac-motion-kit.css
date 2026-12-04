@@ -155,6 +155,17 @@
 .ac-mk-caption-word { display: inline-block; margin: 0 6px; }
 .ac-mk-caption-word.active { color: var(--ac-accent); transform: scale(1.09); }
 
+/* Zero-JS Custom Scene Sandboxed Iframe Container (PR-4) */
+.mk-cs-frame {
+  width: 100%;
+  height: 270px;
+  border: 0;
+  background: transparent;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 /* ============================================================================
    SKIN 1: kinetic_frameless (Default — 0 boxes, 0 borders, cinema typography)
    ============================================================================ */
