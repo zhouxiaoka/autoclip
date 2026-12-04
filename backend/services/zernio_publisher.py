@@ -456,8 +456,8 @@ def _upload_presigned_video(
         raise ZernioError("Zernio 预签名接口返回格式异常")
     upload_url = _http_url(presign_data.get("uploadUrl") or presign_data.get("upload_url"))
     public_url = _http_url(presign_data.get("publicUrl") or presign_data.get("public_url") or presign_data.get("url"))
-    if not upload_url or not public_url:
-        raise ZernioError("Zernio 未返回有效的 uploadUrl / publicUrl")
+    if not upload_url or not upload_url.startswith("https://") or not public_url:
+        raise ZernioError("Zernio 未返回有效的 HTTPS uploadUrl / publicUrl")
     with video_path.open("rb") as handle:
         put_resp = http.put(
             upload_url,
@@ -685,7 +685,7 @@ def publish_clip(
         "preset": export.get("preset", preset),
         "status": status,
         "results": results,
-        "strategy_id": clip.get("strategy_id") or default_strategy_for_transport(platforms[0]),
+        "strategy_id": clip.get("strategy_id") or default_strategy_for_transport(platforms).id,
     }
 
 

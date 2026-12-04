@@ -161,6 +161,8 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const [biliTid, setBiliTid] = useState<number>(21)
   const [profiles, setProfiles] = useState<UploadPostProfile[]>([])
   const [user, setUser] = useState('')
+  const userRef = useRef('')
+  userRef.current = user
   const [selected, setSelected] = useState<string[]>([])
   const [visibility, setVisibility] = useState<PublishVisibility>('private')
   const [when, setWhen] = useState<'now' | 'later'>('now')
@@ -203,7 +205,10 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
     setZernioReconnect(zCh?.reconnect_platforms || [])
     if (biliCh?.partitions?.length) setBiliPartitions(biliCh.partitions)
     const list = upCh?.profiles || []
-    const nextUser = list.some((p) => p.username === upCh?.user) ? (upCh?.user || '') : (list[0]?.username || upCh?.user || '')
+    const currentSelected = userRef.current
+    const nextUser = (currentSelected && list.some((p) => p.username === currentSelected))
+      ? currentSelected
+      : (list.some((p) => p.username === upCh?.user) ? (upCh?.user || '') : (list[0]?.username || upCh?.user || ''))
     setProfiles(list)
     setUser(nextUser)
     const upConnected = list.find((p) => p.username === nextUser)?.connected_platforms || []
@@ -458,11 +463,20 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
     setPhase('running')
     setPercent(12)
     const tracks: Track[] = []
+    const startupFailures: PlatformResult[] = []
+    const startupErrors: string[] = []
     const telemetryGeneration = workflow.generation()
     const telemetryEnabled = workflow.active(telemetryGeneration)
     const observed = new Set<string>()
-    try {
-      if (zernioTargets.length) {
+    const recordStartFailure = (failedPlatforms: string[], err: unknown) => {
+      const detail = readApiDetail(err, t("发布失败"))
+      startupErrors.push(detail)
+      for (const plat of failedPlatforms) {
+        startupFailures.push({ platform: plat, success: false, error: detail })
+      }
+    }
+    if (zernioTargets.length) {
+      try {
         const started = await connectorsApi.startZernio(projectId, clipId, {
           platforms: zernioTargets,
           preset: renderPreset(zernioTargets),
@@ -477,8 +491,12 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           tiktok_consent: zernioTargets.includes('tiktok') ? tiktokConsent : false,
         })
         tracks.push({ kind: 'zernio', jobId: started.job_id })
+      } catch (err) {
+        recordStartFailure(zernioTargets, err)
       }
-      if (upTargets.length) {
+    }
+    if (upTargets.length) {
+      try {
         const started = await uploadPostApi.start(projectId, clipId, {
           platforms: upTargets,
           user,
@@ -493,8 +511,12 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           extra: privateExtra(upTargets, visibility),
         })
         tracks.push({ kind: 'upload-post', jobId: started.job_id })
+      } catch (err) {
+        recordStartFailure(upTargets, err)
       }
-      if (sendBskyDirect) {
+    }
+    if (sendBskyDirect) {
+      try {
         const started = await connectorsApi.startBluesky(projectId, clipId, {
           preset: renderPreset(['bluesky']),
           output_variant_id: variantTarget.uploadPost,
@@ -505,8 +527,12 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           visibility,
         })
         tracks.push({ kind: 'bluesky', jobId: started.job_id })
+      } catch (err) {
+        recordStartFailure(['bluesky'], err)
       }
-      if (sendBili) {
+    }
+    if (sendBili) {
+      try {
         const started = await bilibiliApi.start(projectId, clipId, {
           output_variant_id: variantTarget.bilibili,
           title: title.trim() || undefined,
@@ -519,16 +545,21 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           tid: biliTid,
         })
         tracks.push({ kind: 'bilibili', jobId: started.job_id })
+      } catch (err) {
+        recordStartFailure(['bilibili'], err)
       }
-    } catch (err) {
-      if (!tracks.length) {
-        setError(readApiDetail(err, t("发布失败")))
-        setPhase('failed')
-        return
-      }
-      setError(readApiDetail(err, t("发布失败")))
     }
     if (runId.current !== session) return
+    if (!tracks.length) {
+      setResults(startupFailures)
+      setError(startupErrors[0] || t("发布失败"))
+      setPhase('failed')
+      return
+    }
+    if (startupErrors.length) {
+      setResults(startupFailures)
+      setError(startupErrors[0])
+    }
     const deadline = Date.now() + 30 * 60 * 1000
     let waitMs = 2000
     let sawPending = false
@@ -537,10 +568,10 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
       await sleep(waitMs)
       if (runId.current !== session) return
       let pending = false
-      let failed = false
+      let failed = startupFailures.length > 0
       let scheduled = false
-      let msg = ''
-      const merged: PlatformResult[] = []
+      let msg = startupErrors[0] || ''
+      const merged: PlatformResult[] = [...startupFailures]
       for (const track of tracks) {
         const job = track.kind === 'upload-post'
           ? await uploadPostApi.job(track.jobId)
@@ -673,7 +704,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           <div className="publish-fields">
             {ready && (
               <>
-                {profiles.length > 0 && upConnected.length > 0 && (
+                {profiles.length > 0 && (
                   <Row label={t("默认账号")}>
                     {profiles.length === 1 ? <span>{user}</span> : <Segmented size="sm" ariaLabel={t("默认账号")} value={user} onChange={chooseUser}
                       options={profiles.map((p) => ({ value: p.username, label: p.username }))} />}

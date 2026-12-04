@@ -140,6 +140,8 @@ def test_zernio_verify_and_publish_presigned_flow(isolated_data_dir: Path, tmp_p
     assert res["ok"] is True
     assert res["request_id"] == "zernio_post_987"
     assert res["status"] == "scheduled"
+    assert isinstance(res["strategy_id"], str)
+    assert res["strategy_id"] == "youtube_shorts"
     # Verify presign PUT omits Authorization header
     put_call = fake.calls[2]
     assert put_call["method"] == "PUT"
