@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { message } from 'antd'
 import { studioDownloadRequested, observeStudioDownload, type VariantProperties } from '../../analytics/studio'
@@ -7,8 +7,8 @@ import { studioApi } from './api'
 import { isDesktopDownload, revealInFolder, saveStudioExport } from './nativeDownload'
 import { markOutputTaken } from './overrides'
 
-export default function StudioDownloadLink({ projectId, jobId, className = 'studio-link', onSaved, variant }: {
-  projectId: string; jobId: string; className?: string; onSaved?: () => void
+export default function StudioDownloadLink({ projectId, jobId, className = 'studio-link', icon, onSaved, variant }: {
+  projectId: string; jobId: string; className?: string; icon?: ReactNode; onSaved?: () => void
   /** Enum summary of the output variant being downloaded, for delivery analytics. */
   variant?: VariantProperties
 }) {
@@ -38,7 +38,7 @@ export default function StudioDownloadLink({ projectId, jobId, className = 'stud
           pending.current = false
           setBusy(false)
         }
-      }}>{t('下载成片')}</a>
+      }}>{icon ? <>{icon}{t('下载成片')}</> : t('下载成片')}</a>
     {savedPath && (
       <button
         type="button"

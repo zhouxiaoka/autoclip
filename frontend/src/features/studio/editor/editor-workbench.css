@@ -837,6 +837,45 @@
   margin: 0;
 }
 
+.studio-wb-transcript-toolbar {
+  display: flex;
+  margin-bottom: 8px;
+}
+
+.studio-wb-transcript-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.studio-wb-transcript-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  max-height: min(55vh, 520px);
+  resize: vertical;
+  padding: 9px 10px;
+  border: 1px solid var(--ac-line);
+  border-radius: 8px;
+  background: var(--ac-bg);
+  color: var(--ac-ink);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.studio-wb-transcript-input:focus {
+  outline: none;
+  border-color: var(--ac-accent);
+  background: var(--ac-card);
+}
+
+.studio-wb-transcript-error {
+  margin: 5px 0 0;
+  color: var(--ac-error);
+  font-size: 11.5px;
+}
+
 /* AI Quick Prompt Chips */
 .studio-wb-chips {
   display: flex;

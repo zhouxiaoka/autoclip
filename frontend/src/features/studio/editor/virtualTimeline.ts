@@ -1,4 +1,4 @@
-import type { CropPoint, Draft, Packaging, Scene } from '../types'
+import type { CropPoint, Draft, Packaging, Scene, SubtitleCue } from '../types'
 
 /**
  * Unified logical timeline mapping multi-scene drafts (`Scene[]`) onto a continuous `[0, totalDuration]` clip clock.
@@ -196,34 +196,45 @@ export function splitSceneAt(scenes: Scene[], clipTime: number, newId: string): 
   return { scenes: next, selectedIndex: sceneIndex + 1, didSplit: true }
 }
 
-/**
- * Map source-time cues (from `draft.packaging.cues` or `/subtitles`) onto unified `clipTime` segments
- * for rendering on the compact caption indicator strip.
- */
-export function mapCuesToClipMarkers(
-  timeline: VirtualTimeline,
-  cues: { start: number; end: number; text: string }[],
-): TimelineOverlayMarker[] {
-  if (!timeline.segments.length || !cues.length) return []
-  const markers: TimelineOverlayMarker[] = []
-  for (let ci = 0; ci < cues.length; ci += 1) {
-    const cue = cues[ci]
+export interface ClipCueSpan {
+  id: string
+  cueIndex: number
+  sourceStart: number
+  sourceEnd: number
+  clipStart: number
+  clipEnd: number
+}
+
+export function mapCuesToClipSpans(timeline: VirtualTimeline, cues: readonly SubtitleCue[]): ClipCueSpan[] {
+  const spans: ClipCueSpan[] = []
+  for (let cueIndex = 0; cueIndex < cues.length; cueIndex += 1) {
+    const cue = cues[cueIndex]
     for (const seg of timeline.segments) {
-      const ovStart = Math.max(cue.start, seg.scene.start)
-      const ovEnd = Math.min(cue.end, seg.scene.end)
-      if (ovEnd - ovStart > 0.04) {
-        markers.push({
-          id: `cue-${ci}-${seg.sceneIndex}`,
-          track: 'caption',
-          clipStart: seg.clipStart + (ovStart - seg.scene.start),
-          clipEnd: seg.clipStart + (ovEnd - seg.scene.start),
-          label: cue.text,
+      const sourceStart = Math.max(cue.start, seg.scene.start)
+      const sourceEnd = Math.min(cue.end, seg.scene.end)
+      if (sourceEnd > sourceStart) {
+        spans.push({
+          id: `cue-${cueIndex}-${seg.sceneIndex}`,
+          cueIndex,
+          sourceStart,
+          sourceEnd,
+          clipStart: seg.clipStart + (sourceStart - seg.scene.start),
+          clipEnd: seg.clipStart + (sourceEnd - seg.scene.start),
         })
       }
     }
   }
-  return markers
+  return spans
 }
+
+/** Skip very short spans on the compact caption indicator strip. */
+export function mapCuesToClipMarkers(timeline: VirtualTimeline, cues: SubtitleCue[]): TimelineOverlayMarker[] {
+  return mapCuesToClipSpans(timeline, cues)
+    .filter(span => span.sourceEnd - span.sourceStart > 0.04)
+    .map(({ id, cueIndex, clipStart, clipEnd }) => ({ id, track: 'caption', clipStart, clipEnd, label: cues[cueIndex].text }))
+}
+
+export const MAX_CUE_TEXT_LENGTH = 600
 
 /**
  * Patch a single cue text inside `draft.packaging.cues` for inline typo fixes.
@@ -232,7 +243,7 @@ export function mapCuesToClipMarkers(
 export function patchPackagingCueText(draft: Draft, cueIndex: number, nextText: string): Packaging | null {
   const pkg = draft.packaging
   if (!pkg || !Array.isArray(pkg.cues) || cueIndex < 0 || cueIndex >= pkg.cues.length) return null
-  const cleaned = nextText.slice(0, 600)
+  const cleaned = nextText.slice(0, MAX_CUE_TEXT_LENGTH)
   if (!cleaned.trim()) return null
   const nextCues = pkg.cues.map((cue, idx) => (idx === cueIndex ? { ...cue, text: cleaned } : cue))
   return { ...pkg, cues: nextCues }

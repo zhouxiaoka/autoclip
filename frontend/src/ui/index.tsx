@@ -173,6 +173,7 @@ export const Icon = {
   Edit: (p?: { size?: number }) => <I size={p?.size} d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />,
   ThumbsDown: (p?: { size?: number }) => <I size={p?.size} d="M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z" />,
   Play: (p?: { size?: number }) => <I size={p?.size} d="M7 5v14l11-7z" />,
+  Film: (p?: { size?: number }) => <I size={p?.size} d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM7 4v16m10-16v16M3 9h4m10 0h4M3 15h4m10 0h4m-11-6 4 3-4 3z" />,
   Plus: (p?: { size?: number }) => <I size={p?.size} d="M12 5v14M5 12h14" />,
   Down: (p?: { size?: number }) => <I size={p?.size} d="M12 4v12m0 0l-5-5m5 5l5-5M4 20h16" />,
   Up: (p?: { size?: number }) => <I size={p?.size} stroke={2} d="M12 19V5m0 0l-6 6m6-6l6 6" />,

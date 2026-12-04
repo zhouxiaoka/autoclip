@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Select, Switch } from 'antd'
 import { getLocale, t } from '../../../i18n'
 import { pipInstallErrorText } from '../../../utils/pipInstallError'
-import { Btn, ProgressLine, Row, Segmented, StatusDot, fmtDuration } from '../../../ui'
+import { Btn, ProgressLine, Row, Segmented, StatusDot } from '../../../ui'
 import {
   CropPoint,
   Draft,
@@ -21,8 +21,9 @@ import { resolveLocalizedCopy, useTemplateCatalog } from '../templateCatalogClie
 import PackagingSettings from '../PackagingSettings'
 import type { FramingState, SilenceTrimState } from '../DraftSettingsPanel'
 import type { SourcePreview } from '../api'
-import { patchPackagingCueText } from './virtualTimeline'
+import type { VirtualTimeline } from './virtualTimeline'
 import HookPanel from './HookPanel'
+import SubtitleTranscript from './SubtitleTranscript'
 
 const ACCENT_DEFAULT: Record<string, string> = {
   comic: '#ffe52d',
@@ -47,6 +48,7 @@ export default function EditorInspector({
   scene,
   currentTime,
   cues,
+  timeline,
   onSeekSourceTime,
   onShot,
   framing,
@@ -78,6 +80,7 @@ export default function EditorInspector({
   scene?: Scene
   currentTime: number
   cues: SubtitleCue[]
+  timeline: VirtualTimeline
   onSeekSourceTime: (sourceSec: number) => void
   onShot: (sceneId: string, changes: Partial<CropPoint>, coalesceKey?: string) => void
   framing: FramingState
@@ -125,8 +128,6 @@ export default function EditorInspector({
   const shotIndex = shotIndexAt(scene, currentTime)
   const runtime = framing.status?.status
 
-  const pkgCues = draft.packaging?.cues?.length ? draft.packaging.cues : null
-  const displayCues = pkgCues || cues
   const quickPrompts = [
     t('studio.workbench.prompt_hook'),
     t('studio.workbench.prompt_short'),
@@ -338,50 +339,8 @@ export default function EditorInspector({
                 </Row>
               )}
 
-              <Row
-                stack
-                label={t('studio.workbench.transcript_title')}
-                hint={pkgCues ? t('studio.workbench.transcript_edit_hint') : t('studio.workbench.transcript_jump_hint')}
-              >
-                {displayCues.length === 0 ? (
-                  <p className="studio-muted" style={{ margin: 0 }}>{t('studio.workbench.transcript_empty')}</p>
-                ) : (
-                  <div className="studio-wb-cue-list">
-                    {displayCues.map((cue, idx) => {
-                      const isActive = cue.start <= currentTime && currentTime < cue.end
-                      return (
-                        <div
-                          key={`${cue.start}-${idx}`}
-                          className={`studio-wb-cue-card${isActive ? ' is-active' : ''}`}
-                          onClick={() => onSeekSourceTime(cue.start + 0.05)}
-                        >
-                          <div className="studio-wb-cue-head ac-mono">
-                            <span>{fmtDuration(cue.start)} – {fmtDuration(cue.end)}</span>
-                            <span>{pkgCues ? t('studio.workbench.editable') : t('studio.workbench.jump')}</span>
-                          </div>
-                          {pkgCues ? (
-                            <input
-                              className="studio-wb-cue-input"
-                              aria-label={`${t('studio.workbench.transcript_line')} ${idx + 1}`}
-                              value={cue.text}
-                              onClick={e => {
-                                e.stopPropagation()
-                                onSeekSourceTime(cue.start + 0.05)
-                              }}
-                              onChange={e => {
-                                const nextPkg = patchPackagingCueText(draft, idx, e.target.value)
-                                if (nextPkg) patch({ packaging: nextPkg }, `cue:${idx}`)
-                              }}
-                            />
-                          ) : (
-                            <p className="studio-wb-cue-readonly">{cue.text}</p>
-                          )}
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </Row>
+              <SubtitleTranscript draft={draft} cues={cues} timeline={timeline} currentTime={currentTime}
+                patch={patch} onSeekSourceTime={onSeekSourceTime} />
             </>
           )}
 
