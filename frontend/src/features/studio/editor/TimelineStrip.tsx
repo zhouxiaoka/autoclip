@@ -1,15 +1,10 @@
 import { useRef, useState } from 'react'
 import { t } from '../../../i18n'
-import { Btn, fmtDuration } from '../../../ui'
 import type { Scene } from '../types'
 import {
-  findHighlightLeadIn,
-  mapCuesToClipMarkers,
   trimSceneEdge,
-  type TimelineTrackSlot,
   type VirtualTimeline,
 } from './virtualTimeline'
-import type { SilenceTrimState } from '../DraftSettingsPanel'
 
 const PlaySvg = () => (
   <svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -32,18 +27,27 @@ const SoundSvg = ({ muted }: { muted: boolean }) => (
 )
 
 const SplitSvg = () => (
-  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <circle cx="4.5" cy="4.5" r="1.7" stroke="currentColor" strokeWidth="1.3" />
-    <circle cx="4.5" cy="11.5" r="1.7" stroke="currentColor" strokeWidth="1.3" />
-    <path d="M6 5.6L13 11.5M6 10.4L13 4.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <circle cx="4.5" cy="4.5" r="1.7" stroke="currentColor" strokeWidth="1.35" />
+    <circle cx="4.5" cy="11.5" r="1.7" stroke="currentColor" strokeWidth="1.35" />
+    <path d="M6 5.6L13 11.5M6 10.4L13 4.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
   </svg>
 )
 
-const BoltSvg = () => (
-  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <path d="M9 2L4 9h4l-1 5 5-7H8l1-5Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+const TrashSvg = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M3 4.5h10M6 4.5V3.3c0-.44.36-.8.8-.8h2.4c.44 0 .8.36.8.8v1.2M4.3 4.5l.6 8.2c.04.45.42.8.88.8h4.44c.46 0 .84-.35.88-.8l.6-8.2M6.7 7.2v3.8M9.3 7.2v3.8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 )
+
+function fmtTenths(sec: number): string {
+  const clamped = Math.max(0, Number.isFinite(sec) ? sec : 0)
+  const mins = Math.floor(clamped / 60)
+  const rem = clamped - mins * 60
+  const whole = Math.floor(rem)
+  const tenths = Math.floor((rem - whole) * 10)
+  return `${mins}:${String(whole).padStart(2, '0')}.${tenths}`
+}
 
 export default function TimelineStrip({
   timeline,
@@ -52,26 +56,16 @@ export default function TimelineStrip({
   clipTime,
   playing,
   muted,
-  showRendered,
-  renderedDuration,
   sourceDuration,
-  cues,
-  originalAudio,
-  silenceTrim,
-  extraTracks,
   onTogglePlay,
+  onPauseForDrag,
   onToggleMute,
   onSeekClipTime,
+  onSeekSourceTime,
   onSelectScene,
   onTrimScenes,
   onSplitAtPlayhead,
-  onTrimSilences,
-  onUndoSilenceTrim,
-  onAppendScene,
-  onReplaceScene,
-  onMoveScene,
   onDeleteScene,
-  onOpenHook,
 }: {
   timeline: VirtualTimeline
   scenes: Scene[]
@@ -79,71 +73,163 @@ export default function TimelineStrip({
   clipTime: number
   playing: boolean
   muted: boolean
-  showRendered: boolean
-  renderedDuration: number
   sourceDuration?: number
-  cues: { start: number; end: number; text: string }[]
-  originalAudio: boolean
-  silenceTrim?: SilenceTrimState
-  /** Future slot for Auto B-roll / Hook Studio lightweight tracks. */
-  extraTracks?: TimelineTrackSlot[]
   onTogglePlay: () => void
+  onPauseForDrag?: () => void
   onToggleMute: () => void
   onSeekClipTime: (clipSec: number) => void
+  onSeekSourceTime: (sourceSec: number) => void
   onSelectScene: (index: number) => void
   onTrimScenes: (nextScenes: Scene[], coalesceKey?: string) => void
   onSplitAtPlayhead: () => void
-  onTrimSilences?: () => void
-  onUndoSilenceTrim?: () => void
-  onAppendScene: () => void
-  onReplaceScene: (index: number) => void
-  onMoveScene: (index: number, delta: number) => void
   onDeleteScene: (index: number) => void
-  onOpenHook?: () => void
 }) {
-  const trackRef = useRef<HTMLDivElement>(null)
-  const [fineOpen, setFineOpen] = useState(false)
-  const displayTotal = showRendered && renderedDuration > 0 ? renderedDuration : Math.max(timeline.totalDuration, 0.1)
-  const clampedTime = Math.max(0, Math.min(clipTime, displayTotal))
-  const playheadPct = Math.min(99.7, Math.max(0.1, (clampedTime / displayTotal) * 100))
-  const cueMarkers = mapCuesToClipMarkers(timeline, cues)
-  const activeScene = scenes[selectedScene] || scenes[0]
-  const hookLeadIn = findHighlightLeadIn(scenes)
+  const activeTrackRef = useRef<HTMLDivElement>(null)
+  const rafRef = useRef<number | null>(null)
+  const [trimDrag, setTrimDrag] = useState<{
+    index: number
+    edge: 'start' | 'end'
+    insetLeftPct: number
+    insetRightPct: number
+    tipText: string
+    previewDuration: number
+  } | null>(null)
 
-  const seekFromClientX = (clientX: number) => {
-    const rect = trackRef.current?.getBoundingClientRect()
+  const displayTotal = Math.max(trimDrag ? trimDrag.previewDuration : timeline.totalDuration, 0.1)
+  const clampedTime = Math.max(0, Math.min(clipTime, displayTotal))
+  const playheadPct = Math.min(99.8, Math.max(0.2, (clampedTime / displayTotal) * 100))
+
+  const firstScene = scenes[0]
+  const lastScene = scenes[scenes.length - 1]
+  const canExtendLeft = Boolean(firstScene && firstScene.start > 0.05)
+  const canExtendRight = Boolean(lastScene && sourceDuration && lastScene.end < sourceDuration - 0.05)
+
+  const scheduleSeekFromClientX = (clientX: number) => {
+    const rect = activeTrackRef.current?.getBoundingClientRect()
     if (!rect || rect.width <= 0) return
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
-    onSeekClipTime(ratio * displayTotal)
+    const target = ratio * Math.max(timeline.totalDuration, 0.1)
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null
+      onSeekClipTime(target)
+    })
   }
 
-  const startHandleDrag = (index: number, edge: 'start' | 'end', e: React.PointerEvent) => {
+  const startScrub = (e: React.PointerEvent) => {
+    e.preventDefault()
     e.stopPropagation()
-    const target = scenes[index]
-    const rect = trackRef.current?.getBoundingClientRect()
-    if (!target || !rect || rect.width <= 0) return
-    const startX = e.clientX
-    const origEdge = edge === 'start' ? target.start : target.end
-    const total = Math.max(timeline.totalDuration, 1)
-    const coalesceKey = `trim:${target.id}:${edge}:${Date.now()}`
+    onPauseForDrag?.()
+    const targetEl = e.currentTarget as HTMLElement
+    try { targetEl.setPointerCapture(e.pointerId) } catch { /* ignore */ }
+    scheduleSeekFromClientX(e.clientX)
 
-    const onMove = (ev: PointerEvent) => {
-      const dxSec = ((ev.clientX - startX) / rect.width) * total
-      const next = trimSceneEdge(scenes, index, edge, origEdge + dxSec, sourceDuration)
-      if (next !== scenes) onTrimScenes(next, coalesceKey)
-    }
-    const onUp = () => {
+    const onMove = (ev: PointerEvent) => scheduleSeekFromClientX(ev.clientX)
+    const onUp = (ev: PointerEvent) => {
+      try { targetEl.releasePointerCapture(ev.pointerId) } catch { /* ignore */ }
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
   }
 
-  const rulerTicks = 5
+  const startHandleDrag = (index: number, edge: 'start' | 'end', e: React.PointerEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    onPauseForDrag?.()
+    const target = scenes[index]
+    const rect = activeTrackRef.current?.getBoundingClientRect()
+    if (!target || !rect || rect.width <= 0) return
+    const handleEl = e.currentTarget as HTMLElement
+    try { handleEl.setPointerCapture(e.pointerId) } catch { /* ignore */ }
+
+    const startX = e.clientX
+    const origScenes = scenes
+    const origEdge = edge === 'start' ? target.start : target.end
+    const origSegDur = Math.max(target.end - target.start, 0.1)
+    const origTotal = Math.max(timeline.totalDuration, 0.5)
+    const coalesceKey = `trim:${target.id}:${edge}:${Date.now()}`
+    let latestScenes: Scene[] | null = null
+    let latestEdge = origEdge
+
+    const onMove = (ev: PointerEvent) => {
+      const dxSec = ((ev.clientX - startX) / rect.width) * origTotal
+      const desired = origEdge + dxSec
+      const next = trimSceneEdge(origScenes, index, edge, desired, sourceDuration)
+      const updated = next[index]
+      const actualEdge = edge === 'start' ? updated.start : updated.end
+      const delta = edge === 'start' ? origEdge - actualEdge : actualEdge - origEdge
+      const sign = delta >= 0 ? '+' : ''
+      const insetLeftPct = edge === 'start' && actualEdge > origEdge
+        ? Math.min(88, ((actualEdge - origEdge) / origSegDur) * 100)
+        : 0
+      const insetRightPct = edge === 'end' && actualEdge < origEdge
+        ? Math.min(88, ((origEdge - actualEdge) / origSegDur) * 100)
+        : 0
+      const previewDuration = next.reduce((sum, sc) => sum + Math.max(0.1, sc.end - sc.start), 0)
+
+      latestScenes = next !== origScenes ? next : null
+      latestEdge = actualEdge
+
+      setTrimDrag({
+        index,
+        edge,
+        insetLeftPct,
+        insetRightPct,
+        tipText: `${sign}${delta.toFixed(1)}s`,
+        previewDuration,
+      })
+
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null
+        onSeekSourceTime(actualEdge)
+      })
+    }
+
+    const onUp = (ev: PointerEvent) => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current)
+        rafRef.current = null
+      }
+      setTrimDrag(null)
+      if (latestScenes) {
+        onTrimScenes(latestScenes, coalesceKey)
+        const updated = latestScenes[index]
+        const clampedEdge = Math.max(updated.start, Math.min(latestEdge, updated.end))
+        onSeekSourceTime(clampedEdge)
+      }
+      try { handleEl.releasePointerCapture(ev.pointerId) } catch { /* ignore */ }
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+  }
+
+  const nudgeTime = (delta: number) => {
+    onSeekClipTime(Math.max(0, Math.min(displayTotal, clampedTime + delta)))
+  }
+
+  const nudgeEdge = (side: 'start' | 'end', deltaSec: number) => {
+    if (!scenes.length) return
+    const idx = side === 'start' ? 0 : scenes.length - 1
+    const target = scenes[idx]
+    const desired = (side === 'start' ? target.start : target.end) + deltaSec
+    const next = trimSceneEdge(scenes, idx, side, desired, sourceDuration)
+    if (next !== scenes) {
+      onTrimScenes(next, `nudge:${side}:${Date.now()}`)
+      onSeekSourceTime(side === 'start' ? next[idx].start : next[idx].end)
+    }
+  }
 
   return (
-    <div className="studio-wb-timeline" role="region" aria-label={t('studio.workbench.timeline')}>
+    <div className="studio-wb-trim-dock" role="region" aria-label={t('studio.workbench.timeline')}>
       <div className="studio-wb-transport">
         <div className="studio-wb-transport-group">
           <button
@@ -156,8 +242,24 @@ export default function TimelineStrip({
             {playing ? <PauseSvg /> : <PlaySvg />}
           </button>
           <span className="ac-mono studio-wb-timecode">
-            {fmtDuration(clampedTime)} <span>/ {fmtDuration(displayTotal)}</span>
+            {fmtTenths(clampedTime)} <span>/ {fmtTenths(displayTotal)}</span>
           </span>
+          <button
+            type="button"
+            className="studio-wb-nudge-btn ac-mono"
+            title="← (-0.1s)"
+            onClick={() => nudgeTime(-0.1)}
+          >
+            ‹ 0.1s
+          </button>
+          <button
+            type="button"
+            className="studio-wb-nudge-btn ac-mono"
+            title="→ (+0.1s)"
+            onClick={() => nudgeTime(0.1)}
+          >
+            0.1s ›
+          </button>
           <button
             type="button"
             className="studio-wb-icon-btn"
@@ -170,187 +272,129 @@ export default function TimelineStrip({
         </div>
 
         <div className="studio-wb-transport-group">
-          {!showRendered && (
-            <>
-              {onOpenHook && (
-                <button
-                  type="button"
-                  className={`studio-wb-hook-chip${hookLeadIn ? ' is-set' : ''}`}
-                  onClick={onOpenHook}
-                >
-                  {hookLeadIn
-                    ? t('studio.hook.timelineChipActive', { duration: (hookLeadIn.end - hookLeadIn.start).toFixed(1) })
-                    : t('studio.hook.timelineChipEmpty')}
-                </button>
-              )}
-              <Btn
-                size="sm"
-                disabled={scenes.length >= 30}
-                title={`${t('studio.workbench.split_scene')} (S)`}
-                onClick={onSplitAtPlayhead}
-              >
-                <SplitSvg />
-                <span>{t('studio.workbench.split_scene')}</span>
-              </Btn>
-              {originalAudio && onTrimSilences && (
-                silenceTrim?.canUndo && onUndoSilenceTrim ? (
-                  <Btn size="sm" variant="text" disabled={silenceTrim.busy} onClick={onUndoSilenceTrim}>
-                    {t('还原停顿')}
-                  </Btn>
-                ) : (
-                  <Btn size="sm" loading={silenceTrim?.busy} disabled={silenceTrim?.busy} onClick={onTrimSilences}>
-                    <BoltSvg />
-                    <span>{t('一键去停顿')}</span>
-                  </Btn>
-                )
-              )}
-              <Btn size="sm" variant="text" disabled={scenes.length >= 30} onClick={onAppendScene}>
-                + {t('studio.workbench.add_scene')}
-              </Btn>
-              <Btn size="sm" variant="text" onClick={() => setFineOpen(v => !v)}>
-                {fineOpen ? t('studio.workbench.hide_fine_tune') : t('studio.workbench.fine_tune')}
-              </Btn>
-            </>
+          {scenes.length > 1 && (
+            <button
+              type="button"
+              className="studio-wb-icon-btn studio-wb-icon-btn--danger"
+              aria-label={t('删除选中段')}
+              title={t('删除选中段')}
+              onClick={() => onDeleteScene(selectedScene)}
+            >
+              <TrashSvg />
+            </button>
           )}
+          <button
+            type="button"
+            className="studio-wb-icon-btn"
+            disabled={scenes.length >= 30}
+            aria-label={t('studio.workbench.split_scene')}
+            title={`${t('studio.workbench.split_scene')} (S)`}
+            onClick={onSplitAtPlayhead}
+          >
+            <SplitSvg />
+          </button>
         </div>
       </div>
 
-      <div className="studio-wb-tracks">
-        <div className="studio-wb-ruler ac-mono" aria-hidden="true">
-          {Array.from({ length: rulerTicks + 1 }, (_, i) => (
-            <span key={i}>{fmtDuration((displayTotal * i) / rulerTicks)}</span>
-          ))}
-        </div>
+      <div className="studio-wb-trim-bar">
+        {canExtendLeft && (
+          <button
+            type="button"
+            className="studio-wb-source-buf studio-wb-source-buf--left"
+            title={t('点击往前多放 2 秒原片，或拖动金色手柄自由延展')}
+            onClick={() => nudgeEdge('start', -2)}
+          >
+            ← +2s
+          </button>
+        )}
 
         <div
-          ref={trackRef}
+          ref={activeTrackRef}
           className="studio-wb-scene-track"
-          onClick={e => seekFromClientX(e.clientX)}
+          onPointerDown={startScrub}
         >
-          {timeline.segments.map(seg => {
+          {timeline.segments.map((seg, idx) => {
             const pct = (seg.duration / Math.max(timeline.totalDuration, 0.1)) * 100
             const isSel = seg.sceneIndex === selectedScene
-            const isHook = seg.scene.role === 'hook'
+            const isOuterLeft = idx === 0
+            const isOuterRight = idx === timeline.segments.length - 1
+            const activeTrim = trimDrag && trimDrag.index === seg.sceneIndex ? trimDrag : null
             return (
               <div
                 key={seg.scene.id}
-                className={`studio-wb-scene-block${isSel ? ' is-selected' : ''}${isHook ? ' is-hook' : ''}`}
+                className={`studio-wb-scene-block${isSel ? ' is-selected' : ''}${activeTrim ? ' is-trimming' : ''}`}
                 style={{ flex: `${pct} 0 0` }}
                 onClick={e => {
                   onSelectScene(seg.sceneIndex)
-                  seekFromClientX(e.clientX)
                   e.stopPropagation()
                 }}
               >
-                {!showRendered && (
-                  <span
-                    className="studio-wb-trim-handle studio-wb-trim-handle--left"
-                    title={t('studio.workbench.trim_start_hint')}
-                    onPointerDown={e => startHandleDrag(seg.sceneIndex, 'start', e)}
-                  />
+                {activeTrim && activeTrim.insetLeftPct > 0 && (
+                  <div className="studio-wb-trim-mask studio-wb-trim-mask--left" style={{ width: `${activeTrim.insetLeftPct}%` }} />
                 )}
-                <div className="studio-wb-scene-label">
-                  {isHook && <span className="studio-wb-hook-badge">{t('studio.hook.tabLabel')}</span>}
-                  <span>{isHook ? seg.scene.label : `${seg.sceneIndex + 1}. ${seg.scene.label}`}</span>
-                </div>
-                <div className="studio-wb-scene-meta ac-mono">
-                  {seg.duration.toFixed(1)}s
-                </div>
-                {!showRendered && (
-                  <span
-                    className="studio-wb-trim-handle studio-wb-trim-handle--right"
-                    title={t('studio.workbench.trim_end_hint')}
-                    onPointerDown={e => startHandleDrag(seg.sceneIndex, 'end', e)}
-                  />
+                {activeTrim && activeTrim.insetRightPct > 0 && (
+                  <div className="studio-wb-trim-mask studio-wb-trim-mask--right" style={{ width: `${activeTrim.insetRightPct}%` }} />
                 )}
+                <span
+                  className={`studio-wb-trim-handle studio-wb-trim-handle--left${isOuterLeft ? ' is-outer' : ''}`}
+                  style={activeTrim?.edge === 'start' && activeTrim.insetLeftPct > 0 ? { left: `${activeTrim.insetLeftPct}%` } : undefined}
+                  title={t('studio.workbench.trim_start_hint')}
+                  onPointerDown={e => startHandleDrag(seg.sceneIndex, 'start', e)}
+                />
+                <div className="studio-wb-scene-label ac-mono">
+                  {fmtTenths(seg.clipStart)} – {fmtTenths(seg.clipEnd)}
+                </div>
+                <span
+                  className={`studio-wb-trim-handle studio-wb-trim-handle--right${isOuterRight ? ' is-outer' : ''}`}
+                  style={activeTrim?.edge === 'end' && activeTrim.insetRightPct > 0 ? { right: `${activeTrim.insetRightPct}%` } : undefined}
+                  title={t('studio.workbench.trim_end_hint')}
+                  onPointerDown={e => startHandleDrag(seg.sceneIndex, 'end', e)}
+                />
               </div>
             )
           })}
+
+          {trimDrag && (
+            <div
+              className={`studio-wb-trim-tip studio-wb-trim-tip--${trimDrag.edge} ac-mono`}
+              style={
+                trimDrag.edge === 'start' && trimDrag.insetLeftPct > 0
+                  ? { left: `${trimDrag.insetLeftPct}%` }
+                  : trimDrag.edge === 'end' && trimDrag.insetRightPct > 0
+                    ? { right: `${trimDrag.insetRightPct}%` }
+                    : undefined
+              }
+            >
+              {trimDrag.tipText}
+            </div>
+          )}
+
+          {!trimDrag && (
+            <div
+              className="studio-wb-playhead"
+              style={{ left: `${playheadPct}%` }}
+              role="slider"
+              aria-label={t('播放进度')}
+              aria-valuemin={0}
+              aria-valuemax={Number(displayTotal.toFixed(1))}
+              aria-valuenow={Number(clampedTime.toFixed(1))}
+              tabIndex={0}
+              onPointerDown={startScrub}
+            />
+          )}
         </div>
 
-        <div
-          className="studio-wb-cue-strip"
-          title={t('studio.workbench.cue_strip_hint')}
-          onClick={e => seekFromClientX(e.clientX)}
-        >
-          {cueMarkers.map(m => {
-            const left = Math.min(99, (m.clipStart / Math.max(timeline.totalDuration, 0.1)) * 100)
-            const width = Math.max(1.2, ((m.clipEnd - m.clipStart) / Math.max(timeline.totalDuration, 0.1)) * 100)
-            const isActive = clampedTime >= m.clipStart && clampedTime <= m.clipEnd
-            return (
-              <button
-                type="button"
-                key={m.id}
-                className={`studio-wb-cue-pill${isActive ? ' is-active' : ''}`}
-                style={{ left: `${left}%`, width: `${width}%` }}
-                title={m.label}
-                aria-label={m.label}
-                onClick={e => {
-                  e.stopPropagation()
-                  onSeekClipTime(m.clipStart + 0.05)
-                }}
-              />
-            )
-          })}
-        </div>
-
-        {extraTracks?.map(slot => (
-          <div key={slot.id} className="studio-wb-cue-strip" data-track-kind={slot.kind}>
-            {slot.markers.map(m => {
-              const left = Math.min(99, (m.clipStart / Math.max(timeline.totalDuration, 0.1)) * 100)
-              const width = Math.max(1.5, ((m.clipEnd - m.clipStart) / Math.max(timeline.totalDuration, 0.1)) * 100)
-              return (
-                <button
-                  type="button"
-                  key={m.id}
-                  className="studio-wb-cue-pill"
-                  style={{ left: `${left}%`, width: `${width}%` }}
-                  title={m.label}
-                  onClick={() => onSeekClipTime(m.clipStart)}
-                />
-              )
-            })}
-          </div>
-        ))}
-
-        <div className="studio-wb-playhead" style={{ left: `${playheadPct}%` }} aria-hidden="true" />
+        {canExtendRight && (
+          <button
+            type="button"
+            className="studio-wb-source-buf studio-wb-source-buf--right"
+            title={t('点击往后多放 2 秒原片，或拖动金色手柄自由延展')}
+            onClick={() => nudgeEdge('end', 2)}
+          >
+            +2s →
+          </button>
+        )}
       </div>
-
-      {fineOpen && activeScene && !showRendered && (
-        <div className="studio-wb-scene-fine">
-          <div className="studio-wb-transport-group">
-            <span className="ac-mono" style={{ color: 'var(--ac-ink)', fontWeight: 500 }}>
-              #{selectedScene + 1} {activeScene.label}
-            </span>
-            <label>
-              <span>{t('起点（秒）')}</span>
-              <input
-                type="number"
-                min={0}
-                step={0.1}
-                value={activeScene.start}
-                onChange={e => onTrimScenes(trimSceneEdge(scenes, selectedScene, 'start', Number(e.target.value), sourceDuration))}
-              />
-            </label>
-            <label>
-              <span>{t('终点（秒）')}</span>
-              <input
-                type="number"
-                min={0.1}
-                step={0.1}
-                value={activeScene.end}
-                onChange={e => onTrimScenes(trimSceneEdge(scenes, selectedScene, 'end', Number(e.target.value), sourceDuration))}
-              />
-            </label>
-          </div>
-          <div className="studio-wb-transport-group">
-            <Btn size="sm" onClick={() => onReplaceScene(selectedScene)}>{t('替换')}</Btn>
-            <Btn size="sm" disabled={selectedScene === 0} onClick={() => onMoveScene(selectedScene, -1)}>{t('上移')}</Btn>
-            <Btn size="sm" disabled={selectedScene === scenes.length - 1} onClick={() => onMoveScene(selectedScene, 1)}>{t('下移')}</Btn>
-            <Btn size="sm" variant="danger" disabled={scenes.length <= 1} onClick={() => onDeleteScene(selectedScene)}>{t('移除')}</Btn>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

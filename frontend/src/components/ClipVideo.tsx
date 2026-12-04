@@ -3,6 +3,8 @@ import { t } from '../i18n'
 
 type ClipVideoProps = {
   url: string
+  poster?: string
+  className?: string
   playing?: boolean
   onPlay?: () => void
   onPause?: () => void
@@ -18,7 +20,7 @@ type ClipVideoProps = {
  * renders nothing inside the black player well. A native <video> follows
  * Content-Type instead.
  */
-export default function ClipVideo({ url, playing = false, onPlay, onPause, onEnded }: ClipVideoProps) {
+export default function ClipVideo({ url, poster, className, playing, onPlay, onPause, onEnded }: ClipVideoProps) {
   const ref = useRef<HTMLVideoElement>(null)
   const [failed, setFailed] = useState(false)
 
@@ -28,7 +30,7 @@ export default function ClipVideo({ url, playing = false, onPlay, onPause, onEnd
 
   useEffect(() => {
     const el = ref.current
-    if (!el || failed) return
+    if (!el || failed || playing === undefined) return
     if (playing) {
       const attempt = el.play()
       if (attempt) attempt.catch(() => { /* controls stay usable if autoplay is blocked */ })
@@ -38,14 +40,16 @@ export default function ClipVideo({ url, playing = false, onPlay, onPause, onEnd
   }, [playing, url, failed])
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%', background: 'var(--ac-thumb)' }}>
+    <div style={{ position: 'relative', width: '100%', height: '100%', background: '#141418' }}>
       <video
         ref={ref}
+        className={className}
         src={url}
+        poster={poster}
         controls
         playsInline
         preload="metadata"
-        style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain', background: 'var(--ac-thumb)' }}
+        style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain', background: '#141418' }}
         onPlay={onPlay}
         onPause={onPause}
         onEnded={onEnded}

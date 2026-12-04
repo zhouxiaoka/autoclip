@@ -256,3 +256,59 @@ def test_sensevoice_worker_uses_project_cancellation_and_bounded_timeout(monkeyp
     worker_src = (Path(sensevoice_runtime.__file__).with_name("sensevoice_worker.py")).read_text(encoding="utf-8")
     assert "HF_HUB_DOWNLOAD_TIMEOUT" in worker_src
     assert "HF_HUB_ETAG_TIMEOUT" in worker_src
+
+
+def test_classic_window_layout_bare_retry_preserves_portrait_canvas(monkeypatch, tmp_path):
+    """Regression: bare retry for portrait layout='window' must still scale/pad to requested 1080x1920 canvas."""
+    from types import SimpleNamespace
+    from backend.services import video_encoder
+    from backend.services.studio import audio, render
+    from backend.services.studio.models import Draft, Packaging, Scene
+
+    proj = tmp_path / "proj"
+    (proj / "output" / "studio").mkdir(parents=True)
+    monkeypatch.setattr(render, "directory", lambda _pid: proj)
+    monkeypatch.setattr(render.project_cancellation, "checkpoint", lambda _pid: None)
+    monkeypatch.setattr(render.project_cancellation, "run", lambda cmd, **kw: (Path(cmd[-1]).write_bytes(b"mp4"), SimpleNamespace(returncode=0, stdout=b"", stderr=b""))[1])
+    monkeypatch.setattr(render, "_probe", lambda _p: {"width": 1080, "height": 1920, "duration": 10.0, "fps": 30.0})
+    monkeypatch.setattr(render, "_decoded_video_seconds", lambda _p, _fps, _exp: 10.0)
+    monkeypatch.setattr(render, "_replace_output", lambda src, dst: dst.write_bytes(src.read_bytes()))
+    monkeypatch.setattr("backend.services.output_branding.append_outro", lambda src, dst, **_k: (dst.write_bytes(src.read_bytes()), False)[1])
+    monkeypatch.setattr(audio, "scene_duration", lambda s: s.end - s.start)
+
+    seen_cmds = []
+
+    def fake_run_with_fallback(build_fn, _run_fn):
+        full = build_fn("libx264")
+        seen_cmds.append(full)
+        if len(seen_cmds) == 1:
+            return SimpleNamespace(returncode=1, stderr="ass packaged filter failed")
+        Path(full[-1]).write_bytes(b"mkv")
+        return SimpleNamespace(returncode=0, stderr="")
+
+    monkeypatch.setattr(video_encoder, "run_with_fallback", fake_run_with_fallback)
+
+    draft = Draft(
+        id="d-win",
+        title="Window fallback",
+        scenes=[Scene(id="s1", label="A", start=0.0, end=10.0)],
+        subtitles=True,
+        hook="开场标题",
+        layout="window",
+        aspect="portrait",
+        packaging=Packaging(template="interview_zh", audience_language="zh", palette="azure"),
+    )
+    entries = [{"start_time": "00:00:00,000", "end_time": "00:00:05,000", "text": "字幕内容"}]
+    from backend.services.studio.packaging_render import FONT_DIR
+    render._encode_draft(
+        "p1", tmp_path / "src.mp4", draft, "j1", lambda _p: None,
+        {"width": 1920, "height": 1080, "duration": 20.0},
+        1080, 1920, [], False, entries, "开场标题", FONT_DIR / "NotoSansSC-Medium.ttf",
+        brand_outro=False, html_template=None, html_fallback=None,
+        features=None, safe_area="xiaohongshu", requested_template=None,
+    )
+    assert len(seen_cmds) == 2
+    retry_cmd = " ".join(seen_cmds[1])
+    assert "-filter_complex" in retry_cmd
+    assert "scale=1080:1920" in retry_cmd
+    assert "pad=1080:1920" in retry_cmd

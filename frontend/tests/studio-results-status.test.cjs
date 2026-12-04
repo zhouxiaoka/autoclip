@@ -403,17 +403,15 @@ test('R29 #444 the re-run line shows only for a completed round with earlier fai
   const withN = at({ status: 'completed', not_redone_failed_count: 2 })
   assert.match(withN, NEW); assert.doesNotMatch(withN, DONE)
   const zero = at({ status: 'completed', not_redone_failed_count: 0 })
-  assert.doesNotMatch(zero, NEW); assert.match(zero, DONE)
+  assert.doesNotMatch(zero, NEW); assert.doesNotMatch(zero, DONE)
   assert.doesNotMatch(at({ status: 'partial', not_redone_failed_count: 2 }), NEW)
 })
 
-test('running production shows a stage progress bar, not only spinner text', () => {
+test('running production shows a compact stage progress bar, not only spinner text', () => {
   const html = render(true, 'production', 'running')
   assert.match(html, /role="progressbar"/)
   assert.match(html, /内容分析/)
   assert.match(html, /\d+%/)
-  assert.match(html, /模型步骤最多约 20 分钟/)
-  assert.match(html, /进度为估算，以阶段为准/)
   assert.doesNotMatch(html, /class="spin"/)
 })
 
@@ -427,11 +425,10 @@ test('merge does not keep a download percent on the studio bar', () => {
   assert.doesNotMatch(html, /进度为估算，以阶段为准/)
 })
 
-test('download, transcription and export progress omit the 20-minute model cap', () => {
+test('download, transcription and export progress stay concise without bloated cap copy', () => {
   const download = render(true, 'screening', 'running')
   assert.match(download, /素材准备/)
   assert.doesNotMatch(download, /模型步骤最多约 20 分钟/)
-  assert.match(download, /进度为估算，以阶段为准/)
   const transcribe = render(true, 'production', 'running', [], [], undefined, undefined, 'failure', '正在生成字幕')
   assert.match(transcribe, /字幕处理/)
   assert.doesNotMatch(transcribe, /模型步骤最多约 20 分钟/)
@@ -548,9 +545,9 @@ test('existing settings entries stay on their own failures', () => {
   assert.equal(labels(invalid).includes('重试'), false)
 })
 
-test('manual results count drafts separately and keep source actions reachable, including clip-only projects', () => {
+test('manual managed results count drafts separately, hide redundant source clips when drafts exist, and keep clip-only projects reachable', () => {
   const { Window } = require('happy-dom')
-  const mixed = { drafts: [{ id: 'd1' }, { id: 'd2' }], clips: [{ id: 'c1' }] }
+  const mixed = { drafts: [{ id: 'd1' }, { id: 'd2' }], clips: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }] }
   const view = (automatic, items) => {
     const { document } = new Window()
     document.body.innerHTML = render(automatic, 'production', 'completed', [], [], undefined, undefined, '', '', items)
@@ -559,7 +556,7 @@ test('manual results count drafts separately and keep source actions reachable, 
   const document = view(false, mixed)
   assert.equal(document.querySelector('section').dataset.count, '2')
   assert.doesNotMatch(document.querySelector('.studio-result-grid').textContent, /source-card/)
-  assert.match(document.querySelector('details').textContent, /source-card/)
+  assert.equal(document.querySelector('details'), null)
   assert.match(view(false, {clips: mixed.clips}).querySelector('.studio-result-grid').textContent, /source-card/)
   assert.doesNotMatch(view(true, mixed).body.textContent, /source-card/)
 })

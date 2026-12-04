@@ -32,14 +32,18 @@ test('NleExportPanel exposes all 5 supported NLE formats and desktop local draft
   assert.ok(panel.includes('trackNleExported('))
 })
 
-test('StudioEditor wires MP4 vs NLE mode switcher inside Export Dialog', () => {
+test('StudioEditor wires Export MP4 split button and NLE Export modal cleanly', () => {
   const editor = fs.readFileSync(
     path.join(ROOT, 'frontend/src/features/studio/StudioEditor.tsx'),
     'utf8',
   )
+  const topbar = fs.readFileSync(
+    path.join(ROOT, 'frontend/src/features/studio/editor/EditorTopbar.tsx'),
+    'utf8',
+  )
   assert.ok(editor.includes("import NleExportPanel from './editor/NleExportPanel'"))
-  assert.ok(editor.includes("t('studio.nle.modeMp4')"))
   assert.ok(editor.includes("t('studio.nle.modeNle')"))
+  assert.ok(topbar.includes("t('studio.nle.modeNle')"))
   assert.ok(editor.includes('<NleExportPanel'))
   assert.ok(editor.includes('onBeforeExport={saveNow}'))
 })

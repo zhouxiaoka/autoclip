@@ -48,8 +48,8 @@ export const studioApi = {
   analysisPreferences: (): Promise<AnalysisPreferences> => api.get('/studio/analysis-preferences'),
   saveAnalysisPreferences: (body: AnalysisPreferences): Promise<AnalysisPreferences> => observeStudioOperation('studio_analysis_preferences', () => api.put('/studio/analysis-preferences', body), undefined, { analysis_mode: body.analysis_mode, allow_visual_screening: body.allow_visual_screening }),
   source: (pid: string) => `${api.defaults.baseURL}/studio/${pid}/source`,
-  subtitles: (pid: string, draftId: string, width: number, height: number, style: Draft['subtitle_style'], signal: AbortSignal): Promise<{ cues: SubtitleCue[] }> =>
-    api.get(`/studio/${pid}/subtitles`, { signal, params: { draft_id: draftId, width, height, style } }),
+  subtitles: (pid: string, draftId: string | undefined, width: number, height: number, style: Draft['subtitle_style'], signal: AbortSignal): Promise<{ cues: SubtitleCue[] }> =>
+    api.get(`/studio/${pid}/subtitles`, { signal, params: { ...(draftId ? { draft_id: draftId } : {}), width, height, style } }),
   framingStatus: (): Promise<FramingStatus> => api.get('/studio/framing/status'),
   framingInstall: (): Promise<FramingStatus & { started: boolean }> => observeStudioOperation('studio_framing_install', () => api.post('/studio/framing/install'), (_result, props) => workflow.watch('framing-runtime', 'runtime', undefined, undefined, props, true)),
   autoFrame: (pid: string, draft: Draft, trigger: 'auto' | 'manual' | 'portrait_preset' = 'manual'): Promise<AutoFrameResult> => observeStudioOperation('studio_auto_frame', () => api.post(`/studio/${pid}/auto-frame`, draft, { timeout: 120000 }), (result: AutoFrameResult, props) => {
@@ -172,6 +172,7 @@ signal); every HTTP answer (even a 500) is seen. */
   nleDownloadUrl: (pid: string, artifactId: string) => `${api.defaults.baseURL}/studio/${encodeURIComponent(pid)}/nle/${encodeURIComponent(artifactId)}`,
   export: (pid: string, draft: string, revision: number, settings?: Partial<Draft>, variantId?: string): Promise<RenderJob> => observeStudioOperation('studio_export', () => api.post(`/studio/${pid}/drafts/${draft}/export`, { revision, ...(variantId ? { variant_id: variantId } : {}) }), (job: RenderJob, props) => workflow.watch('studio-export', job.job_id, pid, undefined, { ...props, ...workflow.context(pid, job.job_id) }), { ...workflow.context(pid), ...draftProperties(settings) }),
   thumbnail: (pid: string, draft: string, revision: number, job?: string) => `${api.defaults.baseURL}/studio/${pid}/drafts/${draft}/thumbnail?revision=${revision}${job ? `&job_id=${job}` : ''}`,
+  frame: (pid: string, at: number) => `${api.defaults.baseURL}/studio/${pid}/frame?t=${Math.max(0, Math.round(at * 10) / 10)}`,
   video: (pid: string, jid: string, download = false) => `${api.defaults.baseURL}/studio/${pid}/exports/${jid}/video${download ? '?download=true' : ''}`,
 }
 export { errorText, errorCode } from './errorText'

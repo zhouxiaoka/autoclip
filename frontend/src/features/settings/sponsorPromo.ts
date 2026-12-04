@@ -30,6 +30,7 @@ export interface AppliedSponsorPromo {
   defaultChoice: string
   firstRunChoices?: string[]
   firstRunDefault?: string
+  pinnedTop?: string[]
   notices: Record<string, Record<string, string>>
   badges?: Record<string, string | Record<string, string>>
   registerUrls: Record<string, string>
@@ -219,6 +220,7 @@ function parseSlice(
   dynamicHosts: Record<string, string>,
   rawFirstRunChoices?: unknown,
   rawFirstRunDefault?: unknown,
+  rawPinnedTop?: unknown,
 ): LocalePromoSlice | null {
   if (!Array.isArray(rawChoices) || typeof rawDefault !== 'string') return null
   const choices: string[] = []
@@ -253,11 +255,22 @@ function parseSlice(
       ? rawFirstRunDefault
       : parsedFr[0]
   }
+  let pinnedTop: string[] | undefined
+  if (rawPinnedTop !== undefined) {
+    if (!Array.isArray(rawPinnedTop)) return null
+    const parsedPinned: string[] = []
+    for (const id of rawPinnedTop) {
+      if (typeof id !== 'string' || id === 'other' || !choices.includes(id) || parsedPinned.includes(id)) return null
+      parsedPinned.push(id)
+    }
+    if (parsedPinned.length) pinnedTop = parsedPinned
+  }
   return {
     choices,
     defaultChoice,
     registerUrls,
     ...(firstRunChoices ? { firstRunChoices, firstRunDefault } : {}),
+    ...(pinnedTop ? { pinnedTop } : {}),
   }
 }
 
@@ -287,6 +300,7 @@ export function applySponsorPromo(view: unknown): AppliedSponsorPromo | null {
     dynamicHosts,
     record.first_run_choices,
     record.first_run_default,
+    record.pinned_top,
   )
   if (!top) return null
   let byLocale: Record<string, LocalePromoSlice> | undefined
@@ -305,6 +319,7 @@ export function applySponsorPromo(view: unknown): AppliedSponsorPromo | null {
         dynamicHosts,
         entry.first_run_choices,
         entry.first_run_default,
+        entry.pinned_top,
       )
       if (!parsed) return null
       if (SUPPORTED_LOCALES.has(loc)) byLocale[loc] = parsed
@@ -340,6 +355,7 @@ export function applySponsorPromo(view: unknown): AppliedSponsorPromo | null {
     choices: top.choices,
     defaultChoice: top.defaultChoice,
     ...(top.firstRunChoices ? { firstRunChoices: top.firstRunChoices, firstRunDefault: top.firstRunDefault } : {}),
+    ...(top.pinnedTop ? { pinnedTop: top.pinnedTop } : {}),
     notices,
     ...(Object.keys(badges).length ? { badges } : {}),
     registerUrls: top.registerUrls,

@@ -34,6 +34,19 @@ class QualityGateTests(unittest.TestCase):
             with patch('quality_gate.sys.platform', 'linux'):
                 self.assertFalse(quality_gate.pytest_skips(path)[0]['allowed'])
 
+    def test_linux_parent_guard_skip_only_allowed_off_linux_with_exact_reason(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'tests.xml'
+            skip = '<testcase classname="backend.tests.test_pip_child_guard" name="test_parent_guard_checks_identity_instead_of_pid_one[42-1-True]"><skipped message="Linux parent-death protection"/></testcase>'
+            path.write_text('<testsuite>' + skip + '</testsuite>')
+            with patch('quality_gate.sys.platform', 'darwin'):
+                self.assertTrue(quality_gate.pytest_skips(path)[0]['allowed'])
+            with patch('quality_gate.sys.platform', 'linux'):
+                self.assertFalse(quality_gate.pytest_skips(path)[0]['allowed'])
+            path.write_text('<testsuite>' + skip.replace('Linux parent-death protection', 'unexpected') + '</testsuite>')
+            with patch('quality_gate.sys.platform', 'darwin'):
+                self.assertFalse(quality_gate.pytest_skips(path)[0]['allowed'])
+
     def test_backend_checks_run_reload_in_order_and_the_unfiltered_directory(self):
         commands = {name: command for name, command, _ in quality_gate.checks('backend', sys.executable)}
         self.assertIn('backend/tests/test_llm_hot_reload.py', commands['llm_hot_reload_tests'])

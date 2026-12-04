@@ -208,6 +208,29 @@
     return left;
   }
 
+  var RIGHT_RAIL_AREAS = {
+    douyin: 140,
+    tiktok: 140,
+    instagram_reels: 140,
+    youtube_shorts: 140
+  };
+
+  function capRightInset() {
+    var area = data && data.safe_area;
+    return (area && RIGHT_RAIL_AREAS[area]) || 60;
+  }
+
+  function capWidth() {
+    return 1080 - 60 - capRightInset();
+  }
+
+  function applySafeArea() {
+    var cap = document.getElementById("cap");
+    if (cap && cap.style) {
+      cap.style.right = capRightInset() + "px";
+    }
+  }
+
   function paintStatic() {
     var hookLines = lines();
     var html = "";
@@ -220,6 +243,7 @@
     document.getElementById("kick").textContent = data.deck || "";
     document.getElementById("trk").textContent = data.hook_trk || data.credit || "";
     document.getElementById("f-l").textContent = folioText();
+    applySafeArea();
   }
 
   window.setData = function (fill) {
@@ -238,6 +262,7 @@
     var moment = momentAt(t);
     var zh = document.getElementById("zh");
     var en = document.getElementById("en");
+    var limit = capWidth();
     var pop = 1;
     if (moment) {
       var mark = moment.t0 + ":" + (moment.zh || []).map(function (phrase) { return phrase.s; }).join("/");
@@ -248,9 +273,9 @@
       }
       zh.innerHTML = zhHtml(moment, t);
       en.innerHTML = enHtml(moment, t);
-      fit(zh, 52, 40, 2, 960, '500 52px "Noto Sans CJK SC"');
+      fit(zh, 52, 40, 2, limit, '500 52px "Noto Sans CJK SC"');
       pop = popAt(moment, t);
-      fit(en, 36, 24, 2, 960, 'italic 36px "Instrument Serif"');
+      fit(en, 36, 24, 2, limit, 'italic 36px "Instrument Serif"');
     } else {
       zh.innerHTML = "";
       en.innerHTML = "";
@@ -280,7 +305,7 @@
       step = (number.steps || 8) - 1;
     }
     document.getElementById("num").textContent = step < 0 || !number ? "" : String(Math.round(number.value * (step + 1) / (number.steps || 8))) + (number.unit || "");
-    zh.style.transformOrigin = "0 60%";
+    zh.style.transformOrigin = "50% 60%";
     zh.style.transform = pop === 1 ? "" : "scale(" + pop + ")";
     var headline = lines().map(function (line) { return line[0]; }).join("\n");
     return [headline, zh.innerHTML, en.innerHTML, card, String(step), pop.toFixed(3)].join("|");
@@ -288,14 +313,15 @@
 
   window.occupiedRects = function (t) {
     var rects = [];
+    var width = capWidth();
     var hookLines = lines();
     if (hookLines.length) rects.push({slot: "hook", x: 60, y: 1192, w: 960, h: 209});
     if (data.deck) rects.push({slot: "kicker", x: 60, y: 1115, w: 960, h: 44});
     if (data.hook_trk || data.credit) rects.push({slot: "credit", x: 60, y: 1443, w: 960, h: 22});
     var moment = momentAt(t);
     if (moment) {
-      rects.push({slot: "subtitle", x: 60, y: 1565, w: 960, h: 61});
-      if (moment.en && moment.en.length) rects.push({slot: "source", x: 60, y: 1653, w: 960, h: 34});
+      rects.push({slot: "subtitle", x: 60, y: 1565, w: width, h: 61});
+      if (moment.en && moment.en.length) rects.push({slot: "source", x: 60, y: 1653, w: width, h: 34});
     }
     if (folioText()) rects.push({slot: "folio", x: 60, y: 1840, w: 960, h: 17});
     var index = Math.max(0, Math.floor(t * (data.fps || 30) + 1e-4));
