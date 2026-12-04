@@ -19,7 +19,7 @@
 | `studio_generation_finished` | 整次生成结束 | 沿用 `outcome`。另有 `editorial_count` / `street_count` / `news_count` / `cinema_count` / `classic_count` / `html_downgrade_count`。导入时记下推荐后，还有 `recommended_template` 和 `accepted_recommendation`（所选风格等于推荐时为 true） |
 | `studio_output_shared` / `studio_download_*` | 复制文案或下载 | 沿用现有事件，`template` 增加 `editorial` / `street` / `classic`。同一条成片带上 `recommended_template` 和 `accepted_recommendation` |
 
-`downgrade_reason`：`none` / `over_budget` / `missing_runtime` / `intel_mac_unverified` / `rank` / `flag_off` / `capture` / `encode`。
+`downgrade_reason`：`none` / `over_budget` / `missing_runtime` / `intel_mac_unverified` / `rank` / `flag_off` / `aspect_mismatch` / `capture` / `encode`。
 
 `outcome`：`completed` / `downgraded` / `failed` / `skipped`。第 4 名及以后的自动竖版是 `outcome=skipped`、`downgraded=false`、`downgrade_reason=rank`，不计入 `html_downgrade_count`。`template` 是实际烧进去的模板；降级或跳过之后它是 `classic`，`requested_template` 仍是导入时选的 `editorial` 或 `street`。
 

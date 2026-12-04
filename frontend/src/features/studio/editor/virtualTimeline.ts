@@ -225,6 +225,12 @@ export function mapCuesToClipMarkers(
   return markers
 }
 
+/** Filter source-timed cues to only those overlapping at least one active scene in `scenes`. */
+export function cuesInScenes<T extends { start: number; end: number }>(cues: T[], scenes: Scene[]): T[] {
+  if (!cues.length || !scenes.length) return []
+  return cues.filter(c => scenes.some(sc => Math.min(c.end, sc.end) - Math.max(c.start, sc.start) > 0.05))
+}
+
 /**
  * Patch a single cue text inside `draft.packaging.cues` for inline typo fixes.
  * Returns `null` if the draft has no editable packaging cues or text is blank.
@@ -236,6 +242,77 @@ export function patchPackagingCueText(draft: Draft, cueIndex: number, nextText: 
   if (!cleaned.trim()) return null
   const nextCues = pkg.cues.map((cue, idx) => (idx === cueIndex ? { ...cue, text: cleaned } : cue))
   return { ...pkg, cues: nextCues }
+}
+
+/**
+ * Update a cue's text on ANY draft (packaged or standalone). When a standalone draft has no
+ * `packaging` yet, scaffolds a backend-valid `Packaging` seeded from the visible cues so inline
+ * subtitle edits save and render cleanly.
+ */
+export function upsertEditableCueText(
+  draft: Draft,
+  visibleCues: { start: number; end: number; text: string }[],
+  targetCue: { start: number; end: number; text: string },
+  nextText: string,
+): Packaging | null {
+  const cleaned = nextText.slice(0, 600)
+  if (!cleaned.trim()) return null
+
+  const matchCue = (c: { start: number; end: number }) =>
+    Math.abs(c.start - targetCue.start) < 0.02 && Math.abs(c.end - targetCue.end) < 0.02
+
+  if (draft.packaging?.cues?.length) {
+    const idx = draft.packaging.cues.findIndex(matchCue)
+    if (idx >= 0) {
+      return {
+        ...draft.packaging,
+        cues: draft.packaging.cues.map((c, i) => (i === idx ? { ...c, text: cleaned } : c)),
+      }
+    }
+    return {
+      ...draft.packaging,
+      cues: [
+        ...draft.packaging.cues,
+        { start: targetCue.start, end: Math.max(targetCue.end, targetCue.start + 0.05), text: cleaned, original: targetCue.text },
+      ].sort((a, b) => a.start - b.start),
+    }
+  }
+
+  const audienceLang: Packaging['audience_language'] =
+    draft.language === 'zh' ? 'zh' : draft.language === 'ja' ? 'ja' : 'en'
+  const baseCues = visibleCues
+    .filter(c => c.end > c.start && c.text.trim())
+    .slice(0, 600)
+    .map(c => ({
+      start: c.start,
+      end: c.end,
+      text: matchCue(c) ? cleaned : c.text.slice(0, 600),
+      original: c.text.slice(0, 900),
+    }))
+  if (!baseCues.length) return null
+
+  if (draft.packaging) {
+    return { ...draft.packaging, cues: baseCues }
+  }
+
+  const hookLine = (draft.hook || '').trim().slice(0, 40)
+  return {
+    version: 1,
+    template: audienceLang === 'zh' ? 'interview_zh' : 'podcast_en',
+    audience_language: audienceLang,
+    source_language: audienceLang,
+    title_lines: hookLine ? [hookLine] : [],
+    title_accent_line: 1,
+    title_enabled: Boolean(hookLine),
+    captions_enabled: draft.subtitles,
+    cues: baseCues,
+    speakers: [],
+    tags: [],
+    tags_enabled: true,
+    highlights: [],
+    burned_captions: false,
+    fallback: false,
+  }
 }
 
 /** Find an active highlight lead-in scene (`role === 'hook'`) at the front of the timeline. */
@@ -337,4 +414,12 @@ export function applyHighlightLeadIn(
 export function removeHighlightLeadIn(scenes: Scene[]): Scene[] {
   const remaining = scenes.filter(s => s.role !== 'hook')
   return remaining.length ? remaining : scenes
+}
+
+/** Join visible subtitle cues into plain multi-line transcript text for one-click copy. */
+export function formatTranscriptText(cues: ReadonlyArray<{ text?: string | null }>): string {
+  return cues
+    .map(cue => (cue.text ?? '').trim())
+    .filter(Boolean)
+    .join('\n')
 }

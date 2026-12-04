@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import logging
 import math
 import re
 import statistics
@@ -18,6 +19,69 @@ from backend.core.failure_codes import UserFacingError
 from backend.services.studio import intelligence, local_evidence
 from backend.services.studio.models import Draft, Scene
 from backend.utils.ffmpeg_utils import get_ffmpeg_path
+
+logger = logging.getLogger(__name__)
+
+
+def _as_int(value) -> int | None:
+    """Coerce integer-like model values (`4`, `4.0`, `'4'`) while rejecting booleans."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value) if math.isfinite(value) and value.is_integer() else None
+    if isinstance(value, str):
+        text = value.strip()
+        if re.fullmatch(r"-?\d+", text):
+            return int(text)
+        if re.fullmatch(r"-?\d+\.0+", text):
+            return int(float(text))
+    return None
+
+
+def _fallback_nominated_scenes(
+    nominated: list[Scene],
+    audit: dict[str, dict] | None = None,
+    *,
+    limit: int = 3,
+) -> list[Scene]:
+    """Keep top non-overlapping nominated scenes when strict outcome review rejects everything."""
+    if not nominated:
+        return []
+    audit = audit or {}
+    # Never salvage scenes explicitly rejected as post-reaction aftermath, duplicates, or unconfirmed rollover goals.
+    pool = [
+        s for s in nominated
+        if (audit.get(s.id) or {}).get("disposition") not in ("aftermath", "duplicate", "unconfirmed_goal")
+    ]
+    if not pool:
+        return []
+    chosen: list[Scene] = []
+    for scene in pool:
+        if any(
+            min(scene.end, old.end) - max(scene.start, old.start)
+            > 0.45 * min(scene.end - scene.start, old.end - old.start)
+            for old in chosen
+        ):
+            continue
+        chosen.append(scene)
+        row = audit.get(scene.id)
+        if row is not None:
+            row["disposition"] = "fallback_selected"
+        else:
+            audit[scene.id] = dict(
+                id=scene.id,
+                start=scene.start,
+                end=scene.end,
+                outcome="play",
+                proof=scene.evidence,
+                nomination=scene.evidence,
+                disposition="fallback_selected",
+            )
+        if len(chosen) >= limit:
+            break
+    return chosen
 
 
 def _voiced_frames(video, start, length):
@@ -468,25 +532,37 @@ def review_outcomes(video, scenes, language, *, reaction_anchors=None, selection
                 parts.extend(intelligence.sample(video, times, Path(folder), width=768 if commentary_selection is not None else 640))
             response = intelligence.vision_call_at("game_outcomes", parts)
         rows = response.get("reviews") if isinstance(response, dict) else None
-        if not isinstance(rows, list) or not all(
-            isinstance(row, dict) and isinstance(row.get("id"), str) for row in rows
-        ):
+        if not isinstance(rows, list):
             raise ModelResponseInvalid("游戏结算复核格式无效，请重试")
-        by_id = {row["id"]: row for row in rows}
-        if len(rows) != len(group) or set(by_id) != {s.id for s in group}:
+        valid_rows = [row for row in rows if isinstance(row, dict) and isinstance(row.get("id"), str)]
+        group_ids = {s.id for s in group}
+        by_id = {row["id"]: row for row in valid_rows if row["id"] in group_ids}
+        if not by_id:
             raise ModelResponseInvalid("游戏结算复核与候选不匹配，请重试")
+        if len(by_id) < len(group):
+            logger.warning(
+                "Outcome review omitted %d/%d candidates; marking omitted rows unclear",
+                len(group) - len(by_id),
+                len(group),
+            )
         if commentary_selection is not None:
-            tally_box = next((r["elimination_box"] for r in rows if _counter_box(r.get("elimination_box"))
+            tally_box = next((r["elimination_box"] for r in valid_rows if _counter_box(r.get("elimination_box"))
                               and isinstance(r.get("elimination_counts"), list)
                               and any(type(v) is int for v in r["elimination_counts"])), tally_box)
         for scene in group:
-            row = by_id[scene.id]
+            row = by_id.get(scene.id) or {
+                "id": scene.id,
+                "outcome": "unclear",
+                "standalone": "unclear",
+                "impact": "routine",
+                "proof": "",
+            }
             proof = row.get("proof")
-            frame = row.get("frame")
+            frame = _as_int(row.get("frame"))
             supported = (
                 isinstance(proof, str)
                 and proof.strip()
-                and type(frame) is int
+                and frame is not None
                 and 1 <= frame <= 8
             )
             outcome = row.get("outcome")
@@ -514,12 +590,12 @@ def review_outcomes(video, scenes, language, *, reaction_anchors=None, selection
             tally = None
             if commentary_selection is not None:
                 impact = row.get("impact")
-                before, after = row.get("before_frame"), row.get("after_frame")
-                ordered = type(before) is int and type(after) is int and 1 <= before < after <= 8
-                rank = row.get("final_rank")
-                combo_start, peak = row.get("combo_before"), row.get("combo_peak")
-                long_chain = (row.get("same_match") is True and ordered and type(combo_start) is int
-                              and type(peak) is int and 0 <= combo_start <= peak - 4 and peak >= 8)
+                before, after = _as_int(row.get("before_frame")), _as_int(row.get("after_frame"))
+                ordered = before is not None and after is not None and 1 <= before < after <= 8
+                rank = _as_int(row.get("final_rank"))
+                combo_start, peak = _as_int(row.get("combo_before")), _as_int(row.get("combo_peak"))
+                long_chain = (row.get("same_match") is True and ordered and combo_start is not None
+                              and peak is not None and 0 <= combo_start <= peak - 4 and peak >= 8)
                 enlarged = None
                 if supported and outcome in ("play", "action_feedback", "placement", "milestone"):
                     direct_tally = _elimination_change(row.get("elimination_counts"), row.get("same_match"))
@@ -531,7 +607,7 @@ def review_outcomes(video, scenes, language, *, reaction_anchors=None, selection
                             extra_ocr_checks += 1
                 if outcome == "match_win" and supported:
                     tier = 4
-                elif supported and ordered and impact == "podium" and outcome in ("placement", "podium") and type(rank) is int and rank in (1, 2, 3):
+                elif supported and ordered and impact == "podium" and outcome in ("placement", "podium") and rank is not None and rank in (1, 2, 3):
                     tier = 3
                 elif supported and long_chain and outcome in ("play", "action_feedback", "streak"):
                     tier = 2
@@ -561,8 +637,9 @@ def review_outcomes(video, scenes, language, *, reaction_anchors=None, selection
             if selection is not None:
                 verdict = row.get("standalone")
                 if verdict not in ("independent", "routine", "aftermath", "unclear"):
-                    raise ModelResponseInvalid("游戏候选缺少独立事件复核，请重试")
-                disposition = verdict if supported else "unclear"
+                    verdict = "unclear"
+                # Preserve explicit aftermath rejections even when frame evidence is incomplete.
+                disposition = "aftermath" if verdict == "aftermath" else (verdict if supported else "unclear")
                 selection[scene.id] = dict(id=scene.id, start=scene.start, end=scene.end,
                                            outcome=outcome, proof=proof, nomination=scene.evidence,
                                            disposition="selected" if disposition == "independent" else disposition)
@@ -779,22 +856,24 @@ def _confirm_rollover(video, scene, audit, goals, samples, nominated_goal):
     return True
 
 
-def analyze_game_chapters(video, prefs, duration, instruction, on_stage):
+def analyze_game_chapters(video, prefs, duration, instruction, on_stage, *, window_start=0.0):
     # A single whole-replay scan lets the loud ending compete with every quiet
     # objective before any candidate gets its own review frames.
+    win_start = max(0.0, float(window_start or 0.0))
+    win_end = win_start + duration
     count = min(6, math.ceil(duration / 420))
-    peaks = reaction_times(video, duration, prefs.duration)
-    pair = verify_reaction(video, peaks[0], duration, prefs.duration) if peaks else None
+    peaks = [p for p in reaction_times(video, win_end, prefs.duration) if win_start <= p <= win_end]
+    pair = verify_reaction(video, peaks[0], win_end, prefs.duration) if peaks else None
     if peaks and not pair:
         # A dense nomination may return no pair (or unusable timestamps).
         # The audio landmark still deserves one independent visual review.
-        start = max(0, min(peaks[0] - .65 * prefs.duration, duration - prefs.duration))
-        pair = Scene(id="audio-landmark", start=start, end=min(duration, start + prefs.duration))
+        start = max(win_start, min(peaks[0] - .65 * prefs.duration, win_end - prefs.duration))
+        pair = Scene(id="audio-landmark", start=start, end=min(win_end, start + prefs.duration))
     scenes = [pair] if pair else []
     audit = {}
     anchors = {pair.id: (peaks[0] - 3, peaks[0] + 3)} if pair else {}
     chapter_ranges = []
-    goals = _read_game_objectives(video, duration)
+    goals = _read_game_objectives(video, win_end)
     goal_labels = [g["goal"] for g in goals]
     rollover_goals = [g for g in goals if g["mode"] == "rollover"]
     samples_by_scene = {}
@@ -816,10 +895,11 @@ def analyze_game_chapters(video, prefs, duration, instruction, on_stage):
     for chapter in range(count):
         if on_stage:
             on_stage(f"扫描游戏回放 {chapter + 1}/{count}")
-        left, right = duration * chapter / count, duration * (chapter + 1) / count
+        left = win_start + duration * chapter / count
+        right = win_start + duration * (chapter + 1) / count
         # A lead-in lets the next chapter see what changed across the boundary.
-        start = max(0, left - min(30, prefs.duration))
-        stop = min(right, duration - .1)
+        start = max(win_start, left - min(30, prefs.duration))
+        stop = min(right, win_end - .1)
         times = [start + (stop - start) * i / 47 for i in range(48)]
         chapter_ranges.append([left, right])
         with tempfile.TemporaryDirectory(prefix="ac-game-chapter-") as tmp:
@@ -840,23 +920,28 @@ def analyze_game_chapters(video, prefs, duration, instruction, on_stage):
             track["goal"]: list(zip(times, track["values"])) for track in tracks if track["mode"] == "rollover"
         }
         rows = response.get("events") if isinstance(response, dict) else None
+        if isinstance(rows, dict):
+            rows = [rows]
         if not isinstance(rows, list):
-            raise ModelResponseInvalid("游戏分段提名格式无效，请重试")
+            logger.warning("Game chapter %d returned non-list events; skipping chapter", chapter + 1)
+            rows = []
         changes = _visible_goal_changes(tracks, len(times))
         for n, row in enumerate(rows[:2] + changes):
             if not isinstance(row, dict):
-                raise ModelResponseInvalid("游戏分段提名格式无效，请重试")
-            first, last, proof = row.get("before"), row.get("after"), row.get("evidence")
-            if (type(first) is not int or type(last) is not int or
+                logger.warning("Game chapter %d skipped non-dict event row", chapter + 1)
+                continue
+            first, last, proof = _as_int(row.get("before")), _as_int(row.get("after")), row.get("evidence")
+            if (first is None or last is None or
                     not 1 <= first < last <= len(times) or not isinstance(proof, str)):
-                raise ModelResponseInvalid("游戏分段提名缺少有效帧依据，请重试")
+                logger.warning("Game chapter %d skipped malformed frame nomination", chapter + 1)
+                continue
             before, after = times[first - 1], times[last - 1]
             if after <= left or not proof.strip():
                 continue
             # Centre the cut on the observed change. A wide scout bracket may
             # miss the transition; the subsequent in-clip review must confirm it.
             pivot = (before + after) / 2
-            clip_start = max(0, min(pivot - prefs.duration / 2, duration - prefs.duration))
+            clip_start = max(win_start, min(pivot - prefs.duration / 2, win_end - prefs.duration))
             ident = f"chapter-{chapter + 1}-{n + 1}"
             scenes.append(Scene(id=ident, start=clip_start, end=min(duration, clip_start + prefs.duration),
                                 evidence=proof[:500]))
@@ -897,6 +982,13 @@ def analyze_game_chapters(video, prefs, duration, instruction, on_stage):
                 kept.append(scene)
             else:
                 row["disposition"] = "limit"
+    if not kept and scenes:
+        kept = _fallback_nominated_scenes(scenes, audit, limit=3)
+        if kept:
+            logger.warning(
+                "Game chapter outcome review left 0 clips; falling back to %d nominated scene(s)",
+                len(kept),
+            )
     if not kept:
         raise UserFacingError("这场回放中没有找到可独立成片的操作或结果")
     chapter_span = (duration / count) + min(30, prefs.duration)
@@ -1116,11 +1208,19 @@ def subtitle_drafts(video, prefs, duration, instruction="", *, auto_frame_review
         if len(selected) == (9 if frames_allowed else 6):
             break
     if frames_allowed:
+        nominated = list(selected)
         confirmed = set()
         audit = {}
         selected = review_outcomes(video, selected, prefs.language, confirmed_wins=confirmed,
                                    evidence_times=anchors, commentary_selection=audit, commentary_text=commentary_text)
         selected = _recover_result_windows(video, rows, duration, prefs, selected, confirmed)[:6]
+        if not selected and nominated:
+            selected = _fallback_nominated_scenes(nominated, audit, limit=3)
+            if selected:
+                logger.warning(
+                    "Commentary outcome review left 0 clips; falling back to %d nominated scene(s)",
+                    len(selected),
+                )
         if selection_log is not None:
             final_ids = {s.id for s in selected}
             for r in audit.values():

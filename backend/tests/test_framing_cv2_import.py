@@ -91,3 +91,32 @@ def test_failed_cv2_import_keeps_already_loaded_numpy(monkeypatch, tmp_path):
         assert "cv2" not in sys.modules
     finally:
         framing.reset_cv2_cache()
+
+
+def test_framing_packages_pin_opencv_below_5():
+    assert any("opencv-python-headless" in pkg and "<5" in pkg for pkg in framing.PACKAGES), framing.PACKAGES
+
+
+def test_cv2_5_x_is_rejected_and_marks_reinstall(monkeypatch, tmp_path):
+    """OpenCV 5.0+ shifts PP-HumanSeg ONNX masks; framing must reject 5.x and trigger self-heal."""
+    runtime = tmp_path / "framing-runtime"
+    (runtime / "cv2").mkdir(parents=True)
+    (runtime / "cv2" / "__init__.py").write_text("__version__ = '5.0.0'\n")
+    (runtime / "opencv_python_headless-5.0.0.dist-info").mkdir(parents=True)
+    monkeypatch.setattr(framing, "get_install_dir", lambda: runtime)
+    monkeypatch.setattr(framing, "MODEL", tmp_path / "model.onnx")
+    (tmp_path / "model.onnx").write_bytes(b"x")
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    for name in [n for n in sys.modules if n.split(".")[0] == "cv2"]:
+        monkeypatch.delitem(sys.modules, name)
+    framing.reset_cv2_cache()
+    try:
+        assert framing.load_cv2() is None
+        assert framing.is_installed() is False
+        st = framing.get_status()
+        assert st["status"] == "not_installed"
+        assert st.get("needs_reinstall") is True
+    finally:
+        framing.reset_cv2_cache()
+        for name in [n for n in sys.modules if n.split(".")[0] == "cv2"]:
+            sys.modules.pop(name, None)

@@ -12,7 +12,7 @@ import {
   type BuiltinTemplateChoice, type EditingStyle, type HtmlTemplateChoice,
 } from './editingStyle'
 import {
-  exportTemplateUrl, importLocalTemplateArchive, installRemoteTemplate, resolveLocalizedCopy, syncTemplateCatalog, uninstallUserTemplate, updateTemplateVars, useTemplateCatalog,
+  exportTemplateUrl, installRemoteTemplate, resolveLocalizedCopy, syncTemplateCatalog, uninstallUserTemplate, updateTemplateVars, useTemplateCatalog,
   type TemplateCatalogItem,
 } from './templateCatalogClient'
 import TemplateCloneModal from './TemplateCloneModal'
@@ -101,8 +101,6 @@ export default function EditingStylePicker({
     setCloneOpen(true)
   }
   const clonerEnabled = useFlag('studio_template_cloner_v1') === true
-  const [importing, setImporting] = useState(false)
-  const importInputRef = useRef<HTMLInputElement | null>(null)
   const [brandKit, setBrandKit] = useState<{ accent_color: string; font_scale: string } | null>(() => {
     try {
       const raw = window.localStorage?.getItem('autoclip_brand_kit_v1')
@@ -212,9 +210,14 @@ export default function EditingStylePicker({
 
   useEffect(() => subscribeStyle(() => setSnap(readStyle())), [])
 
+  const prevSourceKeyRef = useRef<string | null>(sourceKey)
   useEffect(() => {
-    manualRef.current = null
-    setManual(null)
+    const prev = prevSourceKeyRef.current
+    prevSourceKeyRef.current = sourceKey
+    if (prev && prev !== sourceKey) {
+      manualRef.current = null
+      setManual(null)
+    }
     setPinned(null)
   }, [sourceKey])
 
@@ -289,7 +292,7 @@ export default function EditingStylePicker({
 
   const onScreen = (id: EditingStyle | null): id is EditingStyle => id !== null && visible.current[id] !== false
   const playing: EditingStyle[] = []
-  if (!disabled && !hidden && sourceKey) {
+  if (!disabled && !hidden) {
     if (reducedMotion) {
       if (onScreen(pinned)) playing.push(pinned)
     } else {
@@ -481,21 +484,6 @@ export default function EditingStylePicker({
     }
   }
 
-  const onImportZip = async (file: File | null | undefined) => {
-    if (!file || importing || disabled) return
-    setImporting(true)
-    setCatalogError(null)
-    try {
-      const res = await importLocalTemplateArchive(file)
-      if (res.installed) choose(res.installed, 'mouse')
-    } catch {
-      setCatalogError(t('editing_style.install_failed'))
-    } finally {
-      setImporting(false)
-      if (importInputRef.current) importInputRef.current.value = ''
-    }
-  }
-
   const onCardKey = (id: EditingStyle, event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
@@ -510,55 +498,6 @@ export default function EditingStylePicker({
     cards.current[next]?.focus()
   }
 
-  if (!sourceKey) {
-    return <fieldset className="studio-template-picker studio-style-picker" disabled={disabled}>
-      <legend>{t('editing_style.title')}</legend>
-      <div className="studio-style-toolbar">
-        <p className="studio-muted" style={{ margin: 0 }}>{t('editing_style.lead')}</p>
-        {clonerEnabled ? (
-          <div className="studio-style-toolbar-actions">
-            <button
-              type="button"
-              className="studio-style-all-btn ac-clone-btn-wrap"
-              disabled={disabled}
-              onClick={openCloneModal}
-            >
-              {t('editing_style.clone.btn')}
-              {!cloneSeen ? <span className="ac-clone-new-badge" aria-hidden="true">NEW</span> : null}
-            </button>
-            <input
-              ref={importInputRef}
-              type="file"
-              accept=".zip,application/zip"
-              style={{ display: 'none' }}
-              onChange={e => void onImportZip(e.target.files?.[0])}
-            />
-            <button
-              type="button"
-              className="studio-style-all-btn"
-              disabled={disabled || importing}
-              onClick={() => importInputRef.current?.click()}
-            >
-              {importing ? t('editing_style.importing') : t('editing_style.import_zip')}
-            </button>
-          </div>
-        ) : null}
-      </div>
-      {catalogError ? <p className="studio-muted" style={{ marginTop: 6 }}>{catalogError}</p> : null}
-      {clonerEnabled ? (
-        <TemplateCloneModal
-          open={cloneOpen}
-          previewFile={file}
-          onClose={() => setCloneOpen(false)}
-          onSaved={id => {
-            setCloneOpen(false)
-            choose(id, 'mouse')
-          }}
-        />
-      ) : null}
-    </fieldset>
-  }
-
   const chooseFromGallery = (id: EditingStyle) => {
     choose(id, 'mouse')
     setGalleryOpen(false)
@@ -571,41 +510,24 @@ export default function EditingStylePicker({
     }, 60)
   }
 
-  const loading = !recommendation
+  const loading = Boolean(sourceKey) && !recommendation
   const overridden = manual !== null && recommendation !== null && manual !== recommendation.template
   const flat = degraded || reducedTransparency
   return <fieldset className={`studio-template-picker studio-style-picker${disabled ? ' is-disabled' : ''}${flat ? ' is-degraded' : ''}${reducedMotion ? ' is-still' : ''}`} disabled={disabled}>
     <legend>{t('editing_style.title')}</legend>
     <div className="studio-style-toolbar">
-      <p className="studio-muted" style={{ margin: 0 }}>{t('editing_style.lead_ready')}</p>
+      <p className="studio-muted" style={{ margin: 0 }}>{sourceKey ? t('editing_style.lead_ready') : ''}</p>
       <div className="studio-style-toolbar-actions">
         {clonerEnabled ? (
-          <>
-            <button
-              type="button"
-              className="studio-style-all-btn ac-clone-btn-wrap"
-              disabled={disabled}
-              onClick={openCloneModal}
-            >
-              {t('editing_style.clone.btn')}
-              {!cloneSeen ? <span className="ac-clone-new-badge" aria-hidden="true">NEW</span> : null}
-            </button>
-            <input
-              ref={importInputRef}
-              type="file"
-              accept=".zip,application/zip"
-              style={{ display: 'none' }}
-              onChange={e => void onImportZip(e.target.files?.[0])}
-            />
-            <button
-              type="button"
-              className="studio-style-all-btn"
-              disabled={disabled || importing}
-              onClick={() => importInputRef.current?.click()}
-            >
-              {importing ? t('editing_style.importing') : t('editing_style.import_zip')}
-            </button>
-          </>
+          <button
+            type="button"
+            className="studio-style-all-btn ac-clone-btn-wrap"
+            disabled={disabled}
+            onClick={openCloneModal}
+          >
+            {t('editing_style.clone.btn')}
+            {!cloneSeen ? <span className="ac-clone-new-badge" aria-hidden="true">NEW</span> : null}
+          </button>
         ) : null}
         {totalCount > 5 ? (
           <button
@@ -974,12 +896,14 @@ export default function EditingStylePicker({
         </div>
       )
     })()}
-    <div className="studio-style-why" aria-live="polite">
-      {catalogError ? <span>{catalogError}</span> : loading ? <span className="studio-style-why-wait">{t('editing_style.analyzing')}</span> : overridden && recommendation ? <>
-        <b>{t('editing_style.override', { style: styleName(manual), recommended: styleName(recommendation.template) })}</b>
-        <button type="button" className="studio-link" onClick={restore}>{t('editing_style.restore')}</button>
-      </> : <span>{t(`editing_style.reason.${recommendation?.reason_code || 'default'}`)}</span>}
-    </div>
+    {(catalogError || sourceKey) && (
+      <div className="studio-style-why" aria-live="polite">
+        {catalogError ? <span>{catalogError}</span> : loading ? <span className="studio-style-why-wait">{t('editing_style.analyzing')}</span> : overridden && recommendation ? <>
+          <b>{t('editing_style.override', { style: styleName(manual), recommended: styleName(recommendation.template) })}</b>
+          <button type="button" className="studio-link" onClick={restore}>{t('editing_style.restore')}</button>
+        </> : <span>{t(`editing_style.reason.${recommendation?.reason_code || 'default'}`)}</span>}
+      </div>
+    )}
     {intelMac && <p className="studio-muted studio-style-intel">{t('editing_style.intel_mac')}</p>}
   </fieldset>
 }

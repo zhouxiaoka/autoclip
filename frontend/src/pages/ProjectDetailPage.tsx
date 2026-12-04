@@ -414,19 +414,52 @@ const ProjectDetailPage: React.FC = () => {
       </div>}
       {liveFailure && <FailureHint active project={currentProject} />}
       {isCompleted || isVisual ? (
-        <StudioResults key={currentProject.id} project={currentProject} onCreateCollection={() => setShowCreateCollection(true)} onReload={loadProject}>
-          {sortedCollections.map(collection => <CollectionCard key={collection.id} collection={collection} clips={clips}
-            onView={handleViewCollection}
-            onEdit={() => createDraft(collection.clip_ids, collection.collection_title)}
-            onUpdate={(collectionId, updates) => updateCollection(currentProject.id, collectionId, updates)}
-            onGenerateVideo={async collectionId => { const c = collections.find(x => x.id === collectionId); if(c) await generateAndDownloadCollectionVideo(currentProject.id, collectionId, c.collection_title) }}
-            onDelete={handleDeleteCollection} />)}
-          {getSortedClips().map(clip => <ClipCard key={clip.id} clip={clip} projectId={currentProject.id}
-            onEdit={() => createDraft([clip.id], clip.generated_title || clip.title || t('新成片'))}
-            videoUrl={projectApi.getClipVideoUrl(currentProject.id, clip.id, clip.title || clip.generated_title)}
-            onDownload={clipId => projectApi.downloadVideo(currentProject.id, clipId)}
-            onClipUpdate={(clipId, updates) => setCurrentProject({...currentProject, clips: clips.map(c => c.id === clipId ? {...c, ...updates} : c)})} />)}
-        </StudioResults>
+        <StudioResults
+          key={currentProject.id}
+          project={currentProject}
+          onCreateCollection={() => setShowCreateCollection(true)}
+          onReload={loadProject}
+          renderClipList={workspace => (
+            <>
+              {sortedCollections.map(collection => <CollectionCard key={collection.id} collection={collection} clips={clips}
+                onView={handleViewCollection}
+                onEdit={() => createDraft(collection.clip_ids, collection.collection_title)}
+                onUpdate={(collectionId, updates) => updateCollection(currentProject.id, collectionId, updates)}
+                onGenerateVideo={async collectionId => { const c = collections.find(x => x.id === collectionId); if(c) await generateAndDownloadCollectionVideo(currentProject.id, collectionId, c.collection_title) }}
+                onDelete={handleDeleteCollection} />)}
+              {getSortedClips().map(clip => {
+                const clipTitle = clip.title || clip.generated_title || ''
+                const matchedDraft = [...workspace.drafts]
+                  .sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''))
+                  .find(d => d.scenes.some(sc => sc.label === clip.title) || (clipTitle && d.title === clipTitle))
+                const matchedJob = matchedDraft
+                  ? [...workspace.jobs]
+                    .filter(j => j.draft_id === matchedDraft.id && j.status === 'completed')
+                    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))[0]
+                  : undefined
+                return (
+                  <ClipCard
+                    key={clip.id}
+                    clip={clip}
+                    projectId={currentProject.id}
+                    draft={matchedDraft}
+                    completedJob={matchedJob}
+                    onEdit={() => {
+                      if (matchedDraft) {
+                        navigate(`/project/${currentProject.id}/studio/${matchedDraft.id}${matchedJob ? `?export=${encodeURIComponent(matchedJob.job_id)}` : ''}`)
+                      } else {
+                        void createDraft([clip.id], clip.generated_title || clip.title || t('新成片'))
+                      }
+                    }}
+                    videoUrl={projectApi.getClipVideoUrl(currentProject.id, clip.id, clip.title || clip.generated_title)}
+                    onDownload={clipId => projectApi.downloadVideo(currentProject.id, clipId)}
+                    onClipUpdate={(clipId, updates) => setCurrentProject({...currentProject, clips: clips.map(c => c.id === clipId ? {...c, ...updates} : c)})}
+                  />
+                )
+              })}
+            </>
+          )}
+        />
       ) : isFailed && shownSubtitleKind ? (
         <SubtitleFailureEmpty
           kind={shownSubtitleKind}

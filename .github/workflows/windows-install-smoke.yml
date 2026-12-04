@@ -56,7 +56,7 @@ jobs:
           $resources = (Get-Content windows-smoke.json -Raw | ConvertFrom-Json).resources
           $python = Join-Path $resources 'python\python.exe'
           $runtime = Join-Path $env:RUNNER_TEMP 'wheel-framing-runtime'
-          & $python -m pip install --target $runtime 'opencv-python-headless>=4.10'
+          & $python -m pip install --target $runtime 'opencv-python-headless>=4.10,<5'
           if ($LASTEXITCODE -ne 0) { throw 'OpenCV test runtime install failed' }
           & $python -m pip wheel --no-deps --wheel-dir wheel .
           if ($LASTEXITCODE -ne 0) { throw 'CLI/MCP wheel build failed' }

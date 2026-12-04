@@ -89,11 +89,12 @@ Windows 验收分三层，前两层必须过，第三层补上界面和真实网
 
 此时应用内更新和官网还不推送该候选；只有手动下载 Pre-release 的人能装。标签后的核对与观察是第二道门槛，不能取代标签前的内部产品验收。
 
-### 3.4 观察期（6 小时，热修版可缩短到 4 小时）
-- [ ] Sentry：新版本的错误数 / 受影响用户数，和上一版同期对比，没有新的高频错误
+### 3.4 转正前健康核对（验证即转正，不再强制空等 6h/4h）
+- [ ] Sentry：当前版本构建后的错误数 / 受影响用户数没有新的高频错误
 - [ ] 应用内反馈（`from-app` issue）没有集中出现同一个问题
-- [ ] 手动下载 Pre-release 的用户没有报 S1
-- [ ] 两个平台都有实际设备及完成流程；去重、版本、样本量、观察时间和限制写入摘要，零事件不能填“没有问题”
+- [ ] 最终签名包双平台真机验证没有报 S1
+- [ ] 两个平台都在当前 tag 构建完成后具备实际设备及至少 1 个完整完成流程；去重、版本、样本量、观察时间和限制写入摘要，零事件不能填“没有问题”
+- [ ] *(转正后真实流量盯盘)*：Promote 为 Latest 后在 **T+2h** 快速排查 Sentry / `from-app`（有 P0 立即 `halt`），在 **T+24h / T+48h** 复盘 PostHog 成功率；重磅大特性通过 PostHog Feature Flag 灰度放量
 
 ### 3.5 转正：推给所有人
 - [ ] Actions → **Release Acceptance** → tag、该 tag 的 build run ID、已提交的脱敏验收 manifest 路径；等待成功
@@ -113,7 +114,7 @@ Windows 验收分三层，前两层必须过，第三层补上界面和真实网
 2. 只放修复这一个问题的最小改动，加一条能复现这个问题的回归测试。
 3. 在 hotfix 分支 review；源码检查和 CI 绿后准备未打标签的候选，先按 3.2 完成内部双平台验收和 Internal Acceptance，再按 3.3 在被验收提交打标签。把必需的质量/发布门槛带入，不混入其他运行时整理。
 4. 同一组修复 **cherry-pick 或合并回 main**，别让下个常规版把问题带回来。
-5. 走 3.3 双平台基线与本次回归 + 3.4 观察（可缩短到 4 小时）+ 3.5 Acceptance 与转正；hotfix 不跳过关键场景。
+5. 走 3.3 双平台基线与本次回归 + 3.4 转正前双平台真实样本核对 + 3.5 Acceptance 与转正（转正后 T+2h 盯盘）；hotfix 不跳过关键场景。
 
 ## 5. 坏版本已经推给所有人了
 
@@ -136,7 +137,7 @@ Windows 验收分三层，前两层必须过，第三层补上界面和真实网
 
 ## 发布 autoclip-mcp
 
-要发布 autoclip-mcp，推送 `mcp-v<version>`。**每次正式发版（`v<version>` Promote to Latest）都必须同步推送对应 `mcp-v<version>`**，确保 PyPI 上的 `uvx autoclip-mcp` 与桌面端版本保持一致。该标签走 `pypi` environment，只允许从 `mcp-v*` 部署。Desktop Build 与发版工作流的 tag 过滤是 `v*`，只匹配以 `v` 开头的标签，不匹配 `mcp-v*`，因此桌面 `v*` 标签不会发到 PyPI，也不必在那些工作流里再排除 `mcp-v*`。
+正式发版走 **Promote / Halt Release**（`action=promote`）时，工作流会在转正为 GitHub Latest 后**自动创建对应 `mcp-v<version>` 标签并派发 `.github/workflows/publish-pypi.yml`**，确保 PyPI 上的 `uvx autoclip-mcp` 与桌面端版本始终同步（仅在 `promote` 且 Release 非 draft/prerelease 时执行，若 `mcp-v<version>` 已存在则幂等跳过）。如需单独补发（例如 `.post1`），可手工推送 `mcp-v<version>`。该标签走 `pypi` environment，只允许从 `mcp-v*` 部署。Desktop Build 与发版工作流的 tag 过滤是 `v*`，只匹配以 `v` 开头的标签，不匹配 `mcp-v*`，因此桌面 `v*` 标签不会发到 PyPI，也不必在那些工作流里再排除 `mcp-v*`。
 
 PyPI 版本可以是产品版本的 post 发行（产品 `1.5.7`、包 `1.5.7.post1`），桌面端版本号不用跟着改。`README.md` 里要有 `<!-- mcp-name: io.github.zhouxiaoka/autoclip-mcp -->`，并与根目录 `server.json` 的 `name` 一致。上传到 PyPI 之后，维护者再在本机执行 `mcp-publisher login github`（GitHub 设备登录）和 `mcp-publisher publish`。CI 不跑 `mcp-publisher`。
 
@@ -151,7 +152,7 @@ PyPI 版本可以是产品版本的 post 发行（产品 `1.5.7`、包 `1.5.7.po
 | Release 正文生成 | `scripts/release_notes.py`（`desktop-build.yml` 的 `release` job 调用） |
 | 标签前产品验收 | `scripts/internal_acceptance.py`、`.github/workflows/internal-acceptance.yml`；成功回执绑定提交和内部包哈希 |
 | 构建并发 Pre-release | `.github/workflows/desktop-build.yml`（tag `v*` 触发；`workflow_dispatch` 可只勾一个平台试构建，不会发布） |
-| 发布 autoclip-mcp 到 PyPI | `.github/workflows/publish-pypi.yml`（tag `mcp-v*` 触发，走 `pypi` environment） |
+| 发布 autoclip-mcp 到 PyPI | `.github/workflows/publish-pypi.yml`（`promote-release.yml` 转正时自动打 `mcp-v*` 并派发，也可手工推送 `mcp-v*`，走 `pypi` environment） |
 | 转正 / 撤回 | `.github/workflows/promote-release.yml` |
 | 应用内更新地址 | `src-tauri/tauri.conf.json` → `plugins.updater.endpoints`（`releases/latest/download/latest.json`） |
 | 打包脚本 | `scripts/build_macos_arm.sh`、`scripts/build_windows_x64.sh` |

@@ -76,8 +76,17 @@
 
     if (card.kind === 'keyword_pop') {
       if (card.depth_layer === 'back') {
-        return '<div class="ac-mk-kw-back"><div class="ac-mk-kw-giant">' + esc(p.text || '') + '</div>' +
-          (p.sub ? '<div class="ac-mk-kw-giant-sub">' + esc(p.sub) + '</div>' : '') + '</div>';
+        var kwTxt = String(p.text || '').trim();
+        var isCjk = /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(kwTxt);
+        var backSize = 176;
+        if (isCjk) {
+          if (kwTxt.length > 4) backSize = Math.max(58, Math.round(920 / kwTxt.length));
+        } else if (kwTxt.length > 9) {
+          backSize = Math.max(64, Math.round(1680 / kwTxt.length));
+        }
+        return '<div class="ac-mk-kw-back">' +
+          (p.sub ? '<div class="ac-mk-kw-giant-kicker">' + esc(p.sub) + '</div>' : '') +
+          '<div class="ac-mk-kw-giant" style="font-size:calc(' + backSize + 'px * var(--ac-font-scale));white-space:nowrap;">' + esc(kwTxt) + '</div></div>';
       }
       return '<div class="ac-mk-kw-front"><div class="ac-mk-kw-stamp">' + esc(p.text || '') + '</div>' +
         (p.sub ? '<div class="ac-mk-kw-sub-front">' + esc(p.sub) + '</div>' : '') + '</div>';
@@ -174,7 +183,7 @@
       var qHtml = esc(p.quote || '');
       if (p.highlight) {
         var hiEsc = esc(p.highlight);
-        qHtml = qHtml.replace(hiEsc, '<mark>' + hiEsc + '</mark>');
+        qHtml = qHtml.replace(hiEsc, function () { return '<mark>' + hiEsc + '</mark>'; });
       }
       var meta = [p.author, p.source].filter(Boolean).join(' // ');
       if (isPaper) {
@@ -221,9 +230,10 @@
     var skin = payload.skin || (payload.style_recipe && payload.style_recipe.skin) || 'kinetic_frameless';
     var vars = (payload.style_recipe && payload.style_recipe.variables) || {};
     var docStyle = document.documentElement.style;
-    if (vars.accent_color) docStyle.setProperty('--ac-accent', vars.accent_color);
-    if (vars.ink_color) docStyle.setProperty('--ac-ink', vars.ink_color);
-    if (vars.font_scale) docStyle.setProperty('--ac-font-scale', String(vars.font_scale));
+    var SAFE_HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+    if (vars.accent_color && SAFE_HEX.test(String(vars.accent_color).trim())) docStyle.setProperty('--ac-accent', String(vars.accent_color).trim());
+    if (vars.ink_color && SAFE_HEX.test(String(vars.ink_color).trim())) docStyle.setProperty('--ac-ink', String(vars.ink_color).trim());
+    if (vars.font_scale && isFinite(Number(vars.font_scale))) docStyle.setProperty('--ac-font-scale', String(Number(vars.font_scale)));
 
     root.innerHTML = '';
     var stage = document.createElement('div');
@@ -255,15 +265,43 @@
       var slot = document.createElement('div');
       var isBack = card.depth_layer === 'back';
       slot.className = 'ac-mk-slot ' + (isBack ? 'layer-back' : 'zone-' + (card.zone || 'lower_mid'));
-      if (!isBack && card.top_px) slot.style.top = card.top_px + 'px';
+      if (card.top_px) slot.style.top = card.top_px + 'px';
       slot.dataset.cardId = card.id;
-      slot.innerHTML = buildCardHtml(card, skin);
+      var csFrame = null;
+      if (card.kind === 'custom_scene') {
+        var cp = card.props || {};
+        var csVars = getComputedStyle(stage);
+        var inhCss = ':root{' +
+          '--ac-accent:' + (csVars.getPropertyValue('--ac-accent').trim() || '#F59E0B') + ';' +
+          '--ac-ink:' + (csVars.getPropertyValue('--ac-ink').trim() || '#FAF8F5') + ';' +
+          '--ac-surface:' + (csVars.getPropertyValue('--ac-surface').trim() || '#141416') + ';' +
+          '--ac-display:' + (csVars.getPropertyValue('--ac-display').trim() || 'sans-serif') + ';' +
+          '--ac-mono:' + (csVars.getPropertyValue('--ac-mono').trim() || 'monospace') + ';' +
+          '--ac-font-scale:' + (csVars.getPropertyValue('--ac-font-scale').trim() || '1') + ';' +
+          '--ac-p:0;--ac-t:0;}' +
+          'html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;overflow:hidden;}' +
+          '.mk-cs-root{width:100%;height:100%;display:flex;align-items:center;justify-content:center;}' +
+          '.mk-cs-root svg{max-width:100%;max-height:100%;display:block;}' +
+          '*,*::before,*::after{animation-play-state:paused!important;}';
+        csFrame = document.createElement('iframe');
+        csFrame.className = 'mk-cs-frame';
+        csFrame.setAttribute('sandbox', 'allow-same-origin');
+        csFrame.setAttribute('scrolling', 'no');
+        csFrame.srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8">' +
+          '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; script-src \'none\';">' +
+          '<style>' + inhCss + String(cp.css_scoped || '') + '</style></head>' +
+          '<body><div class="mk-cs-root" data-cs-id="' + esc(card.id) + '">' + String(cp.markup || '') + '</div></body></html>';
+        slot.appendChild(csFrame);
+      } else {
+        slot.innerHTML = buildCardHtml(card, skin);
+      }
       slot.style.opacity = '0';
       stage.appendChild(slot);
       var kpiEl = slot.querySelector('[data-kpi]');
       return {
         card: card,
         el: slot,
+        csFrame: csFrame,
         kpiEl: kpiEl,
         kpiParsed: kpiEl ? parseNumeric(kpiEl.textContent) : null,
         ruleEl: slot.querySelector('.mk-rule, .mk-list-top-rule, .mk-swipe, .mk-chap-rule'),
@@ -382,12 +420,25 @@
           }
           for (var si = 0; si < e.stepEls.length; si++) {
             var revS = (steps[si] && steps[si].reveal_at) || c.start;
-            var sOp = t < revS ? 0.35 : (si === actS ? 1.0 : 0.86);
+            var sOp = t < revS ? 0.48 : (si === actS ? 1.0 : 0.86);
             e.stepEls[si].classList.toggle('is-active', si === actS);
             e.stepEls[si].classList.toggle('is-done', si < actS);
             e.stepEls[si].style.opacity = String(sOp);
-            h += ':s' + si + '=' + (si === actS ? '1' : '0');
+            h += ':s' + si + '=' + sOp + (si === actS ? '!' : '');
           }
+        }
+        // custom_scene Zero-JS deterministic CSS variable scrubbing (--ac-t, --ac-p)
+        if (c.kind === 'custom_scene' && e.csFrame) {
+          var csT = Math.max(0, t - c.start);
+          var csP = clamp01(csT / Math.max(0.05, c.end - c.start));
+          try {
+            var csDoc = e.csFrame.contentDocument;
+            if (csDoc && csDoc.documentElement) {
+              csDoc.documentElement.style.setProperty('--ac-t', csT.toFixed(3));
+              csDoc.documentElement.style.setProperty('--ac-p', csP.toFixed(4));
+            }
+          } catch (_err) { /* sandboxed iframe not ready yet */ }
+          h += ':cs=' + quant(csP, 0.02);
         }
         hashParts.push(c.id + ':' + h);
       }
@@ -434,6 +485,7 @@
       });
     }
 
+    global.__AC_SEEK__ = renderFrame;
     return { renderFrame: renderFrame, occupiedRects: occupiedRects };
   }
 

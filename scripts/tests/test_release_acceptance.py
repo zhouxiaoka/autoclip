@@ -128,14 +128,20 @@ class AcceptanceTests(unittest.TestCase):
                     self.validate()
                 job['conclusion'] = 'success'
 
-    def test_observation_requires_time_and_real_samples_on_both_platforms(self):
-        self.manifest['observation']['started_at'] = (self.now - dt.timedelta(hours=3)).isoformat()
-        with self.assertRaisesRegex(gate.GateError, '6 hours'):
-            self.validate()
-        self.manifest['release_type'] = 'hotfix'
-        with self.assertRaisesRegex(gate.GateError, '4 hours'):
+    def test_observation_requires_valid_post_build_window_and_real_samples_on_both_platforms(self):
+        # Short post-build observation passes as long as both platforms have real devices and completed flows.
+        self.manifest['observation']['started_at'] = (self.now - dt.timedelta(minutes=20)).isoformat()
+        self.manifest['observation']['ended_at'] = self.now.isoformat()
+        self.validate()
+        # Observation cannot start before the tagged build finished or end before it started.
+        self.manifest['observation']['started_at'] = (self.built - dt.timedelta(minutes=5)).isoformat()
+        with self.assertRaisesRegex(gate.GateError, 'observation must occur after build'):
             self.validate()
         self.manifest['observation']['started_at'] = self.built.isoformat()
+        self.manifest['observation']['ended_at'] = (self.built - dt.timedelta(minutes=1)).isoformat()
+        with self.assertRaisesRegex(gate.GateError, 'observation must occur after build'):
+            self.validate()
+        self.manifest['observation']['ended_at'] = self.now.isoformat()
         for platform in gate.PLATFORMS:
             for field in ('devices', 'completed_flows'):
                 self.manifest['observation'][field][platform] = 0

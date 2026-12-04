@@ -105,3 +105,48 @@ test('patchPackagingCueText updates cue inline without mutating original or acce
   assert.equal(draft.packaging.cues[0].text, '错别字')
   assert.equal(vt.patchPackagingCueText(draft, 0, '   '), null)
 })
+
+test('cuesInScenes filters full-source SRT cues strictly to active scenes', () => {
+  const allCues = [
+    { start: 0, end: 2.5, text: 'Before scene' },
+    { start: 10, end: 13, text: 'Inside scene 1' },
+    { start: 25, end: 29, text: 'Between scenes' },
+    { start: 41, end: 44, text: 'Inside scene 2' },
+    { start: 55, end: 58, text: 'After scene 2' },
+  ]
+  const visible = vt.cuesInScenes(allCues, scenes)
+  assert.deepEqual(visible.map(c => c.text), ['Inside scene 1', 'Inside scene 2'])
+})
+
+test('upsertEditableCueText scaffolds valid packaging for standalone drafts without pre-existing packaging', () => {
+  const standalone = {
+    id: 'd2', title: 'Sam Altman', hook: '', scenes, language: 'source', aspect: 'original', layout: 'fit',
+    subtitles: true, original_audio: true, revision: 1, updated_at: '', origin: 'clip',
+    packaging: null,
+  }
+  const visible = [
+    { start: 10, end: 13, text: 'First line' },
+    { start: 13, end: 16, text: 'Second line' },
+  ]
+  const pkg = vt.upsertEditableCueText(standalone, visible, visible[0], 'Edited first line')
+  assert.equal(pkg.version, 1)
+  assert.equal(pkg.template, 'podcast_en')
+  assert.equal(pkg.cues.length, 2)
+  assert.equal(pkg.cues[0].text, 'Edited first line')
+  assert.equal(pkg.cues[1].text, 'Second line')
+  assert.equal(vt.upsertEditableCueText(standalone, visible, visible[0], '   '), null)
+})
+
+test('formatTranscriptText joins non-empty trimmed cue texts across lines', () => {
+  assert.equal(
+    vt.formatTranscriptText([
+      { text: '  第一句台词  ' },
+      { text: '   ' },
+      { text: '' },
+      { text: null },
+      { text: '第二句台词\n' },
+    ]),
+    '第一句台词\n第二句台词',
+  )
+  assert.equal(vt.formatTranscriptText([]), '')
+})

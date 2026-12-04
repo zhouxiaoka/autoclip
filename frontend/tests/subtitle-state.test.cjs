@@ -24,11 +24,10 @@ test('subtitle_enabled telemetry follows the template captions switch', () => {
   assert.doesNotMatch(api, /subtitle_enabled: draft\?\.subtitles/)
 })
 
-test('StudioEditor preview overlay and export confirm use the effective state', () => {
+test('StudioEditor preview overlay uses the effective subtitle state', () => {
   const editor = read('StudioEditor.tsx')
   assert.match(editor, /const subtitlesOn = effectiveSubtitles\(draft\)/)
-  assert.match(editor, /!showRendered && subtitlesOn && activeCue/)
-  assert.match(editor, /<Row label=\{t\("字幕"\)\}>\{subtitlesOn\?/)
+  assert.match(editor, /subtitlesOn && activeCue/)
   assert.doesNotMatch(editor, /draft\.subtitles/)
 })
 

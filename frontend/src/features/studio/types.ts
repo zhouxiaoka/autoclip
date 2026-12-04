@@ -216,6 +216,8 @@ export interface ImportOptions {
   duration: number | null; instruction: string
   portrait_style?: 'auto' | 'interview' | 'podcast'
   html_template?: string
+  workflow_mode?: 'clip' | 'auto_edit'
+  motion_skin?: 'kinetic_frameless' | 'warm_paper_collage' | 'swiss_editorial'
   source_window?: SourceWindow | null
 }
 

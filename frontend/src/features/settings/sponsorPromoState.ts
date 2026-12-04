@@ -8,6 +8,7 @@ export interface LocalePromoSlice {
   registerUrls: Record<string, string>
   firstRunChoices?: string[]
   firstRunDefault?: string
+  pinnedTop?: string[]
 }
 
 export interface DynamicProviderSpec {
@@ -31,6 +32,7 @@ export interface PromoSnapshot {
   defaultChoice: string
   firstRunChoices?: string[]
   firstRunDefault?: string
+  pinnedTop?: string[]
   statuses: Record<string, string>
   registerUrls: Record<string, string>
   notices: Record<string, Record<string, string>>
@@ -122,6 +124,7 @@ export function resolvePromoSlice(snap: PromoSnapshot | null, locale?: string | 
     registerUrls: snap.registerUrls,
     ...(snap.firstRunChoices ? { firstRunChoices: snap.firstRunChoices } : {}),
     ...(snap.firstRunDefault ? { firstRunDefault: snap.firstRunDefault } : {}),
+    ...(snap.pinnedTop ? { pinnedTop: snap.pinnedTop } : {}),
   }
 }
 
@@ -244,4 +247,11 @@ export function promotionRank(id: string, locale?: string | null): number | null
   if (!slice) return null
   const index = slice.choices.indexOf(id)
   return index === -1 ? null : index
+}
+
+/** Whether a promoted sponsor is explicitly pinned ahead of measured high-tier defaults (cloud order <= 0). */
+export function promotionPinnedTop(id: string, locale?: string | null): boolean {
+  if (!promotionCurrentlyPromoted(id, locale)) return false
+  const slice = resolvePromoSlice(current, locale)
+  return Boolean(slice?.pinnedTop?.includes(id))
 }

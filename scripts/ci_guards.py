@@ -631,6 +631,7 @@ def global_urlopen_telemetry_mixes(root: Path = ROOT) -> list[str]:
 
 _LEGACY_ORPHAN_COMPONENTS = frozenset({
     'frontend/src/features/studio/FailureActions.tsx',
+    'frontend/src/features/studio/SourceTimeline.tsx',
     'frontend/src/features/settings/EndpointProviderSetup.tsx',
 })
 

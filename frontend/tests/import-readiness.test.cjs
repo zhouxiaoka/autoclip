@@ -94,6 +94,8 @@ function render(options = {}) {
     ['', () => {}],
     [false, () => {}],
     [['douyin'], () => {}],
+    [options.workflowMode || 'clip', () => {}],
+    [options.motionSkin || 'kinetic_frameless', () => {}],
     [false, () => {}],
     [false, () => {}],
     ['', text => errors.push(text)],
@@ -146,7 +148,7 @@ function render(options = {}) {
     },
     '../../analytics/studio': { trackQuickOutputPlatforms() {}, trackAsrReadiness() {}, trackOneClickStarted() {}, trackImportPreviewShown() {}, trackOneClickUndone() {}, trackAutoChoiceOverridden() {} },
     '../../analytics/workflow': { telemetryId: () => 't-importflow-aaaaaaaa' },
-    '../../analytics/flags': { useFlag: () => false, flagEnabled: () => false, flagValue: () => 'button', flagAssigned: () => false, featureSnapshot: () => ({ pkg_templates_v1: false }) },
+    '../../analytics/flags': { useFlag: name => Boolean(options.flags?.[name]), flagEnabled: name => Boolean(options.flags?.[name]), flagValue: () => 'button', flagAssigned: () => false, featureSnapshot: () => ({ pkg_templates_v1: false }) },
     './TemplatePicker': { default: 'template-picker', templateImportFields: () => ({}) },
     './StyleProbeLine': { default: 'style-probe' },
     './ReadinessLine': { default: 'readiness-line' },
@@ -468,4 +470,30 @@ test('live replay tab shows NEW badge until clicked and persists dismissal', () 
   // Switching back to another tab or reloading keeps the NEW badge dismissed
   assert.equal(hasNewBadge(view.renderReplayLabel(false)), false)
   assert.equal(hasNewBadge(view.renderReplayLabel(false, true)), false)
+})
+
+test('studio_auto_edit_v1 renders Mode/Skin controls in both layouts and submits workflow_mode/motion_skin', async () => {
+  const classic = render({
+    flags: { studio_auto_edit_v1: true },
+    workflowMode: 'auto_edit',
+    motionSkin: 'swiss_editorial',
+  })
+  const classicModeSeg = nodes(classic.tree).find(node => node.type === 'segmented' && node.props?.ariaLabel === 'studio.autoEdit.title')
+  assert.ok(classicModeSeg, 'classic layout should render Clip | Auto Edit toggle')
+  await button(classic.tree, '生成成片').props.onClick()
+  assert.equal(classic.calls.length, 1)
+  assert.equal(classic.calls[0].get('workflow_mode'), 'auto_edit')
+  assert.equal(classic.calls[0].get('motion_skin'), 'swiss_editorial')
+
+  const dropView = render({
+    flags: { studio_auto_edit_v1: true, import_drop_zone: true },
+    workflowMode: 'auto_edit',
+    motionSkin: 'warm_paper_collage',
+  })
+  const dropModeSeg = nodes(dropView.tree).find(node => node.type === 'segmented' && node.props?.ariaLabel === 'studio.autoEdit.title')
+  assert.ok(dropModeSeg, 'import_drop_zone layout should also render Clip | Auto Edit toggle')
+  await button(dropView.tree, '生成成片').props.onClick()
+  assert.equal(dropView.calls.length, 1)
+  assert.equal(dropView.calls[0].get('workflow_mode'), 'auto_edit')
+  assert.equal(dropView.calls[0].get('motion_skin'), 'warm_paper_collage')
 })
