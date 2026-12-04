@@ -97,6 +97,7 @@ jobs:
           fi
 
       - name: Promote
+        id: promote
         if: inputs.action == 'promote'
         run: |
           gh release edit "$TAG" --prerelease=false --latest
@@ -148,9 +149,9 @@ jobs:
           echo "已通知官网同步到 $current"
 
       # 正式转正后自动同步 PyPI（autoclip-mcp）：推送 mcp-vX.Y.Z 并显式派发 publish-pypi.yml。
-      # 沿用 pypi environment 的 mcp-v* tag 保护策略，不削弱 OIDC 权限；仅在 promote 成功且目标已非 prerelease 时执行。
+      # 沿用 pypi environment 的 mcp-v* tag 保护策略，不削弱 OIDC 权限；仅在 Promote 步骤已成功且未取消时执行，不受官网通知瞬时失败阻断。
       - name: Sync autoclip-mcp to PyPI
-        if: inputs.action == 'promote'
+        if: ${{ !cancelled() && inputs.action == 'promote' && steps.promote.outcome == 'success' }}
         run: |
           set -euo pipefail
           if ! gh release view "$TAG" --json isDraft,isPrerelease > /tmp/pypi-release.json; then
