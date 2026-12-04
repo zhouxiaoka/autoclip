@@ -95,6 +95,7 @@ html, body {
   font-variation-settings: "wght" 500;
   font-size: 52px;
   line-height: 1.32;
+  max-width: 100%;
   white-space: normal;
   overflow-wrap: break-word;
   letter-spacing: 1px;
@@ -111,6 +112,9 @@ html, body {
   font-size: 1.2em;
   line-height: 1;
   display: inline-block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   transform: skewX(-9deg);
   color: #F2D98C !important;
   margin: 0 .08em;
@@ -122,6 +126,7 @@ html, body {
   font-weight: 400;
   font-size: 36px;
   line-height: 1.25;
+  max-width: 100%;
   white-space: normal;
   overflow-wrap: break-word;
   letter-spacing: .2px;

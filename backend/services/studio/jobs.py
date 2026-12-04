@@ -71,8 +71,10 @@ def export(project_id, draft, *, brand_outro=False, _variant_identity=None, html
     if template_registry.is_html_template(html_template) and template_registry.is_html_template(style['template']):
         job['html_template'] = html_template
         job['html_safe_area'] = safe_area
-    elif html_fallback == 'rank':
-        job['html_fallback'] = 'rank'
+    elif html_fallback in ('rank', 'aspect_mismatch'):
+        job['html_fallback'] = html_fallback
+        if html_fallback == 'aspect_mismatch':
+            job['template'] = 'classic'
         if template_registry.is_html_template(requested_template):
             job['requested_template'] = requested_template
     if _variant_identity is not None:
@@ -1010,6 +1012,38 @@ def _drafts_from_content_clips(
 
 def _content_drafts(project_id, plan, video, platforms=()):
     """Create drafts once from the selected content route, before platform derivation."""
+    try:
+        from backend.services.studio.features import auto_edit_v1_enabled
+        state = store.read(project_id) or {}
+        gen = state.get('generation') or {}
+        features = gen.get('features') or {}
+        workflow_mode = gen.get('workflow_mode')
+        if not workflow_mode:
+            from backend.core.database import SessionLocal
+            from backend.models.project import Project
+            with SessionLocal() as db:
+                proj = db.query(Project).filter(Project.id == project_id).first()
+                workflow_mode = ((getattr(proj, 'processing_config', None) or {}).get('smart_import') or {}).get('workflow_mode')
+        if workflow_mode == 'auto_edit' and auto_edit_v1_enabled(features):
+            from backend.services.studio import auto_edit
+            if not _project_has_subtitle(project_id):
+                try:
+                    from backend.utils.speech_recognizer import generate_subtitle_for_video
+                    generate_subtitle_for_video(video, output_path=video.parent / 'input.srt')
+                except Exception as asr_exc:  # noqa: BLE001 — keep Auto Edit resilient if ASR unavailable
+                    logger.warning('Auto Edit transcription skipped on %s: %s', project_id, asr_exc)
+            prefs = Preferences.model_validate(plan['preferences'])
+            source_duration = float(plan.get('source_duration') or intelligence._probe(video).get('duration') or 0)
+            return auto_edit.build_auto_edit_draft(
+                project_id,
+                video,
+                prefs,
+                source_duration=source_duration,
+                title=str(plan.get('title') or ''),
+                window=(plan.get('overrides') or {}).get('source_window'),
+            )
+    except Exception as exc:  # noqa: BLE001 — fail-safe back to classic clip route
+        logger.warning('Auto Edit v1 branch degraded to classic clip route on %s: %s', project_id, exc)
     route = plan.get('recommended_analysis', 'subtitle')
     prefs = Preferences.model_validate(plan['preferences'])
     if route == 'subtitle' or prefs.goal == 'content':
@@ -1086,12 +1120,13 @@ def _content_drafts(project_id, plan, video, platforms=()):
     if not intelligence.ready():
         raise UserFacingError('请先在设置中配置视觉理解模型')
     try:
-        if plan.get('content_type') == 'gameplay' and prefs.goal == 'highlight':
-            events, coverage = analyze(video, prefs, gameplay=True)
-        else:
-            events, coverage = analyze(video, prefs)
-        drafts = make_drafts(events, prefs, plan.get('overrides', {}).get('instruction', ''), source_duration=intelligence._probe(video).get('duration'))
         window = (plan.get('overrides') or {}).get('source_window')
+        analyze_kwargs = {'window': window} if isinstance(window, dict) and window.get('end') is not None else {}
+        if plan.get('content_type') == 'gameplay' and prefs.goal == 'highlight':
+            events, coverage = analyze(video, prefs, gameplay=True, **analyze_kwargs)
+        else:
+            events, coverage = analyze(video, prefs, **analyze_kwargs)
+        drafts = make_drafts(events, prefs, plan.get('overrides', {}).get('instruction', ''), source_duration=intelligence._probe(video).get('duration'))
         if isinstance(window, dict) and window.get('end') is not None:
             try:
                 win_start = float(window.get('start', 0) or 0)
@@ -1333,7 +1368,26 @@ def _apply_framing(project_id, value, strategy_id, video, burned, cache, portrai
     if scenes is None:
         # Drop tracks inherited from another platform's framing: they were computed for a different window.
         plain = [{**scene, 'crop_x': None, 'crop_track': None, 'framing_source': None, 'framing_adjusted': False} for scene in value['scenes']]
-        return {**value, 'scenes': plain, 'layout': fallback_layout}, framing
+        layout = fallback_layout
+        explicit_layout = None
+        try:
+            explicit_layout = (store.read(project_id).get('generation') or {}).get('portrait_layout')
+        except Exception:  # noqa: BLE001 - unit tests without persisted project state
+            explicit_layout = None
+        if explicit_layout in ('crop', 'blur'):
+            layout = explicit_layout
+        elif not interview and layout == 'blur':
+            # #796: an already-vertical source (height > width) should not get blurred top/bottom
+            # bars when no face track is available; keep 'crop' to fill 9:16 cleanly.
+            try:
+                from backend.services.publish_export import _probe
+                info = _probe(video) or {}
+                sw, sh = int(info.get('width') or 0), int(info.get('height') or 0)
+                if sw > 0 and sh > 0 and sh > sw:
+                    layout = 'crop'
+            except Exception:  # noqa: BLE001
+                pass
+        return {**value, 'scenes': plain, 'layout': layout}, framing
     layout = 'crop' if portrait_crop or not interview else 'window'
     return {**value, 'scenes': scenes, 'layout': layout}, framing
 
@@ -2619,6 +2673,9 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
             'output_captions': load_output_captions().enabled,
             'auto_start': options.auto_start,
             'portrait_style': options.portrait_style,
+            **({'portrait_layout': options.portrait_layout} if getattr(options, 'portrait_layout', 'auto') != 'auto' else {}),
+            **({'workflow_mode': options.workflow_mode} if getattr(options, 'workflow_mode', 'clip') not in (None, '', 'clip') else {}),
+            **({'motion_skin': options.motion_skin} if getattr(options, 'motion_skin', 'kinetic_frameless') not in (None, '', 'kinetic_frameless') else {}),
             **({'html_template': options.html_template} if getattr(options, 'html_template', None) else {}),
             **({'recommended_template': options.recommended_template} if getattr(options, 'recommended_template', None) else {}),
             **({'accepted_recommendation': options.html_template == options.recommended_template} if getattr(options, 'recommended_template', None) and getattr(options, 'html_template', None) else {}),

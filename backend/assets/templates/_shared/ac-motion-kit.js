@@ -76,8 +76,9 @@
 
     if (card.kind === 'keyword_pop') {
       if (card.depth_layer === 'back') {
-        return '<div class="ac-mk-kw-back"><div class="ac-mk-kw-giant">' + esc(p.text || '') + '</div>' +
-          (p.sub ? '<div class="ac-mk-kw-giant-sub">' + esc(p.sub) + '</div>' : '') + '</div>';
+        return '<div class="ac-mk-kw-back">' +
+          (p.sub ? '<div class="ac-mk-kw-giant-kicker">' + esc(p.sub) + '</div>' : '') +
+          '<div class="ac-mk-kw-giant">' + esc(p.text || '') + '</div></div>';
       }
       return '<div class="ac-mk-kw-front"><div class="ac-mk-kw-stamp">' + esc(p.text || '') + '</div>' +
         (p.sub ? '<div class="ac-mk-kw-sub-front">' + esc(p.sub) + '</div>' : '') + '</div>';
@@ -258,13 +259,41 @@
       slot.className = 'ac-mk-slot ' + (isBack ? 'layer-back' : 'zone-' + (card.zone || 'lower_mid'));
       if (!isBack && card.top_px) slot.style.top = card.top_px + 'px';
       slot.dataset.cardId = card.id;
-      slot.innerHTML = buildCardHtml(card, skin);
+      var csFrame = null;
+      if (card.kind === 'custom_scene') {
+        var cp = card.props || {};
+        var csVars = getComputedStyle(stage);
+        var inhCss = ':root{' +
+          '--ac-accent:' + (csVars.getPropertyValue('--ac-accent').trim() || '#F59E0B') + ';' +
+          '--ac-ink:' + (csVars.getPropertyValue('--ac-ink').trim() || '#FAF8F5') + ';' +
+          '--ac-surface:' + (csVars.getPropertyValue('--ac-surface').trim() || '#141416') + ';' +
+          '--ac-display:' + (csVars.getPropertyValue('--ac-display').trim() || 'sans-serif') + ';' +
+          '--ac-mono:' + (csVars.getPropertyValue('--ac-mono').trim() || 'monospace') + ';' +
+          '--ac-font-scale:' + (csVars.getPropertyValue('--ac-font-scale').trim() || '1') + ';' +
+          '--ac-p:0;--ac-t:0;}' +
+          'html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;overflow:hidden;}' +
+          '.mk-cs-root{width:100%;height:100%;display:flex;align-items:center;justify-content:center;}' +
+          '.mk-cs-root svg{max-width:100%;max-height:100%;display:block;}' +
+          '*,*::before,*::after{animation-play-state:paused!important;}';
+        csFrame = document.createElement('iframe');
+        csFrame.className = 'mk-cs-frame';
+        csFrame.setAttribute('sandbox', 'allow-same-origin');
+        csFrame.setAttribute('scrolling', 'no');
+        csFrame.srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8">' +
+          '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; script-src \'none\';">' +
+          '<style>' + inhCss + String(cp.css_scoped || '') + '</style></head>' +
+          '<body><div class="mk-cs-root" data-cs-id="' + esc(card.id) + '">' + String(cp.markup || '') + '</div></body></html>';
+        slot.appendChild(csFrame);
+      } else {
+        slot.innerHTML = buildCardHtml(card, skin);
+      }
       slot.style.opacity = '0';
       stage.appendChild(slot);
       var kpiEl = slot.querySelector('[data-kpi]');
       return {
         card: card,
         el: slot,
+        csFrame: csFrame,
         kpiEl: kpiEl,
         kpiParsed: kpiEl ? parseNumeric(kpiEl.textContent) : null,
         ruleEl: slot.querySelector('.mk-rule, .mk-list-top-rule, .mk-swipe, .mk-chap-rule'),
@@ -390,6 +419,19 @@
             h += ':s' + si + '=' + sOp + (si === actS ? '!' : '');
           }
         }
+        // custom_scene Zero-JS deterministic CSS variable scrubbing (--ac-t, --ac-p)
+        if (c.kind === 'custom_scene' && e.csFrame) {
+          var csT = Math.max(0, t - c.start);
+          var csP = clamp01(csT / Math.max(0.05, c.end - c.start));
+          try {
+            var csDoc = e.csFrame.contentDocument;
+            if (csDoc && csDoc.documentElement) {
+              csDoc.documentElement.style.setProperty('--ac-t', csT.toFixed(3));
+              csDoc.documentElement.style.setProperty('--ac-p', csP.toFixed(4));
+            }
+          } catch (_err) { /* sandboxed iframe not ready yet */ }
+          h += ':cs=' + quant(csP, 0.02);
+        }
         hashParts.push(c.id + ':' + h);
       }
 
@@ -435,6 +477,7 @@
       });
     }
 
+    global.__AC_SEEK__ = renderFrame;
     return { renderFrame: renderFrame, occupiedRects: occupiedRects };
   }
 

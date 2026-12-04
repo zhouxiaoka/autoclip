@@ -3,7 +3,7 @@
  * Driven by backend/presets/provider_presets.json. No React, no telemetry payloads.
  */
 import { PROVIDERS, type ProviderKey } from './providers'
-import { dynamicProviderVisibleForLocale, promotionCurrentlyPromoted, promotionDelisted, promotionEligible, promotionRank } from './sponsorPromoState'
+import { dynamicProviderVisibleForLocale, promotionCurrentlyPromoted, promotionDelisted, promotionEligible, promotionPinnedTop, promotionRank } from './sponsorPromoState'
 import { compareRecommended, displayCatalogGroup, qualityFor } from './providerQuality'
 import { getProvider, listAllProviders, resolveProviderId, type ProviderGroupId, type ProviderPreset } from './providerPresets'
 import { cleanBinding, newConnection, presetKey, endpointProviderReady } from './modelSettingsLogic'
@@ -98,13 +98,15 @@ export function groupCatalog(presets: ProviderPreset[]): Record<ProviderGroupId,
     groups[group].push(preset)
   }
   groups.recommended.sort((a, b) => {
+    const cmp = compareRecommended(
+      { sponsor: Boolean(a.sponsor) || promotionCurrentlyPromoted(a.id), pinned_top: promotionPinnedTop(a.id), success_tier: a.success_tier, success_rate: qualityFor(a.id)?.success_rate },
+      { sponsor: Boolean(b.sponsor) || promotionCurrentlyPromoted(b.id), pinned_top: promotionPinnedTop(b.id), success_tier: b.success_tier, success_rate: qualityFor(b.id)?.success_rate },
+    )
+    if (cmp !== 0) return cmp
     const left = promotionRank(a.id)
     const right = promotionRank(b.id)
     if (left !== null && right !== null && left !== right) return left - right
-    return compareRecommended(
-      { sponsor: Boolean(a.sponsor) || promotionCurrentlyPromoted(a.id), success_tier: a.success_tier, success_rate: qualityFor(a.id)?.success_rate },
-      { sponsor: Boolean(b.sponsor) || promotionCurrentlyPromoted(b.id), success_tier: b.success_tier, success_rate: qualityFor(b.id)?.success_rate },
-    )
+    return 0
   })
   return groups
 }

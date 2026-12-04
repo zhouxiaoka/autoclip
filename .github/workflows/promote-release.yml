@@ -26,7 +26,7 @@ on:
 
 permissions:
   contents: write
-  actions: read
+  actions: write
 
 concurrency:
   group: release-promotion
@@ -97,6 +97,7 @@ jobs:
           fi
 
       - name: Promote
+        id: promote
         if: inputs.action == 'promote'
         run: |
           gh release edit "$TAG" --prerelease=false --latest
@@ -146,3 +147,54 @@ jobs:
             https://api.github.com/repos/zhouxiaoka/autoclip_intro/dispatches \
             -d "{\"event_type\":\"autoclip-release\",\"client_payload\":{\"tag\":\"$current\"}}"
           echo "已通知官网同步到 $current"
+
+      # 正式转正后自动同步 PyPI（autoclip-mcp）：推送 mcp-vX.Y.Z 并显式派发 publish-pypi.yml。
+      # 沿用 pypi environment 的 mcp-v* tag 保护策略，不削弱 OIDC 权限；仅在 Promote 步骤已成功且未取消时执行，不受官网通知瞬时失败阻断。
+      - name: Sync autoclip-mcp to PyPI
+        if: ${{ !cancelled() && inputs.action == 'promote' && steps.promote.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" --json isDraft,isPrerelease > /tmp/pypi-release.json; then
+            echo "::error::无法读取 $TAG 的 Release 状态，跳过 PyPI 同步"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, sys
+          rel = json.load(open("/tmp/pypi-release.json"))
+          if rel.get("isDraft") or rel.get("isPrerelease"):
+              sys.exit(2)
+          PY
+          TARGET_COMMIT=$(git rev-parse "$TAG^{commit}")
+          EXPECTED_VER="${TAG#v}"
+          PY_VER=$(git show "$TAG:pyproject.toml" | python3 -c 'import sys, tomllib; d = tomllib.loads(sys.stdin.read())["project"]; assert d["name"] == "autoclip-mcp", d["name"]; print(d["version"])')
+          if [ "$PY_VER" != "$EXPECTED_VER" ]; then
+            echo "::error::pyproject.toml version ($PY_VER) does not match promoted tag $TAG"
+            exit 1
+          fi
+          MCP_TAG="mcp-$TAG"
+          EXISTING_COMMIT=$(git ls-remote --tags origin "refs/tags/$MCP_TAG^{}" | awk '{print $1}')
+          if [ -z "$EXISTING_COMMIT" ]; then
+            EXISTING_COMMIT=$(git ls-remote --tags origin "refs/tags/$MCP_TAG" | awk '{print $1}')
+          fi
+          if [ -n "$EXISTING_COMMIT" ]; then
+            if [ "$EXISTING_COMMIT" != "$TARGET_COMMIT" ]; then
+              echo "::error::$MCP_TAG 已存在但指向 $EXISTING_COMMIT（期望 $TARGET_COMMIT），拒绝修改已有 tag"
+              exit 1
+            fi
+            echo "$MCP_TAG 已存在于远端且指向 $TARGET_COMMIT"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$MCP_TAG" "$TARGET_COMMIT" -m "Publish autoclip-mcp $EXPECTED_VER to PyPI (auto-synced from $TAG promotion)"
+            git push origin "refs/tags/$MCP_TAG"
+          fi
+          if curl -sSf "https://pypi.org/pypi/autoclip-mcp/$EXPECTED_VER/json" >/dev/null 2>&1; then
+            echo "PyPI 已存在 autoclip-mcp==$EXPECTED_VER，跳过重复派发"
+            echo "PyPI 已同步：autoclip-mcp==$EXPECTED_VER 已上线" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh api --method POST \
+            "/repos/$GH_REPO/actions/workflows/publish-pypi.yml/dispatches" \
+            -f "ref=$MCP_TAG" \
+            -f "inputs[target]=pypi"
+          echo "已自动同步 $MCP_TAG 并触发 Publish autoclip-mcp to PyPI" >> "$GITHUB_STEP_SUMMARY"

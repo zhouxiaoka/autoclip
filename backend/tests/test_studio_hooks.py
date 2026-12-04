@@ -126,6 +126,7 @@ def test_http_hook_variants_route(monkeypatch):
         },
     )
 
+    monkeypatch.setenv('AUTOCLIP_FLAGS', 'studio_hook_studio_v1=on')
     app = FastAPI()
     app.include_router(studio_api.router, prefix='/api/v1/studio')
     app.dependency_overrides[get_db] = lambda: None

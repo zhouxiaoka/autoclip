@@ -140,7 +140,7 @@ python scripts/internal_acceptance.py init \
 
 原证据逐件保持字节与时间，全部 origin/build/provenance/raw/runtime/diff/fresh 文件归档到新 bundle。旧文件可以加来源前缀改文件名但不能改内容/哈希；basename `acceptance.json`、`receipt.json` 保留给当前主记录。原生产私密资料仍只留本地，公开的只能是人工审查后的脱敏真实摘要，不能伪造原执行身份。
 
-Internal 与 Release 使用同一行校验逻辑；当前 whole build、全部包/provenance/更新签名、必测矩阵、blockers、实名批准仍必需。观察期只能是当前 tag 构建后的真实执行和双平台样本，不能继承，hotfix 4 小时 / 常规 6 小时不变。旧 schema1 普通 release regression 摘要保持既有规则；一旦使用 inherited regression，也须满足完整 origin、断言和时间合同。
+Internal 与 Release 使用同一行校验逻辑；当前 whole build、全部包/provenance/更新签名、必测矩阵、blockers、实名批准仍必需。观察记录只能是当前 tag 构建后的真实执行和双平台样本，不能继承（无须为低流量 Pre-release 强制空等固定小时数，双端最终包均产出真实样本且无 blocker 后即可进入转正，并在转正后 T+2h / T+24h 盯盘真实大流量）。旧 schema1 普通 release regression 摘要保持既有规则；一旦使用 inherited regression，也须满足完整 origin、断言和时间合同。
 
 Internal/Release/Promote 的 `actions/checkout` 使用 **dispatch ref**，并非 source_commit/tag。将经审阅的 gate 改动、自身测试及脱敏证据提交到独立工具/证据分支，三步明确选同一个已审计 ref；输入的产品 source 和包 run 不变。Git 源对象不可用时校验失败，准备该 ref 时须使 origin/current 对象可读。只改变验收工具不重建产品，也不触发所有已通过产品 case 重跑。schema1 内部回执保留当前产品 commit/assets/run，附 manifest 与 gate 文件哈希、Actions 的实际 validator commit；冻结产品的 tag receipt 校验保持兼容。
 
@@ -163,7 +163,7 @@ python scripts/release_acceptance.py init \
 
 原始截图、用户素材、模型响应和生产监控导出只保留本地；证据摘要剔除密钥、机器个人路径和身份。人工审阅脱敏后，仅把 `acceptance.json` 与必要摘要放到 `docs/releases/vX.Y.Z/` 并提交。机器校验能验证完整性与一致性，不能代替验收者对内容真实性的负责。
 
-Pre-release 常规观察至少 **6 小时**，hotfix 至少 **4 小时**。两个平台都需要至少一个实际测试/试用设备及一个完成流程；零事件不能证明没有问题。观察记录包含：采样范围、设备与 flow 去重口径、自动生成成功/失败/保存情况、主要 Sentry code/phase、最新反馈、与旧版对比及样本不足的限制。未知原因的主流程失败要作为 blocker，不能填写 passed。部分可接受的降级要有明确范围、可恢复路径与验收结果。
+Pre-release 的核心作用是**转正前的安全隔离闸**（在最终签名包核验完成前不推给应用内自动更新与官网），不再强制空等 6 小时 / 4 小时。两个平台仍必须在当前 tag 构建完成后具备至少一个实际设备及一个完整完成流程；零事件不能证明没有问题。观察记录包含：采样范围、设备与 flow 去重口径、自动生成成功/失败/保存情况、主要 Sentry code/phase、最新反馈、与旧版对比及样本不足的限制。未知原因的主流程失败要作为 blocker，不能填写 passed。部分可接受的降级要有明确范围、可恢复路径与验收结果。转正为 Latest 接入真实自动更新流量后，须在 **T+2h** 快速止血巡检与 **T+24h / T+48h** 成功率复盘，高风险大特性优先通过 Feature Flag 灰度放量。
 
 Desktop Build 发布前自动生成 `build-provenance.json`，记录源提交、run ID 和最终文件哈希；人工重新填写哈希不能让另一份包冒充该构建。
 

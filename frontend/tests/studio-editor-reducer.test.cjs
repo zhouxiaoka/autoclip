@@ -79,3 +79,54 @@ test('editorReducer caps history at MAX_HISTORY (30)', () => {
   }
   assert.equal(st.past.length, mod.MAX_HISTORY)
 })
+
+test('COMMIT_SAVED with sentSnapshot settles to saved even when backend normalizes or reorders fields (no V253 autosave loop)', () => {
+  let st = mod.editorReducer(mod.initialEditorState, {
+    type: 'INIT',
+    draft: baseDraft,
+    serverSnapshot: JSON.stringify(baseDraft),
+  })
+  st = mod.editorReducer(st, { type: 'PATCH', changes: { title: 'Edited Title' } })
+  const sentSnapshot = JSON.stringify(st.draft)
+
+  // Backend returns normalized fields in a different key order with extra default properties
+  const normalizedServerDraft = {
+    updated_at: '2026-12-02T00:00:01Z',
+    revision: 3,
+    id: 'd1',
+    title: 'Edited Title',
+    hook: '',
+    scenes: [{ id: 's1', label: 'A', start: 0, end: 10, evidence: '' }],
+    language: 'source',
+    aspect: 'portrait',
+    layout: 'crop',
+    subtitles: true,
+    original_audio: true,
+    origin: 'ai',
+    html_template: 'classic',
+  }
+
+  st = mod.editorReducer(st, {
+    type: 'COMMIT_SAVED',
+    serverDraft: normalizedServerDraft,
+    preserveLocalIfChanged: true,
+    sentSnapshot,
+  })
+  assert.equal(st.saveStatus, 'saved')
+  assert.equal(mod.isDraftDirty(st), false)
+  assert.equal(st.draft.revision, 3)
+
+  // If user DOES edit locally while save is in flight, preserve their newer local edit
+  st = mod.editorReducer(st, { type: 'PATCH', changes: { title: 'In-flight 1' } })
+  const sent2 = JSON.stringify(st.draft)
+  st = mod.editorReducer(st, { type: 'PATCH', changes: { title: 'In-flight 2' } })
+  st = mod.editorReducer(st, {
+    type: 'COMMIT_SAVED',
+    serverDraft: { ...normalizedServerDraft, title: 'In-flight 1', revision: 4 },
+    preserveLocalIfChanged: true,
+    sentSnapshot: sent2,
+  })
+  assert.equal(st.saveStatus, 'dirty')
+  assert.equal(st.draft.title, 'In-flight 2')
+  assert.equal(st.draft.revision, 4)
+})

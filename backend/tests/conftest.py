@@ -79,6 +79,17 @@ def _no_ambient_telemetry(monkeypatch, request):
 
 
 @pytest.fixture(autouse=True)
+def _clear_thinking_param_rejection_cache():
+    mod = sys.modules.get("backend.core.llm_providers")
+    if mod is not None and hasattr(mod, "clear_thinking_param_rejection_cache"):
+        mod.clear_thinking_param_rejection_cache()
+    yield
+    mod = sys.modules.get("backend.core.llm_providers")
+    if mod is not None and hasattr(mod, "clear_thinking_param_rejection_cache"):
+        mod.clear_thinking_param_rejection_cache()
+
+
+@pytest.fixture(autouse=True)
 def _studio_render_follows_executor(monkeypatch):
     # Tests stub `jobs.executor` to run work inline; keep renders on that stub instead of
     # the real background render worker. Tests that target `render_executor` override this.

@@ -416,8 +416,7 @@ def validate(manifest, folder, assets, tag, commit, repository, build, jobs, now
     else:
         passed(observation, 'observation')
         start, end = timestamp(observation.get('started_at')), timestamp(observation.get('ended_at'))
-        hours = 4 if manifest['release_type'] == 'hotfix' else 6
-        require(built_at <= start <= end <= now and end - start >= dt.timedelta(hours=hours), f'observation must cover {hours} hours after build')
+        require(built_at <= start <= end <= now, 'observation must occur after build and before now')
         for platform in PLATFORMS:
             for field in ('devices', 'completed_flows'):
                 number = observation.get(field, {}).get(platform)

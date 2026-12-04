@@ -110,7 +110,7 @@ def test_news_and_cinema_overlay_can_start(tmp_path, monkeypatch):
     (root / 'raw').mkdir()
     source = root / 'raw' / 'input.mp4'
     overlay = tmp_path / 'overlay.mp4'
-    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=30:d=1', '-f', 'lavfi', '-i', 'sine=f=440:d=1', '-shortest', '-y', str(source)], check=True, capture_output=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=90x160:r=30:d=1', '-f', 'lavfi', '-i', 'sine=f=440:d=1', '-shortest', '-y', str(source)], check=True, capture_output=True)
     subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=white@0.3:s=64x64:d=1,format=rgba', '-y', str(overlay)], check=True, capture_output=True)
 
     def fake_overlay(*args, **_kwargs):

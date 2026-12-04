@@ -1483,3 +1483,46 @@ def test_fallback_mirror_still_enforces_signature_and_watermark(tmp_path, profil
     stage["doc"] = bad
     assert client.refresh_sync() == "unsigned"
     assert client.view(locale="zh")["sequence"] == 85
+
+
+def test_order_zero_or_negative_exposes_pinned_top_without_breaking_default_positive_orders(tmp_path, profiles):
+    private, public = _keys()
+    # 1. Default positive orders (>= 1): pinned_top is omitted (DeepSeek / DashScope stay #1, #2).
+    default_payload = _payload(
+        sequence=90,
+        schema=sponsor_promo.SCHEMA_V2,
+        max_app="1.9.9",
+        providers=[_dynamic_provider()],
+        sponsors=[
+            {"id": "cloudgw", "order": 1, "status": "healthy", "new_user_default": True, "locales": ["zh", "en"]},
+            {"id": "apimart", "order": 2, "status": "healthy", "locales": ["zh"]},
+        ],
+    )
+    client = _client(tmp_path / "pos", private, public, lambda *_a, **_kw: _envelope(private, default_payload))
+    client.app_version = "1.6.8"
+    assert client.refresh_sync() == "ok"
+    pos_view = client.view(locale="zh")
+    assert "pinned_top" not in pos_view
+    assert "pinned_top" not in pos_view["by_locale"]["zh"]
+    assert "pinned_top" not in pos_view["by_locale"]["en"]
+
+    # 2. Non-positive orders (<= 0): exposed in pinned_top in ascending order, scoped per locale.
+    pinned_payload = _payload(
+        sequence=91,
+        schema=sponsor_promo.SCHEMA_V2,
+        max_app="1.9.9",
+        providers=[_dynamic_provider()],
+        sponsors=[
+            {"id": "cloudgw", "order": 0, "status": "healthy", "new_user_default": True, "locales": ["zh", "en"]},
+            {"id": "apimart", "order": -1, "status": "healthy", "locales": ["zh"]},
+            {"id": "cometapi", "order": 1, "status": "healthy", "locales": ["en"]},
+        ],
+    )
+    client2 = _client(tmp_path / "pin", private, public, lambda *_a, **_kw: _envelope(private, pinned_payload))
+    client2.app_version = "1.6.8"
+    assert client2.refresh_sync() == "ok"
+    zh_view = client2.view(locale="zh")
+    assert zh_view["pinned_top"] == ["apimart", "cloudgw"]
+    assert zh_view["by_locale"]["zh"]["pinned_top"] == ["apimart", "cloudgw"]
+    assert zh_view["by_locale"]["en"]["pinned_top"] == ["cloudgw"]
+    assert zh_view["by_locale"]["en"]["choices"] == ["cloudgw", "cometapi", "other"]

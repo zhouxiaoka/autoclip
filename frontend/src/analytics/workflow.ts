@@ -92,7 +92,7 @@ export function safeStudioProperties(value: Record<string, unknown> | null = {})
     input: ['mouse', 'keyboard'],
     error_kind: ['decode', 'stalled', 'unsupported', 'unknown'],
     encoder: ['libx264', 'h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_videotoolbox'],
-    downgrade_reason: ['none', 'over_budget', 'missing_runtime', 'intel_mac_unverified', 'rank', 'flag_off', 'capture', 'encode'],
+    downgrade_reason: ['none', 'over_budget', 'missing_runtime', 'intel_mac_unverified', 'rank', 'flag_off', 'aspect_mismatch', 'capture', 'encode'],
     failure_reason: ['none', 'capture', 'encode', 'runtime', 'timeout', 'unknown'],
     os: ['macos', 'windows', 'linux', 'unknown'],
     stage: ['pre_import', 'results_chip', 'editor'],

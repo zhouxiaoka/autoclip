@@ -76,6 +76,9 @@ export default defineConfig(({ mode, command }) => {
     server: {
       port: 3000,
       strictPort: true, // 如果端口被占用则报错，而不是自动切换
+      fs: {
+        allow: ['..'] // 允许 dev 模式读取 ../backend/assets/example 封面等共享静态资源
+      },
       hmr: {
         overlay: false // 禁用错误覆盖层
       },

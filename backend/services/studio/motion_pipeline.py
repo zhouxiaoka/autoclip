@@ -16,6 +16,7 @@ import hashlib
 import json
 import logging
 import math
+import re
 import shutil
 import struct
 import subprocess
@@ -71,6 +72,73 @@ class MotionV3Bundle:
     sfx_files: dict[str, Path] = field(default_factory=dict)
 
 
+_CJK_CHAR_RE = re.compile(r'[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]')
+_CJK_SPLIT_RE = re.compile(r'[，。！？；：、,.!?;:\s]+')
+_CJK_RUN_RE = re.compile(r'[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*|[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+|[^\s]')
+
+
+def _slice_text_for_overlap(text: str, r_start: float, r_end: float, ov0: float, ov1: float) -> str:
+    """Proportionally slice a long SRT entry when Auto Edit splits it across multiple speech scenes."""
+    r_dur = r_end - r_start
+    if not text or r_dur <= 0.25 or (ov0 <= r_start + 0.15 and ov1 >= r_end - 0.15):
+        return text
+    n = len(text)
+    i0 = max(0, min(n, int(round(((ov0 - r_start) / r_dur) * n))))
+    i1 = max(i0, min(n, int(round(((ov1 - r_start) / r_dur) * n))))
+    if not _CJK_CHAR_RE.search(text):
+        # Snap Latin/space-delimited text to nearest word boundary
+        while i0 > 0 and i0 < n and not text[i0 - 1].isspace():
+            i0 -= 1
+        while i1 < n and not text[i1].isspace():
+            i1 += 1
+    else:
+        # Never slice mid-acronym for embedded ASCII alphanumeric tokens (e.g. SOC, POP, VC)
+        while i0 > 0 and i0 < i1 and text[i0 - 1].isascii() and text[i0 - 1].isalnum():
+            i0 += 1
+        while i1 > 0 and i1 < n and text[i1].isascii() and text[i1].isalnum():
+            i1 += 1
+    sliced = text[i0:i1].strip(' ，。！？；：、,.!?;:')
+    return sliced or text
+
+
+def _tokenize_caption_text(text: str) -> list[str]:
+    """Tokenize caption text into anchorable WordTokens (space-split for Latin, clause/chunk split for CJK)."""
+    cleaned = (text or '').strip()
+    if not cleaned:
+        return []
+    if not _CJK_CHAR_RE.search(cleaned):
+        return cleaned.split()
+    tokens: list[str] = []
+    for clause in _CJK_SPLIT_RE.split(cleaned):
+        clause = clause.strip()
+        if not clause:
+            continue
+        if len(clause) <= 6:
+            tokens.append(clause)
+            continue
+        # Keep embedded Latin/number acronyms (e.g. SOC, POP, VC, A20) intact while chunking long CJK runs
+        buf = ''
+        for seg in _CJK_RUN_RE.findall(clause):
+            if _CJK_CHAR_RE.search(seg):
+                for ch in seg:
+                    buf += ch
+                    if len(buf) >= 5:
+                        tokens.append(buf)
+                        buf = ''
+            else:
+                if buf and len(buf) + len(seg) > 7:
+                    tokens.append(buf)
+                    buf = seg
+                else:
+                    buf += seg
+                if len(buf) >= 6:
+                    tokens.append(buf)
+                    buf = ''
+        if buf:
+            tokens.append(buf)
+    return tokens
+
+
 def extract_word_tokens_from_entries(entries: list[dict[str, Any]], scenes: list[Any]) -> tuple[list[WordToken], float]:
     """Build output-timeline WordTokens from AutoClip subtitle entries + Draft scenes."""
     words: list[WordToken] = []
@@ -89,8 +157,8 @@ def extract_word_tokens_from_entries(entries: list[dict[str, Any]], scenes: list
                 continue
             ov0 = max(s_start, r_start)
             ov1 = min(s_end, r_end)
-            text = str(row.get('text') or '').strip()
-            parts = text.split()
+            text = _slice_text_for_overlap(str(row.get('text') or '').strip(), r_start, r_end, ov0, ov1)
+            parts = _tokenize_caption_text(text)
             if not parts:
                 continue
             step = max(0.08, (ov1 - ov0) / len(parts))
@@ -137,6 +205,120 @@ def synth_local_sfx(sfx_dir: Path) -> dict[str, Path]:
     }
 
 
+def sample_portrait_framing(
+    video: Path,
+    duration: float,
+    *,
+    max_samples: int = 60,
+) -> list[dict[str, Any]] | None:
+    """Sample real speaker face boxes on a portrait video using AutoClip's framing YuNet detector.
+
+    Returns ``[{'t': float, 'has_face': bool, 'face_box': [x, y, w, h]}]`` in 1080x1920 pixel
+    coordinates, or ``None`` cleanly when OpenCV/YuNet is unavailable.
+    """
+    if duration <= 0.2 or not video.is_file():
+        return None
+    try:
+        from backend.services.studio import framing
+
+        cv2 = framing.load_cv2()
+        if cv2 is None or not framing.MODEL.is_file():
+            return None
+        sample_w, sample_h = 270, 480
+        fps_sample = min(1.0, max_samples / max(1.0, duration))
+        proc = subprocess.run(
+            [
+                get_ffmpeg_path(),
+                '-v', 'error',
+                '-i', str(video),
+                '-vf', f'fps={fps_sample:.4f},scale={sample_w}:{sample_h}',
+                '-f', 'rawvideo',
+                '-pix_fmt', 'bgr24',
+                '-',
+            ],
+            capture_output=True,
+            timeout=max(15.0, min(60.0, duration)),
+            check=False,
+        )
+        if proc.returncode != 0 or not proc.stdout:
+            return None
+
+        import numpy as np
+
+        frame_bytes = sample_w * sample_h * 3
+        n_frames = len(proc.stdout) // frame_bytes
+        if n_frames <= 0:
+            return None
+        sx, sy = W / float(sample_w), H / float(sample_h)
+        samples: list[dict[str, Any]] = []
+        with framing._detector_lock:
+            detector = framing._detector(cv2, sample_w, sample_h, score=framing.TRACK_SCORE)
+            for idx in range(min(n_frames, max_samples)):
+                raw = proc.stdout[idx * frame_bytes : (idx + 1) * frame_bytes]
+                frame = np.frombuffer(raw, dtype=np.uint8).reshape((sample_h, sample_w, 3))
+                _, faces = detector.detect(frame)
+                t = round(idx / fps_sample, 3)
+                if faces is not None and len(faces) > 0:
+                    best = max(faces, key=lambda f: float(f[2]) * float(f[3]))
+                    fx, fy, fw, fh = float(best[0]) * sx, float(best[1]) * sy, float(best[2]) * sx, float(best[3]) * sy
+                    samples.append({'t': t, 'has_face': True, 'face_box': [round(fx), round(fy), round(fw), round(fh)]})
+                else:
+                    samples.append({'t': t, 'has_face': False, 'face_box': None})
+        return samples or None
+    except Exception as exc:  # noqa: BLE001 — optional runtime, fall back cleanly
+        logger.debug('sample_portrait_framing skipped: %s', exc)
+        return None
+
+
+CUSTOM_SCENE_MIN_COVERAGE = 0.005
+CUSTOM_SCENE_MAX_COVERAGE = 0.65
+
+
+def check_custom_scene_pixel_coverage(
+    png_path: Path,
+    box: tuple[int, int, int, int] | None = None,
+) -> tuple[bool, float]:
+    """Measure non-transparent pixel coverage (alpha > 10) for a rendered custom_scene frame.
+
+    Returns ``(passed, ratio)`` where ``passed`` requires ``0.5% <= ratio <= 65%`` to catch
+    blank/broken SVGs (< 0.5%) and full-screen occluding blobs (> 65%).
+    """
+    from PIL import Image
+
+    with Image.open(png_path) as im:
+        rgba = im.convert('RGBA')
+        if box is not None:
+            x, y, w, h = box
+            x0 = max(0, min(rgba.width - 1, int(x)))
+            y0 = max(0, min(rgba.height - 1, int(y)))
+            x1 = max(x0 + 1, min(rgba.width, int(x + w)))
+            y1 = max(y0 + 1, min(rgba.height, int(y + h)))
+            rgba = rgba.crop((x0, y0, x1, y1))
+        alpha = rgba.getchannel('A')
+        hist = alpha.histogram()
+        total = max(1, rgba.width * rgba.height)
+        opaque = sum(hist[11:])
+        ratio = opaque / float(total)
+        return (CUSTOM_SCENE_MIN_COVERAGE <= ratio <= CUSTOM_SCENE_MAX_COVERAGE), round(ratio, 5)
+
+
+def degrade_custom_scene_card(payload: dict[str, Any], card_id: str) -> dict[str, Any]:
+    """Silently replace a failed custom_scene card with its built-in fallback_kind or drop it."""
+    from backend.services.studio.motion_spec_v3 import BUILTIN_CARD_KINDS
+
+    new_cards: list[dict[str, Any]] = []
+    for c in payload.get('cards') or []:
+        if c.get('id') != card_id:
+            new_cards.append(c)
+            continue
+        props = c.get('props') if isinstance(c.get('props'), dict) else {}
+        fb_kind = props.get('fallback_kind')
+        fb_props = props.get('fallback_props')
+        if fb_kind in BUILTIN_CARD_KINDS and isinstance(fb_props, dict) and fb_props:
+            new_cards.append({**c, 'kind': fb_kind, 'props': dict(fb_props), 'depth_layer': 'front'})
+    return {**payload, 'cards': new_cards}
+
+
 def _render_kit_layer_ffv1(
     payload: dict[str, Any],
     *,
@@ -170,7 +352,8 @@ def _render_kit_layer_ffv1(
         f'{css_text}</style></head><body><div id="root"></div><script>{js_text}</script>'
         f'<script>window.__kit=window.ACMotionKit.mount(document.getElementById("root"),'
         f'{safe_payload_json},{{layer:{safe_layer_json}}});'
-        f'window.renderFrame=function(t){{return window.__kit.renderFrame(t);}};</script></body></html>',
+        f'window.renderFrame=function(t){{return window.__kit.renderFrame(t);}};'
+        f'window.__AC_SEEK__=window.renderFrame;</script></body></html>',
         encoding='utf-8',
     )
 
@@ -186,8 +369,51 @@ def _render_kit_layer_ffv1(
         except Exception:
             browser = p.chromium.launch(headless=True, channel='chrome')
         page = browser.new_page(viewport={'width': W, 'height': H}, device_scale_factor=1)
+        # Hard-block all external network egress (Zero-JS / zero-SSRF sandbox guarantee)
+        page.route(
+            '**/*',
+            lambda route: route.continue_()
+            if route.request.url.startswith(('file://', 'data:', 'about:'))
+            else route.abort(),
+        )
         page.goto(html_path.resolve().as_uri(), wait_until='load')
         page.evaluate('() => document.fonts.ready')
+
+        # Pixel-level QC gate for any custom_scene card: 0.5% <= non-transparent coverage <= 65%
+        if layer == 'front':
+            cs_cards = [c for c in (payload.get('cards') or []) if c.get('kind') == 'custom_scene']
+            for cs in cs_cards:
+                mid_t = (float(cs.get('start', 0.0)) + float(cs.get('end', 1.0))) / 2.0
+                page.evaluate('t => window.__AC_SEEK__(t)', mid_t)
+                qc_png = work_dir / f"cs_qc_{cs.get('id', 'cs')}.png"
+                cs_id = str(cs.get('id', ''))
+                frame_loc = page.locator(f'[data-card-id="{cs_id}"] iframe.mk-cs-frame')
+                if frame_loc.count() > 0:
+                    page.evaluate("() => { const s = document.querySelector('.ac-mk-chest-scrim'); if (s) s.style.display = 'none'; }")
+                    try:
+                        frame_loc.first.screenshot(path=str(qc_png), omit_background=True)
+                    finally:
+                        page.evaluate("() => { const s = document.querySelector('.ac-mk-chest-scrim'); if (s) s.style.display = ''; }")
+                    ok_cov, cov = check_custom_scene_pixel_coverage(qc_png)
+                else:
+                    ok_cov, cov = False, 0.0
+                if not ok_cov:
+                    logger.warning(
+                        'custom_scene %s failed pixel QC (coverage=%.4f not in [%.3f, %.2f]); degrading to fallback',
+                        cs.get('id'),
+                        cov,
+                        CUSTOM_SCENE_MIN_COVERAGE,
+                        CUSTOM_SCENE_MAX_COVERAGE,
+                    )
+                    browser.close()
+                    degraded = degrade_custom_scene_card(payload, str(cs.get('id')))
+                    return _render_kit_layer_ffv1(
+                        degraded,
+                        win_start=win_start,
+                        win_end=win_end,
+                        work_dir=work_dir,
+                        layer=layer,
+                    )
 
         last_digest = None
         for idx in range(total_frames):
@@ -336,6 +562,9 @@ def enhance_rendered_clip(
         words, duration = extract_word_tokens_from_entries(entries, list(getattr(draft, 'scenes', []) or []))
         if not words or duration < 4.0:
             return False
+
+        if framing_samples is None:
+            framing_samples = sample_portrait_framing(rendered_path, duration)
 
         payload = plan_motion_spec_v3(
             words,
