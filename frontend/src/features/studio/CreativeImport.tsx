@@ -222,6 +222,9 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     try { node.scrollIntoView({ block: 'center' }) } catch { /* not a browser */ }
   }, [assist])
   const [platforms, setPlatforms] = useState<string[]>(restored?.platforms || initialPlatforms.current.platforms)
+  const autoEditFlag = useFlag('studio_auto_edit_v1') === true
+  const [workflowMode, setWorkflowMode] = useState<'clip' | 'auto_edit'>('clip')
+  const [motionSkin, setMotionSkin] = useState<'kinetic_frameless' | 'warm_paper_collage' | 'swiss_editorial'>('kinetic_frameless')
   const [preferences, setPreferences] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -592,6 +595,10 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       const templateFields = templateImportFields(templatesOn, options.html_template, recommendation)
       if (templateFields.html_template) body.append('html_template', templateFields.html_template)
       if (templateFields.recommended_template) body.append('recommended_template', templateFields.recommended_template)
+      if (autoEditFlag) {
+        body.append('workflow_mode', workflowMode)
+        body.append('motion_skin', motionSkin)
+      }
       const baseFeatures = featureSnapshot()
       const features = isLowSpecHardware() && !flagAssigned('render_top_first')
         ? { ...baseFeatures, render_top_first: 'top3' as const }
@@ -742,6 +749,26 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
         </div>}
         <div style={{ marginTop: 10 }}>{replayPicker}</div>
       </> : <>
+        {autoEditFlag && <div className="studio-row" style={{ marginBottom: 8, gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Segmented ariaLabel={t('studio.autoEdit.title')} value={workflowMode} onChange={v => { if (!busy) setWorkflowMode(v as 'clip' | 'auto_edit') }}
+            options={[
+              { value: 'clip', label: t('studio.mode.clip') },
+              { value: 'auto_edit', label: t('studio.autoEdit.title') },
+            ]} />
+          {workflowMode === 'auto_edit' && <Select
+            size="small"
+            disabled={busy}
+            aria-label={t('studio.autoEdit.skinLabel')}
+            value={motionSkin}
+            onChange={v => setMotionSkin(v)}
+            style={{ minWidth: 168 }}
+            options={[
+              { value: 'kinetic_frameless', label: t('studio.autoEdit.skin.kinetic_frameless') },
+              { value: 'warm_paper_collage', label: t('studio.autoEdit.skin.warm_paper_collage') },
+              { value: 'swiss_editorial', label: t('studio.autoEdit.skin.swiss_editorial') },
+            ]}
+          />}
+        </div>}
         <div className="studio-row"><Segmented ariaLabel={t("导入来源")} value={source} onChange={v => {
           if (busy || v === source) return
           clearPreview(); setPending(null)

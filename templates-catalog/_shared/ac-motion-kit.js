@@ -174,7 +174,7 @@
       var qHtml = esc(p.quote || '');
       if (p.highlight) {
         var hiEsc = esc(p.highlight);
-        qHtml = qHtml.replace(hiEsc, '<mark>' + hiEsc + '</mark>');
+        qHtml = qHtml.replace(hiEsc, function () { return '<mark>' + hiEsc + '</mark>'; });
       }
       var meta = [p.author, p.source].filter(Boolean).join(' // ');
       if (isPaper) {
@@ -382,7 +382,7 @@
           }
           for (var si = 0; si < e.stepEls.length; si++) {
             var revS = (steps[si] && steps[si].reveal_at) || c.start;
-            var sOp = t < revS ? 0.35 : (si === actS ? 1.0 : 0.86);
+            var sOp = t < revS ? 0.48 : (si === actS ? 1.0 : 0.86);
             e.stepEls[si].classList.toggle('is-active', si === actS);
             e.stepEls[si].classList.toggle('is-done', si < actS);
             e.stepEls[si].style.opacity = String(sOp);

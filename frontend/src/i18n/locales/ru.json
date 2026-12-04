@@ -2747,5 +2747,6 @@
   "studio.autoEdit.skinLabel": "Стиль графики",
   "studio.autoEdit.skin.kinetic_frameless": "Кино без рамок",
   "studio.autoEdit.skin.warm_paper_collage": "Тёплый бумажный коллаж",
-  "studio.autoEdit.skin.swiss_editorial": "Швейцарская сетка"
+  "studio.autoEdit.skin.swiss_editorial": "Швейцарская сетка",
+  "studio.mode.clip": "Нарезка клипов"
 }

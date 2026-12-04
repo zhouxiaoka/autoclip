@@ -2747,5 +2747,6 @@
   "studio.autoEdit.skinLabel": "Habillage visuel",
   "studio.autoEdit.skin.kinetic_frameless": "Cinéma sans cadre",
   "studio.autoEdit.skin.warm_paper_collage": "Collage papier chaud",
-  "studio.autoEdit.skin.swiss_editorial": "Éditorial suisse"
+  "studio.autoEdit.skin.swiss_editorial": "Éditorial suisse",
+  "studio.mode.clip": "Clips"
 }

@@ -412,6 +412,8 @@ class ImportOptions(BaseModel):
     max_clips: int | None = Field(default=None, ge=1, le=20)
     html_template: str | None = None
     recommended_template: str | None = None
+    workflow_mode: Literal['clip', 'auto_edit'] = 'clip'
+    motion_skin: Literal['kinetic_frameless', 'warm_paper_collage', 'swiss_editorial'] = 'kinetic_frameless'
     branding: BrandingOptions = Field(default_factory=BrandingOptions)
     source_window: SourceWindow | None = None
 

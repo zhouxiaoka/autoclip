@@ -317,6 +317,64 @@ class TestMotionSpecV3PR1(unittest.TestCase):
         self.assertEqual(by_id['ch1'].props['number'], '02')
         self.assertTrue(any(f.code == 'steps_truncated' for f in res.findings))
 
+    def test_motion_pipeline_word_extraction_sfx_and_silent_fallback(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from backend.services.studio import motion_pipeline
+        from backend.services.studio.models import Draft, Scene
+
+        draft = Draft(
+            id='d_test',
+            title='Test Clip',
+            aspect='portrait',
+            scenes=[Scene(id='s1', start=10.0, end=20.0), Scene(id='s2', start=25.0, end=35.0)],
+        )
+        entries = [
+            {'start': 10.5, 'end': 14.0, 'text': 'Fifty years ago I predicted neural nets'},
+            {'start': 26.0, 'end': 30.0, 'text': 'Everyone had to buy NVIDIA chips'},
+        ]
+        words, dur = motion_pipeline.extract_word_tokens_from_entries(entries, draft.scenes)
+        self.assertEqual(dur, 20.0)
+        self.assertGreaterEqual(len(words), 10)
+        self.assertLess(words[0].start, 1.0)
+        self.assertGreaterEqual(words[-1].start, 10.0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            sfx = motion_pipeline.synth_local_sfx(tmp_dir / 'sfx')
+            self.assertEqual(set(sfx.keys()), {'pop_crisp', 'tick_soft', 'whoosh_in'})
+            self.assertTrue(all(p.is_file() and p.stat().st_size > 1000 for p in sfx.values()))
+
+            fake_mp4 = tmp_dir / 'clip.mp4'
+            fake_mp4.write_bytes(b'original-bytes')
+
+            # Flag off -> untouched, returns False
+            self.assertFalse(
+                motion_pipeline.enhance_rendered_clip(
+                    draft=draft,
+                    entries=entries,
+                    rendered_path=fake_mp4,
+                    features={MOTION_SPEC_V3_FLAG: False},
+                )
+            )
+            self.assertEqual(fake_mp4.read_bytes(), b'original-bytes')
+
+            # LLM crash -> 100% silent fallback, file untouched, returns False
+            def _boom(_s: str, _u: str) -> str:
+                raise RuntimeError('llm down')
+
+            self.assertFalse(
+                motion_pipeline.enhance_rendered_clip(
+                    draft=draft,
+                    entries=entries,
+                    rendered_path=fake_mp4,
+                    features={MOTION_SPEC_V3_FLAG: True},
+                    llm_call=_boom,
+                )
+            )
+            self.assertEqual(fake_mp4.read_bytes(), b'original-bytes')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -691,6 +691,27 @@ def _encode_draft(
                 body_seconds = _decoded_video_seconds(partial, body_fps, sum(durations))
                 if body_seconds < sum(durations) - _tolerance(body_fps):
                     raise UserFacingError('渲染输出无效，请重新导出')
+            if features:
+                from backend.services.studio.motion_spec_v3 import motion_spec_v3_enabled
+                if motion_spec_v3_enabled(features) and draft.aspect == 'portrait':
+                    from backend.services.studio import motion_pipeline
+                    _skin = 'kinetic_frameless'
+                    try:
+                        from backend.services.studio import store as _studio_store
+                        _settings = _studio_store.project_settings(project_id) or {}
+                        _raw_skin = (_settings.get('smart_import') or {}).get('motion_skin')
+                        if _raw_skin in ('kinetic_frameless', 'warm_paper_collage', 'swiss_editorial'):
+                            _skin = _raw_skin
+                    except Exception:
+                        pass
+                    motion_pipeline.enhance_rendered_clip(
+                        draft=draft,
+                        entries=entries,
+                        rendered_path=partial,
+                        features=features,
+                        html_template=html_template,
+                        preferred_skin=_skin,
+                    )
             outro_report = {}
             outro_applied = append_outro(partial, ready, width=w, height=h, enabled=brand_outro, report=outro_report)
             if brand_outro and not outro_applied:
