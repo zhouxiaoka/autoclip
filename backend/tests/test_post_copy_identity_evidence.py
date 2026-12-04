@@ -204,7 +204,7 @@ class CopyRegression(unittest.TestCase):
             call=call,
         )
         self.assertEqual(len(calls), 1)
-        self.assertEqual(len(posts), 8)
+        self.assertEqual(len(posts), len(post_copy.RULES))
         self.assertTrue(
             all(
                 p["description"] == "" and p["title"] == "Product focus"

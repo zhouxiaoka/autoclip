@@ -1,5 +1,4 @@
 import { ERROR_CODE } from './failureCodes'
-import { ALL_STRATEGY_IDS } from '../features/studio/platformRegistry'
 /** Versioned business telemetry. Only explicit UI operations enroll projects. */
 export type Properties = Record<string, string | number | boolean | null | undefined>
 export type Watch = { kind: 'project' | 'export' | 'bilibili' | 'youtube' | 'studio-screen' | 'studio-production' | 'studio-export' | 'studio-generation' | 'studio-cover' | 'studio-variant' | 'framing-runtime'; id: string; projectId?: string; since: number; seen: string[]; settled?: boolean; properties?: Properties; token?: string; runId?: string; attemptId?: string }
@@ -62,7 +61,7 @@ export function safeStudioProperties(value: Record<string, unknown> | null = {})
   const input = value && typeof value === 'object' ? value : {}
   const out: Properties = { studio_schema_version: 2 }
   const enums: Record<string, string[]> = {
-    strategy_id: [...ALL_STRATEGY_IDS],
+    strategy_id: ['douyin', 'xiaohongshu', 'wechat_channels', 'kuaishou', 'bilibili', 'tiktok', 'instagram_reels', 'youtube_shorts', 'youtube_long', 'x', 'linkedin', 'threads', 'bluesky', 'original'],
     material_origin: ['sample', 'user', 'obs', 'unknown'], layout: ['crop', 'fit', 'blur', 'window'],
     generation_reason: ['content_complete', 'platform_append', 'platform_ineligible'],
     trigger: ['auto', 'manual', 'portrait_preset', 'hover', 'focus', 'keyboard', 'button', 'select', 'paste', 'drop', 'radar', 'watch', 'initial', 'retry', 'variant_retry', 'append_platform'], framing_outcome: ['framed', 'no_detection'],

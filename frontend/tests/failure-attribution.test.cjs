@@ -64,7 +64,6 @@ function load(name) {
   runInSandbox(js, { exports: module.exports, module, Date, Math, console, __env: { DEV: false },
     require: (id) => {
       if (id === './failureCodes') return require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/analytics/failureCodes.ts'))
-      if (id === '../features/studio/platformRegistry') return require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/features/studio/platformRegistry.ts'))
       throw new Error(`Unexpected dependency: ${id}`)
     } }, { filename: file })
   return module.exports
@@ -114,7 +113,6 @@ function load(name) {
   runInSandbox(js, { exports: module.exports, module, Date, Math, console, __env: { DEV: false },
     require: (id) => {
       if (id === './failureCodes') return require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/analytics/failureCodes.ts'))
-      if (id === '../features/studio/platformRegistry') return require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/features/studio/platformRegistry.ts'))
       throw new Error(`Unexpected dependency: ${id}`)
     } }, { filename: file })
   return module.exports
@@ -229,7 +227,6 @@ function load(name) {
   runInSandbox(js, { exports: module.exports, module, Date, Math, console, __env: { DEV: false },
     require: (id) => {
       if (id === './failureCodes') return require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/analytics/failureCodes.ts'))
-      if (id === '../features/studio/platformRegistry') return require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/features/studio/platformRegistry.ts'))
       throw new Error(`Unexpected dependency: ${id}`)
     } }, { filename: file })
   return module.exports
@@ -361,7 +358,6 @@ function load(name) {
   runInSandbox(js, { exports: module.exports, module, Date, Math, console, __env: { DEV: false },
     require: (id) => {
       if (id === './failureCodes') return require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/analytics/failureCodes.ts'))
-      if (id === '../features/studio/platformRegistry') return require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/features/studio/platformRegistry.ts'))
       throw new Error(`Unexpected dependency: ${id}`)
     } }, { filename: file })
   return module.exports

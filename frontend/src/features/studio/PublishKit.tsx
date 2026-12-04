@@ -120,6 +120,9 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
             renderJobId,
             { ...analytics, strategy_id: variant.strategy_id, artifact_type: 'video' },
           )
+          if (saved) {
+            savedVideoPathRef.current = { jobId: renderJobId, path: saved }
+          }
           return saved
         },
         revealVideo: revealInFolder,
