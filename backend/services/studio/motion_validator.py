@@ -28,6 +28,8 @@ from backend.services.studio.motion_spec_v3 import (
 CANVAS_W = 1080
 CANVAS_H = 1920
 CHIN_CLEARANCE_PX = 70
+COLLAR_BREATH_PX = 38
+MAX_BACK_DEPTH_SEC = 4.5
 MIN_RESTRAINT_GAP_SEC = 1.2
 
 # Canonical 1080x1920 vertical safe zones: (x, y, width, height)
@@ -554,12 +556,23 @@ def validate_and_heal_motion_spec(
                     continue
         non_overlapping.append(rc)
 
-    # Cap depth_layer='back' to at most 1 card per clip BEFORE face-avoidance so demoted cards are validated as front.
+    # Cap depth_layer='back' to at most 1 card per clip (and <= 4.5s window) BEFORE face-avoidance.
     back_seen = False
     for rc in non_overlapping:
         if rc.depth_layer == 'back':
             if not back_seen:
                 back_seen = True
+                if rc.end - rc.start > MAX_BACK_DEPTH_SEC:
+                    rc.end = round(rc.start + MAX_BACK_DEPTH_SEC, 3)
+                    findings.append(
+                        ValidationFinding(
+                            'L2',
+                            'back_depth_duration_capped',
+                            rc.id,
+                            'repaired',
+                            f'Capped back-layer 3D depth duration to <= {MAX_BACK_DEPTH_SEC:.1f}s (end={rc.end:.2f}s)',
+                        )
+                    )
             else:
                 rc.depth_layer = 'front'
                 findings.append(
@@ -585,14 +598,17 @@ def validate_and_heal_motion_spec(
                 ValidationFinding('L2', 'faceless_center_released', rc.id, 'repaired', 'No face detected in shot; promoted to center_stage')
             )
 
-        # Enforce card_top >= face_bottom + 70px when placed below the face (lower_mid)
+        # Enforce card_top >= face_bottom + 70px (plus ~38px collar breathing room when bottom space permits)
         if has_face and head_box is not None and rc.depth_layer != 'back' and rc.zone == 'lower_mid':
             face_bottom = head_box[1] + head_box[3]
+            card_h = _scaled_box('lower_mid', rc.card_scale)[3]
+            max_safe_top = subtitle_box[1] - card_h - 12
             min_top = face_bottom + CHIN_CLEARANCE_PX
-            if rc.top_px < min_top:
-                rc.top_px = min(min_top, subtitle_box[1] - 240)
+            preferred_top = min_top + COLLAR_BREATH_PX if (min_top + COLLAR_BREATH_PX <= max_safe_top) else min_top
+            if rc.top_px < preferred_top:
+                rc.top_px = min(preferred_top, max(min_top, max_safe_top))
                 findings.append(
-                    ValidationFinding('L2', 'chin_clearance_enforced', rc.id, 'repaired', f'Adjusted top_px to {rc.top_px} (>= face_bottom {face_bottom} + 70px)')
+                    ValidationFinding('L2', 'chin_clearance_enforced', rc.id, 'repaired', f'Adjusted top_px to {rc.top_px} (>= face_bottom {face_bottom} + {CHIN_CLEARANCE_PX}px)')
                 )
 
         rect = (measured_rects or {}).get(rc.id) or _scaled_box(rc.zone, rc.card_scale, top_override=rc.top_px)

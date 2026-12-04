@@ -137,6 +137,71 @@ def synth_local_sfx(sfx_dir: Path) -> dict[str, Path]:
     }
 
 
+def sample_portrait_framing(
+    video: Path,
+    duration: float,
+    *,
+    max_samples: int = 60,
+) -> list[dict[str, Any]] | None:
+    """Sample real speaker face boxes on a portrait video using AutoClip's framing YuNet detector.
+
+    Returns ``[{'t': float, 'has_face': bool, 'face_box': [x, y, w, h]}]`` in 1080x1920 pixel
+    coordinates, or ``None`` cleanly when OpenCV/YuNet is unavailable.
+    """
+    if duration <= 0.2 or not video.is_file():
+        return None
+    try:
+        from backend.services.studio import framing
+
+        cv2 = framing.load_cv2()
+        if cv2 is None or not framing.MODEL.is_file():
+            return None
+        sample_w, sample_h = 270, 480
+        fps_sample = min(1.0, max_samples / max(1.0, duration))
+        proc = subprocess.run(
+            [
+                get_ffmpeg_path(),
+                '-v', 'error',
+                '-i', str(video),
+                '-vf', f'fps={fps_sample:.4f},scale={sample_w}:{sample_h}',
+                '-f', 'rawvideo',
+                '-pix_fmt', 'bgr24',
+                '-',
+            ],
+            capture_output=True,
+            timeout=max(15.0, min(60.0, duration)),
+            check=False,
+        )
+        if proc.returncode != 0 or not proc.stdout:
+            return None
+
+        import numpy as np
+
+        frame_bytes = sample_w * sample_h * 3
+        n_frames = len(proc.stdout) // frame_bytes
+        if n_frames <= 0:
+            return None
+        sx, sy = W / float(sample_w), H / float(sample_h)
+        samples: list[dict[str, Any]] = []
+        with framing._detector_lock:
+            detector = framing._detector(cv2, sample_w, sample_h, score=framing.TRACK_SCORE)
+            for idx in range(min(n_frames, max_samples)):
+                raw = proc.stdout[idx * frame_bytes : (idx + 1) * frame_bytes]
+                frame = np.frombuffer(raw, dtype=np.uint8).reshape((sample_h, sample_w, 3))
+                _, faces = detector.detect(frame)
+                t = round(idx / fps_sample, 3)
+                if faces is not None and len(faces) > 0:
+                    best = max(faces, key=lambda f: float(f[2]) * float(f[3]))
+                    fx, fy, fw, fh = float(best[0]) * sx, float(best[1]) * sy, float(best[2]) * sx, float(best[3]) * sy
+                    samples.append({'t': t, 'has_face': True, 'face_box': [round(fx), round(fy), round(fw), round(fh)]})
+                else:
+                    samples.append({'t': t, 'has_face': False, 'face_box': None})
+        return samples or None
+    except Exception as exc:  # noqa: BLE001 — optional runtime, fall back cleanly
+        logger.debug('sample_portrait_framing skipped: %s', exc)
+        return None
+
+
 def _render_kit_layer_ffv1(
     payload: dict[str, Any],
     *,
@@ -336,6 +401,9 @@ def enhance_rendered_clip(
         words, duration = extract_word_tokens_from_entries(entries, list(getattr(draft, 'scenes', []) or []))
         if not words or duration < 4.0:
             return False
+
+        if framing_samples is None:
+            framing_samples = sample_portrait_framing(rendered_path, duration)
 
         payload = plan_motion_spec_v3(
             words,

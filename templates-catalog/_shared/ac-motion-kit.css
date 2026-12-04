@@ -104,15 +104,15 @@
   -webkit-text-stroke: 3px rgba(250, 248, 245, 0.24);
   paint-order: stroke fill;
 }
-.ac-mk-kw-giant-sub {
-  margin-top: 8px;
+.ac-mk-kw-giant-kicker {
+  margin-bottom: 6px;
   font-family: var(--ac-mono);
-  font-size: calc(44px * var(--ac-font-scale));
+  font-size: calc(34px * var(--ac-font-scale));
   font-weight: 700;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
   color: #FAF8F5;
-  text-shadow: 0 8px 28px rgba(10, 10, 14, 0.65);
+  text-shadow: 0 6px 24px rgba(10, 10, 14, 0.72);
 }
 
 /* Front Keyword Stamp */

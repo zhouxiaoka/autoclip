@@ -441,6 +441,113 @@ class TestMotionSpecV3PR1(unittest.TestCase):
         self.assertEqual(back_cards[0].id, 'back_1')
         self.assertTrue(any(f.code == 'back_depth_capped' and f.target_id == 'back_2' for f in res.findings))
 
+    def test_validator_caps_back_depth_duration_to_4_5s(self) -> None:
+        words = _sample_words(24)
+        spec = EditingMotionSpecV3(
+            style_recipe=StyleRecipeV3(skin='kinetic_frameless'),
+            storytelling=StorytellingPlanSpec(
+                cards=[
+                    VisualCardSpec(
+                        id='back_long',
+                        kind='keyword_pop',
+                        anchor_word_id='w_002',
+                        end_word_id='w_006',
+                        zone='upper_third',
+                        depth_layer='back',
+                        props={'text': 'CALLED IT', 'sub': 'BEFORE JENSEN'},
+                    ),
+                ]
+            ),
+        )
+        res = validate_and_heal_motion_spec(spec, words=words, duration=30.0)
+        self.assertEqual(len(res.cards), 1)
+        self.assertLessEqual(res.cards[0].end - res.cards[0].start, 4.51)
+        self.assertTrue(any(f.code == 'back_depth_duration_capped' and f.target_id == 'back_long' for f in res.findings))
+
+    def test_motion_planner_normalizes_qwen_deepseek_drift(self) -> None:
+        words = _sample_words(20)
+        drifted_llm_output = json.dumps({
+            'spec': 'EditingMotionSpecV3',
+            'duration_s': 36.0,
+            'style_recipe': {'skin': 'swiss_editorial', 'single_skin_lock': True, 'palette_intent': 'clean'},
+            'cards': [
+                {
+                    'id': 'c1',
+                    'kind': 'stat_kpi',
+                    'anchor_word_id': 'w_002',
+                    'end_word_id': 'w_004',
+                    'zone': 'lower_mid',
+                    'depth_layer': 'front',
+                    'motion_in': 'counter_roll',
+                    'intent': 'extra key should be stripped',
+                    'props': {'value': '50', 'unit': 'YRS', 'label': 'NEURAL NETS WIN', 'count_from': 0},
+                }
+            ],
+            'camera_beats': [
+                {'id': 'cam_01', 'anchor_word_id': 'w_002', 'move': 'push_in', 'at_s': 4.2},
+                {'id': 'cam_02', 'anchor_word_id': 'w_008', 'move': 'slow_push', 'target_scale': 1.5},
+            ],
+            'restraint_audit': {'visual_card_count': 1},
+        })
+        payload = plan_motion_spec_v3(
+            words,
+            duration=36.0,
+            features={MOTION_SPEC_V3_FLAG: True},
+            preferred_skin='warm_paper_collage',
+            llm_call=lambda _s, _u: drifted_llm_output,
+        )
+        self.assertIsNotNone(payload)
+        assert payload is not None
+        self.assertEqual(payload['skin'], 'warm_paper_collage')
+        self.assertEqual(len(payload['cards']), 1)
+        self.assertEqual(payload['camera_beats'][0]['action'], 'punch_in')
+        self.assertEqual(payload['camera_beats'][1]['action'], 'slow_creep')
+        self.assertLessEqual(payload['camera_beats'][1]['target_scale'], 1.25)
+
+    def test_render_project_motion_prefs_reads_all_three_skins_from_store(self) -> None:
+        from unittest.mock import patch
+        from backend.services.studio import render
+
+        for skin in ('kinetic_frameless', 'warm_paper_collage', 'swiss_editorial'):
+            fake_state = {'generation': {'workflow_mode': 'auto_edit', 'motion_skin': skin}}
+            with patch('backend.services.studio.store.read', return_value=fake_state):
+                mode, resolved_skin = render._project_motion_prefs('proj-skin-test')
+                self.assertEqual(mode, 'auto_edit')
+                self.assertEqual(resolved_skin, skin)
+
+    def test_auto_edit_silence_trim_and_flag_guard(self) -> None:
+        from backend.services.studio import auto_edit
+        from backend.services.studio.features import auto_edit_v1_enabled
+
+        self.assertFalse(auto_edit_v1_enabled(None))
+        self.assertFalse(auto_edit_v1_enabled({}))
+        self.assertTrue(auto_edit_v1_enabled({'studio_auto_edit_v1': True}))
+        self.assertFalse(auto_edit_v1_enabled({'studio_auto_edit_v1': True, 'autoclip_safe_mode': True}))
+
+        ffmpeg_log = (
+            '[silencedetect @ 0x1] silence_start: 5.200\n'
+            '[silencedetect @ 0x1] silence_end: 6.400 | silence_duration: 1.200\n'
+            '[silencedetect @ 0x1] silence_start: 14.000\n'
+            '[silencedetect @ 0x1] silence_end: 15.500 | silence_duration: 1.500\n'
+        )
+        kept = auto_edit.parse_silencedetect_log(ffmpeg_log, duration=20.0)
+        self.assertEqual(len(kept), 3)
+        self.assertEqual(kept[0][0], 0.0)
+        self.assertGreater(kept[1][0], kept[0][1])
+        self.assertEqual(kept[-1][1], 20.0)
+
+        # Window clamping + Draft 30-scene ceiling
+        windowed = auto_edit.parse_silencedetect_log(ffmpeg_log, duration=20.0, win_start=4.0, win_end=15.0)
+        self.assertGreaterEqual(windowed[0][0], 4.0)
+        self.assertLessEqual(windowed[-1][1], 15.0)
+
+        many_silences = '\n'.join(
+            f'silence_start: {i * 3.0 + 1.5:.2f}\nsilence_end: {i * 3.0 + 2.2:.2f}'
+            for i in range(45)
+        )
+        capped = auto_edit.parse_silencedetect_log(many_silences, duration=140.0)
+        self.assertLessEqual(len(capped), auto_edit.MAX_AUTO_EDIT_SCENES)
+
 
 if __name__ == '__main__':
     unittest.main()
