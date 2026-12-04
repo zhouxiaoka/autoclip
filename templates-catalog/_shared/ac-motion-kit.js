@@ -80,9 +80,9 @@
         var isCjk = /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(kwTxt);
         var backSize = 176;
         if (isCjk) {
-          if (kwTxt.length > 4) backSize = Math.max(108, Math.round(780 / kwTxt.length));
+          if (kwTxt.length > 4) backSize = Math.max(58, Math.round(920 / kwTxt.length));
         } else if (kwTxt.length > 9) {
-          backSize = Math.max(96, Math.round(1680 / kwTxt.length));
+          backSize = Math.max(64, Math.round(1680 / kwTxt.length));
         }
         return '<div class="ac-mk-kw-back">' +
           (p.sub ? '<div class="ac-mk-kw-giant-kicker">' + esc(p.sub) + '</div>' : '') +

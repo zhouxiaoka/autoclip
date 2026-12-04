@@ -173,6 +173,8 @@ def load_cv2() -> Any | None:
             if not is_supported_cv2(cv2):
                 ver = str(getattr(cv2, "__version__", "?"))
                 _purge_modules(before)
+                for mod_name in [n for n in sys.modules if n == "cv2" or n.startswith("cv2.")]:
+                    sys.modules.pop(mod_name, None)
                 _cv2, _cv2_error = None, f"unsupported_cv2_version:{ver}"
                 logger.warning("人物识别组件检测到不兼容的 OpenCV %s (>= 5.0)，需自动重装 4.x", ver)
                 return None

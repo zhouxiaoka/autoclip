@@ -641,8 +641,8 @@ def _detect_embedded_facecam_cached(
 ) -> tuple[float, float, float, float] | None:
     try:
         from backend.services.studio import framing
-        import cv2  # type: ignore[import-not-found]
-        if not framing.MODEL.is_file() or not hasattr(cv2, 'FaceDetectorYN'):
+        cv2 = framing.load_cv2()
+        if cv2 is None or not framing.MODEL.is_file() or not hasattr(cv2, 'FaceDetectorYN'):
             return None
     except Exception:
         return None
