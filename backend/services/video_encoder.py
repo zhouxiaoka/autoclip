@@ -9,6 +9,7 @@ with libx264. `AUTOCLIP_VIDEO_ENCODER=x264` forces software encoding.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import subprocess
 import sys
@@ -58,9 +59,32 @@ def mark_broken(name: str) -> None:
         logger.warning('Hardware encoder %s failed; using libx264 from now on', name)
 
 
+STANDARD_FPS = (24, 25, 30, 50, 60)
+DEFAULT_FPS = 30
+
+
+def resolve_target_fps(source_fps: float | None) -> int:
+    """Snap source framerate to the nearest standard output rate (24/25/30/50/60, capped at 60).
+
+    Missing, non-finite, or implausibly low (<10 fps) probe values fall back to 30 fps.
+    """
+    if source_fps is None:
+        return DEFAULT_FPS
+    try:
+        value = float(source_fps)
+    except (TypeError, ValueError):
+        return DEFAULT_FPS
+    if not math.isfinite(value) or value < 10.0:
+        return DEFAULT_FPS
+    if value >= 55.0:
+        return 60
+    return min(STANDARD_FPS, key=lambda rate: abs(rate - value))
+
+
 def _bitrate(width: int, height: int, fps: int = 30) -> int:
     # ~0.13 bits per pixel per frame matches libx264 crf 20 on talking-head footage (8 Mbps at 1080×1920@30).
-    return max(1_500_000, int(width * height * fps * 0.13))
+    effective_fps = max(24, int(fps) if fps else DEFAULT_FPS)
+    return max(1_500_000, int(width * height * effective_fps * 0.13))
 
 
 # Vertical Street and the interview packs that use it. 720p with a sub-megabit rate
@@ -77,9 +101,9 @@ def _street_interview(visual: str | None, packaging: str | None) -> bool:
     return packaging == 'interview_zh' and visual not in _HTML_NOT_STREET
 
 
-def _args(name: str, width: int, height: int, *, rate: int | None = None) -> list[str]:
+def _args(name: str, width: int, height: int, *, rate: int | None = None, fps: int = DEFAULT_FPS) -> list[str]:
     if rate is None:
-        rate = _bitrate(width, height)
+        rate = _bitrate(width, height, fps=fps)
         vbr = ['-b:v', str(rate), '-maxrate', str(int(rate * 1.5)), '-bufsize', str(rate * 2)]
         software = ['-c:v', SOFTWARE, '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p']
     else:
@@ -98,16 +122,25 @@ def _args(name: str, width: int, height: int, *, rate: int | None = None) -> lis
     return software
 
 
-def h264_args(width: int, height: int, name: str | None = None) -> list[str]:
+def h264_args(width: int, height: int, name: str | None = None, *, fps: int = DEFAULT_FPS) -> list[str]:
     """Video codec arguments (codec, rate control, pixel format) for one encode."""
-    return _args(name or encoder(), width, height)
+    return _args(name or encoder(), width, height, fps=fps)
 
 
-def packaging_h264_args(width: int, height: int, *, visual: str | None = None, packaging: str | None = None, name: str | None = None) -> list[str]:
-    """Shared talking-head rate, or the Street / interview 1080×1920 ~2 Mbps profile."""
+def packaging_h264_args(
+    width: int,
+    height: int,
+    *,
+    visual: str | None = None,
+    packaging: str | None = None,
+    name: str | None = None,
+    fps: int = DEFAULT_FPS,
+) -> list[str]:
+    """Shared talking-head rate, or the Street / interview 1080×1920 profile scaled for >30fps."""
     if (width, height) == STREET_INTERVIEW_SIZE and _street_interview(visual, packaging):
-        return _args(name or encoder(), width, height, rate=STREET_INTERVIEW_BITRATE)
-    return h264_args(width, height, name)
+        scaled = max(STREET_INTERVIEW_BITRATE, int(round(STREET_INTERVIEW_BITRATE * (fps / DEFAULT_FPS))))
+        return _args(name or encoder(), width, height, rate=scaled, fps=fps)
+    return h264_args(width, height, name, fps=fps)
 
 
 def run_with_fallback(build, run):
