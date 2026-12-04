@@ -50,10 +50,10 @@ def _fallback_nominated_scenes(
     if not nominated:
         return []
     audit = audit or {}
-    # Never salvage scenes explicitly rejected as post-reaction aftermath or duplicates.
+    # Never salvage scenes explicitly rejected as post-reaction aftermath, duplicates, or unconfirmed rollover goals.
     pool = [
         s for s in nominated
-        if (audit.get(s.id) or {}).get("disposition") not in ("aftermath", "duplicate")
+        if (audit.get(s.id) or {}).get("disposition") not in ("aftermath", "duplicate", "unconfirmed_goal")
     ]
     if not pool:
         return []
@@ -638,7 +638,8 @@ def review_outcomes(video, scenes, language, *, reaction_anchors=None, selection
                 verdict = row.get("standalone")
                 if verdict not in ("independent", "routine", "aftermath", "unclear"):
                     verdict = "unclear"
-                disposition = verdict if supported else "unclear"
+                # Preserve explicit aftermath rejections even when frame evidence is incomplete.
+                disposition = "aftermath" if verdict == "aftermath" else (verdict if supported else "unclear")
                 selection[scene.id] = dict(id=scene.id, start=scene.start, end=scene.end,
                                            outcome=outcome, proof=proof, nomination=scene.evidence,
                                            disposition="selected" if disposition == "independent" else disposition)

@@ -313,9 +313,11 @@ class TimelineExtractor:
                 if len(arrays) == 1:
                     parsed_response = arrays[0]
                 elif not arrays and (
-                    all(key in parsed_response for key in ("start_time", "end_time"))
-                    or all(key in parsed_response for key in ("start", "end"))
-                    or "time_range" in parsed_response
+                    (
+                        any(k in parsed_response for k in ("start_time", "start", "begin_time", "begin", "from"))
+                        and any(k in parsed_response for k in ("end_time", "end", "finish_time", "to"))
+                    )
+                    or any(k in parsed_response for k in ("time_range", "timestamps", "time"))
                 ):
                     parsed_response = [parsed_response]
             

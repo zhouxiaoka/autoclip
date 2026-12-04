@@ -270,7 +270,7 @@ def _parse_srt_segments(raw_text: str) -> list[dict]:
 
 def _extract_openai_segments(payload: dict) -> list[dict] | None:
     segments = payload.get('segments')
-    if isinstance(segments, list):
+    if isinstance(segments, list) and segments:
         return segments
     from_chunks = _segments_from_chunks(payload.get('chunks'))
     if from_chunks:
@@ -278,6 +278,8 @@ def _extract_openai_segments(payload: dict) -> list[dict] | None:
     from_words = _segments_from_words(payload.get('words'))
     if from_words:
         return from_words
+    if isinstance(segments, list):
+        return segments
     return None
 
 
@@ -343,16 +345,16 @@ def _send_chunk(client, connection, model, audio, language):
         srt_data = {'model': model, 'response_format': 'srt'}
         if language != 'auto':
             srt_data['language'] = language
-        try:
-            with audio.open('rb') as stream:
-                fallback_resp = client.post(url, headers=headers,
-                                            data=srt_data, files={'file': ('audio.wav', stream, 'audio/wav')})
-            if fallback_resp.status_code < 400:
-                parsed = _parse_srt_segments(fallback_resp.text)
-                if parsed:
-                    return parsed, False
-        except httpx.RequestError:
-            pass
+        with audio.open('rb') as stream:
+            fallback_resp = client.post(url, headers=headers,
+                                        data=srt_data, files={'file': ('audio.wav', stream, 'audio/wav')})
+        if fallback_resp.status_code < 400:
+            parsed = _parse_srt_segments(fallback_resp.text)
+            if parsed:
+                return parsed, False
+        elif fallback_resp.status_code not in {400, 415, 422}:
+            # Propagate transient 5xx/429 and auth/quota 401/403 errors so chunk retry / attribution stays accurate.
+            _check_status(fallback_resp)
     if not isinstance(segments, list):
         raise CloudTranscriptionError('转写服务没有返回字幕时间戳，请使用支持 verbose_json 的模型。')
     return segments, False

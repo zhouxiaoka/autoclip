@@ -256,6 +256,33 @@ def test_cloud_transcription_salvages_words_and_srt_fallback_without_fabricating
     assert not ms and len(seen_formats) == 2
     assert items == [{"start": 0.5, "end": 2.2, "text": "Real SRT cue."}]
 
+    # Case 3: segments=[] alongside valid words must still salvage words
+    def empty_segments_with_words(_req):
+        return httpx.Response(
+            200,
+            json={
+                "segments": [],
+                "words": [{"word": "Hello.", "start": 0.1, "end": 0.5}],
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(empty_segments_with_words)) as client:
+        items, ms = asr.request_chunk(client, conn, "whisper-1", audio, "auto")
+    assert not ms and items == [{"start": 0.1, "end": 0.5, "text": "Hello."}]
+
+    # Case 4: transient 503 on SRT fallback must propagate with http_status=503 (retryable)
+    def srt_503_handler(request):
+        if b"srt" in request.content:
+            return httpx.Response(503, text="service unavailable")
+        return httpx.Response(200, json={"text": "no segments"})
+
+    with httpx.Client(transport=httpx.MockTransport(srt_503_handler)) as client:
+        try:
+            asr.request_chunk(client, conn, "whisper-1", audio, "auto")
+            raise AssertionError("expected 503 CloudTranscriptionError")
+        except asr.CloudTranscriptionError as exc:
+            assert exc.http_status == 503 and asr._retryable(exc)
+
 
 def test_step2_timeline_accepts_small_model_envelopes_aliases_and_high_precision_timestamps(tmp_path):
     extractor = TimelineExtractor(metadata_dir=tmp_path)
