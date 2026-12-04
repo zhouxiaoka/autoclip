@@ -153,7 +153,7 @@ def sample_portrait_framing(
     try:
         from backend.services.studio import framing
 
-        cv2 = framing._load_cv2()
+        cv2 = framing.load_cv2()
         if cv2 is None or not framing.MODEL.is_file():
             return None
         sample_w, sample_h = 270, 480
@@ -181,20 +181,21 @@ def sample_portrait_framing(
         n_frames = len(proc.stdout) // frame_bytes
         if n_frames <= 0:
             return None
-        detector = framing._detector(cv2, sample_w, sample_h, score=framing.TRACK_SCORE)
         sx, sy = W / float(sample_w), H / float(sample_h)
         samples: list[dict[str, Any]] = []
-        for idx in range(min(n_frames, max_samples)):
-            raw = proc.stdout[idx * frame_bytes : (idx + 1) * frame_bytes]
-            frame = np.frombuffer(raw, dtype=np.uint8).reshape((sample_h, sample_w, 3))
-            _, faces = detector.detect(frame)
-            t = round(idx / fps_sample, 3)
-            if faces is not None and len(faces) > 0:
-                best = max(faces, key=lambda f: float(f[2]) * float(f[3]))
-                fx, fy, fw, fh = float(best[0]) * sx, float(best[1]) * sy, float(best[2]) * sx, float(best[3]) * sy
-                samples.append({'t': t, 'has_face': True, 'face_box': [round(fx), round(fy), round(fw), round(fh)]})
-            else:
-                samples.append({'t': t, 'has_face': False, 'face_box': None})
+        with framing._detector_lock:
+            detector = framing._detector(cv2, sample_w, sample_h, score=framing.TRACK_SCORE)
+            for idx in range(min(n_frames, max_samples)):
+                raw = proc.stdout[idx * frame_bytes : (idx + 1) * frame_bytes]
+                frame = np.frombuffer(raw, dtype=np.uint8).reshape((sample_h, sample_w, 3))
+                _, faces = detector.detect(frame)
+                t = round(idx / fps_sample, 3)
+                if faces is not None and len(faces) > 0:
+                    best = max(faces, key=lambda f: float(f[2]) * float(f[3]))
+                    fx, fy, fw, fh = float(best[0]) * sx, float(best[1]) * sy, float(best[2]) * sx, float(best[3]) * sy
+                    samples.append({'t': t, 'has_face': True, 'face_box': [round(fx), round(fy), round(fw), round(fh)]})
+                else:
+                    samples.append({'t': t, 'has_face': False, 'face_box': None})
         return samples or None
     except Exception as exc:  # noqa: BLE001 — optional runtime, fall back cleanly
         logger.debug('sample_portrait_framing skipped: %s', exc)

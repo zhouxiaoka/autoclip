@@ -175,7 +175,9 @@ def build_auto_edit_draft(
         lo = max(0.0, float((window or {}).get('start') or 0.0))
         raw_end = (window or {}).get('end')
         hi = min(float(source_duration), float(raw_end)) if isinstance(raw_end, (int, float)) and raw_end > lo else float(source_duration)
-        scenes = [Scene(id='ae-1', start=round(lo, 3), end=round(max(lo + 0.5, hi), 3))]
+        if hi <= lo:
+            lo, hi = 0.0, max(0.2, float(source_duration))
+        scenes = [Scene(id='ae-1', start=round(lo, 3), end=round(hi, 3))]
     aspect = prefs.aspect if prefs.aspect in ('portrait', 'landscape', 'original') else 'portrait'
     draft = Draft(
         id=f'auto-edit-{uuid.uuid4().hex[:8]}',
