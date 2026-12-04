@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "stage": "internal",
+  "version": "1.6.8",
+  "commit": "5695814347d7281cb3b871e23fed05ff68c53e79",
+  "build_run_id": 47122765824,
+  "assets": {
+    "AutoClip Desktop_1.6.8_aarch64.dmg": "b0c081101b7519903926eb4c845e7491e66b6828589dbe3eb0c893730e59f49c",
+    "AutoClip Desktop_1.6.8_x64-setup.exe": "34a30dcc3bd2fdfd857951f4f6541b0cecce8dd3669540b5ea54eb68ce873fa4",
+    "AutoClip Desktop_1.6.8_x64-setup.exe.sig": "474d238682c56c5ffad82ea649177a52caf76c60e2a2b7d6638cb8fa35a10b5b",
+    "AutoClip.Desktop_1.6.8_aarch64.app.tar.gz": "085b3f8a0f3877b8f373b1b8046efce9f5fb3505b9133bc858f64fe3453fa93a",
+    "AutoClip.Desktop_1.6.8_aarch64.app.tar.gz.sig": "3ae84229ee451b2e1bff00deff983c8452d533b4a3fa29270ab83212d6658b35"
+  }
+}

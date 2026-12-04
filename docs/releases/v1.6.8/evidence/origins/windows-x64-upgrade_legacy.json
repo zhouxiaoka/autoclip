@@ -1,0 +1,32 @@
+{
+  "status": "passed",
+  "commit": "5695814347d7281cb3b871e23fed05ff68c53e79",
+  "build_run_id": 47122765824,
+  "assets": {
+    "AutoClip Desktop_1.6.8_aarch64.dmg": "b0c081101b7519903926eb4c845e7491e66b6828589dbe3eb0c893730e59f49c",
+    "AutoClip Desktop_1.6.8_x64-setup.exe": "34a30dcc3bd2fdfd857951f4f6541b0cecce8dd3669540b5ea54eb68ce873fa4",
+    "AutoClip Desktop_1.6.8_x64-setup.exe.sig": "474d238682c56c5ffad82ea649177a52caf76c60e2a2b7d6638cb8fa35a10b5b",
+    "AutoClip.Desktop_1.6.8_aarch64.app.tar.gz": "085b3f8a0f3877b8f373b1b8046efce9f5fb3505b9133bc858f64fe3453fa93a",
+    "AutoClip.Desktop_1.6.8_aarch64.app.tar.gz.sig": "3ae84229ee451b2e1bff00deff983c8452d533b4a3fa29270ab83212d6658b35"
+  },
+  "platforms": [
+    "windows-x64"
+  ],
+  "label": "windows-x64/upgrade_legacy",
+  "completed_at": "2026-12-03T16:32:37Z",
+  "build": {
+    "path": "evidence/origin-build-run-47122765824.json",
+    "sha256": "d462acc5ed778c6f045ac6203f50c8af1d0ef8c67bca9d7feb27877e96d4ad56"
+  },
+  "provenance": {
+    "path": "evidence/origin-provenance-47122765824.json",
+    "sha256": "b45fced89d7b15959f83c34b893447fe2dfce11ea20ad3d70408f1f762417f10"
+  },
+  "evidence": {
+    "path": "evidence/windows-1.6.8-summary.json",
+    "sha256": "5e0c88b0f6c67190bf110c7d05c0842a2923d58c7e3e7e6b223c19c8bd20f1b8"
+  },
+  "assertions": [
+    "windows-x64.upgrade_legacy.passed"
+  ]
+}

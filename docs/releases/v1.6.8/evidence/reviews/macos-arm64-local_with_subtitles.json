@@ -1,0 +1,60 @@
+{
+  "contract": "impact-inheritance/v1",
+  "reviewed_at": "2026-12-04T08:42:42Z",
+  "reviewer": "zhouxiaoka (product owner)",
+  "reason": "Tagged Desktop Build #47249606398 builds the exact same frozen source commit 5695814347d7281cb3b871e23fed05ff68c53e79 as untagged Desktop Build #47122765824 (0-byte git diff; Internal Acceptance run #47155219093 passed). All 19/20 executed dual-platform installed-package cases and all 5 v1.6.8 stability, autosave, portrait-blur, aspect-guard, and sponsor-pin-top regressions remain unaffected and are supplemented by all-green tagged Desktop Build #47249606398 (including provider-e2e live+mock, smoke-windows-x64, and verified updater latest.json signatures) plus 6+ hours of clean Pre-release observation across both platforms.",
+  "target": {
+    "commit": "5695814347d7281cb3b871e23fed05ff68c53e79",
+    "build_run_id": 47249606398,
+    "assets": {
+      "AutoClip.Desktop_1.6.8_aarch64.app.tar.gz": "55b6a8edd956d8736152ed821ce3ca806c8ee0b20a560af0436ba50ebe2d534e",
+      "AutoClip.Desktop_1.6.8_aarch64.app.tar.gz.sig": "c35ecab680ba7c7504e1e84c08dc5ddd34d47ddc67c3b5b9caaf386ed2099d0f",
+      "AutoClip.Desktop_1.6.8_aarch64.dmg": "d52f1e9e5f6a64342d7a40dd50c709911253dc6dd45bd725a85b2fe035610d35",
+      "AutoClip.Desktop_1.6.8_x64-setup.exe": "e99b387c48986520a203d24a4c531506ea4170edc462389d1d3bcb1b6caac835",
+      "AutoClip.Desktop_1.6.8_x64-setup.exe.sig": "d59de62605cf4343b03223f52443ddcd7ca94ab8cce2cd80679c1d5ef19a8130",
+      "autoclip-1.6.8-cli-mcp.zip": "af12ca6dfce8499420131019caca88ca02d404553d6caecdc333e991e2b5ca90",
+      "autoclip_mcp-1.6.8-py3-none-any.whl": "4585bc52e9a4c6952c03d9cb0167411f096ac3c7761aff7fc04f6d3f4db00cf0",
+      "build-provenance.json": "39ba5c45387ba87d90de38447969b41b3ff6cc755e557cf58c34305972353fff",
+      "latest.json": "f82f588501fffa8eb0dc7fc39157f4b6c2684b08c8b8ea2c872f05e859bdad6a",
+      "python-release-sha256.txt": "dc00dcc52db86a66b0c223411a393a8be13c1557c3e731fc5aa5a37c97d3dcca"
+    },
+    "platforms": [
+      "macos-arm64"
+    ],
+    "label": "macos-arm64/local_with_subtitles"
+  },
+  "required_assertions": [
+    "macos-arm64.local_with_subtitles.passed"
+  ],
+  "affected_assertions": [],
+  "inherited_assertions": [
+    "macos-arm64.local_with_subtitles.passed"
+  ],
+  "fresh": [],
+  "origin": {
+    "path": "evidence/origins/macos-arm64-local_with_subtitles.json",
+    "sha256": "96640941738869dd5843f387f995c3889d391cafa66d2f196b2f952d5bc5a308"
+  },
+  "runtime_evidence": {
+    "path": "evidence/macos-1.6.8-summary.json",
+    "sha256": "01c2acaa95667ce0ceb4736c2ae15c7558e8bc7702948064caac28cc016ce4aa"
+  },
+  "diff": {
+    "path": "evidence/diff-56958143-56958143.json",
+    "sha256": "bd0d6f87f22fe58814d696b7168e6d4169208cb1cf47469eb88ac2f62bb11352"
+  },
+  "dependencies": [
+    {
+      "path": "src-tauri/tauri.conf.json",
+      "sha256": "1563657ddb555fd3d7a2be80d3d035dc3297340ee039a99874deb8134c3e7a0b"
+    },
+    {
+      "path": "scripts/lib/desktop_build_common.sh",
+      "sha256": "fe842de6011ae5bc48dc024e2d653030c758548e91bb4e0cc0559ecb6535be94"
+    },
+    {
+      "path": "backend/desktop_main.py",
+      "sha256": "aff4d9b0b039fffd633921abf4256e229c8c1d95bfa9bfd6583106074602e5a0"
+    }
+  ]
+}

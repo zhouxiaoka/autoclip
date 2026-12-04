@@ -1,0 +1,52 @@
+{
+  "version": "1.6.8",
+  "commit": "5695814347d7281cb3b871e23fed05ff68c53e79",
+  "build_run_id": 47122765824,
+  "items": {
+    "v168-editor-3tab-videocard-and-798-autosave": {
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "completed_at": "2026-12-03T16:45:06Z",
+      "summary": "Verified unified VideoCard, always-visible home templates on real Session 2 Windows WebView2 GUI, lean 3-tab Clip Editor (Frame | Captions | Cover), visual frame cover generator, and #798 autosave loop fix (sentSnapshot reconciliation + server CropPoint.ease=0 single-revision round-trip on both installed macOS arm64 and Windows x64 1.6.8 apps)."
+    },
+    "v168-pipeline-stability-p1-and-796-portrait-blur": {
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "completed_at": "2026-12-03T16:40:18Z",
+      "summary": "Verified inside both installed macOS arm64 and Windows x64 1.6.8 bundles: #796 already-portrait source keeps crop layout (no blur bars) on classic/tiktok; #800 DeepSeek zero-balance GET /user/balance precheck returns exhausted with 0 billable calls; Ollama thinking-param HTTP 400 rejection cached so 2nd call skips rejected param; decode_json tolerates bracketed frame citations [12]; source_window wired to intelligence.analyze() and analyze_game_chapters(); retry_command preflight gate blocks subtitle-less local retry with 422 whisper_not_installed."
+    },
+    "v168-coderabbit-four-majors-pr794": {
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "completed_at": "2026-12-03T16:40:18Z",
+      "summary": "Verified inside both installed macOS arm64 and Windows x64 1.6.8 bundles: SIWC stream propagates JobStopped/ProjectDeleted/ServiceRestarted; failure_scope enforces explicit failed_model_checks over unknown account probe; classic bare fallback normalizes window layout to fit; desktop updater deferral reads live runningCount."
+    },
+    "v168-editorial-aspect-guard-pr782-and-fcpxml": {
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "completed_at": "2026-12-03T16:40:18Z",
+      "summary": "Verified inside both installed macOS arm64 and Windows x64 1.6.8 bundles: portrait-only HTML templates rejected on landscape export with downgrade_reason=aspect_mismatch; fallback classic ASS scales PlayResX/PlayResY to 1920x1080 and renders cleanly with bundled FFmpeg 9.0.2 (macOS 212,910 B, Windows 211,694 B, 0 decode errors); editorial template tightens right safe inset to 140px on right-rail platforms; FCPXML 1.10 exports <adjust-transform> before <title>/<marker>."
+    },
+    "v168-sponsor-pin-top-order-le-zero": {
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "completed_at": "2026-12-03T16:40:18Z",
+      "summary": "Verified inside both installed macOS arm64 and Windows x64 1.6.8 bundles (plus provider-catalog-view.test.cjs): default order >= 1 omits pinned_top keeping DeepSeek and DashScope as recommended top-2; signed cloud config with order <= 0 exposes pinned_top to pin sponsor #1 ahead of defaults."
+    }
+  }
+}

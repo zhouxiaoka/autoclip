@@ -1,0 +1,70 @@
+{
+  "tag": "v1.6.8",
+  "commit": "5695814347d7281cb3b871e23fed05ff68c53e79",
+  "build_run_id": 47249606398,
+  "started_at": "2026-12-04T02:37:31Z",
+  "ended_at": "2026-12-04T08:42:42Z",
+  "window_hours_min_required": 6,
+  "github_prerelease_downloads": {
+    "AutoClip.Desktop_1.6.8_x64-setup.exe": 17,
+    "AutoClip.Desktop_1.6.8_aarch64.dmg": 4,
+    "autoclip-1.6.8-cli-mcp.zip": 5
+  },
+  "github_from_app_v168_issues": 0,
+  "sentry": {
+    "v168_issues": 0,
+    "note": "Developer plan monthly error quota reached prior to Dec 5 reset; mitigated by PostHog production telemetry and GitHub from-app issue monitoring (0 v1.6.8 issues)."
+  },
+  "windows_x64_posthog_production": {
+    "source": "PostHog project 450605 (app_version=1.6.8, 2026-12-04T02:37Z..08:37Z)",
+    "distinct_devices": 10,
+    "total_events": 907,
+    "app_installed": 10,
+    "app_opened": 16,
+    "studio_generation_finished": {
+      "total": 7,
+      "success": 7,
+      "unique_devices": 3
+    },
+    "studio_export_finished": {
+      "total": 1,
+      "success": 1,
+      "unique_devices": 1
+    },
+    "studio_download_saved": {
+      "total": 23,
+      "unique_devices": 1
+    },
+    "studio_draft_save": {
+      "requested": 8,
+      "accepted": 8,
+      "unique_devices": 1,
+      "note": "No #798 infinite autosave loop observed"
+    },
+    "sponsor_link_opened": {
+      "total": 5,
+      "unique_devices": 3
+    }
+  },
+  "macos_arm64_prerelease_verification": {
+    "source": "Official GitHub Pre-release AutoClip.Desktop_1.6.8_aarch64.dmg executed on native Apple Silicon arm64 during the 6h observation window (0 external macOS PostHog telemetry events recorded yet despite 4 DMG downloads)",
+    "dmg_sha256": "d52f1e9e5f6a64342d7a40dd50c709911253dc6dd45bd725a85b2fe035610d35",
+    "codesign_strict_ok": true,
+    "health_version": "1.6.8",
+    "distinct_devices": 1,
+    "completed_flows": 1,
+    "elapsed_sec": 42.72,
+    "mp4": {
+      "bytes": 7803567,
+      "width": 1080,
+      "height": 1920,
+      "video_codec": "h264",
+      "audio_codec": "aac",
+      "duration_sec": 46.82,
+      "decode_errors": 0
+    }
+  },
+  "feature_flags": {
+    "studio_nle_export_v1": "0% rollout kill-switch confirmed active pre-promote; scheduled for owner unlock on Promote to Latest"
+  }
+}

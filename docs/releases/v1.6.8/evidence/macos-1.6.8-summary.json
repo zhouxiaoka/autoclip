@@ -1,0 +1,122 @@
+{
+  "platform": "macos-arm64",
+  "version": "1.6.8",
+  "commit": "5695814347d7281cb3b871e23fed05ff68c53e79",
+  "build_run_id": 47122765824,
+  "package": {
+    "filename": "AutoClip Desktop_1.6.8_aarch64.dmg",
+    "sha256": "b0c081101b7519903926eb4c845e7491e66b6828589dbe3eb0c893730e59f49c"
+  },
+  "environment": {
+    "os": "macOS 26.6.2 (Build 25G83) arm64",
+    "machine": "Apple Silicon Mac (native arm64, no emulation)",
+    "portable_python": "3.13.13",
+    "bundled_ffmpeg": "9.0.2",
+    "native_binary_sha256": "cbe4e6ca19ee7c9b95e091e3390d4ded6018723494848cdc6c72ba370b6541f6",
+    "codesign_strict": "passed"
+  },
+  "checks": {
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:02:55Z",
+      "summary": "Mounted verified 1.6.8 DMG, verified CFBundleShortVersionString=1.6.8 and strict ad-hoc arm64 codesign seal; launched native Tauri AutoClip Desktop binary in isolated dir; bundled portable Python 3.13.13 + FFmpeg 9.0.2 responded on /health (1.6.8) and /api/v1/studio/readiness; clean shutdown left 0 orphan backend processes."
+    },
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:03:01Z",
+      "summary": "Launched 1.6.8 native Tauri binary against populated legacy data dir with existing DashScope key, blank cover connection, and privacy opt-out; masked credential migrated cleanly, blank-key resave preserved stored key, and clean exit left 0 orphans."
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:29:42Z",
+      "summary": "Tested and saved real DashScope qwen-plus + qwen-audio-3.1-asr-flash + qwen4-max via /api/v1/settings/ai-models/test and PUT; blank-key resave preserved stored credential."
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:29:41Z",
+      "summary": "Invalid DashScope API key cleanly rejected with error_type=invalid_key in 0.21s without hanging; corrected key saved and succeeded."
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:33:49Z",
+      "provider": "dashscope",
+      "model": "qwen-plus",
+      "input": "bundled example spoken MP4 + SRT (Chinese/space filename)",
+      "elapsed_sec": 247.7,
+      "draft_count": 6,
+      "fcpxml_live_export_ok": true,
+      "reg_798_server_ease_roundtrip_ok": true,
+      "mp4": {
+        "bytes": 9806770,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 56.09,
+        "decode_errors": 0
+      }
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:34:42Z",
+      "provider": "dashscope",
+      "asr_model": "qwen-audio-3.1-asr-flash",
+      "analysis_model": "qwen-plus",
+      "input": "45s spoken MP4 without SRT",
+      "elapsed_sec": 52.9,
+      "mp4": {
+        "bytes": 7554361,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 46.89,
+        "decode_errors": 0
+      }
+    },
+    "link_import": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:36:43Z",
+      "provider": "dashscope",
+      "model": "qwen-plus",
+      "input": "public Bilibili spoken video 0-45s window",
+      "elapsed_sec": 120.7,
+      "mp4": {
+        "bytes": 1572677,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 13.62,
+        "decode_errors": 0
+      }
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:37:39Z",
+      "provider": "dashscope",
+      "model": "qwen4-max",
+      "input": "45s silent MP4 with allow_send_frame=true",
+      "elapsed_sec": 56.5,
+      "mp4": {
+        "bytes": 1370755,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 10.23,
+        "decode_errors": 0
+      }
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:37:39Z",
+      "summary": "Verified all 4 real rendered macOS MP4 outputs (SRT Chinese/space filename, No-SRT DashScope ASR, public Bilibili link, Visual) with bundled ffprobe 9.0.2 and full-file ffmpeg decode (0 errors across all 4 outputs) plus live FCPXML 1.10 export."
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-03T16:02:55Z",
+      "summary": "Verified analytics & crash_reports opt-out persist via PUT /api/v1/settings/analytics-consent and /privacy to isolated privacy.json; production app version stamped 1.6.8."
+    }
+  }
+}
