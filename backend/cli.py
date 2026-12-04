@@ -462,25 +462,109 @@ def _print_publish_status(st: Dict[str, Any]) -> None:
         print(f"  {mark} {r.get('platform', ''):<12} {detail}", file=sys.stderr)
 
 
+def _split_cli_platforms(raw_platforms: list[str], up_module) -> tuple[list[str], bool]:
+    """把 --platform 参数拆成 Upload-Post 平台列表 + 是否包含 bilibili。"""
+    overseas_raw: list[str] = []
+    want_bili = False
+    for raw in raw_platforms:
+        for part in str(raw).replace(";", ",").split(","):
+            name = part.strip().lower()
+            if not name:
+                continue
+            if name in ("bilibili", "b站"):
+                want_bili = True
+            else:
+                overseas_raw.append(name)
+    overseas = up_module.normalize_platforms(overseas_raw) if overseas_raw else []
+    if not overseas and not want_bili:
+        raise ValueError("至少要指定一个平台")
+    return overseas, want_bili
+
+
+def _cli_bilibili_qr_login(args: argparse.Namespace) -> int:
+    import time
+    from backend.services import bilibili_publisher as bili
+
+    try:
+        started = bili.start_qr_login()
+    except bili.BilibiliError as e:
+        _err(str(e))
+        return 2
+    try:
+        import qrcode
+        qr = qrcode.QRCode(border=1)
+        qr.add_data(started["qr_url"])
+        qr.make(fit=True)
+        qr.print_ascii(out=sys.stderr, invert=True)
+    except Exception:  # noqa: BLE001
+        print(started["qr_url"], file=sys.stderr)
+    print(_dim("请用手机 B 站 App 扫描上方二维码并确认登录（有效期 3 分钟）…"), file=sys.stderr)
+    deadline = time.monotonic() + float(started.get("expires_in") or 180)
+    last_status = ""
+    while time.monotonic() < deadline:
+        try:
+            res = bili.poll_qr_login(started["session_id"])
+        except bili.BilibiliError as e:
+            _err(str(e))
+            return 2
+        status = res.get("status")
+        if status == "confirmed":
+            if args.json:
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+            else:
+                print(f"{_c('32', '✓')} 已登录 B 站：{res.get('nickname') or 'B站'} (UID {res.get('uid') or '-'})", file=sys.stderr)
+                if res.get("note"):
+                    print(_dim(str(res["note"])), file=sys.stderr)
+            return 0
+        if status == "expired":
+            if args.json:
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+            else:
+                _err("二维码已过期，请重新运行 `autoclip publish --bilibili-login`")
+            return 1
+        if status != last_status and not args.json and status == "scanned":
+            print(_dim("已扫码，请在手机 B 站 App 上点击确认登录…"), file=sys.stderr)
+        last_status = str(status or "")
+        time.sleep(2)
+    _err("等待扫码超时，请重试")
+    return 1
+
+
 def cmd_publish(args: argparse.Namespace) -> int:
+    from backend.services import bilibili_publisher as bili
     from backend.services import upload_post_publisher as up
 
-    # 保存配置
+    if getattr(args, "bilibili_login", False):
+        return _cli_bilibili_qr_login(args)
+
+    # 保存配置（Upload-Post 和/或 B 站 Cookie）
     if args.save:
-        if not (args.api_key or args.user):
-            _err("--save 需要配合 --api-key 和/或 --user")
+        bili_cookie = getattr(args, "bilibili_cookie", None)
+        if not (args.api_key or args.user or bili_cookie):
+            _err("--save 需要配合 --api-key、--user 或 --bilibili-cookie")
             return 2
-        if args.api_key:
+        if args.api_key or args.user:
+            if args.api_key:
+                try:
+                    acct = up.verify_api_key(up.UploadPostConfig(api_key=args.api_key, base_url=up.load_config().base_url))
+                except up.UploadPostError as e:
+                    _err(str(e))
+                    return 2
+                print(_dim(f"API Key 有效：{acct.get('email')} · {acct.get('plan')}"), file=sys.stderr)
+            cfg = up.save_config(api_key=args.api_key, user=args.user)
+            print(f"已保存到 {up.config_path()}  key={cfg.masked_key()} user={cfg.user or '-'}", file=sys.stderr)
+            if cfg.source == "env":
+                print(_dim("注意：当前环境变量 UPLOAD_POST_API_KEY 优先于文件"), file=sys.stderr)
+        if bili_cookie:
             try:
-                acct = up.verify_api_key(up.UploadPostConfig(api_key=args.api_key, base_url=up.load_config().base_url))
-            except up.UploadPostError as e:
+                account = bili.verify_cookie(bili_cookie)
+            except bili.BilibiliError as e:
                 _err(str(e))
                 return 2
-            print(_dim(f"API Key 有效：{acct.get('email')} · {acct.get('plan')}"), file=sys.stderr)
-        cfg = up.save_config(api_key=args.api_key, user=args.user)
-        print(f"已保存到 {up.config_path()}  key={cfg.masked_key()} user={cfg.user or '-'}", file=sys.stderr)
-        if cfg.source == "env":
-            print(_dim("注意：当前环境变量 UPLOAD_POST_API_KEY 优先于文件"), file=sys.stderr)
+            bcfg = bili.save_config(account["cookie"], account["nickname"], account["uid"])
+            print(f"已保存 B 站账号到 {bili.config_path()}  {bcfg.nickname} (UID {bcfg.uid})", file=sys.stderr)
+            if bcfg.source == "env":
+                print(_dim("注意：当前环境变量 BILIBILI_COOKIE 优先于文件"), file=sys.stderr)
         return 0
 
     cfg = up.load_config()
@@ -488,15 +572,34 @@ def cmd_publish(args: argparse.Namespace) -> int:
         cfg = up.UploadPostConfig(api_key=args.api_key, user=args.user or cfg.user, base_url=cfg.base_url, source="cli")
 
     if args.list_profiles:
-        try:
-            profiles = up.list_profiles(cfg)
-        except up.UploadPostError as e:
-            _err(str(e))
-            return 2
+        bcfg = bili.load_config()
+        profiles: list[dict[str, Any]] = []
+        up_error: str | None = None
+        if cfg.configured:
+            try:
+                profiles = up.list_profiles(cfg)
+            except up.UploadPostError as e:
+                up_error = str(e)
+        elif not bcfg.configured:
+            try:
+                profiles = up.list_profiles(cfg)
+            except up.UploadPostError as e:
+                _err(str(e))
+                return 2
         if args.json:
-            print(json.dumps(profiles, ensure_ascii=False, indent=2))
-            return 0
-        if not profiles:
+            payload: dict[str, Any] = {"profiles": profiles, "bilibili": bcfg.public()}
+            if up_error:
+                payload["upload_post_error"] = up_error
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0 if not up_error else 2
+        if bcfg.configured:
+            bili_name = bcfg.nickname or "B站"
+            bili_uid = bcfg.uid or "-"
+            print(f"● {'bilibili':<24} {_dim(f'{bili_name} (UID {bili_uid})')}")
+        if up_error:
+            _err(up_error)
+            return 2
+        if not profiles and not bcfg.configured:
             print(_dim("这个 API Key 下还没有 profile。到 https://app.upload-post.com/manage-users 创建并连接账号。"))
         for pr in profiles:
             mark = "●" if pr["username"] == cfg.user else " "
@@ -521,16 +624,17 @@ def cmd_publish(args: argparse.Namespace) -> int:
         return 0 if st.get("status") not in ("failed", "not_found") else 1
 
     if not args.project_id:
-        _err("需要 project_id（或 --list-profiles / --status）")
+        _err("需要 project_id（或 --list-profiles / --status / --bilibili-login）")
         return 2
     if not args.platform:
-        _err("至少一个 --platform，如 --platform tiktok --platform youtube")
+        _err("至少一个 --platform，如 --platform bilibili 或 --platform tiktok --platform youtube")
         return 2
     try:
-        platforms = up.normalize_platforms(args.platform)
+        overseas_platforms, want_bili = _split_cli_platforms(args.platform, up)
     except ValueError as e:
         _err(str(e))
         return 2
+    all_platforms = [*overseas_platforms, *(["bilibili"] if want_bili else [])]
 
     clip_ids = list(args.clip or [])
     if not clip_ids:
@@ -545,7 +649,7 @@ def cmd_publish(args: argparse.Namespace) -> int:
             _err("这个项目没有切片")
             return 2
         if len(clip_ids) > 1 and not args.yes:
-            _err(f"没指定 --clip，将把 {len(clip_ids)} 条切片全部发到 {', '.join(platforms)}；确认请加 --yes")
+            _err(f"没指定 --clip，将把 {len(clip_ids)} 条切片全部发到 {', '.join(all_platforms)}；确认请加 --yes")
             return 2
 
     extra: Dict[str, Any] = {}
@@ -556,27 +660,46 @@ def cmd_publish(args: argparse.Namespace) -> int:
         k, v = kv.split("=", 1)
         extra[k.strip()] = v.strip()
 
+    bili_tid = getattr(args, "tid", bili.DEFAULT_TID)
+    bili_visibility = getattr(args, "visibility", "private") or "private"
+
     results = []
     for cid in clip_ids:
-        req = up.PublishRequest(
-            project_id=args.project_id, clip_id=cid, platforms=platforms, user=args.user, preset=args.preset,
-            title=args.title, description=args.description, subtitles=not args.no_subtitles,
-            title_card=not args.no_title, scheduled_date=args.schedule, timezone=args.timezone, extra=extra,
-        )
-        try:
-            r = up.publish_clip(req, config=cfg)
-            results.append(r)
-            if not args.json:
-                print(f"{_c('32', 'submitted')} {cid}  {r['title']}  {_dim(r['request_id'])}", file=sys.stderr)
-                for w in r.get("export_warnings") or []:
-                    print(_dim(f"         {w}"), file=sys.stderr)
-        except Exception as e:  # noqa: BLE001
-            results.append({"ok": False, "clip_id": cid, "error": str(e)[:400]})
-            _err(f"{cid}: {e}")
+        if overseas_platforms:
+            req = up.PublishRequest(
+                project_id=args.project_id, clip_id=cid, platforms=overseas_platforms, user=args.user, preset=args.preset,
+                title=args.title, description=args.description, subtitles=not args.no_subtitles,
+                title_card=not args.no_title, scheduled_date=args.schedule, timezone=args.timezone, extra=extra,
+            )
+            try:
+                r = up.publish_clip(req, config=cfg)
+                results.append(r)
+                if not args.json:
+                    print(f"{_c('32', 'submitted')} {cid}  {r['title']}  {_dim(r['request_id'])}", file=sys.stderr)
+                    for w in r.get("export_warnings") or []:
+                        print(_dim(f"         {w}"), file=sys.stderr)
+            except Exception as e:  # noqa: BLE001
+                results.append({"ok": False, "clip_id": cid, "platforms": overseas_platforms, "error": str(e)[:400]})
+                _err(f"{cid}: {e}")
+        if want_bili:
+            breq = bili.BilibiliPublishRequest(
+                project_id=args.project_id, clip_id=cid, title=args.title, description=args.description,
+                subtitles=not args.no_subtitles, title_card=not args.no_title,
+                scheduled_date=args.schedule, timezone=args.timezone, visibility=bili_visibility, tid=bili_tid,
+            )
+            try:
+                rec = bili.publish_clip(breq)
+                rec_out = {"ok": True, **rec}
+                results.append(rec_out)
+                if not args.json:
+                    print(f"{_c('32', rec['status'])} {cid}  bilibili  {rec['bvid']}  {rec['url']}", file=sys.stderr)
+            except Exception as e:  # noqa: BLE001
+                results.append({"ok": False, "provider": "bilibili", "clip_id": cid, "platforms": ["bilibili"], "error": str(e)[:400]})
+                _err(f"{cid} (bilibili): {e}")
 
-    if args.wait:
+    if args.wait and overseas_platforms:
         for r in results:
-            if not r.get("ok"):
+            if not r.get("ok") or r.get("provider") == "bilibili":
                 continue
             try:
                 st = up.wait_for_status(r["request_id"], timeout_sec=args.timeout, config=cfg, project_id=args.project_id)
@@ -594,7 +717,7 @@ def cmd_publish(args: argparse.Namespace) -> int:
 
     if args.json:
         print(json.dumps({"ok": all(r.get("ok") for r in results), "published": results}, ensure_ascii=False, indent=2))
-    elif not args.wait:
+    elif overseas_platforms and not args.wait:
         print(_dim("查看结果：autoclip publish --status <request_id>（加 --wait 可等到终态）"), file=sys.stderr)
     return 0 if all(r.get("ok") for r in results) else 1
 
@@ -668,7 +791,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     q = sub.add_parser('produce', help='1.5 一键出片：平台视频、封面、发布文案与发布包（共用桌面设置）')
     q.add_argument('source', help='本地视频路径或 HTTPS 的 YouTube / B 站链接')
-    q.add_argument('--platform', action='append', help='平台，可重复：douyin / xiaohongshu / tiktok / instagram_reels / youtube_shorts / youtube_long / bilibili')
+    q.add_argument('--platform', action='append', help='平台，可重复：douyin / xiaohongshu / wechat_channels / kuaishou / bilibili / tiktok / instagram_reels / youtube_shorts / youtube_long / x / linkedin / threads / bluesky')
     q.add_argument('--name')
     q.add_argument('--srt', help='本地 SRT 字幕文件')
     q.add_argument('--instruction', default='')
@@ -759,27 +882,31 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--json", action="store_true")
     e.set_defaults(func=cmd_export)
 
-    pu = sub.add_parser("publish", help="经 Upload-Post 把切片发到 TikTok / Instagram / YouTube Shorts / X 等海外平台")
+    pu = sub.add_parser("publish", help="把切片发到 B 站（直投）或 TikTok / Instagram / YouTube Shorts / X 等海外平台（Upload-Post）")
     pu.add_argument("project_id", nargs="?")
     pu.add_argument("--clip", action="append", help="切片 id，可重复；不填则全部（需 --yes）")
-    pu.add_argument("--platform", action="append", help="平台，可重复或逗号分隔：tiktok, instagram, youtube, facebook, linkedin, x, threads, pinterest, bluesky …")
+    pu.add_argument("--platform", action="append", help="平台，可重复或逗号分隔：bilibili, tiktok, instagram, youtube, facebook, linkedin, x, threads, pinterest, bluesky …")
     pu.add_argument("--user", help="Upload-Post profile（默认用已保存的）")
     pu.add_argument("--preset", choices=["douyin", "xiaohongshu", "shorts", "bilibili", "original"],
                     help="发布导出预设；不填按平台自动选（竖屏平台 shorts，否则 original）")
     pu.add_argument("--title", help="标题（默认切片标题）")
-    pu.add_argument("--description", help="描述（YouTube / LinkedIn / Facebook / Pinterest）")
+    pu.add_argument("--description", help="描述（YouTube / LinkedIn / Facebook / Pinterest / B 站）")
+    pu.add_argument("--tid", type=int, default=21, help="B 站投稿分区 ID（默认 21 生活·日常；常用：188 科技、201 知识科普、17 游戏）")
+    pu.add_argument("--visibility", choices=["private", "public"], default="private", help="B 站可见范围（默认 private 仅自己可见）")
     pu.add_argument("--no-subtitles", action="store_true")
     pu.add_argument("--no-title", action="store_true", help="不加标题卡")
-    pu.add_argument("--schedule", help="定时发布，ISO-8601，如 2026-10-01T09:00:00")
+    pu.add_argument("--schedule", help="定时发布，ISO-8601，如 2026-10-01T09:00:00（B 站须晚于当前时间两小时）")
     pu.add_argument("--timezone", help="IANA 时区，配合 --schedule，如 Asia/Shanghai")
     pu.add_argument("--extra", action="append", metavar="KEY=VALUE",
                     help="平台专属字段透传，如 privacy_level=SELF_ONLY、privacyStatus=unlisted、facebook_page_id=…")
     pu.add_argument("--wait", action="store_true", help="提交后等到各平台出结果")
     pu.add_argument("--timeout", type=float, default=600, help="--wait 的最长等待秒数")
     pu.add_argument("--yes", action="store_true", help="不指定 --clip 时确认发全部切片")
-    pu.add_argument("--api-key", help="临时指定 API Key（配合 --save 可保存）")
-    pu.add_argument("--save", action="store_true", help="把 --api-key / --user 保存到数据目录的 upload_post.json")
-    pu.add_argument("--list-profiles", action="store_true", help="列出 API Key 下的 profile 和已连接平台")
+    pu.add_argument("--api-key", help="临时指定 Upload-Post API Key（配合 --save 可保存）")
+    pu.add_argument("--bilibili-cookie", help="B 站 Cookie（含 SESSDATA、bili_jct、DedeUserID，配合 --save 可保存）")
+    pu.add_argument("--bilibili-login", action="store_true", help="终端扫码登录 B 站并保存 Cookie 到本机")
+    pu.add_argument("--save", action="store_true", help="把 --api-key / --user / --bilibili-cookie 保存到数据目录")
+    pu.add_argument("--list-profiles", action="store_true", help="列出 Upload-Post profile 及 B 站账号状态")
     pu.add_argument("--status", metavar="REQUEST_ID", help="查询一次发布的各平台结果")
     pu.add_argument("--json", action="store_true")
     pu.set_defaults(func=cmd_publish)

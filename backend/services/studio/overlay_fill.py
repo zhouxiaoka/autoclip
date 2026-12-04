@@ -12,11 +12,12 @@ from __future__ import annotations
 import math
 import re
 
+from backend.services.platform_strategy import PORTRAIT_SAFE_AREAS
 from backend.services.studio.caption_layout import NO_LINE_START, display_text, lines_for, page_screens, strip_speaker_prefix, width
 from backend.services.studio.templates import registry as template_registry
 from backend.services.studio.templates.spec import CaptionLayoutSpec
 
-SAFE_AREAS = ('xiaohongshu', 'douyin', 'tiktok', 'instagram_reels', 'youtube_shorts')
+SAFE_AREAS = PORTRAIT_SAFE_AREAS
 # Phrase budget on the 1080px canvas. One line at the template's caption size.
 # Street is 64px inside 30px insets (a 116px line wrapped to two rows looked like a title).
 # The stylesheet may still wrap; it must not nowrap-truncate. Editorial is 52px
@@ -34,13 +35,7 @@ _MIN_PHRASE_SEC = 0.6
 _LEAD = set('的了着过地得吗呢吧啊呀')
 _SOURCE_LIMIT = 34
 _STREET_SOURCE_LIMIT = 42
-_STREET_INSET = {
-    'xiaohongshu': 30,
-    'douyin': 30,
-    'tiktok': 30,
-    'instagram_reels': 30,
-    'youtube_shorts': 30,
-}
+_STREET_INSET = {area: 30 for area in SAFE_AREAS}
 _PUNCT = '，。、！？：；,.!?'
 
 

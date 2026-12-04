@@ -386,7 +386,9 @@ async function mountImport(window, React, h, calls, options = {}) {
   const started = []
   const mocks = {
     'react-i18next': { useTranslation() {} },
-    '../../i18n': { t: value => value, getLocale: () => 'zh-CN' },
+    '../../i18n': { default: { language: 'zh' }, t: value => value, getLocale: () => 'zh-CN' },
+    '../../publish/PlatformConnectors': { PlatformConnectorsDialog: () => null },
+    '../../publish/connectorsApi': { connectorsApi: { getOverview: async () => { throw new Error('offline') } }, onConnectorsChanged: () => () => {} },
     antd: { Select: () => null },
     'react-router-dom': { useNavigate: () => options.navigate || (() => {}) },
     '../../ui': {
@@ -455,6 +457,8 @@ async function mountImport(window, React, h, calls, options = {}) {
   document.body.appendChild(host)
   const root = createRoot(host)
   await React.act(async () => { root.render(h(CreativeImport, { onImported: async () => {} })) })
+  const moreBtn = host.querySelector('.studio-platform-more-btn')
+  if (moreBtn) await React.act(async () => { moreBtn.click() })
   const remount = async () => {
     await React.act(async () => { root.render(null) })
     await React.act(async () => { root.render(h(CreativeImport, { onImported: async () => {} })) })

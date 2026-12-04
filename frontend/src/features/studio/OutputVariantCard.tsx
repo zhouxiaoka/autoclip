@@ -10,6 +10,7 @@ import { exportPoster, studioApi } from './api'
 import { outputAnalytics, studioPublishPreviewPath } from './outputVariantPublish'
 import { markRatingAsked, markStarPrompted, shouldAskRating, shouldAskStar } from './outputShare'
 import { platformLabel } from './platformLabel'
+import { LANDSCAPE_STRATEGY_IDS, PORTRAIT_STRATEGY_IDS } from './platformRegistry'
 import { packagingLabel, packagingFallbackHint } from './packagingLabel'
 import './quick-output.css'
 import { effectiveSubtitles } from './subtitleState'
@@ -22,8 +23,8 @@ const framingHints: Record<NonNullable<OutputVariant['framing']>, string> = {
   full_frame_captions: '原片自带字幕，保留完整画面以免裁掉字幕',
 }
 
-const PORTRAIT_STRATEGIES = new Set(['douyin', 'tiktok', 'instagram_reels', 'youtube_shorts', 'xiaohongshu'])
-const LANDSCAPE_STRATEGIES = new Set(['bilibili', 'youtube_long'])
+const PORTRAIT_STRATEGIES = PORTRAIT_STRATEGY_IDS
+const LANDSCAPE_STRATEGIES = LANDSCAPE_STRATEGY_IDS
 
 function variantAspectLabel(variant: OutputVariant, draft?: Draft, job?: RenderJob): string {
   if (draft?.aspect) {

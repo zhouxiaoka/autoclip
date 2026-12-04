@@ -5,10 +5,48 @@
   min-width: 0;
 }
 
-.studio-platform-picker legend {
+.studio-platform-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.studio-platform-picker legend,
+.studio-platform-legend {
   color: var(--ac-ink);
   font-size: 13px;
   font-weight: 500;
+  padding: 0;
+}
+
+.studio-connectors-trigger {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ac-line);
+  background: var(--ac-card);
+  color: var(--ac-sub);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.studio-connectors-trigger:hover {
+  border-color: var(--ac-muted);
+  color: var(--ac-ink);
+}
+
+.studio-connectors-trigger.has-connected {
+  border-color: color-mix(in srgb, var(--ac-ok, #16a34a) 34%, var(--ac-line));
+  color: var(--ac-ink);
 }
 
 .studio-platform-picker p {
@@ -22,6 +60,7 @@
 }
 
 .studio-platform-option {
+  position: relative;
   align-items: flex-start;
   background: var(--ac-card);
   border: 1px solid var(--ac-line);
@@ -32,9 +71,28 @@
   flex-direction: column;
   font: inherit;
   gap: 3px;
-  min-height: 58px;
-  padding: 10px 12px;
+  min-height: 56px;
+  padding: 9px 12px;
   text-align: left;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.studio-platform-conn-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ac-ok, #16a34a);
+  box-shadow: 0 0 0 2px var(--ac-card);
+}
+
+.studio-platform-option-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .studio-platform-option b {
@@ -42,7 +100,7 @@
   font-weight: 500;
 }
 
-.studio-platform-option span {
+.studio-platform-option > span {
   color: var(--ac-sub);
   font-size: 11px;
 }
@@ -50,6 +108,29 @@
 .studio-platform-option.is-selected {
   border-color: var(--ac-accent);
   box-shadow: inset 0 0 0 1px var(--ac-accent);
+}
+
+.studio-platform-more-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.studio-platform-more-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  color: var(--ac-sub);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.studio-platform-more-btn:hover {
+  color: var(--ac-ink);
 }
 
 .studio-branding-option {
