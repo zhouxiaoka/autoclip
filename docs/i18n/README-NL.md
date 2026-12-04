@@ -24,7 +24,7 @@
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
@@ -32,15 +32,15 @@
 <br>
 
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>Website</strong></a>
+  <a href="https://autoclip.tv/en/"><strong>Website</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://docs.autoclip.tv"><strong>Documentatie</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://github.com/zhouxiaoka/autoclip/releases/latest"><strong>Downloaden</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/game-streams/"><strong>Live-opnames (v1.6)</strong></a>
+  <a href="https://autoclip.tv/en/features/game-streams/"><strong>Live-opnames (v1.6)</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en"><strong>Voorbeelden</strong></a>
+  <a href="https://autoclip.tv/en/cases/"><strong>Voorbeelden</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="#snelstart"><strong>Snelstart</strong></a>
   &nbsp;&middot;&nbsp;
@@ -260,7 +260,7 @@ Podcast · TikTok · EN<br>
 
 </details>
 
-Bekijk 16+ clips, omslagen en berichtteksten in de **[Voorbeelden →](https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en)**, of [deel je eigen clips](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). Bronauteursrechten blijven bij de oorspronkelijke makers.
+Bekijk 16+ clips, omslagen en berichtteksten in de **[Voorbeelden →](https://autoclip.tv/en/cases/)**, of [deel je eigen clips](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). Bronauteursrechten blijven bij de oorspronkelijke makers.
 
 ---
 

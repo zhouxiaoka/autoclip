@@ -6,7 +6,7 @@
 
 ## 第 1 步：下载并安装桌面客户端
 
-前往 **[GitHub Releases 最新版](https://github.com/zhouxiaoka/autoclip/releases/latest)**（或 [AutoClip 官网](https://zhouxiaoka.github.io/autoclip_intro/)），根据电脑系统下载对应安装包：
+前往 **[GitHub Releases 最新版](https://github.com/zhouxiaoka/autoclip/releases/latest)**（或 [AutoClip 官网](https://autoclip.tv/)），根据电脑系统下载对应安装包：
 
 | 你的电脑 | 下载文件 | 安装方式 |
 | --- | --- | --- |

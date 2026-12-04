@@ -24,7 +24,7 @@
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
@@ -32,15 +32,15 @@
 <br>
 
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>Вебсайт</strong></a>
+  <a href="https://autoclip.tv/en/"><strong>Вебсайт</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://docs.autoclip.tv"><strong>Документація</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://github.com/zhouxiaoka/autoclip/releases/latest"><strong>Завантажити</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/game-streams/"><strong>Повтори стримів (v1.6)</strong></a>
+  <a href="https://autoclip.tv/en/features/game-streams/"><strong>Повтори стримів (v1.6)</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en"><strong>Приклади</strong></a>
+  <a href="https://autoclip.tv/en/cases/"><strong>Приклади</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="#quick-start"><strong>Швидкий старт</strong></a>
   &nbsp;&middot;&nbsp;
@@ -260,7 +260,7 @@
 
 </details>
 
-Перегляньте понад 16 кліпів, обкладинок і текстів дописів у **[галереї прикладів →](https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en)** або [поділіться власними кліпами](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). Авторські права на вихідні відео належать їхнім творцям.
+Перегляньте понад 16 кліпів, обкладинок і текстів дописів у **[галереї прикладів →](https://autoclip.tv/en/cases/)** або [поділіться власними кліпами](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). Авторські права на вихідні відео належать їхнім творцям.
 
 ---
 

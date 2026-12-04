@@ -24,7 +24,7 @@
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
@@ -32,15 +32,15 @@
 <br>
 
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>Sito web</strong></a>
+  <a href="https://autoclip.tv/en/"><strong>Sito web</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://docs.autoclip.tv"><strong>Documentazione</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://github.com/zhouxiaoka/autoclip/releases/latest"><strong>Scarica</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/game-streams/"><strong>Replay dirette (v1.6)</strong></a>
+  <a href="https://autoclip.tv/en/features/game-streams/"><strong>Replay dirette (v1.6)</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en"><strong>Esempi</strong></a>
+  <a href="https://autoclip.tv/en/cases/"><strong>Esempi</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="#quick-start"><strong>Avvio rapido</strong></a>
   &nbsp;&middot;&nbsp;
@@ -260,7 +260,7 @@ Podcast · TikTok · EN<br>
 
 </details>
 
-Esplora oltre 16 clip, copertine e testi dei post nella **[galleria di esempi →](https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en)** oppure [condividi le tue clip](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). I diritti dei video originali restano dei rispettivi autori.
+Esplora oltre 16 clip, copertine e testi dei post nella **[galleria di esempi →](https://autoclip.tv/en/cases/)** oppure [condividi le tue clip](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). I diritti dei video originali restano dei rispettivi autori.
 
 ---
 

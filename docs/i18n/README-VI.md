@@ -19,12 +19,12 @@ dành cho Douyin, Xiaohongshu, TikTok, Reels, YouTube Shorts, Bilibili hoặc Yo
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
 
-**[Trang web](https://zhouxiaoka.github.io/autoclip_intro/)** · **[Tài liệu](https://docs.autoclip.tv)** · **[Tải bản desktop](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [Thư viện ví dụ](https://zhouxiaoka.github.io/autoclip_intro/cases/) · [Nghiên cứu](../research/2026-10-what-drives-views/article-en.md) · [Bắt đầu nhanh](#quick-start) · [Tài liệu](#documentation) · [Báo lỗi](https://github.com/zhouxiaoka/autoclip/issues/new/choose)
+**[Trang web](https://autoclip.tv/en/)** · **[Tài liệu](https://docs.autoclip.tv)** · **[Tải bản desktop](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [Thư viện ví dụ](https://autoclip.tv/en/cases/) · [Nghiên cứu](../research/2026-10-what-drives-views/article-en.md) · [Bắt đầu nhanh](#quick-start) · [Tài liệu](#documentation) · [Báo lỗi](https://github.com/zhouxiaoka/autoclip/issues/new/choose)
 
   <a href="../../README.md">English</a> · <a href="README-ZH.md">简体中文</a> · <a href="README-ZH-TW.md">繁體中文</a> · <a href="README-JA.md">日本語</a> · <a href="README-KO.md">한국어</a> · <a href="README-ES.md">Español</a> · <a href="README-PT.md">Português</a> · <a href="README-RU.md">Русский</a> · <a href="README-FR.md">Français</a> · <a href="README-ID.md">Bahasa Indonesia</a> · <a href="README-TR.md">Türkçe</a> · <strong>Tiếng Việt</strong> · <a href="README-DE.md">Deutsch</a> · <a href="README-IT.md">Italiano</a> · <a href="README-PL.md">Polski</a> · <a href="README-TH.md">ไทย</a> · <a href="README-NL.md">Nederlands</a> · <a href="README-UK.md">Українська</a> · <a href="README-HI.md">हिन्दी</a> · <a href="README-AR.md">العربية</a>
 
@@ -175,7 +175,7 @@ Podcast toàn màn hình · TikTok · Tiếng Anh<br>
 
 </details>
 
-Tìm thêm video, ảnh bìa và nội dung bài đăng trong **[thư viện ví dụ →](https://zhouxiaoka.github.io/autoclip_intro/cases/?lang=en)**, và [chia sẻ clip của bạn](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). Video gốc thuộc quyền sở hữu của các tác giả tương ứng; các clip trên chỉ được hiển thị nhằm mục đích minh họa.
+Tìm thêm video, ảnh bìa và nội dung bài đăng trong **[thư viện ví dụ →](https://autoclip.tv/en/cases/)**, và [chia sẻ clip của bạn](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). Video gốc thuộc quyền sở hữu của các tác giả tương ứng; các clip trên chỉ được hiển thị nhằm mục đích minh họa.
 
 ## Tính năng chính
 

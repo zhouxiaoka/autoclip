@@ -6,7 +6,7 @@
 
 ## Step 1: Download & Install the Desktop App
 
-Go to **[GitHub Releases (Latest)](https://github.com/zhouxiaoka/autoclip/releases/latest)** (or the [AutoClip Website](https://zhouxiaoka.github.io/autoclip_intro/)) and download the installer for your OS:
+Go to **[GitHub Releases (Latest)](https://github.com/zhouxiaoka/autoclip/releases/latest)** (or the [AutoClip Website](https://autoclip.tv/en/)) and download the installer for your OS:
 
 | Your Computer | Installer File | How to Install |
 | --- | --- | --- |

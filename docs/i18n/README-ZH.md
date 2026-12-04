@@ -24,7 +24,7 @@
 
 <!-- hero-cta:start -->
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
+  <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
 <!-- hero-cta:end -->
@@ -32,19 +32,19 @@
 <br>
 
 <p>
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/"><strong>官网</strong></a>
+  <a href="https://autoclip.tv/"><strong>官网</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://docs.autoclip.tv/cn/introduction"><strong>文档</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/"><strong>AI 风格克隆 (新)</strong></a>
+  <a href="https://autoclip.tv/features/style-cloner/"><strong>AI 风格克隆 (新)</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/templates/"><strong>模板库 (36)</strong></a>
+  <a href="https://autoclip.tv/templates/"><strong>模板库 (36)</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://github.com/zhouxiaoka/autoclip/releases/latest"><strong>下载桌面版</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/features/game-streams/"><strong>直播回放 (v1.6)</strong></a>
+  <a href="https://autoclip.tv/features/game-streams/"><strong>直播回放 (v1.6)</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://zhouxiaoka.github.io/autoclip_intro/cases/"><strong>案例库</strong></a>
+  <a href="https://autoclip.tv/cases/"><strong>案例库</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="#quick-start"><strong>快速开始</strong></a>
   &nbsp;&middot;&nbsp;
@@ -94,8 +94,8 @@
 
 | 能力 | 说明 |
 | :--- | :--- |
-| **✦ AI 风格克隆 (`v1.6`)** | **克隆一次，永远复用** —— 拖入任意爆款短视频参考，约 60 秒自动拆解字体排版、配色、动效与 3D 景深，生成可分享的 `.zip` 模板包。支持用你自己的视频实时预览、保存 **Brand Kit 品牌色**、一键导入/卸载模板。**[了解 AI 风格克隆 →](https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/)** |
-| **36 款视觉模板 & GSAP 动效** | 5 款内置 + **31 款热更新爆款模板**（含 **14 款品牌变量旗舰模板**、**5 款本机 ONNX 3D 人像后置景深模板**，以及 **2 款 GSAP 重锤/流光动效旗舰** `重锤动效` 与 `流光卡片`）。在线浏览 **[模板库](https://zhouxiaoka.github.io/autoclip_intro/templates/)**。 |
+| **✦ AI 风格克隆 (`v1.6`)** | **克隆一次，永远复用** —— 拖入任意爆款短视频参考，约 60 秒自动拆解字体排版、配色、动效与 3D 景深，生成可分享的 `.zip` 模板包。支持用你自己的视频实时预览、保存 **Brand Kit 品牌色**、一键导入/卸载模板。**[了解 AI 风格克隆 →](https://autoclip.tv/features/style-cloner/)** |
+| **36 款视觉模板 & GSAP 动效** | 5 款内置 + **31 款热更新爆款模板**（含 **14 款品牌变量旗舰模板**、**5 款本机 ONNX 3D 人像后置景深模板**，以及 **2 款 GSAP 重锤/流光动效旗舰** `重锤动效` 与 `流光卡片`）。在线浏览 **[模板库](https://autoclip.tv/templates/)**。 |
 | **6 路直播回放** | 首页独立 **直播回放** 入口，覆盖 **OBS Studio、Twitch、YouTube、Kick、Discord 与其他本地录像**。 |
 | **OBS 下播自动接管** | 页内配置 OBS WebSocket（`4455`），无损裁剪（`-c copy`）并自动衔接出片队列。 |
 | **游戏高光引擎** | 泛化游戏高光识别，支持 **8 秒+** 独立短高光片段，视觉/OCR 预算更紧凑。 |
@@ -104,7 +104,7 @@
 
 ### ✦ AI 风格克隆与品牌变量模板
 
-> **克隆一次，永远复用。** 把你刷到的任何爆款 Shorts / 抖音 / 小红书风格变成自己的本机永久模板，一键套用品牌色与字号，从此每条切片都是你的专属视觉风格。**[查看专题介绍与实测案例 →](https://zhouxiaoka.github.io/autoclip_intro/features/style-cloner/)**
+> **克隆一次，永远复用。** 把你刷到的任何爆款 Shorts / 抖音 / 小红书风格变成自己的本机永久模板，一键套用品牌色与字号，从此每条切片都是你的专属视觉风格。**[查看专题介绍与实测案例 →](https://autoclip.tv/features/style-cloner/)**
 
 <table width="100%">
 <tr>
@@ -283,7 +283,7 @@
 
 </details>
 
-更多 16+ 完整成片、封面与文案请见 **[官网案例库 →](https://zhouxiaoka.github.io/autoclip_intro/cases/)**，欢迎[投稿你的成片](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell)。原片版权归原作者，仅作效果展示。
+更多 16+ 完整成片、封面与文案请见 **[官网案例库 →](https://autoclip.tv/cases/)**，欢迎[投稿你的成片](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell)。原片版权归原作者，仅作效果展示。
 
 ---
 
