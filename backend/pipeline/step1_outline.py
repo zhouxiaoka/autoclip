@@ -136,6 +136,7 @@ class OutlineExtractor:
                         continue
                     parsed = self._parse_outline_response(response, i)
                     if parsed:
+                        touch_clip_job_progress()
                         return parsed, None
                     if attempt >= MAX_ATTEMPTS - 1:
                         return [], None
@@ -148,8 +149,6 @@ class OutlineExtractor:
             if error is not None:
                 failed_chunks += 1
                 last_error = error
-            elif parsed_outlines:
-                touch_clip_job_progress()
             all_outlines.extend(parsed_outlines)
 
         total_chunks = len(chunk_files)

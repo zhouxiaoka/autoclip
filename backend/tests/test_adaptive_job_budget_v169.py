@@ -66,6 +66,13 @@ def test_adapt_clip_job_for_duration_scales_long_videos_and_keeps_short_default(
         clock[0] += 22 * 60  # would have tripped fixed 20m cap
         assert job_budget.budget_expired() is False
 
+    # Adapting an already-expired budget must NOT revive it
+    with job_budget.bound_clip_job():
+        clock[0] += 20 * 60 + 1
+        assert job_budget.budget_expired() is True
+        job_budget.adapt_clip_job_for_duration(9000)
+        assert job_budget.budget_expired() is True
+
 
 def test_vision_call_steps_down_heavy_frames_once_on_timeout(monkeypatch):
     monkeypatch.setattr('backend.core.model_recovery.remember_model', lambda *a, **k: None)

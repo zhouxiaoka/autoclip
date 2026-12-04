@@ -13,6 +13,7 @@ ContextVar here.
 from __future__ import annotations
 
 import os
+import threading
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -60,6 +61,7 @@ class _Budget:
         self.is_local = is_local
         self.paused_at: Optional[float] = None
         self.pause_depth = 0
+        self._lock = threading.Lock()
 
     def elapsed(self) -> float:
         end = self.paused_at if self.paused_at is not None else time.monotonic()
@@ -69,27 +71,31 @@ class _Budget:
         return self.seconds - self.elapsed()
 
     def touch(self, extension_seconds: Optional[float] = None) -> None:
-        if not self.extendable or self.pause_depth > 0:
-            return
-        elapsed = self.elapsed()
-        if self.seconds - elapsed <= 0 or elapsed >= self.hard_ceiling:
-            return
-        window = float(extension_seconds) if extension_seconds is not None else self.heartbeat_window
-        target = min(self.hard_ceiling, elapsed + max(0.0, window))
-        if target > self.seconds:
-            self.seconds = target
+        with self._lock:
+            if not self.extendable or self.pause_depth > 0:
+                return
+            elapsed = self.elapsed()
+            if self.seconds - elapsed <= 0 or elapsed >= self.hard_ceiling:
+                return
+            window = float(extension_seconds) if extension_seconds is not None else self.heartbeat_window
+            target = min(self.hard_ceiling, elapsed + max(0.0, window))
+            if target > self.seconds:
+                self.seconds = target
 
     def adapt_for_duration(self, source_duration_sec: float) -> None:
-        if not self.extendable or not source_duration_sec or source_duration_sec <= 0:
-            return
-        scaled = _scaled_budget_for_duration(
-            LOCAL_CLIP_JOB_BUDGET_SEC if self.is_local else CLIP_JOB_BUDGET_SEC,
-            source_duration_sec,
-            is_local=self.is_local,
-        )
-        target = min(self.hard_ceiling, scaled)
-        if target > self.seconds:
-            self.seconds = target
+        with self._lock:
+            if not self.extendable or not source_duration_sec or source_duration_sec <= 0:
+                return
+            if self.seconds - self.elapsed() <= 0:
+                return
+            scaled = _scaled_budget_for_duration(
+                LOCAL_CLIP_JOB_BUDGET_SEC if self.is_local else CLIP_JOB_BUDGET_SEC,
+                source_duration_sec,
+                is_local=self.is_local,
+            )
+            target = min(self.hard_ceiling, scaled)
+            if target > self.seconds:
+                self.seconds = target
 
 
 _current: ContextVar[Optional[_Budget]] = ContextVar("autoclip_clip_job_budget", default=None)

@@ -141,8 +141,10 @@ class FrameExtractError(VisionRequestError):
 def vision_call_at(phase, content):
     try:
         if phase in ('scan', 'refine'):
-            return vision_call(content, allow_event_list=True)
-        return vision_call(content)
+            return vision_call(content, allow_event_list=True, allow_frame_stepdown=True)
+        # Indexed frame phases (`game_outcomes`, `game_chapter`) cite ordinal frame numbers
+        # against the caller's timestamp list, so keep their frame count intact.
+        return vision_call(content, allow_frame_stepdown=False)
     except VisionRequestError as error:
         error.phase = phase
         raise
@@ -228,7 +230,7 @@ def _step_down_vision_frames(content) -> list | None:
     return [part for idx, part in enumerate(content) if idx not in drop_indices]
 
 
-def vision_call(content, config=None, *, allow_event_list=False):
+def vision_call(content, config=None, *, allow_event_list=False, allow_frame_stepdown=True):
     from backend.core.project_cancellation import checkpoint
     checkpoint()  # the project was deleted: no more paid calls for it (RC156 #12)
     from backend.services.studio.vision_settings import effective
@@ -325,10 +327,10 @@ def vision_call(content, config=None, *, allow_event_list=False):
                         exc.http_status,
                     ) from None
                 except (chatgpt_siwc.SIWCError, ResponsesTransportError) as exc:
+                    if exc.code == 'timeout':
+                        raise TimeoutError(exc.message) from None
                     code = 'authentication' if exc.code == 'subscription_reconnect' else (
-                        'insufficient_quota' if exc.code == 'subscription_quota' else (
-                            'timeout' if exc.code == 'timeout' else 'connection'
-                        )
+                        'insufficient_quota' if exc.code == 'subscription_quota' else 'connection'
                     )
                     raise failure(code, exc.message, exc.http_status) from None
                 return {
@@ -412,7 +414,7 @@ def vision_call(content, config=None, *, allow_event_list=False):
                 from backend.core.job_budget import JobDurationExceeded, budget_expired
                 if budget_expired():
                     raise JobDurationExceeded() from None
-                if not tried_frame_stepdown:
+                if allow_frame_stepdown and not tried_frame_stepdown:
                     reduced = _step_down_vision_frames(content)
                     if reduced is not None:
                         tried_frame_stepdown = True
@@ -491,7 +493,7 @@ def vision_call(content, config=None, *, allow_event_list=False):
                     from backend.core.job_budget import JobDurationExceeded, budget_expired
                     if budget_expired():
                         raise JobDurationExceeded() from None
-                    if not tried_frame_stepdown:
+                    if allow_frame_stepdown and not tried_frame_stepdown:
                         reduced = _step_down_vision_frames(content)
                         if reduced is not None:
                             tried_frame_stepdown = True
