@@ -201,14 +201,14 @@ export default function StudioResults({ project, children, onCreateCollection, o
     'whisper_installing',
     'whisper_model_downloading',
   ].includes(code)
-  const openAsrRecovery = (code: string) => setAsrRecovery(prev => ({ code, seq: (prev?.seq || 0) + 1 }))
-  const act = async (key: string, fn:()=>Promise<void>) => {
+  const openAsrRecovery = (code: string, fresh?: boolean) => setAsrRecovery(prev => ({ code, seq: (prev?.seq || 0) + 1, fresh }))
+  const act = async (key: string, fn:()=>Promise<void>, opts?: { fresh?: boolean }) => {
     if (busyRef.current) return
     busyRef.current = key
     setBusy(key);setActionError('');try{await fn();refresh()}catch(e){
       const detail = (e as { response?: { data?: { detail?: { code?: string } } } })?.response?.data?.detail
       const code = typeof detail?.code === 'string' ? detail.code : null
-      if (isAsrRecoveryCode(code)) openAsrRecovery(code as string)
+      if (isAsrRecoveryCode(code)) openAsrRecovery(code as string, opts?.fresh)
       else setActionError(t(errorText(e)))
     }finally{busyRef.current = '';setBusy('')}
   }
@@ -397,11 +397,11 @@ export default function StudioResults({ project, children, onCreateCollection, o
           }}>{t(resumePoint?.label || detailView.primary.label)}</Btn>}
           {rechargeUrl && <Btn disabled={!!busy} onClick={() => void openExternalLink(rechargeUrl)}>{t(rechargeLabel)}</Btn>}
           {canResumeFailedVariants && detailView.primary?.id === 'view_results' && <Btn variant="cta" disabled={!!busy} loading={busy === 'retry-failed-variants'} onClick={() => void act('retry-failed-variants', async () => { await studioApi.retryFailedVariants(project.id) })}>{t('继续渲染未完成版本')}</Btn>}
-          {resumePoint && <Btn disabled={!!busy} loading={busy==='retry-fresh'} onClick={() => void act('retry-fresh', async () => { await studioApi.retry(project.id, { retry_kind: 'same', fresh: true }) })}>{t('从头重做')}</Btn>}
+          {resumePoint && <Btn disabled={!!busy} loading={busy==='retry-fresh'} onClick={() => void act('retry-fresh', async () => { await studioApi.retry(project.id, { retry_kind: 'same', fresh: true }) }, { fresh: true })}>{t('从头重做')}</Btn>}
         </div>
         {!escalateDiagnose && <div className="ac-failure-weak"><Btn variant="text" disabled={!!busy} onClick={() => setDiagnoseOpen(true)}>{t('看看哪里不对')}</Btn></div>}
       </div>}
-      {asrRecovery && <StudioTranscriptionRecovery request={asrRecovery} busy={!!busy} onClose={() => setAsrRecovery(null)} onReady={() => { setAsrRecovery(null); void act('retry-analysis', async () => { await studioApi.retry(project.id, { retry_kind: 'same' }) }) }} navigate={navigate} />}
+      {asrRecovery && <StudioTranscriptionRecovery request={asrRecovery} busy={!!busy} onClose={() => setAsrRecovery(null)} onReady={() => { const fresh = !!asrRecovery.fresh; setAsrRecovery(null); void act(fresh ? 'retry-fresh' : 'retry-analysis', async () => { await studioApi.retry(project.id, fresh ? { retry_kind: 'same', fresh: true } : { retry_kind: 'same' }) }, { fresh }) }} navigate={navigate} />}
       {!taskFailed && canResumeFailedVariants && <div className="studio-more-platform" role="status" data-testid="partial-render-resume">
         <p className="studio-muted">{t('还有 {{count}} 条未完成版本，已完成成片已保留。', { count: failedVariants.length })}</p>
         <div className="studio-actions">

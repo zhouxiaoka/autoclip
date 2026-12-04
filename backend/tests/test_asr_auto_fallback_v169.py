@@ -78,6 +78,24 @@ def test_speech_recognizer_routes_to_ready_sensevoice_when_whisper_missing(tmp_p
     assert out.exists()
 
 
+def test_sensevoice_fallback_propagates_cancellation_instead_of_falling_through_to_whisper(tmp_path, monkeypatch):
+    import pytest
+    from backend.core.project_cancellation import JobStopped
+
+    video = tmp_path / 'clip.mp4'
+    video.write_bytes(b'fixture')
+    monkeypatch.setattr('backend.pipeline.media_precheck.has_audio', lambda _p: True)
+    monkeypatch.setattr('backend.services.ai_model_settings.load', _settings_with_whisper)
+    monkeypatch.setattr('backend.services.whisper_runtime.get_status', lambda: {'status': 'not_installed'})
+    monkeypatch.setattr('backend.services.sensevoice_runtime.status', lambda: {'status': 'ready', 'message': ''})
+    monkeypatch.setattr(
+        'backend.services.sensevoice_runtime.transcribe',
+        lambda *_a, **_k: (_ for _ in ()).throw(JobStopped('cancelled')),
+    )
+    with pytest.raises(JobStopped):
+        speech_recognizer.generate_subtitle_for_video(video, tmp_path / 'clip.srt', method='auto', language='zh')
+
+
 def test_retry_endpoint_intercepts_missing_whisper_with_structured_422(tmp_path, monkeypatch):
     from backend.api.v1 import studio as studio_api
     from backend.main import app

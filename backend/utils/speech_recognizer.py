@@ -1152,17 +1152,28 @@ def generate_subtitle_for_video(video_path: Path, output_path: Optional[Path] = 
     if method == 'auto' and local_selected:
         method = 'whisper_local'
     if method in ('auto', 'whisper_local'):
+        use_sensevoice_fallback = False
         try:
             from backend.services import sensevoice_runtime, whisper_runtime
             from backend.services.whisper_model_manager import canonical_model_name, get_model_manager
-            whisper_ok = whisper_runtime.get_status().get('status') == 'installed'
+            whisper_status = whisper_runtime.get_status().get('status')
             chosen_model = canonical_model_name(model or configured_whisper_model())
             manager = get_model_manager()
+            whisper_installing = whisper_status == 'installing'
+            model_downloading = manager.download_status(chosen_model) == 'downloading'
+            whisper_ok = whisper_status == 'installed'
             model_ok = chosen_model not in manager.model_configs or manager.get_local_model_path(chosen_model) is not None
-            if (not whisper_ok or not model_ok) and sensevoice_runtime.status().get('status') == 'ready':
-                return _run_sensevoice_local('whisper_unavailable_fallback')
-        except Exception:  # noqa: BLE001 - fall through to normal Whisper path
+            if (
+                not whisper_installing
+                and not model_downloading
+                and (not whisper_ok or not model_ok)
+                and sensevoice_runtime.status().get('status') == 'ready'
+            ):
+                use_sensevoice_fallback = True
+        except Exception:  # noqa: BLE001 - fall through to normal Whisper path on probe error only
             pass
+        if use_sensevoice_fallback:
+            return _run_sensevoice_local('whisper_unavailable_fallback')
     if enable_fallback is None:
         enable_fallback = not local_selected
     model = model or configured_whisper_model()

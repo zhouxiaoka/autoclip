@@ -8,6 +8,7 @@ import { useTranscriptionRecovery } from './useTranscriptionRecovery'
 export interface RecoveryTrigger {
   code: string
   seq: number
+  fresh?: boolean
 }
 
 export default function StudioTranscriptionRecovery({
