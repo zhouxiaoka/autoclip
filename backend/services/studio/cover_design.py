@@ -13,13 +13,10 @@ import re
 from pathlib import Path
 from typing import Any
 
+from backend.services.platform_strategy import cover_sizes
+
 FONT = Path(__file__).resolve().parents[2] / 'assets' / 'fonts' / 'NotoSansSC.ttf'
-SIZES = {
-    'douyin': (1080, 1920), 'tiktok': (1080, 1920), 'instagram_reels': (1080, 1920), 'youtube_shorts': (1080, 1920),
-    'xiaohongshu': (1080, 1440),            # 3:4 note cover
-    'bilibili': (1146, 717),                # 16:10 video cover
-    'youtube_long': (1280, 720),
-}
+SIZES = cover_sizes()
 
 
 def size_for(strategy_id: str, source_w: int = 1920, source_h: int = 1080) -> tuple[int, int]:

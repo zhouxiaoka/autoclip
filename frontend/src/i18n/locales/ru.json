@@ -2748,5 +2748,13 @@
   "studio.autoEdit.skin.kinetic_frameless": "Кино без рамок",
   "studio.autoEdit.skin.warm_paper_collage": "Тёплый бумажный коллаж",
   "studio.autoEdit.skin.swiss_editorial": "Швейцарская сетка",
-  "studio.mode.clip": "Нарезка клипов"
+  "studio.mode.clip": "Нарезка клипов",
+  "微信视频号": "WeChat Channels",
+  "快手": "Kuaishou",
+  "publish.launcher.cta": "Быстрая публикация в {{platform}}",
+  "publish.launcher.hint": "Копирует заголовок, описание и хештеги, открывает папку с видео и официальную страницу загрузки без риска блокировки.",
+  "publish.launcher.done_native": "Текст скопирован, папка с видео открыта, страница {{platform}} запущена",
+  "publish.launcher.done_browser": "Текст скопирован, загрузка видео начата, страница {{platform}} открыта",
+  "publish.launcher.copy_failed": "Видео готово и страница {{platform}} открыта, но копирование не удалось — скопируйте текст вручную",
+  "publish.launcher.failed": "Не удалось подготовить публикацию. Повторите попытку или скачайте видео и скопируйте текст вручную."
 }

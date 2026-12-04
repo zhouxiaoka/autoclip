@@ -668,7 +668,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     q = sub.add_parser('produce', help='1.5 一键出片：平台视频、封面、发布文案与发布包（共用桌面设置）')
     q.add_argument('source', help='本地视频路径或 HTTPS 的 YouTube / B 站链接')
-    q.add_argument('--platform', action='append', help='平台，可重复：douyin / xiaohongshu / tiktok / instagram_reels / youtube_shorts / youtube_long / bilibili')
+    q.add_argument('--platform', action='append', help='平台，可重复：douyin / xiaohongshu / wechat_channels / kuaishou / bilibili / tiktok / instagram_reels / youtube_shorts / youtube_long / x / linkedin / threads / bluesky')
     q.add_argument('--name')
     q.add_argument('--srt', help='本地 SRT 字幕文件')
     q.add_argument('--instruction', default='')

@@ -157,6 +157,7 @@ export interface PlatformStrategySummary {
   id: string; label: string; aspect: 'portrait' | 'landscape' | 'original'; duration_policy: 'short' | 'long' | 'adaptive'
   min_recommended_duration_sec: number | null; max_duration_sec: number | null
   transport: 'download_only' | 'upload_post' | 'bilibili_direct'; transport_platform: string | null
+  creator_upload_url?: string | null
 }
 
 export interface Workspace {

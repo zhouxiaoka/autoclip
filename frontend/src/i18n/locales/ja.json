@@ -2748,5 +2748,13 @@
   "studio.autoEdit.skin.kinetic_frameless": "フレームレスシネマ",
   "studio.autoEdit.skin.warm_paper_collage": "ウォームペーパーコラージュ",
   "studio.autoEdit.skin.swiss_editorial": "スイスエディトリアル",
-  "studio.mode.clip": "ハイライト切り抜き"
+  "studio.mode.clip": "ハイライト切り抜き",
+  "微信视频号": "WeChat Channels",
+  "快手": "Kuaishou",
+  "publish.launcher.cta": "{{platform}} にワンクリック投稿準備",
+  "publish.launcher.hint": "タイトル・本文・ハッシュタグをコピーし、動画フォルダを開いて公式クリエイター投稿ページを起動します（BANリスクなし）。",
+  "publish.launcher.done_native": "文面をコピーし、動画フォルダを表示して {{platform}} 投稿ページを開きました",
+  "publish.launcher.done_browser": "文面をコピーし、動画のダウンロードを開始して {{platform}} 投稿ページを開きました",
+  "publish.launcher.copy_failed": "動画の準備と {{platform}} 投稿ページの表示は完了しましたが、コピーに失敗しました。手動で文面をコピーしてください",
+  "publish.launcher.failed": "投稿準備に失敗しました。再試行するか、手動で動画を保存して文面をコピーしてください"
 }

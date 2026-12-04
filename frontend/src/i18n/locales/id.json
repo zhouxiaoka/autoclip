@@ -2748,5 +2748,13 @@
   "studio.autoEdit.skin.kinetic_frameless": "Kinetic Frameless",
   "studio.autoEdit.skin.warm_paper_collage": "Warm Paper Collage",
   "studio.autoEdit.skin.swiss_editorial": "Swiss Editorial",
-  "studio.mode.clip": "Clip Highlights"
+  "studio.mode.clip": "Clip Highlights",
+  "微信视频号": "WeChat Channels",
+  "快手": "Kuaishou",
+  "publish.launcher.cta": "Publikasi cepat ke {{platform}}",
+  "publish.launcher.hint": "Menyalin judul, deskripsi, dan tagar, membuka folder video, serta membuka halaman unggah kreator resmi tanpa risiko blokir.",
+  "publish.launcher.done_native": "Teks disalin, folder video dibuka, dan halaman kreator {{platform}} terbuka",
+  "publish.launcher.done_browser": "Teks disalin, unduhan video dimulai, dan halaman kreator {{platform}} terbuka",
+  "publish.launcher.copy_failed": "Video siap dan halaman kreator {{platform}} terbuka, tetapi salin teks gagal — silakan salin manual",
+  "publish.launcher.failed": "Persiapan publikasi cepat gagal. Coba lagi atau unduh video dan salin teks secara manual."
 }

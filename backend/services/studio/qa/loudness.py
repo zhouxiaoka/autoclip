@@ -7,19 +7,11 @@ from __future__ import annotations
 
 import re
 
+from backend.services.platform_strategy import loudness_targets
 from backend.services.studio.qa.media import ProbeError, run
 
 # (integrated LUFS, tolerance LU, true-peak ceiling dBTP)
-TARGETS = {
-    'douyin': (-14.0, 1.0, -1.0),
-    'tiktok': (-14.0, 1.0, -1.0),
-    'instagram_reels': (-14.0, 1.0, -1.0),
-    'youtube_shorts': (-14.0, 1.0, -1.0),
-    'youtube_long': (-14.0, 1.0, -1.0),
-    'bilibili': (-14.0, 1.0, -1.0),
-    'xiaohongshu': (-14.0, 1.0, -1.0),
-    'original': (-14.0, 1.0, -1.0),
-}
+TARGETS = loudness_targets()
 DEFAULT_TARGET = (-14.0, 1.0, -1.0)
 
 _I = re.compile(r'I:\s*(-?\d+(?:\.\d+)?)\s*LUFS')

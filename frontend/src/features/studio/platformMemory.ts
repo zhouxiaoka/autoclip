@@ -1,3 +1,5 @@
+import { SELECTABLE_PLATFORM_IDS } from './platformRegistry'
+
 /** Last chosen publish targets. Stored only on this computer; nothing here is sent as text. */
 
 const KEY = 'autoclip.platforms.v1'
@@ -8,7 +10,7 @@ export const REUSE_IMPORT_KEY = 'autoclip.t1.reuse_import.v1'
 /** Dismissed the 「再做一个平台」 banner once. */
 export const MORE_PLATFORM_BANNER_KEY = 'autoclip.t1.more_platform_banner_seen.v1'
 
-export const PLATFORM_IDS = ['douyin', 'tiktok', 'instagram_reels', 'youtube_shorts', 'youtube_long', 'bilibili', 'xiaohongshu'] as const
+export const PLATFORM_IDS = SELECTABLE_PLATFORM_IDS
 export type PlatformSource = 'remembered' | 'accounts' | 'locale' | 'user'
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>

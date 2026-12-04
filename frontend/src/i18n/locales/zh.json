@@ -2748,5 +2748,13 @@
   "studio.autoEdit.skin.kinetic_frameless": "无框电影大字",
   "studio.autoEdit.skin.warm_paper_collage": "暖白杂志剪报",
   "studio.autoEdit.skin.swiss_editorial": "瑞士网格杂志",
-  "studio.mode.clip": "高光切片"
+  "studio.mode.clip": "高光切片",
+  "微信视频号": "微信视频号",
+  "快手": "快手",
+  "publish.launcher.cta": "一键发片到 {{platform}}",
+  "publish.launcher.hint": "自动复制完整标题正文标签、定位视频文件夹并打开官方创作者上传页，零封号风险。",
+  "publish.launcher.done_native": "已复制文案、定位视频文件夹，并打开 {{platform}} 创作者上传页",
+  "publish.launcher.done_browser": "已复制文案、开始下载视频，并打开 {{platform}} 创作者上传页",
+  "publish.launcher.copy_failed": "已定位视频并打开 {{platform}} 创作者上传页，但剪贴板复制失败，请手动点「复制发布文案」",
+  "publish.launcher.failed": "一键发片准备失败，请稍后重试或手动下载视频与复制文案"
 }

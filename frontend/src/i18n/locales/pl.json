@@ -2748,5 +2748,13 @@
   "studio.autoEdit.skin.kinetic_frameless": "Kinetic Frameless",
   "studio.autoEdit.skin.warm_paper_collage": "Warm Paper Collage",
   "studio.autoEdit.skin.swiss_editorial": "Swiss Editorial",
-  "studio.mode.clip": "Clip Highlights"
+  "studio.mode.clip": "Clip Highlights",
+  "微信视频号": "WeChat Channels",
+  "快手": "Kuaishou",
+  "publish.launcher.cta": "Szybka publikacja na {{platform}}",
+  "publish.launcher.hint": "Kopiuje tytuł, opis i hashtagi, otwiera folder z wideo i uruchamia oficjalną stronę przesyłania twórców bez ryzyka blokady.",
+  "publish.launcher.done_native": "Skopiowano opis, otwarto folder wideo i stronę twórcy {{platform}}",
+  "publish.launcher.done_browser": "Skopiowano opis, rozpoczęto pobieranie wideo i otwarto stronę twórcy {{platform}}",
+  "publish.launcher.copy_failed": "Wideo przygotowane i strona {{platform}} otwarta, ale kopiowanie nie powiodło się — skopiuj opis ręcznie",
+  "publish.launcher.failed": "Nie udało się przygotować publikacji. Spróbuj ponownie lub pobierz wideo i skopiuj opis ręcznie."
 }

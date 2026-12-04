@@ -2748,5 +2748,13 @@
   "studio.autoEdit.skin.kinetic_frameless": "Cine sin marcos",
   "studio.autoEdit.skin.warm_paper_collage": "Collage papel cálido",
   "studio.autoEdit.skin.swiss_editorial": "Editorial suizo",
-  "studio.mode.clip": "Recortes"
+  "studio.mode.clip": "Recortes",
+  "微信视频号": "WeChat Channels",
+  "快手": "Kuaishou",
+  "publish.launcher.cta": "Publicación rápida en {{platform}}",
+  "publish.launcher.hint": "Copia título, descripción y etiquetas, abre la carpeta del video y abre la página oficial de carga sin riesgo de bloqueo.",
+  "publish.launcher.done_native": "Texto copiado, carpeta del video abierta y página de creador de {{platform}} abierta",
+  "publish.launcher.done_browser": "Texto copiado, descarga iniciada y página de creador de {{platform}} abierta",
+  "publish.launcher.copy_failed": "Video listo y página de creador de {{platform}} abierta, pero falló la copia al portapapeles; copia el texto manualmente",
+  "publish.launcher.failed": "No se pudo preparar la publicación rápida. Inténtalo de nuevo o descarga el video y copia el texto manualmente."
 }

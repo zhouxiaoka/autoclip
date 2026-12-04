@@ -4,12 +4,18 @@ import { t } from '../../i18n'
 export function platformLabel(id: string): string {
   switch (id) {
     case 'douyin': return t('抖音')
+    case 'xiaohongshu': return t('小红书')
+    case 'wechat_channels': return t('微信视频号')
+    case 'kuaishou': return t('快手')
+    case 'bilibili': return t('B站')
     case 'tiktok': return 'TikTok'
     case 'instagram_reels': return 'Instagram Reels'
     case 'youtube_shorts': return 'YouTube Shorts'
     case 'youtube_long': return t('YouTube 视频')
-    case 'bilibili': return t('B站')
-    case 'xiaohongshu': return t('小红书')
+    case 'x': return 'X'
+    case 'linkedin': return 'LinkedIn'
+    case 'threads': return 'Threads'
+    case 'bluesky': return 'Bluesky'
     case 'original': return t('原画')
     default: return t('所选平台')
   }
