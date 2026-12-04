@@ -213,9 +213,12 @@ class TimelineExtractor:
                 return chunk_report, srt_entries, parsed
             return chunk_report, srt_entries, parsed
 
+        from backend.core.job_budget import touch_clip_job_progress
         for chunk_report, srt_entries, parsed in map_chunks(timeline_chunk, outlines_by_chunk.items()):
             self.extraction_report["chunks"].append(chunk_report)
             current_srt_entries.extend(srt_entries)
+            if parsed:
+                touch_clip_job_progress()
             all_timeline_data.extend(parsed)
         
         logger.info("本次成功提取 %s 个话题。", len(all_timeline_data))
