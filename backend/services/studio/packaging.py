@@ -146,8 +146,21 @@ def source_language(texts: list[str]) -> str:
     return 'other'
 
 
-def effective_audience_language(strategy_audience: str, src: str, *, burned_language: str | None = None) -> str:
-    """Keep Japanese on global English-default platforms unless burned English captions already target English viewers."""
+def effective_audience_language(
+    strategy_audience: str,
+    src: str,
+    *,
+    burned_language: str | None = None,
+    requested_language: str | None = None,
+) -> str:
+    """Resolve the audience language for packaging, post copy, and titles.
+
+    An explicit user language override (`zh`, `en`, `ja`) always wins over the platform default.
+    Otherwise, keep Japanese on global English-default platforms unless burned English captions
+    already target English viewers.
+    """
+    if requested_language in ('zh', 'en', 'ja'):
+        return requested_language
     if strategy_audience == 'en' and src == 'ja' and burned_language != 'en':
         return 'ja'
     return strategy_audience
@@ -178,7 +191,12 @@ def draft_lines(entries: list[dict[str, Any]], scenes: list[dict[str, Any]]) -> 
 
 def _fallback_title(draft: dict[str, Any], language: str) -> list[str]:
     import textwrap
-    text = _clean(draft.get('hook') or draft.get('title') or '')
+    hook = _clean(draft.get('hook') or '')
+    title = _clean(draft.get('title') or '')
+    if language == 'zh' and hook and not CJK.search(hook) and title and CJK.search(title):
+        text = title
+    else:
+        text = hook or title
     # Width follows the title's own language: an English title on a Chinese platform is not cut at 12.
     detected = source_language([text])
     own = detected if detected in ('zh', 'ja') else 'en'
@@ -396,7 +414,12 @@ def build_packaging(draft: dict[str, Any], lines: list[dict[str, Any]], strategy
     """Packaging dict for `Draft.packaging`; never raises for model problems."""
     template = strategy.template
     src = source_language([line['text'] for line in lines])
-    audience = effective_audience_language(strategy.audience_language, src, burned_language=burned_language)
+    audience = effective_audience_language(
+        strategy.audience_language,
+        src,
+        burned_language=burned_language,
+        requested_language=draft.get('language'),
+    )
     # Captions already in the picture replace ours only when the audience reads them: Chinese
     # captions on a Chinese talk need nothing more for Douyin but English ones for TikTok; English
     # captions on a Japanese talk (read from the frame, else assumed to follow the speech) are
@@ -617,6 +640,8 @@ def _validated(result, lines, base, translate, burned, known_names, draft, avoid
     titles = [_clean(t) for t in raw_titles if isinstance(t, str) and _clean(t)][:2]
     if audience == 'zh' and any(KANA.search(t) for t in titles):
         titles = []  # a Japanese title on a Chinese platform: use the draft title instead
+    if audience == 'zh' and titles and not any(CJK.search(t) for t in titles) and CJK.search(str(draft.get('title') or '')):
+        titles = []  # English title drift on a Chinese audience target: fall back to the Chinese draft title
     if any(foreign_for(audience, t) for t in titles):
         titles = []  # a Chinese title on an English platform: never shown; the fallback below is filtered too
     protected = _protected_terms(draft, lines, audience)
