@@ -20,6 +20,7 @@ from backend.services.studio.motion_spec_v3 import (
     EditingMotionSpecV3,
     MotionSkin,
     WordToken,
+    custom_scene_v1_enabled,
     motion_spec_v3_enabled,
 )
 from backend.services.studio.motion_validator import (
@@ -56,6 +57,17 @@ RULES (NON-NEGOTIABLE):
    - chapter_stamp props: {{"number": "01", "kicker": "PART ONE", "title": "THE REAL SHIFT"}}
 5. EXACT JSON SHAPE EXAMPLE:
 {{"style_recipe":{{"skin":"{skin}"}},"storytelling":{{"cards":[{{"id":"c1","kind":"stat_kpi","anchor_word_id":"w_002","end_word_id":"w_012","zone":"lower_mid","depth_layer":"front","motion_in":"counter_roll","props":{{"value":"50","unit":"YRS","label":"NEURAL NETS WIN","count_from":0}}}},{{"id":"c2","kind":"keyword_pop","anchor_word_id":"w_040","end_word_id":"w_048","zone":"upper_third","depth_layer":"back","motion_in":"slam_spring","props":{{"text":"PLOT TWIST","sub":"PUNCHLINE"}}}}]}},"camera":{{"beats":[{{"id":"b1","anchor_word_id":"w_040","action":"punch_in","target_scale":1.1}}]}}}}
+"""
+
+_CUSTOM_SCENE_PROMPT_ADDENDUM = """
+6. OPTIONAL GENERATIVE MICRO-SCENE (at most 1 per clip, counted within max_cards):
+   If ONE key moment benefits from a bespoke diagram/metaphor (e.g. neural network nodes, feedback loop, funnel), you may emit ONE card with kind="custom_scene", zone="lower_mid", depth_layer="front":
+   - props MUST have:
+     * "markup": ONE pure declarative <svg viewBox="0 0 944 260">...</svg> (NO <script>, NO on* attrs, NO <foreignObject>, NO external URLs, total <= 16 KB)
+     * "css_scoped": scoped CSS using ONLY var(--ac-accent), var(--ac-ink), var(--ac-surface) and paused @keyframes scrubbed via:
+       animation: myAnim 2.0s cubic-bezier(0.16,1,0.3,1) both; animation-play-state: paused; animation-delay: calc(var(--ac-t, 0) * -1s);
+     * "fallback_kind": one of the 8 built-in kinds (e.g. "stat_kpi" or "keyword_pop")
+     * "fallback_props": valid props for fallback_kind in case pixel QC degrades the custom_scene.
 """
 
 _ALLOWED_CARD_KEYS = {
@@ -202,7 +214,10 @@ def plan_motion_spec_v3(
         return None
 
     max_cards = max_cards_for_duration(duration)
+    allow_custom = custom_scene_v1_enabled(features)
     sys_prompt = _SYSTEM_PROMPT.format(max_cards=max_cards, duration=duration, skin=preferred_skin)
+    if allow_custom:
+        sys_prompt = sys_prompt + _CUSTOM_SCENE_PROMPT_ADDENDUM
     user_prompt = (
         f'Clip duration: {duration:.1f}s | Template: {template_id} | Locked skin: {preferred_skin}\n'
         f'Word-timed transcript:\n{_format_transcript_for_prompt(words)}\n\n'
@@ -228,6 +243,7 @@ def plan_motion_spec_v3(
             words=words,
             duration=duration,
             framing_samples=framing_samples,
+            allow_custom_scene=allow_custom,
         )
         return val.to_payload(spec, duration)
     except Exception as exc:  # noqa: BLE001 — silent degradation contract

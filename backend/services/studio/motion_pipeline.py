@@ -202,6 +202,55 @@ def sample_portrait_framing(
         return None
 
 
+CUSTOM_SCENE_MIN_COVERAGE = 0.005
+CUSTOM_SCENE_MAX_COVERAGE = 0.65
+
+
+def check_custom_scene_pixel_coverage(
+    png_path: Path,
+    box: tuple[int, int, int, int] | None = None,
+) -> tuple[bool, float]:
+    """Measure non-transparent pixel coverage (alpha > 10) for a rendered custom_scene frame.
+
+    Returns ``(passed, ratio)`` where ``passed`` requires ``0.5% <= ratio <= 65%`` to catch
+    blank/broken SVGs (< 0.5%) and full-screen occluding blobs (> 65%).
+    """
+    from PIL import Image
+
+    with Image.open(png_path) as im:
+        rgba = im.convert('RGBA')
+        if box is not None:
+            x, y, w, h = box
+            x0 = max(0, min(rgba.width - 1, int(x)))
+            y0 = max(0, min(rgba.height - 1, int(y)))
+            x1 = max(x0 + 1, min(rgba.width, int(x + w)))
+            y1 = max(y0 + 1, min(rgba.height, int(y + h)))
+            rgba = rgba.crop((x0, y0, x1, y1))
+        alpha = rgba.getchannel('A')
+        hist = alpha.histogram()
+        total = max(1, rgba.width * rgba.height)
+        opaque = sum(hist[11:])
+        ratio = opaque / float(total)
+        return (CUSTOM_SCENE_MIN_COVERAGE <= ratio <= CUSTOM_SCENE_MAX_COVERAGE), round(ratio, 5)
+
+
+def degrade_custom_scene_card(payload: dict[str, Any], card_id: str) -> dict[str, Any]:
+    """Silently replace a failed custom_scene card with its built-in fallback_kind or drop it."""
+    from backend.services.studio.motion_spec_v3 import BUILTIN_CARD_KINDS
+
+    new_cards: list[dict[str, Any]] = []
+    for c in payload.get('cards') or []:
+        if c.get('id') != card_id:
+            new_cards.append(c)
+            continue
+        props = c.get('props') if isinstance(c.get('props'), dict) else {}
+        fb_kind = props.get('fallback_kind')
+        fb_props = props.get('fallback_props')
+        if fb_kind in BUILTIN_CARD_KINDS and isinstance(fb_props, dict) and fb_props:
+            new_cards.append({**c, 'kind': fb_kind, 'props': dict(fb_props), 'depth_layer': 'front'})
+    return {**payload, 'cards': new_cards}
+
+
 def _render_kit_layer_ffv1(
     payload: dict[str, Any],
     *,
@@ -235,7 +284,8 @@ def _render_kit_layer_ffv1(
         f'{css_text}</style></head><body><div id="root"></div><script>{js_text}</script>'
         f'<script>window.__kit=window.ACMotionKit.mount(document.getElementById("root"),'
         f'{safe_payload_json},{{layer:{safe_layer_json}}});'
-        f'window.renderFrame=function(t){{return window.__kit.renderFrame(t);}};</script></body></html>',
+        f'window.renderFrame=function(t){{return window.__kit.renderFrame(t);}};'
+        f'window.__AC_SEEK__=window.renderFrame;</script></body></html>',
         encoding='utf-8',
     )
 
@@ -251,8 +301,51 @@ def _render_kit_layer_ffv1(
         except Exception:
             browser = p.chromium.launch(headless=True, channel='chrome')
         page = browser.new_page(viewport={'width': W, 'height': H}, device_scale_factor=1)
+        # Hard-block all external network egress (Zero-JS / zero-SSRF sandbox guarantee)
+        page.route(
+            '**/*',
+            lambda route: route.continue_()
+            if route.request.url.startswith(('file://', 'data:', 'about:'))
+            else route.abort(),
+        )
         page.goto(html_path.resolve().as_uri(), wait_until='load')
         page.evaluate('() => document.fonts.ready')
+
+        # Pixel-level QC gate for any custom_scene card: 0.5% <= non-transparent coverage <= 65%
+        if layer == 'front':
+            cs_cards = [c for c in (payload.get('cards') or []) if c.get('kind') == 'custom_scene']
+            for cs in cs_cards:
+                mid_t = (float(cs.get('start', 0.0)) + float(cs.get('end', 1.0))) / 2.0
+                page.evaluate('t => window.__AC_SEEK__(t)', mid_t)
+                qc_png = work_dir / f"cs_qc_{cs.get('id', 'cs')}.png"
+                cs_id = str(cs.get('id', ''))
+                frame_loc = page.locator(f'[data-card-id="{cs_id}"] iframe.mk-cs-frame')
+                if frame_loc.count() > 0:
+                    page.evaluate("() => { const s = document.querySelector('.ac-mk-chest-scrim'); if (s) s.style.display = 'none'; }")
+                    try:
+                        frame_loc.first.screenshot(path=str(qc_png), omit_background=True)
+                    finally:
+                        page.evaluate("() => { const s = document.querySelector('.ac-mk-chest-scrim'); if (s) s.style.display = ''; }")
+                    ok_cov, cov = check_custom_scene_pixel_coverage(qc_png)
+                else:
+                    ok_cov, cov = False, 0.0
+                if not ok_cov:
+                    logger.warning(
+                        'custom_scene %s failed pixel QC (coverage=%.4f not in [%.3f, %.2f]); degrading to fallback',
+                        cs.get('id'),
+                        cov,
+                        CUSTOM_SCENE_MIN_COVERAGE,
+                        CUSTOM_SCENE_MAX_COVERAGE,
+                    )
+                    browser.close()
+                    degraded = degrade_custom_scene_card(payload, str(cs.get('id')))
+                    return _render_kit_layer_ffv1(
+                        degraded,
+                        win_start=win_start,
+                        win_end=win_end,
+                        work_dir=work_dir,
+                        layer=layer,
+                    )
 
         last_digest = None
         for idx in range(total_frames):

@@ -6,6 +6,7 @@ pipeline on any validation or runtime failure.
 """
 from __future__ import annotations
 
+import html
 import re
 from typing import Any, Literal
 
@@ -14,6 +15,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from backend.services.studio.features import flag_enabled
 
 MOTION_SPEC_V3_FLAG = 'studio_motion_spec_v3'
+MOTION_CUSTOM_SCENE_FLAG = 'studio_motion_custom_scene_v1'
+CUSTOM_SCENE_MAX_BYTES = 16_384
 
 MotionSkin = Literal['kinetic_frameless', 'warm_paper_collage', 'swiss_editorial']
 
@@ -50,35 +53,83 @@ PR1_SUPPORTED_CARDS: frozenset[str] = frozenset({
 })
 
 _UNSAFE_CUSTOM_SCENE_RE = re.compile(
-    r'(<\s*script\b|<\s*iframe\b|<\s*object\b|<\s*embed\b|<\s*foreignobject\b|'
-    r'\bon[a-z]+\s*=|javascript\s*:|https?\s*://|\beval\s*\(|\bFunction\s*\(|'
-    r'\bMath\.random\b|\bDate\.now\b|\bperformance\.now\b)',
+    r'(<\s*(?:script|iframe|object|embed|foreignobject|link|meta|base|style|image|feimage|audio|video|source|form|input|button)\b|'
+    r'\bon[a-z]+\s*=|javascript\s*:|vbscript\s*:|data\s*:\s*(?:text|application)/|'
+    r'@\s*import\b|expression\s*\(|behavior\s*:|-moz-binding\s*:|'
+    r'https?\s*://|file\s*://|ftp\s*://|'
+    r'\beval\s*\(|\bFunction\s*\(|\bMath\.random\b|\bDate\.now\b|\bperformance\.now\b)',
+    re.IGNORECASE,
+)
+_CSS_COMMENT_RE = re.compile(r'/\*[\s\S]*?\*/')
+_CSS_URL_RE = re.compile(r'url\s*\(\s*([^)]*)\)', re.IGNORECASE)
+_SVG_HREF_RE = re.compile(r'(?:xlink:)?href\s*=\s*["\']\s*([^"\']+)', re.IGNORECASE)
+
+BuiltinCardKind = Literal[
+    'stat_kpi',
+    'bullet_list',
+    'keyword_pop',
+    'trend_spark',
+    'compare_ab',
+    'timeline_steps',
+    'quote_callout',
+    'chapter_stamp',
+]
+
+
+_W3C_SVG_XMLNS_RE = re.compile(
+    r'\bxmlns(?::[a-z]+)?\s*=\s*["\']https?://www\.w3\.org/(?:2000/svg|1999/xlink)["\']',
     re.IGNORECASE,
 )
 
 
-class CustomScenePayload(BaseModel):
-    """Sandboxed generative micro-motion extension slot (v1.7.x forward-compatible contract).
+def _check_custom_scene_blob(blob: str, *, is_css: bool = False) -> None:
+    """Hard-reject scripts, event handlers, CSS @import, external URLs, and entity/comment evasion."""
+    decoded = html.unescape(blob or '')
+    scrubbed = _W3C_SVG_XMLNS_RE.sub('', decoded) if not is_css else decoded
+    cleaned = _CSS_COMMENT_RE.sub('', scrubbed) if is_css else scrubbed
+    # Reject CSS backslash escape evasion (e.g. \75rl or \69mport)
+    if is_css and '\\' in cleaned:
+        raise ValueError('custom_scene CSS backslash escapes are forbidden')
+    if _UNSAFE_CUSTOM_SCENE_RE.search(scrubbed) or _UNSAFE_CUSTOM_SCENE_RE.search(cleaned):
+        raise ValueError('custom_scene contains forbidden tag, event handler, script, @import, or network URL')
+    for m in _CSS_URL_RE.finditer(cleaned):
+        target = m.group(1).strip().strip('\'"').strip()
+        if not target.startswith('#'):
+            raise ValueError(f'custom_scene forbids external or non-fragment url(): {target!r}')
+    if not is_css:
+        for m in _SVG_HREF_RE.finditer(decoded):
+            target = m.group(1).strip()
+            if not target.startswith('#'):
+                raise ValueError(f'custom_scene forbids external href: {target!r}')
 
-    Allows future strong models to synthesize constrained offline SVG/HTML micro-scenes that
-    inherit Brand Kit CSS variables (--ac-accent, --ac-ink, --ac-font-scale) and pass the
-    same deterministic motion_validator geometry/contrast/safety gates.
+
+class CustomScenePayload(BaseModel):
+    """Zero-JS deterministic SVG + Scoped CSS sandbox contract (PR-4).
+
+    Allows strong models to synthesize constrained offline declarative SVG micro-scenes
+    driven by parent-injected CSS variables (--ac-p, --ac-t, --ac-accent, --ac-ink) under
+    strict CSP (script-src 'none'; default-src 'none') and 16 KB size budget.
     """
 
     model_config = ConfigDict(extra='forbid')
 
     sandbox_version: Literal['1.0'] = '1.0'
-    markup: str = Field(min_length=1, max_length=12000)
-    css_scoped: str = Field(default='', max_length=4000)
+    markup: str = Field(min_length=1, max_length=16384)
+    css_scoped: str = Field(default='', max_length=8192)
     uses_brand_vars: bool = True
-    fallback_kind: Literal['keyword_pop', 'stat_kpi'] = 'keyword_pop'
+    fallback_kind: BuiltinCardKind = 'keyword_pop'
     fallback_props: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode='after')
     def _validate_sandbox_safety(self) -> 'CustomScenePayload':
-        for blob in (self.markup, self.css_scoped):
-            if _UNSAFE_CUSTOM_SCENE_RE.search(blob):
-                raise ValueError('custom_scene contains forbidden script, event handler, network URL, or nondeterministic call')
+        total_bytes = len(self.markup.encode('utf-8')) + len(self.css_scoped.encode('utf-8'))
+        if total_bytes > CUSTOM_SCENE_MAX_BYTES:
+            raise ValueError(f'custom_scene exceeds {CUSTOM_SCENE_MAX_BYTES} byte limit ({total_bytes} bytes)')
+        stripped = self.markup.strip()
+        if not (stripped.lower().startswith('<svg') and stripped.lower().endswith('</svg>')):
+            raise ValueError('custom_scene markup must be a single declarative <svg>...</svg> element')
+        _check_custom_scene_blob(self.markup, is_css=False)
+        _check_custom_scene_blob(self.css_scoped, is_css=True)
         return self
 
 CardZone = Literal['upper_third', 'lower_mid', 'top_banner', 'center_stage']
@@ -272,3 +323,10 @@ def motion_spec_v3_enabled(features: dict[str, Any] | None) -> bool:
     if features.get('autoclip_safe_mode'):
         return False
     return flag_enabled(features, MOTION_SPEC_V3_FLAG)
+
+
+def custom_scene_v1_enabled(features: dict[str, Any] | None) -> bool:
+    """Return True only when both studio_motion_spec_v3 and studio_motion_custom_scene_v1 are enabled (and not safe mode)."""
+    if not motion_spec_v3_enabled(features):
+        return False
+    return flag_enabled(features, MOTION_CUSTOM_SCENE_FLAG)

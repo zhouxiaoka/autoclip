@@ -41,6 +41,7 @@ export const FLAG_NAMES = [
   'studio_hook_studio_v1',
   'studio_motion_spec_v3',
   'studio_auto_edit_v1',
+  'studio_motion_custom_scene_v1',
 ] as const
 
 export type FlagName = (typeof FLAG_NAMES)[number]
@@ -71,6 +72,7 @@ export const FLAG_SPEC: Record<FlagName, FlagSpec> = {
   studio_hook_studio_v1: { kind: 'boolean' },
   studio_motion_spec_v3: { kind: 'boolean' },
   studio_auto_edit_v1: { kind: 'boolean' },
+  studio_motion_custom_scene_v1: { kind: 'boolean' },
 }
 
 export const FLAG_DEFAULTS = defaultsJson as { [K in FlagName]: FlagValue }
