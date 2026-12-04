@@ -189,6 +189,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const [tiktokConsent, setTiktokConsent] = useState(false)
   const [authDialogTarget, setAuthDialogTarget] = useState<AuthDialogTarget | null>(null)
   const [connectorsOpen, setConnectorsOpen] = useState(false)
+  const activeTracksRef = useRef<Map<Track['kind'], Track>>(new Map())
   const coverJob = useRef(0)
 
   const applyOverview = useCallback((data: ConnectorsOverview, autoSelectPlatform?: string) => {
@@ -476,77 +477,105 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
       }
     }
     if (zernioTargets.length) {
-      try {
-        const started = await connectorsApi.startZernio(projectId, clipId, {
-          platforms: zernioTargets,
-          preset: renderPreset(zernioTargets),
-          output_variant_id: variantTarget.uploadPost,
-          title: title.trim() || undefined,
-          description: description.trim() || undefined,
-          subtitles,
-          title_card: titleCard,
-          scheduled_date: schedule.scheduled_date,
-          timezone: schedule.timezone,
-          visibility,
-          tiktok_consent: zernioTargets.includes('tiktok') ? tiktokConsent : false,
-        })
-        tracks.push({ kind: 'zernio', jobId: started.job_id })
-      } catch (err) {
-        recordStartFailure(zernioTargets, err)
+      const existing = activeTracksRef.current.get('zernio')
+      if (existing) {
+        tracks.push(existing)
+      } else {
+        try {
+          const started = await connectorsApi.startZernio(projectId, clipId, {
+            platforms: zernioTargets,
+            preset: renderPreset(zernioTargets),
+            output_variant_id: variantTarget.uploadPost,
+            title: title.trim() || undefined,
+            description: description.trim() || undefined,
+            subtitles,
+            title_card: titleCard,
+            scheduled_date: schedule.scheduled_date,
+            timezone: schedule.timezone,
+            visibility,
+            tiktok_consent: zernioTargets.includes('tiktok') ? tiktokConsent : false,
+          })
+          const track: Track = { kind: 'zernio', jobId: started.job_id }
+          activeTracksRef.current.set('zernio', track)
+          tracks.push(track)
+        } catch (err) {
+          recordStartFailure(zernioTargets, err)
+        }
       }
     }
     if (upTargets.length) {
-      try {
-        const started = await uploadPostApi.start(projectId, clipId, {
-          platforms: upTargets,
-          user,
-          preset: renderPreset(upTargets),
-          output_variant_id: variantTarget.uploadPost,
-          title: title.trim() || undefined,
-          description: description.trim() || undefined,
-          subtitles,
-          title_card: titleCard,
-          scheduled_date: schedule.scheduled_date,
-          timezone: schedule.timezone,
-          extra: privateExtra(upTargets, visibility),
-        })
-        tracks.push({ kind: 'upload-post', jobId: started.job_id })
-      } catch (err) {
-        recordStartFailure(upTargets, err)
+      const existing = activeTracksRef.current.get('upload-post')
+      if (existing) {
+        tracks.push(existing)
+      } else {
+        try {
+          const started = await uploadPostApi.start(projectId, clipId, {
+            platforms: upTargets,
+            user,
+            preset: renderPreset(upTargets),
+            output_variant_id: variantTarget.uploadPost,
+            title: title.trim() || undefined,
+            description: description.trim() || undefined,
+            subtitles,
+            title_card: titleCard,
+            scheduled_date: schedule.scheduled_date,
+            timezone: schedule.timezone,
+            extra: privateExtra(upTargets, visibility),
+          })
+          const track: Track = { kind: 'upload-post', jobId: started.job_id }
+          activeTracksRef.current.set('upload-post', track)
+          tracks.push(track)
+        } catch (err) {
+          recordStartFailure(upTargets, err)
+        }
       }
     }
     if (sendBskyDirect) {
-      try {
-        const started = await connectorsApi.startBluesky(projectId, clipId, {
-          preset: renderPreset(['bluesky']),
-          output_variant_id: variantTarget.uploadPost,
-          title: title.trim() || undefined,
-          description: description.trim() || undefined,
-          subtitles,
-          title_card: titleCard,
-          visibility,
-        })
-        tracks.push({ kind: 'bluesky', jobId: started.job_id })
-      } catch (err) {
-        recordStartFailure(['bluesky'], err)
+      const existing = activeTracksRef.current.get('bluesky')
+      if (existing) {
+        tracks.push(existing)
+      } else {
+        try {
+          const started = await connectorsApi.startBluesky(projectId, clipId, {
+            preset: renderPreset(['bluesky']),
+            output_variant_id: variantTarget.uploadPost,
+            title: title.trim() || undefined,
+            description: description.trim() || undefined,
+            subtitles,
+            title_card: titleCard,
+            visibility,
+          })
+          const track: Track = { kind: 'bluesky', jobId: started.job_id }
+          activeTracksRef.current.set('bluesky', track)
+          tracks.push(track)
+        } catch (err) {
+          recordStartFailure(['bluesky'], err)
+        }
       }
     }
     if (sendBili) {
-      try {
-        const started = await bilibiliApi.start(projectId, clipId, {
-          output_variant_id: variantTarget.bilibili,
-          title: title.trim() || undefined,
-          description: description.trim() || undefined,
-          subtitles,
-          title_card: titleCard,
-          scheduled_date: schedule.scheduled_date,
-          timezone: schedule.timezone,
-          visibility,
-          tid: biliTid,
-        })
-        tracks.push({ kind: 'bilibili', jobId: started.job_id })
-      } catch (err) {
-        recordStartFailure(['bilibili'], err)
+      const existing = activeTracksRef.current.get('bilibili')
+      if (existing) {
+        tracks.push(existing)
+      } else {
+        try {
+          const started = await bilibiliApi.start(projectId, clipId, {
+            output_variant_id: variantTarget.bilibili,
+            title: title.trim() || undefined,
+            description: description.trim() || undefined,
+            subtitles,
+            title_card: titleCard,
+            scheduled_date: schedule.scheduled_date,
+            timezone: schedule.timezone,
+            visibility,
+            tid: biliTid,
+          })
+          const track: Track = { kind: 'bilibili', jobId: started.job_id }
+          activeTracksRef.current.set('bilibili', track)
+          tracks.push(track)
+        } catch (err) {
+          recordStartFailure(['bilibili'], err)
+        }
       }
     }
     if (runId.current !== session) return
@@ -563,6 +592,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
     const deadline = Date.now() + 30 * 60 * 1000
     let waitMs = 2000
     let sawPending = false
+    let consecutivePollErrors = 0
     while (Date.now() < deadline) {
       if (runId.current !== session) return
       await sleep(waitMs)
@@ -571,23 +601,35 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
       let failed = startupFailures.length > 0
       let scheduled = false
       let msg = startupErrors[0] || ''
+      let pollErr: string | null = null
       const merged: PlatformResult[] = [...startupFailures]
       for (const track of tracks) {
-        const job = track.kind === 'upload-post'
-          ? await uploadPostApi.job(track.jobId)
-          : track.kind === 'zernio'
-            ? await connectorsApi.zernioJob(track.jobId)
-            : track.kind === 'bluesky'
-              ? await connectorsApi.blueskyJob(track.jobId)
-              : await bilibiliApi.job(track.jobId)
+        let job: PublishJobView | BilibiliJobView | ZernioPublishJobView | BlueskyPublishJobView
+        try {
+          job = track.kind === 'upload-post'
+            ? await uploadPostApi.job(track.jobId)
+            : track.kind === 'zernio'
+              ? await connectorsApi.zernioJob(track.jobId)
+              : track.kind === 'bluesky'
+                ? await connectorsApi.blueskyJob(track.jobId)
+                : await bilibiliApi.job(track.jobId)
+        } catch (err) {
+          if (runId.current !== session) return
+          pollErr = readApiDetail(err, t("发布失败"))
+          pending = true
+          continue
+        }
         if (runId.current !== session) return
         const settled = settleJob(job, later)
-        if (!settled.pending && !observed.has(track.jobId)) {
-          observed.add(track.jobId)
-          if (telemetryEnabled) socialPublishObserved(telemetryGeneration, {
-            ...workflow.context(projectId, studioJobId || undefined), source_type: studioJobId ? 'studio' : 'legacy', gateway: track.kind,
-            outcome: socialPublishOutcome(job.status, settled.scheduled, settled.results),
-          })
+        if (!settled.pending) {
+          activeTracksRef.current.delete(track.kind)
+          if (!observed.has(track.jobId)) {
+            observed.add(track.jobId)
+            if (telemetryEnabled) socialPublishObserved(telemetryGeneration, {
+              ...workflow.context(projectId, studioJobId || undefined), source_type: studioJobId ? 'studio' : 'legacy', gateway: track.kind,
+              outcome: socialPublishOutcome(job.status, settled.scheduled, settled.results),
+            })
+          }
         }
         if (settled.pending) pending = true
         if (settled.failed) failed = true
@@ -596,6 +638,18 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
         merged.push(...settled.results)
       }
       setResults(merged)
+      if (pollErr) {
+        consecutivePollErrors += 1
+        if (consecutivePollErrors >= 3) {
+          setError(pollErr)
+          setPhase(merged.length ? 'partial' : 'failed')
+          return
+        }
+        setError(pollErr)
+        waitMs = Math.min(waitMs * 2, 10000)
+        continue
+      }
+      consecutivePollErrors = 0
       if (pending) {
         sawPending = true
         setPhase(merged.length ? 'waiting' : 'running')
@@ -611,8 +665,8 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
       else setPhase('done')
       return
     }
-    setPhase(sawPending ? 'waiting' : 'running')
     setError(sawPending ? t("已提交，正在等各平台结果") : t("正在渲成片并提交"))
+    setPhase('partial')
   }
 
   const downloadFile = async () => {
