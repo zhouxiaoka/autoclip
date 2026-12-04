@@ -34,7 +34,8 @@ v1.5.8 和当前 RC（`8fb72a745d8080225e371d60ee325f5431b6e195`）的服务商�
 生产静态文件地址：
 
 - `v1`（兼容 v1.6.0 等存量客户端）：`https://autoclip-sponsor-promo.autoclip-val-3f71ee83.workers.dev/sponsor-promo.json`（国内兜底镜像：`https://autoclip-config-1311545920.cos.ap-shanghai.myqcloud.com/sponsor-promo.json`）
-- `v2`（支持签名动态下发新的 OpenAI 兼容服务商，主地址不可达时按顺序回退国内兜底镜像再回退 `v1`）：`https://autoclip-sponsor-promo.autoclip-val-3f71ee83.workers.dev/sponsor-promo-v2.json`（国内兜底镜像：`https://autoclip-config-1311545920.cos.ap-shanghai.myqcloud.com/sponsor-promo-v2.json`）
+- `v2`（兼容 v1.6.1–v1.6.8 客户端，支持签名动态下发新的 OpenAI 兼容服务商）：`https://autoclip-sponsor-promo.autoclip-val-3f71ee83.workers.dev/sponsor-promo-v2.json`（国内兜底镜像：`https://autoclip-config-1311545920.cos.ap-shanghai.myqcloud.com/sponsor-promo-v2.json`）
+- `v3`（`v1.6.9+` 客户端优先读取，在 `v2` 基础上支持单个赞助商的定时上线 `starts_at` 与合约到期自动下架 `ends_at`；不可达时依次回退 `v3` 兜底镜像 → `v2` → `v1`）：`https://autoclip-sponsor-promo.autoclip-val-3f71ee83.workers.dev/sponsor-promo-v3.json`（国内兜底镜像：`https://autoclip-config-1311545920.cos.ap-shanghai.myqcloud.com/sponsor-promo-v3.json`）
 
 所有主备地址共享同一把打包 Ed25519 公钥与递增 `sequence` 水位；镜像仅承担静态分发，无法绕过验签或降级。
 
@@ -48,6 +49,17 @@ v1.5.8 和当前 RC（`8fb72a745d8080225e371d60ee325f5431b6e195`）的服务商�
 - **置顶排序规则（`v1.6.8+`）**：`sponsors[].order >= 1` 保持默认质量优先（高成功率内置服务商如 DeepSeek / 阿里云百炼排前两位，商业赞助商按 `order` 紧随其后）；当需要将某赞助商配置为全设置页「推荐」总第 1 位（压过内置高成功率项）时，只需在签名配置里将其 `order` 设为 `<= 0`（如 `0` 或 `-1`，按升序排列，支持按 `locales` 分语种生效）。该规则完全复用现有 `order` 整数字段，对旧版 `v1.6.0–v1.6.7` 客户端 100% 向下兼容、不触发 Schema 拒签。
 - **持久化方式**：用户连接动态服务商后，以标准 OpenAI 兼容连接（`provider: "compatible"` + `base_url` + `api_key`）落盘，后续即使离线或云端撤下推广也可正常继续使用。
 - **向下兼容**：旧版客户端（如 `v1.6.0`）继续读取 `sponsor-promo.json`（`v1`），不会因 `v2` 新增字段或新服务商而拒收。
+
+## `v3` 定时上线与合约到期自动下架（`v1.6.9+`）
+
+针对按月签约合作的赞助服务商，`autoclip.sponsor-promo/v3` 在 `sponsors[]` 每条记录上新增两个可选 UTC ISO-8601 时间戳字段（格式 `YYYY-MM-DDTHH:MM:SSZ`）：
+
+- `starts_at`（可选）：定时上线时间（左闭 `[starts_at, ...)`）。到达前客户端不将该服务商放入新用户推荐、不置顶、不展示角标/通知，且动态服务商不会提前暴露在 `providers[]` 或 `statuses` 中（零偷跑）。
+- `ends_at`（可选）：合约到期自动下架时间（右开 `[..., ends_at)`）。到达 `ends_at` 后客户端在视图渲染时按当前时钟实时评估并立即自动下架（即便处于 6 小时缓存窗口内或离线亦无需等待重新拉取）：
+  - **新用户/未配置用户**：等效状态转为 `out_of_service`，自动从首页引导、推荐列表和设置目录中移除。
+  - **已配置老用户保护**：过期动态服务商仍保留在 `providers[]` 元数据中，且用户本地已保存的连接、API Key、接口地址和余额不受影响，可继续正常使用。
+- **按月无缝接力**：支持不同赞助商在互不重叠的时间窗口（含首尾相接 `A.ends_at == B.starts_at`）共用相同的 `order`（例如同为 `order: 0` 置顶总第 1 位）和同语种 `new_user_default: true`；若两个窗口存在重叠，验签/签名阶段直接拒绝。
+- **向下兼容护栏**：`v1`/`v2` Schema 严格拒绝 `starts_at`/`ends_at`，防止维护者误把 `v3` 定时字段发到 `sponsor-promo-v2.json` 导致 `v1.6.0–v1.6.8` 旧客户端拒收。旧客户端继续读取仅包含当前生效赞助商的 `v2`/`v1` 文件。
 
 ## 签名和回滚
 
