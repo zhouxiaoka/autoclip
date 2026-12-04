@@ -2748,5 +2748,17 @@
   "studio.autoEdit.skin.kinetic_frameless": "無框電影大字",
   "studio.autoEdit.skin.warm_paper_collage": "暖白雜誌剪報",
   "studio.autoEdit.skin.swiss_editorial": "瑞士網格雜誌",
-  "studio.mode.clip": "高光切片"
+  "studio.mode.clip": "高光切片",
+  "publish.bili.section_desc": "用 B 站 App 掃碼登入，或手動貼上三個 Cookie。設定後，發布頁與週排程都會出現 B 站。",
+  "publish.bili.qr_label": "掃碼登入",
+  "publish.bili.qr_hint": "使用手機 B 站 App 掃碼授權，憑證僅儲存在本機。",
+  "publish.bili.qr_start": "取得登入二維碼",
+  "publish.bili.qr_refresh": "重新整理二維碼",
+  "publish.bili.qr_waiting": "請用手機 B 站 App 掃描二維碼",
+  "publish.bili.qr_scanned": "已掃碼，請在手機 B 站 App 確認登入",
+  "publish.bili.qr_expired": "二維碼已過期，請重新整理再試",
+  "publish.bili.qr_success": "B 站掃碼登入成功 · {{name}}",
+  "publish.bili.cookie_fallback": "手動貼上 Cookie（備用）",
+  "publish.bili.partition_hint": "投稿到 B 站時使用的內容分區，預設為生活 · 日常。",
+  "publish.week.no_account": "尚未設定發布帳號。在設定裡掃碼登入 B 站，或設定 Upload-Post 金鑰即可。"
 }

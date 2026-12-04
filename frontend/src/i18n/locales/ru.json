@@ -2748,5 +2748,17 @@
   "studio.autoEdit.skin.kinetic_frameless": "Кино без рамок",
   "studio.autoEdit.skin.warm_paper_collage": "Тёплый бумажный коллаж",
   "studio.autoEdit.skin.swiss_editorial": "Швейцарская сетка",
-  "studio.mode.clip": "Нарезка клипов"
+  "studio.mode.clip": "Нарезка клипов",
+  "publish.bili.section_desc": "Войдите по QR-коду в приложении Bilibili или вставьте три cookie вручную. После подключения Bilibili появится на странице публикации и в недельном расписании.",
+  "publish.bili.qr_label": "Вход по QR-коду",
+  "publish.bili.qr_hint": "Отсканируйте код в мобильном приложении Bilibili для авторизации. Данные хранятся только на этом устройстве.",
+  "publish.bili.qr_start": "Показать QR-код",
+  "publish.bili.qr_refresh": "Обновить QR-код",
+  "publish.bili.qr_waiting": "Отсканируйте QR-код в мобильном приложении Bilibili",
+  "publish.bili.qr_scanned": "Код отсканирован — подтвердите вход в приложении Bilibili",
+  "publish.bili.qr_expired": "Срок действия QR-кода истёк — обновите и попробуйте снова",
+  "publish.bili.qr_success": "Bilibili подключён · {{name}}",
+  "publish.bili.cookie_fallback": "Вставить cookie вручную (резервный способ)",
+  "publish.bili.partition_hint": "Раздел Bilibili для загрузки видео. По умолчанию: Жизнь · Повседневность.",
+  "publish.week.no_account": "Аккаунт публикации ещё не настроен. Подключите Bilibili по QR-коду или укажите ключ Upload-Post в настройках."
 }

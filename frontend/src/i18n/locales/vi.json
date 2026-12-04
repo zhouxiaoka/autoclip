@@ -2748,5 +2748,17 @@
   "studio.autoEdit.skin.kinetic_frameless": "Kinetic Frameless",
   "studio.autoEdit.skin.warm_paper_collage": "Warm Paper Collage",
   "studio.autoEdit.skin.swiss_editorial": "Swiss Editorial",
-  "studio.mode.clip": "Clip Highlights"
+  "studio.mode.clip": "Clip Highlights",
+  "publish.bili.section_desc": "Đăng nhập bằng cách quét mã QR trên ứng dụng Bilibili hoặc dán thủ công ba cookie. Sau khi kết nối, Bilibili sẽ xuất hiện ở trang Đăng bài và Lịch tuần.",
+  "publish.bili.qr_label": "Đăng nhập bằng mã QR",
+  "publish.bili.qr_hint": "Quét bằng ứng dụng Bilibili trên điện thoại để ủy quyền. Thông tin đăng nhập chỉ lưu trên máy này.",
+  "publish.bili.qr_start": "Lấy mã QR",
+  "publish.bili.qr_refresh": "Làm mới mã QR",
+  "publish.bili.qr_waiting": "Hãy dùng ứng dụng Bilibili trên điện thoại để quét mã QR",
+  "publish.bili.qr_scanned": "Đã quét — hãy xác nhận đăng nhập trên ứng dụng Bilibili",
+  "publish.bili.qr_expired": "Mã QR đã hết hạn — làm mới để thử lại",
+  "publish.bili.qr_success": "Đã kết nối Bilibili · {{name}}",
+  "publish.bili.cookie_fallback": "Dán cookie thủ công (dự phòng)",
+  "publish.bili.partition_hint": "Chuyên mục Bilibili khi đăng video. Mặc định: Đời sống · Thường ngày.",
+  "publish.week.no_account": "Chưa cấu hình tài khoản đăng bài. Hãy quét QR đăng nhập Bilibili hoặc thêm khóa Upload-Post trong Cài đặt."
 }

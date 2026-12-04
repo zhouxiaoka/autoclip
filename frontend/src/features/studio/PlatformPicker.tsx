@@ -7,6 +7,7 @@ import type { PlatformStrategySummary } from './types'
 const fallback: PlatformStrategySummary[] = [
   { id: 'douyin', label: '抖音', aspect: 'portrait', duration_policy: 'short', min_recommended_duration_sec: 15, max_duration_sec: null, transport: 'download_only', transport_platform: null },
   { id: 'tiktok', label: 'TikTok', aspect: 'portrait', duration_policy: 'short', min_recommended_duration_sec: 15, max_duration_sec: null, transport: 'upload_post', transport_platform: 'tiktok' },
+  { id: 'instagram_reels', label: 'Instagram Reels', aspect: 'portrait', duration_policy: 'short', min_recommended_duration_sec: 15, max_duration_sec: null, transport: 'upload_post', transport_platform: 'instagram' },
   { id: 'youtube_shorts', label: 'YouTube Shorts', aspect: 'portrait', duration_policy: 'short', min_recommended_duration_sec: 15, max_duration_sec: 180, transport: 'upload_post', transport_platform: 'youtube' },
   { id: 'youtube_long', label: 'YouTube 视频', aspect: 'landscape', duration_policy: 'long', min_recommended_duration_sec: 180, max_duration_sec: null, transport: 'upload_post', transport_platform: 'youtube' },
   { id: 'bilibili', label: 'B站', aspect: 'landscape', duration_policy: 'adaptive', min_recommended_duration_sec: 180, max_duration_sec: null, transport: 'bilibili_direct', transport_platform: 'bilibili' },

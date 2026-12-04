@@ -46,6 +46,7 @@ class BilibiliPublishBody(BaseModel):
     scheduled_date: str | None = None
     timezone: str | None = None
     visibility: str = Field("private", description="private 仅自己 / public 公开")
+    tid: int = Field(bili.DEFAULT_TID, ge=1, le=99999, description="B 站投稿分区 ID，默认 21（生活·日常）")
 
 
 class PublishBody(BaseModel):
@@ -87,7 +88,7 @@ class CoverGenerateBody(BaseModel):
 
 def _bili_error(exc: Exception) -> HTTPException:
     if isinstance(exc, bili.BilibiliError):
-        code = exc.status_code if exc.status_code in (400, 401, 404) else 400
+        code = exc.status_code if exc.status_code in (400, 401, 403, 404, 429) else 400
         return HTTPException(status_code=code, detail=str(exc))
     if isinstance(exc, FileNotFoundError):
         return HTTPException(status_code=404, detail=str(exc))
@@ -212,7 +213,35 @@ async def cancel_upload_post_record(project_id: str, request_id: str):
 
 @router.get("/bilibili/config")
 async def get_bilibili_config():
-    return bili.load_config().public()
+    return {
+        **bili.load_config().public(),
+        "partitions": list(bili.PARTITIONS),
+        "lines": list(bili.UPOS_LINES),
+    }
+
+
+@router.post("/bilibili/qr-login")
+async def start_bilibili_qr_login():
+    try:
+        res = bili.start_qr_login()
+    except bili.BilibiliError as e:
+        raise _bili_error(e)
+    return {
+        "ok": True,
+        "session_id": res["session_id"],
+        "qr_image": res["qr_image"],
+        "expires_in": res["expires_in"],
+    }
+
+
+@router.get("/bilibili/qr-login/{session_id}")
+async def poll_bilibili_qr_login(session_id: str):
+    if not session_id or len(session_id) > 64 or not session_id.isalnum():
+        raise HTTPException(status_code=400, detail="无效的扫码会话")
+    try:
+        return bili.poll_qr_login(session_id)
+    except bili.BilibiliError as e:
+        raise _bili_error(e)
 
 
 @router.put("/bilibili/config")
@@ -259,6 +288,7 @@ async def start_bilibili_publish(project_id: str, clip_id: str, body: BilibiliPu
         scheduled_date=body.scheduled_date,
         timezone=body.timezone,
         visibility=body.visibility,
+        tid=body.tid,
     ))
 
 

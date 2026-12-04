@@ -33,7 +33,6 @@ else:
             'backend.tasks.video.*': {'queue': 'video'},
             'backend.tasks.notification.*': {'queue': 'notification'},
             'backend.tasks.maintenance.*': {'queue': 'maintenance'},
-            'backend.tasks.upload.*': {'queue': 'upload'},
         },
     )
 
@@ -43,7 +42,6 @@ celery_app.autodiscover_tasks([
     'backend.tasks.video', 
     'backend.tasks.notification',
     'backend.tasks.maintenance',
-    'backend.tasks.upload'
 ])
 
 if __name__ == '__main__':

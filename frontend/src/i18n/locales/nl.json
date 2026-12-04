@@ -2748,5 +2748,17 @@
   "studio.autoEdit.skin.kinetic_frameless": "Kinetic Frameless",
   "studio.autoEdit.skin.warm_paper_collage": "Warm Paper Collage",
   "studio.autoEdit.skin.swiss_editorial": "Swiss Editorial",
-  "studio.mode.clip": "Clip Highlights"
+  "studio.mode.clip": "Clip Highlights",
+  "publish.bili.section_desc": "Log in door een QR-code te scannen met de Bilibili-app of plak handmatig je drie cookies. Na verbinding verschijnt Bilibili bij Publiceren en in het Weekschema.",
+  "publish.bili.qr_label": "Inloggen met QR-code",
+  "publish.bili.qr_hint": "Scan met de mobiele Bilibili-app om te autoriseren. Gegevens blijven alleen op dit apparaat opgeslagen.",
+  "publish.bili.qr_start": "QR-code ophalen",
+  "publish.bili.qr_refresh": "QR-code vernieuwen",
+  "publish.bili.qr_waiting": "Scan de QR-code met de mobiele Bilibili-app",
+  "publish.bili.qr_scanned": "Gescand — bevestig het inloggen in de Bilibili-app",
+  "publish.bili.qr_expired": "QR-code verlopen — vernieuw om opnieuw te proberen",
+  "publish.bili.qr_success": "Bilibili verbonden · {{name}}",
+  "publish.bili.cookie_fallback": "Cookies handmatig plakken (reserve)",
+  "publish.bili.partition_hint": "Bilibili-categorie voor deze upload. Standaard: Leven · Dagelijks.",
+  "publish.week.no_account": "Nog geen publicatieaccount ingesteld. Koppel Bilibili met een QR-code of voeg je Upload-Post-sleutel toe in Instellingen."
 }

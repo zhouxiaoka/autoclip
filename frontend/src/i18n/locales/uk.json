@@ -2748,5 +2748,17 @@
   "studio.autoEdit.skin.kinetic_frameless": "Kinetic Frameless",
   "studio.autoEdit.skin.warm_paper_collage": "Warm Paper Collage",
   "studio.autoEdit.skin.swiss_editorial": "Swiss Editorial",
-  "studio.mode.clip": "Clip Highlights"
+  "studio.mode.clip": "Clip Highlights",
+  "publish.bili.section_desc": "Увійдіть за QR-кодом у застосунку Bilibili або вставте три cookie вручну. Після підключення Bilibili з’явиться на сторінці публікації та в тижневому розкладі.",
+  "publish.bili.qr_label": "Вхід за QR-кодом",
+  "publish.bili.qr_hint": "Відскануйте код у мобільному застосунку Bilibili для авторизації. Дані зберігаються лише на цьому пристрої.",
+  "publish.bili.qr_start": "Показати QR-код",
+  "publish.bili.qr_refresh": "Оновити QR-код",
+  "publish.bili.qr_waiting": "Відскануйте QR-код у мобільному застосунку Bilibili",
+  "publish.bili.qr_scanned": "Відскановано — підтвердьте вхід у застосунку Bilibili",
+  "publish.bili.qr_expired": "Термін дії QR-коду минув — оновіть і спробуйте знову",
+  "publish.bili.qr_success": "Bilibili підключено · {{name}}",
+  "publish.bili.cookie_fallback": "Вставити cookie вручну (резервний спосіб)",
+  "publish.bili.partition_hint": "Розділ Bilibili для цього відео. За замовчуванням: Життя · Повсякденність.",
+  "publish.week.no_account": "Акаунт публікації ще не налаштовано. Підключіть Bilibili за QR-кодом або додайте ключ Upload-Post у Налаштуваннях."
 }

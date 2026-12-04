@@ -155,8 +155,6 @@ def test_request_and_worker_paths_do_not_drop_get_db():
     root = Path(__file__).resolve().parents[2]
     for rel in (
         "backend/api/v1/projects.py",
-        "backend/services/account_health_service.py",
-        "backend/services/upload_queue_service.py",
         "backend/tasks/import_processing.py",
         "backend/tasks/processing.py",
     ):

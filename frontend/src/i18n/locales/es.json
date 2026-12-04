@@ -2748,5 +2748,17 @@
   "studio.autoEdit.skin.kinetic_frameless": "Cine sin marcos",
   "studio.autoEdit.skin.warm_paper_collage": "Collage papel cálido",
   "studio.autoEdit.skin.swiss_editorial": "Editorial suizo",
-  "studio.mode.clip": "Recortes"
+  "studio.mode.clip": "Recortes",
+  "publish.bili.section_desc": "Inicia sesión escaneando el código QR con la app de Bilibili o pega manualmente tus tres cookies. Al conectarla, Bilibili aparecerá en Publicar y en la programación semanal.",
+  "publish.bili.qr_label": "Inicio con código QR",
+  "publish.bili.qr_hint": "Escanea con la app móvil de Bilibili para autorizar. Las credenciales solo se guardan en este equipo.",
+  "publish.bili.qr_start": "Obtener código QR",
+  "publish.bili.qr_refresh": "Actualizar código QR",
+  "publish.bili.qr_waiting": "Escanea el código QR con la app móvil de Bilibili",
+  "publish.bili.qr_scanned": "Escaneado: confirma el inicio de sesión en la app de Bilibili",
+  "publish.bili.qr_expired": "El código QR caducó. Actualiza para intentarlo de nuevo",
+  "publish.bili.qr_success": "Bilibili conectado · {{name}}",
+  "publish.bili.cookie_fallback": "Pegar cookies manualmente (alternativa)",
+  "publish.bili.partition_hint": "Categoría de Bilibili para esta publicación. Por defecto: Vida · Diario.",
+  "publish.week.no_account": "Aún no hay una cuenta de publicación configurada. Conecta Bilibili con QR o añade tu clave de Upload-Post en Configuración."
 }

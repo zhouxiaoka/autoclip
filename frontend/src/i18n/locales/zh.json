@@ -2748,5 +2748,17 @@
   "studio.autoEdit.skin.kinetic_frameless": "无框电影大字",
   "studio.autoEdit.skin.warm_paper_collage": "暖白杂志剪报",
   "studio.autoEdit.skin.swiss_editorial": "瑞士网格杂志",
-  "studio.mode.clip": "高光切片"
+  "studio.mode.clip": "高光切片",
+  "publish.bili.section_desc": "用 B 站 App 扫码登录，或手动贴三个 Cookie。配好后，发布页与周排期都会出现 B 站。",
+  "publish.bili.qr_label": "扫码登录",
+  "publish.bili.qr_hint": "使用手机 B 站 App 扫码授权，凭据仅保存在本机。",
+  "publish.bili.qr_start": "获取登录二维码",
+  "publish.bili.qr_refresh": "刷新二维码",
+  "publish.bili.qr_waiting": "请用手机 B 站 App 扫描二维码",
+  "publish.bili.qr_scanned": "已扫码，请在手机 B 站 App 确认登录",
+  "publish.bili.qr_expired": "二维码已过期，请刷新重试",
+  "publish.bili.qr_success": "B 站扫码登录成功 · {{name}}",
+  "publish.bili.cookie_fallback": "手动粘贴 Cookie（备用）",
+  "publish.bili.partition_hint": "投稿到 B 站时使用的内容分区，默认生活 · 日常。",
+  "publish.week.no_account": "还没有配置发布账号。在设置里扫码登录 B 站，或配置 Upload-Post 密钥即可。"
 }

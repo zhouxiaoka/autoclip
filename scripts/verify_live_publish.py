@@ -65,7 +65,7 @@ def verify_upload_post(video: Path) -> dict:
     user = (os.getenv("UPLOAD_POST_USER") or "main").strip() or "main"
     platform = (os.getenv("UPLOAD_POST_PLATFORM") or "youtube").strip().lower() or "youtube"
     cfg = up.UploadPostConfig(api_key=key, user=user, source="env")
-    me = up.me(cfg)
+    me = up.verify_api_key(cfg)
     profiles = up.list_profiles(cfg)
     connected = []
     for profile in profiles:

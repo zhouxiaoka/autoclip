@@ -12,7 +12,9 @@ import { mediaUrl, projectApi } from '../services/api'
 import { Btn, Icon, ProgressLine, Row, Segmented, StatusDot } from '../ui'
 import { openExternalLink } from '../utils/externalLinks'
 import { publishGuideHref } from '../publish/guide'
-import { bilibiliApi, type BilibiliJobView } from '../publish/bilibiliApi'
+import {
+  bilibiliApi, DEFAULT_BILIBILI_PARTITIONS, type BilibiliJobView, type BilibiliPartition,
+} from '../publish/bilibiliApi'
 import { coverApi, type CoverView } from '../publish/coverApi'
 import {
   buildSchedule, defaultPlatforms, platformLabel, privateExtra, publishDestinations, readApiDetail, renderPreset,
@@ -125,6 +127,8 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const [loading, setLoading] = useState(true)
   const [configured, setConfigured] = useState(false)
   const [biliConfigured, setBiliConfigured] = useState(false)
+  const [biliPartitions, setBiliPartitions] = useState<BilibiliPartition[]>(() => DEFAULT_BILIBILI_PARTITIONS || [])
+  const [biliTid, setBiliTid] = useState<number>(21)
   const [profiles, setProfiles] = useState<UploadPostProfile[]>([])
   const [user, setUser] = useState('')
   const [selected, setSelected] = useState<string[]>([])
@@ -221,6 +225,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
         if (cancelled || runId.current !== session) return
         setConfigured(cfg.configured)
         setBiliConfigured(bili.configured)
+        if (bili.partitions?.length) setBiliPartitions(bili.partitions)
         let list: UploadPostProfile[] = []
         let next = ''
         if (cfg.configured) {
@@ -366,6 +371,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           scheduled_date: schedule.scheduled_date,
           timezone: schedule.timezone,
           visibility,
+          tid: biliTid,
         })
         tracks.push({ kind: 'bilibili', jobId: started.job_id })
       }
@@ -530,6 +536,22 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
                   <Segmented size="sm" ariaLabel={t("可见范围")} value={visibility} onChange={setVisibility}
                     options={[{ value: 'private', label: t("仅自己") }, { value: 'public', label: t("公开") }]} />
                 </Row>
+                {selected.includes('bilibili') && (
+                  <Row label={t("视频分区")} hint={t("publish.bili.partition_hint")}>
+                    <select
+                      className="ac-input"
+                      style={{ width: 220 }}
+                      aria-label={t("视频分区")}
+                      value={biliTid}
+                      disabled={busy}
+                      onChange={(e) => setBiliTid(Number(e.target.value) || 21)}
+                    >
+                      {biliPartitions.map((item) => (
+                        <option key={item.tid} value={item.tid}>{item.name}</option>
+                      ))}
+                    </select>
+                  </Row>
+                )}
                 {!embedded && <>
                 <Row wide label={t("标题")} hint={longYoutube ? t("YouTube 标题超过 100 字时会自动缩短。") : t("不填就用切片标题。")}>
                   <input className="ac-input" aria-label={t("标题")} value={title} onChange={(e) => setTitle(e.target.value)} />

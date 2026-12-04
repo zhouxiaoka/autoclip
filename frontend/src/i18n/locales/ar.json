@@ -2748,5 +2748,17 @@
   "studio.autoEdit.skin.kinetic_frameless": "Kinetic Frameless",
   "studio.autoEdit.skin.warm_paper_collage": "Warm Paper Collage",
   "studio.autoEdit.skin.swiss_editorial": "Swiss Editorial",
-  "studio.mode.clip": "Clip Highlights"
+  "studio.mode.clip": "Clip Highlights",
+  "publish.bili.section_desc": "سجّل الدخول بمسح رمز QR عبر تطبيق Bilibili أو الصق ملفات تعريف الارتباط الثلاثة يدويًا. بعد الربط، سيظهر Bilibili في صفحة النشر والجدول الأسبوعي.",
+  "publish.bili.qr_label": "تسجيل الدخول برمز QR",
+  "publish.bili.qr_hint": "امسح الرمز باستخدام تطبيق Bilibili على الهاتف للتفويض. تبقى بيانات الاعتماد على هذا الجهاز فقط.",
+  "publish.bili.qr_start": "الحصول على رمز QR",
+  "publish.bili.qr_refresh": "تحديث رمز QR",
+  "publish.bili.qr_waiting": "امسح رمز QR باستخدام تطبيق Bilibili على الهاتف",
+  "publish.bili.qr_scanned": "تم المسح — يرجى تأكيد تسجيل الدخول في تطبيق Bilibili",
+  "publish.bili.qr_expired": "انتهت صلاحية رمز QR — حدّثه للمحاولة مجددًا",
+  "publish.bili.qr_success": "تم ربط Bilibili · {{name}}",
+  "publish.bili.cookie_fallback": "لصق ملفات تعريف الارتباط يدويًا (احتياطي)",
+  "publish.bili.partition_hint": "تصنيف Bilibili لهذا الرفع. الافتراضي: الحياة · اليوميات.",
+  "publish.week.no_account": "لم يتم إعداد حساب نشر بعد. اربط Bilibili عبر رمز QR أو أضف مفتاح Upload-Post في الإعدادات."
 }

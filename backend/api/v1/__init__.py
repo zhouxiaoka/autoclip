@@ -22,7 +22,6 @@ from .bilibili import router as bilibili_router
 from .youtube import router as youtube_router
 from .speech_recognition import router as speech_recognition_router
 from .subtitle_editor import router as subtitle_editor_router
-from .upload import router as upload_router
 from .progress import router as progress_router
 from .pipeline_control import router as pipeline_control_router
 from .debug import router as debug_router
@@ -30,8 +29,6 @@ from .simple_progress import router as simple_progress_router
 # from .environment import router as environment_router  # 文件不存在，暂时注释
 from .settings import router as settings_router
 from .publish import router as publish_router
-from ..upload_queue import router as upload_queue_router
-from ..account_health import router as account_health_router
 
 # 注册所有路由
 api_router.include_router(health_router, prefix="/health", tags=["health"])
@@ -46,7 +43,6 @@ api_router.include_router(bilibili_router, prefix="/bilibili", tags=["bilibili"]
 api_router.include_router(youtube_router, prefix="/youtube", tags=["youtube"])
 api_router.include_router(speech_recognition_router, tags=["speech-recognition"])
 api_router.include_router(subtitle_editor_router, prefix="/subtitle-editor", tags=["subtitle-editor"])
-api_router.include_router(upload_router, tags=["upload"])
 api_router.include_router(progress_router, prefix="/progress", tags=["progress"])
 api_router.include_router(pipeline_control_router, prefix="/pipeline", tags=["pipeline"])
 # 调试路由能直接往发布通道塞消息，只在显式开启时挂载
@@ -56,8 +52,6 @@ api_router.include_router(simple_progress_router, tags=["simple-progress"])
 # api_router.include_router(environment_router, tags=["environment"])  # 文件不存在，暂时注释
 api_router.include_router(settings_router, tags=["settings"])
 api_router.include_router(publish_router, tags=["publish"])
-api_router.include_router(upload_queue_router, tags=["upload-queue"])
-api_router.include_router(account_health_router, tags=["account-health"])
 
 from .studio import router as studio_router
 api_router.include_router(studio_router, prefix="/studio", tags=["studio"])

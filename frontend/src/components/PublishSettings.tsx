@@ -1,6 +1,6 @@
 import i18n, { t } from '../i18n'
 import { useTranslation } from 'react-i18next'
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { message } from 'antd'
 import { Btn, Icon, Row, Section, Segmented, StatusDot } from '../ui'
 import { openExternalLink } from '../utils/externalLinks'
@@ -33,6 +33,11 @@ const PublishSettings: React.FC = () => {
   const [cookie, setCookie] = useState('')
   const [savingBili, setSavingBili] = useState(false)
   const [clearingBili, setClearingBili] = useState(false)
+  const [qrLoading, setQrLoading] = useState(false)
+  const [qrSessionId, setQrSessionId] = useState<string | null>(null)
+  const [qrImage, setQrImage] = useState<string | null>(null)
+  const [qrStatus, setQrStatus] = useState<'idle' | 'pending' | 'scanned' | 'expired'>('idle')
+  const qrPollRef = useRef(0)
   const [error, setError] = useState<string | null>(null)
 
   const loadProfiles = useCallback(async (preferred: string) => {
@@ -64,6 +69,69 @@ const PublishSettings: React.FC = () => {
   }, [loadProfiles])
 
   useEffect(() => { void load() }, [load])
+
+  const stopQr = useCallback(() => {
+    qrPollRef.current += 1
+    setQrSessionId(null)
+    setQrImage(null)
+    setQrStatus('idle')
+  }, [])
+
+  useEffect(() => () => { qrPollRef.current += 1 }, [])
+
+  const qrPolling = Boolean(qrSessionId) && qrStatus !== 'expired'
+
+  useEffect(() => {
+    if (!qrPolling || !qrSessionId) return
+    const run = ++qrPollRef.current
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const tick = async () => {
+      try {
+        const res = await bilibiliApi.pollQrLogin(qrSessionId)
+        if (qrPollRef.current !== run) return
+        if (res.status === 'confirmed') {
+          setQrSessionId(null)
+          setQrImage(null)
+          setQrStatus('idle')
+          setBiliConfigured(Boolean(res.configured ?? true))
+          setBiliName(res.nickname || '')
+          setBiliSource(res.source || 'file')
+          message.success(t('publish.bili.qr_success', { name: res.nickname || t('B站') }))
+          return
+        }
+        if (res.status === 'expired') {
+          setQrStatus('expired')
+          return
+        }
+        setQrStatus(res.status === 'scanned' ? 'scanned' : 'pending')
+        timer = setTimeout(() => { void tick() }, 2000)
+      } catch (err) {
+        if (qrPollRef.current !== run) return
+        setError(readApiDetail(err, t('发布失败')))
+        setQrStatus('expired')
+      }
+    }
+    timer = setTimeout(() => { void tick() }, 1500)
+    return () => {
+      if (timer) clearTimeout(timer)
+      qrPollRef.current += 1
+    }
+  }, [qrPolling, qrSessionId])
+
+  const startQr = async () => {
+    setQrLoading(true)
+    setError(null)
+    try {
+      const started = await bilibiliApi.startQrLogin()
+      setQrImage(started.qr_image)
+      setQrSessionId(started.session_id)
+      setQrStatus('pending')
+    } catch (err) {
+      setError(readApiDetail(err, t('发布失败')))
+    } finally {
+      setQrLoading(false)
+    }
+  }
 
   const selected = profiles.find((p) => p.username === user)
   const connected = (selected?.connected_platforms || []).map(platformLabel).join(' · ')
@@ -140,6 +208,7 @@ const PublishSettings: React.FC = () => {
     setClearingBili(true)
     setError(null)
     try {
+      stopQr()
       const cleared = await bilibiliApi.clearConfig()
       setCookie('')
       setBiliConfigured(cleared.configured)
@@ -157,30 +226,10 @@ const PublishSettings: React.FC = () => {
     <>
       <Section
         title={t("B 站")}
-        description={t("贴三个 Cookie 后保存。配好后，发布页会出现 B 站。")}
+        description={t("publish.bili.section_desc")}
         right={<Btn size="sm" onClick={() => void openPublishGuide()}>{t("操作教程")}<Icon.External size={12} /></Btn>}
       >
         <div className="ac-rows">
-          <Row
-            stack
-            top
-            label={t("B 站 Cookie")}
-            hint={<>
-              {t("登录 B 站后，打开开发者工具 Application → Cookies，复制 SESSDATA、bili_jct、DedeUserID。只保存在这台机器上。")}
-              {biliConfigured ? ` ${t("再贴一次会换成这个账号。")}` : ''}
-            </>}
-          >
-            <textarea
-              className="ac-input ac-textarea"
-              style={{ minHeight: 72, width: '100%' }}
-              name="bilibili-cookie"
-              autoComplete="off"
-              spellCheck={false}
-              aria-label={t("B 站 Cookie")}
-              value={cookie}
-              onChange={(e) => setCookie(e.target.value)}
-            />
-          </Row>
           <Row label={t("状态")} hint={biliSource === 'env' ? t("Cookie 来自环境变量，这里的修改不会覆盖它。") : undefined}>
             {loading ? (
               <StatusDot tone="muted" label={t("还在处理中")} />
@@ -190,12 +239,82 @@ const PublishSettings: React.FC = () => {
               <StatusDot tone="muted" label={t("未配置")} />
             )}
           </Row>
-          <Row label={t("保存")}>
-            <Btn size="sm" variant="cta" loading={savingBili} onClick={() => void saveBili()}>{t("保存并校验")}</Btn>
-            {biliSource === 'file' && (
-              <Btn size="sm" variant="danger" loading={clearingBili} onClick={() => void clearBili()}>{t("清除本机保存的账号")}</Btn>
-            )}
+          <Row
+            stack
+            top
+            label={t("publish.bili.qr_label")}
+            hint={t("publish.bili.qr_hint")}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start' }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <Btn size="sm" variant="cta" loading={qrLoading} onClick={() => void startQr()}>
+                  {qrImage ? t("publish.bili.qr_refresh") : t("publish.bili.qr_start")}
+                </Btn>
+                {qrImage && (
+                  <Btn size="sm" onClick={stopQr}>{t("取消")}</Btn>
+                )}
+                {biliSource === 'file' && (
+                  <Btn size="sm" variant="danger" loading={clearingBili} onClick={() => void clearBili()}>{t("清除本机保存的账号")}</Btn>
+                )}
+              </div>
+              {qrImage && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+                  <img
+                    src={qrImage}
+                    alt={t("publish.bili.qr_label")}
+                    style={{
+                      width: 156,
+                      height: 156,
+                      borderRadius: 10,
+                      border: '1px solid var(--ac-line)',
+                      background: '#fff',
+                      opacity: qrStatus === 'expired' ? 0.35 : 1,
+                    }}
+                  />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <StatusDot
+                      tone={qrStatus === 'expired' ? 'error' : qrStatus === 'scanned' ? 'ok' : 'accent'}
+                      label={
+                        qrStatus === 'scanned'
+                          ? t("publish.bili.qr_scanned")
+                          : qrStatus === 'expired'
+                            ? t("publish.bili.qr_expired")
+                            : t("publish.bili.qr_waiting")
+                      }
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           </Row>
+          <details className="ac-disclosure" style={{ paddingTop: 6 }}>
+            <summary>{t("publish.bili.cookie_fallback")}</summary>
+            <div className="ac-rows" style={{ marginTop: 10 }}>
+              <Row
+                stack
+                top
+                label={t("B 站 Cookie")}
+                hint={<>
+                  {t("登录 B 站后，打开开发者工具 Application → Cookies，复制 SESSDATA、bili_jct、DedeUserID。只保存在这台机器上。")}
+                  {biliConfigured ? ` ${t("再贴一次会换成这个账号。")}` : ''}
+                </>}
+              >
+                <textarea
+                  className="ac-input ac-textarea"
+                  style={{ minHeight: 72, width: '100%' }}
+                  name="bilibili-cookie"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label={t("B 站 Cookie")}
+                  value={cookie}
+                  onChange={(e) => setCookie(e.target.value)}
+                />
+              </Row>
+              <Row label={t("保存")}>
+                <Btn size="sm" loading={savingBili} onClick={() => void saveBili()}>{t("保存并校验")}</Btn>
+              </Row>
+            </div>
+          </details>
         </div>
       </Section>
       <Section

@@ -2748,5 +2748,17 @@
   "studio.autoEdit.skin.kinetic_frameless": "フレームレスシネマ",
   "studio.autoEdit.skin.warm_paper_collage": "ウォームペーパーコラージュ",
   "studio.autoEdit.skin.swiss_editorial": "スイスエディトリアル",
-  "studio.mode.clip": "ハイライト切り抜き"
+  "studio.mode.clip": "ハイライト切り抜き",
+  "publish.bili.section_desc": "BilibiliアプリでQRコードを読み取ってログインするか、3つのCookieを手動で貼り付けます。設定後、公開ページと週間スケジュールにBilibiliが表示されます。",
+  "publish.bili.qr_label": "QRコードログイン",
+  "publish.bili.qr_hint": "スマホのBilibiliアプリでスキャンして認証します。認証情報はこの端末のみに保存されます。",
+  "publish.bili.qr_start": "QRコードを表示",
+  "publish.bili.qr_refresh": "QRコードを更新",
+  "publish.bili.qr_waiting": "スマホのBilibiliアプリでQRコードをスキャンしてください",
+  "publish.bili.qr_scanned": "スキャン済み — Bilibiliアプリでログインを確認してください",
+  "publish.bili.qr_expired": "QRコードの有効期限が切れました。更新して再試行してください",
+  "publish.bili.qr_success": "Bilibiliログイン成功 · {{name}}",
+  "publish.bili.cookie_fallback": "Cookieを手動で貼り付け（予備）",
+  "publish.bili.partition_hint": "Bilibili投稿時のカテゴリ分区です。既定は生活・日常です。",
+  "publish.week.no_account": "公開アカウントが未設定です。設定でBilibiliにQRログインするか、Upload-Postキーを設定してください。"
 }
