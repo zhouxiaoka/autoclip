@@ -4,6 +4,7 @@ from backend.core.llm_stream import StreamError
 from backend.core import gemini_transport
 from backend.core.failure_attribution import ModelResponseInvalid  
 import base64
+import inspect
 import json
 import logging
 import math
@@ -138,13 +139,28 @@ class FrameExtractError(VisionRequestError):
         self.phase = 'sample'
 
 
+def _vision_call_accepts(param_name: str) -> bool:
+    try:
+        sig = inspect.signature(vision_call)
+    except (TypeError, ValueError):
+        return False
+    return param_name in sig.parameters or any(
+        p.kind is inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+    )
+
+
 def vision_call_at(phase, content):
     try:
+        kwargs = {}
         if phase in ('scan', 'refine'):
-            return vision_call(content, allow_event_list=True, allow_frame_stepdown=True)
-        # Indexed frame phases (`game_outcomes`, `game_chapter`) cite ordinal frame numbers
-        # against the caller's timestamp list, so keep their frame count intact.
-        return vision_call(content, allow_frame_stepdown=False)
+            kwargs['allow_event_list'] = True
+            if _vision_call_accepts('allow_frame_stepdown'):
+                kwargs['allow_frame_stepdown'] = True
+        elif _vision_call_accepts('allow_frame_stepdown'):
+            # Indexed frame phases (`game_outcomes`, `game_chapter`) cite ordinal frame numbers
+            # against the caller's timestamp list, so keep their frame count intact.
+            kwargs['allow_frame_stepdown'] = False
+        return vision_call(content, **kwargs)
     except VisionRequestError as error:
         error.phase = phase
         raise

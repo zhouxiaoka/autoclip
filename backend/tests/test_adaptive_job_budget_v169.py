@@ -125,3 +125,26 @@ def test_vision_call_steps_down_heavy_frames_once_on_timeout(monkeypatch):
     assert len(seen_image_counts) == 2
     assert seen_image_counts[0] == 24
     assert 10 <= seen_image_counts[1] <= 14
+
+
+def test_vision_call_at_preserves_legacy_callable_compatibility_and_indexed_phase_stepdown(monkeypatch):
+    from backend.services.studio import intelligence
+
+    # Legacy single-arg monkeypatch (e.g. promo test) must not fail with unexpected keyword arg
+    monkeypatch.setattr(intelligence, "vision_call", lambda content: {"ok": len(content)})
+    assert intelligence.vision_call_at("promo", [{"type": "text", "text": "hi"}]) == {"ok": 1}
+
+    # Kwargs-aware callable receives allow_frame_stepdown=True for scan/refine and False for indexed phases
+    seen: list[tuple[str, dict]] = []
+
+    def spy_vision(content, *, allow_event_list=False, allow_frame_stepdown=True):
+        seen.append(("call", {"allow_event_list": allow_event_list, "allow_frame_stepdown": allow_frame_stepdown}))
+        return {"events": []}
+
+    monkeypatch.setattr(intelligence, "vision_call", spy_vision)
+    intelligence.vision_call_at("scan", [])
+    intelligence.vision_call_at("game_outcomes", [])
+    assert seen == [
+        ("call", {"allow_event_list": True, "allow_frame_stepdown": True}),
+        ("call", {"allow_event_list": False, "allow_frame_stepdown": False}),
+    ]
