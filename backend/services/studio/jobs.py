@@ -228,6 +228,31 @@ def _is_transient_render_error(error: BaseException) -> bool:
     return studio_error_code(error) in {'file_locked', 'timeout'}
 
 
+def _sanitize_render_error_detail(error: BaseException) -> str:
+    """Return a path-free, bounded diagnostic summary for local render logs (#824)."""
+    import re
+    import subprocess
+
+    raw = ''
+    if isinstance(error, subprocess.CalledProcessError):
+        stderr = error.stderr
+        if isinstance(stderr, bytes):
+            raw = stderr.decode('utf-8', errors='replace')
+        elif isinstance(stderr, str):
+            raw = stderr
+    if not raw:
+        raw = str(error)
+    if not raw:
+        return ''
+    # Strip Windows drive paths, UNC paths, POSIX multi-segment paths, and common API tokens.
+    cleaned = re.sub(r'[A-Za-z]:\\[^\s:\'"<>|]+', '<path>', raw)
+    cleaned = re.sub(r'\\\\[^\s:\'"<>|]+', '<path>', cleaned)
+    cleaned = re.sub(r'(?:/[^\s:\'"<>|/]+){2,}', '<path>', cleaned)
+    cleaned = re.sub(r'(?i)\b(?:bearer\s+\S+|sk-[A-Za-z0-9_-]{8,})\b', '<redacted>', cleaned)
+    cleaned = ' '.join(cleaned.split())
+    return cleaned[-280:] if len(cleaned) > 280 else cleaned
+
+
 @_tracked('render')
 def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None, html_fallback=None, safe_area='xiaohongshu', requested_template=None):
     from backend.core import project_cancellation
@@ -334,7 +359,11 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                 pass
         return
     except Exception as error:
-        logger.warning('Studio render failed: %s', type(error).__name__)
+        detail = _sanitize_render_error_detail(error)
+        if detail:
+            logger.warning('Studio render failed (%s): %s', type(error).__name__, detail)
+        else:
+            logger.warning('Studio render failed: %s', type(error).__name__)
         capture_studio_exception(error, 'render')
         store.mark_worker_error_reported()
         if render_saved:
