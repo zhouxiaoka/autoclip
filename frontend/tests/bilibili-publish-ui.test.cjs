@@ -165,9 +165,21 @@ test('PublishClip passes selected Bilibili partition tid when publishing to bili
   assert.equal(biliStarts[0].tid, 188)
 })
 
+const RealDate = Date
+const FIXED_SUNDAY_MS = new RealDate(2026, 8, 20, 12, 0, 0).getTime()
+class FixedSundayDate extends RealDate {
+  constructor(...args) {
+    super(...(args.length ? args : [FIXED_SUNDAY_MS]))
+  }
+  static now() {
+    return FIXED_SUNDAY_MS
+  }
+}
+
 test('PublishWeekPage supports Bilibili-only accounts and schedules via bilibiliApi with tid', async () => {
   const biliStarts = []
   const { default: PublishWeekPage } = loadTs(src('pages/PublishWeekPage.tsx'), {
+    __globals: { Date: FixedSundayDate },
     '../i18n': { getLocale: () => 'zh-CN', t: key => key },
     'react-i18next': { useTranslation() {} },
     'react-router-dom': { useParams: () => ({ id: 'p1' }), useNavigate: () => () => {} },
@@ -216,6 +228,38 @@ test('PublishWeekPage supports Bilibili-only accounts and schedules via bilibili
   assert.ok(confirmBtn && !confirmBtn.disabled)
 })
 
+test('PublishWeekPage keeps Bilibili selectable when Upload-Post profile loading fails', async () => {
+  const { default: PublishWeekPage } = loadTs(src('pages/PublishWeekPage.tsx'), {
+    __globals: { Date: FixedSundayDate },
+    '../i18n': { getLocale: () => 'zh-CN', t: key => key },
+    'react-i18next': { useTranslation() {} },
+    'react-router-dom': { useParams: () => ({ id: 'p1' }), useNavigate: () => () => {} },
+    '../services/api': { projectApi: {
+      getClips: async () => [{ id: 'c1', title: '高分切片1', final_score: 0.95 }],
+    } },
+    '../ui': ui,
+    './publish-week.css': {},
+    '../publish/uploadPostApi': { uploadPostApi: {
+      getConfig: async () => ({ configured: true, user: 'u1' }),
+      profiles: async () => { throw new Error('Upload-Post key expired') },
+      records: async () => ({ records: [] }),
+    } },
+    '../publish/bilibiliApi': {
+      DEFAULT_BILIBILI_PARTITIONS: [{ tid: 21, name: '生活 · 日常' }],
+      bilibiliApi: {
+        getConfig: async () => ({ configured: true, nickname: '周排期UP', partitions: [{ tid: 21, name: '生活 · 日常' }] }),
+      },
+    },
+  })
+
+  host = document.body.appendChild(document.createElement('div'))
+  root = require('react-dom/client').createRoot(host)
+  await React.act(async () => root.render(React.createElement(PublishWeekPage)))
+
+  assert.ok(findButton('B站'))
+  assert.equal(findButton('确认排期').disabled, false)
+})
+
 test('PublishWeekPage retry after Bilibili failure skips already-accepted Upload-Post slots', async () => {
   const upStarts = []
   const biliStarts = []
@@ -224,6 +268,7 @@ test('PublishWeekPage retry after Bilibili failure skips already-accepted Upload
   global.setTimeout = (fn) => origSetTimeout(fn, 0)
   try {
     const { default: PublishWeekPage } = loadTs(src('pages/PublishWeekPage.tsx'), {
+      __globals: { Date: FixedSundayDate },
       '../i18n': { getLocale: () => 'zh-CN', t: key => key },
       'react-i18next': { useTranslation() {} },
       'react-router-dom': { useParams: () => ({ id: 'p1' }), useNavigate: () => () => {} },
@@ -286,6 +331,7 @@ test('PublishWeekPage resumes polling an in-flight Bilibili job after a poll err
   global.setTimeout = (fn) => origSetTimeout(fn, 0)
   try {
     const { default: PublishWeekPage } = loadTs(src('pages/PublishWeekPage.tsx'), {
+      __globals: { Date: FixedSundayDate },
       '../i18n': { getLocale: () => 'zh-CN', t: key => key },
       'react-i18next': { useTranslation() {} },
       'react-router-dom': { useParams: () => ({ id: 'p1' }), useNavigate: () => () => {} },

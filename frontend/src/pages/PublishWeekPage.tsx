@@ -78,12 +78,17 @@ const PublishWeekPage: React.FC = () => {
         })))
         let connected: string[] = []
         if (cfg.configured) {
-          const res = await uploadPostApi.profiles()
-          if (cancelled) return
-          const list = res.profiles || []
-          const next = list.some((profile) => profile.username === cfg.user) ? cfg.user : (list[0]?.username || cfg.user || '')
-          setUser(next)
-          connected = list.find((profile) => profile.username === next)?.connected_platforms || []
+          try {
+            const res = await uploadPostApi.profiles()
+            if (cancelled) return
+            const list = res.profiles || []
+            const next = list.some((profile) => profile.username === cfg.user) ? cfg.user : (list[0]?.username || cfg.user || '')
+            setUser(next)
+            connected = list.find((profile) => profile.username === next)?.connected_platforms || []
+          } catch (err) {
+            if (cancelled) return
+            setError(readApiDetail(err, t("发布失败")))
+          }
         }
         const available = publishDestinations(connected, bili.configured)
         setDestinations(available)
