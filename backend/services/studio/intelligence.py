@@ -755,9 +755,8 @@ def analyze(video: Path, prefs: Preferences, on_stage=None, instruction="", *, g
             if not isinstance(raw_refined, list):
                 raise ValueError('events')
             refined_candidates = [HighlightCandidate.model_validate(_coerce_highlight_item(e)) for e in raw_refined[:1]]
-        except ValueError:  # null/non-list, or the model's own schema; keep scan highlights instead of failing
-            logger.warning('Visual refine returned invalid candidate payload; keeping scan highlights')
-            refined_candidates = []
+        except ValueError:  # null/non-list, or the model's own schema; do not surface the payload
+            raise ModelResponseInvalid('视觉模型返回的候选格式无效，请重试') from None
         rejected = bool(refined_candidates and refined_candidates[0].event_type in NON_PLAY_EVENTS)
         if rejected:
             events = events[1:]

@@ -158,9 +158,12 @@ def test_review_outcomes_tolerates_missing_scene_id_and_invalid_standalone(tmp_p
     assert selection["s2"]["disposition"] == "unclear"
 
 
-def test_visual_analyze_clamps_minor_refine_drift_and_falls_back_on_malformed_refine(
+def test_visual_analyze_clamps_minor_refine_drift_and_rejects_gross_drift(
     tmp_path, monkeypatch
 ):
+    import pytest
+    from backend.core.failure_attribution import ModelResponseInvalid
+
     monkeypatch.setattr(intelligence, "_probe", lambda _v: {"duration": 120.0})
     monkeypatch.setattr(intelligence, "sample", lambda *a, **kw: [])
 
@@ -200,16 +203,60 @@ def test_visual_analyze_clamps_minor_refine_drift_and_falls_back_on_malformed_re
     assert events[0].end - events[0].start <= 30.05
     assert coverage["refined_event_id"] == "e1"
 
-    # Case 2: refine returns malformed schema -> keeps scan highlight instead of aborting
-    def malformed_refine(phase, _parts):
+    # Case 2: refine returns grossly out-of-window timestamps -> still raises ModelResponseInvalid
+    def gross_drift(phase, _parts):
         if phase == "scan":
             return minor_drift("scan", _parts)
-        return {"events": "not-a-list"}
+        return {
+            "events": [
+                {
+                    "id": "e1",
+                    "label": "核心转折",
+                    "start": 90.0,
+                    "end": 110.0,
+                    "evidence": "Out of window hallucination",
+                    "event_type": "gameplay",
+                }
+            ]
+        }
 
-    monkeypatch.setattr(intelligence, "vision_call_at", malformed_refine)
-    events2, coverage2 = intelligence.analyze(tmp_path / "v.mp4", Preferences(goal="highlight", duration=30))
-    assert len(events2) == 1 and events2[0].start == 20.0 and events2[0].end == 50.0
-    assert coverage2["refined_event_id"] is None
+    monkeypatch.setattr(intelligence, "vision_call_at", gross_drift)
+    with pytest.raises(ModelResponseInvalid):
+        intelligence.analyze(tmp_path / "v.mp4", Preferences(goal="highlight", duration=30))
+
+    # Case 3: end slightly exceeding source duration (<= 1s) is clamped, and one overlong
+    # candidate alongside a valid candidate is duration_filtered instead of failing the scan
+    def mixed_scan(phase, _parts):
+        if phase == "scan":
+            return {
+                "events": [
+                    {
+                        "id": "e_long",
+                        "label": "超长高光",
+                        "start": 10.0,
+                        "end": 60.0,  # 50s > 30s -> duration_filtered
+                        "evidence": "Long segment",
+                        "event_type": "gameplay",
+                        "watch_score": 95,
+                    },
+                    {
+                        "id": "e_tail",
+                        "label": "收尾高光",
+                        "start": 95.0,
+                        "end": 120.4,  # +0.4s past duration=120.0 -> clamped to 120.0
+                        "evidence": "Tail highlight",
+                        "event_type": "gameplay",
+                        "watch_score": 88,
+                    },
+                ]
+            }
+        return {"events": []}
+
+    monkeypatch.setattr(intelligence, "vision_call_at", mixed_scan)
+    events3, coverage3 = intelligence.analyze(tmp_path / "v.mp4", Preferences(goal="highlight", duration=30))
+    assert [e.id for e in events3] == ["e_tail"]
+    assert events3[0].end == 120.0
+    assert any(r["id"] == "e_long" and r["disposition"] == "duration_filtered" for r in coverage3["selection"])
 
 
 def test_cloud_transcription_salvages_words_and_srt_fallback_without_fabricating_timestamps(tmp_path):

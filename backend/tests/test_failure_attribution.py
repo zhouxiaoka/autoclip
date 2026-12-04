@@ -2839,9 +2839,9 @@ _INVALID_SITES = {
 
 @pytest.mark.usefixtures('isolated__r22_415')
 def test_model_response_invalid_raise_sites():
-    """Every listed site raises the explicit type (intelligence 6: text_json + scan schema/dup/duration +
-    refine bounds + promo hooks; promo 3; llm_client 2). Optional refine malformed payloads now keep scan
-    highlights, and subtitle translation falls back to source lines."""
+    """Every listed site raises the explicit type (intelligence 7 incl. refine + scan duration site,
+    promo 3, llm_client 2). Overlong scan scenes are now clamped by select_highlights, and subtitle
+    translation falls back to source lines."""
     count = 0
     for rel, needles in _INVALID_SITES.items():
         tree = ast.parse((ROOT / rel).read_text(encoding='utf-8'))
@@ -2853,7 +2853,7 @@ def test_model_response_invalid_raise_sites():
                 name = node.exc.func.id if isinstance(node.exc.func, ast.Name) else ast.unparse(node.exc.func)
                 assert name == 'ModelResponseInvalid', f'{rel}:{node.lineno}: {name}'
                 count += 1
-    assert count == 11, count
+    assert count == 12, count
 
 
 @pytest.mark.usefixtures('isolated__r22_415')
