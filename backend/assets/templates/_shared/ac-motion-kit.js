@@ -76,8 +76,9 @@
 
     if (card.kind === 'keyword_pop') {
       if (card.depth_layer === 'back') {
-        return '<div class="ac-mk-kw-back"><div class="ac-mk-kw-giant">' + esc(p.text || '') + '</div>' +
-          (p.sub ? '<div class="ac-mk-kw-giant-sub">' + esc(p.sub) + '</div>' : '') + '</div>';
+        return '<div class="ac-mk-kw-back">' +
+          (p.sub ? '<div class="ac-mk-kw-giant-kicker">' + esc(p.sub) + '</div>' : '') +
+          '<div class="ac-mk-kw-giant">' + esc(p.text || '') + '</div></div>';
       }
       return '<div class="ac-mk-kw-front"><div class="ac-mk-kw-stamp">' + esc(p.text || '') + '</div>' +
         (p.sub ? '<div class="ac-mk-kw-sub-front">' + esc(p.sub) + '</div>' : '') + '</div>';

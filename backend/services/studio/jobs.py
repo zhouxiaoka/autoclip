@@ -1010,6 +1010,31 @@ def _drafts_from_content_clips(
 
 def _content_drafts(project_id, plan, video, platforms=()):
     """Create drafts once from the selected content route, before platform derivation."""
+    try:
+        from backend.services.studio.features import auto_edit_v1_enabled
+        state = store.read(project_id) or {}
+        gen = state.get('generation') or {}
+        features = gen.get('features') or {}
+        workflow_mode = gen.get('workflow_mode')
+        if not workflow_mode:
+            from backend.core.database import SessionLocal
+            from backend.models.project import Project
+            with SessionLocal() as db:
+                proj = db.query(Project).filter(Project.id == project_id).first()
+                workflow_mode = ((getattr(proj, 'processing_config', None) or {}).get('smart_import') or {}).get('workflow_mode')
+        if workflow_mode == 'auto_edit' and auto_edit_v1_enabled(features):
+            from backend.services.studio import auto_edit
+            prefs = Preferences.model_validate(plan['preferences'])
+            source_duration = float(plan.get('source_duration') or intelligence._probe(video).get('duration') or 0)
+            return auto_edit.build_auto_edit_draft(
+                project_id,
+                video,
+                prefs,
+                source_duration=source_duration,
+                title=str(plan.get('title') or ''),
+            )
+    except Exception as exc:  # noqa: BLE001 — fail-safe back to classic clip route
+        logger.warning('Auto Edit v1 branch degraded to classic clip route on %s: %s', project_id, exc)
     route = plan.get('recommended_analysis', 'subtitle')
     prefs = Preferences.model_validate(plan['preferences'])
     if route == 'subtitle' or prefs.goal == 'content':
@@ -2619,6 +2644,8 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
             'output_captions': load_output_captions().enabled,
             'auto_start': options.auto_start,
             'portrait_style': options.portrait_style,
+            'workflow_mode': getattr(options, 'workflow_mode', 'clip') or 'clip',
+            'motion_skin': getattr(options, 'motion_skin', 'kinetic_frameless') or 'kinetic_frameless',
             **({'html_template': options.html_template} if getattr(options, 'html_template', None) else {}),
             **({'recommended_template': options.recommended_template} if getattr(options, 'recommended_template', None) else {}),
             **({'accepted_recommendation': options.html_template == options.recommended_template} if getattr(options, 'recommended_template', None) and getattr(options, 'html_template', None) else {}),

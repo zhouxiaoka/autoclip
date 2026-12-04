@@ -266,6 +266,45 @@ def _clamp_scenes_to_video_stream(draft: Draft, info: dict) -> Draft:
     return draft.model_copy(update={'scenes': clamped})
 
 
+_VALID_MOTION_SKINS = ('kinetic_frameless', 'warm_paper_collage', 'swiss_editorial')
+
+
+def _project_motion_prefs(project_id: str) -> tuple[str, str]:
+    """Read (workflow_mode, motion_skin) from Studio store generation snapshot, falling back to SQLite Project config."""
+    workflow_mode = 'clip'
+    motion_skin = 'kinetic_frameless'
+    try:
+        from backend.services.studio import store as _studio_store
+
+        state = _studio_store.read(project_id) or {}
+        gen = state.get('generation') or {}
+        raw_mode = gen.get('workflow_mode')
+        raw_skin = gen.get('motion_skin')
+        if raw_mode in ('clip', 'auto_edit'):
+            workflow_mode = raw_mode
+        if raw_skin in _VALID_MOTION_SKINS:
+            motion_skin = raw_skin
+            return workflow_mode, motion_skin
+    except Exception:
+        pass
+    try:
+        from backend.core.database import SessionLocal
+        from backend.models.project import Project
+
+        with SessionLocal() as db:
+            proj = db.query(Project).filter(Project.id == project_id).first()
+            smart = ((getattr(proj, 'processing_config', None) or {}).get('smart_import') or {})
+            raw_mode = smart.get('workflow_mode')
+            raw_skin = smart.get('motion_skin')
+            if raw_mode in ('clip', 'auto_edit'):
+                workflow_mode = raw_mode
+            if raw_skin in _VALID_MOTION_SKINS:
+                motion_skin = raw_skin
+    except Exception:
+        pass
+    return workflow_mode, motion_skin
+
+
 def render_draft(project_id, video, draft: Draft, job_id, progress, *, brand_outro=False, html_template=None, html_fallback=None, features=None, safe_area='xiaohongshu', requested_template=None):
     info = _probe(video)
     draft = _clamp_scenes_to_video_stream(draft, info)
@@ -695,21 +734,14 @@ def _encode_draft(
                 from backend.services.studio.motion_spec_v3 import motion_spec_v3_enabled
                 if motion_spec_v3_enabled(features) and draft.aspect == 'portrait':
                     from backend.services.studio import motion_pipeline
-                    _skin = 'kinetic_frameless'
-                    try:
-                        from backend.services.studio import store as _studio_store
-                        _settings = _studio_store.project_settings(project_id) or {}
-                        _raw_skin = (_settings.get('smart_import') or {}).get('motion_skin')
-                        if _raw_skin in ('kinetic_frameless', 'warm_paper_collage', 'swiss_editorial'):
-                            _skin = _raw_skin
-                    except Exception:
-                        pass
+                    _workflow_mode, _skin = _project_motion_prefs(project_id)
                     motion_entries = entries
                     if not motion_entries:
                         try:
                             motion_entries = _load_srt_entries(project_id)
                         except Exception:
                             motion_entries = []
+                    framing_samples = motion_pipeline.sample_portrait_framing(partial, sum(durations))
                     motion_pipeline.enhance_rendered_clip(
                         draft=draft,
                         entries=motion_entries,
@@ -717,6 +749,7 @@ def _encode_draft(
                         features=features,
                         html_template=html_template,
                         preferred_skin=_skin,
+                        framing_samples=framing_samples,
                     )
             outro_report = {}
             outro_applied = append_outro(partial, ready, width=w, height=h, enabled=brand_outro, report=outro_report)

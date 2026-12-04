@@ -123,3 +123,10 @@ def flag_enabled(features: dict | None, name: str) -> bool:
         treatments = {'one_click_paste_start': 'autostart', 'publish_pack_v2': 'combined', 'render_top_first': 'top3', 'qa_gate_blocking': 'block'}
         return value == treatments[name]
     return value is True
+
+
+def auto_edit_v1_enabled(features: dict | None) -> bool:
+    """True only when studio_auto_edit_v1 is enabled and autoclip_safe_mode is off."""
+    if not isinstance(features, dict) or features.get('autoclip_safe_mode') is True:
+        return False
+    return flag_enabled(features, 'studio_auto_edit_v1')
