@@ -2760,5 +2760,13 @@
   "publish.bili.qr_success": "B 站掃碼登入成功 · {{name}}",
   "publish.bili.cookie_fallback": "手動貼上 Cookie（備用）",
   "publish.bili.partition_hint": "投稿到 B 站時使用的內容分區，預設為生活 · 日常。",
-  "publish.week.no_account": "尚未設定發布帳號。在設定裡掃碼登入 B 站，或設定 Upload-Post 金鑰即可。"
+  "publish.week.no_account": "尚未設定發布帳號。在設定裡掃碼登入 B 站，或設定 Upload-Post 金鑰即可。",
+  "微信视频号": "微信影片號",
+  "快手": "快手",
+  "publish.launcher.cta": "一鍵發片到 {{platform}}",
+  "publish.launcher.hint": "自動複製完整標題內文標籤、定位影片資料夾並開啟官方創作者上傳頁，零封號風險。",
+  "publish.launcher.done_native": "已複製文案、定位影片資料夾，並開啟 {{platform}} 創作者上傳頁",
+  "publish.launcher.done_browser": "已複製文案、開始下載影片，並開啟 {{platform}} 創作者上傳頁",
+  "publish.launcher.copy_failed": "已定位影片並開啟 {{platform}} 創作者上傳頁，但剪貼簿複製失敗，請手動點「複製發布文案」",
+  "publish.launcher.failed": "一鍵發片準備失敗，請稍後重試或手動下載影片與複製文案"
 }

@@ -2760,5 +2760,13 @@
   "publish.bili.qr_success": "Bilibili verbonden · {{name}}",
   "publish.bili.cookie_fallback": "Cookies handmatig plakken (reserve)",
   "publish.bili.partition_hint": "Bilibili-categorie voor deze upload. Standaard: Leven · Dagelijks.",
-  "publish.week.no_account": "Nog geen publicatieaccount ingesteld. Koppel Bilibili met een QR-code of voeg je Upload-Post-sleutel toe in Instellingen."
+  "publish.week.no_account": "Nog geen publicatieaccount ingesteld. Koppel Bilibili met een QR-code of voeg je Upload-Post-sleutel toe in Instellingen.",
+  "微信视频号": "WeChat Channels",
+  "快手": "Kuaishou",
+  "publish.launcher.cta": "Snel publiceren op {{platform}}",
+  "publish.launcher.hint": "Kopieert titel, beschrijving en hashtags, opent de videomap en opent de officiële uploadpagina zonder blokkaderisico.",
+  "publish.launcher.done_native": "Tekst gekopieerd, videomap geopend en {{platform}}-uploadpagina geopend",
+  "publish.launcher.done_browser": "Tekst gekopieerd, videodownload gestart en {{platform}}-uploadpagina geopend",
+  "publish.launcher.copy_failed": "Video klaar en {{platform}}-pagina geopend, maar kopiëren mislukte — kopieer de tekst handmatig",
+  "publish.launcher.failed": "Voorbereiding mislukt. Probeer opnieuw of download de video en kopieer de tekst handmatig."
 }

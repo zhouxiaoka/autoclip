@@ -66,3 +66,83 @@ def test_platform_selection_rejects_empty_or_unknown_values():
         normalize_platform_ids([])
     with pytest.raises(ValueError, match="未知平台策略"):
         normalize_platform_ids(["not-a-platform"])
+
+
+def test_registry_covers_all_13_platforms_and_single_source_consumers():
+    import json
+    from pathlib import Path
+    from backend.services.platform_strategy import (
+        ALL_STRATEGY_IDS,
+        PLATFORM_STRATEGIES,
+        PORTRAIT_SAFE_AREAS,
+        SELECTABLE_STRATEGY_IDS,
+        list_platform_strategies,
+    )
+    from backend.services import upload_post_publisher as up
+    from backend.services.studio import cover_design, overlay_fill, post_copy, template_telemetry
+    from backend.services.studio.qa import loudness
+    from backend.services.studio.templates import spec
+
+    expected_selectable = {
+        "douyin", "xiaohongshu", "wechat_channels", "kuaishou", "bilibili",
+        "tiktok", "instagram_reels", "youtube_shorts", "youtube_long",
+        "x", "linkedin", "threads", "bluesky",
+    }
+    assert set(SELECTABLE_STRATEGY_IDS) == expected_selectable
+    assert len(SELECTABLE_STRATEGY_IDS) == 13
+    assert set(ALL_STRATEGY_IDS) == expected_selectable | {"original"}
+
+    # New aliases normalize cleanly
+    assert normalize_platform_ids(["wechat", "shipinhao", "ks", "xhs", "twitter", "bsky"]) == [
+        "wechat_channels", "kuaishou", "xiaohongshu", "x", "bluesky",
+    ]
+
+    # All 4 new overseas platforms wire directly to Upload-Post
+    for pid in ("x", "linkedin", "threads", "bluesky"):
+        strat = platform_strategy(pid)
+        assert strat.transport == "upload_post"
+        assert strat.transport_platform in up.PLATFORMS
+        assert strat.audience_language == "en"
+
+    # All 4 domestic zero-risk launcher platforms expose HTTPS creator upload URLs
+    summaries = {item["id"]: item for item in list_platform_strategies()}
+    for pid in ("douyin", "xiaohongshu", "wechat_channels", "kuaishou"):
+        strat = platform_strategy(pid)
+        assert strat.transport == "download_only"
+        assert strat.creator_upload_url and strat.creator_upload_url.startswith("https://")
+        assert summaries[pid]["creator_upload_url"] == strat.creator_upload_url
+        assert strat.audience_language == "zh"
+
+    # Downstream modules derive from the single registry with zero drift
+    assert overlay_fill.SAFE_AREAS == PORTRAIT_SAFE_AREAS
+    assert spec.SAFE_AREAS == PORTRAIT_SAFE_AREAS
+    for pid in ("wechat_channels", "kuaishou", "threads", "bluesky"):
+        assert pid in PORTRAIT_SAFE_AREAS
+
+    for pid in ALL_STRATEGY_IDS:
+        assert pid in loudness.TARGETS
+        assert pid in post_copy.RULES
+        assert template_telemetry.render_event({"strategy_id": pid})["strategy_id"] == pid
+        if pid != "original":
+            assert pid in cover_design.SIZES
+
+    # Both event_catalog.json copies match ALL_STRATEGY_IDS and include creator_launcher
+    root = Path(__file__).resolve().parents[2]
+    docs_cat = json.loads((root / "docs/analytics/event_catalog.json").read_text(encoding="utf-8"))
+    pkg_cat = json.loads((root / "backend/core/event_catalog.json").read_text(encoding="utf-8"))
+    assert docs_cat == pkg_cat
+    assert docs_cat["enums"]["strategy_id"] == list(ALL_STRATEGY_IDS)
+    assert "creator_launcher" in docs_cat["enums"]["share_target"]
+
+
+def test_post_copy_fallback_handles_all_six_new_platforms():
+    from backend.services.studio import post_copy
+
+    for zh_pid in ("wechat_channels", "kuaishou"):
+        res = post_copy.fallback("为什么很多团队效率低", zh_pid)
+        assert res["title"] == "为什么很多团队效率低"
+    for en_pid in ("x", "linkedin", "threads", "bluesky"):
+        res_en = post_copy.fallback("Why teams ship slower than they think", en_pid)
+        assert res_en["title"] == "Why teams ship slower than they think"
+        # Chinese title never leaks onto an English platform
+        assert post_copy.fallback("中文标题", en_pid)["title"] == ""

@@ -22,15 +22,13 @@ from urllib.parse import urlparse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from backend.core.failure_logging import failure_logger
+from backend.services.platform_strategy import platform_aliases
 
 logger = failure_logger(__name__)
 
 ALLOWED_VIDEO_SUFFIXES = frozenset({".mp4", ".mov", ".mkv", ".webm", ".avi"})
 ALLOWED_URL_DOMAINS = ("youtube.com", "youtu.be", "bilibili.com", "b23.tv")
-PLATFORM_ALIASES = {
-    "reels": "instagram_reels",
-    "shorts": "youtube_shorts",
-}
+PLATFORM_ALIASES = platform_aliases()
 
 
 class ExternalSceneSpec(BaseModel):

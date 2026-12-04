@@ -2,18 +2,10 @@ import { useEffect, useState } from 'react'
 import { t } from '../../i18n'
 import { studioApi } from './api'
 import { platformLabel } from './platformLabel'
+import { PLATFORM_STRATEGIES_FALLBACK } from './platformRegistry'
 import type { PlatformStrategySummary } from './types'
 
-const fallback: PlatformStrategySummary[] = [
-  { id: 'douyin', label: '抖音', aspect: 'portrait', duration_policy: 'short', min_recommended_duration_sec: 15, max_duration_sec: null, transport: 'download_only', transport_platform: null },
-  { id: 'tiktok', label: 'TikTok', aspect: 'portrait', duration_policy: 'short', min_recommended_duration_sec: 15, max_duration_sec: null, transport: 'upload_post', transport_platform: 'tiktok' },
-  { id: 'instagram_reels', label: 'Instagram Reels', aspect: 'portrait', duration_policy: 'short', min_recommended_duration_sec: 15, max_duration_sec: null, transport: 'upload_post', transport_platform: 'instagram' },
-  { id: 'youtube_shorts', label: 'YouTube Shorts', aspect: 'portrait', duration_policy: 'short', min_recommended_duration_sec: 15, max_duration_sec: 180, transport: 'upload_post', transport_platform: 'youtube' },
-  { id: 'youtube_long', label: 'YouTube 视频', aspect: 'landscape', duration_policy: 'long', min_recommended_duration_sec: 180, max_duration_sec: null, transport: 'upload_post', transport_platform: 'youtube' },
-  { id: 'bilibili', label: 'B站', aspect: 'landscape', duration_policy: 'adaptive', min_recommended_duration_sec: 180, max_duration_sec: null, transport: 'bilibili_direct', transport_platform: 'bilibili' },
-  { id: 'xiaohongshu', label: '小红书', aspect: 'portrait', duration_policy: 'short', min_recommended_duration_sec: 20, max_duration_sec: null, transport: 'download_only', transport_platform: null },
-  { id: 'original', label: '原画', aspect: 'original', duration_policy: 'adaptive', min_recommended_duration_sec: null, max_duration_sec: null, transport: 'download_only', transport_platform: null },
-]
+const fallback: PlatformStrategySummary[] = PLATFORM_STRATEGIES_FALLBACK
 
 function summary(strategy: PlatformStrategySummary): string {
   if (strategy.id === 'original') return t('保留原画幅')

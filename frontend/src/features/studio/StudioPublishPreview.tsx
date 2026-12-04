@@ -36,7 +36,8 @@ export default function StudioPublishPreview({ projectId, job, draft, variant, a
         <PublishKit projectId={projectId} job={job} variant={variant} post={post} onPostChange={value => { setEditedPost(value); onRefresh() }}
           coverStamp={coverStamp} onCoverChanged={coverChanged} analytics={analytics}
           onCopied={() => trackOutputShare(projectId, { share_target: 'copy_caption', ...analytics })}
-          onCombined={() => { if (flagAssigned('publish_pack_v2')) trackOutputShare(projectId, { share_target: 'copy_and_save', ...analytics }) }} />
+          onCombined={() => { if (flagAssigned('publish_pack_v2')) trackOutputShare(projectId, { share_target: 'copy_and_save', ...analytics }) }}
+          onLaunched={() => trackOutputShare(projectId, { share_target: 'creator_launcher', ...analytics })} />
         <PublishClip projectId={projectId} clipId={`studio-${job.job_id}`} search={variant ? outputVariantPublishQuery(variant) : ''} preparedPost={post} />
       </aside>
     </div>

@@ -2760,5 +2760,13 @@
   "publish.bili.qr_success": "Bilibili collegato · {{name}}",
   "publish.bili.cookie_fallback": "Incolla i cookie manualmente (alternativa)",
   "publish.bili.partition_hint": "Categoria Bilibili per questo caricamento. Predefinita: Vita · Quotidiano.",
-  "publish.week.no_account": "Nessun account di pubblicazione configurato. Collega Bilibili con QR o aggiungi la chiave Upload-Post nelle Impostazioni."
+  "publish.week.no_account": "Nessun account di pubblicazione configurato. Collega Bilibili con QR o aggiungi la chiave Upload-Post nelle Impostazioni.",
+  "微信视频号": "WeChat Channels",
+  "快手": "Kuaishou",
+  "publish.launcher.cta": "Pubblica rapidamente su {{platform}}",
+  "publish.launcher.hint": "Copia titolo, descrizione e hashtag, mostra la cartella del video e apre la pagina ufficiale di caricamento senza rischi di blocco.",
+  "publish.launcher.done_native": "Testo copiato, cartella video aperta e pagina creator {{platform}} aperta",
+  "publish.launcher.done_browser": "Testo copiato, download avviato e pagina creator {{platform}} aperta",
+  "publish.launcher.copy_failed": "Video pronto e pagina {{platform}} aperta, ma la copia negli appunti non è riuscita — copia il testo manualmente",
+  "publish.launcher.failed": "Preparazione non riuscita. Riprova oppure scarica il video e copia il testo manualmente."
 }

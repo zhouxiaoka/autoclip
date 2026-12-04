@@ -35,11 +35,17 @@ class PostRules:
 RULES = {
     'douyin': PostRules('zh', 30, 300, (3, 5), '抖音：标题像一句钩子，口语、有冲突或悬念；描述一两句补充看点，结尾可抛问题引导评论'),
     'xiaohongshu': PostRules('zh', 20, 600, (5, 8), '小红书：标题像笔记标题，有获得感；描述分 2–4 小段写要点与个人感受，可少量 emoji'),
+    'wechat_channels': PostRules('zh', 30, 300, (3, 5), '微信视频号：标题像朋友圈能转发的一句判断，稳重有信息量；描述一两句交代人物和看点，自然引导点赞转发'),
+    'kuaishou': PostRules('zh', 30, 300, (3, 5), '快手：标题接地气、直接抛结论或反差；描述简洁明快，结尾可用口语问句引发讨论'),
     'bilibili': PostRules('zh', 80, 250, (5, 10), 'B站：标题信息完整、可带人物与核心观点；描述交代出处与看点，克制不浮夸'),
     'tiktok': PostRules('en', 100, 300, (3, 5), 'TikTok: punchy hook as the title, one-line caption, casual tone'),
     'instagram_reels': PostRules('en', 100, 400, (5, 10), 'Instagram Reels: hook line plus a short caption with one takeaway'),
     'youtube_shorts': PostRules('en', 100, 300, (3, 5), 'YouTube Shorts: clear searchable title, short description naming the guest and topic'),
     'youtube_long': PostRules('en', 100, 800, (5, 10), 'YouTube: descriptive searchable title; description summarises the segment and credits the source'),
+    'x': PostRules('en', 100, 240, (2, 4), 'X: sharp one-line takeaway as the title; concise post body under 240 chars with crisp framing'),
+    'linkedin': PostRules('en', 100, 600, (3, 5), 'LinkedIn: clear professional insight as the title; 2-3 short paragraphs distilling the takeaway for peers'),
+    'threads': PostRules('en', 100, 350, (3, 5), 'Threads: conversational opening line; short candid caption inviting replies'),
+    'bluesky': PostRules('en', 100, 240, (2, 4), 'Bluesky: direct, thoughtful hook; concise caption under 240 chars without clickbait'),
     'original': PostRules('zh', 60, 300, (3, 5), '通用：标题概括核心观点，描述交代出处'),
 }
 TAG_CHARS = 20

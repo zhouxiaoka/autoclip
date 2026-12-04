@@ -2760,5 +2760,13 @@
   "publish.bili.qr_success": "เชื่อมต่อ Bilibili สำเร็จ · {{name}}",
   "publish.bili.cookie_fallback": "วางคุกกี้ด้วยตนเอง (สำรอง)",
   "publish.bili.partition_hint": "หมวดหมู่ Bilibili สำหรับการอัปโหลดนี้ ค่าเริ่มต้นคือ ชีวิตประจำวัน",
-  "publish.week.no_account": "ยังไม่ได้ตั้งค่าบัญชีสำหรับเผยแพร่ โปรดสแกนคิวอาร์โค้ดเชื่อมต่อ Bilibili หรือเพิ่มคีย์ Upload-Post ในการตั้งค่า"
+  "publish.week.no_account": "ยังไม่ได้ตั้งค่าบัญชีสำหรับเผยแพร่ โปรดสแกนคิวอาร์โค้ดเชื่อมต่อ Bilibili หรือเพิ่มคีย์ Upload-Post ในการตั้งค่า",
+  "微信视频号": "WeChat Channels",
+  "快手": "Kuaishou",
+  "publish.launcher.cta": "เตรียมโพสต์ด่วนไปยัง {{platform}}",
+  "publish.launcher.hint": "คัดลอกชื่อเรื่อง คำอธิบาย และแฮชแท็ก เปิดโฟลเดอร์วิดีโอ และเปิดหน้าอัปโหลดทางการโดยไม่เสี่ยงถูกแบน",
+  "publish.launcher.done_native": "คัดลอกข้อความ เปิดโฟลเดอร์วิดีโอ และเปิดหน้าครีเอเตอร์ {{platform}} แล้ว",
+  "publish.launcher.done_browser": "คัดลอกข้อความ เริ่มดาวน์โหลดวิดีโอ และเปิดหน้าครีเอเตอร์ {{platform}} แล้ว",
+  "publish.launcher.copy_failed": "เตรียมวิดีโอและเปิดหน้า {{platform}} แล้ว แต่คัดลอกข้อความไม่สำเร็จ โปรดคัดลอกด้วยตนเอง",
+  "publish.launcher.failed": "เตรียมการโพสต์ด่วนไม่สำเร็จ โปรดลองอีกครั้งหรือดาวน์โหลดวิดีโอและคัดลอกข้อความด้วยตนเอง"
 }

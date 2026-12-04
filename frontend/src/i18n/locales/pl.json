@@ -2760,5 +2760,13 @@
   "publish.bili.qr_success": "Połączono z Bilibili · {{name}}",
   "publish.bili.cookie_fallback": "Wklej pliki cookie ręcznie (awaryjnie)",
   "publish.bili.partition_hint": "Kategoria Bilibili dla tego filmu. Domyślnie: Życie · Codzienność.",
-  "publish.week.no_account": "Nie skonfigurowano konta publikacji. Połącz Bilibili kodem QR lub dodaj klucz Upload-Post w Ustawieniach."
+  "publish.week.no_account": "Nie skonfigurowano konta publikacji. Połącz Bilibili kodem QR lub dodaj klucz Upload-Post w Ustawieniach.",
+  "微信视频号": "WeChat Channels",
+  "快手": "Kuaishou",
+  "publish.launcher.cta": "Szybka publikacja na {{platform}}",
+  "publish.launcher.hint": "Kopiuje tytuł, opis i hashtagi, otwiera folder z wideo i uruchamia oficjalną stronę przesyłania twórców bez ryzyka blokady.",
+  "publish.launcher.done_native": "Skopiowano opis, otwarto folder wideo i stronę twórcy {{platform}}",
+  "publish.launcher.done_browser": "Skopiowano opis, rozpoczęto pobieranie wideo i otwarto stronę twórcy {{platform}}",
+  "publish.launcher.copy_failed": "Wideo przygotowane i strona {{platform}} otwarta, ale kopiowanie nie powiodło się — skopiuj opis ręcznie",
+  "publish.launcher.failed": "Nie udało się przygotować publikacji. Spróbuj ponownie lub pobierz wideo i skopiuj opis ręcznie."
 }

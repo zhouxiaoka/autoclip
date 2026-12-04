@@ -2760,5 +2760,13 @@
   "publish.bili.qr_success": "Bilibili कनेक्ट हो गया · {{name}}",
   "publish.bili.cookie_fallback": "कुकी मैन्युअल रूप से पेस्ट करें (वैकल्पिक)",
   "publish.bili.partition_hint": "इस अपलोड के लिए Bilibili श्रेणी। डिफ़ॉल्ट: लाइफ · डेली।",
-  "publish.week.no_account": "अभी कोई पब्लिश खाता कॉन्फ़िगर नहीं है। सेटिंग्स में QR से Bilibili कनेक्ट करें या अपनी Upload-Post कुंजी जोड़ें।"
+  "publish.week.no_account": "अभी कोई पब्लिश खाता कॉन्फ़िगर नहीं है। सेटिंग्स में QR से Bilibili कनेक्ट करें या अपनी Upload-Post कुंजी जोड़ें।",
+  "微信视频号": "WeChat Channels",
+  "快手": "Kuaishou",
+  "publish.launcher.cta": "{{platform}} पर त्वरित प्रकाशित करें",
+  "publish.launcher.hint": "शीर्षक, विवरण और हैशटैग कॉपी करता है, वीडियो फ़ोल्डर खोलता है और बिना बैन जोखिम के आधिकारिक क्रिएटर अपलोड पेज खोलता है।",
+  "publish.launcher.done_native": "कैप्शन कॉपी हो गया, वीडियो फ़ोल्डर खुल गया और {{platform}} क्रिएटर पेज खुल गया",
+  "publish.launcher.done_browser": "कैप्शन कॉपी हो गया, वीडियो डाउनलोड शुरू हुआ और {{platform}} क्रिएटर पेज खुल गया",
+  "publish.launcher.copy_failed": "वीडियो तैयार है और {{platform}} पेज खुल गया, लेकिन कॉपी विफल रहा — कृपया मैन्युअल रूप से कॉपी करें",
+  "publish.launcher.failed": "त्वरित प्रकाशन तैयारी विफल रही। पुनः प्रयास करें या मैन्युअल रूप से वीडियो डाउनलोड व कैप्शन कॉपी करें।"
 }

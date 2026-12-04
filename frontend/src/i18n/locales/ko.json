@@ -2760,5 +2760,13 @@
   "publish.bili.qr_success": "Bilibili 로그인 완료 · {{name}}",
   "publish.bili.cookie_fallback": "쿠키 수동 붙여넣기 (대체 방법)",
   "publish.bili.partition_hint": "Bilibili 업로드 시 사용할 카테고리입니다. 기본값은 생활 · 일상입니다.",
-  "publish.week.no_account": "아직 게시 계정이 설정되지 않았습니다. 설정에서 Bilibili QR 로그인 또는 Upload-Post 키를 설정하세요."
+  "publish.week.no_account": "아직 게시 계정이 설정되지 않았습니다. 설정에서 Bilibili QR 로그인 또는 Upload-Post 키를 설정하세요.",
+  "微信视频号": "WeChat Channels",
+  "快手": "Kuaishou",
+  "publish.launcher.cta": "{{platform}} 원클릭 업로드 준비",
+  "publish.launcher.hint": "제목·본문·해시태그를 복사하고 영상 폴더를 연 뒤 공식 크리에이터 업로드 페이지를 엽니다(계정 제재 위험 없음).",
+  "publish.launcher.done_native": "문구 복사, 영상 폴더 열기 및 {{platform}} 크리에이터 페이지 열기를 완료했습니다",
+  "publish.launcher.done_browser": "문구 복사, 영상 다운로드 시작 및 {{platform}} 크리에이터 페이지 열기를 완료했습니다",
+  "publish.launcher.copy_failed": "영상 준비와 {{platform}} 크리에이터 페이지 열기는 완료되었지만 클립보드 복사에 실패했습니다. 직접 복사해 주세요",
+  "publish.launcher.failed": "업로드 준비에 실패했습니다. 다시 시도하거나 영상 다운로드와 문구 복사를 직접 진행해 주세요"
 }

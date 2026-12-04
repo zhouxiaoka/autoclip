@@ -2760,5 +2760,13 @@
   "publish.bili.qr_success": "Đã kết nối Bilibili · {{name}}",
   "publish.bili.cookie_fallback": "Dán cookie thủ công (dự phòng)",
   "publish.bili.partition_hint": "Chuyên mục Bilibili khi đăng video. Mặc định: Đời sống · Thường ngày.",
-  "publish.week.no_account": "Chưa cấu hình tài khoản đăng bài. Hãy quét QR đăng nhập Bilibili hoặc thêm khóa Upload-Post trong Cài đặt."
+  "publish.week.no_account": "Chưa cấu hình tài khoản đăng bài. Hãy quét QR đăng nhập Bilibili hoặc thêm khóa Upload-Post trong Cài đặt.",
+  "微信视频号": "WeChat Channels",
+  "快手": "Kuaishou",
+  "publish.launcher.cta": "Đăng nhanh lên {{platform}}",
+  "publish.launcher.hint": "Tự động sao chép tiêu đề, mô tả và thẻ, mở thư mục chứa video và mở trang tải lên chính thức — không lo khóa tài khoản.",
+  "publish.launcher.done_native": "Đã sao chép nội dung, mở thư mục video và mở trang đăng bài {{platform}}",
+  "publish.launcher.done_browser": "Đã sao chép nội dung, bắt đầu tải video và mở trang đăng bài {{platform}}",
+  "publish.launcher.copy_failed": "Đã chuẩn bị video và mở trang {{platform}} nhưng sao chép thất bại — hãy sao chép nội dung thủ công",
+  "publish.launcher.failed": "Chuẩn bị đăng nhanh thất bại. Hãy thử lại hoặc tải video và sao chép nội dung thủ công."
 }

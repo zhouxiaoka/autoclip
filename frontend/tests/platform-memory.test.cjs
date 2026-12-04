@@ -1,19 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const fs = require('node:fs')
 const path = require('path')
-const { runInSandbox } = require('./vm-sandbox.cjs')
-const ts = require('typescript')
-
-function load(relative) {
-  const file = path.join(__dirname, relative)
-  const exports = {}
-  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText
-  runInSandbox(code, { exports, URL, require: () => ({}) })
-  return exports
-}
+const { loadTs } = require('./load-ts.cjs')
 
 function plain(value) {
   return JSON.parse(JSON.stringify(value))
@@ -28,7 +16,7 @@ function storage() {
   }
 }
 
-const memory = load('../src/features/studio/platformMemory.ts')
+const memory = loadTs(path.join(__dirname, '../src/features/studio/platformMemory.ts'))
 
 test('T1: no success history defaults to a single locale platform', () => {
   const box = storage()

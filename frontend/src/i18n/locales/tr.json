@@ -2760,5 +2760,13 @@
   "publish.bili.qr_success": "Bilibili bağlandı · {{name}}",
   "publish.bili.cookie_fallback": "Çerezleri manuel yapıştır (yedek)",
   "publish.bili.partition_hint": "Bu yükleme için Bilibili kategorisi. Varsayılan: Yaşam · Günlük.",
-  "publish.week.no_account": "Henüz yayın hesabı yapılandırılmadı. Ayarlar'dan QR ile Bilibili bağlayın veya Upload-Post anahtarınızı ekleyin."
+  "publish.week.no_account": "Henüz yayın hesabı yapılandırılmadı. Ayarlar'dan QR ile Bilibili bağlayın veya Upload-Post anahtarınızı ekleyin.",
+  "微信视频号": "WeChat Channels",
+  "快手": "Kuaishou",
+  "publish.launcher.cta": "{{platform}} hızlı yayınlama",
+  "publish.launcher.hint": "Başlık, açıklama ve etiketleri kopyalar, video klasörünü gösterir ve resmi içerik üretici yükleme sayfasını sıfır ban riskiyle açar.",
+  "publish.launcher.done_native": "Metin kopyalandı, video klasörü açıldı ve {{platform}} yükleme sayfası açıldı",
+  "publish.launcher.done_browser": "Metin kopyalandı, video indirme başlatıldı ve {{platform}} yükleme sayfası açıldı",
+  "publish.launcher.copy_failed": "Video hazırlandı ve {{platform}} yükleme sayfası açıldı ancak panoya kopyalanamadı — metni elle kopyalayın",
+  "publish.launcher.failed": "Hızlı yayın hazırlığı başarısız oldu. Tekrar deneyin veya videoyu indirip metni elle kopyalayın."
 }

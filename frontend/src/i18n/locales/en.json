@@ -2760,5 +2760,13 @@
   "publish.bili.qr_success": "Bilibili connected · {{name}}",
   "publish.bili.cookie_fallback": "Paste cookies manually (fallback)",
   "publish.bili.partition_hint": "Bilibili category partition for this upload. Defaults to Life · Daily.",
-  "publish.week.no_account": "No publish account configured yet. Scan to connect Bilibili or add your Upload-Post key in Settings."
+  "publish.week.no_account": "No publish account configured yet. Scan to connect Bilibili or add your Upload-Post key in Settings.",
+  "微信视频号": "WeChat Channels",
+  "快手": "Kuaishou",
+  "publish.launcher.cta": "Quick publish to {{platform}}",
+  "publish.launcher.hint": "Copies full title, caption and hashtags, reveals the video folder, and opens the official creator upload page with zero ban risk.",
+  "publish.launcher.done_native": "Caption copied, video folder revealed, and {{platform}} creator page opened",
+  "publish.launcher.done_browser": "Caption copied, video download started, and {{platform}} creator page opened",
+  "publish.launcher.copy_failed": "Video prepared and {{platform}} creator page opened, but clipboard copy failed — click Copy caption manually",
+  "publish.launcher.failed": "Quick publish preparation failed. Try again or download the video and copy caption manually."
 }

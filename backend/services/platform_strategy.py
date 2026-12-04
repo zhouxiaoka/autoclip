@@ -36,6 +36,10 @@ class PlatformStrategy:
     # Automatic packaging: which template wraps the clip, and the language its audience reads.
     template: Literal["interview_zh", "podcast_en", "landscape", "none"] = "none"
     audience_language: Literal["zh", "en"] = "zh"
+    # Unified registry metadata consumed by cover design, loudness QA, and domestic zero-risk launcher.
+    cover_size: tuple[int, int] | None = None
+    loudness_target: tuple[float, float, float] = (-14.0, 1.0, -1.0)
+    creator_upload_url: str | None = None
 
     @property
     def aspect(self) -> Literal["portrait", "landscape", "original"]:
@@ -66,24 +70,103 @@ class PlatformStrategy:
         data = asdict(self)
         data["aliases"] = list(self.aliases)
         data["aspect"] = self.aspect
+        data["cover_size"] = list(self.cover_size) if self.cover_size else None
+        data["loudness_target"] = list(self.loudness_target)
         return data
 
 
 _STRATEGIES = (
-    # Hard limits checked 2026-09: Douyin uploads up to ~15 min, TikTok up to 60 min, Reels up to
-    # 20 min (only <=3 min is recommended to new viewers), YouTube Shorts is capped at 3 min.
-    PlatformStrategy("douyin", "抖音 9:16", "download_only", None, 1080, 1920, "blur", "short", 15, None, "accent", "comic", True, "portrait", ("douyin",), 90, "interview_zh", "zh"),
-    PlatformStrategy("tiktok", "TikTok 9:16", "upload_post", "tiktok", 1080, 1920, "crop", "short", 15, None, "bold", "comic", True, "portrait", ("tiktok",), 90, "podcast_en", "en"),
-    PlatformStrategy("instagram_reels", "Instagram Reels 9:16", "upload_post", "instagram", 1080, 1920, "crop", "short", 15, None, "bold", "card", True, "portrait", ("instagram", "reels"), 180, "podcast_en", "en"),
-    PlatformStrategy("youtube_shorts", "YouTube Shorts 9:16", "upload_post", "youtube", 1080, 1920, "crop", "short", 15, 180, "bold", "card", True, "portrait", ("shorts", "youtube_shorts"), 60, "podcast_en", "en"),
-    PlatformStrategy("youtube_long", "YouTube 横屏", "upload_post", "youtube", 1920, 1080, "fit", "long", 180, None, "clean", "editorial", False, "landscape", ("youtube_long",), None, "landscape", "en"),
-    PlatformStrategy("bilibili", "B站横屏", "bilibili_direct", "bilibili", 1920, 1080, "fit", "adaptive", 180, None, "clean", "editorial", False, "landscape", ("bilibili",), None, "landscape", "zh"),
-    PlatformStrategy("xiaohongshu", "小红书 9:16", "download_only", None, 1080, 1920, "blur", "short", 20, None, "box", "card", True, "portrait", ("xiaohongshu",), 90, "interview_zh", "zh"),
-    PlatformStrategy("original", "原画重编码", "download_only", None, None, None, "none", "adaptive", None, None, "clean", "plain", False, "original", ("original",)),
+    # Hard limits checked 2026-12: Douyin uploads up to ~15 min, WeChat Channels up to 1h, Kuaishou up to 57 min,
+    # TikTok up to 60 min, Reels up to 20 min (<=3 min recommended), YouTube Shorts 3 min (180s),
+    # X free tier 140s, Threads 5 min (300s), Bluesky 3 min (180s), LinkedIn up to 15 min.
+    PlatformStrategy(
+        "douyin", "抖音 9:16", "download_only", None, 1080, 1920, "blur", "short", 15, None,
+        "accent", "comic", True, "portrait", ("douyin",), 90, "interview_zh", "zh",
+        cover_size=(1080, 1920), creator_upload_url="https://creator.douyin.com/creator-micro/content/upload",
+    ),
+    PlatformStrategy(
+        "xiaohongshu", "小红书 9:16", "download_only", None, 1080, 1920, "blur", "short", 20, None,
+        "box", "card", True, "portrait", ("xiaohongshu", "xhs"), 90, "interview_zh", "zh",
+        cover_size=(1080, 1440), creator_upload_url="https://creator.xiaohongshu.com/publish/publish",
+    ),
+    PlatformStrategy(
+        "wechat_channels", "微信视频号 9:16", "download_only", None, 1080, 1920, "blur", "short", 15, None,
+        "accent", "card", True, "portrait", ("wechat_channels", "wechat", "shipinhao", "channels"), 90, "interview_zh", "zh",
+        cover_size=(1080, 1920), creator_upload_url="https://channels.weixin.qq.com/platform/post/create",
+    ),
+    PlatformStrategy(
+        "kuaishou", "快手 9:16", "download_only", None, 1080, 1920, "blur", "short", 15, None,
+        "accent", "comic", True, "portrait", ("kuaishou", "ks"), 90, "interview_zh", "zh",
+        cover_size=(1080, 1920), creator_upload_url="https://cp.kuaishou.com/article/publish/video",
+    ),
+    PlatformStrategy(
+        "bilibili", "B站横屏", "bilibili_direct", "bilibili", 1920, 1080, "fit", "adaptive", 180, None,
+        "clean", "editorial", False, "landscape", ("bilibili",), None, "landscape", "zh",
+        cover_size=(1146, 717),
+    ),
+    PlatformStrategy(
+        "tiktok", "TikTok 9:16", "upload_post", "tiktok", 1080, 1920, "crop", "short", 15, None,
+        "bold", "comic", True, "portrait", ("tiktok",), 90, "podcast_en", "en",
+        cover_size=(1080, 1920),
+    ),
+    PlatformStrategy(
+        "instagram_reels", "Instagram Reels 9:16", "upload_post", "instagram", 1080, 1920, "crop", "short", 15, None,
+        "bold", "card", True, "portrait", ("instagram", "reels"), 180, "podcast_en", "en",
+        cover_size=(1080, 1920),
+    ),
+    PlatformStrategy(
+        "youtube_shorts", "YouTube Shorts 9:16", "upload_post", "youtube", 1080, 1920, "crop", "short", 15, 180,
+        "bold", "card", True, "portrait", ("shorts", "youtube_shorts"), 60, "podcast_en", "en",
+        cover_size=(1080, 1920),
+    ),
+    PlatformStrategy(
+        "youtube_long", "YouTube 横屏", "upload_post", "youtube", 1920, 1080, "fit", "long", 180, None,
+        "clean", "editorial", False, "landscape", ("youtube_long",), None, "landscape", "en",
+        cover_size=(1280, 720),
+    ),
+    PlatformStrategy(
+        "x", "X 16:9", "upload_post", "x", 1920, 1080, "fit", "short", 15, 140,
+        "bold", "editorial", False, "landscape", ("x", "twitter"), 90, "landscape", "en",
+        cover_size=(1280, 720),
+    ),
+    PlatformStrategy(
+        "linkedin", "LinkedIn 16:9", "upload_post", "linkedin", 1920, 1080, "fit", "adaptive", 30, None,
+        "clean", "editorial", False, "landscape", ("linkedin",), 180, "landscape", "en",
+        cover_size=(1280, 720),
+    ),
+    PlatformStrategy(
+        "threads", "Threads 9:16", "upload_post", "threads", 1080, 1920, "crop", "short", 15, 300,
+        "bold", "card", True, "portrait", ("threads",), 90, "podcast_en", "en",
+        cover_size=(1080, 1920),
+    ),
+    PlatformStrategy(
+        "bluesky", "Bluesky 9:16", "upload_post", "bluesky", 1080, 1920, "crop", "short", 15, 180,
+        "bold", "card", True, "portrait", ("bluesky", "bsky"), 90, "podcast_en", "en",
+        cover_size=(1080, 1920),
+    ),
+    PlatformStrategy(
+        "original", "原画重编码", "download_only", None, None, None, "none", "adaptive", None, None,
+        "clean", "plain", False, "original", ("original",),
+    ),
 )
 
 PLATFORM_STRATEGIES = {strategy.id: strategy for strategy in _STRATEGIES}
+ALL_STRATEGY_IDS: tuple[str, ...] = tuple(strategy.id for strategy in _STRATEGIES)
+SELECTABLE_STRATEGY_IDS: tuple[str, ...] = tuple(strategy.id for strategy in _STRATEGIES if strategy.id != "original")
+PORTRAIT_SAFE_AREAS: tuple[str, ...] = tuple(strategy.id for strategy in _STRATEGIES if strategy.aspect == "portrait")
 _ALIASES = {alias: strategy.id for strategy in _STRATEGIES for alias in strategy.aliases}
+
+
+def cover_sizes() -> dict[str, tuple[int, int]]:
+    return {s.id: s.cover_size for s in _STRATEGIES if s.cover_size is not None}
+
+
+def loudness_targets() -> dict[str, tuple[float, float, float]]:
+    return {s.id: s.loudness_target for s in _STRATEGIES}
+
+
+def platform_aliases() -> dict[str, str]:
+    return {alias: target for alias, target in _ALIASES.items() if alias != target}
 LEGACY_PRESET_STRATEGIES = {
     "douyin": "douyin", "xiaohongshu": "xiaohongshu", "shorts": "youtube_shorts",
     "bilibili": "bilibili", "original": "original",
