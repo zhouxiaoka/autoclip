@@ -458,13 +458,15 @@ def build_base_video_graph(
     src_prep = f"[0:v]setpts=PTS-STARTPTS,fps={fps},setsar=1"
 
     # Build optional impact-hold B&W desaturation expression on the game plane ONLY.
+    # plan.events frames and enter/hold durations are authored on the pack's 30fps overlay clock (FPS),
+    # independent of the base video output framerate (`fps`).
     desat_terms: list[str] = []
     if not plan.reduced_motion and plan.strength > 0:
         for ev in plan.events:
             if ev.effect != 'impact-hold':
                 continue
-            t0 = (ev.frame / fps) - scene_offset
-            t1 = ((ev.frame + ev.enter + ev.hold) / fps) - scene_offset
+            t0 = (ev.frame / FPS) - scene_offset
+            t1 = ((ev.frame + ev.enter + ev.hold) / FPS) - scene_offset
             if t1 > 0 and t0 < dur:
                 desat_terms.append(f"between(t,{max(0.0, t0):.3f},{min(dur, t1):.3f})")
     game_fx = f",hue=s='if({'+'.join(desat_terms)},0,1)'" if desat_terms else ''

@@ -366,6 +366,8 @@ def _encode_draft(
     requested_template,
 ):
     """ffmpeg / HTML overlay wall clock. Paused from the clip-job model budget (P1 #8)."""
+    from backend.services import video_encoder
+    target_fps = video_encoder.resolve_target_fps(info.get('fps'))
     packaged = draft.packaging is not None
     overlay_path = None
     back_overlay_path = None
@@ -516,6 +518,7 @@ def _encode_draft(
                                 picture, label = cp_mod.build_base_video_graph(
                                     plan, int(info.get('width') or 0), int(info.get('height') or 0),
                                     scene_start=scene.start, scene_end=scene.end, scene_offset=offsets[i],
+                                    fps=target_fps,
                                     camera_input_index=2 if camera_video is not None else None,
                                 )
                             else:
@@ -600,7 +603,7 @@ def _encode_draft(
                         elif artwork:
                             cmd += ['-loop', '1', '-i', str(artwork)]
                         if backdrop:
-                            cmd += ['-loop', '1', '-framerate', '30', '-i', str(backdrop)]
+                            cmd += ['-loop', '1', '-framerate', str(target_fps), '-i', str(backdrop)]
                         silence_input = (
                             1
                             + int(scene_overlay is not None)
@@ -625,7 +628,7 @@ def _encode_draft(
                                 # a gray mask converted to YUV has neutral chroma (128),
                                 # which otherwise blends colors outside the card.
                                 from backend.services.studio.title_materials import blur_sigma
-                                graph += f";[{last}]fps=30,settb=AVTB,setpts=PTS-STARTPTS,format=gbrp,split[sharp][glasssource];[glasssource]gblur=sigma={blur_sigma(w)}[blurred];[2:v]fps=30,settb=AVTB,setpts=PTS-STARTPTS,alphaextract,format=gbrp[glassmask];[sharp][blurred][glassmask]maskedmerge=enable='lt(t,4)'[glassbase]"
+                                graph += f";[{last}]fps={target_fps},settb=AVTB,setpts=PTS-STARTPTS,format=gbrp,split[sharp][glasssource];[glasssource]gblur=sigma={blur_sigma(w)}[blurred];[2:v]fps={target_fps},settb=AVTB,setpts=PTS-STARTPTS,alphaextract,format=gbrp[glassmask];[sharp][blurred][glassmask]maskedmerge=enable='lt(t,4)'[glassbase]"
                                 last = 'glassbase'
                             if artwork:
                                 x, y = title_art.overlay_motion(draft.title_style, draft.title_motion, h)
@@ -652,12 +655,12 @@ def _encode_draft(
 
                         pack_name = draft.packaging.template if draft.packaging is not None else None
 
-                        def build(name, base=cmd, clip_path=clip_path, pack_name=pack_name, visual=html_template):
-                            # Street vertical and classic interview stay 1080×1920 at ~2 Mbps.
-                            # Editorial, news, cinema and podcast keep the shared encoder rate.
+                        def build(name, base=cmd, clip_path=clip_path, pack_name=pack_name, visual=html_template, fps=target_fps):
+                            # Street vertical and classic interview stay 1080×1920 at ~2 Mbps (scaled above 30fps).
+                            # Editorial, news, cinema and podcast keep the shared encoder rate scaled by target_fps.
                             return [*base, *video_encoder.packaging_h264_args(
-                                w, h, visual=visual, packaging=pack_name, name=name,
-                            ), '-r', '30', *render_limits.output_args(), '-y', str(clip_path)]
+                                w, h, visual=visual, packaging=pack_name, name=name, fps=fps,
+                            ), '-r', str(fps), *render_limits.output_args(), '-y', str(clip_path)]
 
                         def run(full, length=scene.end - scene.start):
                             full, priority = render_limits.low_priority(full)
@@ -695,10 +698,10 @@ def _encode_draft(
                             if bare_graph:
                                 bare_cmd += ['-filter_complex', bare_graph]
 
-                            def build_bare(name, base=bare_cmd, clip_path=clip_path, pack_name=pack_name):
+                            def build_bare(name, base=bare_cmd, clip_path=clip_path, pack_name=pack_name, fps=target_fps):
                                 return [*base, *video_encoder.packaging_h264_args(
-                                    w, h, visual=None, packaging=pack_name, name=name,
-                                ), '-r', '30', *render_limits.output_args(), '-y', str(clip_path)]
+                                    w, h, visual=None, packaging=pack_name, name=name, fps=fps,
+                                ), '-r', str(fps), *render_limits.output_args(), '-y', str(clip_path)]
 
                             logger.warning('Classic scene %d filter render failed; retrying without subtitle/title overlay', i)
                             fallback_proc = video_encoder.run_with_fallback(build_bare, run)
@@ -754,7 +757,7 @@ def _encode_draft(
                 # the outro must not mask a short main body; validate the body alone
                 # (<= tolerance) before it is concatenated with the end card.
                 body_probe = _probe(partial)
-                body_fps = body_probe.get('fps') or 30
+                body_fps = body_probe.get('fps') or target_fps
                 body_seconds = _decoded_video_seconds(partial, body_fps, sum(durations))
                 if body_seconds < sum(durations) - _tolerance(body_fps):
                     raise UserFacingError('渲染输出无效，请重新导出')
@@ -797,7 +800,7 @@ def _encode_draft(
         # a clean cut at a packet boundary decodes without errors but short, so the
         # decoded extent must also match the container and the drafted content.
         # a decode timeout stays a typed TimeoutExpired (error_code=timeout).
-        fps = validated.get('fps') or 30
+        fps = validated.get('fps') or target_fps
         tolerance = _tolerance(fps)
         decoded_seconds = _decoded_video_seconds(ready, fps, duration)
         if (decoded_seconds < duration - tolerance
