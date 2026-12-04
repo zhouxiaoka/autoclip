@@ -2796,5 +2796,7 @@
   "当前画面": "Image actuelle",
   "开场": "Accroche",
   "显示字幕": "Afficher les sous-titres",
-  "画面": "Image"
+  "画面": "Image",
+  "复制完整字幕": "Copier tous les sous-titres",
+  "已复制完整字幕": "Sous-titres complets copiés"
 }
