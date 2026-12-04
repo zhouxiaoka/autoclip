@@ -33,8 +33,10 @@ import {
   cuesInScenes,
   sourceToClip,
   splitSceneAt,
+  trimSceneEdge,
 } from './editor/virtualTimeline'
 import { editorReducer, initialEditorState, isDraftDirty } from './editor/editorReducer'
+import { flushDraftSave } from './editor/saveQueue'
 import EditorTopbar from './editor/EditorTopbar'
 import TimelineStrip from './editor/TimelineStrip'
 import EditorInspector, { type InspectorTab } from './editor/EditorInspector'
@@ -240,36 +242,43 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   }, [])
 
   const saveNow = useCallback(async (): Promise<Draft> => {
-    if (savingPromiseRef.current) return savingPromiseRef.current
-    const current = draftRef.current
-    if (!current) throw new Error(t('草稿不存在'))
-    const invalid = draftError(current, sourceDuration)
-    if (invalid) throw new Error(t(invalid))
-    const currentSnap = JSON.stringify(current)
-    if (currentSnap === savedSnapshotRef.current) return current
-
-    const run = (async () => {
-      dispatch({ type: 'MARK_SAVING' })
-      let fields: ReturnType<typeof savedDraftOverrides> = []
-      if (flagAssigned('track_overrides')) {
-        try { fields = savedDraftOverrides(JSON.parse(savedSnapshotRef.current) as Draft, current) } catch { fields = [] }
-      }
-      const result = await studioApi.save(projectId, current)
-      for (const field of fields) trackAutoChoiceOverridden({ field, stage: 'editor' }, true)
-      dispatch({ type: 'COMMIT_SAVED', serverDraft: result, preserveLocalIfChanged: true, sentSnapshot: currentSnap })
-      refresh()
-      return result
-    })()
-
-    savingPromiseRef.current = run
-    try {
-      return await run
-    } catch (err) {
-      dispatch({ type: 'MARK_SAVE_ERROR', error: t(errorText(err)) })
-      throw err
-    } finally {
-      savingPromiseRef.current = null
-    }
+    return flushDraftSave({
+      getLatestDraft: () => draftRef.current,
+      getSavedSnapshot: () => savedSnapshotRef.current,
+      validateDraft: current => {
+        const invalid = draftError(current, sourceDuration)
+        return invalid ? t(invalid) : null
+      },
+      persist: async current => {
+        let fields: ReturnType<typeof savedDraftOverrides> = []
+        if (flagAssigned('track_overrides')) {
+          try { fields = savedDraftOverrides(JSON.parse(savedSnapshotRef.current) as Draft, current) } catch { fields = [] }
+        }
+        const result = await studioApi.save(projectId, current)
+        for (const field of fields) trackAutoChoiceOverridden({ field, stage: 'editor' }, true)
+        return result
+      },
+      onSaving: () => dispatch({ type: 'MARK_SAVING' }),
+      syncCommittedRefs: (serverDraft, sentSnapshot) => {
+        const serverSnap = JSON.stringify(serverDraft)
+        savedSnapshotRef.current = serverSnap
+        if (draftRef.current && JSON.stringify(draftRef.current) !== sentSnapshot) {
+          draftRef.current = {
+            ...draftRef.current,
+            revision: serverDraft.revision,
+            updated_at: serverDraft.updated_at,
+          }
+        } else {
+          draftRef.current = serverDraft
+        }
+      },
+      onCommitted: (serverDraft, currentSnap) => {
+        dispatch({ type: 'COMMIT_SAVED', serverDraft, preserveLocalIfChanged: true, sentSnapshot: currentSnap })
+        refresh()
+      },
+      onError: err => dispatch({ type: 'MARK_SAVE_ERROR', error: t(errorText(err)) }),
+      inFlightRef: savingPromiseRef,
+    })
   }, [projectId, refresh, sourceDuration])
 
   // 1.5s idle autosave when draft is dirty and valid.
@@ -378,8 +387,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   // Sentence-level start/end extension & trimming against full source SRT.
   const extendStartToCue = useCallback((cue: SubtitleCue) => {
     if (!draft || !draft.scenes.length) return
-    const nextStart = Math.max(0, Number(cue.start.toFixed(2)))
-    const nextScenes = draft.scenes.map((sc, i) => (i === 0 ? { ...sc, start: Math.min(nextStart, sc.end - 0.5) } : sc))
+    const clampedStart = Math.min(Math.max(0, Number(cue.start.toFixed(2))), draft.scenes[0].end - 0.5)
+    const nextScenes = trimSceneEdge(draft.scenes, 0, 'start', clampedStart, sourceDuration)
     const nextPkg = draft.packaging?.cues
       ? {
           ...draft.packaging,
@@ -390,15 +399,15 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
         }
       : draft.packaging
     patch({ scenes: nextScenes, ...(nextPkg ? { packaging: nextPkg } : {}) })
-    seekSourceTime(nextStart)
-  }, [draft, patch, seekSourceTime])
+    seekSourceTime(nextScenes[0]?.start ?? clampedStart)
+  }, [draft, sourceDuration, patch, seekSourceTime])
 
   const extendEndToCue = useCallback((cue: SubtitleCue) => {
     if (!draft || !draft.scenes.length) return
     const maxEnd = sourceDuration ?? cue.end
-    const nextEnd = Math.min(maxEnd, Number(cue.end.toFixed(2)))
     const lastIdx = draft.scenes.length - 1
-    const nextScenes = draft.scenes.map((sc, i) => (i === lastIdx ? { ...sc, end: Math.max(nextEnd, sc.start + 0.5) } : sc))
+    const clampedEnd = Math.max(Math.min(maxEnd, Number(cue.end.toFixed(2))), draft.scenes[lastIdx].start + 0.5)
+    const nextScenes = trimSceneEdge(draft.scenes, lastIdx, 'end', clampedEnd, sourceDuration)
     const nextPkg = draft.packaging?.cues
       ? {
           ...draft.packaging,
@@ -420,13 +429,13 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     const first = draft.scenes[0]
     const nextStart = Number(Math.max(first.start + 0.05, visible[1].start).toFixed(2))
     if (nextStart >= first.end - 0.5) return
-    const nextScenes = draft.scenes.map((sc, i) => (i === 0 ? { ...sc, start: nextStart } : sc))
+    const nextScenes = trimSceneEdge(draft.scenes, 0, 'start', nextStart, sourceDuration)
     const nextPkg = draft.packaging?.cues?.length
       ? { ...draft.packaging, cues: draft.packaging.cues.filter(c => c.end > nextStart + 0.05) }
       : draft.packaging
     patch({ scenes: nextScenes, ...(nextPkg ? { packaging: nextPkg } : {}) })
-    seekSourceTime(nextStart)
-  }, [draft, cues, patch, seekSourceTime])
+    seekSourceTime(nextScenes[0]?.start ?? nextStart)
+  }, [draft, cues, sourceDuration, patch, seekSourceTime])
 
   const trimLastCue = useCallback(() => {
     if (!draft || !draft.scenes.length) return
@@ -437,13 +446,13 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     const last = draft.scenes[lastIdx]
     const nextEnd = Number(Math.min(last.end - 0.05, visible[visible.length - 2].end).toFixed(2))
     if (nextEnd <= last.start + 0.5) return
-    const nextScenes = draft.scenes.map((sc, i) => (i === lastIdx ? { ...sc, end: nextEnd } : sc))
+    const nextScenes = trimSceneEdge(draft.scenes, lastIdx, 'end', nextEnd, sourceDuration)
     const nextPkg = draft.packaging?.cues?.length
       ? { ...draft.packaging, cues: draft.packaging.cues.filter(c => c.start < nextEnd - 0.05) }
       : draft.packaging
     patch({ scenes: nextScenes, ...(nextPkg ? { packaging: nextPkg } : {}) })
-    seekSourceTime(Math.max(last.start, nextEnd - 1.5))
-  }, [draft, cues, patch, seekSourceTime])
+    seekSourceTime(Math.max(last.start, (nextScenes[lastIdx]?.end ?? nextEnd) - 1.5))
+  }, [draft, cues, sourceDuration, patch, seekSourceTime])
 
   useEffect(() => {
     if (draft) setMuted(!draft.original_audio)
