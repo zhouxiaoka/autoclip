@@ -601,10 +601,12 @@ def validate_and_heal_motion_spec(
         # Enforce card_top >= face_bottom + 70px (plus ~38px collar breathing room when bottom space permits)
         if has_face and head_box is not None and rc.depth_layer != 'back' and rc.zone == 'lower_mid':
             face_bottom = head_box[1] + head_box[3]
+            card_h = _scaled_box('lower_mid', rc.card_scale)[3]
+            max_safe_top = subtitle_box[1] - card_h - 12
             min_top = face_bottom + CHIN_CLEARANCE_PX
-            preferred_top = min_top + COLLAR_BREATH_PX if (subtitle_box[1] - (min_top + COLLAR_BREATH_PX) >= 250) else min_top
+            preferred_top = min_top + COLLAR_BREATH_PX if (min_top + COLLAR_BREATH_PX <= max_safe_top) else min_top
             if rc.top_px < preferred_top:
-                rc.top_px = min(preferred_top, subtitle_box[1] - 240)
+                rc.top_px = min(preferred_top, max(min_top, max_safe_top))
                 findings.append(
                     ValidationFinding('L2', 'chin_clearance_enforced', rc.id, 'repaired', f'Adjusted top_px to {rc.top_px} (>= face_bottom {face_bottom} + {CHIN_CLEARANCE_PX}px)')
                 )

@@ -1024,6 +1024,12 @@ def _content_drafts(project_id, plan, video, platforms=()):
                 workflow_mode = ((getattr(proj, 'processing_config', None) or {}).get('smart_import') or {}).get('workflow_mode')
         if workflow_mode == 'auto_edit' and auto_edit_v1_enabled(features):
             from backend.services.studio import auto_edit
+            if not _project_has_subtitle(project_id):
+                try:
+                    from backend.utils.speech_recognizer import generate_subtitle_for_video
+                    generate_subtitle_for_video(video, output_path=video.parent / 'input.srt')
+                except Exception as asr_exc:  # noqa: BLE001 — keep Auto Edit resilient if ASR unavailable
+                    logger.warning('Auto Edit transcription skipped on %s: %s', project_id, asr_exc)
             prefs = Preferences.model_validate(plan['preferences'])
             source_duration = float(plan.get('source_duration') or intelligence._probe(video).get('duration') or 0)
             return auto_edit.build_auto_edit_draft(
@@ -1032,6 +1038,7 @@ def _content_drafts(project_id, plan, video, platforms=()):
                 prefs,
                 source_duration=source_duration,
                 title=str(plan.get('title') or ''),
+                window=(plan.get('overrides') or {}).get('source_window'),
             )
     except Exception as exc:  # noqa: BLE001 — fail-safe back to classic clip route
         logger.warning('Auto Edit v1 branch degraded to classic clip route on %s: %s', project_id, exc)

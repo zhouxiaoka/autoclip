@@ -141,7 +141,7 @@ def sample_portrait_framing(
     video: Path,
     duration: float,
     *,
-    max_samples: int = 24,
+    max_samples: int = 60,
 ) -> list[dict[str, Any]] | None:
     """Sample real speaker face boxes on a portrait video using AutoClip's framing YuNet detector.
 
@@ -400,6 +400,9 @@ def enhance_rendered_clip(
         words, duration = extract_word_tokens_from_entries(entries, list(getattr(draft, 'scenes', []) or []))
         if not words or duration < 4.0:
             return False
+
+        if framing_samples is None:
+            framing_samples = sample_portrait_framing(rendered_path, duration)
 
         payload = plan_motion_spec_v3(
             words,

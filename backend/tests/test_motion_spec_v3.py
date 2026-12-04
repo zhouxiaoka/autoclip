@@ -536,6 +536,18 @@ class TestMotionSpecV3PR1(unittest.TestCase):
         self.assertGreater(kept[1][0], kept[0][1])
         self.assertEqual(kept[-1][1], 20.0)
 
+        # Window clamping + Draft 30-scene ceiling
+        windowed = auto_edit.parse_silencedetect_log(ffmpeg_log, duration=20.0, win_start=4.0, win_end=15.0)
+        self.assertGreaterEqual(windowed[0][0], 4.0)
+        self.assertLessEqual(windowed[-1][1], 15.0)
+
+        many_silences = '\n'.join(
+            f'silence_start: {i * 3.0 + 1.5:.2f}\nsilence_end: {i * 3.0 + 2.2:.2f}'
+            for i in range(45)
+        )
+        capped = auto_edit.parse_silencedetect_log(many_silences, duration=140.0)
+        self.assertLessEqual(len(capped), auto_edit.MAX_AUTO_EDIT_SCENES)
+
 
 if __name__ == '__main__':
     unittest.main()

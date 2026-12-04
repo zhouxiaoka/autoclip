@@ -741,7 +741,6 @@ def _encode_draft(
                             motion_entries = _load_srt_entries(project_id)
                         except Exception:
                             motion_entries = []
-                    framing_samples = motion_pipeline.sample_portrait_framing(partial, sum(durations))
                     motion_pipeline.enhance_rendered_clip(
                         draft=draft,
                         entries=motion_entries,
@@ -749,7 +748,6 @@ def _encode_draft(
                         features=features,
                         html_template=html_template,
                         preferred_skin=_skin,
-                        framing_samples=framing_samples,
                     )
             outro_report = {}
             outro_applied = append_outro(partial, ready, width=w, height=h, enabled=brand_outro, report=outro_report)
