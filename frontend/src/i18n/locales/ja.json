@@ -2747,5 +2747,6 @@
   "studio.autoEdit.skinLabel": "モーションスキン",
   "studio.autoEdit.skin.kinetic_frameless": "フレームレスシネマ",
   "studio.autoEdit.skin.warm_paper_collage": "ウォームペーパーコラージュ",
-  "studio.autoEdit.skin.swiss_editorial": "スイスエディトリアル"
+  "studio.autoEdit.skin.swiss_editorial": "スイスエディトリアル",
+  "studio.mode.clip": "ハイライト切り抜き"
 }

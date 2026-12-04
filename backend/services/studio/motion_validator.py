@@ -11,6 +11,7 @@ Runs locally in <150ms with zero extra LLM calls:
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -553,6 +554,24 @@ def validate_and_heal_motion_spec(
                     continue
         non_overlapping.append(rc)
 
+    # Cap depth_layer='back' to at most 1 card per clip BEFORE face-avoidance so demoted cards are validated as front.
+    back_seen = False
+    for rc in non_overlapping:
+        if rc.depth_layer == 'back':
+            if not back_seen:
+                back_seen = True
+            else:
+                rc.depth_layer = 'front'
+                findings.append(
+                    ValidationFinding(
+                        'L2',
+                        'back_depth_capped',
+                        rc.id,
+                        'repaired',
+                        'At most 1 depth_layer="back" card allowed per clip; demoted to front',
+                    )
+                )
+
     # --- L2: Dynamic framing face avoidance + chin clearance >= face_bottom + 70px ---
     geo_cards: list[ResolvedCard] = []
     for rc in non_overlapping:
@@ -618,7 +637,21 @@ def validate_and_heal_motion_spec(
                 continue
         geo_cards.append(rc)
 
-    # --- L3: WCAG contrast check & Frame-0 non-blank guard ---
+    # --- L3: Sanitize CSS color variables (prevent CSS url()/injection), WCAG contrast & Frame-0 guard ---
+    safe_color_defaults = {
+        'accent_color': '#F59E0B',
+        'ink_color': '#FAF8F5',
+        'surface_color': '#141416',
+        'muted_color': '#A1A1AA',
+    }
+    for key, fallback_hex in safe_color_defaults.items():
+        if key in spec.style_recipe.variables:
+            raw_val = str(spec.style_recipe.variables.get(key) or '').strip()
+            if not re.fullmatch(r'#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})', raw_val):
+                spec.style_recipe.variables[key] = fallback_hex
+                findings.append(
+                    ValidationFinding('L3', 'invalid_css_color_sanitized', key, 'repaired', f'Replaced unsafe {key} with {fallback_hex}')
+                )
     ink = str(spec.style_recipe.variables.get('ink_color', '#FAF8F5'))
     surface = str(spec.style_recipe.variables.get('surface_color', '#141416'))
     ratio = wcag_contrast_ratio(ink, surface)

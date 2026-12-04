@@ -260,6 +260,8 @@ async def import_visual(
     portrait_style: Literal['auto', 'interview', 'podcast'] = Form('auto'),
     html_template: Optional[str] = Form(None),
     recommended_template: Optional[str] = Form(None),
+    workflow_mode: Literal['clip', 'auto_edit'] = Form('clip'),
+    motion_skin: Literal['kinetic_frameless', 'warm_paper_collage', 'swiss_editorial'] = Form('kinetic_frameless'),
     brand_outro_enabled: bool = Form(True),
     subtitle: Optional[UploadFile] = File(None),
     name: str = Form('智能剪辑', max_length=200),
@@ -315,6 +317,8 @@ async def import_visual(
             goal=goal, replay_source='obs', language=language, aspect=aspect, duration=duration, instruction=instruction,
             platforms=platforms, auto_start=auto_start, portrait_style=portrait_style, html_template=html_template,
             recommended_template=recommended_template,
+            workflow_mode=workflow_mode,
+            motion_skin=motion_skin,
             branding={'outro_enabled': brand_outro_enabled},
             source_window=source_window,
         )
@@ -389,6 +393,8 @@ async def import_visual(
             goal=goal, replay_source='twitch_archive' if twitch_video_id else replay_source, language=language, aspect=aspect, duration=duration, instruction=instruction,
             platforms=platforms, auto_start=auto_start, portrait_style=portrait_style, html_template=html_template,
             recommended_template=recommended_template,
+            workflow_mode=workflow_mode,
+            motion_skin=motion_skin,
             branding={'outro_enabled': brand_outro_enabled},
             source_window=source_window,
         )

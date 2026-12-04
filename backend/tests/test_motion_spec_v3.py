@@ -317,6 +317,130 @@ class TestMotionSpecV3PR1(unittest.TestCase):
         self.assertEqual(by_id['ch1'].props['number'], '02')
         self.assertTrue(any(f.code == 'steps_truncated' for f in res.findings))
 
+    def test_motion_pipeline_word_extraction_sfx_and_silent_fallback(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from backend.services.studio import motion_pipeline
+        from backend.services.studio.models import Draft, Scene
+
+        draft = Draft(
+            id='d_test',
+            title='Test Clip',
+            aspect='portrait',
+            scenes=[Scene(id='s1', start=10.0, end=20.0), Scene(id='s2', start=25.0, end=35.0)],
+        )
+        entries = [
+            {'start': 10.5, 'end': 14.0, 'text': 'Fifty years ago I predicted neural nets'},
+            {'start': 26.0, 'end': 30.0, 'text': 'Everyone had to buy NVIDIA chips'},
+        ]
+        words, dur = motion_pipeline.extract_word_tokens_from_entries(entries, draft.scenes)
+        self.assertEqual(dur, 20.0)
+        self.assertGreaterEqual(len(words), 10)
+        self.assertLess(words[0].start, 1.0)
+        self.assertGreaterEqual(words[-1].start, 10.0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            sfx = motion_pipeline.synth_local_sfx(tmp_dir / 'sfx')
+            self.assertEqual(set(sfx.keys()), {'pop_crisp', 'tick_soft', 'whoosh_in'})
+            self.assertTrue(all(p.is_file() and p.stat().st_size > 1000 for p in sfx.values()))
+
+            fake_mp4 = tmp_dir / 'clip.mp4'
+            fake_mp4.write_bytes(b'original-bytes')
+
+            # Flag off -> untouched, returns False
+            self.assertFalse(
+                motion_pipeline.enhance_rendered_clip(
+                    draft=draft,
+                    entries=entries,
+                    rendered_path=fake_mp4,
+                    features={MOTION_SPEC_V3_FLAG: False},
+                )
+            )
+            self.assertEqual(fake_mp4.read_bytes(), b'original-bytes')
+
+            # LLM crash -> 100% silent fallback, file untouched, returns False
+            def _boom(_s: str, _u: str) -> str:
+                raise RuntimeError('llm down')
+
+            self.assertFalse(
+                motion_pipeline.enhance_rendered_clip(
+                    draft=draft,
+                    entries=entries,
+                    rendered_path=fake_mp4,
+                    features={MOTION_SPEC_V3_FLAG: True},
+                    llm_call=_boom,
+                )
+            )
+            self.assertEqual(fake_mp4.read_bytes(), b'original-bytes')
+
+    def test_bundled_motion_kit_assets_match_catalog_bytes_and_resolve_first(self) -> None:
+        from pathlib import Path
+        from backend.services.studio import motion_pipeline
+
+        repo_root = Path(__file__).resolve().parents[2]
+        bundled_dir = repo_root / 'backend' / 'assets' / 'templates' / '_shared'
+        catalog_dir = repo_root / 'templates-catalog' / '_shared'
+        for name in ('ac-motion-kit.css', 'ac-motion-kit.js'):
+            bundled = bundled_dir / name
+            catalog = catalog_dir / name
+            self.assertTrue(bundled.is_file(), f'missing bundled {name}')
+            self.assertEqual(bundled.read_bytes(), catalog.read_bytes(), f'{name} drifted between backend/assets and templates-catalog')
+        self.assertEqual(motion_pipeline._shared_kit_dir(), bundled_dir)
+
+    def test_extract_word_tokens_supports_srt_string_and_float_timestamps(self) -> None:
+        from types import SimpleNamespace
+        from backend.services.studio import motion_pipeline
+
+        scenes = [SimpleNamespace(start=0.0, end=12.0)]
+        srt_entries = [
+            {'start_time': '00:00:01,500', 'end_time': '00:00:04,500', 'text': 'Fifty years of neural networks'},
+            {'start_time': '00:00:05.000', 'end_time': '00:00:08.000', 'text': 'Three clear receipts'},
+        ]
+        float_entries = [
+            {'start': 1.5, 'end': 4.5, 'text': 'Fifty years of neural networks'},
+            {'start': 5.0, 'end': 8.0, 'text': 'Three clear receipts'},
+        ]
+        w_srt, d_srt = motion_pipeline.extract_word_tokens_from_entries(srt_entries, scenes)
+        w_flt, d_flt = motion_pipeline.extract_word_tokens_from_entries(float_entries, scenes)
+        self.assertEqual(d_srt, 12.0)
+        self.assertEqual(d_flt, 12.0)
+        self.assertEqual([(w.text, w.start, w.end) for w in w_srt], [(w.text, w.start, w.end) for w in w_flt])
+
+    def test_validator_caps_back_depth_layer_to_single_card(self) -> None:
+        words = _sample_words(45)
+        spec = EditingMotionSpecV3(
+            style_recipe=StyleRecipeV3(skin='kinetic_frameless'),
+            storytelling=StorytellingPlanSpec(
+                cards=[
+                    VisualCardSpec(
+                        id='back_1',
+                        kind='keyword_pop',
+                        anchor_word_id='w_002',
+                        end_word_id='w_004',
+                        zone='upper_third',
+                        depth_layer='back',
+                        props={'text': 'FIRST'},
+                    ),
+                    VisualCardSpec(
+                        id='back_2',
+                        kind='keyword_pop',
+                        anchor_word_id='w_008',
+                        end_word_id='w_010',
+                        zone='upper_third',
+                        depth_layer='back',
+                        props={'text': 'SECOND'},
+                    ),
+                ]
+            ),
+        )
+        res = validate_and_heal_motion_spec(spec, words=words, duration=30.0)
+        back_cards = [c for c in res.cards if c.depth_layer == 'back']
+        self.assertEqual(len(back_cards), 1)
+        self.assertEqual(back_cards[0].id, 'back_1')
+        self.assertTrue(any(f.code == 'back_depth_capped' and f.target_id == 'back_2' for f in res.findings))
+
 
 if __name__ == '__main__':
     unittest.main()

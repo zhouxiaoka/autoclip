@@ -174,7 +174,7 @@
       var qHtml = esc(p.quote || '');
       if (p.highlight) {
         var hiEsc = esc(p.highlight);
-        qHtml = qHtml.replace(hiEsc, '<mark>' + hiEsc + '</mark>');
+        qHtml = qHtml.replace(hiEsc, function () { return '<mark>' + hiEsc + '</mark>'; });
       }
       var meta = [p.author, p.source].filter(Boolean).join(' // ');
       if (isPaper) {
@@ -221,9 +221,10 @@
     var skin = payload.skin || (payload.style_recipe && payload.style_recipe.skin) || 'kinetic_frameless';
     var vars = (payload.style_recipe && payload.style_recipe.variables) || {};
     var docStyle = document.documentElement.style;
-    if (vars.accent_color) docStyle.setProperty('--ac-accent', vars.accent_color);
-    if (vars.ink_color) docStyle.setProperty('--ac-ink', vars.ink_color);
-    if (vars.font_scale) docStyle.setProperty('--ac-font-scale', String(vars.font_scale));
+    var SAFE_HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+    if (vars.accent_color && SAFE_HEX.test(String(vars.accent_color).trim())) docStyle.setProperty('--ac-accent', String(vars.accent_color).trim());
+    if (vars.ink_color && SAFE_HEX.test(String(vars.ink_color).trim())) docStyle.setProperty('--ac-ink', String(vars.ink_color).trim());
+    if (vars.font_scale && isFinite(Number(vars.font_scale))) docStyle.setProperty('--ac-font-scale', String(Number(vars.font_scale)));
 
     root.innerHTML = '';
     var stage = document.createElement('div');
@@ -382,11 +383,11 @@
           }
           for (var si = 0; si < e.stepEls.length; si++) {
             var revS = (steps[si] && steps[si].reveal_at) || c.start;
-            var sOp = t < revS ? 0.35 : (si === actS ? 1.0 : 0.86);
+            var sOp = t < revS ? 0.48 : (si === actS ? 1.0 : 0.86);
             e.stepEls[si].classList.toggle('is-active', si === actS);
             e.stepEls[si].classList.toggle('is-done', si < actS);
             e.stepEls[si].style.opacity = String(sOp);
-            h += ':s' + si + '=' + (si === actS ? '1' : '0');
+            h += ':s' + si + '=' + sOp + (si === actS ? '!' : '');
           }
         }
         hashParts.push(c.id + ':' + h);
