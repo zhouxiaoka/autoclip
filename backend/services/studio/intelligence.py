@@ -759,8 +759,6 @@ def analyze(video: Path, prefs: Preferences, on_stage=None, instruction="", *, g
     with tempfile.TemporaryDirectory(prefix='ac-vision-') as tmp:
         response = vision_call_at('scan', [{'type': 'text', 'text': prompt}] + sample(video, times, Path(tmp)))
     events, selection = select_highlights(response.get('events', []), duration, limit=12 if gameplay else 6, max_duration=prefs.duration)
-    if any(e.end - e.start > prefs.duration + .1 for e in events):
-        raise ModelResponseInvalid('模型选段超出期望时长，请重试')
     # Refine the strongest candidate with a denser second pass; preserve exact source timestamps.
     best = events[0]
     start, end = max(win_start, best.start - 2), min(win_end - .1, best.end + 2)
@@ -804,9 +802,24 @@ def analyze(video: Path, prefs: Preferences, on_stage=None, instruction="", *, g
             refined_candidates = []
         refined = [Scene.model_validate({k:v for k,v in e.model_dump().items() if k in Scene.model_fields}) for e in refined_candidates]
         if refined:
+            cand = refined[0]
+            # Tolerate small rounding/jitter drift (<= 2s outside window, <= 3s over target duration)
+            # by clamping into the sampled window; grossly out-of-window hallucinations still fail.
+            small_window_drift = (cand.start >= start - 2.0 and cand.end <= end + 2.0)
+            small_duration_drift = (cand.end - cand.start <= prefs.duration + 3.0)
+            if (cand.start < start or cand.end > end + .05 or cand.end - cand.start > prefs.duration + .1):
+                clamped_start = max(start, cand.start)
+                clamped_end = min(end, cand.end)
+                if clamped_end - clamped_start > prefs.duration:
+                    mid = (clamped_start + clamped_end) / 2
+                    clamped_start = max(start, min(mid - prefs.duration / 2, end - prefs.duration))
+                    clamped_end = min(end, clamped_start + prefs.duration)
+                if small_window_drift and small_duration_drift and clamped_end > clamped_start:
+                    cand = cand.model_copy(update={'start': round(clamped_start, 3), 'end': round(clamped_end, 3)})
+                    refined = [cand]
+                else:
+                    raise ModelResponseInvalid('模型复核边界超出采样区间，请重试')
             validate_scenes(refined, duration)
-            if refined[0].start < start or refined[0].end > end + .05 or refined[0].end - refined[0].start > prefs.duration + .1:
-                raise ModelResponseInvalid('模型复核边界超出采样区间，请重试')
             events[0] = refined[0].model_copy(update={'id': best.id})
     verified_id = None
     if peaks:
