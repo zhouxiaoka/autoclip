@@ -362,6 +362,11 @@ export default function StudioResults({ project, children, renderClipList, onCre
           return line ? <p className="studio-muted">{line}</p> : null
         })()}
         {workspace.analysis?.phase==='screening'&&!automatic ? t("识别完成后，请确认要制作的类型；现在还不会开始剪辑。") : null}
+        <div className="studio-actions" style={{ marginTop: 8 }}>
+          <Btn size="sm" variant="text" disabled={!!busy} loading={busy === 'cancel-project'} onClick={() => void act('cancel-project', async () => { await studioApi.cancel(project.id); onReload() })}>
+            {t('停止制作')}
+          </Btn>
+        </div>
       </div>}
       {taskFailed && <div className="ac-failure-summary" role="alert">
         <b>{t(detailView.status)}</b>

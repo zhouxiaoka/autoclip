@@ -911,9 +911,11 @@ export type WhisperModelSource = 'auto' | 'huggingface' | 'hf-mirror'
 export const speechApi = {
   getRuntimeStatus: (config?: AxiosRequestConfig): Promise<WhisperRuntimeStatus> => api.get('/whisper/runtime-status', config),
   installRuntime: (config?: AxiosRequestConfig): Promise<{ started: boolean; message: string }> => api.post('/whisper/install', undefined, config),
+  cancelInstall: (): Promise<{ cancelled: boolean; message: string }> => api.post('/whisper/cancel-install'),
   uninstallRuntime: (): Promise<{ success: boolean; message: string }> => api.post('/whisper/uninstall'),
   getModels: (config?: AxiosRequestConfig): Promise<WhisperModel[]> => api.get('/whisper-models', config),
   downloadModel: (model: string, config?: AxiosRequestConfig): Promise<WhisperModelDownload> => api.post('/whisper-models/download', { model }, config),
+  cancelDownload: (model: string): Promise<{ success: boolean; message: string }> => api.post(`/whisper-models/${encodeURIComponent(model)}/cancel-download`),
   deleteModel: (model: string): Promise<unknown> => api.delete(`/whisper-models/${model}`),
   /** E3: where Whisper models download from. auto probes huggingface.co and switches to hf-mirror when blocked. */
   getModelSource: (): Promise<{ source: WhisperModelSource; effective: WhisperModelSource }> => api.get('/whisper/model-source'),

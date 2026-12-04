@@ -2798,5 +2798,7 @@
   "显示字幕": "Mostrar subtítulos",
   "画面": "Imagen",
   "复制完整字幕": "Copiar subtítulos completos",
-  "已复制完整字幕": "Subtítulos completos copiados"
+  "已复制完整字幕": "Subtítulos completos copiados",
+  "停止制作": "Detener generación",
+  "已手动停止处理，可随时重试。": "Procesamiento detenido manualmente. Puedes reintentar en cualquier momento."
 }

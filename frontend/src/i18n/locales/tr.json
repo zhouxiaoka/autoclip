@@ -2798,5 +2798,7 @@
   "显示字幕": "Altyazıları göster",
   "画面": "Görüntü",
   "复制完整字幕": "Tüm altyazıları kopyala",
-  "已复制完整字幕": "Tüm altyazılar kopyalandı"
+  "已复制完整字幕": "Tüm altyazılar kopyalandı",
+  "停止制作": "Üretimi durdur",
+  "已手动停止处理，可随时重试。": "İşlem manuel olarak durduruldu. İstediğiniz zaman yeniden deneyebilirsiniz."
 }

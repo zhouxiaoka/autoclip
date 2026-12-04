@@ -2798,5 +2798,7 @@
   "显示字幕": "Tampilkan subtitle",
   "画面": "Visual",
   "复制完整字幕": "Salin semua subtitle",
-  "已复制完整字幕": "Semua subtitle disalin"
+  "已复制完整字幕": "Semua subtitle disalin",
+  "停止制作": "Hentikan pembuatan",
+  "已手动停止处理，可随时重试。": "Pemrosesan dihentikan secara manual. Anda dapat mencoba lagi kapan saja."
 }

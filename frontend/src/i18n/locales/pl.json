@@ -2798,5 +2798,7 @@
   "显示字幕": "Pokaż napisy",
   "画面": "Kadr",
   "复制完整字幕": "Kopiuj całe napisy",
-  "已复制完整字幕": "Skopiowano całe napisy"
+  "已复制完整字幕": "Skopiowano całe napisy",
+  "停止制作": "Zatrzymaj generowanie",
+  "已手动停止处理，可随时重试。": "Przetwarzanie zatrzymane ręcznie. Możesz spróbować ponownie w dowolnym momencie."
 }

@@ -2798,5 +2798,7 @@
   "显示字幕": "Mostrar legendas",
   "画面": "Imagem",
   "复制完整字幕": "Copiar legendas completas",
-  "已复制完整字幕": "Legendas completas copiadas"
+  "已复制完整字幕": "Legendas completas copiadas",
+  "停止制作": "Parar geração",
+  "已手动停止处理，可随时重试。": "Processamento interrompido manualmente. Você pode tentar novamente quando quiser."
 }

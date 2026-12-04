@@ -2798,5 +2798,7 @@
   "显示字幕": "Untertitel anzeigen",
   "画面": "Bild",
   "复制完整字幕": "Gesamte Untertitel kopieren",
-  "已复制完整字幕": "Gesamte Untertitel kopiert"
+  "已复制完整字幕": "Gesamte Untertitel kopiert",
+  "停止制作": "Erstellung stoppen",
+  "已手动停止处理，可随时重试。": "Verarbeitung manuell gestoppt. Du kannst es jederzeit erneut versuchen."
 }

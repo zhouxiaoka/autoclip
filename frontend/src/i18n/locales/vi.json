@@ -2798,5 +2798,7 @@
   "显示字幕": "Hiện phụ đề",
   "画面": "Khung hình",
   "复制完整字幕": "Sao chép toàn bộ phụ đề",
-  "已复制完整字幕": "Đã sao chép toàn bộ phụ đề"
+  "已复制完整字幕": "Đã sao chép toàn bộ phụ đề",
+  "停止制作": "Dừng tạo video",
+  "已手动停止处理，可随时重试。": "Đã dừng xử lý thủ công. Bạn có thể thử lại bất cứ lúc nào."
 }

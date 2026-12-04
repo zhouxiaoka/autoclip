@@ -2798,5 +2798,7 @@
   "显示字幕": "Show captions",
   "画面": "Frame",
   "复制完整字幕": "Copy full subtitles",
-  "已复制完整字幕": "Full subtitles copied"
+  "已复制完整字幕": "Full subtitles copied",
+  "停止制作": "Stop generation",
+  "已手动停止处理，可随时重试。": "Generation stopped. You can retry anytime."
 }

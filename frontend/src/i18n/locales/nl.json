@@ -2798,5 +2798,7 @@
   "显示字幕": "Ondertiteling tonen",
   "画面": "Beeld",
   "复制完整字幕": "Alle ondertitels kopiëren",
-  "已复制完整字幕": "Alle ondertitels gekopieerd"
+  "已复制完整字幕": "Alle ondertitels gekopieerd",
+  "停止制作": "Genereren stoppen",
+  "已手动停止处理，可随时重试。": "Verwerking handmatig gestopt. Je kunt het op elk moment opnieuw proberen."
 }

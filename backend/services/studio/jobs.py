@@ -367,6 +367,58 @@ def mark_project(project_id, status, **config):
                 p.completed_at = datetime.now(timezone.utc)
             db.commit()
 
+
+def _mark_stopped_project_if_processing(project_id: str) -> None:
+    """Move a still-processing project to failed after manual stop without clobbering completed projects."""
+    from backend.core.database import SessionLocal
+    from backend.models.project import Project, ProjectStatus
+    with SessionLocal() as db:
+        p = db.query(Project).filter(Project.id == project_id).first()
+        if p and p.status in (ProjectStatus.PROCESSING, ProjectStatus.PENDING):
+            p.status = ProjectStatus.FAILED
+            db.commit()
+
+
+def cancel_project(project_id: str) -> dict:
+    """Stop active analysis/generation/render work for a project without deleting finished exports (#838)."""
+    from backend.core import project_cancellation
+
+    project_cancellation.stop(project_id)
+    stopped = False
+    with project_cancellation.record_stop():
+        def mutate(data):
+            nonlocal stopped
+            analysis = data.get('analysis')
+            if isinstance(analysis, dict) and analysis.get('status') in ('running', 'queued'):
+                analysis['status'] = 'failed'
+                analysis['error'] = '已手动停止处理，可随时重试。'
+                analysis['error_code'] = 'cancelled'
+                stopped = True
+            generation = data.get('generation')
+            if isinstance(generation, dict) and generation.get('status') in ('screening', 'rendering', 'running', 'queued'):
+                generation['status'] = 'failed'
+                generation['error'] = '已手动停止处理，可随时重试。'
+                generation['error_code'] = 'cancelled'
+                stopped = True
+            for job in data.get('jobs') or []:
+                if isinstance(job, dict) and job.get('status') in ('queued', 'running', 'preparing'):
+                    job['status'] = 'cancelled'
+                    job['error_code'] = 'cancelled'
+                    stopped = True
+            for variant in data.get('output_variants') or []:
+                if isinstance(variant, dict) and variant.get('status') in ('queued', 'running', 'preparing'):
+                    variant['status'] = 'cancelled'
+                    stopped = True
+        try:
+            store.change(project_id, mutate)
+        except FileNotFoundError:
+            pass
+    try:
+        _mark_stopped_project_if_processing(project_id)
+    except Exception:  # noqa: BLE001 - best-effort DB sync after stop
+        logger.warning('Failed to sync stopped project status for %s', project_id)
+    return {'cancelled': True, 'stopped_active': stopped}
+
 # yt-dlp 在后处理里跑 ffmpeg 合并时不再回调下载进度。百分比停在封顶的 99，
 # 界面会一直像卡在「下载中」。这里改阶段文案，不把合并伪装成下载条还在往前走。
 MERGE_MESSAGE = '正在合并音视频'
