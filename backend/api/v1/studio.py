@@ -885,8 +885,9 @@ def retry_command(project_id: str, body: RetryCommand, db: Session = Depends(get
     config = project.processing_config or {}
     prefs = ImportOptions.model_validate(config['smart_import']) if 'smart_import' in config else ImportOptions.model_validate(Preferences.model_validate(config.get('creative', {})).model_dump())
     url = None
+    video = None
     try:
-        jobs.source(project_id)
+        video = jobs.source(project_id)
     except FileNotFoundError:
         url = (project.project_metadata or {}).get('source_url')
         if not url:
@@ -897,6 +898,12 @@ def retry_command(project_id: str, body: RetryCommand, db: Session = Depends(get
             run_id, variants = call(jobs.retry_failed_variants, project_id, retry)
             receipt = attempts.by_key(call(store.read, project_id), body.idempotency_key) or attempts.current(call(store.read, project_id))
             return {'ok': True, 'analysis_run_id': run_id, 'attempt': attempts.public(receipt) if receipt else None, 'variants': variants}
+    if video is not None and not (video.parent / 'input.srt').exists():
+        from backend.services.studio import planning, readiness
+        if readiness.needs_transcription(srt_available=False, analysis_mode=planning.preferred_analysis_mode()):
+            gate_code = readiness.transcription_gate_code()
+            if gate_code is not None:
+                raise HTTPException(422, detail=readiness.TranscriptionNotReady(gate_code).detail)
     run_id = call(jobs.inspect_project, project_id, prefs, url, config.get('creative_browser'), retry=retry)
     receipt = attempts.by_key(call(store.read, project_id), body.idempotency_key)
     return {'ok': True, 'analysis_run_id': run_id, 'attempt': attempts.public(receipt) if receipt else None}

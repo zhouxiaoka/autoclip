@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { Project, Clip } from '../../store/useProjectStore'
 import { Btn, Section, Dialog, fmtDuration } from '../../ui'
 import { studioApi, errorText } from './api'
+import StudioTranscriptionRecovery, { type RecoveryTrigger } from './StudioTranscriptionRecovery'
 import { sourceFailure } from './importReadiness'
 import { browserCookieRecovery, stageBrowserCookieRecovery } from './browserCookieRecovery'
 import { diagnoseInsteadOfRetry, pageFailureAction, presentedFailure, RECHARGE_LABEL, receiptFailureInfo } from './failureAction'
@@ -191,10 +192,25 @@ export default function StudioResults({ project, children, onCreateCollection, o
     const status = workspace.analysis?.status
     if (status === 'awaiting_confirmation' || (status && status !== 'running' && project.status !== 'completed')) onReload()
   }, [workspace.analysis?.status])
+  const [asrRecovery, setAsrRecovery] = useState<RecoveryTrigger | null>(null)
+  const isAsrRecoveryCode = (code?: string | null) => !!code && [
+    'whisper_not_installed',
+    'whisper_install_failed',
+    'whisper_model_missing',
+    'whisper_model_failed',
+    'whisper_installing',
+    'whisper_model_downloading',
+  ].includes(code)
+  const openAsrRecovery = (code: string) => setAsrRecovery(prev => ({ code, seq: (prev?.seq || 0) + 1 }))
   const act = async (key: string, fn:()=>Promise<void>) => {
     if (busyRef.current) return
     busyRef.current = key
-    setBusy(key);setActionError('');try{await fn();refresh()}catch(e){setActionError(t(errorText(e)))}finally{busyRef.current = '';setBusy('')}
+    setBusy(key);setActionError('');try{await fn();refresh()}catch(e){
+      const detail = (e as { response?: { data?: { detail?: { code?: string } } } })?.response?.data?.detail
+      const code = typeof detail?.code === 'string' ? detail.code : null
+      if (isAsrRecoveryCode(code)) openAsrRecovery(code as string)
+      else setActionError(t(errorText(e)))
+    }finally{busyRef.current = '';setBusy('')}
   }
   const [progressNow, setProgressNow] = useState(() => Date.now())
   const progressRun = workspace.analysis?.status === 'running' || workspace.jobs.some(job => job.status === 'queued' || job.status === 'running')
@@ -385,6 +401,7 @@ export default function StudioResults({ project, children, onCreateCollection, o
         </div>
         {!escalateDiagnose && <div className="ac-failure-weak"><Btn variant="text" disabled={!!busy} onClick={() => setDiagnoseOpen(true)}>{t('看看哪里不对')}</Btn></div>}
       </div>}
+      {asrRecovery && <StudioTranscriptionRecovery request={asrRecovery} busy={!!busy} onClose={() => setAsrRecovery(null)} onReady={() => { setAsrRecovery(null); void act('retry-analysis', async () => { await studioApi.retry(project.id, { retry_kind: 'same' }) }) }} navigate={navigate} />}
       {!taskFailed && canResumeFailedVariants && <div className="studio-more-platform" role="status" data-testid="partial-render-resume">
         <p className="studio-muted">{t('还有 {{count}} 条未完成版本，已完成成片已保留。', { count: failedVariants.length })}</p>
         <div className="studio-actions">

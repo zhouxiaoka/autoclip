@@ -1131,23 +1131,38 @@ def generate_subtitle_for_video(video_path: Path, output_path: Optional[Path] = 
     clear_asr_info()
     model_settings = load_model_settings()
     selection = model_settings.transcription if model_settings else None
-    if method == 'sensevoice_local' or method == 'auto' and selection and selection.provider == 'sensevoice_local':
+    def _run_sensevoice_local(reason: str = 'selected') -> Path:
         from backend.core import llm_usage
         from backend.services.sensevoice_runtime import transcribe
         started = time.monotonic()
-        logger.info('Local ASR started: provider=sensevoice_local model=SenseVoiceSmall language=%s', language)
+        logger.info('Local ASR started: provider=sensevoice_local model=SenseVoiceSmall language=%s reason=%s', language, reason)
         result = transcribe(Path(video_path), output_path, language, timeout)
         elapsed = round(time.monotonic() - started, 2)
         record_asr_info(asr_provider='sensevoice_local', asr_model='SenseVoiceSmall', asr_route='local')
         llm_usage.record_asr('sensevoice_local', 'SenseVoiceSmall', route='local', seconds=elapsed)
-        logger.info('Local ASR completed: provider=sensevoice_local model=SenseVoiceSmall seconds=%.2f', elapsed)
+        logger.info('Local ASR completed: provider=sensevoice_local model=SenseVoiceSmall seconds=%.2f reason=%s', elapsed, reason)
         return result
+
+    if method == 'sensevoice_local' or method == 'auto' and selection and selection.provider == 'sensevoice_local':
+        return _run_sensevoice_local('selected')
     if method == 'auto' and selection and selection.provider == 'cloud':
         from backend.services.cloud_transcription import transcribe
         return transcribe(Path(video_path), output_path, model_settings, language, timeout)
     local_selected = bool(selection and selection.provider == 'whisper_local')
     if method == 'auto' and local_selected:
         method = 'whisper_local'
+    if method in ('auto', 'whisper_local'):
+        try:
+            from backend.services import sensevoice_runtime, whisper_runtime
+            from backend.services.whisper_model_manager import canonical_model_name, get_model_manager
+            whisper_ok = whisper_runtime.get_status().get('status') == 'installed'
+            chosen_model = canonical_model_name(model or configured_whisper_model())
+            manager = get_model_manager()
+            model_ok = chosen_model not in manager.model_configs or manager.get_local_model_path(chosen_model) is not None
+            if (not whisper_ok or not model_ok) and sensevoice_runtime.status().get('status') == 'ready':
+                return _run_sensevoice_local('whisper_unavailable_fallback')
+        except Exception:  # noqa: BLE001 - fall through to normal Whisper path
+            pass
     if enable_fallback is None:
         enable_fallback = not local_selected
     model = model or configured_whisper_model()
