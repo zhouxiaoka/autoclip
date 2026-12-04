@@ -726,8 +726,15 @@ def analyze(video: Path, prefs: Preferences, on_stage=None, instruction="", *, g
     with tempfile.TemporaryDirectory(prefix='ac-vision-') as tmp:
         response = vision_call_at('scan', [{'type': 'text', 'text': prompt}] + sample(video, times, Path(tmp)))
     events, selection = select_highlights(response.get('events', []), duration, limit=12 if gameplay else 6, max_duration=prefs.duration)
-    if any(e.end - e.start > prefs.duration + .1 for e in events):
-        raise ModelResponseInvalid('模型选段超出期望时长，请重试')
+    clamped_events = []
+    for event in events:
+        if event.end - event.start > prefs.duration + .1:
+            mid = (event.start + event.end) / 2
+            new_start = max(0.0, min(mid - prefs.duration / 2, max(0.0, duration - prefs.duration)))
+            new_end = min(duration, new_start + prefs.duration) if duration > 0 else new_start + prefs.duration
+            event = event.model_copy(update={'start': round(new_start, 3), 'end': round(new_end, 3)})
+        clamped_events.append(event)
+    events = clamped_events
     # Refine the strongest candidate with a denser second pass; preserve exact source timestamps.
     best = events[0]
     start, end = max(0, best.start - 2), min(duration - .1, best.end + 2)
@@ -757,8 +764,9 @@ def analyze(video: Path, prefs: Preferences, on_stage=None, instruction="", *, g
             if not isinstance(raw_refined, list):
                 raise ValueError('events')
             refined_candidates = [HighlightCandidate.model_validate(_coerce_highlight_item(e)) for e in raw_refined[:1]]
-        except ValueError:  # null/non-list, or the model's own schema; do not surface the payload
-            raise ModelResponseInvalid('视觉模型返回的候选格式无效，请重试') from None
+        except ValueError:  # null/non-list, or the model's own schema; keep scan highlights instead of failing
+            logger.warning('Visual refine returned invalid candidate payload; keeping scan highlights')
+            refined_candidates = []
         rejected = bool(refined_candidates and refined_candidates[0].event_type in NON_PLAY_EVENTS)
         if rejected:
             events = events[1:]
@@ -771,9 +779,25 @@ def analyze(video: Path, prefs: Preferences, on_stage=None, instruction="", *, g
             refined_candidates = []
         refined = [Scene.model_validate({k:v for k,v in e.model_dump().items() if k in Scene.model_fields}) for e in refined_candidates]
         if refined:
+            cand = refined[0]
+            # Tolerate small rounding/jitter drift (<= 2s outside window, <= 3s over target duration)
+            # by clamping into the sampled window; grossly out-of-window hallucinations still fail.
+            small_window_drift = (cand.start >= start - 2.0 and cand.end <= end + 2.0)
+            small_duration_drift = (cand.end - cand.start <= prefs.duration + 3.0)
+            if (cand.start < start or cand.end > end + .05 or cand.end - cand.start > prefs.duration + .1):
+                if small_window_drift and small_duration_drift:
+                    clamped_start = max(start, cand.start)
+                    clamped_end = min(end, cand.end)
+                    if clamped_end - clamped_start > prefs.duration:
+                        mid = (clamped_start + clamped_end) / 2
+                        clamped_start = max(start, min(mid - prefs.duration / 2, end - prefs.duration))
+                        clamped_end = min(end, clamped_start + prefs.duration)
+                    if clamped_end > clamped_start:
+                        cand = cand.model_copy(update={'start': round(clamped_start, 3), 'end': round(clamped_end, 3)})
+                        refined = [cand]
+                else:
+                    raise ModelResponseInvalid('模型复核边界超出采样区间，请重试')
             validate_scenes(refined, duration)
-            if refined[0].start < start or refined[0].end > end + .05 or refined[0].end - refined[0].start > prefs.duration + .1:
-                raise ModelResponseInvalid('模型复核边界超出采样区间，请重试')
             events[0] = refined[0].model_copy(update={'id': best.id})
     verified_id = None
     if peaks:
