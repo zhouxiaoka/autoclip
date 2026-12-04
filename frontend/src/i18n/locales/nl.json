@@ -2825,5 +2825,9 @@
   "publish.connectors.zernio_rec_desc": "Free tier includes 2 social accounts (TikTok, YouTube, Instagram, X, LinkedIn, Threads) with instant publish & scheduling.",
   "publish.connectors.zernio_sync_hint": "Stored locally on this machine. Saving automatically syncs and activates all linked platforms.",
   "publish.picker.collapse_more": "Show fewer platforms",
-  "publish.picker.expand_more": "+ More platforms ({{count}})"
+  "publish.picker.expand_more": "+ More platforms ({{count}})",
+  "publish.connectors.public_only_hint": "Bluesky, X, Instagram, LinkedIn, and Threads publish publicly only. Switch visibility to Public or deselect them.",
+  "publish.connectors.tiktok_consent_label": "I confirmed the video preview and consent to publish this video to TikTok (comments, duet, and stitch enabled).",
+  "publish.connectors.tiktok_consent_required": "Please confirm the video preview and TikTok publishing consent before publishing.",
+  "publish.connectors.week_public_only_blocked": "Weekly scheduling submits as private by default. Selected global platforms publish publicly only — schedule them from the clip publish page with Public visibility."
 }

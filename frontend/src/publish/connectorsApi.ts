@@ -153,6 +153,7 @@ export const connectorsApi = {
       scheduled_date?: string
       timezone?: string
       visibility?: 'private' | 'public'
+      tiktok_consent?: boolean
     },
   ): Promise<{ ok: boolean; job_id: string; status: string }> =>
     api.post(`/publish/zernio/${encodeURIComponent(projectId)}/clips/${encodeURIComponent(clipId)}`, body) as unknown as Promise<{ ok: boolean; job_id: string; status: string }>,
@@ -191,6 +192,7 @@ export const connectorsApi = {
       description?: string
       subtitles?: boolean
       title_card?: boolean
+      visibility?: 'private' | 'public'
     },
   ): Promise<{ ok: boolean; job_id: string; status: string }> =>
     api.post(`/publish/bluesky/${encodeURIComponent(projectId)}/clips/${encodeURIComponent(clipId)}`, body) as unknown as Promise<{ ok: boolean; job_id: string; status: string }>,

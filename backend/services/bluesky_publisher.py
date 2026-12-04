@@ -102,31 +102,34 @@ def load_config() -> BlueskyConfig:
         except (OSError, ValueError) as exc:
             logger.warning("读取 %s 失败: %s", path, exc)
 
-    raw_pds = env_pds or str(file_data.get("pds_url") or DEFAULT_PDS_URL)
-    try:
-        pds_url = _validate_pds_url(raw_pds)
-    except BlueskyError:
-        pds_url = DEFAULT_PDS_URL
-
     if env_handle and env_pass:
+        try:
+            env_pds_url = _validate_pds_url(env_pds) if env_pds else DEFAULT_PDS_URL
+        except BlueskyError:
+            env_pds_url = DEFAULT_PDS_URL
         return BlueskyConfig(
             handle=env_handle,
             app_password=env_pass,
-            did=str(file_data.get("did") or ""),
-            pds_url=pds_url,
+            did="",
+            pds_url=env_pds_url,
             source="env",
         )
     file_handle = normalize_handle(str(file_data.get("handle") or ""))
     file_pass = str(file_data.get("app_password") or "").strip()
     if file_handle and file_pass:
+        raw_file_pds = env_pds or str(file_data.get("pds_url") or DEFAULT_PDS_URL)
+        try:
+            file_pds_url = _validate_pds_url(raw_file_pds)
+        except BlueskyError:
+            file_pds_url = DEFAULT_PDS_URL
         return BlueskyConfig(
             handle=file_handle,
             app_password=file_pass,
             did=str(file_data.get("did") or ""),
-            pds_url=pds_url,
+            pds_url=file_pds_url,
             source="file",
         )
-    return BlueskyConfig(pds_url=pds_url, source="none")
+    return BlueskyConfig(pds_url=DEFAULT_PDS_URL, source="none")
 
 
 def save_config(handle: str, app_password: str, did: str = "", pds_url: str = DEFAULT_PDS_URL) -> BlueskyConfig:
@@ -297,16 +300,27 @@ def _upload_video_to_service(
         payload = resp.json()
     except ValueError:
         payload = {"raw": (resp.text or "")[:400]}
-    # HTTP 409 already_exists 仍带 jobId，可复用该视频转码结果
-    if resp.status_code == 409 and isinstance(payload, dict) and payload.get("jobId"):
-        job_status: dict[str, Any] = {"jobId": payload["jobId"], "state": "JOB_STATE_CREATED"}
+    # HTTP 409 already_exists 可能直接带可用 blob，或带 jobId 供继续轮询
+    if resp.status_code == 409 and isinstance(payload, dict):
+        nested = payload.get("jobStatus") if isinstance(payload.get("jobStatus"), dict) else {}
+        existing_blob = payload.get("blob") or nested.get("blob")
+        if isinstance(existing_blob, dict):
+            return existing_blob
+        if payload.get("jobId") or nested.get("jobId"):
+            job_status: dict[str, Any] = {
+                "jobId": payload.get("jobId") or nested.get("jobId"),
+                "state": "JOB_STATE_CREATED",
+            }
+        else:
+            msg = payload.get("message") or payload.get("error")
+            raise BlueskyError(f"上传视频到 Bluesky 失败（HTTP 409）: {msg or payload}", 409, payload)
     elif resp.status_code >= 400:
         msg = payload.get("message") or payload.get("error") if isinstance(payload, dict) else None
         raise BlueskyError(f"上传视频到 Bluesky 失败（HTTP {resp.status_code}）: {msg or payload}", resp.status_code, payload)
     else:
         job_status = payload.get("jobStatus") if isinstance(payload.get("jobStatus"), dict) else payload
 
-    if isinstance(job_status, dict) and job_status.get("blob"):
+    if isinstance(job_status, dict) and isinstance(job_status.get("blob"), dict):
         return job_status["blob"]
 
     job_id = str(job_status.get("jobId") or "").strip() if isinstance(job_status, dict) else ""
@@ -321,11 +335,18 @@ def _upload_video_to_service(
             params={"jobId": job_id},
             timeout=20,
         )
-        status_data = _raise_for_response(status_resp, "查询 Bluesky 视频处理状态")
-        info = status_data.get("jobStatus") if isinstance(status_data.get("jobStatus"), dict) else status_data
-        state = str(info.get("state") or "").upper()
-        if state in ("JOB_STATE_COMPLETED", "COMPLETED") and info.get("blob"):
+        try:
+            raw_status = status_resp.json()
+        except ValueError:
+            raw_status = {"raw": (status_resp.text or "")[:400]}
+        info = raw_status.get("jobStatus") if isinstance(raw_status, dict) and isinstance(raw_status.get("jobStatus"), dict) else (raw_status if isinstance(raw_status, dict) else {})
+        # Bluesky 文档：already_exists 在 getJobStatus 中仍可携带可用 blob
+        if isinstance(info.get("blob"), dict):
             return info["blob"]
+        if status_resp.status_code >= 400:
+            msg = info.get("message") or info.get("error")
+            raise BlueskyError(f"查询 Bluesky 视频处理状态失败（HTTP {status_resp.status_code}）: {msg or raw_status}", status_resp.status_code, raw_status)
+        state = str(info.get("state") or "").upper()
         if state in ("JOB_STATE_FAILED", "FAILED"):
             raise BlueskyError(f"Bluesky 视频转码失败: {info.get('error') or info.get('message') or '未知错误'}")
         if time.monotonic() >= deadline:
@@ -345,6 +366,7 @@ class BlueskyPublishRequest:
     title_card: bool = True
     scheduled_date: str | None = None
     timezone: str | None = None
+    visibility: str = "public"
 
 
 def publish_clip(
@@ -362,6 +384,8 @@ def publish_clip(
         load_clip_meta,
     )
 
+    if req.visibility != "public":
+        raise BlueskyError("Bluesky 帖子固定公开，无法设为「仅自己可见」。请将可见范围切为「公开」后再发布。", 400)
     if req.scheduled_date:
         raise BlueskyError("Bluesky 直连暂不支持定时发布，请选择「现在发」或通过海外聚合通道排期。", 400)
 
@@ -498,12 +522,16 @@ def _jobs_dir() -> Path:
     return directory
 
 
-def _remember_job(job: dict[str, Any]) -> None:
+def _remember_job(job: dict[str, Any], *, suppress_disk_error: bool = False) -> None:
     stored = dict(job)
     with _jobs_lock:
         _jobs[stored["job_id"]] = stored
-        path = _jobs_dir() / f"bluesky_{stored['job_id']}.json"
-        path.write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
+        try:
+            path = _jobs_dir() / f"bluesky_{stored['job_id']}.json"
+            path.write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            if not suppress_disk_error:
+                raise
 
 
 def _read_job(job_id: str) -> dict[str, Any] | None:
@@ -541,9 +569,9 @@ def start_publish(req: BlueskyPublishRequest) -> dict[str, Any]:
 
 def _run_job(job_id: str, req: BlueskyPublishRequest) -> None:
     job = _read_job(job_id) or {"job_id": job_id, "provider": "bluesky", "project_id": req.project_id, "clip_id": req.clip_id}
-    job.update(status="running", stage="export")
-    _remember_job(job)
     try:
+        job.update(status="running", stage="export")
+        _remember_job(job)
         result = publish_clip(req)
         job.update(
             status="completed",
@@ -553,10 +581,11 @@ def _run_job(job_id: str, req: BlueskyPublishRequest) -> None:
             results=result["results"],
             result=result,
         )
+        _remember_job(job, suppress_disk_error=True)
     except Exception as exc:
         logger.exception("Bluesky 发布失败")
         job.update(status="failed", error=str(exc)[:500])
-    _remember_job(job)
+        _remember_job(job, suppress_disk_error=True)
 
 
 def get_publish_job(job_id: str) -> dict[str, Any] | None:

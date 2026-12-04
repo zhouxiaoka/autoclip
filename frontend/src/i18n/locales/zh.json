@@ -2825,5 +2825,9 @@
   "publish.connectors.zernio_rec_desc": "免费 2 个社交账号（含 TikTok / YouTube / Instagram / X / LinkedIn / Threads），统一接口直发与排期。",
   "publish.connectors.zernio_sync_hint": "密钥仅保存在本机，保存后自动拉取已绑定的全部海外平台并点亮对应卡片。",
   "publish.picker.collapse_more": "收起更多平台",
-  "publish.picker.expand_more": "+ 更多平台（{{count}}）"
+  "publish.picker.expand_more": "+ 更多平台（{{count}}）",
+  "publish.connectors.public_only_hint": "Bluesky / X / Instagram / LinkedIn / Threads 仅支持公开发布，请将可见范围切为「公开」或取消勾选这些平台。",
+  "publish.connectors.tiktok_consent_label": "我已确认视频预览，并同意通过 TikTok 发布此视频（允许评论、合拍与拼接）。",
+  "publish.connectors.tiktok_consent_required": "发布到 TikTok 前，请先勾选确认视频预览与发布条款。",
+  "publish.connectors.week_public_only_blocked": "周排期默认以「仅自己可见」提交；所选海外平台仅支持公开，请在单条切片发布页选择「公开」后排期。"
 }

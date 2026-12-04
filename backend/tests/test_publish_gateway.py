@@ -1,6 +1,7 @@
 """Unit tests for PublishGateway, Zernio, Bluesky ATProto, and /publish/connectors."""
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -117,6 +118,7 @@ def test_zernio_verify_and_publish_presigned_flow(isolated_data_dir: Path, tmp_p
         }),
     ])
 
+    sched = (datetime.now(UTC) + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%S")
     with (
         patch("backend.services.publish_export.load_clip_meta", return_value={"id": "c1", "title": "Launch Demo"}),
         patch("backend.services.publish_export.export_clip", return_value={"ok": True, "path": str(video), "preset": "shorts"}),
@@ -126,9 +128,10 @@ def test_zernio_verify_and_publish_presigned_flow(isolated_data_dir: Path, tmp_p
                 project_id="proj-1",
                 clip_id="c1",
                 platforms=["youtube", "tiktok"],
-                scheduled_date="2026-12-10T09:00:00",
-                timezone="Asia/Shanghai",
+                scheduled_date=sched,
+                timezone="UTC",
                 visibility="private",
+                tiktok_consent=True,
             ),
             config=cfg,
             session=fake,
@@ -141,27 +144,106 @@ def test_zernio_verify_and_publish_presigned_flow(isolated_data_dir: Path, tmp_p
     put_call = fake.calls[2]
     assert put_call["method"] == "PUT"
     assert "Authorization" not in (put_call.get("headers") or {})
-    # Verify POST /posts includes privacy fields and schedule
+    # Verify POST /posts includes privacy fields, TikTok tiktokSettings, and schedule
     post_body = fake.calls[3]["json"]
     assert post_body["publishNow"] is False
-    assert post_body["scheduledFor"] == "2026-12-10T09:00:00"
+    assert post_body["scheduledFor"] == sched
     assert post_body["mediaItems"] == [{"type": "video", "url": "https://cdn.zernio.com/media/clip.mp4"}]
     yt_entry = next(p for p in post_body["platforms"] if p["platform"] == "youtube")
     tt_entry = next(p for p in post_body["platforms"] if p["platform"] == "tiktok")
     assert yt_entry["platformSpecificData"]["visibility"] == "private"
-    assert tt_entry["platformSpecificData"]["privacyLevel"] == "SELF_ONLY"
+    tt_settings = tt_entry["platformSpecificData"]["tiktokSettings"]
+    assert tt_settings["privacy_level"] == "SELF_ONLY"
+    assert tt_settings["content_preview_confirmed"] is True
+    assert tt_settings["express_consent_given"] is True
+    assert tt_settings["allow_comment"] is True
 
-    # Verify unified records + cancel_record dispatch for Zernio
+    # Verify unified records + cancel_record dispatch & idempotency + key-mismatch guard
     records = up.list_records("proj-1")
     assert len(records) == 1
     assert records[0]["provider"] == "zernio"
     assert records[0]["request_id"] == "zernio_post_987"
+    assert records[0]["api_key_hash"] == cfg.key_fingerprint()
 
+    # Mismatched key must be refused before calling DELETE
+    zernio.save_config("sk_live_other_account_999")
+    with pytest.raises(zernio.ZernioError, match="不一致") as mismatch_exc:
+        up.cancel_record("proj-1", "zernio_post_987")
+    assert mismatch_exc.value.status_code == 403
+
+    # Restore original key: HTTP 404 must NOT mark cancelled
+    zernio.save_config("sk_live_abc123")
+    not_found_sess = _RecordingSession([_FakeResp(404, {"error": "not_found"})])
+    with pytest.raises(zernio.ZernioError, match="404"):
+        up.cancel_record("proj-1", "zernio_post_987", session=not_found_sess)
+
+    # HTTP 204 cancels and marks record cancelled; second retry is idempotent without network
     cancel_sess = _RecordingSession([_FakeResp(204, text="")])
     cancelled = up.cancel_record("proj-1", "zernio_post_987", session=cancel_sess)
     assert cancelled["status"] == "cancelled"
     assert cancel_sess.calls[0]["method"] == "DELETE"
     assert cancel_sess.calls[0]["url"].endswith("/posts/post_987")
+    retry_cancelled = up.cancel_record("proj-1", "zernio_post_987", session=_RecordingSession([]))
+    assert retry_cancelled["status"] == "cancelled"
+
+
+def test_zernio_safety_guards_https_non_dict_twitter_visibility_retention_and_missing_id(
+    isolated_data_dir: Path, tmp_path: Path, monkeypatch
+):
+    # Non-dict zernio.json must not crash load_config or save_config
+    zernio.config_path().write_text("[]", encoding="utf-8")
+    assert not zernio.load_config().configured
+    cfg = zernio.save_config("sk_live_guard_test")
+    assert cfg.configured
+
+    # Non-HTTPS base URL rejected before sending Bearer token
+    monkeypatch.setenv("ZERNIO_API_BASE", "http://insecure.example.com/api/v1")
+    with pytest.raises(zernio.ZernioError, match="HTTPS"):
+        zernio.list_accounts()
+    monkeypatch.delenv("ZERNIO_API_BASE")
+
+    # Private visibility rejected for public-only platforms (bluesky, x)
+    with pytest.raises(zernio.ZernioError, match="仅自己可见"):
+        zernio.publish_clip(
+            zernio.ZernioPublishRequest(project_id="p", clip_id="c", platforms=["bluesky"], visibility="private"),
+            config=cfg,
+        )
+
+    # TikTok without consent rejected before upload
+    with pytest.raises(zernio.ZernioError, match="TikTok"):
+        zernio.publish_clip(
+            zernio.ZernioPublishRequest(project_id="p", clip_id="c", platforms=["tiktok"], visibility="private", tiktok_consent=False),
+            config=cfg,
+        )
+
+    # Schedule beyond 7-day presigned retention rejected before upload
+    too_far = (datetime.now(UTC) + timedelta(days=8)).strftime("%Y-%m-%dT%H:%M:%S")
+    with pytest.raises(zernio.ZernioError, match="7 天"):
+        zernio.publish_clip(
+            zernio.ZernioPublishRequest(project_id="p", clip_id="c", platforms=["youtube"], scheduled_date=too_far, timezone="UTC"),
+            config=cfg,
+        )
+
+    # Outbound 'x' maps to 'twitter' and missing post_id fails instead of fabricating UUID
+    video = tmp_path / "xclip.mp4"
+    video.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"z" * 32)
+    fake = _RecordingSession([
+        _FakeResp(200, {"accounts": [{"_id": "acc_x", "platform": "twitter", "username": "xuser", "isActive": True}]}),
+        _FakeResp(200, {"uploadUrl": "https://storage.zernio.com/up/x", "publicUrl": "https://cdn.zernio.com/x.mp4"}),
+        _FakeResp(200, text=""),
+        _FakeResp(201, {"post": {"status": "published"}}),  # missing _id / id / postId
+    ])
+    with (
+        patch("backend.services.publish_export.load_clip_meta", return_value={"id": "c", "title": "X Post"}),
+        patch("backend.services.publish_export.export_clip", return_value={"ok": True, "path": str(video), "preset": "original"}),
+        pytest.raises(zernio.ZernioError, match="post_id"),
+    ):
+        zernio.publish_clip(
+            zernio.ZernioPublishRequest(project_id="p", clip_id="c", platforms=["x"], visibility="public"),
+            config=cfg,
+            session=fake,
+        )
+    assert fake.calls[3]["json"]["platforms"][0]["platform"] == "twitter"
 
 
 def test_bluesky_config_and_atproto_video_publish(isolated_data_dir: Path, tmp_path: Path):
@@ -172,7 +254,12 @@ def test_bluesky_config_and_atproto_video_publish(isolated_data_dir: Path, tmp_p
     video.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"b" * 48)
     cfg = bsky.save_config("alice.bsky.social", "abcd-efgh-ijkl-mnop", did="did:plc:alice123")
 
-    # Direct Bluesky rejects scheduled_date clearly
+    # Direct Bluesky rejects private visibility and scheduled_date clearly
+    with pytest.raises(bsky.BlueskyError, match="公开"):
+        bsky.publish_clip(
+            bsky.BlueskyPublishRequest(project_id="proj-2", clip_id="c2", visibility="private"),
+            config=cfg,
+        )
     with pytest.raises(bsky.BlueskyError, match="定时发布"):
         bsky.publish_clip(
             bsky.BlueskyPublishRequest(
@@ -294,3 +381,13 @@ def test_publish_api_connectors_zernio_and_bluesky_routes(isolated_data_dir: Pat
 
     assert client.delete("/api/v1/publish/zernio/config").status_code == 200
     assert client.delete("/api/v1/publish/bluesky/config").status_code == 200
+
+
+def test_bluesky_env_credentials_never_inherit_file_pds(isolated_data_dir: Path, monkeypatch):
+    bsky.save_config("fileuser.bsky.social", "file-pass", did="did:plc:file", pds_url="https://custom.pds.example")
+    monkeypatch.setenv("BLUESKY_HANDLE", "envuser.bsky.social")
+    monkeypatch.setenv("BLUESKY_APP_PASSWORD", "env-secret-pass")
+    cfg = bsky.load_config()
+    assert cfg.source == "env"
+    assert cfg.pds_url == bsky.DEFAULT_PDS_URL
+    assert cfg.did == ""

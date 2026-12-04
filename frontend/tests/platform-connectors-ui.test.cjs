@@ -227,7 +227,15 @@ test('PublishClipPage authorizes an unconnected platform in place without naviga
     await React.act(async () => triggerAuthorized())
     assert.deepEqual(navigated, [])
 
+    // Default visibility is 'private'; Bluesky requires explicit 'public' visibility
     const publishBtn = [...host.querySelectorAll('button')].find(b => b.textContent === '开始发布')
+    await React.act(async () => publishBtn.click())
+    assert.equal(bskyStarts.length, 0)
+    assert.match(host.textContent, /publish\.connectors\.public_only_hint/)
+
+    // Switch visibility to '公开' -> now both Zernio (YouTube) and Bluesky publish cleanly
+    const publicBtn = [...host.querySelectorAll('button')].find(b => b.textContent === '公开')
+    await React.act(async () => publicBtn.click())
     await React.act(async () => {
       publishBtn.click()
       await new Promise(resolve => origSetTimeout(resolve, 30))
@@ -235,6 +243,7 @@ test('PublishClipPage authorizes an unconnected platform in place without naviga
     assert.equal(zernioStarts.length, 1)
     assert.deepEqual(Array.from(zernioStarts[0].platforms), ['youtube'])
     assert.equal(bskyStarts.length, 1)
+    assert.equal(bskyStarts[0].visibility, 'public')
   } finally {
     global.setTimeout = origSetTimeout
   }

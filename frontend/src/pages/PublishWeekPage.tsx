@@ -67,6 +67,7 @@ const PublishWeekPage: React.FC = () => {
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [tiktokConsent, setTiktokConsent] = useState(false)
   const [authDialogTarget, setAuthDialogTarget] = useState<AuthDialogTarget | null>(null)
   const [connectorsOpen, setConnectorsOpen] = useState(false)
   const [now] = useState(() => new Date())
@@ -176,6 +177,7 @@ const PublishWeekPage: React.FC = () => {
   const ready = configured || zernioConfigured || biliConfigured
   const destinationSet = new Set(destinations)
   const allWeekPlatforms = Array.from(new Set<string>([...destinations, ...WEEK_CATALOG]))
+  const needsTiktokConsent = platforms.includes('tiktok') && zernioPlatforms.includes('tiktok')
   const slots = useMemo(() => planWeek(clips, records, now), [clips, records, now])
   const fresh = slots.filter((slot) => slot.state === 'new' && slot.clipId)
   const nothingLeft = !remainingClips(clips, records).length
@@ -205,6 +207,14 @@ const PublishWeekPage: React.FC = () => {
     const upTargets = overseasAll.filter((item) => !zernioSet.has(item))
     if (!zernioTargets.length && !upTargets.length && !sendBili) {
       setError(t("至少选一个平台"))
+      return
+    }
+    if (zernioTargets.some((p) => p !== 'youtube' && p !== 'tiktok')) {
+      setError(t('publish.connectors.week_public_only_blocked'))
+      return
+    }
+    if (zernioTargets.includes('tiktok') && !tiktokConsent) {
+      setError(t('publish.connectors.tiktok_consent_required'))
       return
     }
     if (upTargets.length && !user) {
@@ -243,6 +253,7 @@ const PublishWeekPage: React.FC = () => {
               scheduled_date: slot.stamp,
               timezone,
               visibility: 'private',
+              tiktok_consent: zernioTargets.includes('tiktok') ? tiktokConsent : false,
             })
             jobId = started.job_id
             activeJobsRef.current.set(zStepKey, jobId)
@@ -451,6 +462,17 @@ const PublishWeekPage: React.FC = () => {
                   ))}
                 </select>
               </Row>
+            )}
+            {needsTiktokConsent && (
+              <label className="studio-branding-option" style={{ marginTop: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={tiktokConsent}
+                  disabled={running}
+                  onChange={(e) => setTiktokConsent(e.target.checked)}
+                />
+                <span>{t('publish.connectors.tiktok_consent_label')}</span>
+              </label>
             )}
           </div>
           <div className="ac-rows" style={{ marginTop: 8 }}>

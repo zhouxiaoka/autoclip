@@ -16,6 +16,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -23,10 +24,11 @@ import threading
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
 
@@ -42,11 +44,15 @@ logger = logging.getLogger(__name__)
 DEFAULT_API_BASE = "https://zernio.com/api/v1"
 CONFIG_FILENAME = "zernio.json"
 YOUTUBE_TITLE_LIMIT = 100
+MAX_PRESIGNED_SCHEDULE_WINDOW = timedelta(days=6, hours=23)
 
 PLATFORMS: list[str] = [
     "youtube", "tiktok", "instagram", "x", "linkedin", "threads", "bluesky",
     "facebook", "pinterest",
 ]
+
+# Zernio / 平台本身支持「仅自己可见（private）」的目的地集合；其余平台发帖即公开
+PRIVATE_SUPPORTED_PLATFORMS: frozenset[str] = frozenset({"youtube", "tiktok"})
 
 _PLATFORM_ALIASES: dict[str, str] = {
     "twitter": "x",
@@ -57,6 +63,11 @@ _PLATFORM_ALIASES: dict[str, str] = {
     "ig": "instagram",
     "instagram_reels": "instagram",
     "bsky": "bluesky",
+}
+
+# Zernio POST /posts 平台枚举将 X 命名为 "twitter"
+_OUTBOUND_PLATFORM_MAP: dict[str, str] = {
+    "x": "twitter",
 }
 
 _FINAL_POST_STATUSES = {"published", "completed", "failed", "partial", "cancelled", "not_found"}
@@ -82,6 +93,11 @@ class ZernioConfig:
     def masked_key(self) -> str:
         return mask_key(self.api_key)
 
+    def key_fingerprint(self) -> str:
+        if not self.api_key:
+            return ""
+        return hashlib.sha256(self.api_key.encode("utf-8")).hexdigest()[:12]
+
     def public(self) -> dict[str, Any]:
         return {
             "configured": self.configured,
@@ -97,34 +113,42 @@ def config_path() -> Path:
     return get_data_directory() / CONFIG_FILENAME
 
 
-def _validate_base_url(url: str) -> str:
+def _validate_base_url(url: str, *, strict: bool = False) -> str:
     cleaned = (url or DEFAULT_API_BASE).strip().rstrip("/")
     parsed = urlparse(cleaned)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        return DEFAULT_API_BASE
+    if parsed.scheme != "https" or not parsed.netloc:
+        if strict:
+            raise ZernioError("Zernio API 地址必须使用 HTTPS 协议，禁止明文传输密钥。", 400)
+        return ""
     return cleaned
 
 
 def load_config() -> ZernioConfig:
     """环境变量（ZERNIO_API_KEY / LATE_API_KEY）优先于本地 zernio.json。"""
     env_base = (os.getenv("ZERNIO_API_BASE") or os.getenv("LATE_API_BASE") or "").strip()
-    base_url = _validate_base_url(env_base or DEFAULT_API_BASE)
     env_key = (os.getenv("ZERNIO_API_KEY") or os.getenv("LATE_API_KEY") or "").strip()
     file_key = ""
+    file_base = ""
     path = config_path()
     if path.exists():
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            file_key = str(data.get("api_key") or "").strip()
-            if data.get("base_url") and not env_base:
-                base_url = _validate_base_url(str(data["base_url"]))
+            if isinstance(data, dict):
+                file_key = str(data.get("api_key") or "").strip()
+                if data.get("base_url"):
+                    file_base = str(data["base_url"]).strip()
+            else:
+                logger.warning("忽略格式非对象的 %s", path)
         except (OSError, ValueError) as exc:
             logger.warning("读取 %s 失败: %s", path, exc)
+
     if env_key:
-        return ZernioConfig(api_key=env_key, base_url=base_url, source="env")
+        raw_base = env_base or DEFAULT_API_BASE
+        return ZernioConfig(api_key=env_key, base_url=raw_base.rstrip("/"), source="env")
     if file_key:
-        return ZernioConfig(api_key=file_key, base_url=base_url, source="file")
-    return ZernioConfig(base_url=base_url, source="none")
+        raw_base = env_base or file_base or DEFAULT_API_BASE
+        return ZernioConfig(api_key=file_key, base_url=raw_base.rstrip("/"), source="file")
+    return ZernioConfig(base_url=(env_base or DEFAULT_API_BASE).rstrip("/"), source="none")
 
 
 def save_config(api_key: str) -> ZernioConfig:
@@ -136,7 +160,9 @@ def save_config(api_key: str) -> ZernioConfig:
     current: dict[str, Any] = {}
     if path.exists():
         try:
-            current = json.loads(path.read_text(encoding="utf-8"))
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                current = loaded
         except (OSError, ValueError):
             current = {}
     current["api_key"] = cleaned
@@ -191,6 +217,9 @@ def _require(config: ZernioConfig | None) -> ZernioConfig:
             "还没有配置 Zernio API Key：在发布连接器中填写，或设置环境变量 ZERNIO_API_KEY。",
             400,
         )
+    valid_base = _validate_base_url(cfg.base_url, strict=True)
+    if valid_base != cfg.base_url:
+        cfg = replace(cfg, base_url=valid_base)
     return cfg
 
 
@@ -221,6 +250,24 @@ def _raise_for_response(resp: requests.Response, what: str) -> Any:
     if isinstance(payload, dict) and payload.get("success") is False:
         raise ZernioError(f"{what}失败: {_extract_message(payload) or payload}", resp.status_code, payload)
     return payload
+
+
+def _extract_privacy_options(row: dict[str, Any]) -> list[str]:
+    candidates = [
+        row.get("privacy_level_options"),
+        row.get("allowedPrivacyLevels"),
+    ]
+    for nested_key in ("creatorInfo", "creator_info", "metadata"):
+        nested = row.get(nested_key)
+        if isinstance(nested, dict):
+            candidates.append(nested.get("privacy_level_options"))
+            candidates.append(nested.get("allowedPrivacyLevels"))
+    for raw in candidates:
+        if isinstance(raw, list) and raw:
+            opts = [str(item).strip() for item in raw if str(item).strip()]
+            if opts:
+                return opts
+    return []
 
 
 def _parse_accounts(payload: Any) -> list[dict[str, Any]]:
@@ -255,6 +302,7 @@ def _parse_accounts(payload: Any) -> list[dict[str, Any]]:
             or status_str in ("expired", "disconnected", "error", "reconnect_required")
             or is_active is False
         )
+        privacy_options = _extract_privacy_options(row)
         out.append({
             "account_id": account_id,
             "platform": platform,
@@ -262,6 +310,7 @@ def _parse_accounts(payload: Any) -> list[dict[str, Any]]:
             "display_name": display_name or platform,
             "active": not needs_reconnect,
             "needs_reconnect": needs_reconnect,
+            **({"privacy_options": privacy_options} if privacy_options else {}),
         })
     return out
 
@@ -362,7 +411,33 @@ class ZernioPublishRequest:
     scheduled_date: str | None = None
     timezone: str | None = None
     visibility: str = "private"
+    tiktok_consent: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
+
+
+def _validate_schedule_window(scheduled_date: str, tz_name: str | None) -> None:
+    raw = scheduled_date.strip()
+    try:
+        dt = datetime.fromisoformat(raw)
+    except ValueError as exc:
+        raise ZernioError(f"定时时间格式无效: {scheduled_date}", 400) from exc
+    if dt.tzinfo is None:
+        tz = UTC
+        if tz_name:
+            try:
+                tz = ZoneInfo(tz_name)
+            except ZoneInfoNotFoundError:
+                tz = UTC
+        dt = dt.replace(tzinfo=tz)
+    now = datetime.now(UTC)
+    target_utc = dt.astimezone(UTC)
+    if target_utc <= now:
+        raise ZernioError("定时发布时间必须晚于当前时间。", 400)
+    if target_utc - now > MAX_PRESIGNED_SCHEDULE_WINDOW:
+        raise ZernioError(
+            "Zernio 预签名视频临时存储有效期为 7 天，定时发布时间不能超过未来 7 天。",
+            400,
+        )
 
 
 def _upload_presigned_video(
@@ -398,14 +473,41 @@ def _upload_presigned_video(
     return public_url
 
 
-def _platform_entry(platform: str, account_id: str, title: str, visibility: str) -> dict[str, Any]:
+def _resolve_tiktok_privacy(visibility: str, allowed_options: Sequence[str] | None) -> str:
+    desired = "SELF_ONLY" if visibility == "private" else "PUBLIC_TO_EVERYONE"
+    if not allowed_options:
+        return desired
+    normalized = [str(opt).strip() for opt in allowed_options if str(opt).strip()]
+    if desired in normalized:
+        return desired
+    raise ZernioError(
+        f"当前 TikTok 账号不支持可见范围 {desired}（仅允许：{', '.join(normalized)}）。",
+        400,
+    )
+
+
+def _platform_entry(
+    platform: str,
+    account: dict[str, Any],
+    title: str,
+    visibility: str,
+) -> dict[str, Any]:
+    outbound_platform = _OUTBOUND_PLATFORM_MAP.get(platform, platform)
     specific: dict[str, Any] = {}
     if platform == "youtube":
         specific["title"] = title[:YOUTUBE_TITLE_LIMIT]
         specific["visibility"] = "private" if visibility == "private" else "public"
     elif platform == "tiktok":
-        specific["privacyLevel"] = "SELF_ONLY" if visibility == "private" else "PUBLIC_TO_EVERYONE"
-    entry: dict[str, Any] = {"platform": platform, "accountId": account_id}
+        privacy = _resolve_tiktok_privacy(visibility, account.get("privacy_options"))
+        specific["tiktokSettings"] = {
+            "privacy_level": privacy,
+            "allow_comment": True,
+            "allow_duet": True,
+            "allow_stitch": True,
+            "content_preview_confirmed": True,
+            "express_consent_given": True,
+        }
+    entry: dict[str, Any] = {"platform": outbound_platform, "accountId": account["account_id"]}
     if specific:
         entry["platformSpecificData"] = specific
     return entry
@@ -425,8 +527,25 @@ def publish_clip(
 
     cfg = _require(config)
     platforms = normalize_platforms(req.platforms)
-    http = session or requests.Session()
 
+    if req.visibility == "private":
+        public_only = [p for p in platforms if p not in PRIVATE_SUPPORTED_PLATFORMS]
+        if public_only:
+            raise ZernioError(
+                f"{', '.join(public_only)} 暂不支持「仅自己可见」，请切为「公开」或取消勾选这些平台。",
+                400,
+            )
+
+    if "tiktok" in platforms and not req.tiktok_consent:
+        raise ZernioError(
+            "发布到 TikTok 前需要先确认视频预览并授权 TikTok 发布条款。",
+            400,
+        )
+
+    if req.scheduled_date:
+        _validate_schedule_window(req.scheduled_date, req.timezone)
+
+    http = session or requests.Session()
     accounts = list_accounts(config=cfg, session=http)
     active_by_platform: dict[str, dict[str, Any]] = {}
     for acc in accounts:
@@ -438,6 +557,10 @@ def publish_clip(
             f"Zernio 中尚未连接以下平台账号：{', '.join(missing)}。请先在 Zernio 后台绑定后刷新。",
             400,
         )
+
+    # Pre-validate platform-specific entries (e.g. TikTok allowed privacy levels) before uploading video
+    if "tiktok" in platforms:
+        _resolve_tiktok_privacy(req.visibility, active_by_platform["tiktok"].get("privacy_options"))
 
     preset = req.preset or pick_preset(platforms)
     if req.output_variant_id:
@@ -482,7 +605,7 @@ def publish_clip(
         "title": title,
         "mediaItems": [{"type": "video", "url": public_url}],
         "platforms": [
-            _platform_entry(p, active_by_platform[p]["account_id"], title, req.visibility)
+            _platform_entry(p, active_by_platform[p], title, req.visibility)
             for p in platforms
         ],
     }
@@ -502,9 +625,15 @@ def publish_clip(
     )
     data = _raise_for_response(resp, "Zernio 提交发布")
     if not isinstance(data, dict):
-        data = {"raw": data}
+        raise ZernioError("Zernio 提交发布返回格式异常，缺少帖子编号（post_id）。")
     post_obj = data.get("post") if isinstance(data.get("post"), dict) else data
-    post_id = str(post_obj.get("_id") or post_obj.get("id") or data.get("postId") or uuid.uuid4())
+    post_id = str(post_obj.get("_id") or post_obj.get("id") or data.get("postId") or "").strip()
+    if not post_id:
+        raise ZernioError(
+            "Zernio 未返回有效的帖子编号（post_id），已中止本地记录以避免错乱，请前往 Zernio 后台确认是否已创建帖子。",
+            502,
+            data,
+        )
     request_id = f"zernio_{post_id}"
     results = _parse_post_results(data, platforms)
     raw_status = str(post_obj.get("status") or "").lower()
@@ -521,6 +650,7 @@ def publish_clip(
         "request_id": request_id,
         "provider": "zernio",
         "post_id": post_id,
+        "api_key_hash": cfg.key_fingerprint(),
         "project_id": req.project_id,
         "clip_id": req.clip_id,
         "platforms": platforms,
@@ -534,7 +664,15 @@ def publish_clip(
         "status": status,
         "results": results,
     }
-    _write_record(req.project_id, record)
+    try:
+        _write_record(req.project_id, record)
+    except OSError as exc:
+        raise ZernioError(
+            f"Zernio 已受理发布（post_id={post_id}），但本地写入记录失败：{exc}。请勿直接重复提交，请先在 Zernio 后台核实。",
+            500,
+            {"accepted_post_id": post_id, "request_id": request_id},
+        ) from exc
+
     return {
         "ok": True,
         "provider": "zernio",
@@ -607,15 +745,28 @@ def cancel_post(
     post_id: str,
     config: ZernioConfig | None = None,
     session: requests.Session | None = None,
+    *,
+    expected_key_hash: str | None = None,
 ) -> dict[str, Any]:
     cfg = _require(config)
+    if expected_key_hash and cfg.key_fingerprint() != expected_key_hash:
+        raise ZernioError(
+            "当前 Zernio 密钥与创建该排期时的账号不一致，无法自动取消；请切回原密钥或前往 Zernio 后台取消。",
+            403,
+        )
     resp = (session or requests.Session()).delete(
         f"{cfg.base_url}/posts/{post_id}",
         headers=_headers(cfg),
         timeout=30,
     )
-    if resp.status_code not in (200, 204, 404):
-        _raise_for_response(resp, "取消 Zernio 排期")
+    if resp.status_code in (200, 204):
+        return {"ok": True, "post_id": post_id, "status": "cancelled"}
+    if resp.status_code == 404:
+        raise ZernioError(
+            "Zernio 返回 404，无法确认排期已取消（可能是密钥权限不匹配或已被外部修改），请前往 Zernio 后台确认。",
+            404,
+        )
+    _raise_for_response(resp, "取消 Zernio 排期")
     return {"ok": True, "post_id": post_id, "status": "cancelled"}
 
 
@@ -630,12 +781,16 @@ def _jobs_dir() -> Path:
     return directory
 
 
-def _remember_job(job: dict[str, Any]) -> None:
+def _remember_job(job: dict[str, Any], *, suppress_disk_error: bool = False) -> None:
     stored = dict(job)
     with _jobs_lock:
         _jobs[stored["job_id"]] = stored
-        path = _jobs_dir() / f"zernio_{stored['job_id']}.json"
-        path.write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
+        try:
+            path = _jobs_dir() / f"zernio_{stored['job_id']}.json"
+            path.write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            if not suppress_disk_error:
+                raise
 
 
 def _read_job(job_id: str) -> dict[str, Any] | None:
@@ -673,9 +828,9 @@ def start_publish(req: ZernioPublishRequest) -> dict[str, Any]:
 
 def _run_job(job_id: str, req: ZernioPublishRequest) -> None:
     job = _read_job(job_id) or {"job_id": job_id, "provider": "zernio", "project_id": req.project_id, "clip_id": req.clip_id}
-    job.update(status="running", stage="export")
-    _remember_job(job)
     try:
+        job.update(status="running", stage="export")
+        _remember_job(job)
         result = publish_clip(req)
         job.update(
             status=result["status"],
@@ -685,10 +840,18 @@ def _run_job(job_id: str, req: ZernioPublishRequest) -> None:
             results=result.get("results") or [],
             result=result,
         )
+        _remember_job(job, suppress_disk_error=True)
     except Exception as exc:
         logger.exception("Zernio 发布失败")
+        extra_post_id = (
+            exc.payload.get("accepted_post_id")
+            if isinstance(exc, ZernioError) and isinstance(exc.payload, dict)
+            else None
+        )
         job.update(status="failed", error=str(exc)[:500])
-    _remember_job(job)
+        if extra_post_id:
+            job["accepted_post_id"] = extra_post_id
+        _remember_job(job, suppress_disk_error=True)
 
 
 def get_publish_job(job_id: str, refresh_remote: bool = True) -> dict[str, Any] | None:
@@ -700,7 +863,7 @@ def get_publish_job(job_id: str, refresh_remote: bool = True) -> dict[str, Any] 
     if not alive and job.get("status") in {"queued", "running"}:
         job["status"] = "failed"
         job["error"] = "发布进程已中断，请再发一次。"
-        _remember_job(job)
+        _remember_job(job, suppress_disk_error=True)
         return job
     if refresh_remote and job.get("status") == "submitted" and job.get("post_id"):
         try:
@@ -708,6 +871,6 @@ def get_publish_job(job_id: str, refresh_remote: bool = True) -> dict[str, Any] 
             job["remote"] = remote
             if remote.get("results"):
                 job["results"] = remote["results"]
-        except Exception as exc:  # noqa: BLE001
+        except (ZernioError, requests.RequestException, ValueError, OSError) as exc:
             job["remote"] = {"ok": False, "status": "unknown", "message": str(exc)[:300]}
     return job

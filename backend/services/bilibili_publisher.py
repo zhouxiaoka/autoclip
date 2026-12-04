@@ -150,7 +150,9 @@ def load_config() -> BilibiliConfig:
         except BilibiliError:
             logger.warning("环境变量 BILIBILI_COOKIE 缺少投稿所需字段")
             return BilibiliConfig(source="none")
-        return BilibiliConfig(cookie=cookie_header(parsed), nickname=nickname, uid=uid or parsed.get("DedeUserID", ""), source="env")
+        env_uid = parsed.get("DedeUserID", "")
+        env_nickname = nickname if (uid and env_uid and uid == env_uid) else ""
+        return BilibiliConfig(cookie=cookie_header(parsed), nickname=env_nickname, uid=env_uid, source="env")
     if file_cookie:
         return BilibiliConfig(cookie=file_cookie, nickname=nickname, uid=uid, source="file")
     return BilibiliConfig(source="none")
@@ -173,6 +175,8 @@ def save_config(cookie: str, nickname: str, uid: str) -> BilibiliConfig:
 
 
 def clear_config() -> None:
+    with _qr_lock:
+        _qr_sessions.clear()
     path = config_path()
     if path.exists():
         path.unlink()
@@ -391,6 +395,7 @@ def poll_qr_login(session_id: str, session: requests.Session | None = None) -> d
         payload: dict[str, Any] = {"ok": True, "status": "confirmed", **cfg.public()}
         if cfg.source == "env":
             payload["note"] = "已保存到文件，但当前进程用的是环境变量 BILIBILI_COOKIE"
+            payload["saved_fallback"] = {"nickname": account["nickname"], "uid": account["uid"]}
         return payload
     raise _api_error(poll_code, info.get("message"), "扫码登录")
 
@@ -679,7 +684,7 @@ def upload_video(
             used_line = upcdn
             break
         except BilibiliError as exc:
-            if exc.status_code in (401, 403):
+            if exc.status_code in (401, 403, 429):
                 raise
             logger.warning("B 站 UPOS 线路 %s 上传失败，尝试切换线路: %s", upcdn, exc)
             line_errors.append(f"{upcdn}: {exc}")

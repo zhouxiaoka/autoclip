@@ -184,6 +184,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const [coverBadge = '', setCoverBadge] = useState<string>()
   const [coverBusy, setCoverBusy] = useState(false)
   const [coverHint, setCoverHint] = useState<string | null>(null)
+  const [tiktokConsent, setTiktokConsent] = useState(false)
   const [authDialogTarget, setAuthDialogTarget] = useState<AuthDialogTarget | null>(null)
   const [connectorsOpen, setConnectorsOpen] = useState(false)
   const coverJob = useRef(0)
@@ -409,6 +410,11 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const busy = phase === 'running' || phase === 'waiting' || savingFile
   const preset = renderPreset(selected)
   const longYoutube = selected.includes('youtube') && title.trim().length > 100
+  const needsTiktokConsent = selected.includes('tiktok') && zernioPlatforms.includes('tiktok')
+  const hasPublicOnlySelected = selected.some((p) =>
+    p === 'bluesky'
+    || (zernioPlatforms.includes(p) && p !== 'youtube' && p !== 'tiktok'),
+  )
 
   const publish = async () => {
     if (!targetConfirmed) return
@@ -421,6 +427,14 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
 
     if (!sendBili && !sendBskyDirect && !zernioTargets.length && !upTargets.length) {
       setError(t("至少选一个平台"))
+      return
+    }
+    if (visibility === 'private' && (sendBskyDirect || zernioTargets.some((p) => p !== 'youtube' && p !== 'tiktok'))) {
+      setError(t('publish.connectors.public_only_hint'))
+      return
+    }
+    if (zernioTargets.includes('tiktok') && !tiktokConsent) {
+      setError(t('publish.connectors.tiktok_consent_required'))
       return
     }
     if (upTargets.length && !user) {
@@ -460,6 +474,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           scheduled_date: schedule.scheduled_date,
           timezone: schedule.timezone,
           visibility,
+          tiktok_consent: zernioTargets.includes('tiktok') ? tiktokConsent : false,
         })
         tracks.push({ kind: 'zernio', jobId: started.job_id })
       }
@@ -487,6 +502,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           description: description.trim() || undefined,
           subtitles,
           title_card: titleCard,
+          visibility,
         })
         tracks.push({ kind: 'bluesky', jobId: started.job_id })
       }
@@ -699,10 +715,24 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
                     <input className="ac-input" style={{ width: 220 }} type="datetime-local" aria-label={t("选择发出的时间")} value={whenValue} onChange={(e) => setWhenValue(e.target.value)} />
                   </Row>
                 )}
-                <Row label={t("可见范围")} hint={t("默认先发到自己看得到的地方。公开会直接出现在账号上。")}>
+                <Row
+                  label={t("可见范围")}
+                  hint={hasPublicOnlySelected ? t('publish.connectors.public_only_hint') : t("默认先发到自己看得到的地方。公开会直接出现在账号上。")}
+                >
                   <Segmented size="sm" ariaLabel={t("可见范围")} value={visibility} onChange={setVisibility}
                     options={[{ value: 'private', label: t("仅自己") }, { value: 'public', label: t("公开") }]} />
                 </Row>
+                {needsTiktokConsent && (
+                  <label className="studio-branding-option" style={{ marginTop: 8 }}>
+                    <input
+                      type="checkbox"
+                      checked={tiktokConsent}
+                      disabled={busy}
+                      onChange={(e) => setTiktokConsent(e.target.checked)}
+                    />
+                    <span>{t('publish.connectors.tiktok_consent_label')}</span>
+                  </label>
+                )}
                 {selected.includes('bilibili') && (
                   <Row label={t("视频分区")} hint={t("publish.bili.partition_hint")}>
                     <select

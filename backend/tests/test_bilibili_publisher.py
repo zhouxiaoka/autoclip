@@ -80,11 +80,12 @@ def test_config_file_is_private_and_hides_the_cookie(data_dir, monkeypatch):
     saved = bili.save_config(COOKIE, "测试UP", "42")
     assert saved.configured and saved.nickname == "测试UP" and saved.source == "file"
     assert "SESSDATA" not in json.dumps(saved.public())
-    mode = os.stat(bili.config_path()).st_mode & 0o777
-    assert mode == 0o600
+    if os.name == "posix":
+        mode = os.stat(bili.config_path()).st_mode & 0o777
+        assert mode == 0o600
     monkeypatch.setenv("BILIBILI_COOKIE", "SESSDATA=env; bili_jct=envj; DedeUserID=7")
     env = bili.load_config()
-    assert env.source == "env" and env.uid == "42"
+    assert env.source == "env" and env.uid == "7" and env.nickname == ""
     bili.clear_config()
     assert bili.load_config().source == "env"
 
@@ -282,8 +283,9 @@ def test_qr_login_lifecycle_pending_scanned_confirmed_and_one_time(data_dir):
     assert p3["uid"] == "42"
     assert "SESSDATA" not in json.dumps(p3)
     assert "sess1" not in json.dumps(p3)
-    mode = os.stat(bili.config_path()).st_mode & 0o777
-    assert mode == 0o600
+    if os.name == "posix":
+        mode = os.stat(bili.config_path()).st_mode & 0o777
+        assert mode == 0o600
 
     # Session is consumed once confirmed
     with pytest.raises(bili.BilibiliError, match="过期") as exc:

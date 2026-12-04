@@ -2825,5 +2825,9 @@
   "publish.connectors.zernio_rec_desc": "免費 2 個社群帳號（含 TikTok / YouTube / Instagram / X / LinkedIn / Threads），統一介面直發與排期。",
   "publish.connectors.zernio_sync_hint": "金鑰僅儲存在本機，儲存後自動同步已綁定的全部海外平台並點亮對應卡片。",
   "publish.picker.collapse_more": "收起更多平台",
-  "publish.picker.expand_more": "+ 更多平台（{{count}}）"
+  "publish.picker.expand_more": "+ 更多平台（{{count}}）",
+  "publish.connectors.public_only_hint": "Bluesky / X / Instagram / LinkedIn / Threads 僅支援公開發佈，請將可見範圍切為「公開」或取消勾選這些平台。",
+  "publish.connectors.tiktok_consent_label": "我已確認影片預覽，並同意透過 TikTok 發佈此影片（允許留言、合拍與拼接）。",
+  "publish.connectors.tiktok_consent_required": "發佈到 TikTok 前，請先勾選確認影片預覽與發佈條款。",
+  "publish.connectors.week_public_only_blocked": "週排期預設以「僅自己可見」提交；所選海外平台僅支援公開，請在單條切片發佈頁選擇「公開」後排期。"
 }

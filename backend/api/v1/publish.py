@@ -68,6 +68,7 @@ class ZernioPublishBody(BaseModel):
     scheduled_date: str | None = None
     timezone: str | None = None
     visibility: str = Field("private", description="private 仅自己 / public 公开")
+    tiktok_consent: bool = Field(False, description="发布到 TikTok 前需确认视频预览并同意发布条款")
 
 
 class BlueskyConfigBody(BaseModel):
@@ -85,6 +86,7 @@ class BlueskyPublishBody(BaseModel):
     title_card: bool = True
     scheduled_date: str | None = None
     timezone: str | None = None
+    visibility: str = Field("public", description="Bluesky 仅支持 public 公开帖子")
 
 
 class PublishBody(BaseModel):
@@ -428,6 +430,18 @@ async def start_zernio_publish(project_id: str, clip_id: str, body: ZernioPublis
         raise HTTPException(status_code=400, detail=f"未知预设: {body.preset}（可选 {', '.join(PRESETS)}）")
     if body.visibility not in ("private", "public"):
         raise HTTPException(status_code=400, detail="可见范围只能是 private 或 public")
+    if body.visibility == "private":
+        public_only = [p for p in platforms if p not in zernio.PRIVATE_SUPPORTED_PLATFORMS]
+        if public_only:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{', '.join(public_only)} 暂不支持「仅自己可见」，请切为「公开」或取消勾选这些平台。",
+            )
+    if "tiktok" in platforms and not body.tiktok_consent:
+        raise HTTPException(
+            status_code=400,
+            detail="发布到 TikTok 前需要先确认视频预览并授权 TikTok 发布条款。",
+        )
     if not zernio.load_config().configured:
         raise HTTPException(status_code=400, detail="还没有配置 Zernio API Key")
     return zernio.start_publish(zernio.ZernioPublishRequest(
@@ -443,6 +457,7 @@ async def start_zernio_publish(project_id: str, clip_id: str, body: ZernioPublis
         scheduled_date=body.scheduled_date,
         timezone=body.timezone,
         visibility=body.visibility,
+        tiktok_consent=body.tiktok_consent,
     ))
 
 
@@ -497,6 +512,8 @@ async def start_bluesky_publish(project_id: str, clip_id: str, body: BlueskyPubl
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     if body.preset and body.preset not in PRESETS:
         raise HTTPException(status_code=400, detail=f"未知预设: {body.preset}（可选 {', '.join(PRESETS)}）")
+    if body.visibility != "public":
+        raise HTTPException(status_code=400, detail="Bluesky 帖子固定公开，无法设为「仅自己可见」。请将可见范围切为「公开」后再发布。")
     if body.scheduled_date:
         raise HTTPException(status_code=400, detail="Bluesky 直连暂不支持定时发布，请选择「现在发」或通过海外聚合通道排期。")
     if not bsky.load_config().configured:
@@ -512,6 +529,7 @@ async def start_bluesky_publish(project_id: str, clip_id: str, body: BlueskyPubl
         title_card=body.title_card,
         scheduled_date=body.scheduled_date,
         timezone=body.timezone,
+        visibility=body.visibility,
     ))
 
 
