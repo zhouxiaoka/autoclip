@@ -191,7 +191,12 @@ def draft_lines(entries: list[dict[str, Any]], scenes: list[dict[str, Any]]) -> 
 
 def _fallback_title(draft: dict[str, Any], language: str) -> list[str]:
     import textwrap
-    text = _clean(draft.get('hook') or draft.get('title') or '')
+    hook = _clean(draft.get('hook') or '')
+    title = _clean(draft.get('title') or '')
+    if language == 'zh' and hook and not CJK.search(hook) and title and CJK.search(title):
+        text = title
+    else:
+        text = hook or title
     # Width follows the title's own language: an English title on a Chinese platform is not cut at 12.
     detected = source_language([text])
     own = detected if detected in ('zh', 'ja') else 'en'

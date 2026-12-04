@@ -56,7 +56,7 @@ def test_explicit_zh_rejects_english_title_drift_when_draft_has_chinese_title():
         }
 
     result = packaging.build_packaging(
-        ZH_DRAFT_EXPLICIT,
+        {**ZH_DRAFT_EXPLICIT, 'hook': 'English hook text'},
         ZH_LINES,
         platform_strategy('douyin'),
         call=drifted_model,
