@@ -124,31 +124,8 @@
 }
 
 .ac-connector-icon {
-  flex: 0 0 32px;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  background: var(--ac-line-2);
-  color: var(--ac-ink);
-  border: 1px solid var(--ac-line);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
-
-.ac-connector-icon--bili { background: #fb729918; color: #e54d7a; border-color: #fb729936; }
-.ac-connector-icon--bsky { background: #1185fe18; color: #1185fe; border-color: #1185fe36; }
-.ac-connector-icon--yt { background: #ff000016; color: #dc2626; border-color: #ff000032; }
-.ac-connector-icon--tt { background: color-mix(in srgb, var(--ac-ink) 8%, transparent); color: var(--ac-ink); }
-.ac-connector-icon--ig { background: #e1306c18; color: #d62976; border-color: #e1306c34; }
-.ac-connector-icon--li { background: #0a66c218; color: #0a66c2; border-color: #0a66c234; }
-.ac-connector-icon--dy { background: color-mix(in srgb, var(--ac-ink) 8%, transparent); color: var(--ac-ink); }
-.ac-connector-icon--xhs { background: #ff244218; color: #e11d48; border-color: #ff244234; }
-.ac-connector-icon--wx { background: #07c16018; color: #059669; border-color: #07c16034; }
-.ac-connector-icon--ks { background: #ff490618; color: #ea580c; border-color: #ff490634; }
 
 .ac-connector-titles {
   min-width: 0;

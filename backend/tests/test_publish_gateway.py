@@ -393,3 +393,58 @@ def test_bluesky_env_credentials_never_inherit_file_pds(isolated_data_dir: Path,
     assert cfg.source == "env"
     assert cfg.pds_url == bsky.DEFAULT_PDS_URL
     assert cfg.did == ""
+
+
+def test_local_record_write_error_after_remote_acceptance_preserves_non_failed_status(
+    isolated_data_dir: Path, tmp_path: Path
+):
+    video = tmp_path / "accepted.mp4"
+    video.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"a" * 32)
+
+    # Zernio accepted post_id, then local _write_record raises OSError -> still ok/submitted with warning
+    z_cfg = zernio.save_config("sk_live_disk_err")
+    z_sess = _RecordingSession([
+        _FakeResp(200, {"accounts": [{"_id": "acc_yt", "platform": "youtube", "username": "@demo", "isActive": True}]}),
+        _FakeResp(200, {"uploadUrl": "https://storage.zernio.com/up/1", "publicUrl": "https://cdn.zernio.com/1.mp4"}),
+        _FakeResp(200, text=""),
+        _FakeResp(201, {"post": {"_id": "post_disk_err", "status": "processing", "platforms": [{"platform": "youtube", "status": "processing"}]}}),
+    ])
+    with (
+        patch("backend.services.publish_export.load_clip_meta", return_value={"id": "c1", "title": "Disk Err"}),
+        patch("backend.services.publish_export.export_clip", return_value={"ok": True, "path": str(video), "preset": "original"}),
+        patch.object(zernio, "_write_record", side_effect=OSError("disk full")),
+    ):
+        z_res = zernio.publish_clip(
+            zernio.ZernioPublishRequest(project_id="p1", clip_id="c1", platforms=["youtube"]),
+            config=z_cfg,
+            session=z_sess,
+        )
+    assert z_res["ok"] is True
+    assert z_res["post_id"] == "post_disk_err"
+    assert z_res["status"] == "submitted"
+    assert "warning" in z_res
+
+    # Bluesky created record, then local _write_record raises OSError -> still ok/completed with url & warning
+    b_cfg = bsky.save_config("alice.bsky.social", "abcd-efgh-ijkl-mnop", did="did:plc:alice123")
+    blob = {"$type": "blob", "ref": {"$link": "bafkreitest"}, "mimeType": "video/mp4", "size": 44}
+    b_sess = _RecordingSession([
+        _FakeResp(200, {"accessJwt": "jwt-1", "did": "did:plc:alice123", "handle": "alice.bsky.social"}),
+        _FakeResp(200, {"token": "svc-jwt"}),
+        _FakeResp(200, {"jobStatus": {"jobId": "job-1", "state": "JOB_STATE_COMPLETED", "blob": blob}}),
+        _FakeResp(200, {"uri": "at://did:plc:alice123/app.bsky.feed.post/3kdisk", "cid": "bafycid"}),
+    ])
+    with (
+        patch("backend.services.publish_export.load_clip_meta", return_value={"id": "c1", "title": "Bsky Disk Err"}),
+        patch("backend.services.publish_export.export_clip", return_value={"ok": True, "path": str(video), "preset": "douyin"}),
+        patch.object(bsky, "_write_record", side_effect=OSError("disk full")),
+    ):
+        b_res = bsky.publish_clip(
+            bsky.BlueskyPublishRequest(project_id="p1", clip_id="c1", visibility="public"),
+            config=b_cfg,
+            session=b_sess,
+            poll_interval_sec=0.0,
+        )
+    assert b_res["ok"] is True
+    assert b_res["status"] == "completed"
+    assert b_res["url"].endswith("/post/3kdisk")
+    assert "warning" in b_res

@@ -248,3 +248,33 @@ test('PublishClipPage authorizes an unconnected platform in place without naviga
     global.setTimeout = origSetTimeout
   }
 })
+
+test('PlatformConnectors renders native SVG brand logos for all 12 platforms', async () => {
+  const { PlatformConnectors } = loadTs(src('publish/PlatformConnectors.tsx'), {
+    '../i18n': { default: { language: 'zh' }, t: key => key },
+    'react-i18next': { useTranslation() {} },
+    antd: { message: { success() {}, error() {} } },
+    '../ui': ui,
+    '../utils/externalLinks': { openExternalLink: async () => {} },
+    './guide': { publishGuideHref: () => 'https://example.com/guide' },
+    './bilibiliApi': { bilibiliApi: {} },
+    './uploadPostApi': { uploadPostApi: {} },
+    './connectors.css': {},
+    './connectorsApi': {
+      connectorsApi: { getOverview: async () => makeOverview() },
+      notifyConnectorsChanged: () => {},
+      onConnectorsChanged: () => () => {},
+    },
+  })
+
+  host = document.body.appendChild(document.createElement('div'))
+  root = require('react-dom/client').createRoot(host)
+  await React.act(async () => root.render(React.createElement(PlatformConnectors, { variant: 'modal' })))
+
+  const cards = host.querySelectorAll('.ac-connector-card')
+  assert.equal(cards.length, 12)
+  for (const card of cards) {
+    const svg = card.querySelector('.ac-platform-logo svg')
+    assert.ok(svg, `Expected native SVG logo on platform card ${card.getAttribute('data-platform')}`)
+  }
+})

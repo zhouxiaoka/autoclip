@@ -76,6 +76,8 @@ export interface ZernioPublishJobView {
   stage?: string
   request_id?: string
   post_id?: string
+  accepted_post_id?: string
+  warning?: string
   error?: string
   results?: PlatformResult[]
   remote?: {
@@ -95,6 +97,7 @@ export interface BlueskyPublishJobView {
   stage?: string
   request_id?: string
   url?: string
+  warning?: string
   error?: string
   results?: PlatformResult[]
 }

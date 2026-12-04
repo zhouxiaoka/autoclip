@@ -664,16 +664,14 @@ def publish_clip(
         "status": status,
         "results": results,
     }
+    record_warning: str | None = None
     try:
         _write_record(req.project_id, record)
     except OSError as exc:
-        raise ZernioError(
-            f"Zernio 已受理发布（post_id={post_id}），但本地写入记录失败：{exc}。请勿直接重复提交，请先在 Zernio 后台核实。",
-            500,
-            {"accepted_post_id": post_id, "request_id": request_id},
-        ) from exc
+        logger.warning("Zernio 已受理发布（post_id=%s），但本地写入记录失败: %s", post_id, exc)
+        record_warning = f"Zernio 已受理发布（post_id={post_id}），但本地写入记录失败：{exc}。请勿重复提交。"
 
-    return {
+    out = {
         "ok": True,
         "provider": "zernio",
         "request_id": request_id,
@@ -687,6 +685,9 @@ def publish_clip(
         "results": results,
         "strategy_id": clip.get("strategy_id") or default_strategy_for_transport(platforms).id,
     }
+    if record_warning:
+        out["warning"] = record_warning
+    return out
 
 
 def get_post_status(
@@ -840,6 +841,8 @@ def _run_job(job_id: str, req: ZernioPublishRequest) -> None:
             results=result.get("results") or [],
             result=result,
         )
+        if result.get("warning"):
+            job["warning"] = result["warning"]
         _remember_job(job, suppress_disk_error=True)
     except Exception as exc:
         logger.exception("Zernio 发布失败")

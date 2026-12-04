@@ -15,6 +15,7 @@ import {
 } from './connectorsApi'
 import { platformLabel, readApiDetail } from './uploadPost'
 import { uploadPostApi } from './uploadPostApi'
+import { PlatformLogo } from './PlatformLogo'
 import './connectors.css'
 
 const ZERNIO_URL = 'https://zernio.com'
@@ -33,21 +34,6 @@ export type AuthDialogTarget =
   | 'x'
   | 'linkedin'
   | 'threads'
-
-const PLATFORM_BADGE: Record<string, { abbr: string; cls: string }> = {
-  bilibili: { abbr: 'B站', cls: 'ac-connector-icon--bili' },
-  bluesky: { abbr: 'BS', cls: 'ac-connector-icon--bsky' },
-  youtube: { abbr: 'YT', cls: 'ac-connector-icon--yt' },
-  tiktok: { abbr: 'TT', cls: 'ac-connector-icon--tt' },
-  instagram: { abbr: 'IG', cls: 'ac-connector-icon--ig' },
-  x: { abbr: 'X', cls: '' },
-  linkedin: { abbr: 'in', cls: 'ac-connector-icon--li' },
-  threads: { abbr: '@', cls: '' },
-  douyin: { abbr: '抖', cls: 'ac-connector-icon--dy' },
-  xiaohongshu: { abbr: '红', cls: 'ac-connector-icon--xhs' },
-  wechat_channels: { abbr: '视', cls: 'ac-connector-icon--wx' },
-  kuaishou: { abbr: '快', cls: 'ac-connector-icon--ks' },
-}
 
 const FALLBACK_CARDS: PlatformConnectorCard[] = [
   { platform: 'bilibili', strategy_ids: ['bilibili'], mode: 'direct', connected: false, gateway: null, account_label: '', needs_reconnect: false, creator_upload_url: null },
@@ -810,7 +796,6 @@ export const PlatformConnectors: React.FC<{
   const overseasConnectedCount = overseasCards.filter((c) => c.connected).length
 
   const renderCard = (card: PlatformConnectorCard) => {
-    const badge = PLATFORM_BADGE[card.platform] || { abbr: card.platform.slice(0, 2).toUpperCase(), cls: '' }
     const isLocal = card.mode === 'local_launcher'
     const isDirect = card.mode === 'direct'
     const gwLabel = gatewayBadge(card.gateway)
@@ -823,7 +808,7 @@ export const PlatformConnectors: React.FC<{
       >
         <div className="ac-connector-head">
           <div className="ac-connector-identity">
-            <span className={`ac-connector-icon ${badge.cls}`} aria-hidden>{badge.abbr}</span>
+            <PlatformLogo platform={card.platform} size={34} className="ac-connector-icon" />
             <div className="ac-connector-titles">
               <span className="ac-connector-name">{connectorName(card.platform)}</span>
               <span className="ac-connector-desc">{connectorSubtitle(card)}</span>

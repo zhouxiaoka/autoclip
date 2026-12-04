@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import i18n, { t } from '../../i18n'
 import { PlatformConnectorsDialog } from '../../publish/PlatformConnectors'
+import { PlatformLogo } from '../../publish/PlatformLogo'
 import { connectorsApi, onConnectorsChanged } from '../../publish/connectorsApi'
 import { studioApi } from './api'
 import { platformLabel } from './platformLabel'
@@ -135,7 +136,10 @@ export default function PlatformPicker({
                     aria-label={t('publish.connectors.authorized_dot')}
                   />
                 )}
-                <b>{platformLabel(strategy.id)}</b>
+                <div className="studio-platform-option-head">
+                  {strategy.id !== 'original' && <PlatformLogo platform={strategy.id} size={18} />}
+                  <b>{platformLabel(strategy.id)}</b>
+                </div>
                 <span>{generated ? `${summary(strategy)} · ${t('已生成')}` : summary(strategy)}</span>
               </button>
             )

@@ -494,8 +494,13 @@ def publish_clip(
         "status": "completed",
         "results": results,
     }
-    _write_record(req.project_id, record)
-    return {
+    record_warning: str | None = None
+    try:
+        _write_record(req.project_id, record)
+    except OSError as exc:
+        logger.warning("Bluesky 已发布（%s），但本地写入记录失败: %s", post_url, exc)
+        record_warning = f"Bluesky 已发布（{post_url}），但本地写入记录失败：{exc}。请勿重复提交。"
+    out = {
         "ok": True,
         "provider": "bluesky",
         "request_id": request_id,
@@ -509,6 +514,9 @@ def publish_clip(
         "status": "completed",
         "results": results,
     }
+    if record_warning:
+        out["warning"] = record_warning
+    return out
 
 
 _jobs: dict[str, dict[str, Any]] = {}
@@ -581,6 +589,8 @@ def _run_job(job_id: str, req: BlueskyPublishRequest) -> None:
             results=result["results"],
             result=result,
         )
+        if result.get("warning"):
+            job["warning"] = result["warning"]
         _remember_job(job, suppress_disk_error=True)
     except Exception as exc:
         logger.exception("Bluesky 发布失败")
@@ -597,5 +607,5 @@ def get_publish_job(job_id: str) -> dict[str, Any] | None:
     if not alive and job.get("status") in {"queued", "running"}:
         job["status"] = "failed"
         job["error"] = "发布进程已中断，请再发一次。"
-        _remember_job(job)
+        _remember_job(job, suppress_disk_error=True)
     return job

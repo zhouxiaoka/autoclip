@@ -17,6 +17,7 @@ import {
 } from '../publish/bilibiliApi'
 import {
   connectorsApi,
+  onConnectorsChanged,
   type BlueskyPublishJobView,
   type ConnectorsOverview,
   type ZernioPublishJobView,
@@ -39,6 +40,7 @@ type Track = { kind: 'upload-post' | 'bilibili' | 'zernio' | 'bluesky'; jobId: s
 type SettledOutcome = {
   failed: boolean
   scheduled: boolean
+  accepted: boolean
   results: PlatformResult[]
   error?: string
 }
@@ -81,40 +83,56 @@ function settleJob(
   pending: boolean
   failed: boolean
   scheduled: boolean
+  accepted: boolean
   results: PlatformResult[]
   error?: string
 } {
+  const warning = 'warning' in job && job.warning ? job.warning : undefined
   if (job.status === 'failed') {
-    return { pending: false, failed: true, scheduled: false, results: [], error: job.error }
+    const accepted = Boolean('accepted_post_id' in job && job.accepted_post_id)
+    return { pending: false, failed: true, scheduled: false, accepted, results: [], error: job.error }
   }
   if (job.status === 'queued' || job.status === 'running') {
-    return { pending: true, failed: false, scheduled: false, results: [] }
+    return { pending: true, failed: false, scheduled: false, accepted: false, results: [] }
   }
   const direct = 'results' in job && job.results ? job.results : []
   if (job.status === 'scheduled') {
-    return { pending: false, failed: false, scheduled: true, results: direct }
+    return { pending: false, failed: false, scheduled: true, accepted: true, results: direct, error: warning }
   }
   if (job.status === 'completed') {
     return {
       pending: false,
       failed: direct.some((item) => !item.success && !item.skipped),
       scheduled: later,
+      accepted: direct.some((item) => item.success || item.fallback_to_inbox),
       results: direct,
+      error: warning,
     }
   }
   if (job.status === 'submitted') {
     const remote = 'remote' in job ? job.remote : undefined
     const results = remote?.results?.length ? remote.results : direct
-    if (later) return { pending: false, failed: false, scheduled: true, results }
-    if (!remote?.final) return { pending: true, failed: false, scheduled: false, results }
+    if (later) return { pending: false, failed: false, scheduled: true, accepted: true, results, error: warning }
+    if (!remote?.final) return { pending: true, failed: false, scheduled: false, accepted: true, results }
+    const remoteStatus = 'status' in remote ? remote.status : undefined
+    const remoteOk = 'ok' in remote ? remote.ok : undefined
+    const remoteFailed = remoteStatus === 'failed'
+      || remoteStatus === 'not_found'
+      || remoteOk === false
+      || results.some((item) => !item.success && !item.skipped)
+    const accepted = results.some((item) => item.success || item.fallback_to_inbox)
+      || remoteStatus === 'not_found'
+    const remoteError = remoteFailed ? (remote.message || undefined) : undefined
     return {
       pending: false,
-      failed: results.some((item) => !item.success && !item.skipped),
+      failed: remoteFailed,
       scheduled: false,
+      accepted,
       results,
+      error: remoteError || warning,
     }
   }
-  return { pending: true, failed: false, scheduled: false, results: [] }
+  return { pending: true, failed: false, scheduled: false, accepted: false, results: [] }
 }
 
 function defaultWhen(): string {
@@ -208,9 +226,11 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const settledOutcomesRef = useRef<Map<string, SettledOutcome>>(new Map())
   const startupFailuresRef = useRef<PlatformResult[]>([])
   const startupErrorsRef = useRef<string[]>([])
+  const overviewReqRef = useRef(0)
   const coverJob = useRef(0)
 
   const applyOverview = useCallback((data: ConnectorsOverview, autoSelectPlatform?: string) => {
+    overviewReqRef.current += 1
     setOverview(data)
     const upCh = data.channels.upload_post
     const biliCh = data.channels.bilibili
@@ -248,6 +268,26 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
       return stillValid.length ? stillValid : defaultPlatforms(available)
     })
   }, [])
+
+  const refreshOverview = useCallback(async (autoSelectPlatform?: string) => {
+    const reqId = ++overviewReqRef.current
+    try {
+      const fresh = await connectorsApi.getOverview(true)
+      if (overviewReqRef.current !== reqId) return
+      if (fresh && fresh.channels) {
+        applyOverview(fresh, autoSelectPlatform)
+      }
+    } catch {
+      // Ignore transient refresh failure so active draft/publish state stays intact.
+    }
+  }, [applyOverview])
+
+  useEffect(() => {
+    if (typeof onConnectorsChanged !== 'function') return
+    return onConnectorsChanged(() => {
+      void refreshOverview()
+    })
+  }, [refreshOverview])
 
   useEffect(() => {
     if (embedded) return
@@ -317,8 +357,9 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
       setLoading(true)
       try {
         try {
+          const reqId = ++overviewReqRef.current
           const data = await connectorsApi.getOverview(true)
-          if (cancelled || runId.current !== session) return
+          if (cancelled || runId.current !== session || overviewReqRef.current !== reqId) return
           if (data && data.channels) {
             applyOverview(data)
             return
@@ -485,6 +526,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           settledOutcomesRef.current.set(track.jobId, {
             failed: settled.failed,
             scheduled: settled.scheduled,
+            accepted: settled.accepted,
             results: settled.results,
             error: settled.error,
           })
@@ -501,11 +543,15 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
       const startupErrors = startupErrorsRef.current
       let failed = startupFailures.length > 0
       let scheduled = false
+      let anyAccepted = false
       let msg = startupErrors[0] || ''
       const merged: PlatformResult[] = [...startupFailures]
       for (const outcome of settledOutcomesRef.current.values()) {
         if (outcome.failed) failed = true
         if (outcome.scheduled) scheduled = true
+        if (outcome.accepted || outcome.scheduled || outcome.results.some((r) => r.success || r.fallback_to_inbox)) {
+          anyAccepted = true
+        }
         if (outcome.error) msg = outcome.error
         merged.push(...outcome.results)
       }
@@ -516,7 +562,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
         if (consecutivePollErrors >= 3) {
           setError(pollErr)
           setPendingRecovery(true)
-          setPhase(merged.length ? 'partial' : 'failed')
+          setPhase(anyAccepted ? 'partial' : 'failed')
           return
         }
         setError(pollErr)
@@ -534,7 +580,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
       }
       setPercent(100)
       setPendingRecovery(false)
-      if (failed && !merged.length) setPhase('failed')
+      if (failed && !anyAccepted) setPhase('failed')
       else if (failed) setPhase('partial')
       else if (scheduled) setPhase('scheduled')
       else setPhase('done')
@@ -756,7 +802,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
     if (next) {
       applyOverview(next, plat)
     } else {
-      void connectorsApi.getOverview(true).then((fresh) => applyOverview(fresh, plat)).catch(() => undefined)
+      void refreshOverview(plat)
     }
   }
 

@@ -88,12 +88,19 @@
   box-shadow: 0 0 0 2px var(--ac-card);
 }
 
+.studio-platform-option-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .studio-platform-option b {
   font-size: 13px;
   font-weight: 500;
 }
 
-.studio-platform-option span {
+.studio-platform-option > span {
   color: var(--ac-sub);
   font-size: 11px;
 }
