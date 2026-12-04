@@ -457,6 +457,7 @@ def _encode_draft(
                                 picture, label = cp_mod.build_base_video_graph(
                                     plan, int(info.get('width') or 0), int(info.get('height') or 0),
                                     scene_start=scene.start, scene_end=scene.end, scene_offset=offsets[i],
+                                    fps=target_fps,
                                     camera_input_index=2 if camera_video is not None else None,
                                 )
                             else:

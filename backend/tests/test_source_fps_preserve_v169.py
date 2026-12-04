@@ -197,3 +197,108 @@ def test_render_preserves_24fps_source_without_upsampling_to_30(tmp_path, monkey
     out = store.directory(pid) / "output" / "studio" / "job24.mp4"
     probed = publish_export._probe(out)
     assert 23.0 <= probed["fps"] <= 25.0, probed
+
+
+def test_creator_pack_base_graph_preserves_60fps_and_30fps_event_timing():
+    from backend.services.studio import creator_pack as cp_mod
+
+    plan = cp_mod.resolve_render_plan(
+        theme_id="wasted",
+        layout_id="full",
+        duration_frames=90,  # 3.0s at 30fps pack clock
+        events=[{"type": "crash", "frame": 30, "source": "manual", "confidence": 1.0}],
+    )
+    graph, label = cp_mod.build_base_video_graph(
+        plan,
+        1920,
+        1080,
+        scene_start=0.0,
+        scene_end=3.0,
+        scene_offset=0.0,
+        fps=60,
+    )
+    assert label == "base"
+    assert "fps=60" in graph
+    assert ":r=60:" in graph
+    assert "fps=30" not in graph
+    # impact-hold at frame 30 (enter=3, hold=15 on 30fps overlay clock) => [1.000s, 1.600s]
+    assert "between(t,1.000,1.600)" in graph
+
+
+def test_render_creator_pack_60fps_passes_target_fps_to_base_graph(tmp_path, monkeypatch):
+    import shutil
+
+    from backend.services.studio import creator_pack as cp_mod, packaging_html
+    from backend.services.studio.packaging_html import OverlayJob
+    from backend.utils.ffmpeg_utils import get_ffmpeg_path
+
+    data_dir = tmp_path / "data"
+    catalog_dir = Path(__file__).resolve().parents[2] / "templates-catalog" / "gta_wasted"
+    shutil.copytree(catalog_dir, data_dir / "templates" / "gta_wasted")
+
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("AUTOCLIP_VIDEO_ENCODER", "x264")
+    monkeypatch.setattr(store, "get_projects_directory", lambda: tmp_path / "projects")
+
+    pid = "fps60_cp"
+    raw_dir = tmp_path / "projects" / pid / "raw"
+    raw_dir.mkdir(parents=True)
+    video = raw_dir / "input.mp4"
+    _make_video(video, fps=60, duration=2.5)
+
+    overlay_mov = tmp_path / "cp_overlay30.mov"
+    subprocess.check_call(
+        [
+            get_ffmpeg_path(),
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=0x00000000:s=1080x1920:r=30:d=2.2,format=rgba",
+            "-c:v",
+            "qtrle",
+            str(overlay_mov),
+        ]
+    )
+
+    monkeypatch.setattr(
+        packaging_html,
+        "prepare_overlay",
+        lambda *_a, **_k: OverlayJob(
+            overlay_mov, "gta_wasted", False, None, None, "ok", requested_template="gta_wasted"
+        ),
+    )
+
+    captured_fps: list[int] = []
+    real_build = cp_mod.build_base_video_graph
+
+    def spy_build(*args, **kwargs):
+        captured_fps.append(kwargs.get("fps", cp_mod.FPS))
+        return real_build(*args, **kwargs)
+
+    monkeypatch.setattr(cp_mod, "build_base_video_graph", spy_build)
+
+    draft = Draft(
+        id="d60_cp",
+        title="60fps creator pack clip",
+        scenes=[Scene(id="s1", label="clutch", start=0.0, end=2.0)],
+        aspect="portrait",
+        layout="fit",
+        subtitles=False,
+    )
+    render.render_draft(
+        pid,
+        video,
+        draft,
+        "job60_cp",
+        lambda _p: None,
+        brand_outro=False,
+        html_template="gta_wasted",
+    )
+    assert captured_fps == [60]
+    out = store.directory(pid) / "output" / "studio" / "job60_cp.mp4"
+    probed = publish_export._probe(out)
+    assert 58.0 <= probed["fps"] <= 62.0, probed
