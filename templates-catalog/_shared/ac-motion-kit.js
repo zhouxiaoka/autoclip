@@ -76,9 +76,17 @@
 
     if (card.kind === 'keyword_pop') {
       if (card.depth_layer === 'back') {
+        var kwTxt = String(p.text || '').trim();
+        var isCjk = /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(kwTxt);
+        var backSize = 176;
+        if (isCjk) {
+          if (kwTxt.length > 4) backSize = Math.max(108, Math.round(780 / kwTxt.length));
+        } else if (kwTxt.length > 9) {
+          backSize = Math.max(96, Math.round(1680 / kwTxt.length));
+        }
         return '<div class="ac-mk-kw-back">' +
           (p.sub ? '<div class="ac-mk-kw-giant-kicker">' + esc(p.sub) + '</div>' : '') +
-          '<div class="ac-mk-kw-giant">' + esc(p.text || '') + '</div></div>';
+          '<div class="ac-mk-kw-giant" style="font-size:calc(' + backSize + 'px * var(--ac-font-scale));white-space:nowrap;">' + esc(kwTxt) + '</div></div>';
       }
       return '<div class="ac-mk-kw-front"><div class="ac-mk-kw-stamp">' + esc(p.text || '') + '</div>' +
         (p.sub ? '<div class="ac-mk-kw-sub-front">' + esc(p.sub) + '</div>' : '') + '</div>';
@@ -257,7 +265,7 @@
       var slot = document.createElement('div');
       var isBack = card.depth_layer === 'back';
       slot.className = 'ac-mk-slot ' + (isBack ? 'layer-back' : 'zone-' + (card.zone || 'lower_mid'));
-      if (!isBack && card.top_px) slot.style.top = card.top_px + 'px';
+      if (card.top_px) slot.style.top = card.top_px + 'px';
       slot.dataset.cardId = card.id;
       var csFrame = null;
       if (card.kind === 'custom_scene') {
