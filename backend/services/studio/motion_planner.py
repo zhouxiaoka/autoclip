@@ -49,10 +49,10 @@ RULES (NON-NEGOTIABLE):
 4. Keep copy punchy and in the SAME language as the transcript:
    - stat_kpi props: {{"value": "50", "unit": "YRS", "label": "SHORT LABEL", "count_from": 0}} (keep label <= 18 English chars or <= 8 Chinese chars to prevent truncation)
    - bullet_list props: {{"title": "SHORT TITLE", "items": [{{"text": "...", "reveal_word_id": "w_010"}}]}} (max 3 items)
-   - keyword_pop props: {{"text": "1-3 WORDS", "sub": "SHORT KICKER"}}
+   - keyword_pop props: {{"text": "1-3 WORDS", "sub": "SHORT KICKER"}} (for CJK keep text <= 6 chars, sub <= 8 chars)
    - trend_spark props: {{"title": "SHORT TITLE", "metric": "+10x", "points": [10, 22, 48, 100], "start_label": "2020", "end_label": "2025"}}
-   - compare_ab props: {{"kicker": "VS", "left": {{"label": "OLD", "value": "..."}}, "right": {{"label": "NEW", "value": "..."}}, "winner": "right"}}
-   - timeline_steps props: {{"title": "TIMELINE", "steps": [{{"tag": "2009", "label": "NEURIPS"}}, {{"tag": "2025", "label": "SCALE"}}]}} (2-4 nodes)
+   - compare_ab props: {{"kicker": "VS", "left": {{"label": "OLD", "value": "..."}}, "right": {{"label": "NEW", "value": "..."}}, "winner": "right"}} (for CJK keep values <= 8 chars)
+   - timeline_steps props: {{"title": "TIMELINE", "steps": [{{"tag": "2009", "label": "NEURIPS"}}, {{"tag": "2025", "label": "SCALE"}}]}} (2-4 nodes; for CJK keep labels <= 8 chars)
    - quote_callout props: {{"quote": "SHORT QUOTE", "highlight": "KEY PHRASE", "author": "NAME", "source": "EVENT"}}
    - chapter_stamp props: {{"number": "01", "kicker": "PART ONE", "title": "THE REAL SHIFT"}}
 5. EXACT JSON SHAPE EXAMPLE:
@@ -63,7 +63,8 @@ _CUSTOM_SCENE_PROMPT_ADDENDUM = """
 6. OPTIONAL GENERATIVE MICRO-SCENE (at most 1 per clip, counted within max_cards):
    If ONE key moment benefits from a bespoke diagram/metaphor (e.g. neural network nodes, feedback loop, funnel), you may emit ONE card with kind="custom_scene", zone="lower_mid", depth_layer="front":
    - props MUST have:
-     * "markup": ONE pure declarative <svg viewBox="0 0 944 260">...</svg> (NO <script>, NO on* attrs, NO <foreignObject>, NO external URLs, total <= 16 KB)
+     * "markup": ONE pure declarative <svg viewBox="0 0 944 260">...</svg> (NO <script>, NO on* attrs, NO <foreignObject>, NO external URLs, total <= 16 KB).
+       Layout hygiene: keep >= 14px clear gap between any <text> label and adjacent circles/nodes/lines (never let text touch dots or strokes). For CJK labels use font-family="Noto Sans SC, PingFang SC, sans-serif" and <= 8 CJK chars per label.
      * "css_scoped": scoped CSS using ONLY var(--ac-accent), var(--ac-ink), var(--ac-surface) and paused @keyframes scrubbed via:
        animation: myAnim 2.0s cubic-bezier(0.16,1,0.3,1) both; animation-play-state: paused; animation-delay: calc(var(--ac-t, 0) * -1s);
      * "fallback_kind": one of the 8 built-in kinds (e.g. "stat_kpi" or "keyword_pop")

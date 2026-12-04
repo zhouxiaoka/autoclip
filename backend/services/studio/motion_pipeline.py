@@ -16,6 +16,7 @@ import hashlib
 import json
 import logging
 import math
+import re
 import shutil
 import struct
 import subprocess
@@ -71,6 +72,73 @@ class MotionV3Bundle:
     sfx_files: dict[str, Path] = field(default_factory=dict)
 
 
+_CJK_CHAR_RE = re.compile(r'[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]')
+_CJK_SPLIT_RE = re.compile(r'[，。！？；：、,.!?;:\s]+')
+_CJK_RUN_RE = re.compile(r'[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*|[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+|[^\s]')
+
+
+def _slice_text_for_overlap(text: str, r_start: float, r_end: float, ov0: float, ov1: float) -> str:
+    """Proportionally slice a long SRT entry when Auto Edit splits it across multiple speech scenes."""
+    r_dur = r_end - r_start
+    if not text or r_dur <= 0.25 or (ov0 <= r_start + 0.15 and ov1 >= r_end - 0.15):
+        return text
+    n = len(text)
+    i0 = max(0, min(n, int(round(((ov0 - r_start) / r_dur) * n))))
+    i1 = max(i0, min(n, int(round(((ov1 - r_start) / r_dur) * n))))
+    if not _CJK_CHAR_RE.search(text):
+        # Snap Latin/space-delimited text to nearest word boundary
+        while i0 > 0 and i0 < n and not text[i0 - 1].isspace():
+            i0 -= 1
+        while i1 < n and not text[i1].isspace():
+            i1 += 1
+    else:
+        # Never slice mid-acronym for embedded ASCII alphanumeric tokens (e.g. SOC, POP, VC)
+        while i0 > 0 and i0 < i1 and text[i0 - 1].isascii() and text[i0 - 1].isalnum():
+            i0 += 1
+        while i1 > 0 and i1 < n and text[i1].isascii() and text[i1].isalnum():
+            i1 += 1
+    sliced = text[i0:i1].strip(' ，。！？；：、,.!?;:')
+    return sliced or text
+
+
+def _tokenize_caption_text(text: str) -> list[str]:
+    """Tokenize caption text into anchorable WordTokens (space-split for Latin, clause/chunk split for CJK)."""
+    cleaned = (text or '').strip()
+    if not cleaned:
+        return []
+    if not _CJK_CHAR_RE.search(cleaned):
+        return cleaned.split()
+    tokens: list[str] = []
+    for clause in _CJK_SPLIT_RE.split(cleaned):
+        clause = clause.strip()
+        if not clause:
+            continue
+        if len(clause) <= 6:
+            tokens.append(clause)
+            continue
+        # Keep embedded Latin/number acronyms (e.g. SOC, POP, VC, A20) intact while chunking long CJK runs
+        buf = ''
+        for seg in _CJK_RUN_RE.findall(clause):
+            if _CJK_CHAR_RE.search(seg):
+                for ch in seg:
+                    buf += ch
+                    if len(buf) >= 5:
+                        tokens.append(buf)
+                        buf = ''
+            else:
+                if buf and len(buf) + len(seg) > 7:
+                    tokens.append(buf)
+                    buf = seg
+                else:
+                    buf += seg
+                if len(buf) >= 6:
+                    tokens.append(buf)
+                    buf = ''
+        if buf:
+            tokens.append(buf)
+    return tokens
+
+
 def extract_word_tokens_from_entries(entries: list[dict[str, Any]], scenes: list[Any]) -> tuple[list[WordToken], float]:
     """Build output-timeline WordTokens from AutoClip subtitle entries + Draft scenes."""
     words: list[WordToken] = []
@@ -89,8 +157,8 @@ def extract_word_tokens_from_entries(entries: list[dict[str, Any]], scenes: list
                 continue
             ov0 = max(s_start, r_start)
             ov1 = min(s_end, r_end)
-            text = str(row.get('text') or '').strip()
-            parts = text.split()
+            text = _slice_text_for_overlap(str(row.get('text') or '').strip(), r_start, r_end, ov0, ov1)
+            parts = _tokenize_caption_text(text)
             if not parts:
                 continue
             step = max(0.08, (ov1 - ov0) / len(parts))

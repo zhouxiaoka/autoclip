@@ -698,6 +698,39 @@ class TestMotionSpecV3PR1(unittest.TestCase):
             self.assertEqual(degraded['cards'][0]['kind'], 'keyword_pop')
             self.assertEqual(degraded['cards'][0]['props']['text'], 'DEGRADED')
 
+    def test_cjk_tokenization_and_auto_edit_scene_subslicing(self) -> None:
+        from types import SimpleNamespace
+
+        from backend.services.studio import motion_pipeline
+
+        # Single 22s Chinese ASR paragraph split across 3 Auto Edit speech scenes
+        entries = [
+            {
+                'start_time': '00:00:00,400',
+                'end_time': '00:00:22,720',
+                'text': (
+                    '这一代的热管理把内存从SOC上面移走了，之前POP封装就是夹汉堡，'
+                    '现在移到旁边跟M系一样在同一基板上，VC均热板可以直接对着芯片散热。'
+                ),
+            }
+        ]
+        scenes = [
+            SimpleNamespace(start=0.4, end=8.0),
+            SimpleNamespace(start=8.6, end=15.5),
+            SimpleNamespace(start=16.2, end=22.7),
+        ]
+        words, dur = motion_pipeline.extract_word_tokens_from_entries(entries, scenes)
+        self.assertGreaterEqual(len(words), 10)
+        self.assertAlmostEqual(dur, 21.0, places=1)
+        # Ensure embedded Latin acronyms are preserved intact and paragraph is NOT duplicated 3x
+        joined = ''.join(w.text for w in words)
+        self.assertEqual(joined.count('SOC'), 1)
+        self.assertEqual(joined.count('VC'), 1)
+        self.assertLessEqual(joined.count('POP'), 1)
+        # Every token duration stays fine-grained (< 3.5s) for accurate card anchoring
+        for w in words:
+            self.assertLess(w.end - w.start, 3.5)
+
 
 if __name__ == '__main__':
     unittest.main()
