@@ -263,6 +263,15 @@ def settle(receipt, state, record, now=None, plan=None, base=None):
     # /#347: everything the terminal event projects is frozen here - the frontend never mixes in the live
     # workspace or plan for a receipt (a historical receipt must not borrow the current state's numbers).
     receipt['summary'] = {**(base or {}), **{k: record[k] for k in SUMMARY_KEYS if k in record and record[k] is not None}}
+    if not receipt['summary'].get('base_url_host'):
+        from backend.services.studio.failure_identity import PHASE_KEY, frozen_phase
+        phase_conn = frozen_phase(record.get(PHASE_KEY))
+        if (
+            phase_conn.get('base_url_host')
+            and (not receipt['summary'].get('provider') or phase_conn.get('provider') == receipt['summary'].get('provider'))
+            and (not receipt['summary'].get('config_source') or phase_conn.get('config_source') == receipt['summary'].get('config_source'))
+        ):
+            receipt['summary']['base_url_host'] = phase_conn['base_url_host']
     for key, value in (('recommendation_mode', own.get('mode')), ('analysis_mode', own.get('confirmed_analysis'))):
         if isinstance(value, str) and value:
             receipt['summary'][key] = value
@@ -399,8 +408,11 @@ def reconcile(data, now=None):
             return
         # settle_generation and the receipt share round_outputs; the counts are taken from _owned_summary
         # (round_outputs again), so generation's completed_variant_count is not copied twice.
+        from backend.services.studio.failure_identity import PHASE_KEY
         record = {**{k: v for k, v in analysis.items() if k in SUMMARY_KEYS},
                   **{k: v for k, v in generation.items() if k != 'completed_variant_count'}}
+        if PHASE_KEY not in record and PHASE_KEY in analysis:
+            record[PHASE_KEY] = analysis[PHASE_KEY]
         settle(receipt, generation['status'], record, now, data.get('plan') if isinstance(data.get('plan'), dict) else None,
                base=_owned_summary(data))
     elif receipt['kind'] == 'production':

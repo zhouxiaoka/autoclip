@@ -169,6 +169,17 @@ def phase_identity(phase: str, plan: dict | None = None, goals=None) -> dict:
     return {**pair, PHASE_KEY: frozen_phase(identity)} if pair else {}
 
 
+def carry_phase(*sources) -> dict:
+    """Carry the frozen phase_connection across rendering and terminal writes without re-reading settings."""
+    for source in sources:
+        if not isinstance(source, dict):
+            continue
+        conn = frozen_phase(source.get(PHASE_KEY))
+        if conn:
+            return {PHASE_KEY: conn}
+    return {}
+
+
 SCREENING_KEY = 'screening_identity'
 
 
