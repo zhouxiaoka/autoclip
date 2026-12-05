@@ -141,6 +141,8 @@ def test_ollama_context_length_scales_local_window_safely(monkeypatch):
         ),
     )
     assert clip_finder.window_size().chars == w_4k.chars
+    # Registry host:port with omitted tag still appends :latest cleanly
+    assert clip_finder._normalize_ollama_model_name("registry.example:5000/team/model") == "registry.example:5000/team/model:latest"
 
     # 5. Unrelated loaded model must NOT override configured model or OLLAMA_CONTEXT_LENGTH
     monkeypatch.setattr(llm_manager, "get_llm_manager", lambda: _Mgr(settings))

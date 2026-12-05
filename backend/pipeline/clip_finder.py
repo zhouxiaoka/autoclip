@@ -80,11 +80,12 @@ _OLLAMA_PROBE_TIMEOUT_SEC = 0.6
 
 
 def _normalize_ollama_model_name(name: str) -> str:
-    """Resolve an omitted Ollama tag to `:latest` so `qwen2.5` matches `qwen2.5:latest`, not `qwen2.5:7b`."""
+    """Resolve an omitted Ollama tag to `:latest` (ignoring colons in registry host:port)."""
     cleaned = name.strip().lower()
     if not cleaned:
         return ''
-    return cleaned if ':' in cleaned else f'{cleaned}:latest'
+    last_segment = cleaned.rsplit('/', 1)[-1]
+    return cleaned if ':' in last_segment else f'{cleaned}:latest'
 
 
 def _ollama_context_length(settings: dict[str, Any]) -> int | None:
