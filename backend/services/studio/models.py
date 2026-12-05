@@ -243,6 +243,7 @@ class Draft(BaseModel):
     revision: int = Field(default=1, ge=1)
     updated_at: str = ''
     origin: str = 'manual'
+    fallback_origin: Literal['local_quick_cut'] | None = None
     parent_draft_id: str | None = Field(default=None, pattern=r'^[a-zA-Z0-9_-]+$', max_length=100)
     parent_revision: int | None = Field(default=None, ge=1)
     # Frozen import choice for standalone drafts. Platform versions own their render settings.
