@@ -928,6 +928,20 @@
         }
       }
     },
+    "llm_provider_failover": {
+      "status": "core",
+      "domain": "llm",
+      "required": [
+        "failover_from_provider",
+        "failover_to_provider"
+      ],
+      "optional_properties": {
+        "reason": {
+          "type": "string",
+          "description": "Sanitized upstream error kind triggering cross-provider failover."
+        }
+      }
+    },
     "studio_import_requested": {
       "status": "core",
       "domain": "studio",

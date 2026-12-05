@@ -2883,5 +2883,6 @@
   "publish.connectors.gateway_switcher": "Select global publishing gateway",
   "publish.connectors.upload_post_desc": "Supports multi-platform instant publish, scheduling, and multi-profile account groups (YouTube, TikTok, Instagram, X, LinkedIn, Threads, Bluesky).",
   "停止制作": "Genereren stoppen",
-  "已手动停止处理，可随时重试。": "Verwerking handmatig gestopt. Je kunt het op elk moment opnieuw proberen."
+  "已手动停止处理，可随时重试。": "Verwerking handmatig gestopt. Je kunt het op elk moment opnieuw proberen.",
+  "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "Voortgang opgeslagen. Waardeer op of wissel van API-sleutel en klik op Doorgaan om vanaf het controlepunt te hervatten."
 }

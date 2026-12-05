@@ -2883,5 +2883,6 @@
   "publish.connectors.gateway_switcher": "Globales Publishing-Gateway wählen",
   "publish.connectors.upload_post_desc": "Unterstützt Multi-Plattform-Veröffentlichung, Zeitplanung und Multi-Profil-Kontogruppen (YouTube, TikTok, Instagram, X, LinkedIn, Threads, Bluesky).",
   "停止制作": "Erstellung stoppen",
-  "已手动停止处理，可随时重试。": "Verarbeitung manuell gestoppt. Du kannst es jederzeit erneut versuchen."
+  "已手动停止处理，可随时重试。": "Verarbeitung manuell gestoppt. Du kannst es jederzeit erneut versuchen.",
+  "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "Fortschritt gespeichert. Guthaben aufladen oder API-Key wechseln und auf Weiter klicken, um ab dem Checkpoint fortzufahren."
 }

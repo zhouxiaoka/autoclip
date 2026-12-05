@@ -806,7 +806,8 @@ class LLMManager:
                                     "LLM调用在%s次后失败（%s，retryable=%s）。",
                                     attempt + 1, kind, retryable,
                                 )
-                            raise
+                            # Let the outer loop exit cleanly so cross-provider failover can inspect last_error.
+                            break
                         delay = backoff_seconds(retry_after, attempt) if info.retryable else (2 ** attempt)
                         logger.warning(
                             "第%s次调用失败（%s，http=%s），%.1fs 后重试: %s",
@@ -817,7 +818,59 @@ class LLMManager:
                         attempt += 1
                     finally:
                         llm_telemetry.reset_retry_count(token)
+                # Stop iterating same-provider candidates when the inner loop broke due to a non-degradable error.
+                if last_error is not None and not can_degrade:
+                    break
+
+            # Axe 5 (v1.7.0): Cross-provider escape chain across verified backup connections.
             if last_error is not None:
+                from backend.core.provider_failover import (
+                    backup_analysis_connections,
+                    create_provider_for_backup,
+                    emit_provider_failover,
+                    should_failover_across_providers,
+                )
+                if should_failover_across_providers(last_error):
+                    from backend.core.job_budget import ensure_clip_job_budget
+                    from backend.core.project_cancellation import checkpoint
+                    from backend.services import ai_model_settings as ai_mod
+                    try:
+                        doc = ai_mod.load()
+                    except Exception:  # noqa: BLE001
+                        doc = None
+                    active_conn_id = str(settings.get("connection_id") or "")
+                    from_slug = str(
+                        settings.get("llm_provider_preset")
+                        or settings.get("connection_provider")
+                        or settings.get("llm_provider")
+                        or "unknown"
+                    ).strip().lower()
+                    backups = backup_analysis_connections(doc, active_conn_id, active_provider=from_slug)
+                    for backup in backups:
+                        checkpoint()
+                        ensure_clip_job_budget()
+                        if not consume_chunk_call():
+                            break
+                        try:
+                            backup_provider = create_provider_for_backup(backup)
+                            backup_response = backup_provider.call(prompt, input_data, **kwargs)
+                            content = backup_response.content if hasattr(backup_response, "content") else str(backup_response)
+                            call_note_same_provider_degrade(self)
+                            emit_provider_failover(
+                                from_slug,
+                                backup.provider_slug,
+                                reason=classify_http(last_error)[0].error_type.value,
+                            )
+                            return content
+                        except (JobDurationExceeded,):
+                            raise
+                        except Exception as backup_err:  # noqa: BLE001
+                            logger.warning(
+                                "Cross-provider failover to %s failed: %s",
+                                backup.provider_slug,
+                                llm_telemetry.sanitize_exception_text(backup_err),
+                            )
+                            continue
                 raise last_error
             raise RuntimeError("LLM candidate loop exhausted")
     

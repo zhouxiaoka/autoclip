@@ -2883,5 +2883,6 @@
   "publish.connectors.gateway_switcher": "Select global publishing gateway",
   "publish.connectors.upload_post_desc": "Supports multi-platform instant publish, scheduling, and multi-profile account groups (YouTube, TikTok, Instagram, X, LinkedIn, Threads, Bluesky).",
   "停止制作": "Зупинити генерацію",
-  "已手动停止处理，可随时重试。": "Обробку зупинено вручну. Ви можете повторити спробу будь-коли."
+  "已手动停止处理，可随时重试。": "Обробку зупинено вручну. Ви можете повторити спробу будь-коли.",
+  "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "Прогрес збережено. Поповніть баланс або змініть API-ключ і натисніть «Продовжити», щоб відновити з контрольної точки."
 }

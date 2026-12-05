@@ -764,6 +764,16 @@ class SimplePipelineAdapter:
             upstream = getattr(e, "upstream_error_type", "") or (failed.get("attribution") or {}).get("upstream_error_type")
             if upstream:
                 failed["upstream_error_type"] = upstream
+            # Axe 5: 401/402/429 failures write a pause checkpoint so SRT & step artifacts survive key/provider swap.
+            pause_reason = (e.code or upstream or '').strip().lower()
+            if not pause_reason and status in (401, 402, 429):
+                pause_reason = {401: 'invalid_key', 402: 'insufficient_quota', 429: 'rate_limited'}[status]
+            if 'metadata_dir' in locals() and pause_reason in pipeline_resume.PAUSE_ERROR_CODES:
+                try:
+                    pipeline_resume.write_pause_checkpoint(metadata_dir, pause_reason)
+                    failed['resumable_pause'] = True
+                except Exception:  # noqa: BLE001
+                    pass
             return failed
         except Exception as e:
             error_msg = f"流水线处理失败: {str(e)}"
