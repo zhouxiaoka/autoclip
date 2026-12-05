@@ -710,6 +710,38 @@ def _encode_draft(
                                 degrade_note = '字幕或标题滤镜渲染失败，已降级为纯净成片'
                                 if degrade_note not in warnings:
                                     warnings.append(degrade_note)
+                        if proc.returncode and not scene_overlay and draft.layout == 'crop':
+                            static_built = _build_filter(req, spec, None, None, None, draft.subtitle_style)
+                            if static_built:
+                                # Dynamic face-tracking crop expression failed on unusual SAR/dimensions;
+                                # fall back to static center crop without overlays.
+                                static_graph, static_last = static_built
+                                static_graph = static_graph.replace(f'[fg]scale={w}:-2[fg2]', f'[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[fg2]')
+                                static_cmd = [get_ffmpeg_path(), '-v', 'error', *render_limits.input_args(), '-ss', str(scene.start), '-i', str(video)]
+                                if keep_audio:
+                                    static_cmd += ['-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000']
+                                static_cmd += ['-t', str(duration), '-map', f'[{static_last}]']
+                                if keep_audio:
+                                    static_graph = ';'.join(filter(None, [static_graph, audio.cut_filters(1, duration)]))
+                                    static_cmd += ['-map', '[audioout]', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2']
+                                else:
+                                    static_cmd += ['-an']
+                                if draft.caption_mask:
+                                    static_graph, _ = _mask_captions(static_graph, draft.caption_mask)
+                                static_cmd += ['-filter_complex', static_graph]
+
+                                def build_static(name, base=static_cmd, clip_path=clip_path, pack_name=pack_name, fps=target_fps):
+                                    return [*base, *video_encoder.packaging_h264_args(
+                                        w, h, visual=None, packaging=pack_name, name=name, fps=fps,
+                                    ), '-r', str(fps), *render_limits.output_args(), '-y', str(clip_path)]
+
+                                logger.warning('Classic scene %d crop render failed; retrying with static center crop', i)
+                                static_proc = video_encoder.run_with_fallback(build_static, run)
+                                if static_proc.returncode == 0:
+                                    proc = static_proc
+                                    degrade_note = '动态构图渲染失败，已降级为居中构图成片'
+                                    if degrade_note not in warnings:
+                                        warnings.append(degrade_note)
                         if proc.returncode:
                             raise RuntimeError('渲染镜头失败：' + proc.stderr[-600:])
                         parts.append(clip_path)
@@ -738,19 +770,35 @@ def _encode_draft(
             concat.write_text(''.join(f"file {concat_quote(part)}\nduration {duration:.9f}\n" for part, duration in zip(parts, durations)), encoding='utf-8')
             # Encode AAC only once. Per-cut AAC packets add encoder delay and can
             # leave mismatched stream layouts when a selected interval is silent.
-            cmd = [get_ffmpeg_path(), '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(concat), '-map', '0:v:0', '-c:v', 'copy']
+            plain_audio_filter = 'aresample=48000:async=1:first_pts=0'
+            audio_filter = None
             if keep_audio:
                 # Preview and QA both expect -14 LUFS / -1 dBTP. Classic mixes measured
                 # around -22 LUFS when this pass was HTML-only. A failed measurement
                 # keeps the plain resample.
-                audio_filter = 'aresample=48000:async=1:first_pts=0'
                 measured = audio.measure_loudnorm(['-f', 'concat', '-safe', '0', '-i', str(concat)], project_cancellation.run, max(120, sum(durations)))
                 audio_filter = audio.loudnorm_filter(measured)
-                cmd += ['-map', '0:a:0', '-af', audio_filter, '-c:a', 'aac', '-b:a', '160k']
-            else:
-                cmd += ['-an']
-            cmd += ['-t', str(sum(durations)), '-movflags', '+faststart', '-y', str(partial)]
-            project_cancellation.run(cmd, check=True, capture_output=True, timeout=max(180, sum(durations)*2))
+
+            def _concat_cmd(af: str | None):
+                built_cmd = [get_ffmpeg_path(), '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(concat), '-map', '0:v:0', '-c:v', 'copy']
+                if keep_audio and af:
+                    built_cmd += ['-map', '0:a:0', '-af', af, '-c:a', 'aac', '-b:a', '160k']
+                else:
+                    built_cmd += ['-an']
+                built_cmd += ['-t', str(sum(durations)), '-movflags', '+faststart', '-y', str(partial)]
+                return built_cmd
+            concat_timeout = max(180, sum(durations) * 2)
+            try:
+                project_cancellation.run(_concat_cmd(audio_filter), check=True, capture_output=True, timeout=concat_timeout)
+            except subprocess.CalledProcessError:
+                if not keep_audio or not audio_filter or audio_filter == plain_audio_filter:
+                    raise
+                logger.warning('Concat loudnorm failed; retrying concat with plain audio resample')
+                try:
+                    partial.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                project_cancellation.run(_concat_cmd(plain_audio_filter), check=True, capture_output=True, timeout=concat_timeout)
             from backend.services.output_branding import append_outro
             body_seconds = None
             if brand_outro:

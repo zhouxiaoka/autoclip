@@ -397,6 +397,7 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
     read_detail = {'text': None}
     tried_substitute = False
     tried_frame_stepdown = False
+    tried_transient_retry = False
     tried_gemini_models: set[str] = {model.removeprefix('models/').strip().lower()}
     try:
         while True:
@@ -462,8 +463,11 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                 from backend.core.llm_retry import studio_code_for
                 from backend.core.upstream_errors import UpstreamErrorType, classify_upstream_error
                 info = classify_upstream_error(status, detail)
-                # Official Gemini retired preset / 2.5->3.x 404 or clip-job 503 fallback.
-                if native and status in (404, 503):
+                # Official Gemini retired preset / 2.5->3.x 404 or clip-job 429(rate-limit)/503 fallback.
+                if native and (
+                    status in (404, 503)
+                    or (status == 429 and info.error_type is not UpstreamErrorType.INSUFFICIENT_QUOTA)
+                ):
                     from backend.core.job_budget import clip_job_active
                     gemini_candidates = [
                         c for c in gemini_fallback_candidates(
@@ -474,10 +478,29 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                         if c not in tried_gemini_models
                     ]
                     if gemini_candidates:
-                        model = gemini_candidates[0]
-                        tried_gemini_models.add(model)
+                        can_fallback = True
+                        if status == 429:
+                            from backend.core.llm_degrade import consume_chunk_call
+                            can_fallback = consume_chunk_call()
+                        if can_fallback:
+                            model = gemini_candidates[0]
+                            tried_gemini_models.add(model)
+                            _telem['retries'] += 1
+                            body = build_body(model)
+                            continue
+                # Bounded single transient retry on 502/503/504 during an active clip job.
+                if status in (502, 503, 504) and not tried_transient_retry:
+                    from backend.core.job_budget import JobDurationExceeded, budget_expired, clip_job_active
+                    from backend.core.llm_degrade import consume_chunk_call
+                    if clip_job_active() and not budget_expired() and consume_chunk_call():
+                        tried_transient_retry = True
                         _telem['retries'] += 1
-                        body = build_body(model)
+                        logger.warning('Vision call hit transient HTTP %s; retrying once', status)
+                        checkpoint()
+                        time.sleep(1.0)
+                        checkpoint()
+                        if budget_expired():
+                            raise JobDurationExceeded() from None
                         continue
                 # The saved id is gone, or rejected image input on a preset model.
                 # Ask the account list once and retry that call once.
@@ -531,8 +554,37 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                             body = build_body(model)
                             continue
                     raise failure('timeout', '视觉模型连接超时，请检查网络后重试；原素材已保留') from None
+                if (
+                    isinstance(error.reason, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, EOFError, HTTPException))
+                    and not tried_transient_retry
+                ):
+                    from backend.core.job_budget import JobDurationExceeded, budget_expired, clip_job_active
+                    from backend.core.llm_degrade import consume_chunk_call
+                    if clip_job_active() and not budget_expired() and consume_chunk_call():
+                        tried_transient_retry = True
+                        _telem['retries'] += 1
+                        logger.warning('Vision URLError connection reset (%s); retrying once', type(error.reason).__name__)
+                        checkpoint()
+                        time.sleep(1.0)
+                        checkpoint()
+                        if budget_expired():
+                            raise JobDurationExceeded() from None
+                        continue
                 raise failure('connection', '无法连接视觉模型，请检查接口地址与网络后重试') from None
             except (OSError, EOFError, HTTPException):
+                if not tried_transient_retry:
+                    from backend.core.job_budget import JobDurationExceeded, budget_expired, clip_job_active
+                    from backend.core.llm_degrade import consume_chunk_call
+                    if clip_job_active() and not budget_expired() and consume_chunk_call():
+                        tried_transient_retry = True
+                        _telem['retries'] += 1
+                        logger.warning('Vision connection dropped transiently; retrying once')
+                        checkpoint()
+                        time.sleep(1.0)
+                        checkpoint()
+                        if budget_expired():
+                            raise JobDurationExceeded() from None
+                        continue
                 raise failure('connection', '视觉模型连接中断，请稍后重试；原素材已保留') from None
             except (ValueError, UnicodeError):
                 raise failure('invalid_response', '视觉模型返回了无法解析的响应，请检查接口兼容性后重试') from None
