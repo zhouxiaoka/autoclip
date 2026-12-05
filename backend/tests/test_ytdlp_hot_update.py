@@ -114,6 +114,24 @@ def test_update_and_reset_keep_loaded_release_intact_until_restart(tmp_path, mon
     assert (old_rel / "yt_dlp" / "__init__.py").is_file()
 
 
+def test_reset_persists_disabled_state_for_legacy_layout_until_next_startup(tmp_path, monkeypatch):
+    # Simulate legacy <runtime>/yt_dlp layout already loaded in sys.modules
+    _write_fake_ytdlp(yr.get_install_dir(), "2026.08.19")
+    assert yr.installed_override_version() == "2026.08.19"
+    monkeypatch.setitem(sys.modules, "yt_dlp", ModuleType("yt_dlp"))
+
+    res = yr.reset_to_bundled()
+    assert res["success"] is True
+    assert res["restart_required"] is True
+    assert yr.active_override_dir() is None
+    assert yr.installed_override_version() is None
+    # Legacy package stays intact until restart, then startup ensure_on_path() prunes it cleanly
+    assert (yr.get_install_dir() / "yt_dlp" / "__init__.py").is_file()
+    monkeypatch.delitem(sys.modules, "yt_dlp")
+    assert yr.ensure_on_path() is False
+    assert not (yr.get_install_dir() / "yt_dlp").exists()
+
+
 def test_failed_probe_preserves_previous_override_and_cleans_staging(tmp_path, monkeypatch):
     _install_active_release("2026.08.19")
 

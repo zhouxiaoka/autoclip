@@ -109,6 +109,17 @@ def _write_pointer(release_dir: Path, version: str) -> None:
         tmp.unlink(missing_ok=True)
 
 
+def _write_disabled_pointer() -> None:
+    root = get_install_dir()
+    root.mkdir(parents=True, exist_ok=True)
+    tmp = root / f"active-{uuid.uuid4().hex[:8]}.tmp"
+    try:
+        tmp.write_text(json.dumps({"disabled": True}, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, _pointer_path())
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def active_override_dir() -> Optional[Path]:
     """Path to the currently active immutable yt-dlp release directory, or None."""
     root = get_install_dir()
@@ -116,6 +127,8 @@ def active_override_dir() -> Optional[Path]:
     if pointer.is_file():
         try:
             data = json.loads(pointer.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("disabled"):
+                return None
             rel = str((data or {}).get("dir") or "").strip()
             if rel:
                 candidate = (root / rel).resolve()
@@ -159,6 +172,11 @@ def _prune_stale_releases(keep: Optional[Path]) -> None:
         for entry in list(root.iterdir()):
             if entry.is_dir() and entry.name.startswith("staging-"):
                 shutil.rmtree(entry, ignore_errors=True)
+        if keep is None:
+            legacy_pkg = root / "yt_dlp"
+            if legacy_pkg.is_dir():
+                shutil.rmtree(legacy_pkg, ignore_errors=True)
+            _pointer_path().unlink(missing_ok=True)
 
 
 def ensure_on_path() -> bool:
@@ -395,8 +413,12 @@ def reset_to_bundled() -> Dict[str, Any]:
     install_dir = get_install_dir()
     was_loaded = "yt_dlp" in sys.modules
     try:
-        _pointer_path().unlink(missing_ok=True)
-        if not was_loaded:
+        if was_loaded:
+            # Persist explicit disabled marker so even a legacy <runtime>/yt_dlp layout stays disabled
+            # until the next startup prunes it cleanly (without breaking deferred imports now).
+            _write_disabled_pointer()
+        else:
+            _pointer_path().unlink(missing_ok=True)
             # Safe to drop from sys.path and clean disk immediately when yt_dlp isn't loaded.
             root_resolved = install_dir.resolve()
             sys.path[:] = [
