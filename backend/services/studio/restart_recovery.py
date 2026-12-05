@@ -152,7 +152,13 @@ def auto_resume_interrupted_projects(
             continue
         if generation.get('restart_reason') in _AUTO_RESUME_SKIP_REASONS:
             continue
-        candidates.append((str(generation.get('finished_at') or ''), project_id, cfg, state))
+        recency = str(
+            generation.get('started_at')
+            or generation.get('created_at')
+            or generation.get('finished_at')
+            or ''
+        )
+        candidates.append((recency, project_id, cfg, state))
 
     candidates.sort(key=lambda item: item[0], reverse=True)
     resumed: list[str] = []
@@ -197,6 +203,13 @@ def auto_resume_interrupted_projects(
                 }
                 return True
 
+            def _sync_claimed_flow(data, *, _key=idempotency_key):
+                receipt = attempts.by_key(data, _key) or attempts.current(data)
+                if isinstance(receipt, dict) and receipt.get('flow_id'):
+                    guard = data.get('auto_resume')
+                    if isinstance(guard, dict):
+                        guard['flow_id'] = receipt['flow_id']
+
             if jobs.resumable_failed_variants(state):
                 if not store.change(project_id, _claim_auto_resume):
                     continue
@@ -207,6 +220,7 @@ def auto_resume_interrupted_projects(
                     'scope': 'failed_variants',
                 }
                 jobs.retry_failed_variants(project_id, retry=retry)
+                store.change(project_id, _sync_claimed_flow)
                 sync_project_completion(project_id)
                 resumed.append(project_id)
                 continue
@@ -232,6 +246,7 @@ def auto_resume_interrupted_projects(
                     browser=cfg.get('creative_browser'),
                     retry=retry,
                 )
+                store.change(project_id, _sync_claimed_flow)
                 resumed.append(project_id)
         except Exception as error:  # noqa: BLE001 - auto-resume must never block startup
             logger.warning('Studio auto-resume skipped %s: %s', project_id, type(error).__name__)

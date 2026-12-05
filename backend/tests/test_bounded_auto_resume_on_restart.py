@@ -211,9 +211,15 @@ def test_auto_resume_caps_concurrent_projects_and_skips_missing_source(sessions,
     shutdown_marker._consumed.clear()
     shutdown_marker._restart_cached.clear()
     _seed_project(sessions, _render_interrupted_state(flow_id='f1'), project_id='p1', create_video=False)
-    _seed_project(sessions, _render_interrupted_state(flow_id='f2'), project_id='p2', create_video=True)
-    _seed_project(sessions, _render_interrupted_state(flow_id='f3'), project_id='p3', create_video=True)
-    _seed_project(sessions, _render_interrupted_state(flow_id='f4'), project_id='p4', create_video=True)
+    s2 = _render_interrupted_state(flow_id='f2')
+    s2['generation']['started_at'] = '2026-12-05T01:00:00+00:00'
+    s3 = _render_interrupted_state(flow_id='f3')
+    s3['generation']['started_at'] = '2026-12-05T03:00:00+00:00'
+    s4 = _render_interrupted_state(flow_id='f4')
+    s4['generation']['started_at'] = '2026-12-05T02:00:00+00:00'
+    _seed_project(sessions, s2, project_id='p2', create_video=True)
+    _seed_project(sessions, s3, project_id='p3', create_video=True)
+    _seed_project(sessions, s4, project_id='p4', create_video=True)
 
     recovered = reconcile_interrupted_projects(sessions)
     assert set(recovered) == {'p1', 'p2', 'p3', 'p4'}
@@ -223,7 +229,7 @@ def test_auto_resume_caps_concurrent_projects_and_skips_missing_source(sessions,
     monkeypatch.setattr('backend.services.studio.project_completion.sync_project_completion', lambda _pid: None)
 
     resumed = restart_recovery.auto_resume_interrupted_projects(recovered, session_factory=sessions, max_projects=2)
-    assert len(resumed) == 2
+    assert resumed == ['p3', 'p4']
     assert 'p1' not in resumed
-    assert len(called) == 2
+    assert called == ['p3', 'p4']
     assert attempts.RETRYABLE_PARENT == ('failed', 'partial')
