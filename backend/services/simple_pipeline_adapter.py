@@ -410,11 +410,17 @@ class SimplePipelineAdapter:
         if isinstance(error, (ModelResponseInvalid, ClipFinderError)):
             return True
         if isinstance(error, PipelineFailure):
+            if getattr(error, 'http_status', None) is not None or getattr(error, 'upstream_error_type', None):
+                return False
             stage = (error.stage or '').upper()
             code = (error.code or '').strip().lower()
             if stage not in ('OUTLINE', 'ANALYZE'):
                 return False
-            return code in ('', 'invalid_response', 'outline_empty', 'timeline_empty', 'score_empty')
+            if code in ('invalid_response', 'outline_empty', 'timeline_empty', 'score_empty'):
+                return True
+            if not code and getattr(error, 'hint', '') == HINT_LOWER_THRESHOLD:
+                return True
+            return False
         return False
 
     def _find_clips_in_one_pass(self, srt_path: Path, metadata_dir: Path, platform_min_sec=None, platform_min_label=''):

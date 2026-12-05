@@ -1482,19 +1482,24 @@ def _can_fallback_visual_to_subtitle(error, video, plan) -> bool:
     Never masks cancellation, job budget exhaustion, auth/quota/bad-endpoint errors, or silent
     videos lacking an SRT. Also requires either an existing input.srt or ready transcription.
     """
+    from backend.core.failure_attribution import ModelResponseInvalid
     from backend.core.job_budget import JobDurationExceeded
     from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
     from backend.services.studio import readiness
 
     if isinstance(error, (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded)):
         return False
+    # Only degrade on visual model / frame / response failures — keep bare ValueError("没有找到可用镜头")
+    # so silent-source / explicit-visual diagnostics stay intact.
+    if not isinstance(error, (VisionRequestError, ModelResponseInvalid, intelligence.FrameExtractError, TimeoutError)):
+        return False
     direct_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
     code = (studio_error_code(error) or '').strip().lower()
-    non_fallback_codes = {'invalid_key', 'forbidden', 'insufficient_quota', 'bad_endpoint', 'cancelled', 'service_restarted'}
+    non_fallback_codes = {
+        'authentication', 'invalid_key', 'forbidden', 'insufficient_quota',
+        'bad_endpoint', 'cancelled', 'service_restarted',
+    }
     if code in non_fallback_codes or direct_code in non_fallback_codes:
-        return False
-    direct_status = getattr(error, 'http_status', None) or getattr(error, 'status_code', None)
-    if direct_status in {401, 402, 403, 404}:
         return False
     ctx = studio_failure_context(error, 'production') or {}
     if ctx.get('http_status') in {401, 402, 403, 404}:
