@@ -317,15 +317,24 @@ def test_connection_assignment(body: ConnectionTestRequest):
             from backend.core.failure_codes import UserFacingError
             from backend.services.studio.intelligence import VisionRequestError
             from backend.services.provider_validation import VISION_BLOCK_MESSAGE
-            endpoint = ai_models.chat_endpoint(connection, body.model)
+            tested_model = getattr(result, 'validated_model', None) or body.model
+            endpoint = ai_models.chat_endpoint(connection, tested_model)
             from backend.services.studio.failure_identity import connection_identity
             from backend.services.studio.vision_settings import testing_identity
             # the tested connection's own identity, never inferred from its hostname.
             vision = None
             vision_status = None
             try:
-                with testing_identity(connection_identity(connection, body.model)):
-                    vision = test(VisionSettingsInput(mode='custom', **endpoint))
+                with testing_identity(connection_identity(connection, tested_model)):
+                    vision_input = VisionSettingsInput(mode='custom', **endpoint)
+                    if endpoint.get('auth_mode') == 'oauth_siwc':
+                        vision = test(
+                            vision_input,
+                            auth_mode='oauth_siwc',
+                            connection_id=str(endpoint.get('connection_id') or connection.id),
+                        )
+                    else:
+                        vision = test(vision_input)
             except VisionRequestError as exc:
                 vision_status = exc.http_status
                 if (
