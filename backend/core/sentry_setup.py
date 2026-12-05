@@ -115,6 +115,11 @@ def studio_error_code(error: Exception) -> str:
     from backend.core.failure_attribution import ModelResponseInvalid
     if isinstance(error, ModelResponseInvalid):
         return ModelResponseInvalid.error_code  # 200 + content failed validation -> a model code
+    from backend.core.failure_codes import UserFacingError
+    if isinstance(error, UserFacingError):
+        code = getattr(error, "code", None)
+        if isinstance(code, str) and code in STUDIO_ERROR_CODES:
+            return code
     # A blank or unreadable model body (api88 and other gateways) is not a bad
     # user input. "validation" would tell them to change the video.
     if _empty_model_reply(error):
@@ -126,11 +131,6 @@ def studio_error_code(error: Exception) -> str:
         PydanticValidationError = ()
     if PydanticValidationError and isinstance(error, PydanticValidationError):
         return "invalid_response"
-    from backend.core.failure_codes import UserFacingError
-    if isinstance(error, UserFacingError):
-        code = getattr(error, "code", None)
-        if isinstance(code, str) and code in STUDIO_ERROR_CODES:
-            return code
     if isinstance(error, ValueError):
         return "validation"
     io_code = _local_io_code(error)
