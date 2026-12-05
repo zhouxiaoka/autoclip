@@ -89,11 +89,17 @@ def ensure_ready(*, wait_sec: float = 90.0) -> bool:
 
 
 def _safe_unlink(path: Path) -> None:
-    """Best-effort cleanup that cannot mask timeout fallbacks or cancellation on Windows."""
-    try:
-        path.unlink(missing_ok=True)
-    except OSError as exc:
-        logger.debug('Could not immediately remove partial matte %s: %s', path, exc)
+    """Best-effort cleanup with short retry for Windows handle release; never masks fallback/cancel."""
+    import time
+    for attempt in range(4):
+        try:
+            path.unlink(missing_ok=True)
+            return
+        except OSError as exc:
+            if attempt == 3:
+                logger.debug('Could not remove partial matte %s after retries: %s', path, exc)
+                return
+            time.sleep(0.08 * (attempt + 1))
 
 
 def generate_scene_matte(
@@ -126,7 +132,7 @@ def generate_scene_matte(
     cfg = {
         'framing_runtime_dir': str(framing.get_install_dir()),
         'ffmpeg': get_ffmpeg_path(),
-        'model': str(MODEL),
+        'onnx_path': str(MODEL),
         'video': str(video),
         'dest': str(dest),
         'start': float(start),

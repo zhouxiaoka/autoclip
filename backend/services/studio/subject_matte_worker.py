@@ -27,7 +27,7 @@ def run_worker(cfg: dict) -> int:
 
     video = Path(cfg['video'])
     dest = Path(cfg['dest'])
-    model = Path(cfg['model'])
+    onnx_path = Path(cfg['onnx_path'])
     ffmpeg = str(cfg['ffmpeg'])
     start = float(cfg['start'])
     duration = float(cfg['duration'])
@@ -37,7 +37,7 @@ def run_worker(cfg: dict) -> int:
     work_w = int(cfg.get('work_w') or 270)
     work_h = int(cfg.get('work_h') or 480)
 
-    if duration <= 0 or not model.is_file():
+    if duration <= 0 or not onnx_path.is_file():
         return 2
 
     dec_graph = f'{picture_filter};[{picture_label}]fps={fps},scale={work_w}:{work_h}:flags=bilinear,format=rgb24[m_in]'
@@ -57,7 +57,7 @@ def run_worker(cfg: dict) -> int:
     dec = None
     enc = None
     try:
-        net = cv2.dnn.readNetFromONNX(str(model))
+        net = cv2.dnn.readNetFromONNX(str(onnx_path))
         dec = subprocess.Popen(dec_cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         enc = subprocess.Popen(enc_cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         assert dec.stdout is not None and enc.stdin is not None
