@@ -279,7 +279,7 @@ export function upsertEditableCueText(
   }
 
   const audienceLang: Packaging['audience_language'] =
-    draft.language === 'zh' ? 'zh' : draft.language === 'ja' ? 'ja' : 'en'
+    draft.language === 'zh' ? 'zh' : draft.language === 'ja' ? 'ja' : draft.language === 'fa' ? 'fa' : 'en'
   const baseCues = visibleCues
     .filter(c => c.end > c.start && c.text.trim())
     .slice(0, 600)

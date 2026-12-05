@@ -82,16 +82,22 @@ def _tags(raw: Any, rules: PostRules, *, evidence: str | None = None) -> list[st
     tags, seen = [], set()
     evidence = unicodedata.normalize('NFKC', evidence).casefold() if evidence is not None else None
     for item in raw if isinstance(raw, list) else []:
-        tag = re.sub(r'[#\s]+', '', _clean(item))[:TAG_CHARS]
+        cleaned_item = re.sub(r'#+', '', _clean(item)).strip()
+        tag = re.sub(r'\s+', '', cleaned_item)[:TAG_CHARS]
         if evidence is not None:
             literal = unicodedata.normalize('NFKC', tag).casefold()
+            phrase = unicodedata.normalize('NFKC', cleaned_item).casefold()
             # Local uploads have no verified identity metadata. A model-generated
             # reference title cannot justify a person or company hashtag.
-            if not literal or (re.search(r'[\u3040-\u30ff\u3400-\u9fff]', literal) is not None
-                               and literal not in evidence):
+            if not literal:
                 continue
-            if not re.search(r'[\u3040-\u30ff\u3400-\u9fff]', literal) and not re.search(
-                    rf'(?<!\w){re.escape(literal)}(?!\w)', evidence):
+            if re.search(r'[\u3040-\u30ff\u3400-\u9fff]', literal) is not None:
+                if literal not in evidence:
+                    continue
+            elif not (
+                re.search(rf'(?<!\w){re.escape(literal)}(?!\w)', evidence)
+                or (phrase != literal and re.search(rf'(?<!\w){re.escape(phrase)}(?!\w)', evidence))
+            ):
                 continue
         if tag and tag.lower() not in seen:
             seen.add(tag.lower())
@@ -99,7 +105,7 @@ def _tags(raw: Any, rules: PostRules, *, evidence: str | None = None) -> list[st
     return tags[:rules.tags[1]]
 
 
-FOREIGN_FOR_EN = re.compile(r'[\u3040-\u30ff\u3400-\u9fff]')
+FOREIGN_FOR_EN = re.compile(r'[\u3040-\u30ff\u3400-\u9fff\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff]')
 SOURCE_ATTRIBUTION = re.compile(
     r'出自|出处|摘自|来源\s*[:：]|[《【\[]\s*[》】\]]|'
     r'\bsource\s*:|\b(?:from|on)\s+(?:the\s+)?[^.!?\n]{0,100}\b(?:podcast|show|channel|interview)\b',
