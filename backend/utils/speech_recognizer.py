@@ -154,6 +154,91 @@ def vad_backend_failed(exc: BaseException) -> bool:
     return "vad.py" in blob or "onnxruntime" in blob
 
 
+def _should_decode_with_ffmpeg(exc: BaseException, video_path: Path) -> bool:
+    """Detect PyAV container/codec/API failures that bundled ffmpeg can decode cleanly."""
+    if not video_path.exists() or isinstance(exc, (MemoryError, PermissionError)):
+        return False
+    if vad_backend_failed(exc):
+        return False
+    if isinstance(exc, TypeError) and 'metadata_errors' in str(exc):
+        return True
+    module = type(exc).__module__ or ''
+    if module == 'av' or module.startswith('av.'):
+        return True
+    low = f"{type(exc).__name__} {exc}".lower()
+    return any(
+        tok in low
+        for tok in (
+            'invaliddataerror',
+            'invalid data found',
+            'could not open',
+            'averror',
+            'moov atom',
+            'ebml',
+            'end of file',
+        )
+    )
+
+
+def _decode_audio_via_ffmpeg(video_path: Path, clock, cause: BaseException):
+    """Decode video audio to 16kHz mono float32 PCM using bundled ffmpeg via a temp WAV file."""
+    import tempfile
+    import wave
+    import numpy as np
+    from backend.core import project_cancellation
+
+    left = clock.remaining()
+    if left <= 0:
+        clock.check()
+    with tempfile.TemporaryDirectory(prefix='autoclip-whisper-pcm-', ignore_cleanup_errors=True) as tmp_dir:
+        wav_path = Path(tmp_dir) / 'audio.wav'
+        try:
+            decoded = project_cancellation.run(
+                [
+                    get_ffmpeg_path(),
+                    '-nostdin',
+                    '-v',
+                    'error',
+                    '-y',
+                    '-i',
+                    str(video_path),
+                    '-vn',
+                    '-ac',
+                    '1',
+                    '-ar',
+                    '16000',
+                    '-c:a',
+                    'pcm_s16le',
+                    str(wav_path),
+                ],
+                capture_output=True,
+                timeout=left,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            _fail_whisper_clock(clock)
+        if decoded.returncode or not wav_path.is_file() or wav_path.stat().st_size <= 44:
+            raise SpeechRecognitionError(
+                "Whisper 无法解码视频音轨。请确认视频有可播放的人声，或导入 SRT 字幕。"
+            ) from cause
+        try:
+            with wave.open(str(wav_path), 'rb') as wf:
+                if wf.getsampwidth() != 2:
+                    raise SpeechRecognitionError(
+                        "Whisper 无法解码视频音轨。请确认视频有可播放的人声，或导入 SRT 字幕。"
+                    ) from cause
+                raw_pcm = wf.readframes(wf.getnframes())
+        except (wave.Error, OSError) as wav_err:
+            raise SpeechRecognitionError(
+                "Whisper 无法解码视频音轨。请确认视频有可播放的人声，或导入 SRT 字幕。"
+            ) from wav_err
+    if not raw_pcm:
+        raise SpeechRecognitionError(
+            "Whisper 无法解码视频音轨。请确认视频有可播放的人声，或导入 SRT 字幕。"
+        ) from cause
+    return np.frombuffer(raw_pcm, np.int16).astype(np.float32) / 32768.0
+
+
 _SRT_TIMESTAMP = re.compile(
     r"^\d{2}:\d{2}:\d{2}[,.]\d{3}\s+-->\s+\d{2}:\d{2}:\d{2}[,.]\d{3}"
 )
@@ -746,30 +831,18 @@ class SpeechRecognizer:
                             seg_iter, info = model.transcribe(
                                 audio_input, language=language, vad_filter=vad_filter, word_timestamps=True,
                             )
-                        except TypeError as exc:
-                            if 'metadata_errors' not in str(exc) or not isinstance(audio_input, str):
+                        except stop_errors:
+                            raise
+                        except Exception as exc:  # noqa: BLE001
+                            if not isinstance(audio_input, str) or not _should_decode_with_ffmpeg(exc, video_path):
                                 raise
-                            # Existing installations may already contain PyAV 19. Decode
-                            # with the bundled ffmpeg instead; don't patch global av.open.
-                            # The decode shares this Whisper cap (a timeout of 0 used to
-                            # fall through to 300s and then run with no further limit).
-                            import numpy as np
-                            left = clock.remaining()
-                            if left <= 0:
-                                clock.check()
-                            try:
-                                decoded = subprocess.run(
-                                    [get_ffmpeg_path(), '-nostdin', '-v', 'error', '-i', str(video_path),
-                                     '-vn', '-ac', '1', '-ar', '16000', '-f', 's16le', '-'],
-                                    capture_output=True, timeout=left, check=False,
-                                )
-                            except subprocess.TimeoutExpired:
-                                _fail_whisper_clock(clock)
-                            if decoded.returncode or not decoded.stdout:
-                                raise SpeechRecognitionError(
-                                    "Whisper 无法解码视频音轨。请确认视频有可播放的人声，或导入 SRT 字幕。"
-                                ) from exc
-                            audio_input = np.frombuffer(decoded.stdout, np.int16).astype(np.float32) / 32768.0
+                            # Existing installations may contain PyAV 19 or a container/codec that
+                            # PyAV fails to open. Decode with bundled ffmpeg into 16kHz PCM instead.
+                            logger.warning(
+                                "Whisper PyAV 解码失败（%s），改用内置 ffmpeg 提取音轨重试",
+                                type(exc).__name__,
+                            )
+                            audio_input = _decode_audio_via_ffmpeg(video_path, clock, exc)
                             clock.check()
                             seg_iter, info = model.transcribe(
                                 audio_input, language=language, vad_filter=vad_filter, word_timestamps=True,
@@ -1143,15 +1216,58 @@ def generate_subtitle_for_video(video_path: Path, output_path: Optional[Path] = 
         logger.info('Local ASR completed: provider=sensevoice_local model=SenseVoiceSmall seconds=%.2f reason=%s', elapsed, reason)
         return result
 
+    def _local_whisper_ready_model(preferred: Optional[str] = None) -> Optional[str]:
+        try:
+            from backend.services import whisper_runtime
+            from backend.services.whisper_model_manager import canonical_model_name, get_model_manager
+            if whisper_runtime.get_status().get('status') != 'installed':
+                return None
+            manager = get_model_manager()
+            valid_models = {'tiny', 'base', 'small', 'medium', 'large', 'large-v3'}
+            candidates: list[str] = []
+            if preferred:
+                canon = canonical_model_name(preferred)
+                if canon in valid_models:
+                    candidates.append(canon)
+            for name in ('base', 'small', 'tiny', 'medium', 'large-v3'):
+                if name not in candidates:
+                    candidates.append(name)
+            for name in candidates:
+                if name in manager.model_configs and manager.get_local_model_path(name) is not None:
+                    return name
+        except Exception:  # noqa: BLE001
+            return None
+        return None
+
+    def _is_fallback_eligible_speech_error(exc: SpeechRecognitionError) -> bool:
+        from backend.pipeline import media_precheck
+        msg = str(exc or '')
+        if media_precheck.is_no_audio_text(msg):
+            return False
+        if any(token in msg for token in ('已超过时间上限', '转写超时', '未识别出任何语音', '没有从这段视频')):
+            return False
+        return True
+
+    tried_sensevoice = False
     if method == 'sensevoice_local' or method == 'auto' and selection and selection.provider == 'sensevoice_local':
-        return _run_sensevoice_local('selected')
+        tried_sensevoice = True
+        try:
+            return _run_sensevoice_local('selected')
+        except SpeechRecognitionError as sv_err:
+            fallback_model = _local_whisper_ready_model(model) if (method == 'auto' and _is_fallback_eligible_speech_error(sv_err)) else None
+            if not fallback_model:
+                raise
+            logger.warning('SenseVoice local ASR failed; falling back to installed Whisper model=%s: %s', fallback_model, sv_err)
+            method = 'whisper_local'
+            model = fallback_model
+            enable_fallback = False
     if method == 'auto' and selection and selection.provider == 'cloud':
         from backend.services.cloud_transcription import transcribe
         return transcribe(Path(video_path), output_path, model_settings, language, timeout)
     local_selected = bool(selection and selection.provider == 'whisper_local')
     if method == 'auto' and local_selected:
         method = 'whisper_local'
-    if method in ('auto', 'whisper_local'):
+    if not tried_sensevoice and method in ('auto', 'whisper_local'):
         use_sensevoice_fallback = False
         try:
             from backend.services import sensevoice_runtime, whisper_runtime
@@ -1216,7 +1332,24 @@ def generate_subtitle_for_video(video_path: Path, output_path: Optional[Path] = 
     from backend.core import llm_usage
     started = time.monotonic()
     logger.info('Local ASR started: provider=%s model=%s language=%s', config.method.value, config.model, language)
-    result = recognizer.generate_subtitle(video_path, output_path, config)
+    try:
+        result = recognizer.generate_subtitle(video_path, output_path, config)
+    except SpeechRecognitionError as whisper_err:
+        if (
+            config.method == SpeechRecognitionMethod.WHISPER_LOCAL
+            and not tried_sensevoice
+            and _is_fallback_eligible_speech_error(whisper_err)
+        ):
+            sv_ready = False
+            try:
+                from backend.services import sensevoice_runtime
+                sv_ready = sensevoice_runtime.status().get('status') == 'ready'
+            except Exception:  # noqa: BLE001
+                sv_ready = False
+            if sv_ready:
+                logger.warning('Whisper local ASR failed at runtime; falling back to ready SenseVoice: %s', whisper_err)
+                return _run_sensevoice_local('whisper_runtime_fallback')
+        raise
     elapsed = round(time.monotonic() - started, 2)
     record_asr_info(asr_provider=config.method.value, asr_model=str(config.model or ''), asr_route='local')
     llm_usage.record_asr(config.method.value, str(config.model or ''), route='local', seconds=elapsed)
