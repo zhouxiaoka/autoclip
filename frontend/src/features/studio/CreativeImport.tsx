@@ -450,7 +450,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       trackImportPreviewShown({
         route: preview.preview_route,
         duration_bucket: durationBucket(preview.duration),
-        has_platform_subtitle: !!preview.has_manual_subtitle,
+        has_platform_subtitle: !!(preview.has_manual_subtitle || preview.has_auto_subtitle),
       })
       return preview
     } catch (e) {

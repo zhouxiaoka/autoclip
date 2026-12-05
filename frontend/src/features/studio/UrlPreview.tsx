@@ -13,6 +13,7 @@ export type UrlInspectPreview = {
   duration?: number | null
   thumbnail?: string | null
   has_manual_subtitle?: boolean
+  has_auto_subtitle?: boolean
   has_audio?: boolean | null
   preview_route: PreviewRouteKind
   recommended_analysis?: 'subtitle' | 'visual'

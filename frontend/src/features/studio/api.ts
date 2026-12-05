@@ -73,6 +73,7 @@ export const studioApi = {
     duration?: number | null
     thumbnail?: string | null
     has_manual_subtitle?: boolean
+    has_auto_subtitle?: boolean
     has_audio?: boolean | null
     language?: string | null
     max_height?: number | null
