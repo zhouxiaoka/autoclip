@@ -453,6 +453,9 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
                 info, status, retry_after = classify_for_retry(error)
                 if _is_context_too_long(error, status) and depth < max_split_depth and last - first >= 4:
                     return _split_and_run(first, last, depth)
+                if info.error_type.value == 'timeout' and depth < max_split_depth and last - first >= 4:
+                    logger.warning('Clip finder window %s-%s timed out; splitting into smaller halves', first, last)
+                    return _split_and_run(first, last, depth)
                 if _is_content_filtered(error, status) and (multi_window or depth > 0):
                     logger.warning('Clip finder window %s-%s blocked by content moderation; skipping window', first, last)
                     return None
@@ -462,7 +465,7 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
                     from .concurrency import note_rate_limited
                     note_rate_limited()
                 if transport_retries >= max_transport_retries:
-                    if multi_window:
+                    if multi_window or depth > 0:
                         logger.warning('Clip finder window %s-%s exhausted transient retries; dropping window only', first, last)
                         with failure_lock:
                             transient_failures.append(error)

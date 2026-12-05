@@ -22,7 +22,7 @@ from backend.core.project_cancellation import JobStopped, ProjectDeleted, Servic
 logger = failure_logger(__name__)
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
-TRANSIENT_HTTP_STATUSES = frozenset({502, 503, 504, 520, 522, 524})
+TRANSIENT_HTTP_STATUSES = frozenset({408, 502, 503, 504, 520, 521, 522, 524, 525, 526})
 RETRY_BACKOFFS_SEC = (0.6, 1.5)
 
 # 1x1 transparent PNG used for zero-cost optional vision capability self-probing.
@@ -233,6 +233,15 @@ def _classify_http_error(
             body=raw_body,
             upstream_code=err_code or "permission_denied",
         )
+    if status_code == 408:
+        return ResponsesTransportError(
+            "timeout",
+            err_msg or "ChatGPT request timed out (HTTP 408).",
+            http_status=status_code,
+            retryable=True,
+            body=raw_body,
+            upstream_code=err_code or "request_timeout",
+        )
     if status_code in TRANSIENT_HTTP_STATUSES or status_code >= 500:
         return ResponsesTransportError(
             "upstream_transient",
@@ -321,6 +330,7 @@ def _parse_sse_response(response: requests.Response, *, model: str, has_images: 
     completed = False
     usage: Optional[dict[str, Any]] = None
     resolved_model = model
+    finish_reason = "stop"
     data_lines: list[str] = []
 
     def _append_text(piece: str) -> None:
@@ -331,6 +341,30 @@ def _parse_sse_response(response: requests.Response, *, model: str, has_images: 
         if total_bytes > MAX_RESPONSE_BYTES:
             raise ResponsesTransportError("response_too_large", "ChatGPT response exceeded size limit.")
         chunks.append(piece)
+
+    def _finish_incomplete(resp_obj: Any) -> bool:
+        nonlocal completed, usage, resolved_model, finish_reason
+        details = resp_obj.get("incomplete_details") if isinstance(resp_obj, dict) else None
+        reason = str(details.get("reason") or "").lower() if isinstance(details, dict) else ""
+        if reason == "max_output_tokens":
+            if not chunks:
+                fallback = _extract_completed_text(resp_obj)
+                if fallback:
+                    _append_text(fallback)
+            if chunks:
+                if isinstance(resp_obj, dict):
+                    usage = _normalize_usage(resp_obj.get("usage"))
+                    if isinstance(resp_obj.get("model"), str) and resp_obj["model"]:
+                        resolved_model = resp_obj["model"]
+                finish_reason = "length"
+                completed = True
+                return True
+        raise ResponsesTransportError(
+            "response_incomplete",
+            "ChatGPT stopped before completing the response.",
+            http_status=response.status_code,
+            retryable=True,
+        )
 
     def process_event(raw_data: str) -> bool:
         nonlocal completed, usage, resolved_model
@@ -360,12 +394,7 @@ def _parse_sse_response(response: requests.Response, *, model: str, has_images: 
                 if status == "failed" or resp_obj.get("error"):
                     raise _classify_http_error(response.status_code, resp_obj, has_images=has_images)
                 if status == "incomplete":
-                    raise ResponsesTransportError(
-                        "response_incomplete",
-                        "ChatGPT stopped before completing the response.",
-                        http_status=response.status_code,
-                        retryable=True,
-                    )
+                    return _finish_incomplete(resp_obj)
             if not chunks:
                 fallback = _extract_completed_text(resp_obj)
                 if fallback:
@@ -380,12 +409,7 @@ def _parse_sse_response(response: requests.Response, *, model: str, has_images: 
             detail = event.get("response") if etype == "response.failed" else event
             raise _classify_http_error(response.status_code, detail, has_images=has_images)
         elif etype == "response.incomplete":
-            raise ResponsesTransportError(
-                "response_incomplete",
-                "ChatGPT stopped before completing the response.",
-                http_status=response.status_code,
-                retryable=True,
-            )
+            return _finish_incomplete(event.get("response"))
         return False
 
     from backend.core.llm_stream import budget_watch
@@ -430,7 +454,7 @@ def _parse_sse_response(response: requests.Response, *, model: str, has_images: 
         content="".join(chunks),
         usage=usage,
         model=resolved_model,
-        finish_reason="stop",
+        finish_reason=finish_reason,
     )
 
 
@@ -508,7 +532,30 @@ def call_responses_stream(
     refreshed_on_401 = False
     transient_attempt = 0
 
+    def _can_retry_transient() -> bool:
+        from backend.core.job_budget import budget_expired
+        from backend.core.project_cancellation import checkpoint
+        checkpoint()
+        return transient_attempt < len(RETRY_BACKOFFS_SEC) and not budget_expired()
+
+    def _sleep_for_retry() -> bool:
+        nonlocal transient_attempt
+        if not _can_retry_transient():
+            return False
+        time.sleep(RETRY_BACKOFFS_SEC[transient_attempt])
+        transient_attempt += 1
+        from backend.core.job_budget import budget_expired
+        from backend.core.project_cancellation import checkpoint
+        checkpoint()
+        return not budget_expired()
+
+    from backend.core.job_budget import JobDurationExceeded, budget_expired
+    from backend.core.project_cancellation import checkpoint
+
     while True:
+        checkpoint()
+        if budget_expired():
+            raise JobDurationExceeded()
         token = token_provider(refreshed_on_401)
         headers = {
             "Authorization": f"Bearer {token}",
@@ -517,14 +564,18 @@ def call_responses_stream(
         }
         try:
             resp = _post_stream(url, headers, payload, timeout=timeout)
+        except requests.exceptions.ConnectTimeout:
+            if _sleep_for_retry():
+                continue
+            raise ResponsesTransportError("timeout", "ChatGPT response timed out.", retryable=True) from None
         except requests.exceptions.Timeout:
             raise ResponsesTransportError("timeout", "ChatGPT response timed out.", retryable=True) from None
         except (requests.RequestException, urllib3.exceptions.HTTPError, http.client.HTTPException):
-            if transient_attempt < len(RETRY_BACKOFFS_SEC):
-                time.sleep(RETRY_BACKOFFS_SEC[transient_attempt])
-                transient_attempt += 1
+            if _sleep_for_retry():
                 continue
             raise ResponsesTransportError("network_error", "Could not reach ChatGPT.", retryable=True) from None
+        except (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded):
+            raise
         except Exception as exc:  # noqa: BLE001
             logger.warning("SIWC /v1/responses post failed unexpectedly: exc=%s", type(exc).__name__)
             raise ResponsesTransportError(
@@ -537,9 +588,7 @@ def call_responses_stream(
             if resp.status_code == 401 and not refreshed_on_401:
                 refreshed_on_401 = True
                 continue
-            if resp.status_code in TRANSIENT_HTTP_STATUSES and transient_attempt < len(RETRY_BACKOFFS_SEC):
-                time.sleep(RETRY_BACKOFFS_SEC[transient_attempt])
-                transient_attempt += 1
+            if resp.status_code in TRANSIENT_HTTP_STATUSES and _sleep_for_retry():
                 continue
             if resp.status_code < 200 or resp.status_code >= 300:
                 try:
@@ -551,9 +600,7 @@ def call_responses_stream(
         except requests.exceptions.Timeout:
             raise ResponsesTransportError("timeout", "ChatGPT response timed out.", retryable=True) from None
         except (requests.RequestException, urllib3.exceptions.HTTPError, http.client.HTTPException):
-            if transient_attempt < len(RETRY_BACKOFFS_SEC):
-                time.sleep(RETRY_BACKOFFS_SEC[transient_attempt])
-                transient_attempt += 1
+            if _sleep_for_retry():
                 continue
             raise ResponsesTransportError(
                 "stream_interrupted",
@@ -562,12 +609,14 @@ def call_responses_stream(
                 retryable=True,
             ) from None
         except ResponsesTransportError as exc:
-            if exc.retryable and exc.code in ("stream_interrupted", "upstream_transient") and transient_attempt < len(RETRY_BACKOFFS_SEC):
-                time.sleep(RETRY_BACKOFFS_SEC[transient_attempt])
-                transient_attempt += 1
+            if (
+                exc.retryable
+                and exc.code in ("stream_interrupted", "upstream_transient", "response_incomplete", "invalid_stream")
+                and _sleep_for_retry()
+            ):
                 continue
             raise
-        except (JobStopped, ProjectDeleted, ServiceRestarted):
+        except (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded):
             raise
         except Exception as exc:  # noqa: BLE001
             logger.warning(
