@@ -215,7 +215,7 @@ def _decoded_video_seconds(path, fps, expected) -> float:
     try:
         decoded = project_cancellation.run(
             [get_ffmpeg_path(), '-v', 'error', '-xerror', '-nostats', '-progress', 'pipe:1',
-             '-i', str(path), '-fps_mode', 'passthrough', '-enc_time_base', '-1', '-f', 'null', '-'],
+             '-i', str(path), '-fps_mode', 'passthrough', '-enc_time_base:v', 'demux', '-f', 'null', '-'],
             check=True, capture_output=True, timeout=max(120, (expected or 0) * 2))
     except (subprocess.CalledProcessError, OSError):
         raise UserFacingError('渲染输出无效，请重新导出') from None
