@@ -726,6 +726,8 @@ def _encode_draft(
                                     static_cmd += ['-map', '[audioout]', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2']
                                 else:
                                     static_cmd += ['-an']
+                                if draft.caption_mask:
+                                    static_graph, _ = _mask_captions(static_graph, draft.caption_mask)
                                 static_cmd += ['-filter_complex', static_graph]
 
                                 def build_static(name, base=static_cmd, clip_path=clip_path, pack_name=pack_name, fps=target_fps):
@@ -769,6 +771,13 @@ def _encode_draft(
             # Encode AAC only once. Per-cut AAC packets add encoder delay and can
             # leave mismatched stream layouts when a selected interval is silent.
             plain_audio_filter = 'aresample=48000:async=1:first_pts=0'
+            audio_filter = None
+            if keep_audio:
+                # Preview and QA both expect -14 LUFS / -1 dBTP. Classic mixes measured
+                # around -22 LUFS when this pass was HTML-only. A failed measurement
+                # keeps the plain resample.
+                measured = audio.measure_loudnorm(['-f', 'concat', '-safe', '0', '-i', str(concat)], project_cancellation.run, max(120, sum(durations)))
+                audio_filter = audio.loudnorm_filter(measured)
 
             def _concat_cmd(af: str | None):
                 built_cmd = [get_ffmpeg_path(), '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(concat), '-map', '0:v:0', '-c:v', 'copy']
@@ -778,14 +787,6 @@ def _encode_draft(
                     built_cmd += ['-an']
                 built_cmd += ['-t', str(sum(durations)), '-movflags', '+faststart', '-y', str(partial)]
                 return built_cmd
-
-            audio_filter = None
-            if keep_audio:
-                # Preview and QA both expect -14 LUFS / -1 dBTP. Classic mixes measured
-                # around -22 LUFS when this pass was HTML-only. A failed measurement
-                # keeps the plain resample.
-                measured = audio.measure_loudnorm(['-f', 'concat', '-safe', '0', '-i', str(concat)], project_cancellation.run, max(120, sum(durations)))
-                audio_filter = audio.loudnorm_filter(measured)
             concat_timeout = max(180, sum(durations) * 2)
             try:
                 project_cancellation.run(_concat_cmd(audio_filter), check=True, capture_output=True, timeout=concat_timeout)
