@@ -92,28 +92,12 @@ pub fn setup_system_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Erro
                     }
                 }
                 "stop_backend" => {
-                    // 停止后端服务
-                    let backend_manager = app.state::<crate::BackendManager>();
-                    match backend_manager.stop() {
-                        Ok(_) => {
-                            println!("后端服务停止成功");
-                        }
-                        Err(e) => {
-                            eprintln!("后端服务停止失败: {}", e);
-                        }
-                    }
+                    // 停止后端服务（若有任务在跑，交由 QuitGuard 二次确认，避免误触中断制作）
+                    crate::quit_guard::handle_backend_action_click(app, "stop_backend");
                 }
                 "restart_backend" => {
-                    // 重启后端服务
-                    let backend_manager = app.state::<crate::BackendManager>();
-                    match backend_manager.restart(app.app_handle().clone()) {
-                        Ok(_) => {
-                            println!("后端服务重启成功");
-                        }
-                        Err(e) => {
-                            eprintln!("后端服务重启失败: {}", e);
-                        }
-                    }
+                    // 重启后端服务（若有任务在跑，交由 QuitGuard 二次确认，避免误触中断制作）
+                    crate::quit_guard::handle_backend_action_click(app, "restart_backend");
                 }
                 _ => {}
             }

@@ -10,8 +10,22 @@ import { Btn, Dialog } from '../../ui'
 import { t } from '../../i18n'
 import { getKeepAwakeController, projectIsProducing, type KeepAwakeProjectLike } from './keepAwake'
 
-type ClosePayload = { from?: 'window' | 'tray' | string }
+export type GuardAction = 'quit' | 'stop_backend' | 'restart_backend'
+type ClosePayload = { from?: 'window' | 'tray' | string; action?: GuardAction | string }
 type GuardProjectLike = KeepAwakeProjectLike & { id?: string }
+
+export function resolveGuardAction(payload?: ClosePayload): GuardAction {
+  if (payload?.action === 'stop_backend' || payload?.action === 'restart_backend') {
+    return payload.action
+  }
+  return 'quit'
+}
+
+export function commandForGuardAction(action: GuardAction): string {
+  if (action === 'stop_backend') return 'stop_backend_service'
+  if (action === 'restart_backend') return 'restart_backend_service'
+  return 'confirm_quit'
+}
 
 /** Same producing signal as keep-awake — includes both projects list and active detail-page workspace/statusbar sources. */
 export function runningCount(projects: GuardProjectLike[], activeSources?: Map<string, boolean>): number {
@@ -34,10 +48,17 @@ export function runningCount(projects: GuardProjectLike[], activeSources?: Map<s
   return activeIds.size + anonymous
 }
 
-async function invokeQuit(choice: 'background' | 'quit') {
-  const { invoke } = await import('@tauri-apps/api/core')
-  if (choice === 'background') await invoke('hide_to_tray')
-  else await invoke('confirm_quit')
+async function invokeGuardChoice(choice: 'background' | 'quit', action: GuardAction = 'quit') {
+  try {
+    const { invoke } = await import('@tauri-apps/api/core')
+    if (choice === 'background') {
+      if (action === 'quit') await invoke('hide_to_tray')
+      return
+    }
+    await invoke(commandForGuardAction(action))
+  } catch (error) {
+    console.warn(`quitGuard ${action}/${choice} failed`, error)
+  }
 }
 
 export function emitQuitPrompt(choice: 'background' | 'quit', count: number) {
@@ -50,6 +71,7 @@ export default function QuitGuard() {
   useProjectStore(state => state.projects)
   const [open, setOpen] = useState(false)
   const [count, setCount] = useState(0)
+  const [pendingAction, setPendingAction] = useState<GuardAction>('quit')
 
   useEffect(() => {
     let unlisten: (() => void) | undefined
@@ -57,14 +79,16 @@ export default function QuitGuard() {
     void (async () => {
       if (!(await isDesktopMode())) return
       const { listen } = await import('@tauri-apps/api/event')
-      unlisten = await listen<ClosePayload>('close-requested', () => {
+      unlisten = await listen<ClosePayload>('close-requested', (event) => {
         if (cancelled) return
+        const action = resolveGuardAction(event?.payload)
         const nextCount = runningCount(useProjectStore.getState().projects, getKeepAwakeController().getSources())
         if (nextCount <= 0) {
-          emitQuitPrompt('quit', 0)
-          void invokeQuit('quit')
+          if (action === 'quit') emitQuitPrompt('quit', 0)
+          void invokeGuardChoice('quit', action)
           return
         }
+        setPendingAction(action)
         setCount(nextCount)
         setOpen(true)
       })
@@ -85,10 +109,18 @@ export default function QuitGuard() {
   }, [])
 
   const choose = (choice: 'background' | 'quit') => {
+    const action = pendingAction
     setOpen(false)
-    emitQuitPrompt(choice, count)
-    void invokeQuit(choice)
+    if (action === 'quit') emitQuitPrompt(choice, count)
+    void invokeGuardChoice(choice, action)
   }
+
+  const confirmLabel =
+    pendingAction === 'restart_backend'
+      ? t('立即重启')
+      : pendingAction === 'stop_backend'
+        ? t('停止制作')
+        : t('仍然退出')
 
   return (
     <Dialog
@@ -99,7 +131,7 @@ export default function QuitGuard() {
       footer={
         <div className="studio-actions">
           <Btn variant="cta" onClick={() => choose('background')}>{t('后台继续')}</Btn>
-          <Btn onClick={() => choose('quit')}>{t('仍然退出')}</Btn>
+          <Btn onClick={() => choose('quit')}>{confirmLabel}</Btn>
         </div>
       }
     />

@@ -60,3 +60,14 @@ test('runningCount semantics match projectIsProducing filter', () => {
     { status: 'error', settings: { studio_generation_status: 'screening' } },
   ]), 3)
 })
+
+test('quitGuard routes tray stop_backend and restart_backend through confirmation commands (Wave 1 1-2)', () => {
+  const src = quitGuardSource()
+  assert.match(src, /export function resolveGuardAction/)
+  assert.match(src, /export function commandForGuardAction/)
+  assert.match(src, /stop_backend_service/)
+  assert.match(src, /restart_backend_service/)
+  const traySrc = fs.readFileSync(path.join(__dirname, '../../src-tauri/src/tray.rs'), 'utf8')
+  assert.match(traySrc, /handle_backend_action_click\(app,\s*"stop_backend"\)/)
+  assert.match(traySrc, /handle_backend_action_click\(app,\s*"restart_backend"\)/)
+})
