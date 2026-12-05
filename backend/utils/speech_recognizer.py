@@ -237,6 +237,59 @@ WHISPER_TIMEOUT_MESSAGE = (
     "请缩短视频，或到「设置 → 默认模型 → 语音转字幕」改用更小的模型后重试。"
 )
 
+WHISPER_WORKER_CRASH_MESSAGE = (
+    "本地 Whisper 转写进程意外退出（可能因内存不足或底层组件异常）。"
+    "请到「设置 → 默认模型 → 语音转字幕」改用更小的模型（如 tiny/base）重试，或切换到本地 SenseVoice / 云端转写。"
+)
+
+_WHISPER_WORKER_SCRIPT = Path(__file__).resolve().parents[1] / "services" / "whisper_worker.py"
+
+
+def _use_whisper_subprocess() -> bool:
+    """Run real faster-whisper in an isolated child process; allow in-process inside the worker or test doubles."""
+    import sys
+    if os.getenv("AUTOCLIP_WHISPER_IN_PROCESS") == "1":
+        return False
+    mod = sys.modules.get("faster_whisper")
+    if mod is not None and getattr(mod, "__file__", None) is None:
+        return False
+    return True
+
+
+def _spawn_whisper_worker(cmd: list[str], *, env: dict[str, str]) -> subprocess.Popen:
+    from backend.services import child_guard
+    kwargs: dict[str, Any] = {
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.DEVNULL,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+        "bufsize": 1,
+        "env": env,
+        **child_guard.popen_kwargs(),
+    }
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    proc = subprocess.Popen(cmd, **kwargs)
+    return child_guard.track(proc, "whisper")
+
+
+def _stop_whisper_worker(proc: subprocess.Popen) -> None:
+    from backend.services import child_guard
+    try:
+        if proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=1.5)
+            except Exception:  # noqa: BLE001
+                child_guard._kill(proc)
+                try:
+                    proc.wait(timeout=3.0)
+                except Exception:  # noqa: BLE001
+                    pass
+    finally:
+        child_guard.untrack(proc)
+
 
 def _positive_duration(value) -> Optional[float]:
     try:
@@ -685,9 +738,6 @@ class SpeechRecognizer:
                 logger.warning("无法删除空白字幕文件，将尝试覆盖: %s", output_path)
 
         try:
-            whisper_runtime.ensure_on_path()  # 让 faster_whisper 可导入
-            from faster_whisper import WhisperModel  # 延迟导入：运行时安装目录里的包
-
             language = None if config.language == LanguageCode.AUTO else config.language.value.split("-")[0]
             models_dir = str(whisper_runtime.get_models_dir() / "hub")
             device, compute_type = resolve_local_whisper_backend()
@@ -717,6 +767,12 @@ class SpeechRecognizer:
                 "使用 faster-whisper 生成字幕: model=%s lang=%s device=%s compute=%s",
                 config.model, language or "auto", device, compute_type,
             )
+
+            if _use_whisper_subprocess():
+                return self._run_whisper_local_subprocess(video_path, output_path, config, stop_errors)
+
+            whisper_runtime.ensure_on_path()  # 让 faster_whisper 可导入
+            from faster_whisper import WhisperModel  # 延迟导入：运行时安装目录里的包
 
             def load_model(use_device: str, use_compute: str):
                 return WhisperModel(
@@ -878,6 +934,110 @@ class SpeechRecognizer:
             # 这里已经变成给客户端的 SpeechRecognitionError，进程继续跑。
             logger.warning("本地 faster-whisper 生成字幕失败: %s: %s", type(e).__name__, e)
             raise SpeechRecognitionError(describe_whisper_failure(e)) from e
+
+    def _run_whisper_local_subprocess(
+        self,
+        video_path: Path,
+        output_path: Path,
+        config: SpeechRecognitionConfig,
+        stop_errors: tuple,
+    ) -> Path:
+        """Execute faster-whisper in an isolated child process with live progress, timeout, and cancellation."""
+        import sys
+        import tempfile
+        from backend.core import project_cancellation
+        from backend.core.job_budget import pause_clip_job_budget
+        from backend.utils import transcription_progress
+
+        budget_state: dict = {"clock": None, "total": None, "settled": True}
+        clock = _ensure_whisper_clock(budget_state, video_path, config.timeout)
+        env = {
+            **os.environ,
+            "PYTHONUTF8": "1",
+            "PYTHONIOENCODING": "utf-8",
+            "PYTHONFAULTHANDLER": "1",
+            "AUTOCLIP_WHISPER_IN_PROCESS": "1",
+        }
+        with pause_clip_job_budget(), tempfile.TemporaryDirectory(
+            prefix="autoclip-whisper-worker-", ignore_cleanup_errors=True
+        ) as tmp_dir:
+            error_file = Path(tmp_dir) / "error.json"
+            cmd = [
+                sys.executable,
+                str(_WHISPER_WORKER_SCRIPT),
+                "--video", str(video_path),
+                "--output", str(output_path),
+                "--model", str(config.model),
+                "--language", str(config.language.value),
+                "--timeout", str(int(config.timeout or 0)),
+                "--error-file", str(error_file),
+            ]
+            proc = _spawn_whisper_worker(cmd, env=env)
+            ctx = contextvars.copy_context()
+
+            def _drain_progress() -> None:
+                stream = getattr(proc, "stdout", None)
+                if stream is None:
+                    return
+                try:
+                    for raw_line in stream:
+                        line = (raw_line or "").strip()
+                        if not line or not line.startswith("{"):
+                            continue
+                        try:
+                            msg = json.loads(line)
+                        except ValueError:
+                            continue
+                        if msg.get("type") == "progress":
+                            processed = msg.get("processed")
+                            total = msg.get("total")
+                            if isinstance(processed, (int, float)) and isinstance(total, (int, float)):
+                                budget_state["total"] = total
+                                clock.adopt_duration(config.timeout, total)
+                                ctx.run(transcription_progress.report, float(processed), float(total))
+                except Exception:  # noqa: BLE001
+                    pass
+
+            reader = threading.Thread(target=_drain_progress, name="whisper-worker-progress", daemon=True)
+            reader.start()
+            try:
+                while proc.poll() is None:
+                    project_cancellation.checkpoint()
+                    if clock.remaining() <= 0:
+                        _stop_whisper_worker(proc)
+                        _fail_whisper_clock(clock)
+                    _pulse_whisper_progress(clock, budget_state)
+                    try:
+                        proc.wait(timeout=min(WHISPER_POLL_SEC, max(0.01, clock.remaining())))
+                    except subprocess.TimeoutExpired:
+                        pass
+                project_cancellation.checkpoint()
+            except stop_errors:
+                _stop_whisper_worker(proc)
+                raise
+            finally:
+                _stop_whisper_worker(proc)
+                reader.join(timeout=2.0)
+                stream = getattr(proc, "stdout", None)
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+
+            rc = proc.poll()
+            if rc == 0 and output_path.exists() and srt_has_cue_text(output_path):
+                return output_path
+            if error_file.is_file():
+                try:
+                    err_payload = json.loads(error_file.read_text(encoding="utf-8"))
+                    message = str(err_payload.get("message") or "").strip()
+                    if message:
+                        raise SpeechRecognitionError(message)
+                except (OSError, ValueError):
+                    pass
+            logger.warning("本地 Whisper 子进程异常退出: returncode=%s", rc)
+            raise SpeechRecognitionError(WHISPER_WORKER_CRASH_MESSAGE)
     
     def _generate_subtitle_openai_api(self, video_path: Path, output_path: Path, 
                                     config: SpeechRecognitionConfig) -> Path:
