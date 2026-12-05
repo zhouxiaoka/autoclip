@@ -556,8 +556,8 @@ def encode_ffv1(holds: list[tuple[Path, int]], dest: Path, fps: int = 30, *, tim
             ]
             try:
                 proc = _run(cmd, timeout) if run is None else run(cmd)
-            except subprocess.TimeoutExpired as error:
-                report_overlay_failure(error)
+            except subprocess.TimeoutExpired:
+                logger.warning('HTML overlay encode timed out after %.1fs; downgrading to classic', timeout)
                 raise OverlayEncodeError('timeout') from None
             except OSError as error:
                 report_overlay_failure(error)
@@ -766,7 +766,10 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
                 return finish(_downgrade('over_budget', requested=template))
             holds = _write_holds(produced, temp_dir)
             del produced
-            encode_ffv1(holds, dest, fps=fps, timeout=left)
+            # Capture already succeeded; give ffv1 a bounded minimum encode window (up to the clip
+            # budget) so slow Windows CPUs do not abort right before the finish line (PYTHON-FASTAPI-62).
+            encode_timeout = min(budget, max(left, min(60.0, budget)))
+            encode_ffv1(holds, dest, fps=fps, timeout=encode_timeout)
     except ProjectDeleted:
         raise
     except (TimeoutError, asyncio.TimeoutError):

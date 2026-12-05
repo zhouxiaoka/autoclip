@@ -954,10 +954,12 @@ def settle_generation(data):
         data['generation'].update(status=outcome, completed_variant_count=len(completed), finished_at=now(), not_redone_failed_count=outside)
         error = data['generation'].get('error') if outcome == 'failed' else None
         identity = attempt_identity(data.get('analysis'), data['generation'])
-        data['generation'].update(identity)
+        from backend.services.studio.failure_identity import carry_phase
+        phase_conn = carry_phase(data.get('analysis'), data['generation'])
+        data['generation'].update(identity, **phase_conn)
         screening = carry_screening(data.get('analysis'), data['generation'])  
         upstream = data['generation'].get('upstream_error_type')
-        data['analysis'] = {**identity, **screening, 'status': 'completed' if completed else 'failed', 'phase': 'rendering', 'run_id': (data.get('analysis') or {}).get('run_id'), 'outcome': outcome, 'created_at': now(), **({'error_code': code, 'failure_stage': 'render'} if code else {}), **({'upstream_error_type': upstream} if upstream else {}), **secondary, **({'error': error} if error else {})}
+        data['analysis'] = {**identity, **phase_conn, **screening, 'status': 'completed' if completed else 'failed', 'phase': 'rendering', 'run_id': (data.get('analysis') or {}).get('run_id'), 'outcome': outcome, 'created_at': now(), **({'error_code': code, 'failure_stage': 'render'} if code else {}), **({'upstream_error_type': upstream} if upstream else {}), **secondary, **({'error': error} if error else {})}
 
 
 def settle_attempt(data, kind='finish', previous=None, **kw):

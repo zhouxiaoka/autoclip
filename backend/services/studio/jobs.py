@@ -2049,8 +2049,8 @@ def _auto_generate(project_id, plan):
             attempts.own_outputs(data, variants)  # produced by this run's attempt and its plan
             data['output_variants'].extend(variants)
             data['generation'].update(status='rendering', skipped=skipped, started_at=data['generation'].get('started_at') or store.now(), **_generation_route(data.get('plan')))
-            from backend.services.studio.failure_identity import carry_screening
-            data['analysis'] = {**store.attempt_identity(data.get('analysis'), data.get('generation')), **carry_screening(data.get('analysis'), data.get('generation')), **_carried_progress(data.get('analysis')), 'status': 'running', 'phase': 'rendering', 'run_id': (data.get('analysis') or {}).get('run_id'), 'message': '正在生成可发布成片', 'instance': store.INSTANCE, 'created_at': store.now()}
+            from backend.services.studio.failure_identity import carry_phase, carry_screening
+            data['analysis'] = {**store.attempt_identity(data.get('analysis'), data.get('generation')), **carry_phase(data.get('analysis'), data.get('generation')), **carry_screening(data.get('analysis'), data.get('generation')), **_carried_progress(data.get('analysis')), 'status': 'running', 'phase': 'rendering', 'run_id': (data.get('analysis') or {}).get('run_id'), 'message': '正在生成可发布成片', 'instance': store.INSTANCE, 'created_at': store.now()}
         store.change(project_id, persist)
         if not variants:
             raise UserFacingError('只找到适合作为素材的短高光，已保存在下方片段列表中，可继续剪辑。')
@@ -2924,11 +2924,11 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
         state.setdefault('output_variants', [])
         if getattr(options, 'replay_source', None) == 'obs':
             state['material_origin'] = 'obs'
-        from backend.services.studio.failure_identity import SCREENING_KEY, frozen, phase_identity
+        from backend.services.studio.failure_identity import SCREENING_KEY, carry_phase, frozen, phase_identity
         screening = phase_identity('screening')
         preparing_media = bool(url or getattr(options, 'replay_source', None) in ('twitch_archive', 'obs'))
         state['analysis'] = {**screening, **({SCREENING_KEY: frozen(screening)} if screening else {}), 'status':'running', 'phase':'screening', 'run_id':uuid.uuid4().hex, 'message':'准备素材' if preparing_media else '快速判断适合的制作类型', 'instance':store.INSTANCE, 'created_at':store.now(), **({'fresh': True} if (retry or {}).get('fresh') else {})}
-        state['generation'].update(store.attempt_identity(state['analysis']), **({SCREENING_KEY: frozen(screening)} if screening else {}))
+        state['generation'].update(store.attempt_identity(state['analysis']), **carry_phase(state['analysis']), **({SCREENING_KEY: frozen(screening)} if screening else {}))
         # #419: automatic output is one generation attempt from this run; a manual retry opens the production
         # attempt now (bound at confirmation) so its retry_of survives the screening step.
         if options.auto_start or retry is not None:
@@ -3091,7 +3091,8 @@ def _inspect(project_id, options, url, browser):
                 receipt = attempts.current(data)
                 if receipt and receipt.get('attempt_id') == (data.get('generation') or {}).get('attempt_id'):
                     attempts.bind_plan(receipt, plan)  # this attempt's own plan
-                data['generation'].update(status='production', started_at=store.now(), **_generation_route(plan), **store.attempt_identity(data.get('analysis')))
+                from backend.services.studio.failure_identity import carry_phase
+                data['generation'].update(status='production', started_at=store.now(), **_generation_route(plan), **store.attempt_identity(data.get('analysis')), **carry_phase(data.get('analysis')))
                 return run_id
             run_id = store.change(project_id, start_automatic)
             mark_project(project_id, 'processing', creative=plan['preferences'], awaiting_confirmation=False, import_staging=False)

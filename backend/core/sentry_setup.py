@@ -329,12 +329,14 @@ _PROACTOR_DISCONNECT_TYPES = frozenset({
     "ConnectionAbortedError",
     "BrokenPipeError",
 })
-_PROACTOR_DISCONNECT_WINERRORS = frozenset({64, 109, 995, 10052, 10053, 10054, 10058})
+_PROACTOR_DISCONNECT_WINERRORS = frozenset({6, 64, 109, 995, 10022, 10038, 10052, 10053, 10054, 10058})
+_PROACTOR_MODULES = frozenset({"asyncio.proactor_events", "asyncio.windows_events"})
+_PROACTOR_FILENAMES = frozenset({"proactor_events.py", "windows_events.py"})
 
 
 def _frame_is_proactor(filename: object, module: object) -> bool:
     name = str(filename or "").replace("\\", "/").rsplit("/", 1)[-1]
-    return module == "asyncio.proactor_events" or name == "proactor_events.py"
+    return str(module or "") in _PROACTOR_MODULES or name in _PROACTOR_FILENAMES
 
 
 def _raised_value(event: dict) -> Optional[dict]:
