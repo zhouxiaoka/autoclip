@@ -70,6 +70,11 @@ pub fn emit_close_requested(app: &AppHandle, from: &str) {
     }
 }
 
+/// Whether a tray backend stop/restart click should route through FE QuitGuard first.
+pub fn should_intercept_backend_action(ready: bool, action: &str) -> bool {
+    ready && matches!(action, "stop_backend" | "restart_backend")
+}
+
 /// Shared Quit click path for tray + macOS app menu (same MenuItem id `"quit"`).
 pub fn handle_quit_click(app: &AppHandle, from: &str) {
     if !is_ready(app) {
@@ -77,6 +82,40 @@ pub fn handle_quit_click(app: &AppHandle, from: &str) {
         return;
     }
     emit_close_requested(app, from);
+}
+
+/// Tray Stop/Restart service path (Wave 1 1-2): ask FE QuitGuard to confirm if a job is running.
+pub fn handle_backend_action_click(app: &AppHandle, action: &str) {
+    if should_intercept_backend_action(is_ready(app), action) {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+            if window
+                .emit(
+                    "close-requested",
+                    serde_json::json!({ "from": "tray", "action": action }),
+                )
+                .is_ok()
+            {
+                return;
+            }
+        }
+    }
+    let backend_manager = app.state::<crate::BackendManager>();
+    match action {
+        "stop_backend" => {
+            if let Err(e) = backend_manager.stop() {
+                eprintln!("后端服务停止失败: {}", e);
+            }
+        }
+        "restart_backend" => {
+            if let Err(e) = backend_manager.restart(app.app_handle().clone()) {
+                eprintln!("后端服务重启失败: {}", e);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// macOS app-menu Quit label held so [`crate::tray::set_tray_language`] can update it.
@@ -206,6 +245,15 @@ mod tests {
     fn allows_programmatic_nonzero_exit_code() {
         // AppHandle::restart and other programmatic exits carry Some(code)
         assert!(!should_intercept_exit(true, Some(-1)));
+    }
+
+    #[test]
+    fn backend_action_interception_requires_ready_and_known_action() {
+        assert!(!super::should_intercept_backend_action(false, "stop_backend"));
+        assert!(!super::should_intercept_backend_action(false, "restart_backend"));
+        assert!(super::should_intercept_backend_action(true, "stop_backend"));
+        assert!(super::should_intercept_backend_action(true, "restart_backend"));
+        assert!(!super::should_intercept_backend_action(true, "start_backend"));
     }
 
     #[cfg(target_os = "macos")]
