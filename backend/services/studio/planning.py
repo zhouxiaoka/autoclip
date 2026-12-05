@@ -287,7 +287,7 @@ def recommend(video: Path, options: ImportOptions):
         local_evidence, result = _local_recommendation(video, duration)
     elif not configured:
         if options.auto_start and consent.analysis_mode == 'visual':
-            raise UserFacingError('视觉模型尚未配置，请在设置中配置后重试；原素材已保留')
+            raise UserFacingError('视觉模型尚未配置，请在设置中配置后重试；原素材已保留', code='llm_not_configured')
         mode = 'fallback'
         _require_local_transcription(video, consent.analysis_mode)
         result = Recommendation(content_type='other', goal='content',
