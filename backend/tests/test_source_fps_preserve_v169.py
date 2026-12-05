@@ -302,3 +302,81 @@ def test_render_creator_pack_60fps_passes_target_fps_to_base_graph(tmp_path, mon
     out = store.directory(pid) / "output" / "studio" / "job60_cp.mp4"
     probed = publish_export._probe(out)
     assert 58.0 <= probed["fps"] <= 62.0, probed
+
+
+def test_render_24fps_single_and_multi_scene_with_designed_outro_passes_validation(tmp_path, monkeypatch):
+    """Regression for smoke-windows-x64 failure on 23.976/24fps sources with designed brand outro.
+
+    At 24fps, Matroska 1ms clip quantization + AAC priming (~21ms = 0.504 frame) caused
+    non-monotonic DTS collisions under default CFR null-muxer validation, and multi-scene
+    fractional splices exploded ffprobe r_frame_rate (e.g. 120/1) in output_branding._stream_params.
+    """
+    from backend.core.failure_codes import UserFacingError
+
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("AUTOCLIP_VIDEO_ENCODER", "x264")
+    monkeypatch.setattr(store, "get_projects_directory", lambda: tmp_path / "projects")
+    monkeypatch.setattr(output_branding, "_cache_dir", lambda: tmp_path / "outro-cache")
+
+    pid = "fps24_outro"
+    raw_dir = tmp_path / "projects" / pid / "raw"
+    raw_dir.mkdir(parents=True)
+    video = raw_dir / "input_23976.mp4"
+    _make_video(video, fps="24000/1001", duration=5.0)
+
+    # 1. Single-scene 23.976fps -> 24fps with designed outro
+    single = Draft(
+        id="d24_single",
+        title="24fps single",
+        scenes=[Scene(id="s1", label="intro", start=0.0, end=2.23)],
+        aspect="portrait",
+        layout="crop",
+        subtitles=False,
+    )
+    res1 = render.render_draft(pid, video, single, "job24_single", lambda _p: None, brand_outro=True)
+    out1 = store.directory(pid) / "output" / "studio" / "job24_single.mp4"
+    assert res1["outro_applied"] is True
+    assert 23.0 <= publish_export._probe(out1)["fps"] <= 25.0
+
+    # 2. Multi-scene fractional durations (triggers r_frame_rate=120/1 on intermediate partial)
+    multi = Draft(
+        id="d24_multi",
+        title="24fps multi",
+        scenes=[
+            Scene(id="s1", label="part1", start=0.0, end=1.37),
+            Scene(id="s2", label="part2", start=2.13, end=3.69),
+        ],
+        aspect="portrait",
+        layout="crop",
+        subtitles=False,
+    )
+    res2 = render.render_draft(pid, video, multi, "job24_multi", lambda _p: None, brand_outro=True)
+    out2 = store.directory(pid) / "output" / "studio" / "job24_multi.mp4"
+    assert res2["outro_applied"] is True
+    assert 23.0 <= publish_export._probe(out2)["fps"] <= 25.0
+
+    # 3. Corrupted MP4 is still strictly rejected under passthrough + enc_time_base -1 validation
+    corrupt = tmp_path / "corrupt_24.mp4"
+    buf = bytearray(out2.read_bytes())
+    mid = len(buf) // 2
+    for idx in range(mid, min(len(buf), mid + 4096)):
+        buf[idx] ^= 0xFF
+    corrupt.write_bytes(bytes(buf))
+    with pytest.raises(UserFacingError):
+        render._decoded_video_seconds(corrupt, 24, res2["duration"])
+
+
+def test_output_branding_stream_params_ignores_exploded_r_frame_rate(tmp_path, monkeypatch):
+    payload = (
+        '{"streams": [{"codec_type": "video", "time_base": "1/16000", '
+        '"r_frame_rate": "120/1", "avg_frame_rate": "71000/2949"}, '
+        '{"codec_type": "audio", "sample_rate": "48000", "channels": 2}]}'
+    )
+
+    class _Done:
+        stdout = payload
+
+    monkeypatch.setattr(output_branding, "_ffmpeg", lambda *_a, **_k: _Done())
+    params = output_branding._stream_params(tmp_path / "fake.mp4")
+    assert params["fps"] == "24/1"
+    assert params["timescale"] == "16000"
