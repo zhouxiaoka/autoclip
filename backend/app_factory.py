@@ -114,10 +114,11 @@ def create_app(mode: str = "web") -> FastAPI:
                 logger.info("已将 %s 条项目记录中的旧枚举值改写为当前版本可识别的值", changed)
         except Exception:
             logger.exception("清洗项目枚举旧值失败，列表读取会使用降级值")
+        recovered_projects: list[str] = []
         try:
             # 上次进程被结束时还在跑的 Studio 任务不会再继续：标为失败并写明原因（RC156 #13）
             from backend.services.studio.restart_recovery import reconcile_interrupted_projects
-            reconcile_interrupted_projects()
+            recovered_projects = reconcile_interrupted_projects()
         except Exception:
             logger.exception("Studio 重启恢复失败，打开项目时会再次尝试")
         try:
@@ -154,6 +155,12 @@ def create_app(mode: str = "web") -> FastAPI:
                 upload.wake()
             app.state.replay_validation = asyncio.create_task(maintain_twitch())
             app.state.obs.start()
+            if recovered_projects:
+                try:
+                    from backend.services.studio.restart_recovery import auto_resume_in_background
+                    auto_resume_in_background(recovered_projects)
+                except Exception:
+                    logger.exception("Studio 中断任务自动续跑失败，用户可在界面手动重试")
             logger.info("桌面模式：使用本地队列和 SQLite")
         else:
             logger.info("Web 模式：使用 Redis/Celery")
