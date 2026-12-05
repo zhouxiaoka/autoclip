@@ -31,7 +31,9 @@ def main() -> int:
 
     video = Path(payload['video'])
     scenes = [Scene.model_validate(item) for item in payload.get('scenes') or []]
-    scans = framing._scan_speakers_in_process(video, scenes)
+    raw_scratch = payload.get('scratch_dir')
+    scratch_dir = Path(raw_scratch) if raw_scratch else None
+    scans = framing._scan_speakers_in_process(video, scenes, scratch_dir=scratch_dir)
 
     # JSON-encode shot tuples as lists; caller restores tuples on load.
     out_path = Path(args.output)

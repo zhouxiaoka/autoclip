@@ -88,6 +88,14 @@ def ensure_ready(*, wait_sec: float = 90.0) -> bool:
     return _load_cv2(auto_install=True, wait_sec=wait_sec) is not None
 
 
+def _safe_unlink(path: Path) -> None:
+    """Best-effort cleanup that cannot mask timeout fallbacks or cancellation on Windows."""
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as exc:
+        logger.debug('Could not immediately remove partial matte %s: %s', path, exc)
+
+
 def generate_scene_matte(
     video: Path,
     *,
@@ -147,17 +155,17 @@ def generate_scene_matte(
                 'Subject matte worker failed (exit=%s); falling back to 2-layer composite',
                 completed.returncode,
             )
-            dest.unlink(missing_ok=True)
+            _safe_unlink(dest)
             return None
         return dest
     except (JobStopped, ProjectDeleted, ServiceRestarted):
-        dest.unlink(missing_ok=True)
+        _safe_unlink(dest)
         raise
     except subprocess.TimeoutExpired:
         logger.warning('Subject matte worker timed out after %.0fs; falling back to 2-layer composite', timeout_sec)
-        dest.unlink(missing_ok=True)
+        _safe_unlink(dest)
         return None
     except Exception as exc:  # noqa: BLE001 - graceful downgrade to 2-layer compositing
         logger.warning('Subject matte generation failed; falling back to 2-layer composite: %s', type(exc).__name__)
-        dest.unlink(missing_ok=True)
+        _safe_unlink(dest)
         return None

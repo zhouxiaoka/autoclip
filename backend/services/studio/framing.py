@@ -1565,13 +1565,18 @@ def _run_worker_subprocess(cmd: list[str], *, timeout: float, env: dict[str, str
     return subprocess.run(cmd, capture_output=True, timeout=timeout, check=False, env=env)
 
 
-def _scan_speakers_in_process(video: Path, scenes) -> list[dict[str, Any]]:
+def _scan_speakers_in_process(
+    video: Path,
+    scenes,
+    *,
+    scratch_dir: Path | None = None,
+) -> list[dict[str, Any]]:
     """Run cut detection and YuNet face sampling in the current process."""
     if not is_installed():
         raise RuntimeError("人物识别组件未安装")
-    scans = []
-    with tempfile.TemporaryDirectory(prefix="ac-framing-") as temp:
-        folder = Path(temp)
+
+    def _run_in(folder: Path) -> list[dict[str, Any]]:
+        scans = []
         for scene in scenes:
             length = scene.end - scene.start
             shots = []
@@ -1601,7 +1606,13 @@ def _scan_speakers_in_process(video: Path, scenes) -> list[dict[str, Any]]:
                     })
                 shots.append((shot_start, shot_end, samples))
             scans.append({"shots": shots, "faces": faces, "samples": grabbed})
-    return scans
+        return scans
+
+    if scratch_dir is not None:
+        scratch_dir.mkdir(parents=True, exist_ok=True)
+        return _run_in(scratch_dir)
+    with tempfile.TemporaryDirectory(prefix="ac-framing-") as temp:
+        return _run_in(Path(temp))
 
 
 def _scan_speakers_subprocess(video: Path, scenes) -> list[dict[str, Any]]:
@@ -1627,6 +1638,9 @@ def _scan_speakers_subprocess(video: Path, scenes) -> list[dict[str, Any]]:
         "AUTOCLIP_FRAMING_IN_PROCESS": "1",
     }
     with tempfile.TemporaryDirectory(prefix="ac-framing-worker-", ignore_cleanup_errors=True) as tmp_dir:
+        scan_dir = Path(tmp_dir) / "scan"
+        scan_dir.mkdir(parents=True, exist_ok=True)
+        payload["scratch_dir"] = str(scan_dir)
         in_path = Path(tmp_dir) / "input.json"
         out_path = Path(tmp_dir) / "output.json"
         in_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
