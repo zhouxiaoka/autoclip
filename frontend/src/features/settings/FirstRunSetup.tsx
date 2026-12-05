@@ -265,7 +265,11 @@ export default function FirstRunSetup({ onStatus, openRequest = 0 }: { onStatus?
           {m.error && <p className="studio-error" role="alert">{m.error}</p>}
           {m.suggestedModelFix?.connectionId === main.id && (
             <div style={{ marginTop: 8 }}>
-              <Btn size="sm" variant="cta" disabled={m.saving} onClick={() => void m.applySuggestedModelFix?.()}>
+              <Btn size="sm" variant="cta" disabled={m.saving} onClick={async () => {
+                setConnectingAttempt(true)
+                const result = await m.applySuggestedModelFix?.()
+                if (result?.ok && !result.validationFailed) setConnectingAttempt(false)
+              }}>
                 {t('一键切换为 {{model}} 并重测', { model: m.suggestedModelFix.recommendedModel })}
               </Btn>
             </div>

@@ -68,6 +68,7 @@ function extractSuggestedFix(
   result: ValidationResult,
 ): SuggestedModelFix | null {
   if (passed(result)) return null
+  if (role !== 'analysis' && role !== 'vision') return null
   const isVisionMiss = result.error_code === 'vision_unsupported' || result.error_type === 'vision_unsupported'
   const fixable = (
     result.error_code === 'json_incompatible'
@@ -444,7 +445,7 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
       if (passed(result) && !signal?.aborted) {
         const base_url = logic.presetKey(connection) === 'compatible' && result.normalized_base_url
           ? result.normalized_base_url : connection.base_url
-        tested.current.set(connection.id, probeSignature({ ...connection, base_url }, model, vision, role))
+        tested.current.set(connection.id, probeSignature({ ...connection, base_url }, result.validated_model || model, vision, role))
       }
       return result
     } catch (e) {
@@ -503,7 +504,20 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
         if (connection.validation_status === 'ok' && signature === (tested.current.get(connection.id) ?? savedSignature)) continue
         const result = await probe(connection, model, vision, role)
         emitValidation(connection, result)
-        next = logic.applyValidation(next, connection.id, result, model, role, vision)
+        const effectiveModel = (passed(result) && result.validated_model && (role === 'analysis' || role === 'vision'))
+          ? result.validated_model
+          : model
+        if (effectiveModel !== model && (role === 'analysis' || role === 'vision') && next[role]) {
+          next = {
+            ...next,
+            [role]: {
+              ...next[role]!,
+              model: effectiveModel,
+              model_source: 'preset',
+            },
+          }
+        }
+        next = logic.applyValidation(next, connection.id, result, effectiveModel, role, vision)
         const row = next.connections.find(item => item.id === connection.id)
         if (row) noticed.push({ id: row.id, status: row.validation_status, errorType: row.validation_error_type })
         if (passed(result)) {
@@ -954,19 +968,39 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
     if (!fix || !current) return { ok: false }
     const connection = current.connections.find(c => c.id === fix.connectionId)
     if (!connection) return { ok: false }
+    setSaving(true)
+    setError('')
+    let result: ValidationResult
+    try {
+      result = await probe(connection, fix.recommendedModel, fix.role === 'vision', fix.role)
+    } finally {
+      setSaving(false)
+    }
+    if (!alive.current) return { ok: false }
+    emitValidation(connection, result)
+    if (!passed(result)) {
+      const nextFix = extractSuggestedFix(connection, fix.role, fix.recommendedModel, result)
+      setSuggestedModelFix(nextFix)
+      const text = failureCopy(result, fix.recommendedModel)
+      setError(text)
+      message.error(text)
+      return { ok: false, validationFailed: true }
+    }
+    const effectiveModel = result.validated_model || fix.recommendedModel
     const next: ModelSettings = {
       ...current,
       [fix.role]: {
         connection_id: connection.id,
-        model: fix.recommendedModel,
+        model: effectiveModel,
         capability: fix.role === 'vision' ? 'multimodal' : 'auto',
         model_source: 'preset',
       },
     }
+    const verified = logic.applyValidation(next, connection.id, result, effectiveModel, fix.role, fix.role === 'vision')
     setSuggestedModelFix(null)
     setError('')
-    replace(next)
-    return await save(undefined, next, undefined, true)
+    replace(verified)
+    return await save(undefined, verified, undefined, true)
   }
 
   const main = settings ? logic.mainConnection(settings) : undefined

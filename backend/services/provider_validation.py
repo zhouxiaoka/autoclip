@@ -485,22 +485,59 @@ def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *,
                         payload[key] = PROBE_REASONING_MAX_TOKENS
                 stream_retried = True
                 resp = client.post(url, json=payload, headers=headers)
-            # Reasoning/hybrid models on non-OpenAI hosts can exhaust PROBE_MAX_TOKENS inside reasoning_content.
+            # Reasoning/hybrid models on non-OpenAI hosts can exhaust PROBE_MAX_TOKENS inside
+            # reasoning_content, or emit truncated partial JSON with finish_reason='length'.
             if resp.status_code == 200 and not stream_retried:
                 try:
                     first_parsed = resp.json()
                 except Exception:  # noqa: BLE001
                     first_parsed = None
-                if (
-                    first_parsed is not None
-                    and not _non_stream_completion(first_parsed)
-                    and _has_reasoning_output(first_parsed)
-                ):
-                    token_key = 'max_completion_tokens' if 'max_completion_tokens' in payload else 'max_tokens'
-                    if int(payload.get(token_key) or 0) < PROBE_REASONING_MAX_TOKENS:
-                        retry_payload = dict(payload)
-                        retry_payload[token_key] = PROBE_REASONING_MAX_TOKENS
-                        resp = client.post(url, json=retry_payload, headers=headers)
+                if first_parsed is not None:
+                    truncated_json = False
+                    if native:
+                        try:
+                            completed_first = gemini_transport.completion(first_parsed)
+                            first_content = _non_stream_completion_text(completed_first)
+                            candidates = first_parsed.get('candidates') if isinstance(first_parsed, dict) else None
+                            finish_reason = (
+                                str(candidates[0].get('finishReason') or '').upper()
+                                if isinstance(candidates, list) and candidates and isinstance(candidates[0], dict)
+                                else ''
+                            )
+                            truncated_json = bool(first_content) and not _probe_json_ok(first_content) and finish_reason == 'MAX_TOKENS'
+                        except Exception:  # noqa: BLE001
+                            truncated_json = False
+                    else:
+                        choices = first_parsed.get('choices') if isinstance(first_parsed, dict) else None
+                        finish_reason = (
+                            str(choices[0].get('finish_reason') or '').lower()
+                            if isinstance(choices, list) and choices and isinstance(choices[0], dict)
+                            else ''
+                        )
+                        first_content = _non_stream_completion_text(first_parsed)
+                        truncated_json = (
+                            _non_stream_completion(first_parsed)
+                            and not _probe_json_ok(first_content)
+                            and finish_reason in ('length', 'max_tokens', 'max_output_tokens')
+                        )
+                    needs_more_tokens = (
+                        (not native and not _non_stream_completion(first_parsed) and _has_reasoning_output(first_parsed))
+                        or truncated_json
+                    )
+                    if needs_more_tokens:
+                        if native:
+                            gen_cfg = dict(payload.get('generationConfig') or {})
+                            if int(gen_cfg.get('maxOutputTokens') or 0) < PROBE_REASONING_MAX_TOKENS:
+                                retry_payload = dict(payload)
+                                gen_cfg['maxOutputTokens'] = PROBE_REASONING_MAX_TOKENS
+                                retry_payload['generationConfig'] = gen_cfg
+                                resp = client.post(url, json=retry_payload, headers=headers)
+                        else:
+                            token_key = 'max_completion_tokens' if 'max_completion_tokens' in payload else 'max_tokens'
+                            if int(payload.get(token_key) or 0) < PROBE_REASONING_MAX_TOKENS:
+                                retry_payload = dict(payload)
+                                retry_payload[token_key] = PROBE_REASONING_MAX_TOKENS
+                                resp = client.post(url, json=retry_payload, headers=headers)
             return resp
 
     try:

@@ -131,3 +131,34 @@ def test_vision_probe_failure_populates_recommended_vision_alternatives(monkeypa
     assert body["ok"] is False
     assert body["error_code"] == "vision_unsupported"
     assert body["recommended"]["vision"] == ["gemini-2.5-flash"]
+
+
+def test_quick_probe_retries_truncated_json_with_reasoning_budget(monkeypatch):
+    """A model truncated by finish_reason=length on PROBE_MAX_TOKENS gets retried with PROBE_REASONING_MAX_TOKENS."""
+    seen_tokens: list[int] = []
+
+    def handler(method, url, headers, body):
+        if method == "GET":
+            return _FakeResponse(200, {"data": [{"id": "verbose-json-model"}]})
+        tok = int(body.get("max_tokens") or body.get("max_completion_tokens") or 0)
+        seen_tokens.append(tok)
+        if tok < pv.PROBE_REASONING_MAX_TOKENS:
+            return _FakeResponse(200, {
+                "choices": [{
+                    "message": {"content": "```json\n{\"ok\":"},
+                    "finish_reason": "length",
+                }],
+            })
+        return _FakeResponse(200, {
+            "choices": [{
+                "message": {"content": "```json\n{\"ok\": true}\n```"},
+                "finish_reason": "stop",
+            }],
+        })
+
+    monkeypatch.setattr("httpx.Client", lambda *a, **kw: _FakeClient(handler))
+    conn = ai.Connection(id="custom", name="Custom", provider="compatible", base_url="https://relay.example/v1", api_key="sk-test")
+    result = pv.validate_connection(conn, "verbose-json-model")
+
+    assert result.ok is True
+    assert seen_tokens == [pv.PROBE_MAX_TOKENS, pv.PROBE_REASONING_MAX_TOKENS]
