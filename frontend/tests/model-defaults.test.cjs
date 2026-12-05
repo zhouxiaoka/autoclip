@@ -54,10 +54,10 @@ test('88API and Infistar prefer domestic vision models, then fall back to one th
   assert.equal(defaultModel('api88', listed), 'qwen3.8-flash')
   assert.equal(defaultModel('api88', without('qwen3.8-flash')), 'qwen3.8-max')
   assert.equal(defaultModel('api88', without('qwen3.8-flash', 'qwen3.8-max')), 'gemini-3.8-flash')
-  assert.equal(defaultModel('infistar', listed), 'doubao-seed-2-1-turbo-260628')
-  assert.equal(defaultModel('infistar', without('doubao-seed-2-1-turbo-260628')), 'doubao-seed-2-1-pro-260628')
-  assert.equal(defaultModel('infistar', without('doubao-seed-2-1-turbo-260628', 'doubao-seed-2-1-pro-260628')), 'qwen3.8-flash')
-  assert.equal(defaultModel('infistar', without('doubao-seed-2-1-turbo-260628', 'doubao-seed-2-1-pro-260628', 'qwen3.8-flash', 'qwen3.8-max')), 'gemini-3.5-flash-lite')
+  assert.equal(defaultModel('infistar', listed), 'qwen3.8-flash')
+  assert.equal(defaultModel('infistar', without('qwen3.8-flash')), 'qwen3.8-max')
+  assert.equal(defaultModel('infistar', without('qwen3.8-flash', 'qwen3.8-max')), 'gemini-3.8-flash')
+  assert.equal(defaultModel('infistar', without('qwen3.8-flash', 'qwen3.8-max', 'gemini-3.8-flash', 'gemini-3.5-flash-lite')), 'doubao-seed-2-1-turbo-260628')
   const withoutRecommendations = [
     { id: 'text-only', analysis: true, capability: 'text' },
     { id: 'account-vision', analysis: true, capability: 'multimodal' },
@@ -82,13 +82,13 @@ test('APIMart orders live models and does not default to the first multimodal id
     { id: 'gemini-3.8-flash', analysis: true, capability: 'multimodal' },
     { id: 'qwen3.8-flash', analysis: true, capability: 'multimodal' },
   ]
-  assert.equal(defaultModel('apimart', listed), 'deepseek-v4-flash')
+  assert.equal(defaultModel('apimart', listed), 'qwen3.8-flash')
   assert.equal(defaultModel('apimart', listed, false, 'vision'), 'qwen3.8-flash')
   const applied = applyModelDefaults({
     ...blank(),
     vision: { connection_id: 'main', model: '', capability: 'auto' },
   }, { id: 'main', provider: 'apimart' }, listed, false)
-  assert.equal(applied.analysis.model, 'deepseek-v4-flash')
+  assert.equal(applied.analysis.model, 'qwen3.8-flash')
   assert.equal(applied.vision.model, 'qwen3.8-flash')
   assert.equal(applied.analysis.model_source, 'preset')
 })
