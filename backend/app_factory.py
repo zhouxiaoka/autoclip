@@ -11,6 +11,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from backend import __version__
+from backend.services import ytdlp_runtime as _ytdlp_runtime
+# Activate any user-installed yt-dlp hot-update before API routers import yt_dlp (Wave 1 1-9).
+_ytdlp_runtime.ensure_on_path()
 from backend.api.v1 import api_router
 from backend.api.v1.health import router as health_router
 from backend.core.database import engine
