@@ -2198,6 +2198,8 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
             output_captions=_snapshotted_captions(generation),
             source_lang=src_lang, burned_language=burned_lang,
         )
+        if use_html and chosen:
+            draft = draft.model_copy(update={'html_template': chosen})
         derived_drafts.append(draft.model_dump())
         variants.append({
             'id': uuid.uuid4().hex, 'draft_id': draft.id, 'draft_revision': draft.revision,

@@ -501,6 +501,26 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   const jobs = workspace.jobs.filter(j => j.draft_id === draftId)
   const selectedVariant = variantId ? workspace.output_variants?.find(v => v.id === variantId && v.draft_id === draftId) : undefined
+  const fallbackVariant = (() => {
+    if (selectedVariant) return selectedVariant
+    const matched = (workspace.output_variants || []).filter(v => v.draft_id === draftId)
+    if (matched.length <= 1) return matched[0]
+    let pool = draft ? matched.filter(v => v.draft_revision === draft.revision) : matched
+    if (!pool.length) pool = matched
+    if (pool.length === 1) return pool[0]
+    if (draft && draft.aspect !== 'original') {
+      const landscapeIds = new Set(['bilibili', 'youtube_long'])
+      const sided = pool.filter(v => {
+        if (!v.strategy_id || v.strategy_id === 'original') return false
+        return draft.aspect === 'landscape' ? landscapeIds.has(v.strategy_id) : !landscapeIds.has(v.strategy_id)
+      })
+      if (sided.length === 1) return sided[0]
+      if (sided.length) pool = sided
+    }
+    const distinctTemplates = new Set(pool.map(v => v.html_template || ''))
+    return distinctTemplates.size <= 1 ? pool[0] : undefined
+  })()
+  const effectiveTemplate = draft?.html_template || fallbackVariant?.html_template || 'classic'
   const editJobId = searchParams.get('export') || selectedVariant?.render_job_id
   const versionJobs = editJobId ? jobs.filter(j => j.job_id === editJobId) : jobs
   const standalone = !workspace.output_variants?.some(item => item.draft_id === draftId)
@@ -826,6 +846,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
           <EditorInspector
             templateEditable={templatesOn}
+            effectiveTemplate={effectiveTemplate}
             activeTab={inspectorTab}
             onTabChange={setInspectorTab}
             draft={draft}
