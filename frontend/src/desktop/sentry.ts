@@ -13,10 +13,16 @@ const EXPECTED_UPSTREAM = new Set([
   'invalid_key', 'insufficient_quota', 'permission_denied', 'model_not_found',
   'bad_endpoint', 'rate_limited', 'upstream_unavailable', 'output_truncated',
 ])
-// Per device, per UTC day: 15 at full fidelity, then 1 in 10, hard stop at 40.
-const DAILY_FULL = 15
-const DAILY_CAP = 40
+// Per device, per UTC day: 4 at full fidelity, then 1 in 10, hard stop at 8.
+// Plus at most 2 events per exception fingerprint per hour so UI loops cannot drain quota.
+const DAILY_FULL = 4
+const DAILY_CAP = 8
 const DAILY_SAMPLE_EVERY = 10
+const EVENTS_PER_FINGERPRINT_PER_HOUR = 2
+const FINGERPRINT_WINDOW_MS = 3600 * 1000
+const MAX_FINGERPRINT_KEYS = 128
+
+const fingerprintTimestamps = new Map<string, number[]>()
 
 let initialized = false
 let preferenceOverride: boolean | undefined
@@ -71,8 +77,38 @@ function sampledIn(eventId: string | undefined): boolean {
   }
 }
 
-function dailyAllows(eventId: string | undefined): boolean {
-  const day = new Date().toISOString().slice(0, 10)
+function fingerprintKey(event: Sentry.ErrorEvent): string {
+  const parts: string[] = []
+  for (const val of event.exception?.values || []) {
+    parts.push(String(val.type || 'Error'))
+    const frames = val.stacktrace?.frames || []
+    const top = frames[frames.length - 1]
+    if (top) {
+      parts.push(`${String(top.filename || '').split(/[?#]/)[0]}:${String(top.function || '')}`)
+    }
+  }
+  return parts.join('|') || String(event.type || 'event')
+}
+
+function fingerprintAllows(event: Sentry.ErrorEvent): boolean {
+  const key = fingerprintKey(event)
+  const now = Date.now()
+  const recent = (fingerprintTimestamps.get(key) || []).filter(ts => now - ts < FINGERPRINT_WINDOW_MS)
+  if (recent.length >= EVENTS_PER_FINGERPRINT_PER_HOUR) {
+    fingerprintTimestamps.set(key, recent)
+    return false
+  }
+  recent.push(now)
+  fingerprintTimestamps.delete(key)
+  fingerprintTimestamps.set(key, recent)
+  if (fingerprintTimestamps.size > MAX_FINGERPRINT_KEYS) {
+    const oldest = fingerprintTimestamps.keys().next().value
+    if (oldest !== undefined) fingerprintTimestamps.delete(oldest)
+  }
+  return true
+}
+
+function readDailySent(day: string): number {
   let stored = 0
   let readable = false
   try {
@@ -82,13 +118,23 @@ function dailyAllows(eventId: string | undefined): boolean {
       stored = Math.floor(parsed.sent)
     }
   } catch { /* blocked storage keeps the in-memory count */ }
-  const sent = memoryDay === day ? Math.max(stored, memorySent) : (readable ? stored : 0)
+  return memoryDay === day ? Math.max(stored, memorySent) : (readable ? stored : 0)
+}
+
+function dailyWouldAllow(eventId: string | undefined): boolean {
+  const day = new Date().toISOString().slice(0, 10)
+  const sent = readDailySent(day)
   if (sent >= DAILY_CAP) return false
   if (sent >= DAILY_FULL && !sampledIn(eventId)) return false
+  return true
+}
+
+function recordDailySent(): void {
+  const day = new Date().toISOString().slice(0, 10)
+  const sent = readDailySent(day)
   memoryDay = day
   memorySent = sent + 1
   try { localStorage.setItem(DAILY_KEY, JSON.stringify({ day, sent: memorySent })) } catch { /* memory only */ }
-  return true
 }
 
 export function initSentry(): void {
@@ -122,7 +168,9 @@ export function initSentry(): void {
     beforeSend(event) {
       if (!isCrashReportsEnabled()) return null
       if (providerExpected(event.tags)) return null
-      if (!dailyAllows(event.event_id)) return null
+      if (!dailyWouldAllow(event.event_id)) return null
+      if (!fingerprintAllows(event)) return null
+      recordDailySent()
       // An allowlist avoids leaking request bodies, console text or exception
       // messages containing subtitles/paths. Preserve debug IDs for source maps.
       const userId = event.user && typeof event.user.id === 'string' ? event.user.id : undefined

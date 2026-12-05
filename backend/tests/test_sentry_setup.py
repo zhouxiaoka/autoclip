@@ -250,10 +250,14 @@ def test_studio_expected_pipeline_failure_keeps_code_and_warning(monkeypatch, tm
     monkeypatch.setenv('AUTOCLIP_APP_DIR', str(tmp_path))
     error = PipelineFailure('ANALYZE', 'private key text', code='llm_not_configured')
     assert sentry_setup.studio_error_code(error) == 'llm_not_configured'
-    clean = sentry_setup.before_send({'tags': {'area':'studio', 'phase':'production', 'error_code':'llm_not_configured'},
-        'exception': {'values': [{'type':'PipelineFailure', 'value':str(error)}]}})
+    # PostHog-only expected Studio codes are dropped by before_send so they do not burn Sentry quota.
+    assert sentry_setup.before_send({'tags': {'area':'studio', 'phase':'production', 'error_code':'llm_not_configured'},
+        'exception': {'values': [{'type':'PipelineFailure', 'value':str(error)}]}}) is None
+    # Remaining warning-level codes (e.g. validation / missing_resource) keep warning level & grouping.
+    clean = sentry_setup.before_send({'tags': {'area':'studio', 'phase':'production', 'error_code':'validation'},
+        'exception': {'values': [{'type':'ValueError', 'value':'private key text'}]}})
     assert clean['level'] == 'warning'
-    assert clean['fingerprint'] == ['studio', 'production', 'llm_not_configured']
+    assert clean['fingerprint'] == ['studio', 'production', 'validation']
     assert 'private' not in json.dumps(clean)
 
 
@@ -295,7 +299,7 @@ def test_text_sdk_failures_keep_provider_code_in_rewrite_and_render(monkeypatch,
         assert captured[-1]['phase'] == phase
         clean = sentry_setup.before_send({'level': 'error', 'tags': captured[-1],
             'exception': {'values': [{'type': kind, 'value': str(error)}]}})
-        if status in {401, 403, 429, 503}:
+        if status in {401, 403, 429, 503} or code in sentry_setup.POSTHOG_ONLY_STUDIO_ERROR_CODES:
             assert clean is None
             continue
         assert clean is not None
@@ -618,3 +622,73 @@ def test_before_send_keeps_real_studio_failures(monkeypatch, tmp_path, code):
     assert kept is not None, code
     assert kept['exception']['values'][0]['type'] == 'RuntimeError'
     assert 'private' not in json.dumps(kept)
+
+
+@pytest.mark.parametrize('code', sorted(sentry_setup.POSTHOG_ONLY_STUDIO_ERROR_CODES))
+def test_before_send_drops_posthog_only_studio_error_codes_without_spending_budget(monkeypatch, tmp_path, code):
+    monkeypatch.setenv('AUTOCLIP_APP_DIR', str(tmp_path))
+    event = {
+        'event_id': '00000000-0000-0000-0000-000000000001',
+        'exception': {'values': [{'type': 'PipelineFailure', 'value': 'private detail'}]},
+        'tags': {'area': 'studio', 'phase': 'production', 'error_code': code},
+    }
+    assert sentry_setup.before_send(event) is None
+    assert sentry_setup._before_send_limited(event) is None
+    assert not (tmp_path / 'sentry-daily.json').exists()
+
+
+def test_before_send_drops_project_deleted_and_cloner_reference_download_user_error(monkeypatch, tmp_path):
+    from backend.core.project_cancellation import ProjectDeleted
+    monkeypatch.setenv('AUTOCLIP_APP_DIR', str(tmp_path))
+
+    # ProjectDeleted captured via FastAPI/logging (not just capture_studio_exception) must be dropped.
+    deleted_event = {
+        'exception': {'values': [{'type': 'ProjectDeleted', 'value': 'project deleted'}]},
+    }
+    assert sentry_setup.before_send(deleted_event) is None
+    assert sentry_setup.before_send(
+        {'exception': {'values': [{'type': 'Error', 'value': 'x'}]}},
+        {'exc_info': (ProjectDeleted, ProjectDeleted('gone'), None)},
+    ) is None
+
+    # UserFacingError from cloner.download_reference_url (bad/login-gated URL) must be dropped.
+    cloner_user_err = {
+        'exception': {'values': [{
+            'type': 'UserFacingError',
+            'value': 'download failed',
+            'stacktrace': {'frames': [{
+                'module': 'backend.services.studio.templates.cloner',
+                'filename': '/app/backend/services/studio/templates/cloner.py',
+                'function': 'download_reference_url',
+            }]},
+        }]},
+    }
+    assert sentry_setup.before_send(cloner_user_err) is None
+
+    # A genuine crash inside download_reference_url is still reported.
+    cloner_crash = {
+        'exception': {'values': [{
+            'type': 'RuntimeError',
+            'value': 'unexpected crash',
+            'stacktrace': {'frames': [{
+                'module': 'backend.services.studio.templates.cloner',
+                'filename': '/app/backend/services/studio/templates/cloner.py',
+                'function': 'download_reference_url',
+            }]},
+        }]},
+    }
+    assert sentry_setup.before_send(cloner_crash) is not None
+
+    # UserFacingError from an unrelated module is still reported.
+    other_user_err = {
+        'exception': {'values': [{
+            'type': 'UserFacingError',
+            'value': 'other',
+            'stacktrace': {'frames': [{
+                'module': 'backend.services.studio.templates.registry',
+                'filename': '/app/backend/services/studio/templates/registry.py',
+                'function': 'load_template',
+            }]},
+        }]},
+    }
+    assert sentry_setup.before_send(other_user_err) is not None

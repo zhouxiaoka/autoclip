@@ -142,7 +142,7 @@ test('already reminding the same version today does not offer it again even if t
   assert.equal(await updater.maybeCheckForUpdate(), null)
   assert.equal(closed, 1)
 })
-test('provider answers are dropped and the daily cap samples after full fidelity', () => {
+test('provider answers are dropped and fingerprint + daily caps throttle quota', () => {
   const store = new Map()
   const localStorage = {
     getItem: (key) => (store.has(key) ? store.get(key) : null),
@@ -158,21 +158,41 @@ test('provider answers are dropped and the daily cap samples after full fidelity
   })
   assert.equal(dropped, null)
   assert.equal(store.size, 0)
-  for (let i = 0; i < 15; i++) {
-    const kept = config.beforeSend({
+  // Same fingerprint is capped at 2/hour without burning extra daily budget.
+  for (let i = 0; i < 2; i++) {
+    assert.ok(config.beforeSend({
       event_id: '00000000-0000-0000-0000-000000000001',
-      exception: { values: [{ type: 'Error', value: 'x' }] },
-    })
-    assert.ok(kept)
+      exception: { values: [{ type: 'LoopError', value: 'x' }] },
+    }))
   }
   assert.equal(config.beforeSend({
     event_id: '00000000-0000-0000-0000-000000000001',
-    exception: { values: [{ type: 'Error', value: 'x' }] },
+    exception: { values: [{ type: 'LoopError', value: 'x' }] },
+  }), null)
+  assert.equal(JSON.parse(store.get('autoclip.sentry.daily')).sent, 2)
+  // Two more distinct errors fill DAILY_FULL (4); the next non-sampled error is dropped, sampled-in passes.
+  for (let i = 0; i < 2; i++) {
+    assert.ok(config.beforeSend({
+      event_id: '00000000-0000-0000-0000-000000000001',
+      exception: { values: [{ type: `DistinctError${i}`, value: 'x' }] },
+    }))
+  }
+  assert.equal(config.beforeSend({
+    event_id: '00000000-0000-0000-0000-000000000001',
+    exception: { values: [{ type: 'NonSampledError', value: 'x' }] },
   }), null)
   assert.ok(config.beforeSend({
     event_id: '00000000-0000-0000-0000-000000000000',
-    exception: { values: [{ type: 'Error', value: 'x' }] },
+    exception: { values: [{ type: 'SampledError', value: 'x' }] },
   }))
+  // Hard cap at 8 drops even sampled-in events.
+  const state = JSON.parse(store.get('autoclip.sentry.daily'))
+  state.sent = 8
+  store.set('autoclip.sentry.daily', JSON.stringify(state))
+  assert.equal(config.beforeSend({
+    event_id: '00000000-0000-0000-0000-000000000000',
+    exception: { values: [{ type: 'AfterCapError', value: 'x' }] },
+  }), null)
 })
 test('offline automatic checks stay silent and do not persist a successful check', async () => {
   const store = new Map()
