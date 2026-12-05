@@ -141,7 +141,7 @@ class TimelineExtractor:
                 chunk_report["source"] = "cache" if cached else "model"
 
                 from backend.core import llm_usage
-                from backend.core.llm_degrade import fail_fast_on_timeout
+                from backend.core.llm_degrade import fail_fast_on_timeout, single_attempt_cap
                 from backend.core.result_retry import MAX_ATTEMPTS
                 from backend.core.upstream_errors import classify_exception
                 from .step1_outline import (
@@ -181,7 +181,7 @@ class TimelineExtractor:
                     input_data = {"outline": outline_payload, "srt_text": srt_text}
                     halves = _split_srt_entries(entries) if (not use_cache and depth < 1 and len(srt_text) >= 800) else None
                     can_split = halves is not None
-                    attempts = 1 if use_cache else MAX_ATTEMPTS
+                    attempts = 1 if (use_cache or depth > 0) else MAX_ATTEMPTS
                     slice_failure: Optional[dict] = None
 
                     def _split_and_merge() -> tuple[List[Dict[str, Any]], Optional[dict]]:
@@ -217,7 +217,7 @@ class TimelineExtractor:
                             else:
                                 llm_usage.set_last_finish_reason(None)
                                 try:
-                                    with fail_fast_on_timeout(can_split or depth > 0):
+                                    with fail_fast_on_timeout(can_split), single_attempt_cap(depth > 0):
                                         raw_response = self.llm_client.call_with_retry(timeline_prompt, input_data)
                                 except stop_errors:
                                     raise
@@ -253,6 +253,20 @@ class TimelineExtractor:
                                     cache_file = self.llm_raw_output_dir / f"chunk_{slice_label}_attempt_{retry_count}.txt"
                                     cache_file.write_text(raw_response, encoding='utf-8')
                             if not raw_response:
+                                if (
+                                    not use_cache
+                                    and can_split
+                                    and llm_usage.last_finish_reason() in _TRUNCATED_FINISH_REASONS
+                                ):
+                                    logger.warning(
+                                        "块 %s 时间线返回空截断响应（%d条/%d字），拆分为两半重试",
+                                        chunk_index, len(entries), len(srt_text),
+                                    )
+                                    merged, split_fail = _split_and_merge()
+                                    if merged:
+                                        return merged, None
+                                    if split_fail:
+                                        return [], split_fail
                                 chunk_report["outcome"] = "empty_response"
                                 logger.warning("块 %s 响应为空，跳过", chunk_index)
                                 break

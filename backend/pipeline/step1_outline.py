@@ -190,18 +190,20 @@ class OutlineExtractor:
 
             def _outline_text(text: str, depth: int = 0):
                 from backend.core import llm_usage
-                from backend.core.llm_degrade import fail_fast_on_timeout
+                from backend.core.llm_degrade import fail_fast_on_timeout, single_attempt_cap
 
                 halves = _split_chunk_text(text) if depth < _MAX_SPLIT_DEPTH else None
                 can_split = halves is not None
                 local_error: Exception | None = None
-                for attempt in range(MAX_ATTEMPTS):
+                attempts_for_slice = 1 if depth > 0 else MAX_ATTEMPTS
+                for attempt in range(attempts_for_slice):
                     checkpoint()
                     llm_usage.set_last_finish_reason(None)
                     try:
-                        # Reserve shared CHUNK_CALL_CAP (6) budget on TIMEOUT only so split halves
-                        # can execute, while preserving full multi-candidate retries on 429/5xx.
-                        with fail_fast_on_timeout(can_split or depth > 0):
+                        # Reserve shared CHUNK_CALL_CAP (6) budget:
+                        # - depth == 0: fail fast on TIMEOUT only so halves can run while 429/5xx degrade normally.
+                        # - depth > 0: cap each half to 1 attempt so a failing left half never starves the right half.
+                        with fail_fast_on_timeout(can_split), single_attempt_cap(depth > 0):
                             response = self.llm_client.call_with_retry(outline_prompt, {"text": text})
                     except stop_errors:
                         raise
@@ -224,12 +226,23 @@ class OutlineExtractor:
                         logger.error(f"处理第{i+1}个文本块失败: {sanitize_exception_text(e)}")
                         if not retryable:
                             return [], e
-                        if attempt >= MAX_ATTEMPTS - 1:
+                        if attempt >= attempts_for_slice - 1:
                             return [], e
                         continue
                     if not response:
+                        if can_split and halves is not None and llm_usage.last_finish_reason() in _TRUNCATED_FINISH_REASONS:
+                            logger.warning(
+                                "第%d个文本块返回空截断响应（depth=%d，%d字），拆分为两半重试",
+                                i + 1, depth + 1, len(text),
+                            )
+                            left_out, left_err = _outline_text(halves[0], depth + 1)
+                            right_out, right_err = _outline_text(halves[1], depth + 1)
+                            combined = left_out + right_out
+                            if combined:
+                                return combined, None
+                            return [], (left_err or right_err)
                         logger.warning(f"处理第{i+1}个文本块时返回空响应")
-                        if attempt >= MAX_ATTEMPTS - 1:
+                        if attempt >= attempts_for_slice - 1:
                             return [], None
                         continue
                     parsed = self._parse_outline_response(response, i)
@@ -247,7 +260,7 @@ class OutlineExtractor:
                         if combined:
                             return combined, None
                         return [], (left_err or right_err)
-                    if attempt >= MAX_ATTEMPTS - 1:
+                    if attempt >= attempts_for_slice - 1:
                         return [], None
                 return [], local_error
 

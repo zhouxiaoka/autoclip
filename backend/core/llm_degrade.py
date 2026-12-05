@@ -61,6 +61,9 @@ _request_model: contextvars.ContextVar[str | None] = contextvars.ContextVar(
 _timeout_fail_fast: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "llm_timeout_fail_fast", default=False,
 )
+_single_attempt_cap: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "llm_single_attempt_cap", default=False,
+)
 
 
 @contextmanager
@@ -75,6 +78,20 @@ def fail_fast_on_timeout(enabled: bool = True) -> Iterator[None]:
 
 def timeout_fail_fast_active() -> bool:
     return bool(_timeout_fail_fast.get())
+
+
+@contextmanager
+def single_attempt_cap(enabled: bool = True) -> Iterator[None]:
+    """Limit all retryable attempts to 1 inside a split half so a failing sibling cannot starve the other half."""
+    token = _single_attempt_cap.set(bool(enabled))
+    try:
+        yield
+    finally:
+        _single_attempt_cap.reset(token)
+
+
+def single_attempt_cap_active() -> bool:
+    return bool(_single_attempt_cap.get())
 
 
 @contextmanager
