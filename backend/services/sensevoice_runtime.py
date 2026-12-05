@@ -306,17 +306,22 @@ def transcribe(video, output=None, language='auto', timeout=0, *, deny_network=F
         project_cancellation.ServiceRestarted,
         JobDurationExceeded,
     )
+    from backend.core.desktop_env_guard import ffmpeg_asr_extract_args, short_ascii_workdir, stage_safe_media_input
+
     try:
         with (
             operation(wait_seconds=TRANSCRIBE_LOCK_WAIT_SECONDS),
-            tempfile.TemporaryDirectory(prefix='autoclip-sensevoice-', ignore_cleanup_errors=True) as temporary,
+            short_ascii_workdir(prefix='sv') as temporary,
         ):
             if status()['status'] != 'ready':
                 raise RuntimeError('SenseVoice 尚未就绪，请到「设置 → 默认模型 → 语音转字幕」准备 SenseVoiceSmall 模型')
-            audio, result = Path(temporary) / 'audio.wav', Path(temporary) / 'result.json'
-            extracted = _run_subprocess([get_ffmpeg_path(), '-nostdin', '-v', 'error', '-y', '-i', str(video),
-                                         '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', str(audio)],
-                                        capture_output=True, timeout=timeout or 300)
+            safe_video = stage_safe_media_input(video, temporary)
+            audio, result = temporary / 'audio.wav', temporary / 'result.json'
+            extracted = _run_subprocess(
+                ffmpeg_asr_extract_args(safe_video, audio, ffmpeg_bin=get_ffmpeg_path()),
+                capture_output=True,
+                timeout=timeout or 300,
+            )
             if extracted.returncode:
                 raise RuntimeError('SenseVoice 无法读取视频音轨，请确认视频包含可播放的人声')
             with wave.open(str(audio), 'rb') as source:

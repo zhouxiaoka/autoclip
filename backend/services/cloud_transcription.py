@@ -377,11 +377,16 @@ def transcribe(video: Path, output: Path | None, settings, language='auto', time
         return output
     # Each upload is <= 150 seconds / 4.8 MB PCM, including base64 < 10 MB.
     # Exact sample offsets avoid encoder delay/drift when merging long recordings.
-    with tempfile.TemporaryDirectory(prefix='autoclip-asr-') as temp:
-        audio = Path(temp) / 'source.wav'
-        completed = subprocess.run([get_ffmpeg_path(), '-nostdin', '-y', '-i', str(video), '-vn',
-                                    '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', str(audio)],
-                                   capture_output=True, timeout=timeout or None)
+    from backend.core.desktop_env_guard import ffmpeg_asr_extract_args, short_ascii_workdir, stage_safe_media_input
+
+    with short_ascii_workdir(prefix='asr') as temp:
+        safe_video = stage_safe_media_input(video, temp)
+        audio = temp / 'source.wav'
+        completed = subprocess.run(
+            ffmpeg_asr_extract_args(safe_video, audio, ffmpeg_bin=get_ffmpeg_path()),
+            capture_output=True,
+            timeout=timeout or None,
+        )
         if completed.returncode:
             raise CloudTranscriptionError('无法提取视频音频，请检查视频是否包含音轨。')
         segments = []

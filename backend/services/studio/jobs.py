@@ -250,8 +250,10 @@ def _tracked(stage):
                     if _is_stale_or_cancelled_production_task(project_id, identity, fn.__name__, args):
                         return None
             from backend.core import llm_telemetry
+            from backend.core.desktop_env_guard import keep_awake
             from backend.core.job_budget import bound_clip_job
             budget = bound_clip_job() if stage in _BUDGETED_STAGES else nullcontext()
+            wake_guard = keep_awake() if stage in _BUDGETED_STAGES or stage in ('download', 'render', 'subtitle') else nullcontext()
             # Map tracked studio stages onto heartbeat buckets (1.5.9 A1-C).
             hb_stage = {
                 'screening': 'screening', 'download': 'download', 'subtitle': 'subtitle',
@@ -264,7 +266,7 @@ def _tracked(stage):
             except Exception:  # noqa: BLE001
                 pass
             try:
-                with budget, bind(project_id), store.worker_read_scope(project_id, identity), llm_usage.tracking(project_id), llm_usage.stage(stage), llm_telemetry.track_run():
+                with budget, wake_guard, bind(project_id), store.worker_read_scope(project_id, identity), llm_usage.tracking(project_id), llm_usage.stage(stage), llm_telemetry.track_run():
                     if identity and identity[0] == 'analysis':
                         _freeze_phase_identity(project_id)
                     try:
@@ -728,9 +730,11 @@ def inspect_url(url, browser=None):
 
 
 def download(project_id, url, browser, import_options=None):
+    from backend.core.desktop_env_guard import check_heavy_job_disk_space
     from backend.utils.ffmpeg_utils import get_ffmpeg_path, ytdlp_js_runtimes
     folder = store.directory(project_id) / 'raw'
     folder.mkdir(exist_ok=True)
+    check_heavy_job_disk_space((folder,))
     progress = download_progress_hook(project_id)
     options = {'format': 'bestvideo[height<=1080]+bestaudio/best[height<=1080]', 'outtmpl': str(folder / 'input.%(ext)s'), 'merge_output_format': 'mp4', 'noplaylist': True, 'quiet': True, 'ffmpeg_location': get_ffmpeg_path(), 'socket_timeout': 30, 'retries': 2, 'progress_hooks': [progress], 'postprocessor_hooks': [progress], **ytdlp_js_runtimes()}
     if browser:
