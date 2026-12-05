@@ -156,11 +156,47 @@ def test_ollama_context_length_scales_local_window_safely(monkeypatch):
             request=httpx.Request("GET", url),
         ),
     )
+    monkeypatch.setattr(
+        httpx,
+        "post",
+        lambda url, **_k: httpx.Response(
+            200,
+            json={"parameters": "", "model_info": {"qwen2.context_length": 32768}},
+            request=httpx.Request("POST", url),
+        ),
+    )
     w_2k = clip_finder.window_size()
     assert 800 <= w_2k.chars <= 1_000
     monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
 
-    # 6. Unreachable /api/ps -> preserves full LOCAL_WINDOW without raising
+    # 6. Cold model with /api/show PARAMETER num_ctx 16384 keeps full LOCAL_WINDOW; without num_ctx uses cold default 4096
+    monkeypatch.setattr(
+        httpx,
+        "get",
+        lambda url, **_k: httpx.Response(200, json={"models": []}, request=httpx.Request("GET", url)),
+    )
+    monkeypatch.setattr(
+        httpx,
+        "post",
+        lambda url, **_k: httpx.Response(
+            200,
+            json={"parameters": "num_ctx 16384\ntemperature 0.7"},
+            request=httpx.Request("POST", url),
+        ),
+    )
+    assert clip_finder.window_size() == clip_finder.LOCAL_WINDOW
+    monkeypatch.setattr(
+        httpx,
+        "post",
+        lambda url, **_k: httpx.Response(
+            200,
+            json={"parameters": "temperature 0.7", "model_info": {"qwen2.context_length": 32768}},
+            request=httpx.Request("POST", url),
+        ),
+    )
+    assert clip_finder.window_size().chars == w_4k.chars
+
+    # 7. Unreachable /api/ps -> preserves full LOCAL_WINDOW without raising
     def offline(*_a, **_k):
         raise httpx.ConnectError("offline")
 
