@@ -83,8 +83,9 @@ except KeyError as error:
 print(json.dumps({'same': same, 'total': len(received),
                   'private': any('/Users/private' in json.dumps(e) for e in received)}))
 ''')
-    assert out['same'] == 5
-    assert out['total'] == 6, 'a different fingerprint keeps its own budget'
+    limit = sentry_setup.EVENTS_PER_FINGERPRINT_PER_HOUR
+    assert out['same'] == limit
+    assert out['total'] == limit + 1, 'a different fingerprint keeps its own budget'
     assert out['private'] is False
 
 
@@ -173,19 +174,28 @@ def _event(function, module='backend.services.studio.jobs', type_='RuntimeError'
 
 def test_i650_budget_is_per_hour_and_polling_stays_once(monkeypatch):
     now = _reset_volume(monkeypatch)
+    limit = sentry_setup.EVENTS_PER_FINGERPRINT_PER_HOUR
     event = _event('render')
-    assert [sentry_setup._volume_allows(event) for _ in range(6)] == [True] * 5 + [False]
+    assert [sentry_setup._volume_allows(event) for _ in range(limit + 1)] == [True] * limit + [False]
     now[0] += 3599
     assert sentry_setup._volume_allows(event) is False
     now[0] += 1
     assert sentry_setup._volume_allows(event) is True
-    poll = _event('get_processing_status', module='backend.api.v1.projects')
-    assert sentry_setup._volume_allows(poll) is True
-    now[0] += 7 * 3600
-    assert sentry_setup._volume_allows(poll) is False
+    for fn, mod in (
+        ('get_processing_status', 'backend.api.v1.projects'),
+        ('get_projects', 'backend.api.v1.projects'),
+        ('workspace', 'backend.api.v1.studio'),
+        ('import_readiness', 'backend.api.v1.studio'),
+        ('template_clone_readiness', 'backend.api.v1.studio'),
+        ('nle_destinations', 'backend.api.v1.studio'),
+    ):
+        poll = _event(fn, module=mod)
+        assert sentry_setup._volume_allows(poll) is True, fn
+        now[0] += 7 * 3600
+        assert sentry_setup._volume_allows(poll) is False, fn
     # Same function name outside the backend (e.g. a dependency) is not a polling endpoint.
     outside = _event('get_ai_models', module='somelib.client')
-    assert [sentry_setup._volume_allows(outside) for _ in range(6)] == [True] * 5 + [False]
+    assert [sentry_setup._volume_allows(outside) for _ in range(limit + 1)] == [True] * limit + [False]
     # A different exception type in the same function keeps its own budget.
     assert sentry_setup._volume_allows(_event('render', type_='KeyError')) is True
 
@@ -193,12 +203,13 @@ def test_i650_budget_is_per_hour_and_polling_stays_once(monkeypatch):
 def test_i650_dropped_disconnect_does_not_spend_the_budget(monkeypatch, tmp_path):
     monkeypatch.setenv('AUTOCLIP_APP_DIR', str(tmp_path))
     _reset_volume(monkeypatch)
+    limit = sentry_setup.EVENTS_PER_FINGERPRINT_PER_HOUR
     noise = {'exception': {'values': [{'type': 'ConnectionResetError', 'value': '/Users/private',
         'stacktrace': {'frames': [{'module': 'asyncio.proactor_events', 'filename': 'proactor_events.py',
                                    'function': '_call_connection_lost'}]}}]}}
     assert [sentry_setup._before_send_limited(noise) for _ in range(10)] == [None] * 10
     business = _event('render')
-    assert [sentry_setup._before_send_limited(business) is not None for _ in range(6)] == [True] * 5 + [False]
+    assert [sentry_setup._before_send_limited(business) is not None for _ in range(limit + 1)] == [True] * limit + [False]
 
 
 def test_i651_only_proactor_disconnects_are_dropped(monkeypatch, tmp_path):

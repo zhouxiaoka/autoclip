@@ -30,6 +30,21 @@ STUDIO_ERROR_CODES = sentry_codes()
 # Expected failures caused by the environment or by the user's own source (too short,
 # no audio track): never sent to Sentry, still recorded locally with their code.
 UNREPORTED_STUDIO_ERROR_CODES = {"source_blocked", "file_locked", "source_not_found", "source_too_short", "source_no_audio", "service_restarted"}
+# Expected setup/config/user-environment/network Studio failures already recorded in PostHog.
+# Dropped in before_send so they never consume Sentry quota or per-device budgets.
+POSTHOG_ONLY_STUDIO_ERROR_CODES = frozenset({
+    "authentication",
+    "rate_limited",
+    "refused",
+    "llm_not_configured",
+    "llm_auth_invalid",
+    "whisper_not_installed",
+    "whisper_install_failed",
+    "transcription_empty",
+    "subtitle_setup",
+    "timeline_empty",
+    "connection",
+})
 # Provider answers PostHog already records. They are not crashes.
 # 500 is not in this set: a local model-download failure is tagged 500 and must still
 # be reported. A provider 500 carries upstream_unavailable and is dropped by that tag.
@@ -451,6 +466,30 @@ def _is_job_duration_exceeded(event: dict, hint: Optional[dict]) -> bool:
     return _exception_type_name(event, hint) == "JobDurationExceeded"
 
 
+def _is_benign_non_crash(event: dict, hint: Optional[dict]) -> bool:
+    """Drop benign user-initiated cancellations and expected reference-URL download rejections."""
+    exc_type = _exception_type_name(event, hint)
+    if exc_type == "ProjectDeleted":
+        return True
+    if exc_type == "UserFacingError":
+        for frame in _event_frames(event):
+            fn = frame.get("function")
+            mod = str(frame.get("module") or "")
+            fname = str(frame.get("filename") or frame.get("abs_path") or "").replace("\\", "/").rsplit("/", 1)[-1]
+            if fn == "download_reference_url" and (mod.endswith(".cloner") or fname == "cloner.py"):
+                return True
+        info = (hint or {}).get("exc_info") if hint else None
+        exc = info[1] if isinstance(info, tuple) and len(info) >= 2 and isinstance(info[1], BaseException) else None
+        tb = exc.__traceback__ if exc is not None else None
+        while tb is not None:
+            code = tb.tb_frame.f_code
+            fname = str(code.co_filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+            if code.co_name == "download_reference_url" and fname == "cloner.py":
+                return True
+            tb = tb.tb_next
+    return False
+
+
 def _is_expected_studio_noise(event: dict, hint: Optional[dict]) -> bool:
     """Drop Vision/provider timeouts and truncations already recorded in PostHog.
 
@@ -479,6 +518,8 @@ def before_send(event: dict, hint: Optional[dict] = None) -> Optional[dict]:
         return None
     if _is_job_duration_exceeded(event, hint):
         return None
+    if _is_benign_non_crash(event, hint):
+        return None
     clean = {k: event[k] for k in (
         "event_id", "timestamp", "platform", "level", "release", "environment", "sdk"
     ) if k in event}
@@ -495,6 +536,8 @@ def before_send(event: dict, hint: Optional[dict] = None) -> Optional[dict]:
     if not values:
         return None  # Logging-only payloads can contain video text; do not send them.
     tags_preview = event.get("tags") or {}
+    if tags_preview.get("error_code") in POSTHOG_ONLY_STUDIO_ERROR_CODES:
+        return None
     if tags_preview.get("error_code") in UNREPORTED_STUDIO_ERROR_CODES:
         # 1.5.9 1E: one synthetic crash-recovery event per dead instance is allowed through.
         if not (tags_preview.get("crash_recovery") == "true" and tags_preview.get("restart_reason") == "crash"):
@@ -603,17 +646,25 @@ def _logging_provider_expected(event: dict, hint: Optional[dict]) -> bool:
 
 
 # one machine stuck in a loop must not use up the project quota.
-EVENTS_PER_FINGERPRINT_PER_HOUR = 5
-# Sentry's project inbound filter is 120/day for this backend. Stay under it per device:
-# the first 40 events of a UTC day are sent whole, then 1 in 10 until the hard stop.
-DAILY_HARD_CAP = 120
-DAILY_FULL_FIDELITY = 40
+EVENTS_PER_FINGERPRINT_PER_HOUR = 2
+# Per-device UTC-day budget tuned for Sentry Developer plan (5,000 events/month):
+# first 8 events sent whole, then 1 in 10 until hard stop at 15.
+DAILY_HARD_CAP = 15
+DAILY_FULL_FIDELITY = 8
 DAILY_SAMPLE_EVERY = 10
 _DAILY_FILE = "sentry-daily.json"
 _VOLUME_WINDOW_SECONDS = 3600.0
 _VOLUME_MAX_KEYS = 512
 # Polled by the UI every few seconds; one report per process is enough to locate the fault.
-POLLING_FUNCTIONS = frozenset({"get_processing_status", "get_ai_models"})
+POLLING_FUNCTIONS = frozenset({
+    "get_processing_status",
+    "get_ai_models",
+    "workspace",
+    "get_projects",
+    "import_readiness",
+    "template_clone_readiness",
+    "nle_destinations",
+})
 _volume_lock = threading.Lock()
 _volume_sent: "OrderedDict[tuple, deque]" = OrderedDict()
 _polling_reported: set[str] = set()
