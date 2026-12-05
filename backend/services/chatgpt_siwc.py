@@ -816,14 +816,14 @@ def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]
             existing = None
 
         _prune_attempts()
-        # Cancel any prior pending attempt for this connection.
+        # Cancel any prior pending attempt for this connection; retain completed attempts for the grace window.
         with _attempts_lock:
             for aid, prev in list(_attempts.items()):
                 if prev.get("connection_id") == connection_id:
                     with prev["lock"]:
                         if not prev.get("completed"):
                             prev["cancel"].set()
-                    _attempts.pop(aid, None)
+                            _attempts.pop(aid, None)
 
         attempt_id = secrets.token_urlsafe(24)
         state = secrets.token_urlsafe(32)
@@ -947,6 +947,9 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
         effective_client_id = callback_client_id or flow.get("previous_client_id") or cfg.client_id_override or DEFAULT_CLIENT_ID
 
         with _conn_lock(connection_id):
+            if flow["cancel"].is_set():
+                return _finish_flow({"status": "cancelled", "reason": "cancelled", "message": "Sign-in was cancelled."})
+
             # Persist the issued dynamic client_id before exchanging the one-time code so retries
             # reuse the same registration rather than accumulating duplicate ChatGPT app entries.
             existing = None
@@ -959,9 +962,6 @@ def poll_sign_in(attempt_id: str) -> dict[str, Any]:
                 draft["client_id"] = effective_client_id
                 draft.setdefault("status", "pending")
                 _write_record(connection_id, draft)
-
-            if flow["cancel"].is_set():
-                return _finish_flow({"status": "cancelled", "reason": "cancelled", "message": "Sign-in was cancelled."})
 
             try:
                 token_body = _token_exchange(
