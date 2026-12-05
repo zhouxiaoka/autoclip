@@ -32,10 +32,24 @@ _GROUP_RANK = {
     "compatible": 2,
 }
 
-# Q15: only these frequency codes degrade. Quota codes never do.
+# Q15: frequency limits and explicit per-model overload/unavailable/missing codes degrade
+# for preset models. Quota codes and generic 500/401 errors never degrade.
 FREQUENCY_LIMIT_CODES = frozenset({
     "limit_requests",
     "rate_limit_exceeded",
+})
+MODEL_AVAILABILITY_CODES = frozenset({
+    "overloaded",
+    "overloaded_error",
+    "service_unavailable",
+    "unavailable",
+    "server_overloaded",
+    "model_overloaded",
+    "engine_overloaded_error",
+    "high_demand",
+    "throttling_ratequota",
+    "model_not_found",
+    "model_not_available",
 })
 QUOTA_CODES = frozenset({
     "insufficient_quota", "insufficient_user_quota", "insufficient_balance",
@@ -223,11 +237,14 @@ def call_note_same_provider_degrade(manager: Any = None) -> None:
 
 
 def should_degrade_to_next(error: BaseException) -> bool:
-    """True only for frequency limits. Quota / other types stay on the chosen model."""
+    """True for frequency limits and explicit per-model overload/unavailable/not-found codes.
+
+    Quota codes and generic 500/401 errors stay on the chosen model.
+    """
     tokens = error_code_tokens(error)
     if tokens & QUOTA_CODES:
         return False
-    if tokens & FREQUENCY_LIMIT_CODES:
+    if tokens & (FREQUENCY_LIMIT_CODES | MODEL_AVAILABILITY_CODES):
         return True
     return False
 
@@ -248,8 +265,8 @@ def _walk_codes(body: Any) -> set[str]:
         return tokens
     error = body.get("error") if isinstance(body.get("error"), dict) else {}
     for raw in (
-        body.get("code"), body.get("type"), body.get("reason"),
-        error.get("code"), error.get("type"), error.get("reason"),
+        body.get("code"), body.get("type"), body.get("reason"), body.get("status"),
+        error.get("code"), error.get("type"), error.get("reason"), error.get("status"),
     ):
         if isinstance(raw, str) and raw.strip() and not raw.strip().isdigit():
             tokens.add(_norm_token(raw))

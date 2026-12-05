@@ -503,3 +503,65 @@ def test_retry_failure_log_stays_redacted(monkeypatch, caplog):
     assert "fixture-private" not in caplog.text
     assert "private-path" not in caplog.text
     assert "https://" not in caplog.text
+
+
+def test_preset_degrades_on_model_overload_unavailable_and_not_found(monkeypatch):
+    """Wave 2 2-11: preset models fall over to same-provider candidates on explicit overload/404/UNAVAILABLE codes."""
+    monkeypatch.setattr("time.sleep", lambda _seconds: None)
+    assert degrade.should_degrade_to_next(_http(503, "overloaded", "overloaded_error")) is True
+    assert degrade.should_degrade_to_next(_http(503, "unavailable", "service_unavailable")) is True
+    assert degrade.should_degrade_to_next(_http(429, "throttled", "Throttling.RateQuota")) is True
+    assert degrade.should_degrade_to_next(_http(404, "missing model", "model_not_found")) is True
+    # Gemini 503 uses error.status = "UNAVAILABLE" with numeric error.code = 503.
+    gemini_503 = _http(
+        503,
+        "high demand",
+        extra={"error": {"code": 503, "message": "high demand", "status": "UNAVAILABLE"}},
+    )
+    assert degrade.should_degrade_to_next(gemini_503) is True
+    # Quota still strictly wins even if paired with an overload/unavailable token.
+    assert degrade.should_degrade_to_next(
+        _http(429, "quota", extra={"error": {"code": "insufficient_quota", "status": "UNAVAILABLE"}})
+    ) is False
+
+    # End-to-end manager degrade on 404 model_not_found for source='preset' skips straight to next candidate.
+    seen_preset = []
+
+    def missing_primary(*_a, **k):
+        name = _model_of(*_a, **k) or manager.settings["model_name"]
+        seen_preset.append(name)
+        if name == "qwen-plus":
+            raise _http(404, "model deprecated", "model_not_found")
+        return f"ok:{name}"
+
+    manager = _manager(missing_primary, source="preset", model="qwen-plus")
+    assert manager.call_with_retry("p") == "ok:qwen3.8-flash"
+    assert seen_preset == ["qwen-plus", "qwen3.8-flash"]
+    assert manager.settings["model_name"] == "qwen-plus"
+
+    # End-to-end manager degrade on Gemini 503 UNAVAILABLE for source='preset'.
+    seen_gemini = []
+
+    def overloaded_gemini(*_a, **k):
+        name = _model_of(*_a, **k) or g_manager.settings["model_name"]
+        seen_gemini.append(name)
+        if name == "gemini-2.5-flash":
+            raise gemini_503
+        return f"ok:{name}"
+
+    g_manager = _manager(overloaded_gemini, source="preset", provider="gemini", model="gemini-2.5-flash")
+    assert g_manager.call_with_retry("p") == "ok:gemini-3.8-flash"
+    assert seen_gemini == ["gemini-2.5-flash", "gemini-3.8-flash"]
+
+    # Hand-picked user models STILL never degrade on model_not_found or 503 UNAVAILABLE.
+    seen_user = []
+
+    def user_missing(*_a, **k):
+        seen_user.append(_model_of(*_a, **k) or "qwen-plus")
+        raise _http(404, "model deprecated", "model_not_found")
+
+    u_manager = _manager(user_missing, source="user", model="qwen-plus")
+    with pytest.raises(Exception, match="model deprecated"):
+        u_manager.call_with_retry("p")
+    assert seen_user == ["qwen-plus"]
+

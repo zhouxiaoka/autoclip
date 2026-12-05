@@ -786,7 +786,7 @@ class LLMManager:
                                     )
                                 raise
                             logger.warning(
-                                "frequency rate limit on %s, trying next same-provider candidate",
+                                "model frequency/availability limit on %s, trying next same-provider candidate",
                                 sanitize_model(str(model or "")) or "model",
                             )
                             call_note_same_provider_degrade(self)
