@@ -18,7 +18,7 @@ def _without_removed_caption_keys(value, keys: frozenset[str]):
     return value
 
 Goal = Literal['content', 'highlight', 'promo']
-Language = Literal['source', 'zh', 'en', 'ja']
+Language = Literal['source', 'zh', 'en', 'ja', 'fa']
 
 class Preferences(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -143,8 +143,8 @@ class Packaging(BaseModel):
 
     version: Literal[1, 2] = 1
     template: str
-    audience_language: Literal['zh', 'en', 'ja']
-    source_language: Literal['zh', 'en', 'ja', 'other'] = 'other'
+    audience_language: Literal['zh', 'en', 'ja', 'fa']
+    source_language: Literal['zh', 'en', 'ja', 'fa', 'other'] = 'other'
     title_lines: list[str] = Field(default_factory=list, max_length=2)
     title_accent_line: int = Field(default=1, ge=0, le=1)
     cues: list[PackagingCue] = Field(default_factory=list, max_length=600)

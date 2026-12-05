@@ -2,7 +2,7 @@ import { defaultImportOptions, type ImportOptions } from './types'
 
 const KEY = 'autoclip.import.preferences.v1'
 const GOALS = ['auto', 'content', 'highlight', 'promo']
-const LANGUAGES = ['source', 'zh', 'en', 'ja']
+const LANGUAGES = ['source', 'zh', 'en', 'ja', 'fa']
 const ASPECTS = ['original', 'portrait', 'landscape']
 const STYLES = ['auto', 'interview', 'podcast']
 

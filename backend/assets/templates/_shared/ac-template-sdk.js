@@ -25,6 +25,13 @@
       source: '出典：',
       excerpt: '抜粋・編集済み',
       translated: 'AI補助字幕編集'
+    },
+    fa: {
+      guest: 'مهمان: ',
+      host: 'مجری: ',
+      source: 'منبع: ',
+      excerpt: 'گزیده و ویرایش‌شده',
+      translated: 'زیرنویس ترجمه‌شده با هوش مصنوعی'
     }
   };
 

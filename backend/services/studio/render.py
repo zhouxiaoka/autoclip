@@ -49,8 +49,8 @@ def _mask_captions(graph, band):
 
 def _needs_translation(language, hook, entries):
     """Skip the model call when the hook and captions are already in the target language."""
-    from backend.services.studio.packaging import CJK, KANA, foreign_for, source_language
-    if language not in ('zh', 'en', 'ja'):
+    from backend.services.studio.packaging import ARABIC_SCRIPT, CJK, KANA, foreign_for, source_language
+    if language not in ('zh', 'en', 'ja', 'fa'):
         return True
     if entries and source_language([e.get('text', '') for e in entries]) != language:
         return True
@@ -60,6 +60,8 @@ def _needs_translation(language, hook, entries):
         if language == 'zh' and not CJK.search(hook):
             return True
         if language == 'ja' and not (CJK.search(hook) or KANA.search(hook)):
+            return True
+        if language == 'fa' and not ARABIC_SCRIPT.search(hook):
             return True
     return False
 
