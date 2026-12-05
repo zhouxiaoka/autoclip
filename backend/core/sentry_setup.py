@@ -126,6 +126,11 @@ def studio_error_code(error: Exception) -> str:
         PydanticValidationError = ()
     if PydanticValidationError and isinstance(error, PydanticValidationError):
         return "invalid_response"
+    from backend.core.failure_codes import UserFacingError
+    if isinstance(error, UserFacingError):
+        code = getattr(error, "code", None)
+        if isinstance(code, str) and code in STUDIO_ERROR_CODES:
+            return code
     if isinstance(error, ValueError):
         return "validation"
     io_code = _local_io_code(error)

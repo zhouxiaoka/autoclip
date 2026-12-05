@@ -994,7 +994,7 @@ def analyze_game_chapters(video, prefs, duration, instruction, on_stage, *, wind
                 len(kept),
             )
     if not kept:
-        raise UserFacingError("这场回放中没有找到可独立成片的操作或结果")
+        raise UserFacingError("这场回放中没有找到可独立成片的操作或结果", code="timeline_empty")
     chapter_span = (duration / count) + min(30, prefs.duration)
     return kept, {
         "duration": duration,
@@ -1236,7 +1236,7 @@ def subtitle_drafts(video, prefs, duration, instruction="", *, auto_frame_review
                                        proof=s.evidence, disposition="selected")
             selection_log.extend(audit.values())
     if not selected:
-        raise UserFacingError("解说中未识别到有完整动作和结果的游戏片段")
+        raise UserFacingError("解说中未识别到有完整动作和结果的游戏片段", code="timeline_empty")
     return [
         Draft(
             id=uuid.uuid4().hex,

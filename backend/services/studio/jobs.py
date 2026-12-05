@@ -1121,7 +1121,7 @@ def run_content(project_id, video, platform_min_sec=None, platform_min_label='',
     except Exception:  # noqa: BLE001 - telemetry must not fail the pipeline
         pass
     if not clips:
-        raise UserFacingError('没有提取到可用内容片段，请检查语音/字幕，或修改方案为精彩高光')
+        raise UserFacingError('没有提取到可用内容片段，请检查语音/字幕，或修改方案为精彩高光', code='timeline_empty')
 
     return clips
 
@@ -1441,12 +1441,12 @@ def _content_drafts(project_id, plan, video, platforms=()):
                 include_score=True,
             )
             if not drafts:
-                raise UserFacingError('没有提取到可渲染的内容片段，请检查字幕或重新导入')
+                raise UserFacingError('没有提取到可渲染的内容片段，请检查字幕或重新导入', code='timeline_empty')
             return drafts
     if route != 'visual':
-        raise UserFacingError('没有可用的自动分析路径，请检查模型设置后重试')
+        raise UserFacingError('没有可用的自动分析路径，请检查模型设置后重试', code='llm_not_configured')
     if not intelligence.ready():
-        raise UserFacingError('请先在设置中配置视觉理解模型')
+        raise UserFacingError('请先在设置中配置视觉理解模型', code='llm_not_configured')
     try:
         window = (plan.get('overrides') or {}).get('source_window')
         analyze_kwargs = {'window': window} if isinstance(window, dict) and window.get('end') is not None else {}
@@ -2260,7 +2260,7 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
     # platform is the whole job. Mixed selections still analyze, then skip only the long version.
     if min_sec and duration is not None and duration < min_sec and _platforms_are_long(platforms):
         _record_long_skips(platforms, (), skipped)
-        raise UserFacingError(sentence('no_complete_version'))
+        raise UserFacingError(sentence('no_complete_version'), code='no_complete_version')
     produced = _content_drafts(project_id, plan, video, platforms)
     if isinstance(produced, tuple):
         base_drafts, events, coverage = produced
@@ -2360,7 +2360,7 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
         })
     _queue_best_first(variants)
     if not variants:
-        raise UserFacingError(sentence('no_complete_version'))
+        raise UserFacingError(sentence('no_complete_version'), code='no_complete_version')
     return derived_drafts, variants, events, coverage
 
 
