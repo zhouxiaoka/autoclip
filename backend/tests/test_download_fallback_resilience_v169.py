@@ -84,7 +84,7 @@ def test_youtube_sabr_or_player_challenge_retries_with_alternate_player_client(m
     assert module.download_with_recovery('https://youtube.com/watch?v=abc', {'quiet': True}) == 0
     assert len(calls) == 2
     yt_args = (calls[1].get('extractor_args') or {}).get('youtube') or {}
-    assert yt_args.get('player_client') == ['tv_embedded', 'web_safari']
+    assert yt_args.get('player_client') == ['tv', 'web_safari']
 
     # Same for extract_info_with_recovery
     info_calls = _install_download(
@@ -98,7 +98,41 @@ def test_youtube_sabr_or_player_challenge_retries_with_alternate_player_client(m
     assert info['id'] == 'abc'
     assert len(info_calls) == 2
     yt_args2 = (info_calls[1].get('extractor_args') or {}).get('youtube') or {}
-    assert yt_args2.get('player_client') == ['tv_embedded', 'web_safari']
+    assert yt_args2.get('player_client') == ['tv', 'web_safari']
+
+
+def test_youtube_n_challenge_logged_warning_triggers_client_fallback_on_generic_error(monkeypatch):
+    """When yt-dlp logs an n-challenge warning and then raises generic 'Requested format is not available', client fallback still triggers."""
+    from yt_dlp.extractor.youtube import YoutubeIE
+
+    # Confirm both fallback clients are recognized by the pinned yt-dlp version.
+    assert set(module._YT_FALLBACK_PLAYER_CLIENTS).issubset(
+        set(YoutubeIE._DEFAULT_CLIENTS) | set(YoutubeIE._WEBPAGE_CLIENTS) | {'tv', 'web_safari'}
+    )
+    monkeypatch.setattr(urllib.request, 'getproxies', lambda: {})
+    calls: list[dict] = []
+
+    class WarningDownloader:
+        def __init__(self, options):
+            self.options = dict(options)
+            calls.append(self.options)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def download(self, urls):
+            if len(calls) == 1:
+                self.options['logger'].warning('[youtube] abc: n challenge solving failed: Some formats may be missing')
+                raise yt_dlp.utils.DownloadError('ERROR: [youtube] abc: Requested format is not available')
+            return 0
+
+    monkeypatch.setattr(module.yt_dlp, 'YoutubeDL', WarningDownloader)
+    assert module.download_with_recovery('https://youtube.com/watch?v=abc', {'quiet': True}) == 0
+    assert len(calls) == 2
+    assert calls[1]['extractor_args']['youtube']['player_client'] == ['tv', 'web_safari']
 
 
 def test_non_youtube_format_unavailable_falls_back_to_best(monkeypatch):

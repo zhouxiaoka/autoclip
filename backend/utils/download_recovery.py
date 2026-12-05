@@ -60,7 +60,36 @@ _YT_CLIENT_FALLBACK_TOKENS = (
     'failed to extract any player response', 'unable to extract player',
 )
 
-_YT_FALLBACK_PLAYER_CLIENTS = ['tv_embedded', 'web_safari']
+_YT_FALLBACK_PLAYER_CLIENTS = ['tv', 'web_safari']
+
+
+class _AttemptWarningLogger:
+    """Record yt-dlp warnings/errors per attempt while forwarding to any caller logger."""
+
+    def __init__(self, delegate=None):
+        self._delegate = delegate
+        self.messages: list[str] = []
+
+    def debug(self, msg):
+        if self._delegate is not None and hasattr(self._delegate, 'debug'):
+            self._delegate.debug(msg)
+
+    def info(self, msg):
+        if self._delegate is not None and hasattr(self._delegate, 'info'):
+            self._delegate.info(msg)
+
+    def warning(self, msg):
+        self.messages.append(str(msg))
+        if self._delegate is not None and hasattr(self._delegate, 'warning'):
+            self._delegate.warning(msg)
+
+    def error(self, msg):
+        self.messages.append(str(msg))
+        if self._delegate is not None and hasattr(self._delegate, 'error'):
+            self._delegate.error(msg)
+
+    def diagnostic_text(self) -> str:
+        return '\n'.join(self.messages).lower()
 
 
 def _should_retry_direct_without_proxy(text: str, opts: dict) -> bool:
@@ -151,8 +180,10 @@ def download_with_recovery(url: str, options: dict):
     public_site = youtube or urlparse(url).hostname in {'bilibili.com', 'www.bilibili.com', 'm.bilibili.com', 'b23.tv'}
     retried_subtitles = retried_format = retried_cookies = retried_non_hls = retried_direct = retried_yt_client = False
     while True:
+        attempt_logger = _AttemptWarningLogger(opts.get('logger'))
+        attempt_opts = {**opts, 'logger': attempt_logger}
         try:
-            with yt_dlp.YoutubeDL(opts) as downloader:
+            with yt_dlp.YoutubeDL(attempt_opts) as downloader:
                 result = downloader.download([url])
             if result:
                 raise PipelineFailure(
@@ -171,7 +202,8 @@ def download_with_recovery(url: str, options: dict):
                     continue
                 _raise_cookie_access()
             text = str(error).lower()
-            if not retried_direct and _should_retry_direct_without_proxy(text, opts):
+            diag = f"{text}\n{attempt_logger.diagnostic_text()}" if attempt_logger.messages else text
+            if not retried_direct and _should_retry_direct_without_proxy(diag, opts):
                 retried_direct = True
                 opts['proxy'] = ''
                 continue
@@ -179,7 +211,7 @@ def download_with_recovery(url: str, options: dict):
                 retried_subtitles = True
                 opts.update(writesubtitles=False, writeautomaticsub=False)
                 continue
-            if youtube and not retried_yt_client and not _has_explicit_yt_client(opts) and any(tok in text for tok in _YT_CLIENT_FALLBACK_TOKENS):
+            if youtube and not retried_yt_client and not _has_explicit_yt_client(opts) and any(tok in diag for tok in _YT_CLIENT_FALLBACK_TOKENS):
                 retried_yt_client = True
                 _apply_youtube_fallback_client(opts)
                 continue
@@ -234,8 +266,10 @@ def extract_info_with_recovery(url: str, options: dict):
     public_site = youtube or urlparse(url).hostname in {'bilibili.com', 'www.bilibili.com', 'm.bilibili.com', 'b23.tv'}
     retried_cookies = retried_direct = retried_yt_client = False
     while True:
+        attempt_logger = _AttemptWarningLogger(opts.get('logger'))
+        attempt_opts = {**opts, 'logger': attempt_logger}
         try:
-            with yt_dlp.YoutubeDL(opts) as ydl:
+            with yt_dlp.YoutubeDL(attempt_opts) as ydl:
                 info = ydl.extract_info(url, download=False)
             if not isinstance(info, dict):
                 raise PipelineFailure(
@@ -252,11 +286,12 @@ def extract_info_with_recovery(url: str, options: dict):
                     continue
                 _raise_cookie_access()
             text = str(error).lower()
-            if not retried_direct and _should_retry_direct_without_proxy(text, opts):
+            diag = f"{text}\n{attempt_logger.diagnostic_text()}" if attempt_logger.messages else text
+            if not retried_direct and _should_retry_direct_without_proxy(diag, opts):
                 retried_direct = True
                 opts['proxy'] = ''
                 continue
-            if youtube and not retried_yt_client and not _has_explicit_yt_client(opts) and any(tok in text for tok in _YT_CLIENT_FALLBACK_TOKENS):
+            if youtube and not retried_yt_client and not _has_explicit_yt_client(opts) and any(tok in diag for tok in _YT_CLIENT_FALLBACK_TOKENS):
                 retried_yt_client = True
                 _apply_youtube_fallback_client(opts)
                 continue
