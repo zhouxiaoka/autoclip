@@ -141,7 +141,10 @@ def test_whisper_subprocess_kills_worker_on_timeout_and_cancellation(tmp_path, m
     video, out = _setup_whisper_env(tmp_path, monkeypatch)
 
     # 1. Timeout kills worker and raises WHISPER_TIMEOUT_MESSAGE.
-    proc_timeout = _FakePopen(hang=True)
+    proc_timeout = _FakePopen(
+        stdout_lines=[json.dumps({'type': 'stage', 'stage': 'transcribing'}) + '\n'],
+        hang=True,
+    )
     monkeypatch.setattr(speech_recognizer, '_spawn_whisper_worker', lambda cmd, **kwargs: proc_timeout)
     monkeypatch.setattr(speech_recognizer, 'WHISPER_POLL_SEC', 0.02)
 
@@ -159,3 +162,145 @@ def test_whisper_subprocess_kills_worker_on_timeout_and_cancellation(tmp_path, m
     with pytest.raises(JobStopped):
         _recognizer()._generate_subtitle_whisper_local(video, out, SpeechRecognitionConfig(timeout=30))
     assert proc_cancel._killed is True
+
+
+def test_transcription_progress_reporting_raw_forwards_processed_and_total():
+    """Worker raw progress hook receives (processed, total) while UI fractional callback stays intact."""
+    from backend.utils import transcription_progress
+
+    raw_seen: list[tuple[float, float]] = []
+    frac_seen: list[float] = []
+    with transcription_progress.reporting(lambda f: frac_seen.append(f)):
+        with transcription_progress.reporting_raw(lambda p, t: raw_seen.append((p, t))):
+            transcription_progress.report(25.0, 100.0)
+    assert raw_seen == [(25.0, 100.0)]
+    assert frac_seen == [0.25]
+
+
+def test_whisper_runtime_is_installed_probes_in_subprocess_without_importing_parent(tmp_path, monkeypatch):
+    """Parent is_installed() must not import faster_whisper into parent sys.modules."""
+    import importlib.util
+
+    monkeypatch.delenv('AUTOCLIP_WHISPER_IN_PROCESS', raising=False)
+    monkeypatch.delitem(sys.modules, 'faster_whisper', raising=False)
+    monkeypatch.setattr(whisper_runtime, 'ensure_on_path', lambda: None)
+    monkeypatch.setattr(whisper_runtime, 'get_install_dir', lambda: tmp_path)
+    whisper_runtime.invalidate_probe_cache()
+
+    fake_spec = SimpleNamespace(name='faster_whisper', origin=str(tmp_path / 'faster_whisper' / '__init__.py'))
+    monkeypatch.setattr(importlib.util, 'find_spec', lambda name: fake_spec if name == 'faster_whisper' else None)
+
+    probe_cmds: list[list[str]] = []
+
+    def fake_run(cmd, **kwargs):
+        probe_cmds.append(list(cmd))
+        return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+    monkeypatch.setattr(whisper_runtime.subprocess, 'run', fake_run)
+    assert whisper_runtime.is_installed() is True
+    assert len(probe_cmds) == 1
+    assert 'faster_whisper' not in sys.modules
+    # Cached on second call
+    assert whisper_runtime.is_installed() is True
+    assert len(probe_cmds) == 1
+
+
+def test_whisper_subprocess_model_load_outside_transcription_deadline_and_synthetic_total_not_adopted(
+    tmp_path, monkeypatch
+):
+    """Model load longer than transcription timeout still succeeds; synthetic progress total cannot inflate budget."""
+    import queue
+
+    video, out = _setup_whisper_env(tmp_path, monkeypatch)
+    monkeypatch.setattr(speech_recognizer, 'probe_media_duration', lambda _p: None)
+    monkeypatch.setattr(speech_recognizer, 'WHISPER_POLL_SEC', 0.02)
+
+    # Probe must run inside pause_clip_job_budget().
+    import contextlib
+    from backend.core import job_budget
+
+    in_pause = [False]
+    probe_paused_states: list[bool] = []
+    orig_pause = job_budget.pause_clip_job_budget
+
+    @contextlib.contextmanager
+    def spy_pause():
+        in_pause[0] = True
+        try:
+            with orig_pause():
+                yield
+        finally:
+            in_pause[0] = False
+
+    monkeypatch.setattr(job_budget, 'pause_clip_job_budget', spy_pause)
+
+    def tracking_probe(_p):
+        probe_paused_states.append(in_pause[0])
+        return None
+
+    monkeypatch.setattr(speech_recognizer, 'probe_media_duration', tracking_probe)
+
+    adopted: list[float] = []
+    orig_adopt = speech_recognizer._WhisperClock.adopt_duration
+
+    def spy_adopt(self, timeout, duration):
+        adopted.append(float(duration))
+        return orig_adopt(self, timeout, duration)
+
+    monkeypatch.setattr(speech_recognizer._WhisperClock, 'adopt_duration', spy_adopt)
+
+    class _StreamingPopen:
+        def __init__(self):
+            self.pid = 515151
+            self._q: queue.Queue[str | None] = queue.Queue()
+            self._done = False
+            self.stdout = self._iter_lines()
+
+            def _driver():
+                # Simulate slow model load (0.25s) > explicit transcription timeout (0.2s)
+                time.sleep(0.25)
+                self._q.put(json.dumps({'type': 'stage', 'stage': 'transcribing'}) + '\n')
+                # Synthetic heartbeat total (1800) must NOT trigger adopt_duration
+                self._q.put(json.dumps({'type': 'progress', 'processed': 1.0, 'total': 1800.0}) + '\n')
+                # Real duration event MUST trigger adopt_duration
+                self._q.put(json.dumps({'type': 'duration', 'duration': 42.0}) + '\n')
+                time.sleep(0.05)
+                out.write_text('1\n00:00:00,000 --> 00:00:02,000\n加载不占转写配额\n', encoding='utf-8')
+                self._done = True
+                self._q.put(None)
+
+            import threading
+            threading.Thread(target=_driver, daemon=True).start()
+
+        def _iter_lines(self):
+            while True:
+                item = self._q.get()
+                if item is None:
+                    return
+                yield item
+
+        def poll(self):
+            return 0 if self._done else None
+
+        def wait(self, timeout=None):
+            if self._done:
+                return 0
+            time.sleep(min(0.02, timeout or 0.02))
+            if self._done:
+                return 0
+            raise speech_recognizer.subprocess.TimeoutExpired(['whisper_worker'], timeout or 0.02)
+
+        def terminate(self):
+            self._done = True
+            self._q.put(None)
+
+        def kill(self):
+            self._done = True
+            self._q.put(None)
+
+    monkeypatch.setattr(speech_recognizer, '_spawn_whisper_worker', lambda cmd, **kwargs: _StreamingPopen())
+
+    res = _recognizer()._generate_subtitle_whisper_local(video, out, SpeechRecognitionConfig(timeout=0.2))
+    assert res == out
+    assert probe_paused_states == [True]
+    assert adopted == [42.0]

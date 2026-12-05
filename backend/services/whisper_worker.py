@@ -46,20 +46,21 @@ def main() -> int:
         SpeechRecognitionError,
         SpeechRecognizer,
         describe_whisper_failure,
+        whisper_worker_events,
     )
 
     progress_stream = sys.stdout
     sys.stdout = sys.stderr
 
-    class _StdoutReporter:
-        def update(self, processed: float, total: float) -> None:
-            try:
-                progress_stream.write(
-                    json.dumps({'type': 'progress', 'processed': float(processed), 'total': float(total)}) + '\n'
-                )
-                progress_stream.flush()
-            except Exception:  # noqa: BLE001
-                pass
+    def _emit_event(payload: dict) -> None:
+        try:
+            progress_stream.write(json.dumps(payload, ensure_ascii=False) + '\n')
+            progress_stream.flush()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _emit_progress(processed: float, total: float) -> None:
+        _emit_event({'type': 'progress', 'processed': float(processed), 'total': float(total)})
 
     rec = SpeechRecognizer.__new__(SpeechRecognizer)
     config = SpeechRecognitionConfig(
@@ -71,7 +72,7 @@ def main() -> int:
     rec.available_methods = {}
 
     try:
-        with transcription_progress.reporting(_StdoutReporter()):
+        with whisper_worker_events(_emit_event), transcription_progress.reporting_raw(_emit_progress):
             rec._generate_subtitle_whisper_local(Path(args.video), Path(args.output), config)
         return 0
     except SpeechRecognitionError as exc:

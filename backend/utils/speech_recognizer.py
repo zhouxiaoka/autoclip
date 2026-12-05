@@ -2,6 +2,7 @@
 语音识别工具 - 支持多种语音识别服务
 支持本地Whisper、OpenAI API、Azure Speech Services等多种语音识别服务
 """
+import contextlib
 import contextvars
 import logging
 import re
@@ -12,7 +13,7 @@ import asyncio
 import threading
 import time
 import traceback
-from typing import Optional, List, Dict, Any, Union, Tuple
+from typing import Callable, Optional, List, Dict, Any, Union, Tuple
 from pathlib import Path
 from enum import Enum
 import requests
@@ -231,6 +232,8 @@ WHISPER_MIN_BUDGET_SEC = 180.0
 WHISPER_UNKNOWN_DURATION_BUDGET_SEC = 30 * 60
 # How often the waiter rechecks a decode stuck inside the next segment.
 WHISPER_POLL_SEC = 0.25
+# Bounded startup deadline for worker process imports + model load before transcription starts.
+WHISPER_WORKER_STARTUP_TIMEOUT_SEC = 180.0
 
 WHISPER_TIMEOUT_MESSAGE = (
     "本地语音转写已超过时间上限，已停止。"
@@ -243,6 +246,29 @@ WHISPER_WORKER_CRASH_MESSAGE = (
 )
 
 _WHISPER_WORKER_SCRIPT = Path(__file__).resolve().parents[1] / "services" / "whisper_worker.py"
+_worker_event_hook: contextvars.ContextVar[Optional[Callable[[dict[str, Any]], None]]] = contextvars.ContextVar(
+    "whisper_worker_event_hook", default=None
+)
+
+
+@contextlib.contextmanager
+def whisper_worker_events(callback: Callable[[dict[str, Any]], None]):
+    """Context hook used by whisper_worker.py to stream structured lifecycle events to parent."""
+    token = _worker_event_hook.set(callback)
+    try:
+        yield
+    finally:
+        _worker_event_hook.reset(token)
+
+
+def _emit_worker_event(payload: dict[str, Any]) -> None:
+    cb = _worker_event_hook.get()
+    if cb is None:
+        return
+    try:
+        cb(payload)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _use_whisper_subprocess() -> bool:
@@ -274,19 +300,67 @@ def _spawn_whisper_worker(cmd: list[str], *, env: dict[str, str]) -> subprocess.
     return child_guard.track(proc, "whisper")
 
 
-def _stop_whisper_worker(proc: subprocess.Popen) -> None:
+def _stop_whisper_worker(proc: subprocess.Popen, *, kill_tree: bool = True) -> None:
+    """Terminate the whisper worker AND any descendant processes (e.g. ffmpeg decode)."""
+    import signal
     from backend.services import child_guard
+    is_real_popen = isinstance(proc, subprocess.Popen)
+    pid = getattr(proc, "pid", None)
     try:
-        if proc.poll() is None:
-            try:
-                proc.terminate()
-                proc.wait(timeout=1.5)
-            except Exception:  # noqa: BLE001
-                child_guard._kill(proc)
+        if not kill_tree and proc.poll() is not None:
+            return
+        if os.name == "nt":
+            if is_real_popen and isinstance(pid, int) and pid > 0:
                 try:
+                    subprocess.run(
+                        ["taskkill", "/F", "/T", "/PID", str(pid)],
+                        capture_output=True,
+                        timeout=5,
+                        check=False,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+            if proc.poll() is None:
+                try:
+                    proc.kill()
                     proc.wait(timeout=3.0)
                 except Exception:  # noqa: BLE001
                     pass
+            return
+
+        if proc.poll() is None:
+            if is_real_popen and isinstance(pid, int) and pid > 0:
+                try:
+                    os.killpg(pid, signal.SIGTERM)
+                except (ProcessLookupError, PermissionError, OSError):
+                    try:
+                        proc.terminate()
+                    except Exception:  # noqa: BLE001
+                        pass
+            else:
+                try:
+                    proc.terminate()
+                except Exception:  # noqa: BLE001
+                    pass
+            try:
+                proc.wait(timeout=1.5)
+            except Exception:  # noqa: BLE001
+                pass
+
+        # Always sweep the worker's process group with SIGKILL even if the leader exited quickly,
+        # so descendant ffmpeg processes cannot linger after cancel/timeout.
+        if is_real_popen and isinstance(pid, int) and pid > 0:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError, OSError):
+                pass
+        if proc.poll() is None:
+            child_guard._kill(proc)
+            try:
+                proc.wait(timeout=3.0)
+            except Exception:  # noqa: BLE001
+                pass
     finally:
         child_guard.untrack(proc)
 
@@ -834,6 +908,7 @@ class SpeechRecognizer:
                         if heard is not None:
                             budget_state["total"] = heard
                             clock.adopt_duration(config.timeout, heard)
+                            _emit_worker_event({"type": "duration", "duration": heard})
                         # Settled before the first next() so a blocked decode still
                         # has a heartbeat when the length never arrived.
                         budget_state["settled"] = True
@@ -889,6 +964,7 @@ class SpeechRecognizer:
 
             try:
                 from backend.core.job_budget import pause_clip_job_budget
+                _emit_worker_event({"type": "stage", "stage": "transcribing"})
                 with pause_clip_job_budget():
                     segments, _info = transcribe_with_vad_fallback(model)
             except stop_errors:
@@ -949,8 +1025,6 @@ class SpeechRecognizer:
         from backend.core.job_budget import pause_clip_job_budget
         from backend.utils import transcription_progress
 
-        budget_state: dict = {"clock": None, "total": None, "settled": True}
-        clock = _ensure_whisper_clock(budget_state, video_path, config.timeout)
         env = {
             **os.environ,
             "PYTHONUTF8": "1",
@@ -961,6 +1035,10 @@ class SpeechRecognizer:
         with pause_clip_job_budget(), tempfile.TemporaryDirectory(
             prefix="autoclip-whisper-worker-", ignore_cleanup_errors=True
         ) as tmp_dir:
+            # Probe inside pause_clip_job_budget() so up-to-30s ffprobe never consumes clip-job budget.
+            probed_duration = _positive_duration(probe_media_duration(video_path))
+            state_lock = threading.Lock()
+            budget_state: dict[str, Any] = {"clock": None, "total": probed_duration, "settled": True}
             error_file = Path(tmp_dir) / "error.json"
             cmd = [
                 sys.executable,
@@ -975,6 +1053,19 @@ class SpeechRecognizer:
             proc = _spawn_whisper_worker(cmd, env=env)
             ctx = contextvars.copy_context()
 
+            def _ensure_transcribe_clock() -> _WhisperClock:
+                with state_lock:
+                    clock = budget_state["clock"]
+                    if clock is None:
+                        known = budget_state.get("total")
+                        explicit = bool(config.timeout and float(config.timeout) > 0)
+                        clock = _WhisperClock(
+                            local_whisper_budget_seconds(config.timeout, known),
+                            unknown_provisional=(not explicit and known is None),
+                        )
+                        budget_state["clock"] = clock
+                    return clock
+
             def _drain_progress() -> None:
                 stream = getattr(proc, "stdout", None)
                 if stream is None:
@@ -988,35 +1079,58 @@ class SpeechRecognizer:
                             msg = json.loads(line)
                         except ValueError:
                             continue
-                        if msg.get("type") == "progress":
+                        kind = msg.get("type")
+                        if kind == "stage" and msg.get("stage") == "transcribing":
+                            _ensure_transcribe_clock()
+                        elif kind == "duration":
+                            heard = _positive_duration(msg.get("duration"))
+                            if heard is not None:
+                                clock = _ensure_transcribe_clock()
+                                with state_lock:
+                                    budget_state["total"] = heard
+                                clock.adopt_duration(config.timeout, heard)
+                        elif kind == "progress":
                             processed = msg.get("processed")
                             total = msg.get("total")
                             if isinstance(processed, (int, float)) and isinstance(total, (int, float)):
-                                budget_state["total"] = total
-                                clock.adopt_duration(config.timeout, total)
+                                _ensure_transcribe_clock()
+                                # Never adopt synthetic heartbeat totals as audio duration;
+                                # genuine audio length arrives via the explicit "duration" event.
                                 ctx.run(transcription_progress.report, float(processed), float(total))
                 except Exception:  # noqa: BLE001
                     pass
 
             reader = threading.Thread(target=_drain_progress, name="whisper-worker-progress", daemon=True)
             reader.start()
+            startup_deadline = time.monotonic() + float(WHISPER_WORKER_STARTUP_TIMEOUT_SEC)
             try:
                 while proc.poll() is None:
                     project_cancellation.checkpoint()
-                    if clock.remaining() <= 0:
-                        _stop_whisper_worker(proc)
-                        _fail_whisper_clock(clock)
-                    _pulse_whisper_progress(clock, budget_state)
+                    with state_lock:
+                        clock = budget_state["clock"]
+                    if clock is None:
+                        startup_left = startup_deadline - time.monotonic()
+                        if startup_left <= 0:
+                            _stop_whisper_worker(proc, kill_tree=True)
+                            raise SpeechRecognitionError(WHISPER_TIMEOUT_MESSAGE)
+                        wait_slice = min(WHISPER_POLL_SEC, max(0.01, startup_left))
+                    else:
+                        rem = clock.remaining()
+                        if rem <= 0:
+                            _stop_whisper_worker(proc, kill_tree=True)
+                            _fail_whisper_clock(clock)
+                        _pulse_whisper_progress(clock, budget_state)
+                        wait_slice = min(WHISPER_POLL_SEC, max(0.01, rem))
                     try:
-                        proc.wait(timeout=min(WHISPER_POLL_SEC, max(0.01, clock.remaining())))
+                        proc.wait(timeout=wait_slice)
                     except subprocess.TimeoutExpired:
                         pass
                 project_cancellation.checkpoint()
             except stop_errors:
-                _stop_whisper_worker(proc)
+                _stop_whisper_worker(proc, kill_tree=True)
                 raise
             finally:
-                _stop_whisper_worker(proc)
+                _stop_whisper_worker(proc, kill_tree=(proc.poll() is None))
                 reader.join(timeout=2.0)
                 stream = getattr(proc, "stdout", None)
                 if stream is not None:
