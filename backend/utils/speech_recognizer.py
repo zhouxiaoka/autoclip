@@ -866,6 +866,7 @@ class SpeechRecognizer:
             def transcribe(model, *, vad_filter: bool):
                 nonlocal audio_input
                 clock = _ensure_whisper_clock(budget_state, video_path, config.timeout)
+                _emit_worker_event({"type": "stage", "stage": "transcribing"})
 
                 def collect():
                     nonlocal audio_input
@@ -964,7 +965,6 @@ class SpeechRecognizer:
 
             try:
                 from backend.core.job_budget import pause_clip_job_budget
-                _emit_worker_event({"type": "stage", "stage": "transcribing"})
                 with pause_clip_job_budget():
                     segments, _info = transcribe_with_vad_fallback(model)
             except stop_errors:
