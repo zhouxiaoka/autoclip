@@ -1,0 +1,129 @@
+{
+  "version": "1.6.9",
+  "commit": "62fe25560fb2d839f9f72d4507a3c490c9025456",
+  "build_run_id": 47543807568,
+  "quality_gate": {
+    "status": "passed",
+    "checks_passed": 18,
+    "checks_total": 18,
+    "tracked_changes": false
+  },
+  "regressions": {
+    "v169-whisper-onnx-cv2-subprocess-isolation": {
+      "prs": ["#859", "#857"],
+      "macos-arm64": {
+        "status": "passed",
+        "parent_faster_whisper_unloaded": true,
+        "workers_in_bundle": ["whisper_worker", "framing_worker", "subject_matte_worker"]
+      },
+      "windows-x64": {
+        "status": "passed",
+        "parent_faster_whisper_unloaded": true,
+        "workers_in_bundle": ["whisper_worker", "framing_worker", "subject_matte_worker"],
+        "ci_smoke_whisper_worker_crt_verified": true
+      }
+    },
+    "v169-ollama-num-ctx-400-strip-and-short-highlights-partial": {
+      "prs": ["#849", "#848"],
+      "macos-arm64": {
+        "status": "passed",
+        "window_4k_chars": 4153,
+        "window_32k_chars": 12000,
+        "ollama_400_strip_ok": true,
+        "short_highlights_partial_wired": true
+      },
+      "windows-x64": {
+        "status": "passed",
+        "window_4k_chars": 4153,
+        "window_32k_chars": 12000,
+        "ollama_400_strip_ok": true,
+        "short_highlights_partial_wired": true
+      }
+    },
+    "v169-bounded-auto-resume-after-restart": {
+      "prs": ["#852"],
+      "macos-arm64": {
+        "status": "passed",
+        "max_attempts": 1,
+        "max_projects": 2,
+        "skips_user_quit": true
+      },
+      "windows-x64": {
+        "status": "passed",
+        "max_attempts": 1,
+        "max_projects": 2,
+        "skips_user_quit": true
+      }
+    },
+    "v169-ytdlp-hot-update-channel": {
+      "prs": ["#867", "#858"],
+      "macos-arm64": {
+        "status": "passed",
+        "active_version": "2026.08.19",
+        "has_override": false,
+        "reset_ok": true,
+        "live_status_http": 200
+      },
+      "windows-x64": {
+        "status": "passed",
+        "active_version": "2026.08.19",
+        "has_override": false,
+        "reset_ok": true,
+        "live_status_http": 200
+      }
+    },
+    "v169-modelgo-scheduled-sponsor-v3": {
+      "prs": ["#836"],
+      "macos-arm64": {
+        "status": "passed",
+        "before_hidden": true,
+        "active_pinned_default": true,
+        "expired_out_of_service_keeps_provider": true
+      },
+      "windows-x64": {
+        "status": "passed",
+        "before_hidden": true,
+        "active_pinned_default": true,
+        "expired_out_of_service_keeps_provider": true
+      }
+    },
+    "v169-publish-13-platforms-connectors": {
+      "prs": ["#832"],
+      "macos-arm64": {
+        "status": "passed",
+        "publish_connectors_http": 200,
+        "connector_keys": ["channels", "connected_count", "connected_strategy_ids", "overseas_preferred", "platforms"]
+      },
+      "windows-x64": {
+        "status": "passed",
+        "publish_connectors_http": 200,
+        "connector_keys": ["channels", "connected_count", "connected_strategy_ids", "overseas_preferred", "platforms"],
+        "slim_platform_picker_ui_verified": true
+      }
+    },
+    "v169-24fps-brand-outro-validation-and-sentry-quota-caps": {
+      "commits": ["33a23822", "3d514edd", "755690aa", "62fe2556"],
+      "macos-arm64": {
+        "status": "passed",
+        "sentry_fp_per_hour": 2,
+        "sentry_daily_full_fidelity": 8,
+        "posthog_only_dropped": true,
+        "outro_24fps_decoded_sec": 6.83,
+        "outro_24fps_r_frame_rate": "24000/1001",
+        "outro_24fps_decode_errors": 0,
+        "e2e_24fps_brand_outro_mp4_decode_errors": 0
+      },
+      "windows-x64": {
+        "status": "passed",
+        "sentry_fp_per_hour": 2,
+        "sentry_daily_full_fidelity": 8,
+        "posthog_only_dropped": true,
+        "outro_24fps_decoded_sec": 6.83,
+        "outro_24fps_r_frame_rate": "24000/1001",
+        "outro_24fps_decode_errors": 0,
+        "e2e_24fps_brand_outro_mp4_decode_errors": 0,
+        "e2e_24fps_non_monotonic_dts_packets": 0
+      }
+    }
+  }
+}
