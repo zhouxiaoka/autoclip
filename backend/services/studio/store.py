@@ -1000,6 +1000,16 @@ def settle_attempt(data, kind='finish', previous=None, **kw):
                 generation['status'] = analysis_status
                 generation['finished_at'] = now()
         return True
+    if kind == 'partial':
+        if terminal:
+            return False
+        context = {**(kw.get('context') or {}), **(attempt_identity(data.get('analysis'), generation) if kw.get('identify', True) else {})}
+        extra = {**(kw.get('route') or {}), **({} if kw.get('skipped') is None else {'skipped': kw['skipped']}), **({} if not kw.get('failure_stage') else {'failure_stage': kw['failure_stage']})}
+        if generation:
+            generation.update(status='partial', completed_variant_count=0, error=kw.get('error'), error_code=kw.get('error_code'), finished_at=now(), **{**context, **extra})
+        screening = carry_screening(data.get('analysis'), generation) if kw.get('carry', True) else {}
+        data['analysis'] = {**({} if kw.get('identify', True) else attempt_identity(data.get('analysis'), generation)), 'status': 'completed', 'outcome': 'partial', 'phase': kw.get('phase') or 'production', 'run_id': kw['run_id'] if 'run_id' in kw else (data.get('analysis') or {}).get('run_id'), 'message': kw.get('message') or kw.get('error'), 'error_code': kw.get('error_code'), **({} if kw.get('duration_ms') is None else {'duration_ms': kw['duration_ms']}), **({} if not kw.get('failure_stage') else {'failure_stage': kw['failure_stage']}), **context, **screening}
+        return True
     if kind != 'fail' or terminal:
         return False
     context = {**(kw.get('context') or {}), **(attempt_identity(data.get('analysis'), generation) if kw.get('identify', True) else {})}

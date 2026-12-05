@@ -57,6 +57,7 @@ def test_python_fastapi_1s_short_highlights_only_settles_partial_without_sentry_
     assert after["events"] == events
     assert marked == [(pid, "completed")]
     assert sentry_calls == []
+    assert attempts.current(after) is None
     settled = next(a for a in after["attempts"] if a["state"] == "partial")
     terminal = attempts._terminal_event(settled)
     assert terminal["event"] == "studio_generation_finished"
@@ -122,7 +123,42 @@ def test_ollama_context_length_scales_local_window_safely(monkeypatch):
     )
     assert clip_finder.window_size() == clip_finder.LOCAL_WINDOW
 
-    # 4. Unreachable /api/ps -> preserves full LOCAL_WINDOW without raising
+    # 4. Omitted tag resolves to :latest, not arbitrary prefix (e.g. qwen2.5 != qwen2.5:7b)
+    settings_untagged = {**settings, "model_name": "qwen2.5"}
+    monkeypatch.setattr(llm_manager, "get_llm_manager", lambda: _Mgr(settings_untagged))
+    monkeypatch.setattr(
+        httpx,
+        "get",
+        lambda url, **_k: httpx.Response(
+            200,
+            json={
+                "models": [
+                    {"name": "qwen2.5:7b", "context_length": 32768},
+                    {"name": "qwen2.5:latest", "context_length": 4096},
+                ]
+            },
+            request=httpx.Request("GET", url),
+        ),
+    )
+    assert clip_finder.window_size().chars == w_4k.chars
+
+    # 5. Unrelated loaded model must NOT override configured model or OLLAMA_CONTEXT_LENGTH
+    monkeypatch.setattr(llm_manager, "get_llm_manager", lambda: _Mgr(settings))
+    monkeypatch.setenv("OLLAMA_CONTEXT_LENGTH", "2048")
+    monkeypatch.setattr(
+        httpx,
+        "get",
+        lambda url, **_k: httpx.Response(
+            200,
+            json={"models": [{"name": "llama3:latest", "context_length": 32768}]},
+            request=httpx.Request("GET", url),
+        ),
+    )
+    w_2k = clip_finder.window_size()
+    assert 800 <= w_2k.chars <= 1_000
+    monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
+
+    # 6. Unreachable /api/ps -> preserves full LOCAL_WINDOW without raising
     def offline(*_a, **_k):
         raise httpx.ConnectError("offline")
 

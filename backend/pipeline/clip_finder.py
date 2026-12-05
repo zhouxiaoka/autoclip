@@ -75,8 +75,16 @@ CLOUD_WINDOW = WindowSize(WINDOW_SEC, OVERLAP_SEC, WINDOW_CHARS, 'cloud')
 # The overlap keeps the cloud ratio (4 min per 60 min).
 LOCAL_WINDOW_SEC = 20 * 60
 LOCAL_WINDOW = WindowSize(LOCAL_WINDOW_SEC, OVERLAP_SEC * LOCAL_WINDOW_SEC / WINDOW_SEC, 12_000, 'local')
-_MIN_LOCAL_CHARS = 3_000
+_MIN_LOCAL_CHARS = 800
 _OLLAMA_PROBE_TIMEOUT_SEC = 0.6
+
+
+def _normalize_ollama_model_name(name: str) -> str:
+    """Resolve an omitted Ollama tag to `:latest` so `qwen2.5` matches `qwen2.5:latest`, not `qwen2.5:7b`."""
+    cleaned = name.strip().lower()
+    if not cleaned:
+        return ''
+    return cleaned if ':' in cleaned else f'{cleaned}:latest'
 
 
 def _ollama_context_length(settings: dict[str, Any]) -> int | None:
@@ -92,7 +100,7 @@ def _ollama_context_length(settings: dict[str, Any]) -> int | None:
     base_url = str(settings.get('openai_base_url') or settings.get('base_url') or '').strip()
     if preset != 'ollama' and '11434' not in base_url:
         return None
-    target_model = str(settings.get('model_name') or settings.get('model') or '').strip().lower()
+    target_model = _normalize_ollama_model_name(str(settings.get('model_name') or settings.get('model') or ''))
     if base_url:
         try:
             parsed = urlsplit(base_url)
@@ -104,14 +112,15 @@ def _ollama_context_length(settings: dict[str, Any]) -> int | None:
                     models = (resp.json() or {}).get('models') or []
                     matched = None
                     if isinstance(models, list):
-                        for item in models:
-                            if not isinstance(item, dict):
-                                continue
-                            name = str(item.get('name') or item.get('model') or '').strip().lower()
-                            if target_model and (name == target_model or name.startswith(target_model + ':')):
-                                matched = item
-                                break
-                        if matched is None and len(models) == 1 and isinstance(models[0], dict):
+                        if target_model:
+                            for item in models:
+                                if not isinstance(item, dict):
+                                    continue
+                                name = _normalize_ollama_model_name(str(item.get('name') or item.get('model') or ''))
+                                if name == target_model:
+                                    matched = item
+                                    break
+                        elif len(models) == 1 and isinstance(models[0], dict):
                             matched = models[0]
                     if matched is not None:
                         ctx = matched.get('context_length')
