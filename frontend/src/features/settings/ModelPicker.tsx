@@ -11,6 +11,7 @@ import WeakLocalTimelineNote from './WeakLocalTimelineNote'
 import LocalRecommendPull from './LocalRecommendPull'
 import { belowLocalAnalysisGate, localAnalysisWarnCopy, localModelSizeLabel } from './localModelGate'
 import { isImageMarker } from './modelKind'
+import { cautionModelHint, certifiedBadgeText, isCertifiedModel, sortModelsCertifiedFirst } from './certifiedPresets'
 
 export function eligibleModels(role: Role, models: ModelEntry[], mode: ModelSettings['analysis_mode']) {
   if (role === 'cover') return models.filter(m => m.image)
@@ -40,7 +41,10 @@ export default function ModelPicker({ role, model, capability, connection, list,
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const endpointReady = !connection || endpointProviderReady(connection)
-  const models = list && endpointReady ? eligibleModels(role, list.models, mode) : []
+  const rawModels = list && endpointReady ? eligibleModels(role, list.models, mode) : []
+  const models = (role === 'analysis' || role === 'vision')
+    ? sortModelsCertifiedFirst(connection?.provider, rawModels)
+    : rawModels
   const custom = search.trim()
   const allowCustom = endpointReady && (role !== 'transcription' || connection?.provider === 'compatible')
   const customIsImage = !!custom && isImageMarker(custom)
@@ -69,6 +73,9 @@ export default function ModelPicker({ role, model, capability, connection, list,
   }
   const optionLabel = (m: ModelEntry) => {
     const base = `${m.id}${tag(m)}`
+    if ((role === 'analysis' || role === 'vision') && isCertifiedModel(connection?.provider, m.id)) {
+      return `${base} · ${certifiedBadgeText()}`
+    }
     if (role === 'analysis' && localProvider && belowLocalAnalysisGate(m)) {
       return `${base} ⚠`
     }
@@ -76,6 +83,9 @@ export default function ModelPicker({ role, model, capability, connection, list,
   }
   const selectedEntry = model ? models.find(m => m.id === model) || list?.models.find(m => m.id === model) : undefined
   const gateWarn = role === 'analysis' && localProvider && belowLocalAnalysisGate(selectedEntry || (model ? { id: model } : null))
+  const cautionHint = (role === 'analysis' || role === 'vision') && !gateWarn
+    ? cautionModelHint(connection?.provider, model)
+    : null
   const unknownCapability = (role === 'analysis' || role === 'vision') && !!model && !!connection && !list?.models.find(m => m.id === model)?.capability
   const weakTimeline = role === 'analysis' && isKnownWeakLocalTimelineModel(connection?.provider, model, connection?.base_url)
   const stale = !!connection && connectionReady(connection) && !busy && (!!listError || !list || list.source !== 'live')
@@ -99,6 +109,11 @@ export default function ModelPicker({ role, model, capability, connection, list,
     {gateWarn && (
       <p className="ac-note ac-note--error" role="status" data-testid="local-model-gate-warn" style={{ color: '#b91c1c' }}>
         {t(localAnalysisWarnCopy())}
+      </p>
+    )}
+    {cautionHint && (
+      <p className="ac-note" role="status" data-testid="certified-model-caution">
+        {cautionHint}
       </p>
     )}
     {role === 'analysis' && connection?.provider === 'ollama' && (
