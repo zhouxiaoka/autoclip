@@ -136,6 +136,8 @@ async def parse_youtube_video(
                     uk = k.upper()
                     if uk.startswith('YT_DLP') or uk.startswith('YTDL') or uk.startswith('YOUTUBE_DL') or uk.startswith('YOUTUBEDL'):
                         env.pop(k, None)
+                from backend.services import ytdlp_runtime
+                env = ytdlp_runtime.subprocess_env(env)
 
                 logger.info(f"执行命令: {' '.join(cmd)}")
                 result = subprocess.run(
