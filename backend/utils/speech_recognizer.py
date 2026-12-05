@@ -1268,7 +1268,17 @@ def generate_subtitle_for_video(video_path: Path, output_path: Optional[Path] = 
         msg = str(exc or '')
         if media_precheck.is_no_audio_text(msg):
             return False
-        if any(token in msg for token in ('已超过时间上限', '转写超时', '未识别出任何语音', '没有从这段视频')):
+        if any(
+            token in msg
+            for token in (
+                '已超过时间上限',
+                '转写超时',
+                '未识别出任何语音',
+                '未识别出可用人声',
+                '没有从这段视频',
+                '视频音轨过长',
+            )
+        ):
             return False
         return True
 
