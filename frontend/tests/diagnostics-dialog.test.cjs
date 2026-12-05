@@ -93,6 +93,29 @@ async function mount(entry, render) {
     getComputedStyle: window.getComputedStyle.bind(window), ResizeObserver: window.ResizeObserver,
     IS_REACT_ACT_ENVIRONMENT: true,
   })
+  const timers = new Set()
+  const intervals = new Set()
+  const trackedSetTimeout = (fn, ms, ...args) => {
+    const id = setTimeout(() => {
+      timers.delete(id)
+      fn(...args)
+    }, ms)
+    timers.add(id)
+    return id
+  }
+  const trackedClearTimeout = (id) => {
+    timers.delete(id)
+    clearTimeout(id)
+  }
+  const trackedSetInterval = (fn, ms, ...args) => {
+    const id = setInterval(fn, ms, ...args)
+    intervals.add(id)
+    return id
+  }
+  const trackedClearInterval = (id) => {
+    intervals.delete(id)
+    clearInterval(id)
+  }
   const cache = new Map()
   const load = (file) => {
     if (cache.has(file)) return cache.get(file)
@@ -117,7 +140,9 @@ async function mount(entry, render) {
     runInSandbox(output, {
       exports, module, window, document: window.document, navigator: window.navigator, localStorage: window.localStorage,
       __importMeta: { env: {}, url: 'file:///test' },
-      console, Promise, setTimeout, clearTimeout, queueMicrotask, URL, URLSearchParams, AbortController,
+      console, Promise, setTimeout: trackedSetTimeout, clearTimeout: trackedClearTimeout,
+      setInterval: trackedSetInterval, clearInterval: trackedClearInterval,
+      queueMicrotask, URL, URLSearchParams, AbortController,
       Event: window.Event, CustomEvent: window.CustomEvent, Date, Math, JSON, TextEncoder, TextDecoder,
       require: (id) => {
         if (id === 'react') return React
@@ -170,7 +195,17 @@ async function mount(entry, render) {
   await settle()
   return {
     submitted, document: window.document, settle,
-    close: async () => { try { await React.act(async () => { root.unmount() }) } finally { try { window.close() } finally { restore() } } },
+    close: async () => {
+      try {
+        await React.act(async () => { root.unmount() })
+      } finally {
+        for (const id of timers) clearTimeout(id)
+        timers.clear()
+        for (const id of intervals) clearInterval(id)
+        intervals.clear()
+        try { window.close() } finally { restore() }
+      }
+    },
   }
 }
 

@@ -1,8 +1,10 @@
 """Render immutable draft snapshots using the existing ffmpeg layout/subtitle code."""
 from backend.core.failure_codes import UserFacingError
+import errno
 import logging
 import os
 import math
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -360,6 +362,58 @@ def _canvas_matches_frame(spec, width: int, height: int) -> bool:
     return 'square' in aspects
 
 
+_MIN_RENDER_DISK_BYTES = 256 * 1024 * 1024
+_MAX_RENDER_DISK_BYTES = 1024 * 1024 * 1024
+_RENDER_BYTES_PER_SEC = 2 * 1024 * 1024
+_DISK_FULL_TOKENS = (
+    'no space left on device',
+    'not enough space on the disk',
+    'disk full',
+    'enospc',
+)
+
+
+def _stderr_indicates_disk_full(stderr: str | None) -> bool:
+    low = (stderr or '').lower()
+    return any(tok in low for tok in _DISK_FULL_TOKENS)
+
+
+def _existing_ancestor(path: Path) -> Path:
+    cur = Path(path)
+    while not cur.exists() and cur.parent != cur:
+        cur = cur.parent
+    return cur
+
+
+def _check_render_disk_space(project_id: str, duration_sec: float) -> None:
+    """Fail fast with ENOSPC before FFmpeg/HTML capture if output or temp drive is critically low (Wave 1 1-8)."""
+    required = min(
+        _MAX_RENDER_DISK_BYTES,
+        max(_MIN_RENDER_DISK_BYTES, int(max(0.0, float(duration_sec or 0.0)) * _RENDER_BYTES_PER_SEC)),
+    )
+    checked: set[Path] = set()
+    for candidate in (directory(project_id), Path(tempfile.gettempdir())):
+        target = _existing_ancestor(candidate)
+        if target in checked:
+            continue
+        checked.add(target)
+        try:
+            free_bytes = int(shutil.disk_usage(target).free)
+        except OSError:
+            continue
+        if free_bytes < required:
+            free_mb = max(0, free_bytes // (1024 * 1024))
+            req_mb = max(1, required // (1024 * 1024))
+            logger.warning(
+                'Pre-render disk space guard triggered: path=%s free_mb=%d required_mb=%d',
+                target, free_mb, req_mb,
+            )
+            raise OSError(
+                errno.ENOSPC,
+                f'磁盘可用空间不足（剩余约 {free_mb} MB，至少需要 {req_mb} MB），请清理磁盘空间后重试。',
+            )
+
+
 def _encode_draft(
     project_id, video, draft, job_id, progress, info, w, h, warnings, keep_audio,
     entries, hook, font, *, brand_outro, html_template, html_fallback, features, safe_area,
@@ -367,6 +421,7 @@ def _encode_draft(
 ):
     """ffmpeg / HTML overlay wall clock. Paused from the clip-job model budget (P1 #8)."""
     from backend.services import video_encoder
+    _check_render_disk_space(project_id, sum(audio.scene_duration(scene) for scene in draft.scenes))
     target_fps = video_encoder.resolve_target_fps(info.get('fps'))
     packaged = draft.packaging is not None
     overlay_path = None
@@ -743,12 +798,24 @@ def _encode_draft(
                                     if degrade_note not in warnings:
                                         warnings.append(degrade_note)
                         if proc.returncode:
+                            if _stderr_indicates_disk_full(proc.stderr):
+                                raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
                             raise RuntimeError('渲染镜头失败：' + proc.stderr[-600:])
                         parts.append(clip_path)
                         progress(round(10 + (i+1) / len(draft.scenes) * 80))
                     break
                 except (project_cancellation.ProjectDeleted, project_cancellation.JobStopped):
                     raise
+                except OSError as os_err:
+                    if getattr(os_err, 'errno', None) in {errno.ENOSPC, errno.EDQUOT, errno.EROFS} or getattr(os_err, 'winerror', None) in {112, 39}:
+                        raise
+                    if overlay_path is None or overlay_retried:
+                        raise
+                    from backend.services.studio.packaging_html import OverlayJob
+                    packaging_html.report_overlay_failure(os_err)
+                    overlay_path = None
+                    overlay_job = OverlayJob(None, 'classic', True, 'capture', 'capture', 'downgraded', requested_template=html_template or 'classic')
+                    overlay_retried = True
                 except HtmlRetry:
                     if overlay_retried:
                         raise RuntimeError('渲染镜头失败') from None
