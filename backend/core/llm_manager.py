@@ -625,7 +625,11 @@ class LLMManager:
         token = llm_telemetry.set_retry_count(llm_telemetry.current_retry_count() + 1)
         try:
             response, chosen = self._invoke_text(route, prompt, input_data, alt, kwargs)
-        except Exception:
+        except Exception as sub_err:
+            try:
+                setattr(sub_err, "_model_recovery_attempted", True)
+            except Exception:  # noqa: BLE001
+                pass
             raise
         else:
             remember_model(catalog, base, key, asked, alt, purpose="analysis", **auth_options)
@@ -783,6 +787,7 @@ class LLMManager:
                         can_degrade = (
                             source == "preset"
                             and more
+                            and not getattr(error, "_model_recovery_attempted", False)
                             and should_degrade_to_next(error)
                             and chunk_http_remaining() >= http_attempts_per_call()
                         )

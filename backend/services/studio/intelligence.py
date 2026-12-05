@@ -733,12 +733,6 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                     if known_text_only(model):
                         from backend.services.provider_validation import VISION_BLOCK_MESSAGE
                         raise UserFacingError(VISION_BLOCK_MESSAGE)
-                    alt_preset = _next_preset_vision_candidate()
-                    if alt_preset:
-                        _telem['retries'] += 1
-                        model = alt_preset
-                        body = build_body(model)
-                        continue
                     raise failure('output_truncated', '视觉模型输出被截断，本次未生成完整结果；请尝试较短素材或其他视觉模型')
                 if choice.get('finish_reason') == 'content_filter' or choice.get('message', {}).get('refusal'):
                     raise failure('refused', '视觉模型未处理这段素材，请检查素材或更换模型')

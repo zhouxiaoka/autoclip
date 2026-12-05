@@ -139,7 +139,7 @@ def test_job_sticky_failover_prefers_healthy_candidate_across_chunks(monkeypatch
     assert degrade.should_degrade_to_next(_http_err(524, "cloudflare timeout")) is True
 
 
-@pytest.mark.parametrize("failure_mode", ["http_400", "http_429", "http_503", "timeout", "invalid_json", "truncated"])
+@pytest.mark.parametrize("failure_mode", ["http_400", "http_429", "http_503", "timeout", "invalid_json"])
 def test_vision_call_fails_over_to_same_provider_preset_candidate(monkeypatch, failure_mode):
     monkeypatch.setattr("time.sleep", lambda _s: None)
     sent_models: list[str] = []
