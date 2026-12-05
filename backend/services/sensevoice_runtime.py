@@ -1,5 +1,6 @@
 """Optional, isolated CPU SenseVoice runtime. No FunASR imports in this process."""
 from contextlib import contextmanager
+import errno
 import json
 import logging
 import os
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import wave
 
 from backend.core.path_utils import get_data_directory
@@ -17,6 +19,8 @@ from backend.utils.ffmpeg_utils import get_ffmpeg_path
 logger = logging.getLogger(__name__)
 MODEL = 'SenseVoiceSmall'
 VERSION = 1
+LOCK_POLL_INTERVAL_SECONDS = 0.25
+TRANSCRIBE_LOCK_WAIT_SECONDS = 30 * 60
 _status_lock = threading.RLock()
 
 
@@ -99,26 +103,57 @@ def _replace_document(name, value):
             pending.unlink(missing_ok=True)
 
 
+def _is_lock_contention(exc: OSError) -> bool:
+    if isinstance(exc, BlockingIOError):
+        return True
+    err = getattr(exc, 'errno', None)
+    winerr = getattr(exc, 'winerror', None)
+    return err in {errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES, errno.EDEADLK} or winerr in {33, 36}
+
+
 @contextmanager
-def operation():
-    """Cross-process lock: API installs and Celery inference share the data dir."""
+def operation(*, wait_seconds: float = 0.0):
+    """Cross-process lock: API installs and Celery inference share the data dir.
+
+    UI/admin calls keep ``wait_seconds=0`` (fail fast on contention). Transcription calls pass
+    a positive ``wait_seconds`` so concurrent batch jobs queue instead of failing (#856) while
+    honoring cancellation checkpoints on every poll tick.
+    """
+    from backend.core import project_cancellation
+
     base = root()
     base.mkdir(parents=True, exist_ok=True)
+    wait = max(0.0, float(wait_seconds or 0.0))
+    deadline = time.monotonic() + wait if wait > 0 else 0.0
+    waited_logged = False
     with open(base.parent / 'sensevoice.lock', 'a+b') as handle:
-        handle.seek(0)
-        try:
-            if sys.platform == 'win32':
-                import msvcrt
-                if handle.read(1) == b'':
-                    handle.write(b'0')
-                    handle.flush()
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise RuntimeError('SenseVoice 正在准备或转写，请完成后重试') from None
+        while True:
+            if wait > 0:
+                project_cancellation.checkpoint()
+            try:
+                if sys.platform == 'win32':
+                    import msvcrt
+                    handle.seek(0, os.SEEK_END)
+                    if handle.tell() == 0:
+                        handle.write(b'0')
+                        handle.flush()
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    handle.seek(0)
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as exc:
+                if not _is_lock_contention(exc) or wait <= 0 or time.monotonic() >= deadline:
+                    raise RuntimeError('SenseVoice 正在准备或转写，请完成后重试') from None
+                if not waited_logged:
+                    logger.info('SenseVoice 正在忙，当前任务排队等待本地转写锁…')
+                    waited_logged = True
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise RuntimeError('SenseVoice 正在准备或转写，请完成后重试') from None
+                time.sleep(min(float(LOCK_POLL_INTERVAL_SECONDS), max(0.01, remaining)))
         try:
             yield
         finally:
@@ -252,6 +287,7 @@ def uninstall():
 
 def transcribe(video, output=None, language='auto', timeout=0, *, deny_network=False):
     from backend.core import project_cancellation
+    from backend.core.job_budget import JobDurationExceeded, pause_clip_job_budget
     from backend.services.sensevoice_alignment import aligned_cues
     from backend.utils.speech_recognizer import SpeechRecognitionError, SpeechRecognizer
     from backend.utils.word_timing import write_word_timing
@@ -259,8 +295,18 @@ def transcribe(video, output=None, language='auto', timeout=0, *, deny_network=F
     if language not in {'auto', 'zh', 'en', 'ja', 'ko', 'yue'}:
         raise SpeechRecognitionError('SenseVoiceSmall 支持中文、粤语、英语、日语和韩语，请选择支持的语言或自动检测')
     output = Path(output) if output else Path(video).with_suffix('.srt')
+    stop_errors = (
+        project_cancellation.JobStopped,
+        project_cancellation.ProjectDeleted,
+        project_cancellation.ServiceRestarted,
+        JobDurationExceeded,
+    )
     try:
-        with operation(), tempfile.TemporaryDirectory(prefix='autoclip-sensevoice-', ignore_cleanup_errors=True) as temporary:
+        with (
+            pause_clip_job_budget(),
+            operation(wait_seconds=TRANSCRIBE_LOCK_WAIT_SECONDS),
+            tempfile.TemporaryDirectory(prefix='autoclip-sensevoice-', ignore_cleanup_errors=True) as temporary,
+        ):
             if status()['status'] != 'ready':
                 raise RuntimeError('SenseVoice 尚未就绪，请到「设置 → 默认模型 → 语音转字幕」准备 SenseVoiceSmall 模型')
             audio, result = Path(temporary) / 'audio.wav', Path(temporary) / 'result.json'
@@ -284,7 +330,7 @@ def transcribe(video, output=None, language='auto', timeout=0, *, deny_network=F
             finally:
                 pending.unlink(missing_ok=True)
             return output
-    except (project_cancellation.JobStopped, project_cancellation.ProjectDeleted):
+    except stop_errors:
         raise
     except subprocess.TimeoutExpired:
         raise SpeechRecognitionError('SenseVoice 转写超时，请缩短视频或增加转写超时时间') from None
