@@ -186,3 +186,70 @@ def test_step2_does_not_split_auth_error_on_large_chunk(tmp_path):
     assert calls == 1
     assert extractor.extraction_report["chunks"][0]["outcome"] == "call_failed"
     assert extractor.extraction_report["chunks"][0]["upstream_error_type"] == "invalid_key"
+
+
+def test_is_splittable_rejects_permanent_401_even_with_context_length_text():
+    exc = _http_error(401, "invalid_api_key; maximum context length is 8192")
+    assert step1_outline.is_splittable_chunk_error(exc) is False
+
+
+def test_step1_timeout_split_runs_within_real_llm_manager_chunk_budget(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from backend.core.llm_manager import LLMManager
+
+    monkeypatch.setattr("time.sleep", lambda _s: None)
+    prompt = tmp_path / "outline.txt"
+    prompt.write_text("提取大纲", encoding="utf-8")
+
+    manager = LLMManager.__new__(LLMManager)
+    manager._reload_if_settings_changed = lambda: None
+    manager._snapshot_call_route = lambda: SimpleNamespace(settings={"model_source": "user"})
+    seen_lengths: list[int] = []
+
+    def fake_call(_prompt, input_data=None, **_kw):
+        text = (input_data or {}).get("text", "")
+        seen_lengths.append(len(text))
+        if len(text) >= 1000:
+            raise TimeoutError("parent timeout")
+        if "第1段" in text:
+            return json.dumps([{"title": "预算内前半", "subtopics": ["一"]}], ensure_ascii=False)
+        return json.dumps([{"title": "预算内后半", "subtopics": ["二"]}], ensure_ascii=False)
+
+    manager.call = fake_call
+    monkeypatch.setattr(step1_outline, "LLMClient", lambda: SimpleNamespace(call_with_retry=manager.call_with_retry))
+
+    extractor = step1_outline.OutlineExtractor(metadata_dir=tmp_path / "meta", prompt_files={"outline": prompt})
+    srt = tmp_path / "long.srt"
+    srt.write_text(_make_long_srt(16), encoding="utf-8")
+
+    outlines = extractor.extract_outline(srt)
+    assert [o["title"] for o in outlines] == ["预算内前半", "预算内后半"]
+    assert len(seen_lengths) == 3
+
+
+def test_step2_truncated_json_finish_reason_length_triggers_split(tmp_path):
+    from backend.core import llm_usage
+
+    extractor, outlines = _make_step2_fixture(tmp_path, entry_count=16)
+    seen_lengths: list[int] = []
+
+    def fake_call(_prompt, input_data=None, **_kw):
+        srt_text = (input_data or {}).get("srt_text", "")
+        seen_lengths.append(len(srt_text))
+        if len(srt_text) >= 1200:
+            llm_usage.set_last_finish_reason("length")
+            return '[{"outline": "架构设计", "start_time": "00:00:00,000"'  # truncated invalid JSON
+        llm_usage.set_last_finish_reason("stop")
+        if "第1句" in srt_text:
+            return json.dumps([
+                {"outline": "架构设计", "start_time": "00:00:00,000", "end_time": "00:00:50,000", "content": ["容错"]},
+            ], ensure_ascii=False)
+        return json.dumps([
+            {"outline": "落地实践", "start_time": "00:01:30,000", "end_time": "00:02:30,000", "content": ["高并发"]},
+        ], ensure_ascii=False)
+
+    extractor.llm_client.call_with_retry = fake_call
+    result = extractor.extract_timeline(outlines)
+    assert [item["outline"] for item in result] == ["架构设计", "落地实践"]
+    assert len(seen_lengths) == 3
+    assert extractor.extraction_report["chunks"][0]["outcome"] == "parsed"

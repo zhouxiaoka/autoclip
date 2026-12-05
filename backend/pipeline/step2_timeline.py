@@ -140,8 +140,14 @@ class TimelineExtractor:
                 cached = llm_cache_path.exists()
                 chunk_report["source"] = "cache" if cached else "model"
 
+                from backend.core import llm_usage
                 from backend.core.result_retry import MAX_ATTEMPTS
-                from .step1_outline import is_splittable_chunk_error
+                from backend.core.upstream_errors import classify_exception
+                from .step1_outline import (
+                    _TRUNCATED_FINISH_REASONS,
+                    _call_with_retry_capped,
+                    is_splittable_chunk_error,
+                )
 
                 outline_payload = [{"title": o.get("title"), "subtopics": o.get("subtopics")} for o in chunk_outlines]
 
@@ -173,8 +179,36 @@ class TimelineExtractor:
                     slice_end = entries[-1]['end_time']
                     srt_text = _format_srt_entries(entries)
                     input_data = {"outline": outline_payload, "srt_text": srt_text}
+                    halves = _split_srt_entries(entries) if (not use_cache and depth < 1 and len(srt_text) >= 800) else None
+                    can_split = halves is not None
+                    # Reserve shared CHUNK_CALL_CAP (6) budget so split halves still send HTTP requests.
+                    call_cap = 1 if (can_split or depth > 0) else None
                     attempts = 1 if use_cache else MAX_ATTEMPTS
                     slice_failure: Optional[dict] = None
+
+                    def _split_and_merge() -> tuple[List[Dict[str, Any]], Optional[dict]]:
+                        assert halves is not None
+                        left_items, left_fail = _run_srt_slice(
+                            halves[0], use_cache=False, depth=depth + 1, slice_label=f"{slice_label}_a"
+                        )
+                        right_items, right_fail = _run_srt_slice(
+                            halves[1], use_cache=False, depth=depth + 1, slice_label=f"{slice_label}_b"
+                        )
+                        merged: List[Dict[str, Any]] = []
+                        seen_keys: set[tuple[str, str, str]] = set()
+                        for entry in left_items + right_items:
+                            key = (
+                                str(entry.get("outline") or ""),
+                                str(entry.get("start_time") or ""),
+                                str(entry.get("end_time") or ""),
+                            )
+                            if key not in seen_keys:
+                                seen_keys.add(key)
+                                merged.append(entry)
+                        if merged:
+                            return merged, None
+                        return [], (left_fail or right_fail)
+
                     for retry_count in range(attempts):
                         checkpoint()
                         raw_response = ""
@@ -183,60 +217,56 @@ class TimelineExtractor:
                             if use_cache:
                                 raw_response = llm_cache_path.read_text(encoding='utf-8')
                             else:
+                                llm_usage.set_last_finish_reason(None)
                                 try:
-                                    raw_response = self.llm_client.call_with_retry(timeline_prompt, input_data)
+                                    raw_response = _call_with_retry_capped(
+                                        self.llm_client, timeline_prompt, input_data, call_cap
+                                    )
                                 except stop_errors:
                                     raise
                                 except Exception as call_error:
-                                    if (
-                                        depth < 1
-                                        and is_splittable_chunk_error(call_error)
-                                        and len(srt_text) >= 800
-                                    ):
-                                        halves = _split_srt_entries(entries)
-                                        if halves is not None:
+                                    splittable = can_split and is_splittable_chunk_error(call_error)
+                                    if not splittable and call_cap == 1 and depth == 0 and classify_exception(call_error).retryable:
+                                        try:
+                                            llm_usage.set_last_finish_reason(None)
+                                            raw_response = _call_with_retry_capped(
+                                                self.llm_client, timeline_prompt, input_data, 2
+                                            )
+                                        except stop_errors:
+                                            raise
+                                        except Exception as retry_err:
+                                            call_error = retry_err
+                                            splittable = can_split and is_splittable_chunk_error(call_error)
+                                        else:
+                                            call_error = None
+                                    if call_error is not None:
+                                        if splittable:
                                             logger.warning(
                                                 "块 %s 时间线提取触发超时或超长（%d条/%d字），拆分为两半重试",
                                                 chunk_index, len(entries), len(srt_text),
                                             )
-                                            left_items, left_fail = _run_srt_slice(
-                                                halves[0], use_cache=False, depth=depth + 1, slice_label=f"{slice_label}_a"
-                                            )
-                                            right_items, right_fail = _run_srt_slice(
-                                                halves[1], use_cache=False, depth=depth + 1, slice_label=f"{slice_label}_b"
-                                            )
-                                            merged: List[Dict[str, Any]] = []
-                                            seen_keys: set[tuple[str, str, str]] = set()
-                                            for entry in left_items + right_items:
-                                                key = (
-                                                    str(entry.get("outline") or ""),
-                                                    str(entry.get("start_time") or ""),
-                                                    str(entry.get("end_time") or ""),
-                                                )
-                                                if key not in seen_keys:
-                                                    seen_keys.add(key)
-                                                    merged.append(entry)
+                                            merged, split_fail = _split_and_merge()
                                             if merged:
                                                 return merged, None
-                                            if left_fail or right_fail:
-                                                return [], (left_fail or right_fail)
-                                    # The client already retries transport failures. Do not
-                                    # multiply its request budget by the JSON repair loop.
-                                    from backend.core.llm_retry import studio_code_for
-                                    from backend.core.upstream_errors import classify_exception, http_error_parts
-                                    info = classify_exception(call_error)
-                                    status, _body = http_error_parts(call_error)
-                                    if status is None:
-                                        status = http_status_of(call_error)
-                                    slice_failure = {
-                                        "outcome": "call_failed",
-                                        "error_code": studio_code_for(info.error_type, status),
-                                        "upstream_error_type": info.error_type.value,
-                                    }
-                                    if status is not None:
-                                        slice_failure["http_status"] = status
-                                    logger.error("块 %s 模型调用失败: %s", chunk_index, sanitize_exception_text(call_error))
-                                    break
+                                            if split_fail:
+                                                return [], split_fail
+                                        # The client already retries transport failures. Do not
+                                        # multiply its request budget by the JSON repair loop.
+                                        from backend.core.llm_retry import studio_code_for
+                                        from backend.core.upstream_errors import http_error_parts
+                                        info = classify_exception(call_error)
+                                        status, _body = http_error_parts(call_error)
+                                        if status is None:
+                                            status = http_status_of(call_error)
+                                        slice_failure = {
+                                            "outcome": "call_failed",
+                                            "error_code": studio_code_for(info.error_type, status),
+                                            "upstream_error_type": info.error_type.value,
+                                        }
+                                        if status is not None:
+                                            slice_failure["http_status"] = status
+                                        logger.error("块 %s 模型调用失败: %s", chunk_index, sanitize_exception_text(call_error))
+                                        break
                                 if raw_response:
                                     cache_file = self.llm_raw_output_dir / f"chunk_{slice_label}_attempt_{retry_count}.txt"
                                     cache_file.write_text(raw_response, encoding='utf-8')
@@ -251,6 +281,21 @@ class TimelineExtractor:
                                 chunk_report.update(self._last_parse_diagnostics)
                             if parsed_items:
                                 return parsed_items, None
+                            if (
+                                not use_cache
+                                and can_split
+                                and llm_usage.last_finish_reason() in _TRUNCATED_FINISH_REASONS
+                            ):
+                                logger.warning(
+                                    "块 %s 时间线输出被截断（%d条/%d字），拆分为两半重试",
+                                    chunk_index, len(entries), len(srt_text),
+                                )
+                                merged, split_fail = _split_and_merge()
+                                if merged:
+                                    return merged, None
+                                if split_fail:
+                                    return [], split_fail
+                                break
                             input_data['additional_instruction'] = (
                                 "仅返回有效 JSON 数组，使用英文双引号；起止时间必须引用当前字幕块，结束晚于开始。"
                             )
@@ -271,10 +316,13 @@ class TimelineExtractor:
                     from backend.core.job_budget import touch_clip_job_progress
                     touch_clip_job_progress()
                     chunk_report["outcome"] = "parsed"
-                    chunk_output_path.write_text(
-                        json.dumps(parsed_items, ensure_ascii=False, indent=2), encoding='utf-8'
-                    )
                     parsed = parsed_items
+                    try:
+                        chunk_output_path.write_text(
+                            json.dumps(parsed_items, ensure_ascii=False, indent=2), encoding='utf-8'
+                        )
+                    except Exception as write_error:
+                        logger.warning("块 %s 诊断结果写入失败: %s", chunk_index, sanitize_exception_text(write_error))
                 elif failure_info:
                     chunk_report.update(failure_info)
 
