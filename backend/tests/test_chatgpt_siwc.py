@@ -763,3 +763,122 @@ def test_responses_stream_propagates_cancellation_exceptions_unchanged(siwc_env,
             input_messages=[{"role": "user", "content": "hi"}],
             token_provider=lambda _force: "tok-test",
         )
+
+
+def test_siwc_ai_models_test_with_vision_uses_oauth_responses_transport(siwc_env, monkeypatch):
+    """Regression for #870: /ai-models/test with vision=True must preserve oauth_siwc auth instead of hitting /chat/completions with an empty key."""
+    import urllib.error
+    import urllib.request
+    from backend.api.v1.settings import ConnectionTestRequest, test_connection_assignment
+    from backend.core import openai_responses_transport as ort
+
+    _complete_browser_sign_in(siwc_env)
+    conn = ai_models.Connection(
+        id="chatgpt_subscription",
+        name="ChatGPT",
+        provider="chatgpt_subscription",
+        base_url=siwc_env["api_base"],
+    )
+
+    # Any accidental call to urllib /chat/completions with an empty Bearer token simulates real OpenAI HTTP 401.
+    def _fail_401(req, *args, **kwargs):
+        raise urllib.error.HTTPError(
+            req.full_url,
+            401,
+            "Unauthorized",
+            {},
+            io.BytesIO(b'{"error":{"code":"invalid_api_key","message":"Incorrect API key provided"}}'),
+        )
+
+    import io
+    monkeypatch.setattr(urllib.request, "urlopen", _fail_401)
+
+    seen_calls: list[dict] = []
+
+    def _fake_responses_stream(*, api_base, model, input_messages, token_provider, **kwargs):
+        tok = token_provider(False)
+        assert tok, "SIWC bearer token must be resolved via token_provider"
+        seen_calls.append({"api_base": api_base, "model": model, "input_messages": input_messages})
+        # Vision color test asks for JSON with {"color":"red"}
+        content_str = json.dumps(input_messages)
+        if "dominant color" in content_str:
+            return ort.ResponsesResult(content='{"color":"red"}', model=model)
+        return ort.ResponsesResult(content="OK", model=model)
+
+    monkeypatch.setattr(ort, "call_responses_stream", _fake_responses_stream)
+
+    body = ConnectionTestRequest(
+        connection=conn,
+        model="gpt-5",
+        purpose="analysis",
+        vision=True,
+    )
+    payload = test_connection_assignment(body)
+    assert payload["ok"] is True, payload
+    assert payload["success"] is True, payload
+    assert any("dominant color" in json.dumps(c["input_messages"]) for c in seen_calls)
+
+    # When the SIWC channel rejects multimodal images, return vision_unsupported (never invalid_key).
+    def _reject_vision(*, api_base, model, input_messages, token_provider, **kwargs):
+        if "dominant color" in json.dumps(input_messages):
+            raise ort.ResponsesModalityUnsupportedError("image input not supported", http_status=400)
+        return ort.ResponsesResult(content="OK", model=model)
+
+    monkeypatch.setattr(ort, "call_responses_stream", _reject_vision)
+    rejected = test_connection_assignment(body)
+    assert rejected["ok"] is False
+    assert rejected["error_type"] == "vision_unsupported"
+
+
+def test_siwc_poll_sign_in_concurrent_and_repeat_polls_do_not_return_expired(siwc_env, monkeypatch):
+    """Regression for #870: overlapping poll during token exchange or a trailing poll must never report attempt_expired."""
+    started = chatgpt_siwc.begin_sign_in("chatgpt_subscription")
+    attempt_id = started["attempt_id"]
+    auth_qs = {k: v[0] for k, v in parse_qs(urlsplit(started["auth_url"]).query).items()}
+    siwc_env["state"]["last_nonce"] = auth_qs["nonce"]
+    callback_url = (
+        f"{auth_qs['redirect_uri']}?"
+        + urlencode(
+            {
+                "code": "auth-code-race",
+                "state": auth_qs["state"],
+                "client_id": siwc_env["state"]["issued_client_id"],
+            }
+        )
+    )
+    cb = requests.get(callback_url, timeout=5)
+    assert cb.status_code == 200
+
+    entered = threading.Event()
+    release = threading.Event()
+    real_exchange = chatgpt_siwc._token_exchange
+
+    def _slow_exchange(url, payload):
+        entered.set()
+        assert release.wait(timeout=5)
+        return real_exchange(url, payload)
+
+    monkeypatch.setattr(chatgpt_siwc, "_token_exchange", _slow_exchange)
+
+    first_result: dict = {}
+
+    def _run_first():
+        first_result.update(chatgpt_siwc.poll_sign_in(attempt_id))
+
+    t1 = threading.Thread(target=_run_first)
+    t1.start()
+    assert entered.wait(timeout=5)
+
+    # Concurrent poll while token exchange is in flight must return pending, NOT expired.
+    concurrent = chatgpt_siwc.poll_sign_in(attempt_id)
+    assert concurrent == {"status": "pending"}
+
+    release.set()
+    t1.join(timeout=10)
+    assert first_result.get("status") == "connected"
+
+    # A trailing poll shortly after completion must replay the connected result, NOT attempt_expired.
+    repeat = chatgpt_siwc.poll_sign_in(attempt_id)
+    assert repeat.get("status") == "connected"
+    assert repeat.get("connection_id") == "chatgpt_subscription"
+
