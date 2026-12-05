@@ -167,6 +167,10 @@ def test_ollama_context_length_scales_local_window_safely(monkeypatch):
     )
     w_2k = clip_finder.window_size()
     assert 800 <= w_2k.chars <= 1_000
+    assert w_2k.overlap < 10.0
+    dense_rows = [{"start": i * 3.0, "end": (i + 1) * 3.0, "text": "x" * 60} for i in range(700)]
+    dense_spans = clip_finder.windows(dense_rows, w_2k)
+    assert len(dense_spans) < 80
     monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
 
     # 6. Cold model with /api/show PARAMETER num_ctx 16384 keeps full LOCAL_WINDOW; without num_ctx uses cold default 4096

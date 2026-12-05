@@ -186,7 +186,10 @@ def _local_window_for_settings(settings: dict[str, Any]) -> WindowSize:
     safe_chars = max(_MIN_LOCAL_CHARS, min(LOCAL_WINDOW.chars, int((ctx - 1_500) * 1.6)))
     if safe_chars >= LOCAL_WINDOW.chars:
         return LOCAL_WINDOW
-    return WindowSize(LOCAL_WINDOW.seconds, LOCAL_WINDOW.overlap, safe_chars, 'local')
+    scale = safe_chars / LOCAL_WINDOW.chars
+    scaled_seconds = max(60.0, round(LOCAL_WINDOW.seconds * scale, 1))
+    scaled_overlap = max(3.0, round(LOCAL_WINDOW.overlap * scale, 1))
+    return WindowSize(scaled_seconds, scaled_overlap, safe_chars, 'local')
 
 
 def window_size() -> WindowSize:
