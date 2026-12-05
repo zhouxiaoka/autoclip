@@ -117,6 +117,10 @@ class TimelineExtractor:
             # 结果文件只用于诊断；本次返回值仅由本次验证成功的块组成
             chunk_output_path = self.timeline_chunks_dir / f"chunk_{chunk_index}.json"
 
+            from backend.core.job_budget import JobDurationExceeded
+            from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted, checkpoint
+            stop_errors = (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded)
+
             try:
                 # 首先加载对应的SRT块文件，无论是否使用缓存都需要这些信息
                 srt_chunk_path = self.srt_chunks_dir / f"chunk_{chunk_index}.json"
@@ -131,84 +135,195 @@ class TimelineExtractor:
                     logger.warning("  > SRT块文件为空，跳过整个块。")
                     return chunk_report, srt_entries, parsed
 
-                # 获取时间范围信息
-                chunk_start_time = srt_chunk_data[0]['start_time']
-                chunk_end_time = srt_chunk_data[-1]['end_time']
-
                 srt_entries = srt_chunk_data
                 llm_cache_path = self.llm_raw_output_dir / f"chunk_{chunk_index}.txt"
                 cached = llm_cache_path.exists()
                 chunk_report["source"] = "cache" if cached else "model"
-                input_data = {
-                    "outline": [{"title": o.get("title"), "subtopics": o.get("subtopics")} for o in chunk_outlines],
-                    "srt_text": "\n\n".join(
-                        f"{sub['index']}\n{sub['start_time']} --> {sub['end_time']}\n{sub['text']}"
-                        for sub in srt_chunk_data
-                    ),
-                }
-                # Cache replay follows the same parser. An invalid cache is a
-                # failed chunk, never permission to silently make a paid call.
-                # invalid_response: first request + at most two retries.
-                from backend.core.result_retry import MAX_ATTEMPTS
-                attempts = 1 if cached else MAX_ATTEMPTS
-                for retry_count in range(attempts):
-                    raw_response = ""
-                    try:
-                        chunk_report["attempts"] += 1
-                        if cached:
-                            raw_response = llm_cache_path.read_text(encoding='utf-8')
-                        else:
-                            try:
-                                raw_response = self.llm_client.call_with_retry(timeline_prompt, input_data)
-                            except Exception as call_error:
-                                # The client already retries transport failures. Do not
-                                # multiply its request budget by the JSON repair loop.
-                                from backend.core.llm_retry import studio_code_for
-                                from backend.core.upstream_errors import classify_exception, http_error_parts
-                                info = classify_exception(call_error)
-                                status, _body = http_error_parts(call_error)
-                                if status is None:
-                                    status = http_status_of(call_error)
-                                chunk_report.update(
-                                    outcome="call_failed",
-                                    error_code=studio_code_for(info.error_type, status),
-                                    upstream_error_type=info.error_type.value,
-                                )
-                                if status is not None:
-                                    chunk_report["http_status"] = status
-                                logger.error("块 %s 模型调用失败: %s", chunk_index, sanitize_exception_text(call_error))
-                                break
-                            if raw_response:
-                                cache_file = self.llm_raw_output_dir / f"chunk_{chunk_index}_attempt_{retry_count}.txt"
-                                cache_file.write_text(raw_response, encoding='utf-8')
-                        if not raw_response:
-                            chunk_report["outcome"] = "empty_response"
-                            logger.warning("块 %s 响应为空，跳过", chunk_index)
-                            break
-                        with parse_lock:  # the parser reports through instance state
-                            parsed_items = self._parse_and_validate_response(
-                                raw_response, chunk_start_time, chunk_end_time, chunk_index
-                            )
-                            chunk_report.update(self._last_parse_diagnostics)
-                        if parsed_items:
-                            from backend.core.job_budget import touch_clip_job_progress
-                            touch_clip_job_progress()
-                            chunk_report["outcome"] = "parsed"
-                            chunk_output_path.write_text(
-                                json.dumps(parsed_items, ensure_ascii=False, indent=2), encoding='utf-8'
-                            )
-                            parsed = parsed_items
-                            break
-                        input_data['additional_instruction'] = (
-                            "仅返回有效 JSON 数组，使用英文双引号；起止时间必须引用当前字幕块，结束晚于开始。"
-                        )
-                    except Exception as parse_error:
-                        chunk_report["outcome"] = "chunk_error"
-                        logger.error("块 %s 第 %s 次解析失败: %s", chunk_index, retry_count + 1, sanitize_exception_text(parse_error))
-                    if retry_count == attempts - 1:
-                        self._save_debug_response(raw_response, chunk_index, "final_parse_failure")
-                        logger.warning("块 %s 无有效时间线%s", chunk_index, "（缓存无效）" if cached else "")
 
+                from backend.core import llm_usage
+                from backend.core.llm_degrade import fail_fast_on_timeout, single_attempt_cap
+                from backend.core.result_retry import MAX_ATTEMPTS
+                from backend.core.upstream_errors import classify_exception
+                from .step1_outline import (
+                    _TRUNCATED_FINISH_REASONS,
+                    is_splittable_chunk_error,
+                )
+
+                outline_payload = [{"title": o.get("title"), "subtopics": o.get("subtopics")} for o in chunk_outlines]
+
+                def _format_srt_entries(entries: List[Dict[str, Any]]) -> str:
+                    return "\n\n".join(
+                        f"{sub['index']}\n{sub['start_time']} --> {sub['end_time']}\n{sub['text']}"
+                        for sub in entries
+                    )
+
+                def _split_srt_entries(entries: List[Dict[str, Any]]) -> Optional[tuple[List[Dict[str, Any]], List[Dict[str, Any]]]]:
+                    if len(entries) < 8:
+                        return None
+                    mid = len(entries) // 2
+                    overlap = 2
+                    left = entries[:min(len(entries), mid + overlap)]
+                    right = entries[max(0, mid - overlap):]
+                    if len(left) >= len(entries) or len(right) >= len(entries):
+                        return None
+                    return left, right
+
+                def _run_srt_slice(
+                    entries: List[Dict[str, Any]],
+                    *,
+                    use_cache: bool,
+                    depth: int,
+                    slice_label: str,
+                ) -> tuple[List[Dict[str, Any]], Optional[dict]]:
+                    slice_start = entries[0]['start_time']
+                    slice_end = entries[-1]['end_time']
+                    srt_text = _format_srt_entries(entries)
+                    input_data = {"outline": outline_payload, "srt_text": srt_text}
+                    halves = _split_srt_entries(entries) if (not use_cache and depth < 1 and len(srt_text) >= 800) else None
+                    can_split = halves is not None
+                    attempts = 1 if (use_cache or depth > 0) else MAX_ATTEMPTS
+                    slice_failure: Optional[dict] = None
+
+                    def _split_and_merge() -> tuple[List[Dict[str, Any]], Optional[dict]]:
+                        assert halves is not None
+                        left_items, left_fail = _run_srt_slice(
+                            halves[0], use_cache=False, depth=depth + 1, slice_label=f"{slice_label}_a"
+                        )
+                        right_items, right_fail = _run_srt_slice(
+                            halves[1], use_cache=False, depth=depth + 1, slice_label=f"{slice_label}_b"
+                        )
+                        merged: List[Dict[str, Any]] = []
+                        seen_keys: set[tuple[str, str, str]] = set()
+                        for entry in left_items + right_items:
+                            key = (
+                                str(entry.get("outline") or ""),
+                                str(entry.get("start_time") or ""),
+                                str(entry.get("end_time") or ""),
+                            )
+                            if key not in seen_keys:
+                                seen_keys.add(key)
+                                merged.append(entry)
+                        if merged:
+                            return merged, None
+                        return [], (left_fail or right_fail)
+
+                    for retry_count in range(attempts):
+                        checkpoint()
+                        raw_response = ""
+                        try:
+                            chunk_report["attempts"] += 1
+                            if use_cache:
+                                raw_response = llm_cache_path.read_text(encoding='utf-8')
+                            else:
+                                llm_usage.set_last_finish_reason(None)
+                                try:
+                                    with fail_fast_on_timeout(can_split), single_attempt_cap(depth > 0):
+                                        raw_response = self.llm_client.call_with_retry(timeline_prompt, input_data)
+                                except stop_errors:
+                                    raise
+                                except Exception as call_error:
+                                    if can_split and is_splittable_chunk_error(call_error):
+                                        logger.warning(
+                                            "块 %s 时间线提取触发超时或超长（%d条/%d字），拆分为两半重试",
+                                            chunk_index, len(entries), len(srt_text),
+                                        )
+                                        merged, split_fail = _split_and_merge()
+                                        if merged:
+                                            return merged, None
+                                        if split_fail:
+                                            return [], split_fail
+                                    # The client already retries transport failures. Do not
+                                    # multiply its request budget by the JSON repair loop.
+                                    from backend.core.llm_retry import studio_code_for
+                                    from backend.core.upstream_errors import http_error_parts
+                                    info = classify_exception(call_error)
+                                    status, _body = http_error_parts(call_error)
+                                    if status is None:
+                                        status = http_status_of(call_error)
+                                    slice_failure = {
+                                        "outcome": "call_failed",
+                                        "error_code": studio_code_for(info.error_type, status),
+                                        "upstream_error_type": info.error_type.value,
+                                    }
+                                    if status is not None:
+                                        slice_failure["http_status"] = status
+                                    logger.error("块 %s 模型调用失败: %s", chunk_index, sanitize_exception_text(call_error))
+                                    break
+                                if raw_response:
+                                    cache_file = self.llm_raw_output_dir / f"chunk_{slice_label}_attempt_{retry_count}.txt"
+                                    cache_file.write_text(raw_response, encoding='utf-8')
+                            if not raw_response:
+                                if (
+                                    not use_cache
+                                    and can_split
+                                    and llm_usage.last_finish_reason() in _TRUNCATED_FINISH_REASONS
+                                ):
+                                    logger.warning(
+                                        "块 %s 时间线返回空截断响应（%d条/%d字），拆分为两半重试",
+                                        chunk_index, len(entries), len(srt_text),
+                                    )
+                                    merged, split_fail = _split_and_merge()
+                                    if merged:
+                                        return merged, None
+                                    if split_fail:
+                                        return [], split_fail
+                                chunk_report["outcome"] = "empty_response"
+                                logger.warning("块 %s 响应为空，跳过", chunk_index)
+                                break
+                            with parse_lock:  # the parser reports through instance state
+                                parsed_items = self._parse_and_validate_response(
+                                    raw_response, slice_start, slice_end, chunk_index
+                                )
+                                chunk_report.update(self._last_parse_diagnostics)
+                            if parsed_items:
+                                return parsed_items, None
+                            if (
+                                not use_cache
+                                and can_split
+                                and llm_usage.last_finish_reason() in _TRUNCATED_FINISH_REASONS
+                            ):
+                                logger.warning(
+                                    "块 %s 时间线输出被截断（%d条/%d字），拆分为两半重试",
+                                    chunk_index, len(entries), len(srt_text),
+                                )
+                                merged, split_fail = _split_and_merge()
+                                if merged:
+                                    return merged, None
+                                if split_fail:
+                                    return [], split_fail
+                                break
+                            input_data['additional_instruction'] = (
+                                "仅返回有效 JSON 数组，使用英文双引号；起止时间必须引用当前字幕块，结束晚于开始。"
+                            )
+                        except stop_errors:
+                            raise
+                        except Exception as parse_error:
+                            chunk_report["outcome"] = "chunk_error"
+                            logger.error("块 %s 第 %s 次解析失败: %s", chunk_index, retry_count + 1, sanitize_exception_text(parse_error))
+                        if retry_count == attempts - 1:
+                            self._save_debug_response(raw_response, chunk_index, "final_parse_failure")
+                            logger.warning("块 %s 无有效时间线%s", chunk_index, "（缓存无效）" if use_cache else "")
+                    return [], slice_failure
+
+                parsed_items, failure_info = _run_srt_slice(
+                    srt_chunk_data, use_cache=cached, depth=0, slice_label=str(chunk_index)
+                )
+                if parsed_items:
+                    from backend.core.job_budget import touch_clip_job_progress
+                    touch_clip_job_progress()
+                    chunk_report["outcome"] = "parsed"
+                    parsed = parsed_items
+                    try:
+                        chunk_output_path.write_text(
+                            json.dumps(parsed_items, ensure_ascii=False, indent=2), encoding='utf-8'
+                        )
+                    except Exception as write_error:
+                        logger.warning("块 %s 诊断结果写入失败: %s", chunk_index, sanitize_exception_text(write_error))
+                elif failure_info:
+                    chunk_report.update(failure_info)
+
+            except stop_errors:
+                raise
             except Exception as e:
                 chunk_report["outcome"] = "chunk_error"
                 logger.error(f"  > 处理块 {chunk_index} 时出错: {sanitize_exception_text(e)}")

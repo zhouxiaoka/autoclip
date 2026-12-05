@@ -21,6 +21,77 @@ from backend.core.failure_logging import failure_logger, chunk_failure_context
 
 logger = failure_logger(__name__)
 
+_MIN_SPLIT_CHARS = 800
+_MIN_SPLIT_HALF_CHARS = 100
+_MAX_SPLIT_DEPTH = 1
+_CONTEXT_TOO_LONG_TOKENS = (
+    "context_length_exceeded",
+    "maximum context length",
+    "too many tokens",
+    "prompt is too long",
+    "request too large",
+    "payload too large",
+    "input length",
+    "context window",
+)
+
+
+_NON_SPLITTABLE_UPSTREAM_TYPES = frozenset({
+    "invalid_key",
+    "insufficient_quota",
+    "permission_denied",
+    "model_not_found",
+    "bad_endpoint",
+})
+_TRUNCATED_FINISH_REASONS = frozenset({"length", "max_tokens", "max_output_tokens"})
+
+
+def is_splittable_chunk_error(exc: BaseException) -> bool:
+    """True when an LLM call failed due to timeout, truncation, or oversized context."""
+    from backend.core.job_budget import JobDurationExceeded
+    from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
+    from backend.core.upstream_errors import UpstreamErrorType, classify_exception, http_error_parts
+
+    if isinstance(exc, (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded)):
+        return False
+    info = classify_exception(exc)
+    if info.error_type.value in _NON_SPLITTABLE_UPSTREAM_TYPES:
+        return False
+    if isinstance(exc, TimeoutError):
+        return True
+    if info.error_type in {UpstreamErrorType.TIMEOUT, UpstreamErrorType.OUTPUT_TRUNCATED}:
+        return True
+    status, body = http_error_parts(exc)
+    if status is None:
+        status = http_status_of(exc)
+    if status == 413:
+        return True
+    haystack = f"{type(exc).__name__} {exc} {body}".lower()
+    return any(tok in haystack for tok in _CONTEXT_TOO_LONG_TOKENS)
+
+
+def _split_chunk_text(text: str) -> Optional[tuple[str, str]]:
+    if len(text) < _MIN_SPLIT_CHARS:
+        return None
+    mid = len(text) // 2
+    lo = len(text) // 4
+    hi = (len(text) * 3) // 4
+    left_nl = text.rfind("\n", lo, mid + 1)
+    right_nl = text.find("\n", mid, hi + 1)
+    if left_nl != -1 and right_nl != -1:
+        cut = left_nl if (mid - left_nl) <= (right_nl - mid) else right_nl
+    elif left_nl != -1:
+        cut = left_nl
+    elif right_nl != -1:
+        cut = right_nl
+    else:
+        cut = mid
+    first = text[:cut].strip()
+    second = text[cut:].strip()
+    if len(first) < _MIN_SPLIT_HALF_CHARS or len(second) < _MIN_SPLIT_HALF_CHARS:
+        return None
+    return first, second
+
 class OutlineExtractor:
     """大纲提取器（重构版）"""
     
@@ -102,11 +173,13 @@ class OutlineExtractor:
         @chunk_call_budget()
         @chunk_failure_context("step1_outline")
         def outline_chunk(item):
+            from backend.core.job_budget import JobDurationExceeded
+            from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted, checkpoint
             from backend.core.result_retry import MAX_ATTEMPTS, classify_for_retry
 
+            stop_errors = (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded)
             i, chunk_file = item
             logger.info(f"处理第{i+1}/{len(chunks)}个文本块")
-            last_error: Exception | None = None
             try:
                 with open(chunk_file, 'r', encoding='utf-8') as f:
                     chunk_text = f.read()
@@ -114,33 +187,86 @@ class OutlineExtractor:
                 e = log_safe_exception(e)
                 logger.error(f"处理第{i+1}个文本块失败: {sanitize_exception_text(e)}")
                 return [], e
-            from backend.core.llm_degrade import chunk_call_budget
-            with chunk_call_budget():
-                for attempt in range(MAX_ATTEMPTS):
+
+            def _outline_text(text: str, depth: int = 0):
+                from backend.core import llm_usage
+                from backend.core.llm_degrade import fail_fast_on_timeout, single_attempt_cap
+
+                halves = _split_chunk_text(text) if depth < _MAX_SPLIT_DEPTH else None
+                can_split = halves is not None
+                local_error: Exception | None = None
+                attempts_for_slice = 1 if depth > 0 else MAX_ATTEMPTS
+                for attempt in range(attempts_for_slice):
+                    checkpoint()
+                    llm_usage.set_last_finish_reason(None)
                     try:
-                        response = self.llm_client.call_with_retry(outline_prompt, {"text": chunk_text})
-                    except Exception as e:
-                        e = log_safe_exception(e)
-                        last_error = e
+                        # Reserve shared CHUNK_CALL_CAP (6) budget:
+                        # - depth == 0: fail fast on TIMEOUT only so halves can run while 429/5xx degrade normally.
+                        # - depth > 0: cap each half to 1 attempt so a failing left half never starves the right half.
+                        with fail_fast_on_timeout(can_split), single_attempt_cap(depth > 0):
+                            response = self.llm_client.call_with_retry(outline_prompt, {"text": text})
+                    except stop_errors:
+                        raise
+                    except Exception as raw_err:
+                        splittable = can_split and is_splittable_chunk_error(raw_err)
+                        e = log_safe_exception(raw_err)
+                        local_error = e
+                        if splittable and halves is not None:
+                            logger.warning(
+                                "第%d个文本块触发超时或超长（depth=%d，%d字），拆分为两半重试",
+                                i + 1, depth + 1, len(text),
+                            )
+                            left_out, left_err = _outline_text(halves[0], depth + 1)
+                            right_out, right_err = _outline_text(halves[1], depth + 1)
+                            combined = left_out + right_out
+                            if combined:
+                                return combined, None
+                            return [], (left_err or right_err or e)
                         _kind, retryable = classify_for_retry(e)
                         logger.error(f"处理第{i+1}个文本块失败: {sanitize_exception_text(e)}")
                         if not retryable:
                             return [], e
-                        if attempt >= MAX_ATTEMPTS - 1:
+                        if attempt >= attempts_for_slice - 1:
                             return [], e
                         continue
                     if not response:
+                        if can_split and halves is not None and llm_usage.last_finish_reason() in _TRUNCATED_FINISH_REASONS:
+                            logger.warning(
+                                "第%d个文本块返回空截断响应（depth=%d，%d字），拆分为两半重试",
+                                i + 1, depth + 1, len(text),
+                            )
+                            left_out, left_err = _outline_text(halves[0], depth + 1)
+                            right_out, right_err = _outline_text(halves[1], depth + 1)
+                            combined = left_out + right_out
+                            if combined:
+                                return combined, None
+                            return [], (left_err or right_err)
                         logger.warning(f"处理第{i+1}个文本块时返回空响应")
-                        if attempt >= MAX_ATTEMPTS - 1:
+                        if attempt >= attempts_for_slice - 1:
                             return [], None
                         continue
                     parsed = self._parse_outline_response(response, i)
                     if parsed:
                         touch_clip_job_progress()
                         return parsed, None
-                    if attempt >= MAX_ATTEMPTS - 1:
+                    if can_split and halves is not None and llm_usage.last_finish_reason() in _TRUNCATED_FINISH_REASONS:
+                        logger.warning(
+                            "第%d个文本块输出被截断（depth=%d，%d字），拆分为两半重试",
+                            i + 1, depth + 1, len(text),
+                        )
+                        left_out, left_err = _outline_text(halves[0], depth + 1)
+                        right_out, right_err = _outline_text(halves[1], depth + 1)
+                        combined = left_out + right_out
+                        if combined:
+                            return combined, None
+                        return [], (left_err or right_err)
+                    if attempt >= attempts_for_slice - 1:
                         return [], None
-                return [], last_error
+                return [], local_error
+
+            from backend.core.llm_degrade import chunk_call_budget
+            with chunk_call_budget():
+                return _outline_text(chunk_text, 0)
 
         from .concurrency import map_chunks
         for parsed_outlines, error in map_chunks(outline_chunk, enumerate(chunk_files)):
