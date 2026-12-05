@@ -61,10 +61,6 @@
       "success_rate": 0.141,
       "success_p50_minutes": 17.5,
       "sec_per_source_min": 17.5
-    },
-    "poyo": {
-      "success_rate": 0.0,
-      "success_p50_minutes": 0.0
     }
   }
 }

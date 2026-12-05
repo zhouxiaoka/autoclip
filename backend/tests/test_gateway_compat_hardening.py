@@ -118,6 +118,7 @@ def test_known_thinking_relay_hosts_cover_poyo_cometapi_and_novita():
         ("https://api.apimart.aihttps://api.apimart.ai/v1", "https://api.apimart.ai/v1"),
         ("apimart.aihttps://api.apimart.ai/v1/", "https://api.apimart.ai/v1"),
         ("https://gw.example/proxy?url=https://other.example", "https://gw.example/proxy?url=https://other.example"),
+        ("https://proxy.example/https://api.openai.com/v1", "https://proxy.example/https://api.openai.com/v1"),
     ],
 )
 def test_cleanup_base_url_recovers_duplicate_paste(raw, expected):

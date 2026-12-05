@@ -19,7 +19,6 @@ const EXPECTED = {
   openai: ['low', 'mid_5_20m'],
   cometapi: ['low', 'over_20m'],
   infistar: ['low', 'mid_5_20m'],
-  poyo: ['low', 'under_5m'],
 }
 
 test('tier mapping reads the static quality JSON and hides unmeasured providers', () => {

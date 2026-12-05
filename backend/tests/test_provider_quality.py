@@ -35,7 +35,6 @@ EXPECTED = {
     "openai": (0.36, 12, "low", "mid_5_20m", "settings.providers.caveat.openai_network"),
     "cometapi": (0.273, 34.7, "low", "over_20m", None),
     "infistar": (0.141, 17.5, "low", "mid_5_20m", None),
-    "poyo": (0.0, 0.0, "low", "under_5m", None),
 }
 
 

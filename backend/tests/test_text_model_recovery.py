@@ -17,16 +17,16 @@ from backend.services import ai_model_settings as ai
 
 SECRET = "sk-live-secret-should-never-leak"
 DEAD = "chatgpt-4o-latest"
-# Preset analysis order, not live-list order. qwen3.8-flash is earlier in LIVE.
-ALT = "deepseek-v4-flash"
+# Preset analysis order, not live-list order. deepseek-v4-flash is earlier in LIVE.
+ALT = "qwen3.8-flash"
 LIVE = [
     "gpt-5-search-api",
     "omni-moderation-latest",
     "chatgpt-4o-latest",
     "other-chat",
-    "qwen3.8-flash",
-    "gemini-3.8-flash",
     "deepseek-v4-flash",
+    "gemini-3.8-flash",
+    "qwen3.8-flash",
     "text-embedding-3-large",
 ]
 
