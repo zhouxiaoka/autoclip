@@ -23,7 +23,7 @@ logger = failure_logger(__name__)
 
 _MIN_SPLIT_CHARS = 800
 _MIN_SPLIT_HALF_CHARS = 100
-_MAX_SPLIT_DEPTH = 2
+_MAX_SPLIT_DEPTH = 1
 _CONTEXT_TOO_LONG_TOKENS = (
     "context_length_exceeded",
     "maximum context length",
