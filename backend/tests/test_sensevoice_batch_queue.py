@@ -122,6 +122,19 @@ def test_queued_sensevoice_transcribe_pauses_budget_and_propagates_service_resta
             runtime.transcribe(video, out_srt, language='zh')
     assert saw_paused_on_checkpoint and all(saw_paused_on_checkpoint)
 
+    # Active worker execution after lock acquisition must NOT remain paused.
+    monkeypatch.setattr(project_cancellation, 'checkpoint', lambda *_a, **_k: None)
+    worker_paused = []
+    orig_worker = runtime.worker
+
+    def spy_worker(*args, **kwargs):
+        worker_paused.append(in_pause[0])
+        return orig_worker(*args, **kwargs)
+
+    monkeypatch.setattr(runtime, 'worker', spy_worker)
+    runtime.transcribe(video, out_srt, language='zh')
+    assert worker_paused == [False]
+
 
 def test_queued_sensevoice_transcribe_respects_bounded_wait_timeout(tmp_path, monkeypatch):
     video, out_srt = _setup_ready_sensevoice(tmp_path, monkeypatch)

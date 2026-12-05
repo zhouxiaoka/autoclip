@@ -119,7 +119,9 @@ def operation(*, wait_seconds: float = 0.0):
     a positive ``wait_seconds`` so concurrent batch jobs queue instead of failing (#856) while
     honoring cancellation checkpoints on every poll tick.
     """
+    from contextlib import nullcontext
     from backend.core import project_cancellation
+    from backend.core.job_budget import pause_clip_job_budget
 
     base = root()
     base.mkdir(parents=True, exist_ok=True)
@@ -127,33 +129,36 @@ def operation(*, wait_seconds: float = 0.0):
     deadline = time.monotonic() + wait if wait > 0 else 0.0
     waited_logged = False
     with open(base.parent / 'sensevoice.lock', 'a+b') as handle:
-        while True:
-            if wait > 0:
-                project_cancellation.checkpoint()
-            try:
-                if sys.platform == 'win32':
-                    import msvcrt
-                    handle.seek(0, os.SEEK_END)
-                    if handle.tell() == 0:
-                        handle.write(b'0')
-                        handle.flush()
-                    handle.seek(0)
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-                else:
-                    import fcntl
-                    handle.seek(0)
-                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except OSError as exc:
-                if not _is_lock_contention(exc) or wait <= 0 or time.monotonic() >= deadline:
-                    raise RuntimeError('SenseVoice 正在准备或转写，请完成后重试') from None
-                if not waited_logged:
-                    logger.info('SenseVoice 正在忙，当前任务排队等待本地转写锁…')
-                    waited_logged = True
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise RuntimeError('SenseVoice 正在准备或转写，请完成后重试') from None
-                time.sleep(min(float(LOCK_POLL_INTERVAL_SECONDS), max(0.01, remaining)))
+        # Pause the clip-job budget only while waiting to acquire the lock so queue wait
+        # is exempt while active extraction/inference/alignment still counts normally.
+        with pause_clip_job_budget() if wait > 0 else nullcontext():
+            while True:
+                if wait > 0:
+                    project_cancellation.checkpoint()
+                try:
+                    if sys.platform == 'win32':
+                        import msvcrt
+                        handle.seek(0, os.SEEK_END)
+                        if handle.tell() == 0:
+                            handle.write(b'0')
+                            handle.flush()
+                        handle.seek(0)
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    else:
+                        import fcntl
+                        handle.seek(0)
+                        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError as exc:
+                    if not _is_lock_contention(exc) or wait <= 0 or time.monotonic() >= deadline:
+                        raise RuntimeError('SenseVoice 正在准备或转写，请完成后重试') from None
+                    if not waited_logged:
+                        logger.info('SenseVoice 正在忙，当前任务排队等待本地转写锁…')
+                        waited_logged = True
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise RuntimeError('SenseVoice 正在准备或转写，请完成后重试') from None
+                    time.sleep(min(float(LOCK_POLL_INTERVAL_SECONDS), max(0.01, remaining)))
         try:
             yield
         finally:
@@ -287,7 +292,7 @@ def uninstall():
 
 def transcribe(video, output=None, language='auto', timeout=0, *, deny_network=False):
     from backend.core import project_cancellation
-    from backend.core.job_budget import JobDurationExceeded, pause_clip_job_budget
+    from backend.core.job_budget import JobDurationExceeded
     from backend.services.sensevoice_alignment import aligned_cues
     from backend.utils.speech_recognizer import SpeechRecognitionError, SpeechRecognizer
     from backend.utils.word_timing import write_word_timing
@@ -303,7 +308,6 @@ def transcribe(video, output=None, language='auto', timeout=0, *, deny_network=F
     )
     try:
         with (
-            pause_clip_job_budget(),
             operation(wait_seconds=TRANSCRIBE_LOCK_WAIT_SECONDS),
             tempfile.TemporaryDirectory(prefix='autoclip-sensevoice-', ignore_cleanup_errors=True) as temporary,
         ):
