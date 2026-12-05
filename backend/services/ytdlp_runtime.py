@@ -176,7 +176,12 @@ def _prune_stale_releases(keep: Optional[Path]) -> None:
             legacy_pkg = root / "yt_dlp"
             if legacy_pkg.is_dir():
                 shutil.rmtree(legacy_pkg, ignore_errors=True)
-            _pointer_path().unlink(missing_ok=True)
+            # Only drop the disabled marker once legacy yt_dlp is gone, and never fail startup on OSError.
+            if not legacy_pkg.exists():
+                try:
+                    _pointer_path().unlink(missing_ok=True)
+                except OSError as exc:
+                    logger.debug("跳过清理 yt-dlp 指针文件: %s", exc)
 
 
 def ensure_on_path() -> bool:
