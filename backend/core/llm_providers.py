@@ -645,6 +645,15 @@ def _rejects_thinking_param(error: Any) -> bool:
     ))
 
 
+def _rejects_response_format_400(error: Any) -> bool:
+    if getattr(error, "status_code", None) != 400:
+        return False
+    text = str(error or "").lower()
+    return any(tok in text for tok in (
+        "response_format", "json_object", "json_schema", "structured output",
+    ))
+
+
 def guarded_chat_kwargs(base_url: Optional[str], request: Dict[str, Any]) -> Dict[str, Any]:
     """所有 OpenAI 兼容文字请求都经过这里：DeepSeek、百炼 Qwen 与已知预设中转站思考开关。"""
     return relay_thinking_chat_kwargs(base_url, dashscope_chat_kwargs(base_url, deepseek_chat_kwargs(base_url, request)))
@@ -843,6 +852,13 @@ class OpenAIProvider(LLMProvider):
                             and asks_for_max_completion_tokens(error):
                         retry_payload = to_max_completion_tokens(payload)
                         logger.info("模型 %s 不支持 max_tokens，改用 max_completion_tokens 重试一次", sanitize_model(model))
+                    elif (
+                        getattr(error, "status_code", None) == 400
+                        and "response_format" in payload
+                        and _rejects_response_format_400(error)
+                    ):
+                        retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
+                        logger.info("接口拒绝 response_format 参数，移除后重试一次 (%s)", sanitize_model(model))
                     elif getattr(error, "status_code", None) == 400 and (
                         _rejects_thinking_param(error) or is_local_url(self.base_url)
                     ):
@@ -854,6 +870,9 @@ class OpenAIProvider(LLMProvider):
                         elif is_local_url(self.base_url) and payload.get("stream") is True:
                             retry_payload = {**payload, "stream": False}
                             logger.info("本地接口返回 400，改用非流式重试一次 (%s)", sanitize_model(model))
+                        elif is_local_url(self.base_url) and "response_format" in payload:
+                            retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
+                            logger.info("本地接口返回 400，移除 response_format 后重试一次 (%s)", sanitize_model(model))
                     if retry_payload is None:
                         raise
                     # The manager reserved the first SDK call, not this compatibility
@@ -947,6 +966,7 @@ _GEMINI_RETIRED_PRESET_MODELS = frozenset({
 _GEMINI_FALLBACK_MODEL = "gemini-2.5-flash"
 _GEMINI_LITE_FALLBACK_MODEL = "gemini-2.5-flash-lite"
 _GEMINI_3X_PRIMARY_FALLBACK = "gemini-3.8-flash"
+_GEMINI_3X_SECONDARY_FALLBACK = "gemini-3.7-flash"
 _GEMINI_3X_LITE_FALLBACK = "gemini-3.5-flash-lite"
 
 
@@ -963,12 +983,13 @@ def gemini_fallback_candidates(
     if status == 404:
         if bare in _GEMINI_RETIRED_PRESET_MODELS or bare.startswith(("gemini-3.", "gemini-3-")):
             pool = (_GEMINI_FALLBACK_MODEL, _GEMINI_3X_LITE_FALLBACK, _GEMINI_LITE_FALLBACK_MODEL)
-        elif bare.startswith("gemini-2.5-"):
-            # Google retired Gemini 2.5 for new keys on 2026-12-01; fall back to 3.x Flash tiers.
-            pool = (_GEMINI_3X_PRIMARY_FALLBACK, _GEMINI_3X_LITE_FALLBACK)
-        else:
-            return ()
-        return tuple(c for c in pool if c != bare)[:2]
+            return tuple(c for c in pool if c != bare)[:2]
+        if bare.startswith("gemini-2.5-"):
+            # Google retired Gemini 2.5 for new keys on 2026-12-01; fall back across 3.x Flash tiers
+            # so a transient 503 on gemini-3.8-flash still has two sibling tiers to recover through.
+            pool = (_GEMINI_3X_PRIMARY_FALLBACK, _GEMINI_3X_LITE_FALLBACK, _GEMINI_3X_SECONDARY_FALLBACK)
+            return tuple(c for c in pool if c != bare)[:3]
+        return ()
     if status == 429 and active_clip_job:
         pool = (
             (_GEMINI_LITE_FALLBACK_MODEL, _GEMINI_3X_LITE_FALLBACK)
@@ -978,11 +999,11 @@ def gemini_fallback_candidates(
         return tuple(c for c in pool if c != bare)[:1]
     if status == 503 and active_clip_job:
         pool = (
-            (_GEMINI_LITE_FALLBACK_MODEL, _GEMINI_3X_LITE_FALLBACK)
+            (_GEMINI_LITE_FALLBACK_MODEL, _GEMINI_3X_LITE_FALLBACK, _GEMINI_3X_SECONDARY_FALLBACK)
             if bare == _GEMINI_FALLBACK_MODEL
-            else (_GEMINI_3X_LITE_FALLBACK, _GEMINI_LITE_FALLBACK_MODEL)
+            else (_GEMINI_3X_LITE_FALLBACK, _GEMINI_3X_SECONDARY_FALLBACK, _GEMINI_LITE_FALLBACK_MODEL)
         )
-        return tuple(c for c in pool if c != bare)[:1]
+        return tuple(c for c in pool if c != bare)[:2]
     return ()
 
 

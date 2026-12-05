@@ -394,13 +394,31 @@ def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *,
         with httpx.Client(timeout=probe_timeout, trust_env=trust_env) as client:
             resp = client.post(url, json=payload, headers=headers)
             # Older local servers (Ollama / LM Studio) or strict relays may reject thinking flags with HTTP 400.
+            thinking_keys = ('think', 'enable_thinking', 'thinking', 'reasoning_effort')
             if (
                 resp.status_code == 400
-                and any(key in payload for key in ('think', 'enable_thinking', 'thinking', 'reasoning_effort'))
-                and _rejects_probe_thinking_400(resp.text or '')
+                and any(key in payload for key in thinking_keys)
+                and (
+                    _rejects_probe_thinking_400(resp.text or '')
+                    or (
+                        is_local_url(base)
+                        and not asks_for_max_completion_tokens(resp.text or '')
+                        and not _response_format_400(resp.text or '')
+                        and not _stream_only_400(resp.text or '')
+                    )
+                )
             ):
-                payload = {k: v for k, v in payload.items() if k not in ('think', 'enable_thinking', 'thinking', 'reasoning_effort')}
-                resp = client.post(url, json=payload, headers=headers)
+                stripped = {k: v for k, v in payload.items() if k not in thinking_keys}
+                retry_resp = client.post(url, json=stripped, headers=headers)
+                if retry_resp.status_code < 400:
+                    payload = stripped
+                    if is_local_url(base):
+                        from backend.core.llm_providers import record_thinking_param_rejection
+                        record_thinking_param_rejection(base, model)
+                    resp = retry_resp
+                elif _rejects_probe_thinking_400(resp.text or ''):
+                    payload = stripped
+                    resp = retry_resp
             # Relay / Azure / OpenRouter models that require max_completion_tokens on HTTP 400.
             if resp.status_code == 400 and 'max_tokens' in payload and asks_for_max_completion_tokens(resp.text or ''):
                 payload = to_max_completion_tokens(payload)
@@ -1025,6 +1043,27 @@ def _trial_once(base: str, api_key: str, model: str, full_input: str, provider: 
                 payload = to_max_completion_tokens(payload)
                 resp = client.post(url, json=payload, headers=headers)
             if resp.status_code == 400 and 'response_format' in payload and _response_format_400(resp.text or ''):
+                payload.pop('response_format', None)
+                resp = client.post(url, json=payload, headers=headers)
+            # Older local servers (Ollama / LM Studio) or strict relays may reject thinking flags with HTTP 400 (D#695).
+            thinking_keys = ('think', 'enable_thinking', 'thinking', 'reasoning_effort')
+            if (
+                resp.status_code == 400
+                and any(key in payload for key in thinking_keys)
+                and (_rejects_probe_thinking_400(resp.text or '') or is_local_url(base))
+            ):
+                stripped = {k: v for k, v in payload.items() if k not in thinking_keys}
+                retry_resp = client.post(url, json=stripped, headers=headers)
+                if retry_resp.status_code < 400:
+                    payload = stripped
+                    if is_local_url(base):
+                        from backend.core.llm_providers import record_thinking_param_rejection
+                        record_thinking_param_rejection(base, model)
+                    resp = retry_resp
+                elif _rejects_probe_thinking_400(resp.text or ''):
+                    payload = stripped
+                    resp = retry_resp
+            if resp.status_code == 400 and 'response_format' in payload and is_local_url(base):
                 payload.pop('response_format', None)
                 resp = client.post(url, json=payload, headers=headers)
             # Thinking/reasoning models (e.g. Qwen 3.5, Gemma 4, Kimi K3) can spend TRIAL_MAX_TOKENS
