@@ -64,8 +64,12 @@ def _no_ambient_telemetry(monkeypatch, request):
     if request.node.get_closest_marker("stdlib_only"):
         yield
         return
+    from collections import OrderedDict
     from backend.core import sentry_setup
     monkeypatch.setattr(sentry_setup, "_initialized", False)
+    monkeypatch.setattr(sentry_setup, "_volume_sent", OrderedDict())
+    monkeypatch.setattr(sentry_setup, "_polling_reported", set())
+    monkeypatch.setattr(sentry_setup, "_daily_memory", {})
     try:
         import sentry_sdk
     except ImportError:
