@@ -353,8 +353,7 @@ def recommend(video: Path, options: ImportOptions):
                 if isinstance(error, intelligence.VisionRequestError) and error.code not in {'authentication', 'invalid_key', 'insufficient_quota', 'forbidden'}:
                     try:
                         from backend.services.studio import readiness
-                        v_provider = str((config or {}).get('provider') or '').strip().lower()
-                        is_siwc_cfg = v_provider == 'chatgpt_subscription' or str((config or {}).get('auth_mode') or '').strip().lower() == 'oauth_siwc'
+                        is_siwc_cfg = str((config or {}).get('auth_mode') or '').strip().lower() == 'oauth_siwc'
                         has_srt = (video.parent / 'input.srt').is_file()
                         has_usable_sub = has_srt or (bool((info or {}).get('audio')) and bool((readiness.transcription_check() or {}).get('ok')))
                         siwc_degradable = is_siwc_cfg and has_usable_sub
