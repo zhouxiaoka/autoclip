@@ -127,13 +127,17 @@ export default function StudioResults({ project, children, renderClipList, onCre
   const automatic = !!workspace.generation?.auto_start
   const variants = workspace.output_variants || []
   const variantDraftIds = new Set(variants.map(v => v.draft_id).filter(Boolean))
-  const standaloneDrafts = automatic ? [] : workspace.drafts.filter(d => !variantDraftIds.has(d.id))
+  const standaloneDrafts = (!automatic || variants.length === 0)
+    ? workspace.drafts.filter(d => !variantDraftIds.has(d.id))
+    : []
   const legacyCount = (project.clips?.length || 0) + (project.collections?.length || 0)
   const isClipProject = !automatic && !managed && variants.length === 0 && legacyCount > 0
-  const showDraftList = !automatic && !isClipProject && (standaloneDrafts.length > 0 || variants.length > 0)
+  const showDraftList = !isClipProject && (standaloneDrafts.length > 0 || (!automatic && variants.length > 0))
   const visibleStandaloneDrafts = showDraftList ? standaloneDrafts : []
   const completedExportCount = (workspace.jobs || []).filter(j => j.status === 'completed').length
-  const resultCount = automatic ? variants.length : showDraftList ? (variants.length + standaloneDrafts.length) : legacyCount
+  const resultCount = variants.length > 0
+    ? (automatic ? variants.length : variants.length + standaloneDrafts.length)
+    : (showDraftList ? standaloneDrafts.length : legacyCount)
   const sourceCount = workspace.events.length + (showDraftList ? legacyCount : (project.clips?.length || 0))
   const hideLegacy = legacyEntrypointsHidden(flagEnabled('hide_legacy_entrypoints'), managed || automatic)
   const noteLegacy = (action: 'plan_adjust' | 'collection' | 'export_confirm') => trackLegacyEntry({ legacy_action: action }, flagAssigned('hide_legacy_entrypoints'))
@@ -156,8 +160,10 @@ export default function StudioResults({ project, children, renderClipList, onCre
     (attemptId ? typeof fallbackCount === 'number' && fallbackCount > 0 : workspace.output_variants?.some(variant =>
       variant.status === 'completed' && workspace.drafts.some(draft =>
         draft.id === variant.draft_id && draft.revision === variant.draft_revision && draft.packaging?.fallback)))
+  const shortHighlightsOnly = workspace.generation?.status === 'partial' && variants.length === 0 && (workspace.drafts.length > 0 || workspace.events.length > 0)
   const outputStatus = workspace.generation?.status === 'completed' && notRedone > 0 ? t('本次重跑已完成，之前还有 {{count}} 条未完成版本可重试。', { count: notRedone })
     : workspace.generation?.status === 'completed' ? t(incompletePackaging ? '已导出 · 可下载' : '已按所选平台生成可发布成片。')
+    : shortHighlightsOnly ? t('只找到适合作为素材的短高光，已保存在下方片段列表中，可继续剪辑。')
     : workspace.generation?.status === 'partial' ? t('部分成片已完成，未完成版本可稍后重试。')
       : workspace.generation?.status === 'failed' ? t(sourceUnusable ? '这个素材无法使用' : '这次制作未完成') : t('AI 正在按所选平台制作成片。')
   const generationDescription = incompletePackaging ? `${outputStatus} ${t('部分包装未完整生成，详情见下方成片。')}` : outputStatus
@@ -427,7 +433,7 @@ export default function StudioResults({ project, children, renderClipList, onCre
       </div>
     </div>}
     {actionError&&<p className="studio-error" role="alert">{actionError}</p>}
-    {!automatic && !(variants.length || workspace.drafts.length) && (sourceCount > 0 || workspace.analysis?.coverage) && <details className="studio-details studio-source-details" open={workspace.events.length > 0}><summary>{visual ? t('高光片段') : t('来源片段')} <span className="ac-mono">{sourceCount}</span></summary>
+    {!(variants.length || visibleStandaloneDrafts.length) && (sourceCount > 0 || workspace.analysis?.coverage) && <details className="studio-details studio-source-details" open={workspace.events.length > 0}><summary>{visual ? t('高光片段') : t('来源片段')} <span className="ac-mono">{sourceCount}</span></summary>
       {workspace.analysis?.coverage && <p className="studio-muted">{workspace.analysis.coverage.note}</p>}
       {workspace.events.map(e=><div className="studio-source-row" key={e.id}><div><b>{e.label}</b><p className="studio-muted">{t('{{start}}–{{end}} 秒', { start: e.start.toFixed(1), end: e.end.toFixed(1) })} · {e.evidence}</p></div><div className="studio-actions"><Btn size="sm" onClick={()=>setPreview(e)}>{t("查看原片")}</Btn><Btn size="sm" disabled={!!busy} loading={busy===e.id} onClick={()=>act(e.id,async()=>{const d=await studioApi.eventDraft(project.id,e.id);navigate(`/project/${project.id}/studio/${d.id}`)})}>{t("用于新成片")}</Btn></div></div>)}
       {showDraftList && loaded && legacyCount > 0 && <div className="ac-grid-3 studio-result-grid studio-source-grid">{children}</div>}
