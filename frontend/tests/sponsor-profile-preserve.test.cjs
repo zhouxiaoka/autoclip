@@ -78,7 +78,7 @@ test('a blank unsaved profile is not assigned APIMart until the user chooses it'
   assert.equal(chosen.connection.api_key, '')
   assert.equal(chosen.settings.analysis.model, '')
   const probed = quick.quickConnectPatch(chosen.settings)
-  assert.equal(probed.analysis.model, 'deepseek-v4-flash')
+  assert.equal(probed.analysis.model, 'qwen3.8-flash')
   assert.equal(probed.analysis.model_source, 'preset')
   assert.equal(chosen.settings.connections[0].provider, 'apimart')
 })
