@@ -10,8 +10,16 @@ failed and a way back in.
 """
 import json
 import logging
+import os
+import re
+import threading
 
 logger = logging.getLogger(__name__)
+
+MAX_AUTO_RESUME_ATTEMPTS = 1
+MAX_AUTO_RESUME_PROJECTS = 2
+_AUTO_RESUME_SKIP_REASONS = frozenset({'user_quit'})
+_KEY_SAFE_RE = re.compile(r'[^A-Za-z0-9_.:-]+')
 
 
 def reconcile_interrupted_projects(session_factory=None) -> list[str]:
@@ -84,3 +92,175 @@ def _fail_manual(session_factory, project_id, analysis):
         project.project_metadata = {**(project.project_metadata or {}), 'last_error': analysis.get('error'),
                                     'last_error_code': analysis.get('error_code')}
         db.commit()
+
+
+def _auto_resume_key(token: str, attempt_no: int) -> str:
+    safe = _KEY_SAFE_RE.sub('-', str(token or 'run')).strip('-') or 'run'
+    return f'auto-resume-{safe[:72]}-{attempt_no}'[:100]
+
+
+def auto_resume_interrupted_projects(
+    project_ids: list[str],
+    *,
+    session_factory=None,
+    max_projects: int = MAX_AUTO_RESUME_PROJECTS,
+) -> list[str]:
+    """Safely auto-resume at most ``MAX_AUTO_RESUME_ATTEMPTS`` time(s) after an unexpected restart.
+
+    Guardrails:
+    - Never resumes explicit user quits (``restart_reason == 'user_quit'``).
+    - Never resumes manual-confirmation projects (``auto_start`` must be True).
+    - Never auto-re-downloads remote URLs (local source must already exist on disk).
+    - Persists a flow-scoped ``auto_resume`` counter before dispatch so a deterministic
+      crash can never trigger an infinite restart loop.
+    - Prefers zero-LLM-cost ``retry_failed_variants`` when interrupted during rendering;
+      otherwise re-queues with ``fresh=False`` so saved SRT / LLM checkpoints are reused.
+    """
+    if not project_ids or max_projects <= 0 or os.getenv('AUTOCLIP_DISABLE_AUTO_RESUME') == '1':
+        return []
+    from backend.models.project import Project
+    from backend.services.studio import attempts, jobs, preflight, readiness, store
+    from backend.services.studio.models import ImportOptions
+    from backend.services.studio.project_completion import sync_project_completion
+
+    if session_factory is None:
+        from backend.core.database import SessionLocal as session_factory
+
+    configs: dict[str, dict] = {}
+    with session_factory() as db:
+        for row in db.query(Project).filter(Project.id.in_(list(project_ids))).all():
+            cfg = row.processing_config or {}
+            if isinstance(cfg, dict) and isinstance(cfg.get('smart_import'), dict):
+                configs[str(row.id)] = cfg
+
+    candidates: list[tuple[str, str, dict, dict]] = []
+    for project_id in project_ids:
+        cfg = configs.get(project_id)
+        if not cfg:
+            continue
+        try:
+            state = store.read(project_id)
+        except Exception:  # noqa: BLE001
+            continue
+        generation = state.get('generation') if isinstance(state.get('generation'), dict) else {}
+        analysis = state.get('analysis') if isinstance(state.get('analysis'), dict) else {}
+        if analysis.get('status') == 'running':
+            continue
+        if not generation.get('auto_start'):
+            continue
+        if generation.get('error_code') != store.RESTART_CODE:
+            continue
+        if generation.get('restart_reason') in _AUTO_RESUME_SKIP_REASONS:
+            continue
+        candidates.append((str(generation.get('finished_at') or ''), project_id, cfg, state))
+
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    resumed: list[str] = []
+
+    for _finished_at, project_id, cfg, state in candidates:
+        if len(resumed) >= max_projects:
+            break
+        try:
+            generation = state.get('generation') if isinstance(state.get('generation'), dict) else {}
+            analysis = state.get('analysis') if isinstance(state.get('analysis'), dict) else {}
+            parent = next(
+                (a for a in reversed(attempts.receipts(state)) if a.get('state') in attempts.RETRYABLE_PARENT),
+                None,
+            )
+            parent_id = parent.get('attempt_id') if isinstance(parent, dict) else None
+            flow_key = (
+                (parent.get('flow_id') if isinstance(parent, dict) else None)
+                or analysis.get('run_id')
+                or project_id
+            )
+            prior = state.get('auto_resume') if isinstance(state.get('auto_resume'), dict) else {}
+            prior_count = int(prior.get('count') or 0) if prior.get('flow_id') == flow_key else 0
+            if prior_count >= MAX_AUTO_RESUME_ATTEMPTS:
+                continue
+            try:
+                video = jobs.source(project_id)
+            except FileNotFoundError:
+                continue
+
+            next_count = prior_count + 1
+            idempotency_key = _auto_resume_key(parent_id or flow_key, next_count)
+
+            def _claim_auto_resume(data, *, _flow=flow_key):
+                existing = data.get('auto_resume') if isinstance(data.get('auto_resume'), dict) else {}
+                current_count = int(existing.get('count') or 0) if existing.get('flow_id') == _flow else 0
+                if current_count >= MAX_AUTO_RESUME_ATTEMPTS:
+                    return False
+                data['auto_resume'] = {
+                    'flow_id': _flow,
+                    'count': current_count + 1,
+                    'last_at': store.now(),
+                }
+                return True
+
+            if jobs.resumable_failed_variants(state):
+                if not store.change(project_id, _claim_auto_resume):
+                    continue
+                retry = {
+                    'parent_attempt_id': parent_id,
+                    'key': idempotency_key,
+                    'fresh': False,
+                    'scope': 'failed_variants',
+                }
+                jobs.retry_failed_variants(project_id, retry=retry)
+                sync_project_completion(project_id)
+                resumed.append(project_id)
+                continue
+
+            if analysis.get('phase') in ('production', 'screening'):
+                prefs = ImportOptions.model_validate(cfg['smart_import'])
+                readiness.ensure_analysis_usable()
+                preflight.check(
+                    preflight.ResolvedInputs(video, video.parent / 'input.srt', entry='studio', goal=prefs.goal)
+                )
+                if not store.change(project_id, _claim_auto_resume):
+                    continue
+                retry = {
+                    'parent_attempt_id': parent_id,
+                    'key': idempotency_key,
+                    'fresh': False,
+                    'scope': 'project',
+                }
+                jobs.inspect_project(
+                    project_id,
+                    prefs,
+                    url=None,
+                    browser=cfg.get('creative_browser'),
+                    retry=retry,
+                )
+                resumed.append(project_id)
+        except Exception as error:  # noqa: BLE001 - auto-resume must never block startup
+            logger.warning('Studio auto-resume skipped %s: %s', project_id, type(error).__name__)
+
+    if resumed:
+        logger.info('Studio auto-resume requeued %d interrupted project(s): %s', len(resumed), ', '.join(resumed))
+    return resumed
+
+
+def auto_resume_in_background(
+    project_ids: list[str],
+    *,
+    session_factory=None,
+    max_projects: int = MAX_AUTO_RESUME_PROJECTS,
+) -> threading.Thread | None:
+    """Run ``auto_resume_interrupted_projects`` off the startup path so ``/health`` stays instant."""
+    if not project_ids or max_projects <= 0 or os.getenv('AUTOCLIP_DISABLE_AUTO_RESUME') == '1':
+        return None
+
+    def _run():
+        try:
+            auto_resume_interrupted_projects(
+                list(project_ids),
+                session_factory=session_factory,
+                max_projects=max_projects,
+            )
+        except Exception:  # noqa: BLE001 - auto-resume must never crash background thread
+            logger.exception('Studio auto-resume background pass failed')
+
+    thread = threading.Thread(target=_run, name='studio-auto-resume', daemon=True)
+    thread.start()
+    return thread
