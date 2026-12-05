@@ -852,6 +852,13 @@ class OpenAIProvider(LLMProvider):
                             and asks_for_max_completion_tokens(error):
                         retry_payload = to_max_completion_tokens(payload)
                         logger.info("模型 %s 不支持 max_tokens，改用 max_completion_tokens 重试一次", sanitize_model(model))
+                    elif (
+                        getattr(error, "status_code", None) == 400
+                        and "response_format" in payload
+                        and _rejects_response_format_400(error)
+                    ):
+                        retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
+                        logger.info("接口拒绝 response_format 参数，移除后重试一次 (%s)", sanitize_model(model))
                     elif getattr(error, "status_code", None) == 400 and (
                         _rejects_thinking_param(error) or is_local_url(self.base_url)
                     ):
@@ -860,21 +867,12 @@ class OpenAIProvider(LLMProvider):
                             if is_local_url(self.base_url):
                                 record_thinking_param_rejection(self.base_url, model)
                             logger.info("接口拒绝关闭思考参数，移除 thinking/enable_thinking 后重试一次 (%s)", sanitize_model(model))
-                        elif "response_format" in payload and (
-                            _rejects_response_format_400(error) or is_local_url(self.base_url)
-                        ):
-                            retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
-                            logger.info("接口拒绝 response_format 参数，移除后重试一次 (%s)", sanitize_model(model))
                         elif is_local_url(self.base_url) and payload.get("stream") is True:
                             retry_payload = {**payload, "stream": False}
                             logger.info("本地接口返回 400，改用非流式重试一次 (%s)", sanitize_model(model))
-                    elif (
-                        getattr(error, "status_code", None) == 400
-                        and "response_format" in payload
-                        and _rejects_response_format_400(error)
-                    ):
-                        retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
-                        logger.info("接口拒绝 response_format 参数，移除后重试一次 (%s)", sanitize_model(model))
+                        elif is_local_url(self.base_url) and "response_format" in payload:
+                            retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
+                            logger.info("本地接口返回 400，移除 response_format 后重试一次 (%s)", sanitize_model(model))
                     if retry_payload is None:
                         raise
                     # The manager reserved the first SDK call, not this compatibility

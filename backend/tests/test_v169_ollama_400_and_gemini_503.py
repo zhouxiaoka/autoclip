@@ -76,6 +76,58 @@ def test_d695_ollama_qwen35_trial_run_strips_thinking_params_on_400(monkeypatch)
         clear_thinking_param_rejection_cache()
 
 
+def test_response_format_400_on_local_qwen35_does_not_poison_thinking_cache(monkeypatch):
+    clear_thinking_param_rejection_cache()
+
+    class _FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, **kwargs):
+            body = dict(kwargs.get("json") or {})
+            if "response_format" in body:
+                return httpx.Response(
+                    400,
+                    json={"error": {"message": "unsupported response_format"}},
+                    request=httpx.Request("POST", url),
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps(
+                                    {"topics": [{"title": "开场", "start": "00:00:01", "end": "00:00:20"}]},
+                                    ensure_ascii=False,
+                                )
+                            }
+                        }
+                    ]
+                },
+                request=httpx.Request("POST", url),
+            )
+
+    monkeypatch.setattr(httpx, "Client", _FakeClient)
+    try:
+        result = pv.trial_run(
+            "http://127.0.0.1:11434/v1",
+            "ollama",
+            "qwen3.5:9b",
+            sleep=lambda *_: None,
+        )
+        assert result["trial_passed"] is True
+        assert thinking_param_rejected("http://127.0.0.1:11434/v1", "qwen3.5:9b") is False
+    finally:
+        clear_thinking_param_rejection_cache()
+
+
 def test_ollama_openai_provider_strips_response_format_on_local_400(monkeypatch):
     clear_thinking_param_rejection_cache()
     sent_payloads: list[dict] = []
