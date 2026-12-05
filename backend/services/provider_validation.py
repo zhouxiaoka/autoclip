@@ -397,9 +397,12 @@ def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *,
             if (
                 resp.status_code == 400
                 and any(key in payload for key in ('think', 'enable_thinking', 'thinking', 'reasoning_effort'))
-                and _rejects_probe_thinking_400(resp.text or '')
+                and (_rejects_probe_thinking_400(resp.text or '') or is_local_url(base))
             ):
                 payload = {k: v for k, v in payload.items() if k not in ('think', 'enable_thinking', 'thinking', 'reasoning_effort')}
+                if is_local_url(base):
+                    from backend.core.llm_providers import record_thinking_param_rejection
+                    record_thinking_param_rejection(base, model)
                 resp = client.post(url, json=payload, headers=headers)
             # Relay / Azure / OpenRouter models that require max_completion_tokens on HTTP 400.
             if resp.status_code == 400 and 'max_tokens' in payload and asks_for_max_completion_tokens(resp.text or ''):
@@ -1021,10 +1024,21 @@ def _trial_once(base: str, api_key: str, model: str, full_input: str, provider: 
         nonlocal payload
         with httpx.Client(timeout=TRIAL_TIMEOUT, trust_env=trust_env) as client:
             resp = client.post(url, json=payload, headers=headers)
+            # Older local servers (Ollama / LM Studio) or strict relays may reject thinking flags with HTTP 400 (D#695).
+            if (
+                resp.status_code == 400
+                and any(key in payload for key in ('think', 'enable_thinking', 'thinking', 'reasoning_effort'))
+                and (_rejects_probe_thinking_400(resp.text or '') or is_local_url(base))
+            ):
+                payload = {k: v for k, v in payload.items() if k not in ('think', 'enable_thinking', 'thinking', 'reasoning_effort')}
+                if is_local_url(base):
+                    from backend.core.llm_providers import record_thinking_param_rejection
+                    record_thinking_param_rejection(base, model)
+                resp = client.post(url, json=payload, headers=headers)
             if resp.status_code == 400 and 'max_tokens' in payload and asks_for_max_completion_tokens(resp.text or ''):
                 payload = to_max_completion_tokens(payload)
                 resp = client.post(url, json=payload, headers=headers)
-            if resp.status_code == 400 and 'response_format' in payload and _response_format_400(resp.text or ''):
+            if resp.status_code == 400 and 'response_format' in payload and (_response_format_400(resp.text or '') or is_local_url(base)):
                 payload.pop('response_format', None)
                 resp = client.post(url, json=payload, headers=headers)
             # Thinking/reasoning models (e.g. Qwen 3.5, Gemma 4, Kimi K3) can spend TRIAL_MAX_TOKENS
