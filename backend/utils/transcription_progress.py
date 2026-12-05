@@ -17,6 +17,7 @@ from backend.core.project_cancellation import JobStopped, ServiceRestarted
 logger = logging.getLogger(__name__)
 
 _reporter: ContextVar[Optional[Callable[[float], None]]] = ContextVar('transcription_progress', default=None)
+_raw_reporter: ContextVar[Optional[Callable[[float, float], None]]] = ContextVar('transcription_progress_raw', default=None)
 
 
 @contextmanager
@@ -28,16 +29,36 @@ def reporting(callback: Callable[[float], None]):
         _reporter.reset(token)
 
 
+@contextmanager
+def reporting_raw(callback: Callable[[float, float], None]):
+    """Receive raw `(processed_sec, total_sec)` updates without changing UI fractional callbacks."""
+    token = _raw_reporter.set(callback)
+    try:
+        yield
+    finally:
+        _raw_reporter.reset(token)
+
+
 def report(processed_sec, total_sec) -> None:
     """Report `processed_sec` of `total_sec` audio transcribed. Display failures never stop transcription."""
     callback = _reporter.get()
-    if callback is None:
+    raw_callback = _raw_reporter.get()
+    if callback is None and raw_callback is None:
         return
     try:
         processed, total = float(processed_sec or 0), float(total_sec or 0)
     except (TypeError, ValueError):
         return
     if total <= 0:
+        return
+    if raw_callback is not None:
+        try:
+            raw_callback(processed, total)
+        except (FileNotFoundError, JobStopped, ServiceRestarted, JobDurationExceeded):
+            raise
+        except Exception as error:  # noqa: BLE001
+            logger.debug('Raw transcription progress callback failed: %s', type(error).__name__)
+    if callback is None:
         return
     fraction = min(1.0, max(0.0, processed / total))
     try:

@@ -54,6 +54,9 @@ from backend.services.pip_install import (  # noqa: E402,F401
 # 运行时核心模块（用于探测是否已装）
 WHISPER_IMPORT_NAME = "faster_whisper"
 _runtime_import_error = ""
+_probe_cache_lock = threading.Lock()
+_probe_cache: tuple[str, tuple[bool, float], bool, str] | None = None
+_PROBE_TIMEOUT_SECONDS = 15.0
 
 
 def _data_dir() -> Path:
@@ -125,13 +128,84 @@ def ensure_on_path() -> None:
             os.environ["PATH"] = ffmpeg_dir + os.pathsep + os.environ.get("PATH", "")
 
 
+def invalidate_probe_cache() -> None:
+    global _probe_cache
+    with _probe_cache_lock:
+        _probe_cache = None
+
+
+def _install_dir_signature(install_dir: Path) -> tuple[bool, float]:
+    pkg_dir = install_dir / WHISPER_IMPORT_NAME
+    try:
+        st = pkg_dir.stat()
+        return True, float(st.st_mtime)
+    except OSError:
+        return False, 0.0
+
+
+def _probe_runtime_import() -> None:
+    """Verify faster_whisper imports without loading native DLLs into the parent backend process."""
+    global _probe_cache
+    import importlib
+    import importlib.util
+
+    if os.getenv("AUTOCLIP_WHISPER_IN_PROCESS") == "1" or WHISPER_IMPORT_NAME in sys.modules:
+        importlib.import_module(WHISPER_IMPORT_NAME)
+        return
+
+    spec = importlib.util.find_spec(WHISPER_IMPORT_NAME)
+    if spec is None:
+        raise ModuleNotFoundError(f"No module named '{WHISPER_IMPORT_NAME}'", name=WHISPER_IMPORT_NAME)
+
+    install_dir = get_install_dir()
+    key_dir = str(install_dir)
+    sig = _install_dir_signature(install_dir)
+    with _probe_cache_lock:
+        cached = _probe_cache
+    if cached is not None and cached[0] == key_dir and cached[1] == sig:
+        if cached[2]:
+            return
+        raise ImportError(cached[3] or "Whisper runtime isolated probe failed")
+
+    kwargs: dict[str, Any] = {
+        "capture_output": True,
+        "text": True,
+        "timeout": _PROBE_TIMEOUT_SECONDS,
+        "check": False,
+    }
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    cmd = [
+        sys.executable,
+        "-c",
+        "import importlib, sys; p = sys.argv[1]; "
+        "sys.path.insert(0, p) if p and p not in sys.path else None; "
+        "importlib.import_module(sys.argv[2])",
+        key_dir,
+        WHISPER_IMPORT_NAME,
+    ]
+    try:
+        proc = subprocess.run(cmd, **kwargs)
+    except subprocess.TimeoutExpired as exc:
+        raise ImportError("Whisper runtime probe timed out") from exc
+    if proc.returncode == 0:
+        with _probe_cache_lock:
+            _probe_cache = (key_dir, sig, True, "")
+        return
+    err_detail = (proc.stderr or proc.stdout or f"exit={proc.returncode}").strip()[:300]
+    with _probe_cache_lock:
+        _probe_cache = (key_dir, sig, False, err_detail)
+    if f"No module named '{WHISPER_IMPORT_NAME}'" in err_detail:
+        raise ModuleNotFoundError(f"No module named '{WHISPER_IMPORT_NAME}'", name=WHISPER_IMPORT_NAME)
+    raise ImportError(f"Whisper runtime probe failed (exit={proc.returncode}): {err_detail}")
+
+
 def is_installed() -> bool:
-    """运行时是否已就绪（faster_whisper 可被导入）。"""
+    """运行时是否已就绪（faster_whisper 可被导入，父进程通过子进程隔离探测避免加载原生 DLL）。"""
     global _runtime_import_error
     ensure_on_path()
     try:
-        import importlib
-        importlib.import_module(WHISPER_IMPORT_NAME)
+        _probe_runtime_import()
         _runtime_import_error = ""
         return True
     except Exception as exc:
@@ -221,6 +295,7 @@ def _do_install(index_url: Optional[str]) -> None:
             on_switch=lambda _old, new, _why: _set_state(message=f"官方源没有装好，改用{pip_install.SOURCE_NAMES.get(new, new)}…"),
             what="Whisper 运行时",
         )
+        invalidate_probe_cache()
         if code == 0 and is_installed():
             _clear_install_error()
             _set_state(status="installed", progress=100, message="安装完成")
@@ -275,6 +350,7 @@ def uninstall() -> Dict[str, Any]:
         p = str(install_dir)
         if p in sys.path:
             sys.path.remove(p)
+        invalidate_probe_cache()
         _clear_install_error()
         _set_state(status="not_installed", progress=0, message="已卸载")
         return {"success": True, "message": "已卸载 Whisper 运行时"}
