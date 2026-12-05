@@ -199,9 +199,30 @@ class VideoProcessor:
             if result.returncode == 0:
                 logger.info(f"成功提取视频片段: {output_path} ({ffmpeg_start_time} -> {ffmpeg_end_time}, 时长: {duration:.2f}秒)")
                 return True
-            else:
-                logger.error(f"提取视频片段失败: {result.stderr}")
-                return False
+            logger.warning(f"提取视频片段首次失败，尝试纯软件 libx264 容错兜底: {result.stderr[-240:]}")
+            fallback_cmd = [
+                ffmpeg_bin,
+                '-err_detect', 'ignore_err',
+                '-fflags', '+genpts+discardcorrupt',
+                '-ss', ffmpeg_start_time,
+                '-i', str(input_video),
+                '-t', str(max(0.1, duration)),
+                '-c:v', 'libx264',
+                '-preset', 'veryfast',
+                '-crf', '22',
+                '-pix_fmt', 'yuv420p',
+                '-c:a', 'aac',
+                '-b:a', '128k',
+                '-movflags', '+faststart',
+                '-y',
+                str(output_path),
+            ]
+            fallback = subprocess.run(fallback_cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore')
+            if fallback.returncode == 0:
+                logger.info(f"纯软件 libx264 容错兜底提取成功: {output_path}")
+                return True
+            logger.error(f"提取视频片段失败: {fallback.stderr or result.stderr}")
+            return False
                 
         except Exception as e:
             logger.error(f"视频处理异常: {str(e)}")
