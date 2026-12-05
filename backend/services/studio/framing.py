@@ -1552,18 +1552,31 @@ def frame_observed(samples: list[dict[str, Any]], shot_start: float, shot_length
     return _with_ease(_steady(_absorb_short(points, shot_start, shot_length)))
 
 
-def scan_speakers(video: Path, scenes) -> list[dict[str, Any]]:
-    """Shots and sampled faces per scene: the expensive part, independent of the output window.
+_FRAMING_WORKER_SCRIPT = Path(__file__).with_name("framing_worker.py")
+_DETECT_CUTS_ORIG = detect_cuts
+_GRAB_SHOT_ORIG = _grab_shot
+_OBSERVE_PAIR_ORIG = _observe_pair
 
-    Each sample is `{offset, t, frontal, turned}`. A turned head still counts as a person, so a
-    shot of only the back of a head is framed (as fit) instead of being treated as footage with
-    nobody in it.
-    """
+
+def _run_worker_subprocess(cmd: list[str], *, timeout: float, env: dict[str, str]):
+    from backend.core import project_cancellation
+    if project_cancellation._current.get():
+        return project_cancellation.run(cmd, capture_output=True, timeout=timeout, check=False, env=env)
+    return subprocess.run(cmd, capture_output=True, timeout=timeout, check=False, env=env)
+
+
+def _scan_speakers_in_process(
+    video: Path,
+    scenes,
+    *,
+    scratch_dir: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Run cut detection and YuNet face sampling in the current process."""
     if not is_installed():
         raise RuntimeError("人物识别组件未安装")
-    scans = []
-    with tempfile.TemporaryDirectory(prefix="ac-framing-") as temp:
-        folder = Path(temp)
+
+    def _run_in(folder: Path) -> list[dict[str, Any]]:
+        scans = []
         for scene in scenes:
             length = scene.end - scene.start
             shots = []
@@ -1593,7 +1606,78 @@ def scan_speakers(video: Path, scenes) -> list[dict[str, Any]]:
                     })
                 shots.append((shot_start, shot_end, samples))
             scans.append({"shots": shots, "faces": faces, "samples": grabbed})
-    return scans
+        return scans
+
+    if scratch_dir is not None:
+        scratch_dir.mkdir(parents=True, exist_ok=True)
+        return _run_in(scratch_dir)
+    with tempfile.TemporaryDirectory(prefix="ac-framing-") as temp:
+        return _run_in(Path(temp))
+
+
+def _scan_speakers_subprocess(video: Path, scenes) -> list[dict[str, Any]]:
+    """Execute ``_scan_speakers_in_process`` inside a short-lived isolated worker subprocess."""
+    import json
+    from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
+
+    if not is_installed():
+        raise RuntimeError("人物识别组件未安装")
+    scene_list = list(scenes)
+    total_sec = sum(max(0.0, float(s.end) - float(s.start)) for s in scene_list)
+    timeout_sec = max(120.0, total_sec * 4.0 + 60.0)
+    payload = {
+        "video": str(video),
+        "scenes": [s.model_dump() if hasattr(s, "model_dump") else dict(s) for s in scene_list],
+    }
+    env = {
+        **os.environ,
+        "PYTHONUTF8": "1",
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONFAULTHANDLER": "1",
+        "OPENCV_LOG_LEVEL": "ERROR",
+        "AUTOCLIP_FRAMING_IN_PROCESS": "1",
+    }
+    with tempfile.TemporaryDirectory(prefix="ac-framing-worker-", ignore_cleanup_errors=True) as tmp_dir:
+        scan_dir = Path(tmp_dir) / "scan"
+        scan_dir.mkdir(parents=True, exist_ok=True)
+        payload["scratch_dir"] = str(scan_dir)
+        in_path = Path(tmp_dir) / "input.json"
+        out_path = Path(tmp_dir) / "output.json"
+        in_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        cmd = [sys.executable, str(_FRAMING_WORKER_SCRIPT), "--input", str(in_path), "--output", str(out_path)]
+        try:
+            completed = _run_worker_subprocess(cmd, timeout=timeout_sec, env=env)
+        except (JobStopped, ProjectDeleted, ServiceRestarted):
+            raise
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(f"人物取景子进程超时（{int(timeout_sec)}s）") from exc
+        if completed.returncode != 0 or not out_path.is_file():
+            raise RuntimeError(f"人物取景子进程异常退出（exit={completed.returncode}）")
+        raw_scans = json.loads(out_path.read_text(encoding="utf-8"))
+    restored: list[dict[str, Any]] = []
+    for scan in raw_scans:
+        shots = [(float(shot[0]), float(shot[1]), shot[2]) for shot in (scan.get("shots") or [])]
+        restored.append({"shots": shots, "faces": int(scan.get("faces") or 0), "samples": int(scan.get("samples") or 0)})
+    return restored
+
+
+def scan_speakers(video: Path, scenes) -> list[dict[str, Any]]:
+    """Shots and sampled faces per scene: the expensive part, independent of the output window.
+
+    Runs in a short-lived isolated subprocess by default so native OpenCV/ONNX crashes
+    or OOM cannot terminate the main backend. Falls back to in-process execution inside
+    the worker itself (``AUTOCLIP_FRAMING_IN_PROCESS=1``) or when unit tests patch
+    internal detection helpers directly.
+    """
+    in_process_requested = (
+        os.getenv("AUTOCLIP_FRAMING_IN_PROCESS") == "1"
+        or detect_cuts is not _DETECT_CUTS_ORIG
+        or _grab_shot is not _GRAB_SHOT_ORIG
+        or _observe_pair is not _OBSERVE_PAIR_ORIG
+    )
+    if in_process_requested:
+        return _scan_speakers_in_process(video, scenes)
+    return _scan_speakers_subprocess(video, scenes)
 
 
 def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, window: tuple[int, int] | None = None,

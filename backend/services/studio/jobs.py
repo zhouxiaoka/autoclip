@@ -1478,7 +1478,14 @@ def _local_speaker_framing(value, video, *, window, wait_sec, scans, cues):
     # Detection does not depend on the window: one pass serves the interview and podcast crops.
     key = tuple((scene.start, scene.end) for scene in draft.scenes)
     if scans is None or key not in scans:
-        detected = framing.scan_speakers(video, draft.scenes)
+        from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
+        try:
+            detected = framing.scan_speakers(video, draft.scenes)
+        except (JobStopped, ProjectDeleted, ServiceRestarted):
+            raise
+        except Exception as error:  # noqa: BLE001 - Wave 2 2-6: framing crash/timeout degrades to full frame
+            logger.warning('Local speaker framing failed; falling back to full frame: %s', type(error).__name__)
+            return None, 'full_frame'
         if scans is None:
             scans = {}
         scans[key] = detected
