@@ -141,11 +141,11 @@ class TimelineExtractor:
                 chunk_report["source"] = "cache" if cached else "model"
 
                 from backend.core import llm_usage
+                from backend.core.llm_degrade import fail_fast_on_timeout
                 from backend.core.result_retry import MAX_ATTEMPTS
                 from backend.core.upstream_errors import classify_exception
                 from .step1_outline import (
                     _TRUNCATED_FINISH_REASONS,
-                    _call_with_retry_capped,
                     is_splittable_chunk_error,
                 )
 
@@ -181,8 +181,6 @@ class TimelineExtractor:
                     input_data = {"outline": outline_payload, "srt_text": srt_text}
                     halves = _split_srt_entries(entries) if (not use_cache and depth < 1 and len(srt_text) >= 800) else None
                     can_split = halves is not None
-                    # Reserve shared CHUNK_CALL_CAP (6) budget so split halves still send HTTP requests.
-                    call_cap = 1 if (can_split or depth > 0) else None
                     attempts = 1 if use_cache else MAX_ATTEMPTS
                     slice_failure: Optional[dict] = None
 
@@ -219,54 +217,38 @@ class TimelineExtractor:
                             else:
                                 llm_usage.set_last_finish_reason(None)
                                 try:
-                                    raw_response = _call_with_retry_capped(
-                                        self.llm_client, timeline_prompt, input_data, call_cap
-                                    )
+                                    with fail_fast_on_timeout(can_split or depth > 0):
+                                        raw_response = self.llm_client.call_with_retry(timeline_prompt, input_data)
                                 except stop_errors:
                                     raise
                                 except Exception as call_error:
-                                    splittable = can_split and is_splittable_chunk_error(call_error)
-                                    if not splittable and call_cap == 1 and depth == 0 and classify_exception(call_error).retryable:
-                                        try:
-                                            llm_usage.set_last_finish_reason(None)
-                                            raw_response = _call_with_retry_capped(
-                                                self.llm_client, timeline_prompt, input_data, 2
-                                            )
-                                        except stop_errors:
-                                            raise
-                                        except Exception as retry_err:
-                                            call_error = retry_err
-                                            splittable = can_split and is_splittable_chunk_error(call_error)
-                                        else:
-                                            call_error = None
-                                    if call_error is not None:
-                                        if splittable:
-                                            logger.warning(
-                                                "块 %s 时间线提取触发超时或超长（%d条/%d字），拆分为两半重试",
-                                                chunk_index, len(entries), len(srt_text),
-                                            )
-                                            merged, split_fail = _split_and_merge()
-                                            if merged:
-                                                return merged, None
-                                            if split_fail:
-                                                return [], split_fail
-                                        # The client already retries transport failures. Do not
-                                        # multiply its request budget by the JSON repair loop.
-                                        from backend.core.llm_retry import studio_code_for
-                                        from backend.core.upstream_errors import http_error_parts
-                                        info = classify_exception(call_error)
-                                        status, _body = http_error_parts(call_error)
-                                        if status is None:
-                                            status = http_status_of(call_error)
-                                        slice_failure = {
-                                            "outcome": "call_failed",
-                                            "error_code": studio_code_for(info.error_type, status),
-                                            "upstream_error_type": info.error_type.value,
-                                        }
-                                        if status is not None:
-                                            slice_failure["http_status"] = status
-                                        logger.error("块 %s 模型调用失败: %s", chunk_index, sanitize_exception_text(call_error))
-                                        break
+                                    if can_split and is_splittable_chunk_error(call_error):
+                                        logger.warning(
+                                            "块 %s 时间线提取触发超时或超长（%d条/%d字），拆分为两半重试",
+                                            chunk_index, len(entries), len(srt_text),
+                                        )
+                                        merged, split_fail = _split_and_merge()
+                                        if merged:
+                                            return merged, None
+                                        if split_fail:
+                                            return [], split_fail
+                                    # The client already retries transport failures. Do not
+                                    # multiply its request budget by the JSON repair loop.
+                                    from backend.core.llm_retry import studio_code_for
+                                    from backend.core.upstream_errors import http_error_parts
+                                    info = classify_exception(call_error)
+                                    status, _body = http_error_parts(call_error)
+                                    if status is None:
+                                        status = http_status_of(call_error)
+                                    slice_failure = {
+                                        "outcome": "call_failed",
+                                        "error_code": studio_code_for(info.error_type, status),
+                                        "upstream_error_type": info.error_type.value,
+                                    }
+                                    if status is not None:
+                                        slice_failure["http_status"] = status
+                                    logger.error("块 %s 模型调用失败: %s", chunk_index, sanitize_exception_text(call_error))
+                                    break
                                 if raw_response:
                                     cache_file = self.llm_raw_output_dir / f"chunk_{slice_label}_attempt_{retry_count}.txt"
                                     cache_file.write_text(raw_response, encoding='utf-8')

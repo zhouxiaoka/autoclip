@@ -714,6 +714,7 @@ class LLMManager:
             remember_chunk_error,
             resolve_model_source,
             should_degrade_to_next,
+            timeout_fail_fast_active,
         )
         from backend.core.llm_retry import (
             backoff_seconds,
@@ -759,7 +760,9 @@ class LLMManager:
                             note_rate_limited()
                         retryable = bool(info.retryable or result_retryable)
                         kind = result_kind if result_retryable else info.error_type.value
-                        if result_retryable and not info.retryable:
+                        if info.error_type is UpstreamErrorType.TIMEOUT and timeout_fail_fast_active():
+                            budget = 1
+                        elif result_retryable and not info.retryable:
                             from backend.core.result_retry import MAX_ATTEMPTS
                             budget = min(MAX_ATTEMPTS, max(1, max_retries))
                         else:

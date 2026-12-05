@@ -58,6 +58,23 @@ _chunk_budget: contextvars.ContextVar[_ChunkBudget | None] = contextvars.Context
 _request_model: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "llm_request_model", default=None,
 )
+_timeout_fail_fast: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "llm_timeout_fail_fast", default=False,
+)
+
+
+@contextmanager
+def fail_fast_on_timeout(enabled: bool = True) -> Iterator[None]:
+    """Limit TIMEOUT retries to 1 attempt so a splittable caller keeps chunk budget for halves."""
+    token = _timeout_fail_fast.set(bool(enabled))
+    try:
+        yield
+    finally:
+        _timeout_fail_fast.reset(token)
+
+
+def timeout_fail_fast_active() -> bool:
+    return bool(_timeout_fail_fast.get())
 
 
 @contextmanager

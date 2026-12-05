@@ -253,3 +253,39 @@ def test_step2_truncated_json_finish_reason_length_triggers_split(tmp_path):
     assert [item["outline"] for item in result] == ["架构设计", "落地实践"]
     assert len(seen_lengths) == 3
     assert extractor.extraction_report["chunks"][0]["outcome"] == "parsed"
+
+
+def test_step1_splittable_chunk_preserves_candidate_progression_on_rate_limit(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from backend.core import llm_degrade
+    from backend.core.llm_manager import LLMManager
+
+    monkeypatch.setattr("time.sleep", lambda _s: None)
+    monkeypatch.setattr(llm_degrade, "candidates_for_call", lambda _s: ("m1", "m2", "m3"))
+    prompt = tmp_path / "outline.txt"
+    prompt.write_text("提取大纲", encoding="utf-8")
+
+    manager = LLMManager.__new__(LLMManager)
+    manager._reload_if_settings_changed = lambda: None
+    manager._snapshot_call_route = lambda: SimpleNamespace(settings={"model_source": "preset"})
+    visited: list[str] = []
+
+    def fake_call(_prompt, input_data=None, *, model=None, **_kw):
+        visited.append(str(model))
+        if model in {"m1", "m2"}:
+            err = RuntimeError("rate_limit_exceeded")
+            err.status_code = 429
+            err.code = "rate_limit_exceeded"
+            raise err
+        return json.dumps([{"title": "第三候选成功", "subtopics": ["恢复"]}], ensure_ascii=False)
+
+    manager.call = fake_call
+    monkeypatch.setattr(step1_outline, "LLMClient", lambda: SimpleNamespace(call_with_retry=manager.call_with_retry))
+
+    extractor = step1_outline.OutlineExtractor(metadata_dir=tmp_path / "meta", prompt_files={"outline": prompt})
+    srt = tmp_path / "long.srt"
+    srt.write_text(_make_long_srt(16), encoding="utf-8")
+
+    outlines = extractor.extract_outline(srt)
+    assert visited == ["m1", "m2", "m3"]
+    assert [o["title"] for o in outlines] == ["第三候选成功"]

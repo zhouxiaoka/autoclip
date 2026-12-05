@@ -70,18 +70,6 @@ def is_splittable_chunk_error(exc: BaseException) -> bool:
     return any(tok in haystack for tok in _CONTEXT_TOO_LONG_TOKENS)
 
 
-def _call_with_retry_capped(llm_client, prompt: str, input_data: dict, max_retries: Optional[int]):
-    """Invoke call_with_retry with an optional attempt cap while tolerating minimal test doubles."""
-    if max_retries is None:
-        return llm_client.call_with_retry(prompt, input_data)
-    try:
-        return llm_client.call_with_retry(prompt, input_data, max_retries=max_retries)
-    except TypeError as exc:
-        if "max_retries" not in str(exc):
-            raise
-        return llm_client.call_with_retry(prompt, input_data)
-
-
 def _split_chunk_text(text: str) -> Optional[tuple[str, str]]:
     if len(text) < _MIN_SPLIT_CHARS:
         return None
@@ -202,57 +190,43 @@ class OutlineExtractor:
 
             def _outline_text(text: str, depth: int = 0):
                 from backend.core import llm_usage
-                from backend.core.upstream_errors import classify_exception
+                from backend.core.llm_degrade import fail_fast_on_timeout
 
                 halves = _split_chunk_text(text) if depth < _MAX_SPLIT_DEPTH else None
                 can_split = halves is not None
-                # Reserve shared CHUNK_CALL_CAP (6) budget so split halves can still execute
-                # after a parent timeout: 1 call (2 units) on parent leaves 4 units for both halves.
-                call_cap = 1 if (can_split or depth > 0) else None
                 local_error: Exception | None = None
                 for attempt in range(MAX_ATTEMPTS):
                     checkpoint()
                     llm_usage.set_last_finish_reason(None)
                     try:
-                        response = _call_with_retry_capped(self.llm_client, outline_prompt, {"text": text}, call_cap)
+                        # Reserve shared CHUNK_CALL_CAP (6) budget on TIMEOUT only so split halves
+                        # can execute, while preserving full multi-candidate retries on 429/5xx.
+                        with fail_fast_on_timeout(can_split or depth > 0):
+                            response = self.llm_client.call_with_retry(outline_prompt, {"text": text})
                     except stop_errors:
                         raise
                     except Exception as raw_err:
                         splittable = can_split and is_splittable_chunk_error(raw_err)
-                        # If a splittable parent hit a non-splittable transient HTTP error (e.g. 503/429)
-                        # on its capped single attempt, spend the normal remaining HTTP retries on the same text.
-                        if not splittable and call_cap == 1 and depth == 0 and classify_exception(raw_err).retryable:
-                            try:
-                                llm_usage.set_last_finish_reason(None)
-                                response = _call_with_retry_capped(self.llm_client, outline_prompt, {"text": text}, 2)
-                            except stop_errors:
-                                raise
-                            except Exception as retry_err:
-                                raw_err = retry_err
-                                splittable = can_split and is_splittable_chunk_error(raw_err)
-                            else:
-                                raw_err = None
-                        if raw_err is not None:
-                            e = log_safe_exception(raw_err)
-                            local_error = e
-                            if splittable and halves is not None:
-                                logger.warning(
-                                    "第%d个文本块触发超时或超长（depth=%d，%d字），拆分为两半重试",
-                                    i + 1, depth + 1, len(text),
-                                )
-                                left_out, left_err = _outline_text(halves[0], depth + 1)
-                                right_out, right_err = _outline_text(halves[1], depth + 1)
-                                combined = left_out + right_out
-                                if combined:
-                                    return combined, None
-                                return [], (left_err or right_err or e)
-                            _kind, retryable = classify_for_retry(e)
-                            logger.error(f"处理第{i+1}个文本块失败: {sanitize_exception_text(e)}")
-                            if not retryable:
-                                return [], e
-                            if attempt >= MAX_ATTEMPTS - 1:
-                                return [], e
-                            continue
+                        e = log_safe_exception(raw_err)
+                        local_error = e
+                        if splittable and halves is not None:
+                            logger.warning(
+                                "第%d个文本块触发超时或超长（depth=%d，%d字），拆分为两半重试",
+                                i + 1, depth + 1, len(text),
+                            )
+                            left_out, left_err = _outline_text(halves[0], depth + 1)
+                            right_out, right_err = _outline_text(halves[1], depth + 1)
+                            combined = left_out + right_out
+                            if combined:
+                                return combined, None
+                            return [], (left_err or right_err or e)
+                        _kind, retryable = classify_for_retry(e)
+                        logger.error(f"处理第{i+1}个文本块失败: {sanitize_exception_text(e)}")
+                        if not retryable:
+                            return [], e
+                        if attempt >= MAX_ATTEMPTS - 1:
+                            return [], e
+                        continue
                     if not response:
                         logger.warning(f"处理第{i+1}个文本块时返回空响应")
                         if attempt >= MAX_ATTEMPTS - 1:
