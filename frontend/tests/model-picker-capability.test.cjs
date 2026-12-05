@@ -19,6 +19,7 @@ function loadPicker() {
     './LocalRecommendPull': { default: 'local-recommend' },
     './localModelGate': { belowLocalAnalysisGate: () => false, localAnalysisWarnCopy: () => '', localModelSizeLabel: () => '' },
     './modelKind': loadTs('modelKind.ts'),
+    './certifiedPresets': loadTs('certifiedPresets.ts', { '../../i18n': { t: s => s } }),
   }
   const code = ts.transpileModule(fs.readFileSync('src/features/settings/ModelPicker.tsx', 'utf8'),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText
