@@ -538,7 +538,24 @@ def call_responses_stream(
         checkpoint()
         return transient_attempt < len(RETRY_BACKOFFS_SEC) and not budget_expired()
 
+    def _sleep_for_retry() -> bool:
+        nonlocal transient_attempt
+        if not _can_retry_transient():
+            return False
+        time.sleep(RETRY_BACKOFFS_SEC[transient_attempt])
+        transient_attempt += 1
+        from backend.core.job_budget import budget_expired
+        from backend.core.project_cancellation import checkpoint
+        checkpoint()
+        return not budget_expired()
+
+    from backend.core.job_budget import JobDurationExceeded, budget_expired
+    from backend.core.project_cancellation import checkpoint
+
     while True:
+        checkpoint()
+        if budget_expired():
+            raise JobDurationExceeded()
         token = token_provider(refreshed_on_401)
         headers = {
             "Authorization": f"Bearer {token}",
@@ -548,20 +565,16 @@ def call_responses_stream(
         try:
             resp = _post_stream(url, headers, payload, timeout=timeout)
         except requests.exceptions.ConnectTimeout:
-            if _can_retry_transient():
-                time.sleep(RETRY_BACKOFFS_SEC[transient_attempt])
-                transient_attempt += 1
+            if _sleep_for_retry():
                 continue
             raise ResponsesTransportError("timeout", "ChatGPT response timed out.", retryable=True) from None
         except requests.exceptions.Timeout:
             raise ResponsesTransportError("timeout", "ChatGPT response timed out.", retryable=True) from None
         except (requests.RequestException, urllib3.exceptions.HTTPError, http.client.HTTPException):
-            if _can_retry_transient():
-                time.sleep(RETRY_BACKOFFS_SEC[transient_attempt])
-                transient_attempt += 1
+            if _sleep_for_retry():
                 continue
             raise ResponsesTransportError("network_error", "Could not reach ChatGPT.", retryable=True) from None
-        except (JobStopped, ProjectDeleted, ServiceRestarted):
+        except (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded):
             raise
         except Exception as exc:  # noqa: BLE001
             logger.warning("SIWC /v1/responses post failed unexpectedly: exc=%s", type(exc).__name__)
@@ -575,9 +588,7 @@ def call_responses_stream(
             if resp.status_code == 401 and not refreshed_on_401:
                 refreshed_on_401 = True
                 continue
-            if resp.status_code in TRANSIENT_HTTP_STATUSES and _can_retry_transient():
-                time.sleep(RETRY_BACKOFFS_SEC[transient_attempt])
-                transient_attempt += 1
+            if resp.status_code in TRANSIENT_HTTP_STATUSES and _sleep_for_retry():
                 continue
             if resp.status_code < 200 or resp.status_code >= 300:
                 try:
@@ -589,9 +600,7 @@ def call_responses_stream(
         except requests.exceptions.Timeout:
             raise ResponsesTransportError("timeout", "ChatGPT response timed out.", retryable=True) from None
         except (requests.RequestException, urllib3.exceptions.HTTPError, http.client.HTTPException):
-            if _can_retry_transient():
-                time.sleep(RETRY_BACKOFFS_SEC[transient_attempt])
-                transient_attempt += 1
+            if _sleep_for_retry():
                 continue
             raise ResponsesTransportError(
                 "stream_interrupted",
@@ -603,13 +612,11 @@ def call_responses_stream(
             if (
                 exc.retryable
                 and exc.code in ("stream_interrupted", "upstream_transient", "response_incomplete", "invalid_stream")
-                and _can_retry_transient()
+                and _sleep_for_retry()
             ):
-                time.sleep(RETRY_BACKOFFS_SEC[transient_attempt])
-                transient_attempt += 1
                 continue
             raise
-        except (JobStopped, ProjectDeleted, ServiceRestarted):
+        except (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded):
             raise
         except Exception as exc:  # noqa: BLE001
             logger.warning(
