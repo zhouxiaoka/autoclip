@@ -52,6 +52,8 @@ class _Budget:
         heartbeat_window: Optional[float] = None,
         extendable: bool = False,
         is_local: bool = False,
+        preferred_models: Optional[dict[tuple[str, str], str]] = None,
+        lock: Optional[threading.Lock] = None,
     ) -> None:
         self.seconds = seconds
         self.started = started
@@ -61,8 +63,8 @@ class _Budget:
         self.is_local = is_local
         self.paused_at: Optional[float] = None
         self.pause_depth = 0
-        self.preferred_models: dict[tuple[str, str], str] = {}
-        self._lock = threading.Lock()
+        self.preferred_models: dict[tuple[str, str], str] = preferred_models if preferred_models is not None else {}
+        self._lock = lock if lock is not None else threading.Lock()
 
     def elapsed(self) -> float:
         end = self.paused_at if self.paused_at is not None else time.monotonic()
@@ -271,7 +273,14 @@ def clip_step_budget(seconds: float, *, reserve_seconds: float = 0) -> Iterator[
     ensure_clip_job_budget()
     parent = _current.get()
     limit = min(float(seconds), max(0, parent.remaining() - reserve_seconds)) if parent is not None else float(seconds)
-    token = _current.set(_Budget(limit, time.monotonic()))
+    token = _current.set(
+        _Budget(
+            limit,
+            time.monotonic(),
+            preferred_models=parent.preferred_models if parent is not None else None,
+            lock=parent._lock if parent is not None else None,
+        )
+    )
     try:
         yield
     finally:

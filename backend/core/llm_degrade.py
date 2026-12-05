@@ -77,7 +77,7 @@ _NON_DEGRADABLE_400_HINTS = (
     "content_policy",
     "prohibited_content",
 )
-_GATEWAY_TRANSIENT_STATUSES = frozenset({502, 503, 504})
+_GATEWAY_TRANSIENT_STATUSES = frozenset({502, 503, 504, 524})
 _INVALID_RESULT_CODES = frozenset({"invalid_response", "output_truncated"})
 
 _TOKEN = re.compile(r"[\s.\-]+")

@@ -308,11 +308,11 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
     cached = remembered_model(provider, base, key, saved_model, **auth_options) if allow_substitute else None
     if cached:
         model = cached
-    else:
-        from backend.core.job_budget import job_preferred_model
-        sticky_vision = job_preferred_model('vision', provider) if allow_substitute else None
-        if sticky_vision and sticky_vision != model:
-            model = sticky_vision
+    from backend.core.job_budget import job_preferred_model
+    sticky_vision = job_preferred_model('vision', provider) if allow_substitute else None
+    if sticky_vision and sticky_vision != model:
+        model = sticky_vision
+    initial_model = model
     from backend.core.model_catalog import known_text_only
     native = gemini_transport.is_official_gemini(config.get('provider', ''), base)
     is_siwc = config.get('auth_mode') == 'oauth_siwc'
@@ -433,6 +433,7 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
     def _next_preset_vision_candidate() -> str | None:
         if not allow_substitute or is_siwc or not preset_candidates:
             return None
+        checkpoint()
         from backend.core.job_budget import budget_expired
         from backend.core.llm_degrade import call_note_same_provider_degrade, consume_chunk_call
         if budget_expired():
@@ -598,8 +599,10 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                         logger.warning('Vision call hit HTTP 400; retrying once with reduced frame count')
                         body = build_body(model)
                         continue
-                # Same-provider preset failover on non-auth/non-quota 400, 429, 502/503/504
-                # (MODEL_NOT_FOUND is handled by live /models substitution above, never blind preset guesses).
+                # Same-provider preset failover on non-auth/non-quota 400, 408, 429, 502/503/504/524
+                # (MODEL_NOT_FOUND is handled by live /models substitution above, never blind preset guesses;
+                # context-length and content-moderation 400s stay on the current model).
+                from backend.core.llm_degrade import _is_non_degradable_400
                 non_auth_quota_failover = (
                     info.error_type not in {
                         UpstreamErrorType.INVALID_KEY,
@@ -608,7 +611,10 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                         UpstreamErrorType.BAD_ENDPOINT,
                         UpstreamErrorType.MODEL_NOT_FOUND,
                     }
-                    and status in (400, 429, 502, 503, 504)
+                    and (
+                        status in (408, 429, 502, 503, 504, 524)
+                        or (status == 400 and not _is_non_degradable_400(detail, error))
+                    )
                 )
                 if non_auth_quota_failover:
                     alt_preset = _next_preset_vision_candidate()
@@ -636,12 +642,16 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                 status = error.status_code
                 detail = error.body if isinstance(error.body, (str, dict)) else str(error)
                 info = classify_upstream_error(status, detail)
+                from backend.core.llm_degrade import _is_non_degradable_400
                 if info.error_type not in {
                     UpstreamErrorType.INVALID_KEY,
                     UpstreamErrorType.INSUFFICIENT_QUOTA,
                     UpstreamErrorType.PERMISSION_DENIED,
                     UpstreamErrorType.BAD_ENDPOINT,
-                } and status in (400, 429, 502, 503, 504):
+                } and (
+                    status in (408, 429, 502, 503, 504, 524)
+                    or (status == 400 and not _is_non_degradable_400(detail, error))
+                ):
                     alt_preset = _next_preset_vision_candidate()
                     if alt_preset:
                         _telem['retries'] += 1
@@ -739,9 +749,9 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                     value = {'events': value}
                 if not isinstance(value, dict):
                     raise ValueError('Expected a JSON object')
-                if model != saved_model:
-                    if switched_for_missing_or_unsupported:
-                        remember_model(provider, base, key, saved_model, model, purpose='vision', **auth_options)
+                if model != saved_model and switched_for_missing_or_unsupported:
+                    remember_model(provider, base, key, saved_model, model, purpose='vision', **auth_options)
+                if model != initial_model:
                     from backend.core.job_budget import set_job_preferred_model
                     set_job_preferred_model('vision', provider, model)
                 _telem['parsed'] = value

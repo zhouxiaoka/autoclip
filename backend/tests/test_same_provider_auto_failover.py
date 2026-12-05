@@ -128,13 +128,15 @@ def test_job_sticky_failover_prefers_healthy_candidate_across_chunks(monkeypatch
 
     with job_budget.bound_clip_job(seconds=120.0):
         assert manager.call_with_retry("chunk-1") == '{"ok": true}'
-        assert manager.call_with_retry("chunk-2") == '{"ok": true}'
+        with job_budget.clip_step_budget(30.0):
+            assert manager.call_with_retry("chunk-2") == '{"ok": true}'
 
-    # Chunk 1 failed over from deepseek-v4-flash -> qwen3.8-flash; chunk 2 went straight to qwen3.8-flash.
+    # Chunk 1 failed over from deepseek-v4-flash -> qwen3.8-flash; chunk 2 inside clip_step_budget reused qwen3.8-flash.
     assert seen == ["deepseek-v4-flash", "qwen3.8-flash", "qwen3.8-flash"]
     # Settings were never mutated, and outside the job the original ordering is restored.
     assert manager.settings["model_name"] == "deepseek-v4-flash"
     assert degrade.same_provider_candidates("apimart", "deepseek-v4-flash")[0] == "deepseek-v4-flash"
+    assert degrade.should_degrade_to_next(_http_err(524, "cloudflare timeout")) is True
 
 
 @pytest.mark.parametrize("failure_mode", ["http_400", "http_429", "http_503", "timeout", "invalid_json", "truncated"])
