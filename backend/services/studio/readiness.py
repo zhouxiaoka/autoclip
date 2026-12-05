@@ -113,6 +113,21 @@ def _sensevoice_ready() -> bool:
         return False
 
 
+def _whisper_ready_fallback() -> dict | None:
+    try:
+        from backend.services import whisper_runtime
+        from backend.services.whisper_model_manager import get_model_manager
+        if whisper_runtime.get_status().get('status') != 'installed':
+            return None
+        manager = get_model_manager()
+        for candidate in ('base', 'small', 'tiny', 'medium', 'large-v3'):
+            if candidate in manager.model_configs and manager.get_local_model_path(candidate) is not None:
+                return _check(True, 'whisper_installed', label=f'本地 {candidate}', fallback_from='sensevoice_local')
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
 def _transcription(settings: ai_models.ModelSettings) -> dict:
     if ai_models.transcription_needs_repair(settings):
         return _check(False, 'cloud_not_configured', 'settings_transcription', label=settings.transcription.model)
@@ -139,8 +154,13 @@ def _transcription(settings: ai_models.ModelSettings) -> dict:
     if choice.provider == 'sensevoice_local':
         from backend.services import sensevoice_runtime
         label = '本地 SenseVoice'
-        if sensevoice_runtime.status().get('status') == 'ready':
+        sv_status = sensevoice_runtime.status().get('status')
+        if sv_status == 'ready':
             return _check(True, 'sensevoice_ready', label=label)
+        if sv_status != 'installing':
+            whisper_fallback = _whisper_ready_fallback()
+            if whisper_fallback is not None:
+                return whisper_fallback
         return _check(False, 'sensevoice_not_ready', 'settings_transcription', label=label)
     connection = next((item for item in settings.connections if item.id == choice.connection_id), None)
     label = f'云端 {choice.model}'.strip() if choice.model else '云端转写'
