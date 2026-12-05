@@ -1,18 +1,21 @@
 """Independent yt-dlp hot-update channel (Wave 1 1-9).
 
-Installs a user-writable override under ``<data_dir>/ytdlp-runtime`` using the
-shared ``pip_install`` mirror-fallback & child_guard machinery, without touching
-the signed desktop bundle or overwriting shared Python dependencies.
+Installs immutable versioned overrides under ``<data_dir>/ytdlp-runtime/releases/<id>``
+referenced by an atomic pointer file ``<data_dir>/ytdlp-runtime/active.json`` using the
+shared ``pip_install`` mirror-fallback & child_guard machinery.
 
 Design guarantees:
-- Atomic staging + isolated subprocess import probe before activation.
+- Atomic staging + isolated subprocess import probe before flipping ``active.json``.
 - ``--no-deps --only-binary=:all:`` so only the pure-Python ``yt-dlp`` wheel is
   staged (never mutating ``urllib3`` / ``requests`` / ``certifi``).
-- Automatic rollback to the previous override (or bundled ``yt-dlp``) if staging,
-  verification, or swap fails.
+- Immutable release directories: updating or resetting while ``yt_dlp`` is already
+  imported in ``sys.modules`` never mutates or deletes the active release files on disk,
+  preventing broken deferred extractor imports until restart. Stale releases are pruned
+  safely on the next startup before ``yt_dlp`` is imported.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -21,6 +24,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -43,6 +47,14 @@ def _data_dir() -> Path:
 
 def get_install_dir() -> Path:
     return _data_dir() / "ytdlp-runtime"
+
+
+def _releases_dir() -> Path:
+    return get_install_dir() / "releases"
+
+
+def _pointer_path() -> Path:
+    return get_install_dir() / "active.json"
 
 
 def _install_error_path() -> Path:
@@ -82,20 +94,80 @@ def _read_version_file(pkg_root: Path) -> Optional[str]:
     return match.group(1).strip() if match else None
 
 
+def _write_pointer(release_dir: Path, version: str) -> None:
+    root = get_install_dir()
+    root.mkdir(parents=True, exist_ok=True)
+    rel = release_dir.relative_to(root).as_posix()
+    tmp = root / f"active-{uuid.uuid4().hex[:8]}.tmp"
+    try:
+        tmp.write_text(
+            json.dumps({"dir": rel, "version": version}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        os.replace(tmp, _pointer_path())
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def active_override_dir() -> Optional[Path]:
+    """Path to the currently active immutable yt-dlp release directory, or None."""
+    root = get_install_dir()
+    pointer = _pointer_path()
+    if pointer.is_file():
+        try:
+            data = json.loads(pointer.read_text(encoding="utf-8"))
+            rel = str((data or {}).get("dir") or "").strip()
+            if rel:
+                candidate = (root / rel).resolve()
+                root_resolved = root.resolve()
+                if root_resolved in candidate.parents and (candidate / "yt_dlp" / "__init__.py").is_file():
+                    return candidate
+        except (OSError, ValueError):
+            pass
+    # Legacy layout support: <data_dir>/ytdlp-runtime/yt_dlp/__init__.py directly.
+    if (root / "yt_dlp" / "__init__.py").is_file():
+        return root
+    return None
+
+
 def installed_override_version() -> Optional[str]:
     """Version of the hot-updated yt-dlp override on disk, or None if using bundled."""
-    install_dir = get_install_dir()
-    if not (install_dir / "yt_dlp" / "__init__.py").is_file():
+    override_dir = active_override_dir()
+    if override_dir is None:
         return None
-    return _read_version_file(install_dir)
+    return _read_version_file(override_dir)
+
+
+def _prune_stale_releases(keep: Optional[Path]) -> None:
+    """Delete unreferenced release/staging directories when safe (yt_dlp not yet imported)."""
+    if "yt_dlp" in sys.modules:
+        return
+    keep_resolved = keep.resolve() if keep is not None else None
+    releases = _releases_dir()
+    if releases.is_dir():
+        for entry in list(releases.iterdir()):
+            if not entry.is_dir():
+                continue
+            try:
+                if keep_resolved is not None and entry.resolve() == keep_resolved:
+                    continue
+            except OSError:
+                continue
+            shutil.rmtree(entry, ignore_errors=True)
+    root = get_install_dir()
+    if root.is_dir():
+        for entry in list(root.iterdir()):
+            if entry.is_dir() and entry.name.startswith("staging-"):
+                shutil.rmtree(entry, ignore_errors=True)
 
 
 def ensure_on_path() -> bool:
-    """Prepend the hot-updated yt-dlp override dir to sys.path when present on disk."""
-    install_dir = get_install_dir()
-    if not (install_dir / "yt_dlp" / "__init__.py").is_file():
+    """Prepend the active hot-updated yt-dlp release dir to sys.path when present."""
+    override_dir = active_override_dir()
+    _prune_stale_releases(override_dir)
+    if override_dir is None:
         return False
-    path_str = str(install_dir)
+    path_str = str(override_dir)
     if path_str in sys.path:
         if sys.path[0] != path_str:
             sys.path.remove(path_str)
@@ -103,6 +175,22 @@ def ensure_on_path() -> bool:
     else:
         sys.path.insert(0, path_str)
     return True
+
+
+def subprocess_env(base_env: Optional[dict[str, str]] = None) -> dict[str, str]:
+    """Return environment dict with PYTHONPATH prepended to active yt-dlp override if present."""
+    env = dict(os.environ if base_env is None else base_env)
+    override_dir = active_override_dir()
+    if override_dir is None:
+        return env
+    existing = env.get("PYTHONPATH", "")
+    parts = [p for p in existing.split(os.pathsep) if p] if existing else []
+    override_str = str(override_dir)
+    if override_str in parts:
+        parts.remove(override_str)
+    parts.insert(0, override_str)
+    env["PYTHONPATH"] = os.pathsep.join(parts)
+    return env
 
 
 def current_version() -> str:
@@ -146,29 +234,8 @@ def _probe_staged_version(staging_dir: Path) -> Optional[str]:
     if proc.returncode != 0:
         logger.warning("yt-dlp 热更新校验失败 (exit=%s): %s", proc.returncode, (proc.stderr or "")[:300])
         return None
-    version = (proc.stdout or "").strip().splitlines()
-    return version[-1].strip() if version else None
-
-
-def _atomic_swap(staging_dir: Path, target_dir: Path) -> None:
-    """Atomically replace target_dir with staging_dir, rolling back on failure."""
-    target_dir.parent.mkdir(parents=True, exist_ok=True)
-    backup_dir: Optional[Path] = None
-    try:
-        if target_dir.exists():
-            backup_dir = target_dir.with_name(f"{target_dir.name}.bak-{int(time.time() * 1000)}")
-            target_dir.rename(backup_dir)
-        staging_dir.rename(target_dir)
-    except Exception:
-        if backup_dir is not None and backup_dir.exists() and not target_dir.exists():
-            try:
-                backup_dir.rename(target_dir)
-            except OSError:
-                pass
-        raise
-    else:
-        if backup_dir is not None and backup_dir.exists():
-            shutil.rmtree(backup_dir, ignore_errors=True)
+    lines = (proc.stdout or "").strip().splitlines()
+    return lines[-1].strip() if lines else None
 
 
 # ---- Update state (for polling / settings UI) ----
@@ -227,11 +294,16 @@ def _stream(cmd: list[str], timeout: float, stall_timeout: float, label: str = "
 
 def _do_update(index_url: Optional[str]) -> None:
     _set_state(status="updating", progress=5, message="正在准备更新下载器…", log_tail="", error_code="")
-    install_dir = get_install_dir()
-    install_dir.parent.mkdir(parents=True, exist_ok=True)
-    staging_dir = install_dir.with_name(f"{install_dir.name}.staging-{int(time.time() * 1000)}")
+    staging_dir: Optional[Path] = None
     try:
+        install_dir = get_install_dir()
+        install_dir.mkdir(parents=True, exist_ok=True)
+        releases = _releases_dir()
+        releases.mkdir(parents=True, exist_ok=True)
+        staging_dir = install_dir / f"staging-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
+
         def _run_attempt(cmd: list[str], timeout: float, stall: float, label: str) -> int:
+            assert staging_dir is not None
             if staging_dir.exists():
                 shutil.rmtree(staging_dir, ignore_errors=True)
             staging_dir.mkdir(parents=True, exist_ok=True)
@@ -266,13 +338,19 @@ def _do_update(index_url: Optional[str]) -> None:
         staged_ver = _probe_staged_version(staging_dir)
         if not staged_ver:
             message = "下载完成，但新版本 yt-dlp 校验失败，已保留原版本。"
-            _set_state(status="error", progress=0, message=message, error_code="not_usable")
+            _set_state(status="error", progress=0, message=message, error_code="validation")
             _write_install_error(message)
             return
 
+        safe_ver = re.sub(r"[^A-Za-z0-9._-]+", "_", staged_ver)
+        release_dir = releases / f"{safe_ver}-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
+        staging_dir.rename(release_dir)
+        staging_dir = None
+
         was_loaded = "yt_dlp" in sys.modules
-        _atomic_swap(staging_dir, install_dir)
-        ensure_on_path()
+        _write_pointer(release_dir, staged_ver)
+        if not was_loaded:
+            ensure_on_path()
         _clear_install_error()
         msg = (
             f"yt-dlp 已更新至 {staged_ver}，重启 AutoClip 后生效"
@@ -293,7 +371,7 @@ def _do_update(index_url: Optional[str]) -> None:
         _write_install_error(message)
         _set_state(status="error", progress=0, message=message, error_code="unexpected")
     finally:
-        if staging_dir.exists():
+        if staging_dir is not None and staging_dir.exists():
             shutil.rmtree(staging_dir, ignore_errors=True)
 
 
@@ -315,17 +393,24 @@ def reset_to_bundled() -> Dict[str, Any]:
         if _state["status"] == "updating":
             return {"success": False, "message": "正在更新中，无法重置"}
     install_dir = get_install_dir()
+    was_loaded = "yt_dlp" in sys.modules
     try:
-        if install_dir.exists():
-            shutil.rmtree(install_dir, ignore_errors=True)
-        if (install_dir / "yt_dlp" / "__init__.py").is_file():
-            return {"success": False, "message": "下载器文件正被占用，请重启 AutoClip 后重试"}
-        path_str = str(install_dir)
-        while path_str in sys.path:
-            sys.path.remove(path_str)
+        _pointer_path().unlink(missing_ok=True)
+        if not was_loaded:
+            # Safe to drop from sys.path and clean disk immediately when yt_dlp isn't loaded.
+            root_resolved = install_dir.resolve()
+            sys.path[:] = [
+                p for p in sys.path
+                if p != str(install_dir) and not (Path(p).resolve() == root_resolved or root_resolved in Path(p).resolve().parents)
+            ]
+            if install_dir.exists():
+                shutil.rmtree(install_dir, ignore_errors=True)
+            if (install_dir / "yt_dlp" / "__init__.py").is_file() or _pointer_path().exists():
+                return {"success": False, "message": "下载器文件正被占用，请重启 AutoClip 后重试"}
         _clear_install_error()
-        _set_state(status="idle", progress=0, message="已恢复内置下载器版本", error_code="", restart_required=("yt_dlp" in sys.modules))
-        return {"success": True, "message": "已恢复内置下载器版本"}
+        msg = "已恢复内置下载器版本，重启 AutoClip 后生效" if was_loaded else "已恢复内置下载器版本"
+        _set_state(status="idle", progress=0, message=msg, error_code="", restart_required=was_loaded)
+        return {"success": True, "message": msg, "restart_required": was_loaded}
     except Exception as exc:  # noqa: BLE001
         logger.error("重置 yt-dlp 热更新目录失败: %s", exc)
         return {"success": False, "message": str(exc)}

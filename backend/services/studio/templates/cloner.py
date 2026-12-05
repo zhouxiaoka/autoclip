@@ -157,6 +157,9 @@ def extract_reference_frames(video_path: Path, out_dir: Path, *, count: int = 6)
 
 
 def _ytdlp_cmd() -> list[str]:
+    from backend.services import ytdlp_runtime
+    if ytdlp_runtime.active_override_dir() is not None:
+        return [sys.executable, '-m', 'yt_dlp']
     ytdlp = shutil.which('yt-dlp')
     if ytdlp:
         return [ytdlp]
@@ -171,6 +174,7 @@ def _ytdlp_cmd() -> list[str]:
 
 def download_reference_url(url: str, out_dir: Path) -> Path:
     """Download a short reference clip (<=60s, <=50MB) via yt-dlp."""
+    from backend.services import ytdlp_runtime
     out_dir.mkdir(parents=True, exist_ok=True)
     cmd = [
         *_ytdlp_cmd(), '--no-playlist', '--max-filesize', '50M',
@@ -183,7 +187,7 @@ def download_reference_url(url: str, out_dir: Path) -> Path:
         cmd.extend(['--ffmpeg-location', str(Path(ff).parent)])
     target = out_dir / 'reference.mp4'
     cmd.extend(['-o', str(target), url])
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=ytdlp_runtime.subprocess_env())
     if proc.returncode != 0 or not target.is_file():
         raise UserFacingError('参考视频链接下载失败，建议先保存到本地后直接拖入 MP4')
     return target

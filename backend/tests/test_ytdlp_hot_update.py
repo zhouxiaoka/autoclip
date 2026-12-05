@@ -1,8 +1,10 @@
 """Tests for Wave 1 (1-9) yt-dlp independent hot-update channel."""
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -15,11 +17,15 @@ def _isolated(tmp_path, monkeypatch):
     for name in ("AUTOCLIP_PIP_INDEX", "PIP_INDEX_URL"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(yr, "_data_dir", lambda: tmp_path)
+    monkeypatch.delitem(sys.modules, "yt_dlp", raising=False)
+    monkeypatch.delitem(sys.modules, "yt_dlp.version", raising=False)
     yr._set_state(status="idle", progress=0, message="", log_tail="", error_code="", restart_required=False)
     yield
-    install_str = str(tmp_path / "ytdlp-runtime")
-    while install_str in sys.path:
-        sys.path.remove(install_str)
+    root_resolved = (tmp_path / "ytdlp-runtime").resolve()
+    sys.path[:] = [
+        p for p in sys.path
+        if not (Path(p).resolve() == root_resolved or root_resolved in Path(p).resolve().parents)
+    ]
 
 
 def _write_fake_ytdlp(root: Path, version: str) -> None:
@@ -29,14 +35,21 @@ def _write_fake_ytdlp(root: Path, version: str) -> None:
     (pkg / "version.py").write_text(f"__version__ = '{version}'\n", encoding="utf-8")
 
 
-def test_ensure_on_path_noop_when_absent_and_prepends_when_override_exists(tmp_path):
-    assert yr.ensure_on_path() is False
-    assert str(yr.get_install_dir()) not in sys.path
+def _install_active_release(version: str) -> Path:
+    rel = yr._releases_dir() / f"{version}-seed"
+    _write_fake_ytdlp(rel, version)
+    yr._write_pointer(rel, version)
+    return rel
 
-    _write_fake_ytdlp(yr.get_install_dir(), "2026.99.01")
+
+def test_ensure_on_path_noop_when_absent_and_prepends_active_release(tmp_path):
+    assert yr.ensure_on_path() is False
+    rel = _install_active_release("2026.99.01")
     assert yr.installed_override_version() == "2026.99.01"
     assert yr.ensure_on_path() is True
-    assert sys.path[0] == str(yr.get_install_dir())
+    assert sys.path[0] == str(rel.resolve())
+    env = yr.subprocess_env({"PYTHONPATH": "/existing"})
+    assert env["PYTHONPATH"].split(os.pathsep)[0] == str(rel.resolve())
 
 
 def test_pip_command_uses_no_deps_and_only_binary(tmp_path):
@@ -47,8 +60,8 @@ def test_pip_command_uses_no_deps_and_only_binary(tmp_path):
     assert "--upgrade" in cmd
 
 
-def test_atomic_update_falls_back_to_mirror_probes_and_swaps(tmp_path, monkeypatch):
-    _write_fake_ytdlp(yr.get_install_dir(), "2026.08.19")
+def test_atomic_update_falls_back_to_mirror_probes_swaps_and_prunes_old(tmp_path, monkeypatch):
+    old_rel = _install_active_release("2026.08.19")
     calls = []
 
     def fake_stream(cmd, timeout, stall, label=""):
@@ -69,13 +82,40 @@ def test_atomic_update_falls_back_to_mirror_probes_and_swaps(tmp_path, monkeypat
     assert st["progress"] == 100
     assert st["override_version"] == "2026.12.05"
     assert st["has_override"] is True
-    # No staging or backup leftovers remain on disk
-    leftovers = [p.name for p in tmp_path.iterdir() if "staging" in p.name or ".bak-" in p.name]
+    assert st["restart_required"] is False
+    # Old release pruned because yt_dlp was not loaded yet
+    assert not old_rel.exists()
+    leftovers = [p.name for p in yr.get_install_dir().iterdir() if p.name.startswith("staging-")]
     assert leftovers == []
 
 
+def test_update_and_reset_keep_loaded_release_intact_until_restart(tmp_path, monkeypatch):
+    old_rel = _install_active_release("2026.08.19")
+    monkeypatch.setitem(sys.modules, "yt_dlp", ModuleType("yt_dlp"))
+
+    def fake_stream(cmd, timeout, stall, label=""):
+        target = Path(cmd[cmd.index("--target") + 1])
+        _write_fake_ytdlp(target, "2026.12.06")
+        return 0, []
+
+    monkeypatch.setattr(yr, "_stream", fake_stream)
+    yr._do_update("https://pypi.org/simple")
+
+    assert yr.installed_override_version() == "2026.12.06"
+    assert yr.get_status()["restart_required"] is True
+    # Old release MUST stay intact on disk so deferred extractor imports don't break before restart
+    assert (old_rel / "yt_dlp" / "__init__.py").is_file()
+
+    # Reset while yt_dlp is loaded clears pointer without deleting release files on disk
+    res = yr.reset_to_bundled()
+    assert res["success"] is True
+    assert res["restart_required"] is True
+    assert yr.installed_override_version() is None
+    assert (old_rel / "yt_dlp" / "__init__.py").is_file()
+
+
 def test_failed_probe_preserves_previous_override_and_cleans_staging(tmp_path, monkeypatch):
-    _write_fake_ytdlp(yr.get_install_dir(), "2026.08.19")
+    _install_active_release("2026.08.19")
 
     def fake_stream(cmd, timeout, stall, label=""):
         target = Path(cmd[cmd.index("--target") + 1])
@@ -90,13 +130,19 @@ def test_failed_probe_preserves_previous_override_and_cleans_staging(tmp_path, m
     assert yr.installed_override_version() == "2026.08.19"
     st = yr.get_status()
     assert st["status"] == "error"
-    assert st["error_code"] == "not_usable"
-    leftovers = [p.name for p in tmp_path.iterdir() if "staging" in p.name]
+    assert st["error_code"] == "validation"
+    leftovers = [p.name for p in yr.get_install_dir().iterdir() if p.name.startswith("staging-")]
     assert leftovers == []
 
 
+def test_preparation_error_does_not_strand_updating_state(tmp_path, monkeypatch):
+    monkeypatch.setattr(yr, "_releases_dir", lambda: (_ for _ in ()).throw(OSError("permission denied")))
+    yr._do_update("https://pypi.org/simple")
+    assert yr.get_status()["status"] == "error"
+
+
 def test_cancelled_update_restores_idle_and_keeps_existing_override(tmp_path, monkeypatch):
-    _write_fake_ytdlp(yr.get_install_dir(), "2026.08.19")
+    _install_active_release("2026.08.19")
     monkeypatch.setattr(yr, "_stream", lambda *a, **k: (pip_install.CANCEL_EXIT, []))
     yr._do_update("https://pypi.org/simple")
     assert yr.get_status()["status"] == "idle"
@@ -104,7 +150,7 @@ def test_cancelled_update_restores_idle_and_keeps_existing_override(tmp_path, mo
 
 
 def test_duplicate_start_update_deduplicated_and_reset_removes_override(tmp_path, monkeypatch):
-    _write_fake_ytdlp(yr.get_install_dir(), "2026.12.05")
+    rel = _install_active_release("2026.12.05")
     yr.ensure_on_path()
     started = []
 
@@ -124,7 +170,7 @@ def test_duplicate_start_update_deduplicated_and_reset_removes_override(tmp_path
     res = yr.reset_to_bundled()
     assert res["success"] is True
     assert yr.installed_override_version() is None
-    assert str(yr.get_install_dir()) not in sys.path
+    assert str(rel.resolve()) not in sys.path
 
 
 def test_ytdlp_api_routes_registered():
