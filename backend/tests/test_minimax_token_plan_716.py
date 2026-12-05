@@ -39,7 +39,7 @@ def test_minimax_token_plan_validation_succeeds_when_models_endpoint_is_404(monk
             body = json.loads(request.content.decode('utf-8'))
             assert body['model'] == 'MiniMax-M3.1-Flash'
             return httpx.Response(200, json={
-                'choices': [{'message': {'role': 'assistant', 'content': 'ok'}, 'finish_reason': 'stop'}]
+                'choices': [{'message': {'role': 'assistant', 'content': '{"ok": true}'}, 'finish_reason': 'stop'}]
             })
         return httpx.Response(500)
 

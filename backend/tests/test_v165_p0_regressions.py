@@ -101,7 +101,7 @@ def test_gemini_25_flash_validation_probe_sets_thinking_budget_zero():
 
         def json(self):
             return {
-                "candidates": [{"content": {"parts": [{"text": "ok"}]}, "finishReason": "STOP"}],
+                "candidates": [{"content": {"parts": [{"text": '{"ok": true}'}]}, "finishReason": "STOP"}],
                 "usageMetadata": {"promptTokenCount": 2, "candidatesTokenCount": 1, "totalTokenCount": 3},
             }
 
