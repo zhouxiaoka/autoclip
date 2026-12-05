@@ -1485,6 +1485,7 @@ def _can_fallback_visual_to_subtitle(error, video, plan) -> bool:
     from backend.core.failure_attribution import ModelResponseInvalid
     from backend.core.job_budget import JobDurationExceeded
     from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
+    from backend.core.upstream_errors import UpstreamErrorType, classify_exception
     from backend.services.studio import readiness
 
     if isinstance(error, (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded)):
@@ -1501,10 +1502,13 @@ def _can_fallback_visual_to_subtitle(error, video, plan) -> bool:
     }
     if code in non_fallback_codes or direct_code in non_fallback_codes:
         return False
-    ctx = studio_failure_context(error, 'production') or {}
-    if ctx.get('http_status') in {401, 402, 403, 404}:
-        return False
-    if (ctx.get('upstream_error_type') or '').lower() in {'invalid_key', 'forbidden', 'insufficient_quota', 'bad_endpoint'}:
+    classified = classify_exception(error)
+    if classified.error_type in {
+        UpstreamErrorType.INVALID_KEY,
+        UpstreamErrorType.PERMISSION_DENIED,
+        UpstreamErrorType.INSUFFICIENT_QUOTA,
+        UpstreamErrorType.BAD_ENDPOINT,
+    }:
         return False
 
     has_srt = (Path(video).parent / 'input.srt').is_file()
