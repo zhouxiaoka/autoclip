@@ -180,6 +180,11 @@ def _should_decode_with_ffmpeg(exc: BaseException, video_path: Path) -> bool:
     )
 
 
+# Bound in-memory 16kHz mono 16-bit PCM fallback (~2.2 hours = 256 MB int16) so
+# multi-hour recordings cannot exhaust desktop RAM during PyAV->FFmpeg recovery.
+_MAX_FFMPEG_PCM_BYTES = 256 * 1024 * 1024
+
+
 def _decode_audio_via_ffmpeg(video_path: Path, clock, cause: BaseException):
     """Decode video audio to 16kHz mono float32 PCM using bundled ffmpeg via a temp WAV file."""
     import tempfile
@@ -223,12 +228,19 @@ def _decode_audio_via_ffmpeg(video_path: Path, clock, cause: BaseException):
             ) from cause
         try:
             with wave.open(str(wav_path), 'rb') as wf:
-                if wf.getsampwidth() != 2:
+                channels = wf.getnchannels()
+                sampwidth = wf.getsampwidth()
+                nframes = wf.getnframes()
+                if channels != 1 or sampwidth != 2:
                     raise SpeechRecognitionError(
                         "Whisper 无法解码视频音轨。请确认视频有可播放的人声，或导入 SRT 字幕。"
                     ) from cause
-                raw_pcm = wf.readframes(wf.getnframes())
-        except (wave.Error, OSError) as wav_err:
+                if nframes * channels * sampwidth > _MAX_FFMPEG_PCM_BYTES:
+                    raise SpeechRecognitionError(
+                        "视频音轨过长，无法使用备用解码器加载。请分段导入，或直接附带 SRT 字幕。"
+                    ) from cause
+                raw_pcm = wf.readframes(nframes)
+        except (wave.Error, OSError, MemoryError) as wav_err:
             raise SpeechRecognitionError(
                 "Whisper 无法解码视频音轨。请确认视频有可播放的人声，或导入 SRT 字幕。"
             ) from wav_err
@@ -236,7 +248,12 @@ def _decode_audio_via_ffmpeg(video_path: Path, clock, cause: BaseException):
         raise SpeechRecognitionError(
             "Whisper 无法解码视频音轨。请确认视频有可播放的人声，或导入 SRT 字幕。"
         ) from cause
-    return np.frombuffer(raw_pcm, np.int16).astype(np.float32) / 32768.0
+    try:
+        return np.frombuffer(raw_pcm, np.int16).astype(np.float32) / 32768.0
+    except MemoryError as mem_err:
+        raise SpeechRecognitionError(
+            "Whisper 转写时内存不足。请分段导入，或改用更小模型后重试。"
+        ) from mem_err
 
 
 _SRT_TIMESTAMP = re.compile(
@@ -1248,13 +1265,18 @@ def generate_subtitle_for_video(video_path: Path, output_path: Optional[Path] = 
             return False
         return True
 
+    caller_forbade_fallback = enable_fallback is False
     tried_sensevoice = False
     if method == 'sensevoice_local' or method == 'auto' and selection and selection.provider == 'sensevoice_local':
         tried_sensevoice = True
         try:
             return _run_sensevoice_local('selected')
         except SpeechRecognitionError as sv_err:
-            fallback_model = _local_whisper_ready_model(model) if (method == 'auto' and _is_fallback_eligible_speech_error(sv_err)) else None
+            fallback_model = (
+                _local_whisper_ready_model(model)
+                if (method == 'auto' and not caller_forbade_fallback and _is_fallback_eligible_speech_error(sv_err))
+                else None
+            )
             if not fallback_model:
                 raise
             logger.warning('SenseVoice local ASR failed; falling back to installed Whisper model=%s: %s', fallback_model, sv_err)
@@ -1337,6 +1359,7 @@ def generate_subtitle_for_video(video_path: Path, output_path: Optional[Path] = 
     except SpeechRecognitionError as whisper_err:
         if (
             config.method == SpeechRecognitionMethod.WHISPER_LOCAL
+            and not caller_forbade_fallback
             and not tried_sensevoice
             and _is_fallback_eligible_speech_error(whisper_err)
         ):

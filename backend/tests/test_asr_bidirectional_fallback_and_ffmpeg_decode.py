@@ -196,3 +196,47 @@ def test_pyav_invalid_data_error_recovers_via_bundled_ffmpeg(tmp_path, monkeypat
     rec._generate_subtitle_whisper_local(video, out, SpeechRecognitionConfig())
     assert len(calls) == 2
     assert 'ffmpeg decoded' in out.read_text(encoding='utf-8')
+
+
+def test_ffmpeg_pcm_fallback_rejects_oversized_wav_without_reading_into_ram(tmp_path, monkeypatch):
+    """Oversized WAV exceeds _MAX_FFMPEG_PCM_BYTES and raises SpeechRecognitionError before calling readframes()."""
+    from backend.utils.ffmpeg_utils import get_ffmpeg_path
+
+    video = tmp_path / 'sample.wav'
+    subprocess.run(
+        [get_ffmpeg_path(), '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', str(video)],
+        check=True,
+    )
+    monkeypatch.setattr(speech_recognizer, '_MAX_FFMPEG_PCM_BYTES', 1024)
+    fake_clock = SimpleNamespace(remaining=lambda: 60.0, check=lambda: None)
+    with pytest.raises(SpeechRecognitionError, match='音轨过长'):
+        speech_recognizer._decode_audio_via_ffmpeg(video, fake_clock, ValueError('bad pyav'))
+
+
+def test_explicit_enable_fallback_false_blocks_runtime_sensevoice_fallback(tmp_path, monkeypatch):
+    """Caller opting out with enable_fallback=False must not invoke SenseVoice on Whisper runtime failure."""
+    video = tmp_path / 'clip.mp4'
+    video.write_bytes(b'fixture')
+    out = tmp_path / 'clip.srt'
+
+    monkeypatch.setattr('backend.pipeline.media_precheck.has_audio', lambda _p: True)
+    monkeypatch.setattr('backend.services.ai_model_settings.load', lambda: _settings('whisper_local', 'base'))
+    monkeypatch.setattr('backend.services.whisper_runtime.get_status', lambda: {'status': 'installed'})
+    fake_mgr = SimpleNamespace(
+        model_configs={'base': object()},
+        download_status=lambda _name: 'downloaded',
+        get_local_model_path=lambda _name: tmp_path / 'base',
+    )
+    monkeypatch.setattr('backend.services.whisper_model_manager.get_model_manager', lambda: fake_mgr)
+    monkeypatch.setattr('backend.services.sensevoice_runtime.status', lambda: {'status': 'ready', 'message': ''})
+    monkeypatch.setattr(
+        SpeechRecognizer,
+        'generate_subtitle',
+        lambda self, *a, **k: (_ for _ in ()).throw(SpeechRecognitionError('Whisper 运行时依赖加载失败')),
+    )
+    monkeypatch.setattr(
+        'backend.services.sensevoice_runtime.transcribe',
+        lambda *a, **k: pytest.fail('must not fallback when enable_fallback=False'),
+    )
+    with pytest.raises(SpeechRecognitionError, match='依赖加载失败'):
+        speech_recognizer.generate_subtitle_for_video(video, out, method='auto', language='zh', enable_fallback=False)

@@ -121,10 +121,7 @@ def _whisper_ready_fallback() -> dict | None:
             return None
         manager = get_model_manager()
         for candidate in ('base', 'small', 'tiny', 'medium', 'large-v3'):
-            if candidate in manager.model_configs and (
-                manager.get_local_model_path(candidate) is not None
-                or (hasattr(manager, 'download_status') and manager.download_status(candidate) == 'downloaded')
-            ):
+            if candidate in manager.model_configs and manager.get_local_model_path(candidate) is not None:
                 return _check(True, 'whisper_installed', label=f'本地 {candidate}', fallback_from='sensevoice_local')
     except Exception:  # noqa: BLE001
         return None
