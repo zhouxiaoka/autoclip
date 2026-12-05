@@ -197,6 +197,7 @@ def _decode_audio_via_ffmpeg(video_path: Path, clock, cause: BaseException):
         clock.check()
     with tempfile.TemporaryDirectory(prefix='autoclip-whisper-pcm-', ignore_cleanup_errors=True) as tmp_dir:
         wav_path = Path(tmp_dir) / 'audio.wav'
+        max_file_bytes = _MAX_FFMPEG_PCM_BYTES + 4096
         try:
             decoded = project_cancellation.run(
                 [
@@ -214,6 +215,8 @@ def _decode_audio_via_ffmpeg(video_path: Path, clock, cause: BaseException):
                     '16000',
                     '-c:a',
                     'pcm_s16le',
+                    '-fs',
+                    str(max_file_bytes),
                     str(wav_path),
                 ],
                 capture_output=True,
@@ -222,6 +225,10 @@ def _decode_audio_via_ffmpeg(video_path: Path, clock, cause: BaseException):
             )
         except subprocess.TimeoutExpired:
             _fail_whisper_clock(clock)
+        if wav_path.is_file() and wav_path.stat().st_size >= _MAX_FFMPEG_PCM_BYTES:
+            raise SpeechRecognitionError(
+                "视频音轨过长，无法使用备用解码器加载。请分段导入，或直接附带 SRT 字幕。"
+            ) from cause
         if decoded.returncode or not wav_path.is_file() or wav_path.stat().st_size <= 44:
             raise SpeechRecognitionError(
                 "Whisper 无法解码视频音轨。请确认视频有可播放的人声，或导入 SRT 字幕。"
@@ -235,7 +242,7 @@ def _decode_audio_via_ffmpeg(video_path: Path, clock, cause: BaseException):
                     raise SpeechRecognitionError(
                         "Whisper 无法解码视频音轨。请确认视频有可播放的人声，或导入 SRT 字幕。"
                     ) from cause
-                if nframes * channels * sampwidth > _MAX_FFMPEG_PCM_BYTES:
+                if nframes * channels * sampwidth >= _MAX_FFMPEG_PCM_BYTES:
                     raise SpeechRecognitionError(
                         "视频音轨过长，无法使用备用解码器加载。请分段导入，或直接附带 SRT 字幕。"
                     ) from cause
