@@ -88,6 +88,7 @@ def test_html_overlay_unexpected_error_downgrades_to_classic_instead_of_failing_
         lambda name: (_ for _ in ()).throw(RuntimeError("unexpected template runtime crash")),
     )
     monkeypatch.setattr(packaging_html, "report_overlay_failure", lambda err: reported.append(err))
+    monkeypatch.setattr(render, "_check_render_disk_space", lambda *_a, **_k: None)
 
     # Stop right after overlay prep before invoking real ffmpeg by letting directory() point to a missing dir
     # only AFTER verifying overlay prep didn't raise RuntimeError — we intercept directory() with a sentinel.

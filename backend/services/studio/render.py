@@ -722,6 +722,8 @@ def _encode_draft(
                             return project_cancellation.run(full, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=max(180, length * 20), **priority)
 
                         proc = video_encoder.run_with_fallback(build, run)
+                        if proc.returncode and _stderr_indicates_disk_full(proc.stderr):
+                            raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
                         if proc.returncode and scene_overlay:
                             # One classic retry for the whole clip. An encoder miss must not fail the export.
                             from backend.services.studio.packaging_html import OverlayJob
@@ -765,6 +767,8 @@ def _encode_draft(
                                 degrade_note = '字幕或标题滤镜渲染失败，已降级为纯净成片'
                                 if degrade_note not in warnings:
                                     warnings.append(degrade_note)
+                            elif _stderr_indicates_disk_full(fallback_proc.stderr):
+                                raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
                         if proc.returncode and not scene_overlay and draft.layout == 'crop':
                             static_built = _build_filter(req, spec, None, None, None, draft.subtitle_style)
                             if static_built:
@@ -797,9 +801,9 @@ def _encode_draft(
                                     degrade_note = '动态构图渲染失败，已降级为居中构图成片'
                                     if degrade_note not in warnings:
                                         warnings.append(degrade_note)
+                                elif _stderr_indicates_disk_full(static_proc.stderr):
+                                    raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
                         if proc.returncode:
-                            if _stderr_indicates_disk_full(proc.stderr):
-                                raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
                             raise RuntimeError('渲染镜头失败：' + proc.stderr[-600:])
                         parts.append(clip_path)
                         progress(round(10 + (i+1) / len(draft.scenes) * 80))
