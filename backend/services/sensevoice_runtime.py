@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import shutil
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import wave
 
 from backend.core.path_utils import get_data_directory
@@ -18,6 +20,10 @@ logger = logging.getLogger(__name__)
 MODEL = 'SenseVoiceSmall'
 VERSION = 1
 _status_lock = threading.RLock()
+_operation_thread_lock = threading.Lock()
+_operation_local = threading.local()
+SENSEVOICE_OPERATION_WAIT_SECONDS = 4 * 60 * 60
+SENSEVOICE_OPERATION_POLL_SECONDS = 1.0
 
 
 def root():
@@ -58,7 +64,7 @@ def status():
         value = {'status': 'not_installed', 'message': '模型文件缺失，请重新准备模型'}
     if value.get('status') == 'installing':
         try:
-            with operation():
+            with operation(wait=False):
                 value = {'status': 'error', 'message': '上次模型准备被中断，请重试'}
         except RuntimeError:
             pass
@@ -100,33 +106,114 @@ def _replace_document(name, value):
 
 
 @contextmanager
-def operation():
-    """Cross-process lock: API installs and Celery inference share the data dir."""
-    base = root()
-    base.mkdir(parents=True, exist_ok=True)
-    with open(base.parent / 'sensevoice.lock', 'a+b') as handle:
-        handle.seek(0)
-        try:
-            if sys.platform == 'win32':
-                import msvcrt
+def operation(*, wait: bool = True):
+    """Serialize SenseVoice work across threads and application processes.
+
+    Batch imports can enter this runtime together, but only one CPU model process
+    may run at a time. Wait for the active owner instead of turning every later
+    project into a permanent failure. The wait stays bounded and cancellation or
+    a job-budget checkpoint can stop a queued task.
+    """
+
+    if getattr(_operation_local, 'active', False):
+        raise RuntimeError('SenseVoice 正在准备或转写，请完成后重试')
+    try:
+        wait_seconds = float(os.getenv(
+            'AUTOCLIP_SENSEVOICE_LOCK_WAIT_SECONDS',
+            SENSEVOICE_OPERATION_WAIT_SECONDS,
+        ))
+    except (TypeError, ValueError):
+        wait_seconds = float(SENSEVOICE_OPERATION_WAIT_SECONDS)
+    if not math.isfinite(wait_seconds) or wait_seconds <= 0:
+        wait_seconds = float(SENSEVOICE_OPERATION_WAIT_SECONDS)
+
+    from backend.core import project_cancellation
+    started = time.monotonic()
+    deadline = started + wait_seconds
+    thread_acquired = False
+    announced = False
+    if wait:
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            if _operation_thread_lock.acquire(timeout=min(1.0, remaining)):
+                thread_acquired = True
+                break
+            if not announced:
+                logger.info('SenseVoice operation queued behind an active runtime')
+                announced = True
+            project_cancellation.checkpoint()
+    else:
+        thread_acquired = _operation_thread_lock.acquire(blocking=False)
+    if not thread_acquired:
+        if not wait:
+            raise RuntimeError('SenseVoice 正在准备或转写，请完成后重试')
+        raise RuntimeError(
+            f'SenseVoice 排队等待超过 {wait_seconds / 60:.0f} 分钟；'
+            '请先完成当前转写或关闭并重启 AutoClip'
+        )
+
+    _operation_local.active = True
+    handle = None
+    locked = False
+    try:
+        base = root()
+        base.mkdir(parents=True, exist_ok=True)
+        file_waited = False
+        while True:
+            try:
+                handle = open(base.parent / 'sensevoice.lock', 'a+b')
+                handle.seek(0)
                 if handle.read(1) == b'':
                     handle.write(b'0')
                     handle.flush()
                 handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise RuntimeError('SenseVoice 正在准备或转写，请完成后重试') from None
-        try:
-            yield
-        finally:
-            if sys.platform == 'win32':
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                fcntl.flock(handle, fcntl.LOCK_UN)
+                if sys.platform == 'win32':
+                    import msvcrt
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                locked = True
+                break
+            except OSError:
+                if handle is not None:
+                    handle.close()
+                    handle = None
+                if not wait:
+                    raise RuntimeError('SenseVoice 正在准备或转写，请完成后重试') from None
+                if not file_waited:
+                    logger.info('SenseVoice operation waiting for the runtime file lock')
+                    file_waited = True
+                project_cancellation.checkpoint()
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise RuntimeError(
+                        f'SenseVoice 排队等待超过 {wait_seconds / 60:.0f} 分钟；'
+                        '请先完成当前转写或关闭并重启 AutoClip'
+                    ) from None
+                time.sleep(min(SENSEVOICE_OPERATION_POLL_SECONDS, remaining))
+
+        elapsed = time.monotonic() - started
+        if elapsed >= 1.0:
+            logger.info('SenseVoice operation lock acquired after %.1fs', elapsed)
+        yield
+    finally:
+        if handle is not None:
+            try:
+                if locked:
+                    handle.seek(0)
+                    if sys.platform == 'win32':
+                        import msvcrt
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                    else:
+                        import fcntl
+                        fcntl.flock(handle, fcntl.LOCK_UN)
+            finally:
+                handle.close()
+        _operation_local.active = False
+        _operation_thread_lock.release()
 
 
 def _log_subprocess_failure(stage, log):
@@ -221,12 +308,12 @@ def _prepare():
 
 
 def prepare():
-    with operation():
+    with operation(wait=False):
         _prepare()
 
 
 def start_prepare():
-    lock = operation()
+    lock = operation(wait=False)
     lock.__enter__()
     def run():
         try:
@@ -245,7 +332,7 @@ def start_prepare():
 
 
 def uninstall():
-    with operation():
+    with operation(wait=False):
         shutil.rmtree(root())
     return status()
 

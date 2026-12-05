@@ -89,6 +89,114 @@ def test_cross_process_lock_rejects_uninstall_and_releases(tmp_path, monkeypatch
     assert runtime.uninstall()['status'] == 'not_installed'
 
 
+def test_concurrent_operations_queue_until_the_active_job_releases(tmp_path, monkeypatch):
+    import threading
+    monkeypatch.setattr(runtime, 'root', lambda: tmp_path / 'sensevoice')
+    monkeypatch.setenv('AUTOCLIP_SENSEVOICE_LOCK_WAIT_SECONDS', '5')
+    first_acquired = threading.Event()
+    release_first = threading.Event()
+    second_acquired = threading.Event()
+    errors = []
+
+    def first():
+        try:
+            with runtime.operation():
+                first_acquired.set()
+                assert release_first.wait(2)
+        except BaseException as error:
+            errors.append(error)
+
+    def second():
+        try:
+            assert first_acquired.wait(2)
+            with runtime.operation():
+                second_acquired.set()
+        except BaseException as error:
+            errors.append(error)
+
+    first_thread = threading.Thread(target=first)
+    second_thread = threading.Thread(target=second)
+    first_thread.start()
+    assert first_acquired.wait(2)
+    second_thread.start()
+    assert not second_acquired.wait(.2)
+    release_first.set()
+    first_thread.join(5)
+    second_thread.join(5)
+    assert second_acquired.is_set()
+    assert errors == []
+
+
+def test_file_lock_waits_for_an_external_owner(tmp_path, monkeypatch):
+    import threading
+    import time
+    monkeypatch.setattr(runtime, 'root', lambda: tmp_path / 'sensevoice')
+    monkeypatch.setenv('AUTOCLIP_SENSEVOICE_LOCK_WAIT_SECONDS', '5')
+    runtime.root().mkdir()
+    lock_path = runtime.root().parent / 'sensevoice.lock'
+    ready_path = tmp_path / 'external-ready'
+    release_path = tmp_path / 'external-release'
+    script = r'''
+import os, sys, time
+from pathlib import Path
+lock_path, ready_path, release_path = map(Path, sys.argv[1:])
+handle = open(lock_path, 'a+b')
+handle.write(b'0')
+handle.flush()
+handle.seek(0)
+if sys.platform == 'win32':
+    import msvcrt
+    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+else:
+    import fcntl
+    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+ready_path.write_text('ready')
+while not release_path.exists():
+    time.sleep(.05)
+handle.seek(0)
+if sys.platform == 'win32':
+    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+else:
+    fcntl.flock(handle, fcntl.LOCK_UN)
+handle.close()
+'''
+    owner = subprocess.Popen([
+        sys.executable, '-c', script, str(lock_path), str(ready_path), str(release_path),
+    ])
+
+    acquired = threading.Event()
+    errors = []
+
+    def queued_operation():
+        try:
+            with runtime.operation():
+                acquired.set()
+        except BaseException as error:
+            errors.append(error)
+
+    thread = threading.Thread(target=queued_operation)
+    try:
+        deadline = time.monotonic() + 5
+        while not ready_path.exists() and time.monotonic() < deadline:
+            if owner.poll() is not None:
+                raise RuntimeError(f'external lock owner exited with {owner.returncode}')
+            time.sleep(.05)
+        assert ready_path.exists()
+        thread.start()
+        assert not acquired.wait(.2)
+    finally:
+        release_path.write_text('release')
+        try:
+            owner.wait(5)
+        finally:
+            if owner.poll() is None:
+                owner.terminate()
+                owner.wait(5)
+    thread.join(5)
+    assert errors == []
+    assert acquired.is_set()
+
+
 def test_worker_uses_isolated_interpreter_not_parent_import_path(tmp_path, monkeypatch):
     monkeypatch.setattr(runtime, 'root', lambda: tmp_path)
     calls = []
