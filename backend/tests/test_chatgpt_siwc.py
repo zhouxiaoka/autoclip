@@ -230,11 +230,21 @@ def siwc_env(tmp_path, monkeypatch):
                     self._json(400, {"error": {"code": "unsupported_modality", "message": "input_image is unsupported"}})
                     return
 
-                sse = (
-                    'data: {"type":"response.output_text.delta","delta":"Hello "}\n\n'
-                    'data: {"type":"response.output_text.delta","delta":"OK"}\n\n'
-                    'data: {"type":"response.completed","response":{"model":"gpt-5","usage":{"input_tokens":10,"output_tokens":2}}}\n\n'
-                ).encode("utf-8")
+                wants_json = any(
+                    isinstance(m.get("content"), str) and "JSON" in m["content"]
+                    for m in req_json.get("input") or []
+                )
+                if wants_json:
+                    sse = (
+                        'data: {"type":"response.output_text.delta","delta":"{\\"ok\\":true}"}\n\n'
+                        'data: {"type":"response.completed","response":{"model":"gpt-5","usage":{"input_tokens":10,"output_tokens":4}}}\n\n'
+                    ).encode("utf-8")
+                else:
+                    sse = (
+                        'data: {"type":"response.output_text.delta","delta":"Hello "}\n\n'
+                        'data: {"type":"response.output_text.delta","delta":"OK"}\n\n'
+                        'data: {"type":"response.completed","response":{"model":"gpt-5","usage":{"input_tokens":10,"output_tokens":2}}}\n\n'
+                    ).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Content-Length", str(len(sse)))

@@ -59,7 +59,7 @@ def test_probe_retries_reasoning_model_with_larger_budget(monkeypatch):
         }),
         _FakeResponse(200, {
             'choices': [{
-                'message': {'content': 'ok', 'reasoning_content': 'short thought'},
+                'message': {'content': '{"ok":true}', 'reasoning_content': 'short thought'},
                 'finish_reason': 'stop',
             }]
         }),
@@ -80,7 +80,7 @@ def test_probe_retries_max_completion_tokens_on_relay_400(monkeypatch):
             'error': {'message': "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead."}
         }),
         _FakeResponse(200, {
-            'choices': [{'message': {'content': 'ok'}, 'finish_reason': 'stop'}]
+            'choices': [{'message': {'content': '{"ok":true}'}, 'finish_reason': 'stop'}]
         }),
     ]
     monkeypatch.setattr(httpx, 'Client', lambda **kw: _SequenceClient(responses, calls))
@@ -97,7 +97,7 @@ def test_probe_retries_stream_only_thinking_model(monkeypatch):
     calls = []
     sse_body = (
         'data: {"choices":[{"delta":{"reasoning_content":"hmm"}}]}\n\n'
-        'data: {"choices":[{"delta":{"content":"ok"}}]}\n\n'
+        'data: {"choices":[{"delta":{"content":"{\\"ok\\":true}"}}]}\n\n'
         'data: [DONE]\n\n'
     )
     responses = [

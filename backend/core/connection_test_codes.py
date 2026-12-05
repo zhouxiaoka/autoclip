@@ -34,6 +34,7 @@ _BY_TYPE = {
     'output_truncated': 'output_truncated',
     'vision_unsupported': 'vision_unsupported',
     'image_model_in_analysis': 'image_model_in_analysis',
+    'json_incompatible': 'json_incompatible',
 }
 
 

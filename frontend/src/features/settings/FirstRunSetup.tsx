@@ -263,6 +263,13 @@ export default function FirstRunSetup({ onStatus, openRequest = 0 }: { onStatus?
             <Btn size="sm" disabled={m.saving || !model?.trim()} onClick={() => void saveConnection(true)}>{t('连接并保存')}</Btn>
           </details>}
           {m.error && <p className="studio-error" role="alert">{m.error}</p>}
+          {m.suggestedModelFix?.connectionId === main.id && (
+            <div style={{ marginTop: 8 }}>
+              <Btn size="sm" variant="cta" disabled={m.saving} onClick={() => void m.applySuggestedModelFix?.()}>
+                {t('一键切换为 {{model}} 并重测', { model: m.suggestedModelFix.recommendedModel })}
+              </Btn>
+            </div>
+          )}
         </> : <>
           <div className="ac-choice-list" role="radiogroup" aria-label={t('选择 AI 服务商')}>
             {choices.map(id => {

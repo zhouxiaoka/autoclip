@@ -62,8 +62,13 @@ VISION_BLOCK_MESSAGE = '画面理解使用的模型不能看图。请到「设�
 
 # Local capability miss: an image/T2I id bound to the analysis (or vision) slot.
 IMAGE_MODEL_IN_ANALYSIS = 'image_model_in_analysis'
-# Fixed eight-locale i18n key — never embed a model id (that would break non-zh locales).
+# Fixed twenty-locale i18n key — never embed a model id (that would break non-zh locales).
 IMAGE_MODEL_IN_ANALYSIS_HINT = '该模型是生图模型，只能用于封面，不能做分析。'
+
+# Local capability miss: model answered HTTP 200 but could not return valid structured JSON.
+JSON_INCOMPATIBLE = 'json_incompatible'
+JSON_INCOMPATIBLE_HINT = '当前模型未能稳定返回结构化 JSON，建议一键切换为推荐模型后再生成。'
+PROBE_JSON_PROMPT = 'Reply with ONLY valid JSON: {"ok":true}'
 
 
 def image_model_in_analysis_hint(model: str = '', recommend: str = '') -> str:
@@ -198,6 +203,7 @@ def _failed(
     return ValidationResult(
         http_status=http_status, network_kind=network_kind,
         upstream_code=getattr(classified, 'upstream_code', '') or '',
+        capability_error_code=getattr(classified, 'capability_error_code', '') or '',
         ok=False, result='transient' if classified.retryable else 'failed',
         error_type=classified.error_type.value,
         hint_key=classified.hint_key,
@@ -243,12 +249,57 @@ class _ProbeClassified(ClassifiedUpstreamError):
     http_status: Optional[int] = None
     network_kind: str = ''
     upstream_code: str = ''
+    capability_error_code: str = ''
 
 
-def _with_detail(classified: ClassifiedUpstreamError, http_status=None, network_kind='', upstream_code='') -> ClassifiedUpstreamError:
-    return _ProbeClassified(error_type=classified.error_type, retryable=classified.retryable,
-                            hint_key=classified.hint_key, http_status=http_status, network_kind=network_kind,
-                            upstream_code=upstream_code or '')
+def _with_detail(
+    classified: ClassifiedUpstreamError,
+    http_status=None,
+    network_kind='',
+    upstream_code='',
+    capability_error_code='',
+) -> ClassifiedUpstreamError:
+    return _ProbeClassified(
+        error_type=classified.error_type,
+        retryable=classified.retryable,
+        hint_key=classified.hint_key,
+        http_status=http_status,
+        network_kind=network_kind,
+        upstream_code=upstream_code or '',
+        capability_error_code=capability_error_code or '',
+    )
+
+
+def _json_incompatible_error(http_status: Optional[int] = 200) -> ClassifiedUpstreamError:
+    return _ProbeClassified(
+        error_type=UpstreamErrorType.UNKNOWN,
+        retryable=False,
+        hint_key=JSON_INCOMPATIBLE_HINT,
+        http_status=http_status,
+        capability_error_code=JSON_INCOMPATIBLE,
+    )
+
+
+def _probe_json_ok(text: str) -> bool:
+    """True when the quick probe returned a real parseable JSON object or array."""
+    raw = (text or '').strip()
+    if not raw:
+        return False
+    from backend.services.studio.intelligence import decode_json
+    try:
+        parsed = decode_json(raw)
+    except Exception:  # noqa: BLE001
+        return False
+    return isinstance(parsed, (dict, list))
+
+
+def _non_stream_completion_text(payload: Any) -> str:
+    if not isinstance(payload, dict) or payload.get('error'):
+        return ''
+    choices = payload.get('choices')
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return ''
+    return _completion_text(choices[0].get('message'))
 
 
 def _completion_text(message: Any) -> str:
@@ -372,7 +423,7 @@ def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *,
     from backend.core.custom_request_options import apply_chat_options
     payload = http_chat_body(token_param_kwargs(model, base, _ollama_thinking_chat_kwargs(base, guarded_chat_kwargs(base, apply_chat_options({
         'model': model,
-        'messages': [{'role': 'user', 'content': 'ok'}],
+        'messages': [{'role': 'user', 'content': PROBE_JSON_PROMPT}],
         'max_tokens': tokens,
     }, options or {})))))
     # Hosts such as APIMart default to text/event-stream unless this is false.
@@ -483,14 +534,22 @@ def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *,
         return _with_detail(_classify(response.status_code, text[:4000]), status, upstream_code=upstream)
     if native:
         try:
-            gemini_transport.completion(response.json())
+            completed = gemini_transport.completion(response.json())
         except (ValueError, KeyError, TypeError):
             return _with_detail(_as_type(UpstreamErrorType.UNKNOWN), status)
+        content = _non_stream_completion_text(completed)
+        if not content:
+            return _with_detail(_as_type(UpstreamErrorType.UNKNOWN), status)
+        if not _probe_json_ok(content):
+            return _json_incompatible_error(status)
         return None
     if stream_retried:
-        if _sse_completion_text(text):
-            return None
-        return _with_detail(_as_type(UpstreamErrorType.UNKNOWN), status, upstream_code=upstream)
+        streamed = _sse_completion_text(text)
+        if not streamed:
+            return _with_detail(_as_type(UpstreamErrorType.UNKNOWN), status, upstream_code=upstream)
+        if not _probe_json_ok(streamed):
+            return _json_incompatible_error(status)
+        return None
     # A 200 SSE body used to look like success and then fail every real job.
     if 'text/event-stream' in content_type or text.lstrip().startswith('data:'):
         return _with_detail(_as_type(UpstreamErrorType.UNKNOWN), status, upstream_code=upstream)
@@ -500,7 +559,7 @@ def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *,
         return _with_detail(_as_type(UpstreamErrorType.UNKNOWN), status, upstream_code=upstream)
     if not _non_stream_completion(parsed):
         # A genuine 200 completion that emitted reasoning text after the expanded probe budget
-        # proves endpoint connectivity and model execution even when visible content was truncated.
+        # proves endpoint connectivity and model execution even when visible content was truncated (#695).
         if _has_reasoning_text(parsed):
             return None
         # Some gateways return HTTP 200 with an error envelope and no choices.
@@ -508,6 +567,8 @@ def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *,
         if classified.error_type is UpstreamErrorType.UNKNOWN:
             classified = _as_type(UpstreamErrorType.UNKNOWN)
         return _with_detail(classified, status, upstream_code=symbolic_error_code(parsed) or upstream)
+    if not _probe_json_ok(_non_stream_completion_text(parsed)):
+        return _json_incompatible_error(status)
     return None
 
 
@@ -643,10 +704,10 @@ def _validate_chatgpt_subscription(
         return _failed(UpstreamErrorType.MODEL_NOT_FOUND, base, None, models)
 
     try:
-        call_responses_stream(
+        siwc_res = call_responses_stream(
             api_base=base,
             model=selected,
-            input_messages=[{'role': 'user', 'content': 'Reply OK.'}],
+            input_messages=[{'role': 'user', 'content': PROBE_JSON_PROMPT}],
             token_provider=lambda force: chatgpt_siwc.ensure_access_token(resolved.id, force_refresh=force),
             timeout=20.0,
         )
@@ -677,6 +738,17 @@ def _validate_chatgpt_subscription(
             None,
             models,
             http_status=exc.http_status,
+        )
+
+    if not _probe_json_ok(getattr(siwc_res, 'content', '') or ''):
+        alternatives = [m for m in models if m != selected][:3]
+        return _failed(
+            _json_incompatible_error(200),
+            base,
+            None,
+            models,
+            recommended={'analysis': alternatives} if alternatives else {},
+            http_status=200,
         )
 
     # Best-effort 1x1 vision probe; never blocks validation.
@@ -755,16 +827,23 @@ def _validate_resolved(
         warning = MODEL_NOT_LISTED_WARNING
     probe_error = _probe(base, api_key, selected, provider=resolved.provider, **({'options': options} if options else {}))
     validated_model = ''
-    if (
+    probe_capability_code = getattr(probe_error, 'capability_error_code', '') if probe_error else ''
+    probe_http_status = getattr(probe_error, 'http_status', None) if probe_error else None
+    is_auto_healable_failure = bool(
         probe_error
-        and probe_error.error_type in (
-            UpstreamErrorType.MODEL_NOT_FOUND,
-            UpstreamErrorType.PERMISSION_DENIED,
-            UpstreamErrorType.INSUFFICIENT_QUOTA,
+        and (
+            probe_error.error_type in (
+                UpstreamErrorType.MODEL_NOT_FOUND,
+                UpstreamErrorType.PERMISSION_DENIED,
+                UpstreamErrorType.INSUFFICIENT_QUOTA,
+                UpstreamErrorType.UPSTREAM_UNAVAILABLE,
+                UpstreamErrorType.TIMEOUT,
+            )
+            or probe_capability_code == JSON_INCOMPATIBLE
+            or probe_http_status == 400
         )
-        and list_known
-        and models
-    ):
+    )
+    if is_auto_healable_failure and list_known and models:
         from backend.core.provider_presets import get_provider
         preset = get_provider(resolved.provider)
         preset_defaults = {preset.default_model, *(preset.candidates.get('analysis') or ())} if preset else set()
@@ -779,7 +858,7 @@ def _validate_resolved(
             from backend.core import gemini_transport
             if gemini_transport.is_official_gemini(resolved.provider, base):
                 from backend.core.llm_providers import gemini_fallback_candidates
-                for m in gemini_fallback_candidates(selected, getattr(probe_error, 'http_status', None) or 404):
+                for m in gemini_fallback_candidates(selected, probe_http_status or 404):
                     if m in models and m != selected and m not in live_candidates:
                         live_candidates.append(m)
             if not live_candidates:
@@ -792,6 +871,26 @@ def _validate_resolved(
                     warning = ''
                     break
     if probe_error:
+        # Provide actionable same-provider alternatives (excluding the failed model) for 1-click autofix.
+        rec = dict(extras.get('recommended') or {})
+        existing_analysis = [m for m in (rec.get('analysis') or []) if m != selected]
+        if not existing_analysis:
+            from backend.core.provider_presets import candidates_for
+            preset_pool = [m for m in candidates_for(resolved.provider, 'analysis') if m != selected]
+            if list_known and models:
+                model_set = set(models)
+                live_pool = [m for m in preset_pool if m in model_set]
+                if not live_pool:
+                    from backend.core.model_catalog import is_image_model, is_non_chat_family
+                    live_pool = [m for m in models if m != selected and not is_image_model(m) and not is_non_chat_family(m)]
+                existing_analysis = live_pool[:3]
+            else:
+                existing_analysis = preset_pool[:3]
+        if existing_analysis:
+            rec['analysis'] = existing_analysis
+        else:
+            rec.pop('analysis', None)
+        extras = {**extras, 'recommended': rec}
         return _failed(probe_error, base, hint, models, **extras,
                        http_status=getattr(probe_error, 'http_status', None),
                        network_kind=getattr(probe_error, 'network_kind', ''))

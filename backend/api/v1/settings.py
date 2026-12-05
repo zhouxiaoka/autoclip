@@ -317,7 +317,7 @@ def test_connection_assignment(body: ConnectionTestRequest):
             from backend.core.failure_codes import UserFacingError
             from backend.services.studio.intelligence import VisionRequestError
             from backend.services.provider_validation import VISION_BLOCK_MESSAGE
-            tested_model = getattr(result, 'validated_model', None) or body.model
+            tested_model = (getattr(result, 'validated_model', '') or body.model).strip()
             endpoint = ai_models.chat_endpoint(connection, tested_model)
             from backend.services.studio.failure_identity import connection_identity
             from backend.services.studio.vision_settings import testing_identity
@@ -347,10 +347,23 @@ def test_connection_assignment(body: ConnectionTestRequest):
                 vision = {'ok': False}
             if not (isinstance(vision, dict) and (vision.get('success') or vision.get('ok'))):
                 payload = result.as_api()
+                rec = dict(payload.get('recommended') or {})
+                vision_alts = [m for m in (rec.get('vision') or []) if m != effective_model]
+                if not vision_alts:
+                    from backend.core.provider_presets import candidates_for
+                    pool = [m for m in candidates_for(connection.provider, 'vision') if m != effective_model]
+                    if result.model_ids:
+                        known = set(result.model_ids)
+                        vision_alts = [m for m in pool if m in known][:3] or pool[:3]
+                    else:
+                        vision_alts = pool[:3]
+                if vision_alts:
+                    rec['vision'] = vision_alts
                 payload.update(
                     success=False, ok=False, result='failed',
                     error_type='vision_unsupported', hint_key=VISION_BLOCK_MESSAGE,
                     error_code=vision_error_code(vision),
+                    recommended=rec,
                     http_status=safe_http_status(vision_status), config_source=source,
                 )
                 return payload

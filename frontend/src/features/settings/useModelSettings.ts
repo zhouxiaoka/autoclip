@@ -43,6 +43,13 @@ export const issueText = (issue: SaveIssue) =>
 
 export type ModelSettingsStore = ReturnType<typeof useModelSettings>
 
+export interface SuggestedModelFix {
+  connectionId: string
+  role: 'analysis' | 'vision'
+  failedModel: string
+  recommendedModel: string
+}
+
 /** Prefer analysisImageMisconfigCopy when the probe returned the image-slot miss + recommend. */
 function failureCopy(result: ValidationResult, model?: string) {
   const imageMiss = result.error_code === IMAGE_MODEL_IN_ANALYSIS
@@ -51,7 +58,34 @@ function failureCopy(result: ValidationResult, model?: string) {
     const recommend = result.recommended?.analysis?.[0] || ''
     return analysisImageMisconfigCopy(model, recommend)
   }
-  return validationCopy(result.error_type, result.hint_key)
+  return validationCopy(result.error_code === 'json_incompatible' ? 'json_incompatible' : result.error_type, result.hint_key)
+}
+
+function extractSuggestedFix(
+  connection: Connection,
+  role: Role,
+  failedModel: string,
+  result: ValidationResult,
+): SuggestedModelFix | null {
+  if (passed(result)) return null
+  const isVisionMiss = result.error_code === 'vision_unsupported' || result.error_type === 'vision_unsupported'
+  const fixable = (
+    result.error_code === 'json_incompatible'
+    || result.error_code === IMAGE_MODEL_IN_ANALYSIS
+    || result.error_type === IMAGE_MODEL_IN_ANALYSIS
+    || isVisionMiss
+    || result.error_type === 'model_not_found'
+    || result.http_status === 400
+  )
+  if (!fixable) return null
+  const targetRole: 'analysis' | 'vision' = isVisionMiss ? 'vision' : (role === 'vision' ? 'vision' : 'analysis')
+  const fromResult = (result.recommended?.[targetRole] || result.recommended?.analysis || [])
+    .find(id => Boolean(id) && id !== failedModel)
+  const fromPreset = (getProvider(connection.catalog_provider_id || connection.provider)?.candidates?.[targetRole] || [])
+    .find(id => Boolean(id) && id !== failedModel)
+  const recommendedModel = fromResult || fromPreset || ''
+  if (!recommendedModel) return null
+  return { connectionId: connection.id, role: targetRole, failedModel, recommendedModel }
 }
 
 
@@ -90,6 +124,7 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
   const [lastTrialByConnection, setLastTrialByConnection] = useState<Record<string, ValidationResult>>({})
   const trialAbortRef = useRef<AbortController | null>(null)
   const [error, setError] = useState('')
+  const [suggestedModelFix, setSuggestedModelFix] = useState<SuggestedModelFix | null>(null)
   const [testWarning, setTestWarning] = useState<{ id: string; text: string } | null>(null)
   const [keyHints, setKeyHints] = useState<Record<string, string>>({})
   const versions = useRef<Record<string, number>>({})
@@ -472,6 +507,7 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
         const row = next.connections.find(item => item.id === connection.id)
         if (row) noticed.push({ id: row.id, status: row.validation_status, errorType: row.validation_error_type })
         if (passed(result)) {
+          setSuggestedModelFix(current => (current?.connectionId === connection.id ? null : current))
           const text = acceptWarning(connection.id, result)
           if (text) warned = text
           const normalized = { ...connection, base_url: result.normalized_base_url || connection.base_url }
@@ -484,6 +520,7 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
             && (result.error_type === 'vision_unsupported' || result.error_code === 'vision_unsupported')
           acceptWarning(connection.id, result)
           if (!autoVisionMiss) {
+            setSuggestedModelFix(extractSuggestedFix(connection, role, model, result))
             setError(failureCopy(result, model))
             if (checked) { finish('failed', connectionTestFailure(result)); return { ok: false, validationFailed: true } }
           }
@@ -556,31 +593,47 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
         if (binding?.model && !isImageMarker(binding.model)) next = preserveFixedAssignments(base, syncFollowingCover(base, { ...base, analysis: binding }))
       }
       if (!next || (!next.analysis?.model && placement !== 'settings_model')) throw new Error(t('无法自动匹配剪辑模型。请检查密钥，或手动选择模型。'))
-      if (requireCloudTranscription && next.transcription?.provider !== 'cloud') {
+      const proposed: ModelSettings = next
+      if (requireCloudTranscription && proposed.transcription?.provider !== 'cloud') {
         throw new Error(t('连接支持语音识别的服务商后，即可继续导入。'))
       }
       const target = (['analysis', 'vision', 'transcription', 'cover'] as const).map(role => ({
-        role, binding: next[role],
+        role, binding: proposed[role],
       })).find(({ binding }) => binding?.connection_id === connection.id && binding.model)
       if (!target?.binding) {
         // The account can still be saved when every available purpose is manually assigned elsewhere.
         if (placement === 'settings_model' && base.analysis?.model) {
           setLists(old => ({ ...old, [connection.id]: list }))
-          return await save(undefined, next)
+          return await save(undefined, proposed)
         }
         throw new Error(t('无法自动匹配剪辑模型。请检查密钥，或手动选择模型。'))
       }
-      const vision = probeVision(next, target.role, { ...lists, [connection.id]: list })
+      const vision = probeVision(proposed, target.role, { ...lists, [connection.id]: list })
       const value = await probe(connection, target.binding.model, vision, target.role)
       if (!alive.current) return { ok: false }
       emitValidation(connection, value)
-      if (!passed(value)) throw new Error(failureCopy(value, target.binding.model))
-      const verified = logic.applyValidation(next, connection.id, value, target.binding.model, target.role, vision)
+      if (!passed(value)) {
+        setSuggestedModelFix(extractSuggestedFix(connection, target.role, target.binding.model, value))
+        throw new Error(failureCopy(value, target.binding.model))
+      }
+      setSuggestedModelFix(current => (current?.connectionId === connection.id ? null : current))
+      const effectiveModel = value.validated_model || target.binding.model
+      const resolvedNext: ModelSettings = (value.validated_model && (target.role === 'analysis' || target.role === 'vision'))
+        ? {
+            ...proposed,
+            [target.role]: {
+              ...target.binding,
+              model: effectiveModel,
+              model_source: 'preset',
+            },
+          }
+        : proposed
+      const verified = logic.applyValidation(resolvedNext, connection.id, value, effectiveModel, target.role, vision)
       setLists(old => ({ ...old, [connection.id]: list }))
       const saved = await save(undefined, verified, { connectionId: connection.id, list })
       if (!saved.ok || saved.validationFailed) return { ok: false, error: saved.issue ? issueText(saved.issue) : t('保存失败，请重试') }
       const purposes = [
-        [next.analysis, '精彩片段分析'], [next.vision, '画面理解'], [next.transcription, '语音转字幕'], [next.cover, '封面生成'],
+        [resolvedNext.analysis, '精彩片段分析'], [resolvedNext.vision, '画面理解'], [resolvedNext.transcription, '语音转字幕'], [resolvedNext.cover, '封面生成'],
       ] as const
       const labels = purposes.filter(([binding, label]) => binding?.connection_id === connection.id && (!list.preview || label === '精彩片段分析')).map(([, label]) => t(label))
       message.success(t('已配置：{{purposes}}', { purposes: labels.join(' · ') }))
@@ -768,6 +821,7 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
       replace(applied)
       finish(passed(value) ? 'completed' : 'failed', { config_source: value.config_source, ...(passed(value) ? {} : connectionTestFailure(value)) })
       if (passed(value)) {
+        setSuggestedModelFix(current => (current?.connectionId === connection.id ? null : current))
         const normalized = { ...connection, base_url: value.normalized_base_url || connection.base_url }
         backfillModels(normalized, value)
         if (probeKind === 'trial' && value.trial_passed === false) {
@@ -779,6 +833,7 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
         if (warn) message.warning(warn)
         setError('')
       } else {
+        setSuggestedModelFix(extractSuggestedFix(connection, 'analysis', model, value))
         acceptWarning(connection.id, value)
         const text = testedModel + ' · ' + failureCopy(value, model)
         setError(text)
@@ -893,11 +948,32 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
     if (request) void applyRef.current(request)
   }, [settings])
 
+  const applySuggestedModelFix = async () => {
+    const fix = suggestedModelFix
+    const current = settingsRef.current
+    if (!fix || !current) return { ok: false }
+    const connection = current.connections.find(c => c.id === fix.connectionId)
+    if (!connection) return { ok: false }
+    const next: ModelSettings = {
+      ...current,
+      [fix.role]: {
+        connection_id: connection.id,
+        model: fix.recommendedModel,
+        capability: fix.role === 'vision' ? 'multimodal' : 'auto',
+        model_source: 'preset',
+      },
+    }
+    setSuggestedModelFix(null)
+    setError('')
+    replace(next)
+    return await save(undefined, next, undefined, true)
+  }
+
   const main = settings ? logic.mainConnection(settings) : undefined
   const unsavedConnectionIds = computeUnsavedConnectionIds(settings, savedRef.current)
   const scopeHeld = !!settings?.connections.some(row => row._request_scope_conflict)
   return {
-    settings, lists, busy, listErrors, loadSession: loadSession.current, dirty, dirtyRef, conflicted: conflicted || scopeHeld, saving: saving || matching, testing, error: scopeHeld ? t('设置已在另一处修改，请重新载入后再保存。') : error, configureProvider, testWarning, setError, main, keyHints,
+    settings, lists, busy, listErrors, loadSession: loadSession.current, dirty, dirtyRef, conflicted: conflicted || scopeHeld, saving: saving || matching, testing, error: scopeHeld ? t('设置已在另一处修改，请重新载入后再保存。') : error, configureProvider, testWarning, setError, suggestedModelFix, applySuggestedModelFix, main, keyHints,
     unsavedConnectionIds,
     load, discover, fetchModels, update, editConnection, declareModel, chooseProvider, addCustomProvider, ensureCatalogProvider,
     assignAnalysisConnection, validateCatalogConnection, testCatalogProvider, selectLocalAsrProvider, setTranscriptionLocal,

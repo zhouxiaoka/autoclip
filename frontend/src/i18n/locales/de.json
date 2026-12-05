@@ -481,6 +481,8 @@
   "确认删除": "Löschen bestätigen",
   "确定要删除这个任务吗？删除后无法恢复。": "Diese Aufgabe löschen? Dies kann nicht rückgängig gemacht werden.",
   "任务已删除: {{value1}}": "Aufgabe gelöscht: {{value1}}",
+  "当前模型未能稳定返回结构化 JSON，建议一键切换为推荐模型后再生成。": "Dieses Modell hat kein gültiges strukturiertes JSON zurückgegeben. Wechsle vor dem Erstellen zu einem empfohlenen Modell.",
+  "一键切换为 {{model}} 并重测": "Zu {{model}} wechseln und erneut testen",
   "任务名称": "Aufgabenname",
   "执行中": "Wird ausgeführt",
   "当前步骤": "Aktueller Schritt",
