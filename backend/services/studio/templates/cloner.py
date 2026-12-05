@@ -173,24 +173,48 @@ def _ytdlp_cmd() -> list[str]:
 
 
 def download_reference_url(url: str, out_dir: Path) -> Path:
-    """Download a short reference clip (<=60s, <=50MB) via yt-dlp."""
-    from backend.services import ytdlp_runtime
+    """Download a short reference clip (<=20s, <=50MB) via yt-dlp with proxy/client recovery."""
+    from backend.utils.download_recovery import download_with_recovery
+    from backend.utils.ffmpeg_utils import get_ffmpeg_path, ytdlp_js_runtimes
+
     out_dir.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        *_ytdlp_cmd(), '--no-playlist', '--max-filesize', '50M',
-        '--download-sections', '*0:00-0:20',
-        '-f', 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/b[ext=mp4]/b',
-        '--merge-output-format', 'mp4',
-    ]
-    ff = (os.getenv('AUTOCLIP_FFMPEG_PATH') or '').strip()
-    if ff and Path(ff).is_file():
-        cmd.extend(['--ffmpeg-location', str(Path(ff).parent)])
     target = out_dir / 'reference.mp4'
-    cmd.extend(['-o', str(target), url])
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=ytdlp_runtime.subprocess_env())
-    if proc.returncode != 0 or not target.is_file():
-        raise UserFacingError('参考视频链接下载失败，建议先保存到本地后直接拖入 MP4')
-    return target
+    target.unlink(missing_ok=True)
+
+    ff = (os.getenv('AUTOCLIP_FFMPEG_PATH') or '').strip()
+    ffmpeg_loc = str(Path(ff).parent) if (ff and Path(ff).is_file()) else get_ffmpeg_path()
+
+    def _section_range(_info_dict, _ydl):
+        return [{'start_time': 0.0, 'end_time': 20.0}]
+
+    options = {
+        'format': 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/b[ext=mp4]/b',
+        'outtmpl': str(out_dir / 'reference.%(ext)s'),
+        'merge_output_format': 'mp4',
+        'noplaylist': True,
+        'quiet': True,
+        'max_filesize': 50 * 1024 * 1024,
+        'download_ranges': _section_range,
+        'ffmpeg_location': ffmpeg_loc,
+        'socket_timeout': 20,
+        'retries': 1,
+        **ytdlp_js_runtimes(),
+    }
+    try:
+        download_with_recovery(url, options)
+    except Exception as exc:  # noqa: BLE001 - user URL failures are expected user-facing errors
+        logger.warning('Reference URL download failed (%s): %s', type(exc).__name__, str(exc)[:200])
+        raise UserFacingError('参考视频链接下载失败，建议先保存到本地后直接拖入 MP4') from None
+
+    if target.is_file():
+        return target
+    candidate = next(
+        (p for p in sorted(out_dir.glob('reference.*')) if p.is_file() and p.suffix.lower() in ('.mp4', '.mkv', '.webm', '.mov')),
+        None,
+    )
+    if candidate is not None:
+        return candidate
+    raise UserFacingError('参考视频链接下载失败，建议先保存到本地后直接拖入 MP4')
 
 
 def vision_readiness() -> dict[str, Any]:
@@ -227,6 +251,27 @@ Analyze the reference frames (or user description) and return ONLY a compact JSO
 Return valid JSON only, no markdown fences."""
 
 
+def _safe_validate_blueprint(raw: dict[str, Any] | None) -> StyleBlueprint:
+    """Validate LLM blueprint dict; salvage valid fields and fall back to defaults on ValidationError."""
+    from pydantic import ValidationError
+
+    data = raw if isinstance(raw, dict) else {}
+    try:
+        return StyleBlueprint.model_validate(data).normalized()
+    except ValidationError as exc:
+        logger.warning('StyleBlueprint validation failed, salvaging valid fields: %s', exc.error_count())
+        salvaged: dict[str, Any] = {}
+        for field in StyleBlueprint.model_fields:
+            if field not in data:
+                continue
+            try:
+                StyleBlueprint.model_validate({field: data[field]})
+                salvaged[field] = data[field]
+            except ValidationError:
+                continue
+        return StyleBlueprint.model_validate(salvaged).normalized()
+
+
 def infer_blueprint(
     *,
     frames: list[Path],
@@ -261,7 +306,7 @@ def infer_blueprint(
         if not frames and not prompt_hint.strip():
             raise UserFacingError('模型调用失败，请检查 AI 模型配置后重试') from exc
 
-    bp = StyleBlueprint.model_validate(raw or {}).normalized()
+    bp = _safe_validate_blueprint(raw)
     if depth_mode == 'on':
         bp = bp.model_copy(update={'depth_enabled': True})
     elif depth_mode == 'off':
@@ -619,29 +664,43 @@ def render_clone_preview(
     use_custom = bool(source_video and source_video.is_file())
     vid_src = source_video if use_custom else _example_source_video()
     assert vid_src is not None
-    if use_custom:
-        dur = _probe_duration(vid_src)
-        s0 = 0.0 if dur <= 3.5 else min(2.0, max(0.0, dur - 3.0))
-        s1 = min(dur, s0 + 3.0) if dur > 0.5 else 3.0
+    dur = _probe_duration(vid_src)
+    if dur > 0.25:
+        cap = round(max(0.2, dur - 0.05), 2)
+        if use_custom:
+            s0 = 0.0 if cap <= 3.5 else min(2.0, max(0.0, round(cap - 3.0, 2)))
+            s1 = round(min(cap, s0 + 3.0), 2)
+        elif cap >= 43.0:
+            s0, s1 = 40.0, 43.0
+        else:
+            s0 = max(0.0, round(cap - 3.0, 2))
+            s1 = cap
+        if s1 - s0 < 0.2:
+            s0 = max(0.0, round(s1 - 0.2, 2))
     else:
-        s0, s1 = 40.0, 43.0
-    mid = round(s0 + (s1 - s0) * 0.48, 2)
+        s0, s1 = (0.0, 3.0) if use_custom else (40.0, 43.0)
+    span = max(0.2, s1 - s0)
+    cue_start = round(s0 + min(0.1, span * 0.1), 2)
+    mid = round(s0 + span * 0.5, 2)
+    if mid <= cue_start:
+        mid = round(cue_start + span * 0.35, 2)
+    cue_end = round(s1, 2)
+    if cue_end <= mid:
+        cue_end = round(mid + 0.05, 2)
 
-    orig_root_fn = registry.user_templates_root
-    registry.user_templates_root = lambda: tpl_root  # type: ignore[assignment]
-    try:
+    with registry.override_user_templates_root(tpl_root):
         proj = f'clone_prev_{template_id}_{lang}'
         pdir = directory(proj)
         pdir.mkdir(parents=True, exist_ok=True)
         cues = (
             [
-                PackagingCue(start=round(s0 + 0.1, 2), end=mid, text='走过低谷之后，'),
-                PackagingCue(start=mid, end=round(s1, 2), text='回升才更有意思。'),
+                PackagingCue(start=cue_start, end=mid, text='走过低谷之后，'),
+                PackagingCue(start=mid, end=cue_end, text='回升才更有意思。'),
             ]
             if lang == 'zh'
             else [
-                PackagingCue(start=round(s0 + 0.1, 2), end=mid, text='After every tough downswing,'),
-                PackagingCue(start=mid, end=round(s1, 2), text='the upswing feels effortless.'),
+                PackagingCue(start=cue_start, end=mid, text='After every tough downswing,'),
+                PackagingCue(start=mid, end=cue_end, text='the upswing feels effortless.'),
             ]
         )
         draft = Draft(
@@ -661,8 +720,6 @@ def render_clone_preview(
         if res.get('template') != template_id:
             raise UserFacingError(f'试渲染未命中目标模板（{res.get("template_render")}）')
         rendered = pdir / 'output' / 'studio' / f'{template_id}_{lang}.mp4'
-    finally:
-        registry.user_templates_root = orig_root_fn
 
     prev_dir = template_dir / 'preview'
     prev_dir.mkdir(parents=True, exist_ok=True)
@@ -787,6 +844,11 @@ def start_clone_job(
                 state['preview_zh_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview.mp4?r=1'
                 state['preview_en_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview_en.mp4?r=1'
                 state['poster_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/poster.webp?r=1'
+        except UserFacingError as exc:
+            logger.warning('Template clone job %s failed (user-facing): %s', job_id, exc)
+            with _jobs_lock:
+                state['status'] = 'failed'
+                state['error'] = str(exc)
         except Exception as exc:
             logger.exception('Template clone job %s failed', job_id)
             with _jobs_lock:
