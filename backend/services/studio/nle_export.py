@@ -942,11 +942,18 @@ def _candidate_draft_roots() -> dict[Literal['jianying', 'capcut'], list[Path]]:
     return {'jianying': [], 'capcut': []}
 
 
+def _safe_is_dir(path: Path) -> bool:
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
 def detect_local_nle_draft_dirs() -> dict[str, dict[str, Any]]:
     """Detect local JianyingPro / CapCut Desktop draft directories on desktop machines."""
     out: dict[str, dict[str, Any]] = {}
     for app_key, candidates in _candidate_draft_roots().items():
-        found = next((p for p in candidates if p.is_dir()), None)
+        found = next((p for p in candidates if _safe_is_dir(p)), None)
         out[app_key] = {
             'detected': found is not None,
             'path': str(found) if found else '',

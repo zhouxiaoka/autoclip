@@ -469,7 +469,7 @@ def _is_job_duration_exceeded(event: dict, hint: Optional[dict]) -> bool:
 def _is_benign_non_crash(event: dict, hint: Optional[dict]) -> bool:
     """Drop benign user-initiated cancellations and expected reference-URL download rejections."""
     exc_type = _exception_type_name(event, hint)
-    if exc_type == "ProjectDeleted":
+    if exc_type in {"ProjectDeleted", "JobStopped"}:
         return True
     if exc_type == "UserFacingError":
         for frame in _event_frames(event):

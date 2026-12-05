@@ -172,7 +172,7 @@ export const contextHintFor = (
   size?: { params_b?: number | null; context_tokens?: number | null; id?: string } | null,
 ) => {
   if (!key) return ''
-  const local = PROVIDERS[key].local
+  const local = PROVIDERS[key]?.local
   if (local || (key === 'compatible' && isLocalAddress(baseUrl))) {
     const params = size?.params_b
     const context = size?.context_tokens

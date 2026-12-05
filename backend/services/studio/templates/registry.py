@@ -157,15 +157,29 @@ def _version_tuple(version: str) -> tuple[int, ...]:
 
 
 def load_user_templates(root: Path | None = None) -> dict[str, LoadedTemplate]:
-    """Scan user-installed templates; invalid folders are skipped rather than crashing."""
+    """Scan user-installed templates; invalid or unreadable folders are skipped rather than crashing."""
     base = root if root is not None else user_templates_root()
-    if not base.is_dir():
+    try:
+        if not base.is_dir():
+            return {}
+        entries = list(base.iterdir())
+    except OSError as error:
+        logger.warning('Skipping unreadable user templates directory %s: %s', base, error)
         return {}
+    folders: list[Path] = []
+    for path in entries:
+        if path.name.startswith(('.', '_')):
+            continue
+        try:
+            if path.is_dir():
+                folders.append(path)
+        except OSError as error:
+            logger.warning('Skipping unreadable user template entry %s: %s', path.name, error)
     found: dict[str, LoadedTemplate] = {}
-    for folder in sorted(path for path in base.iterdir() if path.is_dir() and not path.name.startswith(('.', '_'))):
+    for folder in sorted(folders):
         try:
             spec = load_folder(folder)
-        except TemplateRegistryError as error:
+        except (TemplateRegistryError, OSError) as error:
             logger.warning('Skipping invalid user template %s: %s', folder.name, error)
             continue
         found[spec.id] = LoadedTemplate(

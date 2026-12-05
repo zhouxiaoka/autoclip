@@ -7,8 +7,10 @@ import logging
 import os
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 from sqlalchemy import create_engine, event
+from sqlalchemy.exc import OperationalError as SAOperationalError
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.pool import StaticPool, NullPool
 from sqlalchemy.engine import make_url
@@ -90,10 +92,59 @@ def create_database_engine(database_url):
     return database_engine
 
 
+_SQLITE_TRANSIENT_MARKERS = (
+    'database is locked',
+    'database table is locked',
+    'database schema is locked',
+    'disk i/o error',
+    'unable to open database file',
+)
+_SQLITE_CORRUPT_MARKERS = (
+    'database disk image is malformed',
+    'file is not a database',
+)
+_SQLITE_RETRY_DELAYS = (0.08, 0.2, 0.45)
+
+
+def is_transient_sqlite_operational_error(exc: BaseException) -> bool:
+    """True for transient SQLite lock/busy/I/O errors worth a short retry (8N/8P/92/8V)."""
+    if not isinstance(exc, (SAOperationalError, sqlite3.OperationalError)):
+        return False
+    msg = str(exc).lower()
+    if any(marker in msg for marker in _SQLITE_CORRUPT_MARKERS):
+        logging.getLogger(__name__).error(
+            'SQLite database file appears corrupted (%s); backup/rebuild autoclip.db required',
+            msg[:120],
+        )
+        return False
+    return any(marker in msg for marker in _SQLITE_TRANSIENT_MARKERS)
+
+
+class RetryingSQLiteSession(Session):
+    """Session that retries commit() on brief SQLite lock/IO contention (Windows AV / multi-thread)."""
+
+    def commit(self) -> None:
+        for attempt, delay in enumerate((*_SQLITE_RETRY_DELAYS, None)):
+            try:
+                super().commit()
+                return
+            except (SAOperationalError, sqlite3.OperationalError) as exc:
+                if delay is None or not is_transient_sqlite_operational_error(exc):
+                    raise
+                logging.getLogger(__name__).warning(
+                    'Transient SQLite OperationalError on commit (attempt %d/%d), retrying in %.2fs',
+                    attempt + 1,
+                    len(_SQLITE_RETRY_DELAYS),
+                    delay,
+                )
+                time.sleep(delay)
+
+
 engine = create_database_engine(DATABASE_URL)
 
 # 创建会话工厂
 SessionLocal = sessionmaker(
+    class_=RetryingSQLiteSession,
     autocommit=False,
     autoflush=False,
     bind=engine
