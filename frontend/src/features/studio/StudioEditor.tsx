@@ -501,6 +501,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   const jobs = workspace.jobs.filter(j => j.draft_id === draftId)
   const selectedVariant = variantId ? workspace.output_variants?.find(v => v.id === variantId && v.draft_id === draftId) : undefined
+  const fallbackVariant = selectedVariant || workspace.output_variants?.find(v => v.draft_id === draftId && v.html_template)
+  const effectiveTemplate = draft?.html_template || fallbackVariant?.html_template || 'classic'
   const editJobId = searchParams.get('export') || selectedVariant?.render_job_id
   const versionJobs = editJobId ? jobs.filter(j => j.job_id === editJobId) : jobs
   const standalone = !workspace.output_variants?.some(item => item.draft_id === draftId)
@@ -826,6 +828,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
           <EditorInspector
             templateEditable={templatesOn}
+            effectiveTemplate={effectiveTemplate}
             activeTab={inspectorTab}
             onTabChange={setInspectorTab}
             draft={draft}
