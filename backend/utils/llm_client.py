@@ -81,7 +81,7 @@ class LLMClient:
             logger.error("LLM调用失败: %s", sanitize_exception_text(e))
             raise log_safe_exception(e) from None
     
-    def call_with_retry(self, prompt: str, input_data: Any = None, max_retries: int = 3) -> str:
+    def call_with_retry(self, prompt: str, input_data: Any = None, max_retries: int = 3, **kwargs) -> str:
         """
         带重试机制的API调用
         
@@ -94,8 +94,8 @@ class LLMClient:
             模型响应文本
         """
         try:
-            return self.llm_manager.call_with_retry(prompt, input_data, max_retries)
-        except (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted):
+            return self.llm_manager.call_with_retry(prompt, input_data, max_retries, **kwargs)
+        except (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted, ModelResponseInvalid):
             raise
         except Exception as e:
             logger.error("LLM重试调用失败: %s", sanitize_exception_text(e))

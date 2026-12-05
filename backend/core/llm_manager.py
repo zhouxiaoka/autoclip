@@ -703,6 +703,7 @@ class LLMManager:
         rounds. Candidate model is per-call state only.
         """
         from backend.core import llm_telemetry
+        from backend.core.job_budget import set_job_preferred_model
         from backend.core.llm_degrade import (
             call_note_same_provider_degrade,
             candidates_for_call,
@@ -713,6 +714,7 @@ class LLMManager:
             http_attempts_per_call,
             remember_chunk_error,
             resolve_model_source,
+            routing_provider_id,
             should_degrade_to_next,
             single_attempt_cap_active,
             timeout_fail_fast_active,
@@ -727,10 +729,12 @@ class LLMManager:
         from backend.core.upstream_errors import UpstreamErrorType
         import time
 
+        response_validator = kwargs.pop("response_validator", None)
         route = self._snapshot_call_route()
         settings = route.settings
         source = resolve_model_source(settings)
         candidates = candidates_for_call(settings)
+        provider_slug = routing_provider_id(settings)
         last_error: Exception | None = None
         attempt = 0
         from backend.core.llm_emit import begin_logical_call
@@ -746,7 +750,12 @@ class LLMManager:
                         )
                     token = llm_telemetry.set_retry_count(attempt)
                     try:
-                        return self.call(prompt, input_data, model=model, _route=route, **kwargs)
+                        raw_response = self.call(prompt, input_data, model=model, _route=route, **kwargs)
+                        if callable(response_validator):
+                            response_validator(raw_response)
+                        if index > 0 and model and provider_slug:
+                            set_job_preferred_model("analysis", provider_slug, str(model))
+                        return raw_response
                     except Exception as error:
                         from backend.core.job_budget import JobDurationExceeded, promote_if_budget_spent
                         if isinstance(error, JobDurationExceeded):
@@ -786,19 +795,20 @@ class LLMManager:
                                     )
                                 raise
                             logger.warning(
-                                "frequency rate limit on %s, trying next same-provider candidate",
+                                "upstream/model failure (%s) on %s, trying next same-provider candidate",
+                                kind,
                                 sanitize_model(str(model or "")) or "model",
                             )
                             call_note_same_provider_degrade(self)
-                            if retryable:
-                                delay = backoff_seconds(retry_after, attempt) if info.retryable else (2 ** attempt)
+                            if retryable and info.retryable:
+                                delay = backoff_seconds(retry_after, attempt)
                                 logger.warning(
-                                    "第%s次调用失败（%s，http=%s），%.1fs 后重试: %s",
+                                    "第%s次调用失败（%s，http=%s），%.1fs 后切换候选模型重试: %s",
                                     attempt + 1, kind, status, delay,
                                     llm_telemetry.sanitize_exception_text(error),
                                 )
                                 time.sleep(delay)
-                                attempt += 1
+                            attempt += 1
                             break
                         if not retryable or attempt >= budget - 1:
                             if attempt:
