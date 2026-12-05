@@ -245,6 +245,28 @@ def collect_sse(lines: Any) -> CollectedChat:
     return CollectedChat(content, usage, finish, model)
 
 
+def _raise_if_envelope_error(data: dict[str, Any]) -> None:
+    """Raise StreamError for HTTP 200 JSON error envelopes lacking ``choices``.
+
+    Handles both OpenAI-style ``{"error": ...}`` and gateway wrapper envelopes like
+    PoYo / OneAPI ``{"code": 400/401/402/500, "msg": "..."}`` returned with HTTP 200.
+    """
+    if data.get("choices"):
+        return
+    if data.get("error"):
+        err = data["error"]
+        status = _status_of_error_object(err)
+        message = err.get("message") if isinstance(err, dict) else str(err)
+        raise StreamError(str(message or err), status_code=status, body=data)
+    raw_code = data.get("code")
+    if raw_code is None:
+        raw_code = data.get("status")
+    status_code = _coerce_status(raw_code)
+    if status_code is not None and status_code >= 400:
+        msg = data.get("message") or data.get("msg") or f"upstream error {status_code}"
+        raise StreamError(str(msg), status_code=status_code, body=data)
+
+
 def collect_sdk(response: Any) -> CollectedChat:
     """Read an SDK stream, or the completion object a host returned instead.
 
@@ -267,11 +289,7 @@ def collect_sdk(response: Any) -> CollectedChat:
                 _close(response)
         if not isinstance(data, dict):
             raise ValueError("completion was not an object")
-        if data.get("error") and not data.get("choices"):
-            err = data["error"]
-            status = _status_of_error_object(err)
-            message = err.get("message") if isinstance(err, dict) else str(err)
-            raise StreamError(str(message or err), status_code=status, body=data)
+        _raise_if_envelope_error(data)
         return from_chat_json(data)
     with budget_watch(response):
         try:
@@ -284,6 +302,7 @@ def from_chat_json(data: Any) -> CollectedChat:
     """One non-stream chat body. Missing choices raise, as the old indexing did."""
     if not isinstance(data, dict):
         raise ValueError("completion was not an object")
+    _raise_if_envelope_error(data)
     choice = data["choices"][0]
     message = choice["message"]
     content = message["content"]
@@ -359,6 +378,7 @@ def read_completion_response(response: Any) -> dict[str, Any]:
         data = json.loads(text)
         if not isinstance(data, dict):
             raise ValueError("completion was not an object")
+        _raise_if_envelope_error(data)
         return data
 
 
@@ -573,8 +593,7 @@ def _collect_requests(response: Any) -> CollectedChat:
         except Exception:  # noqa: BLE001 - a mislabeled SSE body is not JSON
             data = None
         if isinstance(data, dict):
-            if data.get("error") and not data.get("choices"):
-                raise StreamError(str(data.get("error")), body=data)
+            _raise_if_envelope_error(data)
             return from_chat_json(data)
     text = getattr(response, "text", None)
     if text is None and hasattr(response, "content"):

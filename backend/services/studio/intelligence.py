@@ -418,16 +418,11 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                     elif (
                         error.code == 400
                         and any(k in body for k in ('enable_thinking', 'thinking', 'think', 'reasoning_effort'))
-                        and (
-                            _rejects_thinking_param(type('E', (), {'status_code': 400, '__str__': lambda self: detail})())
-                            or is_local_url(base)
-                        )
                     ):
                         error.close()
                         read_detail['text'] = None
-                        if is_local_url(base):
-                            from backend.core.llm_providers import record_thinking_param_rejection
-                            record_thinking_param_rejection(base, model)
+                        from backend.core.llm_providers import record_thinking_param_rejection
+                        record_thinking_param_rejection(base, model)
                         _telem['retries'] += 1
                         body = {k: v for k, v in body.items() if k not in ('enable_thinking', 'thinking', 'think', 'reasoning_effort')}
                         result = load(body)
