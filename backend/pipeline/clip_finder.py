@@ -75,6 +75,121 @@ CLOUD_WINDOW = WindowSize(WINDOW_SEC, OVERLAP_SEC, WINDOW_CHARS, 'cloud')
 # The overlap keeps the cloud ratio (4 min per 60 min).
 LOCAL_WINDOW_SEC = 20 * 60
 LOCAL_WINDOW = WindowSize(LOCAL_WINDOW_SEC, OVERLAP_SEC * LOCAL_WINDOW_SEC / WINDOW_SEC, 12_000, 'local')
+_MIN_LOCAL_CHARS = 800
+_OLLAMA_PROBE_TIMEOUT_SEC = 0.6
+
+
+def _normalize_ollama_model_name(name: str) -> str:
+    """Resolve an omitted Ollama tag to `:latest` (ignoring colons in registry host:port)."""
+    cleaned = name.strip().lower()
+    if not cleaned:
+        return ''
+    last_segment = cleaned.rsplit('/', 1)[-1]
+    return cleaned if ':' in last_segment else f'{cleaned}:latest'
+
+
+_OLLAMA_COLD_DEFAULT_CTX = 4_096
+
+
+def _parse_ollama_num_ctx(parameters: object) -> int | None:
+    if not isinstance(parameters, str):
+        return None
+    for line in parameters.splitlines():
+        parts = line.strip().split()
+        if len(parts) >= 2 and parts[0].lower() == 'num_ctx' and parts[1].isdigit():
+            val = int(parts[1])
+            if val > 0:
+                return val
+    return None
+
+
+def _parse_ollama_model_info_ctx(model_info: object) -> int | None:
+    if not isinstance(model_info, dict):
+        return None
+    for key, val in model_info.items():
+        if isinstance(key, str) and key.endswith('.context_length') and isinstance(val, int) and val > 0:
+            return val
+    return None
+
+
+def _ollama_context_length(settings: dict[str, Any]) -> int | None:
+    """Best-effort read of the active Ollama model's context_length via /api/ps, then /api/show.
+
+    Returns None for non-Ollama endpoints or when Ollama is unreachable (so unit tests and
+    16K+ setups keep LOCAL_WINDOW = 12,000 chars unchanged).
+    """
+    import os
+    from urllib.parse import urlsplit
+
+    preset = str(settings.get('llm_provider_preset') or settings.get('connection_provider') or '').strip().lower()
+    base_url = str(settings.get('openai_base_url') or settings.get('base_url') or '').strip()
+    if preset != 'ollama' and '11434' not in base_url:
+        return None
+    raw_target = str(settings.get('model_name') or settings.get('model') or '').strip()
+    target_model = _normalize_ollama_model_name(raw_target)
+    raw_env = os.environ.get('OLLAMA_CONTEXT_LENGTH', '').strip()
+    env_ctx = int(raw_env) if raw_env.isdigit() and int(raw_env) > 0 else None
+    if base_url:
+        try:
+            parsed = urlsplit(base_url)
+            if parsed.scheme in ('http', 'https') and parsed.netloc:
+                import httpx
+                root = f'{parsed.scheme}://{parsed.netloc}'
+                resp = httpx.get(f'{root}/api/ps', timeout=_OLLAMA_PROBE_TIMEOUT_SEC, trust_env=False)
+                if resp.status_code == 200:
+                    models = (resp.json() or {}).get('models') or []
+                    matched = None
+                    if isinstance(models, list):
+                        if target_model:
+                            for item in models:
+                                if not isinstance(item, dict):
+                                    continue
+                                name = _normalize_ollama_model_name(str(item.get('name') or item.get('model') or ''))
+                                if name == target_model:
+                                    matched = item
+                                    break
+                        elif len(models) == 1 and isinstance(models[0], dict):
+                            matched = models[0]
+                    if matched is not None:
+                        ctx = matched.get('context_length')
+                        if isinstance(ctx, int) and ctx > 0:
+                            return ctx
+                    # Model is not currently loaded (cold); query /api/show for Modelfile num_ctx
+                    # or cap at Ollama's cold runtime default when OLLAMA_CONTEXT_LENGTH is unset.
+                    if raw_target:
+                        show = httpx.post(
+                            f'{root}/api/show',
+                            json={'model': raw_target},
+                            timeout=_OLLAMA_PROBE_TIMEOUT_SEC,
+                            trust_env=False,
+                        )
+                        if show.status_code == 200:
+                            payload = show.json() or {}
+                            param_ctx = _parse_ollama_num_ctx(payload.get('parameters'))
+                            if param_ctx is not None:
+                                return param_ctx
+                            if env_ctx is not None:
+                                return env_ctx
+                            arch_ctx = _parse_ollama_model_info_ctx(payload.get('model_info'))
+                            return min(arch_ctx, _OLLAMA_COLD_DEFAULT_CTX) if arch_ctx else _OLLAMA_COLD_DEFAULT_CTX
+        except Exception:  # noqa: BLE001 - best-effort local probe
+            pass
+    return env_ctx
+
+
+def _local_window_for_settings(settings: dict[str, Any]) -> WindowSize:
+    """Shrink LOCAL_WINDOW.chars when Ollama reports a smaller active context_length (e.g. 4096)."""
+    ctx = _ollama_context_length(settings)
+    if ctx is None or ctx >= 16_384:
+        return LOCAL_WINDOW
+    # Reserve ~1,500 tokens for instructions + JSON reply, and ~1.6 chars/token for CJK+EN subtitles.
+    safe_chars = max(_MIN_LOCAL_CHARS, min(LOCAL_WINDOW.chars, int((ctx - 1_500) * 1.6)))
+    if safe_chars >= LOCAL_WINDOW.chars:
+        return LOCAL_WINDOW
+    scale = safe_chars / LOCAL_WINDOW.chars
+    scaled_seconds = max(60.0, round(LOCAL_WINDOW.seconds * scale, 1))
+    scaled_overlap = max(3.0, round(LOCAL_WINDOW.overlap * scale, 1))
+    return WindowSize(scaled_seconds, scaled_overlap, safe_chars, 'local')
 
 
 def window_size() -> WindowSize:
@@ -84,7 +199,9 @@ def window_size() -> WindowSize:
         from backend.core.local_presets import is_local_model
         manager = get_llm_manager()
         manager.get_current_provider_info()  # picks up a model switched in settings since the last call
-        return LOCAL_WINDOW if is_local_model(manager.settings) else CLOUD_WINDOW
+        if is_local_model(manager.settings):
+            return _local_window_for_settings(manager.settings)
+        return CLOUD_WINDOW
     except Exception as error:  # noqa: BLE001 - unknown provider: keep the established cloud windows
         logger.debug('Clip finder window size falls back to cloud: %s', error)
         return CLOUD_WINDOW

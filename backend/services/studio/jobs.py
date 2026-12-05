@@ -2045,6 +2045,18 @@ def _auto_generate(project_id, plan):
             if coverage and 'selection' in coverage:
                 data['generation']['game_selection'] = coverage
             if not variants:
+                if derived_drafts or events:
+                    store.settle_attempt(
+                        data,
+                        kind='partial',
+                        error='只找到适合作为素材的短高光，已保存在下方片段列表中，可继续剪辑。',
+                        error_code='validation',
+                        failure_stage='production',
+                        route=_generation_route(data.get('plan')),
+                        skipped=skipped,
+                        duration_ms=round((monotonic() - started) * 1000),
+                        guard=lambda d: _still_this_run(d, attempt_id, run_id),
+                    )
                 return
             attempts.own_outputs(data, variants)  # produced by this run's attempt and its plan
             data['output_variants'].extend(variants)
@@ -2053,6 +2065,9 @@ def _auto_generate(project_id, plan):
             data['analysis'] = {**store.attempt_identity(data.get('analysis'), data.get('generation')), **carry_phase(data.get('analysis'), data.get('generation')), **carry_screening(data.get('analysis'), data.get('generation')), **_carried_progress(data.get('analysis')), 'status': 'running', 'phase': 'rendering', 'run_id': (data.get('analysis') or {}).get('run_id'), 'message': '正在生成可发布成片', 'instance': store.INSTANCE, 'created_at': store.now()}
         store.change(project_id, persist)
         if not variants:
+            if derived_drafts or events:
+                mark_project(project_id, 'completed')
+                return
             raise UserFacingError('只找到适合作为素材的短高光，已保存在下方片段列表中，可继续剪辑。')
         _dispatch_pending_variants(project_id)
     except project_cancellation.JobStopped:

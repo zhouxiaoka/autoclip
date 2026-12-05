@@ -116,6 +116,7 @@ def test_window_size_falls_back_to_cloud_when_the_manager_is_unavailable(monkeyp
 
 def test_local_model_sends_the_35_minute_transcript_in_small_windows(monkeypatch, tmp_path):
     import backend.core.llm_manager as llm_manager
+    monkeypatch.setattr(clip_finder, '_ollama_context_length', lambda _s: None)
     monkeypatch.setattr(llm_manager, 'get_llm_manager', lambda: _Manager({'llm_provider': 'openai', 'llm_provider_preset': 'ollama',
                                                                           'openai_base_url': 'http://localhost:11434/v1'}))
     sent, call = _record_calls()
