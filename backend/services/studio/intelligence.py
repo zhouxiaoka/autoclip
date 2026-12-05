@@ -354,10 +354,31 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                 except (chatgpt_siwc.SIWCError, ResponsesTransportError) as exc:
                     if exc.code == 'timeout':
                         raise TimeoutError(exc.message) from None
-                    code = 'authentication' if exc.code == 'subscription_reconnect' else (
-                        'insufficient_quota' if exc.code == 'subscription_quota' else 'connection'
+                    if exc.code == 'subscription_reconnect' or exc.http_status in (401, 403):
+                        raise failure('authentication', exc.message, exc.http_status) from None
+                    if exc.code == 'subscription_quota' or exc.http_status == 402:
+                        raise failure('insufficient_quota', exc.message, exc.http_status) from None
+                    if exc.http_status in (400, 422):
+                        low_msg = (exc.message or '').lower()
+                        if any(tok in low_msg for tok in ('image', 'vision', 'multimodal', 'unsupported', 'media')):
+                            raise failure(
+                                'vision_unsupported',
+                                '当前 ChatGPT 订阅通道不支持图片输入，已自动退回字幕分析或请改用支持视觉的 API 模型。',
+                                exc.http_status,
+                            ) from None
+                        raise failure('provider_error', exc.message, exc.http_status) from None
+                    siwc_code = (
+                        'rate_limited' if exc.http_status == 429
+                        else 'provider_error' if (exc.http_status and exc.http_status >= 500)
+                        else 'connection'
                     )
-                    raise failure(code, exc.message, exc.http_status) from None
+                    transient = (
+                        exc.http_status in (408, 429, 500, 502, 503, 504, 520, 524)
+                        or exc.code in ('connection', 'provider_error', 'invalid_stream', 'stream_error', 'upstream_unavailable')
+                    )
+                    if transient:
+                        raise _SIWCRetryableVisionError(siwc_code, exc.message, exc.http_status) from None
+                    raise failure(siwc_code, exc.message, exc.http_status) from None
                 return {
                     'choices': [{'message': {'content': res.content}, 'finish_reason': res.finish_reason or 'stop'}],
                     'usage': res.usage,
@@ -392,6 +413,13 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
 
     def failure(code, message, status=None):
         return VisionRequestError(code, message, elapsed_seconds=time.monotonic()-started, http_status=status)
+
+    class _SIWCRetryableVisionError(Exception):
+        def __init__(self, code: str, message: str, status: int | None = None):
+            super().__init__(message)
+            self.code = code
+            self.message = message
+            self.status = status
 
     # A 400 that already consumed the body (max_tokens probe) must still be classifiable.
     read_detail = {'text': None}
@@ -439,6 +467,29 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                         result = load(body)
                     else:
                         raise
+            except _SIWCRetryableVisionError as error:
+                from backend.core.job_budget import JobDurationExceeded, budget_expired
+                from backend.core.llm_degrade import consume_chunk_call
+                if budget_expired():
+                    raise JobDurationExceeded() from None
+                if allow_frame_stepdown and not tried_frame_stepdown:
+                    reduced = _step_down_vision_frames(content)
+                    if reduced is not None:
+                        tried_frame_stepdown = True
+                        content = reduced
+                        _telem['retries'] += 1
+                        logger.warning('SIWC vision transient error (%s); retrying once with reduced frames', error.code)
+                        checkpoint()
+                        body = build_body(model)
+                        continue
+                if not tried_transient_retry and consume_chunk_call():
+                    tried_transient_retry = True
+                    _telem['retries'] += 1
+                    logger.warning('SIWC vision transient error (%s); retrying once after backoff', error.code)
+                    checkpoint()
+                    time.sleep(1.0)
+                    continue
+                raise failure(error.code, error.message, error.status) from None
             except TimeoutError:
                 from backend.core.job_budget import JobDurationExceeded, budget_expired
                 if budget_expired():
