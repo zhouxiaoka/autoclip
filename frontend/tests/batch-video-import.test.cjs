@@ -52,6 +52,7 @@ async function fixture(options = {}) {
         return { item: batch.items.find(item => item.id === id) }
       },
       patchImportQueueItem: async (id, body) => {
+        if (options.patchQueue) await options.patchQueue(id, body, queueCalls.patch.length + 1)
         queueCalls.patch.push({ id, body })
         durable = { ...durable, batches: durable.batches.map(batch => ({ ...batch,
           items: batch.items.map(item => item.id === id ? { ...item, ...body } : item) })) }
@@ -454,6 +455,43 @@ test('a remote window edit is not overwritten by stale local state on Start', as
     assert.equal(view.durable().batches[0].items[1].source_window, 'first')
     assert.equal(view.queueCalls.upload.map(call => call.file.name).join(','), 'a.mp4,b.mp4')
   } finally { release(); await view.close() }
+})
+
+
+test('a pending remote window edit does not overwrite a newer local selection', async () => {
+  let releaseUpload, enteredUpload
+  const uploading = new Promise(resolve => { enteredUpload = resolve })
+  const uploadGate = new Promise(resolve => { releaseUpload = resolve })
+  let releasePatch, enteredPatch
+  const patching = new Promise(resolve => { enteredPatch = resolve })
+  const patchGate = new Promise(resolve => { releasePatch = resolve })
+  const view = await fixture({ persistent: true,
+    queueUpload: async (_id, _file, n) => { if (n === 1) { enteredUpload(); await uploadGate } },
+    patchQueue: async () => { enteredPatch(); await patchGate } })
+  try {
+    await view.pick([view.file('a.mp4'), view.file('b.mp4')])
+    await consent(view)
+    await act(async () => button(view.host, 'batchImport.start').click())
+    await uploading
+    await click(button(view.host, 'batchImport.pause'))
+    releaseUpload(); await flush(); await flush()
+
+    const remoteB = view.durable().batches[0].items[1].id
+    const remoteWindow = view.host.querySelector(`[data-durable-id="${remoteB}"] select`)
+    remoteWindow.value = 'review'
+    await act(async () => remoteWindow.dispatchEvent(new window.Event('change', { bubbles: true })))
+    await patching
+
+    const localWindow = view.host.querySelector(`[data-batch-id="${view.queue.items[1].id}"] select`)
+    localWindow.value = 'first'
+    await act(async () => localWindow.dispatchEvent(new window.Event('change', { bubbles: true })))
+    releasePatch(); await flush(); await flush()
+    assert.equal(view.queue.items[1].window, 'first')
+
+    await click(button(view.host, 'batchImport.start'))
+    assert.equal(view.durable().batches[0].items[1].source_window, 'first')
+    assert.equal(view.queueCalls.upload.map(call => call.file.name).join(','), 'a.mp4,b.mp4')
+  } finally { releaseUpload(); releasePatch(); await view.close() }
 })
 
 
