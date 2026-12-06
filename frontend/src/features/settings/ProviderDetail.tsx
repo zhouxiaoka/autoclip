@@ -20,6 +20,7 @@ import {
 } from './providerCatalogView'
 import { providerIcon } from './providerIcons'
 import ProviderQualityMarks from './providerQualityMarks'
+import { certifiedBadgeText, isCertifiedProvider } from './certifiedPresets'
 import { enabledModelIds } from './modelVisibility'
 import { NEUTRAL_PROVIDER_COPY, promotionAllowsUpsell, promotionBadge, promotionRegisterUrl } from './sponsorPromoState'
 import { rechargeTarget } from '../studio/failureAction'
@@ -155,6 +156,9 @@ export default function ProviderDetail({
           )}
           {name}
           {kind === 'oauth_subscription' && <span className="ac-badge">Beta</span>}
+          {isCertifiedProvider(preset.id) && (
+            <span className="ac-badge" data-certified-preset="1">{certifiedBadgeText()}</span>
+          )}
           {showPromo && (
             customBadge !== undefined
               ? (customBadge ? <span className="ac-badge" data-promo="sponsor">{customBadge}</span> : null)

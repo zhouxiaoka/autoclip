@@ -2887,5 +2887,7 @@
   "停止制作": "Parar geração",
   "已手动停止处理，可随时重试。": "Processamento interrompido manualmente. Você pode tentar novamente quando quiser.",
   "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "Progresso salvo. Recarregue ou troque sua chave de API e clique em Continuar para retomar do ponto salvo.",
-  "字幕识别暂不可用，已自动切换为画面分析继续制作。": "A transcrição de legendas está temporariamente indisponível; alternamos automaticamente para análise visual para continuar."
+  "字幕识别暂不可用，已自动切换为画面分析继续制作。": "A transcrição de legendas está temporariamente indisponível; alternamos automaticamente para análise visual para continuar.",
+  "settings.certified.badge": "Recomendado · Comprovado",
+  "settings.certified.weak_model_hint": "Este modelo tem maior chance de expirar ou falhar em análises estruturadas. Para mais estabilidade, prefira um modelo marcado como Recomendado · Comprovado."
 }

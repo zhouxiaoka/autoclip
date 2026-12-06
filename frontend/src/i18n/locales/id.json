@@ -2887,5 +2887,7 @@
   "停止制作": "Hentikan pembuatan",
   "已手动停止处理，可随时重试。": "Pemrosesan dihentikan secara manual. Anda dapat mencoba lagi kapan saja.",
   "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "Progres tersimpan. Isi saldo atau ganti API key, lalu klik Lanjutkan untuk meneruskan dari titik terakhir.",
-  "字幕识别暂不可用，已自动切换为画面分析继续制作。": "Transkripsi subtitle sementara tidak tersedia; otomatis beralih ke analisis visual untuk melanjutkan."
+  "字幕识别暂不可用，已自动切换为画面分析继续制作。": "Transkripsi subtitle sementara tidak tersedia; otomatis beralih ke analisis visual untuk melanjutkan.",
+  "settings.certified.badge": "Direkomendasikan · Teruji",
+  "settings.certified.weak_model_hint": "Model ini lebih rentan timeout atau gagal format saat analisis terstruktur. Untuk hasil lebih stabil, pilih model bertanda Direkomendasikan · Teruji."
 }

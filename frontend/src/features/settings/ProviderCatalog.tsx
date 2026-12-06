@@ -9,6 +9,7 @@ import {
 } from './providerCatalogView'
 import { providerIcon } from './providerIcons'
 import ProviderQualityMarks from './providerQualityMarks'
+import { certifiedBadgeText, isCertifiedProvider } from './certifiedPresets'
 import { promotionAllowsUpsell, promotionBadge, promotionRecommends, promotionRegisterUrl } from './sponsorPromoState'
 
 const FILTER_KEY: Record<CapabilityFilter, string> = {
@@ -124,6 +125,9 @@ function ProviderCard({
                   preset.dynamic
                     ? (preset.sponsor.offer ? <span className="ac-badge">{preset.sponsor.offer}</span> : null)
                     : <span className="ac-badge">{t('settings.providers.badge.sponsor')}</span>
+                )}
+                {isCertifiedProvider(preset.id) && !recommended && (
+                  <span className="ac-badge" data-certified-preset="1">{certifiedBadgeText()}</span>
                 )}
               </>
             )}
