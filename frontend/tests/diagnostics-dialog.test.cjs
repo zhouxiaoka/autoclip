@@ -86,17 +86,14 @@ async function mount(entry, render) {
     'analytics/flags.ts': { flagAssigned: () => false, flagEnabled: () => false, useFlag: () => true },
     'analytics/studio.ts': { trackLegacyEntry() {} },
   }
-  const restore = installGlobals({
-    window, document: window.document, navigator: window.navigator, localStorage: window.localStorage,
-    HTMLElement: window.HTMLElement, Element: window.Element, Node: window.Node,
-    SVGElement: window.SVGElement, ShadowRoot: window.ShadowRoot, MessageChannel: window.MessageChannel,
-    getComputedStyle: window.getComputedStyle.bind(window), ResizeObserver: window.ResizeObserver,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  })
+  const nativeSetTimeout = globalThis.setTimeout
+  const nativeClearTimeout = globalThis.clearTimeout
+  const nativeSetInterval = globalThis.setInterval
+  const nativeClearInterval = globalThis.clearInterval
   const timers = new Set()
   const intervals = new Set()
   const trackedSetTimeout = (fn, ms, ...args) => {
-    const id = setTimeout(() => {
+    const id = nativeSetTimeout(() => {
       timers.delete(id)
       fn(...args)
     }, ms)
@@ -105,17 +102,35 @@ async function mount(entry, render) {
   }
   const trackedClearTimeout = (id) => {
     timers.delete(id)
-    clearTimeout(id)
+    nativeClearTimeout(id)
   }
   const trackedSetInterval = (fn, ms, ...args) => {
-    const id = setInterval(fn, ms, ...args)
+    const id = nativeSetInterval(fn, ms, ...args)
     intervals.add(id)
     return id
   }
   const trackedClearInterval = (id) => {
     intervals.delete(id)
-    clearInterval(id)
+    nativeClearInterval(id)
   }
+  const trackedRaf = (fn) => trackedSetTimeout(() => fn(Date.now()), 0)
+  const trackedCancelRaf = (id) => trackedClearTimeout(id)
+  window.setTimeout = trackedSetTimeout
+  window.clearTimeout = trackedClearTimeout
+  window.setInterval = trackedSetInterval
+  window.clearInterval = trackedClearInterval
+  window.requestAnimationFrame = trackedRaf
+  window.cancelAnimationFrame = trackedCancelRaf
+  const restore = installGlobals({
+    window, document: window.document, navigator: window.navigator, localStorage: window.localStorage,
+    HTMLElement: window.HTMLElement, Element: window.Element, Node: window.Node,
+    SVGElement: window.SVGElement, ShadowRoot: window.ShadowRoot, MessageChannel: window.MessageChannel,
+    getComputedStyle: window.getComputedStyle.bind(window), ResizeObserver: window.ResizeObserver,
+    setTimeout: trackedSetTimeout, clearTimeout: trackedClearTimeout,
+    setInterval: trackedSetInterval, clearInterval: trackedClearInterval,
+    requestAnimationFrame: trackedRaf, cancelAnimationFrame: trackedCancelRaf,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  })
   const cache = new Map()
   const load = (file) => {
     if (cache.has(file)) return cache.get(file)
@@ -199,9 +214,9 @@ async function mount(entry, render) {
       try {
         await React.act(async () => { root.unmount() })
       } finally {
-        for (const id of timers) clearTimeout(id)
+        for (const id of timers) nativeClearTimeout(id)
         timers.clear()
-        for (const id of intervals) clearInterval(id)
+        for (const id of intervals) nativeClearInterval(id)
         intervals.clear()
         try { window.close() } finally { restore() }
       }

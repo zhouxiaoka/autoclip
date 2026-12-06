@@ -56,7 +56,51 @@ recognizer._generate_subtitle_whisper_local(video, subtitle, SpeechRecognitionCo
 body = subtitle.read_text(encoding="utf-8")
 assert "-->" in body and "months" in body.lower(), body
 if args.resources:
-    python_crt['loaded_after_real_transcription'] = loaded_paths(resources / 'python')
+    # Wave 2 2-5 runs faster-whisper in an isolated short-lived subprocess worker, so the
+    # parent process stays clean of native CTranslate2/msvcp140.dll. Verify both:
+    # (1) parent process loaded zero outside-portable-Python CRT modules, and
+    # (2) a real in-worker transcription (AUTOCLIP_WHISPER_IN_PROCESS=1, matching whisper_worker.py)
+    #     loads application-local msvcp140.dll from resources/python.
+    parent_loaded = loaded_paths(resources / 'python', require_msvcp=False)
+    python_crt['parent_isolated_no_msvcp'] = 'msvcp140.dll' not in parent_loaded
+    worker_env = os.environ.copy()
+    worker_env['AUTOCLIP_WHISPER_IN_PROCESS'] = '1'
+    worker_out = subprocess.check_output(
+        [
+            sys.executable,
+            '-c',
+            '''
+import json, os, sys
+from pathlib import Path
+resources = Path(sys.argv[1]).resolve(strict=True)
+scripts_dir = Path(sys.argv[2]).resolve(strict=True)
+sys.path.insert(0, str(resources))
+sys.path.insert(0, str(scripts_dir))
+from backend.services import whisper_runtime
+whisper_runtime.ensure_on_path()
+import huggingface_hub
+def no_network(*a, **k): raise AssertionError('cached inference must not access HuggingFace')
+huggingface_hub.snapshot_download = no_network
+from backend.utils.speech_recognizer import SpeechRecognizer, SpeechRecognitionConfig
+from windows_python_crt import loaded_paths
+root = Path(os.environ['AUTOCLIP_DATA_DIR'])
+out = root / 'worker_crt.srt'
+SpeechRecognizer.__new__(SpeechRecognizer)._generate_subtitle_whisper_local(
+    root / '真实语音 sample.mp4', out, SpeechRecognitionConfig(model='tiny')
+)
+body = out.read_text(encoding='utf-8')
+assert '-->' in body and 'months' in body.lower(), body
+print(json.dumps(loaded_paths(resources / 'python', require_msvcp=True)))
+''',
+            str(resources),
+            str(Path(__file__).resolve().parent),
+        ],
+        env=worker_env,
+        text=True,
+        encoding='utf-8',
+        timeout=180,
+    )
+    python_crt['loaded_after_real_transcription'] = json.loads(worker_out.strip().splitlines()[-1])
 # Also reproduce an already-installed incompatible PyAV in a fresh interpreter.
 # Keep the incompatible version separate: Windows locks loaded .pyd files.
 av19_dir = root / 'av19-runtime'

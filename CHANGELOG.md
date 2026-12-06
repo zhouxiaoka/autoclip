@@ -9,6 +9,40 @@
 
 _（本周尚无改动）_
 
+## [1.6.9] - 2026-12-05
+
+### 要点
+
+#### English
+- Major **pipeline stability & crash-resilience upgrade**: isolated local transcription (`faster-whisper`) and 3D framing/matting into protected worker processes with automatic recovery after unexpected restarts, pre-render disk space guards, and tray stop/restart confirmation when jobs are active
+- Smarter **local AI, transcription & video link reliability**: auto-scaled local Ollama clip windows to `num_ctx` with automatic parameter fallback, widened Gemini 503/404 fallback, bidirectional Whisper/SenseVoice fallback with queued batch transcription, independent `yt-dlp` hot updates, and stale-proxy / YouTube download fallback
+- Added **Unified 13-Platform Publish Connectors**: connect and publish clips across 13 social platforms (via Zernio & Bluesky) with a streamlined platform picker
+- Improved **editing, rendering & usability**: preserve source framerates up to 60fps, respect explicit output language overrides, add one-click full subtitle copy, allow cancelling Whisper downloads and active runs, and harden editor saves & trim rebasing
+
+#### 中文
+- **主链路稳定性与防崩自愈全面升级**：本地转写与 3D 抠像/取景隔离至受保护子进程，异常重启后支持有界自动断点续跑，新增渲染前磁盘空间守卫与任务进行时的托盘启停二次确认
+- **本地模型、转写与链接下载容错加固**：本地 Ollama 自动按 `num_ctx` 缩放挑片窗口并自动剔除不兼容参数，拓宽 Gemini 503/404 回退链，Whisper 与 SenseVoice 双向自动兜底并支持批量排队转写，新增独立 `yt-dlp` 热更新通道与失效代理/YouTube 下载回退
+- **全新统一 13 平台一键发布连接器**：精简平台选择器并接入统一发布网关（支持 Zernio 与 Bluesky 覆盖 13 大主流社媒平台）
+- **剪辑、渲染与交互体验优化**：最高保留 60fps 原片帧率与成比例码率、严格遵循用户指定的输出语言、新增一键复制全文字幕、支持随时取消 Whisper 安装与停止运行中任务，并加固编辑器保存序列化与裁剪回写
+
+### Fixes & Improvements
+
+- **Crash Isolation & Bounded Auto-Resume (PR #852, #857, #859, #860, #862)**: Isolated `faster-whisper` transcription, ONNX `subject_matte`, and `cv2` framing into short-lived subprocess workers with live progress and graceful fallback so native crashes no longer take down the backend; added bounded automatic resume for interrupted runs after unexpected restarts; routed desktop tray stop/restart through `QuitGuard` confirmation; added a pre-render disk space guard before FFmpeg encodes.
+- **Pipeline Self-Repair, Chunk Splitting & Budget Resilience (PR #819, #821, #847, #848, #849, #850, #853, #861)**: Hardened structured LLM output self-repair and graceful degradation (#803); introduced progress-heartbeat adaptive job budgets and vision timeout frame step-down (#801); split oversized Step 1/Step 2 and clip-finder chunks on timeout or context-length errors; settled short-highlights-only runs as `partial` and auto-scaled local clip-finder windows to Ollama `num_ctx`; stripped unsupported Ollama thinking/response_format params on 400 and widened the Gemini 503/404 fallback chain; added vision transient/Gemini-429 retries, render `loudnorm`/static-crop fallbacks, wider HTML `ffv1` encode tail, and SIWC transient stream retries.
+- **ASR & Download Resilience (PR #820, #823, #837, #840, #841, #851, #858, #866, #867)**: Added independent `yt-dlp` hot-update channel, stale-proxy direct bypass, YouTube SABR client fallback, non-YouTube format fallback, and typed `PipelineFailure` preservation for unreadable/incomplete links; enabled bidirectional local Whisper/SenseVoice fallback, queued concurrent SenseVoice batch transcriptions (#856), PyAV-to-FFmpeg decode recovery, inline Whisper install gating and cancellation (#838), unsupported link submit feedback (#831), and `opencv-python-headless<5` runtime self-healing with 3D back-text head anchoring.
+- **Unified 13-Platform Publish Connectors (PR #832)**: Introduced unified Platform Connectors UX, streamlined `PlatformPicker`, and `PublishGateway` supporting Zernio and Bluesky across 13 social platforms.
+- **Editor, Render & Output Polish (PR #818, #822, #835, #839)**: Respected explicit user output language overrides (#815); preserved source framerate up to 60fps with proportional bitrate scaling; added one-click full subtitle copy and hardened `COMMIT_SAVED` boundaries; serialized in-flight editor saves, rebased cue trims, and logged sanitized render stderr (#824).
+- **Scheduled Provider Promotions & Docs Cleanup (PR #833, #836, #842, #843, #844)**: Added scheduled launch (`starts_at`) and auto-expiry (`ends_at`) windows for dynamic sponsor configs; migrated website links across 20 READMEs to `autoclip.tv` and pruned obsolete internal docs.
+
+### 修复与改进
+
+- **子进程防崩隔离与异常重启断点续跑（PR #852、#857、#859、#860、#862）**：将 `faster-whisper`、ONNX 人物抠像与 `cv2` 画面追踪隔离至短生命周期受控子进程并带实时进度与降级兜底，底层异常不再拖垮主后端；新增意外重启后的有界自动断点续跑、托盘停启 `QuitGuard` 二次确认以及渲染前磁盘空间守卫。
+- **主链路自愈、超长分片与自适应预算（PR #819、#821、#847、#848、#849、#850、#853、#861）**：加固结构化输出自修复与降级（#803）；引入进度心跳自适应任务预算与视觉超时降帧（#801）；对超长 Step 1/Step 2 与挑片窗口按超时/上下文超限自动拆分；仅产出短高光时结算为 `partial`，并按 Ollama `num_ctx` 自动缩放本地挑片窗口；补齐 Ollama 400 参数剥离、Gemini 503/404 扩链回退、视觉 429 重试、渲染 `loudnorm`/静态裁切降级、HTML `ffv1` 编码尾部宽容度与 SIWC 瞬断重试。
+- **本地转写与链接下载加固（PR #820、#823、#837、#840、#841、#851、#858、#866、#867）**：新增独立 `yt-dlp` 热更新通道、失效代理直连绕过、YouTube SABR 客户端回退与非 YouTube 格式兜底；实现本地 Whisper/SenseVoice 双向自动兜底、SenseVoice 批量并发排队转写（#856）、PyAV→FFmpeg 解码恢复、Whisper 安装/任务运行随时取消（#838）、不支持链接明确报错（#831）及 `opencv-python-headless<5` 运行时自愈。
+- **统一 13 平台发布连接器（PR #832）**：上线统一 Platform Connectors 交互、精简 `PlatformPicker` 及 `PublishGateway`（Zernio + Bluesky）。
+- **编辑器、高帧率渲染与输出语言优化（PR #818、#822、#835、#839）**：严格遵循用户显式指定的输出语言（#815）；保留最高 60fps 原片帧率并按比例缩放码率；新增一键复制全文字幕并加固 `COMMIT_SAVED` 边界；串行化编辑器并发保存、修正裁剪字幕偏移并记录脱敏渲染错误（#824）。
+- **定时配置窗口与文档整理（PR #833、#836、#842、#843、#844）**：支持动态服务商配置的定时上线（`starts_at`）与到期自动下线（`ends_at`）窗口；20 语 README 官网链接迁移至 `autoclip.tv` 并清理过时文档。
+
 ## [1.6.8] - 2026-12-03
 
 ### 要点
@@ -1011,7 +1045,8 @@ _（本周尚无改动）_
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.8...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.9...HEAD
+- [1.6.9]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.8...v1.6.9
 - [1.6.8]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.6...v1.6.8
 - [1.6.6]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.5...v1.6.6
 - [1.6.5]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.4...v1.6.5
