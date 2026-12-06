@@ -1,0 +1,126 @@
+{
+  "platform": "macos-arm64",
+  "version": "1.6.9",
+  "commit": "62fe25560fb2d839f9f72d4507a3c490c9025456",
+  "build_run_id": 47543807568,
+  "installer_asset": "AutoClip Desktop_1.6.9_aarch64.dmg",
+  "installer_sha256": "b8cfd6a69b0beef9dd4ed29848687e43aa012fb54fbe704707a12942040219b0",
+  "native_binary_sha256": "816479c4f396cd8085e492971d7a5d1acea522252bcf76b426eaf665d00bb169",
+  "codesign_strict_verified": true,
+  "os": "macOS 26.6.2 (Build 25G83) arm64",
+  "runtime": {
+    "portable_python": "Python 3.13.13",
+    "bundled_ffmpeg": "FFmpeg 9.0.2 static arm64",
+    "bundled_ytdlp": "2026.08.19"
+  },
+  "cases": {
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:40:58Z",
+      "health": {
+        "status": "ok",
+        "mode": "desktop",
+        "version": "1.6.9"
+      },
+      "orphans_after_close": 0
+    },
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:40:56Z",
+      "connections_migrated": 1,
+      "privacy_preserved": true,
+      "orphans_after_close": 0
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:40:58Z",
+      "crash_reports": false,
+      "analytics_enabled": false
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:40:58Z",
+      "invalid_key_error_type": "invalid_key"
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:40:59Z",
+      "provider": "dashscope",
+      "analysis_model": "qwen-plus",
+      "asr_model": "qwen-audio-3.1-asr-flash",
+      "vision_model": "qwen4-max",
+      "blank_key_resave_preserved": true
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:45:34Z",
+      "elapsed_sec": 274.9,
+      "input": "bundled 23.976fps example spoken MP4 + SRT + brand_outro=true (Chinese/space filename)",
+      "draft_count": 6,
+      "mp4": {
+        "bytes": 16086226,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 106.78,
+        "decode_errors": 0
+      }
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:46:31Z",
+      "elapsed_sec": 56.8,
+      "input": "45s spoken MP4 without SRT",
+      "mp4": {
+        "bytes": 6604140,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 46.9,
+        "decode_errors": 0
+      }
+    },
+    "link_import": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:49:28Z",
+      "elapsed_sec": 177.3,
+      "input": "public Bilibili spoken video 0-45s window",
+      "mp4": {
+        "bytes": 5771701,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "30/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 30.09,
+        "decode_errors": 0
+      }
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:50:25Z",
+      "elapsed_sec": 56.6,
+      "input": "45s silent MP4 with allow_send_frame=true",
+      "mp4": {
+        "bytes": 1304264,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 11.25,
+        "decode_errors": 0
+      }
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:50:25Z",
+      "verified_outputs_count": 4,
+      "all_zero_decode_errors": true
+    }
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "tag": "v1.6.9",
+  "commit": "62fe25560fb2d839f9f72d4507a3c490c9025456",
+  "build_run_id": 47593793549,
+  "started_at": "2026-12-06T02:13:20Z",
+  "ended_at": "2026-12-06T02:16:27Z",
+  "pr_833_sample_gate": "Dual-platform official Pre-release installed-package sample gate (devices >= 1 and completed_flows >= 1 on both windows-x64 and macos-arm64 after build completion; no artificial 6h wait per PR #833).",
+  "github_from_app_v169_issues": 0,
+  "windows_x64_prerelease_verification": {
+    "source": "Official GitHub Pre-release AutoClip.Desktop_1.6.9_x64-setup.exe installed and executed on Windows x64 QA VM (interactive Session 2)",
+    "exe_sha256": "9998837f1050b83239e20cae5905d58fae5985678cef330f33fc5253826f6e26",
+    "installed_binary_sha256": "5f1ecb77c10e0a3f9a6445ef1f448bae60b3d889992f933c8416adba30a0e432",
+    "health_version": "1.6.9",
+    "started_at": "2026-12-06T02:13:20Z",
+    "completed_at": "2026-12-06T02:14:48Z",
+    "distinct_devices": 1,
+    "completed_flows": 1,
+    "elapsed_sec": 85.46,
+    "orphans_after_close": 0,
+    "mp4": {
+      "bytes": 11882866,
+      "width": 1080,
+      "height": 1920,
+      "r_frame_rate": "24/1",
+      "video_codec": "h264",
+      "audio_codec": "aac",
+      "duration_sec": 46.9,
+      "decode_errors": 0
+    }
+  },
+  "macos_arm64_prerelease_verification": {
+    "source": "Official GitHub Pre-release AutoClip.Desktop_1.6.9_aarch64.dmg verified with strict codesign and executed on native Apple Silicon arm64",
+    "started_at": "2026-12-06T02:15:08Z",
+    "completed_at": "2026-12-06T02:16:27Z",
+    "dmg_sha256": "b03efb6defd36af90e23ad375733ed3857d31a45951f657b002a0963d931eee2",
+    "native_binary_sha256": "d6d679ae091dff7d4d193ac63af0411c5f1d3966266df8649305c82dd225f2e3",
+    "codesign_strict_ok": true,
+    "health_version": "1.6.9",
+    "distinct_devices": 1,
+    "completed_flows": 1,
+    "elapsed_sec": 72.63,
+    "orphans_after_close": 0,
+    "mp4": {
+      "bytes": 6619509,
+      "width": 1080,
+      "height": 1920,
+      "r_frame_rate": "24/1",
+      "video_codec": "h264",
+      "audio_codec": "aac",
+      "duration_sec": 46.9,
+      "decode_errors": 0
+    }
+  }
+}

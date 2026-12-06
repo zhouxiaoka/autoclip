@@ -1,0 +1,33 @@
+{
+  "status": "passed",
+  "commit": "62fe25560fb2d839f9f72d4507a3c490c9025456",
+  "build_run_id": 47543807568,
+  "assets": {
+    "AutoClip Desktop_1.6.9_aarch64.dmg": "b8cfd6a69b0beef9dd4ed29848687e43aa012fb54fbe704707a12942040219b0",
+    "AutoClip Desktop_1.6.9_x64-setup.exe": "180148e7a7a38644ea1505674a4d8df1fe33919dfc6b9a66218889e7df04e39a",
+    "AutoClip Desktop_1.6.9_x64-setup.exe.sig": "09c1ab3c1c69bf9c257222fd14c9d3bedbe9d886a1a97bd6f11bc94d842568fe",
+    "AutoClip.Desktop_1.6.9_aarch64.app.tar.gz": "a038e29af210541ae1e6ba7ad6e1124eb12a5e4796562365bbdddb77e30d723f",
+    "AutoClip.Desktop_1.6.9_aarch64.app.tar.gz.sig": "dec3fc12156179ddeaee4ac318654e704c091d87051e4a669cad81c3a5f57ceb"
+  },
+  "platforms": [
+    "windows-x64",
+    "macos-arm64"
+  ],
+  "label": "regression v169-24fps-brand-outro-validation-and-sentry-quota-caps",
+  "completed_at": "2026-12-05T17:53:42Z",
+  "build": {
+    "path": "evidence/origin-build-run-47543807568.json",
+    "sha256": "33ce51f487f91b1fa97cf0a9fddca94bdec2ea7eba86487707a14406ab757fa2"
+  },
+  "provenance": {
+    "path": "evidence/origin-provenance-47543807568.json",
+    "sha256": "b6f532b339188b39f4fdf0b2b1fc6e2e6d586250a22beb9f234740eeb3a3fa02"
+  },
+  "evidence": {
+    "path": "evidence/regressions-1.6.9.json",
+    "sha256": "89f3c6a415bb0ca8b69f5b5fbe9a9179210d98e56ce1ced2da0a1a5bab063a57"
+  },
+  "assertions": [
+    "regression.v169-24fps-brand-outro-validation-and-sentry-quota-caps.passed"
+  ]
+}

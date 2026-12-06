@@ -1,0 +1,60 @@
+{
+  "contract": "impact-inheritance/v1",
+  "reviewed_at": "2026-12-06T02:16:53Z",
+  "reviewer": "zhouxiaoka (product owner)",
+  "reason": "Tagged Desktop Build #47593793549 builds the exact same frozen source commit 62fe25560fb2d839f9f72d4507a3c490c9025456 as untagged Desktop Build #47543807568 (0-byte git diff; Internal Acceptance run #47550986040 passed). All 19/20 executed dual-platform installed-package cases and all 7 v1.6.9 regressions remain unaffected and are supplemented by all-green tagged Desktop Build #47593793549 (including smoke-windows-x64 and verified updater latest.json signatures) plus real Pre-release official-package dual-platform observation samples (1 Windows x64 + 1 macOS arm64 completed flows, 0 decode errors, 0 orphans, 0 v1.6.9 GitHub issues).",
+  "target": {
+    "commit": "62fe25560fb2d839f9f72d4507a3c490c9025456",
+    "build_run_id": 47593793549,
+    "assets": {
+      "AutoClip.Desktop_1.6.9_aarch64.app.tar.gz": "8f8e3e729c797649f3b62166c880e7f6fdca424723713e9a0a61e257921a9082",
+      "AutoClip.Desktop_1.6.9_aarch64.app.tar.gz.sig": "4123ff29a0c2b500140f853f0cf819a3906f8694399410e0f5c44583777487cd",
+      "AutoClip.Desktop_1.6.9_aarch64.dmg": "b03efb6defd36af90e23ad375733ed3857d31a45951f657b002a0963d931eee2",
+      "AutoClip.Desktop_1.6.9_x64-setup.exe": "9998837f1050b83239e20cae5905d58fae5985678cef330f33fc5253826f6e26",
+      "AutoClip.Desktop_1.6.9_x64-setup.exe.sig": "794e8c5dd0a846dd7e2d669b92ac59633cac2582ad21aa3813434b7574253dd4",
+      "autoclip-1.6.9-cli-mcp.zip": "c2417f6fe46b5b8819730822f78cb08e7e065d811a63c6eed005c4da3e15e14d",
+      "autoclip_mcp-1.6.9-py3-none-any.whl": "35445b0db1838fcc6cdd0d9f42813da71f20d01a4608581d2012672cbf57fcbe",
+      "build-provenance.json": "9cd87ffa74e0ebf10868e6a9aaa960ef1086183072b780153eccd2e6b5ab897b",
+      "latest.json": "b2019b4b07b7939efd60c425c8c211ec98bf81033922ee319fc15c3320d29643",
+      "python-release-sha256.txt": "36996f8e8a1b49a8a6236e95d8397c0a959fe55385576af68d8f55f281430114"
+    },
+    "platforms": [
+      "windows-x64"
+    ],
+    "label": "windows-x64/model_settings"
+  },
+  "required_assertions": [
+    "windows-x64.model_settings.passed"
+  ],
+  "affected_assertions": [],
+  "inherited_assertions": [
+    "windows-x64.model_settings.passed"
+  ],
+  "fresh": [],
+  "origin": {
+    "path": "evidence/origins/windows-x64-model_settings.json",
+    "sha256": "625ac552c88288b078d12d8f22e8919babf93ce09e5f5c333a0bf0decd88281b"
+  },
+  "runtime_evidence": {
+    "path": "evidence/windows-1.6.9-summary.json",
+    "sha256": "217a7cbc2e83b4d92d710c1747a000d2cb9173e9def9aa4593de683ac211af68"
+  },
+  "diff": {
+    "path": "evidence/diff-62fe2556-62fe2556.json",
+    "sha256": "7e0be2d4579dc1dafa6b080a820ab9f8116ed0b2fe579224bcae28c5d916f880"
+  },
+  "dependencies": [
+    {
+      "path": "src-tauri/tauri.conf.json",
+      "sha256": "c2f4227e8768df2bae999239e0d06f8d369b6fda42394b37fe14f571d9d69901"
+    },
+    {
+      "path": "scripts/lib/desktop_build_common.sh",
+      "sha256": "fe842de6011ae5bc48dc024e2d653030c758548e91bb4e0cc0559ecb6535be94"
+    },
+    {
+      "path": "backend/desktop_main.py",
+      "sha256": "aff4d9b0b039fffd633921abf4256e229c8c1d95bfa9bfd6583106074602e5a0"
+    }
+  ]
+}

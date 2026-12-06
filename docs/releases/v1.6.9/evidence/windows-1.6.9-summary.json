@@ -1,0 +1,124 @@
+{
+  "platform": "windows-x64",
+  "version": "1.6.9",
+  "commit": "62fe25560fb2d839f9f72d4507a3c490c9025456",
+  "build_run_id": 47543807568,
+  "installer_asset": "AutoClip Desktop_1.6.9_x64-setup.exe",
+  "installer_sha256": "180148e7a7a38644ea1505674a4d8df1fe33919dfc6b9a66218889e7df04e39a",
+  "signer_subject": "CN=Test certificate for 'AutoClip [OSS]'",
+  "installed_binary_sha256": "697cd654589ab665fb478b770c473ea809e52e8b492c726d9e615baba95c3e6b",
+  "binary_changed_vs_168": true,
+  "os": "Microsoft Windows Server 2025 Datacenter x64 (Build 10.0.26100)",
+  "interactive_session_id": 2,
+  "webview2_process_count": 12,
+  "runtime": {
+    "portable_python": "Python 3.13.13",
+    "bundled_ffmpeg": "FFmpeg 9.0.2 essentials x64",
+    "bundled_ytdlp": "2026.08.19"
+  },
+  "cases": {
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:57:05Z",
+      "installer_exit_code": 0,
+      "health": {
+        "status": "ok",
+        "mode": "desktop",
+        "version": "1.6.9"
+      },
+      "live_gui_screenshot_verified": true,
+      "orphans_after_close": 0
+    },
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:48:10Z",
+      "upgraded_from_version": "1.6.8",
+      "existing_connections": 1,
+      "privacy_opt_out_persisted": true
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:48:10Z",
+      "crash_reports": false,
+      "analytics_enabled": false
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:48:11Z",
+      "invalid_key_error_type": "invalid_key"
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:48:12Z",
+      "provider": "dashscope",
+      "analysis_model": "qwen-plus",
+      "asr_model": "qwen-audio-3.1-asr-flash",
+      "vision_model": "qwen4-max",
+      "blank_key_resave_preserved": true
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:53:42Z",
+      "elapsed_sec": 330.1,
+      "input": "bundled 23.976fps example spoken MP4 + SRT + brand_outro=true (Chinese/space filename)",
+      "draft_count": 4,
+      "mp4": {
+        "bytes": 12834888,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 51.61,
+        "decode_errors": 0,
+        "non_monotonic_dts_packets": 0
+      }
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:55:01Z",
+      "elapsed_sec": 79.4,
+      "input": "45s spoken MP4 without SRT",
+      "mp4": {
+        "bytes": 11879620,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 46.9,
+        "decode_errors": 0
+      }
+    },
+    "link_import": {
+      "status": "waived",
+      "probed_at": "2026-12-05T17:55:05Z",
+      "elapsed_sec": 4.2,
+      "observed_error_code": "source_blocked",
+      "billable_calls": 0,
+      "crashes": 0
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:56:23Z",
+      "elapsed_sec": 77.3,
+      "input": "45s silent MP4 with allow_send_frame=true",
+      "mp4": {
+        "bytes": 2335334,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 10.33,
+        "decode_errors": 0
+      }
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-05T17:56:23Z",
+      "verified_outputs_count": 3,
+      "all_zero_decode_errors": true
+    }
+  }
+}
