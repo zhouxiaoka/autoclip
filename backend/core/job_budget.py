@@ -24,15 +24,15 @@ from backend.core.failure_codes import sentence
 # One read is 600s. 20 minutes covers that read plus its SDK retry, then stops
 # the next manager retry instead of stacking hours of 600s waits.
 CLIP_JOB_BUDGET_SEC = 20 * 60
-# Local models (Ollama / LM Studio) have ~15m p50 on consumer Windows GPUs/CPUs;
+# Local models (Ollama / LM Studio) have ~15-30m p50 on consumer Windows GPUs/CPUs;
 # give them a wider wall-clock cap so healthy local runs are not cut short mid-analysis.
-LOCAL_CLIP_JOB_BUDGET_SEC = 45 * 60
+LOCAL_CLIP_JOB_BUDGET_SEC = 60 * 60
 # Progress-heartbeat keep-alive hard ceilings: healthy multi-chunk runs on long videos (#801)
 # or local consumer GPUs can refresh their idle window as chunks complete, but never run forever.
 CLOUD_MAX_HARD_BUDGET_SEC = 60 * 60
-LOCAL_MAX_HARD_BUDGET_SEC = 120 * 60
+LOCAL_MAX_HARD_BUDGET_SEC = 180 * 60
 CLOUD_HEARTBEAT_WINDOW_SEC = 15 * 60
-LOCAL_HEARTBEAT_WINDOW_SEC = 30 * 60
+LOCAL_HEARTBEAT_WINDOW_SEC = 40 * 60
 
 
 class JobDurationExceeded(Exception):
@@ -128,10 +128,11 @@ def _is_local_analysis_provider() -> bool:
 
 
 def _scaled_budget_for_duration(base_seconds: float, source_duration_sec: Optional[float], *, is_local: bool) -> float:
-    if source_duration_sec is None or source_duration_sec <= 3600:
+    threshold = 1800.0 if is_local else 3600.0
+    if source_duration_sec is None or source_duration_sec <= threshold:
         return float(base_seconds)
-    extra_half_hours = (float(source_duration_sec) - 3600.0) / 1800.0
-    step = (10 * 60.0) if is_local else (5 * 60.0)
+    extra_half_hours = (float(source_duration_sec) - threshold) / 1800.0
+    step = (15 * 60.0) if is_local else (5 * 60.0)
     ceiling = float(LOCAL_MAX_HARD_BUDGET_SEC if is_local else CLOUD_MAX_HARD_BUDGET_SEC)
     return min(ceiling, float(base_seconds) + extra_half_hours * step)
 

@@ -225,7 +225,7 @@ def auto_resume_interrupted_projects(
                 resumed.append(project_id)
                 continue
 
-            if analysis.get('phase') in ('production', 'screening'):
+            if analysis.get('phase') in ('production', 'screening', 'subtitle', 'analyze'):
                 prefs = ImportOptions.model_validate(cfg['smart_import'])
                 readiness.ensure_analysis_usable()
                 preflight.check(
