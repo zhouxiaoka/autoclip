@@ -23,8 +23,16 @@ export function collapseSpaces(url?: string | null): string {
 }
 
 export function cleanupBaseUrl(url?: string | null): string {
-  const raw = collapseSpaces(url).replace(/\/+$/, '')
+  let raw = collapseSpaces(url).replace(/\/+$/, '')
   if (!raw) return ''
+  // Recover accidental double-paste (e.g. "https://api.apimart.aihttps://api.apimart.ai/v1")
+  // while leaving legitimate proxy paths ("https://proxy.example/https://api.openai.com/v1") intact.
+  const embedded = [...raw.matchAll(/https?:\/\//gi)]
+  if (embedded.length > 0) {
+    const last = embedded[embedded.length - 1]
+    const idx = last.index ?? 0
+    if (idx > 0 && raw[idx - 1] !== '/' && !raw.slice(0, idx).includes('?')) raw = raw.slice(idx)
+  }
   const match = SCHEME.exec(raw)
   if (match) return match[1].toLowerCase() + raw.slice(match[1].length)
   if (raw.startsWith('//')) {

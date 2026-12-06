@@ -33,6 +33,8 @@ EXPECTED = {
     "lmstudio": (0.78, 16, "mid", "mid_5_20m", None),
     "gemini": (0.44, 44, "low", "over_20m", "settings.providers.caveat.gemini_free_rpm"),
     "openai": (0.36, 12, "low", "mid_5_20m", "settings.providers.caveat.openai_network"),
+    "cometapi": (0.273, 34.7, "low", "over_20m", None),
+    "infistar": (0.141, 17.5, "low", "mid_5_20m", None),
 }
 
 
@@ -53,7 +55,7 @@ def test_seeded_rates_map_to_the_measured_tiers():
 
 
 def test_unmeasured_providers_have_no_tier():
-    for provider_id in ("seed", "kimi", "glm", "grok", "infistar", "apimart", "siliconflow", "whisper"):
+    for provider_id in ("seed", "kimi", "glm", "grok", "apimart", "siliconflow", "whisper"):
         assert quality_for(provider_id) is None
         preset = get_provider(provider_id)
         assert preset is not None

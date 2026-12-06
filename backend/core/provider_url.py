@@ -56,10 +56,17 @@ def collapse_spaces(url: Optional[str]) -> str:
 
 
 def cleanup_base_url(url: Optional[str]) -> str:
-    """Whitespace, trailing slashes, and scheme. No /v1 rewrite."""
+    """Whitespace, trailing slashes, duplicate pasted URLs, and scheme. No /v1 rewrite."""
     raw = collapse_spaces(url).rstrip('/')
     if not raw:
         return ''
+    # Recover accidental double-paste (e.g. "https://api.apimart.aihttps://api.apimart.ai/v1")
+    # while leaving legitimate proxy paths ("https://proxy.example/https://api.openai.com/v1") intact.
+    embedded = list(re.finditer(r'(?i)https?://', raw))
+    if embedded:
+        last = embedded[-1]
+        if last.start() > 0 and raw[last.start() - 1] != '/' and '?' not in raw[:last.start()]:
+            raw = raw[last.start():]
     match = _SCHEME.match(raw)
     if match:
         scheme = match.group(1).lower()

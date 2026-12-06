@@ -17,6 +17,8 @@ const EXPECTED = {
   lmstudio: ['mid', 'mid_5_20m'],
   gemini: ['low', 'over_20m'],
   openai: ['low', 'mid_5_20m'],
+  cometapi: ['low', 'over_20m'],
+  infistar: ['low', 'mid_5_20m'],
 }
 
 test('tier mapping reads the static quality JSON and hides unmeasured providers', () => {
@@ -28,7 +30,7 @@ test('tier mapping reads the static quality JSON and hides unmeasured providers'
   assert.equal(quality.qualityFor('gemini').caveat_key, 'settings.providers.caveat.gemini_free_rpm')
   assert.equal(quality.qualityFor('openai').caveat_key, 'settings.providers.caveat.openai_network')
   assert.equal(quality.qualityFor('deepseek').caveat_key, undefined)
-  for (const id of ['seed', 'kimi', 'glm', 'infistar', 'apimart', 'whisper']) {
+  for (const id of ['seed', 'kimi', 'glm', 'apimart', 'whisper']) {
     assert.equal(quality.qualityFor(id), undefined, id)
     assert.equal(presets.getProvider(id).success_tier, undefined, id)
   }

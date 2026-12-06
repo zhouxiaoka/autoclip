@@ -51,6 +51,16 @@
       "success_p50_minutes": 12,
       "caveat_key": "settings.providers.caveat.openai_network",
       "sec_per_source_min": 12.0
+    },
+    "cometapi": {
+      "success_rate": 0.273,
+      "success_p50_minutes": 34.7,
+      "sec_per_source_min": 34.7
+    },
+    "infistar": {
+      "success_rate": 0.141,
+      "success_p50_minutes": 17.5,
+      "sec_per_source_min": 17.5
     }
   }
 }
