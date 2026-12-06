@@ -86,15 +86,24 @@ def test_frequency_codes_degrade_quota_does_not():
     assert degrade.should_degrade_to_next(_http(429, "rate", "rate_limit_exceeded")) is True
     assert degrade.should_degrade_to_next(_http(429, "限流", "limit_requests")) is True
     assert degrade.should_degrade_to_next(_http(429, "Limit.Requests", "Limit.Requests")) is True
+    assert degrade.should_degrade_to_next(_http(429, "rate limit")) is True
+    assert degrade.should_degrade_to_next(_http(503, "overloaded", extra={"error": {"code": 503, "status": "UNAVAILABLE"}})) is True
+    assert degrade.should_degrade_to_next(_http(502, "bad gateway")) is True
+    assert degrade.should_degrade_to_next(_http(504, "gateway timeout")) is True
+    assert degrade.should_degrade_to_next(_http(400, "invalid model parameter")) is True
+    assert degrade.should_degrade_to_next(TimeoutError("read timed out")) is True
     assert degrade.should_degrade_to_next(
         _http(429, "You exceeded your current quota", "insufficient_quota")
     ) is False
     assert degrade.should_degrade_to_next(
         _http(403, "余额不足", "insufficient_user_quota")
     ) is False
-    assert degrade.should_degrade_to_next(_http(429, "rate limit")) is False
+    assert degrade.should_degrade_to_next(_http(402, "payment required")) is False
     assert degrade.should_degrade_to_next(_http(500, "internal server error")) is False
     assert degrade.should_degrade_to_next(_http(401, "invalid api key")) is False
+    assert degrade.should_degrade_to_next(_http(403, "permission denied")) is False
+    assert degrade.should_degrade_to_next(_http(400, "maximum context length exceeded")) is False
+    assert degrade.should_degrade_to_next(_http(400, "data_inspection_failed")) is False
 
 
 def test_http_attempts_include_sdk_retries():

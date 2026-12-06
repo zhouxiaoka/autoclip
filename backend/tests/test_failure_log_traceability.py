@@ -75,7 +75,7 @@ def test_failing_chunk_logs_ids_without_content(stage, tmp_path, monkeypatch, ca
 
                 def rejected(*args, **kwargs):
                     error = RuntimeError(ERROR)
-                    error.status_code = 429 if stage == "degrade" else 503
+                    error.status_code = 429 if stage == "degrade" else 500
                     error.body = {"error": {"code": "rate_limit_exceeded" if stage == "degrade" else "server_error"}}
                     raise error
 

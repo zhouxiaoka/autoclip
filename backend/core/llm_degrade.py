@@ -32,16 +32,53 @@ _GROUP_RANK = {
     "compatible": 2,
 }
 
-# Q15: only these frequency codes degrade. Quota codes never do.
+# Frequency and model-availability codes that trigger same-provider candidate failover.
+# Quota and auth codes never degrade.
 FREQUENCY_LIMIT_CODES = frozenset({
     "limit_requests",
     "rate_limit_exceeded",
+    "rate_limit",
+    "rate_limit_error",
+    "too_many_requests",
+})
+MODEL_AVAILABILITY_CODES = frozenset({
+    "overloaded",
+    "overloaded_error",
+    "service_unavailable",
+    "unavailable",
+    "server_overloaded",
+    "model_overloaded",
+    "engine_overloaded_error",
+    "high_demand",
+    "throttling_ratequota",
+    "model_not_found",
+    "model_not_available",
+    "model_not_supported",
 })
 QUOTA_CODES = frozenset({
     "insufficient_quota", "insufficient_user_quota", "insufficient_balance",
     "billing_not_active", "billing_quota_exceeded", "quota_exceeded",
     "allocationquota", "allocationquota_freetieronly", "throttling_allocationquota",
+    "arrearage",
 })
+_NON_DEGRADABLE_400_HINTS = (
+    "context length",
+    "maximum context",
+    "context_length_exceeded",
+    "prompt is too long",
+    "input is too long",
+    "too many tokens",
+    "payload too large",
+    "request entity too large",
+    "exceeds the maximum",
+    "data_inspection_failed",
+    "inappropriate content",
+    "content_filter",
+    "content_policy",
+    "prohibited_content",
+)
+_GATEWAY_TRANSIENT_STATUSES = frozenset({502, 503, 504, 524})
+_INVALID_RESULT_CODES = frozenset({"invalid_response", "output_truncated"})
 
 _TOKEN = re.compile(r"[\s.\-]+")
 
@@ -175,7 +212,9 @@ def same_provider_candidates(
     *,
     purpose: str = "analysis",
 ) -> tuple[str, ...]:
-    """Current model first, then the rest of this provider's list. Never another provider."""
+    """Current model first (or job-sticky healthy failover first), then same provider's catalog."""
+    from backend.core.job_budget import job_preferred_model
+
     current_name = (current or "").strip()
     catalog = catalog_candidates(provider, purpose)
     group = provider_group(provider)
@@ -184,16 +223,25 @@ def same_provider_candidates(
         names = [current_name, *rest]
     else:
         names = rest
-    return tuple(names[:MAX_CANDIDATES])
+    ordered = names[:MAX_CANDIDATES]
+    sticky = job_preferred_model(purpose, provider)
+    if sticky and sticky in ordered and ordered[0] != sticky:
+        ordered = [sticky, *(name for name in ordered if name != sticky)]
+    return tuple(ordered)
 
 
-def candidates_for_call(settings: Mapping[str, Any] | None, assignment: Any = None) -> tuple[str | None, ...]:
+def candidates_for_call(
+    settings: Mapping[str, Any] | None,
+    assignment: Any = None,
+    *,
+    purpose: str = "analysis",
+) -> tuple[str | None, ...]:
     data = settings or {}
     current = (data.get("model_name") or "").strip() or None
     if resolve_model_source(data, assignment) != MODEL_SOURCE_PRESET:
         return (current,)
     provider = routing_provider_id(data)
-    found = same_provider_candidates(provider, current)
+    found = same_provider_candidates(provider, current, purpose=purpose)
     return found if found else (current,)
 
 
@@ -222,12 +270,62 @@ def call_note_same_provider_degrade(manager: Any = None) -> None:
         return
 
 
+def _is_non_degradable_400(body: Any, error: BaseException) -> bool:
+    blob = f"{body or ''} {error or ''}".lower()
+    return any(hint in blob for hint in _NON_DEGRADABLE_400_HINTS)
+
+
 def should_degrade_to_next(error: BaseException) -> bool:
-    """True only for frequency limits. Quota / other types stay on the chosen model."""
+    """True for non-auth, non-quota model/gateway failures that another same-provider model can recover.
+
+    Triggers on:
+    - Non-quota HTTP 429 / frequency limit codes
+    - Explicit model availability/overload/not-found codes and HTTP 502/503/504
+    - Model-specific HTTP 400 (excluding auth, quota, context-length, and content-filter)
+    - Upstream timeout (HTTP 408/524 or TimeoutError)
+    - Invalid/truncated model responses (ModelResponseInvalid / invalid_response / output_truncated)
+
+    Never triggers on auth (401/403), quota/balance (402/insufficient_quota), bad endpoint,
+    bare HTTP 500, or host-level connection failures.
+    """
+    from backend.core.failure_attribution import ModelResponseInvalid
+    from backend.core.upstream_errors import UpstreamErrorType, classify_exception
+
     tokens = error_code_tokens(error)
     if tokens & QUOTA_CODES:
         return False
-    if tokens & FREQUENCY_LIMIT_CODES:
+
+    if isinstance(error, ModelResponseInvalid):
+        return True
+    for attr in ("code", "error_code"):
+        val = getattr(error, attr, None)
+        if isinstance(val, str) and val.strip().lower() in _INVALID_RESULT_CODES:
+            return True
+
+    classified = classify_exception(error).error_type
+    if classified in {
+        UpstreamErrorType.INSUFFICIENT_QUOTA,
+        UpstreamErrorType.INVALID_KEY,
+        UpstreamErrorType.BAD_ENDPOINT,
+    }:
+        return False
+    if classified is UpstreamErrorType.PERMISSION_DENIED:
+        return "model_not_supported" in tokens
+
+    if tokens & (FREQUENCY_LIMIT_CODES | MODEL_AVAILABILITY_CODES):
+        return True
+    if classified in {
+        UpstreamErrorType.RATE_LIMITED,
+        UpstreamErrorType.MODEL_NOT_FOUND,
+        UpstreamErrorType.TIMEOUT,
+        UpstreamErrorType.OUTPUT_TRUNCATED,
+    }:
+        return True
+
+    status, body = http_error_parts(error)
+    if status in _GATEWAY_TRANSIENT_STATUSES:
+        return True
+    if status == 400 and not _is_non_degradable_400(body, error):
         return True
     return False
 
@@ -248,8 +346,8 @@ def _walk_codes(body: Any) -> set[str]:
         return tokens
     error = body.get("error") if isinstance(body.get("error"), dict) else {}
     for raw in (
-        body.get("code"), body.get("type"), body.get("reason"),
-        error.get("code"), error.get("type"), error.get("reason"),
+        body.get("code"), body.get("type"), body.get("reason"), body.get("status"),
+        error.get("code"), error.get("type"), error.get("reason"), error.get("status"),
     ):
         if isinstance(raw, str) and raw.strip() and not raw.strip().isdigit():
             tokens.add(_norm_token(raw))

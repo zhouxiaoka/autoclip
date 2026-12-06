@@ -425,8 +425,10 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
             checkpoint()
             try:
                 from backend.core import llm_usage
+                from backend.core.llm_degrade import fail_fast_on_timeout
                 llm_usage.set_last_finish_reason(None)
-                raw = call(prompt, payload)
+                with fail_fast_on_timeout(depth < max_split_depth and last - first >= 4):
+                    raw = call(prompt, payload)
                 try:
                     return _parse(raw, first, last, rows, profile)
                 except ValueError as error:

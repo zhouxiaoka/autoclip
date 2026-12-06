@@ -52,6 +52,8 @@ class _Budget:
         heartbeat_window: Optional[float] = None,
         extendable: bool = False,
         is_local: bool = False,
+        preferred_models: Optional[dict[tuple[str, str], str]] = None,
+        lock: Optional[threading.Lock] = None,
     ) -> None:
         self.seconds = seconds
         self.started = started
@@ -61,7 +63,8 @@ class _Budget:
         self.is_local = is_local
         self.paused_at: Optional[float] = None
         self.pause_depth = 0
-        self._lock = threading.Lock()
+        self.preferred_models: dict[tuple[str, str], str] = preferred_models if preferred_models is not None else {}
+        self._lock = lock if lock is not None else threading.Lock()
 
     def elapsed(self) -> float:
         end = self.paused_at if self.paused_at is not None else time.monotonic()
@@ -171,6 +174,27 @@ def adapt_clip_job_for_duration(source_duration_sec: Optional[float]) -> None:
         budget.adapt_for_duration(float(source_duration_sec))
 
 
+def job_preferred_model(purpose: str, provider: str) -> Optional[str]:
+    """Return a healthy same-provider failover model discovered earlier in this active clip job."""
+    budget = _current.get()
+    key = ((purpose or "").strip().lower(), (provider or "").strip().lower())
+    if budget is None or not key[0] or not key[1]:
+        return None
+    with budget._lock:
+        return budget.preferred_models.get(key)
+
+
+def set_job_preferred_model(purpose: str, provider: str, model: str) -> None:
+    """Remember a healthy same-provider failover model for the remainder of this active clip job only."""
+    budget = _current.get()
+    key = ((purpose or "").strip().lower(), (provider or "").strip().lower())
+    chosen = (model or "").strip()
+    if budget is None or not key[0] or not key[1] or not chosen:
+        return
+    with budget._lock:
+        budget.preferred_models[key] = chosen
+
+
 def clip_job_active() -> bool:
     return _current.get() is not None
 
@@ -249,7 +273,14 @@ def clip_step_budget(seconds: float, *, reserve_seconds: float = 0) -> Iterator[
     ensure_clip_job_budget()
     parent = _current.get()
     limit = min(float(seconds), max(0, parent.remaining() - reserve_seconds)) if parent is not None else float(seconds)
-    token = _current.set(_Budget(limit, time.monotonic()))
+    token = _current.set(
+        _Budget(
+            limit,
+            time.monotonic(),
+            preferred_models=parent.preferred_models if parent is not None else None,
+            lock=parent._lock if parent is not None else None,
+        )
+    )
     try:
         yield
     finally:
