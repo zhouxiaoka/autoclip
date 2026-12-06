@@ -200,7 +200,7 @@ async def inspect_url(body: InspectUrlBody):
         raise HTTPException(422, message or '无法读取视频信息') from None
     route = planning.preview_route(
         meta.get('duration'),
-        bool(meta.get('has_manual_subtitle')),
+        bool(meta.get('has_manual_subtitle') or meta.get('has_auto_subtitle')),
         meta.get('has_audio'),
         mode,
     )

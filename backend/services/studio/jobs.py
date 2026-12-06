@@ -1,5 +1,7 @@
+import html
 import json
 import logging
+import re
 import shutil
 from time import monotonic, sleep
 from backend.core.failure_codes import UserFacingError, sentence, user_visible_error
@@ -651,6 +653,114 @@ def _platform_subtitle_code(info):
     )
 
 
+def _platform_auto_subtitle_code(info):
+    """Language-matched automatic caption track from yt-dlp info (2-10 fallback when manual subtitles are absent)."""
+    language = str((info or {}).get('language') or '').strip().lower()
+    auto = {
+        c: tracks
+        for c, tracks in ((info or {}).get('automatic_captions') or {}).items()
+        if str(c).lower() not in _NON_SPEECH_SUBTITLE_KEYS
+    }
+    if not auto:
+        return None
+    if language:
+        lang_base = language.split('-')[0]
+        for pred in (
+            lambda c: c.lower() == language,
+            lambda c: c.lower() == f'{language}-orig',
+            lambda c: c.lower().split('-')[0] == language,
+            lambda c: bool(lang_base) and c.lower() == f'{lang_base}-orig',
+            lambda c: bool(lang_base) and c.lower().split('-')[0] == lang_base,
+        ):
+            match = next((c for c in auto if pred(c)), None)
+            if match:
+                return match
+        return None
+    # When yt-dlp omits top-level `language`, only accept an explicit spoken-language `*-orig` track.
+    return next((c for c in auto if c.lower().endswith('-orig')), None)
+
+
+_SRT_TIMING_RE = re.compile(
+    r'^\s*(\d{2}:\d{2}:\d{2}[,\.]\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}[,\.]\d{3})'
+)
+_INLINE_CAPTION_TAG_RE = re.compile(r'<[^>]+>|\{\\[^}]+\}')
+
+
+def _srt_ts_to_seconds(ts: str) -> float:
+    norm = ts.replace(',', '.')
+    h, m, s = norm.split(':')
+    return int(h) * 3600 + int(m) * 60 + float(s)
+
+
+def _clean_auto_caption_srt(raw_text: str) -> str:
+    """Normalize and deduplicate rolling platform automatic captions into clean SRT cues."""
+    text = (raw_text or '').lstrip('\ufeff').replace('\r\n', '\n').replace('\r', '\n')
+    blocks = re.split(r'\n{2,}', text.strip())
+    kept: list[list[str]] = []  # [start, end, text, last_line]
+
+    for block in blocks:
+        lines = [line.strip() for line in block.split('\n') if line.strip()]
+        if not lines:
+            continue
+        timing_idx = next((i for i, line in enumerate(lines) if _SRT_TIMING_RE.match(line)), None)
+        if timing_idx is None:
+            continue
+        match = _SRT_TIMING_RE.match(lines[timing_idx])
+        if not match:
+            continue
+        start = match.group(1).replace('.', ',')
+        end = match.group(2).replace('.', ',')
+        body_lines: list[str] = []
+        for raw_line in lines[timing_idx + 1:]:
+            cleaned = _INLINE_CAPTION_TAG_RE.sub('', html.unescape(raw_line))
+            cleaned = re.sub(r'\s+', ' ', cleaned).strip()
+            if cleaned and (not body_lines or cleaned.lower() != body_lines[-1].lower()):
+                body_lines.append(cleaned)
+        if not body_lines:
+            continue
+
+        if kept:
+            prev_text = kept[-1][2]
+            prev_last = kept[-1][3]
+            # Strip rolling overlap lines carried over from the previous cue.
+            while len(body_lines) > 1 and body_lines[0].lower() in (prev_text.lower(), prev_last.lower()):
+                body_lines.pop(0)
+
+        joined = ' '.join(body_lines).strip()
+        if not joined:
+            continue
+
+        if kept:
+            prev_text = kept[-1][2]
+            prev_lower = prev_text.lower()
+            joined_lower = joined.lower()
+            if joined_lower == prev_lower:
+                kept[-1][1] = end
+                continue
+            # Drop ultra-short rolling transition frames whose text is already covered by the previous cue.
+            dur = _srt_ts_to_seconds(end) - _srt_ts_to_seconds(start)
+            if dur <= 0.08 and joined_lower in prev_lower:
+                continue
+            # Single-line cumulative growth: keep only the newly appended suffix.
+            if joined_lower.startswith(prev_lower) and len(joined) > len(prev_text):
+                suffix = joined[len(prev_text):].lstrip(' ,;:-')
+                if suffix:
+                    joined = suffix
+                    body_lines = [suffix]
+                else:
+                    kept[-1][1] = end
+                    continue
+
+        kept.append([start, end, joined, body_lines[-1]])
+
+    if not kept:
+        return ''
+    out = []
+    for idx, (start, end, cue_text, _last_line) in enumerate(kept, 1):
+        out.append(f'{idx}\n{start} --> {end}\n{cue_text}\n')
+    return '\n'.join(out) + '\n'
+
+
 def _info_has_audio(info) -> bool | None:
     """True/False when formats declare audio; None when unknown (treat as present)."""
     formats = (info or {}).get('formats') or []
@@ -710,6 +820,7 @@ def inspect_url(url, browser=None):
         options['cookiesfrombrowser'] = (browser,)
     info = extract_info_with_recovery(url, options)
     code = _platform_subtitle_code(info)
+    auto_code = None if code else _platform_auto_subtitle_code(info)
     duration = info.get('duration')
     try:
         duration = float(duration) if duration is not None else None
@@ -719,6 +830,7 @@ def inspect_url(url, browser=None):
         'title': str(info.get('title') or '')[:200],
         'duration': duration,
         'has_manual_subtitle': bool(code),
+        'has_auto_subtitle': bool(auto_code),
         'language': str(info.get('language') or '')[:32] or None,
         'max_height': _info_max_height(info) or None,
         'thumbnail': _info_thumbnail(info) or None,
@@ -749,8 +861,9 @@ def download(project_id, url, browser, import_options=None):
     height = _ensure_source_resolution(url, options, info, folder)
     if height:
         meta['source_height'] = height
-    if _fetch_platform_subtitles(url, options, info, folder):
-        meta['subtitle_source'] = 'platform'
+    sub_kind = _fetch_platform_subtitles(url, options, info, folder)
+    if sub_kind:
+        meta['subtitle_source'] = 'platform_auto' if sub_kind == 'auto' else 'platform'
     store.change(project_id, lambda data: data.update(source_meta=meta))
     from backend.core.database import SessionLocal
     from backend.models.project import Project
@@ -833,43 +946,74 @@ MIN_PLATFORM_CUES = 20
 
 
 def _fetch_platform_subtitles(url, options, info, folder):
-    """Use the creator's own subtitles in the video's language instead of speech recognition.
+    """Fetch platform subtitles in the video's language instead of local speech recognition.
 
-    Uploaded subtitles are punctuated and human-checked, and skip ~9 minutes of local Whisper per
-    two hours of audio. Automatic captions are not used: they have no punctuation and repeat
-    rolling lines, which breaks sentence-based cut points. Any problem keeps speech recognition.
+    Prefers creator-uploaded manual subtitles first. When manual subtitles are unavailable or too
+    short, falls back to matching-language platform automatic captions (2-10) after cleaning and
+    deduplicating rolling lines. Returns 'manual', 'auto', or False. Any problem keeps ASR.
     """
-    code = _platform_subtitle_code(info)
     target = folder / 'input.srt'
-    if not code or target.exists():
+    if target.exists():
         return False
-    try:
-        from backend.utils.download_recovery import download_with_recovery
-        download_with_recovery(url, {
-            **{key: value for key, value in options.items() if key not in ('format', 'merge_output_format', 'progress_hooks')},
-            'skip_download': True, 'writesubtitles': True, 'subtitleslangs': [code], 'subtitlesformat': 'srt/best',
-            'postprocessors': [{'key': 'FFmpegSubtitlesConvertor', 'format': 'srt'}], 'outtmpl': str(folder / 'platform.%(ext)s'),
-        })
-        fetched = folder / f'platform.{code}.srt'
-        if not fetched.exists() or fetched.read_text(encoding='utf-8', errors='ignore').count('-->') < MIN_PLATFORM_CUES:
-            return False
-        fetched.replace(target)
+
+    def _record_origin(origin: str) -> None:
         # P1 #6: platform captions must survive 「从头重做」.
         try:
             from backend.services.studio import pipeline_resume
             video = next((p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in {
                 '.mp4', '.mkv', '.webm', '.mov', '.m4v',
             } and p.name.startswith('input')), None)
-            pipeline_resume.record_srt_origin(folder.parent / 'metadata', 'platform', video=video)
+            pipeline_resume.record_srt_origin(folder.parent / 'metadata', origin, video=video)
         except Exception:  # noqa: BLE001
             logger.debug('record platform srt_origin skipped', exc_info=True)
-        return True
-    except Exception as error:  # noqa: BLE001 - speech recognition still works
-        logger.warning('Platform subtitles unavailable: %s', type(error).__name__)
-        return False
-    finally:
-        for leftover in folder.glob('platform.*'):
-            leftover.unlink(missing_ok=True)
+
+    base_opts = {key: value for key, value in options.items() if key not in ('format', 'merge_output_format', 'progress_hooks')}
+
+    def _try_fetch(code: str, *, auto: bool) -> bool:
+        prefix = 'platform_auto' if auto else 'platform'
+        try:
+            from backend.utils.download_recovery import download_with_recovery
+            download_with_recovery(url, {
+                **base_opts,
+                'skip_download': True,
+                'writesubtitles': not auto,
+                'writeautomaticsub': auto,
+                'subtitleslangs': [code],
+                'subtitlesformat': 'srt/best',
+                'postprocessors': [{'key': 'FFmpegSubtitlesConvertor', 'format': 'srt'}],
+                'outtmpl': str(folder / f'{prefix}.%(ext)s'),
+            })
+            fetched = folder / f'{prefix}.{code}.srt'
+            if not fetched.exists():
+                return False
+            raw = fetched.read_text(encoding='utf-8', errors='ignore')
+            if auto:
+                cleaned = _clean_auto_caption_srt(raw)
+                if cleaned.count('-->') < MIN_PLATFORM_CUES:
+                    return False
+                target.write_text(cleaned, encoding='utf-8')
+                fetched.unlink(missing_ok=True)
+                _record_origin('platform_auto')
+                return True
+            if raw.count('-->') < MIN_PLATFORM_CUES:
+                return False
+            fetched.replace(target)
+            _record_origin('platform')
+            return True
+        except Exception as error:  # noqa: BLE001 - speech recognition still works
+            logger.warning('Platform %s subtitles unavailable: %s', 'auto' if auto else 'manual', type(error).__name__)
+            return False
+        finally:
+            for leftover in folder.glob(f'{prefix}.*'):
+                leftover.unlink(missing_ok=True)
+
+    manual_code = _platform_subtitle_code(info)
+    if manual_code and _try_fetch(manual_code, auto=False):
+        return 'manual'
+    auto_code = _platform_auto_subtitle_code(info)
+    if auto_code and _try_fetch(auto_code, auto=True):
+        return 'auto'
+    return False
 
 
 def ensure_project_thumbnail(project_id):
