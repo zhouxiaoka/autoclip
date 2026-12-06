@@ -194,29 +194,57 @@ def intersect_candidates(live_ids: Sequence[str], candidates: Sequence[str]) -> 
     return out
 
 
-_VERSION_RE = re.compile(
-    r"(?:^|[-_/])(?:gpt-image|gpt|gemini|claude|qwen|deepseek|glm|kimi|llama|mistral|o)[-_ ]?v?(\d+)(?:\.(\d+))?",
+_CLAUDE_VERSION_RE = re.compile(
+    r"(?:^|[-_/])claude-(?:(?:sonnet|opus|haiku)-)?(\d+)(?:[.-](\d{1,2}))?(?=$|[-_.])",
+    re.IGNORECASE,
+)
+_FAMILY_VERSION_RE = re.compile(
+    r"(?:^|[-_/])(gpt-image|dall-e|gpt|gemini|qwen|deepseek|glm|kimi|llama|mistral|o)[-_ ]?[vk]?(\d+)(?:\.(\d{1,2}))?",
     re.IGNORECASE,
 )
 _SPECIALIZED_LANGUAGE_RE = re.compile(
     r"(?:^|[-_.])(healthcare|codex|search|realtime|live|audio|tts|transcribe|diarize|embedding|"
     r"moderation|robotics|computer-use|customtools|deep-research|antigravity|genie|lyria|aqa|"
     r"decision|whisper|dall-e|sora|veo|imagen|image|preview|exp)(?:$|[-_.])|"
-    r"^gemma-|^chat-latest$|-20\d{2}-\d{2}-\d{2}$",
+    r"^gemma-|^chat-latest$|-20\d{2}-\d{2}-\d{2}$|-20\d{6}$",
     re.IGNORECASE,
 )
 _SPECIALIZED_IMAGE_RE = re.compile(
-    r"(?:^|[-_.])(preview|exp)(?:$|[-_.])|-20\d{2}-\d{2}-\d{2}$",
+    r"(?:^|[-_.])(preview|exp)(?:$|[-_.])|-20\d{2}-\d{2}-\d{2}$|-20\d{6}$",
     re.IGNORECASE,
 )
 _PRO_TIER_RE = re.compile(r"(?:^|-)pro(?:$|-)", re.IGNORECASE)
+_NATIVELY_MULTIMODAL_FAMILIES = frozenset({"gemini", "claude"})
+
+
+def _model_family_and_version(model_id: str) -> Optional[tuple[str, tuple[int, int]]]:
+    text = model_id or ""
+    claude = _CLAUDE_VERSION_RE.search(text)
+    if claude:
+        return "claude", (int(claude.group(1)), int(claude.group(2) or 0))
+    match = _FAMILY_VERSION_RE.search(text)
+    if not match:
+        return None
+    return match.group(1).lower(), (int(match.group(2)), int(match.group(3) or 0))
 
 
 def _model_version_tuple(model_id: str) -> Optional[tuple[int, int]]:
-    match = _VERSION_RE.search(model_id or "")
-    if not match:
-        return None
-    return int(match.group(1)), int(match.group(2) or 0)
+    parsed = _model_family_and_version(model_id)
+    return parsed[1] if parsed else None
+
+
+def _can_promote_for_vision(
+    model_id: str,
+    family: str,
+    capabilities: Optional[Mapping[str, str]] = None,
+) -> bool:
+    from backend.core.model_catalog import known_text_only, supports_vision
+
+    if known_text_only(model_id):
+        return False
+    if capabilities and model_id in capabilities:
+        return capabilities[model_id] == "multimodal"
+    return supports_vision(model_id) or family in _NATIVELY_MULTIMODAL_FAMILIES
 
 
 def _strictly_newer_live_models(
@@ -224,17 +252,22 @@ def _strictly_newer_live_models(
     curated: Sequence[str],
     *,
     purpose: str,
+    capabilities: Optional[Mapping[str, str]] = None,
     limit: int = 6,
 ) -> list[str]:
-    """Promote live general-purpose models whose numeric generation exceeds static preset candidates."""
+    """Promote live general-purpose models strictly newer than curated candidates in the same family."""
     if purpose not in ("analysis", "vision", "image"):
         return []
-    max_ver = (-1, -1)
+    max_by_family: dict[str, tuple[int, int]] = {}
     for name in curated:
-        ver = _model_version_tuple(name)
-        if ver and ver > max_ver:
-            max_ver = ver
-    if max_ver[0] < 0:
+        parsed = _model_family_and_version(name)
+        if not parsed:
+            continue
+        family, ver = parsed
+        prev = max_by_family.get(family)
+        if prev is None or ver > prev:
+            max_by_family[family] = ver
+    if not max_by_family:
         return []
     is_image = purpose == "image"
     excluded = _SPECIALIZED_IMAGE_RE if is_image else _SPECIALIZED_LANGUAGE_RE
@@ -244,9 +277,16 @@ def _strictly_newer_live_models(
             continue
         if is_image and "image" not in name.lower():
             continue
-        ver = _model_version_tuple(name)
-        if ver and ver > max_ver:
-            candidates.append(name)
+        parsed = _model_family_and_version(name)
+        if not parsed:
+            continue
+        family, ver = parsed
+        baseline = max_by_family.get(family)
+        if baseline is None or ver <= baseline:
+            continue
+        if purpose == "vision" and not _can_promote_for_vision(name, family, capabilities):
+            continue
+        candidates.append(name)
     candidates.sort(
         key=lambda m: (
             _model_version_tuple(m) or (-1, -1),
@@ -258,7 +298,11 @@ def _strictly_newer_live_models(
     return list(dict.fromkeys(candidates))[:limit]
 
 
-def recommended_by_purpose(provider: str, live_ids: Sequence[str]) -> dict[str, list[str]]:
+def recommended_by_purpose(
+    provider: str,
+    live_ids: Sequence[str],
+    capabilities: Optional[Mapping[str, str]] = None,
+) -> dict[str, list[str]]:
     from backend.core.provider_presets import get_provider
 
     preset = get_provider(provider)
@@ -268,7 +312,12 @@ def recommended_by_purpose(provider: str, live_ids: Sequence[str]) -> dict[str, 
     for purpose in _PURPOSES:
         curated_spec = preset.candidates.get(purpose, ())
         matched = intersect_candidates(live_ids, curated_spec)
-        newer = _strictly_newer_live_models(live_ids, curated_spec, purpose=purpose)
+        newer = _strictly_newer_live_models(
+            live_ids,
+            curated_spec,
+            purpose=purpose,
+            capabilities=capabilities,
+        )
         recommended[purpose] = list(dict.fromkeys([*newer, *matched]))
     return recommended
 
@@ -598,7 +647,7 @@ def fetch_provider_models(
     if pages >= MAX_PAGES and previous_cursor:
         truncated = True
 
-    recommended = recommended_by_purpose(provider, collected)
+    recommended = recommended_by_purpose(provider, collected, capabilities=capabilities)
     from backend.core.provider_presets import get_provider
     preset = get_provider(provider)
     had_candidates = bool(preset and any(preset.candidates.get(purpose) for purpose in _PURPOSES))

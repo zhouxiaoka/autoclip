@@ -452,6 +452,7 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
     tried_frame_stepdown = False
     tried_transient_retry = False
     tried_gemini_models: set[str] = {model.removeprefix('models/').strip().lower()}
+    pending_gemini_models: list[str] = []
     tried_preset_models: set[str] = {model.strip().lower()}
     preset_candidates = ()
     if allow_substitute and not is_siwc:
@@ -572,21 +573,25 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                     or (status == 429 and info.error_type is not UpstreamErrorType.INSUFFICIENT_QUOTA)
                 ):
                     from backend.core.job_budget import clip_job_active
-                    gemini_candidates = [
+                    fresh_candidates = [
                         c for c in gemini_fallback_candidates(
                             model,
                             status,
                             active_clip_job=bool(clip_job_active() or config.get('quick_screening')),
                         )
-                        if c not in tried_gemini_models
+                        if c not in tried_gemini_models and c not in pending_gemini_models
                     ]
-                    if gemini_candidates:
+                    if fresh_candidates:
+                        pending_gemini_models.extend(fresh_candidates)
+                    next_gemini = next((c for c in pending_gemini_models if c not in tried_gemini_models), None)
+                    if next_gemini:
                         can_fallback = True
                         if status == 429:
                             from backend.core.llm_degrade import consume_chunk_call
                             can_fallback = consume_chunk_call()
                         if can_fallback:
-                            model = gemini_candidates[0]
+                            pending_gemini_models.remove(next_gemini)
+                            model = next_gemini
                             tried_gemini_models.add(model)
                             _telem['retries'] += 1
                             body = build_body(model)
