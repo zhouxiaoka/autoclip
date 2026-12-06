@@ -1033,17 +1033,8 @@ def save_clone_job(
 
     jdir = _job_dir(job_id)
     src_tpl = jdir / 'tpl' / tid
-    # Preserve existing previews while refreshing template.yaml with final bilingual name
-    prev_backup = jdir / '_prev_backup'
-    if (src_tpl / 'preview').is_dir():
-        if prev_backup.exists():
-            _safe_rmtree(prev_backup, ignore_errors=True)
-        shutil.copytree(src_tpl / 'preview', prev_backup, dirs_exist_ok=True)
-
+    # synthesize_template_dir refreshes source files in place and preserves src_tpl/preview.
     synthesize_template_dir(tid, bp, src_tpl)
-    if prev_backup.is_dir():
-        shutil.copytree(prev_backup, src_tpl / 'preview', dirs_exist_ok=True)
-        _safe_rmtree(prev_backup, ignore_errors=True)
 
     spec = registry.load_folder(src_tpl)
     target_root = user_root if user_root is not None else registry.user_templates_root()

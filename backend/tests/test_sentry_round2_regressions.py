@@ -17,40 +17,73 @@ from backend.core import database, parent_watch, sentry_setup
 from backend.services.studio.templates import catalog, cloner
 
 
-def test_retrying_sqlite_session_retries_transient_execute_and_flush(monkeypatch):
-    """Transient Windows SQLite lock/IO errors during SELECT execute or flush retry and succeed."""
+def test_retrying_sqlite_session_retries_standalone_select_and_repo_create_safely(monkeypatch):
+    """Standalone SELECT retries on transient SQLite IO error; open transactions never rollback earlier writes; BaseRepository.create retries atomically."""
+    from backend.repositories.base import BaseRepository
+
     monkeypatch.setattr(database.time, "sleep", lambda _s: None)
     eng = sa.create_engine("sqlite:///:memory:")
+    Base = sa.orm.declarative_base()
+
+    class _Item(Base):
+        __tablename__ = "items"
+        id = sa.Column(sa.String, primary_key=True)
+        name = sa.Column(sa.String, nullable=False)
+
+    Base.metadata.create_all(eng)
     SessionCls = sessionmaker(class_=database.RetryingSQLiteSession, bind=eng)
 
+    # 1. Standalone SELECT retries cleanly on transient disk I/O error.
     exec_calls = {"n": 0}
     orig_exec = sa.orm.Session.execute
 
-    def flaky_exec(self, statement, *args, **kwargs):
+    def flaky_select(self, statement, *args, **kwargs):
         exec_calls["n"] += 1
         if exec_calls["n"] == 1:
-            raise SAOperationalError("SELECT 1", {}, sqlite3.OperationalError("disk I/O error"))
+            raise SAOperationalError("SELECT", {}, sqlite3.OperationalError("disk I/O error"))
         return orig_exec(self, statement, *args, **kwargs)
 
-    monkeypatch.setattr(sa.orm.Session, "execute", flaky_exec)
+    monkeypatch.setattr(sa.orm.Session, "execute", flaky_select)
     with SessionCls() as db:
-        val = db.execute(sa.text("SELECT 42")).scalar()
-    assert val == 42
+        rows = db.execute(sa.select(_Item)).all()
+    assert rows == []
     assert exec_calls["n"] == 2
 
-    flush_calls = {"n": 0}
-    orig_flush = sa.orm.Session.flush
-
-    def flaky_flush(self, objects=None):
-        flush_calls["n"] += 1
-        if flush_calls["n"] == 1:
-            raise SAOperationalError("INSERT", {}, sqlite3.OperationalError("database is locked"))
-        return orig_flush(self, objects=objects)
-
-    monkeypatch.setattr(sa.orm.Session, "flush", flaky_flush)
+    # 2. Already inside an open transaction: execute() must NOT rollback earlier writes.
+    monkeypatch.setattr(sa.orm.Session, "execute", orig_exec)
     with SessionCls() as db:
-        db.flush()
-    assert flush_calls["n"] == 2
+        db.execute(sa.insert(_Item).values(id="k1", name="first"))
+
+        def fail_inside_tx(self, statement, *args, **kwargs):
+            raise SAOperationalError("SELECT", {}, sqlite3.OperationalError("database is locked"))
+
+        monkeypatch.setattr(sa.orm.Session, "execute", fail_inside_tx)
+        with pytest.raises(SAOperationalError):
+            db.execute(sa.select(_Item))
+        monkeypatch.setattr(sa.orm.Session, "execute", orig_exec)
+        db.commit()
+    with SessionCls() as db:
+        assert db.execute(sa.select(_Item.name).where(_Item.id == "k1")).scalar() == "first"
+
+    # 3. BaseRepository.create(auto_commit=True) retries full add+commit and persists the row.
+    commit_calls = {"n": 0}
+    orig_commit = database.RetryingSQLiteSession.commit
+
+    def flaky_create_commit(self):
+        commit_calls["n"] += 1
+        if commit_calls["n"] == 1:
+            self.rollback()
+            raise SAOperationalError("INSERT", {}, sqlite3.OperationalError("database is locked"))
+        return orig_commit(self)
+
+    monkeypatch.setattr(database.RetryingSQLiteSession, "commit", flaky_create_commit)
+    with SessionCls() as db:
+        repo = BaseRepository(_Item, db)
+        created = repo.create(id="k2", name="second")
+        assert created.id == "k2"
+    assert commit_calls["n"] == 2
+    with SessionCls() as db:
+        assert db.execute(sa.select(_Item.name).where(_Item.id == "k2")).scalar() == "second"
 
 
 def test_retrying_sqlite_session_never_retries_corrupt_database(monkeypatch):

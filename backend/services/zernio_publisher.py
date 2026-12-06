@@ -845,7 +845,8 @@ def _run_job(job_id: str, req: ZernioPublishRequest) -> None:
             job["warning"] = result["warning"]
         _remember_job(job, suppress_disk_error=True)
     except ZernioError as exc:
-        logger.warning("Zernio 发布未完成: status=%s", exc.status_code)
+        from backend.core.log_redaction import redact_text
+        logger.warning("Zernio 发布未完成: status=%s reason=%s", exc.status_code, redact_text(str(exc))[:200])
         extra_post_id = (
             exc.payload.get("accepted_post_id")
             if isinstance(exc.payload, dict)
