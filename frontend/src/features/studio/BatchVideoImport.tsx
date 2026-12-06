@@ -128,6 +128,9 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
         let queueBefore
         try { queueBefore = await studioApi.importQueue() }
         catch { setError('batchImport.persistentQueueUnavailable'); return }
+        if (!queueBefore || !Array.isArray(queueBefore.batches)) {
+          setError('batchImport.persistentQueueUnavailable'); return
+        }
         if (!report.checks?.analysis || !report.checks.transcription || !report.checks.visual || !report.checks.ffmpeg) {
           setError('batchImport.readinessUnknown'); return
         }
@@ -161,7 +164,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
           source_window: null,
           ...(template ? { html_template: template } : {}),
         }
-        const hasBacklog = queueBefore.batches.some(batch => batch.items.some(item =>
+        const hasBacklog = queueBefore.batches.some(batch => Array.isArray(batch.items) && batch.items.some(item =>
           !['completed', 'partial', 'failed', 'cancelled'].includes(item.status)))
         if (!persistentBatchKey.current) persistentBatchKey.current = importOperationId()
         const batch = await studioApi.createImportQueueBatch({
