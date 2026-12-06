@@ -168,6 +168,11 @@ def _transcription(settings: ai_models.ModelSettings) -> dict:
     if choice.model and _connection_ready(connection):
         failure = ai_models.failure_scope(connection, 'transcription', choice.model)
         if failure:
+            if _sensevoice_ready():
+                return _check(True, 'sensevoice_ready', label='本地 SenseVoice', fallback_from='cloud')
+            whisper_fallback = _whisper_ready_fallback()
+            if whisper_fallback is not None:
+                return {**whisper_fallback, 'fallback_from': 'cloud'}
             return _check(False, failure, 'settings_transcription', label=choice.model, trial_ok=trial)
         return _check(True, 'cloud_configured', label=label, trial_ok=trial)
     return _check(False, 'cloud_not_configured', 'settings_transcription', label=label, trial_ok=trial)

@@ -439,6 +439,54 @@ def _is_harmless_proactor_disconnect(event: dict, hint: Optional[dict]) -> bool:
     return True
 
 
+_SOCKETPAIR_NOISE_TYPES = frozenset({
+    "ConnectionError",
+    "ConnectionResetError",
+    "ConnectionAbortedError",
+    "ConnectionRefusedError",
+    "BrokenPipeError",
+})
+
+
+def _is_harmless_windows_socketpair_noise(event: dict, hint: Optional[dict]) -> bool:
+    """Drop stdlib-only socket._fallback_socketpair ConnectionError noise (PYTHON-FASTAPI-97).
+
+    Triggered on Windows asyncio Proactor/loopback teardown when ephemeral 127.0.0.1
+    self-pipe setup is interrupted by OS/AV firewall without touching any backend frame.
+    """
+    exc = None
+    info = (hint or {}).get("exc_info") if hint else None
+    if isinstance(info, tuple) and len(info) >= 2 and isinstance(info[1], BaseException):
+        exc = info[1]
+    value = _raised_value(event)
+    type_name = str(value.get("type")) if value else ""
+    if type_name not in _SOCKETPAIR_NOISE_TYPES and not isinstance(exc, ConnectionError):
+        return False
+    has_socketpair_frame = any(
+        frame.get("function") == "_fallback_socketpair"
+        and (
+            str(frame.get("module") or "") == "socket"
+            or str(frame.get("filename") or frame.get("abs_path") or "").replace("\\", "/").endswith("/socket.py")
+            or str(frame.get("filename") or "") == "socket.py"
+        )
+        for frame in _event_frames(event)
+    )
+    if not has_socketpair_frame and exc is not None:
+        tb = exc.__traceback__
+        while tb is not None:
+            code = tb.tb_frame.f_code
+            fname = str(code.co_filename or "").replace("\\", "/")
+            if code.co_name == "_fallback_socketpair" and (fname.endswith("/socket.py") or fname == "socket.py"):
+                has_socketpair_frame = True
+                break
+            tb = tb.tb_next
+    if not has_socketpair_frame:
+        return False
+    if _event_has_backend_frame(event) or (exc is not None and _traceback_has_backend(exc)):
+        return False
+    return True
+
+
 
 def _is_legacy_backend_release(release: object) -> bool:
     """True for autoclip-backend@1.5.6 and earlier. Unparseable releases are kept."""
@@ -513,6 +561,8 @@ def before_send(event: dict, hint: Optional[dict] = None) -> Optional[dict]:
     if not crash_reports_enabled():
         return None
     if _is_harmless_proactor_disconnect(event, hint):
+        return None
+    if _is_harmless_windows_socketpair_noise(event, hint):
         return None
     if _is_legacy_backend_release(event.get("release")):
         return None

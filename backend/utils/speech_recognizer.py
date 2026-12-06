@@ -1566,7 +1566,32 @@ def generate_subtitle_for_video(video_path: Path, output_path: Optional[Path] = 
             enable_fallback = False
     if method == 'auto' and selection and selection.provider == 'cloud':
         from backend.services.cloud_transcription import transcribe
-        return transcribe(Path(video_path), output_path, model_settings, language, timeout)
+        try:
+            return transcribe(Path(video_path), output_path, model_settings, language, timeout)
+        except Exception as cloud_err:  # noqa: BLE001
+            from backend.core import project_cancellation
+            if isinstance(cloud_err, (project_cancellation.JobStopped, project_cancellation.ProjectDeleted, project_cancellation.ServiceRestarted)):
+                raise
+            if caller_forbade_fallback:
+                raise
+            if isinstance(cloud_err, SpeechRecognitionError) and not _is_fallback_eligible_speech_error(cloud_err):
+                raise
+            # Mutual ASR fallback: cloud ASR error/timeout -> ready local SenseVoice -> ready local Whisper
+            try:
+                from backend.services import sensevoice_runtime
+                if sensevoice_runtime.status().get('status') == 'ready':
+                    logger.warning('Cloud ASR failed (%s); falling back to local SenseVoice', type(cloud_err).__name__)
+                    return _run_sensevoice_local('cloud_asr_fallback')
+            except Exception:  # noqa: BLE001
+                pass
+            fallback_model = _local_whisper_ready_model(model)
+            if fallback_model:
+                logger.warning('Cloud ASR failed (%s); falling back to local Whisper model=%s', type(cloud_err).__name__, fallback_model)
+                method = 'whisper_local'
+                model = fallback_model
+                enable_fallback = False
+            else:
+                raise
     local_selected = bool(selection and selection.provider == 'whisper_local')
     if method == 'auto' and local_selected:
         method = 'whisper_local'

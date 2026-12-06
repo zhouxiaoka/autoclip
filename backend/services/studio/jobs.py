@@ -1263,6 +1263,46 @@ def _distinct_ranges(picked, bounds):
     return [(picked[i][0], *kept[i]) for i in sorted(kept)]
 
 
+_SUBTITLE_VISUAL_FALLBACK_CODES = frozenset({
+    'transcription_empty',
+    'subtitle_setup',
+    'whisper_not_installed',
+    'whisper_install_failed',
+    'whisper_model_missing',
+    'whisper_model_failed',
+})
+_SUBTITLE_STAGE_TRANSIENT_CODES = frozenset({'provider_error', 'timeout', 'connection', 'rate_limited'})
+SUBTITLE_VISUAL_FALLBACK_MESSAGE = '字幕识别暂不可用，已自动切换为画面分析继续制作。'
+
+
+def _can_fallback_subtitle_to_visual(error: BaseException, plan: dict, video: Path, *, allow_content_goal: bool = False) -> bool:
+    """True when a subtitle/ASR failure can cleanly route to multimodal visual analysis instead of failing."""
+    from backend.services.studio.planning import VISUAL_MAX_SOURCE_SEC
+    code = getattr(error, 'code', None)
+    stage = str(getattr(error, 'stage', '') or '').upper()
+    eligible_code = (
+        code in _SUBTITLE_VISUAL_FALLBACK_CODES
+        or (stage == 'SUBTITLE' and code in _SUBTITLE_STAGE_TRANSIENT_CODES)
+    )
+    if not eligible_code:
+        return False
+    analysis_mode = (plan.get('analysis_preferences') or {}).get('analysis_mode') or 'auto'
+    if analysis_mode == 'subtitle':
+        return False
+    requested_goal = (plan.get('overrides') or {}).get('goal') or 'auto'
+    if not allow_content_goal and requested_goal == 'content' and code == 'transcription_empty':
+        return False
+    source_duration = float(intelligence._probe(video).get('duration') or 0)
+    if not (0 < source_duration <= VISUAL_MAX_SOURCE_SEC):
+        return False
+    if not intelligence.source_frame_analysis_allowed():
+        return False
+    try:
+        return bool(intelligence.ready())
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _drafts_from_content_clips(
     project_id,
     clips,
@@ -1395,38 +1435,24 @@ def _content_drafts(project_id, plan, video, platforms=()):
                                          selection_log=selection)
                 return (drafts, [], {'selection': selection}) if selection else drafts
             except PipelineFailure as error:
-                source_duration = float(intelligence._probe(video).get('duration') or 0)
-                analysis_mode = (plan.get('analysis_preferences') or {}).get('analysis_mode') or 'auto'
-                requested_goal = (plan.get('overrides') or {}).get('goal') or 'auto'
-                can_visual_fallback = (
-                    error.code == 'transcription_empty'
-                    and analysis_mode != 'subtitle'
-                    and requested_goal != 'content'
-                    and 0 < source_duration <= VISUAL_MAX_SOURCE_SEC
-                    and intelligence.source_frame_analysis_allowed()
-                )
-                if not can_visual_fallback:
+                if not _can_fallback_subtitle_to_visual(error, plan, video):
                     raise
-                logger.info('Gameplay commentary transcription empty on %s; falling back to visual highlight analysis', project_id)
+                logger.info(
+                    'Gameplay commentary subtitle failure (%s) on %s; falling back to visual highlight analysis',
+                    error.code, project_id,
+                )
                 route = 'visual'
                 prefs = prefs.model_copy(update={'goal': 'highlight'})
         if route == 'subtitle' or prefs.goal == 'content':
           try:
             clips = run_content(project_id, video, min_sec, label) if min_sec else run_content(project_id, video)
           except ContentPipelineFailure as error:
-            source_duration = float(intelligence._probe(video).get('duration') or 0)
-            analysis_mode = (plan.get('analysis_preferences') or {}).get('analysis_mode') or 'auto'
-            requested_goal = (plan.get('overrides') or {}).get('goal') or 'auto'
-            can_visual_fallback = (
-                error.code == 'transcription_empty'
-                and analysis_mode != 'subtitle'
-                and requested_goal != 'content'
-                and 0 < source_duration <= VISUAL_MAX_SOURCE_SEC
-                and intelligence.source_frame_analysis_allowed()
-            )
-            if not can_visual_fallback:
+            if not _can_fallback_subtitle_to_visual(error, plan, video):
                 raise
-            logger.info('Transcription empty on %s; falling back to visual highlight analysis', project_id)
+            logger.info(
+                'Subtitle route failure (%s) on %s; falling back to visual highlight analysis',
+                error.code, project_id,
+            )
             route = 'visual'
             prefs = prefs.model_copy(update={'goal': 'highlight'})
           else:
