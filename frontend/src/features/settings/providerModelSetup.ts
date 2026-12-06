@@ -1,11 +1,18 @@
 import type { Assignment, Connection, ModelEntry, ModelList, ModelSettings } from './modelSettingsApi'
 import { isImageModel } from './modelKind'
 import { getProvider } from './providerPresets'
+import { strictlyNewerGeneralModels } from './modelVisibility'
 
-/** Prefer preset curated analysis candidates over arbitrary raw `/models` ordering when probing. */
+function preferredWithLatest(eligible: ModelEntry[], curated: string[] = [], kind: 'language' | 'image' = 'language'): string[] {
+  const liveIds = eligible.map(m => m.id)
+  const newer = strictlyNewerGeneralModels(liveIds, curated, kind)
+  return [...new Set([...newer, ...curated])]
+}
+
+/** Prefer newest live general models and curated preset candidates over arbitrary raw `/models` ordering when probing. */
 export function pickRecommendedTestModel(connection: Pick<Connection, 'provider' | 'catalog_provider_id' | 'enabled_model_ids' | 'failed_model_checks'>, list?: ModelList | null): string {
   const catalog = getProvider(connection.catalog_provider_id || connection.provider)?.candidates
-  const preferred = catalog?.analysis || []
+  const curated = catalog?.analysis || []
   const allowed = connection.enabled_model_ids ? new Set(connection.enabled_model_ids) : null
   const eligible = (list?.models || []).filter(m =>
     (!allowed || allowed.has(m.id))
@@ -15,11 +22,12 @@ export function pickRecommendedTestModel(connection: Pick<Connection, 'provider'
     && (!m.kind || m.kind === 'language')
     && !connection.failed_model_checks?.some(f => f.purpose === 'analysis' && f.model === m.id),
   )
+  const preferred = preferredWithLatest(eligible, curated, 'language')
   for (const id of preferred) {
     const hit = eligible.find(m => m.id === id)
     if (hit) return hit.id
   }
-  return eligible[0]?.id || preferred[0] || ''
+  return eligible[0]?.id || curated[0] || ''
 }
 
 /** Only the selected account's discovered models may supply new assignments. */
@@ -30,8 +38,11 @@ export function recommendProviderSetup(settings: ModelSettings, connection: Conn
   const catalog = getProvider(connection.catalog_provider_id || connection.provider)?.candidates
   const pick = (slot: 'analysis' | 'vision' | 'cover' | 'transcription', eligible: ModelEntry[], preferred: string[] = []) => {
     eligible = eligible.filter(m => !connection.failed_model_checks?.some(f => f.purpose === slot && f.model === m.id))
+    const ranked = (slot === 'analysis' || slot === 'vision' || slot === 'cover')
+      ? preferredWithLatest(eligible, preferred, slot === 'cover' ? 'image' : 'language')
+      : preferred
     const current = settings[slot]
-    const ids = [current?.connection_id === connection.id ? current.model : '', ...preferred]
+    const ids = [current?.connection_id === connection.id ? current.model : '', ...ranked]
     return ids.map(id => eligible.find(model => model.id === id)).find(Boolean) || eligible[0]
   }
   const language = models.filter(m => m.analysis && !isImageModel(m.id) && !m.asr && (!m.kind || m.kind === 'language'))

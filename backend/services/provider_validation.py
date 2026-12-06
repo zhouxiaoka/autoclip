@@ -900,7 +900,7 @@ def _validate_resolved(
                         live_candidates.append(m)
             if not live_candidates:
                 live_candidates = [m for m in models if m != selected][:2]
-            for fallback_model in live_candidates[:3]:
+            for fallback_model in live_candidates[:5]:
                 fb_err = _probe(base, api_key, fallback_model, provider=resolved.provider, **({'options': options} if options else {}))
                 if fb_err is None:
                     probe_error = None

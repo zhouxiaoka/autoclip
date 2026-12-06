@@ -2890,5 +2890,7 @@
   "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "Progreso guardado. Recarga o cambia tu clave API y haz clic en Continuar para reanudar desde el punto guardado.",
   "字幕识别暂不可用，已自动切换为画面分析继续制作。": "La transcripción de subtítulos no está disponible temporalmente; se cambió automáticamente al análisis visual para continuar.",
   "settings.certified.badge": "Recomendado · Probado",
-  "settings.certified.weak_model_hint": "Este modelo tiende más a agotarse o devolver salida inválida en análisis estructurado. Para mayor fiabilidad, elige un modelo marcado como Recomendado · Probado."
+  "settings.certified.weak_model_hint": "Este modelo tiende más a agotarse o devolver salida inválida en análisis estructurado. Para mayor fiabilidad, elige un modelo marcado como Recomendado · Probado.",
+  "语音合成 / 音频": "Voz y audio",
+  "其它类型": "Otros tipos"
 }

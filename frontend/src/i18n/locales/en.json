@@ -2890,5 +2890,7 @@
   "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "Progress saved. Recharge or switch your API key, then click Continue to resume from the checkpoint.",
   "字幕识别暂不可用，已自动切换为画面分析继续制作。": "Subtitle transcription is temporarily unavailable; automatically switched to visual analysis to continue.",
   "settings.certified.badge": "Recommended · Proven",
-  "settings.certified.weak_model_hint": "This model is more prone to timeouts or malformed output during structured clipping. For higher reliability, pick a model marked Recommended · Proven."
+  "settings.certified.weak_model_hint": "This model is more prone to timeouts or malformed output during structured clipping. For higher reliability, pick a model marked Recommended · Proven.",
+  "语音合成 / 音频": "Speech & Audio",
+  "其它类型": "Other types"
 }
