@@ -2290,11 +2290,44 @@ def _still_this_run(data, attempt_id, run_id) -> bool:
     return True
 
 
+def _build_budget_rescue_outputs(project_id, plan, video, generation, platforms, branding):
+    """Build zero-LLM renderable drafts/variants from saved checkpoint or local fallback on job_budget."""
+    from backend.services.platform_strategy import platform_strategy
+    from backend.services.studio import production_checkpoint
+
+    base_drafts, events, coverage, rescue_source = production_checkpoint.build_budget_rescue_drafts(
+        project_id, video, plan
+    )
+    if not base_drafts:
+        return [], [], [], None, None
+    target_platforms = list(platforms or ['douyin'])
+    derived_drafts = []
+    variants = []
+    limit = _render_limit(generation.get('features'))
+    for idx, raw_base in enumerate(base_drafts):
+        base = {key: item for key, item in raw_base.items() if key not in (SCORE_KEY, LONG_ONLY_KEY)}
+        for strategy_id in target_platforms:
+            strategy = platform_strategy(strategy_id)
+            value, trimmed = _fit_platform_limit(project_id, {**base, 'id': uuid.uuid4().hex, 'revision': 1}, strategy)
+            draft = _apply_strategy(
+                value, strategy_id, burned_subtitles=False, layout=None,
+                output_captions=_snapshotted_captions(generation),
+            )
+            derived_drafts.append(draft.model_dump())
+            variants.append({
+                'id': uuid.uuid4().hex, 'draft_id': draft.id, 'draft_revision': draft.revision,
+                'strategy_id': strategy_id, 'strategy_version': 1, 'branding': branding,
+                'status': 'queued' if idx < limit else 'on_demand', 'created_at': store.now(),
+                **({'trimmed_to_sec': trimmed} if trimmed else {}),
+            })
+    return derived_drafts, variants, events, coverage, rescue_source
+
+
 @_tracked('production')
 def _auto_generate(project_id, plan):
     """Produce and render platform variants after the cheap screening pass."""
     from backend.core import project_cancellation
-    from backend.core.job_budget import suspend_clip_job_budget
+    from backend.core.job_budget import JobDurationExceeded, suspend_clip_job_budget
     started = monotonic()
     state = store.read(project_id)
     generation = state.get('generation') or {}
@@ -2303,9 +2336,23 @@ def _auto_generate(project_id, plan):
     platforms = generation.get('requested_platforms') or []
     branding = generation.get('branding') or {'outro_enabled': True, 'outro_version': 'v1'}
     skipped = []
+    video = None
     try:
         video = source(project_id)
-        derived_drafts, variants, events, coverage = _initial_derive(project_id, plan, video, generation, platforms, branding, skipped)
+        rescue_source = None
+        try:
+            derived_drafts, variants, events, coverage = _initial_derive(project_id, plan, video, generation, platforms, branding, skipped)
+        except JobDurationExceeded:
+            with suspend_clip_job_budget():
+                derived_drafts, variants, events, coverage, rescue_source = _build_budget_rescue_outputs(
+                    project_id, plan, video, generation, platforms, branding
+                )
+            if not variants:
+                raise
+            logger.warning(
+                'Studio production hit job_budget for %s; rescued %d variant(s) via %s',
+                project_id, len(variants), rescue_source,
+            )
 
         def persist(data):
             if _is_cancelled_record(data.get('analysis')) or _is_cancelled_record(data.get('generation')):
@@ -2317,6 +2364,9 @@ def _auto_generate(project_id, plan):
                 data['events'] = events
             if coverage and 'selection' in coverage:
                 data['generation']['game_selection'] = coverage
+            if rescue_source:
+                data['generation']['budget_rescued'] = True
+                data['generation']['budget_rescue_source'] = rescue_source
             if not variants:
                 if derived_drafts or events:
                     store.settle_attempt(
@@ -2336,13 +2386,21 @@ def _auto_generate(project_id, plan):
             data['generation'].update(status='rendering', skipped=skipped, started_at=data['generation'].get('started_at') or store.now(), **_generation_route(data.get('plan')))
             from backend.services.studio.failure_identity import carry_phase, carry_screening
             data['analysis'] = {**store.attempt_identity(data.get('analysis'), data.get('generation')), **carry_phase(data.get('analysis'), data.get('generation')), **carry_screening(data.get('analysis'), data.get('generation')), **_carried_progress(data.get('analysis')), 'status': 'running', 'phase': 'rendering', 'run_id': (data.get('analysis') or {}).get('run_id'), 'message': '正在生成可发布成片', 'instance': store.INSTANCE, 'created_at': store.now()}
-        store.change(project_id, persist)
+        if rescue_source:
+            with suspend_clip_job_budget():
+                store.change(project_id, persist)
+        else:
+            store.change(project_id, persist)
         if not variants:
             if derived_drafts or events:
                 mark_project(project_id, 'completed')
                 return
             raise UserFacingError('只找到适合作为素材的短高光，已保存在下方片段列表中，可继续剪辑。')
-        _dispatch_pending_variants(project_id)
+        if rescue_source:
+            with suspend_clip_job_budget():
+                _dispatch_pending_variants(project_id)
+        else:
+            _dispatch_pending_variants(project_id)
     except project_cancellation.JobStopped:
         return
     except Exception as error:
@@ -2379,11 +2437,26 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
     if min_sec and duration is not None and duration < min_sec and _platforms_are_long(platforms):
         _record_long_skips(platforms, (), skipped)
         raise UserFacingError(sentence('no_complete_version'), code='no_complete_version')
-    produced = _content_drafts(project_id, plan, video, platforms)
-    if isinstance(produced, tuple):
-        base_drafts, events, coverage = produced
+    from backend.core.job_budget import touch_clip_job_progress
+    from backend.services.studio import production_checkpoint
+    cached_production = (
+        None if generation.get('fresh_retry')
+        else production_checkpoint.load_production_checkpoint(project_id, video, plan)
+    )
+    if cached_production is not None:
+        base_drafts, events, coverage = cached_production
+        logger.info('Reused production checkpoint for %s (%d drafts)', project_id, len(base_drafts))
     else:
-        base_drafts, events, coverage = produced, [], None
+        produced = _content_drafts(project_id, plan, video, platforms)
+        if isinstance(produced, tuple):
+            base_drafts, events, coverage = produced
+        else:
+            base_drafts, events, coverage = produced, [], None
+        if base_drafts:
+            production_checkpoint.save_production_checkpoint(
+                project_id, video, plan, base_drafts=base_drafts, events=events, coverage=coverage
+            )
+            touch_clip_job_progress()
     if (plan.get('content_type') == 'gameplay' and (plan.get('preferences') or {}).get('goal') == 'highlight'
             and base_drafts and all(d.get('origin') in ('visual-highlight', 'subtitle-highlight')
                                     and len(d['scenes']) == 1 for d in base_drafts)):
@@ -3237,6 +3310,8 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
                         except Exception:
                             video = None
                         pipeline_resume.clear_pipeline_cache(root / 'metadata', raw_dir=(video.parent if video is not None else root / 'raw'))
+                        from backend.services.studio import production_checkpoint
+                        production_checkpoint.clear_production_checkpoint(project_id)
                     except Exception:  # noqa: BLE001
                         pass
         store.write(project_id, state)
