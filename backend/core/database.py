@@ -121,7 +121,50 @@ def is_transient_sqlite_operational_error(exc: BaseException) -> bool:
 
 
 class RetryingSQLiteSession(Session):
-    """Session that retries commit() on brief SQLite lock/IO contention (Windows AV / multi-thread)."""
+    """Session that retries execute/flush/commit on brief SQLite lock/IO contention."""
+
+    def execute(self, statement, params=None, *, execution_options=None, bind_arguments=None, _parent_execute_state=None, _add_event=None):
+        can_retry = not (self.new or self.dirty or self.deleted)
+        for attempt, delay in enumerate((*_SQLITE_RETRY_DELAYS, None)):
+            try:
+                return super().execute(
+                    statement,
+                    params=params,
+                    execution_options=execution_options or {},
+                    bind_arguments=bind_arguments,
+                    _parent_execute_state=_parent_execute_state,
+                    _add_event=_add_event,
+                )
+            except (SAOperationalError, sqlite3.OperationalError) as exc:
+                if not can_retry or delay is None or not is_transient_sqlite_operational_error(exc):
+                    raise
+                logging.getLogger(__name__).warning(
+                    'Transient SQLite OperationalError on execute (attempt %d/%d), retrying in %.2fs',
+                    attempt + 1,
+                    len(_SQLITE_RETRY_DELAYS),
+                    delay,
+                )
+                try:
+                    self.rollback()
+                except Exception:  # noqa: BLE001
+                    pass
+                time.sleep(delay)
+
+    def flush(self, objects=None) -> None:
+        for attempt, delay in enumerate((*_SQLITE_RETRY_DELAYS, None)):
+            try:
+                super().flush(objects=objects)
+                return
+            except (SAOperationalError, sqlite3.OperationalError) as exc:
+                if delay is None or not is_transient_sqlite_operational_error(exc):
+                    raise
+                logging.getLogger(__name__).warning(
+                    'Transient SQLite OperationalError on flush (attempt %d/%d), retrying in %.2fs',
+                    attempt + 1,
+                    len(_SQLITE_RETRY_DELAYS),
+                    delay,
+                )
+                time.sleep(delay)
 
     def commit(self) -> None:
         for attempt, delay in enumerate((*_SQLITE_RETRY_DELAYS, None)):

@@ -911,6 +911,9 @@ def _run_job(job_id: str, req: BilibiliPublishRequest) -> None:
                 "message": record.get("bvid"),
             }],
         )
+    except BilibiliError as exc:
+        logger.warning("B 站投稿未完成: code=%s", getattr(exc, "code", None))
+        job.update(status="failed", error=str(exc)[:500])
     except Exception as exc:
         logger.exception("B 站投稿失败")
         job.update(status="failed", error=str(exc)[:500])

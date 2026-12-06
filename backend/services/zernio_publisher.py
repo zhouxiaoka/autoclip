@@ -844,16 +844,20 @@ def _run_job(job_id: str, req: ZernioPublishRequest) -> None:
         if result.get("warning"):
             job["warning"] = result["warning"]
         _remember_job(job, suppress_disk_error=True)
-    except Exception as exc:
-        logger.exception("Zernio 发布失败")
+    except ZernioError as exc:
+        logger.warning("Zernio 发布未完成: status=%s", exc.status_code)
         extra_post_id = (
             exc.payload.get("accepted_post_id")
-            if isinstance(exc, ZernioError) and isinstance(exc.payload, dict)
+            if isinstance(exc.payload, dict)
             else None
         )
         job.update(status="failed", error=str(exc)[:500])
         if extra_post_id:
             job["accepted_post_id"] = extra_post_id
+        _remember_job(job, suppress_disk_error=True)
+    except Exception as exc:
+        logger.exception("Zernio 发布失败")
+        job.update(status="failed", error=str(exc)[:500])
         _remember_job(job, suppress_disk_error=True)
 
 

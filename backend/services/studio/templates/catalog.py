@@ -362,12 +362,19 @@ def _safe_extract_zip(archive_bytes: bytes, staging_dir: Path) -> Path:
             dest = (staging_dir / rel).resolve()
             if not str(dest).startswith(str(staging_dir.resolve())):
                 raise TemplateCatalogError('模板包路径越界')
-            if info.is_dir():
-                dest.mkdir(parents=True, exist_ok=True)
-            else:
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                with zf.open(info, 'r') as src, dest.open('wb') as dst:
-                    shutil.copyfileobj(src, dst)
+            try:
+                if info.is_dir():
+                    dest.mkdir(parents=True, exist_ok=True)
+                else:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(info, 'r') as src, dest.open('wb') as dst:
+                        shutil.copyfileobj(src, dst)
+            except OSError as exc:
+                import errno as _errno
+                winerr = getattr(exc, 'winerror', None)
+                if getattr(exc, 'errno', None) in (_errno.ENOSPC, _errno.EDQUOT, _errno.EROFS) or winerr in (39, 112):
+                    raise TemplateCatalogError('磁盘空间不足或目录只读，无法安装模板，请清理磁盘空间后重试') from None
+                raise TemplateCatalogError('模板文件写入失败，请检查磁盘权限或杀毒软件设置后重试') from None
 
     if (staging_dir / 'template.yaml').is_file():
         return staging_dir

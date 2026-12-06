@@ -658,7 +658,10 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
 
             return await capture_changed(frame_count, fps, render, shoot, out_dir=out_dir)
         finally:
-            await browser.close()
+            try:
+                await browser.close()
+            except Exception:  # noqa: BLE001 - browser may have exited cleanly or crashed already
+                pass
 
 
 async def _bounded_capture(template: str, fill: dict, frames: int, fps: int, capture, *, entry: str = 'index.html'):
@@ -783,6 +786,9 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
         # Playwright's TimeoutError inherits from playwright.Error, not builtin TimeoutError.
         if type(error).__name__ == 'TimeoutError' or remaining() <= 0:
             return finish(_downgrade('over_budget', requested=template))
+        if type(error).__name__ == 'TargetClosedError':
+            logger.warning('HTML overlay browser target closed unexpectedly; downgrading to classic')
+            return finish(_downgrade('none', failure='capture', requested=template))
         report_overlay_failure(error)
         return finish(_downgrade('none', failure='capture', requested=template))
     if not _cached_overlay_fits(dest, frames, fps):

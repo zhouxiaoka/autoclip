@@ -62,8 +62,9 @@ class ParentProbe:
             return self._process.is_running() and self._process.status() != psutil.STATUS_ZOMBIE
         except psutil.NoSuchProcess:
             return False
-        except psutil.Error:
-            return True  # access denied etc.: never shut down on an unclear answer
+        except (psutil.Error, MemoryError, OSError) as error:
+            logger.debug('Parent watch probe skipped after %s', type(error).__name__)
+            return True  # transient Windows psutil / access error: never shut down on an unclear answer
 
 
 def start(on_parent_gone: Callable[[int], None], *, pid: Optional[int] = None, interval: float = DEFAULT_INTERVAL,
