@@ -290,11 +290,23 @@ export default function FirstRunSetup({ onStatus, openRequest = 0 }: { onStatus?
                   <b>
                     {title()}
                     {customBadge !== undefined
-                      ? (customBadge ? <span className="ac-badge">{customBadge}</span> : null)
+                      ? (
+                        <>
+                          {customBadge ? <span className="ac-badge">{customBadge}</span> : null}
+                          {promoted && !dynamic && <span className="ac-badge" data-promo="sponsor">{t('settings.providers.badge.sponsor')}</span>}
+                        </>
+                      )
                       : (
                         <>
                           {promotionRecommends(id) && <span className="ac-badge">{t('推荐')}</span>}
-                          {promoted && !promotionRecommends(id) && offerText && <span className="ac-badge">{dynamic ? offerText : `${t('赞助')} · ${offerText}`}</span>}
+                          {promoted && !dynamic && promotionRecommends(id) && (
+                            <span className="ac-badge" data-promo="sponsor">{t('settings.providers.badge.sponsor')}</span>
+                          )}
+                          {promoted && !promotionRecommends(id) && offerText && (
+                            <span className="ac-badge" data-promo="sponsor">
+                              {dynamic ? offerText : `${t('赞助')} · ${offerText}`}
+                            </span>
+                          )}
                         </>
                       )}
                   </b>

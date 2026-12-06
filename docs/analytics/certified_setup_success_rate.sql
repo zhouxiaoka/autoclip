@@ -1,10 +1,11 @@
 -- 认证推荐配置（Certified Setup）分层成功率看板（独立并行观测，不修改官方 v4 success_rate.sql）。
 -- 目标口径：大盘产品成功率 >= 85–90%，认证推荐配置（certified）95–99%。
 -- 分层定义（与官方 v4 保持完全一致的 user_hard / user_x / flow 末次 attempt 口径）：
---   certified          : provider IN ('deepseek', 'dashscope', 'seed', 'apimart')
---   experimental_local : provider IN ('ollama', 'lmstudio')
---   other_cloud        : 其他已记录的云端/兼容服务商（openai / gemini / api88 / cometapi / infistar / poyo / compatible 等）
---   unattributed       : 未带 provider 属性的早期失败
+--   certified              : provider IN ('deepseek', 'dashscope', 'seed', 'apimart')（含赞助商 apimart 全口径）
+--   certified_excl_apimart : provider IN ('deepseek', 'dashscope', 'seed')（不含 apimart 纯官商对照口径，独立附加行）
+--   experimental_local     : provider IN ('ollama', 'lmstudio')
+--   other_cloud            : 其他已记录的云端/兼容服务商（openai / gemini / api88 / cometapi / infistar / poyo / compatible 等）
+--   unattributed           : 未带 provider 属性的早期失败
 
 -- 查询 1：按配置分层（setup_tier）的按次 / 按流程 / 按设备成功率
 WITH version_releases AS (
@@ -65,6 +66,7 @@ WITH version_releases AS (
 ), flows AS (
   SELECT chain_fid AS fid,
     argMax(setup_tier, ord) AS setup_tier,
+    argMax(provider, ord) AS provider,
     argMax(o, ord) AS fo,
     argMax(qual_all, ord) AS fq_all,
     argMax(qual_prod, ord) AS fq_prod,
@@ -75,23 +77,47 @@ WITH version_releases AS (
   FROM c
   WHERE qual_prod
   GROUP BY pid, setup_tier
+), per_device_no_apimart AS (
+  SELECT pid, 'certified_excl_apimart' AS setup_tier, argMax(o, ts) AS latest_outcome
+  FROM c
+  WHERE qual_prod AND provider IN ('deepseek', 'dashscope', 'seed')
+  GROUP BY pid
 ), t_att AS (
   SELECT setup_tier,
     countIf(o = 'success') AS ok,
     countIf(qual_all) AS q_all,
     countIf(qual_prod) AS q_prod
   FROM c GROUP BY setup_tier
+  UNION ALL
+  SELECT 'certified_excl_apimart' AS setup_tier,
+    countIf(o = 'success') AS ok,
+    countIf(qual_all) AS q_all,
+    countIf(qual_prod) AS q_prod
+  FROM c
+  WHERE provider IN ('deepseek', 'dashscope', 'seed')
 ), t_flow AS (
   SELECT setup_tier,
     countIf(fo = 'success' AND NOT unknown) AS flow_ok,
     countIf(fq_all AND NOT unknown) AS fq_all,
     countIf(fq_prod AND NOT unknown) AS fq_prod
   FROM flows GROUP BY setup_tier
+  UNION ALL
+  SELECT 'certified_excl_apimart' AS setup_tier,
+    countIf(fo = 'success' AND NOT unknown) AS flow_ok,
+    countIf(fq_all AND NOT unknown) AS fq_all,
+    countIf(fq_prod AND NOT unknown) AS fq_prod
+  FROM flows
+  WHERE provider IN ('deepseek', 'dashscope', 'seed')
 ), t_dev AS (
   SELECT setup_tier,
     count() AS devices,
     countIf(latest_outcome = 'success') AS success_devices
   FROM per_device GROUP BY setup_tier
+  UNION ALL
+  SELECT setup_tier,
+    count() AS devices,
+    countIf(latest_outcome = 'success') AS success_devices
+  FROM per_device_no_apimart GROUP BY setup_tier
 )
 SELECT
   t_att.setup_tier AS setup_tier,
@@ -103,13 +129,13 @@ SELECT
   t_flow.flow_ok AS flow_ok,
   t_flow.fq_prod AS fq_prod,
   round(t_flow.flow_ok / nullIf(t_flow.fq_prod, 0), 3) AS product_flow_rate,
-  t_dev.devices AS devices,
-  t_dev.success_devices AS success_devices,
+  coalesce(t_dev.devices, 0) AS devices,
+  coalesce(t_dev.success_devices, 0) AS success_devices,
   round(t_dev.success_devices / nullIf(t_dev.devices, 0), 3) AS device_success_rate
 FROM t_att
 LEFT JOIN t_flow ON t_att.setup_tier = t_flow.setup_tier
 LEFT JOIN t_dev ON t_att.setup_tier = t_dev.setup_tier
-ORDER BY t_att.q_prod DESC;
+ORDER BY t_att.q_prod DESC, t_att.setup_tier ASC;
 
 -- 查询 2：按版本（app_version）× 配置分层（setup_tier）对比大盘与认证推荐配置
 WITH version_releases AS (
@@ -155,9 +181,25 @@ WITH version_releases AS (
 SELECT
   app_version,
   setup_tier,
-  countIf(o = 'success') AS ok,
-  countIf(qual_prod) AS q_prod,
-  round(countIf(o = 'success') / nullIf(countIf(qual_prod), 0), 3) AS product_attempt_rate
-FROM c
-GROUP BY app_version, setup_tier
-ORDER BY app_version DESC, q_prod DESC;
+  ok,
+  q_prod,
+  round(ok / nullIf(q_prod, 0), 3) AS product_attempt_rate
+FROM (
+  SELECT
+    app_version,
+    setup_tier,
+    countIf(o = 'success') AS ok,
+    countIf(qual_prod) AS q_prod
+  FROM c
+  GROUP BY app_version, setup_tier
+  UNION ALL
+  SELECT
+    app_version,
+    'certified_excl_apimart' AS setup_tier,
+    countIf(o = 'success') AS ok,
+    countIf(qual_prod) AS q_prod
+  FROM c
+  WHERE provider IN ('deepseek', 'dashscope', 'seed')
+  GROUP BY app_version
+)
+ORDER BY app_version DESC, q_prod DESC, setup_tier ASC;

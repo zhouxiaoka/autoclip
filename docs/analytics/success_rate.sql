@@ -502,3 +502,64 @@ WHERE event = 'studio_generation_finished'
   AND toString(properties.restart_reason) = 'crash'
 GROUP BY 1, 2
 ORDER BY restarts DESC;
+
+
+-- ---------------------------------------------------------------------------
+-- 图 11：原生成功 vs 兜底成功拆分（v1.7.0 #882 fallback_origin）
+-- ---------------------------------------------------------------------------
+-- 口径：与图 1 / 图 5 完全一致的 production / desktop / cohort / {date_from}/{date_to} / attempt_id 去重与 user_x 分母。
+-- 目的：把 #882 本地快速保底切片（fallback_origin = 'local_quick_cut'）与原生 AI 成功严格拆分，杜绝大盘成功率虚高。
+WITH version_releases AS (
+  SELECT '1.5.7' AS app_version, {release_1_5_7} AS released_at_text
+  UNION ALL
+  SELECT '1.5.8' AS app_version, {release_1_5_8} AS released_at_text
+  UNION ALL
+  SELECT '1.5.9' AS app_version, {release_1_5_9} AS released_at_text
+), base AS (
+  SELECT
+    toString(coalesce(properties.attempt_id, toString(uuid))) AS aid,
+    argMax(toString(properties.app_version), timestamp) AS v,
+    argMax(toString(properties.outcome), timestamp) AS o_raw,
+    argMax(coalesce(toString(properties.error_code), ''), timestamp) AS ec,
+    argMax(coalesce(toString(properties.upstream_error_type), ''), timestamp) AS ue,
+    argMax(coalesce(toString(properties.fallback_origin), ''), timestamp) AS fo
+  FROM events
+  LEFT JOIN version_releases vr ON vr.app_version = toString(properties.app_version)
+  WHERE event IN ('studio_generation_finished', 'studio_production_finished')
+    AND toString(properties.analytics_environment) = 'production'
+    AND toString(properties.runtime) = 'desktop'
+    AND timestamp >= toDateTime({date_from}, 'UTC')
+    AND timestamp < toDateTime({date_to}, 'UTC')
+    AND person_id NOT IN COHORT {internal_cohort_id}
+    AND (vr.app_version IS NULL OR vr.app_version = '' OR (vr.released_at_text != '' AND timestamp >= toDateTime(nullIf(vr.released_at_text, ''), 'UTC')))
+  GROUP BY aid
+), c AS (
+  SELECT *,
+    multiIf(o_raw IN ('completed', 'success'), 'success', o_raw = 'partial', 'partial', o_raw IN ('cancelled', 'canceled'), 'cancelled', 'error') AS o,
+    (o = 'cancelled'
+      OR ec IN ('authentication', 'llm_auth_invalid', 'invalid_key', 'insufficient_quota', 'llm_not_configured', 'cancelled', 'user_cancelled')
+      OR ue IN ('invalid_key', 'insufficient_quota', 'permission_denied')) AS user_hard,
+    (user_hard OR ec IN ('connection', 'source_too_short', 'source_no_audio', 'source_unreadable', 'source_blocked', 'source_not_found', 'source_unsupported')) AS user_x,
+    (o = 'success' OR NOT user_x) AS qual
+  FROM base
+), agg AS (
+  SELECT
+    v AS app_version,
+    countIf(o = 'success') AS ok,
+    countIf(o = 'success' AND fo = '') AS native_ok,
+    countIf(o = 'success' AND fo = 'local_quick_cut') AS fallback_ok,
+    countIf(qual) AS q_prod
+  FROM c
+  GROUP BY v
+)
+SELECT
+  app_version,
+  ok,
+  native_ok,
+  fallback_ok,
+  q_prod,
+  round(ok / nullIf(q_prod, 0), 3) AS product_attempt_rate,
+  round(native_ok / nullIf(q_prod, 0), 3) AS native_attempt_rate,
+  round(fallback_ok / nullIf(ok, 0), 3) AS fallback_share_of_ok
+FROM agg
+ORDER BY app_version DESC;

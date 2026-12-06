@@ -26,9 +26,35 @@ test('certified models float to the top of picker options without dropping non-c
   const sorted = certified.sortModelsCertifiedFirst('dashscope', input)
   assert.deepEqual([...sorted.map(m => m.id)], ['qwen-max', 'qwen-plus-latest', 'qwen-turbo', 'qwen-long'])
   assert.equal(certified.isCertifiedModel('deepseek', 'deepseek-chat'), true)
+  assert.equal(certified.isCertifiedModel('apimart', 'qwen3.8-flash'), true)
+  assert.equal(certified.isCertifiedModel('apimart', 'gemini-3.8-flash'), true)
   assert.equal(certified.isCertifiedModel('apimart', 'gpt-4o-mini'), true)
   assert.equal(certified.isCertifiedModel('ollama', 'qwen2.5:14b'), true)
   assert.equal(certified.isCertifiedModel('ollama', 'qwen2.5:3b'), false)
+
+  // #6a: apimart certified models must stay aligned with backend/presets/provider_presets.json default candidate
+  const presetsJson = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '../../backend/presets/provider_presets.json'), 'utf8'),
+  )
+  const apimartDefault = presetsJson.providers.apimart.candidates.analysis[0]
+  assert.equal(apimartDefault, 'qwen3.8-flash')
+  assert.equal(certified.isCertifiedModel('apimart', apimartDefault), true)
+})
+
+test('active sponsor cards always surface an explicit Sponsor badge across all 20 locales (#6d)', () => {
+  const catalogSrc = fs.readFileSync(path.join(__dirname, '../src/features/settings/ProviderCatalog.tsx'), 'utf8')
+  const setupSrc = fs.readFileSync(path.join(__dirname, '../src/features/settings/FirstRunSetup.tsx'), 'utf8')
+  assert.match(catalogSrc, /data-promo="sponsor"[^]*settings\.providers\.badge\.sponsor/)
+  assert.match(setupSrc, /data-promo="sponsor"[^]*settings\.providers\.badge\.sponsor/)
+
+  const localesDir = path.join(__dirname, '../src/i18n/locales')
+  const localeFiles = fs.readdirSync(localesDir).filter(f => f.endsWith('.json')).sort()
+  assert.equal(localeFiles.length, 20)
+  for (const file of localeFiles) {
+    const catalog = JSON.parse(fs.readFileSync(path.join(localesDir, file), 'utf8'))
+    assert.ok(catalog['settings.providers.badge.sponsor'] && catalog['settings.providers.badge.sponsor'].trim(), `${file} missing sponsor badge`)
+    assert.ok(catalog['settings.providers.badge.sponsor_offer'] && catalog['settings.providers.badge.sponsor_offer'].trim(), `${file} missing sponsor_offer badge`)
+  }
 })
 
 test('cautionModelHint gently warns on tiny/experimental/low-tier models and stays quiet on certified models', () => {

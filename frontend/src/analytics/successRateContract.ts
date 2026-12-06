@@ -66,6 +66,7 @@ export const UNEXPECTED_TYPES = [
   'UnicodeDecodeError', 'CalledProcessError', 'other',
 ] as const
 export const QUOTA_PRECHECKS = ['skipped', 'ok', 'exhausted', 'unavailable'] as const
+export const FALLBACK_ORIGINS = ['local_quick_cut'] as const
 
 export const RUN_LEVEL_FIELDS = [
   'provider', 'config_source', 'model', 'base_url_host', 'http_status', 'upstream_error_type',
@@ -77,6 +78,7 @@ export const RUN_LEVEL_FIELDS = [
   'eta_initial_min', 'eta_error_ratio',
   'crash_exit', 'crash_stage', 'crash_uptime_bucket', 'crash_rss_bucket', 'crash_disk_bucket',
   'unexpected_type', 'quota_precheck',
+  'fallback_origin',
 ] as const
 export const LLM_REQUEST_FIELDS = [
   'success_rate_schema_version', 'provider', 'model', 'base_url_host', 'kind',
