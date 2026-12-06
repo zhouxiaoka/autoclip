@@ -132,8 +132,8 @@ process.stdout.write(JSON.stringify(events))
         v4 = json.loads((ROOT / 'docs/analytics/event_catalog.json').read_text(encoding='utf-8'))['attribution']['success_rate_v4']
         hard = re.findall(r"OR ec IN \(([^)]*)\)\s*OR ue IN \(([^)]*)\)\) AS user_hard", body)
         extra = re.findall(r"user_hard OR ec IN \(([^)]*)\)\) AS user_x", body)
-        self.assertEqual(len(hard), 5)  # figures 1/2/3/5 + M1 figure 9
-        self.assertEqual(len(extra), 5)  # figures 1/2/3/5 + M1 figure 9
+        self.assertEqual(len(hard), 6)  # figures 1/2/3/5 + M1 figure 9 + v1.7.0 figure 11
+        self.assertEqual(len(extra), 6)  # figures 1/2/3/5 + M1 figure 9 + v1.7.0 figure 11
         names = lambda text: re.findall(r"'(\w+)'", text)
         for codes, upstream in hard:
             self.assertEqual(names(codes), v4['overall_excluded_error_codes'])
@@ -143,16 +143,16 @@ process.stdout.write(JSON.stringify(events))
         excluded = set(v4['overall_excluded_error_codes'] + v4['overall_excluded_upstream_types'] + v4['product_extra_excluded_error_codes'])
         self.assertFalse(excluded & set(v4['product_failure_codes']))
         # partial is never success; attempts dedupe on attempt_id; people are person_id; fixed window; internal cohort.
-        self.assertEqual(body.count("o_raw IN ('completed', 'success'), 'success', o_raw = 'partial', 'partial'"), 5)  # + M1 figure 9
-        self.assertEqual(body.count('toString(coalesce(properties.attempt_id, toString(uuid))) AS aid'), 8)  # figures 1/2/3/5/6 + M1 7/8/9
+        self.assertEqual(body.count("o_raw IN ('completed', 'success'), 'success', o_raw = 'partial', 'partial'"), 6)  # + M1 figure 9 + v1.7.0 figure 11
+        self.assertEqual(body.count('toString(coalesce(properties.attempt_id, toString(uuid))) AS aid'), 9)  # figures 1/2/3/5/6 + M1 7/8/9 + v1.7.0 11
         self.assertIn('argMax(person_id, timestamp) AS pid', body)
         self.assertNotIn('distinct_id', body)
         self.assertNotIn('now()', body)
-        self.assertEqual(body.count("timestamp >= toDateTime({date_from}, 'UTC')"), 10)  # + M1 7/8/9 + 1.5.9 figure 10
-        self.assertEqual(body.count('person_id NOT IN COHORT {internal_cohort_id}'), 10)
-        self.assertEqual(body.count('{release_1_5_7}'), 10)
-        self.assertEqual(body.count('{release_1_5_8}'), 10)
-        self.assertEqual(body.count('{release_1_5_9}'), 10)
+        self.assertEqual(body.count("timestamp >= toDateTime({date_from}, 'UTC')"), 11)  # + M1 7/8/9 + 1.5.9 figure 10 + v1.7.0 figure 11
+        self.assertEqual(body.count('person_id NOT IN COHORT {internal_cohort_id}'), 11)
+        self.assertEqual(body.count('{release_1_5_7}'), 11)
+        self.assertEqual(body.count('{release_1_5_8}'), 11)
+        self.assertEqual(body.count('{release_1_5_9}'), 11)
         for ver in ('1.5.7', '1.5.8', '1.5.9'):
             self.assertNotIn(f"SELECT '{ver}' AS app_version, '20", body)
         self.assertIn('partial_delivery_rate', body)
