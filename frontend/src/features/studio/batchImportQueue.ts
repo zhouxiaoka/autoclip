@@ -81,6 +81,7 @@ export class BatchImportQueue {
   settings: BatchSettings | null = null
   running = false
   private paused = false
+  private windowRevisions: Record<string, number> = {}
   private nextId = 0
   private listeners = new Set<() => void>()
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
@@ -96,12 +97,21 @@ export class BatchImportQueue {
   }
   change(id: number, changes: Partial<Pick<BatchItem, 'subtitle' | 'window' | 'duration'>>) {
     if (this.running) return
+    const target = this.items.find(item => item.id === id && ['waiting', 'blocked'].includes(item.status))
+    if (target && changes.window !== undefined) {
+      this.windowRevisions[target.clientId] = (this.windowRevisions[target.clientId] ?? 0) + 1
+    }
     this.items = this.items.map(item => item.id === id && ['waiting', 'blocked'].includes(item.status) ? { ...item, ...changes, status: 'waiting', issue: undefined } : item)
     this.notify()
   }
-  syncWindow(clientId: string, window: BatchItem['window']) {
+  windowRevision(clientId: string) {
+    return this.windowRevisions[clientId] ?? 0
+  }
+  syncWindow(clientId: string, window: BatchItem['window'], expectedRevision: number) {
+    if (this.windowRevision(clientId) !== expectedRevision) return false
     this.items = this.items.map(item => item.clientId === clientId ? { ...item, window } : item)
     this.notify()
+    return true
   }
   cancel(id: number) {
     this.items = this.items.map(item => item.id === id && ['waiting', 'blocked'].includes(item.status) ? { ...item, status: 'cancelled' } : item)
@@ -120,7 +130,13 @@ export class BatchImportQueue {
   pause = () => { this.paused = true; this.notify() }
   resumeSubmission = () => { this.paused = false; this.notify() }
   maySubmit = () => !this.paused
-  clear() { if (this.running) return; this.items = []; this.settings = null; this.notify() }
+  clear() {
+    if (this.running) return
+    this.items = []
+    this.settings = null
+    this.windowRevisions = {}
+    this.notify()
+  }
   async start(worker: (item: BatchItem, settings: BatchSettings) => Promise<BatchOutcome>) {
     if (this.running || !this.settings) return
     this.running = true; this.paused = false; this.notify()

@@ -59,7 +59,6 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
   const submissionLock = useRef(false)
   const durableSubmission = useRef(false)
   const pauseRequested = useRef(false)
-  const localWindowEdits = useRef<Record<string, number>>({})
   const queue = batchSession
   const settings = queue.settings
   useEffect(() => {
@@ -387,10 +386,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
           {item.issue && <p className="studio-error" role="alert">{t(item.issue)}</p>}
           {editable(item) && <>
             <label className="studio-field">{t('batchImport.window')}
-              <select value={item.window} onChange={event => {
-                localWindowEdits.current[item.clientId] = (localWindowEdits.current[item.clientId] ?? 0) + 1
-                queue.change(item.id, { window: event.target.value as BatchItem['window'] })
-              }}>
+              <select value={item.window} onChange={event => queue.change(item.id, { window: event.target.value as BatchItem['window'] })}>
                 <option value="review">{t('batchImport.windowAuto')}</option><option value="first">{t('batchImport.windowFirst')}</option><option value="full">{t('batchImport.windowFull')}</option>
               </select>
             </label>
@@ -434,12 +430,10 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
               <select aria-label={t('batchImport.window')} value={item.source_window} disabled={persistentBusy}
                 onChange={event => {
                   const sourceWindow = event.target.value as DurableQueueItem['source_window']
-                  const revision = localWindowEdits.current[item.id] ?? 0
+                  const revision = queue.windowRevision(item.id)
                   void refreshAfterRemoteAction(async () => {
                     await studioApi.patchImportQueueItem(item.id, { source_window: sourceWindow })
-                    if ((localWindowEdits.current[item.id] ?? 0) === revision) {
-                      queue.syncWindow(item.id, sourceWindow)
-                    }
+                    queue.syncWindow(item.id, sourceWindow, revision)
                   })
                 }}>
                 <option value="review">{t('batchImport.windowAuto')}</option>

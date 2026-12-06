@@ -495,6 +495,44 @@ test('a pending remote window edit does not overwrite a newer local selection', 
 })
 
 
+test('window edit revisions survive a panel remount', async () => {
+  let releaseUpload, enteredUpload
+  const uploading = new Promise(resolve => { enteredUpload = resolve })
+  const uploadGate = new Promise(resolve => { releaseUpload = resolve })
+  let releasePatch, enteredPatch
+  const patching = new Promise(resolve => { enteredPatch = resolve })
+  const patchGate = new Promise(resolve => { releasePatch = resolve })
+  const view = await fixture({ persistent: true,
+    queueUpload: async (_id, _file, n) => { if (n === 1) { enteredUpload(); await uploadGate } },
+    patchQueue: async () => { enteredPatch(); await patchGate } })
+  try {
+    await view.pick([view.file('a.mp4'), view.file('b.mp4')])
+    await consent(view)
+    await act(async () => button(view.host, 'batchImport.start').click())
+    await uploading
+    await click(button(view.host, 'batchImport.pause'))
+    releaseUpload(); await flush(); await flush()
+
+    const remoteB = view.durable().batches[0].items[1].id
+    const remoteWindow = view.host.querySelector(`[data-durable-id="${remoteB}"] select`)
+    remoteWindow.value = 'review'
+    await act(async () => remoteWindow.dispatchEvent(new window.Event('change', { bubbles: true })))
+    await patching
+    await view.remount()
+
+    const localWindow = view.host.querySelector(`[data-batch-id="${view.queue.items[1].id}"] select`)
+    localWindow.value = 'first'
+    await act(async () => localWindow.dispatchEvent(new window.Event('change', { bubbles: true })))
+    releasePatch(); await flush(); await flush()
+    assert.equal(view.queue.items[1].window, 'first')
+
+    await consent(view)
+    await click(button(view.host, 'batchImport.start'))
+    assert.equal(view.durable().batches[0].items[1].source_window, 'first')
+  } finally { releaseUpload(); releasePatch(); await view.close() }
+})
+
+
 test('pausing while the first durable batch is being accepted cannot re-enable auto-start', async () => {
   let release, entered
   const creating = new Promise(resolve => { entered = resolve })
