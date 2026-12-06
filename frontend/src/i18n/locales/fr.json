@@ -2884,5 +2884,6 @@
   "publish.connectors.upload_post_desc": "Prend en charge la publication multiplateforme immédiate, la planification et la gestion multi-profils (YouTube, TikTok, Instagram, X, LinkedIn, Threads, Bluesky).",
   "停止制作": "Arrêter la génération",
   "已手动停止处理，可随时重试。": "Traitement arrêté manuellement. Vous pouvez réessayer à tout moment.",
-  "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "Progression sauvegardée. Rechargez ou changez votre clé API, puis cliquez sur Continuer pour reprendre au point de sauvegarde."
+  "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "Progression sauvegardée. Rechargez ou changez votre clé API, puis cliquez sur Continuer pour reprendre au point de sauvegarde.",
+  "字幕识别暂不可用，已自动切换为画面分析继续制作。": "La transcription des sous-titres est temporairement indisponible ; passage automatique à l'analyse visuelle pour continuer."
 }

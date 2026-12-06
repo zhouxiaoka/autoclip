@@ -2884,5 +2884,6 @@
   "publish.connectors.upload_post_desc": "Supports multi-platform instant publish, scheduling, and multi-profile account groups (YouTube, TikTok, Instagram, X, LinkedIn, Threads, Bluesky).",
   "停止制作": "Üretimi durdur",
   "已手动停止处理，可随时重试。": "İşlem manuel olarak durduruldu. İstediğiniz zaman yeniden deneyebilirsiniz.",
-  "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "İlerleme kaydedildi. Bakiye yükleyin veya API anahtarınızı değiştirin, ardından kaldığınız yerden devam etmek için Devam Et'e tıklayın."
+  "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "İlerleme kaydedildi. Bakiye yükleyin veya API anahtarınızı değiştirin, ardından kaldığınız yerden devam etmek için Devam Et'e tıklayın.",
+  "字幕识别暂不可用，已自动切换为画面分析继续制作。": "Altyazı tanıma geçici olarak kullanılamıyor; devam etmek için otomatik olarak görsel analize geçildi."
 }

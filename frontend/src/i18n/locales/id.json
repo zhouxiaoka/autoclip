@@ -2884,5 +2884,6 @@
   "publish.connectors.upload_post_desc": "Supports multi-platform instant publish, scheduling, and multi-profile account groups (YouTube, TikTok, Instagram, X, LinkedIn, Threads, Bluesky).",
   "停止制作": "Hentikan pembuatan",
   "已手动停止处理，可随时重试。": "Pemrosesan dihentikan secara manual. Anda dapat mencoba lagi kapan saja.",
-  "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "Progres tersimpan. Isi saldo atau ganti API key, lalu klik Lanjutkan untuk meneruskan dari titik terakhir."
+  "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "Progres tersimpan. Isi saldo atau ganti API key, lalu klik Lanjutkan untuk meneruskan dari titik terakhir.",
+  "字幕识别暂不可用，已自动切换为画面分析继续制作。": "Transkripsi subtitle sementara tidak tersedia; otomatis beralih ke analisis visual untuk melanjutkan."
 }

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import os
+import random
 import threading
 import time
 from pathlib import Path
@@ -15,9 +16,32 @@ from backend.core.failure_codes import sentence
 LOCK_TIMEOUT_CODE = 'store_lock_timeout'
 # what the user sees. A local busy store, never phrased as a provider/model timeout.
 LOCK_TIMEOUT_MESSAGE = sentence('store_lock_timeout')
-DEFAULT_TIMEOUT = 25.0
-_POLL = 0.05
+DEFAULT_TIMEOUT = 40.0
+_POLL_MIN = 0.02
+_POLL_MAX = 0.15
+_TRANSIENT_OPEN_WINERRORS = frozenset({5, 32, 33})
+_TRANSIENT_OPEN_ERRNOS = frozenset({13, 36})
 logger = logging.getLogger(__name__)
+
+
+def _backoff_sleep(attempt: int, deadline: float) -> None:
+    """Bounded jittered sleep to avoid lockstep contention under multi-worker pressure (PYTHON-FASTAPI-60)."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return
+    base = min(_POLL_MAX, _POLL_MIN * (1.25 ** min(attempt, 12)))
+    jittered = base * random.uniform(0.75, 1.25)
+    time.sleep(min(remaining, jittered))
+
+
+def _is_transient_open_error(error: OSError) -> bool:
+    if isinstance(error, PermissionError):
+        return True
+    if getattr(error, 'winerror', None) in _TRANSIENT_OPEN_WINERRORS:
+        return True
+    if os.name == 'nt' and getattr(error, 'errno', None) in _TRANSIENT_OPEN_ERRNOS:
+        return True
+    return False
 
 
 class LockTimeout(TimeoutError):
@@ -63,26 +87,33 @@ def _unlock(handle) -> None:
 def acquire(path: Path, timeout: float = DEFAULT_TIMEOUT):
     """Open ``path`` and lock its first byte; returns the handle (pass it to ``release``)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    deadline = time.monotonic() + max(0.0, timeout)
+    started = time.monotonic()
+    deadline = started + max(0.0, timeout)
     handle = None
+    open_attempt = 0
     while handle is None:
         try:
             handle = open(path, 'a+b')
-        except PermissionError:
+        except OSError as error:
+            if not _is_transient_open_error(error):
+                raise
             if time.monotonic() >= deadline:
-                logger.warning('Exclusive lock open denied in time (%s)', LOCK_TIMEOUT_CODE)
+                logger.warning('Exclusive lock open denied after %.2fs (%s)', time.monotonic() - started, LOCK_TIMEOUT_CODE)
                 raise LockTimeout() from None
-            time.sleep(_POLL)
+            _backoff_sleep(open_attempt, deadline)
+            open_attempt += 1
     try:
         handle.seek(0, os.SEEK_END)
         if handle.tell() == 0:
             handle.write(b'\0')
             handle.flush()
+        lock_attempt = 0
         while not _try_lock(handle):
             if time.monotonic() >= deadline:
-                logger.warning('Exclusive lock not acquired in time (%s)', LOCK_TIMEOUT_CODE)
+                logger.warning('Exclusive lock not acquired after %.2fs (%s)', time.monotonic() - started, LOCK_TIMEOUT_CODE)
                 raise LockTimeout()
-            time.sleep(_POLL)
+            _backoff_sleep(lock_attempt, deadline)
+            lock_attempt += 1
         return handle
     except BaseException:
         handle.close()
