@@ -349,3 +349,39 @@ def test_existing_project_can_remake_after_old_version_already_lost_the_edit():
     assert jobs._remake_layouts(state) == {'subtitle-highlight:portrait': 'blur'}
     second.update(revision=2, layout='fit')
     assert jobs._remake_layouts(state) == {'subtitle-highlight:portrait': 'fit'}
+
+
+def test_editor_override_html_template_wins_over_variant_default(client, monkeypatch):
+    """Regression for #869: switching template in Studio Editor on a variant draft must export the newly chosen template."""
+    submitted, _ = _capture(monkeypatch)
+    variant = {
+        'id': 'v-edit', 'draft_id': 'd', 'draft_revision': 1, 'strategy_id': 'youtube_shorts',
+        'html_template': 'editorial', 'branding': {'outro_enabled': True}, 'status': 'completed',
+    }
+    # 1. User switches from editorial -> street in editor.
+    draft_street = _draft(True).model_copy(update={'aspect': 'portrait', 'html_template': 'street'})
+    body = _export(client, draft_street, variant)
+    assert body['html_template'] == 'street'
+    assert body['html_safe_area'] == 'youtube_shorts'
+    assert submitted[-1][1]['html_template'] == 'street'
+    assert submitted[-1][1]['safe_area'] == 'youtube_shorts'
+
+    # 2. User switches from editorial -> classic in editor.
+    draft_classic = _draft(True).model_copy(update={'aspect': 'portrait', 'html_template': 'classic'})
+    body_classic = _export(client, draft_classic, variant)
+    assert body_classic['template'] == 'classic'
+    assert 'html_template' not in body_classic
+    assert 'html_template' not in submitted[-1][1]
+
+
+def test_automatic_derive_stamps_html_template_onto_derived_draft(monkeypatch):
+    """Regression for #869: derived automatic drafts carry html_template so opening Studio Editor preserves the style."""
+    from backend.tests.test_rank_picture_layout import _arm, _derive, _drafts, _speaker_crop
+
+    _arm(monkeypatch, _drafts([('a', 3)]), speaker=_speaker_crop)
+    rows = _derive('editorial', ['youtube_shorts'])
+    assert len(rows) == 1
+    _source, draft, variant = rows[0]
+    assert variant.get('html_template') == 'editorial'
+    assert draft.get('html_template') == 'editorial'
+

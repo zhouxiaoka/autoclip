@@ -1397,6 +1397,16 @@ def export(project_id: str, draft_id: str, body: ExportDraftRequest | None = Non
     )
     if variant:
         template_kwargs = jobs.template_export_kwargs(variant)
+        if draft.html_template is not None:
+            if draft.html_template == 'classic':
+                template_kwargs = {}
+            elif template_kwargs.get('html_template') != draft.html_template:
+                from backend.services.studio.overlay_fill import SAFE_AREAS
+                strategy = variant.get('strategy_id')
+                template_kwargs = {
+                    'html_template': draft.html_template,
+                    'safe_area': strategy if strategy in SAFE_AREAS else 'xiaohongshu',
+                }
         if not _variant_template_supports_aspect(template_kwargs, draft.aspect):
             template_kwargs = {
                 'html_fallback': 'aspect_mismatch',

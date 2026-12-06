@@ -70,6 +70,8 @@ RUN_LEVEL_FIELDS: frozenset[str] = frozenset({
     # crash_has_fault is boolean tag/property (event_catalog), not a contract enum dim; omit here.
     "crash_exit", "crash_stage", "crash_uptime_bucket", "crash_rss_bucket", "crash_disk_bucket",
     "unexpected_type", "quota_precheck",
+    # v1.7.0 #882 fallback_origin (splits native AI success vs local_quick_cut fallback)
+    "fallback_origin",
 })
 # 单次模型请求
 LLM_REQUEST_FIELDS: frozenset[str] = frozenset({

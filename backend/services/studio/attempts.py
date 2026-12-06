@@ -34,7 +34,7 @@ SUMMARY_KEYS = ('provider', 'config_source', 'attribution_source', 'model', 'bas
                 'billable_calls_before_failure', 'retry_count', 'degrade_count',
                 'llm_calls', 'prompt_tokens', 'completion_tokens', 'route', 'http_status', 'duration_ms',
                 'requested_goals', 'succeeded_goals', 'failed_goals', 'result_count', 'completed_variant_count',
-                'eta_initial_min', 'eta_error_ratio', 'resumed_from')
+                'eta_initial_min', 'eta_error_ratio', 'resumed_from', 'fallback_origin')
 
 
 class RetryRejected(ConflictError):
@@ -312,7 +312,8 @@ def generation_summary(data, variants=None, started=None) -> dict:
     generation = data.get('generation') if isinstance(data.get('generation'), dict) else {}
     all_variants = [v for v in (data.get('output_variants') or [] if variants is None else variants) if isinstance(v, dict)]
     variants = [v for v in all_variants if v.get('status') != 'on_demand']
-    templates = {d.get('id'): d.get('packaging') for d in data.get('drafts') or [] if isinstance(d, dict)}
+    draft_by_id = {d.get('id'): d for d in data.get('drafts') or [] if isinstance(d, dict)}
+    templates = {did: d.get('packaging') for did, d in draft_by_id.items()}
     packaged = [templates.get(v.get('draft_id')) for v in variants if templates.get(v.get('draft_id'))]
     jobs = {j.get('job_id'): j for j in data.get('jobs') or [] if isinstance(j, dict)}
     def report(v):
@@ -366,6 +367,8 @@ def generation_summary(data, variants=None, started=None) -> dict:
         out['recommended_template'] = generation['recommended_template']
     if isinstance(generation.get('accepted_recommendation'), bool):
         out['accepted_recommendation'] = generation['accepted_recommendation']
+    if any((draft_by_id.get(v.get('draft_id')) or {}).get('fallback_origin') == 'local_quick_cut' for v in variants):
+        out['fallback_origin'] = 'local_quick_cut'
     return {k: v for k, v in out.items() if v is not None}
 
 
@@ -419,8 +422,12 @@ def reconcile(data, now=None):
         if not receipt.get('run_id') or analysis.get('run_id') != receipt['run_id'] or analysis.get('phase') != 'production' \
                 or analysis.get('status') not in ('completed', 'failed'):
             return
+        drafts = [d for d in data.get('drafts') or [] if isinstance(d, dict)]
+        owned_ids = set(receipt.get('draft_ids') or ())
+        scoped_drafts = [d for d in drafts if d.get('id') in owned_ids] if owned_ids else drafts
+        prod_base = {'fallback_origin': 'local_quick_cut'} if any(d.get('fallback_origin') == 'local_quick_cut' for d in scoped_drafts) else None
         settle(receipt, analysis.get('outcome') if analysis.get('outcome') in TERMINAL else analysis['status'], analysis, now,
-               data.get('plan') if isinstance(data.get('plan'), dict) else None)
+               data.get('plan') if isinstance(data.get('plan'), dict) else None, base=prod_base)
 
 
 def public(receipt) -> dict:

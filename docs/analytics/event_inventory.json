@@ -300,11 +300,17 @@
     },
     "studio_generation_finished": {
       "status": "core",
-      "domain": "studio"
+      "domain": "studio",
+      "optional_properties": [
+        "fallback_origin"
+      ]
     },
     "studio_production_finished": {
       "status": "core",
-      "domain": "studio"
+      "domain": "studio",
+      "optional_properties": [
+        "fallback_origin"
+      ]
     },
     "studio_export_requested": {
       "status": "core",
