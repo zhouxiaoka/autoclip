@@ -134,6 +134,21 @@ def test_start_refuses_to_mark_running_when_the_scheduler_cannot_recover(desktop
     assert import_queue.read_queue()["desired_state"] == "paused"
 
 
+def test_explicit_recovery_starts_the_worker_without_resuming_a_paused_queue(
+    desktop_client, monkeypatch
+):
+    create(desktop_client)
+    state = {"alive": False}
+    monkeypatch.setattr(import_queue, "_coordinator_alive", lambda: state["alive"])
+    monkeypatch.setattr(import_queue, "reconcile_startup", lambda: {})
+    monkeypatch.setattr(import_queue, "start_background", lambda: state.update(alive=True))
+    response = desktop_client.post("/studio/import-queue/control", json={"action": "recover"})
+    assert response.status_code == 200, response.text
+    assert state["alive"] is True
+    assert response.json()["desired_state"] == "paused"
+    assert response.json()["coordinator"] == "running"
+
+
 def test_start_immediately_batch_is_rejected_before_persistence_without_a_scheduler(
     desktop_client, monkeypatch
 ):

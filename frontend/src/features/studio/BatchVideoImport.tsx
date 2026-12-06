@@ -133,7 +133,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
           setError('batchImport.persistentQueueUnavailable'); return
         }
         if (queueBefore.coordinator && queueBefore.coordinator !== 'running') {
-          try { queueBefore = await studioApi.controlImportQueue('start') }
+          try { queueBefore = await studioApi.controlImportQueue('recover') }
           catch { setError('batchImport.persistentQueueUnavailable'); return }
           if (queueBefore?.coordinator && queueBefore.coordinator !== 'running') {
             setError('batchImport.persistentQueueUnavailable'); return

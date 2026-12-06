@@ -52,7 +52,12 @@ async function fixture(options = {}) {
         return { item: batch.items.find(item => item.id === id) }
       },
       patchImportQueueItem: async (id, body) => ({ item: { id, ...body } }),
-      controlImportQueue: async action => { queueCalls.control.push(action); durable.desired_state = action === 'start' ? 'running' : 'paused'; return durable },
+      controlImportQueue: async action => {
+        queueCalls.control.push(action)
+        if (action === 'recover') durable = { ...durable, coordinator: 'running' }
+        else durable.desired_state = action === 'start' ? 'running' : 'paused'
+        return durable
+      },
       retryImportQueueItem: async id => { queueCalls.retry.push(id); return { item: { id, status: 'ready' } } },
       deleteImportQueueItem: async id => { queueCalls.remove.push(id); return { deleted: id } },
       clearImportQueueTerminal: async () => { queueCalls.clear++; return { deleted: 1 } },
@@ -328,6 +333,20 @@ test('an advertised persistent queue never falls back to legacy import when its 
     assert.equal(view.queueCalls.upload.length, 0)
     assert.equal(view.calls.length, 0)
     assert.ok(view.host.textContent.includes('batchImport.persistentQueueUnavailable'))
+  } finally { await view.close() }
+})
+
+
+test('an unavailable coordinator is recovered without resuming the paused queue', async () => {
+  const remoteQueue = { ...emptyQueue('paused'), coordinator: 'unavailable' }
+  const view = await fixture({ persistent: true, remoteQueue })
+  try {
+    await view.pick([view.file('a.mp4'), view.file('b.mp4')])
+    await consent(view)
+    await click(button(view.host, 'batchImport.start'))
+    assert.equal(view.queueCalls.control[0], 'recover')
+    assert.equal(view.queueCalls.create[0].start_immediately, true)
+    assert.equal(view.queueCalls.upload.length, 2)
   } finally { await view.close() }
 })
 

@@ -104,7 +104,7 @@ export const studioApi = {
   },
   patchImportQueueItem: (itemId: string, body: { source_window?: 'review' | 'first' | 'full'; name?: string }): Promise<{ item: DurableQueueItem }> =>
     api.patch(`/studio/import-queue/items/${encodeURIComponent(itemId)}`, body),
-  controlImportQueue: (action: 'start' | 'pause'): Promise<DurableImportQueue> =>
+  controlImportQueue: (action: 'start' | 'pause' | 'recover'): Promise<DurableImportQueue> =>
     api.post('/studio/import-queue/control', { action }),
   retryImportQueueItem: (itemId: string): Promise<{ item: DurableQueueItem }> =>
     api.post(`/studio/import-queue/items/${encodeURIComponent(itemId)}/retry`),

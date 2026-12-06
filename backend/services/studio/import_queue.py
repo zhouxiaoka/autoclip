@@ -676,8 +676,11 @@ def ensure_coordinator() -> None:
 
 
 def control(action: str, reason: str = "", *, ensure_worker: bool = False) -> dict[str, Any]:
-    if action not in {"start", "pause"}:
+    if action not in {"start", "pause", "recover"}:
         raise QueueInvalid("invalid queue action")
+    if action == "recover":
+        ensure_coordinator()
+        return read_queue()
     if action == "start" and ensure_worker:
         ensure_coordinator()
     desired = "running" if action == "start" else "paused"

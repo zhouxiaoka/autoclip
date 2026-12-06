@@ -148,7 +148,7 @@ class DurableQueuePatch(BaseModel):
 
 class DurableQueueControl(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    action: Literal['start', 'pause']
+    action: Literal['start', 'pause', 'recover']
 
 
 def _require_desktop_queue(request: Request) -> None:
