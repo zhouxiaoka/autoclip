@@ -99,6 +99,10 @@ export class BatchImportQueue {
     this.items = this.items.map(item => item.id === id && ['waiting', 'blocked'].includes(item.status) ? { ...item, ...changes, status: 'waiting', issue: undefined } : item)
     this.notify()
   }
+  syncWindow(clientId: string, window: BatchItem['window']) {
+    this.items = this.items.map(item => item.clientId === clientId ? { ...item, window } : item)
+    this.notify()
+  }
   cancel(id: number) {
     this.items = this.items.map(item => item.id === id && ['waiting', 'blocked'].includes(item.status) ? { ...item, status: 'cancelled' } : item)
     this.notify()

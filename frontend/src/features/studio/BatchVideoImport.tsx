@@ -201,6 +201,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
           }
           if (!hasOtherBacklog && queueBefore.desired_state !== 'running' && !pauseRequested.current) {
             queueBefore = await studioApi.controlImportQueue('start')
+            if (pauseRequested.current) await studioApi.controlImportQueue('pause')
           }
         } else {
           if (!persistentBatchKey.current) persistentBatchKey.current = importOperationId()
@@ -427,7 +428,13 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
           <div className="batch-persistent-actions">
             {!['importing', 'processing', 'completed', 'partial', 'cancelled'].includes(item.status) &&
               <select aria-label={t('batchImport.window')} value={item.source_window} disabled={persistentBusy}
-                onChange={event => void refreshAfterRemoteAction(() => studioApi.patchImportQueueItem(item.id, { source_window: event.target.value as DurableQueueItem['source_window'] }))}>
+                onChange={event => {
+                  const sourceWindow = event.target.value as DurableQueueItem['source_window']
+                  void refreshAfterRemoteAction(async () => {
+                    await studioApi.patchImportQueueItem(item.id, { source_window: sourceWindow })
+                    queue.syncWindow(item.id, sourceWindow)
+                  })
+                }}>
                 <option value="review">{t('batchImport.windowAuto')}</option>
                 <option value="first">{t('batchImport.windowFirst')}</option>
                 <option value="full">{t('batchImport.windowFull')}</option>

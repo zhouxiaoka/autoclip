@@ -53,10 +53,13 @@ async function fixture(options = {}) {
       },
       patchImportQueueItem: async (id, body) => {
         queueCalls.patch.push({ id, body })
+        durable = { ...durable, batches: durable.batches.map(batch => ({ ...batch,
+          items: batch.items.map(item => item.id === id ? { ...item, ...body } : item) })) }
         return { item: { id, ...body } }
       },
       controlImportQueue: async action => {
         queueCalls.control.push(action)
+        if (options.controlQueue) await options.controlQueue(action, queueCalls.control.length)
         if (action === 'recover') durable = { ...durable, coordinator: 'running' }
         else durable.desired_state = action === 'start' ? 'running' : 'paused'
         return durable
@@ -424,6 +427,36 @@ test('starting again resumes the accepted batch and uploads only waiting sources
 })
 
 
+test('a remote window edit is not overwritten by stale local state on Start', async () => {
+  let release, entered
+  const uploading = new Promise(resolve => { entered = resolve })
+  const gate = new Promise(resolve => { release = resolve })
+  const view = await fixture({ persistent: true, queueUpload: async (_id, _file, n) => {
+    if (n === 1) { entered(); await gate }
+  } })
+  try {
+    await view.pick([view.file('a.mp4'), view.file('b.mp4')])
+    await consent(view)
+    await act(async () => button(view.host, 'batchImport.start').click())
+    await uploading
+    await click(button(view.host, 'batchImport.pause'))
+    release(); await flush(); await flush()
+
+    const remoteB = view.durable().batches[0].items[1].id
+    const windowSelect = view.host.querySelector(`[data-durable-id="${remoteB}"] select`)
+    windowSelect.value = 'first'
+    await act(async () => windowSelect.dispatchEvent(new window.Event('change', { bubbles: true })))
+    await flush()
+    assert.equal(view.queue.items[1].window, 'first')
+
+    await click(button(view.host, 'batchImport.start'))
+    assert.equal(view.queueCalls.patch.length, 1)
+    assert.equal(view.durable().batches[0].items[1].source_window, 'first')
+    assert.equal(view.queueCalls.upload.map(call => call.file.name).join(','), 'a.mp4,b.mp4')
+  } finally { release(); await view.close() }
+})
+
+
 test('pausing while the first durable batch is being accepted cannot re-enable auto-start', async () => {
   let release, entered
   const creating = new Promise(resolve => { entered = resolve })
@@ -442,6 +475,37 @@ test('pausing while the first durable batch is being accepted cannot re-enable a
     assert.equal(view.queueCalls.upload.length, 0)
     assert.equal(view.durable().desired_state, 'paused')
   } finally { release(); await view.close() }
+})
+
+
+test('Pause pressed during accepted-batch Start is reapplied after the request', async () => {
+  let releaseUpload, enteredUpload
+  const uploading = new Promise(resolve => { enteredUpload = resolve })
+  const uploadGate = new Promise(resolve => { releaseUpload = resolve })
+  let releaseStart, enteredStart
+  const starting = new Promise(resolve => { enteredStart = resolve })
+  const startGate = new Promise(resolve => { releaseStart = resolve })
+  const view = await fixture({ persistent: true,
+    queueUpload: async (_id, _file, n) => { if (n === 1) { enteredUpload(); await uploadGate } },
+    controlQueue: async action => { if (action === 'start') { enteredStart(); await startGate } } })
+  try {
+    await view.pick([view.file('a.mp4'), view.file('b.mp4')])
+    await consent(view)
+    await act(async () => button(view.host, 'batchImport.start').click())
+    await uploading
+    await click(button(view.host, 'batchImport.pause'))
+    releaseUpload(); await flush(); await flush()
+
+    await act(async () => button(view.host, 'batchImport.start').click())
+    await starting
+    await click(button(view.host, 'batchImport.pause'))
+    releaseStart(); await flush(); await flush()
+    assert.deepEqual(view.queueCalls.control, ['pause', 'start', 'pause', 'pause'])
+    assert.equal(view.queueCalls.upload.map(call => call.file.name).join(','), 'a.mp4')
+    assert.equal(view.durable().desired_state, 'paused')
+  } finally {
+    releaseUpload(); releaseStart(); await view.close()
+  }
 })
 
 
