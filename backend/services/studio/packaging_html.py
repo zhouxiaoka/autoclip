@@ -23,7 +23,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from backend.core.project_cancellation import ProjectDeleted
+from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
 from backend.services.studio.features import flag_enabled
 from backend.services.studio.template_telemetry import host_facts, render_event
 from backend.services.video_encoder import SOFTWARE
@@ -770,7 +770,7 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
             # budget) so slow Windows CPUs do not abort right before the finish line (PYTHON-FASTAPI-62).
             encode_timeout = min(budget, max(left, min(60.0, budget)))
             encode_ffv1(holds, dest, fps=fps, timeout=encode_timeout)
-    except ProjectDeleted:
+    except (ProjectDeleted, JobStopped, ServiceRestarted):
         raise
     except (TimeoutError, asyncio.TimeoutError):
         return finish(_downgrade('over_budget', requested=template))

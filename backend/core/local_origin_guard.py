@@ -15,12 +15,15 @@ Docker 通过局域网 IP 或自定义域名访问时，用 AUTOCLIP_ALLOWED_ORI
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from collections.abc import Iterable
 from urllib.parse import urlsplit
 
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
+
+logger = logging.getLogger(__name__)
 
 # Tauri 2：macOS / Linux 为 tauri://localhost，Windows 为 http(s)://tauri.localhost；3000 是 Vite 开发端口
 DEFAULT_ALLOWED_ORIGINS = (
@@ -95,7 +98,42 @@ class LocalOriginGuard:
                 await self._reject(scope, receive, send, "origin_not_allowed")
                 return
 
-        await self.app(scope, receive, send)
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        response_started = False
+
+        async def tracked_send(message):
+            nonlocal response_started
+            if message.get("type") == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracked_send)
+        except RuntimeError as exc:
+            # Starlette FileResponse.__call__ converts pre-header os.stat FileNotFoundError
+            # into RuntimeError("File at path ... does not exist.").
+            msg = str(exc)
+            if not response_started and msg.startswith("File at path ") and msg.endswith(" does not exist."):
+                response = JSONResponse(status_code=404, content={"detail": "文件不存在或已移除"})
+                await response(scope, receive, send)
+                return
+            raise
+        except FileNotFoundError:
+            # Starlette FileResponse._handle_single_range sends 206 headers before
+            # opening the file; if the project or export vanished concurrently,
+            # terminate cleanly instead of bubbling an unhandled 500 to Sentry.
+            if not response_started:
+                response = JSONResponse(status_code=404, content={"detail": "文件不存在或已移除"})
+                await response(scope, receive, send)
+                return
+            logger.debug("Streamed file vanished after response headers were sent")
+            try:
+                await send({"type": "http.response.body", "body": b"", "more_body": False})
+            except Exception:  # noqa: BLE001 - client may have disconnected already
+                pass
 
     async def _reject(self, scope: Scope, receive: Receive, send: Send, code: str) -> None:
         if scope["type"] == "websocket":

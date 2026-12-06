@@ -68,7 +68,7 @@ class ExternalClipSpec(BaseModel):
 class ExternalRenderPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
     clips: list[ExternalClipSpec] = Field(min_length=1, max_length=20)
-    platforms: list[str] = Field(default_factory=lambda: ["douyin"], min_length=1, max_length=8)
+    platforms: list[str] = Field(default_factory=lambda: ["douyin"], min_length=1, max_length=16)
     template: Optional[str] = Field(default=None, max_length=80)
     subtitles: bool = True
     brand_outro: bool = False

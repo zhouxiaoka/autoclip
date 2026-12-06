@@ -368,7 +368,13 @@ class SimplePipelineAdapter:
         if os.getenv("AUTOCLIP_LLM_CACHE_DIR"):
             return
         from backend.core.llm_manager import get_llm_manager
-        info = get_llm_manager().get_current_provider_info()
+        try:
+            info = get_llm_manager().get_current_provider_info()
+        except ValueError as exc:
+            raise llm_key_failure(
+                "ANALYZE",
+                str(exc) or "分析模型配置需要修复，请到「设置 → 服务商与模型」修复并保存后再生成。",
+            ) from None
         if info.get("available"):
             return
         name = info.get("display_name") or info.get("provider") or "未选择"

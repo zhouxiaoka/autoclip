@@ -1624,7 +1624,7 @@ def _scan_speakers_subprocess(video: Path, scenes) -> list[dict[str, Any]]:
         raise RuntimeError("人物识别组件未安装")
     scene_list = list(scenes)
     total_sec = sum(max(0.0, float(s.end) - float(s.start)) for s in scene_list)
-    timeout_sec = max(120.0, total_sec * 4.0 + 60.0)
+    timeout_sec = max(180.0, total_sec * 5.0 + 90.0)
     payload = {
         "video": str(video),
         "scenes": [s.model_dump() if hasattr(s, "model_dump") else dict(s) for s in scene_list],
@@ -1649,8 +1649,8 @@ def _scan_speakers_subprocess(video: Path, scenes) -> list[dict[str, Any]]:
             completed = _run_worker_subprocess(cmd, timeout=timeout_sec, env=env)
         except (JobStopped, ProjectDeleted, ServiceRestarted):
             raise
-        except subprocess.TimeoutExpired as exc:
-            raise RuntimeError(f"人物取景子进程超时（{int(timeout_sec)}s）") from exc
+        except subprocess.TimeoutExpired:
+            raise
         if completed.returncode != 0 or not out_path.is_file():
             raise RuntimeError(f"人物取景子进程异常退出（exit={completed.returncode}）")
         raw_scans = json.loads(out_path.read_text(encoding="utf-8"))

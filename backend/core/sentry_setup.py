@@ -44,6 +44,7 @@ POSTHOG_ONLY_STUDIO_ERROR_CODES = frozenset({
     "subtitle_setup",
     "timeline_empty",
     "connection",
+    "source_unsupported",
 })
 # Provider answers PostHog already records. They are not crashes.
 # 500 is not in this set: a local model-download failure is tagged 500 and must still
@@ -719,6 +720,13 @@ POLLING_FUNCTIONS = frozenset({
     "import_readiness",
     "template_clone_readiness",
     "nle_destinations",
+    "rendered_video",
+    "list_replays",
+})
+_POLLING_QUALIFIED = frozenset({
+    ("backend.api.v1.obs", "status"),
+    ("backend.services.obs.worker", "latest"),
+    ("backend.services.obs.worker", "replays"),
 })
 _volume_lock = threading.Lock()
 _volume_sent: "OrderedDict[tuple, deque]" = OrderedDict()
@@ -734,8 +742,12 @@ def _exception_frames(event: dict):
 
 def _polling_endpoint(event: dict) -> Optional[str]:
     for _value, frame in _exception_frames(event):
-        if frame.get("function") in POLLING_FUNCTIONS and str(frame.get("module") or "").startswith("backend."):
-            return frame["function"]
+        fn = frame.get("function")
+        mod = str(frame.get("module") or "")
+        if fn in POLLING_FUNCTIONS and mod.startswith("backend."):
+            return fn
+        if (mod, fn) in _POLLING_QUALIFIED:
+            return f"{mod}.{fn}"
     return None
 
 
@@ -1014,9 +1026,9 @@ def capture_studio_exception(error: Exception, phase: str, *, analysis_mode=None
     """
     if not _initialized or not crash_reports_enabled():
         return None
-    from backend.core.project_cancellation import ProjectDeleted
-    if isinstance(error, ProjectDeleted):
-        return None  # the user deleted the project mid-run: expected, not a crash (RC156 #12)
+    from backend.core.project_cancellation import JobStopped, ProjectDeleted
+    if isinstance(error, (ProjectDeleted, JobStopped)):
+        return None  # user deleted or stopped the job mid-run: expected, not a crash
     if type(error).__name__ == "JobDurationExceeded":
         return None  # wall-clock cap: PostHog only (quota guard)
     try:
