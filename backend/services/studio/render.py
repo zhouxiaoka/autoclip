@@ -803,6 +803,43 @@ def _encode_draft(
                                         warnings.append(degrade_note)
                                 elif _stderr_indicates_disk_full(static_proc.stderr):
                                     raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
+                        if proc.returncode and not scene_overlay:
+                            # Level 4 ultimate safe software fallback (PYTHON-FASTAPI-6D):
+                            # strip complex filtergraphs, hardware encoders, and anullsrc mixing
+                            # so odd dimensions / broken SAR / Windows encoder quirks still export.
+                            sw = max(2, w - (w % 2))
+                            sh = max(2, h - (h % 2))
+                            safe_vf = (
+                                f'scale={sw}:{sh}:force_original_aspect_ratio=decrease,'
+                                f'pad={sw}:{sh}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p'
+                            )
+                            safe_base = [
+                                get_ffmpeg_path(), '-v', 'error', *render_limits.input_args(),
+                                '-ss', str(scene.start), '-i', str(video),
+                                '-t', str(duration),
+                                '-vf', safe_vf,
+                                '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
+                                '-r', str(target_fps),
+                                *render_limits.output_args(),
+                            ]
+                            safe_audio_args = (
+                                ['-map', '0:v:0', '-map', '0:a:0?', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2']
+                                if keep_audio else ['-map', '0:v:0', '-an']
+                            )
+                            logger.warning('Classic scene %d failed; retrying with ultimate software compatibility fallback', i)
+                            safe_proc = run([*safe_base, *safe_audio_args, '-y', str(clip_path)])
+                            if safe_proc.returncode and _stderr_indicates_disk_full(safe_proc.stderr):
+                                raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
+                            if safe_proc.returncode and keep_audio:
+                                logger.warning('Software compatibility fallback with audio failed on scene %d; retrying video-only', i)
+                                safe_proc = run([*safe_base, '-map', '0:v:0', '-an', '-y', str(clip_path)])
+                                if safe_proc.returncode and _stderr_indicates_disk_full(safe_proc.stderr):
+                                    raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
+                            if safe_proc.returncode == 0:
+                                proc = safe_proc
+                                degrade_note = '复杂渲染失败，已自动降级为兼容模式成片'
+                                if degrade_note not in warnings:
+                                    warnings.append(degrade_note)
                         if proc.returncode:
                             raise RuntimeError('渲染镜头失败：' + proc.stderr[-600:])
                         parts.append(clip_path)

@@ -347,7 +347,21 @@ def recommend(video: Path, options: ImportOptions):
             if options.auto_start and consent.analysis_mode == 'visual':
                 # Kris rule: a manual visual choice never falls back to subtitles (incl. E1
                 # parse failures); auto-start hard-blocks, the review screen keeps the route.
-                raise
+                # Exception (Sentry 8Y/8X/96): ChatGPT Subscription (SIWC) vision transport
+                # failures may degrade cleanly to subtitle analysis when subtitles/audio are usable.
+                siwc_degradable = False
+                if isinstance(error, intelligence.VisionRequestError) and error.code not in {'authentication', 'invalid_key', 'insufficient_quota', 'forbidden'}:
+                    try:
+                        from backend.services.studio import readiness
+                        is_siwc_cfg = str((config or {}).get('auth_mode') or '').strip().lower() == 'oauth_siwc'
+                        has_srt = (video.parent / 'input.srt').is_file()
+                        has_usable_sub = has_srt or (bool((info or {}).get('audio')) and bool((readiness.transcription_check() or {}).get('ok')))
+                        siwc_degradable = is_siwc_cfg and has_usable_sub
+                    except Exception:  # noqa: BLE001
+                        siwc_degradable = False
+                if not siwc_degradable:
+                    raise
+                screening_degrade = True
             from backend.core.sentry_setup import capture_studio_exception
             capture_studio_exception(error, 'screening', analysis_mode='visual')
             if isinstance(error, intelligence.VisionRequestError):
