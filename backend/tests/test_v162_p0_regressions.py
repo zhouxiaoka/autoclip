@@ -118,7 +118,7 @@ def test_gemini_aq_key_hint_and_preset_default_live_fallback(monkeypatch):
 
 def test_local_ollama_job_budget_and_thinking_model_trial_retry(monkeypatch):
     assert job_budget.clip_job_budget_seconds(local=False) == 20 * 60
-    assert job_budget.clip_job_budget_seconds(local=True) == 45 * 60
+    assert job_budget.clip_job_budget_seconds(local=True) == 60 * 60
 
     ollama_settings = SimpleNamespace(
         connections=[SimpleNamespace(id="c1", provider="ollama", base_url="http://localhost:11434/v1")],
@@ -129,7 +129,7 @@ def test_local_ollama_job_budget_and_thinking_model_trial_retry(monkeypatch):
     token = job_budget.bind_clip_job()
     try:
         remaining = job_budget._current.get().remaining()
-        assert 44 * 60 < remaining <= 45 * 60
+        assert 59 * 60 < remaining <= 60 * 60
     finally:
         job_budget.unbind_clip_job(token)
 
