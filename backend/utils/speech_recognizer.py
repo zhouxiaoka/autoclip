@@ -193,33 +193,23 @@ def _decode_audio_via_ffmpeg(video_path: Path, clock, cause: BaseException):
     import numpy as np
     from backend.core import project_cancellation
 
+    from backend.core.desktop_env_guard import ffmpeg_asr_extract_args, short_ascii_workdir, stage_safe_media_input
+
     left = clock.remaining()
     if left <= 0:
         clock.check()
-    with tempfile.TemporaryDirectory(prefix='autoclip-whisper-pcm-', ignore_cleanup_errors=True) as tmp_dir:
-        wav_path = Path(tmp_dir) / 'audio.wav'
+    with short_ascii_workdir(prefix='wsp') as tmp_dir:
+        safe_src = stage_safe_media_input(video_path, tmp_dir)
+        wav_path = tmp_dir / 'audio.wav'
         max_file_bytes = _MAX_FFMPEG_PCM_BYTES + 4096
         try:
             decoded = project_cancellation.run(
-                [
-                    get_ffmpeg_path(),
-                    '-nostdin',
-                    '-v',
-                    'error',
-                    '-y',
-                    '-i',
-                    str(video_path),
-                    '-vn',
-                    '-ac',
-                    '1',
-                    '-ar',
-                    '16000',
-                    '-c:a',
-                    'pcm_s16le',
-                    '-fs',
-                    str(max_file_bytes),
-                    str(wav_path),
-                ],
+                ffmpeg_asr_extract_args(
+                    safe_src,
+                    wav_path,
+                    ffmpeg_bin=get_ffmpeg_path(),
+                    max_file_bytes=max_file_bytes,
+                ),
                 capture_output=True,
                 timeout=left,
                 check=False,
