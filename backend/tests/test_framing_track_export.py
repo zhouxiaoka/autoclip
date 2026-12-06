@@ -1,4 +1,4 @@
-"""Unit tests for R2 per-frame framing_track.json trajectory export."""
+"""Unit tests for per-frame framing_track.json trajectory export."""
 from __future__ import annotations
 
 import json
