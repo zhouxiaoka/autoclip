@@ -82,10 +82,27 @@ def _font_arg() -> str:
     return f"fontfile='{path}'"
 
 
+def _parse_fps_ratio(raw: str) -> float | None:
+    text = str(raw or '').strip()
+    if not text:
+        return None
+    parts = text.split('/')
+    try:
+        if len(parts) == 2:
+            num, den = int(parts[0]), int(parts[1])
+            return (num / den) if num > 0 and den > 0 else None
+        if len(parts) == 1:
+            val = float(text)
+            return val if val > 0 else None
+    except ValueError:
+        return None
+    return None
+
+
 def _stream_params(source: Path) -> dict:
     """Video time base / fps and audio layout of the content, so the outro concatenates by copy."""
     raw = _ffmpeg([
-        get_ffprobe_path(), '-v', 'error', '-show_entries', 'stream=codec_type,time_base,r_frame_rate,sample_rate,channels',
+        get_ffprobe_path(), '-v', 'error', '-show_entries', 'stream=codec_type,time_base,r_frame_rate,avg_frame_rate,sample_rate,channels',
         '-of', 'json', str(source),
     ], timeout=30, text=True).stdout
     streams = json.loads(raw).get('streams', [])
@@ -93,15 +110,15 @@ def _stream_params(source: Path) -> dict:
     audio = next((s for s in streams if s.get('codec_type') == 'audio'), {})
     timescale = str(video.get('time_base', '1/15360')).split('/')[-1]
     raw_fps = str(video.get('r_frame_rate') or '').strip()
-    fps_parts = raw_fps.split('/')
-    valid_fps = (
-        raw_fps
-        if raw_fps and (
-            (len(fps_parts) == 2 and fps_parts[0].isdigit() and fps_parts[1].isdigit() and int(fps_parts[0]) > 0 and int(fps_parts[1]) > 0)
-            or (len(fps_parts) == 1 and raw_fps.isdigit() and int(raw_fps) > 0)
-        )
-        else '30'
-    )
+    r_val = _parse_fps_ratio(raw_fps)
+    avg_val = _parse_fps_ratio(video.get('avg_frame_rate') or '')
+    if r_val is not None and 10.0 <= r_val <= 60.5:
+        valid_fps = raw_fps
+    elif avg_val is not None and 10.0 <= avg_val <= 60.5:
+        from backend.services.video_encoder import resolve_target_fps
+        valid_fps = f'{resolve_target_fps(avg_val)}/1'
+    else:
+        valid_fps = '30'
     return {
         'timescale': timescale if timescale.isdigit() else '15360',
         'fps': valid_fps,
@@ -245,9 +262,14 @@ def _append(source: Path, partial: Path, width: int, height: int) -> float:
             raise OutroDurationUnavailable('probe_empty_duration')
         quote = lambda path: str(path).replace("'", "'\\''")  # noqa: E731 - concat list syntax for an apostrophe in a path
         concat.write_text(f"file '{quote(source)}'\nfile '{quote(outro)}'\n", encoding='utf-8')
+        fps_val = _parse_fps_ratio(params.get('fps', ''))
+        # At 24fps (and other non-30fps rates), Matroska 1ms quantization + AAC priming
+        # (~21ms = 0.504 frame at 24fps) causes CFR decode DTS collisions unless negative
+        # timestamps are shifted to zero cleanly during concat. Keep 30fps argv unchanged.
+        ts_args = ['-avoid_negative_ts', 'make_zero'] if (fps_val is None or abs(fps_val - 30.0) > 0.5) else []
         _ffmpeg([
             ffmpeg, '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(concat), '-map', '0:v:0', '-map', '0:a:0?',
-            '-c', 'copy', '-movflags', '+faststart', '-y', str(partial),
+            '-c', 'copy', *ts_args, '-movflags', '+faststart', '-y', str(partial),
         ], timeout=120)
         return float(seconds)
 
