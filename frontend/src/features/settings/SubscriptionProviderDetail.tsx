@@ -50,11 +50,13 @@ export default function SubscriptionProviderDetail({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>('')
   const pollTimer = useRef<number | null>(null)
+  const pollGen = useRef(0)
   const alive = useRef(true)
 
   const clearPoll = () => {
+    pollGen.current += 1
     if (pollTimer.current !== null) {
-      window.clearInterval(pollTimer.current)
+      window.clearTimeout(pollTimer.current)
       pollTimer.current = null
     }
   }
@@ -110,6 +112,7 @@ export default function SubscriptionProviderDetail({
 
   const startSignIn = async () => {
     clearPoll()
+    const gen = pollGen.current
     setError('')
     setBusy(true)
     try {
@@ -117,20 +120,32 @@ export default function SubscriptionProviderDetail({
         method: 'POST',
         body: JSON.stringify({ connection_id: connectionId }),
       })
-      if (!alive.current) return
+      if (!alive.current || pollGen.current !== gen) return
       setAttemptId(started.attempt_id)
       setAuthUrl(started.auth_url)
       openExternalLink(started.auth_url)
-      pollTimer.current = window.setInterval(async () => {
-        try {
-          const res = await siwcRequest<ChatGPTSubscriptionPollResult>(
-            `/settings/subscriptions/chatgpt/status/${encodeURIComponent(started.attempt_id)}`,
-          )
-          handlePollResult(res)
-        } catch {
-          // Keep polling until deadline or explicit cancel.
-        }
-      }, POLL_INTERVAL_MS)
+      const schedulePoll = () => {
+        if (!alive.current || pollGen.current !== gen) return
+        pollTimer.current = window.setTimeout(async () => {
+          pollTimer.current = null
+          if (!alive.current || pollGen.current !== gen) return
+          try {
+            const res = await siwcRequest<ChatGPTSubscriptionPollResult>(
+              `/settings/subscriptions/chatgpt/status/${encodeURIComponent(started.attempt_id)}`,
+            )
+            if (!alive.current || pollGen.current !== gen) return
+            if (res.status === 'pending') {
+              schedulePoll()
+              return
+            }
+            handlePollResult(res)
+          } catch {
+            // Keep polling sequentially until deadline or explicit cancel.
+            schedulePoll()
+          }
+        }, POLL_INTERVAL_MS)
+      }
+      schedulePoll()
     } catch (err: unknown) {
       if (!alive.current) return
       setBusy(false)

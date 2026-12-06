@@ -221,10 +221,12 @@ def testing_identity(identity):
         _tested_identity.reset(token)
 
 
-def test(body):
+def test(body, *, auth_mode: str = '', connection_id: str = ''):
     from backend.services.studio.intelligence import vision_call
     import base64, struct, zlib
     config = _resolve(body)
+    if auth_mode == 'oauth_siwc':
+        config = {**config, 'auth_mode': 'oauth_siwc', 'connection_id': connection_id or 'chatgpt_subscription'}
     identity = _tested_identity.get()  # else the sent config's identity
     if identity:
         config = {**config, 'provider': identity.get('provider', ''), 'identity': dict(identity)}
