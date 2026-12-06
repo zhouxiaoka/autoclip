@@ -38,6 +38,7 @@ export type DurableQueueBatch = {
 
 export type DurableImportQueue = {
   desired_state: 'running' | 'paused'
+  coordinator?: 'running' | 'unavailable'
   last_error: string
   updated_at: string
   batches: DurableQueueBatch[]
@@ -113,6 +114,7 @@ export class BatchImportQueue {
     this.notify()
   }
   pause = () => { this.paused = true; this.notify() }
+  resumeSubmission = () => { this.paused = false; this.notify() }
   maySubmit = () => !this.paused
   clear() { if (this.running) return; this.items = []; this.settings = null; this.notify() }
   async start(worker: (item: BatchItem, settings: BatchSettings) => Promise<BatchOutcome>) {

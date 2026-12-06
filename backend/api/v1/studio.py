@@ -168,6 +168,8 @@ def _queue_call(fn, *args, **kwargs):
         raise HTTPException(422, {'code': error.code, 'message': str(error)}) from None
     except import_queue.QueueCorrupt as error:
         raise HTTPException(503, {'code': error.code, 'message': str(error)}) from None
+    except import_queue.QueueUnavailable as error:
+        raise HTTPException(503, {'code': error.code, 'message': str(error)}) from None
     except (OSError, sqlite3.Error):
         raise HTTPException(503, {
             'code': 'queue_io_failed',
@@ -184,6 +186,8 @@ def get_import_queue(request: Request):
 @router.post('/import-queue/batches')
 def create_import_queue_batch(body: DurableQueueBatchInput, request: Request):
     _require_desktop_queue(request)
+    if body.start_immediately:
+        _queue_call(import_queue.ensure_coordinator)
     options = body.options.model_copy(update={'auto_start': True, 'source_window': None})
     return _queue_call(
         import_queue.create_batch,
@@ -212,12 +216,20 @@ async def upload_import_queue_source(
         directory = import_queue.item_directory(item_id)
         directory.mkdir(parents=True, exist_ok=True)
         disk = await run_in_threadpool(shutil.disk_usage, directory)
-        reserve = int(item.get('expected_size') or 0) + 2 * 1024 ** 3
+        actual_size = getattr(video, 'size', None)
+        expected_size = item.get('expected_size')
+        known_size = max(
+            int(actual_size) if isinstance(actual_size, int) and actual_size > 0 else 0,
+            int(expected_size) if isinstance(expected_size, int) and expected_size > 0 else 0,
+        )
+        disk_reserve = 2 * 1024 ** 3
+        reserve = known_size + disk_reserve
         if disk.free < reserve:
             raise HTTPException(507, {
                 'code': 'queue_disk_low',
                 'message': '磁盘空间不足，无法安全保存这份队列素材',
             })
+        available_for_upload = max(0, disk.free - disk_reserve)
         temporary = directory / f'.upload-{uuid.uuid4().hex}{extension}'
         digest = hashlib.sha256()
         size = 0
@@ -225,6 +237,11 @@ async def upload_import_queue_source(
         try:
             async with aiofiles.open(temporary, 'wb') as target:
                 while chunk := await video.read(1024 * 1024):
+                    if size + len(chunk) > available_for_upload:
+                        raise HTTPException(507, {
+                            'code': 'queue_disk_low',
+                            'message': '磁盘空间不足，无法安全保存这份队列素材',
+                        })
                     size += len(chunk)
                     digest.update(chunk)
                     await target.write(chunk)
@@ -234,7 +251,7 @@ async def upload_import_queue_source(
             if not size:
                 raise HTTPException(422, '视频文件为空，请重新选择')
             disk_after = await run_in_threadpool(shutil.disk_usage, directory)
-            if disk_after.free < 2 * 1024 ** 3:
+            if disk_after.free < disk_reserve:
                 raise HTTPException(507, {
                     'code': 'queue_disk_low',
                     'message': '磁盘空间不足，无法安全保存这份队列素材',
@@ -295,7 +312,7 @@ async def upload_import_queue_subtitle(
 @router.post('/import-queue/control')
 def control_import_queue(body: DurableQueueControl, request: Request):
     _require_desktop_queue(request)
-    return _queue_call(import_queue.control, body.action)
+    return _queue_call(import_queue.control, body.action, ensure_worker=True)
 
 
 @router.post('/import-queue/items/{item_id}/retry')

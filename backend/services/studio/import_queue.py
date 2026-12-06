@@ -62,6 +62,11 @@ class QueueCorrupt(QueueError):
     status = 503
 
 
+class QueueUnavailable(QueueError):
+    code = "queue_unavailable"
+    status = 503
+
+
 class _QueueStopped(RuntimeError):
     pass
 
@@ -301,6 +306,7 @@ def read_queue(*, include_terminal: bool = True) -> dict[str, Any]:
         "desired_state": control["desired_state"],
         "last_error": control["last_error"],
         "updated_at": control["updated_at"],
+        "coordinator": "running" if _coordinator_alive() else "unavailable",
         "batches": public_batches,
         "counts": {
             status: sum(1 for item in items if item["status"] == status)
@@ -500,7 +506,8 @@ def commit_source(
     directory = item_directory(item_id)
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / f"source-{sha256[:16]}{extension}"
-    subtitle_target = directory / f"subtitle-{sha256[:16]}.srt"
+    subtitle_digest = hashlib.sha256(subtitle_bytes).hexdigest()[:16] if subtitle_bytes else ""
+    subtitle_target = directory / f"subtitle-{subtitle_digest}.srt"
     subtitle_temp: Path | None = None
     old_source = old_subtitle = None
     created_target = created_subtitle = False
@@ -510,7 +517,7 @@ def commit_source(
                 raise QueueInvalid("subtitle is empty or too large")
             subtitle_temp = directory / f".subtitle-{uuid.uuid4().hex}.part"
             subtitle_temp.write_bytes(subtitle_bytes)
-            with subtitle_temp.open("rb") as handle:
+            with subtitle_temp.open("rb+") as handle:
                 os.fsync(handle.fileno())
         if target.exists():
             temporary_video.unlink(missing_ok=True)
@@ -584,7 +591,7 @@ def commit_subtitle(item_id: str, subtitle_bytes: bytes) -> dict[str, Any]:
     old_subtitle = None
     try:
         temp.write_bytes(subtitle_bytes)
-        with temp.open("rb") as handle:
+        with temp.open("rb+") as handle:
             os.fsync(handle.fileno())
         if target.exists():
             temp.unlink(missing_ok=True)
@@ -653,9 +660,26 @@ def patch_item(item_id: str, *, source_window: str | None = None, name: str | No
     return get_item(item_id)
 
 
-def control(action: str, reason: str = "") -> dict[str, Any]:
+def ensure_coordinator() -> None:
+    """Restore the queue worker before any API path requests dispatch."""
+    if _coordinator_alive():
+        return
+    try:
+        reconcile_startup()
+        start_background()
+    except QueueError:
+        raise
+    except Exception as error:
+        raise QueueUnavailable("批量队列调度器无法启动；队列文件已保留") from error
+    if not _coordinator_alive():
+        raise QueueUnavailable("批量队列调度器无法启动；队列文件已保留")
+
+
+def control(action: str, reason: str = "", *, ensure_worker: bool = False) -> dict[str, Any]:
     if action not in {"start", "pause"}:
         raise QueueInvalid("invalid queue action")
+    if action == "start" and ensure_worker:
+        ensure_coordinator()
     desired = "running" if action == "start" else "paused"
     from backend.services.studio import store
 
@@ -1043,6 +1067,8 @@ def _run_claimed(item: dict[str, Any]) -> None:
         known_source_error = isinstance(error, (QueueInvalid, SourceRejected))
         if known_source_error:
             _update_item(item["id"], status="failed", issue=str(error)[:1000], claim_instance=None)
+        elif isinstance(error, readiness.TranscriptionNotReady):
+            _mark_item_and_pause(item["id"], "blocked", str(error), "readiness_failed")
         elif isinstance(error, UserFacingError):
             _mark_item_and_pause(item["id"], "blocked", str(error), "queue_blocked")
         else:
@@ -1273,6 +1299,11 @@ def start_background() -> threading.Thread | None:
         _WORKER = threading.Thread(target=_worker_loop, name="studio-import-queue", daemon=True)
         _WORKER.start()
         return _WORKER
+
+
+def _coordinator_alive() -> bool:
+    worker = _WORKER
+    return bool(worker and worker.is_alive() and not _STOP.is_set())
 
 
 def stop_background() -> None:

@@ -115,6 +115,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
     setError('')
     submissionLock.current = true
     pauseRequested.current = false
+    queue.resumeSubmission()
     queue.running = true
     queue.notify()
     setPersistentBusy(true)
@@ -130,6 +131,13 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
         catch { setError('batchImport.persistentQueueUnavailable'); return }
         if (!queueBefore || !Array.isArray(queueBefore.batches)) {
           setError('batchImport.persistentQueueUnavailable'); return
+        }
+        if (queueBefore.coordinator && queueBefore.coordinator !== 'running') {
+          try { queueBefore = await studioApi.controlImportQueue('start') }
+          catch { setError('batchImport.persistentQueueUnavailable'); return }
+          if (queueBefore?.coordinator && queueBefore.coordinator !== 'running') {
+            setError('batchImport.persistentQueueUnavailable'); return
+          }
         }
         if (!report.checks?.analysis || !report.checks.transcription || !report.checks.visual || !report.checks.ffmpeg) {
           setError('batchImport.readinessUnknown'); return
@@ -164,26 +172,47 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
           source_window: null,
           ...(template ? { html_template: template } : {}),
         }
-        const hasBacklog = queueBefore.batches.some(batch => Array.isArray(batch.items) && batch.items.some(item =>
-          !['completed', 'partial', 'failed', 'cancelled'].includes(item.status)))
-        if (!persistentBatchKey.current) persistentBatchKey.current = importOperationId()
-        const batch = await studioApi.createImportQueueBatch({
-          batch_key: persistentBatchKey.current,
-          name: `${items[0].file.name.replace(/\.[^.]+$/, '').slice(0, 170)}${items.length > 1 ? ` +${items.length - 1}` : ''}`,
-          options,
-          features,
-          items: items.map(item => ({
-            id: item.clientId,
-            name: item.file.name,
-            extension: (item.file.name.match(/\.[^.]+$/)?.[0] || '').toLowerCase(),
-            size: item.file.size,
-            duration: item.duration,
-            // "Review" means "ask only the first-time long-source user"; an
-            // experienced user has already opted into full long jobs.
-            source_window: item.window === 'review' && hasSuccessHistory() ? 'full' : item.window,
-          })),
-          start_immediately: !hasBacklog,
-        })
+        const waitingIds = new Set(items.map(item => item.clientId))
+        const acceptedBatch = queueBefore.batches.find(batch => Array.isArray(batch.items) &&
+          items.every(item => batch.items.some(remote => remote.id === item.clientId)))
+        const partiallyAccepted = !acceptedBatch && queueBefore.batches.some(batch => Array.isArray(batch.items) &&
+          batch.items.some(remote => waitingIds.has(remote.id)))
+        if (partiallyAccepted) {
+          setError('batchImport.persistentQueueUnavailable'); return
+        }
+        const unfinished = (batch: DurableImportQueue['batches'][number]) => Array.isArray(batch.items) &&
+          batch.items.some(item => !['completed', 'partial', 'failed', 'cancelled'].includes(item.status))
+        const hasOtherBacklog = acceptedBatch
+          ? queueBefore.batches.some(batch => batch.id !== acceptedBatch.id && unfinished(batch))
+          : queueBefore.batches.some(unfinished)
+        let batch: DurableImportQueue['batches'][number]
+        if (acceptedBatch) {
+          batch = acceptedBatch
+          if (!hasOtherBacklog && queueBefore.desired_state !== 'running') {
+            queueBefore = await studioApi.controlImportQueue('start')
+            if (pauseRequested.current) await studioApi.controlImportQueue('pause')
+          }
+        } else {
+          if (!persistentBatchKey.current) persistentBatchKey.current = importOperationId()
+          batch = await studioApi.createImportQueueBatch({
+            batch_key: persistentBatchKey.current,
+            name: `${items[0].file.name.replace(/\.[^.]+$/, '').slice(0, 170)}${items.length > 1 ? ` +${items.length - 1}` : ''}`,
+            options,
+            features,
+            items: items.map(item => ({
+              id: item.clientId,
+              name: item.file.name,
+              extension: (item.file.name.match(/\.[^.]+$/)?.[0] || '').toLowerCase(),
+              size: item.file.size,
+              duration: item.duration,
+              // "Review" means "ask only the first-time long-source user"; an
+              // experienced user has already opted into full long jobs.
+              source_window: item.window === 'review' && hasSuccessHistory() ? 'full' : item.window,
+            })),
+            start_immediately: !hasOtherBacklog && !pauseRequested.current,
+          })
+          if (pauseRequested.current) await studioApi.controlImportQueue('pause')
+        }
         const remoteById = new Map(batch.items.map(item => [item.id, item]))
         let uploadFailure = ''
         for (const snapshotItem of items) {
@@ -218,7 +247,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
         await refreshQueue()
         if (uploadFailure) setError(uploadFailure)
         else if (pauseRequested.current) setError('batchImport.paused')
-        else if (hasBacklog && queueBefore.desired_state !== 'running') setError('batchImport.existingQueuePaused')
+        else if (hasOtherBacklog && queueBefore.desired_state !== 'running') setError('batchImport.existingQueuePaused')
         return
       }
       if (report.batch_import_receipts !== true) {
@@ -242,6 +271,9 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
         catch { return { status: 'blocked', issue: 'batchImport.readinessUnknown' } }
         if (!itemReport?.checks?.analysis || !itemReport.checks.transcription || !itemReport.checks.visual || !itemReport.checks.ffmpeg) {
           return { status: 'blocked', issue: 'batchImport.readinessUnknown' }
+        }
+        if (itemReport.persistent_batch_import === true) {
+          return { status: 'blocked', issue: 'batchImport.persistentQueueUnavailable' }
         }
         if (itemReport.batch_import_receipts !== true) return { status: 'blocked', issue: 'batchImport.backendUpgradeRequired' }
         const reason = submissionBlock(itemReport, !!item.subtitle, true, { source: 'file' })

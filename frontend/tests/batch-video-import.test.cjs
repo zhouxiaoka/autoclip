@@ -36,6 +36,7 @@ async function fixture(options = {}) {
         return durable
       },
       createImportQueueBatch: async body => {
+        if (options.createBatch) await options.createBatch(body, queueCalls.create.length + 1)
         queueCalls.create.push(body)
         const batch = { id: 'b1', name: body.name, options: body.options, created_at: '2026-12-06T00:00:00Z',
           items: body.items.map(item => ({ ...item, batch_id: 'b1', status: 'needs_source', issue: '', project_id: null,
@@ -367,6 +368,68 @@ test('pausing during a durable upload stops later uploads and pauses backend dis
     assert.equal(view.queue.items[1].status, 'waiting')
     assert.ok(view.durable().batches[0].items.some(item => item.status === 'needs_source'))
   } finally { release(); await view.close() }
+})
+
+
+test('starting again resumes the accepted batch and uploads only waiting sources', async () => {
+  let release, entered
+  const uploading = new Promise(resolve => { entered = resolve })
+  const gate = new Promise(resolve => { release = resolve })
+  const view = await fixture({ persistent: true, queueUpload: async (_id, _file, n) => {
+    if (n === 1) { entered(); await gate }
+  } })
+  try {
+    await view.pick([view.file('a.mp4'), view.file('b.mp4')])
+    await consent(view)
+    await act(async () => button(view.host, 'batchImport.start').click())
+    await uploading
+    await click(button(view.host, 'batchImport.pause'))
+    release(); await flush(); await flush()
+    assert.equal(view.queue.items[1].status, 'waiting')
+
+    await click(button(view.host, 'batchImport.start'))
+    assert.equal(view.queueCalls.create.length, 1)
+    assert.deepEqual(view.queueCalls.upload.map(call => call.file.name), ['a.mp4', 'b.mp4'])
+    assert.deepEqual(view.queueCalls.control, ['pause', 'start'])
+    assert.equal(view.durable().desired_state, 'running')
+    assert.equal(view.queue.items[1].status, 'submitted')
+  } finally { release(); await view.close() }
+})
+
+
+test('pausing while the first durable batch is being accepted cannot re-enable auto-start', async () => {
+  let release, entered
+  const creating = new Promise(resolve => { entered = resolve })
+  const gate = new Promise(resolve => { release = resolve })
+  const view = await fixture({ persistent: true, createBatch: async () => { entered(); await gate } })
+  try {
+    await view.pick([view.file('a.mp4'), view.file('b.mp4')])
+    await consent(view)
+    await act(async () => button(view.host, 'batchImport.start').click())
+    await creating
+    await click(button(view.host, 'batchImport.pause'))
+    release(); await flush(); await flush()
+    assert.equal(view.queueCalls.create.length, 1)
+    assert.equal(view.queueCalls.create[0].start_immediately, true)
+    assert.deepEqual(view.queueCalls.control, ['pause', 'pause'])
+    assert.equal(view.queueCalls.upload.length, 0)
+    assert.equal(view.durable().desired_state, 'paused')
+  } finally { release(); await view.close() }
+})
+
+
+test('legacy per-file upload stops if a readiness probe switches to the durable queue', async () => {
+  const view = await fixture({ readiness: (report, probe) => probe > 2 ? { ...report, persistent_batch_import: true } : report })
+  try {
+    await view.pick([view.file('a.mp4'), view.file('b.mp4')])
+    await consent(view)
+    await click(button(view.host, 'batchImport.start'))
+    assert.equal(view.probes(), 3)
+    assert.equal(view.queue.running, false)
+    assert.equal(view.calls.length, 0)
+    assert.equal(view.queue.items[0].status, 'blocked')
+    assert.equal(view.queue.items[0].issue, 'batchImport.persistentQueueUnavailable')
+  } finally { await view.close() }
 })
 
 

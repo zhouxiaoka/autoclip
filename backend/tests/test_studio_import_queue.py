@@ -47,8 +47,11 @@ def payload(item_id: str = "item-one", *, second: bool = False, start: bool = Fa
 
 
 @pytest.fixture
-def desktop_client(client):
+def desktop_client(client, monkeypatch):
     client.app.state.mode = "desktop"
+    # Queue behavior is asserted synchronously. A real background coordinator
+    # here would race process_one() and leak into the next test in this process.
+    monkeypatch.setattr(import_queue, "_coordinator_alive", lambda: True)
     return client
 
 
@@ -92,6 +95,58 @@ def test_metadata_is_persisted_before_source_upload_and_reselection_is_idempoten
     assert managed.read_bytes() == first_bytes
     queue = desktop_client.get("/studio/import-queue").json()
     assert queue["batches"][0]["items"][0]["has_managed_source"] is True
+
+
+def test_upload_disk_guard_uses_the_actual_multipart_size_before_writing(desktop_client, monkeypatch):
+    body = payload()
+    body["items"][0]["size"] = 1
+    create(desktop_client, body)
+    reserve = 2 * 1024 ** 3
+    monkeypatch.setattr(
+        "backend.api.v1.studio.shutil.disk_usage",
+        lambda _directory: SimpleNamespace(free=reserve + 2),
+    )
+
+    def should_not_open(*_args, **_kwargs):
+        raise AssertionError("the oversized upload must be rejected before staging")
+
+    monkeypatch.setattr("backend.api.v1.studio.aiofiles.open", should_not_open)
+    response = desktop_client.put(
+        "/studio/import-queue/items/item-one/source",
+        files={"video": ("fixture.mp4", b"abc", "video/mp4")},
+    )
+    assert response.status_code == 507
+    assert response.json()["detail"]["code"] == "queue_disk_low"
+    assert import_queue.get_item("item-one")["status"] == "needs_source"
+
+
+def test_start_refuses_to_mark_running_when_the_scheduler_cannot_recover(desktop_client, monkeypatch):
+    create(desktop_client)
+    monkeypatch.setattr(import_queue, "_coordinator_alive", lambda: False)
+    monkeypatch.setattr(
+        import_queue,
+        "reconcile_startup",
+        lambda: (_ for _ in ()).throw(OSError("temporary queue I/O failure")),
+    )
+    response = desktop_client.post("/studio/import-queue/control", json={"action": "start"})
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "queue_unavailable"
+    assert import_queue.read_queue()["desired_state"] == "paused"
+
+
+def test_start_immediately_batch_is_rejected_before_persistence_without_a_scheduler(
+    desktop_client, monkeypatch
+):
+    monkeypatch.setattr(import_queue, "_coordinator_alive", lambda: False)
+    monkeypatch.setattr(
+        import_queue,
+        "reconcile_startup",
+        lambda: (_ for _ in ()).throw(OSError("temporary queue I/O failure")),
+    )
+    response = desktop_client.post("/studio/import-queue/batches", json=payload(start=True))
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "queue_unavailable"
+    assert import_queue.read_queue()["batches"] == []
 
 
 def test_same_batch_key_is_idempotent_but_changed_items_conflict(desktop_client):
@@ -143,7 +198,7 @@ def test_replacement_source_is_content_addressed_and_requests_a_retry(desktop_cl
         "/studio/import-queue/items/item-one/source",
         files={"video": ("fixture.mp4", b"first source", "video/mp4")},
     )
-    assert first.status_code == 200
+    assert first.status_code == 200, first.text
     import_queue._update_item("item-one", status="failed", project_id="existing-project", issue="failed")
     second = desktop_client.put(
         "/studio/import-queue/items/item-one/source",
@@ -154,6 +209,34 @@ def test_replacement_source_is_content_addressed_and_requests_a_retry(desktop_cl
     assert item["status"] == "ready" and item["retry_requested"] == 1
     managed = import_queue.item_directory("item-one") / item["source_rel"]
     assert managed.read_bytes() == b"replacement source"
+
+
+def test_corrected_subtitle_uses_its_own_digest_for_the_same_video(desktop_client):
+    create(desktop_client)
+    first_srt = b"1\n00:00:00,000 --> 00:00:01,000\nfirst\n"
+    first = desktop_client.put(
+        "/studio/import-queue/items/item-one/source",
+        files={
+            "video": ("fixture.mp4", b"same video", "video/mp4"),
+            "subtitle": ("first.srt", first_srt, "text/plain"),
+        },
+    )
+    assert first.status_code == 200, first.text
+    first_item = import_queue.get_item("item-one")
+    import_queue._update_item("item-one", status="failed")
+    second_srt = b"1\n00:00:00,000 --> 00:00:01,000\ncorrected\n"
+    second = desktop_client.put(
+        "/studio/import-queue/items/item-one/source",
+        files={
+            "video": ("fixture.mp4", b"same video", "video/mp4"),
+            "subtitle": ("corrected.srt", second_srt, "text/plain"),
+        },
+    )
+    assert second.status_code == 200, second.text
+    second_item = import_queue.get_item("item-one")
+    assert second_item["subtitle_rel"] != first_item["subtitle_rel"]
+    corrected = import_queue.item_directory("item-one") / second_item["subtitle_rel"]
+    assert corrected.read_bytes() == second_srt
 
 
 def test_failed_project_retry_installs_the_replacement_bytes_before_dispatch(
@@ -172,9 +255,13 @@ def test_failed_project_retry_installs_the_replacement_bytes_before_dispatch(
     monkeypatch.setattr(readiness, "ensure_analysis_usable", lambda: None)
     monkeypatch.setattr(preflight, "check", lambda _inputs: None)
     dispatches = []
+    dispatched_bytes = []
 
     def inspect(project_id, _preferences, *args, **kwargs):
         dispatches.append((project_id, kwargs.get("retry")))
+        with database.session_scope() as db:
+            project = db.get(Project, project_id)
+            dispatched_bytes.append(Path(project.video_path).read_bytes())
         status = "failed" if len(dispatches) == 1 else "completed"
         store.write(project_id, {
             "generation": {"status": status, "auto_start": True, "error": "first run failed"},
@@ -200,6 +287,7 @@ def test_failed_project_retry_installs_the_replacement_bytes_before_dispatch(
     item = import_queue.get_item("item-one")
     assert item["status"] == "completed"
     assert len(dispatches) == 2 and dispatches[1][1]
+    assert dispatched_bytes == [b"first bytes", b"replacement bytes"]
     with database.session_scope() as db:
         project = db.get(Project, item["project_id"])
         assert Path(project.video_path).read_bytes() == b"replacement bytes"
@@ -332,6 +420,24 @@ def test_readiness_failure_blocks_current_item_and_pauses_without_creating_proje
     item = import_queue.get_item("item-one")
     assert item["status"] == "blocked" and item["project_id"] is None
     assert import_queue.read_queue()["desired_state"] == "paused"
+
+
+def test_local_transcription_gate_is_retryable_not_unknown(desktop_client, monkeypatch):
+    from backend.services.studio import preflight, readiness
+
+    create(desktop_client, payload(start=True))
+    mark_ready("item-one")
+    monkeypatch.setattr(readiness, "ensure_analysis_usable", lambda: None)
+
+    def missing(_inputs):
+        raise readiness.TranscriptionNotReady("whisper_not_installed")
+
+    monkeypatch.setattr(preflight, "check", missing)
+    assert import_queue.process_one() is True
+    item = import_queue.get_item("item-one")
+    assert item["status"] == "blocked" and item["project_id"] is None
+    assert import_queue.read_queue()["desired_state"] == "paused"
+    assert import_queue.retry_item("item-one")["status"] == "ready"
 
 
 def test_source_preflight_refusal_happens_before_project_promotion(desktop_client, monkeypatch):
