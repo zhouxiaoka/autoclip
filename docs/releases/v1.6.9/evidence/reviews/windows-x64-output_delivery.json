@@ -1,6 +1,6 @@
 {
   "contract": "impact-inheritance/v1",
-  "reviewed_at": "2026-12-06T02:16:53Z",
+  "reviewed_at": "2026-12-06T02:18:29Z",
   "reviewer": "zhouxiaoka (product owner)",
   "reason": "Tagged Desktop Build #47593793549 builds the exact same frozen source commit 62fe25560fb2d839f9f72d4507a3c490c9025456 as untagged Desktop Build #47543807568 (0-byte git diff; Internal Acceptance run #47550986040 passed). All 19/20 executed dual-platform installed-package cases and all 7 v1.6.9 regressions remain unaffected and are supplemented by all-green tagged Desktop Build #47593793549 (including smoke-windows-x64 and verified updater latest.json signatures) plus real Pre-release official-package dual-platform observation samples (1 Windows x64 + 1 macOS arm64 completed flows, 0 decode errors, 0 orphans, 0 v1.6.9 GitHub issues).",
   "target": {
