@@ -378,7 +378,7 @@ def test_142_zero_product_denominator_is_null_not_nan():
 def test_142_every_rate_division_is_guarded():
     body = re.sub(r'--[^\n]*', '', SQL)
     divisions = re.findall(r'[\w.]+ / [^\n,]+', body)
-    assert len(divisions) == 12
+    assert len(divisions) == 15
     for expr in divisions:
         assert re.fullmatch(r'[\w.]+ / nullIf\([\w.]+', expr.strip()), expr
 
@@ -813,3 +813,68 @@ def test_degrade_reason_reaches_terminal_event_from_stored_record(project, reaso
     assert receipt['plan']['degrade_reason'] == reason
     kind = 'studio-generation' if auto else 'studio-production'
     assert _capture__r13_degrade_reason_terminal(kind, 'p' if auto else 'plan', snapshot) == []
+
+
+def test_v170_fallback_origin_splits_native_vs_fallback_success_end_to_end():
+    """#882 data integrity: terminal events emit fallback_origin=local_quick_cut and Fig 11 splits native vs fallback."""
+    from backend.core import event_catalog
+    from backend.tests.success_rate_sql import figure
+
+    # 1. Auto generation receipt with a local_quick_cut draft emits fallback_origin='local_quick_cut'
+    data_gen = {
+        'drafts': [{'id': 'd1', 'fallback_origin': 'local_quick_cut'}],
+        'output_variants': [{'id': 'v1', 'draft_id': 'd1', 'status': 'completed', 'produced_by_attempt': 't-gen-1'}],
+        'generation': {'status': 'completed', 'attempt_id': 't-gen-1'},
+        'attempts': [{'attempt_id': 't-gen-1', 'flow_id': 't-f1', 'sequence': 1, 'kind': 'generation',
+                      'trigger': 'initial', 'state': 'open', 'causes': []}],
+    }
+    attempts.reconcile(data_gen, now='2026-12-06T00:00:00Z')
+    ev_gen = attempts._terminal_event(data_gen['attempts'][0])
+    assert ev_gen['event'] == 'studio_generation_finished'
+    assert ev_gen['properties']['fallback_origin'] == 'local_quick_cut'
+    assert event_catalog.validate_event(ev_gen['event'], ev_gen['properties']) == []
+
+    # 2. Native AI generation omits fallback_origin
+    data_native = {
+        'drafts': [{'id': 'd2', 'fallback_origin': None}],
+        'output_variants': [{'id': 'v2', 'draft_id': 'd2', 'status': 'completed', 'produced_by_attempt': 't-gen-2'}],
+        'generation': {'status': 'completed', 'attempt_id': 't-gen-2'},
+        'attempts': [{'attempt_id': 't-gen-2', 'flow_id': 't-f2', 'sequence': 1, 'kind': 'generation',
+                      'trigger': 'initial', 'state': 'open', 'causes': []}],
+    }
+    attempts.reconcile(data_native, now='2026-12-06T00:00:00Z')
+    ev_native = attempts._terminal_event(data_native['attempts'][0])
+    assert 'fallback_origin' not in ev_native['properties']
+
+    # 3. Manual production receipt with owned local_quick_cut draft also emits fallback_origin='local_quick_cut'
+    data_prod = {
+        'drafts': [{'id': 'd3', 'fallback_origin': 'local_quick_cut'}],
+        'analysis': {'status': 'completed', 'outcome': 'completed', 'phase': 'production', 'run_id': 'r-prod-1'},
+        'attempts': [{'attempt_id': 't-prod-1', 'flow_id': 't-f3', 'sequence': 1, 'kind': 'production',
+                      'trigger': 'initial', 'state': 'open', 'run_id': 'r-prod-1', 'draft_ids': ['d3'], 'causes': []}],
+    }
+    attempts.reconcile(data_prod, now='2026-12-06T00:00:00Z')
+    ev_prod = attempts._terminal_event(data_prod['attempts'][0])
+    assert ev_prod['event'] == 'studio_production_finished'
+    assert ev_prod['properties']['fallback_origin'] == 'local_quick_cut'
+    assert event_catalog.validate_event(ev_prod['event'], ev_prod['properties']) == []
+
+    # 4. Catalog rejects unknown fallback_origin values
+    assert event_catalog.validate_event('studio_generation_finished', {'outcome': 'success', 'fallback_origin': 'bogus'})
+
+    # 5. SQL Figure 11 cleanly separates native_ok vs fallback_ok (no artificial inflation)
+    e = Events()
+    e.add('U1', 0, attempt_id='a1', flow_id='f1', app_version='1.7.0', outcome='completed')
+    e.add('U2', 1, attempt_id='a2', flow_id='f2', app_version='1.7.0', outcome='completed')
+    e.add('U3', 2, attempt_id='a3', flow_id='f3', app_version='1.7.0', outcome='completed', fallback_origin='local_quick_cut')
+    e.add('U4', 3, attempt_id='a4', flow_id='f4', app_version='1.7.0', outcome='error', error_code='timeout')
+    e.add('U5', 4, attempt_id='a5', flow_id='f5', app_version='1.7.0', outcome='error', error_code='invalid_key')
+    rows = {r['app_version']: r for r in e.run(figure(11))}
+    v170 = rows['1.7.0']
+    assert v170['ok'] == 3
+    assert v170['native_ok'] == 2
+    assert v170['fallback_ok'] == 1
+    assert v170['q_prod'] == 4  # invalid_key excluded
+    assert v170['product_attempt_rate'] == 0.75
+    assert v170['native_attempt_rate'] == 0.5
+    assert v170['fallback_share_of_ok'] == 0.333

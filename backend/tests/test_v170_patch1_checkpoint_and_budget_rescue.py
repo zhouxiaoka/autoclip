@@ -58,6 +58,11 @@ def test_production_checkpoint_roundtrip_and_skips_content_drafts_on_resume(tmp_
     assert loaded[0][0]['id'] == 'base-1'
     assert loaded[1] == [{'id': 'e1'}]
 
+    # Nonexistent source paths must never save or reuse unverified basename-only checkpoints
+    missing_video = tmp_path / 'does_not_exist.mp4'
+    assert production_checkpoint.save_production_checkpoint('proj-missing-src', missing_video, plan, base_drafts=drafts_in) is False
+    assert production_checkpoint.load_production_checkpoint('proj-missing-src', missing_video, plan) is None
+
     # Plan mismatch invalidates reuse
     other_plan = {**plan, 'preferences': {'goal': 'promo', 'language': 'zh'}}
     assert production_checkpoint.load_production_checkpoint(pid, video, other_plan) is None

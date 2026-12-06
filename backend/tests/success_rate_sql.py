@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SQL = (ROOT / 'docs/analytics/success_rate.sql').read_text(encoding='utf-8')
 PROPS = ('attempt_id', 'flow_id', 'retry_of', 'outcome', 'error_code', 'upstream_error_type', 'failure_stage',
          'app_version', 'analytics_environment', 'runtime', 'provider', 'attempt_sequence',
-         'restart_reason', 'crash_exit', 'crash_stage')
+         'restart_reason', 'crash_exit', 'crash_stage', 'fallback_origin')
 COHORT = 641509
 # release_1_5_7/8/9 are the fixture clock (DAY in the success-rate tests), not production publish times.
 # The SQL file keeps the {release_1_5_*} tokens; callers overlay their own window when events are earlier.

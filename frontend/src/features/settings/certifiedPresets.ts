@@ -16,7 +16,7 @@ export const CERTIFIED_PROVIDERS: ReadonlySet<string> = new Set([
 const CERTIFIED_MODELS_BY_PROVIDER: Record<string, readonly string[]> = {
   deepseek: ['deepseek-chat', 'deepseek-reasoner'],
   dashscope: ['qwen-plus', 'qwen-max', 'qwen3-max', 'qwen-vl-max', 'qwen-vl-plus', 'qwen2.5-vl-72b-instruct'],
-  apimart: ['deepseek-chat', 'gpt-4o', 'gpt-4o-mini', 'claude-sonnet-4-5', 'gemini-2.5-pro', 'gemini-2.5-flash'],
+  apimart: ['qwen3.8-flash', 'gemini-3.8-flash', 'deepseek-chat', 'gpt-4o', 'gpt-4o-mini', 'claude-sonnet-4-5', 'gemini-2.5-pro', 'gemini-2.5-flash'],
   seed: ['doubao-seed-1-6', 'doubao-1-5-pro-32k', 'doubao-1-5-vision-pro-32k'],
   openai: ['gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini'],
   gemini: ['gemini-2.5-pro', 'gemini-2.5-flash'],

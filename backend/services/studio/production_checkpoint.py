@@ -59,7 +59,11 @@ def save_production_checkpoint(
     try:
         src_fp = pipeline_resume.source_fingerprint(Path(video))
     except OSError:
-        src_fp = {'name': Path(video).name, 'size': -1, 'mtime_ns': -1}
+        # Never persist an unverified checkpoint when the source file cannot be stat()'d;
+        # matching by basename alone could reuse stale drafts from an unrelated run.
+        return False
+    if not isinstance(src_fp, dict) or src_fp.get('size', -1) < 0:
+        return False
     path = _checkpoint_path(project_id)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -105,10 +109,9 @@ def load_production_checkpoint(
     if not all(isinstance(d, dict) and d.get('id') and d.get('scenes') for d in saved_drafts):
         return None
     saved_src = data.get('source') if isinstance(data.get('source'), dict) else None
-    if saved_src and saved_src.get('size', -1) >= 0:
-        if not pipeline_resume.source_matches({'source': saved_src}, Path(video)):
-            return None
-    elif saved_src and saved_src.get('name') != Path(video).name:
+    if not saved_src or saved_src.get('size', -1) < 0:
+        return None
+    if not pipeline_resume.source_matches({'source': saved_src}, Path(video)):
         return None
     if data.get('plan_key') != _plan_key(plan):
         return None

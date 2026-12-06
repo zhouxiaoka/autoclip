@@ -342,6 +342,9 @@
       "step3",
       "step4"
     ],
+    "fallback_origin": [
+      "local_quick_cut"
+    ],
     "probe_kind": [
       "quick",
       "trial"
@@ -1083,7 +1086,8 @@
         "crash_rss_bucket": "crash_rss_bucket",
         "crash_disk_bucket": "crash_disk_bucket",
         "unexpected_type": "unexpected_type",
-        "quota_precheck": "quota_precheck"
+        "quota_precheck": "quota_precheck",
+        "fallback_origin": "fallback_origin"
       },
       "optional_ids": {
         "retry_of": "attempt_id of the failed/partial attempt this one retries (t- id). Owned by the backend AttemptReceipt (POST /studio/{id}/retry validates the parent); the frontend only copies it from the receipt"
@@ -1174,6 +1178,12 @@
           "format": "string",
           "nullable": true,
           "enum": "retry_kind"
+        },
+        "fallback_origin": {
+          "description": "v1.7.0 #882: set to local_quick_cut when delivered drafts came from the deterministic local quick-cut fallback slicer instead of native AI selection; omitted on native AI runs so dashboards cleanly separate native vs fallback success.",
+          "format": "string",
+          "nullable": true,
+          "enum": "fallback_origin"
         }
       },
       "properties": {
@@ -1238,7 +1248,8 @@
         "crash_rss_bucket": "crash_rss_bucket",
         "crash_disk_bucket": "crash_disk_bucket",
         "unexpected_type": "unexpected_type",
-        "quota_precheck": "quota_precheck"
+        "quota_precheck": "quota_precheck",
+        "fallback_origin": "fallback_origin"
       },
       "optional_ids": {
         "retry_of": "attempt_id of the failed/partial attempt this one retries (t- id). Owned by the backend AttemptReceipt (POST /studio/{id}/retry validates the parent); the frontend only copies it from the receipt"
@@ -1279,6 +1290,12 @@
         "http_status": {
           "description": "Last provider HTTP status on a model failure, 400-599. Omitted for a local failure.",
           "format": "integer"
+        },
+        "fallback_origin": {
+          "description": "v1.7.0 #882: set to local_quick_cut when produced drafts came from the deterministic local quick-cut fallback slicer instead of native AI selection; omitted on native AI runs so dashboards cleanly separate native vs fallback success.",
+          "format": "string",
+          "nullable": true,
+          "enum": "fallback_origin"
         }
       },
       "properties": {
