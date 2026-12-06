@@ -131,6 +131,7 @@ export interface OutputVariant {
   status: 'queued' | 'running' | 'completed' | 'failed' | 'on_demand' | 'preparing'; render_job_id?: string; render_attempt_id?: string; preparation_run_id?: string; created_at: string; error?: string; error_code?: string
   trimmed_to_sec?: number
   framing?: 'speaker' | 'full_frame' | 'full_frame_pending' | 'full_frame_captions'
+  html_template?: HtmlTemplateChoice
   /** Publish kit: copy written for this platform, and a cover designed (or AI-made) after the render. */
   post?: PostCopy | null
   cover?: 'design' | 'ai' | null

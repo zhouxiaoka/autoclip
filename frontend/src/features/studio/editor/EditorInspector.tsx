@@ -49,6 +49,7 @@ export default function EditorInspector({
   draft,
   patch,
   templateEditable,
+  effectiveTemplate,
   activeTab,
   onTabChange,
   scene,
@@ -71,6 +72,7 @@ export default function EditorInspector({
   draft: Draft
   patch: (changes: Partial<Draft>, coalesceKey?: string) => void
   templateEditable?: boolean
+  effectiveTemplate?: string
   activeTab?: InspectorTab
   onTabChange?: (tab: InspectorTab) => void
   scene?: Scene
@@ -190,14 +192,15 @@ export default function EditorInspector({
     return { prevSourceCue: prev, nextSourceCue: next }
   }, [sourceCues, displayCues, draft.scenes.length, firstStart, lastEnd])
 
+  const selectedTemplateId = effectiveTemplate || draft.html_template || 'classic'
+
   // Featured 3 vertical templates in sidebar (always include currently selected template first if not in top 3)
   const featuredTemplates = useMemo(() => {
-    const selectedId = draft.html_template || 'classic'
     const top = installed.slice(0, 3)
-    if (top.some(i => i.id === selectedId)) return top
-    const active = installed.find(i => i.id === selectedId)
-    return active ? [active, ...installed.filter(i => i.id !== selectedId).slice(0, 2)] : top
-  }, [installed, draft.html_template])
+    if (top.some(i => i.id === selectedTemplateId)) return top
+    const active = installed.find(i => i.id === selectedTemplateId)
+    return active ? [active, ...installed.filter(i => i.id !== selectedTemplateId).slice(0, 2)] : top
+  }, [installed, selectedTemplateId])
 
   const templateName = (item: (typeof catalogItems)[number]) =>
     isBuiltinTemplate(item.id)
@@ -254,7 +257,7 @@ export default function EditorInspector({
                 </div>
                 <div className="studio-wb-tpl-grid-916" role="radiogroup" aria-label={t('模板')}>
                   {featuredTemplates.map(item => {
-                    const checked = (draft.html_template || 'classic') === item.id
+                    const checked = selectedTemplateId === item.id
                     return (
                       <button
                         type="button"
@@ -533,7 +536,7 @@ export default function EditorInspector({
       >
         <div className="studio-style-modal-grid">
           {catalogItems.map(item => {
-            const checked = (draft.html_template || 'classic') === item.id
+            const checked = selectedTemplateId === item.id
             const busy = installingId === item.id
             return (
               <div
