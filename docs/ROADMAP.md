@@ -6,51 +6,45 @@ AutoClip is an open-source, local-first AI video repurposing engine for creators
 
 ---
 
-## Shipped (`v1.6.0 – v1.6.8`)
+## Shipped (`v1.6.0 – v1.6.9`)
 
 - **Local-First Studio & Fast Output**: Drop a URL, local video, or SRT and generate publish-ready vertical/horizontal clips locally on macOS and Windows with zero cloud rendering fees.
 - **Live Stream Replay Import (`v1.6.0+`)**: Dedicated Live Replay workflow supporting OBS Studio (WebSocket), Twitch, YouTube, Kick, Discord, and local recordings.
 - **AI Style Cloner & Template Ecosystem (`v1.6.x`)**: Clone visual styles from reference clips, customize brand variables, and share/import template bundles across 20 UI languages.
 - **44+ Model Providers & Local Runtimes**: Native BYOK support across OpenAI, Gemini, DeepSeek, DashScope, Ollama, LM Studio, ChatGPT Subscription OAuth, plus local Whisper and SenseVoice ASR.
 - **NLE Timeline Export (`v1.6.8`)**: Export clips cleanly into CapCut / Jianying, Premiere Pro, DaVinci Resolve, and Final Cut Pro so creators are never locked into a flat MP4.
+- **Unified 13-Platform Publishing Hub & Crash Isolation (`v1.6.9`)**: Direct API publishing (Bilibili, Bluesky, plus Zernio/Upload-Post multi-platform gateways), zero-risk domestic launcher, isolated subprocess workers for local ASR/matting/framing, 60fps preservation, and independent `yt-dlp` hot updates.
 - **CLI & MCP Integration (`autoclip-mcp`)**: Headless CLI and Model Context Protocol server published on PyPI for agentic workflows and automation.
 
 ---
 
-## Landing Now (`v1.6.9`)
+## Landing Now (`v1.7.0` — Reliability & 95%+ Certified Setup Release)
 
-- **Unified 13-Platform Publishing Hub**:
-  - **Direct API Publishing (9 platforms)**: Native free direct publishing for **Bilibili** (QR login + multi-part) and **Bluesky** (ATProto App Password); one-key multi-platform publishing & scheduling for **TikTok, YouTube, YouTube Shorts, Instagram Reels, X, LinkedIn, and Threads** via peer gateways (**Zernio** and **Upload-Post**).
-  - **Zero-Risk Domestic Launcher (4 platforms)**: One-click copy title/tags + open official creator studio + locate local MP4 for **Douyin, Xiaohongshu, WeChat Channels, and Kuaishou** (no RPA/scraping, zero account-ban risk).
-  - **Global-First Picker**: Automatically prioritizes global platforms for international locales and a balanced 3+3 set for Simplified Chinese.
-- **Pipeline & Reliability Hardening**:
-  - Source framerate preservation up to 60fps with proportional bitrate scaling.
-  - Adaptive job budget with progress heartbeats for long-form videos (no false timeouts).
-  - Explicit output-language override respect, structured-output self-repair, SenseVoice auto-fallback when Whisper is missing, and one-click full subtitle copy.
-- **Scheduled Provider Promotion (`v3`)**: Time-windowed partner launches and automatic contract expiry without affecting existing saved user connections.
+- **Multi-Layer Provider Failover & Self-Healing**:
+  - Bounded same-provider multi-candidate failover on transient 400/429/5xx/timeout/invalid responses, plus 2-hop cross-provider auto-escape across verified backup connections.
+  - 401/402/429 pause-and-resume checkpoints preserving SRT and Step 1–4 progress across provider switches, plus durable post-analysis checkpoints and local LLM budget rescue.
+- **2-Second Save-Time Verification & Certified Setup UX**:
+  - Save-time real structured JSON & vision probes with one-click autofix to verified models, eliminating "test passed, run failed 10 minutes later" traps.
+  - Highlighted **Recommended · Proven** presets with transparent sponsor disclosures across all 20 UI locales and gentle hints on tiny/unstable models.
+- **"Never Come Home Empty-Handed" Fallback Chain & Dual-Track ASR**:
+  - Platform auto-caption recovery, bidirectional cloud↔local ASR mutual fallback, visual↔subtitle multimodal degradation, and a deterministic local quick-cut fallback slicer (explicitly badged and tracked separately via `fallback_origin`).
+- **Desktop Environment, Download & Per-Clip Render Resilience**:
+  - OS wake locks, non-ASCII/long-path safe staging, `<2 GB` disk prechecks, 5-tier YouTube client ladder with rate-limited `yt-dlp` hot updates & rollback, cached hardware-encoder probing, per-clip plain-safe retry with partial delivery, and a 30-scenario Hell Matrix release gate.
 
 ---
 
-## Up Next (`v1.7.0`)
+## Up Next (`v1.8+`)
 
 - **AI Auto Edit (Dead-Air & Filler Removal)**: Automatic local silence trimming and tight speech pacing before rendering, keeping dialogue snappy without manual timeline scrubbing.
 - **Motion Engine v3 (Editorial Motion & Local 3D Depth)**:
   - **3 Editorial Visual Styles**: Frameless Kinetic, Warm Paper Cards, and Swiss Editorial—rendered deterministically on your own machine with face-safe placement so graphics never cover the speaker's face.
   - **On-Demand Local 3D Behind-Head Type**: Local ONNX portrait matting places bold kinetic typography behind the speaker's head/shoulders with zero cloud GPU costs.
-  - **Lab Opt-In — Speech-Driven Animated Diagrams**: Sandboxed zero-JS SVG+CSS diagrams generated directly from what the speaker is explaining (opt-in Lab feature in `v1.7.0`).
-
----
-
-## Mid-Term Direction (`v1.8+`)
-
-- **Creator Workflow Depth**:
-  - Faster local hardware acceleration and memory efficiency on 6–8 GB RAM Windows machines.
-  - Deeper multi-speaker / podcast framing and richer NLE round-trip fidelity (captions, cuts, and motion layers preserved into CapCut / Premiere / DaVinci).
-- **Open Ecosystem & Global Accessibility**:
-  - Expanded multi-language documentation, platform guides, and community template sharing.
-  - Stronger CLI / MCP / agent-native video pipelines for automated creator workflows.
+  - **Lab Opt-In — Speech-Driven Animated Diagrams**: Sandboxed zero-JS SVG+CSS diagrams generated directly from what the speaker is explaining.
+- **Creator Workflow Depth & Open Ecosystem**:
+  - Faster local hardware acceleration and memory efficiency on 6–8 GB RAM Windows machines, plus deeper multi-speaker / podcast framing and richer NLE round-trip fidelity.
+  - Expanded multi-language documentation (including community languages like Farsi), platform guides, community template sharing, and stronger CLI / MCP agentic pipelines.
 - **Sustainable Open-Source Economics**:
-  - Keep AutoClip core **free and MIT open source** with BYOK and local models forever; sustain development through transparent, optional partner integrations and community sponsorships—never by paywalling local editing.
+  - Keep AutoClip core **free and MIT open source** with BYOK and local models forever; sustain development through transparent, clearly disclosed optional sponsor/partner integrations—never hosted credit lock-in or paywalling local editing.
 
 ---
 
