@@ -1,0 +1,72 @@
+name: Certified Setup Nightly Probe
+
+on:
+  schedule:
+    - cron: "30 19 * * *"
+  workflow_dispatch:
+    inputs:
+      providers:
+        description: "Comma-separated provider IDs (empty = all configured certified + sponsors)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: certified-nightly-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    name: certified-setup-probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: provider-e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run certified setup & sponsor live probe
+        env:
+          AUTOCLIP_DATA_DIR: ${{ runner.temp }}/autoclip-probe-data
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL }}
+          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
+          DASHSCOPE_MODEL: ${{ secrets.DASHSCOPE_MODEL }}
+          SEED_API_KEY: ${{ secrets.SEED_API_KEY }}
+          SEED_MODEL: ${{ secrets.SEED_MODEL }}
+          APIMART_API_KEY: ${{ secrets.APIMART_API_KEY }}
+          APIMART_MODEL: ${{ secrets.APIMART_MODEL }}
+          API88_API_KEY: ${{ secrets.API88_API_KEY }}
+          API88_MODEL: ${{ secrets.API88_MODEL }}
+          INFISTAR_API_KEY: ${{ secrets.INFISTAR_API_KEY }}
+          INFISTAR_MODEL: ${{ secrets.INFISTAR_MODEL }}
+          COMETAPI_API_KEY: ${{ secrets.COMETAPI_API_KEY }}
+          COMETAPI_MODEL: ${{ secrets.COMETAPI_MODEL }}
+          POYO_API_KEY: ${{ secrets.POYO_API_KEY }}
+          POYO_MODEL: ${{ secrets.POYO_MODEL }}
+        run: |
+          python scripts/certified_provider_probe.py \
+            --providers "${{ inputs.providers }}" \
+            --out "$RUNNER_TEMP/certified-probe"
+      - name: Upload probe report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: certified-nightly-probe
+          path: ${{ runner.temp }}/certified-probe/report.*
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Publish job summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/certified-probe/report.md" ]; then
+            cat "$RUNNER_TEMP/certified-probe/report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
