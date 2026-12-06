@@ -11,7 +11,7 @@ async function fixture(options = {}) {
   const originals = {}, calls = [], routes = [], events = []
   let report = { ...ok(), persistent_batch_import: !!options.persistent }, requested = 0
   let durable = options.remoteQueue || emptyQueue()
-  const queueCalls = { create: [], upload: [], control: [], retry: [], remove: [], clear: 0 }
+  const queueCalls = { create: [], upload: [], patch: [], control: [], retry: [], remove: [], clear: 0 }
   const globals = { crypto: options.crypto || require('node:crypto').webcrypto, window, document: window.document, navigator: window.navigator, HTMLElement: window.HTMLElement, localStorage: window.localStorage, File: window.File, FormData: window.FormData, URL: window.URL, IS_REACT_ACT_ENVIRONMENT: true }
   for (const [key, value] of Object.entries(globals)) { originals[key] = Object.getOwnPropertyDescriptor(globalThis, key); Object.defineProperty(globalThis, key, { value, writable: true, configurable: true }) }
   const create = window.document.createElement.bind(window.document)
@@ -51,7 +51,10 @@ async function fixture(options = {}) {
         batch.items = batch.items.map(item => item.id === id ? { ...item, status: 'ready', has_managed_source: true } : item)
         return { item: batch.items.find(item => item.id === id) }
       },
-      patchImportQueueItem: async (id, body) => ({ item: { id, ...body } }),
+      patchImportQueueItem: async (id, body) => {
+        queueCalls.patch.push({ id, body })
+        return { item: { id, ...body } }
+      },
       controlImportQueue: async action => {
         queueCalls.control.push(action)
         if (action === 'recover') durable = { ...durable, coordinator: 'running' }
@@ -67,7 +70,7 @@ async function fixture(options = {}) {
     '../../analytics/experience': { trackExperience() {} }, '../../analytics/workflow': { telemetryId: () => 't-test-aaaaaaaa' },
     '../../analytics/flags': { useFlag: () => false, flagEnabled: key => key === 'import_drop_zone', flagValue: () => 'autostart', flagAssigned: () => false, featureSnapshot: () => ({}) },
     './platformMemory': { hasSuccessHistory: () => !options.first, readRememberedPlatforms: () => null, resolvePlatforms: () => ({ platforms: options.platforms || ['douyin'], source: 'user' }), takeReuseImport: () => null, samePlatforms: () => true, writeRememberedPlatforms() {} },
-    './PlatformPicker': { default: ({ value }) => h('div', null, value.join(',')) },
+    './PlatformPicker': { default: ({ value, disabled }) => h('div', { 'data-disabled': disabled }, value.join(',')) },
     './TemplatePicker': { default: () => null, templateImportFields: () => ({}) },
     './ImportPreferences': { default: () => null }, './importPreferencesStore': { readImportPreferences: () => null },
     './LiveReplayPicker': { default: () => null }, './ImportSetupCard': { default: () => null }, './StyleProbeLine': { default: () => null },
@@ -405,10 +408,15 @@ test('starting again resumes the accepted batch and uploads only waiting sources
     await click(button(view.host, 'batchImport.pause'))
     release(); await flush(); await flush()
     assert.equal(view.queue.items[1].status, 'waiting')
+    assert.equal(view.host.querySelector('.studio-details fieldset').disabled, true)
+    assert.equal(view.host.querySelector('[data-disabled="true"]').textContent, 'douyin')
+    await act(async () => view.queue.change(view.queue.items[1].id, { window: 'first' }))
 
     await click(button(view.host, 'batchImport.start'))
     assert.equal(view.queueCalls.create.length, 1)
     assert.deepEqual(view.queueCalls.upload.map(call => call.file.name), ['a.mp4', 'b.mp4'])
+    const remoteB = view.durable().batches[0].items[1].id
+    assert.equal(JSON.stringify(view.queueCalls.patch), JSON.stringify([{ id: remoteB, body: { source_window: 'first' } }]))
     assert.deepEqual(view.queueCalls.control, ['pause', 'start'])
     assert.equal(view.durable().desired_state, 'running')
     assert.equal(view.queue.items[1].status, 'submitted')

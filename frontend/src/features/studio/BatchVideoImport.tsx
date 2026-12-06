@@ -186,11 +186,21 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
           ? queueBefore.batches.some(batch => batch.id !== acceptedBatch.id && unfinished(batch))
           : queueBefore.batches.some(unfinished)
         let batch: DurableImportQueue['batches'][number]
+        const effectiveWindow = (item: BatchItem) =>
+          item.window === 'review' && hasSuccessHistory() ? 'full' as const : item.window
         if (acceptedBatch) {
           batch = acceptedBatch
-          if (!hasOtherBacklog && queueBefore.desired_state !== 'running') {
+          const remoteById = new Map(batch.items.map(item => [item.id, item]))
+          for (const item of items) {
+            if (pauseRequested.current) break
+            const remoteItem = remoteById.get(item.clientId)
+            const sourceWindow = effectiveWindow(item)
+            if (remoteItem && remoteItem.source_window !== sourceWindow) {
+              await studioApi.patchImportQueueItem(remoteItem.id, { source_window: sourceWindow })
+            }
+          }
+          if (!hasOtherBacklog && queueBefore.desired_state !== 'running' && !pauseRequested.current) {
             queueBefore = await studioApi.controlImportQueue('start')
-            if (pauseRequested.current) await studioApi.controlImportQueue('pause')
           }
         } else {
           if (!persistentBatchKey.current) persistentBatchKey.current = importOperationId()
@@ -207,7 +217,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
               duration: item.duration,
               // "Review" means "ask only the first-time long-source user"; an
               // experienced user has already opted into full long jobs.
-              source_window: item.window === 'review' && hasSuccessHistory() ? 'full' : item.window,
+              source_window: effectiveWindow(item),
             })),
             start_immediately: !hasOtherBacklog && !pauseRequested.current,
           })
@@ -317,6 +327,8 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
     setError(''); queue.change(item.id, { subtitle: picked })
   }
   const editable = (item: BatchItem) => !queue.running && ['waiting', 'blocked'].includes(item.status)
+  const acceptedLocalBatch = Boolean(remote?.batches?.some(batch => Array.isArray(batch.items) &&
+    queue.items.some(item => batch.items.some(remoteItem => remoteItem.id === item.clientId))))
   const remoteItems = Array.isArray(remote?.batches)
     ? remote.batches.flatMap(batch => Array.isArray(batch.items) ? batch.items : [])
     : []
@@ -354,14 +366,14 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
     <p className="studio-muted">{t('batchImport.hint')}</p>
     <p className="studio-muted" role="note">{t('batchImport.lifecycle')}</p>
     {settings && <div className="studio-import-box">
-      <PlatformPicker value={settings.platforms} disabled={queue.running} onChange={platforms => {
-        if (queue.running) return
+      <PlatformPicker value={settings.platforms} disabled={queue.running || acceptedLocalBatch} onChange={platforms => {
+        if (queue.running || acceptedLocalBatch) return
         settings.platforms = [...platforms]; setAgreed(false); setLongAgreed(false); queue.notify()
       }} />
       <details className="studio-details"><summary>{t('batchImport.options')}</summary>
-        <fieldset disabled={queue.running} style={{ border: 0, padding: 0, margin: 0 }}>
+        <fieldset disabled={queue.running || acceptedLocalBatch} style={{ border: 0, padding: 0, margin: 0 }}>
           <ImportPreferences value={settings.options} onChange={options => {
-            if (queue.running) return
+            if (queue.running || acceptedLocalBatch) return
             settings.options = { ...options, source_window: null }; setAgreed(false); queue.notify()
           }} />
         </fieldset>

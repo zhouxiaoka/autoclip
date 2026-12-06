@@ -126,7 +126,7 @@ def test_start_refuses_to_mark_running_when_the_scheduler_cannot_recover(desktop
     monkeypatch.setattr(
         import_queue,
         "reconcile_startup",
-        lambda: (_ for _ in ()).throw(OSError("temporary queue I/O failure")),
+        lambda **_kwargs: (_ for _ in ()).throw(OSError("temporary queue I/O failure")),
     )
     response = desktop_client.post("/studio/import-queue/control", json={"action": "start"})
     assert response.status_code == 503
@@ -140,13 +140,33 @@ def test_explicit_recovery_starts_the_worker_without_resuming_a_paused_queue(
     create(desktop_client)
     state = {"alive": False}
     monkeypatch.setattr(import_queue, "_coordinator_alive", lambda: state["alive"])
-    monkeypatch.setattr(import_queue, "reconcile_startup", lambda: {})
+    seen = []
+    monkeypatch.setattr(
+        import_queue,
+        "reconcile_startup",
+        lambda **kwargs: seen.append(kwargs) or {},
+    )
     monkeypatch.setattr(import_queue, "start_background", lambda: state.update(alive=True))
     response = desktop_client.post("/studio/import-queue/control", json={"action": "recover"})
     assert response.status_code == 200, response.text
     assert state["alive"] is True
+    assert seen == [{"cleanup_uploads": False}]
     assert response.json()["desired_state"] == "paused"
     assert response.json()["coordinator"] == "running"
+
+
+def test_runtime_recovery_preserves_an_active_upload_temporary_file(desktop_client):
+    create(desktop_client)
+    directory = import_queue.item_directory("item-one")
+    directory.mkdir(parents=True, exist_ok=True)
+    active = directory / ".upload-active.mp4"
+    active.write_bytes(b"still uploading")
+
+    import_queue.reconcile_startup(cleanup_uploads=False)
+    assert active.read_bytes() == b"still uploading"
+
+    import_queue.reconcile_startup()
+    assert not active.exists()
 
 
 def test_start_immediately_batch_is_rejected_before_persistence_without_a_scheduler(
@@ -156,7 +176,7 @@ def test_start_immediately_batch_is_rejected_before_persistence_without_a_schedu
     monkeypatch.setattr(
         import_queue,
         "reconcile_startup",
-        lambda: (_ for _ in ()).throw(OSError("temporary queue I/O failure")),
+        lambda **_kwargs: (_ for _ in ()).throw(OSError("temporary queue I/O failure")),
     )
     response = desktop_client.post("/studio/import-queue/batches", json=payload(start=True))
     assert response.status_code == 503

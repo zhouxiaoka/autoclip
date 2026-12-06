@@ -665,7 +665,9 @@ def ensure_coordinator() -> None:
     if _coordinator_alive():
         return
     try:
-        reconcile_startup()
+        # Runtime recovery must not unlink an upload that an API request is
+        # currently writing. Full temporary-file cleanup stays at process startup.
+        reconcile_startup(cleanup_uploads=False)
         start_background()
     except QueueError:
         raise
@@ -1149,7 +1151,7 @@ def clear_terminal() -> int:
     return len(ids)
 
 
-def cleanup_orphans() -> int:
+def cleanup_orphans(*, remove_uploads: bool = True) -> int:
     """Remove only queue-owned partial uploads and folders with no ledger row."""
     conn = connect()
     try:
@@ -1170,23 +1172,24 @@ def cleanup_orphans() -> int:
             except OSError:
                 logger.warning("Could not remove an orphaned Studio queue folder")
             continue
-        for partial in child.glob(".upload-*"):
-            partial.unlink(missing_ok=True)
-        for partial in child.glob(".subtitle-*.part"):
-            partial.unlink(missing_ok=True)
+        if remove_uploads:
+            for partial in child.glob(".upload-*"):
+                partial.unlink(missing_ok=True)
+            for partial in child.glob(".subtitle-*.part"):
+                partial.unlink(missing_ok=True)
     return removed
 
 
-def reconcile_startup() -> dict[str, Any]:
+def reconcile_startup(*, cleanup_uploads: bool = True) -> dict[str, Any]:
     """Repair claims and honor crash vs intentional shutdown after a restart."""
     with _QUEUE_PROCESS_LOCK:
-        return _reconcile_startup_locked()
+        return _reconcile_startup_locked(cleanup_uploads=cleanup_uploads)
 
 
-def _reconcile_startup_locked() -> dict[str, Any]:
+def _reconcile_startup_locked(*, cleanup_uploads: bool = True) -> dict[str, Any]:
     from backend.services.studio import shutdown_marker
 
-    cleanup_orphans()
+    cleanup_orphans(remove_uploads=cleanup_uploads)
     conn = connect()
     try:
         control_row = conn.execute("SELECT * FROM control WHERE singleton=1").fetchone()
