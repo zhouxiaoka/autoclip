@@ -10,9 +10,12 @@ old window-only queue, whose pending `File` objects disappeared when the WebView
 - Project data and the main AutoClip database are not migrated.
 
 A batch manifest is committed before source upload starts. Each video is written to a temporary
-file, flushed, hashed, and atomically renamed into its item directory. Once that succeeds, moving,
+file, flushed, hashed, and atomically renamed to a content-addressed name in its item directory.
+Ownership is checked again in the same SQLite write transaction, so a concurrent upload or worker
+claim cannot publish bytes that do not match the accepted ledger row. Once that succeeds, moving,
 renaming, or deleting the originally selected file does not affect the queue. If an upload did not
-finish, the item remains `needs_source` and the UI can bind a replacement file.
+finish, the item remains `needs_source` and the UI can bind a replacement file. Uploads require the
+expected source size plus 2 GB of free disk space and leave at least 2 GB after writing.
 
 ## Scheduling
 
@@ -24,6 +27,8 @@ generation to reach `completed`, `partial`, or `failed` before selecting the nex
 - An unknown submission or a global readiness failure pauses the queue.
 - Pause stops new items from starting but does not interrupt the active video.
 - Unknown results are never replayed automatically.
+- A new batch only starts an otherwise empty/idle queue. It never resumes a different paused
+  backlog; the operator must use **Continue queue** explicitly.
 
 The coordinator stores its instance id on the claimed item. Before project recovery releases the
 shutdown marker, startup reconciliation reads it:

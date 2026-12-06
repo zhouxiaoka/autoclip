@@ -117,12 +117,14 @@ def create_app(mode: str = "web") -> FastAPI:
                 logger.info("已将 %s 条项目记录中的旧枚举值改写为当前版本可识别的值", changed)
         except Exception:
             logger.exception("清洗项目枚举旧值失败，列表读取会使用降级值")
+        queue_reconciled = False
         if mode == "desktop":
             try:
                 # Read the dead instance's shutdown marker before project recovery
                 # releases it; that marker decides crash continuation vs user quit.
                 from backend.services.studio import import_queue
                 import_queue.reconcile_startup()
+                queue_reconciled = True
             except Exception:
                 logger.exception("持久批量导入队列恢复失败；队列文件已保留")
         recovered_projects: list[str] = []
@@ -172,10 +174,11 @@ def create_app(mode: str = "web") -> FastAPI:
                 upload.wake()
             app.state.replay_validation = asyncio.create_task(maintain_twitch())
             app.state.obs.start()
-            try:
-                import_queue.start_background()
-            except Exception:
-                logger.exception("持久批量导入队列调度启动失败；队列文件已保留")
+            if queue_reconciled:
+                try:
+                    import_queue.start_background()
+                except Exception:
+                    logger.exception("持久批量导入队列调度启动失败；队列文件已保留")
             if recovered_projects:
                 try:
                     from backend.services.studio.restart_recovery import auto_resume_in_background

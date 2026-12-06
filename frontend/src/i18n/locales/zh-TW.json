@@ -2490,6 +2490,8 @@
   "batchImport.title": "批量导入视频",
   "batchImport.persistentTitle": "持久批次佇列",
   "batchImport.persistentHint": "AutoClip 會託管每份素材副本，每次只處理一筆；離開頁面或重新啟動應用程式後佇列仍會保留。",
+  "batchImport.persistentQueueUnavailable": "持久佇列暫時無法讀寫；本批次尚未提交，請稍後重試。",
+  "batchImport.existingQueuePaused": "已有暫停的佇列。新素材已保存，請手動點擊「繼續佇列」再恢復處理。",
   "batchImport.queueRunning": "執行中",
   "batchImport.queuePaused": "已暫停",
   "batchImport.restartPaused": "上次是主動結束，因此佇列保持暫停；準備好後可手動繼續。",

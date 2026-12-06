@@ -2,11 +2,13 @@
 import asyncio
 import hashlib
 import os
+import shutil
 import sqlite3
 import subprocess
 import threading
 import json
 import uuid
+import aiofiles
 from pathlib import Path
 from typing import Optional, Literal
 from urllib.parse import urlparse
@@ -133,7 +135,7 @@ class DurableQueueBatchInput(BaseModel):
     batch_key: str = Field(min_length=1, max_length=128, pattern=r'^[A-Za-z0-9_-]+$')
     name: str = Field(min_length=1, max_length=200)
     options: ImportOptions
-    features: dict = Field(default_factory=dict)
+    features: dict[str, object] = Field(default_factory=dict)
     items: list[DurableQueueItemInput] = Field(min_length=1)
     start_immediately: bool = False
 
@@ -209,20 +211,34 @@ async def upload_import_queue_source(
             raise HTTPException(422, '视频格式与队列条目不一致')
         directory = import_queue.item_directory(item_id)
         directory.mkdir(parents=True, exist_ok=True)
+        disk = await run_in_threadpool(shutil.disk_usage, directory)
+        reserve = int(item.get('expected_size') or 0) + 2 * 1024 ** 3
+        if disk.free < reserve:
+            raise HTTPException(507, {
+                'code': 'queue_disk_low',
+                'message': '磁盘空间不足，无法安全保存这份队列素材',
+            })
         temporary = directory / f'.upload-{uuid.uuid4().hex}{extension}'
         digest = hashlib.sha256()
         size = 0
         subtitle_bytes = None
         try:
-            with temporary.open('wb') as target:
+            async with aiofiles.open(temporary, 'wb') as target:
                 while chunk := await video.read(1024 * 1024):
                     size += len(chunk)
                     digest.update(chunk)
-                    target.write(chunk)
-                target.flush()
-                os.fsync(target.fileno())
+                    await target.write(chunk)
+                await target.flush()
+                descriptor = await run_in_threadpool(target.fileno)
+                await run_in_threadpool(os.fsync, descriptor)
             if not size:
                 raise HTTPException(422, '视频文件为空，请重新选择')
+            disk_after = await run_in_threadpool(shutil.disk_usage, directory)
+            if disk_after.free < 2 * 1024 ** 3:
+                raise HTTPException(507, {
+                    'code': 'queue_disk_low',
+                    'message': '磁盘空间不足，无法安全保存这份队列素材',
+                })
             if subtitle is not None:
                 if Path(subtitle.filename or '').suffix.lower() != '.srt':
                     raise HTTPException(422, '字幕文件仅支持 SRT')

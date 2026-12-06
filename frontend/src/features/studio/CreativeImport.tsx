@@ -722,6 +722,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     : (file && replayFile.current?.file === file ? (replayFile.current.replay?.title || file.name) : '')
   const [batchActive, setBatchActive] = useState(() => batchSession.items.length > 0)
   const [remoteQueue, setRemoteQueue] = useState<DurableImportQueue | null>(null)
+  const [remoteQueueRevision, setRemoteQueueRevision] = useState(0)
   useEffect(() => {
     let active = true
     let retryTimer: ReturnType<typeof setTimeout> | null = null
@@ -746,7 +747,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       if (retryTimer) clearTimeout(retryTimer)
       window.removeEventListener('focus', onFocus)
     }
-  }, [])
+  }, [remoteQueueRevision])
   const remoteBatches = Array.isArray(remoteQueue?.batches) ? remoteQueue.batches : []
   const remoteQueueCount = remoteBatches.reduce((count, batch) => count + (Array.isArray(batch.items) ? batch.items.length : 0), 0)
   const remoteActiveCount = remoteBatches.reduce((count, batch) =>
@@ -756,8 +757,12 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     <span>{t('batchImport.persistentSummary', { active: remoteActiveCount, total: remoteQueueCount })}</span>
     <button type="button" className="studio-link" onClick={() => setBatchActive(true)}>{t('batchImport.viewQueue')}</button>
   </div> : null
+  const closeBatchQueue = () => {
+    setBatchActive(false)
+    setRemoteQueueRevision(value => value + 1)
+  }
   if (batchActive && (!blocked || remoteQueueCount > 0)) {
-    return <BatchVideoImport onImported={onImported} onClose={() => setBatchActive(false)} />
+    return <BatchVideoImport onImported={onImported} onClose={closeBatchQueue} />
   }
   if (blocked) return <><section className="ac-welcome" aria-labelledby="welcome-title">
     <div className="ac-welcome-copy">

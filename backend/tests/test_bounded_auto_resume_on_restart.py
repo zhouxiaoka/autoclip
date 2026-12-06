@@ -169,7 +169,13 @@ def test_auto_resume_skips_explicit_user_quit(sessions, monkeypatch):
 
 
 def test_durable_queue_project_is_not_double_dispatched_by_general_auto_resume(sessions, monkeypatch):
-    from backend.services.studio import jobs, restart_recovery, shutdown_marker
+    from backend.services.studio import (
+        jobs,
+        preflight,
+        readiness,
+        restart_recovery,
+        shutdown_marker,
+    )
 
     shutdown_marker._consumed.clear()
     shutdown_marker._restart_cached.clear()
@@ -184,13 +190,21 @@ def test_durable_queue_project_is_not_double_dispatched_by_general_auto_resume(s
 
     recovered = reconcile_interrupted_projects(sessions)
     assert recovered == ['p1']
+    monkeypatch.setattr(readiness, 'ensure_analysis_usable', lambda: None)
+    monkeypatch.setattr(preflight, 'check', lambda _inputs: None)
     monkeypatch.setattr(jobs, 'inspect_project', lambda *a, **k: pytest.fail('durable queue owns this dispatch'))
     assert restart_recovery.auto_resume_interrupted_projects(recovered, session_factory=sessions) == []
 
 
 def test_auto_resume_production_reuses_checkpoints_and_respects_readiness(sessions, monkeypatch):
     """Crash during production with local video & ready environment auto-requeues with fresh=False."""
-    from backend.services.studio import jobs, preflight, readiness, restart_recovery, shutdown_marker
+    from backend.services.studio import (
+        jobs,
+        preflight,
+        readiness,
+        restart_recovery,
+        shutdown_marker,
+    )
 
     shutdown_marker._consumed.clear()
     shutdown_marker._restart_cached.clear()

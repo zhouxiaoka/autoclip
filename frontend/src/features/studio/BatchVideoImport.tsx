@@ -56,6 +56,9 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
   const [persistentBusy, setPersistentBusy] = useState(false)
   const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({})
   const persistentBatchKey = useRef('')
+  const submissionLock = useRef(false)
+  const durableSubmission = useRef(false)
+  const pauseRequested = useRef(false)
   const queue = batchSession
   const settings = queue.settings
   useEffect(() => {
@@ -106,54 +109,60 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
   }, [queue])
 
   const start = async () => {
-    if (!agreed || queue.running || !settings) return
+    if (!agreed || queue.running || submissionLock.current || !settings) return
     if (!settings.platforms.length) { setError('batchImport.platforms'); return }
     if (settings.platforms.includes('youtube_long') && !longAgreed) { setError('batchImport.longConfirm'); return }
     setError('')
-    let durableSupported = false
-    try { await studioApi.importQueue(); durableSupported = true } catch { /* legacy window queue */ }
-    if (durableSupported) {
+    submissionLock.current = true
+    pauseRequested.current = false
+    queue.running = true
+    queue.notify()
+    setPersistentBusy(true)
+    try {
       let report
       try { report = await studioApi.readiness() }
       catch { setError('batchImport.readinessUnknown'); return }
-      if (!report?.persistent_batch_import) { setError('batchImport.backendUpgradeRequired'); return }
-      if (!report.checks?.analysis || !report.checks.transcription || !report.checks.visual || !report.checks.ffmpeg) {
-        setError('batchImport.readinessUnknown'); return
-      }
-      if (!hasImportOperationRandom()) { setError('batchImport.secureRandomUnavailable'); return }
-      const items = queue.items.filter(item => item.status === 'waiting')
-      let invalid = false
-      for (const item of items) {
-        const first = !hasSuccessHistory() && (item.duration === null || item.duration > 1800)
-        if (item.window === 'review' && first) { queue.block(item.id, 'batchImport.windowRequired'); invalid = true; continue }
-        if (settings.platforms.every(platform => platform === 'youtube_long') && item.duration !== null && item.duration < 180) {
-          queue.block(item.id, 'batchImport.tooShort'); invalid = true; continue
+      if (pauseRequested.current) { setError('batchImport.paused'); return }
+      durableSubmission.current = report?.persistent_batch_import === true
+      if (durableSubmission.current) {
+        let queueBefore
+        try { queueBefore = await studioApi.importQueue() }
+        catch { setError('batchImport.persistentQueueUnavailable'); return }
+        if (!report.checks?.analysis || !report.checks.transcription || !report.checks.visual || !report.checks.ffmpeg) {
+          setError('batchImport.readinessUnknown'); return
         }
-        const reason = submissionBlock(report, !!item.subtitle, true, { source: 'file' })
-        if (reason) { queue.block(item.id, `batchImport.${reason}`); invalid = true }
-      }
-      if (invalid) return
-      if (!items.length) return
-      const snapshot = {
-        options: { ...settings.options, source_window: null },
-        platforms: [...settings.platforms],
-      }
-      const template = templateImportFields(flagEnabled('pkg_templates_v1'), snapshot.options.html_template, undefined).html_template
-      const baseFeatures = featureSnapshot()
-      const features = isLowSpecHardware() && !flagAssigned('render_top_first')
-        ? { ...baseFeatures, render_top_first: 'top3' as const }
-        : baseFeatures
-      const options = {
-        ...snapshot.options,
-        platforms: snapshot.platforms,
-        auto_start: true,
-        source_window: null,
-        ...(template ? { html_template: template } : {}),
-      }
-      queue.running = true
-      queue.notify()
-      setPersistentBusy(true)
-      try {
+        if (!hasImportOperationRandom()) { setError('batchImport.secureRandomUnavailable'); return }
+        queue.revalidate()
+        const items = queue.items.filter(item => item.status === 'waiting')
+        let invalid = false
+        for (const item of items) {
+          const first = !hasSuccessHistory() && (item.duration === null || item.duration > 1800)
+          if (item.window === 'review' && first) { queue.block(item.id, 'batchImport.windowRequired'); invalid = true; continue }
+          if (settings.platforms.every(platform => platform === 'youtube_long') && item.duration !== null && item.duration < 180) {
+            queue.block(item.id, 'batchImport.tooShort'); invalid = true; continue
+          }
+          const reason = submissionBlock(report, !!item.subtitle, true, { source: 'file' })
+          if (reason) { queue.block(item.id, `batchImport.${reason}`); invalid = true }
+        }
+        if (invalid || !items.length) return
+        const snapshot = {
+          options: { ...settings.options, source_window: null },
+          platforms: [...settings.platforms],
+        }
+        const template = templateImportFields(flagEnabled('pkg_templates_v1'), snapshot.options.html_template, undefined).html_template
+        const baseFeatures = featureSnapshot()
+        const features = isLowSpecHardware() && !flagAssigned('render_top_first')
+          ? { ...baseFeatures, render_top_first: 'top3' as const }
+          : baseFeatures
+        const options = {
+          ...snapshot.options,
+          platforms: snapshot.platforms,
+          auto_start: true,
+          source_window: null,
+          ...(template ? { html_template: template } : {}),
+        }
+        const hasBacklog = queueBefore.batches.some(batch => batch.items.some(item =>
+          !['completed', 'partial', 'failed', 'cancelled'].includes(item.status)))
         if (!persistentBatchKey.current) persistentBatchKey.current = importOperationId()
         const batch = await studioApi.createImportQueueBatch({
           batch_key: persistentBatchKey.current,
@@ -170,11 +179,20 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
             // experienced user has already opted into full long jobs.
             source_window: item.window === 'review' && hasSuccessHistory() ? 'full' : item.window,
           })),
-          start_immediately: true,
+          start_immediately: !hasBacklog,
         })
         const remoteById = new Map(batch.items.map(item => [item.id, item]))
         let uploadFailure = ''
-        for (const item of items) {
+        for (const snapshotItem of items) {
+          if (pauseRequested.current || !queue.maySubmit()) break
+          const item = queue.items.find(value => value.id === snapshotItem.id)
+          if (!item || item.status !== 'waiting') {
+            const remoteItem = remoteById.get(snapshotItem.clientId)
+            if (remoteItem && item?.status === 'cancelled') {
+              await studioApi.deleteImportQueueItem(remoteItem.id).catch(() => undefined)
+            }
+            continue
+          }
           const remoteItem = remoteById.get(item.clientId)
           if (!remoteItem) continue
           queue.items = queue.items.map(value => value.id === item.id ? { ...value, status: 'uploading', issue: undefined } : value)
@@ -196,53 +214,65 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
         }
         await refreshQueue()
         if (uploadFailure) setError(uploadFailure)
-      } catch (cause) {
-        const response = (cause as { response?: { data?: { detail?: { message?: string } } } })?.response
-        setError(response?.data?.detail?.message || errorText(cause))
-      } finally {
-        queue.running = false
-        queue.notify()
-        setPersistentBusy(false)
+        else if (pauseRequested.current) setError('batchImport.paused')
+        else if (hasBacklog && queueBefore.desired_state !== 'running') setError('batchImport.existingQueuePaused')
+        return
       }
-      return
+      if (report.batch_import_receipts !== true) {
+        for (const item of queue.items.filter(value => value.status === 'waiting')) {
+          queue.block(item.id, 'batchImport.backendUpgradeRequired')
+        }
+        setError('batchImport.backendUpgradeRequired')
+        return
+      }
+      queue.running = false
+      queue.notify()
+      await queue.start(async (item, snapshot) => {
+        // Each file has its own window decision. Unknown metadata never means automatic whole-file consent.
+        const first = !hasSuccessHistory() && (item.duration === null || item.duration > 1800)
+        if (item.window === 'review' && first) return { status: 'blocked', issue: 'batchImport.windowRequired' }
+        if (snapshot.platforms.every(platform => platform === 'youtube_long') && item.duration !== null && item.duration < 180) {
+          return { status: 'blocked', issue: 'batchImport.tooShort' }
+        }
+        let itemReport
+        try { itemReport = await studioApi.readiness() }
+        catch { return { status: 'blocked', issue: 'batchImport.readinessUnknown' } }
+        if (!itemReport?.checks?.analysis || !itemReport.checks.transcription || !itemReport.checks.visual || !itemReport.checks.ffmpeg) {
+          return { status: 'blocked', issue: 'batchImport.readinessUnknown' }
+        }
+        if (itemReport.batch_import_receipts !== true) return { status: 'blocked', issue: 'batchImport.backendUpgradeRequired' }
+        const reason = submissionBlock(itemReport, !!item.subtitle, true, { source: 'file' })
+        if (reason) return { status: 'blocked', issue: `batchImport.${reason}` }
+        if (!queue.maySubmit()) return { status: 'blocked', issue: 'batchImport.paused' }
+        if (!hasImportOperationRandom()) return { status: 'blocked', issue: 'batchImport.secureRandomUnavailable' }
+        const template = templateImportFields(flagEnabled('pkg_templates_v1'), snapshot.options.html_template, undefined).html_template
+        const baseFeatures = featureSnapshot()
+        const features = isLowSpecHardware() && !flagAssigned('render_top_first')
+          ? { ...baseFeatures, render_top_first: 'top3' as const }
+          : baseFeatures
+        const body = batchImportBody(item, snapshot, telemetryId(), features, template)
+        try {
+          const receipt = await studioApi.import(body)
+          if (!isBatchProjectId(receipt?.project_id)) return { status: 'unknown', issue: 'batchImport.unknownHint' }
+          void onImported().catch(() => undefined)
+          return { projectId: receipt.project_id }
+        } catch (error) {
+          const response = (error as { response?: { status?: number; data?: { detail?: { import_state?: unknown } } } } | null)?.response
+          if (response?.data?.detail?.import_state === 'unknown') return { status: 'unknown', issue: 'batchImport.unknownHint' }
+          if (typeof response?.status === 'number') return { status: 'failed', issue: 'batchImport.failedHint' }
+          return { status: 'unknown', issue: 'batchImport.unknownHint' }
+        }
+      })
+    } catch (cause) {
+      const response = (cause as { response?: { data?: { detail?: { message?: string } } } })?.response
+      setError(response?.data?.detail?.message || errorText(cause))
+    } finally {
+      submissionLock.current = false
+      durableSubmission.current = false
+      queue.running = false
+      queue.notify()
+      setPersistentBusy(false)
     }
-    let report
-    await queue.start(async (item, snapshot) => {
-      // Each file has its own window decision. Unknown metadata never means automatic whole-file consent.
-      const first = !hasSuccessHistory() && (item.duration === null || item.duration > 1800)
-      if (item.window === 'review' && first) return { status: 'blocked', issue: 'batchImport.windowRequired' }
-      if (snapshot.platforms.every(platform => platform === 'youtube_long') && item.duration !== null && item.duration < 180) {
-        return { status: 'blocked', issue: 'batchImport.tooShort' }
-      }
-      try { report = await studioApi.readiness() }
-      catch { return { status: 'blocked', issue: 'batchImport.readinessUnknown' } }
-      if (!report?.checks?.analysis || !report.checks.transcription || !report.checks.visual || !report.checks.ffmpeg) {
-        return { status: 'blocked', issue: 'batchImport.readinessUnknown' }
-      }
-      if (report.batch_import_receipts !== true) return { status: 'blocked', issue: 'batchImport.backendUpgradeRequired' }
-      const reason = submissionBlock(report, !!item.subtitle, true, { source: 'file' })
-      if (reason) return { status: 'blocked', issue: `batchImport.${reason}` }
-      if (!queue.maySubmit()) return { status: 'blocked', issue: 'batchImport.paused' }
-      if (!hasImportOperationRandom()) return { status: 'blocked', issue: 'batchImport.secureRandomUnavailable' }
-      const template = templateImportFields(flagEnabled('pkg_templates_v1'), snapshot.options.html_template, undefined).html_template
-      const baseFeatures = featureSnapshot()
-      const features = isLowSpecHardware() && !flagAssigned('render_top_first')
-        ? { ...baseFeatures, render_top_first: 'top3' as const }
-        : baseFeatures
-      const body = batchImportBody(item, snapshot, telemetryId(), features, template)
-      try {
-        const receipt = await studioApi.import(body)
-        // Invalid/lost receipts may already have created a project; initial upload cannot be replayed safely.
-        if (!isBatchProjectId(receipt?.project_id)) return { status: 'unknown', issue: 'batchImport.unknownHint' }
-        void onImported().catch(() => undefined)
-        return { projectId: receipt.project_id }
-      } catch (error) {
-        const response = (error as { response?: { status?: number; data?: { detail?: { import_state?: unknown } } } } | null)?.response
-        if (response?.data?.detail?.import_state === 'unknown') return { status: 'unknown', issue: 'batchImport.unknownHint' }
-        if (typeof response?.status === 'number') return { status: 'failed', issue: 'batchImport.failedHint' }
-        return { status: 'unknown', issue: 'batchImport.unknownHint' }
-      }
-    })
   }
   const chooseSubtitle = (item: BatchItem, picked?: File) => {
     if (!picked) return
@@ -261,6 +291,13 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
     try { await action(); await refreshQueue() }
     catch (cause) { setError(errorText(cause)) }
     finally { setPersistentBusy(false) }
+  }
+  const pauseSubmission = async () => {
+    pauseRequested.current = true
+    queue.pause()
+    if (!durableSubmission.current) return
+    try { await studioApi.controlImportQueue('pause') }
+    catch (cause) { setError(errorText(cause)) }
   }
   const reselectRemoteSource = async (item: DurableQueueItem, picked?: File) => {
     if (!picked) return
@@ -316,7 +353,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
       {settings.platforms.includes('youtube_long') && <label className="studio-field"><span><input type="checkbox" checked={longAgreed} disabled={queue.running} onChange={event => setLongAgreed(event.target.checked)} /> {t('batchImport.longConfirm')}</span></label>}
       <div className="studio-actions">
         <Btn variant="cta" loading={queue.running || persistentBusy} disabled={!agreed || queue.running || persistentBusy || !queue.items.some(item => ['waiting', 'blocked'].includes(item.status))} onClick={() => void start()}>{t('batchImport.start')}</Btn>
-        {queue.running && <Btn onClick={queue.pause}>{t('batchImport.pause')}</Btn>}
+        {queue.running && <Btn onClick={() => void pauseSubmission()}>{t('batchImport.pause')}</Btn>}
         <Btn disabled={queue.running || persistentBusy} onClick={() => navigate('/settings?section=ai&return_import=1')}>{t('batchImport.settings')}</Btn>
         <Btn disabled={queue.running || persistentBusy} onClick={() => { queue.clear(); onClose() }}>{t('batchImport.clear')}</Btn>
       </div>

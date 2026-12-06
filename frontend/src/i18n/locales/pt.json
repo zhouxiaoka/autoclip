@@ -2490,6 +2490,8 @@
   "batchImport.title": "Importar vídeos em lote",
   "batchImport.persistentTitle": "Persistent batch queue",
   "batchImport.persistentHint": "AutoClip manages a copy of each source. One video runs at a time and the queue survives leaving this page or restarting the app.",
+  "batchImport.persistentQueueUnavailable": "The durable queue is temporarily unavailable. Nothing was submitted; retry shortly.",
+  "batchImport.existingQueuePaused": "An older paused queue exists. New sources are saved; use Continue queue when you are ready to resume the backlog.",
   "batchImport.queueRunning": "Running",
   "batchImport.queuePaused": "Paused",
   "batchImport.restartPaused": "The previous app exit was intentional, so the queue is paused. Continue when ready.",

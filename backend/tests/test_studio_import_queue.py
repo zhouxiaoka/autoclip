@@ -5,6 +5,7 @@ from __future__ import annotations
 # ruff: noqa: F401, F811
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -57,6 +58,18 @@ def create(desktop_client, body=None):
     return response.json()
 
 
+def mark_ready(item_id: str):
+    directory = import_queue.item_directory(item_id)
+    directory.mkdir(parents=True, exist_ok=True)
+    source = directory / "source.mp4"
+    source.write_bytes(b"queue fixture")
+    with import_queue._transaction() as conn:
+        conn.execute(
+            "UPDATE items SET status='ready',source_rel='source.mp4',updated_at=? WHERE id=?",
+            (import_queue._now(), item_id),
+        )
+
+
 def test_metadata_is_persisted_before_source_upload_and_reselection_is_idempotent(desktop_client, source):
     batch = create(desktop_client)
     assert batch["items"][0]["status"] == "needs_source"
@@ -69,7 +82,8 @@ def test_metadata_is_persisted_before_source_upload_and_reselection_is_idempoten
     )
     assert response.status_code == 200, response.text
     assert response.json()["item"]["status"] == "ready"
-    managed = import_queue.source_path("item-one", ".mp4")
+    stored = import_queue.get_item("item-one")
+    managed = import_queue.item_directory("item-one") / stored["source_rel"]
     assert managed.read_bytes() == first_bytes
 
     # Managed custody starts at successful upload, so deleting the source that
@@ -92,6 +106,105 @@ def test_same_batch_key_is_idempotent_but_changed_items_conflict(desktop_client)
     assert response.json()["detail"]["code"] == "queue_conflict"
 
 
+def test_new_batch_does_not_resume_a_paused_backlog(desktop_client):
+    create(desktop_client, payload("item-old", start=True))
+    import_queue.control("pause")
+    second = payload("item-new", start=True)
+    second["batch_key"] = "batch-key-two"
+    create(desktop_client, second)
+    queue = import_queue.read_queue()
+    assert queue["desired_state"] == "paused"
+    assert queue["counts"]["ready"] + queue["counts"]["needs_source"] == 2
+
+
+def test_initialized_marker_without_ledger_is_never_recreated(desktop_client):
+    path = import_queue.ledger_path()
+    marker = import_queue.initialized_marker(path)
+    marker.write_bytes(import_queue._INITIALIZED)
+    with pytest.raises(import_queue.QueueCorrupt):
+        import_queue.connect()
+    assert not path.exists()
+    assert marker.read_bytes() == import_queue._INITIALIZED
+
+
+def test_explicit_first_window_is_valid_for_long_and_unknown_duration(desktop_client):
+    body = payload()
+    body["items"][0]["duration"] = 3600
+    body["items"][0]["source_window"] = "first"
+    create(desktop_client, body)
+    prefs = import_queue._preferences(import_queue.get_item("item-one"))
+    assert prefs.source_window is not None
+    assert prefs.source_window.start == 0 and prefs.source_window.end == 1800
+
+
+def test_replacement_source_is_content_addressed_and_requests_a_retry(desktop_client):
+    create(desktop_client)
+    first = desktop_client.put(
+        "/studio/import-queue/items/item-one/source",
+        files={"video": ("fixture.mp4", b"first source", "video/mp4")},
+    )
+    assert first.status_code == 200
+    import_queue._update_item("item-one", status="failed", project_id="existing-project", issue="failed")
+    second = desktop_client.put(
+        "/studio/import-queue/items/item-one/source",
+        files={"video": ("fixture.mp4", b"replacement source", "video/mp4")},
+    )
+    assert second.status_code == 200, second.text
+    item = import_queue.get_item("item-one")
+    assert item["status"] == "ready" and item["retry_requested"] == 1
+    managed = import_queue.item_directory("item-one") / item["source_rel"]
+    assert managed.read_bytes() == b"replacement source"
+
+
+def test_failed_project_retry_installs_the_replacement_bytes_before_dispatch(
+    desktop_client, monkeypatch
+):
+    from backend.core import database
+    from backend.models.project import Project
+    from backend.services.studio import jobs, preflight, readiness, store
+
+    create(desktop_client, payload(start=True))
+    first_upload = desktop_client.put(
+        "/studio/import-queue/items/item-one/source",
+        files={"video": ("fixture.mp4", b"first bytes", "video/mp4")},
+    )
+    assert first_upload.status_code == 200
+    monkeypatch.setattr(readiness, "ensure_analysis_usable", lambda: None)
+    monkeypatch.setattr(preflight, "check", lambda _inputs: None)
+    dispatches = []
+
+    def inspect(project_id, _preferences, *args, **kwargs):
+        dispatches.append((project_id, kwargs.get("retry")))
+        status = "failed" if len(dispatches) == 1 else "completed"
+        store.write(project_id, {
+            "generation": {"status": status, "auto_start": True, "error": "first run failed"},
+            "analysis": {"status": status},
+        })
+        return f"run-{len(dispatches)}"
+
+    monkeypatch.setattr(jobs, "inspect_project", inspect)
+    assert import_queue.process_one() is True
+    failed = import_queue.get_item("item-one")
+    assert failed["status"] == "failed"
+    assert failed["source_rel"] is None
+    assert import_queue.public_item(failed)["has_managed_source"] is False
+    with pytest.raises(import_queue.QueueConflict):
+        import_queue.commit_subtitle("item-one", b"1\n00:00:00,000 --> 00:00:01,000\nlate\n")
+
+    replacement = desktop_client.put(
+        "/studio/import-queue/items/item-one/source",
+        files={"video": ("fixture.mp4", b"replacement bytes", "video/mp4")},
+    )
+    assert replacement.status_code == 200
+    assert import_queue.process_one() is True
+    item = import_queue.get_item("item-one")
+    assert item["status"] == "completed"
+    assert len(dispatches) == 2 and dispatches[1][1]
+    with database.session_scope() as db:
+        project = db.get(Project, item["project_id"])
+        assert Path(project.video_path).read_bytes() == b"replacement bytes"
+
+
 def test_corrupt_ledger_is_preserved_and_never_replaced(desktop_client):
     path = import_queue.ledger_path()
     path.write_bytes(b"not a queue database")
@@ -103,10 +216,10 @@ def test_corrupt_ledger_is_preserved_and_never_replaced(desktop_client):
 
 def test_worker_processes_exactly_one_item_at_a_time_and_continues_after_failure(desktop_client, monkeypatch):
     create(desktop_client, payload(second=True, start=True))
-    import_queue._update_item("item-one", status="ready")
-    import_queue._update_item("item-two", status="ready")
+    mark_ready("item-one")
+    mark_ready("item-two")
     order = []
-    monkeypatch.setattr(import_queue, "_preferences", lambda _item: object())
+    monkeypatch.setattr(import_queue, "_preferences", lambda _item: SimpleNamespace(goal="auto"))
     monkeypatch.setattr(import_queue.readiness, "ensure_analysis_usable", lambda: None) if hasattr(import_queue, "readiness") else None
 
     def ensure(item, _prefs):
@@ -120,6 +233,7 @@ def test_worker_processes_exactly_one_item_at_a_time_and_continues_after_failure
     monkeypatch.setattr(import_queue, "_ensure_project", ensure)
     monkeypatch.setattr(import_queue, "_wait_for_project", wait)
     monkeypatch.setattr("backend.services.studio.readiness.ensure_analysis_usable", lambda: None)
+    monkeypatch.setattr("backend.services.studio.preflight.check", lambda _inputs: None)
 
     assert import_queue.process_one() is True
     assert order == [("ensure", "item-one"), ("wait", "item-one")]
@@ -144,7 +258,8 @@ def test_dispatch_moves_managed_source_into_one_project_and_keeps_project_after_
         "/studio/import-queue/items/item-one/source",
         files={"video": ("fixture.mp4", source.read_bytes(), "video/mp4")},
     )
-    managed = import_queue.source_path("item-one", ".mp4")
+    stored = import_queue.get_item("item-one")
+    managed = import_queue.item_directory("item-one") / stored["source_rel"]
     calls = []
     monkeypatch.setattr(readiness, "ensure_analysis_usable", lambda: None)
 
@@ -168,14 +283,18 @@ def test_dispatch_moves_managed_source_into_one_project_and_keeps_project_after_
     assert not managed.exists()
     desktop_client.delete("/studio/import-queue/terminal")
     with database.session_scope() as db:
-        assert db.get(Project, item["project_id"]) is not None
+        kept = db.get(Project, item["project_id"])
+        assert kept is not None
+        kept_video = Path(kept.video_path)
+    assert kept_video.read_bytes() == source.read_bytes()
 
 
 def test_unknown_result_pauses_queue_and_is_not_retried_automatically(desktop_client, monkeypatch):
     create(desktop_client, payload(start=True))
-    import_queue._update_item("item-one", status="ready")
-    monkeypatch.setattr(import_queue, "_preferences", lambda _item: object())
+    mark_ready("item-one")
+    monkeypatch.setattr(import_queue, "_preferences", lambda _item: SimpleNamespace(goal="auto"))
     monkeypatch.setattr("backend.services.studio.readiness.ensure_analysis_usable", lambda: None)
+    monkeypatch.setattr("backend.services.studio.preflight.check", lambda _inputs: None)
 
     def broken(_item, _prefs):
         raise RuntimeError("private provider response")
@@ -190,6 +309,63 @@ def test_unknown_result_pauses_queue_and_is_not_retried_automatically(desktop_cl
     assert import_queue.process_one() is False
 
 
+def test_unknown_item_blocks_every_later_claim_even_after_manual_start(desktop_client):
+    create(desktop_client, payload(second=True, start=True))
+    mark_ready("item-one")
+    mark_ready("item-two")
+    import_queue._update_item("item-one", status="unknown", issue="queue_result_unknown")
+    import_queue.control("start")
+    assert import_queue.process_one() is False
+    assert import_queue.get_item("item-two")["status"] == "ready"
+
+
+def test_readiness_failure_blocks_current_item_and_pauses_without_creating_project(
+    desktop_client, monkeypatch
+):
+    create(desktop_client, payload(start=True))
+    mark_ready("item-one")
+    monkeypatch.setattr(
+        "backend.services.studio.readiness.ensure_analysis_usable",
+        lambda: (_ for _ in ()).throw(RuntimeError("shared settings broken")),
+    )
+    assert import_queue.process_one() is True
+    item = import_queue.get_item("item-one")
+    assert item["status"] == "blocked" and item["project_id"] is None
+    assert import_queue.read_queue()["desired_state"] == "paused"
+
+
+def test_source_preflight_refusal_happens_before_project_promotion(desktop_client, monkeypatch):
+    from backend.core import database
+    from backend.models.project import Project
+    from backend.pipeline.failures import PipelineFailure
+    from backend.services.studio import preflight, readiness
+
+    create(desktop_client, payload(start=True))
+    desktop_client.put(
+        "/studio/import-queue/items/item-one/source",
+        files={"video": ("fixture.mp4", b"not media", "video/mp4")},
+    )
+    monkeypatch.setattr(readiness, "ensure_analysis_usable", lambda: None)
+
+    def reject(_inputs):
+        raise preflight.SourceRejected(PipelineFailure("INGEST", "source unreadable", code="source_unreadable"))
+
+    monkeypatch.setattr(preflight, "check", reject)
+    assert import_queue.process_one() is True
+    item = import_queue.get_item("item-one")
+    assert item["status"] == "failed" and item["project_id"] is None
+    with database.session_scope() as db:
+        assert db.query(Project).filter(Project.id != "p1").count() == 0
+
+
+def test_wait_releases_the_lane_when_the_user_deleted_the_active_project(monkeypatch):
+    item = {"id": "item-one", "retry_requested": 0, "recoveries": 0}
+    monkeypatch.setattr(import_queue, "_generation_state", lambda _pid: ("", {}, {}))
+    monkeypatch.setattr(import_queue, "_dispatch", lambda *a, **k: "run")
+    monkeypatch.setattr(import_queue, "_project_exists", lambda _pid: False)
+    assert import_queue._wait_for_project(item, object(), "deleted-project", {}) == ("cancelled", "")
+
+
 def test_manual_retry_requeues_only_a_stopped_item(desktop_client, monkeypatch):
     create(desktop_client, payload())
     import_queue._update_item("item-one", status="failed", issue="retry me")
@@ -198,6 +374,19 @@ def test_manual_retry_requeues_only_a_stopped_item(desktop_client, monkeypatch):
     import_queue._update_item("item-one", status="processing")
     with pytest.raises(import_queue.QueueConflict):
         import_queue.retry_item("item-one")
+
+
+def test_delete_and_clear_recheck_live_status_inside_the_write(desktop_client):
+    create(desktop_client, payload(second=True))
+    mark_ready("item-one")
+    mark_ready("item-two")
+    import_queue._update_item("item-one", status="importing")
+    with pytest.raises(import_queue.QueueConflict):
+        import_queue.delete_item("item-one")
+    import_queue._update_item("item-one", status="completed")
+    import_queue._update_item("item-two", status="ready")
+    assert import_queue.clear_terminal() == 1
+    assert import_queue.get_item("item-two")["status"] == "ready"
 
 
 def test_startup_recovery_requeues_interrupted_project_once_and_pauses_after_clean_quit(
@@ -234,12 +423,20 @@ def test_crash_resume_rebinds_the_next_shutdown_to_the_current_backend_instance(
     with import_queue._transaction() as conn:
         conn.execute("UPDATE control SET last_instance='dead-instance' WHERE singleton=1")
     monkeypatch.setattr("backend.services.studio.store.INSTANCE", "current-instance")
-    monkeypatch.setattr("backend.services.studio.shutdown_marker.restart_reason", lambda _instance: "crash")
+    seen = []
+    monkeypatch.setattr(
+        "backend.services.studio.shutdown_marker.restart_reason",
+        lambda instance: seen.append(instance) or "crash",
+    )
     import_queue.reconcile_startup()
     with import_queue.connect() as conn:
         assert conn.execute("SELECT last_instance FROM control WHERE singleton=1").fetchone()[0] == "current-instance"
-    monkeypatch.setattr("backend.services.studio.shutdown_marker.restart_reason", lambda _instance: "user_quit")
+    monkeypatch.setattr(
+        "backend.services.studio.shutdown_marker.restart_reason",
+        lambda instance: seen.append(instance) or "user_quit",
+    )
     import_queue.reconcile_startup()
+    assert seen == ["dead-instance", "current-instance"]
     assert import_queue.read_queue()["desired_state"] == "paused"
 
 

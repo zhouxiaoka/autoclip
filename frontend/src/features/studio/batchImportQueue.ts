@@ -107,6 +107,11 @@ export class BatchImportQueue {
       ? { ...item, status: 'blocked', issue } : item)
     this.notify()
   }
+  revalidate() {
+    this.items = this.items.map(item => ['waiting', 'blocked'].includes(item.status)
+      ? { ...item, status: 'waiting', issue: undefined } : item)
+    this.notify()
+  }
   pause = () => { this.paused = true; this.notify() }
   maySubmit = () => !this.paused
   clear() { if (this.running) return; this.items = []; this.settings = null; this.notify() }

@@ -31,7 +31,10 @@ async function fixture(options = {}) {
       readiness: async () => { requested++; return options.readiness ? options.readiness(report, requested) : report }, readinessProbe: async () => report,
       import: async body => { calls.push(body); if (options.upload) return options.upload(body, calls.length); return { project_id: 'p-' + calls.length } },
       get: async () => ({ generation: { status: 'rendering' } }),
-      importQueue: async () => { if (!options.persistent) throw new Error('durable queue unavailable'); return durable },
+      importQueue: async () => {
+        if (!options.persistent || options.queueReadFailure) throw new Error('durable queue unavailable')
+        return durable
+      },
       createImportQueueBatch: async body => {
         queueCalls.create.push(body)
         const batch = { id: 'b1', name: body.name, options: body.options, created_at: '2026-12-06T00:00:00Z',
@@ -41,6 +44,7 @@ async function fixture(options = {}) {
         return batch
       },
       uploadImportQueueSource: async (id, file, subtitle, progress) => {
+        if (options.queueUpload) await options.queueUpload(id, file, queueCalls.upload.length + 1)
         queueCalls.upload.push({ id, file, subtitle }); progress?.(1)
         const batch = durable.batches[0]
         batch.items = batch.items.map(item => item.id === id ? { ...item, status: 'ready', has_managed_source: true } : item)
@@ -197,7 +201,7 @@ test('pausing during readiness verification does not start an upload afterwards'
     await act(async()=>button(view.host,'batchImport.start').click());await flush()
     assert.equal(view.queue.running,true);await click(button(view.host,'batchImport.pause'))
     release();await flush();await flush();assert.equal(view.calls.length,0)
-    assert.equal(view.queue.items[0].status,'blocked');assert.equal(view.queue.items[1].status,'waiting')
+    assert.equal(view.queue.items[0].status,'waiting');assert.equal(view.queue.items[1].status,'waiting')
   } finally {release();await view.close()}
 })
 
@@ -279,6 +283,9 @@ test('desktop durable queue persists all metadata before serially saving managed
     assert.equal(view.durable().desired_state, 'running')
     assert.ok(view.durable().batches[0].items.every(item => item.status === 'ready' && item.has_managed_source))
     assert.equal(localStorage.length, 0)
+    await click(button(view.host, 'batchImport.closeQueue'))
+    await flush()
+    assert.ok(view.host.textContent.includes('batchImport.persistentSummary'))
   } finally { await view.close() }
 })
 
@@ -308,3 +315,100 @@ test('a persisted queue is visible after remount and missing sources can be rese
     assert.equal(view.queueCalls.upload[0].file.name, 'b.mp4')
   } finally { await view.close() }
 })
+
+
+test('an advertised persistent queue never falls back to legacy import when its state read fails', async () => {
+  const view = await fixture({ persistent: true, queueReadFailure: true })
+  try {
+    await view.pick([view.file('a.mp4'), view.file('b.mp4')])
+    await consent(view)
+    await click(button(view.host, 'batchImport.start'))
+    assert.equal(view.queueCalls.create.length, 0)
+    assert.equal(view.queueCalls.upload.length, 0)
+    assert.equal(view.calls.length, 0)
+    assert.ok(view.host.textContent.includes('batchImport.persistentQueueUnavailable'))
+  } finally { await view.close() }
+})
+
+
+test('blocked items are revalidated and can start after readiness is repaired', async () => {
+  const view = await fixture({ persistent: true })
+  try {
+    await view.pick([view.file('a.mp4'), view.file('b.mp4')])
+    await consent(view)
+    const blocked = { ...(optionsLikeReport()), checks: { ...optionsLikeReport().checks, transcription: { ok: false, code: 'whisper_not_installed', repair: 'install_whisper' } } }
+    view.setReport(blocked)
+    await click(button(view.host, 'batchImport.start'))
+    assert.equal(view.queueCalls.create.length, 0)
+    assert.equal(view.queue.items[0].status, 'blocked')
+    view.setReport({ ...optionsLikeReport(), persistent_batch_import: true })
+    await flush(); await flush()
+    await click(button(view.host, 'batchImport.start'))
+    assert.equal(view.queueCalls.create.length, 1)
+    assert.equal(view.queueCalls.upload.length, 2)
+  } finally { await view.close() }
+})
+
+
+test('pausing during a durable upload stops later uploads and pauses backend dispatch', async () => {
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const view = await fixture({ persistent: true, queueUpload: async (_id, _file, n) => { if (n === 1) await gate } })
+  try {
+    await view.pick([view.file('a.mp4'), view.file('b.mp4')])
+    await consent(view)
+    await act(async () => button(view.host, 'batchImport.start').click())
+    await flush()
+    assert.equal(view.queueCalls.upload.length, 0)
+    await click(button(view.host, 'batchImport.pause'))
+    assert.ok(view.queueCalls.control.includes('pause'))
+    release(); await flush(); await flush()
+    assert.equal(view.queueCalls.upload.length, 1)
+    assert.equal(view.queue.items[1].status, 'waiting')
+    assert.ok(view.durable().batches[0].items.some(item => item.status === 'needs_source'))
+  } finally { release(); await view.close() }
+})
+
+
+test('cancelling a waiting durable item prevents its later upload and removes its placeholder', async () => {
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const view = await fixture({ persistent: true, queueUpload: async (_id, _file, n) => { if (n === 1) await gate } })
+  try {
+    await view.pick([view.file('a.mp4'), view.file('b.mp4')])
+    await consent(view)
+    await act(async () => button(view.host, 'batchImport.start').click())
+    await flush()
+    await click(button(view.host.querySelectorAll('[data-batch-id]')[1], 'batchImport.cancelItem'))
+    release(); await flush(); await flush()
+    assert.equal(view.queueCalls.upload.length, 1)
+    assert.equal(view.queueCalls.remove.length, 1)
+  } finally { release(); await view.close() }
+})
+
+
+test('adding to a paused backlog never starts old work without an explicit resume', async () => {
+  const remoteQueue = {
+    desired_state: 'paused', last_error: '', updated_at: '', counts: { ready: 1 },
+    batches: [{ id: 'old', name: 'Old batch', options: {}, created_at: '', items: [
+      { id: 'old-ready', batch_id: 'old', name: 'old.mp4', status: 'ready', issue: '', project_id: null,
+        duration: 60, source_window: 'full', has_managed_source: true, has_subtitle: false, created_at: '', updated_at: '' },
+    ] }],
+  }
+  const view = await fixture({ persistent: true, remoteQueue })
+  try {
+    await view.pick([view.file('new.mp4', 'NEW'), view.file('new2.mp4', 'NEW2')])
+    await consent(view)
+    await click(button(view.host, 'batchImport.start'))
+    assert.equal(view.queueCalls.create[0].start_immediately, false)
+    assert.equal(view.queueCalls.upload.length, 2)
+    assert.ok(view.queueCalls.control.length === 0)
+    assert.ok(view.host.textContent.includes('batchImport.existingQueuePaused'))
+  } finally { await view.close() }
+})
+
+
+function optionsLikeReport() {
+  return { analysis_mode: 'auto', ready: true, batch_import_receipts: true, persistent_batch_import: true,
+    checks: Object.fromEntries(['analysis', 'transcription', 'visual', 'ffmpeg'].map(key => [key, { ok: true, code: 'configured', repair: 'none' }])) }
+}
