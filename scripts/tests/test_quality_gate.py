@@ -12,6 +12,19 @@ import quality_gate
 
 
 class QualityGateTests(unittest.TestCase):
+    def test_npm_uses_the_launchable_windows_cmd_shim(self):
+        npm = r'C:\Program Files\nodejs\npm.cmd'
+        with patch('quality_gate.os.name', 'nt'), \
+             patch('quality_gate.shutil.which', return_value=npm) as which:
+            commands = {
+                name: command
+                for group in ('frontend', 'diagnostics')
+                for name, command, _ in quality_gate.checks(group, sys.executable)
+            }
+        self.assertEqual(which.call_count, 2)
+        self.assertTrue(all(call.args == ('npm.cmd',) for call in which.call_args_list))
+        self.assertTrue(all(command[0] == npm for command in commands.values()))
+
     def test_macos_hard_kill_skip_requires_executed_cleanup_cases(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / 'tests.xml'
