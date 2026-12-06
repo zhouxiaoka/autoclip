@@ -166,7 +166,9 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
             extension: (item.file.name.match(/\.[^.]+$/)?.[0] || '').toLowerCase(),
             size: item.file.size,
             duration: item.duration,
-            source_window: item.window,
+            // "Review" means "ask only the first-time long-source user"; an
+            // experienced user has already opted into full long jobs.
+            source_window: item.window === 'review' && hasSuccessHistory() ? 'full' : item.window,
           })),
           start_immediately: true,
         })

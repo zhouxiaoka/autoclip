@@ -265,7 +265,7 @@ test('missing all secure random APIs blocks before POST rather than becoming unk
 
 
 test('desktop durable queue persists all metadata before serially saving managed sources', async () => {
-  const view = await fixture({ persistent: true })
+  const view = await fixture({ persistent: true, duration: 4000 })
   try {
     await view.pick([view.file('a.mp4', 'AAA'), view.file('b.mp4', 'BBB')])
     await consent(view)
@@ -273,6 +273,7 @@ test('desktop durable queue persists all metadata before serially saving managed
     assert.equal(view.queueCalls.create.length, 1)
     assert.equal(view.queueCalls.create[0].start_immediately, true)
     assert.equal(view.queueCalls.create[0].items.map(item => item.name).join(','), 'a.mp4,b.mp4')
+    assert.equal(view.queueCalls.create[0].items.every(item => item.source_window === 'full'), true)
     assert.equal(view.queueCalls.upload.map(call => call.file.name).join(','), 'a.mp4,b.mp4')
     assert.equal(view.calls.length, 0, 'the desktop queue must not use the old one-shot import route')
     assert.equal(view.durable().desired_state, 'running')
