@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import logging
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -58,9 +60,28 @@ class LoadedTemplate:
     installed_meta: dict | None = None
 
 
+_USER_TEMPLATES_ROOT_OVERRIDE: ContextVar[Path | None] = ContextVar(
+    'autoclip_user_templates_root_override',
+    default=None,
+)
+
+
 def user_templates_root() -> Path:
     """User-installed template directory under the isolated app data directory."""
+    override = _USER_TEMPLATES_ROOT_OVERRIDE.get()
+    if override is not None:
+        return override
     return get_data_directory() / 'templates'
+
+
+@contextmanager
+def override_user_templates_root(root: Path):
+    """Thread- and task-local override of `user_templates_root()` (safe under concurrency)."""
+    token = _USER_TEMPLATES_ROOT_OVERRIDE.set(root)
+    try:
+        yield root
+    finally:
+        _USER_TEMPLATES_ROOT_OVERRIDE.reset(token)
 
 
 def _strip_allowed_xmlns(text: str) -> str:
