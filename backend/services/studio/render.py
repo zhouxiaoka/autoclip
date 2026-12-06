@@ -975,6 +975,15 @@ def _encode_draft(
         project_cancellation.checkpoint(project_id)
         _replace_output(ready, output)
         result = {'title': draft.title, 'duration': duration, 'width': w, 'height': h, 'warnings': warnings, 'outro_applied': outro_applied}
+        try:
+            from backend.services.studio import framing as _framing
+            track_path = out_dir / f'{job_id}.framing_track.json'
+            src_w = int(info.get('width') or w)
+            src_h = int(info.get('height') or h)
+            _framing.export_framing_track(draft, src_w, src_h, window=(w, h), fps=10.0, out_path=track_path)
+            result['framing_track_path'] = str(track_path)
+        except Exception as _track_exc:  # noqa: BLE001
+            logger.debug('Framing track sidecar export skipped: %s', _track_exc)
         if overlay_job is not None:
             from backend.services import video_encoder
             result['template_render'] = _template_report(overlay_job, video_encoder.encoder())

@@ -1680,8 +1680,108 @@ def scan_speakers(video: Path, scenes) -> list[dict[str, Any]]:
     return _scan_speakers_subprocess(video, scenes)
 
 
+def export_framing_track(
+    draft: Draft,
+    source_w: int,
+    source_h: int,
+    *,
+    window: tuple[int, int] | None = None,
+    scenes_override: list[dict[str, Any]] | None = None,
+    fps: float = 10.0,
+    out_path: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Export per-frame crop/fit box trajectory `[{t, x, y, w, h, src_w, src_h, layout, speaker_id}]`."""
+    import json
+
+    src_w, src_h = max(1, int(source_w)), max(1, int(source_h))
+    out_w, out_h = window or {"portrait": (1080, 1920), "landscape": (1920, 1080)}.get(draft.aspect, (src_w, src_h))
+    frac = window_fraction(src_w, src_h, out_w, out_h)
+    crop_h = src_h
+    crop_w = min(src_w, max(1, int(round(src_w * frac))))
+    max_x = max(0, src_w - crop_w)
+    step = 1.0 / max(1.0, float(fps))
+    override_by_id = {str(s.get("id")): s for s in (scenes_override or []) if isinstance(s, dict)}
+
+    points: list[dict[str, Any]] = []
+    t_offset = 0.0
+    for sc in draft.scenes:
+        sc_dur = max(0.0, float(sc.end) - float(sc.start))
+        ov = override_by_id.get(str(sc.id))
+        raw_track = ov.get("crop_track") if (ov and ov.get("crop_track")) else (sc.crop_track or [])
+        track: list[dict[str, Any]] = []
+        for pt in raw_track:
+            if isinstance(pt, dict):
+                track.append(pt)
+            else:
+                track.append({
+                    "start": float(pt.start),
+                    "crop_x": float(pt.crop_x),
+                    "mode": str(getattr(pt, "mode", "crop") or "crop"),
+                    "ease": float(getattr(pt, "ease", 0.0) or 0.0),
+                })
+        track.sort(key=lambda p: float(p.get("start", 0.0)))
+        fallback_cx = float(
+            (ov.get("crop_x") if ov and ov.get("crop_x") is not None else None)
+            if (ov and ov.get("crop_x") is not None)
+            else (getattr(sc, "crop_x", 0.5) if getattr(sc, "crop_x", None) is not None else 0.5)
+        )
+        n_steps = max(1, int(round(sc_dur / step)) + 1)
+        for i in range(n_steps):
+            rel_t = min(sc_dur, round(i * step, 3))
+            abs_t = round(t_offset + rel_t, 3)
+            if draft.layout == "fit":
+                mode, cx_frac, spk_id = "fit", 0.5, None
+            elif not track:
+                mode, cx_frac, spk_id = "crop", fallback_cx, None
+            else:
+                cur_idx = 0
+                for j, pt in enumerate(track):
+                    if float(pt.get("start", 0.0)) <= rel_t + 1e-6:
+                        cur_idx = j
+                    else:
+                        break
+                cur = track[cur_idx]
+                mode = str(cur.get("mode") or "crop")
+                cx_frac = float(cur.get("crop_x", 0.5))
+                ease = float(cur.get("ease") or 0.0)
+                if cur_idx > 0 and ease > 0.0 and mode == "crop":
+                    prev = track[cur_idx - 1]
+                    if str(prev.get("mode") or "crop") == "crop":
+                        dt = rel_t - float(cur.get("start", 0.0))
+                        if 0.0 <= dt < ease:
+                            u = dt / ease
+                            su = u * u * (3.0 - 2.0 * u)
+                            prev_cx = float(prev.get("crop_x", 0.5))
+                            cx_frac = prev_cx + (cx_frac - prev_cx) * su
+                spk_id = f"scene_{sc.id}_k{cur_idx}"
+            cx_frac = max(0.0, min(1.0, cx_frac))
+            if mode == "fit":
+                x, y, w, h = 0, 0, src_w, src_h
+            else:
+                x = int(round(max_x * cx_frac))
+                y, w, h = 0, crop_w, crop_h
+            points.append({
+                "t": abs_t,
+                "x": x,
+                "y": y,
+                "w": w,
+                "h": h,
+                "src_w": src_w,
+                "src_h": src_h,
+                "layout": mode,
+                "speaker_id": spk_id,
+            })
+        t_offset += sc_dur
+
+    if out_path is not None:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(points, ensure_ascii=False, indent=2), encoding="utf-8")
+    return points
+
+
 def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, window: tuple[int, int] | None = None,
-               scans: list[dict[str, Any]] | None = None, cues=None) -> dict[str, Any]:
+               scans: list[dict[str, Any]] | None = None, cues=None,
+               track_out_path: Path | None = None) -> dict[str, Any]:
     """Shot-aligned crop tracks per scene.
 
     Scenes get a track only when somebody is visible somewhere in the draft; a clip with no
@@ -1692,6 +1792,7 @@ def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, windo
     window follows the mouth that is moving, and holds that person across shots when one
     talker dominates. A group that does not fit the window is still shown whole.
     Tuple samples from an older scan keep the previous centre-only path.
+    `track_out_path`, when given, also writes per-frame pixel trajectories to JSON.
     """
     if scans is None:
         scans = scan_speakers(video, draft.scenes)
@@ -1720,7 +1821,14 @@ def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, windo
     if not any(s["faces"] for s in scenes):
         for s in scenes:
             s.update(crop_x=None, crop_track=None, fit_shots=0, switches=0)
-    return {"scenes": scenes, "window_fraction": round(fraction, 3)}
+    result: dict[str, Any] = {"scenes": scenes, "window_fraction": round(fraction, 3)}
+    if track_out_path is not None:
+        pts = export_framing_track(
+            draft, source_w, source_h, window=window, scenes_override=scenes, fps=10.0, out_path=track_out_path,
+        )
+        result["framing_track_path"] = str(track_out_path)
+        result["framing_track_points"] = len(pts)
+    return result
 
 
 def cancel_install() -> bool:
