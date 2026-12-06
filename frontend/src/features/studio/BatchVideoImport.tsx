@@ -143,30 +143,54 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
         if (queue.running) return
         settings.platforms = [...platforms]; setAgreed(false); setLongAgreed(false); queue.notify()
       }} />
-      <details className="studio-details"><summary>{t('batchImport.options')}</summary>
-        <fieldset disabled={queue.running} style={{ border: 0, padding: 0, margin: 0 }}>
-          <ImportPreferences value={settings.options} onChange={options => {
-            if (queue.running) return
-            settings.options = { ...options, source_window: null }; setAgreed(false); queue.notify()
-          }} />
-        </fieldset>
-      </details>
+      <fieldset disabled={queue.running} style={{ border: 0, padding: 0, margin: 0 }}>
+        <details className="studio-details"><summary>{t('batchImport.options')}</summary>
+          <div className="batch-import-preferences">
+            <ImportPreferences value={settings.options} onChange={options => {
+              if (queue.running) return
+              settings.options = { ...options, source_window: null }; setAgreed(false); queue.notify()
+            }} />
+          </div>
+        </details>
+        <details className="studio-details batch-import-instructions">
+          <summary>{t('有特别要求？（选填）')}</summary>
+          <label className="studio-field">
+            <span className="studio-sr">{t('制作要求')}</span>
+            <textarea
+              aria-label={t('制作要求')}
+              placeholder={t('例如：保留完整观点或挑战过程')}
+              maxLength={1000}
+              value={settings.options.instruction}
+              onChange={event => {
+                if (queue.running) return
+                settings.options = { ...settings.options, instruction: event.target.value }
+                setAgreed(false)
+                queue.notify()
+              }}
+            />
+          </label>
+        </details>
+      </fieldset>
       <ol className="batch-import-list">
-        {queue.items.map(item => <li key={item.id} data-batch-id={item.id} className="studio-file" style={{ flexWrap: 'wrap', marginBlock: 12 }}>
-          <strong style={{ overflowWrap: 'anywhere' }}>{item.file.name}</strong>
-          <span role="status">{t(`batchImport.status.${item.status}`)}{item.projectId && states[item.projectId] ? ` · ${t(`batchImport.production.${states[item.projectId]}`)}` : ''}</span>
-          {item.issue && <p className="studio-error" role="alert">{t(item.issue)}</p>}
-          {editable(item) && <>
-            <label className="studio-field">{t('batchImport.window')}
-              <select value={item.window} onChange={event => queue.change(item.id, { window: event.target.value as BatchItem['window'] })}>
-                <option value="review">{t('batchImport.windowAuto')}</option><option value="first">{t('batchImport.windowFirst')}</option><option value="full">{t('batchImport.windowFull')}</option>
-              </select>
-            </label>
-            <label className="studio-link">{item.subtitle ? item.subtitle.name : t('batchImport.subtitle')}<input type="file" aria-label={t('batchImport.subtitle')} accept=".srt" onChange={event => { chooseSubtitle(item, event.target.files?.[0]); event.target.value = '' }} /></label>
-            {item.subtitle && <Btn size="sm" onClick={() => queue.change(item.id, { subtitle: null })}>{t('batchImport.removeSubtitle')}</Btn>}
-          </>}
-          {['waiting', 'blocked'].includes(item.status) && <Btn size="sm" onClick={() => queue.cancel(item.id)}>{t('batchImport.cancelItem')}</Btn>}
-          {item.projectId && <Btn size="sm" onClick={() => { queue.pause(); navigate(`/project/${item.projectId}`) }}>{t('batchImport.project')}</Btn>}
+        {queue.items.map(item => <li key={item.id} data-batch-id={item.id} className="batch-import-item">
+          <div className="batch-import-summary">
+            <strong className="batch-import-name" title={item.file.name}>{item.file.name}</strong>
+            <span className="batch-import-status" role="status">{t(`batchImport.status.${item.status}`)}{item.projectId && states[item.projectId] ? ` · ${t(`batchImport.production.${states[item.projectId]}`)}` : ''}</span>
+          </div>
+          <div className="batch-import-controls">
+            {editable(item) && <>
+              <label className="studio-field batch-import-window">{t('batchImport.window')}
+                <select value={item.window} onChange={event => queue.change(item.id, { window: event.target.value as BatchItem['window'] })}>
+                  <option value="review">{t('batchImport.windowAuto')}</option><option value="first">{t('batchImport.windowFirst')}</option><option value="full">{t('batchImport.windowFull')}</option>
+                </select>
+              </label>
+              <label className="studio-link batch-import-subtitle" title={item.subtitle?.name}>{item.subtitle ? item.subtitle.name : t('batchImport.subtitle')}<input type="file" aria-label={t('batchImport.subtitle')} accept=".srt" onChange={event => { chooseSubtitle(item, event.target.files?.[0]); event.target.value = '' }} /></label>
+              {item.subtitle && <Btn size="sm" onClick={() => queue.change(item.id, { subtitle: null })}>{t('batchImport.removeSubtitle')}</Btn>}
+            </>}
+            {['waiting', 'blocked'].includes(item.status) && <Btn size="sm" onClick={() => queue.cancel(item.id)}>{t('batchImport.cancelItem')}</Btn>}
+            {item.projectId && <Btn size="sm" onClick={() => { queue.pause(); navigate(`/project/${item.projectId}`) }}>{t('batchImport.project')}</Btn>}
+          </div>
+          {item.issue && <p className="studio-error batch-import-issue" role="alert">{t(item.issue)}</p>}
         </li>)}
       </ol>
       <label className="studio-field"><span><input type="checkbox" checked={agreed} disabled={queue.running} onChange={event => setAgreed(event.target.checked)} /> {t('batchImport.consent')}</span></label>

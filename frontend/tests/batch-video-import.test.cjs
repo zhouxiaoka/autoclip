@@ -80,6 +80,22 @@ test('multi-file picker opens a pending queue without autostart or sharing the o
   } finally { await view.close() }
 })
 
+test('one production instruction applies to every queued video', async () => {
+  const view = await fixture()
+  try {
+    await view.pick([view.file('a.mp4'), view.file('b.mp4')])
+    const input = view.host.querySelector('textarea[aria-label="制作要求"]')
+    assert.ok(input)
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(input, '保留完整观点')
+      input.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+    await flush(); await consent(view); await click(button(view.host, 'batchImport.start'))
+    assert.equal(view.calls.length, 2)
+    assert.ok(view.calls.every(body => body.get('instruction') === '保留完整观点'))
+  } finally { await view.close() }
+})
+
 test('drop keeps each invalid item visible and valid files survive', async () => {
   const view = await fixture()
   try {

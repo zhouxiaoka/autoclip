@@ -48,6 +48,148 @@
   white-space: nowrap;
 }
 .studio-file small { color: var(--ac-sub); font-size: 12px; }
+
+.batch-import-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+.batch-import-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ac-line);
+  border-radius: 10px;
+  background: var(--ac-bg);
+}
+.batch-import-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.batch-import-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ac-ink);
+  font-size: 13px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.batch-import-status {
+  color: var(--ac-sub);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.batch-import-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+.batch-import-controls .studio-field {
+  flex: 0 0 auto;
+  gap: 3px;
+  margin: 0;
+  font-size: 11px;
+}
+.batch-import-controls .studio-field select {
+  min-height: 32px;
+  padding: 6px 26px 6px 9px;
+  font-size: 12px;
+}
+.batch-import-window select { width: 132px; }
+.batch-import-subtitle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 170px;
+  min-height: 32px;
+  padding: 0 6px;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.batch-import-subtitle input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.batch-import-issue {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+}
+.batch-import-preferences {
+  margin-top: 10px;
+}
+.batch-import-preferences .studio-preferences {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  border-top: 0;
+}
+.batch-import-preferences .ac-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 180px);
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ac-line);
+  border-radius: 8px;
+}
+.batch-import-preferences .ac-row-label b {
+  font-size: 12.5px;
+}
+.batch-import-preferences .ac-row-label small {
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.batch-import-preferences .ac-row-control {
+  justify-content: flex-end;
+  width: 100%;
+}
+.batch-import-preferences .ac-row-control > .ant-select {
+  width: 100% !important;
+}
+.batch-import-instructions .studio-field {
+  margin: 10px 0 2px;
+}
+.batch-import-instructions textarea {
+  min-height: 64px;
+}
+@media (max-width: 650px) {
+  .batch-import-item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .batch-import-controls {
+    justify-content: flex-start;
+  }
+  .batch-import-window select { width: 100%; }
+  .batch-import-window { flex: 1 1 132px !important; }
+  .batch-import-preferences .studio-preferences {
+    grid-template-columns: 1fr;
+  }
+  .batch-import-preferences .ac-row {
+    grid-template-columns: minmax(0, 1fr) minmax(130px, 160px);
+  }
+}
+
 .studio-remake-review { border: 1px solid var(--ac-line); border-radius: 16px; padding: 20px; }
 .studio-remake-heading p { margin: 0; }
 .studio-remake-controls { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ac-line-2); }
