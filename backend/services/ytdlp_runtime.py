@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 YTDLP_PACKAGES = ["--no-deps", "yt-dlp"]
 _VERSION_RE = re.compile(r"__version__\s*=\s*['\"]([^'\"]+)['\"]")
 _PROBE_TIMEOUT_SECONDS = 15.0
+AUTO_UPDATE_COOLDOWN_SECONDS = 24 * 3600
 
 
 def _data_dir() -> Path:
@@ -55,6 +56,10 @@ def _releases_dir() -> Path:
 
 def _pointer_path() -> Path:
     return get_install_dir() / "active.json"
+
+
+def _auto_check_path() -> Path:
+    return get_install_dir() / "last_auto_check.json"
 
 
 def _install_error_path() -> Path:
@@ -94,14 +99,34 @@ def _read_version_file(pkg_root: Path) -> Optional[str]:
     return match.group(1).strip() if match else None
 
 
-def _write_pointer(release_dir: Path, version: str) -> None:
+def _read_pointer_data() -> dict[str, Any]:
+    pointer = _pointer_path()
+    if not pointer.is_file():
+        return {}
+    try:
+        data = json.loads(pointer.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_pointer(release_dir: Path, version: str, *, preserve_previous: bool = True) -> None:
     root = get_install_dir()
     root.mkdir(parents=True, exist_ok=True)
     rel = release_dir.relative_to(root).as_posix()
+    payload: dict[str, Any] = {"dir": rel, "version": version}
+    if preserve_previous:
+        existing = _read_pointer_data()
+        prev_dir = str(existing.get("dir") or "").strip()
+        prev_ver = str(existing.get("version") or "").strip()
+        if prev_dir and prev_dir != rel and not existing.get("disabled"):
+            payload["previous_dir"] = prev_dir
+            if prev_ver:
+                payload["previous_version"] = prev_ver
     tmp = root / f"active-{uuid.uuid4().hex[:8]}.tmp"
     try:
         tmp.write_text(
-            json.dumps({"dir": rel, "version": version}, ensure_ascii=False),
+            json.dumps(payload, ensure_ascii=False),
             encoding="utf-8",
         )
         os.replace(tmp, _pointer_path())
@@ -116,6 +141,31 @@ def _write_disabled_pointer() -> None:
     try:
         tmp.write_text(json.dumps({"disabled": True}, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, _pointer_path())
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _read_last_auto_check() -> dict[str, Any]:
+    path = _auto_check_path()
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_last_auto_check(checked_at: float, reason: str) -> None:
+    root = get_install_dir()
+    root.mkdir(parents=True, exist_ok=True)
+    tmp = root / f"auto-check-{uuid.uuid4().hex[:8]}.tmp"
+    try:
+        tmp.write_text(
+            json.dumps({"checked_at": float(checked_at), "reason": str(reason or "")[:120]}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        os.replace(tmp, _auto_check_path())
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -290,6 +340,9 @@ def get_status() -> Dict[str, Any]:
     st["active_version"] = current_version()
     st["override_version"] = override_ver
     st["has_override"] = bool(override_ver)
+    last_auto = _read_last_auto_check()
+    if last_auto.get("checked_at"):
+        st["auto_update_last_checked_at"] = last_auto["checked_at"]
     return st
 
 
@@ -409,6 +462,88 @@ def start_update(index_url: Optional[str] = None) -> Dict[str, Any]:
 
 def cancel_update() -> bool:
     return pip_install.cancel("ytdlp") > 0
+
+
+def rollback_to_previous() -> Dict[str, Any]:
+    """Atomically roll back to the previous verified release, or reset to bundled if absent."""
+    with _state_lock:
+        if _state["status"] == "updating":
+            return {"success": False, "rolled_back": False, "message": "正在更新中，无法回滚"}
+    data = _read_pointer_data()
+    prev_rel = str(data.get("previous_dir") or "").strip()
+    root = get_install_dir()
+    if prev_rel:
+        candidate = (root / prev_rel).resolve()
+        root_resolved = root.resolve()
+        if root_resolved in candidate.parents and (candidate / "yt_dlp" / "__init__.py").is_file():
+            probed = _probe_staged_version(candidate)
+            if probed:
+                was_loaded = "yt_dlp" in sys.modules
+                _write_pointer(candidate, probed, preserve_previous=False)
+                if not was_loaded:
+                    ensure_on_path()
+                _clear_install_error()
+                msg = (
+                    f"已回滚至上一版本 yt-dlp ({probed})，重启 AutoClip 后生效"
+                    if was_loaded
+                    else f"已回滚至上一版本 yt-dlp ({probed})"
+                )
+                _set_state(status="idle", progress=0, message=msg, error_code="", restart_required=was_loaded)
+                logger.info("yt-dlp 已回滚至上一版本: version=%s", probed)
+                return {
+                    "success": True,
+                    "rolled_back": True,
+                    "version": probed,
+                    "restart_required": was_loaded,
+                    "message": msg,
+                }
+    res = reset_to_bundled()
+    res["rolled_back"] = bool(res.get("success"))
+    res["version"] = None
+    return res
+
+
+_auto_update_lock = threading.Lock()
+
+
+def maybe_auto_update_on_failure(
+    reason: str,
+    *,
+    blocking: bool = False,
+    now: Optional[float] = None,
+    cooldown_seconds: float = AUTO_UPDATE_COOLDOWN_SECONDS,
+    index_url: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Trigger a daily-throttled yt-dlp hot-update after 403/412/extractor failure.
+
+    Guarantees at most one background check per 24h (configurable via ``cooldown_seconds``),
+    never blocks normal download failure responses when ``blocking=False``, and stays
+    inert during automated pytest runs unless explicitly opted in.
+    """
+    if os.getenv("AUTOCLIP_DISABLE_YTDLP_AUTO_UPDATE") == "1":
+        return {"triggered": False, "reason": "disabled"}
+    if "PYTEST_CURRENT_TEST" in os.environ and os.getenv("AUTOCLIP_ENABLE_YTDLP_AUTO_UPDATE_IN_TESTS") != "1":
+        return {"triggered": False, "reason": "test_env"}
+    ts = float(time.time() if now is None else now)
+    with _auto_update_lock:
+        last = _read_last_auto_check()
+        last_ts = last.get("checked_at")
+        if isinstance(last_ts, (int, float)) and (ts - float(last_ts)) < float(cooldown_seconds):
+            return {"triggered": False, "reason": "cooldown", "last_checked_at": float(last_ts)}
+        with _state_lock:
+            if _state["status"] == "updating":
+                return {"triggered": False, "reason": "already_updating"}
+        try:
+            _write_last_auto_check(ts, reason)
+        except OSError as exc:
+            logger.debug("写入 yt-dlp 自动检查时间戳失败: %s", exc)
+    logger.info("触发 yt-dlp 失败后自动热更新检查 (reason=%s, blocking=%s)", reason, blocking)
+    if blocking:
+        _do_update(index_url)
+        st = get_status()
+        return {"triggered": True, "reason": reason, "status": st["status"], "override_version": st["override_version"]}
+    started = start_update(index_url)
+    return {"triggered": bool(started.get("started")), "reason": reason, "message": started.get("message", "")}
 
 
 def reset_to_bundled() -> Dict[str, Any]:
