@@ -5,10 +5,13 @@ const React = require('react'), { act } = React, h = React.createElement
 const { loadTs } = require('./load-ts.cjs')
 const studio = path.resolve(__dirname, '../src/features/studio')
 const ok = () => ({ analysis_mode: 'auto', ready: true, batch_import_receipts: true, checks: Object.fromEntries(['analysis','transcription','visual','ffmpeg'].map(key => [key, { ok: true, code: 'configured', repair: 'none' }])) })
+const emptyQueue = desired => ({ desired_state: desired || 'paused', last_error: '', updated_at: '2026-12-06T00:00:00Z', batches: [], counts: {} })
 async function fixture(options = {}) {
   const { Window } = await import('happy-dom'), window = new Window({ url: 'http://localhost/' })
   const originals = {}, calls = [], routes = [], events = []
-  let report = ok(), requested = 0
+  let report = { ...ok(), persistent_batch_import: !!options.persistent }, requested = 0
+  let durable = options.remoteQueue || emptyQueue()
+  const queueCalls = { create: [], upload: [], control: [], retry: [], remove: [], clear: 0 }
   const globals = { crypto: options.crypto || require('node:crypto').webcrypto, window, document: window.document, navigator: window.navigator, HTMLElement: window.HTMLElement, localStorage: window.localStorage, File: window.File, FormData: window.FormData, URL: window.URL, IS_REACT_ACT_ENVIRONMENT: true }
   for (const [key, value] of Object.entries(globals)) { originals[key] = Object.getOwnPropertyDescriptor(globalThis, key); Object.defineProperty(globalThis, key, { value, writable: true, configurable: true }) }
   const create = window.document.createElement.bind(window.document)
@@ -24,11 +27,31 @@ async function fixture(options = {}) {
     'react-i18next': { useTranslation() {} }, '../../i18n': { t: key => key, getLocale: () => 'en' },
     'react-router-dom': { useNavigate: () => route => routes.push(route) }, antd: { Select: () => null },
     '../../ui': { Btn, Segmented: ({ options, onChange }) => h('div', null, options.map(o => h('button', { key: o.value, onClick: () => onChange(o.value) }, o.label))), Dialog: () => null, StatusDot: () => null },
-    './api': { studioApi: {
+    './api': { errorText: error => error?.response?.data?.detail?.message || String(error), studioApi: {
       readiness: async () => { requested++; return options.readiness ? options.readiness(report, requested) : report }, readinessProbe: async () => report,
       import: async body => { calls.push(body); if (options.upload) return options.upload(body, calls.length); return { project_id: 'p-' + calls.length } },
       get: async () => ({ generation: { status: 'rendering' } }),
-    }, errorText: String, errorCode: () => '' },
+      importQueue: async () => { if (!options.persistent) throw new Error('durable queue unavailable'); return durable },
+      createImportQueueBatch: async body => {
+        queueCalls.create.push(body)
+        const batch = { id: 'b1', name: body.name, options: body.options, created_at: '2026-12-06T00:00:00Z',
+          items: body.items.map(item => ({ ...item, batch_id: 'b1', status: 'needs_source', issue: '', project_id: null,
+            has_managed_source: false, has_subtitle: false, created_at: '2026-12-06T00:00:00Z', updated_at: '2026-12-06T00:00:00Z' })) }
+        durable = { ...emptyQueue(body.start_immediately ? 'running' : 'paused'), batches: [batch] }
+        return batch
+      },
+      uploadImportQueueSource: async (id, file, subtitle, progress) => {
+        queueCalls.upload.push({ id, file, subtitle }); progress?.(1)
+        const batch = durable.batches[0]
+        batch.items = batch.items.map(item => item.id === id ? { ...item, status: 'ready', has_managed_source: true } : item)
+        return { item: batch.items.find(item => item.id === id) }
+      },
+      patchImportQueueItem: async (id, body) => ({ item: { id, ...body } }),
+      controlImportQueue: async action => { queueCalls.control.push(action); durable.desired_state = action === 'start' ? 'running' : 'paused'; return durable },
+      retryImportQueueItem: async id => { queueCalls.retry.push(id); return { item: { id, status: 'ready' } } },
+      deleteImportQueueItem: async id => { queueCalls.remove.push(id); return { deleted: id } },
+      clearImportQueueTerminal: async () => { queueCalls.clear++; return { deleted: 1 } },
+    }, errorCode: () => '' },
     '../../services/api': { speechApi: {} },
     '../../analytics/studio': { trackQuickOutputPlatforms() {}, trackAsrReadiness() {}, trackOneClickStarted() {}, trackOneClickUndone() {}, trackAutoChoiceOverridden() {}, trackImportPreviewShown() {} },
     '../../analytics/experience': { trackExperience() {} }, '../../analytics/workflow': { telemetryId: () => 't-test-aaaaaaaa' },
@@ -49,7 +72,7 @@ async function fixture(options = {}) {
   const root = require('react-dom/client').createRoot(host)
   const render = () => root.render(h(Parent, { onImported: async () => { events.push('refresh') } }))
   await act(async () => render()); await flush()
-  return { host, calls, routes, events, queue: batch.batchSession,
+  return { host, calls, routes, events, queue: batch.batchSession, queueCalls, durable: () => durable,
     setReport: value => { report = value }, probes: () => requested,
     file: (name, data = name, type = 'video/mp4') => new window.File([data], name, { type }),
     pick: async files => { const input = host.querySelector('input[aria-label="视频文件"]'); assert.equal(input.multiple, true); Object.defineProperty(input, 'files', { configurable: true, value: files }); await act(async () => input.dispatchEvent(new window.Event('change', { bubbles: true }))); await flush() },
@@ -238,4 +261,49 @@ test('missing all secure random APIs blocks before POST rather than becoming unk
   try {await view.pick([view.file('a.mp4'),view.file('b.mp4')]);await consent(view);await click(button(view.host,'batchImport.start'))
     assert.equal(view.calls.length,0);assert.equal(view.queue.items[0].status,'blocked');assert.equal(view.queue.items[0].issue,'batchImport.secureRandomUnavailable')
   } finally {await view.close()}
+})
+
+
+test('desktop durable queue persists all metadata before serially saving managed sources', async () => {
+  const view = await fixture({ persistent: true })
+  try {
+    await view.pick([view.file('a.mp4', 'AAA'), view.file('b.mp4', 'BBB')])
+    await consent(view)
+    await click(button(view.host, 'batchImport.start'))
+    assert.equal(view.queueCalls.create.length, 1)
+    assert.equal(view.queueCalls.create[0].start_immediately, true)
+    assert.equal(view.queueCalls.create[0].items.map(item => item.name).join(','), 'a.mp4,b.mp4')
+    assert.equal(view.queueCalls.upload.map(call => call.file.name).join(','), 'a.mp4,b.mp4')
+    assert.equal(view.calls.length, 0, 'the desktop queue must not use the old one-shot import route')
+    assert.equal(view.durable().desired_state, 'running')
+    assert.ok(view.durable().batches[0].items.every(item => item.status === 'ready' && item.has_managed_source))
+    assert.equal(localStorage.length, 0)
+  } finally { await view.close() }
+})
+
+
+test('a persisted queue is visible after remount and missing sources can be reselected', async () => {
+  const remoteQueue = {
+    desired_state: 'running', last_error: '', updated_at: '2026-12-06T00:00:00Z',
+    counts: { needs_source: 1, ready: 1 },
+    batches: [{ id: 'batch', name: 'Long lives', options: {}, created_at: '2026-12-06T00:00:00Z', items: [
+      { id: 'remote-a', batch_id: 'batch', name: 'a.mp4', status: 'ready', issue: '', project_id: null,
+        duration: 3600, source_window: 'first', has_managed_source: true, has_subtitle: true, created_at: '', updated_at: '' },
+      { id: 'remote-b', batch_id: 'batch', name: 'b.mp4', status: 'needs_source', issue: '', project_id: null,
+        duration: 3600, source_window: 'first', has_managed_source: false, has_subtitle: false, created_at: '', updated_at: '' },
+    ] }],
+  }
+  const view = await fixture({ persistent: true, remoteQueue })
+  try {
+    assert.ok(view.host.textContent.includes('batchImport.persistentSummary'))
+    await click(button(view.host, 'batchImport.viewQueue'))
+    assert.equal(view.host.querySelectorAll('[data-durable-id]').length, 2)
+    assert.ok(view.host.textContent.includes('batchImport.durable.needs_source'))
+    const input = view.host.querySelector('.batch-persistent-item input[accept*="video"]')
+    Object.defineProperty(input, 'files', { configurable: true, value: [view.file('b.mp4', 'BBB')] })
+    await act(async () => input.dispatchEvent(new window.Event('change', { bubbles: true })))
+    await flush()
+    assert.equal(view.queueCalls.upload[0].id, 'remote-b')
+    assert.equal(view.queueCalls.upload[0].file.name, 'b.mp4')
+  } finally { await view.close() }
 })

@@ -1,5 +1,8 @@
 """Unified creative workspace. Legacy projects are adapted, never overwritten."""
 import asyncio
+import hashlib
+import os
+import sqlite3
 import subprocess
 import threading
 import json
@@ -23,7 +26,7 @@ from backend.models.clip import Clip
 from backend.services.project_service import ProjectService
 from backend.services.cover_brief import Options as CoverOptions
 from backend.services.platform_strategy import list_platform_strategies
-from backend.services.studio import store, jobs, intelligence
+from backend.services.studio import store, jobs, intelligence, import_queue
 from backend.services.studio.import_receipts import idempotent_import
 from backend.services.studio.models import Draft, CreateDraft, DuplicateDraft, ExportDraftRequest, RewriteRequest, Preferences, Language, Scene, ImportOptions, ConfirmPlan, AppendPlatformsRequest, PostCopy
 
@@ -97,12 +100,13 @@ def title_preset_thumbnail(style: Literal['comic', 'neon', 'arena', 'editorial',
     return Response(call(thumbnail, style, v), media_type='image/png', headers={'Cache-Control':'public, max-age=86400'})
 
 @router.get('/readiness')
-def import_readiness():
+def import_readiness(request: Request):
     from backend.core import hardware_profile
     from backend.services.studio import readiness
     return {
         **readiness.report(),
         'batch_import_receipts': True,
+        'persistent_batch_import': getattr(request.app.state, 'mode', None) == 'desktop',
         'hardware': hardware_profile.detect(),
     }
 
@@ -112,6 +116,190 @@ class InspectUrlBody(BaseModel):
     url: str = Field(min_length=8, max_length=2000)
     browser: Optional[Literal['chrome', 'edge', 'firefox', 'safari']] = None
     analysis_mode: Optional[Literal['auto', 'subtitle', 'visual']] = None
+
+
+class DurableQueueItemInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    id: str = Field(min_length=1, max_length=128, pattern=r'^[A-Za-z0-9_-]+$')
+    name: str = Field(min_length=1, max_length=255)
+    extension: str = Field(min_length=2, max_length=10)
+    size: Optional[int] = Field(default=None, gt=0)
+    duration: Optional[float] = Field(default=None, ge=0)
+    source_window: Literal['review', 'first', 'full'] = 'review'
+
+
+class DurableQueueBatchInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    batch_key: str = Field(min_length=1, max_length=128, pattern=r'^[A-Za-z0-9_-]+$')
+    name: str = Field(min_length=1, max_length=200)
+    options: ImportOptions
+    features: dict = Field(default_factory=dict)
+    items: list[DurableQueueItemInput] = Field(min_length=1)
+    start_immediately: bool = False
+
+
+class DurableQueuePatch(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    source_window: Optional[Literal['review', 'first', 'full']] = None
+    name: Optional[str] = Field(default=None, min_length=1, max_length=255)
+
+
+class DurableQueueControl(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    action: Literal['start', 'pause']
+
+
+def _require_desktop_queue(request: Request) -> None:
+    if getattr(request.app.state, 'mode', None) != 'desktop':
+        raise HTTPException(503, {
+            'code': 'durable_queue_desktop_only',
+            'message': '持久批量队列仅支持桌面本地模式',
+        })
+
+
+def _queue_call(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except import_queue.QueueConflict as error:
+        raise HTTPException(409, {'code': error.code, 'message': str(error)}) from None
+    except import_queue.QueueInvalid as error:
+        raise HTTPException(422, {'code': error.code, 'message': str(error)}) from None
+    except import_queue.QueueCorrupt as error:
+        raise HTTPException(503, {'code': error.code, 'message': str(error)}) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(503, {
+            'code': 'queue_io_failed',
+            'message': '批量队列无法读写；已有文件已保留',
+        }) from None
+
+
+@router.get('/import-queue')
+def get_import_queue(request: Request):
+    _require_desktop_queue(request)
+    return _queue_call(import_queue.read_queue)
+
+
+@router.post('/import-queue/batches')
+def create_import_queue_batch(body: DurableQueueBatchInput, request: Request):
+    _require_desktop_queue(request)
+    options = body.options.model_copy(update={'auto_start': True, 'source_window': None})
+    return _queue_call(
+        import_queue.create_batch,
+        batch_key=body.batch_key,
+        name=body.name,
+        options=options.model_dump(),
+        features=body.features,
+        items=[item.model_dump() for item in body.items],
+        start_immediately=body.start_immediately,
+    )
+
+
+@router.put('/import-queue/items/{item_id}/source')
+async def upload_import_queue_source(
+    item_id: str,
+    request: Request,
+    video: UploadFile = File(...),
+    subtitle: Optional[UploadFile] = File(None),
+):
+    _require_desktop_queue(request)
+    try:
+        item = _queue_call(import_queue.get_item, item_id)
+        extension = Path(video.filename or '').suffix.lower()
+        if extension != item['extension'] or extension not in ('.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v', '.flv', '.ts', '.mts', '.m2ts', '.mpg', '.mpeg', '.wmv'):
+            raise HTTPException(422, '视频格式与队列条目不一致')
+        directory = import_queue.item_directory(item_id)
+        directory.mkdir(parents=True, exist_ok=True)
+        temporary = directory / f'.upload-{uuid.uuid4().hex}{extension}'
+        digest = hashlib.sha256()
+        size = 0
+        subtitle_bytes = None
+        try:
+            with temporary.open('wb') as target:
+                while chunk := await video.read(1024 * 1024):
+                    size += len(chunk)
+                    digest.update(chunk)
+                    target.write(chunk)
+                target.flush()
+                os.fsync(target.fileno())
+            if not size:
+                raise HTTPException(422, '视频文件为空，请重新选择')
+            if subtitle is not None:
+                if Path(subtitle.filename or '').suffix.lower() != '.srt':
+                    raise HTTPException(422, '字幕文件仅支持 SRT')
+                subtitle_bytes = await subtitle.read(2 * 1024 * 1024 + 1)
+                if not subtitle_bytes or len(subtitle_bytes) > 2 * 1024 * 1024:
+                    raise HTTPException(422, '字幕文件为空或超过 2 MB')
+            queued = _queue_call(
+                import_queue.commit_source,
+                item_id,
+                temporary,
+                extension,
+                size,
+                digest.hexdigest(),
+                subtitle_bytes,
+            )
+            return {'item': import_queue.public_item(queued)}
+        finally:
+            temporary.unlink(missing_ok=True)
+    finally:
+        await video.close()
+        if subtitle is not None:
+            await subtitle.close()
+
+
+@router.patch('/import-queue/items/{item_id}')
+def patch_import_queue_item(item_id: str, body: DurableQueuePatch, request: Request):
+    _require_desktop_queue(request)
+    item = _queue_call(
+        import_queue.patch_item,
+        item_id,
+        source_window=body.source_window,
+        name=body.name,
+    )
+    return {'item': import_queue.public_item(item)}
+
+
+@router.put('/import-queue/items/{item_id}/subtitle')
+async def upload_import_queue_subtitle(
+    item_id: str,
+    request: Request,
+    subtitle: UploadFile = File(...),
+):
+    _require_desktop_queue(request)
+    try:
+        if Path(subtitle.filename or '').suffix.lower() != '.srt':
+            raise HTTPException(422, '字幕文件仅支持 SRT')
+        payload = await subtitle.read(2 * 1024 * 1024 + 1)
+        item = _queue_call(import_queue.commit_subtitle, item_id, payload)
+        return {'item': import_queue.public_item(item)}
+    finally:
+        await subtitle.close()
+
+
+@router.post('/import-queue/control')
+def control_import_queue(body: DurableQueueControl, request: Request):
+    _require_desktop_queue(request)
+    return _queue_call(import_queue.control, body.action)
+
+
+@router.post('/import-queue/items/{item_id}/retry')
+def retry_import_queue_item(item_id: str, request: Request):
+    _require_desktop_queue(request)
+    item = _queue_call(import_queue.retry_item, item_id)
+    return {'item': import_queue.public_item(item)}
+
+
+@router.delete('/import-queue/items/{item_id}')
+def delete_import_queue_item(item_id: str, request: Request):
+    _require_desktop_queue(request)
+    _queue_call(import_queue.delete_item, item_id)
+    return {'deleted': item_id}
+
+
+@router.delete('/import-queue/terminal')
+def clear_import_queue_terminal(request: Request):
+    _require_desktop_queue(request)
+    return {'deleted': _queue_call(import_queue.clear_terminal)}
 
 
 # Same-URL inspect shares one threadpool job so rapid paste does not stack workers.

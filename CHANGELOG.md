@@ -23,6 +23,7 @@
 
 ### Fixes & Improvements
 
+- **Durable Batch Import Queue (Desktop)**: Batch imports now persist their metadata and app-managed source copies in a separate local SQLite ledger, run exactly one full Studio production at a time, survive page/app restarts, pause on unknown outcomes, and keep successful history until the user clears it. Original files can be moved or deleted after upload; unfinished uploads can be re-selected without losing queue order or settings.
 - **Multi-Layer Provider Failover & Gateway Hardening (PR #877, #878, #893)**: Added bounded same-provider preset candidate failover on transient 400/429/5xx/timeout/invalid responses, cross-provider 2-hop escape across already-verified backup connections, 401/402/429 pause-and-resume checkpoints preserving SRT & Step 1–4 progress, and gateway compatibility fixes for PoYo, APIMart (`qwen3.8-flash` default), CometAPI (`gemini-2.5-flash` vision default), and Infistar.
 - **2-Second Save-Time Probe & Certified Setup UI (PR #880, #885, #896)**: Upgraded quick validation to verify real structured JSON (`json_incompatible`) and vision readiness with one-click recommended model switching; added client-side **Recommended · Proven** preset highlights, weak-model hints across all 20 locales, dual-metric Certified Setup SQL, and nightly provider E2E probing.
 - **Ultimate Fallback Chain, Auto-Captions, Checkpoints & Dual-Track ASR (PR #881, #882, #901, #902)**: Added same-language platform auto-caption recovery and deduplication; wired visual→subtitle fallback, minimal-prompt retry, and the deterministic `local_fallback_slicer` with explicit UI badge; added durable `production_checkpoint.json`, wider local LLM budgets (60m/180m/40m) with `JobDurationExceeded` rescue, cloud↔local ASR mutual fallback, subtitle→visual fallback, jittered `file_lock` backoff, and stdlib socketpair noise filtering.
@@ -30,6 +31,7 @@
 
 ### 修复与改进
 
+- **桌面持久批量队列**：批量导入的元数据与应用托管素材副本写入独立本地 SQLite 账本，完整制作严格逐条执行；页面或应用重启后可恢复，未知结果会暂停，成功记录保留到手动清理。完整上传后移动或删除原文件不影响任务，未完成上传可重新选择且不丢失顺序和设置。
 - **多层服务商故障转移与中转网关兼容加固（PR #877、#878、#893）**：为预设模型补齐非鉴权/非欠费异常下的同商多候选切换、跨已验证备用商 2 跳逃生与 401/402/429 保留 SRT/Step1–4 断点续跑；修复 PoYo、APIMart（默认 `qwen3.8-flash`）、CometAPI（视觉默认 `gemini-2.5-flash`）与 Infistar 协议兼容问题。
 - **2 秒保存期探活与认证推荐配置 UI（PR #880、#885、#896）**：升级保存期快速探活为真实 JSON（`json_incompatible`）与视觉实测并支持一键切换推荐模型；全 20 语种接入「推荐 · 实测稳出」预设高亮与弱型号提示，同步落地认证配置分层 SQL 与每晚自动探活。
 - **终极保底切片、自动字幕、持久化断点与双轨 ASR（PR #881、#882、#901、#902）**：补齐平台自动字幕兜底清洗、视觉→纯字幕与极简 Prompt 重试、确定性本地保底切片器及卡片标注；新增 `production_checkpoint.json` 持久化断点、本地模型 60m/180m/40m 预算与超时抢救、云端↔本地 ASR 互备、字幕→视觉兜底、`file_lock` 抖动退避与 socketpair 噪声过滤。

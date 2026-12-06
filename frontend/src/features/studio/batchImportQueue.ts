@@ -3,11 +3,55 @@ import { isVideoFile } from './pasteStart'
 
 export type BatchStatus = 'waiting' | 'uploading' | 'submitted' | 'invalid' | 'blocked' | 'unknown' | 'failed' | 'cancelled'
 export type BatchItem = {
-  id: number; file: File; subtitle: File | null; status: BatchStatus; projectId?: string
+  id: number; clientId: string; file: File; subtitle: File | null; status: BatchStatus; projectId?: string
   duration: number | null; window: 'review' | 'full' | 'first'; issue?: string
 }
 export type BatchSettings = { options: ImportOptions; platforms: string[] }
 export type BatchOutcome = { projectId: string } | { issue: string; status: 'blocked' | 'unknown' | 'failed' }
+
+export type DurableQueueStatus =
+  | 'needs_source' | 'uploading' | 'ready' | 'importing' | 'processing'
+  | 'completed' | 'partial' | 'failed' | 'blocked' | 'unknown' | 'cancelled'
+
+export type DurableQueueItem = {
+  id: string
+  batch_id: string
+  name: string
+  status: DurableQueueStatus
+  issue: string
+  project_id?: string | null
+  duration?: number | null
+  source_window: 'review' | 'first' | 'full'
+  has_managed_source: boolean
+  has_subtitle: boolean
+  created_at: string
+  updated_at: string
+}
+
+export type DurableQueueBatch = {
+  id: string
+  name: string
+  options: ImportOptions
+  created_at: string
+  items: DurableQueueItem[]
+}
+
+export type DurableImportQueue = {
+  desired_state: 'running' | 'paused'
+  last_error: string
+  updated_at: string
+  batches: DurableQueueBatch[]
+  counts: Record<DurableQueueStatus, number>
+}
+
+export type DurableQueueItemInput = {
+  id: string
+  name: string
+  extension: string
+  size?: number | null
+  duration?: number | null
+  source_window: 'review' | 'first' | 'full'
+}
 
 /** Project IDs are opaque single path segments; malformed replies cannot release the next upload. */
 export function isBatchProjectId(value: unknown): value is string {
@@ -43,7 +87,9 @@ export class BatchImportQueue {
   add(files: File[], settings: BatchSettings) {
     if (this.running || this.items.length) return
     this.settings = { options: { ...settings.options, source_window: null }, platforms: [...settings.platforms] }
-    this.items = files.map(file => ({ id: ++this.nextId, file, subtitle: null, duration: null, window: 'review',
+    this.items = files.map(file => ({ id: ++this.nextId,
+      clientId: hasImportOperationRandom() ? importOperationId() : `item-${Date.now()}-${this.nextId}`,
+      file, subtitle: null, duration: null, window: 'review',
       status: isVideoFile(file) && file.size > 0 ? 'waiting' : 'invalid', issue: isVideoFile(file) && file.size > 0 ? undefined : 'batchImport.invalid' }))
     this.notify()
   }
@@ -54,6 +100,11 @@ export class BatchImportQueue {
   }
   cancel(id: number) {
     this.items = this.items.map(item => item.id === id && ['waiting', 'blocked'].includes(item.status) ? { ...item, status: 'cancelled' } : item)
+    this.notify()
+  }
+  block(id: number, issue: string) {
+    this.items = this.items.map(item => item.id === id && ['waiting', 'blocked'].includes(item.status)
+      ? { ...item, status: 'blocked', issue } : item)
     this.notify()
   }
   pause = () => { this.paused = true; this.notify() }

@@ -57,6 +57,8 @@ export interface ImportReadiness {
   ready: boolean
   /** Required by batch submissions so an older backend cannot silently ignore operation IDs. */
   batch_import_receipts?: boolean
+  /** Desktop-only durable queue with app-managed source copies and restart recovery. */
+  persistent_batch_import?: boolean
   /** Coarse hardware tier buckets for telemetry and <=8GB low-spec guardrails. */
   hardware?: HardwareTier | null
   /** Older or partial backends may omit the object or single checks (AUTOCLIP-FRONTEND-C). */
