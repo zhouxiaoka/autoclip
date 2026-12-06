@@ -302,6 +302,8 @@ def _build_plain_fallback_draft(draft: Draft) -> Draft:
 
 
 def _has_render_complexity(draft: Draft, render_kwargs: dict) -> bool:
+    if not isinstance(draft, Draft):
+        return False
     return bool(
         render_kwargs.get('html_template')
         or render_kwargs.get('brand_outro')
