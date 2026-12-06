@@ -135,6 +135,11 @@ def create_app(mode: str = "web") -> FastAPI:
             cleanup_orphan_project_directories()
         except Exception:
             logger.exception("清理无数据库行的残留项目目录失败")
+        try:
+            from backend.services import video_encoder
+            video_encoder.warm_up_encoder_probe()
+        except Exception:
+            logger.debug("跳过硬件编码器后台预探测", exc_info=True)
         
         # 加载 API 密钥到环境变量
         api_key = get_api_key()

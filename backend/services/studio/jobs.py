@@ -290,6 +290,60 @@ def _tracked(stage):
     return wrap
 
 
+def _build_plain_fallback_draft(draft: Draft) -> Draft:
+    """Strip optional overlays/templates/packaging/subtitles for one clean last-resort clip render."""
+    return draft.model_copy(update={
+        'title_style': 'plain',
+        'title_template_version': 1,
+        'title_motion': False,
+        'subtitles': False,
+        'html_template': None,
+        'creator_pack': None,
+        'packaging': None,
+        'caption_mask': None,
+        'audio_tracks': None,
+    })
+
+
+def _has_render_complexity(draft: Draft, render_kwargs: dict) -> bool:
+    if not isinstance(draft, Draft):
+        return False
+    return bool(
+        render_kwargs.get('html_template')
+        or render_kwargs.get('brand_outro')
+        or draft.html_template
+        or draft.packaging is not None
+        or draft.creator_pack is not None
+        or draft.caption_mask is not None
+        or draft.audio_tracks
+        or draft.subtitles
+        or draft.title_style != 'plain'
+        or draft.title_template_version != 1
+    )
+
+
+def _is_plain_fallback_eligible(error: BaseException, draft: Draft, render_kwargs: dict) -> bool:
+    """Allow one degraded plain render retry when a complex clip fails for non-cancellation/non-disk reasons."""
+    from backend.core import project_cancellation
+    from backend.core.job_budget import JobDurationExceeded, budget_expired
+    if isinstance(
+        error,
+        (
+            project_cancellation.JobStopped,
+            project_cancellation.ProjectDeleted,
+            project_cancellation.ServiceRestarted,
+            JobDurationExceeded,
+            FileNotFoundError,
+        ),
+    ):
+        return False
+    if budget_expired():
+        return False
+    if studio_error_code(error) in {'disk', 'cancelled', 'missing_resource', 'server_restarted'}:
+        return False
+    return _has_render_complexity(draft, render_kwargs)
+
+
 def _is_transient_render_error(error: BaseException) -> bool:
     """Transient file-lock / I/O / subprocess timeout errors eligible for one bounded render retry."""
     from backend.core import project_cancellation
@@ -411,16 +465,54 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                     **render_kwargs,
                 )
             except Exception as first_error:
-                if not _is_transient_render_error(first_error):
+                if _is_transient_render_error(first_error):
+                    logger.warning('Studio render transient failure (%s); retrying once', type(first_error).__name__)
+                    import time
+                    time.sleep(0.5)
+                    project_cancellation.checkpoint(project_id)
+                    try:
+                        result = render_draft(
+                            project_id, source(project_id), draft, job_id, report_progress,
+                            **render_kwargs,
+                        )
+                    except Exception as second_error:
+                        if not _is_plain_fallback_eligible(second_error, draft, render_kwargs):
+                            raise
+                        logger.warning(
+                            'Studio render still failed after transient retry (%s); retrying plain safe clip',
+                            type(second_error).__name__,
+                        )
+                        project_cancellation.checkpoint(project_id)
+                        plain_draft = _build_plain_fallback_draft(draft)
+                        result = render_draft(
+                            project_id, source(project_id), plain_draft, job_id, report_progress,
+                            brand_outro=False,
+                        )
+                        if isinstance(result, dict):
+                            warnings = list(result.get('warnings') or [])
+                            note = '部分特效或包装渲染失败，已自动降级为纯净成片导出'
+                            if note not in warnings:
+                                warnings.append(note)
+                            result = {**result, 'warnings': warnings, 'degraded_plain_render': True}
+                elif _is_plain_fallback_eligible(first_error, draft, render_kwargs):
+                    logger.warning(
+                        'Studio clip render failed (%s); retrying once with plain safe clip fallback',
+                        type(first_error).__name__,
+                    )
+                    project_cancellation.checkpoint(project_id)
+                    plain_draft = _build_plain_fallback_draft(draft)
+                    result = render_draft(
+                        project_id, source(project_id), plain_draft, job_id, report_progress,
+                        brand_outro=False,
+                    )
+                    if isinstance(result, dict):
+                        warnings = list(result.get('warnings') or [])
+                        note = '部分特效或包装渲染失败，已自动降级为纯净成片导出'
+                        if note not in warnings:
+                            warnings.append(note)
+                        result = {**result, 'warnings': warnings, 'degraded_plain_render': True}
+                else:
                     raise
-                logger.warning('Studio render transient failure (%s); retrying once', type(first_error).__name__)
-                import time
-                time.sleep(0.5)
-                project_cancellation.checkpoint(project_id)
-                result = render_draft(
-                    project_id, source(project_id), draft, job_id, report_progress,
-                    **render_kwargs,
-                )
         elapsed = round((monotonic() - started) * 1000)
         if isinstance(result, dict) and result.get('template_render'):
             from backend.services.studio.template_telemetry import host_facts, render_event

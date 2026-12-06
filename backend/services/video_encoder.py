@@ -8,19 +8,92 @@ with libx264. `AUTOCLIP_VIDEO_ENCODER=x264` forces software encoding.
 """
 from __future__ import annotations
 
+import json
 import logging
 import math
 import os
+import platform
 import subprocess
 import sys
 import threading
+import time
+import uuid
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
 SOFTWARE = 'libx264'
+_PROBE_TIMEOUT_SECONDS = 6
 _lock = threading.Lock()
 _chosen: str | None = None
 _broken: set[str] = set()
+
+
+def _cache_enabled() -> bool:
+    if os.getenv('AUTOCLIP_DISABLE_ENCODER_PROBE_CACHE') == '1':
+        return False
+    if 'PYTEST_CURRENT_TEST' in os.environ and os.getenv('AUTOCLIP_ENABLE_ENCODER_PROBE_CACHE_IN_TESTS') != '1':
+        return False
+    return True
+
+
+def _default_cache_path() -> Path:
+    try:
+        from backend.core.desktop_config import get_desktop_data_dir
+        base = Path(get_desktop_data_dir())
+    except Exception:  # noqa: BLE001
+        base = Path(os.getenv('AUTOCLIP_DATA_DIR', str(Path.home() / 'Library/Application Support/AutoClip')))
+    return base / 'encoder_probe_cache.json'
+
+
+def _host_fingerprint(ffmpeg: str, candidates: list[str]) -> dict:
+    stat_sig = ''
+    try:
+        st = Path(ffmpeg).stat()
+        stat_sig = f'{st.st_size}:{int(st.st_mtime)}'
+    except OSError:
+        stat_sig = ''
+    return {
+        'platform': sys.platform,
+        'machine': platform.machine(),
+        'ffmpeg': str(ffmpeg),
+        'ffmpeg_stat': stat_sig,
+        'candidates': list(candidates),
+    }
+
+
+def _read_cache(cache_path: Path, fingerprint: dict) -> dict | None:
+    if not cache_path.is_file():
+        return None
+    try:
+        data = json.loads(cache_path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get('fingerprint') != fingerprint:
+        return None
+    enc = data.get('encoder')
+    if not isinstance(enc, str) or not enc:
+        return None
+    return data
+
+
+def _write_cache(cache_path: Path, fingerprint: dict, chosen: str, broken: set[str]) -> None:
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            'fingerprint': fingerprint,
+            'encoder': chosen,
+            'broken': sorted(broken),
+            'probed_at': round(time.time(), 3),
+        }
+        tmp = cache_path.with_name(f'{cache_path.name}.{uuid.uuid4().hex[:8]}.tmp')
+        try:
+            tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding='utf-8')
+            os.replace(tmp, cache_path)
+        finally:
+            tmp.unlink(missing_ok=True)
+    except OSError as exc:
+        logger.debug('Skipping encoder probe cache write: %s', exc)
 
 
 def _candidates() -> list[str]:
@@ -30,33 +103,83 @@ def _candidates() -> list[str]:
 
 
 def _works(ffmpeg: str, encoder: str) -> bool:
-    cmd = [ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=320x568:r=30:d=0.3',
+    cmd = [ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=320x568:r=30:d=0.2',
            *_args(encoder, 320, 568), '-f', 'null', '-']
     try:
-        return subprocess.run(cmd, capture_output=True, timeout=20).returncode == 0
+        return subprocess.run(cmd, capture_output=True, timeout=_PROBE_TIMEOUT_SECONDS).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 
 
+def probe_and_cache_encoder(*, force: bool = False, cache_path: Path | None = None) -> dict:
+    """Probe hardware encoders (0.2s synthetic encode) and persist the result keyed by host fingerprint."""
+    global _chosen
+    if os.getenv('AUTOCLIP_VIDEO_ENCODER', '').strip().lower() in ('x264', 'libx264', 'software'):
+        return {'encoder': SOFTWARE, 'source': 'env_override', 'cached': False}
+    use_cache = cache_path is not None or _cache_enabled()
+    target_cache = cache_path or _default_cache_path()
+    with _lock:
+        from backend.utils.ffmpeg_utils import get_ffmpeg_path
+        ffmpeg = get_ffmpeg_path()
+        cands = _candidates()
+        fp = _host_fingerprint(ffmpeg, cands)
+        if use_cache and not force:
+            cached = _read_cache(target_cache, fp)
+            if cached is not None:
+                cached_broken = {str(b) for b in (cached.get('broken') or []) if isinstance(b, str)}
+                _broken.update(cached_broken)
+                enc = str(cached.get('encoder') or SOFTWARE)
+                if enc == SOFTWARE or (enc in cands and enc not in _broken):
+                    _chosen = enc
+                    logger.info('Video encoder (cached): %s', _chosen)
+                    return {'encoder': _chosen, 'source': 'cache', 'cached': True, 'broken': sorted(_broken)}
+        if force:
+            _chosen = None
+        _chosen = next((name for name in cands if name not in _broken and _works(ffmpeg, name)), SOFTWARE)
+        logger.info('Video encoder: %s', _chosen)
+        if use_cache:
+            _write_cache(target_cache, fp, _chosen, _broken)
+        return {'encoder': _chosen, 'source': 'probed', 'cached': False, 'broken': sorted(_broken)}
+
+
+def warm_up_encoder_probe() -> None:
+    """Best-effort non-blocking first-launch hardware encoder warm-up."""
+    if os.getenv('AUTOCLIP_VIDEO_ENCODER', '').strip().lower() in ('x264', 'libx264', 'software'):
+        return
+    if not _cache_enabled():
+        return
+    threading.Thread(target=probe_and_cache_encoder, name='encoder-probe', daemon=True).start()
+
+
 def encoder() -> str:
-    """The encoder to use now (probed once per process)."""
+    """The encoder to use now (cached on disk by host fingerprint, probed once per machine/ffmpeg)."""
     global _chosen
     if os.getenv('AUTOCLIP_VIDEO_ENCODER', '').strip().lower() in ('x264', 'libx264', 'software'):
         return SOFTWARE
     with _lock:
-        if _chosen is None or _chosen in _broken:
-            from backend.utils.ffmpeg_utils import get_ffmpeg_path
-            ffmpeg = get_ffmpeg_path()
-            _chosen = next((name for name in _candidates() if name not in _broken and _works(ffmpeg, name)), SOFTWARE)
-            logger.info('Video encoder: %s', _chosen)
-        return _chosen
+        if _chosen is not None and _chosen not in _broken:
+            return _chosen
+    return str(probe_and_cache_encoder().get('encoder') or SOFTWARE)
 
 
-def mark_broken(name: str) -> None:
+def mark_broken(name: str, *, cache_path: Path | None = None) -> None:
+    global _chosen
     if name != SOFTWARE:
         with _lock:
             _broken.add(name)
+            if _chosen == name:
+                _chosen = SOFTWARE
+            broken_snapshot = set(_broken)
         logger.warning('Hardware encoder %s failed; using libx264 from now on', name)
+        use_cache = cache_path is not None or _cache_enabled()
+        if use_cache:
+            try:
+                from backend.utils.ffmpeg_utils import get_ffmpeg_path
+                ffmpeg = get_ffmpeg_path()
+                cands = _candidates()
+                _write_cache(cache_path or _default_cache_path(), _host_fingerprint(ffmpeg, cands), SOFTWARE, broken_snapshot)
+            except Exception:  # noqa: BLE001
+                pass
 
 
 STANDARD_FPS = (24, 25, 30, 50, 60)
