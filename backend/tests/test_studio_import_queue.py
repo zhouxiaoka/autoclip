@@ -229,6 +229,20 @@ def test_clean_quit_pauses_running_queue_even_when_it_was_between_items(desktop_
     assert queue["last_error"] == "restart_paused"
 
 
+def test_crash_resume_rebinds_the_next_shutdown_to_the_current_backend_instance(desktop_client, monkeypatch):
+    create(desktop_client, payload(start=True))
+    with import_queue._transaction() as conn:
+        conn.execute("UPDATE control SET last_instance='dead-instance' WHERE singleton=1")
+    monkeypatch.setattr("backend.services.studio.store.INSTANCE", "current-instance")
+    monkeypatch.setattr("backend.services.studio.shutdown_marker.restart_reason", lambda _instance: "crash")
+    import_queue.reconcile_startup()
+    with import_queue.connect() as conn:
+        assert conn.execute("SELECT last_instance FROM control WHERE singleton=1").fetchone()[0] == "current-instance"
+    monkeypatch.setattr("backend.services.studio.shutdown_marker.restart_reason", lambda _instance: "user_quit")
+    import_queue.reconcile_startup()
+    assert import_queue.read_queue()["desired_state"] == "paused"
+
+
 def test_clear_terminal_removes_only_queue_state_and_managed_files(desktop_client, source, tmp_path):
     create(desktop_client)
     desktop_client.put(

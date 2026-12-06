@@ -1036,6 +1036,15 @@ def reconcile_startup() -> dict[str, Any]:
                 claim_instance=None,
                 retry_requested=1 if intentional and (state or _project_exists(project_id)) else 0,
             )
+    current = read_queue()
+    if current["desired_state"] == "running":
+        from backend.services.studio import store
+
+        with _transaction() as conn:
+            conn.execute(
+                "UPDATE control SET last_instance=?,updated_at=? WHERE singleton=1",
+                (store.INSTANCE, _now()),
+            )
     return read_queue()
 
 
