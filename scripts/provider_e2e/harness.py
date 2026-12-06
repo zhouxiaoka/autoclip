@@ -292,7 +292,11 @@ def run_case(
                 time.sleep(0.4)
             backend.kill()
             if restart_after_kill:
-                backend = DesktopBackend(data_dir, python=python)
+                # The fault-injection case asserts that an unexpected kill reconciles to
+                # service_restarted; disable startup auto-resume (#852) so the restarted
+                # backend does not race to complete the job before polling inspects it.
+                extra_env = {'AUTOCLIP_DISABLE_AUTO_RESUME': '1'} if expect == 'service_restarted' else None
+                backend = DesktopBackend(data_dir, python=python, extra_env=extra_env)
                 base_url = backend.start()
                 workspace = poll_workspace(base_url, project_id, timeout=min(60, timeout))
             else:

@@ -52,9 +52,10 @@ def backend_env(data_dir: Path, extra: dict[str, str] | None = None) -> dict[str
 
 
 class DesktopBackend:
-    def __init__(self, data_dir: Path, python: str = sys.executable) -> None:
+    def __init__(self, data_dir: Path, python: str = sys.executable, *, extra_env: dict[str, str] | None = None) -> None:
         self.data_dir = data_dir
         self.python = python
+        self.extra_env = dict(extra_env) if extra_env else None
         self.process: subprocess.Popen[bytes] | None = None
         self.base_url = ''
         self._log = None
@@ -76,7 +77,7 @@ class DesktopBackend:
         self.process = subprocess.Popen(
             [self.python, '-u', '-m', 'backend.desktop_main'],
             cwd=str(ROOT),
-            env=backend_env(self.data_dir),
+            env=backend_env(self.data_dir, self.extra_env),
             stdout=self._out,
             stderr=log,
         )
