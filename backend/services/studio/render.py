@@ -49,8 +49,8 @@ def _mask_captions(graph, band):
 
 def _needs_translation(language, hook, entries):
     """Skip the model call when the hook and captions are already in the target language."""
-    from backend.services.studio.packaging import CJK, KANA, foreign_for, source_language
-    if language not in ('zh', 'en', 'ja'):
+    from backend.services.studio.packaging import ARABIC_SCRIPT, CJK, KANA, LATIN, foreign_for, source_language
+    if language not in ('zh', 'en', 'ja', 'fa'):
         return True
     if entries and source_language([e.get('text', '') for e in entries]) != language:
         return True
@@ -61,6 +61,10 @@ def _needs_translation(language, hook, entries):
             return True
         if language == 'ja' and not (CJK.search(hook) or KANA.search(hook)):
             return True
+        if language == 'fa':
+            arabic_count = len(ARABIC_SCRIPT.findall(hook))
+            if not arabic_count or len(LATIN.findall(hook)) >= arabic_count:
+                return True
     return False
 
 
@@ -151,6 +155,31 @@ def _translate_hook_and_cues(language, hook, entries, warnings):
     if missing > 0:
         warnings.append('部分字幕未能翻译，已保留原文')
     return _apply_cue_translation(hook, entries, title, aligned)
+
+
+def _translate_unedited_packaging_cues(draft: Draft, warnings: list[str]) -> Draft:
+    """Translate untouched source-language cues in editor-scaffolded packaging while keeping user edits."""
+    pack = draft.packaging
+    if not (pack and pack.captions_enabled and pack.cues and pack.audience_language != pack.source_language):
+        return draft
+    target = pack.audience_language
+    if target not in ('zh', 'en', 'ja', 'fa'):
+        return draft
+    unedited_indices = [
+        idx for idx, cue in enumerate(pack.cues)
+        if cue.original and cue.text == cue.original and _needs_translation(target, '', [{'text': cue.text}])
+    ]
+    if not unedited_indices:
+        return draft
+    pending = [{'text': pack.cues[idx].text} for idx in unedited_indices]
+    _translate_hook_and_cues(target, '', pending, warnings)
+    updated_cues = [cue.model_dump() for cue in pack.cues]
+    for pos, idx in enumerate(unedited_indices):
+        translated = str(pending[pos].get('text') or '').strip()
+        if translated:
+            updated_cues[idx]['text'] = translated[:600]
+    from backend.services.studio.models import Packaging
+    return draft.model_copy(update={'packaging': Packaging.model_validate({**pack.model_dump(), 'cues': updated_cues})})
 
 
 def recover_empty_packaging(project_id, draft: Draft, warnings: list[str]) -> Draft:
@@ -321,6 +350,7 @@ def render_draft(project_id, video, draft: Draft, job_id, progress, *, brand_out
     w, h = int(w) // 2 * 2, int(h) // 2 * 2
     warnings = []
     draft = recover_empty_packaging(project_id, draft, warnings)
+    draft = _translate_unedited_packaging_cues(draft, warnings)
     keep_audio = draft.original_audio and audio.has_audio(video)
     if draft.original_audio and not keep_audio:
         warnings.append('原素材没有音轨，本次导出无声')

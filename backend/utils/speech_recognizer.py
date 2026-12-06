@@ -57,6 +57,8 @@ class LanguageCode(str, Enum):
     RUSSIAN = "ru"
     # 阿拉伯文
     ARABIC = "ar"
+    # 波斯文
+    PERSIAN = "fa"
     # 葡萄牙文
     PORTUGUESE = "pt"
     # 意大利文

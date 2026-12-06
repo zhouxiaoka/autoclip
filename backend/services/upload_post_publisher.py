@@ -440,8 +440,9 @@ def publish_clip(req: PublishRequest, config: UploadPostConfig | None = None,
     if clip.get("strategy_id"):
         from backend.services.platform_strategy import platform_strategy
         from backend.services.studio.packaging import foreign_for
-        if platform_strategy(clip["strategy_id"]).audience_language == "en" and foreign_for("en", title):
-            # Never post a Chinese title to an English platform; the publish page asks for one.
+        audience = clip.get("audience_language") or platform_strategy(clip["strategy_id"]).audience_language
+        if audience == "en" and foreign_for("en", title):
+            # Never post a foreign-script title to an English-target platform; the publish page asks for one.
             raise UploadPostError("这个平台的标题需要是英文，请在发布页填写英文标题后再发布")
 
     video_path = Path(export["path"])
