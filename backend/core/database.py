@@ -154,6 +154,7 @@ class RetryingSQLiteSession(Session):
                 time.sleep(delay)
 
     def commit(self) -> None:
+        had_tx = self.in_transaction()
         for attempt, delay in enumerate((*_SQLITE_RETRY_DELAYS, None)):
             try:
                 super().commit()
@@ -161,9 +162,9 @@ class RetryingSQLiteSession(Session):
             except (SAOperationalError, sqlite3.OperationalError) as exc:
                 if delay is None or not is_transient_sqlite_operational_error(exc):
                     raise
-                # If SQLAlchemy already rolled back / deactivated the transaction during flush,
+                # If an active transaction was rolled back / deactivated during flush,
                 # retrying super().commit() would commit an empty transaction and drop rows.
-                if not self.in_transaction():
+                if had_tx and not self.in_transaction():
                     raise
                 logging.getLogger(__name__).warning(
                     'Transient SQLite OperationalError on commit (attempt %d/%d), retrying in %.2fs',
