@@ -2890,5 +2890,7 @@
   "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "Voortgang opgeslagen. Waardeer op of wissel van API-sleutel en klik op Doorgaan om vanaf het controlepunt te hervatten.",
   "字幕识别暂不可用，已自动切换为画面分析继续制作。": "Ondertiteltranscriptie is tijdelijk niet beschikbaar; automatisch overgeschakeld op visuele analyse om door te gaan.",
   "settings.certified.badge": "Aanbevolen · Bewezen",
-  "settings.certified.weak_model_hint": "Dit model loopt vaker vast of geeft ongeldige uitvoer bij gestructureerde clipanalyse. Kies voor hogere betrouwbaarheid een model met Aanbevolen · Bewezen."
+  "settings.certified.weak_model_hint": "Dit model loopt vaker vast of geeft ongeldige uitvoer bij gestructureerde clipanalyse. Kies voor hogere betrouwbaarheid een model met Aanbevolen · Bewezen.",
+  "语音合成 / 音频": "Spraak & audio",
+  "其它类型": "Overige typen"
 }

@@ -2890,5 +2890,7 @@
   "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "İlerleme kaydedildi. Bakiye yükleyin veya API anahtarınızı değiştirin, ardından kaldığınız yerden devam etmek için Devam Et'e tıklayın.",
   "字幕识别暂不可用，已自动切换为画面分析继续制作。": "Altyazı tanıma geçici olarak kullanılamıyor; devam etmek için otomatik olarak görsel analize geçildi.",
   "settings.certified.badge": "Önerilen · Kanıtlanmış",
-  "settings.certified.weak_model_hint": "Bu model yapılandırılmış klip analizinde zaman aşımına veya biçim hatasına daha yatkındır. Daha kararlı sonuç için Önerilen · Kanıtlanmış bir model seçin."
+  "settings.certified.weak_model_hint": "Bu model yapılandırılmış klip analizinde zaman aşımına veya biçim hatasına daha yatkındır. Daha kararlı sonuç için Önerilen · Kanıtlanmış bir model seçin.",
+  "语音合成 / 音频": "Konuşma ve Ses",
+  "其它类型": "Diğer türler"
 }

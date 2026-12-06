@@ -2890,5 +2890,7 @@
   "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "Fortschritt gespeichert. Guthaben aufladen oder API-Key wechseln und auf Weiter klicken, um ab dem Checkpoint fortzufahren.",
   "字幕识别暂不可用，已自动切换为画面分析继续制作。": "Untertiteltranskription ist vorübergehend nicht verfügbar; automatisch auf visuelle Analyse umgeschaltet, um fortzufahren.",
   "settings.certified.badge": "Empfohlen · Bewährt",
-  "settings.certified.weak_model_hint": "Dieses Modell neigt bei strukturierter Clip-Analyse eher zu Timeouts oder Formatfehlern. Für höhere Zuverlässigkeit wählen Sie ein als Empfohlen · Bewährt markiertes Modell."
+  "settings.certified.weak_model_hint": "Dieses Modell neigt bei strukturierter Clip-Analyse eher zu Timeouts oder Formatfehlern. Für höhere Zuverlässigkeit wählen Sie ein als Empfohlen · Bewährt markiertes Modell.",
+  "语音合成 / 音频": "Sprache & Audio",
+  "其它类型": "Weitere Typen"
 }

@@ -1022,6 +1022,9 @@ def gemini_fallback_candidates(
     if not bare.startswith("gemini-"):
         return ()
     if status == 404:
+        if bare.startswith(("gemini-4.", "gemini-4-")):
+            pool = (_GEMINI_3X_PRIMARY_FALLBACK, _GEMINI_3X_LITE_FALLBACK, _GEMINI_3X_SECONDARY_FALLBACK)
+            return tuple(c for c in pool if c != bare)[:3]
         if bare in _GEMINI_RETIRED_PRESET_MODELS or bare.startswith(("gemini-3.", "gemini-3-")):
             pool = (_GEMINI_FALLBACK_MODEL, _GEMINI_3X_LITE_FALLBACK, _GEMINI_LITE_FALLBACK_MODEL)
             return tuple(c for c in pool if c != bare)[:2]

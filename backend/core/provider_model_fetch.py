@@ -194,6 +194,70 @@ def intersect_candidates(live_ids: Sequence[str], candidates: Sequence[str]) -> 
     return out
 
 
+_VERSION_RE = re.compile(
+    r"(?:^|[-_/])(?:gpt-image|gpt|gemini|claude|qwen|deepseek|glm|kimi|llama|mistral|o)[-_ ]?v?(\d+)(?:\.(\d+))?",
+    re.IGNORECASE,
+)
+_SPECIALIZED_LANGUAGE_RE = re.compile(
+    r"(?:^|[-_.])(healthcare|codex|search|realtime|live|audio|tts|transcribe|diarize|embedding|"
+    r"moderation|robotics|computer-use|customtools|deep-research|antigravity|genie|lyria|aqa|"
+    r"decision|whisper|dall-e|sora|veo|imagen|image|preview|exp)(?:$|[-_.])|"
+    r"^gemma-|^chat-latest$|-20\d{2}-\d{2}-\d{2}$",
+    re.IGNORECASE,
+)
+_SPECIALIZED_IMAGE_RE = re.compile(
+    r"(?:^|[-_.])(preview|exp)(?:$|[-_.])|-20\d{2}-\d{2}-\d{2}$",
+    re.IGNORECASE,
+)
+_PRO_TIER_RE = re.compile(r"(?:^|-)pro(?:$|-)", re.IGNORECASE)
+
+
+def _model_version_tuple(model_id: str) -> Optional[tuple[int, int]]:
+    match = _VERSION_RE.search(model_id or "")
+    if not match:
+        return None
+    return int(match.group(1)), int(match.group(2) or 0)
+
+
+def _strictly_newer_live_models(
+    live_ids: Sequence[str],
+    curated: Sequence[str],
+    *,
+    purpose: str,
+    limit: int = 6,
+) -> list[str]:
+    """Promote live general-purpose models whose numeric generation exceeds static preset candidates."""
+    if purpose not in ("analysis", "vision", "image"):
+        return []
+    max_ver = (-1, -1)
+    for name in curated:
+        ver = _model_version_tuple(name)
+        if ver and ver > max_ver:
+            max_ver = ver
+    if max_ver[0] < 0:
+        return []
+    is_image = purpose == "image"
+    excluded = _SPECIALIZED_IMAGE_RE if is_image else _SPECIALIZED_LANGUAGE_RE
+    candidates: list[str] = []
+    for name in live_ids:
+        if excluded.search(name):
+            continue
+        if is_image and "image" not in name.lower():
+            continue
+        ver = _model_version_tuple(name)
+        if ver and ver > max_ver:
+            candidates.append(name)
+    candidates.sort(
+        key=lambda m: (
+            _model_version_tuple(m) or (-1, -1),
+            0 if _PRO_TIER_RE.search(m) else 1,
+            m.lower(),
+        ),
+        reverse=True,
+    )
+    return list(dict.fromkeys(candidates))[:limit]
+
+
 def recommended_by_purpose(provider: str, live_ids: Sequence[str]) -> dict[str, list[str]]:
     from backend.core.provider_presets import get_provider
 
@@ -202,7 +266,10 @@ def recommended_by_purpose(provider: str, live_ids: Sequence[str]) -> dict[str, 
     if not preset:
         return recommended
     for purpose in _PURPOSES:
-        recommended[purpose] = intersect_candidates(live_ids, preset.candidates.get(purpose, ()))
+        curated_spec = preset.candidates.get(purpose, ())
+        matched = intersect_candidates(live_ids, curated_spec)
+        newer = _strictly_newer_live_models(live_ids, curated_spec, purpose=purpose)
+        recommended[purpose] = list(dict.fromkeys([*newer, *matched]))
     return recommended
 
 

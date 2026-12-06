@@ -2890,5 +2890,7 @@
   "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "Postęp zapisany. Doładuj konto lub zmień klucz API, a następnie kliknij Kontynuuj, aby wznowić od punktu kontrolnego.",
   "字幕识别暂不可用，已自动切换为画面分析继续制作。": "Transkrypcja napisów jest chwilowo niedostępna; automatycznie przełączono na analizę wizualną, aby kontynuować.",
   "settings.certified.badge": "Zalecany · Sprawdzony",
-  "settings.certified.weak_model_hint": "Ten model częściej przekracza limit czasu lub zwraca błędny format podczas analizy klipów. Aby uzyskać stabilniejsze wyniki, wybierz model Zalecany · Sprawdzony."
+  "settings.certified.weak_model_hint": "Ten model częściej przekracza limit czasu lub zwraca błędny format podczas analizy klipów. Aby uzyskać stabilniejsze wyniki, wybierz model Zalecany · Sprawdzony.",
+  "语音合成 / 音频": "Mowa i audio",
+  "其它类型": "Inne typy"
 }
