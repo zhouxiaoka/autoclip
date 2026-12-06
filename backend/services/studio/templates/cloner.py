@@ -382,11 +382,71 @@ def make_unique_slug(name_en: str, *, user_root: Path | None = None) -> str:
     return cand
 
 
+def _safe_rmtree(path: Path, *, retries: int = 5, ignore_errors: bool = False) -> None:
+    """Remove a directory tree, tolerating brief Windows AV / video-player file locks."""
+    if not path.exists():
+        return
+    last_exc: OSError | None = None
+    for attempt in range(retries):
+        try:
+            shutil.rmtree(path)
+            return
+        except PermissionError as exc:
+            last_exc = exc
+        except OSError as exc:
+            if getattr(exc, 'winerror', None) not in {5, 32, 33, 145}:
+                if ignore_errors:
+                    return
+                raise
+            last_exc = exc
+        time.sleep(0.08 * (attempt + 1))
+    if ignore_errors:
+        shutil.rmtree(path, ignore_errors=True)
+        return
+    if last_exc is not None:
+        raise last_exc
+
+
+def _replace_with_retry(src: Path, dest: Path, *, retries: int = 5) -> None:
+    """Atomically replace a preview asset on Windows even while a player briefly holds it."""
+    if not src.exists():
+        return
+    last_exc: OSError | None = None
+    for attempt in range(retries):
+        try:
+            os.replace(src, dest)
+            return
+        except PermissionError as exc:
+            last_exc = exc
+        except OSError as exc:
+            if getattr(exc, 'winerror', None) not in {5, 32, 33}:
+                raise
+            last_exc = exc
+        time.sleep(0.08 * (attempt + 1))
+    try:
+        src.unlink(missing_ok=True)
+    except OSError:
+        pass
+    if last_exc is not None:
+        raise last_exc
+
+
 def synthesize_template_dir(template_id: str, bp: StyleBlueprint, dest_dir: Path) -> Path:
     """Deterministically generate a security-compliant, ACMotion-powered template directory."""
     bp = bp.normalized()
     if dest_dir.exists():
-        shutil.rmtree(dest_dir)
+        # Refresh in place so an open Windows <video> handle inside preview/ does not trigger
+        # PermissionError during refine/revert/save; clean stale non-preview entries safely.
+        for child in list(dest_dir.iterdir()):
+            if child.name == 'preview':
+                continue
+            try:
+                if child.is_dir():
+                    _safe_rmtree(child, ignore_errors=True)
+                else:
+                    child.unlink(missing_ok=True)
+            except OSError:
+                pass
     dest_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(_shared_sdk_path(), dest_dir / 'ac-template-sdk.js')
 
@@ -728,13 +788,24 @@ def render_clone_preview(
     mp4 = prev_dir / f'preview{suffix}.mp4'
     webm = prev_dir / f'preview{suffix}.webm'
     poster = prev_dir / f'poster{suffix}.webp'
+    token = uuid.uuid4().hex[:6]
+    mp4_tmp = prev_dir / f'.preview{suffix}.{token}.mp4'
+    webm_tmp = prev_dir / f'.preview{suffix}.{token}.webm'
+    poster_tmp = prev_dir / f'.poster{suffix}.{token}.webp'
     vf = 'scale=270:480:force_original_aspect_ratio=increase,crop=270:480,fps=24,format=yuv420p'
-    subprocess.run([ff, '-y', '-hide_banner', '-loglevel', 'error', '-i', str(rendered), '-an', '-vf', vf,
-                    '-c:v', 'libx264', '-preset', 'fast', '-crf', '28', '-movflags', '+faststart', str(mp4)], check=True)
-    subprocess.run([ff, '-y', '-hide_banner', '-loglevel', 'error', '-i', str(rendered), '-an', '-vf', vf,
-                    '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '40', '-deadline', 'realtime', '-cpu-used', '6', str(webm)], check=True)
-    subprocess.run([ff, '-y', '-hide_banner', '-loglevel', 'error', '-ss', '1.8', '-i', str(rendered), '-vframes', '1',
-                    '-vf', 'scale=270:480', '-c:v', 'libwebp', '-quality', '80', str(poster)], check=True)
+    try:
+        subprocess.run([ff, '-y', '-hide_banner', '-loglevel', 'error', '-i', str(rendered), '-an', '-vf', vf,
+                        '-c:v', 'libx264', '-preset', 'fast', '-crf', '28', '-movflags', '+faststart', str(mp4_tmp)], check=True)
+        _replace_with_retry(mp4_tmp, mp4)
+        subprocess.run([ff, '-y', '-hide_banner', '-loglevel', 'error', '-i', str(rendered), '-an', '-vf', vf,
+                        '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '40', '-deadline', 'realtime', '-cpu-used', '6', str(webm_tmp)], check=True)
+        _replace_with_retry(webm_tmp, webm)
+        subprocess.run([ff, '-y', '-hide_banner', '-loglevel', 'error', '-ss', '1.8', '-i', str(rendered), '-vframes', '1',
+                        '-vf', 'scale=270:480', '-c:v', 'libwebp', '-quality', '80', str(poster_tmp)], check=True)
+        _replace_with_retry(poster_tmp, poster)
+    finally:
+        for tmp_file in (mp4_tmp, webm_tmp, poster_tmp):
+            tmp_file.unlink(missing_ok=True)
     return {'mp4': mp4, 'webm': webm, 'poster': poster}
 
 
@@ -962,25 +1033,16 @@ def save_clone_job(
 
     jdir = _job_dir(job_id)
     src_tpl = jdir / 'tpl' / tid
-    # Preserve existing previews while refreshing template.yaml with final bilingual name
-    prev_backup = jdir / '_prev_backup'
-    if (src_tpl / 'preview').is_dir():
-        if prev_backup.exists():
-            shutil.rmtree(prev_backup)
-        shutil.copytree(src_tpl / 'preview', prev_backup)
-
+    # synthesize_template_dir refreshes source files in place and preserves src_tpl/preview.
     synthesize_template_dir(tid, bp, src_tpl)
-    if prev_backup.is_dir():
-        shutil.copytree(prev_backup, src_tpl / 'preview', dirs_exist_ok=True)
-        shutil.rmtree(prev_backup, ignore_errors=True)
 
     spec = registry.load_folder(src_tpl)
     target_root = user_root if user_root is not None else registry.user_templates_root()
     target_root.mkdir(parents=True, exist_ok=True)
     final_dir = target_root / tid
     if final_dir.exists():
-        shutil.rmtree(final_dir)
-    shutil.copytree(src_tpl, final_dir)
+        _safe_rmtree(final_dir, ignore_errors=True)
+    shutil.copytree(src_tpl, final_dir, dirs_exist_ok=True)
     # Remove secondary _en previews from final installed folder
     for extra in ('preview_en.mp4', 'preview_en.webm', 'poster_en.webp'):
         (final_dir / 'preview' / extra).unlink(missing_ok=True)

@@ -49,7 +49,7 @@ POSTHOG_ONLY_STUDIO_ERROR_CODES = frozenset({
 # Provider answers PostHog already records. They are not crashes.
 # 500 is not in this set: a local model-download failure is tagged 500 and must still
 # be reported. A provider 500 carries upstream_unavailable and is dropped by that tag.
-EXPECTED_PROVIDER_HTTP = frozenset({401, 402, 403, 404, 408, 409, 429, 502, 503, 504})
+EXPECTED_PROVIDER_HTTP = frozenset({400, 401, 402, 403, 404, 408, 409, 429, 502, 503, 504})
 EXPECTED_PROVIDER_UPSTREAM = frozenset({
     "invalid_key", "insufficient_quota", "permission_denied", "model_not_found",
     "bad_endpoint", "rate_limited", "upstream_unavailable", "output_truncated",
@@ -594,6 +594,8 @@ def before_send(event: dict, hint: Optional[dict] = None) -> Optional[dict]:
     tags_preview = event.get("tags") or {}
     if tags_preview.get("error_code") in POSTHOG_ONLY_STUDIO_ERROR_CODES:
         return None
+    if tags_preview.get("error_code") == "disk" and tags_preview.get("phase") == "render":
+        return None  # pre-render local low-disk guard: already shown in UI and recorded in PostHog
     if tags_preview.get("error_code") in UNREPORTED_STUDIO_ERROR_CODES:
         # 1.5.9 1E: one synthetic crash-recovery event per dead instance is allowed through.
         if not (tags_preview.get("crash_recovery") == "true" and tags_preview.get("restart_reason") == "crash"):
@@ -717,6 +719,7 @@ POLLING_FUNCTIONS = frozenset({
     "get_ai_models",
     "workspace",
     "get_projects",
+    "get_project",
     "import_readiness",
     "template_clone_readiness",
     "nle_destinations",

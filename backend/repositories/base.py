@@ -39,14 +39,30 @@ class BaseRepository(Generic[ModelType]):
         Returns:
             创建的模型实例
         """
-        instance = self.model(**kwargs)
-        self.db.add(instance)
-        if auto_commit:
-            self.db.commit()
-        else:
+        if not auto_commit:
+            instance = self.model(**kwargs)
+            self.db.add(instance)
             self.db.flush()
-        self.db.refresh(instance)
-        return instance
+            self.db.refresh(instance)
+            return instance
+
+        import time
+        from backend.core.database import _SQLITE_RETRY_DELAYS, is_transient_sqlite_operational_error
+
+        can_retry = not self.db.in_transaction()
+        for delay in (*_SQLITE_RETRY_DELAYS, None):
+            instance = self.model(**kwargs)
+            self.db.add(instance)
+            try:
+                self.db.commit()
+                self.db.refresh(instance)
+                return instance
+            except Exception as exc:
+                if not can_retry or delay is None or not is_transient_sqlite_operational_error(exc):
+                    raise
+                self.db.rollback()
+                time.sleep(delay)
+        raise RuntimeError("unreachable")
     
     def get_by_id(self, id: str) -> Optional[ModelType]:
         """
