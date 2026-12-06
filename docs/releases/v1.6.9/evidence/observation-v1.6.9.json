@@ -3,7 +3,7 @@
   "commit": "62fe25560fb2d839f9f72d4507a3c490c9025456",
   "build_run_id": 47593793549,
   "started_at": "2026-12-06T02:13:20Z",
-  "ended_at": "2026-12-06T02:18:29Z",
+  "ended_at": "2026-12-06T02:16:27Z",
   "pr_833_sample_gate": "Dual-platform official Pre-release installed-package sample gate (devices >= 1 and completed_flows >= 1 on both windows-x64 and macos-arm64 after build completion; no artificial 6h wait per PR #833).",
   "github_from_app_v169_issues": 0,
   "windows_x64_prerelease_verification": {
