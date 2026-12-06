@@ -7,7 +7,33 @@
 
 ## [未发布]
 
-_（本周尚无改动）_
+### 要点
+
+#### English
+- **End-to-End Failover & Self-Healing Pipeline (`v1.7.0` Reliability Release)**: added bounded same-provider multi-candidate failover, cross-provider auto-escape across verified backup connections (with 401/402/429 pause-and-resume checkpoints), and durable post-analysis checkpoints with local LLM budget rescue so long jobs survive upstream spikes and restarts
+- **2-Second Save-Time JSON & Vision Probe + Certified Setup UI**: settings now verify real structured JSON and vision readiness in 2 seconds with one-click model autofix, highlight proven **Recommended · Proven** presets (keeping active sponsor disclosures transparent across all 20 locales), and gently warn on tiny/unstable models
+- **"Never Come Home Empty-Handed" Fallback Chain & Dual-Track ASR**: automatic platform auto-caption recovery, bidirectional cloud↔local ASR fallback, visual↔subtitle multimodal degradation, and a deterministic local quick-cut fallback slicer (clearly badged and tracked separately via `fallback_origin`) so creators always receive editable clips
+- **Desktop Environment, Download & Per-Clip Render Resilience**: added macOS/Windows wake locks, non-ASCII/long-path safe staging, `<2 GB` disk prechecks, a 5-tier YouTube client ladder with daily rate-limited `yt-dlp` hot updates & rollback, cached hardware-encoder probing, per-clip plain-safe retry with partial delivery, and a 30-scenario Hell Matrix release gate
+
+#### 中文
+- **全链路自动容错与断点自愈（`v1.7.0` 成功率总攻版）**：新增同服务商多候选模型自动故障转移、跨已验证备用商 2 跳自动逃生（含 401/402/429 断点暂停续跑）以及分析后持久化 `production_checkpoint` 与本地长片预算兜底抢救，大幅压低上游抽风与进程重启导致的中断失败
+- **配置保存 2 秒真实 JSON/视觉探活 + 认证推荐配置 UI**：保存设置时用极小 Token 实测真实结构化 JSON 与视觉能力并提供一键切换推荐模型；全 20 语言高亮「推荐 · 实测稳出」认证预设与清晰赞助标识，并对弱型号/不稳定模型给出温和提醒
+- **「永不空手而归」终极保底链与双轨转写互备**：无人工字幕时自动复用并清洗平台自动字幕，打通云端↔本地 ASR 互备与视觉↔字幕多模态降级；大模型持续输出异常时自动启用本地音频能量/语义保底切片（显式标注「快速保底成片 · 可编辑导出」并通过 `fallback_origin` 独立埋点观测）
+- **桌面环境自愈、下载 5 级梯子与逐片保底渲染**：新增 macOS/Windows 防休眠锁、非 ASCII/超长路径安全暂存、`<2 GB` 磁盘预检、YouTube 5 级客户端阶梯与每日限频 `yt-dlp` 热更新回滚、硬件编码器指纹持久化缓存、单片失败降级纯净成片重试与多片部分交付，并建立 30 场景地狱矩阵发版门禁
+
+### Fixes & Improvements
+
+- **Multi-Layer Provider Failover & Gateway Hardening (PR #877, #878, #893)**: Added bounded same-provider preset candidate failover on transient 400/429/5xx/timeout/invalid responses, cross-provider 2-hop escape across already-verified backup connections, 401/402/429 pause-and-resume checkpoints preserving SRT & Step 1–4 progress, and gateway compatibility fixes for PoYo, APIMart (`qwen3.8-flash` default), CometAPI (`gemini-2.5-flash` vision default), and Infistar.
+- **2-Second Save-Time Probe & Certified Setup UI (PR #880, #885, #896)**: Upgraded quick validation to verify real structured JSON (`json_incompatible`) and vision readiness with one-click recommended model switching; added client-side **Recommended · Proven** preset highlights, weak-model hints across all 20 locales, dual-metric Certified Setup SQL, and nightly provider E2E probing.
+- **Ultimate Fallback Chain, Auto-Captions, Checkpoints & Dual-Track ASR (PR #881, #882, #901, #902)**: Added same-language platform auto-caption recovery and deduplication; wired visual→subtitle fallback, minimal-prompt retry, and the deterministic `local_fallback_slicer` with explicit UI badge; added durable `production_checkpoint.json`, wider local LLM budgets (60m/180m/40m) with `JobDurationExceeded` rescue, cloud↔local ASR mutual fallback, subtitle→visual fallback, jittered `file_lock` backoff, and stdlib socketpair noise filtering.
+- **Desktop Environment, Download & Render Hardening + Sentry Sweep (PR #871, #875, #879, #888, #889, #890, #892, #894, #895, #897)**: Fixed Windows SIWC OAuth vision 401 and login polling races; split 15 black-box `validation` errors into explicit catalog codes; fixed `cloner.py` `ContextVar` concurrency, preview clamping, and `OSError`/SQLite retry guards; added Level-4 `libx264` fallback, cached hardware-encoder probe, per-clip plain-safe retry with partial delivery, desktop wake locks, ASCII staging, 5-tier YouTube `yt-dlp` ladder + atomic hot-update rollback, and the 30-scenario Hell Matrix gate (`scripts/verify_success_rate_matrix.py`).
+
+### 修复与改进
+
+- **多层服务商故障转移与中转网关兼容加固（PR #877、#878、#893）**：为预设模型补齐非鉴权/非欠费异常下的同商多候选切换、跨已验证备用商 2 跳逃生与 401/402/429 保留 SRT/Step1–4 断点续跑；修复 PoYo、APIMart（默认 `qwen3.8-flash`）、CometAPI（视觉默认 `gemini-2.5-flash`）与 Infistar 协议兼容问题。
+- **2 秒保存期探活与认证推荐配置 UI（PR #880、#885、#896）**：升级保存期快速探活为真实 JSON（`json_incompatible`）与视觉实测并支持一键切换推荐模型；全 20 语种接入「推荐 · 实测稳出」预设高亮与弱型号提示，同步落地认证配置分层 SQL 与每晚自动探活。
+- **终极保底切片、自动字幕、持久化断点与双轨 ASR（PR #881、#882、#901、#902）**：补齐平台自动字幕兜底清洗、视觉→纯字幕与极简 Prompt 重试、确定性本地保底切片器及卡片标注；新增 `production_checkpoint.json` 持久化断点、本地模型 60m/180m/40m 预算与超时抢救、云端↔本地 ASR 互备、字幕→视觉兜底、`file_lock` 抖动退避与 socketpair 噪声过滤。
+- **桌面环境自愈、下载/渲染加固与 Sentry 清零（PR #871、#875、#879、#888、#889、#890、#892、#894、#895、#897）**：根治 Windows SIWC OAuth 视觉 401 与登录轮询竞态；拆细 15 处黑盒 `validation` 错误码；修复模板克隆 `ContextVar` 并发竞态、预览时长边界与目录/SQLite 重试保护；新增第 4 级纯净 `libx264` 软编兜底、硬件编码缓存、单片纯净重试与部分交付、防休眠锁、ASCII 安全暂存、YouTube 5 级客户端阶梯热更新回滚以及 30 场景地狱矩阵门禁。
 
 ## [1.6.9] - 2026-12-05
 
