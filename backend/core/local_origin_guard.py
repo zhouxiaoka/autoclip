@@ -112,6 +112,15 @@ class LocalOriginGuard:
 
         try:
             await self.app(scope, receive, tracked_send)
+        except RuntimeError as exc:
+            # Starlette FileResponse.__call__ converts pre-header os.stat FileNotFoundError
+            # into RuntimeError("File at path ... does not exist.").
+            msg = str(exc)
+            if not response_started and msg.startswith("File at path ") and msg.endswith(" does not exist."):
+                response = JSONResponse(status_code=404, content={"detail": "文件不存在或已移除"})
+                await response(scope, receive, send)
+                return
+            raise
         except FileNotFoundError:
             # Starlette FileResponse._handle_single_range sends 206 headers before
             # opening the file; if the project or export vanished concurrently,

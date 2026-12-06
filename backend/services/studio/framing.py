@@ -1624,7 +1624,7 @@ def _scan_speakers_subprocess(video: Path, scenes) -> list[dict[str, Any]]:
         raise RuntimeError("人物识别组件未安装")
     scene_list = list(scenes)
     total_sec = sum(max(0.0, float(s.end) - float(s.start)) for s in scene_list)
-    timeout_sec = min(600.0, max(180.0, total_sec * 5.0 + 90.0))
+    timeout_sec = max(180.0, total_sec * 5.0 + 90.0)
     payload = {
         "video": str(video),
         "scenes": [s.model_dump() if hasattr(s, "model_dump") else dict(s) for s in scene_list],

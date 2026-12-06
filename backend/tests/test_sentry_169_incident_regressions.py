@@ -164,10 +164,15 @@ def test_local_origin_guard_handles_vanished_file_before_and_after_headers():
         })
         raise FileNotFoundError("gone after 206 headers")
 
+    async def _vanished_stat_runtime_error(scope, receive, send):
+        raise RuntimeError("File at path /tmp/gone.mp4 does not exist.")
+
     guard_before = LocalOriginGuard(_vanished_before_headers, origins=[], enforce_local_host=False)
+    guard_stat = LocalOriginGuard(_vanished_stat_runtime_error, origins=[], enforce_local_host=False)
     guard_after = LocalOriginGuard(_vanished_after_headers, origins=[], enforce_local_host=False)
 
     sent_before = []
+    sent_stat = []
     sent_after = []
 
     async def _run():
@@ -177,11 +182,14 @@ def test_local_origin_guard_handles_vanished_file_before_and_after_headers():
             return {"type": "http.request", "body": b"", "more_body": False}
 
         await guard_before(scope, _recv, lambda m: sent_before.append(m) or asyncio.sleep(0))
+        await guard_stat(scope, _recv, lambda m: sent_stat.append(m) or asyncio.sleep(0))
         await guard_after(scope, _recv, lambda m: sent_after.append(m) or asyncio.sleep(0))
 
     asyncio.run(_run())
     assert sent_before[0]["type"] == "http.response.start"
     assert sent_before[0]["status"] == 404
+    assert sent_stat[0]["type"] == "http.response.start"
+    assert sent_stat[0]["status"] == 404
     assert sent_after[0]["type"] == "http.response.start"
     assert sent_after[0]["status"] == 206
     assert sent_after[-1] == {"type": "http.response.body", "body": b"", "more_body": False}
