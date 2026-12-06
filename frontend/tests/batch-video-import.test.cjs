@@ -99,6 +99,11 @@ async function fixture(options = {}) {
   }
 }
 async function flush() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) }) }
+function deferred() {
+  let resolve, reject
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
+}
 function button(host, label) { return [...host.querySelectorAll('button')].find(node => node.textContent === label) }
 async function click(node) { assert.ok(node); await act(async () => node.click()); await flush() }
 async function consent(view) { const box = view.host.querySelector('input[type="checkbox"]'); assert.ok(box); await click(box) }
@@ -530,6 +535,97 @@ test('window edit revisions survive a panel remount', async () => {
     await click(button(view.host, 'batchImport.start'))
     assert.equal(view.durable().batches[0].items[1].source_window, 'first')
   } finally { releaseUpload(); releasePatch(); await view.close() }
+})
+
+
+test('an older remote PATCH cannot win after remount and out-of-order responses', async () => {
+  let releaseUpload, enteredUpload
+  const uploading = new Promise(resolve => { enteredUpload = resolve })
+  const uploadGate = new Promise(resolve => { releaseUpload = resolve })
+  const pendingPatches = []
+  const view = await fixture({ persistent: true,
+    queueUpload: async (_id, _file, n) => { if (n === 1) { enteredUpload(); await uploadGate } },
+    patchQueue: async (id, body, n) => {
+      if (n > 2) return
+      const gate = deferred()
+      pendingPatches.push({ id, body, gate })
+      await gate.promise
+    } })
+  try {
+    await view.pick([view.file('a.mp4'), view.file('b.mp4')])
+    await consent(view)
+    await act(async () => button(view.host, 'batchImport.start').click())
+    await uploading
+    await click(button(view.host, 'batchImport.pause'))
+    releaseUpload(); await flush(); await flush()
+
+    const remoteB = view.durable().batches[0].items[1].id
+    const firstWindow = view.host.querySelector(`[data-durable-id="${remoteB}"] select`)
+    firstWindow.value = 'review'
+    await act(async () => firstWindow.dispatchEvent(new window.Event('change', { bubbles: true })))
+    await flush()
+    assert.equal(pendingPatches.length, 1)
+
+    await view.remount()
+    const secondWindow = view.host.querySelector(`[data-durable-id="${remoteB}"] select`)
+    secondWindow.value = 'first'
+    await act(async () => secondWindow.dispatchEvent(new window.Event('change', { bubbles: true })))
+    await flush()
+    assert.equal(pendingPatches.length, 2)
+
+    pendingPatches[1].gate.resolve()
+    await flush(); await flush()
+    assert.equal(view.queue.items[1].window, 'first')
+
+    pendingPatches[0].gate.resolve()
+    await flush(); await flush()
+    assert.equal(view.queue.items[1].window, 'first')
+
+    await consent(view)
+    await click(button(view.host, 'batchImport.start'))
+    assert.equal(view.durable().batches[0].items[1].source_window, 'first')
+  } finally {
+    for (const patch of pendingPatches) patch.gate.resolve()
+    releaseUpload(); await view.close()
+  }
+})
+
+
+test('a failed remote PATCH cannot overwrite a newer local window selection', async () => {
+  let releaseUpload, enteredUpload
+  const uploading = new Promise(resolve => { enteredUpload = resolve })
+  const uploadGate = new Promise(resolve => { releaseUpload = resolve })
+  let patchGate, enteredPatch
+  const patching = new Promise(resolve => { enteredPatch = resolve })
+  const view = await fixture({ persistent: true,
+    queueUpload: async (_id, _file, n) => { if (n === 1) { enteredUpload(); await uploadGate } },
+    patchQueue: async () => { const gate = deferred(); patchGate = gate; enteredPatch(); await gate.promise } })
+  try {
+    await view.pick([view.file('a.mp4'), view.file('b.mp4')])
+    await consent(view)
+    await act(async () => button(view.host, 'batchImport.start').click())
+    await uploading
+    await click(button(view.host, 'batchImport.pause'))
+    releaseUpload(); await flush(); await flush()
+
+    const remoteB = view.durable().batches[0].items[1].id
+    const remoteWindow = view.host.querySelector(`[data-durable-id="${remoteB}"] select`)
+    remoteWindow.value = 'review'
+    await act(async () => remoteWindow.dispatchEvent(new window.Event('change', { bubbles: true })))
+    await patching
+
+    const localWindow = view.host.querySelector(`[data-batch-id="${view.queue.items[1].id}"] select`)
+    localWindow.value = 'first'
+    await act(async () => localWindow.dispatchEvent(new window.Event('change', { bubbles: true })))
+    patchGate.reject(new Error('STALE PATCH ERROR'))
+    await flush(); await flush()
+
+    assert.equal(view.queue.items[1].window, 'first')
+    assert.equal(view.host.textContent.includes('STALE PATCH ERROR'), false)
+  } finally {
+    patchGate?.resolve()
+    releaseUpload(); await view.close()
+  }
 })
 
 

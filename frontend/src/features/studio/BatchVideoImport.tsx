@@ -334,10 +334,17 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
     ? remote.batches.flatMap(batch => Array.isArray(batch.items) ? batch.items : [])
     : []
   const terminalCount = remoteItems.filter(item => ['completed', 'partial', 'failed', 'cancelled'].includes(item.status)).length
-  const refreshAfterRemoteAction = async (action: () => Promise<unknown>) => {
+  const refreshAfterRemoteAction = async (
+    action: () => Promise<unknown>,
+    isCurrent: () => boolean = () => true,
+  ) => {
     setPersistentBusy(true)
-    try { await action(); await refreshQueue() }
-    catch (cause) { setError(errorText(cause)) }
+    try {
+      await action()
+      if (isCurrent()) await refreshQueue()
+    } catch (cause) {
+      if (isCurrent()) setError(errorText(cause))
+    }
     finally { setPersistentBusy(false) }
   }
   const pauseSubmission = async () => {
@@ -430,11 +437,14 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
               <select aria-label={t('batchImport.window')} value={item.source_window} disabled={persistentBusy}
                 onChange={event => {
                   const sourceWindow = event.target.value as DurableQueueItem['source_window']
-                  const revision = queue.windowRevision(item.id)
-                  void refreshAfterRemoteAction(async () => {
-                    await studioApi.patchImportQueueItem(item.id, { source_window: sourceWindow })
-                    queue.syncWindow(item.id, sourceWindow, revision)
-                  })
+                  const requestRevision = queue.bumpWindowRevision(item.id)
+                  void refreshAfterRemoteAction(
+                    async () => {
+                      await studioApi.patchImportQueueItem(item.id, { source_window: sourceWindow })
+                      queue.syncWindow(item.id, sourceWindow, requestRevision)
+                    },
+                    () => queue.windowRevision(item.id) === requestRevision,
+                  )
                 }}>
                 <option value="review">{t('batchImport.windowAuto')}</option>
                 <option value="first">{t('batchImport.windowFirst')}</option>

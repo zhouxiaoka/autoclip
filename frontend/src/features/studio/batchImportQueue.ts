@@ -99,13 +99,18 @@ export class BatchImportQueue {
     if (this.running) return
     const target = this.items.find(item => item.id === id && ['waiting', 'blocked'].includes(item.status))
     if (target && changes.window !== undefined) {
-      this.windowRevisions[target.clientId] = (this.windowRevisions[target.clientId] ?? 0) + 1
+      this.bumpWindowRevision(target.clientId)
     }
     this.items = this.items.map(item => item.id === id && ['waiting', 'blocked'].includes(item.status) ? { ...item, ...changes, status: 'waiting', issue: undefined } : item)
     this.notify()
   }
   windowRevision(clientId: string) {
     return this.windowRevisions[clientId] ?? 0
+  }
+  bumpWindowRevision(clientId: string) {
+    const revision = this.windowRevision(clientId) + 1
+    this.windowRevisions[clientId] = revision
+    return revision
   }
   syncWindow(clientId: string, window: BatchItem['window'], expectedRevision: number) {
     if (this.windowRevision(clientId) !== expectedRevision) return false
