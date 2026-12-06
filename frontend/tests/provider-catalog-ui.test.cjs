@@ -77,16 +77,50 @@ test('catalog renders recommended / popular / local and keeps more collapsed', (
   assert.match(textOf(api88), /settings\.providers\.configure/)
   deepseek.props.onClick()
   assert.deepEqual(opened, ['deepseek'])
-  assert.ok(flatten(deepseek).some(node => node.props && node.props['data-success-tier'] === 'high'))
-  assert.ok(flatten(deepseek).some(node => node.props && node.props['data-latency-tier'] === 'under_5m'))
   const gemini = cards.find(node => node.props['data-provider-id'] === 'gemini')
   const openai = cards.find(node => node.props['data-provider-id'] === 'openai')
-  assert.ok(flatten(gemini).some(node => node.props && node.props['data-caveat-key'] === 'settings.providers.caveat.gemini_free_rpm'))
-  assert.ok(flatten(openai).some(node => node.props && node.props['data-caveat-key'] === 'settings.providers.caveat.openai_network'))
   const seed = cards.find(node => node.props['data-provider-id'] === 'seed')
-  assert.equal(flatten(seed).some(node => node.props && node.props['data-success-tier']), false)
+  // Keep catalog cards concise and uniform: quality tiers & caveats live on ProviderDetail, not on grid cards.
+  for (const card of [deepseek, gemini, openai, seed]) {
+    assert.equal(flatten(card).some(node => node.props && node.props['data-success-tier']), false)
+    assert.equal(flatten(card).some(node => node.props && node.props['data-latency-tier']), false)
+    assert.equal(flatten(card).some(node => node.props && node.props['data-caveat-key']), false)
+  }
   assert.equal(recommendedIds.includes('gemini'), false)
   assert.equal(recommendedIds.includes('openai'), false)
+})
+
+test('provider detail still displays quality tiers and caveats for deepseek, gemini, and openai', () => {
+  const Detail = loadDetail({
+    '../../i18n': i18n, '../../ui': ui,
+    '../../utils/externalLinks': { openExternalLink: () => {} },
+    '../../components/SpeechRecognitionConfig': { default: () => null },
+    './ProviderFields': { default: () => null },
+    './ModelPicker': { default: () => null },
+    './EndpointProviderSetup': { default: () => null },
+    './SenseVoiceConfig': { default: () => null },
+    './TrialRunPanel': { default: () => null },
+    './SubscriptionProviderDetail': { default: () => null },
+  })
+  const presets = loadTs('providerPresets.ts')
+  const store = {
+    settings,
+    lists: {},
+    busy: {},
+    listErrors: {},
+    update: () => {},
+    editConnection: () => {},
+    ensureCatalogProvider: () => 'c1',
+  }
+  const dsTree = Detail({ preset: presets.getProvider('deepseek'), m: store, onBack: () => {} })
+  assert.ok(flatten(dsTree).some(node => node.props && node.props['data-success-tier'] === 'high'))
+  assert.ok(flatten(dsTree).some(node => node.props && node.props['data-latency-tier'] === 'under_5m'))
+
+  const geminiTree = Detail({ preset: presets.getProvider('gemini'), m: store, onBack: () => {} })
+  assert.ok(flatten(geminiTree).some(node => node.props && node.props['data-caveat-key'] === 'settings.providers.caveat.gemini_free_rpm'))
+
+  const openaiTree = Detail({ preset: presets.getProvider('openai'), m: store, onBack: () => {} })
+  assert.ok(flatten(openaiTree).some(node => node.props && node.props['data-caveat-key'] === 'settings.providers.caveat.openai_network'))
 })
 
 test('custom gateways are editable without a repair warning', () => {

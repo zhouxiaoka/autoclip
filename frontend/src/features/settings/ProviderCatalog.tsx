@@ -8,7 +8,6 @@ import {
   isCatalogConfigured, isCatalogConnected, shouldExpandMore, unmatchedCompatibleConnections, type LocalAsrReady,
 } from './providerCatalogView'
 import { providerIcon } from './providerIcons'
-import ProviderQualityMarks from './providerQualityMarks'
 import { certifiedBadgeText, isCertifiedProvider } from './certifiedPresets'
 import { promotionAllowsUpsell, promotionBadge, promotionRecommends, promotionRegisterUrl } from './sponsorPromoState'
 
@@ -147,7 +146,6 @@ function ProviderCard({
             ))}
           </span>
         )}
-        <ProviderQualityMarks preset={preset} />
       </span>
       <span className="ac-provider-card-action">
         {connected
