@@ -840,6 +840,10 @@
     "studio_hook_applied": {
       "status": "keep",
       "domain": "studio"
+    },
+    "llm_provider_failover": {
+      "status": "keep",
+      "domain": "llm"
     }
   }
 }

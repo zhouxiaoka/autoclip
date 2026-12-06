@@ -127,6 +127,20 @@ export function failurePlan(info: FailureInfo, canRetry: boolean, returnedFromSe
   return finish({ message: card.reason, step: card.step, billing: card.billing, destination: action.destination, actionKind: 'settings', buttons })
 }
 
+const PAUSE_RESUME_CODES = new Set([
+  'invalid_key',
+  'llm_auth_invalid',
+  'authentication',
+  'insufficient_quota',
+  'rate_limited',
+])
+
+export function isResumablePauseFailure(info: FailureInfo, resumePoint?: ResumePoint): boolean {
+  if (!resumePoint?.point || resumePoint.point === 'none') return false
+  const code = String(info.error_code || '').toLowerCase()
+  return PAUSE_RESUME_CODES.has(code)
+}
+
 export default function FailureActions({
   info, canRetry, returnedFromSettings, busy, retrying, onRetry, onSettings, repeatFailure, children,
   switchOptions, onSwitchModel, onRecharge, resumePoint, onFreshRetry,
@@ -176,6 +190,11 @@ export default function FailureActions({
   }
   return <>
     <FailureCopyText step={plan.step} reason={plan.message} billing={plan.billing} />
+    {isResumablePauseFailure(info, resumePoint) && (
+      <p className="studio-output-hint" role="status">
+        {t('已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑')}
+      </p>
+    )}
     {plan.actionKind === 'settings' && plan.message === ADD_PROVIDER_HINT ? null : null}
     <div className="studio-actions">
       {plan.buttons.map(b => (

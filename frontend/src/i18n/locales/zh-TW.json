@@ -2883,5 +2883,6 @@
   "publish.connectors.gateway_switcher": "選擇海外聚合通道",
   "publish.connectors.upload_post_desc": "支援多平台一鍵直發、定時排程與多 Profile 帳號組管理（支援 YouTube / TikTok / Instagram / X / LinkedIn / Threads / Bluesky）。",
   "停止制作": "停止製作",
-  "已手动停止处理，可随时重试。": "已手動停止處理，可隨時重試。"
+  "已手动停止处理，可随时重试。": "已手動停止處理，可隨時重試。",
+  "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "已保留目前進度，儲值或切換 Key 後點擊「繼續」即可斷點續跑"
 }

@@ -10,6 +10,10 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 STAMP_NAME = 'pipeline_stamp.json'
+PAUSE_CHECKPOINT_FILE = 'pause_checkpoint.json'
+PAUSE_ERROR_CODES = frozenset({
+    'invalid_key', 'llm_auth_invalid', 'authentication', 'insufficient_quota', 'rate_limited',
+})
 
 # Ordered model steps for the legacy four-step path (clips_only falls back here).
 STEP_ARTIFACTS: tuple[tuple[str, str], ...] = (
@@ -226,6 +230,33 @@ def first_missing_step(metadata_dir: Path) -> str | None:
     return None
 
 
+def write_pause_checkpoint(metadata_dir: Path, reason_code: str) -> dict[str, Any] | None:
+    """Persist a resumable pause marker on 401/402/429 so completed SRT & step artifacts survive key/provider swap."""
+    code = (reason_code or '').strip().lower()
+    if code not in PAUSE_ERROR_CODES:
+        return None
+    meta = Path(metadata_dir)
+    meta.mkdir(parents=True, exist_ok=True)
+    payload = {'reason_code': code, 'schema': 1}
+    (meta / PAUSE_CHECKPOINT_FILE).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding='utf-8')
+    return payload
+
+
+def read_pause_checkpoint(metadata_dir: Path) -> dict[str, Any] | None:
+    path = Path(metadata_dir) / PAUSE_CHECKPOINT_FILE
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) and data.get('reason_code') in PAUSE_ERROR_CODES else None
+    except (OSError, ValueError):
+        return None
+
+
+def clear_pause_checkpoint(metadata_dir: Path) -> None:
+    (Path(metadata_dir) / PAUSE_CHECKPOINT_FILE).unlink(missing_ok=True)
+
+
 def decide_resume(
     *,
     video: Path,
@@ -263,12 +294,16 @@ def decide_resume(
         }
 
     stamp = read_stamp(metadata_dir)
+    pause_cp = read_pause_checkpoint(metadata_dir)
     resolved_srt = find_reusable_srt(video, srt, metadata_dir)
     skip_transcription = srt_reusable(video, resolved_srt, stamp, metadata_dir=metadata_dir)
     srt_path_str = str(resolved_srt) if (skip_transcription and resolved_srt is not None) else None
-    stamp_ok = model_matches(stamp, prompt_files)
+    # Axe 5: resuming from a 401/402/429 pause preserves completed step artifacts even after key/provider swap.
+    stamp_ok = True if pause_cp is not None else model_matches(stamp, prompt_files)
 
-    if not stamp_ok and invalidate:
+    if pause_cp is not None and invalidate:
+        clear_pause_checkpoint(metadata_dir)
+    elif not stamp_ok and invalidate:
         # P1 #7: invalidate stale step2/3/4 from the previous model/prompt.
         # Keep SRT + stamp (stamp is rewritten after the next successful step).
         # Only the adapter write path passes invalidate=True; read/polling must not.

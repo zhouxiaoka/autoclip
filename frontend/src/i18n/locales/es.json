@@ -2883,5 +2883,6 @@
   "publish.connectors.gateway_switcher": "Seleccionar pasarela de publicación global",
   "publish.connectors.upload_post_desc": "Admite publicación multiplataforma inmediata, programación y gestión de múltiples perfiles (YouTube, TikTok, Instagram, X, LinkedIn, Threads, Bluesky).",
   "停止制作": "Detener generación",
-  "已手动停止处理，可随时重试。": "Procesamiento detenido manualmente. Puedes reintentar en cualquier momento."
+  "已手动停止处理，可随时重试。": "Procesamiento detenido manualmente. Puedes reintentar en cualquier momento.",
+  "已保留当前进度，充值或切换 Key 后点击「继续」即可断点续跑": "Progreso guardado. Recarga o cambia tu clave API y haz clic en Continuar para reanudar desde el punto guardado."
 }

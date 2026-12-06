@@ -1,0 +1,214 @@
+"""Cross-Provider Auto-Escape Chain (v1.7.0 Axe 5).
+
+When the active primary provider exhausts its own retries and same-provider candidates
+due to an account/outage error (401/402/403/429/502/503/504/timeout/connection/bad_endpoint),
+attempts bounded failover across other *already-verified* (`validation_status == 'ok'`)
+connections configured by the user:
+  1. Verified backup cloud connections (certified tier first: deepseek/dashscope/seed/apimart)
+  2. Verified local connections (ollama / lmstudio / local compatible)
+
+Strictly bounded to MAX_CROSS_PROVIDER_HOPS (2), never mutates saved user settings,
+and emits sanitized `llm_provider_failover` telemetry (`failover_from_provider` /
+`failover_to_provider`) without ever logging keys or URLs.
+"""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import Any
+
+from backend.core.job_budget import JobDurationExceeded
+from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
+from backend.core.upstream_errors import UpstreamErrorType, classify_exception
+
+logger = logging.getLogger(__name__)
+
+MAX_CROSS_PROVIDER_HOPS = 2
+_CERTIFIED_PROVIDERS = frozenset({'deepseek', 'dashscope', 'seed', 'apimart'})
+_LOCAL_PROVIDERS = frozenset({'ollama', 'lmstudio'})
+_FAILOVER_ERROR_TYPES = frozenset({
+    UpstreamErrorType.INVALID_KEY,
+    UpstreamErrorType.PERMISSION_DENIED,
+    UpstreamErrorType.INSUFFICIENT_QUOTA,
+    UpstreamErrorType.RATE_LIMITED,
+    UpstreamErrorType.UPSTREAM_UNAVAILABLE,
+    UpstreamErrorType.TIMEOUT,
+    UpstreamErrorType.CONNECTION,
+    UpstreamErrorType.BAD_ENDPOINT,
+})
+
+
+@dataclass(frozen=True)
+class BackupCandidate:
+    connection: Any
+    provider_slug: str
+    model: str
+    tier_rank: int  # 0 = certified cloud, 1 = other cloud, 2 = local
+
+
+def should_failover_across_providers(error: BaseException) -> bool:
+    """True when primary provider is down / unauthorized / out of quota / rate-limited."""
+    if isinstance(error, (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded)):
+        return False
+    info = classify_exception(error)
+    return info.error_type in _FAILOVER_ERROR_TYPES
+
+
+def _pick_backup_model(connection: Any, settings: Any) -> str:
+    """Choose a valid analysis model for a verified backup connection."""
+    from backend.core.provider_presets import get_provider
+
+    # If the user explicitly assigned this connection to vision or another language slot, prefer it.
+    for slot_name in ('analysis', 'vision'):
+        slot = getattr(settings, slot_name, None)
+        if slot is not None and getattr(slot, 'connection_id', None) == connection.id and getattr(slot, 'model', ''):
+            return str(slot.model).strip()
+
+    # Check user's enabled_model_ids or custom_models.
+    for mid in (getattr(connection, 'enabled_model_ids', None) or ()):
+        if isinstance(mid, str) and mid.strip():
+            return mid.strip()
+    for custom in (getattr(connection, 'custom_models', None) or ()):
+        if getattr(custom, 'enabled', True) and 'language' in (getattr(custom, 'types', None) or ('language',)):
+            cid = str(getattr(custom, 'id', '') or '').strip()
+            if cid:
+                return cid
+
+    slug = (getattr(connection, 'catalog_provider_id', '') or getattr(connection, 'provider', '') or '').strip().lower()
+    preset = get_provider(slug)
+    if preset is not None:
+        if preset.default_model:
+            return preset.default_model
+        candidates = (preset.candidates or {}).get('analysis') or ()
+        if candidates:
+            return candidates[0]
+    return ''
+
+
+def _connection_has_usable_auth(connection: Any) -> bool:
+    from backend.core.llm_providers import is_local_url
+    from backend.core.provider_presets import get_provider
+
+    slug = (getattr(connection, 'provider', '') or '').strip().lower()
+    if slug in _LOCAL_PROVIDERS:
+        return bool((getattr(connection, 'base_url', '') or '').strip())
+    if slug == 'chatgpt_subscription':
+        return False  # OAuth subscription uses its own transport; skip for generic backup
+    preset = get_provider(slug)
+    if preset is not None and 'language' not in (preset.capabilities or ()):
+        return False
+    if is_local_url(getattr(connection, 'base_url', '') or ''):
+        return True
+    has_key = bool((getattr(connection, 'api_key', '') or '').strip())
+    has_hdr = bool(getattr(connection, 'http_headers', None))
+    return has_key or has_hdr
+
+
+def backup_analysis_connections(
+    settings: Any,
+    active_connection_id: str | None = None,
+    *,
+    active_provider: str | None = None,
+    max_hops: int = MAX_CROSS_PROVIDER_HOPS,
+) -> list[BackupCandidate]:
+    """Return ordered verified backup analysis connections: certified cloud -> other cloud -> local."""
+    from backend.core.llm_providers import is_local_url
+
+    if settings is None:
+        return []
+    connections = getattr(settings, 'connections', None) or []
+    if len(connections) < 2:
+        return []
+
+    active_id = (active_connection_id or '').strip()
+    if not active_id and getattr(settings, 'analysis', None) is not None:
+        active_id = str(getattr(settings.analysis, 'connection_id', '') or '').strip()
+
+    found: list[BackupCandidate] = []
+    seen_ids: set[str] = set()
+    for conn in connections:
+        cid = str(getattr(conn, 'id', '') or '').strip()
+        if not cid or cid == active_id or cid in seen_ids:
+            continue
+        if getattr(conn, 'validation_status', '') != 'ok':
+            continue
+        if getattr(conn, 'quota_exhausted_at', None):
+            continue
+        if not _connection_has_usable_auth(conn):
+            continue
+        model = _pick_backup_model(conn, settings)
+        if not model:
+            continue
+        slug = (getattr(conn, 'catalog_provider_id', '') or getattr(conn, 'provider', '') or '').strip().lower()
+        base_url = (getattr(conn, 'base_url', '') or '').strip()
+        is_local = slug in _LOCAL_PROVIDERS or is_local_url(base_url)
+        if is_local:
+            tier = 2
+        elif slug in _CERTIFIED_PROVIDERS:
+            tier = 0
+        else:
+            tier = 1
+        seen_ids.add(cid)
+        found.append(BackupCandidate(connection=conn, provider_slug=slug or 'compatible', model=model, tier_rank=tier))
+
+    found.sort(key=lambda item: item.tier_rank)
+    return found[: max(0, max_hops)]
+
+
+def create_provider_for_backup(candidate: BackupCandidate):
+    """Instantiate an isolated LLMProvider for a backup connection without mutating global settings."""
+    from backend.core.cloud_presets import resolve_cloud_preset
+    from backend.core.llm_providers import LLMProviderFactory, ProviderType
+    from backend.core.provider_url import normalize_provider_base_url
+
+    conn = candidate.connection
+    raw_provider = (getattr(conn, 'provider', '') or 'compatible').strip().lower()
+    api_key = (getattr(conn, 'api_key', '') or '').strip()
+    base_url = (getattr(conn, 'base_url', '') or '').strip()
+    extra_kwargs: dict[str, Any] = {}
+    if getattr(conn, 'http_headers', None):
+        extra_kwargs['http_headers'] = dict(conn.http_headers)
+    if getattr(conn, 'extra_body', None):
+        extra_kwargs['extra_body'] = dict(conn.extra_body)
+
+    if raw_provider == 'dashscope':
+        ptype = ProviderType.DASHSCOPE
+    elif raw_provider == 'gemini':
+        ptype = ProviderType.GEMINI
+    elif raw_provider == 'anthropic':
+        ptype = ProviderType.ANTHROPIC
+    else:
+        ptype = ProviderType.OPENAI
+        if not base_url:
+            _transport, resolved_base, _preset = resolve_cloud_preset(raw_provider)
+            base_url = resolved_base or ''
+        if base_url:
+            base_url = normalize_provider_base_url(base_url, raw_provider)
+            extra_kwargs['base_url'] = base_url
+        extra_kwargs['is_custom_endpoint'] = raw_provider not in ('openai',)
+
+    return LLMProviderFactory.create_provider(
+        ptype,
+        api_key or 'local',
+        candidate.model,
+        **extra_kwargs,
+    )
+
+
+def emit_provider_failover(from_provider: str, to_provider: str, *, reason: str = '') -> None:
+    """Emit sanitized cross-provider failover telemetry (PostHog + log, zero secrets)."""
+    src = (from_provider or 'unknown').strip().lower() or 'unknown'
+    dst = (to_provider or 'unknown').strip().lower() or 'unknown'
+    logger.warning('Cross-provider failover succeeded: %s -> %s (reason=%s)', src, dst, reason or 'upstream_error')
+    try:
+        from backend.core import llm_emit
+        llm_emit._submit_event(
+            'llm_provider_failover',
+            {
+                'failover_from_provider': src,
+                'failover_to_provider': dst,
+                **({'reason': reason[:64]} if reason else {}),
+            },
+        )
+    except Exception:  # noqa: BLE001 - telemetry is strictly best-effort
+        pass
