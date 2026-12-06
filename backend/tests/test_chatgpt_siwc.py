@@ -813,7 +813,7 @@ def test_siwc_ai_models_test_with_vision_uses_oauth_responses_transport(siwc_env
         content_str = json.dumps(input_messages)
         if "dominant color" in content_str:
             return ort.ResponsesResult(content='{"color":"red"}', model=model)
-        return ort.ResponsesResult(content="OK", model=model)
+        return ort.ResponsesResult(content='{"ok": true}', model=model)
 
     monkeypatch.setattr(ort, "call_responses_stream", _fake_responses_stream)
 
@@ -832,7 +832,7 @@ def test_siwc_ai_models_test_with_vision_uses_oauth_responses_transport(siwc_env
     def _reject_vision(*, api_base, model, input_messages, token_provider, **kwargs):
         if "dominant color" in json.dumps(input_messages):
             raise ort.ResponsesModalityUnsupportedError("image input not supported", http_status=400)
-        return ort.ResponsesResult(content="OK", model=model)
+        return ort.ResponsesResult(content='{"ok": true}', model=model)
 
     monkeypatch.setattr(ort, "call_responses_stream", _reject_vision)
     rejected = test_connection_assignment(body)

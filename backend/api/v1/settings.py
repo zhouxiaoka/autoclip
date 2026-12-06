@@ -348,10 +348,10 @@ def test_connection_assignment(body: ConnectionTestRequest):
             if not (isinstance(vision, dict) and (vision.get('success') or vision.get('ok'))):
                 payload = result.as_api()
                 rec = dict(payload.get('recommended') or {})
-                vision_alts = [m for m in (rec.get('vision') or []) if m != effective_model]
+                vision_alts = [m for m in (rec.get('vision') or []) if m != tested_model]
                 if not vision_alts:
                     from backend.core.provider_presets import candidates_for
-                    pool = [m for m in candidates_for(connection.provider, 'vision') if m != effective_model]
+                    pool = [m for m in candidates_for(connection.provider, 'vision') if m != tested_model]
                     if result.model_ids:
                         known = set(result.model_ids)
                         vision_alts = [m for m in pool if m in known][:3] or pool[:3]
