@@ -481,6 +481,8 @@
   "确认删除": "Xác nhận xóa",
   "确定要删除这个任务吗？删除后无法恢复。": "Xóa tác vụ này? Hành động này không thể hoàn tác.",
   "任务已删除: {{value1}}": "Đã xóa tác vụ: {{value1}}",
+  "当前模型未能稳定返回结构化 JSON，建议一键切换为推荐模型后再生成。": "Mô hình này không trả về JSON có cấu trúc ổn định. Hãy chuyển sang mô hình được đề xuất trước khi tạo.",
+  "一键切换为 {{model}} 并重测": "Chuyển sang {{model}} và kiểm tra lại",
   "任务名称": "Tên tác vụ",
   "执行中": "Đang chạy",
   "当前步骤": "Bước hiện tại",

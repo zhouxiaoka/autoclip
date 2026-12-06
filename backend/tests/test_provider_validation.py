@@ -99,8 +99,8 @@ def test_gemini_validation_keeps_saved_root_and_selects_transport(monkeypatch, p
         if provider == 'gemini':
             assert headers['x-goog-api-key'] == 'test-only-key'
             assert 'Authorization' not in headers
-            return _FakeResponse(200, {'candidates': [{'content': {'parts': [{'text': 'ok'}]}, 'finishReason': 'STOP'}]})
-        return _FakeResponse(200, {'choices': [{'message': {'content': 'ok'}}]})
+            return _FakeResponse(200, {'candidates': [{'content': {'parts': [{'text': '{"ok":true}'}]}, 'finishReason': 'STOP'}]})
+        return _FakeResponse(200, {'choices': [{'message': {'content': '{"ok":true}'}}]})
 
     _patch_httpx(monkeypatch, handler)
     result = validate_connection(ai.Connection(
@@ -124,7 +124,7 @@ def test_missing_v1_is_normalized_and_models_404_still_probes_chat(monkeypatch):
         if method == 'GET':
             assert url == 'https://gw.example/v1/models'
             return _FakeResponse(404, {'error': {'message': 'not found'}})
-        return _FakeResponse(200, {'choices': [{'message': {'content': 'ok'}}]})
+        return _FakeResponse(200, {'choices': [{'message': {'content': '{"ok":true}'}}]})
 
     _patch_httpx(monkeypatch, handler)
     result = validate_connection(_connection(base_url='https://gw.example'), 'gpt-4o-mini')
@@ -164,7 +164,7 @@ def test_infistar_api_host_reaches_validation_probes(monkeypatch):
         calls.append((method, url))
         if method == 'GET':
             return _FakeResponse(200, {'data': [{'id': 'fixture-model'}]})
-        return _FakeResponse(200, {'choices': [{'message': {'content': 'ok'}}]})
+        return _FakeResponse(200, {'choices': [{'message': {'content': '{"ok":true}'}}]})
 
     _patch_httpx(monkeypatch, handler)
     result = validate_connection(_connection(base_url='https://infistar.ai/v1'), 'fixture-model')
@@ -238,7 +238,7 @@ def test_success_probes_with_about_sixteen_tokens_and_returns_models(monkeypatch
             assert 'sk-test-key' in (headers or {}).get('Authorization', '')
             return _FakeResponse(200, {'data': [{'id': 'gpt-4o-mini'}, {'id': 'gpt-4o'}]})
         posted.append(body)
-        return _FakeResponse(200, {'choices': [{'message': {'content': 'ok'}}]})
+        return _FakeResponse(200, {'choices': [{'message': {'content': '{"ok":true}'}}]})
 
     _patch_httpx(monkeypatch, handler)
     result = validate_connection(_connection(), 'gpt-4o-mini')
@@ -263,8 +263,8 @@ def test_gemini_legacy_root_is_normalized_without_changing_native_transport(monk
                 return _FakeResponse(200, {'models': [{'name': 'models/gemini-test'}]})
             return _FakeResponse(200, {'data': [{'id': 'gemini-test'}]})
         if provider == 'gemini':
-            return _FakeResponse(200, {'candidates': [{'content': {'parts': [{'text': 'ok'}]}, 'finishReason': 'STOP'}]})
-        return _FakeResponse(200, {'choices': [{'message': {'content': 'ok'}}]})
+            return _FakeResponse(200, {'candidates': [{'content': {'parts': [{'text': '{"ok":true}'}]}, 'finishReason': 'STOP'}]})
+        return _FakeResponse(200, {'choices': [{'message': {'content': '{"ok":true}'}}]})
 
     _patch_httpx(monkeypatch, handler)
     # Also cover legacy persisted connections that bypass constructor cleanup.
@@ -489,7 +489,7 @@ def test_api88_wrong_stored_url_is_forced_to_the_preset(monkeypatch):
         seen.append(url)
         if method == 'GET':
             return _FakeResponse(200, {'data': [{'id': 'gpt-4o-mini'}]})
-        return _FakeResponse(200, {'choices': [{'message': {'content': 'ok'}}]})
+        return _FakeResponse(200, {'choices': [{'message': {'content': '{"ok":true}'}}]})
 
     _patch_httpx(monkeypatch, handler)
     result = validate_connection(
@@ -757,7 +757,7 @@ def test_dashscope_probe_sends_enable_thinking_false(monkeypatch):
         if method == 'GET':
             return _FakeResponse(200, {'data': [{'id': 'qwen3.8-flash'}]})
         posted.append(body)
-        return _FakeResponse(200, {'choices': [{'message': {'content': 'ok'}}]})
+        return _FakeResponse(200, {'choices': [{'message': {'content': '{"ok":true}'}}]})
 
     _patch_httpx(monkeypatch, handler)
     result = validate_connection(
@@ -776,7 +776,7 @@ def test_unlisted_model_on_a_successful_list_warns_and_stays_ok(monkeypatch):
     def handler(method, url, headers, body):
         if method == 'GET':
             return _FakeResponse(200, {'data': [{'id': 'llama3.2'}]})
-        return _FakeResponse(200, {'choices': [{'message': {'content': 'ok'}}]})
+        return _FakeResponse(200, {'choices': [{'message': {'content': '{"ok":true}'}}]})
 
     _patch_httpx(monkeypatch, handler)
     result = validate_connection(
@@ -798,7 +798,7 @@ def test_listed_local_model_has_no_warning(monkeypatch):
     def handler(method, url, headers, body):
         if method == 'GET':
             return _FakeResponse(200, {'data': [{'id': 'qwen2.5:7b'}]})
-        return _FakeResponse(200, {'choices': [{'message': {'content': 'ok'}}]})
+        return _FakeResponse(200, {'choices': [{'message': {'content': '{"ok":true}'}}]})
 
     _patch_httpx(monkeypatch, handler)
     result = validate_connection(
@@ -831,7 +831,7 @@ def test_models_405_does_not_fail_when_chat_probe_succeeds(monkeypatch):
     def handler(method, url, headers, body):
         if method == 'GET':
             return _FakeResponse(405, {'error': {'message': 'method not allowed'}})
-        return _FakeResponse(200, {'choices': [{'message': {'content': 'ok'}}]})
+        return _FakeResponse(200, {'choices': [{'message': {'content': '{"ok":true}'}}]})
 
     _patch_httpx(monkeypatch, handler)
     result = validate_connection(
@@ -880,7 +880,7 @@ def test_official_cloud_happy_path_has_no_warning(monkeypatch):
     def handler(method, url, headers, body):
         if method == 'GET':
             return _FakeResponse(200, {'data': [{'id': 'gpt-4o-mini'}]})
-        return _FakeResponse(200, {'choices': [{'message': {'content': 'ok'}}]})
+        return _FakeResponse(200, {'choices': [{'message': {'content': '{"ok":true}'}}]})
 
     _patch_httpx(monkeypatch, handler)
     result = validate_connection(
@@ -896,7 +896,7 @@ def test_official_cloud_unlisted_model_does_not_use_the_local_warning(monkeypatc
     def handler(method, url, headers, body):
         if method == 'GET':
             return _FakeResponse(200, {'data': [{'id': 'gpt-4o'}]})
-        return _FakeResponse(200, {'choices': [{'message': {'content': 'ok'}}]})
+        return _FakeResponse(200, {'choices': [{'message': {'content': '{"ok":true}'}}]})
 
     _patch_httpx(monkeypatch, handler)
     result = validate_connection(
@@ -944,7 +944,7 @@ def test_http_test_endpoint_returns_the_model_list_warning(monkeypatch):
     def handler(method, url, headers, body):
         if method == 'GET':
             return _FakeResponse(200, {'data': [{'id': 'llama3.2'}]})
-        return _FakeResponse(200, {'choices': [{'message': {'content': 'ok'}}]})
+        return _FakeResponse(200, {'choices': [{'message': {'content': '{"ok":true}'}}]})
 
     _patch_httpx(monkeypatch, handler)
     app = FastAPI()
@@ -1101,7 +1101,7 @@ def test_validate_connection_with_probe_quick_skips_trial(monkeypatch):
     def handler(method, url, headers, payload):
         if method == 'GET':
             return _FakeResponse(200, {'data': [{'id': 'gpt-4o-mini'}]})
-        return _FakeResponse(200, {'choices': [{'message': {'content': 'ok'}}]})
+        return _FakeResponse(200, {'choices': [{'message': {'content': '{"ok":true}'}}]})
 
     _patch_httpx(monkeypatch, handler)
     called = {'trial': False}
@@ -1119,7 +1119,7 @@ def test_validate_connection_with_probe_trial_merges_flags(monkeypatch):
     def handler(method, url, headers, payload):
         if method == 'GET':
             return _FakeResponse(200, {'data': [{'id': 'gpt-4o-mini'}]})
-        return _FakeResponse(200, {'choices': [{'message': {'content': 'ok'}}]})
+        return _FakeResponse(200, {'choices': [{'message': {'content': '{"ok":true}'}}]})
 
     _patch_httpx(monkeypatch, handler)
     monkeypatch.setattr(pv, 'trial_run', lambda *a, **k: {

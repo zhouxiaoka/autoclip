@@ -259,6 +259,7 @@
       "network",
       "vision_unsupported",
       "image_model_in_analysis",
+      "json_incompatible",
       "output_truncated",
       "invalid_request",
       "unknown"

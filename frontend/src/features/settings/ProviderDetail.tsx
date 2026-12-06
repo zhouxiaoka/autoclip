@@ -342,9 +342,21 @@ export default function ProviderDetail({
                           {t('去充值')} <Icon.External size={12} />
                         </Btn>
                       )}
+                      {m.suggestedModelFix?.connectionId === connection.id && (
+                        <Btn size="sm" variant="cta" className="ac-btn--pill" data-testid="provider-model-autofix" disabled={m.saving || testing} onClick={() => void m.applySuggestedModelFix?.()}>
+                          {t('一键切换为 {{model}} 并重测', { model: m.suggestedModelFix.recommendedModel })}
+                        </Btn>
+                      )}
                     </div>
                   )
                 })()}
+                {status !== 'failed' && m.suggestedModelFix?.connectionId === connection.id && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                    <Btn size="sm" variant="cta" className="ac-btn--pill" data-testid="provider-model-autofix" disabled={m.saving || testing} onClick={() => void m.applySuggestedModelFix?.()}>
+                      {t('一键切换为 {{model}} 并重测', { model: m.suggestedModelFix.recommendedModel })}
+                    </Btn>
+                  </div>
+                )}
                 {status === 'transient' && (
                   <p className="ac-note" role="status">{validationCopy(connection.validation_error_type)}</p>
                 )}

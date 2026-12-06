@@ -14,7 +14,7 @@ const BY_TYPE: Record<string, ConnectionTestErrorCode> = {
   model_not_found: 'model_not_found', bad_endpoint: 'bad_base_url', rate_limited: 'rate_limited',
   upstream_unavailable: 'http_5xx', timeout: 'timeout', connection: 'network',
   output_truncated: 'output_truncated', vision_unsupported: 'vision_unsupported',
-  image_model_in_analysis: 'image_model_in_analysis',
+  image_model_in_analysis: 'image_model_in_analysis', json_incompatible: 'json_incompatible',
 }
 
 export function isConnectionTestErrorCode(value: unknown): value is ConnectionTestErrorCode {

@@ -392,7 +392,7 @@ def test_validation_backfills_recommended_order(isolated, monkeypatch):
                 {"id": "qwen3.8-flash"},
                 {"id": "account-only"},
             ]})
-        return _FakeResponse(200, {"choices": [{"message": {"content": "ok"}}]})
+        return _FakeResponse(200, {"choices": [{"message": {"content": '{"ok": true}'}}]})
 
     _patch_httpx(monkeypatch, handler)
     result = validate_connection(

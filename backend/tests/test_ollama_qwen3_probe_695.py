@@ -13,7 +13,7 @@ def test_ollama_qwen35_probe_sends_think_false(monkeypatch):
         seen_bodies.append(body)
         if body.get('think') is False:
             return httpx.Response(200, json={
-                'choices': [{'message': {'role': 'assistant', 'content': 'ok'}, 'finish_reason': 'stop'}]
+                'choices': [{'message': {'role': 'assistant', 'content': '{"ok":true}'}, 'finish_reason': 'stop'}]
             })
         # Without think=false, qwen3.5:9b spends the entire probe budget in reasoning.
         return httpx.Response(200, json={
@@ -39,7 +39,7 @@ def test_ollama_probe_retries_without_think_if_server_rejects_400(monkeypatch):
         if 'think' in body:
             return httpx.Response(400, json={'error': {'message': 'unknown parameter: think'}})
         return httpx.Response(200, json={
-            'choices': [{'message': {'role': 'assistant', 'content': 'ok'}, 'finish_reason': 'stop'}]
+            'choices': [{'message': {'role': 'assistant', 'content': '{"ok":true}'}, 'finish_reason': 'stop'}]
         })
 
     transport = httpx.MockTransport(handler)

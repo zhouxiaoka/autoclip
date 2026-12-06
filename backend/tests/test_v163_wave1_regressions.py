@@ -37,10 +37,10 @@ def test_probe_chat_falls_back_to_direct_when_proxy_fails(monkeypatch):
     class FakeResponse:
         status_code = 200
         headers = {"content-type": "application/json"}
-        text = '{"choices":[{"message":{"content":"ok"}}]}'
+        text = '{"choices":[{"message":{"content":"{\"ok\":true}"}}]}'
 
         def json(self):
-            return {"choices": [{"message": {"content": "ok"}}]}
+            return {"choices": [{"message": {"content": "{\"ok\":true}"}}]}
 
     class FakeClient:
         def __init__(self, *, timeout=None, trust_env=True, **kwargs):
