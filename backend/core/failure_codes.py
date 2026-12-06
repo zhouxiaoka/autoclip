@@ -23,6 +23,10 @@ def _omit(error):
     logger.warning("provider text omitted from UI (%s): %s", type(error).__name__, str(error)[:700])
 class UserFacingError(ValueError):
     """A sentence we wrote for the screen. Other ValueErrors use the catalog sentence."""
+
+    def __init__(self, message: str = "", *, code: str | None = None):
+        super().__init__(message)
+        self.code = code
 def _keep_authored(error, text):
     # Only copy we wrote, or a catalog sentence. pydantic ValidationError and JSONDecodeError
     # are ValueErrors; their text is a dump, not a sentence for the user.

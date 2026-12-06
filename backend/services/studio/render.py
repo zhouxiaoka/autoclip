@@ -218,12 +218,12 @@ def _decoded_video_seconds(path, fps, expected) -> float:
              '-i', str(path), '-fps_mode', 'passthrough', '-enc_time_base:v', 'demux', '-f', 'null', '-'],
             check=True, capture_output=True, timeout=max(120, (expected or 0) * 2))
     except (subprocess.CalledProcessError, OSError):
-        raise UserFacingError('渲染输出无效，请重新导出') from None
+        raise UserFacingError('渲染输出无效，请重新导出', code='frame_extract_failed') from None
     if (decoded.stderr or b'').strip():
-        raise UserFacingError('渲染输出无效，请重新导出')
+        raise UserFacingError('渲染输出无效，请重新导出', code='frame_extract_failed')
     _seconds, frames = _decoded_extent(decoded.stdout)
     if frames <= 0:
-        raise UserFacingError('渲染输出无效，请重新导出')
+        raise UserFacingError('渲染输出无效，请重新导出', code='frame_extract_failed')
     return frames / (fps if fps and fps > 0 else 30)
 
 
@@ -317,7 +317,7 @@ def render_draft(project_id, video, draft: Draft, job_id, progress, *, brand_out
         source_w, source_h = source_h, source_w
     w, h = {'portrait': (1080, 1920), 'landscape': (1920, 1080)}.get(draft.aspect, (source_w, source_h))
     if not w or not h:
-        raise UserFacingError('无法读取原视频尺寸')
+        raise UserFacingError('无法读取原视频尺寸', code='source_unreadable')
     w, h = int(w) // 2 * 2, int(h) // 2 * 2
     warnings = []
     draft = recover_empty_packaging(project_id, draft, warnings)
@@ -916,7 +916,7 @@ def _encode_draft(
                 body_fps = body_probe.get('fps') or target_fps
                 body_seconds = _decoded_video_seconds(partial, body_fps, sum(durations))
                 if body_seconds < sum(durations) - _tolerance(body_fps):
-                    raise UserFacingError('渲染输出无效，请重新导出')
+                    raise UserFacingError('渲染输出无效，请重新导出', code='frame_extract_failed')
             if features:
                 from backend.services.studio.motion_spec_v3 import motion_spec_v3_enabled
                 if motion_spec_v3_enabled(features) and draft.aspect == 'portrait':
@@ -950,7 +950,7 @@ def _encode_draft(
         if (not ready.is_file() or ready.stat().st_size == 0 or
                 not math.isfinite(duration) or duration <= 0 or
                 not validated.get('width') or not validated.get('height')):
-            raise UserFacingError('渲染输出无效，请重新导出')
+            raise UserFacingError('渲染输出无效，请重新导出', code='frame_extract_failed')
         # probe metadata survives a truncated mp4 (faststart moov up front); only a
         # full decode proves every frame is readable before the file replaces the saved video.
         # a clean cut at a packet boundary decodes without errors but short, so the
@@ -962,16 +962,16 @@ def _encode_draft(
         if (decoded_seconds < duration - tolerance
                 or decoded_seconds < sum(durations) - tolerance
                 or (outro_applied and body_seconds is not None and decoded_seconds <= body_seconds)):
-            raise UserFacingError('渲染输出无效，请重新导出')
+            raise UserFacingError('渲染输出无效，请重新导出', code='frame_extract_failed')
         # with the outro, the total must match body + the outro actually used
         # (|decoded - (body + outro)| <= 0.5 s); container metadata alone can look normal.
         # an applied outro always carries a positive duration; never skip the check.
         outro_seconds = outro_report.get('outro_seconds') if outro_applied else None
         if outro_applied and (not isinstance(outro_seconds, (int, float)) or not math.isfinite(outro_seconds) or outro_seconds <= 0):
-            raise UserFacingError('渲染输出无效，请重新导出')
+            raise UserFacingError('渲染输出无效，请重新导出', code='frame_extract_failed')
         if (outro_applied and body_seconds is not None
                 and abs(decoded_seconds - (body_seconds + outro_seconds)) > 0.5):
-            raise UserFacingError('渲染输出无效，请重新导出')
+            raise UserFacingError('渲染输出无效，请重新导出', code='frame_extract_failed')
         project_cancellation.checkpoint(project_id)
         _replace_output(ready, output)
         result = {'title': draft.title, 'duration': duration, 'width': w, 'height': h, 'warnings': warnings, 'outro_applied': outro_applied}

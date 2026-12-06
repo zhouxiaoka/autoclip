@@ -258,7 +258,7 @@ def enforce(result: PreflightResult) -> PreflightResult:
     if result.transcription_code is not None:
         raise readiness.TranscriptionNotReady(result.transcription_code)
     if result.asr_failure is not None:
-        raise UserFacingError(result.asr_failure.user_message())
+        raise UserFacingError(result.asr_failure.user_message(), code=result.asr_failure.code)
     return result
 
 
