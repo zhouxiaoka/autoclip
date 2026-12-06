@@ -1589,6 +1589,7 @@
   "包装未能完整生成，字幕暂不可用": "Packaging is incomplete; captions are currently unavailable",
   "包装未能完整生成，已使用原字幕": "Packaging was incomplete, so the original captions are used",
   "整条视频顶部显示，第二行为强调色。": "Shown at the top for the whole video; the second line uses the accent colour.",
+  "快速保底成片 · 可编辑导出": "Quick fallback cut · editable & exportable",
   "开头约 3 秒显示。": "Shown for about 3 seconds at the start.",
   "标题第 {{n}} 行": "Title line {{n}}",
   "第一行": "First line",

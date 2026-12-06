@@ -378,6 +378,51 @@ class SimplePipelineAdapter:
             f"没有可用的 LLM 提供商（当前选择：{name} · {model}），缺少 API Key 或本地服务地址。",
         )
 
+    def _run_local_fallback_slicer(
+        self,
+        srt_path: Path,
+        video_path: Path,
+        metadata_dir: Path,
+        platform_min_sec: float | None = None,
+    ) -> list[dict[str, Any]]:
+        """Last-resort deterministic slicer when LLM output is repeatedly invalid/empty."""
+        from backend.pipeline.local_fallback_slicer import slice_locally
+        from backend.utils.text_processor import TextProcessor
+
+        entries = TextProcessor.parse_srt(Path(srt_path))
+        if not entries:
+            return []
+        return slice_locally(
+            entries,
+            video_path=video_path if Path(video_path).is_file() else None,
+            platform_min_sec=platform_min_sec,
+            metadata_dir=metadata_dir,
+        )
+
+    @staticmethod
+    def _is_local_fallback_eligible(error: BaseException) -> bool:
+        """True only for LLM format/empty-selection failures; never auth, quota, transport, budget, or cancel."""
+        from backend.core.failure_attribution import ModelResponseInvalid
+        from backend.pipeline.clip_finder import ClipFinderError
+
+        if isinstance(error, (ProjectDeleted, JobStopped, ServiceRestarted, JobDurationExceeded)):
+            return False
+        if isinstance(error, (ModelResponseInvalid, ClipFinderError)):
+            return True
+        if isinstance(error, PipelineFailure):
+            if getattr(error, 'http_status', None) is not None or getattr(error, 'upstream_error_type', None):
+                return False
+            stage = (error.stage or '').upper()
+            code = (error.code or '').strip().lower()
+            if stage not in ('OUTLINE', 'ANALYZE'):
+                return False
+            if code in ('invalid_response', 'outline_empty', 'timeline_empty', 'score_empty'):
+                return True
+            if not code and getattr(error, 'hint', '') == HINT_LOWER_THRESHOLD:
+                return True
+            return False
+        return False
+
     def _find_clips_in_one_pass(self, srt_path: Path, metadata_dir: Path, platform_min_sec=None, platform_min_label=''):
         """Titled clips from one model pass over the whole transcript, or None to use the legacy steps."""
         from backend.pipeline.clip_finder import ClipFinderError, find_clips
@@ -568,78 +613,99 @@ class SimplePipelineAdapter:
                 # one-pass wrote step4; refresh stamp so next retry can skip
                 pipeline_resume.write_stamp(metadata_dir, video=video_path, prompt_files=prompt_files)
             else:
-                # Step 1: 大纲提取（字幕为空 / 模型全部失败 / 无法解析时由 step1 自己抛 PipelineFailure）
-                if 'step1' in reuse_steps:
-                    logger.info('R3: 复用 Step 1 outline')
-                    outlines = pipeline_resume.load_json(metadata_dir / 'step1_outline.json')
-                else:
-                    logger.info("执行Step 1: 大纲提取")
-                    llm_usage.set_stage("outline")
-                    outlines = run_step1_outline(srt_path, metadata_dir=metadata_dir, prompt_files=prompt_files)
-                    pipeline_resume.write_stamp(metadata_dir, video=video_path, prompt_files=prompt_files)
-                emit_progress(self.project_id, "SUBTITLE", "字幕处理完成", subpercent=100)  # never behind the transcription band
-            
-                # 阶段3: 内容分析
-                emit_progress(self.project_id, "ANALYZE", "开始内容分析")
-            
-                # Step 2: 时间线提取
-                if 'step2' in reuse_steps:
-                    logger.info('R3: 复用 Step 2 timeline')
-                    timeline_data = pipeline_resume.load_json(metadata_dir / 'step2_timeline.json')
-                else:
-                    logger.info("执行Step 2: 时间线提取")
-                    llm_usage.set_stage("timeline")
-                    timeline_data = run_step2_timeline(
-                        metadata_dir / "step1_outline.json",
-                        metadata_dir=metadata_dir,
-                        prompt_files=prompt_files,
+                try:
+                    # Step 1: 大纲提取（字幕为空 / 模型全部失败 / 无法解析时由 step1 自己抛 PipelineFailure）
+                    if 'step1' in reuse_steps:
+                        logger.info('R3: 复用 Step 1 outline')
+                        outlines = pipeline_resume.load_json(metadata_dir / 'step1_outline.json')
+                    else:
+                        logger.info("执行Step 1: 大纲提取")
+                        llm_usage.set_stage("outline")
+                        outlines = run_step1_outline(srt_path, metadata_dir=metadata_dir, prompt_files=prompt_files)
+                        pipeline_resume.write_stamp(metadata_dir, video=video_path, prompt_files=prompt_files)
+                    emit_progress(self.project_id, "SUBTITLE", "字幕处理完成", subpercent=100)  # never behind the transcription band
+
+                    # 阶段3: 内容分析
+                    emit_progress(self.project_id, "ANALYZE", "开始内容分析")
+
+                    # Step 2: 时间线提取
+                    if 'step2' in reuse_steps:
+                        logger.info('R3: 复用 Step 2 timeline')
+                        timeline_data = pipeline_resume.load_json(metadata_dir / 'step2_timeline.json')
+                    else:
+                        logger.info("执行Step 2: 时间线提取")
+                        llm_usage.set_stage("timeline")
+                        timeline_data = run_step2_timeline(
+                            metadata_dir / "step1_outline.json",
+                            metadata_dir=metadata_dir,
+                            prompt_files=prompt_files,
+                        )
+                        pipeline_resume.write_stamp(metadata_dir, video=video_path, prompt_files=prompt_files)
+                    if not timeline_data:
+                        # Step 2 normally raises its observed failure. Keep the legacy
+                        # fallback for callers returning [] without diagnostic data.
+                        raise empty_timeline_failure(len(outlines))
+                    emit_progress(self.project_id, "ANALYZE", "时间线提取完成", subpercent=50)
+
+                    # Step 3: 内容评分
+                    if 'step3' in reuse_steps:
+                        logger.info('R3: 复用 Step 3 scores')
+                        scored_clips = pipeline_resume.load_json(metadata_dir / 'step3_high_score_clips.json')
+                    else:
+                        logger.info("执行Step 3: 内容评分")
+                        llm_usage.set_stage("scoring")
+                        scored_clips = run_step3_scoring(
+                            metadata_dir / "step2_timeline.json",
+                            metadata_dir=metadata_dir,
+                            prompt_files=prompt_files,
+                        )
+                        pipeline_resume.write_stamp(metadata_dir, video=video_path, prompt_files=prompt_files)
+                    if not scored_clips:
+                        from backend.pipeline.step3_scoring import resolve_min_score_threshold
+                        raise PipelineFailure(
+                            "ANALYZE",
+                            f"没有片段通过评分筛选（{len(timeline_data)} 个候选，阈值 {resolve_min_score_threshold()}）。",
+                            HINT_LOWER_THRESHOLD,
+                        )
+                    emit_progress(self.project_id, "ANALYZE", "内容分析完成", subpercent=100)
+
+                    # 阶段4: 片段定位
+                    emit_progress(self.project_id, "HIGHLIGHT", "开始片段定位")
+
+                    # Step 4: 标题生成
+                    if 'step4' in reuse_steps:
+                        logger.info('R3: 复用 Step 4 titles')
+                        titled_clips = pipeline_resume.load_json(metadata_dir / 'step4_titles.json')
+                    else:
+                        logger.info("执行Step 4: 标题生成")
+                        llm_usage.set_stage("titles")
+                        titled_clips = run_step4_title(
+                            metadata_dir / "step3_high_score_clips.json",
+                            metadata_dir=str(metadata_dir),
+                            prompt_files=prompt_files,
+                        )
+                        pipeline_resume.write_stamp(metadata_dir, video=video_path, prompt_files=prompt_files)
+                    emit_progress(self.project_id, "HIGHLIGHT", "标题生成完成", subpercent=40)
+                except Exception as llm_error:
+                    if not (clips_only and self._is_local_fallback_eligible(llm_error) and Path(srt_path).is_file()):
+                        raise
+                    fallback_clips = self._run_local_fallback_slicer(
+                        Path(srt_path),
+                        Path(video_path),
+                        metadata_dir,
+                        platform_min_sec=platform_min_sec,
                     )
-                    pipeline_resume.write_stamp(metadata_dir, video=video_path, prompt_files=prompt_files)
-                if not timeline_data:
-                    # Step 2 normally raises its observed failure. Keep the legacy
-                    # fallback for callers returning [] without diagnostic data.
-                    raise empty_timeline_failure(len(outlines))
-                emit_progress(self.project_id, "ANALYZE", "时间线提取完成", subpercent=50)
-            
-                # Step 3: 内容评分
-                if 'step3' in reuse_steps:
-                    logger.info('R3: 复用 Step 3 scores')
-                    scored_clips = pipeline_resume.load_json(metadata_dir / 'step3_high_score_clips.json')
-                else:
-                    logger.info("执行Step 3: 内容评分")
-                    llm_usage.set_stage("scoring")
-                    scored_clips = run_step3_scoring(
-                        metadata_dir / "step2_timeline.json",
-                        metadata_dir=metadata_dir,
-                        prompt_files=prompt_files,
+                    if not fallback_clips:
+                        raise
+                    logger.warning(
+                        'LLM analysis failed on %s (%s); rescued with %d local quick-cut fallback clips',
+                        self.project_id,
+                        type(llm_error).__name__,
+                        len(fallback_clips),
                     )
+                    outlines, timeline_data, scored_clips, titled_clips = [], [], fallback_clips, fallback_clips
                     pipeline_resume.write_stamp(metadata_dir, video=video_path, prompt_files=prompt_files)
-                if not scored_clips:
-                    from backend.pipeline.step3_scoring import resolve_min_score_threshold
-                    raise PipelineFailure(
-                        "ANALYZE",
-                        f"没有片段通过评分筛选（{len(timeline_data)} 个候选，阈值 {resolve_min_score_threshold()}）。",
-                        HINT_LOWER_THRESHOLD,
-                    )
-                emit_progress(self.project_id, "ANALYZE", "内容分析完成", subpercent=100)
-            
-                # 阶段4: 片段定位
-                emit_progress(self.project_id, "HIGHLIGHT", "开始片段定位")
-            
-                # Step 4: 标题生成
-                if 'step4' in reuse_steps:
-                    logger.info('R3: 复用 Step 4 titles')
-                    titled_clips = pipeline_resume.load_json(metadata_dir / 'step4_titles.json')
-                else:
-                    logger.info("执行Step 4: 标题生成")
-                    llm_usage.set_stage("titles")
-                    titled_clips = run_step4_title(
-                        metadata_dir / "step3_high_score_clips.json",
-                        metadata_dir=str(metadata_dir),
-                        prompt_files=prompt_files,
-                    )
-                    pipeline_resume.write_stamp(metadata_dir, video=video_path, prompt_files=prompt_files)
-                emit_progress(self.project_id, "HIGHLIGHT", "标题生成完成", subpercent=40)
+                    emit_progress(self.project_id, "HIGHLIGHT", "AI 返回异常，已自动启用快速保底切片", subpercent=40)
             
             if clips_only:
                 collections, video_result = [], {}

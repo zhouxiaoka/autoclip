@@ -56,6 +56,7 @@ export default function DraftResultCard({ projectId, draft, jobs, onEdit, onExpo
     <div className="ac-card-body studio-draft-content">
       <h2 className="ac-card-title">{draft.title}</h2>
       {metaLine && <p className="studio-result-meta">{metaLine}</p>}
+      {draft.fallback_origin === 'local_quick_cut' && <p className="studio-output-hint">{t('快速保底成片 · 可编辑导出')}</p>}
       {status === 'failed' && <p className="studio-error">{failure?.error || t('请重试导出，原草稿已保留')}</p>}
       {status === 'ready' && failure && <p className="studio-output-hint">{t('本版曾有导出失败，已完成文件仍可下载。')}</p>}
       {previous && !completed && <button className="studio-link" onClick={onHistory}>{t('查看已导出的 V{{revision}} 旧版', { revision: previous.revision })}</button>}

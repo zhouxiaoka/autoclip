@@ -223,6 +223,13 @@ PROMPT = (
 )
 
 
+MINIMAL_PROMPT = (
+    '从字幕行(行号|时间|文本)选 {count_lo}-{count_hi} 个片段（{min_sec}-{max_sec} 秒）。\n'
+    '{long_rule}'
+    '只输出严格 JSON，不要其他文字：{{"clips":[{{"start":0,"end":10,"title":"中文标题","reason":"核心亮点","score":0.8}}]}}'
+)
+
+
 def _clock(sec: float) -> str:
     sec = int(sec)
     return f'{sec // 3600}:{sec % 3600 // 60:02d}:{sec % 60:02d}' if sec >= 3600 else f'{sec // 60}:{sec % 60:02d}'
@@ -416,6 +423,14 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
         prompt = PROMPT.format(min_sec=profile.min_clip_sec, max_sec=profile.max_clip_sec, target_lo=profile.target_clip_sec[0],
                                target_hi=profile.target_clip_sec[1], count_lo=count_lo, count_hi=count_hi,
                                long_rule=_platform_rule(platform_min_sec, platform_min_label))
+        minimal_prompt = MINIMAL_PROMPT.format(
+            min_sec=profile.min_clip_sec,
+            max_sec=profile.max_clip_sec,
+            count_lo=count_lo,
+            count_hi=count_hi,
+            long_rule=_platform_rule(platform_min_sec, platform_min_label),
+        )
+        active_prompt = prompt
         payload = {'rows': '\n'.join(f"{i}|{_clock(rows[i]['start'])}|{rows[i]['text']}" for i in range(first, last + 1))}
         format_attempts = 0
         transport_retries = 0
@@ -428,7 +443,7 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
                 from backend.core.llm_degrade import fail_fast_on_timeout
                 llm_usage.set_last_finish_reason(None)
                 with fail_fast_on_timeout(depth < max_split_depth and last - first >= 4):
-                    raw = call(prompt, payload)
+                    raw = call(active_prompt, payload)
                 try:
                     return _parse(raw, first, last, rows, profile)
                 except ValueError as error:
@@ -445,6 +460,8 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
                 logger.warning('Clip finder window %s-%s has invalid output (attempt %d)', first, last, format_attempts)
                 if format_attempts >= max_format_attempts:
                     return None
+                # Retry with ultra-compact prompt so smaller local/relay models reliably emit valid JSON.
+                active_prompt = minimal_prompt
                 payload = {**payload, 'previous_error': '上一次返回不合格。请严格按格式、行号和中文标题要求重新返回。'}
             except (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted):
                 raise

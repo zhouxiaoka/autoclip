@@ -1459,8 +1459,14 @@ def _drafts_from_content_clips(
                 intelligence.validate_scenes([scene], source_duration)
         except (KeyError, TypeError, ValueError):
             continue
+        fallback_origin = (
+            'local_quick_cut'
+            if clip.get('fallback_origin') == 'local_quick_cut' or clip.get('score_source') == 'local_fallback'
+            else None
+        )
         row = Draft(
             id=uuid.uuid4().hex, title=scene.label, scenes=[scene], origin=origin,
+            fallback_origin=fallback_origin,
             language=prefs.language, aspect=prefs.aspect, layout='crop' if prefs.aspect == 'portrait' else 'fit',
             subtitles=True,
         ).model_dump()
@@ -1468,6 +1474,57 @@ def _drafts_from_content_clips(
             row[SCORE_KEY] = _score(clip)
         drafts.append(row)
     return drafts
+
+
+def _can_fallback_visual_to_subtitle(error, video, plan) -> bool:
+    """True when a production visual failure can safely degrade to the subtitle analysis route.
+
+    Never masks cancellation, job budget exhaustion, auth/quota/bad-endpoint errors, or silent
+    videos lacking an SRT. Also requires either an existing input.srt or ready transcription.
+    """
+    from backend.core.failure_attribution import ModelResponseInvalid
+    from backend.core.job_budget import JobDurationExceeded
+    from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
+    from backend.core.upstream_errors import UpstreamErrorType, classify_exception
+    from backend.services.studio import readiness
+
+    if isinstance(error, (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded)):
+        return False
+    # Only degrade on visual model / frame / response failures — keep bare ValueError("没有找到可用镜头")
+    # so silent-source / explicit-visual diagnostics stay intact.
+    if not isinstance(error, (VisionRequestError, ModelResponseInvalid, intelligence.FrameExtractError, TimeoutError)):
+        return False
+    direct_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
+    code = (studio_error_code(error) or '').strip().lower()
+    non_fallback_codes = {
+        'authentication', 'invalid_key', 'forbidden', 'insufficient_quota',
+        'bad_endpoint', 'cancelled', 'service_restarted',
+    }
+    if code in non_fallback_codes or direct_code in non_fallback_codes:
+        return False
+    classified = classify_exception(error)
+    if classified.error_type in {
+        UpstreamErrorType.INVALID_KEY,
+        UpstreamErrorType.PERMISSION_DENIED,
+        UpstreamErrorType.INSUFFICIENT_QUOTA,
+        UpstreamErrorType.BAD_ENDPOINT,
+    }:
+        return False
+
+    has_srt = (Path(video).parent / 'input.srt').is_file()
+    if has_srt:
+        return True
+    try:
+        probed = intelligence._probe(video) or {}
+    except Exception:  # noqa: BLE001
+        probed = {}
+    if not probed.get('audio'):
+        return False
+    try:
+        asr = readiness.transcription_check() or {}
+        return bool(asr.get('ok'))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _content_drafts(project_id, plan, video, platforms=()):
@@ -1597,15 +1654,38 @@ def _content_drafts(project_id, plan, video, platforms=()):
                     if scenes:
                         filtered.append({**draft, 'scenes': scenes})
                 drafts = filtered
-    except ValueError as error:
-        # A silent source that the visual route could not cut (RC156 Win QA #19): explain the missing
-        # sound and point to an SRT instead of a bare 「没有找到可用镜头」. Model/network errors
-        # (VisionRequestError) keep their own message.
-        from backend.pipeline import media_precheck
-        silent = media_precheck.silent_visual_failure(video, srt_available=(Path(video).parent / 'input.srt').is_file())
-        if silent is None:
-            raise
-        raise silent from error
+    except Exception as error:
+        if _can_fallback_visual_to_subtitle(error, video, plan):
+            logger.warning(
+                'Visual analysis failed on %s (%s); automatically falling back to subtitle route',
+                project_id,
+                type(error).__name__,
+            )
+            from backend.services.platform_strategy import long_form_minimum
+            min_sec, label = long_form_minimum(platforms)
+            clips = run_content(project_id, video, min_sec, label) if min_sec else run_content(project_id, video)
+            source_duration = float(intelligence._probe(video).get('duration') or 0)
+            fallback_drafts = _drafts_from_content_clips(
+                project_id,
+                clips,
+                prefs,
+                source_duration,
+                window=(plan.get('overrides') or {}).get('source_window'),
+                origin='auto-content',
+                include_score=True,
+            )
+            if fallback_drafts:
+                plan['degrade_reason'] = 'visual_production_subtitle_fallback'
+                return fallback_drafts
+        if isinstance(error, ValueError):
+            # A silent source that the visual route could not cut (RC156 Win QA #19): explain the missing
+            # sound and point to an SRT instead of a bare 「没有找到可用镜头」. Model/network errors
+            # (VisionRequestError) keep their own message.
+            from backend.pipeline import media_precheck
+            silent = media_precheck.silent_visual_failure(video, srt_available=(Path(video).parent / 'input.srt').is_file())
+            if silent is not None:
+                raise silent from error
+        raise
     return drafts, [event.model_dump() for event in events], coverage
 
 
@@ -3643,6 +3723,7 @@ def _produce_selected(project_id, plan, *, restore_source=None):
     contexts = []  # 1.5.7: failure_stage / http_status / upstream_error_type per failed goal (no text)
     diagnostics = []
     visual_error = None
+    visual_degraded_to_subtitle = False
     events = coverage = None
     subtitle_clips = None
     subtitle_error = None
@@ -3718,10 +3799,16 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                     if goal == 'highlight':
                         from backend.services.studio.subtitle_highlights import make_highlights
                         drafts = make_highlights(subtitle_clips, prefs, intelligence._probe(video).get('duration'))
+                        if any(isinstance(c, dict) and c.get('fallback_origin') == 'local_quick_cut' for c in (subtitle_clips or ())):
+                            for d in drafts:
+                                d['fallback_origin'] = 'local_quick_cut'
                         store.change(project_id, lambda data, drafts=drafts: _add_confirmed_drafts(data, drafts))
                     if goal == 'promo':
                         from backend.services.studio.subtitle_promo import make_promos
                         drafts = make_promos(project_id, subtitle_clips, prefs, intelligence._probe(video).get('duration'), instruction)
+                        if any(isinstance(c, dict) and c.get('fallback_origin') == 'local_quick_cut' for c in (subtitle_clips or ())):
+                            for d in drafts:
+                                d['fallback_origin'] = 'local_quick_cut'
                         store.change(project_id, lambda data, drafts=drafts: _add_confirmed_drafts(data, drafts))
                     mark_project(project_id, 'processing')
                     result_count += len(drafts) if (goal != 'content' or drafts) else len(subtitle_clips)
@@ -3733,6 +3820,31 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                     raise UserFacingError('请先在设置中配置视觉理解模型')
                 if visual_error is not None:
                     raise visual_error
+                if visual_degraded_to_subtitle:
+                    source_duration = intelligence._probe(video).get('duration')
+                    if goal == 'highlight':
+                        from backend.services.studio.subtitle_highlights import make_highlights
+                        drafts = make_highlights(subtitle_clips, prefs, source_duration)
+                    elif goal == 'promo':
+                        from backend.services.studio.subtitle_promo import make_promos
+                        drafts = make_promos(project_id, subtitle_clips, prefs, source_duration, instruction)
+                    else:
+                        drafts = _drafts_from_content_clips(
+                            project_id,
+                            subtitle_clips,
+                            prefs,
+                            float(source_duration or 0),
+                            window=(plan.get('overrides') or {}).get('source_window'),
+                            origin='subtitle-content',
+                            include_score=False,
+                        )
+                    if any(isinstance(c, dict) and c.get('fallback_origin') == 'local_quick_cut' for c in (subtitle_clips or ())):
+                        for d in drafts:
+                            d['fallback_origin'] = 'local_quick_cut'
+                    store.change(project_id, lambda data, drafts=drafts: _add_confirmed_drafts(data, drafts))
+                    result_count += len(drafts)
+                    succeeded_goals.append(goal)
+                    continue
                 if events is None:
                     try:
                         if plan.get('content_type') == 'gameplay' and 'highlight' in plan['selected_goals']:
@@ -3740,6 +3852,40 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                         else:
                             events, coverage = analyze(video, prefs, stage, instruction) if instruction else analyze(video, prefs, stage)
                     except Exception as error:
+                        if _can_fallback_visual_to_subtitle(error, video, plan):
+                            logger.warning(
+                                'Production visual analysis failed on %s (%s); degrading to subtitle route',
+                                project_id,
+                                type(error).__name__,
+                            )
+                            stage('画面分析异常，自动切回字幕分析')
+                            if subtitle_clips is None:
+                                subtitle_clips = run_content(project_id, video)
+                            visual_degraded_to_subtitle = True
+                            source_duration = intelligence._probe(video).get('duration')
+                            if goal == 'highlight':
+                                from backend.services.studio.subtitle_highlights import make_highlights
+                                drafts = make_highlights(subtitle_clips, prefs, source_duration)
+                            elif goal == 'promo':
+                                from backend.services.studio.subtitle_promo import make_promos
+                                drafts = make_promos(project_id, subtitle_clips, prefs, source_duration, instruction)
+                            else:
+                                drafts = _drafts_from_content_clips(
+                                    project_id,
+                                    subtitle_clips,
+                                    prefs,
+                                    float(source_duration or 0),
+                                    window=(plan.get('overrides') or {}).get('source_window'),
+                                    origin='subtitle-content',
+                                    include_score=False,
+                                )
+                            if any(isinstance(c, dict) and c.get('fallback_origin') == 'local_quick_cut' for c in (subtitle_clips or ())):
+                                for d in drafts:
+                                    d['fallback_origin'] = 'local_quick_cut'
+                            store.change(project_id, lambda data, drafts=drafts: _add_confirmed_drafts(data, drafts))
+                            result_count += len(drafts)
+                            succeeded_goals.append(goal)
+                            continue
                         # Both visual goals share one attempt, including its failure.
                         # A second paid scan requires a new explicit user confirmation.
                         visual_error = error
