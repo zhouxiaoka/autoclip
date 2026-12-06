@@ -10,7 +10,7 @@ from copy import deepcopy
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from backend.core import llm_usage
+from backend.core import llm_usage, project_cancellation
 from backend.services.studio import attempts, audio, intelligence, store
 from backend.services.studio.features import flag_enabled, resolve_features
 from backend.services.studio.models import Draft, Preferences, Scene
@@ -238,7 +238,7 @@ def _tracked(stage):
         @wraps(fn)
         def run(project_id, *args, **kwargs):
             identity = kwargs.pop('_io_receipt', None)
-            from backend.core.project_cancellation import ProjectDeleted, bind, is_stopped
+            from backend.core.project_cancellation import JobStopped, ProjectDeleted, bind, is_stopped
             if project_id in _cancelled_projects or is_stopped(project_id):
                 if stage == 'render':
                     admitted_job_id = (
@@ -273,8 +273,8 @@ def _tracked(stage):
                         _freeze_phase_identity(project_id)
                     try:
                         return fn(project_id, *args, **kwargs)
-                    except ProjectDeleted:
-                        return None  # deleted: the binder removes leftover files; nothing to record
+                    except (ProjectDeleted, JobStopped):
+                        return None  # deleted or user-stopped: nothing further to record
                     except PermissionError as error:
                         if store.read_error_needs_report(error):
                             phase = {'visual_analysis': 'analysis', 'ai_cover': 'production'}.get(stage, stage)
@@ -1899,6 +1899,8 @@ def _apply_framing(project_id, value, strategy_id, video, burned, cache, portrai
     if key not in cache:
         try:
             cache[key] = _speaker_framing(value, video, window=window, scans=cache.setdefault('scans', {}), cues=cache['cues'])
+        except (project_cancellation.JobStopped, project_cancellation.ProjectDeleted, project_cancellation.ServiceRestarted):
+            raise
         except Exception as error:  # noqa: BLE001 - fall back to the full frame rather than fail output
             logger.warning('Speaker framing failed: %s', type(error).__name__)
             capture_studio_exception(error, 'auto_frame')
@@ -3555,6 +3557,8 @@ def _inspect(project_id, options, url, browser):
                 data['generation']['status'] = 'awaiting_confirmation'
         store.change(project_id, awaiting_confirmation)
         mark_project(project_id, 'pending', creative=plan['preferences'], awaiting_confirmation=True)
+    except project_cancellation.JobStopped:
+        return
     except Exception as error:
         store.raise_owned_read_error(error)
         logger.warning('Studio screening failed: %s', type(error).__name__)
@@ -3906,6 +3910,8 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                 store.change(project_id, lambda data, drafts=drafts: _add_confirmed_drafts(data, drafts))
                 result_count += len(drafts)
                 succeeded_goals.append(goal)
+            except (project_cancellation.JobStopped, project_cancellation.ProjectDeleted, project_cancellation.ServiceRestarted):
+                raise
             except Exception as error:
                 store.raise_owned_read_error(error)
                 failed_goals.append(goal)
@@ -3952,6 +3958,8 @@ def _produce_selected(project_id, plan, *, restore_source=None):
         with failure_in_hand(held):
             store.change(project_id, lambda data: store.settle_attempt(data, kind='production', analysis=result))
         mark_project(project_id, 'failed' if errors else 'completed', studio_draft_count=len(store.read(project_id)['drafts']))
+    except project_cancellation.JobStopped:
+        return
     except Exception as error:
         with suspend_clip_job_budget():
             store.raise_owned_read_error(error)

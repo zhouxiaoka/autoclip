@@ -49,7 +49,13 @@ _LOGIN_REQUIRED = (
     'sign in to confirm', 'sign in to view', 'not a bot', 'login required', 'login_required',
     'use --cookies', 'cookies-from-browser', 'private video', 'members-only', 'members only',
 )
-_UNSUPPORTED = ('unsupported url', 'no video formats', 'no video formats found')
+_UNSUPPORTED = (
+    'unsupported url',
+    'no video formats',
+    'no video formats found',
+    'is unusual and will be skipped',
+    'unsafe extension',
+)
 _CONNECTION = (
     'unable to download webpage', 'unable to download video data', 'did not get any data blocks',
     'giving up after', 'fragment not found', 'http error 500', 'http error 502', 'http error 503', 'http error 504',

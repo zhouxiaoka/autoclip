@@ -1,5 +1,6 @@
 """Unified creative workspace. Legacy projects are adapted, never overwritten."""
 import asyncio
+import subprocess
 import threading
 import json
 import uuid
@@ -9,7 +10,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Query, Request
 from fastapi.responses import FileResponse, Response
 from starlette.background import BackgroundTask
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from backend.api.v1.gate_errors import gate_refusal
@@ -246,6 +247,32 @@ def test_vision_settings(body: vision_settings.VisionSettingsInput):
         capture_studio_exception(error, 'vision_test', analysis_mode='visual')
         raise HTTPException(502, '视觉连接测试失败，请检查接口地址、密钥和模型是否支持图片输入') from None
 
+def _build_import_options(
+    *,
+    source_window_start: Optional[float],
+    source_window_end: Optional[float],
+    **kwargs,
+) -> ImportOptions:
+    """Validate form-assembled ImportOptions and turn schema errors into HTTP 422."""
+    try:
+        source_window = None
+        if source_window_end is not None:
+            source_window = {
+                'start': float(source_window_start or 0),
+                'end': float(source_window_end),
+            }
+        return ImportOptions(**kwargs, source_window=source_window)
+    except (ValidationError, ValueError) as exc:
+        if isinstance(exc, ValidationError):
+            first = (exc.errors() or [{}])[0]
+            msg = str(first.get('msg') or '').strip()
+            loc = '.'.join(str(part) for part in (first.get('loc') or ()) if part != '__root__')
+            detail = f'导入参数无效（{loc}）：{msg}' if (loc and msg) else (msg or '导入参数无效')
+        else:
+            detail = str(exc) or '导入参数无效'
+        raise HTTPException(422, detail) from None
+
+
 @router.post('/import')
 @idempotent_import
 async def import_visual(
@@ -310,17 +337,15 @@ async def import_visual(
     from backend.services.studio import readiness
     call(readiness.ensure_analysis_usable)
     if obs_capture_id:
-        source_window = None
-        if source_window_end is not None:
-            source_window = {'start': float(source_window_start or 0), 'end': float(source_window_end)}
-        prefs = ImportOptions(
+        prefs = _build_import_options(
+            source_window_start=source_window_start,
+            source_window_end=source_window_end,
             goal=goal, replay_source='obs', language=language, aspect=aspect, duration=duration, instruction=instruction,
             platforms=platforms, auto_start=auto_start, portrait_style=portrait_style, html_template=html_template,
             recommended_template=recommended_template,
             workflow_mode=workflow_mode,
             motion_skin=motion_skin,
             branding={'outro_enabled': brand_outro_enabled},
-            source_window=source_window,
         )
         snapshot = None
         if features and len(features) <= 4000:
@@ -383,20 +408,15 @@ async def import_visual(
             await video.close()
             raise
     try:
-        source_window = None
-        if source_window_end is not None:
-            source_window = {
-                'start': float(source_window_start or 0),
-                'end': float(source_window_end),
-            }
-        prefs = ImportOptions(
+        prefs = _build_import_options(
+            source_window_start=source_window_start,
+            source_window_end=source_window_end,
             goal=goal, replay_source='twitch_archive' if twitch_video_id else replay_source, language=language, aspect=aspect, duration=duration, instruction=instruction,
             platforms=platforms, auto_start=auto_start, portrait_style=portrait_style, html_template=html_template,
             recommended_template=recommended_template,
             workflow_mode=workflow_mode,
             motion_skin=motion_skin,
             branding={'outro_enabled': brand_outro_enabled},
-            source_window=source_window,
         )
         from backend.services.studio.models import import_project_data
         data = import_project_data(name.strip() or '智能剪辑', prefs, url=url, browser=browser)
@@ -426,6 +446,8 @@ async def import_visual(
     except BaseException:
         if staged is not None:
             staged.unlink(missing_ok=True)
+        if video:
+            await video.close()
         raise
     pid = str(project.id)
     source_saved = False
@@ -1316,6 +1338,9 @@ def auto_frame(project_id: str, body: Draft, db: Session = Depends(get_db)):
         raise HTTPException(422, '无法读取原视频尺寸')
     try:
         return framing.auto_frame(video, body, int(info['width']), int(info['height']))
+    except subprocess.TimeoutExpired as error:
+        capture_studio_exception(error, 'auto_frame')
+        raise HTTPException(504, '自动取景超时，可手动调整取景位置或缩短片段后再试') from None
     except Exception as error:
         capture_studio_exception(error, 'auto_frame')
         raise HTTPException(502, '自动取景失败，可手动调整取景位置') from None

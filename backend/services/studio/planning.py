@@ -333,6 +333,9 @@ def recommend(video: Path, options: ImportOptions):
                     raise ModelResponseInvalid('推荐结果结构不合规，请重试') from None
                 raise
         except Exception as error:
+            from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
+            if isinstance(error, (JobStopped, ProjectDeleted, ServiceRestarted)):
+                raise
             from backend.services.obs.billing import CallPaused
             if isinstance(error, CallPaused):
                 raise
