@@ -44,10 +44,6 @@ test('completed videos with a confirmed outro show a visible shortcut to the out
   assert.doesNotMatch(render(false), /section=outro/)
   assert.doesNotMatch(render(undefined), /section=outro/)
   assert.doesNotMatch(render(true, 'rendering'), /section=outro/)
-
-  const settings = fs.readFileSync(path.join(__dirname, '../src/pages/SettingsPage.tsx'), 'utf8')
-  assert.match(settings, /outro: \{ section: 'app', anchor: 'output-branding-settings' \}/)
-  assert.match(settings, /id="output-branding-settings">\s*<OutputBrandingSetting \/>/)
 })
 
 test('result page retries a failed output and has no append-platform entry',()=>{

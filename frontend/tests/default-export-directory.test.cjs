@@ -32,14 +32,22 @@ function mocks() {
   }
 }
 function setting() { return loadTs('ExportDirectorySetting.tsx', mocks()).default }
-function appSection() {
+function settingsPage() {
   const nil = { default: () => null }
+  const baseMocks = mocks()
+  const branding = loadTs('OutputBrandingSetting.tsx', {
+    ...baseMocks,
+    antd: { ...baseMocks.antd, Switch: ({ 'aria-label': label }) => h('button', { role: 'switch', 'aria-label': label }) },
+    '../../services/api': { settingsApi: { getOutputBranding: async () => ({ enabled: true }) } },
+    '../../analytics/experience': {},
+  })
   const table = {
-    ...mocks(),
+    ...baseMocks,
+    '../ui': { ...baseMocks['../ui'], Icon: { Back: () => null } },
     '../analytics/experience': { trackExperience() {} },
-    'react-router-dom': { useLocation: () => ({ search: '', state: null }), useNavigate: () => () => {} },
+    'react-router-dom': { useLocation: () => dom.location, useNavigate: () => () => {} },
     '../services/api': { settingsApi: { getPrivacy: async () => ({ crash_reports: false }) }, diagnosticsApi: { consent: async () => ({ diagnostics: false, media: false, full_original: false }) } },
-    '../features/settings/AIModelSettings': nil, '../features/settings/OutputBrandingSetting': nil,
+    '../features/settings/AIModelSettings': nil, '../features/settings/OutputBrandingSetting': branding,
     '../features/settings/OutputCaptionsSetting': nil, '../components/FeedbackDialog': nil,
     '../components/PublishSettings': nil, '../utils/desktopMode': { isDesktopMode: async () => true },
     '../utils/externalLinks': { openExternalLink() {} }, '../analytics/posthog': { isAnalyticsEnabled: () => false, setAnalyticsEnabled() {} },
@@ -62,11 +70,11 @@ function appSection() {
     if (id === 'react' || id === 'react/jsx-runtime') return require(id)
     throw new Error('Unmocked import ' + id)
   } })
-  return exports.AppSection
+  return exports
 }
-async function open() {
+async function open(url = 'http://localhost/') {
   const Window = (await import('happy-dom')).Window
-  dom = new Window({ url: 'http://localhost/' })
+  dom = new Window({ url })
   const previous = {}
   for (const [key, value] of Object.entries({ window: dom, document: dom.document, navigator: dom.navigator, HTMLElement: dom.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true })) {
     previous[key] = Object.getOwnPropertyDescriptor(globalThis, key)
@@ -94,12 +102,36 @@ function reset() { saved = null; calls = []; chooseResult = '/isolated/成片 fo
 test('application settings exposes the native default export folder control', async () => {
   const closeDom = await open(); reset(); let ui
   try {
-    ui = await mount(appSection(), { analyticsOn: false, onAnalyticsChange() {} }); await flush()
+    ui = await mount(settingsPage().AppSection, { analyticsOn: false, onAnalyticsChange() {} }); await flush()
     assert.ok(button(ui.host, 'exportFolder.choose'), 'actual app settings must expose the new control')
     await click(button(ui.host, 'exportFolder.choose'))
     assert.equal(ui.host.querySelector('[data-testid="export-directory-path"]').textContent, saved)
     assert.ok(calls.some(call => call.command === 'choose_export_directory'))
   } finally { await ui?.close(); closeDom() }
+})
+
+test('the outro settings link opens Application and scrolls the branding control below the header', async () => {
+  const closeDom = await open('http://localhost/settings?section=outro')
+  let ui, scrollTarget, scrollOptions
+  try {
+    const style = document.createElement('style')
+    style.textContent = fs.readFileSync(path.join(__dirname, '../src/ui/ac.css'), 'utf8')
+    document.head.append(style)
+    dom.HTMLElement.prototype.scrollIntoView = function (options) {
+      scrollTarget = this
+      scrollOptions = options
+    }
+
+    ui = await mount(settingsPage().default)
+    assert.equal(ui.host.querySelector('nav button[aria-current="true"]').textContent, '应用')
+    assert.ok(scrollTarget, 'opening the deep link scrolls to a setting')
+    assert.ok(scrollTarget.querySelector('[role="switch"][aria-label="自动添加品牌片尾"]'))
+    assert.equal(scrollOptions.block, 'start')
+    assert.ok(parseFloat(dom.getComputedStyle(scrollTarget).scrollMarginTop) >= 64, 'the target must clear the sticky header')
+  } finally {
+    await ui?.close()
+    closeDom()
+  }
 })
 
 test('selection is reread after remount; cancelling and resetting preserve native semantics', async () => {
