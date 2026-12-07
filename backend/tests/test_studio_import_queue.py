@@ -704,3 +704,12 @@ def test_queue_ledger_is_local_and_contains_no_source_path(desktop_client, sourc
     # The instruction is a local project setting, not telemetry or a provider
     # secret; it is expected in the local settings column.
     assert b"private instruction" in raw
+
+
+def test_stop_background_clears_stop_flag_once_worker_exits(monkeypatch):
+    import_queue.stop_background()
+    item = {"id": "item-one", "retry_requested": 0, "recoveries": 0}
+    monkeypatch.setattr(import_queue, "_generation_state", lambda _pid: ("", {}, {}))
+    monkeypatch.setattr(import_queue, "_dispatch", lambda *a, **k: "run")
+    monkeypatch.setattr(import_queue, "_project_exists", lambda _pid: False)
+    assert import_queue._wait_for_project(item, object(), "deleted-project", {}) == ("cancelled", "")

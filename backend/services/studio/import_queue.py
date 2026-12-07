@@ -1344,10 +1344,13 @@ def _coordinator_alive() -> bool:
 
 def stop_background() -> None:
     global _WORKER
-    _STOP.set()
-    wake()
-    worker = _WORKER
+    with _WORKER_LOCK:
+        _STOP.set()
+        wake()
+        worker = _WORKER
     if worker and worker.is_alive():
         worker.join(timeout=5)
     with _WORKER_LOCK:
-        _WORKER = None
+        if _WORKER is worker and (not worker or not worker.is_alive()):
+            _WORKER = None
+            _STOP.clear()
