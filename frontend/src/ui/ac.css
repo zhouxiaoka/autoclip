@@ -344,7 +344,8 @@
 .ac-model-fields:disabled { opacity: .65; pointer-events: none; }
 .ac-model-section-title { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 16px; font-weight: 600; color: var(--ac-ink); }
 #ai-speech, #ai-model, #ai-cover, #ai-defaults,
-#ai-defaults-analysis, #ai-defaults-vision, #ai-defaults-transcription, #ai-defaults-cover { scroll-margin-top: 120px; }
+#ai-defaults-analysis, #ai-defaults-vision, #ai-defaults-transcription, #ai-defaults-cover,
+#output-branding-settings { scroll-margin-top: 120px; }
 
 /* ---- default-model purpose slots (U2) ---- */
 .ac-default-models { min-width: 0; }
