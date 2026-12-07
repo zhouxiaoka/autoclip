@@ -1,0 +1,128 @@
+{
+  "version": "1.7.0",
+  "commit": "f06bbed4ceacb697f8f6975b2e73e0e986f63960",
+  "build_run_id": 47773860574,
+  "quality_gate": {
+    "status": "passed",
+    "checks_passed": 18,
+    "checks_total": 18,
+    "tracked_changes": false
+  },
+  "regressions": {
+    "v170-p1-desktop-env-wake-lock-ascii-disk-guard": {
+      "prs": ["#892"],
+      "macos-arm64": {
+        "status": "passed",
+        "wake_lock_refcount_cycle": [0, 1, 0],
+        "set_thread_execution_state_wired": true,
+        "short_ascii_staging_ok": true,
+        "disk_precheck_under_2gb_rejected_with": "OSError"
+      },
+      "windows-x64": {
+        "status": "passed",
+        "wake_lock_refcount_cycle": [0, 1, 0],
+        "set_thread_execution_state_wired": true,
+        "short_ascii_staging_ok": true,
+        "disk_precheck_under_2gb_rejected_with": "OSError"
+      }
+    },
+    "v170-p2-checkpoint-fingerprint-failover-and-ytdlp-ladder": {
+      "prs": ["#901", "#905", "#893", "#894"],
+      "macos-arm64": {
+        "status": "passed",
+        "checkpoint_roundtrip_ok": true,
+        "checkpoint_fingerprint_invalidation_ok": true,
+        "checkpoint_rejects_unstatable_source": true,
+        "failover_402_429_ok": true,
+        "ytdlp_escape_ladder_tiers": 5,
+        "ytdlp_retries": 8
+      },
+      "windows-x64": {
+        "status": "passed",
+        "checkpoint_roundtrip_ok": true,
+        "checkpoint_fingerprint_invalidation_ok": true,
+        "checkpoint_rejects_unstatable_source": true,
+        "failover_402_429_ok": true,
+        "ytdlp_escape_ladder_tiers": 5,
+        "ytdlp_retries": 8
+      }
+    },
+    "v170-p3-local-fallback-slicer-and-fallback-origin-telemetry": {
+      "prs": ["#882", "#905", "#929"],
+      "macos-arm64": {
+        "status": "passed",
+        "local_slicer_clips": 1,
+        "summary_fallback_origin": "local_quick_cut",
+        "event_catalog_has_fallback_origin": true
+      },
+      "windows-x64": {
+        "status": "passed",
+        "local_slicer_clips": 1,
+        "summary_fallback_origin": "local_quick_cut",
+        "event_catalog_has_fallback_origin": true
+      }
+    },
+    "v170-p4-certified-presets-and-apimart-all-locale-sponsor": {
+      "prs": ["#896", "#905", "#920", "#921"],
+      "macos-arm64": {
+        "status": "passed",
+        "apimart_preset_present": true,
+        "apimart_has_sponsor_meta": true,
+        "source_20_locales_verified": true
+      },
+      "windows-x64": {
+        "status": "passed",
+        "apimart_preset_present": true,
+        "apimart_has_sponsor_meta": true,
+        "source_20_locales_verified": true
+      }
+    },
+    "v170-p5-editor-html-template-and-r2-framing-track": {
+      "prs": ["#874", "#907"],
+      "macos-arm64": {
+        "status": "passed",
+        "draft_html_template_field_ok": true,
+        "editor_export_preserves_html_template": true,
+        "initial_derive_persists_html_template": true,
+        "r2_framing_track_json_present": true,
+        "r2_files": ["render.py"]
+      },
+      "windows-x64": {
+        "status": "passed",
+        "draft_html_template_field_ok": true,
+        "editor_export_preserves_html_template": true,
+        "initial_derive_persists_html_template": true,
+        "r2_framing_track_json_present": true,
+        "r2_files": ["render.py"]
+      }
+    },
+    "v170-p6-rc-surgical-fixes-931-933-938-and-live-ssy-e2e": {
+      "prs": ["#931", "#933", "#938"],
+      "macos-arm64": {
+        "status": "passed",
+        "upstream_arrear_classified": "insufficient_quota",
+        "upstream_geo_hint_ok": true,
+        "upstream_local_oom_hint_ok": true,
+        "ssy_router_modalities_ok": true,
+        "ssy_video_model_blocked": true,
+        "budget_rescue_slicer_wired": true,
+        "ssy_live_discover_models": 168,
+        "ssy_live_language_models": 164,
+        "ssy_live_e2e_render_decode_errors": 0
+      },
+      "windows-x64": {
+        "status": "passed",
+        "upstream_arrear_classified": "insufficient_quota",
+        "upstream_geo_hint_ok": true,
+        "upstream_local_oom_hint_ok": true,
+        "ssy_router_modalities_ok": true,
+        "ssy_video_model_blocked": true,
+        "budget_rescue_slicer_wired": true,
+        "ci_smoke_windows_x64_json_probe_passed": true,
+        "ssy_live_discover_models": 168,
+        "ssy_live_language_models": 164,
+        "ssy_live_probe_ok": true
+      }
+    }
+  }
+}
