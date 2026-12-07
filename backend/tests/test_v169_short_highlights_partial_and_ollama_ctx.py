@@ -200,9 +200,9 @@ def test_ollama_context_length_scales_local_window_safely(monkeypatch):
     )
     assert clip_finder.window_size().chars == w_4k.chars
 
-    # 7. Unreachable /api/ps -> preserves full LOCAL_WINDOW without raising
+    # 7. Unreachable /api/ps -> safely caps at Ollama cold default 4096 rather than assuming 16K
     def offline(*_a, **_k):
         raise httpx.ConnectError("offline")
 
     monkeypatch.setattr(httpx, "get", offline)
-    assert clip_finder.window_size() == clip_finder.LOCAL_WINDOW
+    assert clip_finder.window_size().chars == w_4k.chars

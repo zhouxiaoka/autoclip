@@ -76,7 +76,7 @@ CLOUD_WINDOW = WindowSize(WINDOW_SEC, OVERLAP_SEC, WINDOW_CHARS, 'cloud')
 LOCAL_WINDOW_SEC = 20 * 60
 LOCAL_WINDOW = WindowSize(LOCAL_WINDOW_SEC, OVERLAP_SEC * LOCAL_WINDOW_SEC / WINDOW_SEC, 12_000, 'local')
 _MIN_LOCAL_CHARS = 800
-_OLLAMA_PROBE_TIMEOUT_SEC = 0.6
+_OLLAMA_PROBE_TIMEOUT_SEC = 1.5
 
 
 def _normalize_ollama_model_name(name: str) -> str:
@@ -112,69 +112,128 @@ def _parse_ollama_model_info_ctx(model_info: object) -> int | None:
     return None
 
 
-def _ollama_context_length(settings: dict[str, Any]) -> int | None:
-    """Best-effort read of the active Ollama model's context_length via /api/ps, then /api/show.
+def _local_probe_root(base_url: str) -> str | None:
+    from urllib.parse import urlsplit
+    try:
+        parsed = urlsplit(base_url)
+        if parsed.scheme not in ('http', 'https') or not parsed.netloc:
+            return None
+        host = parsed.hostname or ''
+        port = parsed.port
+    except ValueError:
+        return None
+    if host.lower() == 'localhost':
+        port_part = f':{port}' if port else ''
+        return f'{parsed.scheme}://127.0.0.1{port_part}'
+    return f'{parsed.scheme}://{parsed.netloc}'
 
-    Returns None for non-Ollama endpoints or when Ollama is unreachable (so unit tests and
-    16K+ setups keep LOCAL_WINDOW = 12,000 chars unchanged).
+
+def _safe_url_port(base_url: str) -> int | None:
+    from urllib.parse import urlsplit
+    try:
+        return urlsplit(base_url).port
+    except ValueError:
+        return None
+
+
+def _lmstudio_context_length(base_url: str, raw_target: str) -> int:
+    """Best-effort read of LM Studio's actively loaded context length via /api/v0/models, else safe 4K default."""
+    root = _local_probe_root(base_url) if base_url else None
+    if root:
+        try:
+            import httpx
+            resp = httpx.get(f'{root}/api/v0/models', timeout=_OLLAMA_PROBE_TIMEOUT_SEC, trust_env=False)
+            if resp.status_code == 200:
+                payload = resp.json() or {}
+                models = payload.get('data') if isinstance(payload, dict) else None
+                if isinstance(models, list):
+                    target = raw_target.strip().lower()
+                    matched = None
+                    for item in models:
+                        if not isinstance(item, dict):
+                            continue
+                        mid = str(item.get('id') or '').strip().lower()
+                        if target and mid == target:
+                            matched = item
+                            break
+                        if not target and item.get('state') == 'loaded':
+                            matched = item
+                            break
+                    if matched is not None and matched.get('state') == 'loaded':
+                        for key in ('loaded_context_length', 'context_length'):
+                            val = matched.get(key)
+                            if isinstance(val, int) and val > 0:
+                                return val
+        except Exception:  # noqa: BLE001 - best-effort local probe
+            pass
+    return _OLLAMA_COLD_DEFAULT_CTX
+
+
+def _ollama_context_length(settings: dict[str, Any]) -> int | None:
+    """Best-effort read of local Ollama / LM Studio context_length.
+
+    Returns ``_OLLAMA_COLD_DEFAULT_CTX`` (4096) when an Ollama or LM Studio server's
+    active context cannot be verified, preventing 12K-char prompts from overflowing a 4K window.
     """
     import os
-    from urllib.parse import urlsplit
 
     preset = str(settings.get('llm_provider_preset') or settings.get('connection_provider') or '').strip().lower()
     base_url = str(settings.get('openai_base_url') or settings.get('base_url') or '').strip()
-    if preset != 'ollama' and '11434' not in base_url:
-        return None
     raw_target = str(settings.get('model_name') or settings.get('model') or '').strip()
+    port = _safe_url_port(base_url) if base_url else None
+    is_ollama = preset == 'ollama' or (preset != 'lmstudio' and port == 11434)
+    is_lmstudio = preset == 'lmstudio' or (not is_ollama and port == 1234)
+    if is_lmstudio:
+        return _lmstudio_context_length(base_url, raw_target)
+    if not is_ollama:
+        return None
     target_model = _normalize_ollama_model_name(raw_target)
     raw_env = os.environ.get('OLLAMA_CONTEXT_LENGTH', '').strip()
     env_ctx = int(raw_env) if raw_env.isdigit() and int(raw_env) > 0 else None
-    if base_url:
+    root = _local_probe_root(base_url) if base_url else None
+    if root:
         try:
-            parsed = urlsplit(base_url)
-            if parsed.scheme in ('http', 'https') and parsed.netloc:
-                import httpx
-                root = f'{parsed.scheme}://{parsed.netloc}'
-                resp = httpx.get(f'{root}/api/ps', timeout=_OLLAMA_PROBE_TIMEOUT_SEC, trust_env=False)
-                if resp.status_code == 200:
-                    models = (resp.json() or {}).get('models') or []
-                    matched = None
-                    if isinstance(models, list):
-                        if target_model:
-                            for item in models:
-                                if not isinstance(item, dict):
-                                    continue
-                                name = _normalize_ollama_model_name(str(item.get('name') or item.get('model') or ''))
-                                if name == target_model:
-                                    matched = item
-                                    break
-                        elif len(models) == 1 and isinstance(models[0], dict):
-                            matched = models[0]
-                    if matched is not None:
-                        ctx = matched.get('context_length')
-                        if isinstance(ctx, int) and ctx > 0:
-                            return ctx
-                    # Model is not currently loaded (cold); query /api/show for Modelfile num_ctx
-                    # or cap at Ollama's cold runtime default when OLLAMA_CONTEXT_LENGTH is unset.
-                    if raw_target:
-                        show = httpx.post(
-                            f'{root}/api/show',
-                            json={'model': raw_target},
-                            timeout=_OLLAMA_PROBE_TIMEOUT_SEC,
-                            trust_env=False,
-                        )
-                        if show.status_code == 200:
-                            payload = show.json() or {}
-                            param_ctx = _parse_ollama_num_ctx(payload.get('parameters'))
-                            if param_ctx is not None:
-                                return param_ctx
-                            if env_ctx is not None:
-                                return env_ctx
-                            arch_ctx = _parse_ollama_model_info_ctx(payload.get('model_info'))
-                            return min(arch_ctx, _OLLAMA_COLD_DEFAULT_CTX) if arch_ctx else _OLLAMA_COLD_DEFAULT_CTX
+            import httpx
+            resp = httpx.get(f'{root}/api/ps', timeout=_OLLAMA_PROBE_TIMEOUT_SEC, trust_env=False)
+            if resp.status_code == 200:
+                models = (resp.json() or {}).get('models') or []
+                matched = None
+                if isinstance(models, list):
+                    if target_model:
+                        for item in models:
+                            if not isinstance(item, dict):
+                                continue
+                            name = _normalize_ollama_model_name(str(item.get('name') or item.get('model') or ''))
+                            if name == target_model:
+                                matched = item
+                                break
+                    elif len(models) == 1 and isinstance(models[0], dict):
+                        matched = models[0]
+                if matched is not None:
+                    ctx = matched.get('context_length')
+                    if isinstance(ctx, int) and ctx > 0:
+                        return ctx
+                # Model is not currently loaded (cold); query /api/show for Modelfile num_ctx
+                # or cap at Ollama's cold runtime default when OLLAMA_CONTEXT_LENGTH is unset.
+                if raw_target:
+                    show = httpx.post(
+                        f'{root}/api/show',
+                        json={'model': raw_target},
+                        timeout=_OLLAMA_PROBE_TIMEOUT_SEC,
+                        trust_env=False,
+                    )
+                    if show.status_code == 200:
+                        payload = show.json() or {}
+                        param_ctx = _parse_ollama_num_ctx(payload.get('parameters'))
+                        if param_ctx is not None:
+                            return param_ctx
+                        if env_ctx is not None:
+                            return env_ctx
+                        arch_ctx = _parse_ollama_model_info_ctx(payload.get('model_info'))
+                        return min(arch_ctx, _OLLAMA_COLD_DEFAULT_CTX) if arch_ctx else _OLLAMA_COLD_DEFAULT_CTX
         except Exception:  # noqa: BLE001 - best-effort local probe
             pass
-    return env_ctx
+    return env_ctx if env_ctx is not None else _OLLAMA_COLD_DEFAULT_CTX
 
 
 def _local_window_for_settings(settings: dict[str, Any]) -> WindowSize:
@@ -364,8 +423,10 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
             for e in srt_entries if str(e.get('text') or '').strip()]
     if not rows:
         raise ClipFinderError('字幕为空')
+    from backend.core.job_budget import adapt_clip_job_for_duration, touch_clip_job_progress
     profile = short_video_profile(profile_from_srt(srt_entries))
     total = max(rows[-1]['end'] - rows[0]['start'], 1.0)
+    adapt_clip_job_for_duration(total)
     window = window or window_size()
     spans = windows(rows, window)
     stopped = threading.Event()
@@ -445,7 +506,9 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
                 with fail_fast_on_timeout(depth < max_split_depth and last - first >= 4):
                     raw = call(active_prompt, payload)
                 try:
-                    return _parse(raw, first, last, rows, profile)
+                    parsed_window = _parse(raw, first, last, rows, profile)
+                    touch_clip_job_progress()
+                    return parsed_window
                 except ValueError as error:
                     raise ModelResponseInvalid(str(error)) from error
             except ModelResponseInvalid:

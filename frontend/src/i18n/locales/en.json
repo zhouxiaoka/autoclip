@@ -2892,5 +2892,7 @@
   "settings.certified.badge": "Recommended · Proven",
   "settings.certified.weak_model_hint": "This model is more prone to timeouts or malformed output during structured clipping. For higher reliability, pick a model marked Recommended · Proven.",
   "语音合成 / 音频": "Speech & Audio",
-  "其它类型": "Other types"
+  "其它类型": "Other types",
+  "本地模型所需内存超过当前可用内存，请换更小的模型（如 4B/7B）或改用云端模型。": "The local model needs more memory than is currently available. Switch to a smaller model (such as 4B/7B) or use a cloud model.",
+  "当前地区暂不支持直接访问该模型接口，请切换网络地区、使用中转接口或更换其他模型服务商。": "Direct access to this model API is not supported in your current region. Switch network regions, use a relay endpoint, or choose another provider."
 }

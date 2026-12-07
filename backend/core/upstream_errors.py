@@ -77,10 +77,15 @@ _CODE_RESOURCE = frozenset({"resource_exhausted"})
 _QUOTA_HINTS = (
     "insufficient_quota", "insufficient_user_quota", "insufficient balance",
     "insufficient_balance", "exceeded your current quota", "quota exceeded",
-    "check quota", "has been exhausted", "billing",
+    "check quota", "has been exhausted", "billing", "arrearage", "account is in arrears",
     "余额不足", "额度不足", "额度用尽", "额度已用尽", "额度用完", "额度已用完",
-    "令牌额度", "用户余额", "预扣费",
+    "令牌额度", "用户余额", "预扣费", "欠费",
 )
+_LOCAL_OOM_HINTS = (
+    "requires more system memory", "out of memory", "cuda out of memory", "not enough memory",
+)
+LOCAL_OOM_HINT = "本地模型所需内存超过当前可用内存，请换更小的模型（如 4B/7B）或改用云端模型。"
+GEO_BLOCKED_HINT = "当前地区暂不支持直接访问该模型接口，请切换网络地区、使用中转接口或更换其他模型服务商。"
 _KEY_HINTS = (
     "invalid api key", "incorrect api key", "invalid_api_key", "invalid token",
     "无效的令牌", "令牌无效", "令牌已禁用", "令牌已过期", "api key not valid",
@@ -90,7 +95,7 @@ _KEY_HINTS = (
 _PERMISSION_HINTS = (
     "无权访问", "无权访问模型", "该令牌无权", "分组", "does not have access",
     "permission denied", "forbidden", "not allowed to use", "model is not supported",
-    "ip whitelist", "ip 白名单",
+    "ip whitelist", "ip 白名单", "user location is not supported",
 )
 _MODEL_HINTS = (
     "model_not_found", "does not exist", "model not exist", "no available channel",
@@ -162,11 +167,29 @@ def classify_upstream_error(
         status = _status_from_text(text)
     fields = _error_fields(payload, text)
     error_type = _classify(status, payload, text, fields, finish_reason, error_name)
+    code, kind, message = fields
+    blob = " ".join(part for part in (code, kind, message, text.lower()) if part)
+    hint_key = HINT_KEYS[error_type]
+    if status == 500 and _contains(blob, _LOCAL_OOM_HINTS):
+        hint_key = LOCAL_OOM_HINT
+    elif error_type is UpstreamErrorType.PERMISSION_DENIED and "user location is not supported" in blob:
+        hint_key = GEO_BLOCKED_HINT
     return ClassifiedUpstreamError(
         error_type=error_type,
         retryable=error_type in RETRYABLE_TYPES,
-        hint_key=HINT_KEYS[error_type],
+        hint_key=hint_key,
     )
+
+
+def is_local_oom_error(error: BaseException) -> bool:
+    """True when a local provider (e.g. Ollama) failed with HTTP 500 out-of-memory."""
+    status, body = http_error_parts(error)
+    if status != 500:
+        return False
+    payload, text = _coerce_body(body)
+    code, kind, message = _error_fields(payload, text)
+    blob = " ".join(part for part in (code, kind, message, text.lower()) if part)
+    return _contains(blob, _LOCAL_OOM_HINTS)
 
 
 def classify_provider_429(body: str) -> ClassifiedUpstreamError:
@@ -288,6 +311,8 @@ def _classify(
         return UpstreamErrorType.BAD_ENDPOINT
     if status == 429:
         return UpstreamErrorType.RATE_LIMITED
+    if status == 500 and _contains(blob, _LOCAL_OOM_HINTS):
+        return UpstreamErrorType.UNKNOWN
     if status is not None and 500 <= status <= 599:
         return UpstreamErrorType.UPSTREAM_UNAVAILABLE
     if status == 408:
@@ -364,9 +389,13 @@ def _from_hints(blob: str, status: int | None) -> UpstreamErrorType | None:
     if status == 429 or (status is None and _contains(blob, _RATE_HINTS)):
         if _contains(blob, _RATE_HINTS) and status in {429, None}:
             return UpstreamErrorType.RATE_LIMITED
+    if status in {400, 403, None} and "user location is not supported" in blob:
+        return UpstreamErrorType.PERMISSION_DENIED
     if status in {401, 403, None} and _contains(blob, _PERMISSION_HINTS) and status != 401:
         return UpstreamErrorType.PERMISSION_DENIED
-    if status in {401, None} and _contains(blob, _KEY_HINTS):
+    if (status in {401, None} and _contains(blob, _KEY_HINTS)) or (
+        status == 400 and "api key not valid" in blob
+    ):
         return UpstreamErrorType.INVALID_KEY
     if status == 403 and _contains(blob, _PERMISSION_HINTS):
         return UpstreamErrorType.PERMISSION_DENIED

@@ -610,7 +610,7 @@ def _ollama_thinking_chat_kwargs(base_url: Optional[str], request: Dict[str, Any
         return request
     raw_model = (request.get("model") or "").strip().lower()
     bare_model = raw_model.rsplit("/", 1)[-1]
-    if not bare_model.startswith(("qwen3", "gemma4")):
+    if not bare_model.startswith(("qwen3", "gemma4", "deepseek-r1", "qwq")):
         return request
     if thinking_param_rejected(base_url, bare_model):
         return request
@@ -889,10 +889,27 @@ class OpenAIProvider(LLMProvider):
                     if not consume_chunk_call():
                         raise
                     effective_payload = retry_payload
-                    response = create_openai_chat(
-                        client, effective_payload,
-                        _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
-                        lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC))
+                    try:
+                        response = create_openai_chat(
+                            client, effective_payload,
+                            _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
+                            lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC))
+                    except Exception as retry_err:
+                        if (
+                            stripped_thinking
+                            and is_local_url(self.base_url)
+                            and getattr(retry_err, "status_code", None) == 400
+                            and effective_payload.get("stream") is True
+                            and consume_chunk_call()
+                        ):
+                            logger.info("本地接口移除思考参数后仍返回 400，改用非流式重试一次 (%s)", sanitize_model(model))
+                            effective_payload = {**effective_payload, "stream": False}
+                            response = create_openai_chat(
+                                client, effective_payload,
+                                _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
+                                lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC))
+                        else:
+                            raise
                     if stripped_thinking:
                         record_thinking_param_rejection(self.base_url, model)
             collected = collect_sdk(response)

@@ -3753,7 +3753,10 @@ def _produce_selected(project_id, plan, *, restore_source=None):
     subtitle_error = None
     budget_rescue_source = None
     def stage(message):
-        store.change(project_id, lambda data:data['analysis'].update(message=message))
+        try:
+            store.change(project_id, lambda data:data['analysis'].update(message=message))
+        except (OSError, TimeoutError, store.LockTimeout):
+            logger.debug('Skipped manual production stage update for %s', project_id)
     try:
         mark_project(project_id, 'processing', awaiting_confirmation=False, import_staging=False, creative=plan['confirmed_preferences'])
         if restore_source:
@@ -3972,15 +3975,36 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                         prefs_fallback = Preferences.model_validate(
                             plan.get('goal_preferences', {}).get(goal) or {**plan['confirmed_preferences'], 'goal': goal}
                         )
-                        rescued_drafts = [
-                            {
-                                **d,
-                                'language': prefs_fallback.language,
-                                'aspect': prefs_fallback.aspect,
-                                'layout': 'blur' if prefs_fallback.aspect == 'portrait' else 'fit',
-                            }
-                            for d in rescued_drafts
-                        ]
+                        normalized_rescued = []
+                        for d in rescued_drafts:
+                            scenes_valid = []
+                            for sc in (d.get('scenes') or ()):
+                                try:
+                                    scenes_valid.append(Scene(
+                                        id=str(sc.get('id') or uuid.uuid4().hex),
+                                        label=str(sc.get('label') or d.get('title') or '快速保底片段')[:120],
+                                        start=float(sc['start']),
+                                        end=float(sc['end']),
+                                        evidence=str(sc.get('evidence') or '')[:1000],
+                                    ))
+                                except (KeyError, TypeError, ValueError):
+                                    continue
+                            if not scenes_valid:
+                                continue
+                            normalized_rescued.append(Draft(
+                                id=str(d.get('id') or uuid.uuid4().hex),
+                                title=str(d.get('title') or scenes_valid[0].label)[:120],
+                                hook=str(d.get('hook') or '')[:200],
+                                scenes=scenes_valid,
+                                origin=str(d.get('origin') or 'local-budget-rescue'),
+                                fallback_origin=d.get('fallback_origin'),
+                                language=prefs_fallback.language,
+                                aspect=prefs_fallback.aspect,
+                                layout='blur' if prefs_fallback.aspect == 'portrait' else 'fit',
+                                subtitles=bool(d.get('subtitles', True)),
+                            ).model_dump())
+                        rescued_drafts = normalized_rescued
+                    if rescued_drafts:
                         def _store_rescued(data, drafts=rescued_drafts, evs=rescued_events):
                             if evs:
                                 data['events'] = evs

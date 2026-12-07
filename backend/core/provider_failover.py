@@ -19,7 +19,7 @@ from typing import Any
 
 from backend.core.job_budget import JobDurationExceeded
 from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
-from backend.core.upstream_errors import UpstreamErrorType, classify_exception
+from backend.core.upstream_errors import UpstreamErrorType, classify_exception, is_local_oom_error
 
 logger = logging.getLogger(__name__)
 
@@ -47,9 +47,11 @@ class BackupCandidate:
 
 
 def should_failover_across_providers(error: BaseException) -> bool:
-    """True when primary provider is down / unauthorized / out of quota / rate-limited."""
+    """True when primary provider is down / unauthorized / out of quota / rate-limited / local OOM."""
     if isinstance(error, (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded)):
         return False
+    if is_local_oom_error(error):
+        return True
     info = classify_exception(error)
     return info.error_type in _FAILOVER_ERROR_TYPES
 

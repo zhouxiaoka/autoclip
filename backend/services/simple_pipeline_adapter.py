@@ -672,6 +672,7 @@ class SimplePipelineAdapter:
                             "ANALYZE",
                             f"没有片段通过评分筛选（{len(timeline_data)} 个候选，阈值 {resolve_min_score_threshold()}）。",
                             HINT_LOWER_THRESHOLD,
+                            code="timeline_empty",
                         )
                     emit_progress(self.project_id, "ANALYZE", "内容分析完成", subpercent=100)
 

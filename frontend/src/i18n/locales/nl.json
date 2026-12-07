@@ -2892,5 +2892,7 @@
   "settings.certified.badge": "Aanbevolen · Bewezen",
   "settings.certified.weak_model_hint": "Dit model loopt vaker vast of geeft ongeldige uitvoer bij gestructureerde clipanalyse. Kies voor hogere betrouwbaarheid een model met Aanbevolen · Bewezen.",
   "语音合成 / 音频": "Spraak & audio",
-  "其它类型": "Overige typen"
+  "其它类型": "Overige typen",
+  "本地模型所需内存超过当前可用内存，请换更小的模型（如 4B/7B）或改用云端模型。": "Het lokale model heeft meer geheugen nodig dan momenteel beschikbaar is. Schakel over naar een kleiner model (zoals 4B/7B) of gebruik een cloudmodel.",
+  "当前地区暂不支持直接访问该模型接口，请切换网络地区、使用中转接口或更换其他模型服务商。": "Directe toegang tot deze model-API wordt niet ondersteund in je huidige regio. Wijzig de netwerkregio, gebruik een relay-endpoint of kies een andere provider."
 }
