@@ -19,10 +19,30 @@ def export_cover_file(project_id, job):
     return stored_path(root / (slot + '.json'), root / (slot + '.jpg'))
 
 
+def _legacy_preview_timeline(job):
+    from backend.services.studio.models import Scene
+    from backend.services.studio.packaging_render import timeline
+
+    snapshot = job.get('snapshot') or {}
+    try:
+        scenes = [
+            Scene(id=f'preview-{index}', start=scene['start'], end=scene['end'])
+            for index, scene in enumerate(snapshot.get('scenes') or [])
+        ]
+    except (KeyError, TypeError, ValueError):
+        return []
+    return timeline(scenes)
+
+
 def public_job(project_id, job):
     public = {k: v for k, v in job.items() if k not in ('instance', 'snapshot')}
     if job.get('status') == 'completed' and re.fullmatch(r'[a-f0-9]{32}', job['job_id']):
         public['post'] = export_post(job)
+        result = job.get('result') or {}
+        if 'preview_timeline' not in result:
+            spans = _legacy_preview_timeline(job)
+            if spans:
+                public['result'] = {**result, 'preview_timeline': spans}
         try:
             public['cover_revision'] = str(export_cover_file(project_id, job).stat().st_mtime_ns)
         except FileNotFoundError:

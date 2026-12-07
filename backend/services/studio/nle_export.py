@@ -274,8 +274,11 @@ def build_nle_ir(
 
     clip_cues: list[NleCueItem] = []
     if subtitles_enabled and raw_cues:
+        from backend.services.studio.caption_text import without_ending_punctuation
         cue_idx = 1
         for src_s, src_e, txt in raw_cues:
+            if draft.strip_caption_punctuation:
+                txt = without_ending_punctuation(txt)
             for sc in scenes:
                 ov_s = max(src_s, sc.source_start)
                 ov_e = min(src_e, sc.source_end)

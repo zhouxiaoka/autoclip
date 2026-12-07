@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { t } from '../../../i18n'
 import type { Scene } from '../types'
 import {
@@ -47,6 +47,88 @@ function fmtTenths(sec: number): string {
   const whole = Math.floor(rem)
   const tenths = Math.floor((rem - whole) * 10)
   return `${mins}:${String(whole).padStart(2, '0')}.${tenths}`
+}
+
+type PlaybackControls = {
+  time: number
+  duration: number
+  playing: boolean
+  muted: boolean
+  onTogglePlay: () => void
+  onToggleMute: () => void
+  onSeek: (time: number) => void
+}
+
+function TimelineTransport({ time, duration, playing, muted, onTogglePlay, onToggleMute, onSeek }: PlaybackControls) {
+  const nudgeTime = (delta: number) => onSeek(Math.max(0, Math.min(duration, time + delta)))
+  return (
+      <div className="studio-wb-transport-group">
+        <button
+          type="button"
+          className="studio-wb-play-btn"
+          aria-label={playing ? t('暂停') : t('播放')}
+          title={`${playing ? t('暂停') : t('播放')} (Space)`}
+          onClick={onTogglePlay}
+        >
+          {playing ? <PauseSvg /> : <PlaySvg />}
+        </button>
+        <span className="ac-mono studio-wb-timecode">
+          {fmtTenths(time)} <span>/ {fmtTenths(duration)}</span>
+        </span>
+        <button
+          type="button"
+          className="studio-wb-nudge-btn ac-mono"
+          title="← (-0.1s)"
+          onClick={() => nudgeTime(-0.1)}
+        >
+          ‹ 0.1s
+        </button>
+        <button
+          type="button"
+          className="studio-wb-nudge-btn ac-mono"
+          title="→ (+0.1s)"
+          onClick={() => nudgeTime(0.1)}
+        >
+          0.1s ›
+        </button>
+        <button
+          type="button"
+          className="studio-wb-icon-btn"
+          aria-label={muted ? t('取消静音') : t('静音')}
+          aria-pressed={muted}
+          onClick={onToggleMute}
+        >
+          <SoundSvg muted={muted} />
+        </button>
+      </div>
+  )
+}
+
+export function ExportTimelineStrip(props: PlaybackControls) {
+  const duration = Math.max(0, props.duration)
+  const value = Math.max(0, Math.min(props.time, duration))
+  const percent = duration > 0 ? value / duration * 100 : 0
+
+  return (
+    <div className="studio-wb-trim-dock" role="region" aria-label={t('studio.workbench.timeline')}>
+      <div className="studio-wb-transport">
+        <TimelineTransport {...props} time={value} duration={duration} />
+      </div>
+      <input
+        type="range"
+        className="studio-wb-export-track"
+        aria-label={t('播放进度')}
+        aria-valuetext={fmtTenths(value)}
+        min={0}
+        max={duration}
+        step="any"
+        value={value}
+        disabled={!duration}
+        style={{ '--studio-export-progress': `${percent}%` } as CSSProperties}
+        onChange={event => props.onSeek(event.currentTarget.valueAsNumber)}
+      />
+    </div>
+  )
 }
 
 export default function TimelineStrip({
@@ -212,10 +294,6 @@ export default function TimelineStrip({
     window.addEventListener('pointercancel', onUp)
   }
 
-  const nudgeTime = (delta: number) => {
-    onSeekClipTime(Math.max(0, Math.min(displayTotal, clampedTime + delta)))
-  }
-
   const nudgeEdge = (side: 'start' | 'end', deltaSec: number) => {
     if (!scenes.length) return
     const idx = side === 'start' ? 0 : scenes.length - 1
@@ -231,45 +309,15 @@ export default function TimelineStrip({
   return (
     <div className="studio-wb-trim-dock" role="region" aria-label={t('studio.workbench.timeline')}>
       <div className="studio-wb-transport">
-        <div className="studio-wb-transport-group">
-          <button
-            type="button"
-            className="studio-wb-play-btn"
-            aria-label={playing ? t('暂停') : t('播放')}
-            title={`${playing ? t('暂停') : t('播放')} (Space)`}
-            onClick={onTogglePlay}
-          >
-            {playing ? <PauseSvg /> : <PlaySvg />}
-          </button>
-          <span className="ac-mono studio-wb-timecode">
-            {fmtTenths(clampedTime)} <span>/ {fmtTenths(displayTotal)}</span>
-          </span>
-          <button
-            type="button"
-            className="studio-wb-nudge-btn ac-mono"
-            title="← (-0.1s)"
-            onClick={() => nudgeTime(-0.1)}
-          >
-            ‹ 0.1s
-          </button>
-          <button
-            type="button"
-            className="studio-wb-nudge-btn ac-mono"
-            title="→ (+0.1s)"
-            onClick={() => nudgeTime(0.1)}
-          >
-            0.1s ›
-          </button>
-          <button
-            type="button"
-            className="studio-wb-icon-btn"
-            aria-label={muted ? t('取消静音') : t('静音')}
-            aria-pressed={muted}
-            onClick={onToggleMute}
-          >
-            <SoundSvg muted={muted} />
-          </button>
-        </div>
+        <TimelineTransport
+          time={clampedTime}
+          duration={displayTotal}
+          playing={playing}
+          muted={muted}
+          onTogglePlay={onTogglePlay}
+          onToggleMute={onToggleMute}
+          onSeek={onSeekClipTime}
+        />
 
         <div className="studio-wb-transport-group">
           {scenes.length > 1 && (

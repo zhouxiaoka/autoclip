@@ -9,7 +9,7 @@ import { probeConfig } from './transcriptionRecovery'
 import { Draft, Workspace, RenderJob, Language, CandidateList, ImportOptions, Goal, AnalysisMode, AnalysisPreferences, SubtitleCue, FramingStatus, AutoFrameResult, PlatformStrategySummary, OutputVariant, PostCopy, HookPackage } from './types'
 import { noteWorkspaceCompletion } from './noticeRuntime'
 import { effectiveSubtitles } from './subtitleState'
-export type SourcePreview = { status: 'idle' | 'queued' | 'running' | 'completed' | 'failed'; version?: string; error?: string }
+export type SourcePreview = { status: 'idle' | 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'; version?: string; error?: string; recommended?: boolean }
 export type NleFormat = 'premiere_xml' | 'fcpxml' | 'edl' | 'jianying' | 'capcut'
 export type NleDelivery = 'zip' | 'local_draft'
 export type NleDestination = { detected: boolean; path: string }
@@ -43,7 +43,7 @@ export function exportPoster(projectId: string, job: RenderJob, stamp = 0) {
 
 export const studioApi = {
   preparePreview: (pid: string): Promise<SourcePreview> => api.post(`/studio/${pid}/source-preview`),
-  previewStatus: (pid: string): Promise<SourcePreview> => api.get(`/studio/${pid}/source-preview`),
+  previewStatus: (pid: string, signal?: AbortSignal): Promise<SourcePreview> => api.get(`/studio/${pid}/source-preview`, { signal }),
   compatibleSource: (pid: string, version: string) => `${api.defaults.baseURL}/studio/${pid}/source-preview/video?v=${version}`,
   analysisPreferences: (): Promise<AnalysisPreferences> => api.get('/studio/analysis-preferences'),
   saveAnalysisPreferences: (body: AnalysisPreferences): Promise<AnalysisPreferences> => observeStudioOperation('studio_analysis_preferences', () => api.put('/studio/analysis-preferences', body), undefined, { analysis_mode: body.analysis_mode, allow_visual_screening: body.allow_visual_screening }),

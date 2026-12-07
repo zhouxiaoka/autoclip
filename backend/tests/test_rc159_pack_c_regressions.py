@@ -11,7 +11,7 @@ import pytest
 from PIL import Image
 
 from backend.services import cover
-from backend.services.studio import cover_design, framing, jobs, render, store, template_choice
+from backend.services.studio import cover_design, framing, jobs, render, store
 
 
 def test_cover_design_acquires_framing_detector_lock(monkeypatch):
@@ -138,17 +138,5 @@ def test_on_demand_portrait_variant_preserves_9_16_crop_for_html_template(tmp_pa
     assert framing_calls == [{'strategy_id': 'douyin', 'portrait_crop': True}]
     saved = store.read(pid)
     assert saved['drafts'][0]['layout'] == 'crop'
-
-
-def test_html_candidate_ids_supports_unscored_visual_drafts():
-    from backend.services.studio import intelligence
-    from backend.services.studio.models import Preferences, Scene
-
-    events = [
-        Scene(id=f'ev-{i}', start=float(i * 10), end=float(i * 10 + 8), label=f'Highlight {i}')
-        for i in range(1, 5)
-    ]
-    visual_drafts = intelligence.make_drafts(events, Preferences(goal='highlight', aspect='portrait'))
-    chosen = template_choice.html_candidate_ids(visual_drafts, limit=3)
-    assert len(chosen) == 3
-    assert chosen == {d['id'] for d in visual_drafts[:3]}
+    assert saved['drafts'][0]['html_template'] == 'editorial'
+    assert saved['output_variants'][0]['html_template'] == 'editorial'

@@ -23,7 +23,8 @@ import {
 import TemplateCloneModal from '../TemplateCloneModal'
 import type { FramingState } from '../DraftSettingsPanel'
 import { copyText } from '../outputShare'
-import { buildOpeningHeadlinePatch, cuesInScenes, formatTranscriptText, upsertEditableCueText } from './virtualTimeline'
+import FullTranscriptEditor from './FullTranscriptEditor'
+import { buildOpeningHeadlinePatch, cuesInPlaybackOrder, cuesInScenes, formatTranscriptText, replaceTranscriptText, upsertEditableCueText, withoutEndingPunctuation, type SubtitlePreviewPosition } from './virtualTimeline'
 
 export type InspectorTab = 'frame' | 'captions' | 'cover'
 
@@ -45,6 +46,10 @@ function autoGrowTextarea(el: HTMLTextAreaElement | null) {
   el.style.height = `${el.scrollHeight}px`
 }
 
+function captionKey(cue: SubtitleCue) {
+  return `${cue.start}-${cue.end}`
+}
+
 export default function EditorInspector({
   draft,
   patch,
@@ -52,11 +57,14 @@ export default function EditorInspector({
   effectiveTemplate,
   activeTab,
   onTabChange,
+  getSubtitlePosition,
+  editableTimeline,
   scene,
   currentTime,
   cues,
   sourceCues,
-  onSeekSourceTime,
+  onSeekSubtitle,
+  onPlaySubtitle,
   onShot,
   framing,
   onAutoFrame,
@@ -75,11 +83,14 @@ export default function EditorInspector({
   effectiveTemplate?: string
   activeTab?: InspectorTab
   onTabChange?: (tab: InspectorTab) => void
+  getSubtitlePosition: (cue: SubtitleCue) => SubtitlePreviewPosition | null
+  editableTimeline: boolean
   scene?: Scene
   currentTime: number
   cues: SubtitleCue[]
   sourceCues: SubtitleCue[]
-  onSeekSourceTime: (sourceSec: number) => void
+  onSeekSubtitle: (cue: SubtitleCue) => void
+  onPlaySubtitle: (cue: SubtitleCue) => void
   onShot: (sceneId: string, changes: Partial<CropPoint>, coalesceKey?: string) => void
   framing: FramingState
   onAutoFrame: () => void
@@ -96,6 +107,9 @@ export default function EditorInspector({
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [cloneOpen, setCloneOpen] = useState(false)
   const [installingId, setInstallingId] = useState<string | null>(null)
+  const [transcriptMode, setTranscriptMode] = useState<'segments' | 'full'>('segments')
+  const [transcriptInput, setTranscriptInput] = useState<string | null>(null)
+  const [transcriptError, setTranscriptError] = useState('')
   const [editingCue, setEditingCue] = useState<{ key: string; value: string } | null>(null)
   const [copiedSubtitles, setCopiedSubtitles] = useState(false)
   const copiedTimerRef = useRef<number | null>(null)
@@ -145,19 +159,45 @@ export default function EditorInspector({
     () => cuesInScenes(pkgCues || cues, draft.scenes),
     [pkgCues, cues, draft.scenes],
   )
-  const transcriptText = useMemo(() => {
-    if (!editingCue) return formatTranscriptText(displayCues)
-    return formatTranscriptText(
-      displayCues.map(cue => {
-        const cueKey = `${cue.start.toFixed(2)}-${cue.end.toFixed(2)}`
-        return cueKey === editingCue.key ? { ...cue, text: editingCue.value } : cue
-      }),
-    )
-  }, [displayCues, editingCue])
+  const fullTranscript = transcriptMode === 'full'
+  const orderedCues = useMemo(() => cuesInPlaybackOrder(displayCues, draft.scenes), [displayCues, draft.scenes])
+  const stripPunctuation = Boolean(draft.strip_caption_punctuation)
+  const transcriptText = useMemo(() => formatTranscriptText(orderedCues, stripPunctuation), [orderedCues, stripPunctuation])
+  const transcriptValue = transcriptInput ?? transcriptText
+
+  const editTranscript = (value: string) => {
+    setTranscriptInput(value)
+    const result = replaceTranscriptText(draft, orderedCues, value)
+    switch (result.status) {
+      case 'updated':
+        setTranscriptError('')
+        patch({ packaging: result.packaging }, 'transcript:full')
+        break
+      case 'unchanged':
+        setTranscriptError('')
+        break
+      case 'line_count':
+        setTranscriptError(t('studio.workbench.transcript_line_count', { expected: result.expected, actual: result.actual }))
+        break
+      case 'line_length':
+        setTranscriptError(t('studio.workbench.transcript_line_length', { line: result.line }))
+        break
+      case 'too_many_cues':
+        setTranscriptError(t('studio.workbench.transcript_too_many'))
+        break
+    }
+  }
+
+  const editCueText = (cue: SubtitleCue, value: string) => {
+    const key = captionKey(cue)
+    setEditingCue({ key, value })
+    const nextPkg = upsertEditableCueText(draft, displayCues, cue, value)
+    if (nextPkg) patch({ packaging: nextPkg }, `cue:${key}`)
+  }
 
   const handleCopyTranscript = async () => {
-    if (!transcriptText) return
-    const ok = await copyText(transcriptText)
+    if (!transcriptValue.trim()) return
+    const ok = await copyText(transcriptValue)
     if (ok) {
       setCopiedSubtitles(true)
       if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current)
@@ -220,7 +260,7 @@ export default function EditorInspector({
   }
 
   return (
-    <aside className="studio-wb-inspector" aria-label={t('成片设置')}>
+    <aside id="studio-workbench-inspector" className="studio-wb-inspector" aria-label={t('成片设置')}>
       <div className="studio-wb-inspector-tabs studio-wb-inspector-tabs--3">
         <Segmented
           size="sm"
@@ -389,21 +429,35 @@ export default function EditorInspector({
                   }}
                 />
               </Row>
+              <Row label={t('studio.workbench.strip_caption_punctuation')}>
+                <Switch
+                  size="small"
+                  aria-label={t('studio.workbench.strip_caption_punctuation')}
+                  checked={stripPunctuation}
+                  onChange={checked => {
+                    setEditingCue(null)
+                    if (!transcriptError) setTranscriptInput(null)
+                    patch({ strip_caption_punctuation: checked })
+                  }}
+                />
+              </Row>
             </div>
 
             <div className="studio-wb-section studio-wb-transcript-sec">
               <div className="studio-wb-sec-head">
                 <span className="studio-wb-sec-label">{t('字幕')}</span>
-                <button
-                  type="button"
-                  className={`studio-wb-pill-btn${copiedSubtitles ? ' is-on' : ''}`}
-                  disabled={!transcriptText}
-                  onClick={() => void handleCopyTranscript()}
-                >
-                  {copiedSubtitles ? t('已复制完整字幕') : t('复制完整字幕')}
-                </button>
+                <Segmented<'segments' | 'full'>
+                  ariaLabel={t('字幕')}
+                  size="sm"
+                  value={transcriptMode}
+                  options={[
+                    { value: 'segments', label: t('studio.workbench.transcript_segmented') },
+                    { value: 'full', label: t('studio.workbench.transcript_full') },
+                  ]}
+                  onChange={mode => { setEditingCue(null); setTranscriptMode(mode) }}
+                />
               </div>
-              {prevSourceCue && (
+              {editableTimeline && !fullTranscript && prevSourceCue && (
                 <div className="studio-wb-edge-nudge">
                   <span className="studio-wb-edge-preview" title={prevSourceCue.text}>
                     {prevSourceCue.text}
@@ -424,19 +478,38 @@ export default function EditorInspector({
                 <div className="studio-muted" style={{ padding: '12px 0' }}>
                   {t('暂无字幕台词')}
                 </div>
+              ) : fullTranscript ? (
+                <>
+                  <FullTranscriptEditor
+                    value={transcriptValue}
+                    cues={orderedCues}
+                    getSubtitlePosition={getSubtitlePosition}
+                    currentTime={currentTime}
+                    invalid={Boolean(transcriptError)}
+                    onChange={editTranscript}
+                    onCommit={() => { if (!transcriptError) setTranscriptInput(null) }}
+                    onPlaySubtitle={onPlaySubtitle}
+                  />
+                  {transcriptError && (
+                    <p id="studio-transcript-error" className="studio-error studio-wb-transcript-error" role="status">
+                      {transcriptError}
+                    </p>
+                  )}
+                </>
               ) : (
                 <div className="studio-wb-transcript">
                   {displayCues.map((cue, idx) => {
-                    const cueKey = `${cue.start.toFixed(2)}-${cue.end.toFixed(2)}`
+                    const cueKey = captionKey(cue)
                     const isActive = currentTime >= cue.start && currentTime <= cue.end
-                    const isFirst = idx === 0 && displayCues.length > 1
-                    const isLast = idx === displayCues.length - 1 && displayCues.length > 1
-                    const cueValue = editingCue?.key === cueKey ? editingCue.value : cue.text
+                    const isFirst = editableTimeline && idx === 0 && displayCues.length > 1
+                    const isLast = editableTimeline && idx === displayCues.length - 1 && displayCues.length > 1
+                    const shownText = stripPunctuation ? withoutEndingPunctuation(cue.text) : cue.text
+                    const cueValue = editingCue?.key === cueKey ? editingCue.value : shownText
                     return (
                       <div
                         key={`${cueKey}-${idx}`}
                         className={`studio-wb-cue-card${isActive ? ' is-active' : ''}`}
-                        onClick={() => onSeekSourceTime(cue.start)}
+                        onClick={() => onSeekSubtitle(cue)}
                       >
                         <div className="studio-wb-cue-head">
                           <span className="studio-wb-cue-time ac-mono">
@@ -473,16 +546,13 @@ export default function EditorInspector({
                           ref={autoGrowTextarea}
                           onClick={e => e.stopPropagation()}
                           onFocus={() => {
-                            setEditingCue({ key: cueKey, value: cue.text })
-                            onSeekSourceTime(cue.start)
+                            setEditingCue({ key: cueKey, value: shownText })
+                            onSeekSubtitle(cue)
                           }}
                           onBlur={() => setEditingCue(null)}
                           onChange={e => {
-                            const val = e.target.value
-                            setEditingCue({ key: cueKey, value: val })
+                            editCueText(cue, e.target.value)
                             autoGrowTextarea(e.currentTarget)
-                            const nextPkg = upsertEditableCueText(draft, displayCues, cue, val)
-                            if (nextPkg) patch({ packaging: nextPkg }, `cue:${cueKey}`)
                           }}
                         />
                       </div>
@@ -491,7 +561,7 @@ export default function EditorInspector({
                 </div>
               )}
 
-              {nextSourceCue && (
+              {editableTimeline && !fullTranscript && nextSourceCue && (
                 <div className="studio-wb-edge-nudge">
                   <span className="studio-wb-edge-preview" title={nextSourceCue.text}>
                     {nextSourceCue.text}
@@ -504,6 +574,18 @@ export default function EditorInspector({
                     onClick={() => onExtendEndToCue(nextSourceCue)}
                   >
                     <PlusSvg />
+                  </button>
+                </div>
+              )}
+              {fullTranscript && (
+                <div className="studio-wb-transcript-actions">
+                  <button
+                    type="button"
+                    className={`studio-wb-pill-btn${copiedSubtitles ? ' is-on' : ''}`}
+                    disabled={!transcriptValue.trim()}
+                    onClick={() => void handleCopyTranscript()}
+                  >
+                    {copiedSubtitles ? t('已复制完整字幕') : t('studio.workbench.transcript_copy')}
                   </button>
                 </div>
               )}

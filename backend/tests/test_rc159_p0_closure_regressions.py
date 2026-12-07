@@ -73,8 +73,8 @@ def test_openai_provider_strips_thinking_param_and_retries_once_on_relay_400(mon
     assert 'enable_thinking' not in (calls[1].get('extra_body') or {})
 
 
-def test_rank_fallback_faceless_shot_uses_blur_instead_of_blind_crop(monkeypatch, tmp_path):
-    """When detector runs and finds no face (framing='full_frame'), rank_fallback keeps full width on blur backdrop."""
+def test_faceless_html_shot_uses_blur_instead_of_blind_crop(monkeypatch, tmp_path):
+    """When detector runs and finds no face (framing='full_frame'), the selected template keeps full width on a blurred backdrop."""
     monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(tmp_path))
     monkeypatch.delenv('AUTOCLIP_FLAGS', raising=False)
     monkeypatch.setattr(jobs.store, 'read', lambda _pid, **_k: {'generation': {'portrait_style': 'auto'}})
@@ -98,10 +98,11 @@ def test_rank_fallback_faceless_shot_uses_blur_instead_of_blind_crop(monkeypatch
         ['douyin'], {'outro_enabled': False}, [],
     )
     by_id = {d['id']: d for d in derived}
-    rank_variant = next(v for v in variants if v.get('html_fallback') == 'rank')
-    rank_draft = by_id[rank_variant['draft_id']]
-    assert rank_variant['framing'] == 'full_frame'
-    assert rank_draft['layout'] == 'blur'
+    assert len(variants) == 4
+    for variant in variants:
+        assert variant['html_template'] == 'editorial'
+        assert variant['framing'] == 'full_frame'
+        assert by_id[variant['draft_id']]['layout'] == 'blur'
 
 
 def test_scene_ass_respects_crop_layout_safe_area_for_interview_zh():

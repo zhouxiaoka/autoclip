@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next'
 import { message } from 'antd'
 import { t } from '../../i18n'
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Btn, Dialog, ProgressLine } from '../../ui'
-import { studioApi, errorText, type SourcePreview } from './api'
+import { Btn, Dialog, ProgressLine, Segmented } from '../../ui'
+import { studioApi, errorText, exportPoster } from './api'
 import { useWorkspace } from './useWorkspace'
 import StudioPublishPreview from './StudioPublishPreview'
 import { outputAnalytics } from './outputVariantPublish'
@@ -23,7 +23,7 @@ import {
 import TitleArtwork from './TitleArtwork'
 import { isArtworkStyle } from './titlePresets'
 import type { FramingState } from './DraftSettingsPanel'
-import { draftExportState } from './draftExportState'
+import { draftExportState, latestCompletedDraftExport } from './draftExportState'
 import { flagAssigned, useFlag } from '../../analytics/flags'
 import { observeStudioDownload, studioDownloadRequested, trackAutoChoiceOverridden } from '../../analytics/studio'
 import { effectiveSubtitles } from './subtitleState'
@@ -31,20 +31,28 @@ import {
   buildTimeline,
   clipToSource,
   cuesInScenes,
+  exportedSourceTime,
+  exportedSubtitlePosition,
   sourceToClip,
   splitSceneAt,
+  subtitlePlaybackLocation,
   trimSceneEdge,
+  withoutEndingPunctuation,
 } from './editor/virtualTimeline'
 import { editorReducer, initialEditorState, isDraftDirty } from './editor/editorReducer'
 import { flushDraftSave } from './editor/saveQueue'
 import EditorTopbar from './editor/EditorTopbar'
-import TimelineStrip from './editor/TimelineStrip'
+import EditorPanelDivider from './editor/EditorPanelDivider'
+import TimelineStrip, { ExportTimelineStrip } from './editor/TimelineStrip'
+import { useSourcePreview } from './editor/useSourcePreview'
 import EditorInspector, { type InspectorTab } from './editor/EditorInspector'
 import NleExportPanel from './editor/NleExportPanel'
 import './studio.css'
 import './editor/editor-workbench.css'
 
 const AUTOSAVE_DELAY_MS = 1500
+
+type EditorPreviewMode = 'source' | 'export'
 
 export default function StudioEditor() {
   const { id, draftId } = useParams()
@@ -114,16 +122,20 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const [state, dispatch] = useReducer(editorReducer, initialEditorState)
   const { draft, savedSnapshot, past, future, selectedScene, saveStatus } = state
 
+  const [inspectorWidth, setInspectorWidth] = useState(372)
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('frame')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [previewMode, setPreviewMode] = useState<EditorPreviewMode | null>(null)
+  const [failedExportPreview, setFailedExportPreview] = useState<string>()
+  const [exportMuted, setExportMuted] = useState(false)
+  const [exportPlayback, setExportPlayback] = useState<{ jobId: string; time: number; duration: number; playing: boolean }>()
   const [sourceDuration, setSourceDuration] = useState<number>()
   const [sourceSize, setSourceSize] = useState({ width: 1920, height: 1080 })
   const [showNleModal, setShowNleModal] = useState(false)
   const [nleBusy, setNleBusy] = useState(false)
   const [downloadingMp4, setDownloadingMp4] = useState(false)
   const [playbackError, setPlaybackError] = useState(false)
-  const [sourcePreview, setSourcePreview] = useState<SourcePreview>({ status: 'idle' })
   const [cues, setCues] = useState<SubtitleCue[]>([])
   const [sourceCues, setSourceCues] = useState<SubtitleCue[]>([])
   const [currentTime, setCurrentTime] = useState(0)
@@ -133,8 +145,22 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const [framing, setFraming] = useState<FramingState>({ busy: false })
   const [draggingCrop, setDraggingCrop] = useState(false)
 
+  const jobs = workspace.jobs.filter(j => j.draft_id === draftId)
+  const selectedVariant = variantId ? workspace.output_variants?.find(v => v.id === variantId && v.draft_id === draftId) : undefined
+  const previewJob = useMemo(() => latestCompletedDraftExport(draftId, workspace.jobs, workspace.output_variants, variantId),
+    [draftId, workspace.jobs, workspace.output_variants, variantId])
+  const showingExport = Boolean(previewJob && previewMode !== 'source')
+  const exportSpans = previewJob?.result?.preview_timeline
+  const currentExportPlayback = exportPlayback?.jobId === previewJob?.job_id ? exportPlayback : undefined
+
   const video = useRef<HTMLVideoElement>(null)
+  const exportVideo = useRef<HTMLVideoElement>(null)
+  const exportPosition = useRef<{ jobId: string; time: number }>()
+  const pendingExportSeek = useRef<{ jobId: string; time: number; play: boolean }>()
   const pendingSeekRef = useRef<{ sourceTime: number; autoPlay: boolean } | null>(null)
+  const { preview: sourcePreview, prepare: preparePreview, onStall: onPreviewStall, clearStall: clearPreviewStall } =
+    useSourcePreview(projectId, video, pendingSeekRef, !!draft && !showingExport && !publishJobId)
+  const preparingPreview = sourcePreview.status === 'queued' || sourcePreview.status === 'running'
   const pendingDownloadJobRef = useRef<string | null>(null)
   const savingPromiseRef = useRef<Promise<Draft> | null>(null)
   const draftRef = useRef<Draft | null>(draft)
@@ -147,6 +173,25 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const timeline = useMemo(() => buildTimeline(draft?.scenes || []), [draft?.scenes])
   const scene = draft?.scenes[selectedScene] || draft?.scenes[0]
   const artworkStyle = isArtworkStyle(draft?.title_style)
+
+  useEffect(() => {
+    if (loaded && previewMode === null) setPreviewMode(previewJob ? 'export' : 'source')
+  }, [loaded, previewJob, previewMode])
+
+  const showPreview = useCallback((next: EditorPreviewMode) => {
+    if (next === 'export') {
+      const v = video.current
+      if (v?.readyState) pendingSeekRef.current = { sourceTime: v.currentTime, autoPlay: false }
+      v?.pause()
+      clearPreviewStall()
+      setPlaying(false)
+    } else {
+      const v = exportVideo.current
+      if (v && previewJob) exportPosition.current = { jobId: previewJob.job_id, time: v.currentTime }
+      v?.pause()
+    }
+    setPreviewMode(next)
+  }, [clearPreviewStall, previewJob])
 
   useEffect(() => {
     studioApi.framingStatus().then(status => setFraming(f => ({ ...f, status }))).catch(() => undefined)
@@ -181,30 +226,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     }, 2000)
     return () => window.clearInterval(timer)
   }, [framing.status?.status])
-
-  useEffect(() => {
-    if (!['queued', 'running'].includes(sourcePreview.status)) return
-    let cancelled = false
-    const timer = window.setInterval(() => {
-      studioApi.previewStatus(projectId).then(next => {
-        if (cancelled) return
-        setSourcePreview(next)
-        if (next.status === 'completed') setPlaybackError(false)
-      }).catch(err => { if (!cancelled) setSourcePreview({ status: 'failed', error: errorText(err) }) })
-    }, 1500)
-    return () => { cancelled = true; window.clearInterval(timer) }
-  }, [projectId, sourcePreview.status])
-
-  const preparePreview = async () => {
-    setSourcePreview({ status: 'queued' })
-    try {
-      const next = await studioApi.preparePreview(projectId)
-      setSourcePreview(next)
-      if (next.status === 'completed') setPlaybackError(false)
-    } catch (err) {
-      setSourcePreview({ status: 'failed', error: errorText(err) })
-    }
-  }
 
   // Initialize from server draft (or recover uncommitted localStorage edit for same revision).
   useEffect(() => {
@@ -355,14 +376,72 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     if (v) v.currentTime = loc.sourceTime
   }, [timeline])
 
-  const seekSourceTime = useCallback((sourceSec: number) => {
-    const idx = timeline.segments.findIndex(seg => sourceSec >= seg.scene.start - 0.05 && sourceSec <= seg.scene.end + 0.05)
+  const seekSourceTime = useCallback((sourceSec: number, playbackScene?: number) => {
+    const idx = playbackScene ?? timeline.segments.findIndex(seg => sourceSec >= seg.scene.start - 0.05 && sourceSec <= seg.scene.end + 0.05)
     const targetIdx = idx >= 0 ? idx : selectedScene
     dispatch({ type: 'SELECT_SCENE', index: targetIdx })
     setCurrentTime(sourceSec)
     setClipTime(sourceToClip(timeline, targetIdx, sourceSec))
-    if (video.current) video.current.currentTime = sourceSec
-  }, [timeline, selectedScene])
+    const v = video.current
+    if (!v || v.readyState < 1) {
+      pendingSeekRef.current = { sourceTime: sourceSec, autoPlay: playbackScene !== undefined || Boolean(v && !v.paused) }
+      if (!v) showPreview('source')
+      return
+    }
+    v.currentTime = sourceSec
+    if (playbackScene !== undefined) void v.play().catch(() => undefined)
+  }, [timeline, selectedScene, showPreview])
+
+  const syncExportPlayback = useCallback((v: HTMLVideoElement) => {
+    if (!previewJob) return
+    setExportPlayback({
+      jobId: previewJob.job_id,
+      time: v.currentTime,
+      duration: Number.isFinite(v.duration) ? v.duration : previewJob.result?.duration || 0,
+      playing: !v.paused && !v.ended,
+    })
+  }, [previewJob])
+
+  const seekExport = useCallback((time: number, play = false) => {
+    const v = exportVideo.current
+    if (!v || !previewJob || !Number.isFinite(time)) return
+    if (v.readyState < 1 || !Number.isFinite(v.duration)) {
+      pendingExportSeek.current = { jobId: previewJob.job_id, time, play }
+      return
+    }
+    v.currentTime = Math.max(0, Math.min(v.duration, time))
+    if (play) void v.play().catch(() => undefined)
+    syncExportPlayback(v)
+  }, [previewJob, syncExportPlayback])
+
+  const toggleExportPlay = useCallback(() => {
+    const v = exportVideo.current
+    if (!v) return
+    if (v.paused) {
+      if (v.ended) v.currentTime = 0
+      void v.play().catch(() => undefined)
+    } else v.pause()
+  }, [])
+
+  const getSubtitlePosition = useCallback((cue: SubtitleCue) => {
+    if (showingExport) return exportedSubtitlePosition(exportSpans ?? [], cue)
+    const target = subtitlePlaybackLocation(timeline, cue)
+    return target && {
+      sourceTime: target.sourceTime,
+      clipTime: sourceToClip(timeline, target.sceneIndex, target.sourceTime),
+    }
+  }, [exportSpans, showingExport, timeline])
+
+  const jumpSubtitle = useCallback((cue: SubtitleCue, play: boolean) => {
+    if (showingExport) {
+      const target = getSubtitlePosition(cue)
+      if (target) seekExport(target.clipTime, play)
+      else message.info(t('studio.workbench.subtitle_outside_export'))
+      return
+    }
+    const target = subtitlePlaybackLocation(timeline, cue)
+    if (target) seekSourceTime(target.sourceTime, play ? target.sceneIndex : undefined)
+  }, [getSubtitlePosition, seekExport, seekSourceTime, showingExport, timeline])
 
   const togglePlay = useCallback(() => {
     const v = video.current
@@ -462,11 +541,14 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   useEffect(() => {
     if (publishJobId) return
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
       const target = e.target as HTMLElement | null
       if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return
       if (e.code === 'Space') {
+        if (target?.closest('button, [role="button"], [role="switch"]')) return
         e.preventDefault()
-        togglePlay()
+        if (showingExport) toggleExportPlay()
+        else togglePlay()
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault()
         dispatch({ type: e.shiftKey ? 'REDO' : 'UNDO' })
@@ -476,20 +558,19 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault()
         void saveNow().catch(err => setError(t(errorText(err))))
-      } else if ((e.key === 's' || e.key === 'S') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      } else if (!showingExport && (e.key === 's' || e.key === 'S') && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault()
         splitAtPlayhead()
-      } else if (e.key === 'ArrowRight') {
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault()
-        seekClipTime(clipTime + (e.shiftKey ? 1 : 0.1))
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault()
-        seekClipTime(clipTime - (e.shiftKey ? 1 : 0.1))
+        const delta = (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 1 : 0.1)
+        if (showingExport) seekExport((exportVideo.current?.currentTime ?? 0) + delta)
+        else seekClipTime(clipTime + delta)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [publishJobId, togglePlay, saveNow, splitAtPlayhead, seekClipTime, clipTime])
+  }, [publishJobId, showingExport, togglePlay, toggleExportPlay, saveNow, splitAtPlayhead, seekClipTime, seekExport, clipTime])
 
   const perform = async (kind: string, action: () => Promise<void>) => {
     setBusy(kind)
@@ -499,8 +580,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     finally { setBusy('') }
   }
 
-  const jobs = workspace.jobs.filter(j => j.draft_id === draftId)
-  const selectedVariant = variantId ? workspace.output_variants?.find(v => v.id === variantId && v.draft_id === draftId) : undefined
   const fallbackVariant = (() => {
     if (selectedVariant) return selectedVariant
     const matched = (workspace.output_variants || []).filter(v => v.draft_id === draftId)
@@ -659,8 +738,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     setCurrentTime(v.currentTime)
     if (!scene) return
     setClipTime(sourceToClip(timeline, selectedScene, v.currentTime))
-    // Never auto-advance or bounce back to 0:00 while paused, scrubbing, or dragging trim handles.
-    if (v.paused) return
+    // Let the explicit seek finish before advancing scenes.
+    if (v.paused || v.seeking) return
 
     if (v.currentTime >= scene.end - 0.04) {
       const nextIdx = selectedScene + 1
@@ -684,6 +763,10 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   }
 
   const showPkgTitle = !!draft.packaging && draft.packaging.title_enabled !== false && !!draft.packaging.title_lines?.some(l => l.trim())
+  const exportTime = currentExportPlayback?.time ?? 0
+  const inspectorTime = showingExport ? exportedSourceTime(exportSpans ?? [], exportTime) ?? -1 : currentTime
+  const exportWidth = previewJob?.result?.width || sourceSize.width
+  const exportHeight = previewJob?.result?.height || sourceSize.height
   const aspectDims = draft.aspect === 'portrait' ? '9:16 · 1080×1920' : draft.aspect === 'landscape' ? '16:9 · 1920×1080' : `${sourceSize.width}×${sourceSize.height}`
 
   return (
@@ -706,102 +789,152 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       />
 
       <fieldset disabled={!!busy} className="studio-fieldset" style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        <div className="studio-wb-body studio-wb-body--2col">
+        <div className="studio-wb-body studio-wb-body--2col"
+          style={{ '--studio-inspector-width': `${inspectorWidth}px` } as CSSProperties}>
           <section className="studio-wb-center">
             <div className="studio-wb-stage-bar">
               <div className="studio-wb-stage-bar-group">
-                {playbackError && (
-                  <Btn
-                    size="sm"
-                    disabled={['queued', 'running'].includes(sourcePreview.status)}
-                    onClick={() => void preparePreview()}
-                  >
-                    {['queued', 'running'].includes(sourcePreview.status) ? t('正在生成兼容预览…') : t('原片无法播放 · 生成兼容预览')}
+                <Segmented<EditorPreviewMode>
+                  size="sm"
+                  ariaLabel={t('studio.workbench.preview_mode')}
+                  value={showingExport ? 'export' : 'source'}
+                  options={[
+                    { value: 'source', label: t('studio.workbench.source_preview') },
+                    { value: 'export', label: t('studio.workbench.exported_preview'), disabled: !previewJob },
+                  ]}
+                  onChange={next => { if (next !== (showingExport ? 'export' : 'source')) showPreview(next) }}
+                />
+                {!showingExport && sourcePreview.status !== 'completed' && (
+                  <Btn size="sm" disabled={preparingPreview} onClick={() => void preparePreview()}>
+                    {preparingPreview ? t('正在生成兼容预览…') : playbackError ? t('原片无法播放 · 生成兼容预览') : t('生成兼容预览')}
                   </Btn>
+                )}
+                {!showingExport && sourcePreview.status === 'failed' && sourcePreview.error && (
+                  <span className="studio-muted" role="status">{t(sourcePreview.error)}</span>
+                )}
+                {showingExport && previewJob?.job_id === failedExportPreview && (
+                  <span className="studio-muted" role="status">{t('成片暂不可用')}</span>
                 )}
               </div>
               <div className="studio-wb-stage-meta ac-mono">
-                {aspectDims}{cropping ? ` · X ${Math.round(currentCropX * 100)}%` : ''}
+                {showingExport && previewJob
+                  ? `V${previewJob.revision} · ${exportWidth}×${exportHeight}`
+                  : <>{aspectDims}{cropping ? ` · X ${Math.round(currentCropX * 100)}%` : ''}</>}
               </div>
             </div>
 
             <div className="studio-wb-stage-area">
-              <div
-                className={`studio-wb-video-wrap studio-wb-video-wrap--${draft.aspect}${draft.aspect === 'original' && sourceSize.height > sourceSize.width ? ' is-original-portrait' : ''}${canDragCrop ? ' is-croppable' : ''}${draggingCrop ? ' is-dragging' : ''}`}
-                style={{
-                  aspectRatio: draft.aspect === 'portrait'
-                    ? '9 / 16'
-                    : draft.aspect === 'landscape'
-                      ? '16 / 9'
-                      : `${sourceSize.width || 16} / ${sourceSize.height || 9}`,
-                  ['--stage-ratio' as string]: String((sourceSize.width || 16) / (sourceSize.height || 9)),
-                }}
-                onPointerDown={onStagePointerDown}
-              >
-                <video
-                  ref={video}
-                  preload="metadata"
-                  playsInline
-                  muted={muted}
-                  onPlay={() => setPlaying(true)}
-                  onPause={() => setPlaying(false)}
-                  onError={() => setPlaybackError(true)}
-                  onLoadedData={() => setPlaybackError(false)}
-                  src={
-                    sourcePreview.status === 'completed' && sourcePreview.version
-                      ? studioApi.compatibleSource(projectId, sourcePreview.version)
-                      : studioApi.source(projectId)
-                  }
+              {showingExport && previewJob ? (
+                <div className={`studio-wb-video-wrap studio-wb-video-wrap--original${exportHeight > exportWidth ? ' is-original-portrait' : ''}`}
+                  style={{ aspectRatio: `${exportWidth} / ${exportHeight}`, '--stage-ratio': String(exportWidth / exportHeight) } as CSSProperties}>
+                  <video
+                    key={previewJob.job_id}
+                    ref={exportVideo}
+                    muted={exportMuted}
+                    preload="metadata"
+                    playsInline
+                    aria-label={t('播放成片')}
+                    poster={exportPoster(projectId, previewJob)}
+                    src={studioApi.video(projectId, previewJob.job_id)}
+                    style={{ objectFit: 'contain' }}
+                    onClick={toggleExportPlay}
+                    onLoadedMetadata={event => {
+                      const v = event.currentTarget
+                      const seek = pendingExportSeek.current
+                      pendingExportSeek.current = undefined
+                      if (seek?.jobId === previewJob.job_id) seekExport(seek.time, seek.play)
+                      else if (exportPosition.current?.jobId === previewJob.job_id) seekExport(exportPosition.current.time)
+                      else syncExportPlayback(v)
+                    }}
+                    onTimeUpdate={event => syncExportPlayback(event.currentTarget)}
+                    onPlay={event => syncExportPlayback(event.currentTarget)}
+                    onPause={event => syncExportPlayback(event.currentTarget)}
+                    onEnded={event => syncExportPlayback(event.currentTarget)}
+                    onError={() => setFailedExportPreview(previewJob.job_id)}
+                    onLoadedData={() => setFailedExportPreview(undefined)}
+                  />
+                </div>
+              ) : (
+                <div
+                  className={`studio-wb-video-wrap studio-wb-video-wrap--${draft.aspect}${draft.aspect === 'original' && sourceSize.height > sourceSize.width ? ' is-original-portrait' : ''}${canDragCrop ? ' is-croppable' : ''}${draggingCrop ? ' is-dragging' : ''}`}
                   style={{
-                    objectFit: draft.layout !== 'crop' || shotMode === 'fit' ? 'contain' : 'cover',
-                    objectPosition: `${currentCropX * 100}% 50%`,
+                    aspectRatio: draft.aspect === 'portrait'
+                      ? '9 / 16'
+                      : draft.aspect === 'landscape'
+                        ? '16 / 9'
+                        : `${sourceSize.width || 16} / ${sourceSize.height || 9}`,
+                    ['--stage-ratio' as string]: String((sourceSize.width || 16) / (sourceSize.height || 9)),
                   }}
-                  onClick={() => { if (!draggingCrop) togglePlay() }}
-                  onLoadedMetadata={() => {
-                    const v = video.current
-                    if (!v) return
-                    setSourceDuration(v.duration)
-                    if (v.videoWidth && v.videoHeight) setSourceSize({ width: v.videoWidth, height: v.videoHeight })
-                    if (pendingSeekRef.current) {
-                      v.currentTime = pendingSeekRef.current.sourceTime
-                      if (pendingSeekRef.current.autoPlay) void v.play().catch(() => undefined)
-                      pendingSeekRef.current = null
-                    } else if (scene) {
-                      v.currentTime = scene.start
+                  onPointerDown={onStagePointerDown}
+                >
+                  <video
+                    ref={video}
+                    preload="metadata"
+                    playsInline
+                    muted={muted}
+                    onPlay={() => setPlaying(true)}
+                    onPause={() => { setPlaying(false); clearPreviewStall() }}
+                    onWaiting={onPreviewStall}
+                    onStalled={onPreviewStall}
+                    onPlaying={clearPreviewStall}
+                    onError={() => { setPlaybackError(true); clearPreviewStall() }}
+                    onLoadedData={() => setPlaybackError(false)}
+                    src={
+                      sourcePreview.status === 'completed' && sourcePreview.version
+                        ? studioApi.compatibleSource(projectId, sourcePreview.version)
+                        : studioApi.source(projectId)
                     }
-                  }}
-                  onTimeUpdate={handleTimeUpdate}
-                />
+                    style={{
+                      objectFit: draft.layout !== 'crop' || shotMode === 'fit' ? 'contain' : 'cover',
+                      objectPosition: `${currentCropX * 100}% 50%`,
+                    }}
+                    onClick={() => { if (!draggingCrop) togglePlay() }}
+                    onLoadedMetadata={() => {
+                      const v = video.current
+                      if (!v) return
+                      setSourceDuration(v.duration)
+                      if (v.videoWidth && v.videoHeight) setSourceSize({ width: v.videoWidth, height: v.videoHeight })
+                      if (pendingSeekRef.current) {
+                        v.currentTime = pendingSeekRef.current.sourceTime
+                        if (pendingSeekRef.current.autoPlay) void v.play().catch(() => undefined)
+                        pendingSeekRef.current = null
+                      } else if (scene) {
+                        v.currentTime = scene.start
+                      }
+                    }}
+                    onTimeUpdate={handleTimeUpdate}
+                  />
 
-                {subtitlesOn && activeCue && (
-                  <div className={`studio-caption-overlay studio-caption studio-caption--${draft.subtitle_style || 'clean'}`}>
-                    {activeCue.text}
-                  </div>
-                )}
+                  {subtitlesOn && activeCue && (
+                    <div className={`studio-caption-overlay studio-caption studio-caption--${draft.subtitle_style || 'clean'}`}>
+                      {draft.strip_caption_punctuation ? withoutEndingPunctuation(activeCue.text) : activeCue.text}
+                    </div>
+                  )}
 
-                {showPkgTitle && (
-                  <div className="studio-wb-pkg-title">
-                    <div className="studio-wb-pkg-title-l1">{draft.packaging!.title_lines[0]}</div>
-                    {draft.packaging!.title_lines[1] && (
-                      <div className="studio-wb-pkg-title-l2">{draft.packaging!.title_lines[1]}</div>
-                    )}
-                  </div>
-                )}
+                  {showPkgTitle && (
+                    <div className="studio-wb-pkg-title">
+                      <div className="studio-wb-pkg-title-l1">{draft.packaging!.title_lines[0]}</div>
+                      {draft.packaging!.title_lines[1] && (
+                        <div className="studio-wb-pkg-title-l2">{draft.packaging!.title_lines[1]}</div>
+                      )}
+                    </div>
+                  )}
 
-                {!draft.packaging && selectedScene === 0 && draft.hook && !artworkStyle && (
-                  <div className={`studio-hook studio-hook--${draft.title_style || 'plain'}`}>{draft.hook}</div>
-                )}
-                {!draft.packaging && selectedScene === 0 && draft.hook && artworkStyle && (
-                  <TitleArtwork projectId={projectId} draft={draft} />
-                )}
+                  {!draft.packaging && selectedScene === 0 && draft.hook && !artworkStyle && (
+                    <div className={`studio-hook studio-hook--${draft.title_style || 'plain'}`}>{draft.hook}</div>
+                  )}
+                  {!draft.packaging && selectedScene === 0 && draft.hook && artworkStyle && (
+                    <TitleArtwork projectId={projectId} draft={draft} />
+                  )}
 
-                {canDragCrop && (
-                  <div className="studio-wb-crop-guide" aria-hidden="true">
-                    <div className="studio-wb-crop-safe" />
-                    <div className={`studio-wb-crop-center${Math.abs(currentCropX - 0.5) < 0.02 ? ' is-snapped' : ''}`} />
-                  </div>
-                )}
-              </div>
+                  {canDragCrop && (
+                    <div className="studio-wb-crop-guide" aria-hidden="true">
+                      <div className="studio-wb-crop-safe" />
+                      <div className={`studio-wb-crop-center${Math.abs(currentCropX - 0.5) < 0.02 ? ' is-snapped' : ''}`} />
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {(active || loadError || error || currentJob?.status === 'failed') && (
@@ -820,7 +953,15 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
               </div>
             )}
 
-            <TimelineStrip
+            {showingExport ? <ExportTimelineStrip
+              time={exportTime}
+              duration={currentExportPlayback?.duration ?? previewJob?.result?.duration ?? 0}
+              playing={currentExportPlayback?.playing ?? false}
+              muted={exportMuted}
+              onTogglePlay={toggleExportPlay}
+              onToggleMute={() => setExportMuted(value => !value)}
+              onSeek={seekExport}
+            /> : <TimelineStrip
               timeline={timeline}
               scenes={draft.scenes}
               selectedScene={selectedScene}
@@ -841,26 +982,30 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
                 const nextScenes = draft.scenes.filter((_, i) => i !== idx)
                 dispatch({ type: 'REPLACE_DRAFT', draft: { ...draft, scenes: nextScenes }, selectedScene: Math.max(0, idx - 1) })
               }}
-            />
+            />}
           </section>
 
+          <EditorPanelDivider width={inspectorWidth} onResize={setInspectorWidth} />
           <EditorInspector
             templateEditable={templatesOn}
             effectiveTemplate={effectiveTemplate}
             activeTab={inspectorTab}
             onTabChange={setInspectorTab}
+            getSubtitlePosition={getSubtitlePosition}
+            editableTimeline={!showingExport}
             draft={draft}
             patch={patch}
             scene={scene}
-            currentTime={currentTime}
+            currentTime={inspectorTime}
             cues={cues}
             sourceCues={sourceCues}
-            onSeekSourceTime={seekSourceTime}
+            onSeekSubtitle={cue => jumpSubtitle(cue, false)}
+            onPlaySubtitle={cue => jumpSubtitle(cue, true)}
             onShot={setShot}
             framing={framing}
             onAutoFrame={() => void autoFrame()}
             onInstallFraming={() => void installFraming()}
-            coverControl={currentJob?.status === 'completed' ? <ExportCover key={currentJob.job_id} projectId={projectId} job={currentJob} variant={coverVariant} currentTime={currentTime} onCoverChanged={refresh} /> : undefined}
+            coverControl={currentJob?.status === 'completed' ? <ExportCover key={currentJob.job_id} projectId={projectId} job={currentJob} variant={coverVariant} currentTime={inspectorTime} onCoverChanged={refresh} /> : undefined}
             onExportForCover={() => void exportAndSaveMp4()}
             exportBusy={busy === 'render' || !!active || downloadingMp4}
             onExtendStartToCue={extendStartToCue}

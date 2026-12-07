@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from backend.services.publish_export import ExportRequest, _build_filter, _load_srt_entries, _probe, resolve_cjk_font, slice_srt, subtitle_line_limit
+from backend.services.studio.caption_text import without_ending_punctuation
 from backend.services.studio.intelligence import text_json, validate_scenes
 from backend.services.studio.models import Draft
 from backend.services.studio.titles import template_filters
@@ -321,6 +322,13 @@ def render_draft(project_id, video, draft: Draft, job_id, progress, *, brand_out
     w, h = int(w) // 2 * 2, int(h) // 2 * 2
     warnings = []
     draft = recover_empty_packaging(project_id, draft, warnings)
+    if draft.strip_caption_punctuation and draft.packaging:
+        pack = draft.packaging
+        clean_cues = [
+            cue.model_copy(update={'text': without_ending_punctuation(cue.text), 'original': without_ending_punctuation(cue.original)})
+            for cue in pack.cues
+        ]
+        draft = draft.model_copy(update={'packaging': pack.model_copy(update={'cues': clean_cues})})
     keep_audio = draft.original_audio and audio.has_audio(video)
     if draft.original_audio and not keep_audio:
         warnings.append('原素材没有音轨，本次导出无声')
@@ -333,6 +341,8 @@ def render_draft(project_id, video, draft: Draft, job_id, progress, *, brand_out
     hook = '' if packaged else draft.hook
     if draft.language != 'source' and (hook or entries) and _needs_translation(draft.language, hook, entries):
         hook = _translate_hook_and_cues(draft.language, hook, entries, warnings)
+    if draft.strip_caption_punctuation:
+        entries = [{**entry, 'text': without_ending_punctuation(entry['text'])} for entry in entries]
     font = resolve_cjk_font()
     if hook and draft.title_style not in title_art.STYLES and not font:
         raise UserFacingError('缺少中文字体，无法烧录开头文字，请安装 Noto Sans CJK')
@@ -985,6 +995,7 @@ def _encode_draft(
         project_cancellation.checkpoint(project_id)
         _replace_output(ready, output)
         result = {'title': draft.title, 'duration': duration, 'width': w, 'height': h, 'warnings': warnings, 'outro_applied': outro_applied}
+        result['preview_timeline'] = [[scene.start, scene.end, offset] for scene, offset in zip(draft.scenes, offsets)]
         try:
             from backend.services.studio import framing as _framing
             track_path = out_dir / f'{job_id}.framing_track.json'

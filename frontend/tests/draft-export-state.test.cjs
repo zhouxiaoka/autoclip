@@ -39,3 +39,32 @@ test('a recovered portrait design keeps a same-revision classic export in histor
  assert.equal(state(recovered,[classic],false).status,'ready')
  assert.equal(state(recovered,[{...job('older-design','completed'),html_template:'news'}]).status,'ready')
 })
+
+test('preview loads the newest completed export without requiring the current draft revision', () => {
+ const latest=m.exports.latestCompletedDraftExport
+ const rows=[
+   job('old','completed',1,1),
+   job('same-revision-old','completed',2,2),
+   job('latest','completed',2,3),
+   job('pending','running',3,4),
+   job('failed','failed',3,5),
+   {...job('other','completed',10),draft_id:'d2'},
+ ]
+ assert.equal(latest('d1',rows).job_id,'latest')
+ assert.equal(latest('d1',[job('pending','queued')]), undefined)
+})
+
+test('preview keeps other variants out and includes a standalone re-export of this draft', () => {
+ const latest=m.exports.latestCompletedDraftExport
+ const variants=[
+   {id:'selected',draft_id:'d1',render_job_id:'original'},
+   {id:'other',draft_id:'d1',render_job_id:'other-current'},
+ ]
+ const rows=[
+   job('original','completed',1),
+   job('re-export','completed',2),
+   job('other-current','completed',3),
+   {...job('other-history','completed',4),variant_links:[['other']]},
+ ]
+ assert.equal(latest('d1',rows,variants,'selected').job_id,'re-export')
+})
