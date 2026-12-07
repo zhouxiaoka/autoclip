@@ -3762,7 +3762,7 @@ def _produce_selected(project_id, plan, *, restore_source=None):
             _check_production_route(project_id, plan['confirmed_analysis'], plan['selected_goals'])
         video = source(project_id)
         instruction = plan.get('overrides', {}).get('instruction', '')
-        for goal in plan['selected_goals']:
+        for goal_idx, goal in enumerate(plan['selected_goals']):
             try:
                 prefs = Preferences.model_validate(plan.get('goal_preferences', {}).get(goal) or {**plan['confirmed_preferences'], 'goal':goal})
                 stage('制作' + labels[goal])
@@ -3939,14 +3939,48 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                         rescued_drafts, rescued_events, rescued_cov, rescue_src = (
                             production_checkpoint.build_budget_rescue_drafts(project_id, video, plan)
                         )
+                    window = (plan.get('overrides') or {}).get('source_window')
+                    win_start = win_end = None
+                    if isinstance(window, dict) and window.get('end') is not None:
+                        try:
+                            ws = float(window.get('start', 0) or 0)
+                            we = float(window['end'])
+                            if we > ws:
+                                win_start, win_end = ws, we
+                        except (TypeError, ValueError):
+                            win_start = win_end = None
+                    if rescued_drafts and win_start is not None and win_end is not None:
+                        clamped_drafts = []
+                        for d in rescued_drafts:
+                            kept_scenes = []
+                            for sc in (d.get('scenes') or ()):
+                                try:
+                                    s_val = float(sc['start'])
+                                    e_val = float(sc['end'])
+                                except (KeyError, TypeError, ValueError):
+                                    continue
+                                if e_val <= win_start or s_val >= win_end:
+                                    continue
+                                ns = max(s_val, win_start)
+                                ne = min(e_val, win_end)
+                                if ne > ns:
+                                    kept_scenes.append({**sc, 'start': round(ns, 2), 'end': round(ne, 2)})
+                            if kept_scenes:
+                                clamped_drafts.append({**d, 'scenes': kept_scenes})
+                        rescued_drafts = clamped_drafts
                     if rescued_drafts:
                         prefs_fallback = Preferences.model_validate(
                             plan.get('goal_preferences', {}).get(goal) or {**plan['confirmed_preferences'], 'goal': goal}
                         )
-                        for d in rescued_drafts:
-                            d.setdefault('language', prefs_fallback.language)
-                            d.setdefault('aspect', prefs_fallback.aspect)
-                            d.setdefault('layout', 'blur' if prefs_fallback.aspect == 'portrait' else 'fit')
+                        rescued_drafts = [
+                            {
+                                **d,
+                                'language': prefs_fallback.language,
+                                'aspect': prefs_fallback.aspect,
+                                'layout': 'blur' if prefs_fallback.aspect == 'portrait' else 'fit',
+                            }
+                            for d in rescued_drafts
+                        ]
                         def _store_rescued(data, drafts=rescued_drafts, evs=rescued_events):
                             if evs:
                                 data['events'] = evs
@@ -3962,6 +3996,12 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                             'Manual Studio production hit job_budget for %s; rescued %d draft(s) via %s',
                             project_id, len(rescued_drafts), rescue_src,
                         )
+                        for rem_goal in plan['selected_goals'][goal_idx + 1:]:
+                            failed_goals.append(rem_goal)
+                            error_codes.append(studio_error_code(error))
+                            goal_errors.append(error)
+                            contexts.append(studio_failure_context(error, 'production'))
+                            errors.append(labels[rem_goal] + '：' + user_visible_error(error)[:500])
                         break
                 failed_goals.append(goal)
                 error_codes.append(studio_error_code(error))

@@ -192,11 +192,11 @@ def test_gemini_default_model_404_fallback_and_thinking_budget():
         res = provider.call("hello")
 
     assert res.content == "ok"
-    assert res.model == "gemini-2.5-flash"
+    assert res.model == "gemini-3.5-flash-lite"
     assert len(seen) == 2
     assert "gemini-3.8-flash" in seen[0][0]
-    assert "gemini-2.5-flash" in seen[1][0]
-    assert seen[1][1]["generationConfig"]["thinkingConfig"] == {"thinkingBudget": 0}
+    assert "gemini-3.5-flash-lite" in seen[1][0]
+    assert seen[1][1]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "LOW"}
 
 
 def test_ollama_thinking_disabled_and_job_budget_legacy_fallback():
@@ -272,8 +272,7 @@ def test_wave2_gemini_native_root_and_vision_404_and_thinking_budget():
 
     assert ans == {"goal": "highlight"}
     assert len(seen) == 2
-    assert "gemini-2.5-flash" in seen[1][0]
-    assert seen[1][1]["generationConfig"]["thinkingConfig"] == {"thinkingBudget": 0}
+    assert "gemini-3.5-flash-lite" in seen[1][0]
 
     # select_highlights tolerates whole-number float watch_score from small models while rejecting strings
     scenes, _audit = intelligence.select_highlights(

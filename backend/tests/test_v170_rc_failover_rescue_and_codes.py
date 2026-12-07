@@ -315,15 +315,22 @@ def test_produce_selected_rescues_drafts_on_job_budget(monkeypatch, tmp_path):
 
     plan = {
         "confirmed_analysis": "subtitle",
-        "selected_goals": ["content"],
-        "confirmed_preferences": {"goal": "content", "language": "zh", "aspect": "portrait"},
+        "selected_goals": ["content", "promo"],
+        "confirmed_preferences": {"goal": "content", "language": "en", "aspect": "landscape"},
+        "overrides": {"source_window": {"start": 10.0, "end": 30.0}},
     }
     jobs._produce_selected(pid, plan)
     saved = store.read(pid)
     assert len(saved["drafts"]) >= 1
-    assert saved["analysis"]["status"] == "completed"
+    assert saved["drafts"][0]["language"] == "en"
+    assert saved["drafts"][0]["aspect"] == "landscape"
+    assert saved["drafts"][0]["layout"] == "fit"
+    for sc in saved["drafts"][0]["scenes"]:
+        assert 10.0 <= sc["start"] < sc["end"] <= 30.0
+    assert saved["analysis"]["outcome"] == "partial"
+    assert saved["analysis"]["succeeded_goals"] == ["content"]
+    assert saved["analysis"]["failed_goals"] == ["promo"]
     assert saved["analysis"].get("budget_rescued") is True
-    assert "completed" in marked
 
 
 def test_gemini_3x_404_skips_retired_25_flash():
