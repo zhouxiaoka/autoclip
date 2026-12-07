@@ -70,4 +70,5 @@ def test_studio_error_code_maps_job_stopped_and_ytdlp_download_errors():
     assert sentry_setup.studio_error_code(DownloadError("ERROR: Video unavailable")) == "source_not_found"
     assert sentry_setup.studio_error_code(DownloadError("ERROR: Unable to download webpage: timed out")) == "connection"
     assert sentry_setup.studio_error_code(DownloadError("ERROR: Unsupported URL: https://example.com")) == "source_unsupported"
+    assert sentry_setup.studio_error_code(DownloadError("ERROR: Failed to parse page message")) == "source_unreadable"
     assert sentry_setup.studio_error_code(ExtractorError("ERROR: Unable to extract video data")) == "source_unreadable"

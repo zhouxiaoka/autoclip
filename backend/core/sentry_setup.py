@@ -141,7 +141,7 @@ def studio_error_code(error: Exception) -> str:
         if mapped and mapped[0] in STUDIO_ERROR_CODES:
             return mapped[0]
         lowered = text.lower()
-        if any(tok in lowered for tok in ("http error 403", "http error 412", "http error 429", "sign in", "cookies", "login", "captcha", "bot", "private", "age")):
+        if any(tok in lowered for tok in ("http error 403", "http error 412", "http error 429", "sign in", "cookies", "login", "captcha", "bot", "private", "age-restricted", "confirm your age")):
             return "source_blocked"
         if any(tok in lowered for tok in ("http error 404", "http error 410", "not found", "unavailable", "removed", "deleted")):
             return "source_not_found"
