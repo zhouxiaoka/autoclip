@@ -137,6 +137,19 @@ def test_cover_brief_renders_japanese_kana_title_without_missing_glyph_crash():
     assert isinstance(rendered_bytes, bytes) and len(rendered_bytes) > 1000
     assert "Noto Sans" in meta["font"][0]
 
+    # Latin-extended titles (e.g. Azerbaijani ə) keep Latin display font instead of being treated as CJK.
+    latin_ext_brief = cover_brief.plan(
+        frame_bytes,
+        title="Azərbaycan dili",
+        strategy="portrait",
+        size=(1080, 1920),
+        origin={"kind": "source_frame"},
+        locked=True,
+    )
+    latin_bytes, latin_meta = cover_brief.render(frame_bytes, latin_ext_brief)
+    assert isinstance(latin_bytes, bytes) and len(latin_bytes) > 1000
+    assert "Barlow" in latin_meta["font"][0]
+
 
 def test_framing_get_install_dir_recovers_from_file_collision_and_file_exists_error(monkeypatch, tmp_path):
     monkeypatch.setattr(framing, "_data_dir", lambda: tmp_path)

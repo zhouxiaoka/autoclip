@@ -460,10 +460,8 @@ def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *,
             ):
                 gen_cfg = {k: v for k, v in payload['generationConfig'].items() if k != 'thinkingConfig'}
                 stripped_native = {**payload, 'generationConfig': gen_cfg} if gen_cfg else {k: v for k, v in payload.items() if k != 'generationConfig'}
-                retry_resp = client.post(url, json=stripped_native, headers=headers)
-                if retry_resp.status_code < 400:
-                    payload = stripped_native
-                    resp = retry_resp
+                payload = stripped_native
+                resp = client.post(url, json=stripped_native, headers=headers)
             # Older local servers (Ollama / LM Studio) or strict relays may reject thinking flags with HTTP 400.
             thinking_keys = ('think', 'enable_thinking', 'thinking', 'reasoning_effort')
             if (
@@ -1215,10 +1213,8 @@ def _trial_once(base: str, api_key: str, model: str, full_input: str, provider: 
             ):
                 gen_cfg = {k: v for k, v in payload['generationConfig'].items() if k != 'thinkingConfig'}
                 stripped_native = {**payload, 'generationConfig': gen_cfg} if gen_cfg else {k: v for k, v in payload.items() if k != 'generationConfig'}
-                retry_resp = client.post(url, json=stripped_native, headers=headers)
-                if retry_resp.status_code < 400:
-                    payload = stripped_native
-                    resp = retry_resp
+                payload = stripped_native
+                resp = client.post(url, json=stripped_native, headers=headers)
             if resp.status_code == 400 and 'max_tokens' in payload and asks_for_max_completion_tokens(resp.text or ''):
                 payload = to_max_completion_tokens(payload)
                 resp = client.post(url, json=payload, headers=headers)

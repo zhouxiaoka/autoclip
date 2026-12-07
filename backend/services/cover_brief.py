@@ -145,9 +145,9 @@ def plan(
                 message="文案由用户锁定，缺少直接原话依据" if locked else "缺少当前片段的原话依据",
             )
         )
-    # Treat any non-Latin title (Chinese, Japanese Kana/Kanji, Korean, fullwidth punctuation)
-    # as CJK/bundled-font eligible so Latin-only condensed faces never crash on missing glyphs.
-    chinese = bool(re.search(r"[^\x00-\u024f]", title))
+    # Treat CJK ideographs, Japanese Kana, Korean Hangul, and CJK/fullwidth punctuation as CJK
+    # so Latin-extended titles (e.g. Azerbaijani ə, curly quotes) keep their Latin display face.
+    chinese = bool(re.search(r"[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]", title))
     question = title.endswith(("?", "？"))
     recipe = opts.recipe
     if recipe == "auto":
@@ -421,6 +421,18 @@ def _wrap(text, font, width, emphasis):
     return lines
 
 
+def _missing_glyphs(candidate_font, content: str) -> bool:
+    notdef = bytes(candidate_font.getmask("\U0010ffff"))
+    return any(bytes(candidate_font.getmask(ch)) == notdef for ch in set(content) if not ch.isspace())
+
+
+def _resolve_cover_font_path(recipe: str, chinese: bool, content: str) -> Path:
+    path = typeface(recipe, chinese)
+    if path != cd.FONT and _missing_glyphs(_font(path, 32, recipe), content):
+        return cd.FONT
+    return path
+
+
 def _measure(b):
     if b.status != "ready":
         raise ValueError(b.issues[-1]["message"])
@@ -443,11 +455,10 @@ def _measure(b):
         room = int(h * 0.91 - chin)
         if room > h * 0.14:
             maxh = min(maxh, room)
-    path = typeface(d["recipe"], c["language"] == "zh")
-    size = int(min(w, h) * (0.16 if d["recipe"] == "bold_statement" else 0.145 if h > w else 0.14))
     content = "\n".join([*c["lines"], *c["secondary_text"]])
-    size = round(size * (1, 0.94, 1.04)[d["revision"] % 3])
+    path = _resolve_cover_font_path(d["recipe"], c["language"] == "zh", content)
     emphasis = c["emphasis"][0]["text"] if c["emphasis"] else ""
+
     def _fit_font(font_path: Path):
         cur_size = int(min(w, h) * (0.16 if d["recipe"] == "bold_statement" else 0.145 if h > w else 0.14))
         cur_size = round(cur_size * (1, 0.94, 1.04)[d["revision"] % 3])
@@ -464,17 +475,9 @@ def _measure(b):
             cur_size -= 2
         raise ValueError("标题无法在安全区域内完整排版")
 
-    def _missing_glyphs(candidate_font) -> bool:
-        notdef = bytes(candidate_font.getmask("\U0010ffff"))
-        return any(bytes(candidate_font.getmask(ch)) == notdef for ch in set(content) if not ch.isspace())
-
     font, lines, step, size = _fit_font(path)
-    if _missing_glyphs(font):
-        if path != cd.FONT:
-            path = cd.FONT
-            font, lines, step, size = _fit_font(path)
-        if _missing_glyphs(font):
-            raise ValueError("字体缺少标题所需字形")
+    if _missing_glyphs(font, content):
+        raise ValueError("字体缺少标题所需字形")
     x = round(w * 0.07) if side != "right" else w - round(w * 0.07) - maxw
     y = round(h * 0.92) - len(lines) * step if side == "bottom" else round((h - len(lines) * step) * 0.52)
     face = b.source.get("face_box")
@@ -526,8 +529,8 @@ def render(frame, b):
     step = typeset["line_spacing"]
     x, y = typeset["text_origin"]
     side = typeset["overlay"]
-    font = _font(typeface(d["recipe"], c["language"] == "zh"), typeset["font_size"], d["recipe"])
     content = "\n".join([*c["lines"], *c["secondary_text"]])
+    font = _font(_resolve_cover_font_path(d["recipe"], c["language"] == "zh", content), typeset["font_size"], d["recipe"])
     img = ImageOps.fit(
         Image.open(io.BytesIO(frame)).convert("RGB"),
         (w, h),

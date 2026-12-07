@@ -1145,6 +1145,10 @@ class GeminiProvider(LLMProvider):
                         direct_session.trust_env = False
                         try:
                             return _read_post(direct_session.post)
+                        except requests.HTTPError as direct_http_exc:
+                            if added_thinking_hint and _is_gemini_thinking_400(getattr(direct_http_exc, 'response', None)):
+                                return _send(target_model, allow_thinking_hint=False)
+                            raise
                         except requests.exceptions.RequestException:
                             raise first_exc from None
 
