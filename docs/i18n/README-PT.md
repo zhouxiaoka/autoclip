@@ -290,6 +290,14 @@ Dentro do Docker, `localhost` é o contêiner. Use um endereço do host que o co
 
 ## Agradecimentos ❤️
 
+<p>
+  <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
+</p>
+
+<p>Obrigado à <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ModelGo</strong></a> pelo patrocínio principal ao AutoClip! A <strong>ModelGo</strong> é uma plataforma completa de agregação de modelos de IA para desenvolvedores, equipes e empresas, reunindo Claude, GPT, Gemini, DeepSeek e modelos multimodais de imagem, áudio e vídeo. Compatível com protocolos OpenAI e Anthropic, <strong>99,99%</strong> de disponibilidade, suporte 24/7, cobrança transparente por chamada e controle de orçamento.</p>
+
+<p>🎁 Cadastre-se por este <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>link exclusivo do AutoClip</strong></a> para ganhar <strong>40% OFF no DeepSeek V4.1 Flash</strong> e até <strong>$25 de crédito bônus</strong> na primeira recarga · <a href="../MODELGO_SETUP.en.md">Guia</a></p>
+
 <table>
   <tr>
     <td align="center" width="140">

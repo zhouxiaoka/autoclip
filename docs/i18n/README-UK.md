@@ -343,6 +343,14 @@ docker compose up -d --build
 
 ## Спонсор ❤️
 
+<p>
+  <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
+</p>
+
+<p>Дякуємо <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ModelGo</strong></a> за генеральне спонсорство AutoClip! <strong>ModelGo</strong> — універсальна платформа агрегації ШІ-моделей для розробників, команд і підприємств: Claude, GPT, Gemini, DeepSeek, а також найновіші моделі для зображень, аудіо й відео. Сумісність із протоколами OpenAI та Anthropic, доступність <strong>99,99%</strong>, підтримка 24/7, прозорий облік кожного виклику та ліміти бюджету.</p>
+
+<p>🎁 Зареєструйтеся за <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ексклюзивним посиланням AutoClip</strong></a>, щоб отримати <strong>знижку 40% на DeepSeek V4.1 Flash</strong> і до <strong>$25 бонусу</strong> за перше поповнення · <a href="../MODELGO_SETUP.en.md">Гайд</a></p>
+
 <table>
   <tr>
     <td align="center" width="140">

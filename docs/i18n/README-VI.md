@@ -292,6 +292,14 @@ Bên trong Docker, `localhost` trỏ tới chính container đó. Hãy trỏ t�
 
 ## Đặc biệt cảm ơn ❤️
 
+<p>
+  <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
+</p>
+
+<p>Cảm ơn <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ModelGo</strong></a> đã tài trợ chính cho AutoClip! <strong>ModelGo</strong> là nền tảng tổng hợp mô hình AI tất cả trong một cho lập trình viên, đội nhóm và doanh nghiệp — cung cấp Claude, GPT, Gemini, DeepSeek cùng các mô hình hình ảnh, âm thanh và video mới nhất. Tương thích giao thức OpenAI và Anthropic, độ ổn định <strong>99,99%</strong>, hỗ trợ kỹ thuật 24/7, minh bạch chi phí từng lượt gọi và quản lý hạn mức ngân sách.</p>
+
+<p>🎁 Đăng ký qua <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>liên kết độc quyền AutoClip</strong></a> để nhận <strong>ưu đãi giảm 40% DeepSeek V4.1 Flash</strong> và thưởng tới <strong>$25</strong> cho lần nạp đầu tiên · <a href="../MODELGO_SETUP.en.md">Hướng dẫn</a></p>
+
 <table>
   <tr>
     <td align="center" width="140">

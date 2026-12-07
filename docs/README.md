@@ -24,6 +24,7 @@
 - [CLI、MCP 与本地模型](CLI_AND_MCP.md)（中文）
 - [opencode CLI 接入（MCP 一键注册）](OPENCODE.md)（中文 · [English](OPENCODE.en.md)）
 - [AI 模型与本地转写配置](AI_MODEL_CONFIGURATION.md)（中文）
+- [ModelGo 接入指南](MODELGO_SETUP.md)（中文 · [English](MODELGO_SETUP.en.md)）
 - [密钥引导与 autoclip://](KEY_GUIDE.md)（中文）
 - [发版与验收标准](TESTING_ACCEPTANCE.md) · [发布检查清单](RELEASE_CHECKLIST.md)
 - [发版前服务商端到端门槛](PROVIDER_E2E_GATE.md)（Environment、分层 live、用例库、¥300 月顶）

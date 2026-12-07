@@ -343,6 +343,14 @@ docker compose up -d --build
 
 ## ผู้สนับสนุน ❤️
 
+<p>
+  <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
+</p>
+
+<p>ขอบคุณ <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ModelGo</strong></a> ผู้สนับสนุนหลักของ AutoClip! <strong>ModelGo</strong> คือแพลตฟอร์มรวม API โมเดล AI แบบครบวงจรสำหรับนักพัฒนา ทีม และองค์กร รองรับ Claude, GPT, Gemini, DeepSeek รวมถึงโมเดลภาพ เสียง และวิดีโอล่าสุด ใช้งานได้ทั้งโปรโตคอล OpenAI และ Anthropic เสถียรภาพ <strong>99.99%</strong> พร้อมทีมซัพพอร์ต 24/7 ตรวจสอบค่าใช้จ่ายรายคำขอและตั้งงบประมาณได้</p>
+
+<p>🎁 สมัครผ่าน<a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ลิงก์พิเศษของ AutoClip</strong></a> เพื่อรับส่วนลด <strong>DeepSeek V4.1 Flash 40%</strong> และโบนัสสูงสุด <strong>$25</strong> เมื่อเติมเงินครั้งแรก · <a href="../MODELGO_SETUP.en.md">คู่มือ</a></p>
+
 <table>
   <tr>
     <td align="center" width="140">

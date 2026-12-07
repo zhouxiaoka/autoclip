@@ -1,5 +1,7 @@
 # 赞助素材
 
+- `modelgo-banner-zh.jpg` / `modelgo-banner-en.jpg`：ModelGo 官方中英文宽幅赞助海报（1024×256），用于 20 语种 README「特别感谢 / Sponsor」旗舰赞助位展示。
+- `modelgo-icon.svg`：ModelGo 官方矢量品牌图标，用于客户端服务商卡片展示。
 - `apimart.png`：APIMart 官方 Logo，用于 20 语种 README 赞助位展示。
 - `shengsuanyun.png`：项目维护者提供的胜算云（SSY Cloud）官方 Logo，用于 20 语种 README 特别感谢与客户端展示。
 

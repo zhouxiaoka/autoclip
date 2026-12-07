@@ -343,6 +343,14 @@ Pomiary wykonane na komputerze Mac z Apple Silicon (koszt LLM oszacowany dla `qw
 
 ## Sponsor ❤️
 
+<p>
+  <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><img src="../sponsors/modelgo-banner-en.jpg" alt="ModelGo" width="100%"></a>
+</p>
+
+<p>Dziękujemy <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>ModelGo</strong></a> za główne sponsorowanie AutoClip! <strong>ModelGo</strong> to kompleksowa platforma API modeli AI dla programistów, zespołów i firm — oferuje Claude, GPT, Gemini, DeepSeek oraz najnowsze modele obrazu, audio i wideo. Zgodna z protokołami OpenAI i Anthropic, z dostępnością <strong>99,99%</strong>, wsparciem 24/7, rozliczaniem każdego wywołania i limitami budżetu.</p>
+
+<p>🎁 Zarejestruj się przez <a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>dedykowany link AutoClip</strong></a>, aby otrzymać <strong>40% zniżki na DeepSeek V4.1 Flash</strong> i do <strong>$25 bonusu</strong> przy pierwszym doładowaniu · <a href="../MODELGO_SETUP.en.md">Poradnik</a></p>
+
 <table>
   <tr>
     <td align="center" width="140">
