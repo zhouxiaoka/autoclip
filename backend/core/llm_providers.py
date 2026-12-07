@@ -1011,6 +1011,23 @@ _GEMINI_3X_SECONDARY_FALLBACK = "gemini-3.7-flash"
 _GEMINI_3X_LITE_FALLBACK = "gemini-3.5-flash-lite"
 
 
+def gemini_low_thinking_kwargs(model: str) -> dict[str, Any]:
+    """Low-latency thinkingConfig hints for official Gemini models (2.5 uses budget=0; 3.x/4.x use level=LOW)."""
+    bare = (model or "").removeprefix("models/").strip().lower()
+    if bare.startswith("gemini-2.5-flash"):
+        return {"thinking_budget": 0}
+    if bare.startswith(("gemini-3.", "gemini-3-", "gemini-4.", "gemini-4-")):
+        return {"thinking_level": "LOW"}
+    return {}
+
+
+def _is_gemini_thinking_400(response: Any) -> bool:
+    if getattr(response, "status_code", None) != 400:
+        return False
+    text = (getattr(response, "text", "") or "").lower()
+    return any(tok in text for tok in ("thinking", "thinkingconfig", "thinkinglevel", "thinkingbudget"))
+
+
 def gemini_fallback_candidates(
     model: str,
     status: int | None,
@@ -1076,7 +1093,7 @@ class GeminiProvider(LLMProvider):
             from backend.core.job_budget import clip_job_active, clip_job_read_timeout
             from backend.core.llm_stream import budget_watch
 
-            def _send(target_model: str):
+            def _send(target_model: str, *, allow_thinking_hint: bool = True):
                 payload = {
                     'model': target_model,
                     'messages': [{'role': 'user', 'content': full_input}],
@@ -1086,11 +1103,16 @@ class GeminiProvider(LLMProvider):
                     'max_completion_tokens': kwargs.get('max_completion_tokens'),
                     'response_format': kwargs.get('response_format'),
                 }
-                bare = target_model.removeprefix('models/').lower()
-                if clip_job_active() and bare.startswith('gemini-2.5-flash') and 'thinking_budget' not in kwargs:
-                    payload['thinking_budget'] = 0
-                elif kwargs.get('thinking_budget') is not None:
+                added_thinking_hint = False
+                if kwargs.get('thinking_budget') is not None:
                     payload['thinking_budget'] = kwargs['thinking_budget']
+                elif kwargs.get('thinking_level') is not None:
+                    payload['thinking_level'] = kwargs['thinking_level']
+                elif allow_thinking_hint and clip_job_active():
+                    hint = gemini_low_thinking_kwargs(target_model)
+                    if hint:
+                        payload.update(hint)
+                        added_thinking_hint = True
                 url, headers, body = gemini_transport.request(self.base_url, self.api_key, payload)
                 timeout = clip_job_read_timeout(LLM_READ_TIMEOUT_SEC)
                 req_timeout = (min(LLM_CONNECT_TIMEOUT_SEC, timeout), timeout)
@@ -1111,6 +1133,10 @@ class GeminiProvider(LLMProvider):
 
                 try:
                     return _read_post(requests.post)
+                except requests.HTTPError as http_exc:
+                    if added_thinking_hint and _is_gemini_thinking_400(getattr(http_exc, 'response', None)):
+                        return _send(target_model, allow_thinking_hint=False)
+                    raise
                 except requests.exceptions.RequestException as first_exc:
                     if not _should_retry_direct_without_proxy(first_exc, self.base_url):
                         raise

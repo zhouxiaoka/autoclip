@@ -182,7 +182,7 @@ class VideoEditor:
                 str(output_path)
             ]
             
-            result = subprocess.run(cmd, capture_output=True, text=True)
+            result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
             
             if result.returncode == 0:
                 logger.info(f"成功提取视频片段: {start_time:.2f}s - {end_time:.2f}s")
@@ -247,7 +247,7 @@ class VideoEditor:
                     str(output_path)
                 ]
                 
-                result = subprocess.run(cmd, capture_output=True, text=True)
+                result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
                 
                 if result.returncode == 0:
                     logger.info(f"成功拼接 {len(segment_files)} 个视频片段")
@@ -280,7 +280,7 @@ class VideoEditor:
                 str(video_path)
             ]
             
-            result = subprocess.run(cmd, capture_output=True, text=True)
+            result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
             
             if result.returncode == 0:
                 duration = float(result.stdout.strip())

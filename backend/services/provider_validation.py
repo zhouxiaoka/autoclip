@@ -419,7 +419,15 @@ def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *,
     )
     from backend.core.provider_model_fetch import _should_retry_direct_without_proxy
     from backend.core.upstream_errors import symbolic_error_code
-    tokens = PROBE_REASONING_MAX_TOKENS if uses_max_completion_tokens(model, base) else PROBE_MAX_TOKENS
+    from backend.core import gemini_transport
+    from backend.core.llm_providers import gemini_low_thinking_kwargs
+    native = gemini_transport.is_official_gemini(provider, base)
+    gemini_hint = gemini_low_thinking_kwargs(model) if native else {}
+    tokens = (
+        PROBE_REASONING_MAX_TOKENS
+        if (uses_max_completion_tokens(model, base) or bool(gemini_hint.get('thinking_level')))
+        else PROBE_MAX_TOKENS
+    )
     from backend.core.custom_request_options import apply_chat_options
     payload = http_chat_body(token_param_kwargs(model, base, _ollama_thinking_chat_kwargs(base, guarded_chat_kwargs(base, apply_chat_options({
         'model': model,
@@ -430,11 +438,9 @@ def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *,
     payload['stream'] = False
     url = base.rstrip('/') + '/chat/completions'
     headers = _chat_headers(api_key, options)
-    from backend.core import gemini_transport
-    native = gemini_transport.is_official_gemini(provider, base)
     if native:
-        if model.removeprefix('models/').lower().startswith('gemini-2.5-flash') and 'thinking_budget' not in payload:
-            payload['thinking_budget'] = 0
+        for k, v in gemini_hint.items():
+            payload.setdefault(k, v)
         url, headers, payload = gemini_transport.request(base, api_key, payload)
     stream_retried = False
     probe_timeout = LOCAL_PROBE_TIMEOUT if is_local_url(base) else PROBE_TIMEOUT
@@ -444,6 +450,20 @@ def _probe(base: str, api_key: str, model: str, provider: str = 'compatible', *,
         nonlocal payload, stream_retried
         with httpx.Client(timeout=probe_timeout, trust_env=trust_env) as client:
             resp = client.post(url, json=payload, headers=headers)
+            # Some official Gemini models reject thinkingConfig with HTTP 400; retry once without it.
+            if (
+                native
+                and resp.status_code == 400
+                and isinstance(payload.get('generationConfig'), dict)
+                and 'thinkingConfig' in payload['generationConfig']
+                and _rejects_probe_thinking_400(resp.text or '')
+            ):
+                gen_cfg = {k: v for k, v in payload['generationConfig'].items() if k != 'thinkingConfig'}
+                stripped_native = {**payload, 'generationConfig': gen_cfg} if gen_cfg else {k: v for k, v in payload.items() if k != 'generationConfig'}
+                retry_resp = client.post(url, json=stripped_native, headers=headers)
+                if retry_resp.status_code < 400:
+                    payload = stripped_native
+                    resp = retry_resp
             # Older local servers (Ollama / LM Studio) or strict relays may reject thinking flags with HTTP 400.
             thinking_keys = ('think', 'enable_thinking', 'thinking', 'reasoning_effort')
             if (
@@ -871,8 +891,10 @@ def _validate_resolved(
         and (
             probe_error.error_type in (
                 UpstreamErrorType.MODEL_NOT_FOUND,
+                UpstreamErrorType.BAD_ENDPOINT,
                 UpstreamErrorType.PERMISSION_DENIED,
                 UpstreamErrorType.INSUFFICIENT_QUOTA,
+                UpstreamErrorType.RATE_LIMITED,
                 UpstreamErrorType.UPSTREAM_UNAVAILABLE,
                 UpstreamErrorType.TIMEOUT,
             )
@@ -885,22 +907,30 @@ def _validate_resolved(
         preset = get_provider(resolved.provider)
         preset_defaults = {preset.default_model, *(preset.candidates.get('analysis') or ())} if preset else set()
         preset_defaults.discard('')
-        if selected in preset_defaults:
+        recommended_analysis = list(extras.get('recommended', {}).get('analysis') or [])
+        auto_eligible = preset_defaults | set(recommended_analysis)
+        if selected in auto_eligible:
             live_candidates: list[str] = []
-            if preset and preset.default_model and preset.default_model in models and preset.default_model != selected:
-                live_candidates.append(preset.default_model)
-            for m in (extras.get('recommended', {}).get('analysis') or []):
+            for m in recommended_analysis:
                 if m in models and m != selected and m not in live_candidates:
                     live_candidates.append(m)
             from backend.core import gemini_transport
             if gemini_transport.is_official_gemini(resolved.provider, base):
                 from backend.core.llm_providers import gemini_fallback_candidates
+                # Prefer fast, active 3.x fallback tiers ahead of retired 2.5-flash when probing.
+                if 'gemini-2.5-flash' in live_candidates:
+                    live_candidates.remove('gemini-2.5-flash')
                 for m in gemini_fallback_candidates(selected, probe_http_status or 404):
                     if m in models and m != selected and m not in live_candidates:
                         live_candidates.append(m)
+                for m in ('gemini-3.5-flash-lite', 'gemini-3.8-flash'):
+                    if m in models and m != selected and m not in live_candidates:
+                        live_candidates.append(m)
+            if preset and preset.default_model and preset.default_model in models and preset.default_model != selected and preset.default_model not in live_candidates:
+                live_candidates.append(preset.default_model)
             if not live_candidates:
                 live_candidates = [m for m in models if m != selected][:2]
-            for fallback_model in live_candidates[:5]:
+            for fallback_model in live_candidates[:6]:
                 fb_err = _probe(base, api_key, fallback_model, provider=resolved.provider, **({'options': options} if options else {}))
                 if fb_err is None:
                     probe_error = None
@@ -1164,8 +1194,9 @@ def _trial_once(base: str, api_key: str, model: str, full_input: str, provider: 
     from backend.core import gemini_transport
     native = gemini_transport.is_official_gemini(provider, base)
     if native:
-        if model.removeprefix('models/').lower().startswith('gemini-2.5-flash') and 'thinking_budget' not in payload:
-            payload['thinking_budget'] = 0
+        from backend.core.llm_providers import gemini_low_thinking_kwargs
+        for k, v in gemini_low_thinking_kwargs(model).items():
+            payload.setdefault(k, v)
         url, headers, payload = gemini_transport.request(base, api_key, payload)
     from backend.core.provider_model_fetch import _should_retry_direct_without_proxy
     started = time.monotonic()
@@ -1175,6 +1206,19 @@ def _trial_once(base: str, api_key: str, model: str, full_input: str, provider: 
         nonlocal payload
         with httpx.Client(timeout=TRIAL_TIMEOUT, trust_env=trust_env) as client:
             resp = client.post(url, json=payload, headers=headers)
+            if (
+                native
+                and resp.status_code == 400
+                and isinstance(payload.get('generationConfig'), dict)
+                and 'thinkingConfig' in payload['generationConfig']
+                and _rejects_probe_thinking_400(resp.text or '')
+            ):
+                gen_cfg = {k: v for k, v in payload['generationConfig'].items() if k != 'thinkingConfig'}
+                stripped_native = {**payload, 'generationConfig': gen_cfg} if gen_cfg else {k: v for k, v in payload.items() if k != 'generationConfig'}
+                retry_resp = client.post(url, json=stripped_native, headers=headers)
+                if retry_resp.status_code < 400:
+                    payload = stripped_native
+                    resp = retry_resp
             if resp.status_code == 400 and 'max_tokens' in payload and asks_for_max_completion_tokens(resp.text or ''):
                 payload = to_max_completion_tokens(payload)
                 resp = client.post(url, json=payload, headers=headers)

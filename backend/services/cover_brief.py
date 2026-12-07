@@ -145,7 +145,9 @@ def plan(
                 message="文案由用户锁定，缺少直接原话依据" if locked else "缺少当前片段的原话依据",
             )
         )
-    chinese = bool(re.search(r"[\u3400-\u9fff]", title))
+    # Treat any non-Latin title (Chinese, Japanese Kana/Kanji, Korean, fullwidth punctuation)
+    # as CJK/bundled-font eligible so Latin-only condensed faces never crash on missing glyphs.
+    chinese = bool(re.search(r"[^\x00-\u024f]", title))
     question = title.endswith(("?", "？"))
     recipe = opts.recipe
     if recipe == "auto":
@@ -446,23 +448,33 @@ def _measure(b):
     content = "\n".join([*c["lines"], *c["secondary_text"]])
     size = round(size * (1, 0.94, 1.04)[d["revision"] % 3])
     emphasis = c["emphasis"][0]["text"] if c["emphasis"] else ""
-    # A short locked Chinese headline reads better as one line than as a one-character tail.
-    if c["language"] == "zh" and len(content) <= 10 and "\n" not in content:
-        while size > min(w, h) * 0.075 and _font(path, size, d["recipe"]).getlength(content) > maxw:
-            size -= 2
-    while size >= min(w, h) * 0.031:
-        font = _font(path, size, d["recipe"])
-        lines = content.splitlines() if c["line_breaks_locked"] else _wrap(content, font, maxw, emphasis)
-        step = int(size * 1.23)
-        if lines and max(font.getlength(v) for v in lines) <= maxw and step * len(lines) <= maxh:
-            break
-        size -= 2
-    else:
+    def _fit_font(font_path: Path):
+        cur_size = int(min(w, h) * (0.16 if d["recipe"] == "bold_statement" else 0.145 if h > w else 0.14))
+        cur_size = round(cur_size * (1, 0.94, 1.04)[d["revision"] % 3])
+        # A short locked Chinese headline reads better as one line than as a one-character tail.
+        if c["language"] == "zh" and len(content) <= 10 and "\n" not in content:
+            while cur_size > min(w, h) * 0.075 and _font(font_path, cur_size, d["recipe"]).getlength(content) > maxw:
+                cur_size -= 2
+        while cur_size >= min(w, h) * 0.031:
+            candidate_font = _font(font_path, cur_size, d["recipe"])
+            candidate_lines = content.splitlines() if c["line_breaks_locked"] else _wrap(content, candidate_font, maxw, emphasis)
+            candidate_step = int(cur_size * 1.23)
+            if candidate_lines and max(candidate_font.getlength(v) for v in candidate_lines) <= maxw and candidate_step * len(candidate_lines) <= maxh:
+                return candidate_font, candidate_lines, candidate_step, cur_size
+            cur_size -= 2
         raise ValueError("标题无法在安全区域内完整排版")
-    if any(
-        bytes(font.getmask(ch)) == bytes(font.getmask("\U0010ffff")) for ch in set(content) if not ch.isspace()
-    ):
-        raise ValueError("字体缺少标题所需字形")
+
+    def _missing_glyphs(candidate_font) -> bool:
+        notdef = bytes(candidate_font.getmask("\U0010ffff"))
+        return any(bytes(candidate_font.getmask(ch)) == notdef for ch in set(content) if not ch.isspace())
+
+    font, lines, step, size = _fit_font(path)
+    if _missing_glyphs(font):
+        if path != cd.FONT:
+            path = cd.FONT
+            font, lines, step, size = _fit_font(path)
+        if _missing_glyphs(font):
+            raise ValueError("字体缺少标题所需字形")
     x = round(w * 0.07) if side != "right" else w - round(w * 0.07) - maxw
     y = round(h * 0.92) - len(lines) * step if side == "bottom" else round((h - len(lines) * step) * 0.52)
     face = b.source.get("face_box")

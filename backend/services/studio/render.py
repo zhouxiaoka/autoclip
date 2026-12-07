@@ -428,13 +428,16 @@ def _encode_draft(
     back_overlay_path = None
     overlay_grade = ''
     overlay_spec = None
+    overlay_root = None
     overlay_job = None
     effective_cp_overrides = draft.creator_pack
     if template_registry.is_html_template(html_template):
         from backend.services.studio import packaging_html
-        from backend.services.studio.templates.registry import TemplateRegistryError, get
+        from backend.services.studio.templates.registry import TemplateRegistryError, get_loaded
         try:
-            overlay_spec = get(html_template)
+            loaded_overlay = get_loaded(html_template)
+            overlay_spec = loaded_overlay.spec
+            overlay_root = loaded_overlay.root
             if packaging_html.templates_requested(features) and not _canvas_matches_frame(overlay_spec, w, h):
                 overlay_spec = None
                 overlay_job = packaging_html.OverlayJob(
@@ -456,7 +459,7 @@ def _encode_draft(
                 if overlay_spec and overlay_spec.base.creator_pack is not None:
                     from backend.services.studio import creator_pack as cp_mod
                     cp_spec = overlay_spec.base.creator_pack
-                    pack = cp_mod.load_pack(template_registry.resolve_dir(html_template))
+                    pack = cp_mod.load_pack(overlay_root or template_registry.resolve_dir(html_template))
                     clip_start = min((s.start for s in draft.scenes), default=0.0)
                     clip_end = max((s.end for s in draft.scenes), default=0.0)
                     effective_cp_overrides = cp_mod.resolve_auto_camera_overrides(
@@ -542,11 +545,18 @@ def _encode_draft(
                         camera_video = None
                         if scene_overlay:
                             from backend.services.studio import packaging_html, packaging_render
+                            pack = None
                             if overlay_spec and overlay_spec.base.creator_pack is not None:
                                 from backend.services.studio import creator_pack as cp_mod
+                                from backend.services.studio.templates.registry import TemplateRegistryError
                                 ov = effective_cp_overrides if isinstance(effective_cp_overrides, dict) else {}
                                 cp_spec = overlay_spec.base.creator_pack
-                                pack = cp_mod.load_pack(template_registry.resolve_dir(html_template))
+                                try:
+                                    pack_root = overlay_root if (overlay_root and overlay_root.is_dir()) else template_registry.resolve_dir(html_template)
+                                    pack = cp_mod.load_pack(pack_root)
+                                except (TemplateRegistryError, OSError):
+                                    pack = None
+                            if pack is not None:
                                 cam_mode = str(ov.get('camera_mode') or 'none')
                                 raw_cam_path = ov.get('camera_path')
                                 if cam_mode == 'separate' and isinstance(raw_cam_path, str) and raw_cam_path.strip():

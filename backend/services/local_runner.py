@@ -541,6 +541,8 @@ def _ffmpeg_has_libass(ffmpeg_bin: str) -> bool:
             [ffmpeg_bin, "-hide_banner", "-filters"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=5,
             check=False,
         )

@@ -134,7 +134,7 @@ def extract_reference_frames(video_path: Path, out_dir: Path, *, count: int = 6)
         try:
             raw = subprocess.check_output(
                 [ffprobe, '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', str(video_path)],
-                text=True, timeout=10,
+                text=True, encoding='utf-8', errors='replace', timeout=10,
             ).strip()
             val = float(raw)
             if val > 0.4:
@@ -149,7 +149,7 @@ def extract_reference_frames(video_path: Path, out_dir: Path, *, count: int = 6)
         proc = subprocess.run(
             [ff, '-y', '-hide_banner', '-loglevel', 'error', '-ss', str(ts), '-i', str(video_path),
              '-vframes', '1', '-vf', 'scale=360:-2', '-q:v', '4', str(dest)],
-            capture_output=True, text=True, timeout=20,
+            capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=20,
         )
         if proc.returncode == 0 and dest.is_file() and dest.stat().st_size > 0:
             frames.append(dest)
@@ -689,7 +689,7 @@ def _probe_duration(video_path: Path) -> float:
     try:
         out = subprocess.check_output(
             [ffprobe, '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', str(video_path)],
-            text=True, timeout=10,
+            text=True, encoding='utf-8', errors='replace', timeout=10,
         ).strip()
         val = float(out)
         return val if val > 0 else 10.0
