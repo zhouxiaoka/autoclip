@@ -319,6 +319,69 @@ docker compose up -d --build
   </tr>
 </table>
 
+### Open-Source инфраструктура и поддержка
+
+Благодарим программы поддержки open-source и стартапов, обеспечивающие разработку, CI-безопасность, документацию и локализацию AutoClip:
+
+<table>
+  <tr>
+    <td align="center" width="166">
+      <a href="https://sentry.io/for/open-source/"><img src="../sponsors/oss/sentry.svg" alt="Sentry" width="40" height="40"></a><br>
+      <a href="https://sentry.io/for/open-source/"><strong>Sentry</strong></a><br>
+      <sub>Мониторинг ошибок</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://posthog.com/"><img src="../sponsors/oss/posthog.svg" alt="PostHog" width="40" height="40"></a><br>
+      <a href="https://posthog.com/"><strong>PostHog</strong></a><br>
+      <sub>Продуктовая аналитика</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://www.cloudflare.com/"><img src="../sponsors/oss/cloudflare.svg" alt="Cloudflare" width="40" height="40"></a><br>
+      <a href="https://www.cloudflare.com/"><strong>Cloudflare</strong></a><br>
+      <sub>Edge, DNS и R2</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://mintlify.com/"><img src="../sponsors/oss/mintlify.svg" alt="Mintlify" width="40" height="40"></a><br>
+      <a href="https://mintlify.com/"><strong>Mintlify</strong></a><br>
+      <sub>Платформа документации</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://docsearch.algolia.com/"><img src="../sponsors/oss/algolia.svg" alt="Algolia" width="40" height="40"></a><br>
+      <a href="https://docsearch.algolia.com/"><strong>Algolia</strong></a><br>
+      <sub>Поиск DocSearch</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="166">
+      <a href="https://crowdin.com/project/autoclip"><img src="../sponsors/oss/crowdin.svg" alt="Crowdin" width="40" height="40"></a><br>
+      <a href="https://crowdin.com/project/autoclip"><strong>Crowdin</strong></a><br>
+      <sub>Локализация</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://www.coderabbit.ai/"><img src="../sponsors/oss/coderabbit.svg" alt="CodeRabbit" width="40" height="40"></a><br>
+      <a href="https://www.coderabbit.ai/"><strong>CodeRabbit</strong></a><br>
+      <sub>AI-ревью PR</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://snyk.io/"><img src="../sponsors/oss/snyk.svg" alt="Snyk" width="40" height="40"></a><br>
+      <a href="https://snyk.io/"><strong>Snyk</strong></a><br>
+      <sub>Безопасность CI</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://about.codecov.io/"><img src="../sponsors/oss/codecov.svg" alt="Codecov" width="40" height="40"></a><br>
+      <a href="https://about.codecov.io/"><strong>Codecov</strong></a><br>
+      <sub>Покрытие тестами</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://github.com/features/copilot"><img src="../sponsors/oss/githubcopilot.svg" alt="GitHub Copilot" width="40" height="40"></a><br>
+      <a href="https://github.com/features/copilot"><strong>GitHub Copilot</strong></a><br>
+      <sub>AI для мейнтейнеров</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## Частые вопросы
 
 <details>

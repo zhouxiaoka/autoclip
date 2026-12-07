@@ -372,12 +372,66 @@ Apple Silicon Mac पर मापा गया (LLM लागत `qwen-plus` �
   </tr>
 </table>
 
-## क्लाउड ट्रांसक्रिप्शन (Alibaba Cloud)
+### ओपन-सोर्स इन्फ्रास्ट्रक्चर और समर्थक
 
-*सहबद्ध लिंक (ऊपर दिए प्रायोजक से अलग):* Alibaba Cloud पर साइन अप करें, Bailian कंसोल में API की बनाएं, और **Settings → Default models → Speech to subtitles** के अंतर्गत Bailian क्लाउड ASR सक्षम करें।
+AutoClip की इंजीनियरिंग, CI सुरक्षा, डॉक्यूमेंटेशन और वैश्विक लोकलाइज़ेशन को सशक्त बनाने वाले ओपन-सोर्स और स्टार्टअप कार्यक्रमों का आभार:
 
-1. [Alibaba Cloud साइनअप](https://www.aliyun.com/benefit?userCode=qmyj6jch) (सहबद्ध लिंक)
-2. [Bailian कंसोल](https://bailian.console.aliyun.com/) — अपनी API की बनाएं
+<table>
+  <tr>
+    <td align="center" width="166">
+      <a href="https://sentry.io/for/open-source/"><img src="../sponsors/oss/sentry.svg" alt="Sentry" width="40" height="40"></a><br>
+      <a href="https://sentry.io/for/open-source/"><strong>Sentry</strong></a><br>
+      <sub>एरर मॉनिटरिंग</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://posthog.com/"><img src="../sponsors/oss/posthog.svg" alt="PostHog" width="40" height="40"></a><br>
+      <a href="https://posthog.com/"><strong>PostHog</strong></a><br>
+      <sub>प्रोडक्ट एनालिटिक्स</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://www.cloudflare.com/"><img src="../sponsors/oss/cloudflare.svg" alt="Cloudflare" width="40" height="40"></a><br>
+      <a href="https://www.cloudflare.com/"><strong>Cloudflare</strong></a><br>
+      <sub>Edge, DNS और R2</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://mintlify.com/"><img src="../sponsors/oss/mintlify.svg" alt="Mintlify" width="40" height="40"></a><br>
+      <a href="https://mintlify.com/"><strong>Mintlify</strong></a><br>
+      <sub>डॉक्स प्लेटफ़ॉर्म</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://docsearch.algolia.com/"><img src="../sponsors/oss/algolia.svg" alt="Algolia" width="40" height="40"></a><br>
+      <a href="https://docsearch.algolia.com/"><strong>Algolia</strong></a><br>
+      <sub>DocSearch</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="166">
+      <a href="https://crowdin.com/project/autoclip"><img src="../sponsors/oss/crowdin.svg" alt="Crowdin" width="40" height="40"></a><br>
+      <a href="https://crowdin.com/project/autoclip"><strong>Crowdin</strong></a><br>
+      <sub>लोकलाइज़ेशन</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://www.coderabbit.ai/"><img src="../sponsors/oss/coderabbit.svg" alt="CodeRabbit" width="40" height="40"></a><br>
+      <a href="https://www.coderabbit.ai/"><strong>CodeRabbit</strong></a><br>
+      <sub>AI PR रिव्यू</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://snyk.io/"><img src="../sponsors/oss/snyk.svg" alt="Snyk" width="40" height="40"></a><br>
+      <a href="https://snyk.io/"><strong>Snyk</strong></a><br>
+      <sub>CI सुरक्षा</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://about.codecov.io/"><img src="../sponsors/oss/codecov.svg" alt="Codecov" width="40" height="40"></a><br>
+      <a href="https://about.codecov.io/"><strong>Codecov</strong></a><br>
+      <sub>टेस्ट कवरेज</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://github.com/features/copilot"><img src="../sponsors/oss/githubcopilot.svg" alt="GitHub Copilot" width="40" height="40"></a><br>
+      <a href="https://github.com/features/copilot"><strong>GitHub Copilot</strong></a><br>
+      <sub>OSS मेंटेनर AI</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
