@@ -278,8 +278,31 @@ export function upsertEditableCueText(
     }
   }
 
+  const detectCueSourceLanguage = (rows: { text: string }[]): Packaging['source_language'] => {
+    const joined = rows.map(r => r.text).join('')
+    const cjk = (joined.match(/[\u3400-\u9fff]/g) || []).length
+    const kana = (joined.match(/[\u3040-\u30ff]/g) || []).length
+    const latin = (joined.match(/[A-Za-z]/g) || []).length
+    const arabic = (joined.match(/[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff]/g) || []).length
+    const persian = (joined.match(/[\u067e\u0686\u0698\u06af\u06a9\u06cc\u06c0\u06f0-\u06f9]/g) || []).length
+    if (kana >= Math.max(5, cjk * 0.1)) return 'ja'
+    if (cjk >= Math.max(10, latin * 0.5)) return 'zh'
+    if ((arabic >= Math.max(8, latin * 0.5) && persian >= 1) || (persian >= 2 && arabic >= latin)) return 'fa'
+    if (latin >= 20 && cjk < latin * 0.05 && arabic < latin * 0.05) return 'en'
+    return 'other'
+  }
+
+  const detectedSourceLang = detectCueSourceLanguage(visibleCues)
   const audienceLang: Packaging['audience_language'] =
-    draft.language === 'zh' ? 'zh' : draft.language === 'ja' ? 'ja' : 'en'
+    draft.language === 'zh'
+      ? 'zh'
+      : draft.language === 'ja'
+        ? 'ja'
+        : draft.language === 'fa'
+          ? 'fa'
+          : draft.language === 'source' && detectedSourceLang !== 'other'
+            ? detectedSourceLang
+            : 'en'
   const baseCues = visibleCues
     .filter(c => c.end > c.start && c.text.trim())
     .slice(0, 600)
@@ -300,7 +323,7 @@ export function upsertEditableCueText(
     version: 1,
     template: audienceLang === 'zh' ? 'interview_zh' : 'podcast_en',
     audience_language: audienceLang,
-    source_language: audienceLang,
+    source_language: draft.language === 'source' ? audienceLang : detectedSourceLang,
     title_lines: hookLine ? [hookLine] : [],
     title_accent_line: 1,
     title_enabled: Boolean(hookLine),

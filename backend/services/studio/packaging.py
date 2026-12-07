@@ -28,11 +28,14 @@ FIRST_STRUCTURED_LIMIT_SEC = 120
 
 CJK = re.compile(r'[㐀-鿿]')
 KANA = re.compile(r'[぀-ヿ]')
+ARABIC_SCRIPT = re.compile(r'[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]')
+# Persian-specific letters/digits (پ چ ژ گ ک ی ۀ ۰-۹) distinguish Farsi from Arabic (which uses ي/ك/ة).
+PERSIAN = re.compile(r'[\u067E\u0686\u0698\u06AF\u06A9\u06CC\u06C0\u06F0-\u06F9]')
 
 
 def foreign_for(audience: str, text: str) -> bool:
-    """Text an English-platform viewer cannot read: any Chinese or Japanese characters."""
-    return audience == 'en' and bool(CJK.search(text or '') or KANA.search(text or ''))
+    """Text an English-platform viewer cannot read: Chinese, Japanese, or Arabic/Persian script."""
+    return audience == 'en' and bool(CJK.search(text or '') or KANA.search(text or '') or ARABIC_SCRIPT.search(text or ''))
 
 
 
@@ -62,7 +65,7 @@ def _items(value) -> list[dict]:
     # Model lists sometimes hold bare strings or come back as one object: keep only the objects.
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 LATIN = re.compile(r'[A-Za-z]')
-TITLE_LIMIT = {'zh': 12, 'en': 36, 'ja': 16}
+TITLE_LIMIT = {'zh': 12, 'en': 36, 'ja': 16, 'fa': 36}
 TAG_LIMIT = 10
 MAX_TAGS = 5
 MAX_SEGMENT_LINES = 12  # translated sentences may span short ASR rows; reject only paragraph-sized lumps
@@ -141,7 +144,12 @@ def source_language(texts: list[str]) -> str:
         return 'ja'  # Japanese: kanji alone must not pass for Chinese
     if cjk >= max(10, latin * 0.5):
         return 'zh'
-    if latin >= 20 and cjk < latin * 0.05:
+    arabic_script, persian = len(ARABIC_SCRIPT.findall(joined)), len(PERSIAN.findall(joined))
+    if arabic_script >= max(8, latin * 0.5) and persian >= 1:
+        return 'fa'
+    if persian >= 2 and arabic_script >= latin:
+        return 'fa'
+    if latin >= 20 and cjk < latin * 0.05 and arabic_script < latin * 0.05:
         return 'en'
     return 'other'
 
@@ -155,14 +163,14 @@ def effective_audience_language(
 ) -> str:
     """Resolve the audience language for packaging, post copy, and titles.
 
-    An explicit user language override (`zh`, `en`, `ja`) always wins over the platform default.
-    Otherwise, keep Japanese on global English-default platforms unless burned English captions
+    An explicit user language override (`zh`, `en`, `ja`, `fa`) always wins over the platform default.
+    Otherwise, keep Japanese or Persian on global English-default platforms unless burned English captions
     already target English viewers.
     """
-    if requested_language in ('zh', 'en', 'ja'):
+    if requested_language in ('zh', 'en', 'ja', 'fa'):
         return requested_language
-    if strategy_audience == 'en' and src == 'ja' and burned_language != 'en':
-        return 'ja'
+    if strategy_audience == 'en' and src in ('ja', 'fa') and burned_language != 'en':
+        return src
     return strategy_audience
 
 
@@ -199,17 +207,17 @@ def _fallback_title(draft: dict[str, Any], language: str) -> list[str]:
         text = hook or title
     # Width follows the title's own language: an English title on a Chinese platform is not cut at 12.
     detected = source_language([text])
-    own = detected if detected in ('zh', 'ja') else 'en'
+    own = detected if detected in ('zh', 'ja', 'fa') else 'en'
     from backend.services.studio.caption_layout import lines_for
     wrap = lambda t: lines_for(t, TITLE_LIMIT[own]) if own in ('zh', 'ja') else textwrap.wrap(t, width=TITLE_LIMIT[own], break_long_words=True)  # noqa: E731
     # Keep whole clauses: two lines of the first clauses read better than a line cut mid-phrase.
-    clauses = [c for c in re.split(r'(?<=[，。：；！？、,:;!?—])', text) if c.strip()]
+    clauses = [c for c in re.split(r'(?<=[，。：；！？、,:;!?—،؛؟])', text) if c.strip()]
     kept = ''
     for clause in clauses:
         if len(wrap(kept + clause)) > 2:
             break
         kept += clause
-    kept = kept.rstrip('，、：；,:;— ') or text
+    kept = kept.rstrip('，、：；,:;—،؛ ') or text
     return wrap(kept)[:2] if text else []
 
 
@@ -501,7 +509,7 @@ def source_cues(lines: list[dict[str, Any]], audience: str) -> list[dict[str, An
 
 def _translated_rows(lines: list[dict[str, Any]], audience: str, call, *, keep_original=False,
                      protected_terms: list[str] | None = None) -> list[dict[str, Any]]:
-    language = {'zh': '简体中文', 'en': 'English', 'ja': '日本語'}[audience]
+    language = {'zh': '简体中文', 'en': 'English', 'ja': '日本語', 'fa': 'فارسی'}[audience]
     started = time.monotonic()
     try:
         result = call(f'把 lines 逐条翻译成{language}，口语自然，不合并、不遗漏，不添加事实。'
@@ -680,7 +688,7 @@ def _validated(result, lines, base, translate, burned, known_names, draft, avoid
             # Merged sentence segments spread word timing over 20 s+ and drift from the audio.
             cues = [{'start': l['start'], 'end': l['end'], 'text': l['text'][:600], 'original': '', 'lines': (i, i)}
                     for i, l in enumerate(lines)]
-        if burned or audience in ('en', 'ja'):
+        if burned or audience in ('en', 'ja', 'fa'):
             for cue in cues:
                 # Burned: the picture already carries a caption, never stack a third line.
                 # English: its templates show English only, so the source text is not kept either.

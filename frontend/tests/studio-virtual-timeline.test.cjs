@@ -137,6 +137,30 @@ test('upsertEditableCueText scaffolds valid packaging for standalone drafts with
   assert.equal(vt.upsertEditableCueText(standalone, visible, visible[0], '   '), null)
 })
 
+test('upsertEditableCueText preserves source Persian captions without translating to English and flags explicit fa target', () => {
+  const persianCues = [
+    { start: 10, end: 13, text: 'این یک ویدیوی فارسی درباره آینده هوش مصنوعی است' },
+    { start: 13, end: 16, text: 'بسیار عالی و کاربردی برای سازندگان محتوا' },
+  ]
+  const sourceDraft = {
+    id: 'd-fa-src', title: 'Persian', hook: '', scenes, language: 'source', aspect: 'original', layout: 'fit',
+    subtitles: true, original_audio: true, revision: 1, updated_at: '', origin: 'clip',
+    packaging: null,
+  }
+  const sourcePkg = vt.upsertEditableCueText(sourceDraft, persianCues, persianCues[0], 'ویرایش اول')
+  assert.equal(sourcePkg.audience_language, 'fa')
+  assert.equal(sourcePkg.source_language, 'fa')
+
+  const enCues = [
+    { start: 10, end: 13, text: 'Welcome everyone to our engineering podcast today' },
+    { start: 13, end: 16, text: 'We are discussing open source video pipelines' },
+  ]
+  const targetFaDraft = { ...sourceDraft, id: 'd-fa-tgt', language: 'fa' }
+  const targetFaPkg = vt.upsertEditableCueText(targetFaDraft, enCues, enCues[0], 'خوش آمدید به پادکست ما')
+  assert.equal(targetFaPkg.audience_language, 'fa')
+  assert.equal(targetFaPkg.source_language, 'en')
+})
+
 test('formatTranscriptText joins non-empty trimmed cue texts across lines', () => {
   assert.equal(
     vt.formatTranscriptText([
