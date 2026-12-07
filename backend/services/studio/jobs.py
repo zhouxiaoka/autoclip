@@ -2352,6 +2352,8 @@ def _fit_platform_limit(project_id, value, strategy):
         if length <= remaining:
             kept.append(scene)
             remaining -= length
+            if remaining <= 0:
+                break
             continue
         target = scene['start'] + remaining
         boundary = [end for end in ends if scene['start'] + 1 < end <= target]
