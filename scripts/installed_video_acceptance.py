@@ -57,7 +57,7 @@ def run(base, root, resources, source_video, source_srt):
             elif '视频切片列表' in text:
                 stage, content = 'collections', []
             else:
-                stage, content = 'connection', 'OK'
+                stage, content = 'connection', '{"ok":true}'
             calls.append(stage)
             self.send_json({'id':'installed-smoke','object':'chat.completion','model':'installed-smoke-model',
                             'choices':[{'index':0,'message':{'role':'assistant','content':content if isinstance(content,str) else json.dumps(content)},'finish_reason':'stop'}],

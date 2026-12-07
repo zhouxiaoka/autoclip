@@ -1043,7 +1043,8 @@ def gemini_fallback_candidates(
             pool = (_GEMINI_3X_PRIMARY_FALLBACK, _GEMINI_3X_LITE_FALLBACK, _GEMINI_3X_SECONDARY_FALLBACK)
             return tuple(c for c in pool if c != bare)[:3]
         if bare in _GEMINI_RETIRED_PRESET_MODELS or bare.startswith(("gemini-3.", "gemini-3-")):
-            pool = (_GEMINI_FALLBACK_MODEL, _GEMINI_3X_LITE_FALLBACK, _GEMINI_LITE_FALLBACK_MODEL)
+            # Gemini 2.5 retired for new keys on 2026-12-01; stay on active 3.x Flash tiers first.
+            pool = (_GEMINI_3X_LITE_FALLBACK, _GEMINI_3X_PRIMARY_FALLBACK, _GEMINI_3X_SECONDARY_FALLBACK)
             return tuple(c for c in pool if c != bare)[:2]
         if bare.startswith("gemini-2.5-"):
             # Google retired Gemini 2.5 for new keys on 2026-12-01; fall back across 3.x Flash tiers

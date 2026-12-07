@@ -145,11 +145,12 @@ def text_json(prompt, data):
 
 class VisionRequestError(RuntimeError):
     """Stable diagnostics without URLs, prompts, keys or provider response bodies."""
-    def __init__(self, code, message, *, elapsed_seconds=0, http_status=None):
+    def __init__(self, code, message, *, elapsed_seconds=0, http_status=None, upstream_error_type=None):
         super().__init__(message)
         self.code = code
         self.elapsed_seconds = round(max(0, elapsed_seconds), 2)
         self.http_status = http_status
+        self.upstream_error_type = upstream_error_type
         self.phase = 'request'
 
     def diagnostics(self):
@@ -382,7 +383,12 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                     if exc.code == 'subscription_reconnect' or exc.http_status in (401, 403):
                         raise failure('authentication', exc.message, exc.http_status) from None
                     if exc.code == 'subscription_quota' or exc.http_status == 402:
-                        raise failure('insufficient_quota', exc.message, exc.http_status) from None
+                        raise failure(
+                            'provider_error',
+                            exc.message,
+                            exc.http_status,
+                            upstream_error_type='insufficient_quota',
+                        ) from None
                     if exc.http_status in (400, 422):
                         low_msg = (exc.message or '').lower()
                         if any(tok in low_msg for tok in ('image', 'vision', 'multimodal', 'unsupported', 'media')):
@@ -436,8 +442,14 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
     from backend.core.llm_emit import begin_logical_call
     begin_logical_call()  # E2: each vision call counts its own retry once
 
-    def failure(code, message, status=None):
-        return VisionRequestError(code, message, elapsed_seconds=time.monotonic()-started, http_status=status)
+    def failure(code, message, status=None, *, upstream_error_type=None):
+        return VisionRequestError(
+            code,
+            message,
+            elapsed_seconds=time.monotonic() - started,
+            http_status=status,
+            upstream_error_type=upstream_error_type,
+        )
 
     class _SIWCRetryableVisionError(Exception):
         def __init__(self, code: str, message: str, status: int | None = None):

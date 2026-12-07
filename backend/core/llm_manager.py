@@ -733,12 +733,42 @@ class LLMManager:
         from backend.core.upstream_errors import UpstreamErrorType
         import time
 
+        from backend.core.provider_failover import (
+            backup_analysis_connections,
+            create_provider_for_backup,
+            emit_provider_failover,
+            should_failover_across_providers,
+        )
+        from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
+
         response_validator = kwargs.pop("response_validator", None)
         route = self._snapshot_call_route()
         settings = route.settings
         source = resolve_model_source(settings)
         candidates = candidates_for_call(settings)
         provider_slug = routing_provider_id(settings)
+        active_conn_id = str(settings.get("connection_id") or "")
+        from_slug = str(
+            settings.get("llm_provider_preset")
+            or settings.get("connection_provider")
+            or settings.get("llm_provider")
+            or "unknown"
+        ).strip().lower()
+        cached_backups: list[Any] | None = None
+
+        def _failover_backups() -> list[Any]:
+            nonlocal cached_backups
+            if cached_backups is None:
+                from backend.services import ai_model_settings as ai_mod
+                try:
+                    doc = ai_mod.load()
+                except Exception:  # noqa: BLE001
+                    doc = None
+                cached_backups = list(
+                    backup_analysis_connections(doc, active_conn_id, active_provider=from_slug)
+                )
+            return cached_backups
+
         last_error: Exception | None = None
         attempt = 0
         from backend.core.llm_emit import begin_logical_call
@@ -762,7 +792,7 @@ class LLMManager:
                         return raw_response
                     except Exception as error:
                         from backend.core.job_budget import JobDurationExceeded, promote_if_budget_spent
-                        if isinstance(error, JobDurationExceeded):
+                        if isinstance(error, (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted)):
                             raise
                         promote_if_budget_spent(error)
                         last_error = error
@@ -783,13 +813,20 @@ class LLMManager:
                             budget = min(MAX_ATTEMPTS, max(1, max_retries))
                         else:
                             budget = max_attempts_for(info.error_type, max(1, max_retries))
+                        # Reserve one chunk call slot for cross-provider escape when verified backups exist
+                        # so retryable 429/503 loops on the primary do not exhaust CHUNK_CALL_CAP before failover.
+                        failover_reserve = (
+                            http_attempts_per_call()
+                            if (should_failover_across_providers(error) and _failover_backups())
+                            else 0
+                        )
                         more = index + 1 < len(candidates)
                         can_degrade = (
                             source == "preset"
                             and more
                             and not getattr(error, "_model_recovery_attempted", False)
                             and should_degrade_to_next(error)
-                            and chunk_http_remaining() >= http_attempts_per_call()
+                            and chunk_http_remaining() >= http_attempts_per_call() + failover_reserve
                         )
                         if can_degrade:
                             if retryable and attempt >= budget - 1:
@@ -815,7 +852,11 @@ class LLMManager:
                                 time.sleep(delay)
                             attempt += 1
                             break
-                        if not retryable or attempt >= budget - 1:
+                        if (
+                            not retryable
+                            or attempt >= budget - 1
+                            or (failover_reserve and chunk_http_remaining() < http_attempts_per_call() + failover_reserve)
+                        ):
                             if attempt:
                                 logger.error(
                                     "LLM调用在%s次后失败（%s，retryable=%s）。",
@@ -837,31 +878,16 @@ class LLMManager:
                 if last_error is not None and not can_degrade:
                     break
 
-            # Axe 5 (v1.7.0): Cross-provider escape chain across verified backup connections.
+            # Cross-provider escape chain across verified backup connections.
             if last_error is not None:
-                from backend.core.provider_failover import (
-                    backup_analysis_connections,
-                    create_provider_for_backup,
-                    emit_provider_failover,
-                    should_failover_across_providers,
-                )
                 if should_failover_across_providers(last_error):
-                    from backend.core.job_budget import ensure_clip_job_budget
+                    from backend.core.job_budget import (
+                        JobDurationExceeded,
+                        ensure_clip_job_budget,
+                        promote_if_budget_spent,
+                    )
                     from backend.core.project_cancellation import checkpoint
-                    from backend.services import ai_model_settings as ai_mod
-                    try:
-                        doc = ai_mod.load()
-                    except Exception:  # noqa: BLE001
-                        doc = None
-                    active_conn_id = str(settings.get("connection_id") or "")
-                    from_slug = str(
-                        settings.get("llm_provider_preset")
-                        or settings.get("connection_provider")
-                        or settings.get("llm_provider")
-                        or "unknown"
-                    ).strip().lower()
-                    backups = backup_analysis_connections(doc, active_conn_id, active_provider=from_slug)
-                    for backup in backups:
+                    for backup in _failover_backups():
                         checkpoint()
                         ensure_clip_job_budget()
                         if not consume_chunk_call():
@@ -870,6 +896,8 @@ class LLMManager:
                             backup_provider = create_provider_for_backup(backup)
                             backup_response = backup_provider.call(prompt, input_data, **kwargs)
                             content = backup_response.content if hasattr(backup_response, "content") else str(backup_response)
+                            if callable(response_validator):
+                                response_validator(content)
                             call_note_same_provider_degrade(self)
                             emit_provider_failover(
                                 from_slug,
@@ -877,9 +905,10 @@ class LLMManager:
                                 reason=classify_http(last_error)[0].error_type.value,
                             )
                             return content
-                        except (JobDurationExceeded,):
+                        except (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted):
                             raise
                         except Exception as backup_err:  # noqa: BLE001
+                            promote_if_budget_spent(backup_err)
                             logger.warning(
                                 "Cross-provider failover to %s failed: %s",
                                 backup.provider_slug,

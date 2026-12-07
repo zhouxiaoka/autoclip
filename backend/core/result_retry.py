@@ -23,7 +23,7 @@ def classify_for_retry(
     result_code: str | None = None,
 ) -> tuple[str, bool]:
     """Return ``(type, retryable)``. Only the two result codes are retryable."""
-    code = result_code or getattr(error, "code", None)
+    code = result_code or getattr(error, "code", None) or getattr(error, "error_code", None)
     if isinstance(code, str) and code in RETRYABLE_RESULT_TYPES:
         return code, True
     if error is not None:
