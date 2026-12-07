@@ -39,10 +39,11 @@ def public_job(project_id, job):
     if job.get('status') == 'completed' and re.fullmatch(r'[a-f0-9]{32}', job['job_id']):
         public['post'] = export_post(job)
         result = job.get('result') or {}
-        if 'preview_timeline' not in result:
-            spans = _legacy_preview_timeline(job)
-            if spans:
-                public['result'] = {**result, 'preview_timeline': spans}
+        spans = job.get('preview_timeline') or result.get('preview_timeline') or _legacy_preview_timeline(job)
+        if spans:
+            public['preview_timeline'] = spans
+        if 'preview_timeline' in result:
+            public['result'] = {key: value for key, value in result.items() if key != 'preview_timeline'}
         try:
             public['cover_revision'] = str(export_cover_file(project_id, job).stat().st_mtime_ns)
         except FileNotFoundError:
@@ -75,9 +76,23 @@ def output_variant_meta(project_id: str, variant_id: str):
     variant = next((item for item in data.get('output_variants', []) if item.get('id') == variant_id), None)
     if not variant or variant.get('status') != 'completed' or not variant.get('render_job_id'):
         raise FileNotFoundError('成片版本尚未完成或不存在')
+    job = completed_job(data, variant['render_job_id'])
+    snapshot = job.get('snapshot') if isinstance(job.get('snapshot'), dict) else {}
+    pkg_audience = (snapshot.get('packaging') or {}).get('audience_language') if isinstance(snapshot.get('packaging'), dict) else None
+    if not pkg_audience:
+        from backend.services.platform_strategy import platform_strategy
+        from backend.services.studio.packaging import effective_audience_language, source_language
+        src_lang = source_language([str(snapshot.get('title') or ''), str(snapshot.get('hook') or '')])
+        burned_lang = (data.get('generation') or {}).get('burned_caption_language') if isinstance(data.get('generation'), dict) else None
+        pkg_audience = effective_audience_language(
+            platform_strategy(variant['strategy_id']).audience_language,
+            src_lang,
+            burned_language=burned_lang,
+            requested_language=snapshot.get('language'),
+        )
     meta = export_meta(project_id, PREFIX + variant['render_job_id'])
     return {**meta, 'output_variant_id': variant_id, 'strategy_id': variant['strategy_id'], 'branding': variant.get('branding', {}),
-            'post': variant.get('post') or {}}
+            'audience_language': pkg_audience, 'post': variant.get('post') or {}}
 
 
 def cover_source_frame(project_id, job_id, revision, trace=None, *, context=None, exclude_time=None):

@@ -319,14 +319,68 @@ Docker 存取宿主機模型服務時，`localhost` 指向容器本身，需改�
   </tr>
 </table>
 
-## 推薦連結
+### 開源基礎設施與工具支援
 
-這是作者推薦連結，並非上方的贊助商。
+感謝以下開源與新創支援計畫為 AutoClip 提供研發、品質門檻、文件與全球化基礎設施支援：
 
-使用此連結註冊阿里雲或領取優惠，再到百煉控制台建立 API Key，即可在「設定 → 預設模型 → 語音轉字幕」使用百煉雲端轉錄。音訊會上傳至雲端。
+<table>
+  <tr>
+    <td align="center" width="166">
+      <a href="https://sentry.io/for/open-source/"><img src="../sponsors/oss/sentry.svg" alt="Sentry" width="40" height="40"></a><br>
+      <a href="https://sentry.io/for/open-source/"><strong>Sentry</strong></a><br>
+      <sub>錯誤與崩潰監控</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://posthog.com/"><img src="../sponsors/oss/posthog.svg" alt="PostHog" width="40" height="40"></a><br>
+      <a href="https://posthog.com/"><strong>PostHog</strong></a><br>
+      <sub>產品遙測與分析</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://www.cloudflare.com/"><img src="../sponsors/oss/cloudflare.svg" alt="Cloudflare" width="40" height="40"></a><br>
+      <a href="https://www.cloudflare.com/"><strong>Cloudflare</strong></a><br>
+      <sub>網路、DNS 與 R2</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://mintlify.com/"><img src="../sponsors/oss/mintlify.svg" alt="Mintlify" width="40" height="40"></a><br>
+      <a href="https://mintlify.com/"><strong>Mintlify</strong></a><br>
+      <sub>多語言文件平台</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://docsearch.algolia.com/"><img src="../sponsors/oss/algolia.svg" alt="Algolia" width="40" height="40"></a><br>
+      <a href="https://docsearch.algolia.com/"><strong>Algolia</strong></a><br>
+      <sub>DocSearch 站內檢索</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="166">
+      <a href="https://crowdin.com/project/autoclip"><img src="../sponsors/oss/crowdin.svg" alt="Crowdin" width="40" height="40"></a><br>
+      <a href="https://crowdin.com/project/autoclip"><strong>Crowdin</strong></a><br>
+      <sub>20 語系在地化協作</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://www.coderabbit.ai/"><img src="../sponsors/oss/coderabbit.svg" alt="CodeRabbit" width="40" height="40"></a><br>
+      <a href="https://www.coderabbit.ai/"><strong>CodeRabbit</strong></a><br>
+      <sub>AI PR 程式碼審查</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://snyk.io/"><img src="../sponsors/oss/snyk.svg" alt="Snyk" width="40" height="40"></a><br>
+      <a href="https://snyk.io/"><strong>Snyk</strong></a><br>
+      <sub>CI 相依套件與安全</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://about.codecov.io/"><img src="../sponsors/oss/codecov.svg" alt="Codecov" width="40" height="40"></a><br>
+      <a href="https://about.codecov.io/"><strong>Codecov</strong></a><br>
+      <sub>測試覆蓋率守護</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://github.com/features/copilot"><img src="../sponsors/oss/githubcopilot.svg" alt="GitHub Copilot" width="40" height="40"></a><br>
+      <a href="https://github.com/features/copilot"><strong>GitHub Copilot</strong></a><br>
+      <sub>開源維護者研發支援</sub>
+    </td>
+  </tr>
+</table>
 
-1. [作者推薦連結](https://www.aliyun.com/benefit?userCode=qmyj6jch)：註冊或領取優惠。
-2. [百煉控制台](https://bailian.console.aliyun.com/)：建立 API Key。
+---
 
 ## 常見問題
 

@@ -150,7 +150,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const previewJob = useMemo(() => latestCompletedDraftExport(draftId, workspace.jobs, workspace.output_variants, variantId),
     [draftId, workspace.jobs, workspace.output_variants, variantId])
   const showingExport = Boolean(previewJob && previewMode !== 'source')
-  const exportSpans = previewJob?.result?.preview_timeline
+  const exportSpans = previewJob?.preview_timeline
   const currentExportPlayback = exportPlayback?.jobId === previewJob?.job_id ? exportPlayback : undefined
 
   const video = useRef<HTMLVideoElement>(null)

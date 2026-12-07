@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,7 +16,14 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _npm_command() -> str:
+    """Resolve the executable name that subprocess can launch on this platform."""
+    name = 'npm.cmd' if os.name == 'nt' else 'npm'
+    return shutil.which(name) or name
+
+
 def checks(group: str, python: str):
+    npm = _npm_command()
     groups = {
         'contracts': [
             ('versions', [python, 'scripts/bump_version.py', '--check'], ROOT),
@@ -39,11 +47,11 @@ def checks(group: str, python: str):
             ('editorial_fixtures', [python, '-m', 'backend.eval'], ROOT),
         ],
         'diagnostics': [
-            ('diagnostics_types', ['npm', 'run', 'typecheck'], ROOT / 'services/diagnostics-api'),
-            ('diagnostics_tests', ['npm', 'test'], ROOT / 'services/diagnostics-api'),
+            ('diagnostics_types', [npm, 'run', 'typecheck'], ROOT / 'services/diagnostics-api'),
+            ('diagnostics_tests', [npm, 'test'], ROOT / 'services/diagnostics-api'),
         ],
         'frontend': [
-            (f'frontend_{name}', ['npm', 'run', name], ROOT / 'frontend')
+            (f'frontend_{name}', [npm, 'run', name], ROOT / 'frontend')
             for name in ('lint', 'typecheck', 'test', 'build')
         ],
     }

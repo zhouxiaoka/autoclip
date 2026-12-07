@@ -211,7 +211,7 @@ async def inspect_url(body: InspectUrlBody):
 
 @router.get('/capabilities')
 def capabilities():
-    return {'visual_analysis': intelligence.ready(), 'visual_model': intelligence.visual_config()[2], 'languages': ['source', 'zh', 'en', 'ja']}
+    return {'visual_analysis': intelligence.ready(), 'visual_model': intelligence.visual_config()[2], 'languages': ['source', 'zh', 'en', 'ja', 'fa']}
 
 
 @router.get('/platform-strategies')

@@ -518,7 +518,11 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
             from backend.services.studio.template_telemetry import host_facts, render_event
             # duration_ms on the event is the overlay's own time. The job record keeps the whole render.
             result = {**result, 'template_render': render_event({**host_facts(), **result['template_render']})}
-        update(status='completed', percent=100, result=result, cover_pending=True, duration_ms=elapsed)
+        preview_metadata = {}
+        if isinstance(result, dict) and 'preview_timeline' in result:
+            result = dict(result)
+            preview_metadata['preview_timeline'] = result.pop('preview_timeline')
+        update(status='completed', percent=100, result=result, cover_pending=True, duration_ms=elapsed, **preview_metadata)
         render_saved = True
         try:
             _design_covers(project_id, draft, job_id)
@@ -1735,7 +1739,7 @@ def _caption_mask(project_id, strategy_id, *, requested_language=None):
         return None
     target_audience = (
         requested_language
-        if requested_language in ('zh', 'en', 'ja')
+        if requested_language in ('zh', 'en', 'ja', 'fa')
         else platform_strategy(strategy_id).audience_language
     )
     return list(band) if target_audience == 'en' else None
@@ -1744,7 +1748,7 @@ def _caption_mask(project_id, strategy_id, *, requested_language=None):
 BURNED_LANGUAGE_PROMPT = (
     '这几张图是同一个视频画面的底部区域。判断画面上有没有烧录的对白字幕（随说话变化的字幕条），以及它是哪种语言。'
     '台标、角标、logo、产品名、幻灯片或屏幕上的文字都不算字幕。'
-    '只返回 JSON：{"language":"zh|en|ja|ko|other|none"}（none 表示没有对白字幕）。'
+    '只返回 JSON：{"language":"zh|en|ja|fa|ko|other|none"}（none 表示没有对白字幕）。'
 )
 
 
@@ -1760,7 +1764,7 @@ def _burned_caption_language(video, found, title=''):
         return None
     from backend.services.studio.packaging import source_language
     guess = source_language([title]) if title else None
-    guess = guess if guess in ('zh', 'en', 'ja') else None
+    guess = guess if guess in ('zh', 'en', 'ja', 'fa') else None
     if not intelligence.source_frame_analysis_allowed():
         return guess
     import base64
@@ -1781,7 +1785,7 @@ def _burned_caption_language(video, found, title=''):
             with llm_usage.stage('burned_captions'):
                 answer = intelligence.vision_call([{'type': 'text', 'text': BURNED_LANGUAGE_PROMPT}, *frames], {**effective(), 'quick_screening': True})
         language = str((answer or {}).get('language') or '').lower()
-        return language if language in ('zh', 'en', 'ja', 'ko', 'other', 'none') else guess
+        return language if language in ('zh', 'en', 'ja', 'fa', 'ko', 'other', 'none') else guess
     except Exception as error:  # noqa: BLE001 - fall back to the title's language
         logger.warning('Burned caption language unknown: %s', type(error).__name__)
         return guess
@@ -2363,6 +2367,8 @@ def _fit_platform_limit(project_id, value, strategy):
         if length <= remaining:
             kept.append(scene)
             remaining -= length
+            if remaining <= 0:
+                break
             continue
         target = scene['start'] + remaining
         boundary = [end for end in ends if scene['start'] + 1 < end <= target]
@@ -3066,8 +3072,8 @@ def _produce_on_demand(project_id, variant_id):
         from backend.services.studio.template_choice import selected_template
         generation = state.get('generation') or {}
         chosen = variant.get('html_template') or selected_template(generation)
-        use_html = template_registry.is_html_template(chosen) and platform_strategy(strategy_id).aspect == 'portrait'
-        value, framed = _apply_framing(project_id, raw, strategy_id, video, burned, {}, use_html)
+        portrait_crop = template_registry.is_html_template(chosen) and platform_strategy(strategy_id).aspect == 'portrait'
+        value, framed = _apply_framing(project_id, raw, strategy_id, video, burned, {}, portrait_crop)
         packaging_cache = {}
         _prefetch_packaging(project_id, [(strategy_id, value)], burned, packaging_cache)
         value = _apply_packaging(project_id, value, strategy_id, burned, packaging_cache)
@@ -3078,10 +3084,10 @@ def _produce_on_demand(project_id, variant_id):
             value, strategy_id, posts.get((_content_key(value), strategy_id)),
             source_lang=src_lang, burned_language=burned_lang,
         )
-        if use_html:
+        if portrait_crop:
             value = {**value, 'html_template': chosen}
         draft = _apply_strategy(
-            value, strategy_id, burned_subtitles=burned, layout=_variant_picture_layout(value, framed, use_html),
+            value, strategy_id, burned_subtitles=burned, layout=_variant_picture_layout(value, framed, portrait_crop),
             output_captions=_snapshotted_captions(generation),
             source_lang=src_lang, burned_language=burned_lang,
         ).model_dump()
@@ -3097,7 +3103,7 @@ def _produce_on_demand(project_id, variant_id):
                     data['drafts'][index] = {**draft, 'updated_at': store.now()}
             if framed:
                 target['framing'] = framed
-            if use_html:
+            if portrait_crop:
                 target['html_template'] = chosen
             if (_content_key(value), strategy_id) in posts:
                 target['post'] = posts[_content_key(value), strategy_id]

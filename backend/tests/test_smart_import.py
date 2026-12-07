@@ -958,6 +958,26 @@ def test_only_hard_platform_limits_trim_and_they_cut_at_sentence_ends(root, monk
     assert long_moment['scenes'][0]['end'] == 240.0  # input draft is not mutated
 
 
+def test_shorts_trim_does_not_emit_zero_length_scene(root, monkeypatch):
+    from backend.services import publish_export
+    from backend.services.platform_strategy import platform_strategy
+    monkeypatch.setattr(publish_export, '_load_srt_entries', lambda _pid: [])
+    draft = {'id': 'x', 'revision': 1, 'scenes': [
+        {'id': 'a', 'label': 'A', 'start': 0.0, 'end': 100.0},
+        {'id': 'b', 'label': 'B', 'start': 100.0, 'end': 180.0},
+        {'id': 'c', 'label': 'C', 'start': 180.0, 'end': 200.0},
+    ]}
+
+    cut, trimmed = jobs._fit_platform_limit('p1', draft, platform_strategy('youtube_shorts'))
+
+    assert trimmed == 180
+    assert all(s['end'] > s['start'] for s in cut['scenes'])
+    assert [(s['id'], s['start'], s['end']) for s in cut['scenes']] == [
+        ('a', 0.0, 100.0), ('b', 100.0, 180.0)
+    ]
+    assert len(draft['scenes']) == 3  # input draft is not mutated
+
+
 def test_render_ffmpeg_threads_are_bounded_and_low_priority():
     from backend.services import render_limits
     assert int(render_limits.THREADS) >= 2

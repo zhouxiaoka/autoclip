@@ -56,3 +56,30 @@ def test_editor_export_switch_controls_subtitle_text_without_retiming(packaged):
                        Path('source.mp4'), fallback_cues=entries).cues[0]
     assert (on.clip_start, on.clip_end) == (off.clip_start, off.clip_end)
     assert (on.text, off.text) == ('还有，内容', '还有，内容。')
+
+
+def test_render_translates_untouched_persian_target_cue_before_removing_punctuation(monkeypatch):
+    from backend.services.studio.models import Packaging
+
+    draft = _draft(packaged=False)
+    draft.packaging = Packaging.model_validate({
+        'template': 'podcast_en',
+        'audience_language': 'fa',
+        'source_language': 'en',
+        'cues': [{'start': 0.25, 'end': 1.25, 'text': 'Welcome to our interview?', 'original': 'Welcome to our interview?'}],
+    })
+    monkeypatch.setattr(render, '_probe', lambda _video: {'width': 1920, 'height': 1080, 'duration': 3})
+    monkeypatch.setattr(render, '_source_duration_for_render', lambda *_: 3)
+    monkeypatch.setattr(render, 'resolve_cjk_font', lambda: None)
+    monkeypatch.setattr(render, '_encode_draft', lambda *_args, **_kwargs: _args[2])
+
+    def translate(language, hook, entries, warnings):
+        assert language == 'fa'
+        assert entries == [{'text': 'Welcome to our interview?'}]
+        entries[0]['text'] = 'به مصاحبه ما خوش آمدید؟'
+
+    monkeypatch.setattr(render, '_translate_hook_and_cues', translate)
+    prepared = render.render_draft('test-project', Path('source.mp4'), draft, 'job', lambda _: None)
+
+    assert prepared.packaging.cues[0].text == 'به مصاحبه ما خوش آمدید'
+    assert draft.packaging.cues[0].text == 'Welcome to our interview?'

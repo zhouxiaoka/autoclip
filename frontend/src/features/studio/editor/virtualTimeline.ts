@@ -342,22 +342,46 @@ export function upsertEditableCueText(
       text: matchCue(c) ? cleaned : c.text.slice(0, 600),
       original: c.text.slice(0, 900),
     }))
-  return baseCues.length ? packagingWithCues(draft, baseCues) : null
+  return baseCues.length ? packagingWithCues(draft, baseCues, visibleCues) : null
 }
 
-function packagingWithCues(draft: Draft, baseCues: Packaging['cues']): Packaging {
+const detectCueSourceLanguage = (rows: ReadonlyArray<{ text: string }>): Packaging['source_language'] => {
+  const joined = rows.map(r => r.text).join('')
+  const cjk = (joined.match(/[\u3400-\u9fff]/g) || []).length
+  const kana = (joined.match(/[\u3040-\u30ff]/g) || []).length
+  const latin = (joined.match(/[A-Za-z]/g) || []).length
+  const arabic = (joined.match(/[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff]/g) || []).length
+  const persian = (joined.match(/[\u067e\u0686\u0698\u06af\u06a9\u06cc\u06c0\u06f0-\u06f9]/g) || []).length
+  if (kana >= Math.max(5, cjk * 0.1)) return 'ja'
+  if (cjk >= Math.max(10, latin * 0.5)) return 'zh'
+  if ((arabic >= Math.max(8, latin * 0.5) && persian >= 1) || (persian >= 2 && arabic >= latin)) return 'fa'
+  if (latin >= 20 && cjk < latin * 0.05 && arabic < latin * 0.05) return 'en'
+  return 'other'
+}
+
+function packagingWithCues(
+  draft: Draft, baseCues: Packaging['cues'], sourceCues: ReadonlyArray<{ text: string }>,
+): Packaging {
+  if (draft.packaging) return { ...draft.packaging, cues: baseCues }
+
+  const detectedSourceLang = detectCueSourceLanguage(sourceCues)
   const audienceLang: Packaging['audience_language'] =
-    draft.language === 'zh' ? 'zh' : draft.language === 'ja' ? 'ja' : 'en'
-  if (draft.packaging) {
-    return { ...draft.packaging, cues: baseCues }
-  }
+    draft.language === 'zh'
+      ? 'zh'
+      : draft.language === 'ja'
+        ? 'ja'
+        : draft.language === 'fa'
+          ? 'fa'
+          : draft.language === 'source' && detectedSourceLang !== 'other'
+            ? detectedSourceLang
+            : 'en'
 
   const hookLine = (draft.hook || '').trim().slice(0, 40)
   return {
     version: 1,
     template: audienceLang === 'zh' ? 'interview_zh' : 'podcast_en',
     audience_language: audienceLang,
-    source_language: audienceLang,
+    source_language: draft.language === 'source' ? audienceLang : detectedSourceLang,
     title_lines: hookLine ? [hookLine] : [],
     title_accent_line: 1,
     title_enabled: Boolean(hookLine),
@@ -548,11 +572,11 @@ function applyTranscriptEdits(
       const replacement = edits.get(cue)
       return replacement === undefined ? cue : { ...cue, text: replacement }
     })
-    return { status: 'updated', packaging: packagingWithCues(draft, next) }
+    return { status: 'updated', packaging: packagingWithCues(draft, next, cues) }
   }
   if (cues.length > 600) return { status: 'too_many_cues' }
   const seeded = cues.filter(cue => cue.end > cue.start && cue.text.trim()).map(cue => ({
     start: cue.start, end: cue.end, text: edits.get(cue) ?? cue.text.slice(0, 600), original: cue.text.slice(0, 900),
   })).sort((a, b) => a.start - b.start || a.end - b.end)
-  return { status: 'updated', packaging: packagingWithCues(draft, seeded) }
+  return { status: 'updated', packaging: packagingWithCues(draft, seeded, cues) }
 }

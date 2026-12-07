@@ -19,7 +19,10 @@ DESIGN_COVERS = jobs._design_covers
 def test_actual_render_completed_read_cannot_stop_card_poll_before_cover_finishes(project, monkeypatch, cover_success, before_link):
     executor = GatedExecutor()
     monkeypatch.setattr(jobs, 'render_executor', executor)
-    monkeypatch.setattr(jobs, 'render_draft', lambda *a, **k: {'path': 'saved.mp4'})
+    preview_timeline = [[0, 1, 0]]
+    monkeypatch.setattr(jobs, 'render_draft', lambda *a, **k: {
+        'path': 'saved.mp4', 'preview_timeline': preview_timeline,
+    })
     monkeypatch.setattr(jobs, '_design_covers', DESIGN_COVERS)
     monkeypatch.setattr(jobs, 'request_ai_cover', lambda *a: None)
     store.change('p1', lambda data: data['output_variants'][1].update(strategy_id='douyin'))
@@ -55,6 +58,7 @@ def test_actual_render_completed_read_cannot_stop_card_poll_before_cover_finishe
             variant = next(v for v in pending['output_variants'] if v['id'] == 'active')
             job = next(j for j in pending['jobs'] if j['job_id'] == variant['render_job_id'])
             assert job['status'] == 'completed' and job['result'] == {'path': 'saved.mp4'}
+            assert job['preview_timeline'] == preview_timeline
             # These are the actual existing pollWorkspace conditions, with the
             # already saved video available while the optional work is active.
             assert variant['status'] in ('queued', 'running')
@@ -68,6 +72,7 @@ def test_actual_render_completed_read_cannot_stop_card_poll_before_cover_finishe
         job = next(j for j in completed['jobs'] if j['job_id'] == variant['render_job_id'])
         assert job['status'] == variant['status'] == 'completed'
         assert job['result'] == {'path': 'saved.mp4'}
+        assert job['preview_timeline'] == preview_timeline
         assert not job.get('cover_pending')
         assert completed['generation']['status'] == 'completed'
         assert completed['analysis']['status'] == 'completed'
