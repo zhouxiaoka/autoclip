@@ -292,9 +292,17 @@ export function upsertEditableCueText(
     return 'other'
   }
 
-  const audienceLang: Packaging['audience_language'] =
-    draft.language === 'zh' ? 'zh' : draft.language === 'ja' ? 'ja' : draft.language === 'fa' ? 'fa' : 'en'
   const detectedSourceLang = detectCueSourceLanguage(visibleCues)
+  const audienceLang: Packaging['audience_language'] =
+    draft.language === 'zh'
+      ? 'zh'
+      : draft.language === 'ja'
+        ? 'ja'
+        : draft.language === 'fa'
+          ? 'fa'
+          : draft.language === 'source' && detectedSourceLang !== 'other'
+            ? detectedSourceLang
+            : 'en'
   const baseCues = visibleCues
     .filter(c => c.end > c.start && c.text.trim())
     .slice(0, 600)
@@ -315,7 +323,7 @@ export function upsertEditableCueText(
     version: 1,
     template: audienceLang === 'zh' ? 'interview_zh' : 'podcast_en',
     audience_language: audienceLang,
-    source_language: detectedSourceLang === 'other' && draft.language === 'source' ? audienceLang : detectedSourceLang,
+    source_language: draft.language === 'source' ? audienceLang : detectedSourceLang,
     title_lines: hookLine ? [hookLine] : [],
     title_accent_line: 1,
     title_enabled: Boolean(hookLine),
