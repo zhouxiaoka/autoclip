@@ -83,8 +83,14 @@ def request(base_url: str, api_key: str, payload: dict) -> tuple[str, dict, dict
     if (payload.get('response_format') or {}).get('type') in ('json_object', 'json_schema'):
         config['responseMimeType'] = 'application/json'
     thinking_budget = payload.get('thinking_budget')
+    thinking_level = payload.get('thinking_level')
+    thinking_cfg: dict = {}
     if isinstance(thinking_budget, int) and not isinstance(thinking_budget, bool) and thinking_budget >= 0:
-        config['thinkingConfig'] = {'thinkingBudget': thinking_budget}
+        thinking_cfg['thinkingBudget'] = thinking_budget
+    if isinstance(thinking_level, str) and thinking_level.strip():
+        thinking_cfg['thinkingLevel'] = thinking_level.strip().upper()
+    if thinking_cfg:
+        config['thinkingConfig'] = thinking_cfg
     if config:
         body['generationConfig'] = config
     model = quote(payload['model'].removeprefix('models/'), safe='')

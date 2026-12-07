@@ -156,6 +156,8 @@ class _MacOSKeychainStore:
             [self._bin, "find-generic-password", "-s", service, "-a", account, "-w"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=10,
         )
         if res.returncode != 0:
@@ -187,6 +189,8 @@ class _MacOSKeychainStore:
             input=cmd_line,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=10,
         )
         if res.returncode != 0:
@@ -197,6 +201,8 @@ class _MacOSKeychainStore:
             [self._bin, "delete-generic-password", "-s", service, "-a", account],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=10,
         )
 

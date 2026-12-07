@@ -86,7 +86,18 @@ def _data_dir() -> Path:
 
 def get_install_dir() -> Path:
     d = _data_dir() / "framing-runtime"
-    d.mkdir(parents=True, exist_ok=True)
+    if d.is_dir():
+        return d
+    if d.exists() or d.is_symlink():
+        try:
+            d.unlink()
+        except OSError:
+            pass
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+    except FileExistsError:
+        if not d.is_dir():
+            raise
     return d
 
 

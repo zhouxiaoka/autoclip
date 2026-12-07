@@ -445,12 +445,15 @@ def _upload_presigned_video(
     cfg: ZernioConfig,
     video_path: Path,
 ) -> str:
-    presign_resp = http.post(
-        f"{cfg.base_url}/media/presign",
-        headers={**_headers(cfg), "Content-Type": "application/json"},
-        json={"filename": video_path.name, "contentType": "video/mp4"},
-        timeout=30,
-    )
+    try:
+        presign_resp = http.post(
+            f"{cfg.base_url}/media/presign",
+            headers={**_headers(cfg), "Content-Type": "application/json"},
+            json={"filename": video_path.name, "contentType": "video/mp4"},
+            timeout=30,
+        )
+    except requests.exceptions.RequestException as exc:
+        raise ZernioError(f"申请 Zernio 上传地址网络超时或连接失败，请检查网络后重试: {exc}") from None
     presign_data = _raise_for_response(presign_resp, "申请 Zernio 上传地址")
     if not isinstance(presign_data, dict):
         raise ZernioError("Zernio 预签名接口返回格式异常")
@@ -458,13 +461,27 @@ def _upload_presigned_video(
     public_url = _http_url(presign_data.get("publicUrl") or presign_data.get("public_url") or presign_data.get("url"))
     if not upload_url or not upload_url.startswith("https://") or not public_url:
         raise ZernioError("Zernio 未返回有效的 HTTPS uploadUrl / publicUrl")
-    with video_path.open("rb") as handle:
-        put_resp = http.put(
-            upload_url,
-            headers={"Content-Type": "video/mp4"},
-            data=handle,
-            timeout=(30, 900),
-        )
+    put_resp = None
+    last_net_exc: requests.exceptions.RequestException | None = None
+    for attempt in range(2):
+        try:
+            with video_path.open("rb") as handle:
+                put_resp = http.put(
+                    upload_url,
+                    headers={"Content-Type": "video/mp4"},
+                    data=handle,
+                    timeout=(30, 900),
+                )
+            break
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
+            last_net_exc = exc
+            if attempt == 0:
+                continue
+        except requests.exceptions.RequestException as exc:
+            last_net_exc = exc
+            break
+    if put_resp is None:
+        raise ZernioError(f"上传视频到 Zernio 存储超时或连接中断，请检查网络后重试: {last_net_exc}") from None
     if put_resp.status_code >= 400:
         raise ZernioError(
             f"上传视频到 Zernio 存储失败（HTTP {put_resp.status_code}）: {(put_resp.text or '')[:300]}",

@@ -420,7 +420,7 @@ def _cache_usable(path: Path) -> bool:
         probe = subprocess.run(
             [get_ffprobe_path(), '-v', 'error', '-select_streams', 'v:0',
              '-show_entries', 'stream=codec_name,pix_fmt', '-of', 'csv=p=0', str(path)],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=10,
         )
     except (OSError, subprocess.TimeoutExpired):
         return False
@@ -434,7 +434,7 @@ def _overlay_duration(path: Path) -> float | None:
         probe = subprocess.run(
             [get_ffprobe_path(), '-v', 'error', '-show_entries', 'format=duration',
              '-of', 'csv=p=0', str(path)],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=10,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None

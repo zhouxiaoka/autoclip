@@ -340,7 +340,7 @@ def safe_normalize_video(src: Path | str, dst: Path | str, *, target_fps: int = 
         '-movflags', '+faststart',
         str(dst),
     ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, check=False)
     if proc.returncode != 0 or not Path(dst).is_file():
         raise RuntimeError(f'媒体规范化失败: {(proc.stderr or "")[-300:]}')
     return Path(dst)

@@ -80,6 +80,8 @@ def _probe_audio_rms_timeline(video_path: Path | str | None) -> list[tuple[float
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=_AUDIO_ENERGY_TIMEOUT_SEC,
             check=False,
         )
