@@ -67,9 +67,9 @@ def test_gemini_3_flash_preview_404_and_chained_404_then_503_fallback(monkeypatc
     from backend.core import job_budget
     from backend.core.llm_providers import GeminiProvider, gemini_fallback_candidates
 
-    # 1. gemini-3-flash-preview uses hyphen after '3', must still produce 404 fallbacks.
+    # 1. gemini-3-flash-preview uses hyphen after '3', must fall back to active 3.x tiers (not retired 2.5).
     cands = gemini_fallback_candidates('gemini-3-flash-preview', 404)
-    assert cands == ('gemini-2.5-flash', 'gemini-3.5-flash-lite')
+    assert cands == ('gemini-3.5-flash-lite', 'gemini-3.8-flash')
 
     # 2. Chained 404 (gemini-2.5-flash) -> 503 (gemini-3.8-flash) -> 200 (gemini-3.5-flash-lite).
     seen = []

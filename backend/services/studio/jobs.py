@@ -940,7 +940,7 @@ def download(project_id, url, browser, import_options=None):
     folder.mkdir(exist_ok=True)
     check_heavy_job_disk_space((folder,))
     progress = download_progress_hook(project_id)
-    options = {'format': 'bestvideo[height<=1080]+bestaudio/best[height<=1080]', 'outtmpl': str(folder / 'input.%(ext)s'), 'merge_output_format': 'mp4', 'noplaylist': True, 'quiet': True, 'ffmpeg_location': get_ffmpeg_path(), 'socket_timeout': 30, 'retries': 2, 'progress_hooks': [progress], 'postprocessor_hooks': [progress], **ytdlp_js_runtimes()}
+    options = {'format': 'bestvideo[height<=1080]+bestaudio/best[height<=1080]', 'outtmpl': str(folder / 'input.%(ext)s'), 'merge_output_format': 'mp4', 'noplaylist': True, 'quiet': True, 'ffmpeg_location': get_ffmpeg_path(), 'socket_timeout': 30, 'progress_hooks': [progress], 'postprocessor_hooks': [progress], **ytdlp_js_runtimes()}
     if browser:
         options['cookiesfrombrowser'] = (browser,)
     from backend.utils.download_recovery import download_with_recovery
@@ -1183,9 +1183,12 @@ def run_content(project_id, video, platform_min_sec=None, platform_min_label='',
         # The original exception does not survive apply().get(): the adapter built the one attribution
         # snapshot while the chain existed and it rides in the dict; it is restored here whole.
         from backend.core.failure_attribution import attributed, restore_attribution
+        from backend.core.job_budget import JobDurationExceeded
         status = failure.get('http_status')
         code = failure.get('error_code') or ''
-        if code or failure.get('stage'):
+        if code == 'job_budget':
+            error = JobDurationExceeded()
+        elif code or failure.get('stage'):
             error = ContentPipelineFailure(failure.get('stage', ''), message, code=code,
                                            upstream_error_type=failure.get('upstream_error_type') or '')
         else:
@@ -1495,12 +1498,13 @@ def _can_fallback_visual_to_subtitle(error, video, plan) -> bool:
     if not isinstance(error, (VisionRequestError, ModelResponseInvalid, intelligence.FrameExtractError, TimeoutError)):
         return False
     direct_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
+    upstream_code = str(getattr(error, 'upstream_error_type', None) or '').strip().lower()
     code = (studio_error_code(error) or '').strip().lower()
     non_fallback_codes = {
         'authentication', 'invalid_key', 'forbidden', 'insufficient_quota',
         'bad_endpoint', 'cancelled', 'service_restarted',
     }
-    if code in non_fallback_codes or direct_code in non_fallback_codes:
+    if code in non_fallback_codes or direct_code in non_fallback_codes or upstream_code in non_fallback_codes:
         return False
     classified = classify_exception(error)
     if classified.error_type in {
@@ -2405,11 +2409,23 @@ def _build_budget_rescue_outputs(project_id, plan, video, generation, platforms,
     return derived_drafts, variants, events, coverage, rescue_source
 
 
+def _is_job_budget_error(error: BaseException) -> bool:
+    from backend.core.job_budget import JobDurationExceeded
+    if isinstance(error, JobDurationExceeded):
+        return True
+    if getattr(error, 'code', None) == 'job_budget':
+        return True
+    try:
+        return studio_error_code(error) == 'job_budget'
+    except Exception:  # noqa: BLE001
+        return False
+
+
 @_tracked('production')
 def _auto_generate(project_id, plan):
     """Produce and render platform variants after the cheap screening pass."""
     from backend.core import project_cancellation
-    from backend.core.job_budget import JobDurationExceeded, suspend_clip_job_budget
+    from backend.core.job_budget import suspend_clip_job_budget
     started = monotonic()
     state = store.read(project_id)
     generation = state.get('generation') or {}
@@ -2424,7 +2440,9 @@ def _auto_generate(project_id, plan):
         rescue_source = None
         try:
             derived_drafts, variants, events, coverage = _initial_derive(project_id, plan, video, generation, platforms, branding, skipped)
-        except JobDurationExceeded:
+        except Exception as derive_error:
+            if not _is_job_budget_error(derive_error):
+                raise
             with suspend_clip_job_budget():
                 derived_drafts, variants, events, coverage, rescue_source = _build_budget_rescue_outputs(
                     project_id, plan, video, generation, platforms, branding
@@ -3733,6 +3751,7 @@ def _produce_selected(project_id, plan, *, restore_source=None):
     events = coverage = None
     subtitle_clips = None
     subtitle_error = None
+    budget_rescue_source = None
     def stage(message):
         store.change(project_id, lambda data:data['analysis'].update(message=message))
     try:
@@ -3914,6 +3933,36 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                 raise
             except Exception as error:
                 store.raise_owned_read_error(error)
+                if _is_job_budget_error(error) and result_count == 0:
+                    from backend.services.studio import production_checkpoint
+                    with suspend_clip_job_budget():
+                        rescued_drafts, rescued_events, rescued_cov, rescue_src = (
+                            production_checkpoint.build_budget_rescue_drafts(project_id, video, plan)
+                        )
+                    if rescued_drafts:
+                        prefs_fallback = Preferences.model_validate(
+                            plan.get('goal_preferences', {}).get(goal) or {**plan['confirmed_preferences'], 'goal': goal}
+                        )
+                        for d in rescued_drafts:
+                            d.setdefault('language', prefs_fallback.language)
+                            d.setdefault('aspect', prefs_fallback.aspect)
+                            d.setdefault('layout', 'blur' if prefs_fallback.aspect == 'portrait' else 'fit')
+                        def _store_rescued(data, drafts=rescued_drafts, evs=rescued_events):
+                            if evs:
+                                data['events'] = evs
+                            _add_confirmed_drafts(data, drafts)
+                        with suspend_clip_job_budget():
+                            store.change(project_id, _store_rescued)
+                        if rescued_cov and not coverage:
+                            coverage = rescued_cov
+                        result_count += len(rescued_drafts)
+                        succeeded_goals.append(goal)
+                        budget_rescue_source = rescue_src
+                        logger.warning(
+                            'Manual Studio production hit job_budget for %s; rescued %d draft(s) via %s',
+                            project_id, len(rescued_drafts), rescue_src,
+                        )
+                        break
                 failed_goals.append(goal)
                 error_codes.append(studio_error_code(error))
                 goal_errors.append(error)
@@ -3929,6 +3978,9 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                   'requested_goals':plan['selected_goals'], 'succeeded_goals':succeeded_goals,
                   'failed_goals':failed_goals, 'result_count':result_count,
                   'duration_ms':round((monotonic() - started) * 1000)}
+        if budget_rescue_source:
+            result['budget_rescued'] = True
+            result['budget_rescue_source'] = budget_rescue_source
         if coverage:
             result['coverage'] = coverage
         if diagnostics:
@@ -3955,9 +4007,10 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                 # page only (not an event field) - which settings row fixes a secondary user cause.
                 result['secondary_failure_stages'] = [f.get('failure_stage') or '' for f in others]
         from backend.core.llm_emit import failure_in_hand
-        with failure_in_hand(held):
-            store.change(project_id, lambda data: store.settle_attempt(data, kind='production', analysis=result))
-        mark_project(project_id, 'failed' if errors else 'completed', studio_draft_count=len(store.read(project_id)['drafts']))
+        with suspend_clip_job_budget():
+            with failure_in_hand(held):
+                store.change(project_id, lambda data: store.settle_attempt(data, kind='production', analysis=result))
+            mark_project(project_id, 'failed' if errors else 'completed', studio_draft_count=len(store.read(project_id)['drafts']))
     except project_cancellation.JobStopped:
         return
     except Exception as error:

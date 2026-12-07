@@ -85,8 +85,13 @@ def studio_error_code(error: Exception) -> str:
         return code if isinstance(code, str) and code in STUDIO_ERROR_CODES else "provider_error"
     from backend.services.studio.intelligence import VisionRequestError
     from backend.pipeline.failures import PipelineFailure
-    if isinstance(error, (VisionRequestError, PipelineFailure)) and error.code in STUDIO_ERROR_CODES:
-        return error.code
+    if isinstance(error, (VisionRequestError, PipelineFailure)):
+        if error.code in STUDIO_ERROR_CODES:
+            return error.code
+        if error.code == "vision_unsupported":
+            return "validation"
+        if error.code == "insufficient_quota":
+            return "provider_error"
     from backend.core.failure_attribution import frozen_error_code
     frozen = frozen_error_code(error)  # the code a redaction boundary froze (timeout/connection)
     if frozen in STUDIO_ERROR_CODES:
@@ -250,6 +255,8 @@ def studio_failure_context(error: Exception, phase: str) -> dict:
         out["upstream_error_type"] = "insufficient_quota"
         out["quota_precheck"] = getattr(error, "quota_precheck", "exhausted") or "exhausted"
         out["billable_calls_before_failure"] = 0
+    elif getattr(error, "code", None) == "insufficient_quota" and "upstream_error_type" not in out:
+        out["upstream_error_type"] = "insufficient_quota"
     return out
 
 
