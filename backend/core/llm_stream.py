@@ -71,12 +71,36 @@ class StreamRejected(Exception):
         self.body = getattr(error, "body", None)
 
 
+_RECOVER_JSON_REASONING: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "autoclip_recover_json_reasoning",
+    default=False,
+)
+
+
+@contextmanager
+def recover_json_from_reasoning(enabled: bool = True) -> Iterator[None]:
+    """Opt-in scope for JSON-expecting callers so plain-text calls never extract from reasoning."""
+    token = _RECOVER_JSON_REASONING.set(bool(enabled))
+    try:
+        yield
+    finally:
+        _RECOVER_JSON_REASONING.reset(token)
+
+
 class CollectedChat:
-    def __init__(self, content: str | None, usage: dict | None, finish_reason: str | None, model: str | None = None) -> None:
+    def __init__(
+        self,
+        content: str | None,
+        usage: dict | None,
+        finish_reason: str | None,
+        model: str | None = None,
+        reasoning: str = "",
+    ) -> None:
         self.content = content
         self.usage = usage
         self.finish_reason = finish_reason
         self.model = model
+        self.reasoning = reasoning
 
     def as_completion(self) -> dict[str, Any]:
         choice: dict[str, Any] = {
@@ -155,32 +179,75 @@ def text_of(value: Any) -> str:
     return ""
 
 
+_REASONING_REJECTION_CUES = (
+    "不对", "错了", "重新选", "重新生成", "重新分析", "换一个", "重来",
+    "scratch that", "actually,", "wait,", "let me redo", "not right",
+)
+
+
 def _extract_json_from_reasoning(reasoning: str) -> str:
-    """Recover the last top-level JSON object/array when a thinking model writes only to reasoning_content."""
+    """Recover the last complete top-level JSON object when a thinking model writes only to reasoning_content.
+
+    Never recovers bare lists (such as row citations `[15]` or candidate lists `["A", "B"]`),
+    never descends into an unclosed outer `{` / `[`, and skips an earlier draft followed by
+    explicit self-correction cues or another unclosed JSON object.
+    """
     text = (reasoning or "").strip()
-    if not text or ("{" not in text and "[" not in text):
+    if not text or "{" not in text:
         return ""
     decoder = json.JSONDecoder()
-    best = ""
+    candidates: list[tuple[int, int, str]] = []
     idx = 0
     length = len(text)
+    open_braces = 0
+    open_brackets = 0
+    in_string = False
+    escaped = False
     while idx < length:
         ch = text[idx]
-        if ch not in "{[":
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
             idx += 1
             continue
-        try:
-            obj, end = decoder.raw_decode(text, idx)
-        except ValueError:
-            idx += 1
-            continue
-        if isinstance(obj, (dict, list)):
-            candidate = text[idx:end].strip()
-            if candidate:
-                best = candidate
-            idx = max(end, idx + 1)
-        else:
-            idx += 1
+        if open_braces == 0 and open_brackets == 0 and ch == "{":
+            try:
+                obj, end = decoder.raw_decode(text, idx)
+            except ValueError:
+                open_braces += 1
+                idx += 1
+                continue
+            if isinstance(obj, dict):
+                candidate = text[idx:end].strip()
+                if candidate:
+                    candidates.append((idx, end, candidate))
+                idx = max(end, idx + 1)
+                continue
+        if ch == '"' and (open_braces > 0 or open_brackets > 0):
+            in_string = True
+        elif ch == "{":
+            open_braces += 1
+        elif ch == "}":
+            if open_braces > 0:
+                open_braces -= 1
+        elif ch == "[":
+            open_brackets += 1
+        elif ch == "]":
+            if open_brackets > 0:
+                open_brackets -= 1
+        idx += 1
+    if not candidates:
+        return ""
+    _start, end, best = candidates[-1]
+    tail = text[end:].lower()
+    if "{" in tail:
+        return ""
+    if any(cue in tail for cue in _REASONING_REJECTION_CUES):
+        return ""
     return best
 
 
@@ -273,11 +340,11 @@ def collect_sse(lines: Any) -> CollectedChat:
         if buffer:
             emit(buffer)
     _guard(state)  # a deadline-induced EOF must not turn partial content into success
-    if not (content or "").strip() and reasoning_buf:
+    if _RECOVER_JSON_REASONING.get() and not (content or "").strip() and reasoning_buf:
         recovered = _extract_json_from_reasoning(reasoning_buf)
         if recovered:
             content = recovered
-    return CollectedChat(content, usage, finish, model)
+    return CollectedChat(content, usage, finish, model, reasoning=reasoning_buf)
 
 
 def _raise_if_envelope_error(data: dict[str, Any]) -> None:
@@ -343,8 +410,8 @@ def from_chat_json(data: Any) -> CollectedChat:
     content = message["content"]
     if isinstance(content, list):
         content = text_of(content)
-    if not (isinstance(content, str) and content.strip()):
-        reasoning = text_of(message.get("reasoning_content")) or text_of(message.get("reasoning"))
+    reasoning = text_of(message.get("reasoning_content")) or text_of(message.get("reasoning"))
+    if _RECOVER_JSON_REASONING.get() and not (isinstance(content, str) and content.strip()) and reasoning:
         recovered = _extract_json_from_reasoning(reasoning)
         if recovered:
             content = recovered
@@ -353,7 +420,7 @@ def from_chat_json(data: Any) -> CollectedChat:
         usage = _usage(usage)
     finish = choice.get("finish_reason") if isinstance(choice, dict) else None
     model = data.get("model") if isinstance(data.get("model"), str) else None
-    return CollectedChat(content, usage if isinstance(usage, dict) else None, finish, model)
+    return CollectedChat(content, usage if isinstance(usage, dict) else None, finish, model, reasoning=reasoning)
 
 
 def from_sdk_completion(response: Any) -> CollectedChat:
@@ -373,8 +440,12 @@ def from_sdk_completion(response: Any) -> CollectedChat:
     content = getattr(message, "content", None) if message is not None else None
     if isinstance(content, list):
         content = text_of(content)
-    if not (isinstance(content, str) and content.strip()) and message is not None:
-        reasoning = text_of(_field(message, "reasoning_content")) or text_of(_field(message, "reasoning"))
+    reasoning = (
+        (text_of(_field(message, "reasoning_content")) or text_of(_field(message, "reasoning")))
+        if message is not None
+        else ""
+    )
+    if _RECOVER_JSON_REASONING.get() and not (isinstance(content, str) and content.strip()) and reasoning:
         recovered = _extract_json_from_reasoning(reasoning)
         if recovered:
             content = recovered
@@ -383,6 +454,7 @@ def from_sdk_completion(response: Any) -> CollectedChat:
         _sdk_usage(getattr(response, "usage", None)),
         getattr(choice, "finish_reason", None),
         getattr(response, "model", None) if isinstance(getattr(response, "model", None), str) else None,
+        reasoning=reasoning,
     )
 
 
@@ -626,11 +698,11 @@ def _consume_chunks(response: Any) -> CollectedChat:
             raise StreamRejected(error) from error
         raise
     _guard(state)
-    if not (content or "").strip() and reasoning_buf:
+    if _RECOVER_JSON_REASONING.get() and not (content or "").strip() and reasoning_buf:
         recovered = _extract_json_from_reasoning(reasoning_buf)
         if recovered:
             content = recovered
-    return CollectedChat(content, usage, finish, model)
+    return CollectedChat(content, usage, finish, model, reasoning=reasoning_buf)
 
 
 def _collect_requests(response: Any) -> CollectedChat:

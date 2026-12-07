@@ -84,6 +84,8 @@ _QUOTA_HINTS = (
 _LOCAL_OOM_HINTS = (
     "requires more system memory", "out of memory", "cuda out of memory", "not enough memory",
 )
+LOCAL_OOM_HINT = "本地模型所需内存超过当前可用内存，请换更小的模型（如 4B/7B）或改用云端模型。"
+GEO_BLOCKED_HINT = "当前地区暂不支持直接访问该模型接口，请切换网络地区、使用中转接口或更换其他模型服务商。"
 _KEY_HINTS = (
     "invalid api key", "incorrect api key", "invalid_api_key", "invalid token",
     "无效的令牌", "令牌无效", "令牌已禁用", "令牌已过期", "api key not valid",
@@ -165,11 +167,29 @@ def classify_upstream_error(
         status = _status_from_text(text)
     fields = _error_fields(payload, text)
     error_type = _classify(status, payload, text, fields, finish_reason, error_name)
+    code, kind, message = fields
+    blob = " ".join(part for part in (code, kind, message, text.lower()) if part)
+    hint_key = HINT_KEYS[error_type]
+    if status == 500 and _contains(blob, _LOCAL_OOM_HINTS):
+        hint_key = LOCAL_OOM_HINT
+    elif error_type is UpstreamErrorType.PERMISSION_DENIED and "user location is not supported" in blob:
+        hint_key = GEO_BLOCKED_HINT
     return ClassifiedUpstreamError(
         error_type=error_type,
         retryable=error_type in RETRYABLE_TYPES,
-        hint_key=HINT_KEYS[error_type],
+        hint_key=hint_key,
     )
+
+
+def is_local_oom_error(error: BaseException) -> bool:
+    """True when a local provider (e.g. Ollama) failed with HTTP 500 out-of-memory."""
+    status, body = http_error_parts(error)
+    if status != 500:
+        return False
+    payload, text = _coerce_body(body)
+    code, kind, message = _error_fields(payload, text)
+    blob = " ".join(part for part in (code, kind, message, text.lower()) if part)
+    return _contains(blob, _LOCAL_OOM_HINTS)
 
 
 def classify_provider_429(body: str) -> ClassifiedUpstreamError:

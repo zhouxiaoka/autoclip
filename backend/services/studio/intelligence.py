@@ -125,21 +125,23 @@ def text_json(prompt, data):
         except ValueError:  # 200 but not JSON -> a model failure, never our "validation"
             raise ModelResponseInvalid('文字模型返回的内容不是有效 JSON，请重试') from None
 
+    from backend.core.llm_stream import recover_json_from_reasoning
     call_with_retry = getattr(client, 'call_with_retry', None)
-    if callable(call_with_retry):
-        try:
-            sig = inspect.signature(call_with_retry)
-            accepts_validator = 'response_validator' in sig.parameters or any(
-                p.kind is inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
-            )
-        except (TypeError, ValueError):
-            accepts_validator = False
-        if accepts_validator:
-            call_with_retry(prompt, data, response_validator=_validate)
-            return parsed_box['value']
-        response = call_with_retry(prompt, data)
-    else:
-        response = client.call(prompt, data)
+    with recover_json_from_reasoning(True):
+        if callable(call_with_retry):
+            try:
+                sig = inspect.signature(call_with_retry)
+                accepts_validator = 'response_validator' in sig.parameters or any(
+                    p.kind is inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+                )
+            except (TypeError, ValueError):
+                accepts_validator = False
+            if accepts_validator:
+                call_with_retry(prompt, data, response_validator=_validate)
+                return parsed_box['value']
+            response = call_with_retry(prompt, data)
+        else:
+            response = client.call(prompt, data)
     _validate(response)
     return parsed_box['value']
 
@@ -318,6 +320,15 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
     native = gemini_transport.is_official_gemini(config.get('provider', ''), base)
     is_siwc = config.get('auth_mode') == 'oauth_siwc'
 
+    tried_strip_gemini_thinking = False
+    user_extra_body = config.get('extra_body') if isinstance(config.get('extra_body'), dict) else {}
+    user_req_opts = config.get('request_options') if isinstance(config.get('request_options'), dict) else {}
+    user_set_gemini_thinking = any(
+        k in src
+        for src in (config, user_extra_body, user_req_opts)
+        for k in ('thinking_budget', 'thinking_level', 'thinkingConfig', 'thinking_config')
+    )
+
     def build_body(name):
         max_tokens = int(config['max_tokens']) if config.get('max_tokens') else (1000 if config.get('quick_screening') else 4000)
         payload = {'model': name, 'messages': [{'role': 'user', 'content': content}], 'max_tokens': max_tokens}
@@ -328,7 +339,7 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
         if disables_qwen_thinking(name, base):
             # Qwen3.5–3.8 on Bailian think by default (RC156 Win QA #18); allowlist only, see llm_providers.
             payload['enable_thinking'] = False
-        if native and 'thinking_budget' not in config and 'thinking_level' not in config:
+        if native and not user_set_gemini_thinking and not tried_strip_gemini_thinking:
             from backend.core.llm_providers import gemini_low_thinking_kwargs
             payload.update(gemini_low_thinking_kwargs(name))
         elif not native:
@@ -580,6 +591,18 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                 from backend.core.llm_retry import studio_code_for
                 from backend.core.upstream_errors import UpstreamErrorType, classify_upstream_error
                 info = classify_upstream_error(status, detail)
+                # Official Gemini: if a 3.x/4.x model rejects thinkingLevel/thinkingBudget with HTTP 400, strip and retry once.
+                if (
+                    native
+                    and status == 400
+                    and not tried_strip_gemini_thinking
+                    and ('thinking_level' in body or 'thinking_budget' in body)
+                    and any(tok in (detail or '').lower() for tok in ('thinking', 'thinkingconfig', 'thinkinglevel', 'thinkingbudget'))
+                ):
+                    tried_strip_gemini_thinking = True
+                    _telem['retries'] += 1
+                    body = build_body(model)
+                    continue
                 # Official Gemini retired preset / 2.5->3.x 404 or clip-job 429(rate-limit)/503 fallback.
                 if native and (
                     status in (404, 503)

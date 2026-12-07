@@ -851,7 +851,7 @@ def _encode_draft(
                                 if degrade_note not in warnings:
                                     warnings.append(degrade_note)
                         if proc.returncode:
-                            raise UserFacingError('渲染镜头失败：' + proc.stderr[-600:], code='frame_extract_failed')
+                            raise RuntimeError('渲染镜头失败：' + proc.stderr[-600:])
                         parts.append(clip_path)
                         progress(round(10 + (i+1) / len(draft.scenes) * 80))
                     break

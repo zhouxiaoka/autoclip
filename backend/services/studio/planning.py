@@ -353,7 +353,11 @@ def recommend(video: Path, options: ImportOptions):
                 # Exception (Sentry 8Y/8X/96): ChatGPT Subscription (SIWC) vision transport
                 # failures may degrade cleanly to subtitle analysis when subtitles/audio are usable.
                 siwc_degradable = False
-                if isinstance(error, intelligence.VisionRequestError) and error.code not in {'authentication', 'invalid_key', 'insufficient_quota', 'forbidden'}:
+                if (
+                    isinstance(error, intelligence.VisionRequestError)
+                    and error.code not in {'authentication', 'invalid_key', 'insufficient_quota', 'forbidden'}
+                    and getattr(error, 'upstream_error_type', None) not in {'invalid_key', 'insufficient_quota', 'permission_denied'}
+                ):
                     try:
                         from backend.services.studio import readiness
                         is_siwc_cfg = str((config or {}).get('auth_mode') or '').strip().lower() == 'oauth_siwc'

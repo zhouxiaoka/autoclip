@@ -114,18 +114,30 @@ def _parse_ollama_model_info_ctx(model_info: object) -> int | None:
 
 def _local_probe_root(base_url: str) -> str | None:
     from urllib.parse import urlsplit
-    parsed = urlsplit(base_url)
-    if parsed.scheme not in ('http', 'https') or not parsed.netloc:
+    try:
+        parsed = urlsplit(base_url)
+        if parsed.scheme not in ('http', 'https') or not parsed.netloc:
+            return None
+        host = parsed.hostname or ''
+        port = parsed.port
+    except ValueError:
         return None
-    host = parsed.hostname or ''
     if host.lower() == 'localhost':
-        port = f':{parsed.port}' if parsed.port else ''
-        return f'{parsed.scheme}://127.0.0.1{port}'
+        port_part = f':{port}' if port else ''
+        return f'{parsed.scheme}://127.0.0.1{port_part}'
     return f'{parsed.scheme}://{parsed.netloc}'
 
 
+def _safe_url_port(base_url: str) -> int | None:
+    from urllib.parse import urlsplit
+    try:
+        return urlsplit(base_url).port
+    except ValueError:
+        return None
+
+
 def _lmstudio_context_length(base_url: str, raw_target: str) -> int:
-    """Best-effort read of LM Studio's loaded context length via /api/v0/models, else safe 4K default."""
+    """Best-effort read of LM Studio's actively loaded context length via /api/v0/models, else safe 4K default."""
     root = _local_probe_root(base_url) if base_url else None
     if root:
         try:
@@ -147,8 +159,8 @@ def _lmstudio_context_length(base_url: str, raw_target: str) -> int:
                         if not target and item.get('state') == 'loaded':
                             matched = item
                             break
-                    if matched is not None:
-                        for key in ('loaded_context_length', 'context_length', 'max_context_length'):
+                    if matched is not None and matched.get('state') == 'loaded':
+                        for key in ('loaded_context_length', 'context_length'):
                             val = matched.get(key)
                             if isinstance(val, int) and val > 0:
                                 return val
@@ -168,9 +180,12 @@ def _ollama_context_length(settings: dict[str, Any]) -> int | None:
     preset = str(settings.get('llm_provider_preset') or settings.get('connection_provider') or '').strip().lower()
     base_url = str(settings.get('openai_base_url') or settings.get('base_url') or '').strip()
     raw_target = str(settings.get('model_name') or settings.get('model') or '').strip()
-    if preset == 'lmstudio' or ':1234' in base_url:
+    port = _safe_url_port(base_url) if base_url else None
+    is_ollama = preset == 'ollama' or (preset != 'lmstudio' and port == 11434)
+    is_lmstudio = preset == 'lmstudio' or (not is_ollama and port == 1234)
+    if is_lmstudio:
         return _lmstudio_context_length(base_url, raw_target)
-    if preset != 'ollama' and '11434' not in base_url:
+    if not is_ollama:
         return None
     target_model = _normalize_ollama_model_name(raw_target)
     raw_env = os.environ.get('OLLAMA_CONTEXT_LENGTH', '').strip()
