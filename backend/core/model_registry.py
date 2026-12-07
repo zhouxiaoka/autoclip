@@ -227,15 +227,25 @@ def _with_public_metadata(connection, raw, public):
              **({'id': item} if isinstance(item, str) else item)} for item in raw if isinstance(item, (str, dict))]
 
 
+def _split_modality_tokens(raw):
+    if isinstance(raw, list):
+        values = [v.strip().lower() for v in raw if isinstance(v, str) and v.strip()]
+        return values or None
+    if isinstance(raw, str) and raw.strip():
+        values = [part.strip().lower() for part in re.split(r'[+,/|\s]+', raw.strip()) if part.strip()]
+        return values or None
+    return None
+
+
 def _modalities(item):
     architecture = item.get('architecture')
     modalities = item.get('modalities')
 
     def read(direction):
         key = f'{direction}_modalities'
-        for container, field in ((item, key), (architecture, key), (modalities, direction)):
-            if isinstance(container, dict) and isinstance(container.get(field), list):
-                values = [v.strip().lower() for v in container[field] if isinstance(v, str) and v.strip()]
+        for container, field in ((item, key), (architecture, key), (architecture, direction), (modalities, direction)):
+            if isinstance(container, dict):
+                values = _split_modality_tokens(container.get(field))
                 if values:
                     return values
         return None
@@ -385,7 +395,7 @@ async def _ensure_metadata():
 
 def _model_kind(item, name, *, analysis, image, asr, outputs):
     """One display group per model: provider type metadata first, then capability flags."""
-    endpoints = [str(e) for e in (item.get('supported_endpoint_types') or [])]
+    endpoints = [str(e) for e in (item.get('supported_endpoint_types') or item.get('support_apis') or [])]
     lowered = name.lower()
     if any('video' in e for e in endpoints) or 'video' in outputs:
         return 'video'
@@ -474,9 +484,10 @@ def _records(connection, raw, data):
             analysis = False
             if connection.provider == 'gemini':
                 image = False
-        if item.get('supported_endpoint_types'):
+        raw_endpoints = item.get('supported_endpoint_types') or item.get('support_apis')
+        if raw_endpoints:
             # Provider routing metadata distinguishes generation from editing.
-            endpoints = [str(e) for e in (item['supported_endpoint_types'] or [])]
+            endpoints = [str(e) for e in (raw_endpoints or [])]
             multimodal_image = known_image and any('multimodal-generation' in e for e in endpoints)
             image = (
                 'image-generation' in endpoints
@@ -484,13 +495,13 @@ def _records(connection, raw, data):
                 or multimodal_image
                 or known_image
             )
-            # new-api style gateways: video routes and async "task plugin" models are not chat models,
-            # even when they also list the generic "openai" endpoint. The name guard drops TTS/STT/embedding.
-            video = any('video' in e for e in endpoints)
+            # new-api / router gateways: video routes and async "task plugin" models are not chat models,
+            # even when they also list the generic "openai" endpoint. The name guard drops TTS/STT/embedding/video.
+            video = any('video' in e for e in endpoints) or bool(outputs and 'video' in outputs and 'text' not in outputs)
             task = str(item.get('owned_by') or '').lower() == 'task plugin'
             analysis = (('openai' in endpoints or '/v1/chat/completions' in endpoints) and not image and not video and not task
                         and model_catalog.is_chat_model(name, '', official=False))
-        asr = asr_catalog.metadata(connection.provider, name, item.get('supported_endpoint_types') or [])
+        asr = asr_catalog.metadata(connection.provider, name, raw_endpoints or [])
         if name in image_catalog.UNSUPPORTED_ROUTES.get(connection.provider, ()) or name in image_catalog.EDIT_ONLY.get(connection.provider, ()):
             analysis = image = False
         if inputs and 'text' not in inputs and 'image' not in inputs:
@@ -500,7 +511,7 @@ def _records(connection, raw, data):
         kind = _model_kind(item, name, analysis=analysis, image=image, asr=asr['asr'], outputs=outputs or [])
         record = {**asr, 'id': name, 'capability': capability, 'capability_source': source if capability or inputs else None,
                        'analysis': analysis, 'image': image, 'kind': kind, 'asr_preview': bool(item.get('asr_preview'))}
-        if (kind == 'other' and not inputs and not outputs and not methods and not item.get('supported_endpoint_types')
+        if (kind == 'other' and not inputs and not outputs and not methods and not raw_endpoints
                 and not model_catalog.is_non_chat_family(name)
                 and name not in image_catalog.UNSUPPORTED_ROUTES.get(connection.provider, ())
                 and name not in image_catalog.EDIT_ONLY.get(connection.provider, ())):
@@ -514,7 +525,7 @@ def _records(connection, raw, data):
         params_b = item.get('params_b')
         if params_b is None:
             params_b = infer_params_b_from_name(name) if connection.provider in {'ollama', 'lmstudio'} or local_provider else None
-        context_tokens = item.get('context_tokens')
+        context_tokens = item.get('context_tokens') or item.get('context_window')
         if isinstance(params_b, (int, float)) and not isinstance(params_b, bool):
             record['params_b'] = float(params_b)
         if isinstance(context_tokens, (int, float)) and not isinstance(context_tokens, bool) and int(context_tokens) > 0:

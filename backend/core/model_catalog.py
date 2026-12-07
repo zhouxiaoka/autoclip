@@ -236,10 +236,14 @@ def default_model_for(provider: str) -> str:
 _NON_CHAT_FAMILY = re.compile(
     r"(?:^|[-_/])(?:realtime|transcribe|tts|moderation|embedding|embed|search)(?:$|[-_/])"
     r"|deep[-_]research"
+    r"|(?:^|[-_/])(?:magi|kling|runway|vidu|hailuo|pika)(?:$|[-_/]|\d)"
     r"|(?:^|[-_/])(?:babbage|davinci)(?:$|[-_/]|\d)"
     r"|(?:^|[-_/])text-[a-z0-9][a-z0-9._-]*-001$"
 )
-_NON_CHAT_SUBSTRINGS = ("embedding", "whisper", "moderation", "transcribe", "realtime", "deep-research", "deep_research")
+_NON_CHAT_SUBSTRINGS = (
+    "embedding", "whisper", "moderation", "transcribe", "realtime",
+    "deep-research", "deep_research", "seedance", "veo", "sora", "wanx",
+)
 
 
 def is_non_chat_family(name: str) -> bool:
