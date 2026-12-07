@@ -328,8 +328,9 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
         if disables_qwen_thinking(name, base):
             # Qwen3.5–3.8 on Bailian think by default (RC156 Win QA #18); allowlist only, see llm_providers.
             payload['enable_thinking'] = False
-        if native and name.removeprefix('models/').lower().startswith('gemini-2.5-flash') and 'thinking_budget' not in config:
-            payload['thinking_budget'] = 0
+        if native and 'thinking_budget' not in config and 'thinking_level' not in config:
+            from backend.core.llm_providers import gemini_low_thinking_kwargs
+            payload.update(gemini_low_thinking_kwargs(name))
         elif not native:
             payload = _ollama_thinking_chat_kwargs(base, guarded_chat_kwargs(base, payload))
         # Long vision thinks keep the socket alive. A refusal or a JSON 2xx is read in load().

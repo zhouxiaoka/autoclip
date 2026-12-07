@@ -155,6 +155,35 @@ def text_of(value: Any) -> str:
     return ""
 
 
+def _extract_json_from_reasoning(reasoning: str) -> str:
+    """Recover the last top-level JSON object/array when a thinking model writes only to reasoning_content."""
+    text = (reasoning or "").strip()
+    if not text or ("{" not in text and "[" not in text):
+        return ""
+    decoder = json.JSONDecoder()
+    best = ""
+    idx = 0
+    length = len(text)
+    while idx < length:
+        ch = text[idx]
+        if ch not in "{[":
+            idx += 1
+            continue
+        try:
+            obj, end = decoder.raw_decode(text, idx)
+        except ValueError:
+            idx += 1
+            continue
+        if isinstance(obj, (dict, list)):
+            candidate = text[idx:end].strip()
+            if candidate:
+                best = candidate
+            idx = max(end, idx + 1)
+        else:
+            idx += 1
+    return best
+
+
 def collect_sse(lines: Any) -> CollectedChat:
     """Assemble one chat completion from SSE lines. A single JSON body also works."""
     if isinstance(lines, (str, bytes)):
@@ -164,6 +193,7 @@ def collect_sse(lines: Any) -> CollectedChat:
             return from_chat_json(json.loads(stripped))
         lines = text.splitlines()
     content = ""
+    reasoning_buf = ""
     usage = None
     finish = None
     model = None
@@ -172,7 +202,7 @@ def collect_sse(lines: Any) -> CollectedChat:
     state = {"guard": 0.0, "kind": "", "note_at": 0.0, "note_chars": -1}
 
     def emit(parts: list[str]) -> bool:
-        nonlocal content, usage, finish, model, saw_reasoning
+        nonlocal content, reasoning_buf, usage, finish, model, saw_reasoning
         payload = "\n".join(parts).strip()
         if not payload:
             return False
@@ -205,6 +235,7 @@ def collect_sse(lines: Any) -> CollectedChat:
                 finish = reason
             if reasoning:
                 saw_reasoning = True
+                reasoning_buf = merge_text(reasoning_buf, reasoning)
             if piece:
                 content = merge_text(content, piece)
         _note(state, chars=len(content), thinking=saw_reasoning and not content)
@@ -242,6 +273,10 @@ def collect_sse(lines: Any) -> CollectedChat:
         if buffer:
             emit(buffer)
     _guard(state)  # a deadline-induced EOF must not turn partial content into success
+    if not (content or "").strip() and reasoning_buf:
+        recovered = _extract_json_from_reasoning(reasoning_buf)
+        if recovered:
+            content = recovered
     return CollectedChat(content, usage, finish, model)
 
 
@@ -308,6 +343,11 @@ def from_chat_json(data: Any) -> CollectedChat:
     content = message["content"]
     if isinstance(content, list):
         content = text_of(content)
+    if not (isinstance(content, str) and content.strip()):
+        reasoning = text_of(message.get("reasoning_content")) or text_of(message.get("reasoning"))
+        recovered = _extract_json_from_reasoning(reasoning)
+        if recovered:
+            content = recovered
     usage = data.get("usage")
     if usage is not None and not isinstance(usage, dict):
         usage = _usage(usage)
@@ -333,6 +373,11 @@ def from_sdk_completion(response: Any) -> CollectedChat:
     content = getattr(message, "content", None) if message is not None else None
     if isinstance(content, list):
         content = text_of(content)
+    if not (isinstance(content, str) and content.strip()) and message is not None:
+        reasoning = text_of(_field(message, "reasoning_content")) or text_of(_field(message, "reasoning"))
+        recovered = _extract_json_from_reasoning(reasoning)
+        if recovered:
+            content = recovered
     return CollectedChat(
         content,
         _sdk_usage(getattr(response, "usage", None)),
@@ -520,6 +565,7 @@ def budget_watch(response: Any) -> Iterator[None]:
 
 def _consume_chunks(response: Any) -> CollectedChat:
     content = ""
+    reasoning_buf = ""
     usage = None
     finish = None
     model = None
@@ -552,6 +598,7 @@ def _consume_chunks(response: Any) -> CollectedChat:
                         finish = reason
                     if reasoning:
                         saw_reasoning = True
+                        reasoning_buf = merge_text(reasoning_buf, reasoning)
                     if piece:
                         content = merge_text(content, piece)
             elif output is not None:
@@ -579,6 +626,10 @@ def _consume_chunks(response: Any) -> CollectedChat:
             raise StreamRejected(error) from error
         raise
     _guard(state)
+    if not (content or "").strip() and reasoning_buf:
+        recovered = _extract_json_from_reasoning(reasoning_buf)
+        if recovered:
+            content = recovered
     return CollectedChat(content, usage, finish, model)
 
 

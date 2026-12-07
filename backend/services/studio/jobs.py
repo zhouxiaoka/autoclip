@@ -3753,7 +3753,10 @@ def _produce_selected(project_id, plan, *, restore_source=None):
     subtitle_error = None
     budget_rescue_source = None
     def stage(message):
-        store.change(project_id, lambda data:data['analysis'].update(message=message))
+        try:
+            store.change(project_id, lambda data:data['analysis'].update(message=message))
+        except Exception:  # noqa: BLE001 - transient status write must not abort production
+            logger.debug('Skipped manual production stage update for %s', project_id)
     try:
         mark_project(project_id, 'processing', awaiting_confirmation=False, import_staging=False, creative=plan['confirmed_preferences'])
         if restore_source:

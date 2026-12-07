@@ -84,7 +84,7 @@ export function useQuickConnect(placement: Placement = 'home_setup') {
       analysis: { connection_id: connId, model: modelId, capability: 'auto', model_source: 'user' },
     }
     const saved = await save(next, current)
-    return { ok: !!saved }
+    return { ok: Boolean(saved?.ok), validationFailed: saved?.validationFailed }
   }
   return {
     ...model,

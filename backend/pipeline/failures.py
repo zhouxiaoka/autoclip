@@ -237,6 +237,13 @@ def cloud_transcription_failure(message, error: BaseException | None = None, htt
 def transcription_not_ready_failure(check: dict, stage: str = "SUBTITLE") -> PipelineFailure:
     """ASR is not ready: same codes the frontend import gate already uses, before any paid call."""
     code = (check or {}).get("code") or "whisper_not_installed"
+    if code in {"whisper_installing", "whisper_model_downloading"}:
+        return PipelineFailure(
+            stage,
+            "没有字幕可分析：本地 Whisper 正在安装或下载模型。",
+            "请等待安装和下载完成后重试，或重新导入时带上 .srt 字幕。",
+            code="subtitle_setup",
+        )
     if code in {"whisper_install_failed", "whisper_model_failed"}:
         return PipelineFailure(
             stage,

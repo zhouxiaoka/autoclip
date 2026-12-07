@@ -610,7 +610,7 @@ def _ollama_thinking_chat_kwargs(base_url: Optional[str], request: Dict[str, Any
         return request
     raw_model = (request.get("model") or "").strip().lower()
     bare_model = raw_model.rsplit("/", 1)[-1]
-    if not bare_model.startswith(("qwen3", "gemma4")):
+    if not bare_model.startswith(("qwen3", "gemma4", "deepseek-r1", "qwq")):
         return request
     if thinking_param_rejected(base_url, bare_model):
         return request
