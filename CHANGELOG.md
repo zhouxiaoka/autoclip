@@ -7,6 +7,14 @@
 
 ## [未发布]
 
+### Fixes & Improvements
+
+- **Durable Batch Import Queue (Desktop, PR #916)**: Batch imports now persist their metadata and app-managed source copies in a separate local SQLite ledger, run exactly one full Studio production at a time, survive page/app restarts, pause on unknown outcomes, and keep successful history until the user clears it. Original files can be moved or deleted after upload; unfinished uploads can be re-selected without losing queue order or settings.
+
+### 修复与改进
+
+- **桌面持久批量队列（PR #916）**：批量导入的元数据与应用托管素材副本写入独立本地 SQLite 账本，完整制作严格逐条执行；页面或应用重启后可恢复，未知结果会暂停，成功记录保留到手动清理。完整上传后移动或删除原文件不影响任务，未完成上传可重新选择且不丢失顺序和设置。
+
 ## [1.7.0] - 2026-12-07
 
 ### 要点

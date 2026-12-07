@@ -33,6 +33,7 @@ import { SETTINGS_SAVED_EVENT } from './settingsReturn'
 import { useTranscriptionRecovery } from './useTranscriptionRecovery'
 import UrlPreview, { shouldSuggestFirstWindow, type UrlInspectPreview } from './UrlPreview'
 import BatchVideoImport, { batchSession } from './BatchVideoImport'
+import type { DurableImportQueue } from './batchImportQueue'
 import './studio.css'
 import './quick-output.css'
 
@@ -720,8 +721,62 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const selectedReplayTitle = activeRemote ? activeRemote.title
     : (file && replayFile.current?.file === file ? (replayFile.current.replay?.title || file.name) : '')
   const [batchActive, setBatchActive] = useState(() => batchSession.items.length > 0)
-  if (batchActive && !blocked) return <BatchVideoImport onImported={onImported} onClose={() => setBatchActive(false)} />
-  if (blocked) return <section className="ac-welcome" aria-labelledby="welcome-title">
+  const [remoteQueue, setRemoteQueue] = useState<DurableImportQueue | null>(null)
+  const [remoteQueueRevision, setRemoteQueueRevision] = useState(0)
+  useEffect(() => {
+    if (!readiness?.persistent_batch_import) return
+    let active = true
+    let retryTimer: ReturnType<typeof setTimeout> | null = null
+    let generation = 0
+    const load = async (attempt = 0) => {
+      const currentGeneration = generation
+      if (typeof studioApi.importQueue !== 'function') return
+      try {
+        const next = await studioApi.importQueue()
+        if (active && currentGeneration === generation && typeof window !== 'undefined' && Array.isArray(next?.batches)) {
+          setRemoteQueue(next)
+          return
+        }
+      } catch { /* backend may still be starting after a preview restart */ }
+      if (active && currentGeneration === generation && attempt < 4 && typeof window !== 'undefined') {
+        retryTimer = setTimeout(() => {
+          retryTimer = null
+          void load(attempt + 1)
+        }, 500 * (attempt + 1))
+      }
+    }
+    const refresh = () => {
+      generation += 1
+      if (retryTimer) clearTimeout(retryTimer)
+      retryTimer = null
+      void load()
+    }
+    refresh()
+    const onFocus = () => refresh()
+    window.addEventListener('focus', onFocus)
+    return () => {
+      active = false
+      if (retryTimer) clearTimeout(retryTimer)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [remoteQueueRevision, readiness?.persistent_batch_import])
+  const remoteBatches = Array.isArray(remoteQueue?.batches) ? remoteQueue.batches : []
+  const remoteQueueCount = remoteBatches.reduce((count, batch) => count + (Array.isArray(batch.items) ? batch.items.length : 0), 0)
+  const remoteActiveCount = remoteBatches.reduce((count, batch) =>
+    count + (Array.isArray(batch.items) ? batch.items.filter(item => !['completed', 'partial', 'cancelled'].includes(item.status)).length : 0), 0)
+  const persistentQueueBanner = remoteQueueCount > 0 ? <div className="studio-import-resume batch-persistent-summary" role="status">
+    <b>{t('batchImport.persistentTitle')}</b>
+    <span>{t('batchImport.persistentSummary', { active: remoteActiveCount, total: remoteQueueCount })}</span>
+    <button type="button" className="studio-link" onClick={() => setBatchActive(true)}>{t('batchImport.viewQueue')}</button>
+  </div> : null
+  const closeBatchQueue = () => {
+    setBatchActive(false)
+    setRemoteQueueRevision(value => value + 1)
+  }
+  if (batchActive && (!blocked || remoteQueueCount > 0)) {
+    return <BatchVideoImport onImported={onImported} onClose={closeBatchQueue} />
+  }
+  if (blocked) return <><section className="ac-welcome" aria-labelledby="welcome-title">
     <div className="ac-welcome-copy">
       <h1 id="welcome-title">{t('把长视频剪成精彩片段')}</h1>
       <p>{t('导入一段视频或粘贴链接，让 AI 帮你找到值得分享的片段。')}</p>
@@ -736,14 +791,14 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
         </button>
       </figcaption>
     </figure>
-  </section>
+  </section>{persistentQueueBanner}</>
   if (analysisBlocked) {
-    return <section className="ac-creative-import">
+    return <><section className="ac-creative-import">
       <div className="studio-import-box">
         {replayPicker}
         <ImportSetupCard onExample={onExample} exampleBusy={exampleBusy} keptMaterial={Boolean(url.trim() || file || activeRemote)} />
       </div>
-    </section>
+    </section>{persistentQueueBanner}</>
   }
   return <section className="ac-creative-import">
     <h1 className="ac-title">{t("放入视频，直接生成可发布成片。")}</h1>
@@ -899,6 +954,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       <TranscriptionGatePrompt state={recovery} busy={busy} onInstall={() => recover.install()} onRetry={() => recover.retry()} onContinue={() => continueAfterRecovery(null)} navigate={openSettings} onAttach={() => subtitleInput.current?.click()}/>
       {error&&<p className="studio-error" role="alert">{error}</p>}
     </div>
+    {persistentQueueBanner}
     <Dialog open={preferences} onClose={()=>setPreferences(false)} title={t("制作偏好")} description={t("默认由 AI 匹配。你指定的选项优先，生成后也可以修改。")} footer={<div className="studio-actions"><Btn onClick={()=>{setOptions({...defaultImportOptions,instruction:options.instruction});setSubtitle(null);setBrowser('')}}>{t("恢复自动")}</Btn><Btn variant="cta" onClick={()=>setPreferences(false)}>{t("完成")}</Btn></div>}>
       <ImportPreferences value={options} onChange={setOptions}/>
       {source==='link'&&<details className="studio-details"><summary>{t("下载遇到登录限制时")}</summary><BrowserCookieControl browser={browser} busy={busy} onChange={setBrowser} assist={false} /></details>}
