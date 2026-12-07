@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import { Btn, Icon, fmtDuration } from '../../ui'
 import { trackOutputPlayed, type VariantProperties } from '../../analytics/studio'
@@ -47,7 +47,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
   const packaging = draft?.packaging
   const analytics = outputAnalytics(variant, draft, job, recommendation)
   const completed = variant.status === 'completed' && job?.status === 'completed'
-  const outroEnabled = job?.result?.outro_applied ?? job?.brand_outro ?? variant.branding.outro_enabled
+  const hasOutro = completed && job.result?.outro_applied === true
   const failed = variant.status === 'failed'
   const onDemand = variant.status === 'on_demand'
   const duration = job?.result?.duration ?? (draft ? draft.scenes.reduce((sum, scene) => sum + scene.end - scene.start, 0) : 0)
@@ -59,7 +59,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
   const metaLine = [aspect, language].filter(Boolean).join(' · ')
   const hasEdit = completed && !!variant.render_job_id && !!draft
   const packagingHint = packaging ? packagingFallbackHint(packaging, job?.result?.warnings, effectiveSubtitles(draft)) : ''
-  const productionDetails = [outroEnabled ? t('包含 Made with AutoClip 片尾') : t('不含品牌片尾'), packaging && packagingLabel(packaging), variant.framing && t(framingHints[variant.framing])].filter(Boolean).join(' · ')
+  const productionDetails = [packaging && packagingLabel(packaging), variant.framing && t(framingHints[variant.framing])].filter(Boolean).join(' · ')
   const downloaded = () => {
     onViewed?.()
     if (!shouldAskRating(projectId)) {
@@ -80,6 +80,10 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
     <div className="ac-card-body">
       <h2 className="ac-card-title">{title}</h2>
       {metaLine && <p className="studio-result-meta">{metaLine}</p>}
+      {hasOutro && <p className="studio-output-hint">
+        {t('包含 Made with AutoClip 片尾')}{' · '}
+        <Link className="ac-link" to="/settings?section=outro">{t('设置')}</Link>
+      </p>}
       {draft?.fallback_origin === 'local_quick_cut' && <p className="studio-output-hint">{t('快速保底成片 · 可编辑导出')}</p>}
       {variant.trimmed_to_sec && <p className="studio-output-hint">{t('平台上限 {{seconds}} 秒，已在句子结束处截断', { seconds: variant.trimmed_to_sec })}</p>}
       {packagingHint && <p className="studio-output-hint">{packagingHint}</p>}

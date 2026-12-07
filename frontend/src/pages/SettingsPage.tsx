@@ -40,6 +40,7 @@ const SECTION_ALIASES: Record<string, { section: SectionKey; anchor?: string }> 
   vision: { section: 'ai', anchor: 'ai-defaults-vision' },
   speech: { section: 'ai', anchor: 'ai-defaults-transcription' },
   cover: { section: 'ai', anchor: 'ai-defaults-cover' },
+  outro: { section: 'app', anchor: 'output-branding-settings' },
   diagnostics: { section: 'app', anchor: 'diagnostics-settings' },
 }
 
@@ -292,7 +293,9 @@ const AppSection: React.FC<{ analyticsOn: boolean; onAnalyticsChange: (on: boole
         <Row label={t("制作时阻止电脑休眠")} hint={t("制作期间保持系统唤醒（允许息屏）。关闭后电脑可按系统计划休眠。")}>
           <Switch checked={keepAwake} onChange={toggleKeepAwake} />
         </Row>
-        <OutputBrandingSetting />
+        <div id="output-branding-settings">
+          <OutputBrandingSetting />
+        </div>
         <OutputCaptionsSetting />
         <ExportDirectorySetting desktop={desktop} />
         {(desktop || appUpdate.preview) && (
