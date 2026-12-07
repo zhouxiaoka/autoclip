@@ -2892,5 +2892,7 @@
   "settings.certified.badge": "Recomendado · Probado",
   "settings.certified.weak_model_hint": "Este modelo tiende más a agotarse o devolver salida inválida en análisis estructurado. Para mayor fiabilidad, elige un modelo marcado como Recomendado · Probado.",
   "语音合成 / 音频": "Voz y audio",
-  "其它类型": "Otros tipos"
+  "其它类型": "Otros tipos",
+  "本地模型所需内存超过当前可用内存，请换更小的模型（如 4B/7B）或改用云端模型。": "El modelo local necesita más memoria de la disponible actualmente. Cambia a un modelo más pequeño (como 4B/7B) o usa un modelo en la nube.",
+  "当前地区暂不支持直接访问该模型接口，请切换网络地区、使用中转接口或更换其他模型服务商。": "El acceso directo a la API de este modelo no está disponible en tu región actual. Cambia de región de red, usa un endpoint intermedio o elige otro proveedor."
 }

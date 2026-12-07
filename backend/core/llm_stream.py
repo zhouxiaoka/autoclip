@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextvars
 import json
+import re
 import threading
 import time
 from contextlib import contextmanager
@@ -179,18 +180,16 @@ def text_of(value: Any) -> str:
     return ""
 
 
-_REASONING_REJECTION_CUES = (
-    "不对", "错了", "重新选", "重新生成", "重新分析", "换一个", "重来",
-    "scratch that", "actually,", "wait,", "let me redo", "not right",
-)
+_TRAILING_DECORATION = re.compile(r"^(?:\s|```|[.。!！)）\"'’”`])*$")
 
 
 def _extract_json_from_reasoning(reasoning: str) -> str:
     """Recover the last complete top-level JSON object when a thinking model writes only to reasoning_content.
 
-    Never recovers bare lists (such as row citations `[15]` or candidate lists `["A", "B"]`),
-    never descends into an unclosed outer `{` / `[`, and skips an earlier draft followed by
-    explicit self-correction cues or another unclosed JSON object.
+    Only recovers when the JSON object is at the very end of the reasoning text (ignoring
+    whitespace, closing markdown fences, or trivial punctuation). Any substantive trailing
+    prose (self-correction, further reasoning, or prompt examples followed by analysis)
+    causes recovery to decline cleanly instead of guessing via keyword lists.
     """
     text = (reasoning or "").strip()
     if not text or "{" not in text:
@@ -243,10 +242,8 @@ def _extract_json_from_reasoning(reasoning: str) -> str:
     if not candidates:
         return ""
     _start, end, best = candidates[-1]
-    tail = text[end:].lower()
-    if "{" in tail:
-        return ""
-    if any(cue in tail for cue in _REASONING_REJECTION_CUES):
+    tail = text[end:]
+    if not _TRAILING_DECORATION.match(tail):
         return ""
     return best
 

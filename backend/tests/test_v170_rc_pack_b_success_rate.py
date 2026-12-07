@@ -251,19 +251,20 @@ def test_reasoning_json_recovery_is_opt_in_and_strict_on_edge_cases():
     )
     assert plain.content == ""
 
-    # 2. Inside opt-in JSON recovery: answer followed by row citations [3]/[15] recovers the outer object.
+    # 2. Inside opt-in JSON recovery: only recover when the final top-level JSON object is at the end
+    #    with no substantive trailing text (no brittle rejection keyword list).
     with llm_stream.recover_json_from_reasoning(True):
-        with_citations = llm_stream.from_chat_json(
+        fenced_end = llm_stream.from_chat_json(
             {
                 "choices": [{
                     "finish_reason": "length",
-                    "message": {"content": "", "reasoning_content": f"最终答案：{answer}。依据是第 [3] 行到第 [15] 行。"},
+                    "message": {"content": "", "reasoning_content": f"分析完成，最终输出：\n```json\n{answer}\n```"},
                 }]
             }
         )
-        assert intelligence.decode_json(with_citations.content) == json.loads(answer)
+        assert intelligence.decode_json(fenced_end.content) == json.loads(answer)
 
-        # SSE stream also recovers clean outer object.
+        # SSE stream also recovers clean trailing outer object.
         sse_lines = [
             "data: " + json.dumps({"choices": [{"index": 0, "delta": {"reasoning_content": "分析完结论如下："}}]}, ensure_ascii=False),
             "data: " + json.dumps({"choices": [{"index": 0, "delta": {"reasoning_content": answer}}]}, ensure_ascii=False),
@@ -272,19 +273,22 @@ def test_reasoning_json_recovery_is_opt_in_and_strict_on_edge_cases():
         ]
         assert intelligence.decode_json(llm_stream.collect_sse(sse_lines).content) == json.loads(answer)
 
-        # Rejected draft followed by self-correction returns empty.
-        rejected = llm_stream.from_chat_json(
-            {
-                "choices": [{
-                    "finish_reason": "length",
-                    "message": {
-                        "content": "",
-                        "reasoning_content": f"初稿：{answer} 不对，第 0 行是寒暄，应该从第 40 行开始，重新选",
-                    },
-                }]
-            }
-        )
-        assert rejected.content == ""
+        # Any substantive trailing prose (regardless of wording) declines recovery instead of guessing.
+        for trailing_prose in (
+            f"初稿：{answer} 这个选择不太好",
+            f"Draft: {answer} that is wrong, reconsider",
+            f"最终答案：{answer}。依据是第 [3] 行到第 [15] 行。",
+            '输出格式示例是 {"clips": [{"start": 1, "end": 2}]}，下面我开始分析第 [12] 行',
+        ):
+            declined = llm_stream.from_chat_json(
+                {
+                    "choices": [{
+                        "finish_reason": "length",
+                        "message": {"content": "", "reasoning_content": trailing_prose},
+                    }]
+                }
+            )
+            assert declined.content == "", trailing_prose
 
         # Truncated outer object must NOT recover inner [] list.
         truncated_outer = llm_stream.from_chat_json(
@@ -297,30 +301,30 @@ def test_reasoning_json_recovery_is_opt_in_and_strict_on_edge_cases():
         )
         assert truncated_outer.content == ""
 
-        # Prompt example + [12] citation returns empty.
-        prompt_example = llm_stream.from_chat_json(
-            {
-                "choices": [{
-                    "finish_reason": "length",
-                    "message": {
-                        "content": "",
-                        "reasoning_content": '输出格式示例是 {"clips": [{"start": 行号, "end": 行号}]}，我先看第 [12] 行',
-                    },
-                }]
-            }
-        )
-        assert prompt_example.content == ""
-
         # Bare list in reasoning returns empty.
         bare_list = llm_stream.from_chat_json(
             {
                 "choices": [{
                     "finish_reason": "length",
-                    "message": {"content": "", "reasoning_content": '候选 ["标题A", "标题B"]，我选第一个'},
+                    "message": {"content": "", "reasoning_content": '候选 ["标题A", "标题B"]'},
                 }]
             }
         )
         assert bare_list.content == ""
+
+
+def test_new_upstream_hints_translated_in_all_20_locales():
+    locales_dir = Path("frontend/src/i18n/locales")
+    langs = (
+        "zh", "zh-TW", "en", "ja", "ko", "es", "pt", "ru", "fr", "id",
+        "tr", "vi", "de", "it", "pl", "th", "nl", "uk", "hi", "ar",
+    )
+    for lang in langs:
+        catalog = json.loads((locales_dir / f"{lang}.json").read_text(encoding="utf-8"))
+        for key in (upstream_errors.LOCAL_OOM_HINT, upstream_errors.GEO_BLOCKED_HINT):
+            assert key in catalog and isinstance(catalog[key], str) and catalog[key].strip(), (lang, key)
+            if lang != "zh":
+                assert catalog[key] != key, f"{lang} left {key!r} untranslated"
 
 
 def test_upstream_errors_failover_and_user_hints(monkeypatch, tmp_path):
