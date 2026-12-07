@@ -372,12 +372,66 @@ Pomiary wykonane na komputerze Mac z Apple Silicon (koszt LLM oszacowany dla `qw
   </tr>
 </table>
 
-## Transkrypcja w chmurze (Alibaba Cloud)
+### Infrastruktura i wsparcie Open Source
 
-*Link partnerski (niezależny od powyższego sponsora):* załóż konto w Alibaba Cloud, utwórz klucz API w konsoli Bailian i włącz ASR w chmurze Bailian w **Ustawienia → Domyślne modele → Mowa na napisy**.
+Dziękujemy programom open-source i startupowym wspierającym inżynierię, bezpieczeństwo CI, dokumentację i globalną lokalizację AutoClip:
 
-1. [Rejestracja w Alibaba Cloud](https://www.aliyun.com/benefit?userCode=qmyj6jch) (link partnerski)
-2. [Konsola Bailian](https://bailian.console.aliyun.com/) — utwórz swój klucz API
+<table>
+  <tr>
+    <td align="center" width="166">
+      <a href="https://sentry.io/for/open-source/"><img src="../sponsors/oss/sentry.svg" alt="Sentry" width="40" height="40"></a><br>
+      <a href="https://sentry.io/for/open-source/"><strong>Sentry</strong></a><br>
+      <sub>Monitoring błędów</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://posthog.com/"><img src="../sponsors/oss/posthog.svg" alt="PostHog" width="40" height="40"></a><br>
+      <a href="https://posthog.com/"><strong>PostHog</strong></a><br>
+      <sub>Analityka produktu</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://www.cloudflare.com/"><img src="../sponsors/oss/cloudflare.svg" alt="Cloudflare" width="40" height="40"></a><br>
+      <a href="https://www.cloudflare.com/"><strong>Cloudflare</strong></a><br>
+      <sub>Edge, DNS i R2</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://mintlify.com/"><img src="../sponsors/oss/mintlify.svg" alt="Mintlify" width="40" height="40"></a><br>
+      <a href="https://mintlify.com/"><strong>Mintlify</strong></a><br>
+      <sub>Platforma dokumentacji</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://docsearch.algolia.com/"><img src="../sponsors/oss/algolia.svg" alt="Algolia" width="40" height="40"></a><br>
+      <a href="https://docsearch.algolia.com/"><strong>Algolia</strong></a><br>
+      <sub>DocSearch</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="166">
+      <a href="https://crowdin.com/project/autoclip"><img src="../sponsors/oss/crowdin.svg" alt="Crowdin" width="40" height="40"></a><br>
+      <a href="https://crowdin.com/project/autoclip"><strong>Crowdin</strong></a><br>
+      <sub>Lokalizacja</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://www.coderabbit.ai/"><img src="../sponsors/oss/coderabbit.svg" alt="CodeRabbit" width="40" height="40"></a><br>
+      <a href="https://www.coderabbit.ai/"><strong>CodeRabbit</strong></a><br>
+      <sub>Przeglądy PR z AI</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://snyk.io/"><img src="../sponsors/oss/snyk.svg" alt="Snyk" width="40" height="40"></a><br>
+      <a href="https://snyk.io/"><strong>Snyk</strong></a><br>
+      <sub>Bezpieczeństwo CI</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://about.codecov.io/"><img src="../sponsors/oss/codecov.svg" alt="Codecov" width="40" height="40"></a><br>
+      <a href="https://about.codecov.io/"><strong>Codecov</strong></a><br>
+      <sub>Pokrycie testami</sub>
+    </td>
+    <td align="center" width="166">
+      <a href="https://github.com/features/copilot"><img src="../sponsors/oss/githubcopilot.svg" alt="GitHub Copilot" width="40" height="40"></a><br>
+      <a href="https://github.com/features/copilot"><strong>GitHub Copilot</strong></a><br>
+      <sub>AI dla maintainerów</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
