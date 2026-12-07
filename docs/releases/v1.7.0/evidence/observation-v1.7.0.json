@@ -1,0 +1,19 @@
+{
+  "tag": "v1.7.0",
+  "commit": "f06bbed4ceacb697f8f6975b2e73e0e986f63960",
+  "build_run_id": 47786891089,
+  "started_at": "2026-12-07T09:44:32Z",
+  "ended_at": "2026-12-07T10:00:01Z",
+  "devices": {
+    "windows-x64": 1,
+    "macos-arm64": 1
+  },
+  "completed_flows": {
+    "windows-x64": 3,
+    "macos-arm64": 5
+  },
+  "zero_decode_errors_all_outputs": true,
+  "crashes": 0,
+  "blockers": 0,
+  "notes": "Both official v1.7.0 Pre-release installers (DMG d3081ca5... and EXE f03ae67c...) verified end-to-end strictly after Tag Build 47786891089 updated_at (09:39:05Z) with real DashScope and Shengsuanyun API calls, 8 total rendered MP4s with 0 decode errors, live Windows Session 2 WebView2 GUI screenshot verified, and 0 blockers."
+}

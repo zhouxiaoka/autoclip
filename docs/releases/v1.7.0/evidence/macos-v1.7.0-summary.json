@@ -1,0 +1,153 @@
+{
+  "platform": "macos-arm64",
+  "tag": "v1.7.0",
+  "commit": "f06bbed4ceacb697f8f6975b2e73e0e986f63960",
+  "build_run_id": 47786891089,
+  "installer_asset": "AutoClip.Desktop_1.7.0_aarch64.dmg",
+  "installer_sha256": "d3081ca51d09e22caac3a596a3e19de3b3e2359afe522cf169daa1f3a9c96f96",
+  "native_binary_sha256": "54d6bebdb528e4d58011a8efaae305fbc86e7b1b47f584a632933bbe85cfaca5",
+  "codesign_strict_verified": true,
+  "os": "macOS 26.6.2 (Build 25G83) arm64",
+  "runtime": {
+    "portable_python": "Python 3.13.13",
+    "bundled_ffmpeg": "FFmpeg 9.0.2 static arm64",
+    "bundled_ytdlp": "2026.08.19"
+  },
+  "cases": {
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-07T09:44:48Z",
+      "health": {
+        "status": "ok",
+        "mode": "desktop",
+        "version": "1.7.0"
+      },
+      "orphans_after_close": 0
+    },
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-07T09:44:43Z",
+      "connections_migrated": 1,
+      "privacy_preserved": true,
+      "orphans_after_close": 0
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-07T09:44:48Z",
+      "crash_reports": false,
+      "analytics_enabled": false
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-07T09:44:49Z",
+      "invalid_key_error_type": "invalid_key"
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-07T09:44:50Z",
+      "provider": "dashscope",
+      "analysis_model": "qwen-plus",
+      "asr_model": "qwen-audio-3.1-asr-flash",
+      "vision_model": "qwen4-max",
+      "probe_kind": "quick",
+      "blank_key_resave_preserved": true
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-07T09:48:38Z",
+      "elapsed_sec": 228.6,
+      "draft_count": 4,
+      "mp4": {
+        "bytes": 7258947,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 51.61,
+        "decode_errors": 0
+      }
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-07T09:49:44Z",
+      "elapsed_sec": 65.7,
+      "mp4": {
+        "bytes": 6652358,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 46.9,
+        "decode_errors": 0
+      }
+    },
+    "link_import": {
+      "status": "passed",
+      "completed_at": "2026-12-07T09:50:45Z",
+      "elapsed_sec": 61.3,
+      "input": "public Bilibili spoken video 0-45s window",
+      "mp4": {
+        "bytes": 3351771,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "30/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 17.49,
+        "decode_errors": 0
+      }
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-07T09:51:54Z",
+      "elapsed_sec": 69.3,
+      "mp4": {
+        "bytes": 1304264,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 11.25,
+        "decode_errors": 0
+      }
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-07T09:51:54Z",
+      "verified_outputs_count": 5,
+      "all_zero_decode_errors": true
+    }
+  },
+  "shengsuanyun_live_e2e": {
+    "status": "passed",
+    "completed_at": "2026-12-07T09:54:58Z",
+    "discover_source": "live",
+    "total_models": 168,
+    "kind_counts": {
+      "language": 164,
+      "audio": 3,
+      "other": 1
+    },
+    "blocked_video_models_sample": [
+      "tencent/hunyuan-vision-video"
+    ],
+    "test_gemini_38_flash_ok": true,
+    "test_tencent_hy4_flash_ok": true,
+    "e2e_model": "google/gemini-3.8-flash",
+    "e2e_elapsed_sec": 111.2,
+    "e2e_mp4": {
+      "bytes": 6520334,
+      "width": 1080,
+      "height": 1920,
+      "r_frame_rate": "24/1",
+      "video_codec": "h264",
+      "audio_codec": "aac",
+      "duration_sec": 44.07,
+      "decode_errors": 0
+    },
+    "orphans_after_close": 0
+  }
+}
