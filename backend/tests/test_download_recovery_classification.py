@@ -49,8 +49,8 @@ def test_a2_1_download_error_becomes_pipeline_failure_not_unexpected():
     wrapped = PipelineFailure('INGEST', hint, code=code)
     assert studio_error_code(wrapped) == code
     assert unexpected_type_of(err) == 'DownloadError'
-    # Raw DownloadError stays unexpected until wrapped — that is the pre-fix baseline.
-    assert studio_error_code(err) == 'unexpected'
+    # Escaped raw DownloadError is also classified directly via download_recovery rules, never unexpected.
+    assert studio_error_code(err) == code
 
 
 def test_a2_2_pydantic_validation_error_unexpected_type_is_named():

@@ -71,9 +71,11 @@ PIPELINE_STAGES = {"INGEST", "SUBTITLE", "ANALYZE", "HIGHLIGHT", "EXPORT", "DONE
 
 
 def studio_error_code(error: Exception) -> str:
-    from backend.core.project_cancellation import ServiceRestarted
+    from backend.core.project_cancellation import JobStopped, ServiceRestarted
     if type(error).__name__ == "JobDurationExceeded":
         return "job_budget"
+    if isinstance(error, JobStopped):
+        return 'cancelled'
     if isinstance(error, ServiceRestarted):
         return 'service_restarted'
     if type(error).__name__ == "QuotaExhausted":
@@ -132,6 +134,18 @@ def studio_error_code(error: Exception) -> str:
         PydanticValidationError = ()
     if PydanticValidationError and isinstance(error, PydanticValidationError):
         return "invalid_response"
+    if type(error).__name__ in ("DownloadError", "ExtractorError"):
+        from backend.utils import download_recovery
+        text = str(error or "")
+        mapped = download_recovery._link_failure(text) or download_recovery.classify_download_error_text(text)
+        if mapped and mapped[0] in STUDIO_ERROR_CODES:
+            return mapped[0]
+        lowered = text.lower()
+        if any(tok in lowered for tok in ("http error 403", "http error 412", "http error 429", "sign in", "cookies", "login", "captcha", "bot", "private", "age-restricted", "confirm your age")):
+            return "source_blocked"
+        if any(tok in lowered for tok in ("http error 404", "http error 410", "not found", "unavailable", "removed", "deleted")):
+            return "source_not_found"
+        return "source_unreadable"
     if isinstance(error, ValueError):
         return "validation"
     io_code = _local_io_code(error)
