@@ -397,10 +397,6 @@
     max-width: none;
   }
   
-  .video-info-overlay {
-    padding: 8px 12px;
-  }
-  
   .video-title {
     font-size: 14px;
   }
@@ -503,27 +499,4 @@
 .header-right .ant-btn:hover {
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-}
-
-/* 拖拽占位符 */
-.drag-placeholder {
-  background: rgba(79, 172, 254, 0.1);
-  border: 2px dashed var(--ac-accent);
-  border-radius: 8px;
-  height: 60px;
-  margin: 8px 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ac-accent);
-  font-size: 12px;
-}
-
-/* 加载容器 */
-.loading-container {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100px;
-  color: var(--ac-muted);
 }

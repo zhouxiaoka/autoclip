@@ -1,7 +1,5 @@
 // Behavior tests for the failure-action page rule and secondary causes.
 
-// failure-action.test.cjs
-;(() => {
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const path = require('node:path')
@@ -9,6 +7,7 @@ const fs = require('node:fs')
 const { loadTs } = require('./load-ts.cjs')
 const fa = loadTs(path.resolve(__dirname, '../src/features/studio/failureAction.ts'))
 
+;(() => {
 test('R21 #162: vision-stage user-cause failure sends 「去设置」 to the vision binding', () => {
   assert.equal(fa.failureAction('llm_auth_invalid', 'invalid_key', 'vision').destination, '/settings?section=vision')
   assert.equal(fa.failureAction('authentication', null, 'vision').destination, '/settings?section=vision')
@@ -110,15 +109,7 @@ test('X1 suggestedAction maps model, whisper, material and restart', () => {
 })
 })()
 
-// failure-action.test.cjs
 ;(() => {
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const path = require('node:path')
-const fs = require('node:fs')
-const { loadTs } = require('./load-ts.cjs')
-const fa = loadTs(path.resolve(__dirname, '../src/features/studio/failureAction.ts'))
-
 // PM rule : stats stay product-first; the page leads with any cause the user can fix.
 // Shape = backend analysis record for content(ASR 401) + highlight(vision timeout), either goal order.
 const record = { error: 'x', error_code: 'timeout', failure_stage: 'vision', upstream_error_type: null,
@@ -150,13 +141,7 @@ test('R24 page: StudioResults hands the secondary causes to FailureActions', () 
 })
 })()
 
-// failure-action.test.cjs
 ;(() => {
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const path = require('node:path')
-const fs = require('node:fs')
-const { loadTs } = require('./load-ts.cjs')
 const wf = loadTs(path.resolve(__dirname, '../src/analytics/workflow.ts'))
 const catalog = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../docs/analytics/event_catalog.json'), 'utf8'))
 const plan = fs.readFileSync(path.resolve(__dirname, '../../docs/analytics/TRACKING_PLAN.md'), 'utf8')
@@ -197,15 +182,7 @@ test('R24 #2: a terminal carries no unregistered secondary_* field (page-only st
 })
 })()
 
-// failure-action.test.cjs — X2 five kinds
 ;(() => {
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const path = require('node:path')
-const fs = require('node:fs')
-const { loadTs } = require('./load-ts.cjs')
-const fa = loadTs(path.resolve(__dirname, '../src/features/studio/failureAction.ts'))
-
 test('X2: FailureAction.kind covers retry | settings | install_asr | switch_model | recharge', () => {
   assert.deepEqual([...fa.SWITCHABLE_UPSTREAM].sort(), [
     'bad_endpoint', 'invalid_response', 'model_not_found', 'rate_limited', 'timeout', 'upstream_unavailable',
@@ -272,11 +249,6 @@ test('X2: SwitchModelDialog, HomePage, and api route switch_model retry_kind', (
 })()
 
 ;(() => {
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const path = require('node:path')
-const fs = require('node:fs')
-
 test('api.retry accepts fresh', () => {
   const src = fs.readFileSync(path.resolve(__dirname, '../src/features/studio/api.ts'), 'utf8')
   assert.match(src, /fresh\?: boolean/)
@@ -285,15 +257,7 @@ test('api.retry accepts fresh', () => {
 })()
 
 
-// failure-action.test.cjs — X3 sponsor recharge / billable N
-;( () => {
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const path = require('node:path')
-const fs = require('node:fs')
-const { loadTs } = require('./load-ts.cjs')
-const fa = loadTs(path.resolve(__dirname, '../src/features/studio/failureAction.ts'))
-
+;(() => {
 test('X3: sponsor insufficient_quota → 去 XX 充值 with topup_url', () => {
   for (const [id, short] of [['apimart', 'APIMart']]) {
     const action = fa.failureAction('provider_error', 'insufficient_quota', null, null, id)

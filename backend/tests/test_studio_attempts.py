@@ -1,31 +1,17 @@
 """Behavior tests for studio attempt receipts, retry, and round scope."""
+from datetime import datetime
 import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
 
 import pytest
 
 from backend.services.studio import attempts, jobs, store
-from backend.tests import attempt_flow as flow
-import os
-import shutil
-import subprocess
-from datetime import datetime
-from pathlib import Path
-from backend.tests import attempt_flow as flow  # noqa: E402
-from backend.tests.success_rate_sql import SQL, figure, run_sql  # noqa: E402
-
-from backend.services.studio import jobs, store
 from backend.services.studio.attempts import generation_summary
-
-from backend.services.studio import attempts, jobs
-
-from backend.tests import receipt_bridge
-from backend.services.studio import attempts, store
-"""#419 rewrite acceptance (design-retro.md "Attempt 回执模型"): the backend owns attempts.
-
-Invariants checked here: one retry command validates the parent and creates the attempt atomically; idempotency
-key; serial retries (a second 「重试这条」 joins); sequence strictly increasing and persisted (restart keeps the
-lineage); causes are a structured list; the primary cause is the catalog tier choice (product first) whatever the
-goal order; settle_generation never writes 'multiple' (#265); history keeps the secondary fields (#267)."""
+from backend.tests import attempt_flow as flow, receipt_bridge
+from backend.tests.success_rate_sql import SQL, figure, run_sql
 
 
 @pytest.fixture

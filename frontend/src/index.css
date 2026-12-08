@@ -26,7 +26,6 @@
 html,body,#root{background:var(--ac-bg);color:var(--ac-ink);}
 body{font-family:var(--ac-font-sans);-webkit-font-smoothing:antialiased;}
 .ac-flag-select{width:280px;max-width:100%;height:32px;padding:0 var(--ac-space-sm);font-size:13px}
-.ac-serif{font-family:var(--ac-font-serif);}
 .ac-mono{font-family:var(--ac-font-mono);}
 
 @layer base {
@@ -128,30 +127,6 @@ body {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #555555;
-}
-
-/* 合集横向滚动容器样式 */
-.collections-scroll-container {
-  scrollbar-width: thin;
-  scrollbar-color: #404040 #1a1a1a;
-}
-
-.collections-scroll-container::-webkit-scrollbar {
-  height: 6px;
-}
-
-.collections-scroll-container::-webkit-scrollbar-track {
-  background: #1a1a1a;
-  border-radius: 3px;
-}
-
-.collections-scroll-container::-webkit-scrollbar-thumb {
-  background: #404040;
-  border-radius: 3px;
-}
-
-.collections-scroll-container::-webkit-scrollbar-thumb:hover {
   background: #555555;
 }
 
@@ -376,22 +351,6 @@ body {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
-.ant-message-success .anticon {
-  color: #52c41a !important;
-}
-
-.ant-message-error .anticon {
-  color: #ff6b6b !important;
-}
-
-.ant-message-warning .anticon {
-  color: #faad14 !important;
-}
-
-.ant-message-info .anticon {
-  color: #4facfe !important;
-}
-
 /* 模态框样式 */
 .ant-modal-content {
   background-color: #1a1a1a !important;
@@ -566,165 +525,6 @@ body {
   color: #faad14 !important;
 }
 
-/* 视频预览样式 - 深色主题 */
-.video-preview {
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-}
-
-/* 现代化卡片效果 */
-.clip-card {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  cursor: pointer;
-  background: #1a1a1a;
-  border: 1px solid #2d2d2d;
-  border-radius: 12px;
-}
-
-.clip-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
-  border-color: #404040;
-}
-
-/* 项目卡片样式 */
-.project-card {
-  background: #1a1a1a !important;
-  border: 1px solid #333333 !important;
-  border-radius: 16px !important;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
-  overflow: hidden !important;
-}
-
-.project-card:hover {
-  transform: translateY(-4px) !important;
-  box-shadow: 0 12px 24px rgba(79, 172, 254, 0.2), 0 4px 8px rgba(0, 0, 0, 0.3) !important;
-  border-color: rgba(79, 172, 254, 0.5) !important;
-  z-index: 10 !important;
-}
-
-.project-card:hover .card-overlay {
-  opacity: 1 !important;
-}
-
-.project-card:hover .card-action-buttons {
-  opacity: 1 !important;
-}
-
-.project-card .ant-card-body {
-  background: #1a1a1a !important;
-  color: #ffffff !important;
-  padding: 20px !important;
-}
-
-.project-card .ant-card-cover {
-  overflow: hidden !important;
-}
-
-.project-card .ant-card-cover > div {
-  transition: transform 0.3s ease !important;
-}
-
-.project-card:hover .ant-card-cover > div {
-  transform: scale(1.05) !important;
-}
-
-/* 卡片按钮悬停效果 */
-.project-card .ant-btn:hover {
-  background: #2d2d2d !important;
-  border-color: #4facfe !important;
-  color: #4facfe !important;
-  transform: translateY(-1px) !important;
-}
-
-.project-card .ant-btn[style*="color: rgb(255, 107, 107)"]:hover {
-  background: rgba(255, 107, 107, 0.1) !important;
-  border-color: #ff6b6b !important;
-  color: #ff6b6b !important;
-}
-
-/* 统计卡片动画 */
-.project-card .ant-card-body > div > div[style*="background: rgb(38, 38, 38)"] {
-  transition: all 0.3s ease !important;
-}
-
-.project-card:hover .ant-card-body > div > div[style*="background: rgb(38, 38, 38)"] {
-  background: #333333 !important;
-  transform: translateY(-2px) !important;
-}
-
-/* 上传区域样式 */
-.upload-area {
-  background: #262626 !important;
-  border: 2px dashed #404040 !important;
-  border-radius: 16px !important;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
-  cursor: pointer !important;
-  position: relative !important;
-  overflow: hidden !important;
-}
-
-.upload-area::before {
-  content: '' !important;
-  position: absolute !important;
-  top: 0 !important;
-  left: -100% !important;
-  width: 100% !important;
-  height: 100% !important;
-  background: linear-gradient(90deg, transparent, rgba(79, 172, 254, 0.1), transparent) !important;
-  transition: left 0.5s ease !important;
-}
-
-.upload-area:hover {
-  border-color: #4facfe !important;
-  background: rgba(79, 172, 254, 0.08) !important;
-  box-shadow: 0 8px 32px rgba(79, 172, 254, 0.2) !important;
-}
-
-.upload-area:hover::before {
-  left: 100% !important;
-}
-
-.upload-area.dragover {
-  border-color: #4facfe !important;
-  background: rgba(79, 172, 254, 0.15) !important;
-  box-shadow: 0 12px 40px rgba(79, 172, 254, 0.3) !important;
-}
-
-/* 上传按钮悬停效果 */
-.upload-area + div button[style*="linear-gradient"]:hover {
-  transform: translateY(-2px) scale(1.05) !important;
-  box-shadow: 0 8px 24px rgba(79, 172, 254, 0.6) !important;
-}
-
-/* 状态标签样式 */
-.status-tag {
-  border-radius: 20px;
-  font-weight: 500;
-  backdrop-filter: blur(10px);
-}
-
-/* 渐变背景 */
-.gradient-bg {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-}
-
-.gradient-bg-orange {
-  background: linear-gradient(135deg, #ff6b35 0%, #f7931e 100%);
-}
-
-.gradient-bg-blue {
-  background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
-}
-
-/* 毛玻璃效果 */
-.glass-effect {
-  backdrop-filter: blur(20px);
-  background: rgba(26, 26, 26, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
 /* 加载动画 */
 @keyframes pulse {
   0%, 100% {
@@ -733,10 +533,6 @@ body {
   50% {
     opacity: 0.5;
   }
-}
-
-.loading-pulse {
-  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 /* ============================================================
    Calm Premium overrides — win over the legacy dark block above.
@@ -768,11 +564,6 @@ body { font-family: var(--ac-font-sans) !important; }
 .ant-radio-button-wrapper-checked::before { background-color: var(--ac-cta-bg) !important; }
 /* 链接色 = 强调蓝 */
 .ant-btn-link { color: var(--ac-accent) !important; }
-/* project cards → calm */
-.project-card { background: var(--ac-card) !important; border: 1px solid var(--ac-line) !important; box-shadow: none !important; }
-.project-card:hover { transform: translateY(-2px) !important; box-shadow: var(--ac-shadow) !important; border-color: var(--ac-line) !important; }
-.project-card .ant-card-body { background: var(--ac-card) !important; color: var(--ac-ink) !important; padding: 18px 20px 20px !important; }
-.project-card .ant-btn:hover { background: var(--ac-line-2) !important; border-color: var(--ac-line) !important; color: var(--ac-ink) !important; }
 /* scrollbar */
 ::-webkit-scrollbar-track { background: var(--ac-line-2) !important; }
 ::-webkit-scrollbar-thumb { background: var(--ac-line) !important; }
@@ -791,6 +582,3 @@ body { font-family: var(--ac-font-sans) !important; }
 .ant-empty-description { color: var(--ac-muted) !important; }
 .ant-radio-button-wrapper { background: var(--ac-card) !important; border-color: var(--ac-line) !important; color: var(--ac-sub) !important; }
 .ant-radio-button-wrapper-checked { background: var(--ac-accent) !important; border-color: var(--ac-accent) !important; color: #fff !important; }
-.upload-area { background: var(--ac-line-2) !important; border: 2px dashed var(--ac-line) !important; }
-.upload-area:hover { border-color: var(--ac-accent) !important; background: color-mix(in srgb, var(--ac-accent) 6%, var(--ac-card)) !important; box-shadow: var(--ac-shadow) !important; }
-.upload-area.dragover { border-color: var(--ac-accent) !important; background: color-mix(in srgb, var(--ac-accent) 10%, var(--ac-card)) !important; }

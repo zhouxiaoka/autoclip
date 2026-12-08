@@ -188,12 +188,6 @@
   background: color-mix(in srgb, var(--ac-ok, #16a34a) 8%, transparent);
 }
 
-.ac-connector-pill--rec {
-  color: var(--ac-accent);
-  border-color: color-mix(in srgb, var(--ac-accent) 32%, var(--ac-line));
-  background: color-mix(in srgb, var(--ac-accent) 8%, transparent);
-}
-
 .ac-connector-actions {
   display: flex;
   align-items: center;

@@ -253,37 +253,14 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 
 def _pack_zip(folder: Path, dest_zip: Path) -> tuple[str, int]:
-    import re
+    from backend.services.studio.templates.cloner import pack_template_archive
+
     dest_zip.parent.mkdir(parents=True, exist_ok=True)
-    files = sorted(
-        p for p in folder.rglob('*')
-        if p.is_file() and not any(part.startswith('.') or part == '__MACOSX' for part in p.relative_to(folder).parts)
-    )
-    shared_root = folder.parent / '_shared'
-    bundled_shared: set[str] = set()
-    existing_names = {p.relative_to(folder).as_posix() for p in files}
-    with zipfile.ZipFile(dest_zip, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-        for path in files:
-            rel = path.relative_to(folder).as_posix()
-            raw_bytes = path.read_bytes()
-            if path.suffix.lower() == '.html':
-                html = raw_bytes.decode('utf-8')
-                for shared_name in re.findall(r'\.\./_shared/([A-Za-z0-9_.-]+)', html):
-                    if (shared_root / shared_name).is_file():
-                        bundled_shared.add(shared_name)
-                html = re.sub(r'\.\./_shared/([A-Za-z0-9_.-]+)', r'./\1', html)
-                raw_bytes = html.encode('utf-8')
-            zi = zipfile.ZipInfo(f'{folder.name}/{rel}', date_time=(2026, 1, 1, 0, 0, 0))
-            zi.compress_type = zipfile.ZIP_DEFLATED
-            zf.writestr(zi, raw_bytes)
-        for shared_name in sorted(bundled_shared - existing_names):
-            zi = zipfile.ZipInfo(f'{folder.name}/{shared_name}', date_time=(2026, 1, 1, 0, 0, 0))
-            zi.compress_type = zipfile.ZIP_DEFLATED
-            zf.writestr(zi, (shared_root / shared_name).read_bytes())
-    raw = dest_zip.read_bytes()
+    raw = pack_template_archive(folder)
     if len(raw) > MAX_ARCHIVE_BYTES:
         dest_zip.unlink(missing_ok=True)
         raise SystemExit(f'Packed archive exceeds {MAX_ARCHIVE_BYTES} bytes ({len(raw)})')
+    dest_zip.write_bytes(raw)
     return hashlib.sha256(raw).hexdigest(), len(raw)
 
 

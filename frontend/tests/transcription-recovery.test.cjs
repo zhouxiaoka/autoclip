@@ -1,41 +1,28 @@
 // Behavior tests for transcription recovery, its clock, and the import gates.
 
-// transcription-recovery.test.cjs
-;(() => {
-// #418 rewrite: the one install-recovery controller (transcriptionRecovery.ts) and its one view
-// (TranscriptionGatePrompt). Install, download, done, failed and timeout are distinct phases; every phase has an exit.
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const { Window } = require('happy-dom')
+const ts = require('typescript')
 const React = require('react')
+const { act } = React
 const { loadTs } = require('./load-ts.cjs')
 const { runInSandbox } = require('./vm-sandbox.cjs')
-
-const { act } = require('react')
-// DOM is created per file in before(), never at module load (a top-level new Window() leaks into other files).
-let window, createRoot
-function setupDom() {
-  if (window) return
-  window = new Window({ url: 'http://localhost/' })
-  globalThis.window = window
-  globalThis.document = window.document
-  globalThis.navigator = window.navigator
-  globalThis.HTMLElement = window.HTMLElement
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
-  ;({ createRoot } = require('react-dom/client'))
-}
-function teardownDom() {
-  if (!window) return
-  window.happyDOM.abort?.(); window.close()
-  for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'IS_REACT_ACT_ENVIRONMENT']) delete globalThis[key]
-  window = undefined
-}
-before(setupDom)
-after(teardownDom)
+const { createDomLifecycle } = require('./helpers/dom-env.cjs')
 
 const dir = path.resolve(__dirname, '../src/features/studio')
+const swallowed = []
+const dom = createDomLifecycle({
+  onError: e => swallowed.push(e.error || e.message),
+})
+const createRoot = el => dom.createRoot(el)
+before(() => dom.setup())
+after(() => dom.teardown())
+
+;(() => {
+// #418 rewrite: the one install-recovery controller (transcriptionRecovery.ts) and its one view
+// (TranscriptionGatePrompt). Install, download, done, failed and timeout are distinct phases; every phase has an exit.
 const recovery = loadTs(path.join(dir, 'transcriptionRecovery.ts'), {}, dir)
 const Btn = ({ children, onClick, disabled }) => React.createElement('button', { type: 'button', onClick, disabled }, children)
 const Prompt = loadTs(path.join(dir, 'TranscriptionGatePrompt.tsx'), { '../../i18n': { t: (s, v) => v ? s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k]) : s }, '../../ui': { Btn } }, dir).default
@@ -166,7 +153,7 @@ test('#349: onReady hands over the fresh report; every report read reaches onRep
 
 function render(props) {
   const host = document.createElement('div'); document.body.appendChild(host)
-  const root = createRoot(host)
+  const root = dom.createRoot(host)
   act(() => root.render(React.createElement(Prompt, props)))
   const button = label => [...host.querySelectorAll('button')].find(b => b.textContent === label)
   return { host, button, unmount: () => act(() => root.unmount()) }
@@ -357,7 +344,7 @@ test('#403 after an offline failure the slow polls continue the wait by themselv
 })
 
 test('#404 prompt: background installing stays hidden, background failed / timeout / offline are shown with retry', async () => {
-  const host = document.createElement('div'); const root = createRoot(host)
+  const host = document.createElement('div'); const root = dom.createRoot(host)
   const show = async state => { await act(async () => { root.render(React.createElement(Prompt, { state, busy: false, onInstall() {}, onRetry() {}, onContinue() {}, navigate() {} })) }); return host }
   assert.equal((await show({ phase: 'installing', percent: 10, background: true })).querySelector('[role=alertdialog]'), null)
   for (const state of [{ phase: 'failed', percent: null, background: true }, { phase: 'timeout', percent: null, background: true }, { phase: 'failed', percent: null, background: true, offline: true }]) {
@@ -1284,18 +1271,11 @@ test('R28 I516: a closed own install reopened from whisper_installing does not i
 })
 })()
 
-// transcription-recovery.test.cjs
 ;(() => {
 // the timing contract of the install-recovery wait (157/418-r29-plan.md, 11:49: cap = 2 x pollMs +
 // 2 x READINESS_TIMEOUT_MS = 14s, OFFLINE_MS 30s). Every cell asserts the exact observation N that reaches the outcome
 // and that observation N-1 still continues. Runs against the real controller with a virtual clock: each request
 // advances the clock by its duration, the page waits T between the end of a round and the next poll.
-const { test } = require('node:test')
-const assert = require('node:assert/strict')
-const path = require('node:path')
-const { loadTs } = require('./load-ts.cjs')
-
-const dir = path.resolve(__dirname, '../src/features/studio')
 const recovery = loadTs(path.join(dir, 'transcriptionRecovery.ts'), {}, dir)
 const check = (code, extra = {}) => ({ checks: { transcription: { ok: code === 'ok', code, repair: 'none', ...extra } } })
 const netErr = () => Object.assign(new Error('timeout of 5000ms exceeded'), { code: 'ECONNABORTED', response: undefined })
@@ -1449,57 +1429,45 @@ test('R29 recoveryClock.observe (pure): counted = clamp(now - lastAt, 0, 2 x pol
 })
 })()
 
-// transcription-recovery.test.cjs
-;(() => {
-// render the real CreativeImport (real React + happy-dom, real importReadiness, real errorText,
-// real TranscriptionGatePrompt) and assert what the user sees, not the arguments passed to setError.
-const { test, before, after } = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
-const { runInSandbox } = require('./vm-sandbox.cjs')  // #328: the one sandbox helper (same file as #422)
-const ts = require('typescript')
-const { Window } = require('happy-dom')
-
-const React = require('react')
-const { act } = React
-// DOM is created per file in before(), never at module load (a top-level new Window() leaks into other files).
-let window, createRoot
-function setupDom() {
-  if (window) return
-  window = new Window({ url: 'http://localhost/' })
-  globalThis.window = window
-  globalThis.document = window.document
-  globalThis.navigator = window.navigator
-  globalThis.HTMLElement = window.HTMLElement
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
-  ;({ createRoot } = require('react-dom/client'))
-}
-function teardownDom() {
-  if (!window) return
-  window.happyDOM.abort?.(); window.close()
-  for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'IS_REACT_ACT_ENVIRONMENT']) delete globalThis[key]
-  window = undefined
-}
-before(setupDom)
-after(teardownDom)
-
-const dir = path.resolve(__dirname, '../src/features/studio')
-function load(file, mocks, clock) {
+function loadStudioModule(file, mocks, clock) {
   const abs = path.join(dir, file)
   const { outputText } = ts.transpileModule(fs.readFileSync(abs, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX }, fileName: abs })
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
+    fileName: abs,
+  })
   const exports = {}
   const req = id => {
     if (id === './ImportSetupCard') return { default: () => null }
     if (id in mocks) return mocks[id]
     if (id === 'react' || id === 'react/jsx-runtime') return require(id)
-    if (id.startsWith('./')) return load(id.slice(2) + (fs.existsSync(path.join(dir, id.slice(2) + '.tsx')) ? '.tsx' : '.ts'), mocks, clock)
+    if (id.startsWith('./')) {
+      const stem = id.slice(2)
+      return loadStudioModule(stem + (fs.existsSync(path.join(dir, stem + '.tsx')) ? '.tsx' : '.ts'), mocks, clock)
+    }
     throw new Error('unexpected import ' + id)
   }
-  runInSandbox(outputText, { exports, require: req, window, console, FormData: window.FormData, HTMLElement: window.HTMLElement, URL, Promise, AbortController, setTimeout: clock ? clock.setTimeout : setTimeout, clearTimeout: clock ? clock.clearTimeout : clearTimeout, ...(clock ? { Date: clock.Date } : {}) })
+  const win = dom.window
+  runInSandbox(outputText, {
+    exports,
+    require: req,
+    window: win,
+    console,
+    FormData: win.FormData,
+    HTMLElement: win.HTMLElement,
+    URL,
+    Promise,
+    AbortController,
+    setTimeout: clock ? clock.setTimeout : setTimeout,
+    clearTimeout: clock ? clock.clearTimeout : clearTimeout,
+    ...(clock ? { Date: clock.Date } : {}),
+  })
   return exports
 }
+
+;(() => {
+// render the real CreativeImport (real React + happy-dom, real importReadiness, real errorText,
+// real TranscriptionGatePrompt) and assert what the user sees, not the arguments passed to setError.
+const load = loadStudioModule
 
 const h = React.createElement
 const Btn = ({ children, onClick, disabled, loading }) => h('button', { type: 'button', onClick, disabled: !!(disabled || loading) }, children)
@@ -1540,7 +1508,7 @@ function mount({ readiness, importImpl, dropZone = false, autostart = false, spe
   const CreativeImport = load('CreativeImport.tsx', mocks, clock).default
   const host = document.createElement('div')
   document.body.appendChild(host)
-  const root = createRoot(host)
+  const root = dom.createRoot(host)
   return { host, root, calls, CreativeImport }
 }
 
@@ -1926,62 +1894,11 @@ test('#372: model download 500 on the page shows failed with retry; polling does
 })
 })()
 
-// transcription-recovery.test.cjs
 ;(() => {
 // render the real PlanSummary (real React + happy-dom, real importReadiness, real errorText,
 // real TranscriptionGatePrompt). A coded gate 422 on confirm must open the install prompt chosen by code,
 // and the waiting states (installing / model downloading) must show the wait prompt, never "install".
-const { test, before, after } = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
-const { runInSandbox } = require('./vm-sandbox.cjs')  // #328: the one sandbox helper (same file as #422)
-const ts = require('typescript')
-const { Window } = require('happy-dom')
-
-const React = require('react')
-const { act } = React
-// DOM is created per file in before(), never at module load (a top-level new Window() leaks into other files).
-let window, createRoot
-function setupDom() {
-  if (window) return
-  window = new Window({ url: 'http://localhost/' })
-  globalThis.window = window
-  globalThis.document = window.document
-  globalThis.navigator = window.navigator
-  globalThis.HTMLElement = window.HTMLElement
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
-  ;({ createRoot } = require('react-dom/client'))
-  window.addEventListener('error', e => swallowed.push(e.error || e.message))
-}
-function teardownDom() {
-  if (!window) return
-  window.happyDOM.abort?.(); window.close()
-  for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'IS_REACT_ACT_ENVIRONMENT']) delete globalThis[key]
-  window = undefined
-}
-before(setupDom)
-after(teardownDom)
-
-// happy-dom swallows listener exceptions (#234); collect them so a crash in a click handler fails the test here.
-const swallowed = []
-
-const dir = path.resolve(__dirname, '../src/features/studio')
-function load(file, mocks) {
-  const abs = path.join(dir, file)
-  const { outputText } = ts.transpileModule(fs.readFileSync(abs, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX }, fileName: abs })
-  const exports = {}
-  const req = id => {
-    if (id === './ImportSetupCard') return { default: () => null }
-    if (id in mocks) return mocks[id]
-    if (id === 'react' || id === 'react/jsx-runtime') return require(id)
-    if (id.startsWith('./')) return load(id.slice(2) + (fs.existsSync(path.join(dir, id.slice(2) + '.tsx')) ? '.tsx' : '.ts'), mocks)
-    throw new Error('unexpected import ' + id)
-  }
-  runInSandbox(outputText, { exports, require: req, window, console, URL, HTMLElement: window.HTMLElement, Promise, setTimeout, clearTimeout, AbortController })
-  return exports
-}
+const load = loadStudioModule
 
 const h = React.createElement
 const Btn = ({ children, onClick, disabled, loading }) => h('button', { type: 'button', onClick, disabled: !!(disabled || loading) }, children)
@@ -2006,7 +1923,7 @@ async function mount(confirmPlan, poll = {}) {
   const PlanSummary = load('PlanSummary.tsx', mocks).default
   const host = document.createElement('div')
   document.body.appendChild(host)
-  const root = createRoot(host)
+  const root = dom.createRoot(host)
   const plan = { id: 'plan1', mode: 'ai', reason: 'r', confidence: 0.9, content_type: 'talk', recommended_analysis: 'subtitle',
     suggested_goals: ['content'], preferences: { goal: 'content', aspect: 'original', language: 'source', duration: 30 }, overrides: {} }
   await act(async () => { root.render(h(PlanSummary, { projectId: 'p1', plan, status: 'awaiting_confirmation', onChanged() {}, onStarted() {} })) })
