@@ -49,8 +49,12 @@ def _mask_captions(graph, band):
 
 def _needs_translation(language, hook, entries):
     """Skip the model call when the hook and captions are already in the target language."""
-    from backend.services.studio.packaging import ARABIC_SCRIPT, CJK, KANA, LATIN, foreign_for, source_language
-    if language not in ('zh', 'en', 'ja', 'fa'):
+    from backend.services.studio.models import SUPPORTED_LANGUAGES
+    from backend.services.studio.packaging import (
+        ARABIC_SCRIPT, CJK, CYRILLIC, DEVANAGARI, HANGUL, KANA, LATIN, THAI,
+        foreign_for, source_language,
+    )
+    if language not in SUPPORTED_LANGUAGES:
         return True
     if entries and source_language([e.get('text', '') for e in entries]) != language:
         return True
@@ -61,9 +65,25 @@ def _needs_translation(language, hook, entries):
             return True
         if language == 'ja' and not (CJK.search(hook) or KANA.search(hook)):
             return True
-        if language == 'fa':
+        if language in ('fa', 'ar'):
             arabic_count = len(ARABIC_SCRIPT.findall(hook))
             if not arabic_count or len(LATIN.findall(hook)) >= arabic_count:
+                return True
+        if language in ('ru', 'uk'):
+            cyr_count = len(CYRILLIC.findall(hook))
+            if not cyr_count or len(LATIN.findall(hook)) >= cyr_count:
+                return True
+        if language == 'ko':
+            ko_count = len(HANGUL.findall(hook))
+            if not ko_count or len(LATIN.findall(hook)) >= ko_count:
+                return True
+        if language == 'hi':
+            hi_count = len(DEVANAGARI.findall(hook))
+            if not hi_count or len(LATIN.findall(hook)) >= hi_count:
+                return True
+        if language == 'th':
+            th_count = len(THAI.findall(hook))
+            if not th_count or len(LATIN.findall(hook)) >= th_count:
                 return True
     return False
 
@@ -163,7 +183,8 @@ def _translate_unedited_packaging_cues(draft: Draft, warnings: list[str]) -> Dra
     if not (pack and pack.captions_enabled and pack.cues and pack.audience_language != pack.source_language):
         return draft
     target = pack.audience_language
-    if target not in ('zh', 'en', 'ja', 'fa'):
+    from backend.services.studio.models import SUPPORTED_LANGUAGES
+    if target not in SUPPORTED_LANGUAGES:
         return draft
     unedited_indices = [
         idx for idx, cue in enumerate(pack.cues)
@@ -444,6 +465,59 @@ def _check_render_disk_space(project_id: str, duration_sec: float) -> None:
             )
 
 
+def _resolve_project_camera_path(project_id: str, raw_cam_path: object) -> Path | None:
+    """Validate that a creator_pack camera_path stays strictly inside the project's data directory.
+
+    Rejects path traversal (``..``), symlinks (at any component inside the project directory),
+    and arbitrary local files outside ``directory(project_id)`` before passing to ``ffmpeg -i``.
+    """
+    if not isinstance(raw_cam_path, str):
+        return None
+    cleaned = raw_cam_path.strip()
+    if not cleaned or '\x00' in cleaned:
+        return None
+    raw_dir = directory(project_id)
+    try:
+        project_root = raw_dir.resolve(strict=True)
+    except OSError:
+        return None
+    raw_path = Path(cleaned)
+    if '..' in raw_path.parts:
+        logger.warning('Rejected creator_pack camera_path with parent traversal for project %s', project_id)
+        return None
+    if raw_path.is_absolute():
+        rel: Path | None = None
+        for base in (project_root, raw_dir):
+            try:
+                rel = raw_path.relative_to(base)
+                break
+            except ValueError:
+                continue
+        if rel is None:
+            logger.warning('Rejected creator_pack camera_path outside project directory for project %s', project_id)
+            return None
+    else:
+        rel = raw_path
+    if not rel.parts:
+        return None
+    cur = project_root
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            logger.warning('Rejected creator_pack camera_path symlink for project %s', project_id)
+            return None
+    try:
+        resolved = cur.resolve(strict=True)
+    except OSError:
+        return None
+    if resolved == project_root or not resolved.is_relative_to(project_root):
+        logger.warning('Rejected creator_pack camera_path escaping project directory for project %s', project_id)
+        return None
+    if not resolved.is_file():
+        return None
+    return resolved
+
+
 def _encode_draft(
     project_id, video, draft, job_id, progress, info, w, h, warnings, keep_audio,
     entries, hook, font, *, brand_outro, html_template, html_fallback, features, safe_area,
@@ -486,6 +560,12 @@ def _encode_draft(
                         'cues': draft_lines(entries, [scene.model_dump() for scene in draft.scenes]),
                     }
                 effective_cp_overrides = draft.creator_pack
+                if isinstance(effective_cp_overrides, dict) and effective_cp_overrides.get('camera_mode') == 'separate':
+                    safe_cam = _resolve_project_camera_path(project_id, effective_cp_overrides.get('camera_path'))
+                    if safe_cam is not None:
+                        effective_cp_overrides = {**effective_cp_overrides, 'camera_path': str(safe_cam)}
+                    else:
+                        effective_cp_overrides = {**effective_cp_overrides, 'camera_mode': 'none', 'camera_path': ''}
                 if overlay_spec and overlay_spec.base.creator_pack is not None:
                     from backend.services.studio import creator_pack as cp_mod
                     cp_spec = overlay_spec.base.creator_pack
@@ -553,6 +633,8 @@ def _encode_draft(
             offsets = _output_offsets(draft)
             clip_total = (offsets[-1] + audio.scene_duration(draft.scenes[-1])) if draft.scenes else 0.0
             overlay_retried = False
+            word_timing_loaded = False
+            project_word_timing = None
             from backend.services.studio.packaging_html import HtmlRetry
             while True:
                 parts = []
@@ -589,14 +671,12 @@ def _encode_draft(
                             if pack is not None:
                                 cam_mode = str(ov.get('camera_mode') or 'none')
                                 raw_cam_path = ov.get('camera_path')
-                                if cam_mode == 'separate' and isinstance(raw_cam_path, str) and raw_cam_path.strip():
-                                    cand_cam = Path(raw_cam_path)
-                                    if cand_cam.is_file():
+                                if cam_mode == 'separate':
+                                    cand_cam = _resolve_project_camera_path(project_id, raw_cam_path)
+                                    if cand_cam is not None:
                                         camera_video = cand_cam
                                     else:
                                         cam_mode = 'none'
-                                elif cam_mode == 'separate':
-                                    cam_mode = 'none'
                                 plan = cp_mod.resolve_render_plan(
                                     theme_id=str(ov.get('theme') or cp_spec.theme),
                                     layout_id=str(ov.get('layout') or cp_spec.default_layout),
@@ -662,11 +742,15 @@ def _encode_draft(
                             )
                             built = (picture + ';' + tail, label)
                         elif packaged:
-                            from backend.services.studio import packaging_render
+                            from backend.services.studio import packaging_html as _pkg_html, packaging_render
+                            if not word_timing_loaded:
+                                project_word_timing = _pkg_html.load_project_word_timing(project_id)
+                                word_timing_loaded = True
                             ass_path = folder / f'{i}.ass'
                             ass_path.write_text(
                                 packaging_render.scene_ass(
-                                    draft.packaging, draft.scenes, i, layout=draft.layout, width=w, height=h,
+                                    draft.packaging, draft.scenes, i, word_timing=project_word_timing,
+                                    layout=draft.layout, width=w, height=h,
                                 ),
                                 encoding='utf-8',
                             )
@@ -687,12 +771,21 @@ def _encode_draft(
                                 backdrop.write_bytes(backdrop_png(hook, draft.title_style, w, h, **title_art.options_for(draft)))
                         cmd = [get_ffmpeg_path(), '-v', 'error', *render_limits.input_args(), '-ss', str(scene.start), '-i', str(video)]
                         if scene_overlay:
-                            # Overlay is the second input. Scene time is the output offset into that movie.
-                            cmd += ['-ss', f'{max(0.0, offsets[i]):.3f}', '-i', str(scene_overlay)]
+                            # Overlay is a sparse-VFR ffv1 movie. -noaccurate_seek keeps the hold
+                            # frame active at offsets[i] instead of dropping it and jumping ahead;
+                            # composite_tail trims negative pre-offset frames and resets PTS to 0.
+                            ov_offset = max(0.0, offsets[i])
+                            if ov_offset > 0:
+                                cmd += ['-noaccurate_seek', '-ss', f'{ov_offset:.3f}', '-i', str(scene_overlay)]
+                            else:
+                                cmd += ['-i', str(scene_overlay)]
                             if camera_video is not None:
                                 cmd += ['-ss', str(scene.start), '-i', str(camera_video)]
                             if scene_back_overlay is not None:
-                                cmd += ['-ss', f'{max(0.0, offsets[i]):.3f}', '-i', str(scene_back_overlay)]
+                                if ov_offset > 0:
+                                    cmd += ['-noaccurate_seek', '-ss', f'{ov_offset:.3f}', '-i', str(scene_back_overlay)]
+                                else:
+                                    cmd += ['-i', str(scene_back_overlay)]
                             if scene_matte is not None:
                                 cmd += ['-i', str(scene_matte)]
                         elif artwork:

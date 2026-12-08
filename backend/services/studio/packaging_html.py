@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass
@@ -266,25 +267,26 @@ def composite_tail(
     if matte_index is not None and back_overlay_index is not None:
         # Full 4-layer depth sandwich: Base -> Back Depth Text -> Foreground Subject Cutout -> Front Captions
         graph = (
-            f"[{base_label}]{_grade_prefix(grade)}format=yuv420p[graded];"
+            f"[{base_label}]{_grade_prefix(grade)}setpts=PTS-STARTPTS,format=yuv420p[graded];"
             f"{scrim}"
             f"{base}split=2[bg_l][fg_l];"
             f"[{back_overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p[ov_b];"
-            f"[bg_l][ov_b]overlay=0:0:format=yuv420:eof_action=repeat[with_back];"
+            f"[ov_b]fps=30,trim=start=0,setpts=PTS-STARTPTS[ov_b_sync];"
+            f"[bg_l][ov_b_sync]overlay=0:0:format=yuv420:eof_action=repeat[with_back];"
             f"[{matte_index}:v]scale={width}:{height}:flags=bilinear,format=gray[m_gray];"
             f"[fg_l]format=yuva420p[fg_yuva];"
             f"[fg_yuva][m_gray]alphamerge[fg_cut];"
             f"[with_back][fg_cut]overlay=0:0:format=yuv420:eof_action=repeat[with_fg];"
-            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p[ov];"
+            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p,fps=30,trim=start=0,setpts=PTS-STARTPTS,format=yuva420p[ov];"
             f"[with_fg][ov]overlay=0:0:format=yuv420:eof_action=repeat[html]"
         )
     elif matte_index is not None:
         # 3-layer behind-subject only: Base -> Overlay -> Foreground Subject Cutout
         graph = (
-            f"[{base_label}]{_grade_prefix(grade)}format=yuv420p[graded];"
+            f"[{base_label}]{_grade_prefix(grade)}setpts=PTS-STARTPTS,format=yuv420p[graded];"
             f"{scrim}"
             f"{base}split=2[bg_l][fg_l];"
-            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p[ov];"
+            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p,fps=30,trim=start=0,setpts=PTS-STARTPTS,format=yuva420p[ov];"
             f"[bg_l][ov]overlay=0:0:format=yuv420:eof_action=repeat[with_back];"
             f"[{matte_index}:v]scale={width}:{height}:flags=bilinear,format=gray[m_gray];"
             f"[fg_l]format=yuva420p[fg_yuva];"
@@ -293,9 +295,9 @@ def composite_tail(
         )
     else:
         graph = (
-            f"[{base_label}]{_grade_prefix(grade)}format=yuv420p[graded];"
+            f"[{base_label}]{_grade_prefix(grade)}setpts=PTS-STARTPTS,format=yuv420p[graded];"
             f"{scrim}"
-            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p[ov];"
+            f"[{overlay_index}:v]scale={width}:{height}:flags=lanczos,format=yuva420p,fps=30,trim=start=0,setpts=PTS-STARTPTS,format=yuva420p[ov];"
             # Repeat the last captured frame. shortest=1 would end the scene when the movie is shorter.
             # A longer movie cannot extend the file: the encode command stops at the scene length.
             f"{base}[ov]overlay=0:0:format=yuv420:eof_action=repeat[html]"
@@ -664,6 +666,32 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
                 pass
 
 
+def _is_windows() -> bool:
+    return sys.platform == 'win32'
+
+
+def _run_capture_coro(coro):
+    """Run Playwright capture coroutine on a subprocess-capable event loop.
+
+    On Windows, ``asyncio.run()`` inherits whatever policy is active; under
+    ``WindowsSelectorEventLoopPolicy`` Playwright's subprocess spawn raises
+    ``NotImplementedError`` (PYTHON-FASTAPI-AQ). Explicitly use
+    ``ProactorEventLoop`` via ``asyncio.Runner`` on Windows.
+    """
+    if _is_windows():
+        proactor = getattr(asyncio, 'ProactorEventLoop', None)
+        if proactor is not None:
+            if hasattr(asyncio, 'Runner'):
+                with asyncio.Runner(loop_factory=proactor) as runner:
+                    return runner.run(coro)
+            loop = proactor()
+            try:
+                return loop.run_until_complete(coro)
+            finally:
+                loop.close()
+    return asyncio.run(coro)
+
+
 async def _bounded_capture(template: str, fill: dict, frames: int, fps: int, capture, *, entry: str = 'index.html'):
     if capture is not None:
         produced = capture(frames, fps)
@@ -756,7 +784,7 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
             temp_dir = Path(temp)
             token = _capture_out_dir.set(temp_dir)
             try:
-                produced = asyncio.run(asyncio.wait_for(
+                produced = _run_capture_coro(asyncio.wait_for(
                     _bounded_capture(template, fill, frames, fps, capture, entry=entry)
                     if entry != 'index.html'
                     else _bounded_capture(template, fill, frames, fps, capture),
