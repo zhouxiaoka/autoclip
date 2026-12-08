@@ -735,16 +735,42 @@ def _classify_landed_source(video, options=None):
 
 
 _NON_SPEECH_SUBTITLE_KEYS = frozenset({'danmaku', 'live_chat'})
+_CHINESE_SUBTITLE_SCRIPTS = {
+    'hans': 'hans', 'cn': 'hans', 'sg': 'hans',
+    'hant': 'hant', 'tw': 'hant', 'hk': 'hant', 'mo': 'hant',
+}
+
+
+def _chinese_subtitle_script(code):
+    language, _, suffix = code.partition('-')
+    if language == 'zh':
+        return _CHINESE_SUBTITLE_SCRIPTS.get(suffix.split('-', 1)[0])
+    return None
+
+
+def _chinese_subtitle_code(language, tracks, script, *, auto=False):
+    codes = {code.lower(): code for code in tracks}
+    exact = codes.get(language) or (codes.get(f'{language}-orig') if auto else None)
+    if exact:
+        return exact
+    for tag, code in codes.items():
+        if _chinese_subtitle_script(tag) == script:
+            return code
+    # An automatic track tagged only as Chinese can still be useful when script is absent.
+    return (codes.get('zh-orig') or codes.get('zh')) if auto else None
 
 
 def _platform_subtitle_code(info):
     """Language-matched manual subtitle code from yt-dlp info (not auto-captions or danmaku)."""
-    language = str((info or {}).get('language') or '').lower()
+    language = str((info or {}).get('language') or '').strip().lower()
     manual = {
         c: tracks
         for c, tracks in ((info or {}).get('subtitles') or {}).items()
         if str(c).lower() not in _NON_SPEECH_SUBTITLE_KEYS
     }
+    script = _chinese_subtitle_script(language)
+    if script:
+        return _chinese_subtitle_code(language, manual, script)
     return next(
         (c for c in manual if language and (c.lower() == language or c.lower().split('-')[0] == language)),
         None,
@@ -761,6 +787,9 @@ def _platform_auto_subtitle_code(info):
     }
     if not auto:
         return None
+    script = _chinese_subtitle_script(language)
+    if script:
+        return _chinese_subtitle_code(language, auto, script, auto=True)
     if language:
         lang_base = language.split('-')[0]
         for pred in (

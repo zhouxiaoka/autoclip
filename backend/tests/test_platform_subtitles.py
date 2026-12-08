@@ -1,4 +1,8 @@
 """Platform subtitles: manual preferred, matching-language automatic captions as 2-10 fallback (no network)."""
+from pathlib import Path
+
+import pytest
+
 from backend.services.studio import jobs
 from backend.utils import download_recovery
 
@@ -9,10 +13,10 @@ def _fake_download(monkeypatch, calls, text=SRT, *, text_by_auto=None):
     def fetch(url, options):
         is_auto = bool(options.get('writeautomaticsub'))
         calls.append((options['subtitleslangs'], is_auto))
-        folder, tpl = options['outtmpl'].rsplit('/', 1)
-        prefix = tpl.split('.%(ext)s')[0]
+        template = Path(options['outtmpl'])
+        prefix = template.name.split('.%(ext)s')[0]
         body = text_by_auto[is_auto] if text_by_auto is not None else text
-        open(f"{folder}/{prefix}.{options['subtitleslangs'][0]}.srt", 'w', encoding='utf-8').write(body)
+        template.with_name(f"{prefix}.{options['subtitleslangs'][0]}.srt").write_text(body, encoding='utf-8')
     monkeypatch.setattr(download_recovery, 'download_with_recovery', fetch)
 
 
@@ -64,6 +68,34 @@ def test_manual_stub_falls_back_to_matching_automatic_captions(monkeypatch, tmp_
     assert jobs._fetch_platform_subtitles('u', {}, info, tmp_path) == 'auto'
     assert calls == [(['zh-CN'], False), (['zh-Hans'], True)]
     assert (tmp_path / 'input.srt').exists()
+
+
+@pytest.mark.parametrize(('language', 'tracks', 'expected'), [
+    ('zh-CN', ['zh-TW', 'zh-Hans'], 'zh-Hans'),
+    ('zh-Hant', ['zh-Hans', 'zh-HK'], 'zh-HK'),
+])
+def test_manual_chinese_subtitles_match_equivalent_script_tags(monkeypatch, tmp_path, language, tracks, expected):
+    calls = []
+    _fake_download(monkeypatch, calls)
+    info = {'language': language, 'subtitles': dict.fromkeys(tracks, [{}])}
+    assert jobs._fetch_platform_subtitles('u', {}, info, tmp_path) == 'manual'
+    assert calls == [([expected], False)]
+    assert (tmp_path / 'input.srt').read_text(encoding='utf-8') == SRT
+
+
+@pytest.mark.parametrize(('tracks', 'expected'), [
+    (['zh-Hant-orig', 'zh-Hans'], 'zh-Hans'),
+    (['zh-Hant-orig', 'zh'], 'zh'),
+    (['zh-TW'], None),
+])
+def test_automatic_chinese_subtitles_avoid_the_other_script(monkeypatch, tmp_path, tracks, expected):
+    calls = []
+    _fake_download(monkeypatch, calls)
+    info = {'language': 'zh-CN', 'automatic_captions': dict.fromkeys(tracks, [{}])}
+    result = jobs._fetch_platform_subtitles('u', {}, info, tmp_path)
+    assert result == ('auto' if expected else False)
+    assert calls == ([([expected], True)] if expected else [])
+    assert (tmp_path / 'input.srt').exists() == bool(expected)
 
 
 def test_other_languages_or_unknown_language_keep_speech_recognition(monkeypatch, tmp_path):
