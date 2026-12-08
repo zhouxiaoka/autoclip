@@ -31,8 +31,18 @@ def _probe_legacy_source(path: Path, size: int, modified_ns: int) -> dict:
     return info
 
 
-def _legacy_preview_timeline(project_id, job):
+def _legacy_source_info(project_id):
     from backend.services.studio import jobs
+
+    try:
+        path = jobs.source(project_id)
+        stat = path.stat()
+        return _probe_legacy_source(path, stat.st_size, stat.st_mtime_ns)
+    except (OSError, ValueError, LookupError):
+        return {}
+
+
+def _legacy_preview_timeline(project_id, job, source_info=None):
     from backend.services.studio.models import Scene
     from backend.services.studio.packaging_render import timeline
     from backend.services.studio.render import clamp_scenes_to_video_stream
@@ -47,21 +57,25 @@ def _legacy_preview_timeline(project_id, job):
         return []
     if not scenes:
         return []
-    try:
-        path = jobs.source(project_id)
-        stat = path.stat()
-        info = _probe_legacy_source(path, stat.st_size, stat.st_mtime_ns)
-    except (OSError, ValueError, LookupError):
-        return timeline(scenes)
+    info = source_info() if source_info else _legacy_source_info(project_id)
     return timeline(clamp_scenes_to_video_stream(scenes, info))
 
 
-def public_job(project_id, job):
+def public_jobs(project_id, jobs):
+    # Reuse a failed probe for this workspace response only. A later refresh can retry.
+    @lru_cache(maxsize=1)
+    def source_info():
+        return _legacy_source_info(project_id)
+
+    return [public_job(project_id, job, source_info=source_info) for job in jobs]
+
+
+def public_job(project_id, job, *, source_info=None):
     public = {k: v for k, v in job.items() if k not in ('instance', 'snapshot')}
     if job.get('status') == 'completed' and re.fullmatch(r'[a-f0-9]{32}', job['job_id']):
         public['post'] = export_post(job)
         result = job.get('result') or {}
-        spans = job.get('preview_timeline') or result.get('preview_timeline') or _legacy_preview_timeline(project_id, job)
+        spans = job.get('preview_timeline') or result.get('preview_timeline') or _legacy_preview_timeline(project_id, job, source_info)
         if spans:
             public['preview_timeline'] = spans
         if 'preview_timeline' in result:

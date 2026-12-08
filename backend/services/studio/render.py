@@ -9,7 +9,6 @@ import subprocess
 import tempfile
 from pathlib import Path
 from backend.services.publish_export import ExportRequest, _build_filter, _load_srt_entries, _probe, resolve_cjk_font, slice_srt, subtitle_line_limit
-from backend.services.studio.caption_text import without_ending_punctuation
 from backend.services.studio.intelligence import text_json, validate_scenes
 from backend.services.studio.models import Draft, Scene
 from backend.services.studio.titles import template_filters
@@ -234,6 +233,29 @@ def _restore_source_captions(project_id, draft: Draft) -> Draft:
     return draft.model_copy(update={'packaging': pack.model_copy(update={'cues': cues})})
 
 
+def _stack_simultaneous_source_captions(draft: Draft) -> Draft:
+    pack = draft.packaging
+    if not (pack and pack.source_cue_line_limit):
+        return draft
+    grouped = {}
+    for cue in pack.cues:
+        grouped.setdefault((cue.start, cue.end), []).append(cue)
+    if len(grouped) == len(pack.cues):
+        return draft
+    # The burn-in renderer uses one fixed position. Combine simultaneous lines on that
+    # position while the saved editor cues and NLE tracks keep their separate identities.
+    cues = []
+    for rows in grouped.values():
+        cue = rows[0]
+        if len(rows) > 1:
+            cue = cue.model_copy(update={
+                'text': '\n'.join(row.text for row in rows),
+                'original': '\n'.join(row.original for row in rows if row.original),
+            })
+        cues.append(cue)
+    return draft.model_copy(update={'packaging': pack.model_copy(update={'cues': cues})})
+
+
 def _output_offsets(draft: Draft) -> list[float]:
     from backend.services.studio.packaging_render import timeline
     return [row[2] for row in timeline(draft.scenes)]
@@ -393,13 +415,7 @@ def render_draft(project_id, video, draft: Draft, job_id, progress, *, brand_out
     draft = recover_empty_packaging(project_id, draft, warnings)
     draft = _restore_source_captions(project_id, draft)
     draft = _translate_unedited_packaging_cues(draft, warnings)
-    if draft.strip_caption_punctuation and draft.packaging:
-        pack = draft.packaging
-        clean_cues = [
-            cue.model_copy(update={'text': without_ending_punctuation(cue.text), 'original': without_ending_punctuation(cue.original)})
-            for cue in pack.cues
-        ]
-        draft = draft.model_copy(update={'packaging': pack.model_copy(update={'cues': clean_cues})})
+    draft = _stack_simultaneous_source_captions(draft)
     keep_audio = draft.original_audio and audio.has_audio(video)
     if draft.original_audio and not keep_audio:
         warnings.append('原素材没有音轨，本次导出无声')
@@ -412,8 +428,6 @@ def render_draft(project_id, video, draft: Draft, job_id, progress, *, brand_out
     hook = '' if packaged else draft.hook
     if draft.language != 'source' and (hook or entries) and _needs_translation(draft.language, hook, entries):
         hook = _translate_hook_and_cues(draft.language, hook, entries, warnings)
-    if draft.strip_caption_punctuation:
-        entries = [{**entry, 'text': without_ending_punctuation(entry['text'])} for entry in entries]
     font = resolve_cjk_font()
     if hook and draft.title_style not in title_art.STYLES and not font:
         raise UserFacingError('缺少中文字体，无法烧录开头文字，请安装 Noto Sans CJK')
@@ -689,7 +703,10 @@ def _encode_draft(
                     for i, scene in enumerate(draft.scenes):
                         duration = audio.scene_duration(scene)
                         srt = folder / f'{i}.srt'
-                        body = slice_srt(entries, scene.start, scene.end, subtitle_line_limit(w, h, draft.subtitle_style))
+                        body = slice_srt(
+                            entries, scene.start, scene.end, subtitle_line_limit(w, h, draft.subtitle_style),
+                            strip_caption_punctuation=draft.strip_caption_punctuation,
+                        )
                         if body:
                             srt.write_text(body, encoding='utf-8')
                         title = folder / 'title.txt'
@@ -790,6 +807,7 @@ def _encode_draft(
                                 packaging_render.scene_ass(
                                     draft.packaging, draft.scenes, i, word_timing=project_word_timing,
                                     layout=draft.layout, width=w, height=h,
+                                    strip_caption_punctuation=draft.strip_caption_punctuation,
                                 ),
                                 encoding='utf-8',
                             )

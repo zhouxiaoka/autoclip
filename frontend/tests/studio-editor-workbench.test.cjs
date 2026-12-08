@@ -67,3 +67,11 @@ test('subtitle seeks always select the mapped scene and autoplay only on request
   assert.match(editor, /seekSourceTime\(target\.sourceTime, target\.sceneIndex, play\)/)
   assert.match(editor, /if \(autoPlay\) void v\.play\(\)/)
 })
+
+test('leaving full transcript mode discards invalid input before segmented edits can be made', () => {
+  const inspector = read('src/features/studio/editor/EditorInspector.tsx')
+  const change = inspector.slice(inspector.indexOf('const changeTranscriptMode'), inspector.indexOf('const handleCopyTranscript'))
+  assert.match(change, /setTranscriptInput\(null\)/)
+  assert.match(change, /setTranscriptError\(''\)/)
+  assert.match(inspector, /onChange=\{changeTranscriptMode\}/)
+})

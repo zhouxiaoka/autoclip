@@ -9,6 +9,8 @@ Widths count a full-width character (Han, kana, Hangul syllables) as 1 and Latin
 from __future__ import annotations
 
 import re
+from collections import defaultdict
+from hashlib import sha256
 from itertools import pairwise
 
 # CJK punctuation, kana, Han and full-width forms: one full-width cell each, written without
@@ -367,17 +369,41 @@ def line_count(text: str) -> int:
 
 def source_caption_pages(rows, line_limit):
     """Page original subtitles using the same source clock in preview and export."""
+    occurrences = defaultdict(int)
     for start, end, text in rows:
-        if end > start >= 0:
-            for a, b, page, _ in timed_screens(text, start, end, line_limit):
-                yield a, b, page.replace('\\N', '\n')
+        if not end > start >= 0:
+            continue
+        text = text.strip()
+        identity = sha256(f'{float(start):.9f}:{float(end):.9f}:{text}'.encode()).hexdigest()[:24]
+        occurrence = occurrences[identity]
+        occurrences[identity] += 1
+        for index, (a, b, page, _) in enumerate(timed_screens(text, start, end, line_limit)):
+            yield a, b, page.replace('\\N', '\n'), f'{identity}:{occurrence}:{index}'
 
 
 def source_captions_with_edits(rows, line_limit, edits):
     from backend.services.studio.models import PackagingCue
 
-    cues = {(cue.start, cue.end): cue for cue in edits}
-    for start, end, text in source_caption_pages(rows, line_limit):
-        if (start, end) not in cues:
-            cues[start, end] = PackagingCue(start=start, end=end, text=text[:600], original=text[:900])
-    return sorted(cues.values(), key=lambda cue: (cue.start, cue.end))
+    source = list(source_caption_pages(rows, line_limit))
+    by_id = {cue.source_page_id: cue for cue in edits if cue.source_page_id}
+    legacy_edits = [cue for cue in edits if not cue.source_page_id]
+    by_time = defaultdict(list)
+    if legacy_edits:
+        for start, end, text, page_id in source:
+            by_time[start, end].append((text, page_id))
+    unmatched = []
+    for edit in legacy_edits:
+        # Older saves identified pages by time. Prefer the saved original if two lines shared it.
+        candidates = [(text, page_id) for text, page_id in by_time[edit.start, edit.end] if page_id not in by_id]
+        match = next((page_id for text, page_id in candidates if text[:900] == edit.original), None)
+        if match is None and candidates:
+            match = candidates[0][1]
+        if match is None:
+            unmatched.append(edit)
+        else:
+            by_id[match] = edit.model_copy(update={'source_page_id': match})
+    cues = []
+    for start, end, text, page_id in source:
+        cue = by_id.pop(page_id, None)
+        cues.append(cue or PackagingCue(start=start, end=end, text=text[:600], original=text[:900], source_page_id=page_id))
+    return sorted([*cues, *unmatched, *by_id.values()], key=lambda cue: (cue.start, cue.end))

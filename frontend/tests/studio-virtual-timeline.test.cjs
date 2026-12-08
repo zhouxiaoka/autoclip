@@ -321,3 +321,32 @@ test('source-only edits preserve untouched subtitles in a recording with over 60
   assert.equal(packaging.cues.map(cue => cue.text).join('|'), 'Edited first cue|Edited second cue')
   assert.equal(vt.editableCaptionCues({ ...extended, packaging }, source).at(-1).text, 'Cue 699')
 })
+
+test('simultaneous source captions can be edited independently in segmented or full mode', () => {
+  const rows = [
+    { start: 3, end: 4, text: 'First speaker', source_page_id: 'first' },
+    { start: 3, end: 4, text: 'Second speaker', source_page_id: 'second' },
+  ]
+  const draft = { title: 'Clip', language: 'source', subtitles: true }
+  const full = vt.replaceTranscriptText(draft, rows, 'First speaker\nSecond edited', 18)
+  assert.equal(full.status, 'updated')
+  const refreshed = { ...draft, packaging: full.packaging }
+  const visible = vt.editableCaptionCues(refreshed, rows)
+  assert.deepEqual(Array.from(visible, cue => cue.text), ['First speaker', 'Second edited'])
+  const packaging = vt.upsertEditableCueText(refreshed, visible, visible[0], 'First edited', 18)
+  assert.deepEqual(Array.from(vt.editableCaptionCues({ ...draft, packaging }, rows), cue => cue.text), ['First edited', 'Second edited'])
+
+  const legacy = { ...draft, packaging: { ...full.packaging, cues: [
+    { start: 3, end: 4, text: 'Old edit', original: 'Second speaker' },
+  ] } }
+  assert.deepEqual(Array.from(vt.editableCaptionCues(legacy, rows), cue => cue.text), ['First speaker', 'Old edit'])
+})
+
+test('segmented edits target the selected cue in older packaged drafts with equal timestamps', () => {
+  const cues = [
+    { start: 3, end: 4, text: 'Old first', original: 'One' },
+    { start: 3, end: 4, text: 'Old second', original: 'Two' },
+  ]
+  const pack = vt.upsertEditableCueText({ packaging: { cues } }, cues, cues[1], 'Second edited')
+  assert.deepEqual(Array.from(pack.cues, cue => cue.text), ['Old first', 'Second edited'])
+})

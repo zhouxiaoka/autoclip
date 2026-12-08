@@ -24,7 +24,7 @@ import TemplateCloneModal from '../TemplateCloneModal'
 import type { FramingState } from '../DraftSettingsPanel'
 import { copyText } from '../outputShare'
 import FullTranscriptEditor from './FullTranscriptEditor'
-import { buildOpeningHeadlinePatch, cuesInPlaybackOrder, cuesInScenes, formatTranscriptText, replaceTranscriptText, upsertEditableCueText, withoutEndingPunctuation, type SubtitlePreviewPosition } from './virtualTimeline'
+import { buildOpeningHeadlinePatch, captionKey, cuesInPlaybackOrder, cuesInScenes, formatTranscriptText, replaceTranscriptText, upsertEditableCueText, withoutEndingPunctuation, type SubtitlePreviewPosition } from './virtualTimeline'
 
 export type InspectorTab = 'frame' | 'captions' | 'cover'
 
@@ -44,10 +44,6 @@ function autoGrowTextarea(el: HTMLTextAreaElement | null) {
   if (!el) return
   el.style.height = 'auto'
   el.style.height = `${el.scrollHeight}px`
-}
-
-function captionKey(cue: SubtitleCue) {
-  return `${cue.start}-${cue.end}`
 }
 
 export default function EditorInspector({
@@ -186,11 +182,17 @@ export default function EditorInspector({
     }
   }
 
-  const editCueText = (cue: SubtitleCue, value: string) => {
-    const key = captionKey(cue)
+  const editCueText = (cue: SubtitleCue, value: string, key: string) => {
     setEditingCue({ key, value })
     const nextPkg = upsertEditableCueText(draft, displayCues, cue, value, sourceLineLimit)
     if (nextPkg) patch({ packaging: nextPkg }, `cue:${key}`)
+  }
+
+  const changeTranscriptMode = (mode: 'segments' | 'full') => {
+    setEditingCue(null)
+    setTranscriptInput(null)
+    setTranscriptError('')
+    setTranscriptMode(mode)
   }
 
   const handleCopyTranscript = async () => {
@@ -452,7 +454,7 @@ export default function EditorInspector({
                     { value: 'segments', label: t('studio.workbench.transcript_segmented') },
                     { value: 'full', label: t('studio.workbench.transcript_full') },
                   ]}
-                  onChange={mode => { setEditingCue(null); setTranscriptMode(mode) }}
+                  onChange={changeTranscriptMode}
                 />
               </div>
               {editableTimeline && !fullTranscript && prevSourceCue && (
@@ -497,7 +499,7 @@ export default function EditorInspector({
               ) : (
                 <div className="studio-wb-transcript">
                   {displayCues.map((cue, idx) => {
-                    const cueKey = captionKey(cue)
+                    const cueKey = cue.source_page_id ?? `${captionKey(cue)}:${idx}`
                     const isActive = currentTime >= cue.start && currentTime <= cue.end
                     const isFirst = editableTimeline && idx === 0 && displayCues.length > 1
                     const isLast = editableTimeline && idx === displayCues.length - 1 && displayCues.length > 1
@@ -549,7 +551,7 @@ export default function EditorInspector({
                           }}
                           onBlur={() => setEditingCue(null)}
                           onChange={e => {
-                            editCueText(cue, e.target.value)
+                            editCueText(cue, e.target.value, cueKey)
                             autoGrowTextarea(e.currentTarget)
                           }}
                         />

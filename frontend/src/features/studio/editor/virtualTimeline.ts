@@ -322,7 +322,8 @@ export function upsertEditableCueText(
     Math.abs(c.start - targetCue.start) < 0.02 && Math.abs(c.end - targetCue.end) < 0.02
 
   if (draft.packaging?.cues?.length) {
-    const exact = draft.packaging.cues.findIndex(c => c === targetCue || (c.start === targetCue.start && c.end === targetCue.end))
+    const selected = draft.packaging.cues.findIndex(c => c === targetCue)
+    const exact = selected >= 0 ? selected : draft.packaging.cues.findIndex(c => c.start === targetCue.start && c.end === targetCue.end)
     const idx = exact >= 0 ? exact : draft.packaging.cues.findIndex(matchCue)
     if (idx >= 0) {
       return {
@@ -571,13 +572,34 @@ function withHiddenPunctuation(original: string, edited: string, strip?: boolean
 }
 
 const captionTimeKey = ({ start, end }: SubtitleCue) => `${start}:${end}`
+export const captionKey = (cue: SubtitleCue) => cue.source_page_id ?? captionTimeKey(cue)
 
-export function editableCaptionCues(draft: Draft | null, sourceCues: SubtitleCue[]): SubtitleCue[] {
+export function editableCaptionCues(draft: Pick<Draft, 'packaging'> | null, sourceCues: SubtitleCue[]): SubtitleCue[] {
   const pack = draft?.packaging
   if (!pack?.cues.length) return sourceCues
   if (!pack.source_cue_line_limit) return pack.cues
-  const cues = new Map(sourceCues.map(cue => [captionTimeKey(cue), cue]))
-  for (const cue of pack.cues) cues.set(captionTimeKey(cue), cue)
+  const cues = new Map(sourceCues.map(cue => [captionKey(cue), cue]))
+  const edited = new Set(pack.cues.filter(cue => cue.source_page_id).map(captionKey))
+  const sourceByTime = new Map<string, SubtitleCue[]>()
+  if (edited.size < pack.cues.length) {
+    for (const cue of sourceCues) {
+      const key = captionTimeKey(cue)
+      const sameTime = sourceByTime.get(key)
+      if (sameTime) sameTime.push(cue)
+      else sourceByTime.set(key, [cue])
+    }
+  }
+  for (const cue of pack.cues) {
+    if (cue.source_page_id) {
+      cues.set(captionKey(cue), cue)
+      continue
+    }
+    const candidates = (sourceByTime.get(captionTimeKey(cue)) ?? []).filter(source => !edited.has(captionKey(source)))
+    const matching = candidates.find(source => source.text.slice(0, 900) === cue.original) ?? candidates[0]
+    const key = captionKey(matching ?? cue)
+    edited.add(key)
+    cues.set(key, { ...cue, source_page_id: matching?.source_page_id })
+  }
   return Array.from(cues.values()).sort((a, b) => a.start - b.start || a.end - b.end)
 }
 
@@ -585,12 +607,19 @@ function applySourceCaptionEdits(
   draft: Draft, cues: ReadonlyArray<SubtitleCue>, edits: ReadonlyMap<SubtitleCue, string>, sourceLineLimit?: number,
 ): TranscriptReplacement {
   if (!edits.size) return { status: 'unchanged' }
-  const current = new Map((draft.packaging?.cues ?? []).map(cue => [captionTimeKey(cue), cue]))
+  const current = new Map((draft.packaging?.cues ?? []).map(cue => [captionKey(cue), cue]))
   for (const [cue, text] of edits) {
-    const key = captionTimeKey(cue)
-    const existing = current.get(key)
-    current.set(key, existing ? { ...existing, text } : {
-      start: cue.start, end: cue.end, text, original: cue.text.slice(0, 900),
+    const key = captionKey(cue)
+    const legacyKey = captionTimeKey(cue)
+    const legacy = current.get(legacyKey)
+    let existing = current.get(key)
+    if (!existing && legacy && legacy.text === cue.text) {
+      existing = legacy
+      current.delete(legacyKey)
+    }
+    current.set(key, {
+      ...existing, start: cue.start, end: cue.end, source_page_id: cue.source_page_id,
+      text, original: existing?.original ?? cue.text.slice(0, 900),
     })
   }
   if (current.size > 600) return { status: 'too_many_cues' }

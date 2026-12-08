@@ -296,7 +296,7 @@ def _nameplate(scene: _Scene, at: float, name: str, role: str, y: int, *, scale:
         scene.add(5, at, end, 'PlateRole', slide(y + role_off, 80) + _esc(role), carry=False)
 
 
-def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing: dict | list[dict] | None = None, *, titles_only: bool = False, layout: str | None = None, width: int = W, height: int = H) -> str:
+def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing: dict | list[dict] | None = None, *, titles_only: bool = False, layout: str | None = None, width: int = W, height: int = H, strip_caption_punctuation: bool = False) -> str:
     """ASS document for scene `index`; times are relative to that scene's start.
 
     Every caption screen is at most two lines (see caption_layout). Styles only change looks and
@@ -306,6 +306,7 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
     `titles_only` is that empty title layer with the caption rows left out.
     """
     from backend.services.studio.caption_layout import display_text, strip_speaker_prefix, timed_screens, width as text_width
+    from backend.services.studio.caption_text import strip_timed_ending, without_ending_punctuation
     rows = timeline(scenes)
     offset = rows[index][2]
     length = rows[index][1] - rows[index][0]
@@ -336,6 +337,9 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
             continue
         spoken = display_text(cue.text)
         original_line = display_text(cue.original)
+        same_language_source = packaging.source_cue_line_limit and packaging.source_language == packaging.audience_language
+        if interview and (original_line == spoken or same_language_source):
+            original_line = ''
         if interview and packaging.audience_language == 'zh' and not packaging.speaker_prefix:
             spoken = strip_speaker_prefix(spoken, cue.speaker)
         if not spoken and not original_line:
@@ -361,6 +365,9 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
                     anchor, y = ('\\an8', WIN_Y + WIN_H + 30) if packaging.burned_captions else ('\\an2', WIN_Y + WIN_H - 22)
                     orig_y = WIN_Y + WIN_H + 34
             for s, e, text, original in timed_screens(spoken, start, end, _limit(size, usable_w), original_line, _limit(orig_size, usable_w)):
+                if strip_caption_punctuation:
+                    text = without_ending_punctuation(text)
+                    original = without_ending_punctuation(original)
                 body = _esc_lines(text)
                 if style == 'spotlight':
                     body = _emphasize(body, tag_texts, accent)
@@ -382,7 +389,7 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
                 caption_style, size = {'boxed': ('CaptionBox', 58), 'cinematic': ('Cine', 64)}.get(style, ('Words', 82))
                 y = 1420
             for s, e, text, _ in timed_screens(spoken, start, end, _limit(size, usable_w) / 0.95):
-                body = _esc_lines(text)
+                body = _esc_lines(without_ending_punctuation(text) if strip_caption_punctuation else text)
                 if packaging.audience_language in non_karaoke_langs:
                     body = _emphasize(body, list(highlights), accent)
                 for word in highlights:
@@ -399,7 +406,8 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
             for n, phrase in enumerate(phrases):
                 p0 = phrase[0][0]
                 p1 = phrases[n + 1][0][0] if n + 1 < len(phrases) else phrase[-1][1] + .1
-                text = _esc(' '.join(token for _, _, token in phrase))
+                text = ' '.join(token for _, _, token in phrase)
+                text = _esc(without_ending_punctuation(text) if strip_caption_punctuation else text)
                 size = min(cine_cap, int(usable_w / max(text_width(text), 1)))
                 add_caption(1, p0, max(p1, p0 + .4), 'CineGlow', f'{{\\an2\\fs{size}\\pos({cx},{cine_y})\\blur8\\alpha&H70&\\fad(160,120)}}{text}')
                 add_caption(2, p0, max(p1, p0 + .4), 'Cine', f'{{\\an2\\fs{size}\\pos({cx},{cine_y})\\fad(160,120)}}{text}')
@@ -409,9 +417,14 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
         for chunk in _chunks(words):
             chunk_end = chunk[-1][1] + .05
             size = min(words_cap, int(usable_w / max(text_width(' '.join(word[2] for word in chunk)), 1)))
+            display_chunk = [(token, t0, t1) for t0, t1, token in chunk]
+            if strip_caption_punctuation:
+                display_chunk = strip_timed_ending(display_chunk)
             for j, (w0, _, _) in enumerate(chunk):
                 parts = []
-                for k, (_, _, token) in enumerate(chunk):
+                for k, (token, _, _) in enumerate(display_chunk):
+                    if not token:
+                        continue
                     active = k == j or token.strip('.,?!;:').lower() in highlights
                     parts.append(f'{{\\c{accent}}}{_esc(token)}{{\\c{WHITE}}}' if active else _esc(token))
                 stop = chunk[j + 1][0] if j + 1 < len(chunk) else chunk_end

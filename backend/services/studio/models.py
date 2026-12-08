@@ -95,6 +95,7 @@ class PackagingCue(BaseModel):
     end: float = Field(gt=0)
     text: str = Field(min_length=1, max_length=600)
     original: str = Field(default='', max_length=900)
+    source_page_id: str | None = Field(default=None, max_length=64, exclude_if=lambda value: value is None)
     emphasis: str = Field(default='', max_length=30)
     speaker: str = Field(default='', max_length=40)
 

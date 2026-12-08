@@ -90,3 +90,27 @@ def test_failed_legacy_source_probe_is_retried_then_cached(monkeypatch, tmp_path
     assert publishing._legacy_preview_timeline('p1', job)[1][2] == 3
     assert publishing._legacy_preview_timeline('p1', job)[1][2] == 1
     assert publishing._legacy_preview_timeline('p1', job)[1][2] == 1
+
+
+def test_workspace_shares_one_failed_probe_across_all_legacy_exports(monkeypatch, tmp_path):
+    from backend.services import publish_export
+    from backend.services.studio import jobs
+
+    source = tmp_path / 'source.mp4'
+    source.touch()
+    monkeypatch.setattr(jobs, 'source', lambda _: source)
+    monkeypatch.setattr(publishing, 'export_cover_file', lambda *_: tmp_path / 'missing.jpg')
+    calls = []
+
+    def probe(path):
+        calls.append(path)
+        return {} if len(calls) == 1 else {'video_duration': 10}
+
+    monkeypatch.setattr(publish_export, '_probe', probe)
+    history = [{'job_id': f'{i:032x}', 'status': 'completed', 'title': 'Old export',
+                'snapshot': {'scenes': [{'start': 9, 'end': 12}, {'start': 1, 'end': 2}]}}
+               for i in range(10)]
+    assert [job['preview_timeline'][1][2] for job in publishing.public_jobs('p1', history)] == [3] * 10
+    assert calls == [source]
+    assert [job['preview_timeline'][1][2] for job in publishing.public_jobs('p1', history)] == [1] * 10
+    assert calls == [source, source]

@@ -1024,7 +1024,7 @@ def workspace(project_id: str, db: Session = Depends(get_db)):
     resume_point = pipeline_resume.resume_point_for_project(project_id)
     config = project.processing_config or {}
     origin = 'obs' if config.get('import_source') == 'obs' else 'sample' if config.get('example') else 'user'
-    return {**data, 'resume_point': resume_point, 'material_origin': origin, 'import_source': config.get('import_source'), 'example_version': config.get('example_version'), 'jobs': [publishing.public_job(project_id, j) for j in data['jobs']]}
+    return {**data, 'resume_point': resume_point, 'material_origin': origin, 'import_source': config.get('import_source'), 'example_version': config.get('example_version'), 'jobs': publishing.public_jobs(project_id, data['jobs'])}
 
 @router.get('/{project_id}/source-preview')
 def source_preview_status(project_id: str, db: Session = Depends(get_db)):
@@ -1550,12 +1550,15 @@ def subtitles(project_id: str, db: Session = Depends(get_db), draft_id: Optional
         rows = [(to_seconds(e['start_time']), to_seconds(e['end_time']), e.get('text') or '')
                 for e in _load_srt_entries(project_id)]
     pages = (
-        ((cue.start, cue.end, cue.text) for cue in source_captions_with_edits(
+        ((cue.start, cue.end, cue.text, cue.source_page_id) for cue in source_captions_with_edits(
             rows, stored_limit, [PackagingCue.model_validate(c) for c in package['cues']],
         ))
         if stored_limit and package else source_caption_pages(rows, limit)
     )
-    return {'cues': [{'start': start, 'end': end, 'text': text} for start, end, text in pages], 'line_limit': limit}
+    return {'cues': [
+        {'start': start, 'end': end, 'text': text, **({'source_page_id': page_id} if page_id else {})}
+        for start, end, text, page_id in pages
+    ], 'line_limit': limit}
 
 
 @router.get('/framing/status')

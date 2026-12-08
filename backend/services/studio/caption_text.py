@@ -20,3 +20,19 @@ def ending_punctuation_span(text: str) -> tuple[int, int] | None:
 def without_ending_punctuation(text: str) -> str:
     span = ending_punctuation_span(text)
     return text[:span[0]] + text[span[1]:] if span else text
+
+
+def strip_timed_ending(rows):
+    """Remove terminal punctuation from tokens without changing their original time slots."""
+    span = ending_punctuation_span(''.join(token for token, _, _ in rows))
+    if not span:
+        return rows
+    start, end = span
+    cleaned, offset = [], 0
+    for token, t0, t1 in rows:
+        token_end = offset + len(token)
+        if start < token_end and end > offset:
+            token = token[:max(0, start - offset)] + token[max(0, end - offset):]
+        cleaned.append((token, t0, t1))
+        offset = token_end
+    return cleaned

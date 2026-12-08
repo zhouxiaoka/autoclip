@@ -210,8 +210,10 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     studioApi.framingStatus().then(status => setFraming(f => ({ ...f, status }))).catch(() => undefined)
   }, [projectId])
 
-  const effectiveCues = useMemo(() => editableCaptionCues(draft, captionPages.cues), [draft, captionPages.cues])
-  const sourceLineLimit = draft?.packaging?.source_cue_line_limit
+  const packaging = draft?.packaging
+  const effectiveCues = useMemo(() => editableCaptionCues({ packaging }, captionPages.cues), [packaging, captionPages.cues])
+  const previewCues = useMemo(() => cuesInScenes(effectiveCues, draft?.scenes ?? []), [effectiveCues, draft?.scenes])
+  const sourceLineLimit = packaging?.source_cue_line_limit
   const aspect = draft?.aspect
   const width = aspect === 'original' ? sourceSize.width : aspect === 'portrait' ? 1080 : 1920
   const height = aspect === 'original' ? sourceSize.height : aspect === 'portrait' ? 1920 : 1080
@@ -785,7 +787,10 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   const subtitlesOn = effectiveSubtitles(draft)
   const coverVariant = workspace.output_variants?.find(v => v.render_job_id === currentJob?.job_id && (!variantId || v.id === variantId))
-  const activeCue = effectiveCues.find(c => c.start <= currentTime && currentTime < c.end)
+  const activeCaption = previewCues
+    .filter(cue => cue.start <= currentTime && currentTime < cue.end)
+    .map(cue => draft.strip_caption_punctuation ? withoutEndingPunctuation(cue.text) : cue.text)
+    .join('\n')
   const shotMode = frameModeAt(scene, currentTime)
   const currentCropX = cropAt(scene, currentTime, draft.crop_x ?? 0.5)
   const canDragCrop = cropping && shotMode !== 'fit' && !!scene
@@ -1011,9 +1016,9 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
                     onTimeUpdate={handleTimeUpdate}
                   />
 
-                  {subtitlesOn && activeCue && (
+                  {subtitlesOn && activeCaption && (
                     <div className={`studio-caption-overlay studio-caption studio-caption--${draft.subtitle_style || 'clean'}`}>
-                      {draft.strip_caption_punctuation ? withoutEndingPunctuation(activeCue.text) : activeCue.text}
+                      {activeCaption}
                     </div>
                   )}
 
