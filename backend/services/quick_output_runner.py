@@ -144,13 +144,8 @@ def status(project_id: str, *, export_kits: bool = False) -> dict:
                 key = hashlib.sha256(fingerprint.encode()).hexdigest()[:16]
                 kit = video.parent / 'publish-kits' / f"{variant['id']}-{key}.zip"
                 if not kit.exists():
-                    kit.parent.mkdir(exist_ok=True)
                     strategy = platform_strategy(variant['strategy_id'])
-                    temporary, _ = publish_kit.kit_file(video, cover, post, strategy.label, english=strategy.audience_language == 'en')
-                    try:
-                        os.replace(temporary, kit)
-                    finally:
-                        temporary.unlink(missing_ok=True)
+                    publish_kit.export_kit_file(kit, video, cover, post, strategy.label, english=strategy.audience_language == 'en')
                 row['kit_path'] = str(kit)
         outputs.append(row)
     if producer_stopped:

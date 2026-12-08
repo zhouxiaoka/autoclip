@@ -126,8 +126,8 @@ export const PlatformAuthDialog: React.FC<{
     try {
       const next = await connectorsApi.getOverview(true)
       setOverview(next)
-      if (next.channels.upload_post.user) setUpUser(next.channels.upload_post.user)
-      if (next.channels.bluesky.handle && !bskyHandle) setBskyHandle(next.channels.bluesky.handle)
+      if (next?.channels?.upload_post?.user) setUpUser(next.channels.upload_post.user)
+      if (next?.channels?.bluesky?.handle && !bskyHandle) setBskyHandle(next.channels.bluesky.handle)
       return next
     } catch {
       return null
@@ -137,8 +137,8 @@ export const PlatformAuthDialog: React.FC<{
   useEffect(() => {
     if (initialOverview) {
       setOverview(initialOverview)
-      if (initialOverview.channels.upload_post.user) setUpUser(initialOverview.channels.upload_post.user)
-      if (initialOverview.channels.bluesky.handle) setBskyHandle(initialOverview.channels.bluesky.handle)
+      if (initialOverview.channels?.upload_post?.user) setUpUser(initialOverview.channels.upload_post.user)
+      if (initialOverview.channels?.bluesky?.handle) setBskyHandle(initialOverview.channels.bluesky.handle)
     }
   }, [initialOverview])
 
@@ -184,7 +184,7 @@ export const PlatformAuthDialog: React.FC<{
     setError(null)
     overseasTabTouchedRef.current = false
     const preferUploadPost = Boolean(
-      initialOverview?.channels.upload_post.configured && !initialOverview?.channels.zernio.configured,
+      initialOverview?.channels?.upload_post?.configured && !initialOverview?.channels?.zernio?.configured,
     )
     setOverseasTab(preferUploadPost ? 'upload_post' : 'zernio')
     if (!initialOverview) void refreshOverview()
@@ -200,7 +200,7 @@ export const PlatformAuthDialog: React.FC<{
   // Sync default overseas tab once overview finishes loading (without overriding manual tab selection)
   useEffect(() => {
     if (!open || !overview || overseasTabTouchedRef.current) return
-    if (overview.channels.upload_post.configured && !overview.channels.zernio.configured) {
+    if (overview.channels?.upload_post?.configured && !overview.channels?.zernio?.configured) {
       setOverseasTab('upload_post')
     }
   }, [open, overview])
@@ -248,10 +248,10 @@ export const PlatformAuthDialog: React.FC<{
   if (!open || !platform) return null
 
   const isOverseas = platform !== 'bilibili' && platform !== 'bluesky'
-  const biliChannel = overview?.channels.bilibili
-  const bskyChannel = overview?.channels.bluesky
-  const zernioChannel = overview?.channels.zernio
-  const upChannel = overview?.channels.upload_post
+  const biliChannel = overview?.channels?.bilibili
+  const bskyChannel = overview?.channels?.bluesky
+  const zernioChannel = overview?.channels?.zernio
+  const upChannel = overview?.channels?.upload_post
 
   const saveBiliCookie = async () => {
     const val = biliCookie.trim()

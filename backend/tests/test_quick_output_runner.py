@@ -96,6 +96,40 @@ def test_completed_status_exports_video_cover_and_copy_without_model_calls(data_
     assert quick.status('p1', export_kits=True)['outputs'][0]['kit_path'] != row['kit_path']
 
 
+def test_completed_status_exports_kit_when_tempdir_is_on_another_filesystem(data_dir, tmp_path, monkeypatch):
+    import errno
+    import os
+    from pathlib import Path
+
+    root = store.directory('p1'); (root / 'output' / 'studio').mkdir(parents=True)
+    video = root / 'output' / 'studio' / 'j1.mp4'; video.write_bytes(b'final-video')
+    state = {'generation': {'status': 'completed'}, 'analysis': None,
+             'jobs': [{'job_id': 'j1', 'status': 'completed', 'result': {'title': 'Docker Demo'}}],
+             'output_variants': [{'id': 'v1', 'strategy_id': 'youtube_long', 'status': 'completed', 'render_job_id': 'j1',
+                                  'post': {'title': 'Docker Demo', 'description': 'Cross-fs export', 'tags': ['Docker']}}]}
+    store.write('p1', state)
+    other_fs_tmp = tmp_path / 'container-tmp'
+    other_fs_tmp.mkdir()
+    monkeypatch.setattr(publish_kit.tempfile, 'tempdir', str(other_fs_tmp))
+
+    real_replace = os.replace
+
+    def cross_fs_replace(src, dst):
+        if Path(src).resolve().parent != Path(dst).resolve().parent:
+            raise OSError(errno.EXDEV, 'Invalid cross-device link', str(src), None, str(dst))
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(os, 'replace', cross_fs_replace)
+
+    result = quick.status('p1', export_kits=True)
+    kit_path = Path(result['outputs'][0]['kit_path'])
+    assert kit_path.is_file()
+    with zipfile.ZipFile(kit_path) as archive:
+        assert archive.read('Docker Demo.mp4') == b'final-video'
+    assert list(other_fs_tmp.iterdir()) == []
+    assert [p.name for p in kit_path.parent.iterdir()] == [kit_path.name]
+
+
 def test_cli_and_mcp_use_the_shared_quick_output_and_return_the_same_artifacts(imported, monkeypatch, capsys):
     from backend import cli, mcp_server
     source, srt, _ = imported

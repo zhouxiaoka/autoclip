@@ -1,11 +1,14 @@
 """Version-owned Studio covers, copy and ZIP files for each output variant."""
 from __future__ import annotations
 
+import errno
 import io
 import json
 import hashlib
 import logging
+import os
 import re
+import shutil
 import tempfile
 import zipfile
 from pathlib import Path
@@ -328,15 +331,78 @@ def _write_kit(target, video: Path, cover: Path | None, post: dict[str, Any], pl
     return f'{name}.zip'
 
 
-def kit_file(video: Path, cover: Path | None, post: dict[str, Any], platform_label: str, *, english: bool = False) -> tuple[Path, str]:
+def kit_file(
+    video: Path,
+    cover: Path | None,
+    post: dict[str, Any],
+    platform_label: str,
+    *,
+    english: bool = False,
+    directory: Path | None = None,
+) -> tuple[Path, str]:
     """Build on disk: a long video must not be duplicated into server memory for its download."""
-    with tempfile.NamedTemporaryFile(prefix='autoclip-kit-', suffix='.zip', delete=False) as temporary:
+    if directory is not None:
+        directory.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        prefix='autoclip-kit-',
+        suffix='.zip',
+        dir=directory,
+        delete=False,
+    ) as temporary:
         path = Path(temporary.name)
     try:
         return path, _write_kit(path, video, cover, post, platform_label, english=english)
     except BaseException:
         path.unlink(missing_ok=True)
         raise
+
+
+def _replace_file(source: Path, destination: Path) -> None:
+    try:
+        os.replace(source, destination)
+        return
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+    with tempfile.NamedTemporaryFile(
+        prefix='.autoclip-kit-',
+        suffix='.tmp',
+        dir=destination.parent,
+        delete=False,
+    ) as staged_file:
+        staged = Path(staged_file.name)
+    try:
+        shutil.copyfile(source, staged)
+        os.replace(staged, destination)
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
+
+
+def export_kit_file(
+    destination: Path,
+    video: Path,
+    cover: Path | None,
+    post: dict[str, Any],
+    platform_label: str,
+    *,
+    english: bool = False,
+) -> tuple[Path, str]:
+    """Write a publish-kit ZIP directly into destination's directory for atomic cross-mount safety."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary, name = kit_file(
+        video,
+        cover,
+        post,
+        platform_label,
+        english=english,
+        directory=destination.parent,
+    )
+    try:
+        _replace_file(temporary, destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return destination, name
 
 
 def kit_zip(video: Path, cover: Path | None, post: dict[str, Any], platform_label: str, *, english: bool = False) -> tuple[bytes, str]:

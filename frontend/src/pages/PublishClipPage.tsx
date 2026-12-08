@@ -232,10 +232,10 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const applyOverview = useCallback((data: ConnectorsOverview, autoSelectPlatform?: string) => {
     overviewReqRef.current += 1
     setOverview(data)
-    const upCh = data.channels.upload_post
-    const biliCh = data.channels.bilibili
-    const bskyCh = data.channels.bluesky
-    const zCh = data.channels.zernio
+    const upCh = data?.channels?.upload_post
+    const biliCh = data?.channels?.bilibili
+    const bskyCh = data?.channels?.bluesky
+    const zCh = data?.channels?.zernio
     setConfigured(Boolean(upCh?.configured))
     setBiliConfigured(Boolean(biliCh?.configured))
     setBskyConfigured(Boolean(bskyCh?.configured))
