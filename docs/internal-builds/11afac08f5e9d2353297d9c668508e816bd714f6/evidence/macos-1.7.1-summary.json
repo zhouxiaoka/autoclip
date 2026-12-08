@@ -1,0 +1,140 @@
+{
+  "version": "1.7.1",
+  "stage": "internal",
+  "commit": "11afac08f5e9d2353297d9c668508e816bd714f6",
+  "build_run_id": 48105740906,
+  "platform": "macos-arm64",
+  "os": "macOS 26.6.2 (Build 25G83) arm64",
+  "machine": "Apple Silicon Mac (native arm64, no emulation)",
+  "package": {
+    "file": "AutoClip Desktop_1.7.1_aarch64.dmg",
+    "sha256": "8052dc562d76d32358808ff47c32288214935a3d34b3c843a8c2301fc85c550b",
+    "codesign_strict_ok": true,
+    "native_binary_sha256": "c090658913ed641c3c0d68cde80cf6ce45ef9d15d3677faaca5c112c97ed02b8"
+  },
+  "live_endpoints": {
+    "health_version": "1.7.1",
+    "ytdlp_status_http": 200,
+    "ytdlp_active_version": "2026.08.19",
+    "publish_connectors_http": 200,
+    "import_queue_http": 200,
+    "retired_collections_http": 404,
+    "retired_pipeline_status_http": 404
+  },
+  "pr976_clean_first_import_audit": {
+    "watchdog_health_failures": 0,
+    "service_restarted_count": 0,
+    "ffprobe_timeout_count": 0,
+    "framing_installed_logged": true,
+    "orphans_after_close": 0
+  },
+  "extra_strict_slimdown_checks": {
+    "check_a_live_upgrade_legacy_migration": {
+      "status": "passed",
+      "migrated_legacy_project_and_clip_download_decode_errors": 0,
+      "retired_routes_404": true
+    },
+    "check_b_acsvgkit_6_in_2_title_art": {
+      "status": "passed",
+      "rendered_styles_png_bytes": {
+        "comic_v1": 44555,
+        "neon_v1": 35360,
+        "arena_v1": 38774,
+        "editorial_v6": 33523,
+        "pixel_v6": 45083,
+        "frosted_v6": 28366
+      }
+    },
+    "check_c_studio_editor_strip_punct_and_3_nle_exports": {
+      "status": "passed",
+      "strip_caption_punctuation_visual_verified": true,
+      "reexport_decode_errors": 0,
+      "nle_formats_verified": [
+        "edl",
+        "fcpxml",
+        "premiere_xml"
+      ]
+    },
+    "check_d_durable_queue_real_desktop_restart": {
+      "status": "passed",
+      "survived_items": [
+        "persist_item_1",
+        "persist_item_2"
+      ],
+      "after_delete_remaining_items": [
+        "persist_item_1"
+      ],
+      "orphans_after_both_closes": [
+        0,
+        0
+      ]
+    }
+  },
+  "cases": {
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-08T17:23:45Z"
+    },
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-08T17:23:44Z"
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-08T17:23:45Z",
+      "crash_reports": false,
+      "analytics_enabled": false
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-08T17:23:45Z",
+      "invalid_key_error_type": "invalid_key"
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-08T17:23:46Z",
+      "provider": "dashscope",
+      "probe_kind": "quick",
+      "blank_key_resave_preserved": true
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-08T17:27:41Z",
+      "template_id": "interview_zh",
+      "burned_captions": true,
+      "brand_outro": true,
+      "live_source_preview_http": 200,
+      "live_nle_edl_export_ok": true,
+      "bytes": 6380000,
+      "duration_sec": 45.9,
+      "decode_errors": 0
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-08T17:28:30Z",
+      "bytes": 6700000,
+      "duration_sec": 46.9,
+      "decode_errors": 0
+    },
+    "link_import": {
+      "status": "passed",
+      "completed_at": "2026-12-08T17:30:07Z",
+      "source": "public Bilibili video",
+      "bytes": 5770000,
+      "duration_sec": 30.09,
+      "decode_errors": 0
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-08T17:30:59Z",
+      "bytes": 1340000,
+      "duration_sec": 11.71,
+      "decode_errors": 0
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-08T17:30:59Z",
+      "all_outputs_decode_errors": 0
+    }
+  }
+}
