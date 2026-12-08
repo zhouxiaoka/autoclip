@@ -67,9 +67,7 @@ frontend/
 │   ├── components/         # 可复用组件
 │   │   ├── Header.tsx      # 页面头部
 │   │   ├── FileUpload.tsx  # 文件上传组件
-│   │   ├── ProjectCard.tsx # 项目卡片
-│   │   ├── ClipCard.tsx    # 视频片段卡片
-│   │   └── CollectionCard.tsx # 合集卡片
+│   │   └── ProjectCard.tsx # 项目卡片
 │   ├── pages/              # 页面组件
 │   │   ├── HomePage.tsx    # 项目首页
 │   │   └── ProjectDetailPage.tsx # 项目详情页
@@ -114,18 +112,6 @@ frontend/
 - 状态指示器
 - 快捷操作按钮
 - 进度条显示
-
-### ClipCard
-- 视频片段信息
-- 在线预览功能
-- 编辑和下载
-- 添加到合集
-
-### CollectionCard
-- 合集信息展示
-- 片段列表管理
-- 拖拽排序
-- 生成合集视频
 
 ## API 接口
 

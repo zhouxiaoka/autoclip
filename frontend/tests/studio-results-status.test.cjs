@@ -510,7 +510,7 @@ test('existing settings entries stay on their own failures', () => {
   assert.equal(labels(invalid).includes('重试'), false)
 })
 
-test('manual managed results count drafts separately, hide redundant source clips when drafts exist, and keep clip-only projects reachable', () => {
+test('manual managed results count Studio drafts only and never fall back to retired legacy ClipCard children', () => {
   const { Window } = require('happy-dom')
   const mixed = { drafts: [{ id: 'd1' }, { id: 'd2' }], clips: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }] }
   const view = (automatic, items) => {
@@ -522,7 +522,8 @@ test('manual managed results count drafts separately, hide redundant source clip
   assert.equal(document.querySelector('section').dataset.count, '2')
   assert.doesNotMatch(document.querySelector('.studio-result-grid').textContent, /source-card/)
   assert.equal(document.querySelector('details'), null)
-  assert.match(view(false, {clips: mixed.clips}).querySelector('.studio-result-grid').textContent, /source-card/)
+  assert.equal(view(false, { clips: mixed.clips }).querySelector('section').dataset.count, '0')
+  assert.doesNotMatch(view(false, { clips: mixed.clips }).querySelector('.studio-result-grid').textContent, /source-card/)
   assert.doesNotMatch(view(true, mixed).body.textContent, /source-card/)
 })
 

@@ -368,3 +368,83 @@ def test_bundled_example_project_migrates_seamlessly_to_studio(isolated_env):
         vid = client.get(f"/api/v1/studio/{project.id}/exports/{job['job_id']}/video")
         assert vid.status_code == 200
         assert len(vid.content) > 1000
+
+
+def test_filesystem_manifests_sanitized_collection_names_and_media_retry(
+    isolated_env, monkeypatch
+):
+    from backend.models.project import Project, ProjectStatus, ProjectType
+    from backend.services.studio import legacy_migration, store
+
+    _data_dir, db, client = isolated_env
+    monkeypatch.setattr(
+        "backend.services.publish_export._probe",
+        lambda _p: {"width": 1080, "height": 1920, "duration": 18.5},
+    )
+
+    project = Project(
+        id="fs-manifest-proj",
+        name="Filesystem Manifest Legacy",
+        status=ProjectStatus.COMPLETED,
+        project_type=ProjectType.DEFAULT,
+    )
+    db.add(project)
+    db.commit()
+
+    pdir = store.directory(project.id)
+    (pdir / "metadata").mkdir(parents=True, exist_ok=True)
+    (pdir / "output" / "clips").mkdir(parents=True, exist_ok=True)
+    (pdir / "output" / "collections").mkdir(parents=True, exist_ok=True)
+    (pdir / "output" / "clips" / "1_intro.mp4").write_bytes(b"clip1-bytes")
+    # Sanitized collection filename written by VideoProcessor for "Best:Of"
+    (pdir / "output" / "collections" / "Best_Of.mp4").write_bytes(b"col-bytes")
+
+    (pdir / "metadata" / "clips_metadata.json").write_text(
+        json.dumps(
+            [
+                {
+                    "id": "1",
+                    "generated_title": "Intro Clip",
+                    "start_time": "00:00:02,000",
+                    "end_time": "00:00:12,000",
+                    "final_score": "N/A",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    (pdir / "metadata" / "collections_metadata.json").write_text(
+        json.dumps(
+            [
+                {
+                    "id": "c1",
+                    "collection_title": "Best:Of",
+                    "collection_summary": "Summary",
+                    "clip_ids": ["1"],
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    # Simulate transient media link failure on first GET: drafts persist, media job retries on second GET.
+    calls = {"n": 0}
+    real_mat = legacy_migration._materialize_studio_video
+
+    def _flaky_mat(src, proj_dir, fname):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return False
+        return real_mat(src, proj_dir, fname)
+
+    monkeypatch.setattr(legacy_migration, "_materialize_studio_video", _flaky_mat)
+
+    first = client.get(f"/api/v1/studio/{project.id}").json()
+    # Single-clip collection and standalone clip with same member both migrate without collision!
+    assert len(first["drafts"]) == 2
+    assert len(first["jobs"]) == 1
+
+    second = client.get(f"/api/v1/studio/{project.id}").json()
+    assert len(second["drafts"]) == 2
+    assert len(second["jobs"]) == 2
+    assert second["jobs"][0]["result"]["duration"] == 18.5

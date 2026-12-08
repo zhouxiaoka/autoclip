@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { getLocale, t } from '../../i18n'
-import { ReactNode, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Project, Clip } from '../../store/useProjectStore'
+import { Project } from '../../store/useProjectStore'
 import { Btn, Section, Dialog, fmtDuration } from '../../ui'
 import { studioApi, errorText } from './api'
 import StudioTranscriptionRecovery, { type RecoveryTrigger } from './StudioTranscriptionRecovery'
@@ -21,7 +21,7 @@ import { displayedProgress, studioRunProgress } from './studioProgress'
 import { recordSuccess } from './etaModel'
 import { settingsReturnUrl } from './settingsReturn'
 import { useWorkspace } from './useWorkspace'
-import { Scene, Draft, type OutputVariant, type Workspace } from './types'
+import { Scene, Draft, type OutputVariant } from './types'
 import ExportHistory from './ExportHistory'
 import PlanEditDialog from './PlanEditDialog'
 import PlanSummary from './PlanSummary'
@@ -101,7 +101,7 @@ function GameplayReview({ projectId, variants, drafts }: { projectId: string; va
   </>
 }
 
-export default function StudioResults({ project, children, renderClipList, onCreateCollection, onReload }: { project: Project; children?: ReactNode; renderClipList?: (workspace: Workspace) => ReactNode; onCreateCollection: () => void; onReload: () => void }) {
+export default function StudioResults({ project, onReload }: { project: Project; onCreateCollection?: () => void; onReload: () => void }) {
   useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
@@ -134,17 +134,15 @@ export default function StudioResults({ project, children, renderClipList, onCre
   const standaloneDrafts = (!automatic || variants.length === 0 || shortHighlightsOnly)
     ? workspace.drafts.filter(d => !variantDraftIds.has(d.id))
     : []
-  const legacyCount = (project.clips?.length || 0) + (project.collections?.length || 0)
-  const isClipProject = !automatic && !managed && variants.length === 0 && legacyCount > 0
-  const showDraftList = !isClipProject && (standaloneDrafts.length > 0 || (!automatic && variants.length > 0))
+  const showDraftList = standaloneDrafts.length > 0 || (!automatic && variants.length > 0)
   const visibleStandaloneDrafts = showDraftList ? standaloneDrafts : []
   const completedExportCount = (workspace.jobs || []).filter(j => j.status === 'completed').length
   const resultCount = variants.length > 0
     ? (automatic && !shortHighlightsOnly ? variants.length : variants.length + standaloneDrafts.length)
-    : (showDraftList ? standaloneDrafts.length : legacyCount)
-  const sourceCount = workspace.events.length + (showDraftList ? legacyCount : (project.clips?.length || 0))
+    : standaloneDrafts.length
+  const sourceCount = workspace.events.length
   const hideLegacy = legacyEntrypointsHidden(flagEnabled('hide_legacy_entrypoints'), managed || automatic)
-  const noteLegacy = (action: 'plan_adjust' | 'collection' | 'export_confirm') => trackLegacyEntry({ legacy_action: action }, flagAssigned('hide_legacy_entrypoints'))
+  const noteLegacy = (action: 'plan_adjust' | 'export_confirm') => trackLegacyEntry({ legacy_action: action }, flagAssigned('hide_legacy_entrypoints'))
   const taskFailed = workspace.analysis?.status === 'failed' || workspace.generation?.status === 'failed'
   const seenStatus = useRef<Record<string, string>>({})
   const [liveFailure, setLiveFailure] = useState(false)
@@ -329,7 +327,6 @@ export default function StudioResults({ project, children, renderClipList, onCre
     setAiSettings(saved)
     await studioApi.retry(project.id, { retry_kind: 'switch_model' })
   }
-  const createLegacy = (clip: Clip) => act(clip.id, async()=>{const draft=await studioApi.create(project.id,[clip.id],clip.generated_title||clip.title||t("新成片"));navigate(`/project/${project.id}/studio/${draft.id}`)})
   const genDone = workspace.generation?.status === 'completed' || workspace.generation?.status === 'partial'
   const [bannerDismissed, setBannerDismissed] = useState(false)
   const showMorePlatform = automatic && genDone && !bannerDismissed && !morePlatformBannerSeen()
@@ -372,7 +369,7 @@ export default function StudioResults({ project, children, renderClipList, onCre
     {!(workspace.analysis?.status==='awaiting_confirmation' && !variants.length && !workspace.drafts.length && !project.clips?.length && !project.collections?.length) && <Section title={t("剪辑与成片")} count={project.clipsIncomplete && !automatic && !showDraftList ? undefined : resultCount} description={[REPLAY_SOURCE_LABELS[workspace.import_source || (workspace.material_origin === 'obs' ? 'obs' : '')], automatic ? ((incompletePackaging || shortHighlightsOnly || (workspace.generation?.status === 'completed' && (workspace.generation?.not_redone_failed_count ?? 0) > 0)) ? generationDescription : undefined) : showDraftList ? (sourceDuration != null ? t('原素材 {{duration}}', { duration: fmtDuration(sourceDuration) }) : undefined) : undefined].filter(Boolean).join(' · ') || undefined} right={<div className="studio-actions">
         {automatic && workspace.plan?.content_type === 'gameplay' && <GameplayReview key={project.id} projectId={project.id} variants={variants} drafts={workspace.drafts} />}
         {canRemake && <Btn size="sm" disabled={loading || workspace.analysis?.status === 'running'} onClick={() => openRemake(alreadyPlatforms.length ? alreadyPlatforms : [morePlatformId])}>{t('重做')}</Btn>}
-        {!automatic && completedExportCount > 0 && <Btn size="sm" onClick={()=>setHistory(true)}>{t("导出记录")} <span className="ac-mono">{completedExportCount}</span></Btn>}{!managed && !hideLegacy && <Btn size="sm" onClick={()=>{ noteLegacy('collection'); onCreateCollection() }}>{t("新建合集")}</Btn>}</div>}>
+        {!automatic && completedExportCount > 0 && <Btn size="sm" onClick={()=>setHistory(true)}>{t("导出记录")} <span className="ac-mono">{completedExportCount}</span></Btn>}</div>}>
       {progress && <div className="ac-empty studio-processing">
         <div className="studio-progress" role="progressbar" aria-busy={progress.indeterminate || undefined} aria-valuenow={progress.indeterminate ? undefined : progress.percent} aria-valuemin={progress.indeterminate ? undefined : 0} aria-valuemax={progress.indeterminate ? undefined : 100} aria-valuetext={t(progress.label)}>
           <div className="studio-progress-track"><div className={`studio-progress-fill${progress.indeterminate ? ' studio-progress-fill--busy' : ''}`} style={progress.indeterminate ? undefined : { width: `${progress.percent}%` }} /></div>
@@ -425,7 +422,7 @@ export default function StudioResults({ project, children, renderClipList, onCre
       </div>}
       {error && <div className="ac-empty"><b>{t("成片草稿加载失败")}</b>{t(error)}<Btn onClick={refresh}>{t("重试")}</Btn></div>}
       <div className="ac-grid-3 studio-result-grid">{[...variants].sort((a, b) => Number(a.status === 'on_demand') - Number(b.status === 'on_demand')).map(variant => <OutputVariantCard key={variant.id} projectId={project.id} variant={variant} draft={variantDraft(variant.draft_id)} job={variantJob(variant.render_job_id)} billable={billable > 0} recommendation={{ recommended_template: workspace.generation?.recommended_template, accepted_recommendation: workspace.generation?.accepted_recommendation }} onRetry={()=>act(`retry-${variant.id}`, async()=>{await studioApi.retryOutputVariant(project.id, variant.id)})} onProduce={()=>act(`produce-${variant.id}`, async()=>{await studioApi.produceOutputVariant(project.id, variant.id, variant.strategy_id)})}/>)}{visibleStandaloneDrafts.map(d => <DraftResultCard key={d.id} projectId={project.id} draft={d} jobs={workspace.jobs}
-        onEdit={()=>navigate(`/project/${project.id}/studio/${d.id}`)} allowExport={!hideLegacy} onExport={()=>{ noteLegacy('export_confirm'); setExporting(d) }} onHistory={()=>setHistory(true)} />)}{loaded && !automatic && !showDraftList && (renderClipList ? renderClipList(workspace) : children)}</div>
+        onEdit={()=>navigate(`/project/${project.id}/studio/${d.id}`)} allowExport={!hideLegacy} onExport={()=>{ noteLegacy('export_confirm'); setExporting(d) }} onHistory={()=>setHistory(true)} />)}</div>
       {!project.clipsIncomplete&&!loading&&!error&&!taskFailed&&workspace.generation?.status!=='rendering'&&!variants.length&&!workspace.drafts.length&&!project.clips?.length&&!project.collections?.length&&workspace.analysis?.status!=='running'&&!sourceUnusable&&!cookieRecovery&&<div className="ac-empty"><b>{t("暂时没有可用成片")}</b>{managed?t("可以重试，或修改制作方案。"):t("可调整最低评分后重试内容处理。")}</div>}
     </Section>}
     {showMorePlatform && genDone && <div className="studio-more-platform" role="status" data-testid="t1-more-platform">
@@ -439,8 +436,6 @@ export default function StudioResults({ project, children, renderClipList, onCre
     {((!automatic && !(variants.length || workspace.drafts.length)) || (automatic && (variants.length === 0 || shortHighlightsOnly) && workspace.events.length > 0)) && (sourceCount > 0 || workspace.analysis?.coverage) && <details className="studio-details studio-source-details" open={workspace.events.length > 0}><summary>{visual ? t('高光片段') : t('来源片段')} <span className="ac-mono">{sourceCount}</span></summary>
       {workspace.analysis?.coverage && <p className="studio-muted">{workspace.analysis.coverage.note}</p>}
       {workspace.events.map(e=><div className="studio-source-row" key={e.id}><div><b>{e.label}</b><p className="studio-muted">{t('{{start}}–{{end}} 秒', { start: e.start.toFixed(1), end: e.end.toFixed(1) })} · {e.evidence}</p></div><div className="studio-actions"><Btn size="sm" onClick={()=>setPreview(e)}>{t("查看原片")}</Btn><Btn size="sm" disabled={!!busy} loading={busy===e.id} onClick={()=>act(e.id,async()=>{const d=await studioApi.eventDraft(project.id,e.id);navigate(`/project/${project.id}/studio/${d.id}`)})}>{t("用于新成片")}</Btn></div></div>)}
-      {showDraftList && loaded && legacyCount > 0 && <div className="ac-grid-3 studio-result-grid studio-source-grid">{children}</div>}
-      {!showDraftList && project.clips?.map(c=><div className="studio-source-row" key={c.id}><div><b>{c.generated_title||c.title}</b><p className="studio-muted">{c.start_time}–{c.end_time}</p></div><Btn size="sm" disabled={!!busy} loading={busy===c.id} onClick={()=>createLegacy(c)}>{t("用于新成片")}</Btn></div>)}
     </details>}
     <ExportHistory projectId={project.id} jobs={workspace.jobs} variants={workspace.output_variants} open={history} onClose={()=>setHistory(false)}/>
     <Dialog open={!!preview} title={preview?.label||t("原片")} onClose={()=>setPreview(null)}>{preview&&<video key={preview.id} controls preload="metadata" className="studio-source-video" src={`${studioApi.source(project.id)}#t=${preview.start},${preview.end}`}/>}<p className="studio-muted">{preview?.evidence}</p></Dialog>

@@ -5,7 +5,7 @@ import { observeDownload, observeMediaResponse, observeOperation } from '../anal
 import { captureBusinessEvent } from '../analytics/posthog'
 import { projectProperties } from '../analytics/workflow'
 import { t } from '../i18n'
-import { Clip, Collection, Project } from '../store/useProjectStore'
+import { Clip, Project } from '../store/useProjectStore'
 import { apiConfigManager } from '../utils/apiConfig'
 import { errorHandler } from '../utils/errorHandler'
 
@@ -499,51 +499,6 @@ export const projectApi = {
     })
   },
 
-  getCollections: async (projectId: string): Promise<any[]> => {
-    try {
-      const response = await api.get(`/collections/?project_id=${projectId}`)
-      const collections = (response as any).items || response || []
-      return collections.map((collection: any) => ({
-        id: collection.id,
-        collection_title: collection.name || collection.collection_title || '',
-        collection_summary: collection.description || collection.collection_summary || '',
-        clip_ids: collection.clip_ids || collection.metadata?.clip_ids || [],
-        collection_type: collection.collection_type || 'ai_recommended',
-        created_at: collection.created_at,
-        project_id: collection.project_id,
-        thumbnail_path: collection.thumbnail_path,
-      }))
-    } catch {
-      return []
-    }
-  },
-
-  updateClip: (projectId: string, clipId: string, updates: Partial<Clip>): Promise<Clip> =>
-    api.patch(`/projects/${projectId}/clips/${clipId}`, updates),
-  updateClipTitle: async (clipId: string, title: string): Promise<any> => api.patch(`/clips/${clipId}/title`, { title }),
-  generateClipTitle: async (clipId: string): Promise<{ clip_id: string; generated_title: string; success: boolean }> =>
-    api.post(`/clips/${clipId}/generate-title`),
-  createCollection: (
-    projectId: string,
-    data: { collection_title: string; collection_summary: string; clip_ids: string[] },
-  ): Promise<Collection> =>
-    api.post('/collections/', {
-      project_id: projectId,
-      name: data.collection_title,
-      description: data.collection_summary,
-      clip_ids: data.clip_ids,
-      collection_type: 'manual',
-    }),
-  updateCollection: (_projectId: string, collectionId: string, updates: Partial<Collection>): Promise<Collection> =>
-    api.put(`/collections/${collectionId}`, updates),
-  reorderCollectionClips: (projectId: string, collectionId: string, clipIds: string[]): Promise<Collection> =>
-    api.patch(`/projects/${projectId}/collections/${collectionId}/reorder`, clipIds),
-  deleteCollection: (_projectId: string, collectionId: string): Promise<{ message: string; deleted_collection: string }> =>
-    api.delete(`/collections/${collectionId}`),
-  generateCollectionTitle: (collectionId: string): Promise<{ collection_id: string; generated_title: string; success: boolean }> =>
-    api.post(`/collections/${collectionId}/generate-title`),
-  updateCollectionTitle: (collectionId: string, title: string): Promise<{ collection_id: string; title: string; success: boolean }> =>
-    api.put(`/collections/${collectionId}/title`, { title }),
   downloadClip: (projectId: string, clipId: string): Promise<Blob> =>
     observeDownload({ project_id: projectId, artifact_type: 'clip' }, () =>
       api.get<unknown, Blob>(`/files/projects/${projectId}/clips/${clipId}`, { responseType: 'blob' }),
@@ -552,8 +507,6 @@ export const projectApi = {
     observeDownload({ project_id: projectId, artifact_type: 'collection' }, () =>
       api.get<unknown, Blob>(`/files/projects/${projectId}/collections/${collectionId}`, { responseType: 'blob' }),
     ),
-  generateCollectionVideo: (projectId: string, collectionId: string) =>
-    api.post(`/projects/${projectId}/collections/${collectionId}/generate`),
 
   downloadVideo: async (projectId: string, clipId?: string, collectionId?: string) => {
     const query = clipId
