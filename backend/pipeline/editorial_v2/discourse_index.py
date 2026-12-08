@@ -18,7 +18,10 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover - optional in minimal portable runtimes
+    np = None  # type: ignore[assignment]
 
 from backend.pipeline.quality import to_seconds
 
@@ -169,6 +172,14 @@ def normalize_srt_rows(srt_entries: Sequence[dict[str, Any]]) -> list[dict[str, 
 
 
 def _resolve_ffmpeg_bin() -> str | None:
+    try:
+        from backend.utils.ffmpeg_utils import get_ffmpeg_path
+
+        resolved = get_ffmpeg_path()
+        if resolved:
+            return resolved
+    except Exception:  # noqa: BLE001 - fall back to PATH lookup
+        pass
     return shutil.which("ffmpeg")
 
 
@@ -177,14 +188,14 @@ def build_voice_valley_index(
     *,
     min_valley_sec: float = 0.18,
     frame_ms: float = _FRAME_MS,
-) -> tuple[list[VoiceValley], float, np.ndarray | None]:
+) -> tuple[list[VoiceValley], float, Any]:
     """Single-pass 16kHz mono 280-3400Hz voice-band RMS valley detector.
 
     Returns ``(valleys, bgm_bed_ratio, pcm_float32_or_none)``.
     Gracefully falls back to ``([], 0.0, None)`` when ``media_path`` is None,
-    missing, unreadable, or ``ffmpeg`` is unavailable.
+    missing, unreadable, ``numpy`` is absent, or ``ffmpeg`` is unavailable.
     """
-    if media_path is None:
+    if media_path is None or np is None:
         return [], 0.0, None
     path = Path(media_path)
     if not path.is_file():
@@ -428,7 +439,7 @@ def _cluster_acoustic_speakers(features: np.ndarray) -> tuple[list[str], float]:
     ``0.22``, returns empty labels so similar voices are never mislabeled.
     """
     n = len(features)
-    if n < 4:
+    if np is None or n < 4:
         return [""] * n, 0.0
 
     mean = np.mean(features, axis=0)
@@ -436,11 +447,12 @@ def _cluster_acoustic_speakers(features: np.ndarray) -> tuple[list[str], float]:
     std = np.where(std < 1e-6, 1.0, std)
     z = (features - mean) / std
 
-    # Deterministic initialization: two farthest points in z-space
-    dists = np.linalg.norm(z[:, None, :] - z[None, :, :], axis=2)
-    flat_idx = int(np.argmax(dists))
-    c0_idx, c1_idx = divmod(flat_idx, n)
-    if c0_idx == c1_idx:
+    # Deterministic O(N) farthest-first initialization (avoids O(N^2) dense pairwise tensor)
+    d_from_zero = np.linalg.norm(z - z[0], axis=1)
+    c0_idx = int(np.argmax(d_from_zero))
+    d_from_c0 = np.linalg.norm(z - z[c0_idx], axis=1)
+    c1_idx = int(np.argmax(d_from_c0))
+    if c0_idx == c1_idx or float(d_from_c0[c1_idx]) < 1e-8:
         return [""] * n, 0.0
 
     centroids = np.stack([z[c0_idx].copy(), z[c1_idx].copy()], axis=0)
@@ -462,11 +474,20 @@ def _cluster_acoustic_speakers(features: np.ndarray) -> tuple[list[str], float]:
     if count0 == 0 or count1 == 0:
         return [""] * n, 0.0
 
-    # Compute mean silhouette score
+    # Compute mean silhouette score on at most 256 deterministic samples (O(1) bounded memory)
+    if n > 256:
+        sample_idx = np.linspace(0, n - 1, 256, dtype=np.int32)
+        z_s = z[sample_idx]
+        l_s = labels[sample_idx]
+    else:
+        z_s = z
+        l_s = labels
+    m = len(z_s)
+    dists = np.linalg.norm(z_s[:, None, :] - z_s[None, :, :], axis=2)
     sil_scores: list[float] = []
-    for i in range(n):
-        same = (labels == labels[i]) & (np.arange(n) != i)
-        other = labels != labels[i]
+    for i in range(m):
+        same = (l_s == l_s[i]) & (np.arange(m) != i)
+        other = l_s != l_s[i]
         a_i = float(np.mean(dists[i, same])) if np.any(same) else 0.0
         b_i = float(np.mean(dists[i, other])) if np.any(other) else 0.0
         denom = max(a_i, b_i, 1e-8)

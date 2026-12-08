@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
-import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -15,57 +13,6 @@ from backend.pipeline.editorial_v2.engine import find_editorial_clips
 from backend.pipeline.quality import to_seconds, to_srt_time
 from backend.services import simple_pipeline_adapter as adapter_mod
 from backend.services.studio import intelligence, jobs, models, preflight
-
-_YT_FIXTURES_DIR = Path(
-    "/Users/zhoukk/ProductOps/autoclip/reports/automotion_v8_phase2_benchmark/yt_sources"
-)
-_ZH_INTERVIEW_FIXTURE = _YT_FIXTURES_DIR / "Q5qvNk4hPTQ_full_base.txt"
-_EN_PODCAST_FIXTURE = _YT_FIXTURES_DIR / "oXqDllZfe5g.en-orig.json3"
-_ZH_LINE_RE = re.compile(r"^\[\s*([0-9.]+)\s*-\s*([0-9.]+)\s*\]\s*(.+?)\s*$")
-
-
-def _parse_zh_txt_fixture(path: Path) -> list[dict[str, Any]]:
-    entries: list[dict[str, Any]] = []
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
-        m = _ZH_LINE_RE.match(raw_line.strip())
-        if not m:
-            continue
-        start, end, text = float(m.group(1)), float(m.group(2)), m.group(3).strip()
-        if not text:
-            continue
-        entries.append(
-            {
-                "index": len(entries) + 1,
-                "start_time": to_srt_time(start),
-                "end_time": to_srt_time(max(end, start + 0.05)),
-                "text": text,
-            }
-        )
-    return entries
-
-
-def _parse_json3_fixture(path: Path) -> list[dict[str, Any]]:
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    entries: list[dict[str, Any]] = []
-    for ev in payload.get("events") or []:
-        segs = ev.get("segs")
-        if not segs:
-            continue
-        text = "".join(str(s.get("utf8") or "") for s in segs).replace("\n", " ").strip()
-        text = re.sub(r"\s+", " ", text)
-        if not text:
-            continue
-        start = float(ev.get("tStartMs", 0)) / 1000.0
-        dur = float(ev.get("dDurationMs", 1500)) / 1000.0
-        entries.append(
-            {
-                "index": len(entries) + 1,
-                "start_time": to_srt_time(start),
-                "end_time": to_srt_time(start + max(0.2, dur)),
-                "text": text,
-            }
-        )
-    return entries
 
 
 def _synthetic_interview_srt() -> list[dict[str, Any]]:
@@ -333,20 +280,28 @@ def test_local_fallback_slicer_uses_editorial_v2_envelope_and_turn_boundaries() 
     assert all(c["score_source"] == "local_fallback" for c in clips)
 
 
-@pytest.mark.skipif(
-    not _EN_PODCAST_FIXTURE.is_file(),
-    reason="Local real-transcript benchmark fixture oXqDllZfe5g.en-orig.json3 not present",
-)
-def test_real_transcript_oXqDllZfe5g_host_preamble_rescued_by_shift_to_answer(
+def test_en_podcast_45s_host_preamble_rescued_by_shift_to_answer(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    entries = _parse_json3_fixture(_EN_PODCAST_FIXTURE)
-    # Slice around the 45s Stripe power-law host preamble (2013.61s - 2060.01s)
-    # plus Sam Altman's substantive answer (2060.01s - 2120.0s) and surrounding context.
-    window_entries = [
-        e for e in entries if 1960.0 <= to_seconds(e["start_time"]) <= 2160.0
+    # Self-contained dual-host podcast fixture modeling a 46s data-packed host preamble
+    # (2013.6s - 2060.0s) followed by the guest's substantive answer (2060.5s - 2105.0s).
+    raw_rows = [
+        (1990.0, 2002.0, ">> Earlier we talked about how fast coding agents are improving."),
+        (2002.5, 2013.0, ">> Totally, the developer adoption curve has been wild."),
+        (2013.6, 2022.0, ">> Yeah, it seems like there is a very strong power law in terms of super users."),
+        (2022.0, 2032.0, "Some companies are getting huge value while enterprise diffusion still lags."),
+        (2032.0, 2044.2, "I think top startups spend 1% of revenue while average corporations spend 0.1% on tokens."),
+        (2044.2, 2054.0, "Do you expect the power law to remain driven by super empowered builders?"),
+        (2054.0, 2060.0, "Do do you expect it to become more diffused?"),
+        (2060.5, 2074.0, ">> I think every company is going to use massively more compute and tokens over the next few years."),
+        (2074.0, 2089.0, "The real bottleneck right now is not distribution, it is imagination and workflow redesign."),
+        (2089.0, 2105.0, "We are just not being that creative yet in the scale of our ambition with these models."),
+        (2107.0, 2116.0, ">> Another version of this question is how pricing models evolve next year."),
     ]
-    assert len(window_entries) >= 40
+    window_entries = [
+        {"index": i, "start_time": to_srt_time(s), "end_time": to_srt_time(e), "text": txt}
+        for i, (s, e, txt) in enumerate(raw_rows, 1)
+    ]
 
     def mock_llm_returns_host_preamble(_prompt: str, payload: dict[str, Any]) -> dict[str, Any]:
         rows_text = str(payload.get("rows") or "")
@@ -376,7 +331,7 @@ def test_real_transcript_oXqDllZfe5g_host_preamble_rescued_by_shift_to_answer(
                     "standalone_score": 0.90,
                     "has_substantive_answer": True,
                     "title": "企业AI幂律会持续吗",
-                    "reason": "主持人抛出Stripe与普通企业AI支出差距的关键提问",
+                    "reason": "主持人抛出头部公司与普通企业AI支出差距的关键提问",
                 }
             ]
         }
@@ -393,11 +348,11 @@ def test_real_transcript_oXqDllZfe5g_host_preamble_rescued_by_shift_to_answer(
     v2 = clip["editorial_v2"]
     assert v2["verified"] is True
     assert v2["verifier_action"] == "shift_to_answer"
-    # Rescued clip must extend past 2060s into Sam Altman's actual answer!
+    # Rescued clip must extend past 2060s into the guest's actual answer!
     end_sec = to_seconds(clip["end_time"])
     start_sec = to_seconds(clip["start_time"])
-    assert end_sec > 2068.0, f"Expected shift_to_answer into Altman's reply (>2068s), got {end_sec}s"
-    assert start_sec >= 2030.0, f"Expected trimmed host preamble start (>=2030s), got {start_sec}s"
+    assert end_sec > 2085.0, f"Expected shift_to_answer into guest reply (>2085s), got {end_sec}s"
+    assert start_sec >= 2040.0, f"Expected trimmed host preamble start (>=2040s), got {start_sec}s"
 
     # Also verify Studio draft handoff skips _complete_thought_bounds
     monkeypatch.setattr(
@@ -408,21 +363,28 @@ def test_real_transcript_oXqDllZfe5g_host_preamble_rescued_by_shift_to_answer(
     prefs = models.Preferences(goal="highlight", language="source", aspect="portrait")
     drafts = jobs._drafts_from_content_clips("proj-en-smoke", clips, prefs, source_duration=2800.0)
     assert len(drafts) == 1
-    assert drafts[0]["scenes"][0]["end"] > 2068.0
+    assert drafts[0]["scenes"][0]["end"] > 2085.0
 
 
-@pytest.mark.skipif(
-    not _ZH_INTERVIEW_FIXTURE.is_file(),
-    reason="Local real-transcript benchmark fixture Q5qvNk4hPTQ_full_base.txt not present",
-)
-def test_real_transcript_Q5qvNk4hPTQ_interview_qa_preserves_complete_short_answer(
+def test_zh_interview_qa_preserves_complete_short_answer(
     tmp_path: Path,
 ) -> None:
-    entries = _parse_zh_txt_fixture(_ZH_INTERVIEW_FIXTURE)
-    window_entries = [
-        e for e in entries if 190.0 <= to_seconds(e["start_time"]) <= 310.0
+    # Self-contained unpunctuated Traditional-ZH interview fixture (>8 min total span
+    # to ensure the old 60s hard floor would have stretched a 43s complete Q&A).
+    raw_rows = [
+        (0.0, 12.0, "歡迎你收看今天的深度人物訪談節目"),
+        (12.0, 210.0, "前面我們聊了她早年創作與巡演的經歷"),
+        (212.5, 218.0, "你面對現在的年輕歌迷會有想要保護他們的感覺嗎"),
+        (218.0, 228.0, "我反而覺得保護有時候也是一種權力的展現"),
+        (228.0, 240.0, "我不想做獵物也不想高高在上而是像牧羊犬一樣"),
+        (240.0, 255.8, "把舞台的界線輕輕收起來讓大家覺得此刻同在一起沒有什麼不好"),
+        (256.3, 261.0, "那潮水箴言為什麼會用潮水這個概念呢"),
+        (261.0, 520.0, "我其實是一個沒有很喜歡去海邊的人但潮水提醒我無常的恆常性"),
     ]
-    assert len(window_entries) >= 30
+    window_entries = [
+        {"index": i, "start_time": to_srt_time(s), "end_time": to_srt_time(e), "text": txt}
+        for i, (s, e, txt) in enumerate(raw_rows, 1)
+    ]
 
     def mock_llm_returns_40s_qa(_prompt: str, payload: dict[str, Any]) -> dict[str, Any]:
         rows_text = str(payload.get("rows") or "")
@@ -445,13 +407,13 @@ def test_real_transcript_Q5qvNk4hPTQ_interview_qa_preserves_complete_short_answe
                     "start": start_row,
                     "end": end_row,
                     "start_quote": "保护他们的感觉吗",
-                    "end_quote": "界线",
+                    "end_quote": "没有什么不好",
                     "arc_type": "qa_exchange",
-                    "thesis": "安溥认为年轻人不需要被权力式地保护，舞台有自然的边界。",
+                    "thesis": "嘉宾认为年轻人不需要被权力式地保护，舞台有自然的边界。",
                     "payoff_quote": "保护有时候也是一种权力的展现",
                     "standalone_score": 0.91,
                     "has_substantive_answer": True,
-                    "title": "安溥谈年轻人不需要保护",
+                    "title": "年轻人不需要被权力式保护",
                     "reason": "观点犀利完整，道出保护背后的权力感",
                 }
             ]
