@@ -88,7 +88,7 @@ def studio_error_code(error: Exception) -> str:
     if isinstance(error, (VisionRequestError, PipelineFailure)):
         if error.code in STUDIO_ERROR_CODES:
             return error.code
-        if error.code == "vision_unsupported":
+        if error.code in ("vision_unsupported", "invalid_input"):
             return "validation"
         if error.code == "insufficient_quota":
             return "provider_error"

@@ -172,3 +172,25 @@ def locked_chat_url(provider: Optional[str], base_url: Optional[str] = None) -> 
             return official
         return None
     return None
+
+
+def resolve_dashscope_compatible_base_url(base_url: Optional[str]) -> str:
+    """Resolve a DashScope/Bailian base URL to its OpenAI-compatible chat path.
+
+    Empty input resolves to the official DashScope compatible-mode URL. Dedicated
+    Bailian ``*.aliyuncs.com`` endpoints (bare host or native ``/api/v1``) are
+    rewritten to ``/compatible-mode/v1`` on the same host; non-Aliyun custom relays
+    are normalized without forcing ``/compatible-mode/v1``.
+    """
+    cleaned = normalize_provider_base_url(base_url, 'dashscope').url
+    if not cleaned:
+        return locked_chat_url('dashscope', '') or official_chat_url('dashscope') or ''
+    if (urlparse(cleaned).hostname or '').lower().endswith('.aliyuncs.com'):
+        host = cleaned.rstrip('/')
+        lowered = host.lower()
+        for suffix in ('/compatible-mode/v1', '/api/v1'):
+            if lowered.endswith(suffix):
+                host = host[:-len(suffix)]
+                break
+        return host + '/compatible-mode/v1'
+    return cleaned

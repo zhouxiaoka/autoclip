@@ -59,31 +59,40 @@ def should_failover_across_providers(error: BaseException) -> bool:
 def _pick_backup_model(connection: Any, settings: Any) -> str:
     """Choose a valid analysis model for a verified backup connection."""
     from backend.core.provider_presets import get_provider
+    from backend.services.model_settings_source import is_incompatible_provider_model
+
+    slug = (getattr(connection, 'catalog_provider_id', '') or getattr(connection, 'provider', '') or '').strip().lower()
+    base_url = (getattr(connection, 'base_url', '') or '').strip()
+
+    def _compatible(candidate: str) -> bool:
+        return bool(candidate) and not is_incompatible_provider_model(slug, candidate, base_url)
 
     # If the user explicitly assigned this connection to vision or another language slot, prefer it.
     for slot_name in ('analysis', 'vision'):
         slot = getattr(settings, slot_name, None)
         if slot is not None and getattr(slot, 'connection_id', None) == connection.id and getattr(slot, 'model', ''):
-            return str(slot.model).strip()
+            cand = str(slot.model).strip()
+            if _compatible(cand):
+                return cand
 
     # Check user's enabled_model_ids or custom_models.
     for mid in (getattr(connection, 'enabled_model_ids', None) or ()):
-        if isinstance(mid, str) and mid.strip():
+        if isinstance(mid, str) and _compatible(mid.strip()):
             return mid.strip()
     for custom in (getattr(connection, 'custom_models', None) or ()):
         if getattr(custom, 'enabled', True) and 'language' in (getattr(custom, 'types', None) or ('language',)):
             cid = str(getattr(custom, 'id', '') or '').strip()
-            if cid:
+            if _compatible(cid):
                 return cid
 
-    slug = (getattr(connection, 'catalog_provider_id', '') or getattr(connection, 'provider', '') or '').strip().lower()
     preset = get_provider(slug)
     if preset is not None:
-        if preset.default_model:
+        if preset.default_model and _compatible(preset.default_model):
             return preset.default_model
         candidates = (preset.candidates or {}).get('analysis') or ()
-        if candidates:
-            return candidates[0]
+        for cand in candidates:
+            if _compatible(cand):
+                return cand
     return ''
 
 
@@ -157,10 +166,38 @@ def backup_analysis_connections(
     return found[: max(0, max_hops)]
 
 
+def _resolve_gemini_backup_base_url(base_url: str) -> str:
+    """Lock backup Gemini endpoints to the official HTTPS Google host (CWE-522)."""
+    from urllib.parse import urlparse
+    from backend.core import gemini_transport
+    from backend.core.provider_endpoint import locked_chat_url, official_chat_url
+
+    official = official_chat_url('gemini') or 'https://generativelanguage.googleapis.com/v1beta/openai'
+    locked = locked_chat_url('gemini', base_url) or official
+    parsed = urlparse(locked)
+    if (
+        parsed.scheme != 'https'
+        or parsed.username
+        or parsed.password
+        or not gemini_transport.is_official_gemini('gemini', locked)
+    ):
+        locked = official
+    resolved = gemini_transport.native_root(locked)
+    parsed_resolved = urlparse(resolved)
+    if parsed_resolved.scheme != 'https' or not gemini_transport.is_official_gemini('gemini', resolved):
+        raise ValueError('Gemini backup endpoint must use official HTTPS generativelanguage.googleapis.com')
+    return resolved
+
+
 def create_provider_for_backup(candidate: BackupCandidate):
     """Instantiate an isolated LLMProvider for a backup connection without mutating global settings."""
     from backend.core.cloud_presets import resolve_cloud_preset
     from backend.core.llm_providers import LLMProviderFactory, ProviderType
+    from backend.core.provider_endpoint import (
+        locked_chat_url,
+        official_chat_url,
+        resolve_dashscope_compatible_base_url,
+    )
     from backend.core.provider_url import normalize_provider_base_url
 
     conn = candidate.connection
@@ -175,17 +212,32 @@ def create_provider_for_backup(candidate: BackupCandidate):
 
     if raw_provider == 'dashscope':
         ptype = ProviderType.DASHSCOPE
+        # Compatible mode is isolated per-instance (never mutates os.environ['DASHSCOPE_API_KEY']).
+        extra_kwargs['mode'] = 'compatible'
+        resolved_dashscope = resolve_dashscope_compatible_base_url(base_url)
+        if resolved_dashscope:
+            extra_kwargs['base_url'] = resolved_dashscope
     elif raw_provider == 'gemini':
         ptype = ProviderType.GEMINI
-    elif raw_provider == 'anthropic':
-        ptype = ProviderType.ANTHROPIC
+        extra_kwargs['base_url'] = _resolve_gemini_backup_base_url(base_url)
+    elif raw_provider == 'siliconflow' and not base_url and not extra_kwargs:
+        ptype = ProviderType.SILICONFLOW
     else:
+        # OpenAI, cloud presets, local servers, compatible gateways, and Anthropic (OpenAI-compat /v1)
+        # all execute through OpenAIProvider with normalized base URLs.
         ptype = ProviderType.OPENAI
-        if not base_url:
-            _transport, resolved_base, _preset = resolve_cloud_preset(raw_provider)
-            base_url = resolved_base or ''
+        locked = locked_chat_url(raw_provider, base_url)
+        if locked:
+            base_url = locked
+        elif not base_url:
+            resolved = resolve_cloud_preset(raw_provider)
+            if resolved is not None:
+                base_url = resolved[1] or ''
+            else:
+                base_url = official_chat_url(raw_provider) or ''
         if base_url:
-            base_url = normalize_provider_base_url(base_url, raw_provider)
+            norm_provider = 'compatible' if raw_provider == 'anthropic' else raw_provider
+            base_url = normalize_provider_base_url(base_url, norm_provider)
             extra_kwargs['base_url'] = base_url
         extra_kwargs['is_custom_endpoint'] = raw_provider not in ('openai',)
 
