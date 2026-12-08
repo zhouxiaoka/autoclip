@@ -13,6 +13,42 @@ import { getKeepAwakeController, projectIsProducing, type KeepAwakeProjectLike }
 export type GuardAction = 'quit' | 'stop_backend' | 'restart_backend'
 type ClosePayload = { from?: 'window' | 'tray' | string; action?: GuardAction | string }
 type GuardProjectLike = KeepAwakeProjectLike & { id?: string }
+type BatchItemLike = { status?: string }
+export interface RunningCountOptions {
+  extraSources?: Map<string, boolean>
+  batchItems?: readonly BatchItemLike[]
+  hasBeforeUnloadGuard?: boolean
+}
+
+const ACTIVE_BATCH_STATUSES = new Set(['waiting', 'blocked', 'uploading', 'unknown'])
+const quitGuardSources = new Map<string, boolean>()
+
+/** Register/clear local work that Tauri QuitGuard must protect (e.g. dirty Studio drafts, active batch uploads). */
+export function setQuitGuardSource(id: string, active: boolean): void {
+  if (!id) return
+  if (active) quitGuardSources.set(id, true)
+  else quitGuardSources.delete(id)
+}
+
+export function getQuitGuardSources(): Map<string, boolean> {
+  return new Map(quitGuardSources)
+}
+
+export function __resetQuitGuardSourcesForTests(): void {
+  quitGuardSources.clear()
+}
+
+/** Detect active browser `beforeunload` guards (such as in-memory `batchSession` uploads) bypassed by Tauri `exit(0)`. */
+export function probeBeforeUnloadGuard(): boolean {
+  if (typeof window === 'undefined' || typeof Event !== 'function') return false
+  try {
+    const probe = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(probe)
+    return Boolean(probe.defaultPrevented)
+  } catch {
+    return false
+  }
+}
 
 export function resolveGuardAction(payload?: ClosePayload): GuardAction {
   if (payload?.action === 'stop_backend' || payload?.action === 'restart_backend') {
@@ -27,10 +63,15 @@ export function commandForGuardAction(action: GuardAction): string {
   return 'confirm_quit'
 }
 
-/** Same producing signal as keep-awake — includes both projects list and active detail-page workspace/statusbar sources. */
-export function runningCount(projects: GuardProjectLike[], activeSources?: Map<string, boolean>): number {
+/** Same producing signal as keep-awake — includes projects, detail-page workspace/statusbar sources, dirty Studio drafts, and active batch uploads. */
+export function runningCount(
+  projects: GuardProjectLike[],
+  activeSources?: Map<string, boolean>,
+  options?: RunningCountOptions,
+): number {
   const activeIds = new Set<string>()
   let anonymous = 0
+  let localUnsavedCount = 0
   for (const project of projects) {
     if (!projectIsProducing(project)) continue
     if (project.id) activeIds.add(String(project.id))
@@ -44,6 +85,26 @@ export function runningCount(projects: GuardProjectLike[], activeSources?: Map<s
       if (id) activeIds.add(id)
       else anonymous += 1
     }
+  }
+  if (options?.extraSources) {
+    for (const [key, active] of options.extraSources.entries()) {
+      if (!active) continue
+      if (!activeIds.has(key)) {
+        activeIds.add(key)
+        localUnsavedCount += 1
+      }
+    }
+  }
+  if (options?.batchItems) {
+    for (const item of options.batchItems) {
+      if (item?.status && ACTIVE_BATCH_STATUSES.has(item.status)) {
+        anonymous += 1
+        localUnsavedCount += 1
+      }
+    }
+  }
+  if (options?.hasBeforeUnloadGuard && localUnsavedCount === 0) {
+    anonymous += 1
   }
   return activeIds.size + anonymous
 }
@@ -68,7 +129,6 @@ export function emitQuitPrompt(choice: 'background' | 'quit', count: number) {
 /** Single listener + dialog. Mount once under App. */
 export default function QuitGuard() {
   useTranslation()
-  useProjectStore(state => state.projects)
   const [open, setOpen] = useState(false)
   const [count, setCount] = useState(0)
   const [pendingAction, setPendingAction] = useState<GuardAction>('quit')
@@ -82,7 +142,14 @@ export default function QuitGuard() {
       unlisten = await listen<ClosePayload>('close-requested', (event) => {
         if (cancelled) return
         const action = resolveGuardAction(event?.payload)
-        const nextCount = runningCount(useProjectStore.getState().projects, getKeepAwakeController().getSources())
+        const nextCount = runningCount(
+          useProjectStore.getState().projects,
+          getKeepAwakeController().getSources(),
+          {
+            extraSources: getQuitGuardSources(),
+            hasBeforeUnloadGuard: probeBeforeUnloadGuard(),
+          },
+        )
         if (nextCount <= 0) {
           if (action === 'quit') emitQuitPrompt('quit', 0)
           void invokeGuardChoice('quit', action)

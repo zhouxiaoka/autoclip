@@ -3,10 +3,40 @@
  * 处理动态后端地址和端口配置
  */
 
+export interface BackendServiceStatus {
+  is_running?: boolean;
+  port?: number;
+  pid?: number | null;
+  start_time?: number | null;
+  crashed?: boolean;
+  last_error?: string | null;
+  error?: string | null;
+}
+
+export function isBackendCrashedStatus(status: BackendServiceStatus | null | undefined): boolean {
+  if (!status || status.is_running) return false;
+  return Boolean(status.crashed || status.last_error || status.error);
+}
+
+function extractCrashReason(payload: unknown): string | undefined {
+  if (typeof payload === 'string' && payload.trim()) return payload.trim();
+  if (payload && typeof payload === 'object') {
+    const obj = payload as Record<string, unknown>;
+    for (const key of ['last_error', 'error', 'message']) {
+      if (typeof obj[key] === 'string' && (obj[key] as string).trim()) {
+        return (obj[key] as string).trim();
+      }
+    }
+  }
+  return undefined;
+}
+
 interface ApiConfig {
   baseUrl: string;
   port: number;
   isReady: boolean;
+  crashed: boolean;
+  lastError?: string;
 }
 
 class ApiConfigManager {
@@ -14,7 +44,8 @@ class ApiConfigManager {
   private config: ApiConfig = {
     baseUrl: '/api/v1',
     port: 0,
-    isReady: false
+    isReady: false,
+    crashed: false,
   };
   private listeners: Array<(config: ApiConfig) => void> = [];
 
@@ -29,14 +60,17 @@ class ApiConfigManager {
     return ApiConfigManager.instance;
   }
 
+  private isTauriRuntime(): boolean {
+    return typeof window !== 'undefined' && Boolean((window as any).__TAURI__ || (window as any).__TAURI_INTERNALS__);
+  }
+
   private async initializeConfig() {
     // 检查是否在 Tauri 环境中
-    if (typeof window !== 'undefined' && ((window as any).__TAURI__ || (window as any).__TAURI_INTERNALS__)) {
+    if (this.isTauriRuntime()) {
       try {
-        // 监听后端启动事件
+        // 监听后端启动/崩溃事件
         const { listen } = await import('@tauri-apps/api/event');
-        const { invoke } = await import('@tauri-apps/api/core');
-        
+
         await listen('backend-started', (event: any) => {
           const backendStatus = event.payload;
           if (backendStatus && backendStatus.port) {
@@ -44,17 +78,20 @@ class ApiConfigManager {
           }
         });
 
-        const backendStatus = await invoke('get_service_status') as any;
-        if (backendStatus?.is_running && backendStatus?.port) {
-          this.updateFromPort(backendStatus.port);
-        }
+        await listen('backend-crashed', (event: any) => {
+          this.markCrashed(extractCrashReason(event?.payload));
+        });
+
+        await this.syncServiceStatus();
 
         // 尝试从全局变量获取配置
-        if ((window as any).__BACKEND_BASE__) {
+        if (!this.config.isReady && !this.config.crashed && (window as any).__BACKEND_BASE__) {
           this.updateConfig({
             baseUrl: (window as any).__BACKEND_BASE__,
             port: this.extractPortFromUrl((window as any).__BACKEND_BASE__),
-            isReady: true
+            isReady: true,
+            crashed: false,
+            lastError: undefined,
           });
         }
       } catch (error) {
@@ -63,11 +100,39 @@ class ApiConfigManager {
     }
   }
 
+  /** Query current sidecar status from Tauri so early boot crashes are never missed. */
+  async syncServiceStatus(): Promise<BackendServiceStatus | null> {
+    if (!this.isTauriRuntime()) return null;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const backendStatus = await invoke('get_service_status') as BackendServiceStatus | null;
+      if (backendStatus?.is_running && backendStatus?.port) {
+        this.updateFromPort(backendStatus.port);
+      } else if (isBackendCrashedStatus(backendStatus)) {
+        this.markCrashed(backendStatus?.last_error || backendStatus?.error || undefined);
+      }
+      return backendStatus ?? null;
+    } catch (error) {
+      console.warn('同步后端状态失败:', error);
+      return null;
+    }
+  }
+
+  markCrashed(reason?: string) {
+    this.updateConfig({
+      isReady: false,
+      crashed: true,
+      lastError: reason,
+    });
+  }
+
   private updateFromPort(port: number) {
     this.updateConfig({
       baseUrl: `http://127.0.0.1:${port}/api/v1`,
       port,
-      isReady: true
+      isReady: true,
+      crashed: false,
+      lastError: undefined,
     });
   }
 
@@ -106,6 +171,17 @@ class ApiConfigManager {
    */
   isReady(): boolean {
     return this.config.isReady;
+  }
+
+  /**
+   * 检查后端是否处于崩溃态
+   */
+  isCrashed(): boolean {
+    return this.config.crashed;
+  }
+
+  getLastError(): string | undefined {
+    return this.config.lastError;
   }
 
   /**

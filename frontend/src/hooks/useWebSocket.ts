@@ -1,5 +1,17 @@
 import { t } from '../i18n'
 import { useEffect, useState, useCallback } from 'react';
+import { apiConfigManager } from '../utils/apiConfig';
+
+export function buildWebSocketUrl(userId: string): string {
+  const base = String(apiConfigManager.getBaseUrl() || '/api/v1').replace(/\/$/, '');
+  const encodedUser = encodeURIComponent(userId);
+  if (/^https?:\/\//i.test(base)) {
+    return `${base.replace(/^http/i, 'ws')}/ws/${encodedUser}`;
+  }
+  const protocol = typeof window !== 'undefined' && window.location?.protocol === 'https:' ? 'wss:' : 'ws:';
+  const host = typeof window !== 'undefined' && window.location?.host ? window.location.host : '127.0.0.1:8000';
+  return `${protocol}//${host}${base.startsWith('/') ? base : `/${base}`}/ws/${encodedUser}`;
+}
 
 export interface WebSocketMessage {
   type: string;
@@ -149,7 +161,7 @@ export const useWebSocket = (options: UseWebSocketOptions) => {
     }
 
     setConnectionStatus('connecting');
-    const wsUrl = `ws://localhost:8000/api/v1/ws/${userId}`;
+    const wsUrl = buildWebSocketUrl(userId);
     
     try {
       const ws = new WebSocket(wsUrl);

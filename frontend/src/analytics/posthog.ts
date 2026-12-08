@@ -261,12 +261,23 @@ function publishConsent(): void {
   }
 }
 
+let sentryUserSink: ((id: string | null) => void) | null = null
+let lastSentryUserId: string | null | undefined = undefined
+
+/** Wire Sentry anonymous user sync from main.tsx without a mixed static+dynamic import. */
+export function registerSentryUserSync(sink: (id: string | null) => void): void {
+  sentryUserSink = sink
+  if (lastSentryUserId !== undefined) {
+    try { sink(lastSentryUserId) } catch { /* identity cannot break analytics */ }
+  }
+}
+
 function syncSentryUser(id: string | null): void {
+  lastSentryUserId = id
+  if (!sentryUserSink) return
   try {
-    void import('../desktop/sentry').then((mod) => {
-      try { mod.setAnonymousUser(id) } catch { /* identity cannot break analytics */ }
-    }).catch(() => undefined)
-  } catch { /* analytics.test.cjs require() must not throw */ }
+    sentryUserSink(id)
+  } catch { /* identity cannot break analytics */ }
 }
 
 function watchAnonymousId(): void {

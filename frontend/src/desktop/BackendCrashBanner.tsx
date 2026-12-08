@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isDesktopMode } from '../utils/desktopMode'
+import { apiConfigManager } from '../utils/apiConfig'
 import { Btn } from '../ui'
 import { t } from '../i18n'
 
@@ -9,13 +10,23 @@ const CRASH_BANNER_MESSAGE = '本地后台服务多次意外退出，已暂停�
 /** Surface an actionable recovery banner when the Tauri backend exhausts auto-restarts. */
 export default function BackendCrashBanner() {
   useTranslation()
-  const [crashed, setCrashed] = useState(false)
+  const [crashed, setCrashed] = useState(() => apiConfigManager.isCrashed())
   const [restarting, setRestarting] = useState(false)
 
   useEffect(() => {
     let unlistenCrashed: (() => void) | undefined
     let unlistenStarted: (() => void) | undefined
     let cancelled = false
+    const removeConfigListener = apiConfigManager.addListener((config) => {
+      if (cancelled) return
+      if (config.crashed) {
+        setRestarting(false)
+        setCrashed(true)
+      } else if (config.isReady) {
+        setRestarting(false)
+        setCrashed(false)
+      }
+    })
     void (async () => {
       if (!(await isDesktopMode())) return
       const { listen } = await import('@tauri-apps/api/event')
@@ -31,9 +42,15 @@ export default function BackendCrashBanner() {
           setCrashed(false)
         }
       })
+      await apiConfigManager.syncServiceStatus()
+      if (!cancelled && apiConfigManager.isCrashed()) {
+        setRestarting(false)
+        setCrashed(true)
+      }
     })()
     return () => {
       cancelled = true
+      removeConfigListener()
       unlistenCrashed?.()
       unlistenStarted?.()
     }

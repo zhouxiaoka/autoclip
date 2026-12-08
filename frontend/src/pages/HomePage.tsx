@@ -70,6 +70,7 @@ export default function HomePage() {
   const { refreshNow } = useProjectPolling({
     onProjectsUpdate: (updatedProjects) => {
       setProjects(updatedProjects || [])
+      setLoading(false)
     },
     enabled: true,
     interval: 30000, // 30秒轮询一次，减少频繁请求
@@ -92,15 +93,6 @@ export default function HomePage() {
       }
     }
   }, [projects])
-
-  useEffect(() => {
-    // 延迟加载项目，避免启动时立即发起大量请求
-    const timer = setTimeout(() => {
-      loadProjects()
-    }, 1000) // 延迟1秒加载
-    
-    return () => clearTimeout(timer)
-  }, [])
 
   const loadProjects = async () => {
     // Returning from a project should refresh in the background, not turn the cached list into a spinner.

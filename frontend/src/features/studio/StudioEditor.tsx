@@ -35,7 +35,8 @@ import {
   splitSceneAt,
   trimSceneEdge,
 } from './editor/virtualTimeline'
-import { editorReducer, initialEditorState, isDraftDirty } from './editor/editorReducer'
+import { editorReducer, initialEditorState } from './editor/editorReducer'
+import { setQuitGuardSource } from './quitGuard'
 import { flushDraftSave } from './editor/saveQueue'
 import EditorTopbar from './editor/EditorTopbar'
 import TimelineStrip from './editor/TimelineStrip'
@@ -45,6 +46,7 @@ import './studio.css'
 import './editor/editor-workbench.css'
 
 const AUTOSAVE_DELAY_MS = 1500
+const LOCAL_BACKUP_DEBOUNCE_MS = 400
 
 export default function StudioEditor() {
   const { id, draftId } = useParams()
@@ -139,11 +141,18 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const savingPromiseRef = useRef<Promise<Draft> | null>(null)
   const draftRef = useRef<Draft | null>(draft)
   const savedSnapshotRef = useRef(savedSnapshot)
+  const currentTimeRef = useRef(currentTime)
+  const clipTimeRef = useRef(clipTime)
+  const dragCleanupRef = useRef<(() => void) | null>(null)
   draftRef.current = draft
   savedSnapshotRef.current = savedSnapshot
+  currentTimeRef.current = currentTime
+  clipTimeRef.current = clipTime
 
   const localKey = `autoclip.studio.${projectId}.${draftId}`
-  const dirty = isDraftDirty(state)
+  const dirty = Boolean(draft) && saveStatus !== 'saved'
+  const dirtyRef = useRef(dirty)
+  dirtyRef.current = dirty
   const timeline = useMemo(() => buildTimeline(draft?.scenes || []), [draft?.scenes])
   const scene = draft?.scenes[selectedScene] || draft?.scenes[0]
   const artworkStyle = isArtworkStyle(draft?.title_style)
@@ -176,21 +185,32 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   useEffect(() => {
     if (framing.status?.status !== 'installing') return
+    let cancelled = false
+    let inFlight = false
     const timer = window.setInterval(() => {
-      studioApi.framingStatus().then(status => setFraming(f => ({ ...f, status }))).catch(() => undefined)
+      if (inFlight) return
+      inFlight = true
+      studioApi.framingStatus()
+        .then(status => { if (!cancelled) setFraming(f => ({ ...f, status })) })
+        .catch(() => undefined)
+        .finally(() => { inFlight = false })
     }, 2000)
-    return () => window.clearInterval(timer)
+    return () => { cancelled = true; window.clearInterval(timer) }
   }, [framing.status?.status])
 
   useEffect(() => {
     if (!['queued', 'running'].includes(sourcePreview.status)) return
     let cancelled = false
+    let inFlight = false
     const timer = window.setInterval(() => {
+      if (inFlight) return
+      inFlight = true
       studioApi.previewStatus(projectId).then(next => {
         if (cancelled) return
         setSourcePreview(next)
         if (next.status === 'completed') setPlaybackError(false)
       }).catch(err => { if (!cancelled) setSourcePreview({ status: 'failed', error: errorText(err) }) })
+        .finally(() => { inFlight = false })
     }, 1500)
     return () => { cancelled = true; window.clearInterval(timer) }
   }, [projectId, sourcePreview.status])
@@ -222,19 +242,42 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     dispatch({ type: 'INIT', draft: server, serverSnapshot })
   }, [workspace, draftId, draft, localKey])
 
-  // Crash-safe localStorage mirror + beforeunload warning while unsaved.
+  // Debounced crash-safe localStorage mirror (avoids synchronous JSON.stringify on every drag frame).
   useEffect(() => {
     if (!draft) return
-    try {
-      if (dirty) localStorage.setItem(localKey, JSON.stringify(draft))
-      else localStorage.removeItem(localKey)
-    } catch {
-      /* ignore unavailable localStorage */
+    if (!dirty) {
+      try { localStorage.removeItem(localKey) } catch { /* ignore unavailable localStorage */ }
+      return
     }
-    const warn = (e: BeforeUnloadEvent) => { if (dirty) { e.preventDefault(); e.returnValue = '' } }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
+    const timer = window.setTimeout(() => {
+      try { localStorage.setItem(localKey, JSON.stringify(draft)) } catch { /* ignore unavailable localStorage */ }
+    }, LOCAL_BACKUP_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
   }, [draft, dirty, localKey])
+
+  // Flush unsaved draft mirror on unmount so crash recovery never loses the latest edit.
+  useEffect(() => () => {
+    if (!dirtyRef.current || !draftRef.current) return
+    try { localStorage.setItem(localKey, JSON.stringify(draftRef.current)) } catch { /* ignore unavailable localStorage */ }
+  }, [localKey])
+
+  // Protect unsaved drafts against browser refresh AND Tauri desktop QuitGuard.
+  useEffect(() => {
+    const guardKey = `studio-draft:${projectId}:${draftId}`
+    setQuitGuardSource(guardKey, dirty)
+    if (!dirty) return () => setQuitGuardSource(guardKey, false)
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      setQuitGuardSource(guardKey, false)
+      window.removeEventListener('beforeunload', warn)
+    }
+  }, [dirty, projectId, draftId])
+
+  // Ensure any active pointer drag listeners are always removed on unmount.
+  useEffect(() => () => {
+    dragCleanupRef.current?.()
+  }, [])
 
   const patch = useCallback((changes: Partial<Draft>, coalesceKey?: string) => {
     dispatch({ type: 'PATCH', changes, coalesceKey })
@@ -337,13 +380,13 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       {
         scenes: current.scenes.map(sc =>
           sc.id === sceneId
-            ? { ...patchShot(sc, currentTime, changes, current.crop_x ?? 0.5), framing_source: sc.framing_source || 'manual', framing_adjusted: true }
+            ? { ...patchShot(sc, currentTimeRef.current, changes, current.crop_x ?? 0.5), framing_source: sc.framing_source || 'manual', framing_adjusted: true }
             : sc,
         ),
       },
       coalesceKey,
     )
-  }, [currentTime, patch])
+  }, [patch])
 
   const seekClipTime = useCallback((nextClipSec: number) => {
     const v = video.current
@@ -378,11 +421,12 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   }, [scene])
 
   const splitAtPlayhead = useCallback(() => {
-    if (!draft) return
-    const res = splitSceneAt(draft.scenes, clipTime, crypto.randomUUID().replace(/-/g, '').slice(0, 12))
+    const currentDraft = draftRef.current
+    if (!currentDraft) return
+    const res = splitSceneAt(currentDraft.scenes, clipTimeRef.current, crypto.randomUUID().replace(/-/g, '').slice(0, 12))
     if (!res.didSplit) return
-    dispatch({ type: 'REPLACE_DRAFT', draft: { ...draft, scenes: res.scenes }, selectedScene: res.selectedIndex })
-  }, [draft, clipTime])
+    dispatch({ type: 'REPLACE_DRAFT', draft: { ...currentDraft, scenes: res.scenes }, selectedScene: res.selectedIndex })
+  }, [])
 
   // Sentence-level start/end extension & trimming against full source SRT.
   const extendStartToCue = useCallback((cue: SubtitleCue) => {
@@ -481,15 +525,15 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
         splitAtPlayhead()
       } else if (e.key === 'ArrowRight') {
         e.preventDefault()
-        seekClipTime(clipTime + (e.shiftKey ? 1 : 0.1))
+        seekClipTime(clipTimeRef.current + (e.shiftKey ? 1 : 0.1))
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault()
-        seekClipTime(clipTime - (e.shiftKey ? 1 : 0.1))
+        seekClipTime(clipTimeRef.current - (e.shiftKey ? 1 : 0.1))
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [publishJobId, togglePlay, saveNow, splitAtPlayhead, seekClipTime, clipTime])
+  }, [publishJobId, togglePlay, saveNow, splitAtPlayhead, seekClipTime])
 
   const perform = async (kind: string, action: () => Promise<void>) => {
     setBusy(kind)
@@ -625,11 +669,13 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   const onStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!canDragCrop || !scene) return
+    dragCleanupRef.current?.()
     const startX = e.clientX
     const startCrop = currentCropX
     const frameW = e.currentTarget.getBoundingClientRect().width || 300
     const coalesceKey = `drag-crop:${scene.id}:${Date.now()}`
     let moved = false
+    let resetTimer: number | null = null
 
     const onMove = (ev: PointerEvent) => {
       const dx = ev.clientX - startX
@@ -643,14 +689,30 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       setShot(scene.id, { crop_x: Math.round(next * 100) / 100 }, coalesceKey)
     }
 
-    const onUp = () => {
+    const cleanup = (fromUnmount = false) => {
       window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      if (moved) window.setTimeout(() => setDraggingCrop(false), 60)
+      window.removeEventListener('pointerup', onEnd)
+      window.removeEventListener('pointercancel', onEnd)
+      if (resetTimer !== null) {
+        window.clearTimeout(resetTimer)
+        resetTimer = null
+      }
+      if (dragCleanupRef.current === unmountCleanup) dragCleanupRef.current = null
+      if (!fromUnmount && moved) {
+        resetTimer = window.setTimeout(() => {
+          resetTimer = null
+          setDraggingCrop(false)
+        }, 60)
+      }
     }
 
+    const onEnd = () => cleanup(false)
+    const unmountCleanup = () => cleanup(true)
+    dragCleanupRef.current = unmountCleanup
+
     window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointerup', onEnd)
+    window.addEventListener('pointercancel', onEnd)
   }
 
   const handleTimeUpdate = () => {
