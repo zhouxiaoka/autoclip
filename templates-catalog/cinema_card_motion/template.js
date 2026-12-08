@@ -3,10 +3,10 @@
   var state = {};
   var root = document.getElementById('stage');
   var K = window.ACSvgKit;
-  var measureW = K.measureW;
   var esc = window.ACTemplate.esc;
   var M = window.ACMotion;
   var FONT = "'PingFang SC', 'Noto Sans SC', 'Helvetica Neue', Arial, sans-serif";
+  function measureW(text, sz, wt, family) { return K.measureW(text, sz, wt, family || FONT); }
 
   var card = { x: -46, opacity: 0, sweep: 0 };
   var tl = M.createTimeline()

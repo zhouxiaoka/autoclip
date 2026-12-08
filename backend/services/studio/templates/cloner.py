@@ -809,29 +809,62 @@ def render_clone_preview(
     return {'mp4': mp4, 'webm': webm, 'poster': poster}
 
 
+def pack_template_archive(
+    folder: Path,
+    *,
+    prefix: str | None = None,
+    skip_en_previews: bool = False,
+) -> bytes:
+    """Pack a template directory into a deterministic .zip, bundling any referenced ../_shared/* assets."""
+    arc_prefix = prefix or folder.name
+    shared_dirs = [d for d in (folder.parent / '_shared', registry.ASSET_ROOT / '_shared') if d.is_dir()]
+    files = sorted(
+        p
+        for p in folder.rglob('*')
+        if p.is_file()
+        and not any(part.startswith('.') or part in ('__MACOSX', '__pycache__') for part in p.relative_to(folder).parts)
+        and not (skip_en_previews and p.name.endswith(('_en.mp4', '_en.webm', '_en.webp')))
+    )
+    existing_bytes: dict[str, bytes] = {}
+    bundled_shared: dict[str, bytes] = {}
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for path in files:
+            rel = path.relative_to(folder).as_posix()
+            raw_bytes = path.read_bytes()
+            existing_bytes[rel] = raw_bytes
+            if path.suffix.lower() == '.html':
+                html = raw_bytes.decode('utf-8')
+                for shared_name in re.findall(r'\.\./_shared/([A-Za-z0-9_.-]+)', html):
+                    for sdir in shared_dirs:
+                        cand = sdir / shared_name
+                        if cand.is_file():
+                            bundled_shared.setdefault(shared_name, cand.read_bytes())
+                            break
+                html = re.sub(r'\.\./_shared/([A-Za-z0-9_.-]+)', r'./\1', html)
+                raw_bytes = html.encode('utf-8')
+            zi = zipfile.ZipInfo(f'{arc_prefix}/{rel}', date_time=(2026, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zf.writestr(zi, raw_bytes)
+        for shared_name, shared_bytes in sorted(bundled_shared.items()):
+            if shared_name in existing_bytes:
+                if existing_bytes[shared_name] != shared_bytes:
+                    raise ValueError(f'Shared asset collision in {folder.name}: {shared_name}')
+                continue
+            zi = zipfile.ZipInfo(f'{arc_prefix}/{shared_name}', date_time=(2026, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zf.writestr(zi, shared_bytes)
+    return buf.getvalue()
+
+
 def export_template_zip(template_id: str, *, user_root: Path | None = None) -> tuple[str, bytes]:
     """Package an installed template directory as a shareable standard .zip archive."""
     loaded = registry.get_loaded(template_id, user_root=user_root)
     if loaded is None:
         raise UserFacingError(f'未找到模板: {template_id}')
     ver = loaded.spec.effective_meta().package_version
-    buf = io.BytesIO()
-    seen: set[str] = set()
-    with zipfile.ZipFile(buf, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
-        for f in sorted(loaded.root.rglob('*')):
-            if not f.is_file():
-                continue
-            rel = f.relative_to(loaded.root)
-            if any(part.startswith('.') or part == '__pycache__' for part in rel.parts):
-                continue
-            # Skip secondary preview_en files when exporting canonical pack
-            if rel.name.endswith('_en.mp4') or rel.name.endswith('_en.webm') or rel.name.endswith('_en.webp'):
-                continue
-            arc = f'{template_id}/{rel.as_posix()}'
-            if arc not in seen:
-                zf.write(f, arcname=arc)
-                seen.add(arc)
-    return f'{template_id}-{ver}.zip', buf.getvalue()
+    raw = pack_template_archive(loaded.root, prefix=template_id, skip_en_previews=True)
+    return f'{template_id}-{ver}.zip', raw
 
 
 # ---------------------------------------------------------------------------

@@ -801,7 +801,6 @@
 .studio-cover-preview:hover { color: var(--ac-ink); text-decoration: underline; }
 .studio-cover-preview:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 
-
 .studio-output-card .ac-card-foot {
   margin-top: auto;
   padding-top: 12px;
@@ -1528,7 +1527,6 @@
   gap: 8px;
   overflow-wrap: anywhere;
 }
-
 
 .ac-welcome {
   max-width: 1120px;

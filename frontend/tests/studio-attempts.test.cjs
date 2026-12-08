@@ -1,16 +1,20 @@
 // Behavior tests for attempt receipts, retry, and the append page.
 
-// studio-attempts.test.cjs
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const ts = require('typescript')
+const React = require('react')
+const { loadTs } = require('./load-ts.cjs')
+const { runInSandbox } = require('./vm-sandbox.cjs')
+const { setup, renderResults } = require('./helpers/studio-harness.cjs')
+
 ;(() => {
 // #419 rewrite acceptance (design-retro.md "Attempt 回执模型"), frontend half: the observer only projects backend
 // AttemptReceipts. It never creates an attempt, never orders by time, dedupes by the receipt's attempt_id, and
 // retries go through the one backend retry command. Backend half: backend/tests/test_studio_attempts.py; the
 // real chain store -> observer -> SQL: backend/tests/test_studio_attempts.py.
-const { test } = require('node:test')
-const assert = require('node:assert/strict')
-const path = require('node:path')
-const { loadTs } = require('./load-ts.cjs')
-const { setup, renderResults } = require('./helpers/studio-harness.cjs')
 
 const memory = () => { const m = new Map(); return { m, getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) } }
 function tracker(storage = memory(), clock = () => Date.parse('2026-10-10T00:00:00Z')) {
@@ -158,15 +162,10 @@ test('a watch from before receipts is pinned to the attempt it first saw, not to
 })
 })()
 
-// studio-attempts.test.cjs
 ;(() => {
 // the v4 terminal is projected from the receipt only flow_id is the receipt's (two backend flows
 // stay two flows; clearing browser storage does not change it) and a historical receipt never borrows the live
 // workspace's counts or plan.
-const { test } = require('node:test')
-const assert = require('node:assert/strict')
-const path = require('node:path')
-const { loadTs } = require('./load-ts.cjs')
 
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) } }
 function tracker(storage = memory()) {
@@ -211,7 +210,6 @@ test('#347: a historical receipt reports its own frozen counts, not the live wor
 })
 
 test('#346: the terminal carries the receipt sequence as attempt_sequence, registered on both terminals', () => {
-  const fs = require('node:fs')
   const catalog = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../docs/analytics/event_catalog.json'), 'utf8'))
   const h = tracker()
   const a = gen(A, 1, FA, 'failed'), b = { ...gen(B, 7, FA, 'completed'), retry_of: A }
@@ -222,17 +220,8 @@ test('#346: the terminal carries the receipt sequence as attempt_sequence, regis
 })
 })()
 
-// studio-attempts.test.cjs
 ;(() => {
 // partial page 「重试这条」 -> real StudioResults onRetry -> real studioApi -> real tracker.
-const { test } = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('node:fs'), path = require('node:path'), ts = require('typescript')
-const React = require('react')
-const { renderToStaticMarkup } = require('react-dom/server')
-const { loadTs } = require('./load-ts.cjs')
-
-const { setup, renderResults } = require('./helpers/studio-harness.cjs')
 
 test('R19 #107 studio_screen_finished on failure carries upstream type + status, never the error text', () => {
   const { tracker, events } = setup()
@@ -244,13 +233,8 @@ test('R19 #107 studio_screen_finished on failure carries upstream type + status,
 })
 })()
 
-// studio-attempts.test.cjs
 ;(() => {
 // 1.5.7 refuses append-platform with one code. The page translates it; the lifecycle codes are gone.
-const { test } = require('node:test')
-const assert = require('node:assert/strict')
-const path = require('node:path')
-const { loadTs } = require('./load-ts.cjs')
 
 const { errorText } = loadTs(path.resolve(__dirname, '../src/features/studio/errorText.ts'))
 const refusal = code => ({ response: { status: 409, data: { detail: { error_code: code, message: 'x' } } } })
@@ -260,14 +244,9 @@ test('append platform is one refusal, not a lifecycle of error codes', () => {
 })
 })()
 
-// studio-attempts.test.cjs
 ;(() => {
 // A lost retry response is recovered from the workspace snapshot (adoptOpenAttempt). A failure reaches the
 // page through the receipt bound to that analysis run (receiptFailureInfo). 1.5.7 does not append platforms.
-const { test } = require('node:test')
-const assert = require('node:assert/strict')
-const path = require('node:path')
-const { loadTs } = require('./load-ts.cjs')
 
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) } }
 const A = 't-aaaaaaaaaaaaaaaa', RUN = 'r'.repeat(32)
@@ -304,19 +283,12 @@ test('a failed retry shows its own cause on the page (receipt bound to the analy
 })
 })()
 
-// studio-attempts.test.cjs
 ;(() => {
 // addition 2 (round 31 review): rendering-level proof, replacing the StudioResults source-text regexes.
 // The real StudioResults page is mounted in happy-dom with react-dom/client, together with its real data hook
 // (useWorkspace + pollWorkspace), the real failure UI (FailureActions, failureAction, llmFailure, settingsReturn) and
 // the real tracker singleton from analytics/observer.ts driven by the real startWorkflowObserver poll. Only the HTTP
 // layer (studioApi.get / axios.get) and leaf UI modules are stubbed; both HTTP stubs serve one backend-shaped state.
-const { test } = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('node:fs'), path = require('node:path')
-const { runInSandbox } = require('./vm-sandbox.cjs')
-const ts = require('typescript')
-const React = require('react')
 const SRC = path.resolve(__dirname, '../src')
 const PAGE = path.join(SRC, 'features/studio/StudioResults.tsx')
 

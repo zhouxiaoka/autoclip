@@ -11,13 +11,12 @@ from backend.services.studio.models import Draft, Scene
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 import logging
-"""items 21/22: decoded extent must match; decode timeout keeps the timeout code."""
-
-
-def _clip(path, seconds):
-    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', f'testsrc=s=320x240:r=30:d={seconds}',
-                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-y', str(path)],
-                   check=True, capture_output=True)
+def _clip(path, seconds, audio=False):
+    cmd = ['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', f'testsrc=s=320x240:r=30:d={seconds}']
+    if audio:
+        cmd += ['-f', 'lavfi', '-i', f'sine=d={seconds}', '-c:a', 'aac']
+    cmd += ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-y', str(path)]
+    subprocess.run(cmd, check=True, capture_output=True)
     return path
 
 
@@ -118,17 +117,6 @@ def test_decode_timeout_keeps_timeout_code_through_the_render_task(env, monkeypa
     assert job['error_code'] == 'timeout'
     assert output.read_bytes() == b'previous saved video'
     assert real_render is render.render_draft
-"""body validated alone before the outro (#27), full audio+video decode (#28),
-and a decode timeout recorded in the isolated SQLite project index (#29)."""
-
-
-def _clip__r13_render_validation(path, seconds, audio=False):
-    cmd = ['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', f'testsrc=s=320x240:r=30:d={seconds}']
-    if audio:
-        cmd += ['-f', 'lavfi', '-i', f'sine=d={seconds}', '-c:a', 'aac']
-    cmd += ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-y', str(path)]
-    subprocess.run(cmd, check=True, capture_output=True)
-    return path
 
 
 def _render(monkeypatch, body, *, seconds, outro_clip=None, decode=None, appended=None, used_seconds=None):
@@ -158,14 +146,14 @@ def _render(monkeypatch, body, *, seconds, outro_clip=None, decode=None, appende
                   aspect='original', scenes=[Scene(id='s', start=0, end=seconds)])
     source = body.with_name('source-long.mp4')
     if not source.exists():
-        _clip__r13_render_validation(source, seconds + 2)
+        _clip(source, seconds + 2)
     return render.render_draft('p', source, draft, 'job', lambda _: None, brand_outro=outro_clip is not None)
 
 
 def test_body_truncated_with_outro_is_rejected(env, monkeypatch):
     tmp, folder, output = env
-    body = _clip__r13_render_validation(tmp / 'body.mp4', 1)          # drafted 3 s, body only 1 s
-    outro = _clip__r13_render_validation(tmp / 'outro.mp4', 3)        # outro pads the total past 3 s
+    body = _clip(tmp / 'body.mp4', 1)          # drafted 3 s, body only 1 s
+    outro = _clip(tmp / 'outro.mp4', 3)        # outro pads the total past 3 s
     with pytest.raises(ValueError, match='渲染输出'):
         _render(monkeypatch, body, seconds=3, outro_clip=outro)
     assert output.read_bytes() == b'previous saved video'
@@ -173,8 +161,8 @@ def test_body_truncated_with_outro_is_rejected(env, monkeypatch):
 
 def test_full_body_with_outro_is_published(env, monkeypatch):
     tmp, folder, output = env
-    body = _clip__r13_render_validation(tmp / 'body.mp4', 3)
-    outro = _clip__r13_render_validation(tmp / 'outro.mp4', 1)
+    body = _clip(tmp / 'body.mp4', 3)
+    outro = _clip(tmp / 'outro.mp4', 1)
     result = _render(monkeypatch, body, seconds=3, outro_clip=outro)
     assert result['outro_applied'] is True
     assert output.read_bytes() != b'previous saved video'
@@ -183,7 +171,7 @@ def test_full_body_with_outro_is_published(env, monkeypatch):
 def test_corrupt_tail_audio_is_rejected(env, monkeypatch):
     tmp, folder, output = env
     import json
-    muxed = _clip__r13_render_validation(tmp / 'bad-audio.mp4', 3, audio=True)
+    muxed = _clip(tmp / 'bad-audio.mp4', 3, audio=True)
     # Corrupt packet payloads AFTER muxing: newer FFmpeg rejects damaged ADTS
     # while creating the old fixture, before our output validator ever runs.
     probe = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a:0', '-show_packets',
@@ -203,7 +191,7 @@ def test_corrupt_tail_audio_is_rejected(env, monkeypatch):
 
 def test_good_audio_video_is_published(env, monkeypatch):
     tmp, folder, output = env
-    clip = _clip__r13_render_validation(tmp / 'av.mp4', 3, audio=True)
+    clip = _clip(tmp / 'av.mp4', 3, audio=True)
     _render(monkeypatch, clip, seconds=3)
     assert output.read_bytes() == clip.read_bytes()
 
@@ -221,7 +209,7 @@ def test_decode_timeout_recorded_in_isolated_sqlite_auto_start_project(env, monk
         session.add(Project(id='p', name='synthetic', status=ProjectStatus.PROCESSING,
                             processing_config={'smart_import': {'auto_start': True}}))
         session.commit()
-    clip = _clip__r13_render_validation(tmp / 'slow.mp4', 2)
+    clip = _clip(tmp / 'slow.mp4', 2)
 
     def timeout(cmd, **kwargs):
         raise subprocess.TimeoutExpired(cmd, kwargs.get('timeout'))
@@ -259,9 +247,9 @@ def _seconds(path):
 
 def test_r14_body_intact_outro_truncated_with_normal_container_is_rejected(env, monkeypatch):
     tmp, folder, output = env
-    body = _clip__r13_render_validation(tmp / 'body.mp4', 3)
-    outro = _clip__r13_render_validation(tmp / 'outro.mp4', 3)              # the outro actually used: 3 s
-    truncated = _clip__r13_render_validation(tmp / 'outro-cut.mp4', 1)      # only 1 s of it lands in the output
+    body = _clip(tmp / 'body.mp4', 3)
+    outro = _clip(tmp / 'outro.mp4', 3)              # the outro actually used: 3 s
+    truncated = _clip(tmp / 'outro-cut.mp4', 1)      # only 1 s of it lands in the output
     with pytest.raises(ValueError, match='渲染输出'):
         _render(monkeypatch, body, seconds=3, outro_clip=outro, appended=truncated)
     assert output.read_bytes() == b'previous saved video'
@@ -269,8 +257,8 @@ def test_r14_body_intact_outro_truncated_with_normal_container_is_rejected(env, 
 
 def test_r14_success_is_exactly_body_with_outro_appended(env, monkeypatch):
     tmp, folder, output = env
-    body = _clip__r13_render_validation(tmp / 'body.mp4', 3)
-    outro = _clip__r13_render_validation(tmp / 'outro.mp4', 1)
+    body = _clip(tmp / 'body.mp4', 3)
+    outro = _clip(tmp / 'outro.mp4', 1)
     expected = _concat(tmp, [body, outro], tmp / 'expected.mp4')
     result = _render(monkeypatch, body, seconds=3, outro_clip=outro)
     assert result['outro_applied'] is True
@@ -282,7 +270,7 @@ def test_r14_real_append_outro_reports_the_outro_duration_actually_used(tmp_path
     # keep the outro cache out of the default data directory.
     monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(tmp_path / 'data'))
     monkeypatch.setattr(output_branding, '_cache_dir', lambda: _tmp_cache(tmp_path))
-    body = _clip__r13_render_validation(tmp_path / 'body.mp4', 2, audio=True)
+    body = _clip(tmp_path / 'body.mp4', 2, audio=True)
     out = tmp_path / 'out.mp4'
     report = {}
     assert output_branding.append_outro(body, out, width=320, height=240, report=report) is True
@@ -300,13 +288,6 @@ append_outro returns False, warning shown, reason logged). #38: real media cover
 1.8 s designed outro and the 1 s text-fallback outro. #37: outro cache lives in tmp_path."""
 
 WARNING = '品牌片尾未能添加，已保留成片'
-
-
-def _clip__r15_outro_probe(path, seconds):
-    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', f'testsrc=s=320x240:r=30:d={seconds}',
-                    '-f', 'lavfi', '-i', f'sine=d={seconds}', '-c:a', 'aac', '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
-                    '-movflags', '+faststart', '-y', str(path)], check=True, capture_output=True)
-    return path
 
 
 @pytest.fixture
@@ -337,7 +318,7 @@ REASONS = {'timeout': 'probe_timeout', 'garbage': 'probe_unreadable', 'empty': '
 
 @pytest.mark.parametrize('mode', sorted(REASONS))
 def test_outro_probe_failure_delivers_body_and_reports_not_added(isolated, monkeypatch, caplog, mode):
-    body = _clip__r15_outro_probe(isolated / 'body.mp4', 2)
+    body = _clip(isolated / 'body.mp4', 2, audio=True)
     expected = body.read_bytes()
     out = isolated / 'out.mp4'
     _break_outro_probe(monkeypatch, mode)
@@ -357,8 +338,8 @@ def test_render_with_unprobeable_outro_ships_validated_body_with_warning(isolate
     folder = store.directory('p') / 'output/studio'
     folder.mkdir(parents=True)
     output = folder / 'job.mp4'
-    body = _clip__r15_outro_probe(isolated / 'body.mp4', 3)
-    source = _clip__r15_outro_probe(isolated / 'source.mp4', 5)
+    body = _clip(isolated / 'body.mp4', 3, audio=True)
+    source = _clip(isolated / 'source.mp4', 5, audio=True)
     real_run = render.project_cancellation.run
 
     def fake(cmd, **kwargs):  # render steps copy the prepared body; decode/probe stay real
@@ -380,7 +361,7 @@ def test_render_with_unprobeable_outro_ships_validated_body_with_warning(isolate
 
 
 def test_append_outro_without_valid_duration_never_returns_true(isolated, monkeypatch):
-    body = _clip__r15_outro_probe(isolated / 'body.mp4', 1)
+    body = _clip(isolated / 'body.mp4', 1, audio=True)
     def fake_append(source, partial, *_a):
         shutil.copyfile(source, partial)   # concat "succeeded" but no outro duration was proven
         return None
@@ -398,7 +379,7 @@ def test_real_media_outro_duration_designed_and_text_fallback(isolated, monkeypa
         empty = isolated / 'no-assets'
         empty.mkdir()
         monkeypatch.setattr(output_branding, 'OUTRO_DIR', empty)
-    body = _clip__r15_outro_probe(isolated / 'body.mp4', 2)
+    body = _clip(isolated / 'body.mp4', 2, audio=True)
     out = isolated / 'out.mp4'
     report = {}
     assert output_branding.append_outro(body, out, width=320, height=240, report=report) is True

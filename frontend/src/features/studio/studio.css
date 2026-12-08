@@ -8,8 +8,6 @@
 
 .studio-title-art{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.studio-title-status{position:absolute;bottom:18%;left:5%;right:5%;background:#152030e8;color:#fff;padding:8px;font-size:12px;text-align:center}.studio-title-status button{margin-left:6px}
 
-
-
 .studio-title-backdrop{position:absolute;inset:0;pointer-events:none;backdrop-filter:blur(1.6cqw);-webkit-backdrop-filter:blur(1.6cqw);mask-size:100% 100%;-webkit-mask-size:100% 100%;mask-repeat:no-repeat;-webkit-mask-repeat:no-repeat}
 
 .studio-preferences-link { margin-left: 12px; font-size: 12px; }

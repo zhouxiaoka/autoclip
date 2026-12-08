@@ -1,14 +1,42 @@
 // Behavior tests for frontend failure attribution and terminal payloads.
 
-// failure-attribution.test.cjs
-;(() => {
-// a stored identity is ONE record; terminal events never stitch run and analysis fields.
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const fs = require('node:fs'), path = require('node:path'), ts = require('typescript')
+const fs = require('node:fs')
+const path = require('node:path')
+const ts = require('typescript')
 const { runInSandbox } = require('./vm-sandbox.cjs')
+const { loadTs } = require('./load-ts.cjs')
 
-const workflow = require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/analytics/workflow.ts'))
+function loadAnalytics(name) {
+  const file = path.join(__dirname, '../src/analytics', `${name}.ts`)
+  const source = fs.readFileSync(file, 'utf8').replaceAll('import.meta.env', '__env')
+  const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
+  const module = { exports: {} }
+  runInSandbox(
+    js,
+    {
+      exports: module.exports,
+      module,
+      Date,
+      Math,
+      console,
+      __env: { DEV: false },
+      require: id => {
+        if (id === './failureCodes') return loadTs(path.join(__dirname, '../src/analytics/failureCodes.ts'))
+        throw new Error(`Unexpected dependency: ${id}`)
+      },
+    },
+    { filename: file },
+  )
+  return module.exports
+}
+
+const nullStorage = { getItem: () => null, setItem() {}, removeItem() {} }
+
+;(() => {
+// a stored identity is ONE record; terminal events never stitch run and analysis fields.
+const workflow = loadTs(path.join(__dirname, '../src/analytics/workflow.ts'))
 
 function finished(summary, analysis) {
   const events = [], store = new Map()
@@ -46,29 +74,9 @@ test('#332 a half screening_identity is ignored; the paired flat identity is use
 })
 })()
 
-// failure-attribution.test.cjs
 ;(() => {
 // attribution_source (request | phase | local) reaches the studio events; nothing else.
-const { test } = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
-const ts = require('typescript')
-const { runInSandbox } = require('./vm-sandbox.cjs')
-
-function load(name) {
-  const file = path.join(__dirname, '../src/analytics', `${name}.ts`)
-  const source = fs.readFileSync(file, 'utf8').replaceAll('import.meta.env', '__env')
-  const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
-  const module = { exports: {} }
-  runInSandbox(js, { exports: module.exports, module, Date, Math, console, __env: { DEV: false },
-    require: (id) => {
-      if (id === './failureCodes') return require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/analytics/failureCodes.ts'))
-      throw new Error(`Unexpected dependency: ${id}`)
-    } }, { filename: file })
-  return module.exports
-}
-const workflow = load('workflow')
+const workflow = loadAnalytics('workflow')
 
 test('allowlist keeps the three attribution sources and drops anything else', () => {
   for (const value of ['request', 'phase', 'local']) {
@@ -95,33 +103,12 @@ test('catalog registers the enum on the three studio terminal events', () => {
 })
 })()
 
-// failure-attribution.test.cjs
 ;(() => {
 // + design: every studio finished event reads attribution through pickAttribution (one record, whole).
-const { test } = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
-const ts = require('typescript')
-const { runInSandbox } = require('./vm-sandbox.cjs')
-
-function load(name) {
-  const file = path.join(__dirname, '../src/analytics', `${name}.ts`)
-  const source = fs.readFileSync(file, 'utf8').replaceAll('import.meta.env', '__env')
-  const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
-  const module = { exports: {} }
-  runInSandbox(js, { exports: module.exports, module, Date, Math, console, __env: { DEV: false },
-    require: (id) => {
-      if (id === './failureCodes') return require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/analytics/failureCodes.ts'))
-      throw new Error(`Unexpected dependency: ${id}`)
-    } }, { filename: file })
-  return module.exports
-}
-const workflow = load('workflow')
-const storage = { getItem: () => null, setItem() {}, removeItem() {} }
+const workflow = loadAnalytics('workflow')
 function observe(kind, id, state, extra) {
   const events = []
-  const t = new workflow.WorkflowTracker(storage, () => true, (event, props) => { events.push({ event, props }); return true })
+  const t = new workflow.WorkflowTracker(nullStorage, () => true, (event, props) => { events.push({ event, props }); return true })
   t.watch(kind, id, extra)
   t.observeStudio(t.list()[0], state)
   return events
@@ -209,33 +196,12 @@ test('I424: a store_lock_timeout failure shows the i18n key', () => {
 })
 })()
 
-// failure-attribution.test.cjs
 ;(() => {
 // : terminal events follow isFailedTerminal; the one-reader guard is an AST scan.
-const { test } = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
-const ts = require('typescript')
-const { runInSandbox } = require('./vm-sandbox.cjs')
-
-function load(name) {
-  const file = path.join(__dirname, '../src/analytics', `${name}.ts`)
-  const source = fs.readFileSync(file, 'utf8').replaceAll('import.meta.env', '__env')
-  const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
-  const module = { exports: {} }
-  runInSandbox(js, { exports: module.exports, module, Date, Math, console, __env: { DEV: false },
-    require: (id) => {
-      if (id === './failureCodes') return require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/analytics/failureCodes.ts'))
-      throw new Error(`Unexpected dependency: ${id}`)
-    } }, { filename: file })
-  return module.exports
-}
-const workflow = load('workflow')
-const storage = { getItem: () => null, setItem() {}, removeItem() {} }
+const workflow = loadAnalytics('workflow')
 function observe(kind, id, state, extra) {
   const events = []
-  const t = new workflow.WorkflowTracker(storage, () => true, (event, props) => { events.push({ event, props }); return true })
+  const t = new workflow.WorkflowTracker(nullStorage, () => true, (event, props) => { events.push({ event, props }); return true })
   t.watch(kind, id, extra)
   t.observeStudio(t.list()[0], state)
   return events
@@ -338,35 +304,14 @@ test('I502 (auxiliary): the AST guard catches .model, destructuring, element acc
 })
 })()
 
-// failure-attribution.test.cjs
 ;(() => {
 // runtime payload tests are the primary guard for the frontend serializer.
 // Dirty studio records go through the real WorkflowTracker; every terminal event's attribution properties
 // must be a subset of ATTRIBUTION_KEYS with valid values, whatever the reader code looks like.
-const { test } = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
-const ts = require('typescript')
-const { runInSandbox } = require('./vm-sandbox.cjs')
-
-function load(name) {
-  const file = path.join(__dirname, '../src/analytics', `${name}.ts`)
-  const source = fs.readFileSync(file, 'utf8').replaceAll('import.meta.env', '__env')
-  const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
-  const module = { exports: {} }
-  runInSandbox(js, { exports: module.exports, module, Date, Math, console, __env: { DEV: false },
-    require: (id) => {
-      if (id === './failureCodes') return require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/analytics/failureCodes.ts'))
-      throw new Error(`Unexpected dependency: ${id}`)
-    } }, { filename: file })
-  return module.exports
-}
-const workflow = load('workflow')
-const storage = { getItem: () => null, setItem() {}, removeItem() {} }
+const workflow = loadAnalytics('workflow')
 function observe(kind, id, state, extra) {
   const events = []
-  const t = new workflow.WorkflowTracker(storage, () => true, (event, props) => { events.push({ event, props }); return true })
+  const t = new workflow.WorkflowTracker(nullStorage, () => true, (event, props) => { events.push({ event, props }); return true })
   t.watch(kind, id, extra)
   t.observeStudio(t.list()[0], state)
   return events

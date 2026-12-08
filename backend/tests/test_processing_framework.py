@@ -1,541 +1,328 @@
-"""
-处理框架测试
-使用pytest标准结构
-"""
+"""Consolidated processing framework and error scenario tests."""
 
-import pytest
-import tempfile
+from __future__ import annotations
+
+import os
 import shutil
 from pathlib import Path
-from unittest.mock import Mock, patch, MagicMock
-import sys
-import os
+from unittest.mock import Mock, patch
 
-# 添加项目根目录到Python路径
-project_root = Path(__file__).parent.parent.parent
-sys.path.append(str(project_root))
+import pytest
 
-from backend.services.config_manager import ProjectConfigManager, ProcessingStep
+from backend.services.concurrency_manager import concurrency_manager
+from backend.services.config_manager import ProcessingStep, ProjectConfigManager
+from backend.services.exceptions import (
+    ConfigurationError,
+    FileOperationError,
+    ProcessingError,
+    ServiceError,
+)
 from backend.services.pipeline_adapter import PipelineAdapter
+from backend.services.processing_context import ProcessingContext
 from backend.services.processing_orchestrator import ProcessingOrchestrator
 from backend.services.processing_service import ProcessingService
-from backend.services.processing_context import ProcessingContext
-from backend.services.exceptions import ServiceError, ConfigurationError, FileOperationError, ProcessingError
 
-
-class TestProjectConfigManager:
-    """项目配置管理器测试"""
-    
-    @pytest.fixture
-    def temp_project_dir(self, tmp_path):
-        """创建临时项目目录"""
-        project_dir = tmp_path / "test_project"
-        project_dir.mkdir()
-        return project_dir
-    
-    @pytest.fixture
-    def config_manager(self, temp_project_dir):
-        """创建配置管理器实例"""
-        return ProjectConfigManager(str(temp_project_dir))
-    
-    def test_config_manager_initialization(self, config_manager):
-        """测试配置管理器初始化"""
-        assert config_manager.project_id is not None
-        assert config_manager.config_path.parent.exists()
-    
-    def test_load_default_config(self, config_manager):
-        """测试加载默认配置"""
-        # 设置测试环境变量
-        import os
-        os.environ['DASHSCOPE_API_KEY'] = 'test_api_key'
-        
-        config = config_manager.config
-        # 新项目配置为空，这是正常的
-        assert isinstance(config, dict)
-    
-    def test_update_processing_params(self, config_manager):
-        """测试更新处理参数"""
-        new_params = {
-            "max_clips": 50,
-            "min_duration": 10.0,
-            "max_duration": 300.0
-        }
-        
-        config_manager.update_processing_params(**new_params)
-        config = config_manager.config
-        
-        for key, value in new_params.items():
-            assert config["processing_params"][key] == value
-    
-    def test_update_llm_config(self, config_manager):
-        """测试更新LLM配置"""
-        # 设置测试环境变量
-        import os
-        os.environ['DASHSCOPE_API_KEY'] = 'test_api_key'
-        
-        llm_config = {
-            "api_key": "test_key",
-            "model_name": "gpt-4",
-            "max_retries": 3,
-            "timeout_seconds": 30
-        }
-        
-        config_manager.update_llm_config(**llm_config)
-        config = config_manager.config
-        
-        # 检查配置是否已更新
-        assert "llm" in config
-    
-    def test_export_config(self, config_manager):
-        """测试导出配置"""
-        # 设置测试环境变量
-        import os
-        os.environ['DASHSCOPE_API_KEY'] = 'test_api_key'
-        
-        exported = config_manager.export_config()
-        # 检查导出的配置包含必要字段
-        assert isinstance(exported, dict)
-    
-    def test_config_validation(self, config_manager):
-        """测试配置验证"""
-        # 设置测试环境变量
-        import os
-        os.environ['DASHSCOPE_API_KEY'] = 'test_api_key'
-        
-        # 测试配置验证
-        validation_result = config_manager.validate_config()
-        assert isinstance(validation_result, dict)
-
-
-class TestPipelineAdapter:
-    """流水线适配器测试"""
-    
-    @pytest.fixture
-    def temp_project_dir(self, tmp_path):
-        """创建临时项目目录"""
-        project_dir = tmp_path / "test_project"
-        project_dir.mkdir()
-        return project_dir
-    
-    @pytest.fixture
-    def mock_srt_file(self, tmp_path):
-        """创建模拟SRT文件"""
-        srt_file = tmp_path / "test.srt"
-        srt_content = """1
-00:00:01,000 --> 00:00:05,000
-这是第一段字幕
-
-2
-00:00:05,000 --> 00:00:10,000
-这是第二段字幕
-"""
-        srt_file.write_text(srt_content, encoding='utf-8')
-        return srt_file
-    
-    @pytest.fixture
-    def adapter(self, temp_project_dir):
-        """创建适配器实例"""
-        return PipelineAdapter(str(temp_project_dir))
-    
-    def test_adapter_initialization(self, adapter):
-        """测试适配器初始化"""
-        assert adapter.project_id is not None
-    
-    def test_validate_pipeline_prerequisites_success(self, adapter, mock_srt_file):
-        """测试流水线前置条件验证成功"""
-        # 设置测试环境变量
-        import os
-        os.environ['DASHSCOPE_API_KEY'] = 'test_api_key'
-        
-        # 确保目录结构存在
-        adapter.path_manager.ensure_directories()
-        
-        # 复制SRT文件到正确位置
-        srt_target_path = adapter.path_manager.get_srt_path()
-        srt_target_path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(mock_srt_file, srt_target_path)
-        
-        errors = adapter.validate_pipeline_prerequisites()
-        assert len(errors) == 0
-    
-    def test_validate_pipeline_prerequisites_missing_srt(self, adapter):
-        """测试流水线前置条件验证失败 - 缺少SRT文件"""
-        # 确保目录结构存在但不创建SRT文件
-        adapter.path_manager.ensure_directories()
-        
-        errors = adapter.validate_pipeline_prerequisites()
-        assert len(errors) > 0
-        assert any("SRT文件" in error for error in errors)
-    
-    def test_validate_pipeline_prerequisites_invalid_srt(self, adapter, tmp_path):
-        """测试流水线前置条件验证 - SRT文件存在但格式无效"""
-        # 设置测试环境变量
-        import os
-        os.environ['DASHSCOPE_API_KEY'] = 'test_api_key'
-        
-        # 确保目录结构存在
-        adapter.path_manager.ensure_directories()
-        
-        # 创建无效的SRT文件（但文件存在）
-        srt_target_path = adapter.path_manager.get_srt_path()
-        srt_target_path.write_text("这不是有效的SRT格式")
-        
-        # validate_pipeline_prerequisites只检查文件是否存在，不验证格式
-        # 所以这个测试应该通过（没有错误）
-        errors = adapter.validate_pipeline_prerequisites()
-        assert len(errors) == 0  # 文件存在，所以没有错误
-    
-    def test_execute_step_success(self, adapter, mock_srt_file):
-        """测试步骤执行成功"""
-        # 测试adapt_step方法
-        result = adapter.adapt_step("step1_outline", srt_path=mock_srt_file)
-        assert isinstance(result, dict)
-        assert "srt_path" in result or "input_srt" in result
-    
-    def test_execute_step_failure(self, adapter, mock_srt_file):
-        """测试步骤执行失败"""
-        # 测试无效步骤名称
-        with pytest.raises(ValueError):
-            adapter.adapt_step("invalid_step", srt_path=mock_srt_file)
-
-
-class TestProcessingOrchestrator:
-    """处理编排器测试"""
-    
-    @pytest.fixture
-    def temp_project_dir(self, tmp_path):
-        """创建临时项目目录"""
-        project_dir = tmp_path / "test_project"
-        project_dir.mkdir()
-        return project_dir
-    
-    @pytest.fixture
-    def mock_db_session(self):
-        """创建模拟数据库会话"""
-        return Mock()
-    
-    @pytest.fixture
-    def orchestrator(self, temp_project_dir, mock_db_session):
-        """创建编排器实例"""
-        return ProcessingOrchestrator(str(temp_project_dir), "test_task", mock_db_session)
-    
-    def test_orchestrator_initialization(self, orchestrator):
-        """测试编排器初始化"""
-        assert orchestrator.project_id is not None
-        assert orchestrator.task_id == "test_task"
-    
-    def test_get_pipeline_status(self, orchestrator):
-        """测试获取流水线状态"""
-        status = orchestrator.get_pipeline_status()
-        assert "project_id" in status
-        assert "task_id" in status
-        assert "pipeline_status" in status
-    
-    def test_execute_step_success(self, orchestrator, tmp_path):
-        """测试执行步骤成功"""
-        # 创建模拟SRT文件
-        srt_file = tmp_path / "test.srt"
-        srt_file.write_text("1\n00:00:01,000 --> 00:00:05,000\n测试字幕")
-        
-        with patch('backend.services.processing_orchestrator.PipelineAdapter') as mock_adapter_class:
-            mock_adapter = Mock()
-            mock_adapter.execute_step.return_value = {"status": "completed"}
-            mock_adapter_class.return_value = mock_adapter
-            
-            result = orchestrator.execute_step(ProcessingStep.STEP1_OUTLINE, srt_path=srt_file)
-            assert result["status"] == "completed"
-    
-    def test_execute_step_failure(self, orchestrator, tmp_path):
-        """测试执行步骤失败"""
-        srt_file = tmp_path / "test.srt"
-        srt_file.write_text("1\n00:00:01,000 --> 00:00:05,000\n测试字幕")
-        
-        # 模拟步骤函数抛出异常
-        with patch.object(orchestrator, 'step_functions') as mock_step_functions:
-            mock_step_functions.__getitem__.return_value = Mock(side_effect=Exception("执行失败"))
-            
-            with pytest.raises(Exception):
-                orchestrator.execute_step(ProcessingStep.STEP1_OUTLINE, srt_path=srt_file)
-
-
-class TestProcessingService:
-    """处理服务测试"""
-    
-    @pytest.fixture
-    def mock_db_session(self):
-        """创建模拟数据库会话"""
-        return Mock()
-    
-    @pytest.fixture
-    def mock_task_repository(self):
-        """创建模拟任务仓库"""
-        mock_repo = Mock()
-        mock_task = Mock()
-        mock_task.id = "test_task_001"
-        mock_repo.create.return_value = mock_task
-        return mock_repo
-    
-    @pytest.fixture
-    def service(self, mock_db_session, mock_task_repository):
-        """创建服务实例"""
-        service = ProcessingService(mock_db_session)
-        service.task_repo = mock_task_repository
-        return service
-    
-    def test_service_initialization(self, service):
-        """测试服务初始化"""
-        assert service.db is not None
-        assert service.task_repo is not None
-    
-    def test_start_processing_success(self, service, tmp_path):
-        """测试开始处理成功"""
-        srt_file = tmp_path / "test.srt"
-        srt_file.write_text("1\n00:00:01,000 --> 00:00:05,000\n测试字幕")
-        
-        with patch('backend.services.processing_service.ProcessingOrchestrator') as mock_orchestrator_class:
-            mock_orchestrator = Mock()
-            mock_orchestrator.execute_pipeline.return_value = {"success": True}
-            mock_orchestrator_class.return_value = mock_orchestrator
-            
-            result = service.start_processing("test_project", srt_file)
-            assert result["success"] is True
-            assert "task_id" in result
-    
-    def test_start_processing_failure(self, service, tmp_path):
-        """测试开始处理失败"""
-        srt_file = tmp_path / "test.srt"
-        srt_file.write_text("1\n00:00:01,000 --> 00:00:05,000\n测试字幕")
-        
-        with patch('backend.services.processing_service.ProcessingOrchestrator') as mock_orchestrator_class:
-            mock_orchestrator = Mock()
-            mock_orchestrator.execute_pipeline.side_effect = ServiceError("处理失败")
-            mock_orchestrator_class.return_value = mock_orchestrator
-            
-            with pytest.raises(ServiceError):
-                service.start_processing("test_project", srt_file)
-    
-    def test_execute_single_step_success(self, service, tmp_path):
-        """测试执行单个步骤成功"""
-        srt_file = tmp_path / "test.srt"
-        srt_file.write_text("1\n00:00:01,000 --> 00:00:05,000\n测试字幕")
-        
-        with patch('backend.services.processing_service.ProcessingOrchestrator') as mock_orchestrator_class:
-            mock_orchestrator = Mock()
-            mock_orchestrator.execute_step.return_value = {"success": True}
-            mock_orchestrator_class.return_value = mock_orchestrator
-            
-            result = service.execute_single_step("test_project", ProcessingStep.STEP1_OUTLINE, srt_file)
-            assert result["success"] is True
-            assert "step" in result
-    
-    def test_get_processing_status(self, service):
-        """测试获取处理状态"""
-        with patch('backend.services.processing_service.ProcessingOrchestrator') as mock_orchestrator_class:
-            mock_orchestrator = Mock()
-            mock_orchestrator.get_pipeline_status.return_value = {"pipeline_status": {"step1_outline": {"completed": True}}}
-            mock_orchestrator_class.return_value = mock_orchestrator
-            
-            status = service.get_processing_status("test_project", "test_task")
-            assert "pipeline_status" in status
-
-
-class TestProcessingContext:
-    """处理上下文测试"""
-    
-    @pytest.fixture
-    def mock_db_session(self):
-        """创建模拟数据库会话"""
-        return Mock()
-    
-    @pytest.fixture
-    def context(self, mock_db_session):
-        """创建上下文实例"""
-        return ProcessingContext("test_project", "test_task", mock_db_session)
-    
-    def test_context_initialization(self, context):
-        """测试上下文初始化"""
-        assert context.project_id == "test_project"
-        assert context.task_id == "test_task"
-        assert context.is_initialized is False
-        assert context.is_completed is False
-    
-    def test_context_validation(self, context):
-        """测试上下文验证"""
-        # 测试有效上下文
-        assert context.is_valid_for_execution() is False  # 未初始化
-        
-        context.mark_initialized()
-        assert context.is_valid_for_execution() is True
-    
-    def test_context_with_invalid_project_id(self, mock_db_session):
-        """测试无效项目ID"""
-        with pytest.raises(ValueError):
-            ProcessingContext("", "test_task", mock_db_session)
-    
-    def test_context_with_invalid_task_id(self, mock_db_session):
-        """测试无效任务ID"""
-        with pytest.raises(ValueError):
-            ProcessingContext("test_project", "", mock_db_session)
-    
-    def test_set_srt_path(self, context, tmp_path):
-        """测试设置SRT路径"""
-        srt_file = tmp_path / "test.srt"
-        srt_file.write_text("测试内容")
-        
-        context.set_srt_path(srt_file)
-        assert context.srt_path == srt_file
-    
-    def test_set_srt_path_nonexistent(self, context):
-        """测试设置不存在的SRT路径"""
-        with pytest.raises(FileNotFoundError):
-            context.set_srt_path(Path("nonexistent.srt"))
-    
-    def test_context_state_management(self, context):
-        """测试上下文状态管理"""
-        # 初始状态
-        assert context.is_initialized is False
-        assert context.is_completed is False
-        assert context.error_message is None
-        
-        # 初始化
-        context.mark_initialized()
-        assert context.is_initialized is True
-        assert context.is_valid_for_execution() is True
-        
-        # 设置错误
-        context.set_error("测试错误")
-        assert context.error_message == "测试错误"
-        assert context.is_valid_for_execution() is False
-        
-        # 完成
-        context.mark_completed()
-        assert context.is_completed is True
-        assert context.is_valid_for_execution() is False
-    
-    def test_context_summary(self, context):
-        """测试上下文摘要"""
-        context.mark_initialized()
-        context.set_debug_mode(True)
-        
-        summary = context.get_context_summary()
-        assert "project_id" in summary
-        assert "task_id" in summary
-        assert "debug_mode" in summary
-        assert "is_initialized" in summary
-    
-    def test_context_clone(self, context, tmp_path):
-        """测试上下文克隆"""
-        srt_file = tmp_path / "test.srt"
-        srt_file.write_text("测试内容")
-        context.set_srt_path(srt_file)
-        context.set_debug_mode(True)
-        context.mark_initialized()
-        
-        cloned = context.clone()
-        assert cloned.project_id == context.project_id
-        assert cloned.task_id == context.task_id
-        assert cloned.srt_path == context.srt_path
-        assert cloned.debug_mode == context.debug_mode
-        assert cloned.is_initialized == context.is_initialized
-
-
-class TestErrorScenarios:
-    """错误场景测试"""
-    
-    def test_configuration_error(self):
-        """测试配置错误"""
-        error = ConfigurationError("配置无效", details={"field": "api_key"})
-        assert error.error_code.value == "CONFIG_INVALID"
-        assert "api_key" in error.details["field"]
-    
-    def test_file_operation_error(self):
-        """测试文件操作错误"""
-        error = FileOperationError("文件不存在", file_path="/invalid/path")
-        assert error.error_code.value == "FILE_NOT_FOUND"
-        assert error.details["file_path"] == "/invalid/path"
-    
-    def test_processing_error(self):
-        """测试处理错误"""
-        error = ProcessingError("步骤执行失败", step_name="step1_outline")
-        assert error.error_code.value == "PROCESSING_FAILED"
-        assert error.details["step_name"] == "step1_outline"
-    
-    def test_error_to_dict(self):
-        """测试错误转字典"""
-        error = ServiceError("测试错误", details={"key": "value"})
-        error_dict = error.to_dict()
-        assert "error_code" in error_dict
-        assert "message" in error_dict
-        assert "details" in error_dict
-
-
-@pytest.fixture(scope="session")
-def test_data_dir(tmp_path_factory):
-    """创建测试数据目录"""
-    return tmp_path_factory.mktemp("test_data")
+SAMPLE_SRT = (
+    "1\n00:00:01,000 --> 00:00:05,000\n这是第一段字幕\n\n"
+    "2\n00:00:05,000 --> 00:00:10,000\n这是第二段字幕\n"
+)
 
 
 @pytest.fixture
-def sample_srt_file(test_data_dir):
-    """创建示例SRT文件"""
-    srt_file = test_data_dir / "sample.srt"
-    srt_content = """1
-00:00:01,000 --> 00:00:05,000
-这是第一段字幕内容
-
-2
-00:00:05,000 --> 00:00:10,000
-这是第二段字幕内容
-
-3
-00:00:10,000 --> 00:00:15,000
-这是第三段字幕内容
-"""
-    srt_file.write_text(srt_content, encoding='utf-8')
-    return srt_file
+def project_dir(tmp_path: Path) -> Path:
+    path = tmp_path / "test_project"
+    path.mkdir()
+    return path
 
 
-def test_integration_basic_flow(test_data_dir, sample_srt_file):
-    """测试基本流程集成"""
-    # 设置测试环境变量
-    import os
-    os.environ['DASHSCOPE_API_KEY'] = 'test_api_key'
-    
-    # 创建项目目录
-    project_dir = test_data_dir / "integration_project"
-    project_dir.mkdir()
-    
-    # 测试配置管理器
-    config_manager = ProjectConfigManager(str(project_dir))
-    config = config_manager.config
-    assert isinstance(config, dict)
-    
-    # 测试流水线适配器
-    adapter = PipelineAdapter(str(project_dir))
-    # 复制SRT文件到项目目录
-    project_raw_dir = project_dir / "raw"
-    project_raw_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy(sample_srt_file, project_raw_dir / "transcript.srt")
-    
-    # 验证前置条件
-    errors = adapter.validate_pipeline_prerequisites()
-    assert len(errors) == 0
+@pytest.fixture
+def srt_file(tmp_path: Path) -> Path:
+    path = tmp_path / "test.srt"
+    path.write_text(SAMPLE_SRT, encoding="utf-8")
+    return path
 
 
-def test_error_handling_scenarios():
-    """测试错误处理场景"""
-    # 测试配置错误
-    with pytest.raises(ConfigurationError):
-        raise ConfigurationError("配置错误")
-    
-    # 测试文件操作错误
-    with pytest.raises(FileOperationError):
-        raise FileOperationError("文件不存在", file_path="/invalid/path")
-    
-    # 测试处理错误
-    with pytest.raises(ProcessingError):
-        raise ProcessingError("处理失败", step_name="step1")
+class TestProjectConfigManager:
+    def test_lifecycle_updates_and_export(
+        self, project_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("DASHSCOPE_API_KEY", "test_api_key")
+        mgr = ProjectConfigManager(str(project_dir))
+        assert mgr.project_id is not None
+        assert mgr.config_path.parent.exists()
+        assert isinstance(mgr.config, dict)
+
+        params = {"max_clips": 50, "min_duration": 10.0, "max_duration": 300.0}
+        mgr.update_processing_params(**params)
+        for key, value in params.items():
+            assert mgr.config["processing_params"][key] == value
+
+        mgr.update_llm_config(
+            api_key="test_key", model_name="gpt-4", max_retries=3, timeout_seconds=30
+        )
+        assert "llm" in mgr.config
+        assert isinstance(mgr.export_config(), dict)
+        assert isinstance(mgr.validate_config(), dict)
+
+    def test_missing_api_key_raises(
+        self, project_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("DASHSCOPE_API_KEY", raising=False)
+        mgr = ProjectConfigManager(str(project_dir))
+        with pytest.raises(ValueError, match="DASHSCOPE_API_KEY"):
+            mgr.get_llm_config()
+
+    def test_invalid_params_missing_prompts_and_corrupted_yaml(
+        self, project_dir: Path
+    ) -> None:
+        (project_dir / "config.yaml").write_text(
+            "invalid: yaml: content: [", encoding="utf-8"
+        )
+        mgr = ProjectConfigManager(str(project_dir))
+        assert isinstance(mgr.config, dict)
+
+        mgr.update_processing_params(chunk_size=-1)
+        result = mgr.validate_config()
+        assert result["valid"] is False
+        assert any("chunk_size" in err for err in result["errors"])
+
+        with patch("pathlib.Path.exists", return_value=False):
+            assert isinstance(mgr.get_prompt_files(), dict)
 
 
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])
+class TestPipelineAdapter:
+    @pytest.mark.parametrize(
+        ("write_srt", "srt_text", "expect_ok"),
+        [
+            (True, SAMPLE_SRT, True),
+            (True, "这不是有效的SRT格式", True),
+            (False, "", False),
+        ],
+    )
+    def test_validate_prerequisites(
+        self,
+        project_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        write_srt: bool,
+        srt_text: str,
+        expect_ok: bool,
+    ) -> None:
+        monkeypatch.setenv("DASHSCOPE_API_KEY", "test_api_key")
+        adapter = PipelineAdapter(str(project_dir))
+        assert adapter.project_id is not None
+        adapter.path_manager.ensure_directories()
+        if write_srt:
+            target = adapter.path_manager.get_srt_path()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(srt_text, encoding="utf-8")
+
+        errors = adapter.validate_pipeline_prerequisites()
+        if expect_ok:
+            assert errors == []
+        else:
+            assert any("SRT文件" in err for err in errors)
+
+    def test_adapt_step_valid_invalid_and_missing_file(
+        self, project_dir: Path, srt_file: Path
+    ) -> None:
+        adapter = PipelineAdapter(str(project_dir))
+        adapted = adapter.adapt_step("step1_outline", srt_path=srt_file)
+        assert isinstance(adapted, dict) and (
+            "srt_path" in adapted or "input_srt" in adapted
+        )
+
+        with pytest.raises(ValueError):
+            adapter.adapt_step("invalid_step", srt_path=srt_file)
+        with pytest.raises(FileNotFoundError):
+            adapter.adapt_step("step1_outline", srt_path=Path("nonexistent.srt"))
+
+
+class TestOrchestratorAndService:
+    def test_orchestrator_status_and_step_execution(
+        self, project_dir: Path, srt_file: Path
+    ) -> None:
+        orch = ProcessingOrchestrator(str(project_dir), "test_task", Mock())
+        assert orch.project_id is not None and orch.task_id == "test_task"
+        status = orch.get_pipeline_status()
+        assert {"project_id", "task_id", "pipeline_status"} <= set(status)
+
+        with patch(
+            "backend.services.processing_orchestrator.PipelineAdapter"
+        ) as mock_cls:
+            mock_cls.return_value.execute_step.return_value = {"status": "completed"}
+            assert (
+                orch.execute_step(ProcessingStep.STEP1_OUTLINE, srt_path=srt_file)[
+                    "status"
+                ]
+                == "completed"
+            )
+
+        with patch.object(orch, "step_functions") as mock_steps:
+            mock_steps.__getitem__.return_value = Mock(
+                side_effect=RuntimeError("执行失败")
+            )
+            with pytest.raises(RuntimeError, match="执行失败"):
+                orch.execute_step(ProcessingStep.STEP1_OUTLINE, srt_path=srt_file)
+
+    def test_processing_service_operations(self, srt_file: Path) -> None:
+        service = ProcessingService(Mock())
+        repo = Mock()
+        repo.create.return_value = Mock(id="test_task_001")
+        service.task_repo = repo
+        assert service.db is not None and service.task_repo is not None
+
+        with patch(
+            "backend.services.processing_service.ProcessingOrchestrator"
+        ) as mock_cls:
+            inst = mock_cls.return_value
+            inst.execute_pipeline.return_value = {"success": True}
+            res = service.start_processing("test_project", srt_file)
+            assert res["success"] is True and "task_id" in res
+
+            inst.execute_step.return_value = {"success": True}
+            step_res = service.execute_single_step(
+                "test_project", ProcessingStep.STEP1_OUTLINE, srt_file
+            )
+            assert step_res["success"] is True and "step" in step_res
+
+            inst.get_pipeline_status.return_value = {
+                "pipeline_status": {"step1_outline": {"completed": True}}
+            }
+            assert "pipeline_status" in service.get_processing_status(
+                "test_project", "test_task"
+            )
+
+            inst.execute_pipeline.side_effect = ServiceError("处理失败")
+            with pytest.raises(ServiceError):
+                service.start_processing("test_project", srt_file)
+
+
+class TestContextLocksAndExceptions:
+    @pytest.mark.parametrize(
+        ("proj_id", "task_id", "match"),
+        [
+            ("", "test_task", "project_id不能为空"),
+            ("test_project", "", "task_id不能为空"),
+        ],
+    )
+    def test_context_rejects_empty_identifiers(
+        self, proj_id: str, task_id: str, match: str
+    ) -> None:
+        with pytest.raises(ValueError, match=match):
+            ProcessingContext(proj_id, task_id, Mock())
+
+    def test_context_lifecycle_srt_summary_and_clone(self, srt_file: Path) -> None:
+        ctx = ProcessingContext("test_project", "test_task", Mock())
+        assert (
+            not ctx.is_initialized
+            and not ctx.is_completed
+            and not ctx.is_valid_for_execution()
+        )
+
+        with pytest.raises(FileNotFoundError):
+            ctx.set_srt_path(Path("nonexistent.srt"))
+        ctx.set_srt_path(srt_file)
+        ctx.set_debug_mode(True)
+        ctx.mark_initialized()
+        assert ctx.is_valid_for_execution() is True
+
+        summary = ctx.get_context_summary()
+        assert {"project_id", "task_id", "debug_mode", "is_initialized"} <= set(summary)
+
+        cloned = ctx.clone()
+        assert (
+            cloned.project_id,
+            cloned.task_id,
+            cloned.srt_path,
+            cloned.debug_mode,
+            cloned.is_initialized,
+        ) == (
+            ctx.project_id,
+            ctx.task_id,
+            ctx.srt_path,
+            ctx.debug_mode,
+            ctx.is_initialized,
+        )
+
+        ctx.set_error("测试错误")
+        assert ctx.error_message == "测试错误" and not ctx.is_valid_for_execution()
+        ctx.mark_completed()
+        assert ctx.is_completed and not ctx.is_valid_for_execution()
+
+    def test_concurrency_lock_contention_and_release(self) -> None:
+        res_id = "test_resource_framework"
+        assert concurrency_manager.release_lock(res_id, "missing_task") is False
+        assert (
+            concurrency_manager.acquire_lock(res_id, "task_001", timeout_seconds=1)
+            is True
+        )
+        assert concurrency_manager.is_locked(res_id) is True
+        assert concurrency_manager.acquire_lock(res_id, "task_002") is False
+        assert concurrency_manager.release_lock(res_id, "task_001") is True
+
+    def test_readonly_file_permission_error(self, tmp_path: Path) -> None:
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            return
+        ro = tmp_path / "readonly.srt"
+        ro.write_text("测试内容", encoding="utf-8")
+        ro.chmod(0o444)
+        try:
+            with pytest.raises(PermissionError):
+                ro.write_text("新内容", encoding="utf-8")
+        finally:
+            ro.chmod(0o666)
+
+    @pytest.mark.parametrize(
+        ("err", "expected_code", "detail_key", "detail_val"),
+        [
+            (
+                ConfigurationError("配置无效", details={"field": "api_key"}),
+                "CONFIG_INVALID",
+                "field",
+                "api_key",
+            ),
+            (
+                FileOperationError("文件不存在", file_path="/invalid/path"),
+                "FILE_NOT_FOUND",
+                "file_path",
+                "/invalid/path",
+            ),
+            (
+                ProcessingError("步骤执行失败", step_name="step1_outline"),
+                "PROCESSING_FAILED",
+                "step_name",
+                "step1_outline",
+            ),
+        ],
+    )
+    def test_domain_exceptions_and_serialization(
+        self,
+        err: ServiceError,
+        expected_code: str,
+        detail_key: str,
+        detail_val: str,
+    ) -> None:
+        assert err.error_code.value == expected_code
+        assert err.details[detail_key] == detail_val
+        with pytest.raises(type(err)):
+            raise err
+
+        cause = ValueError("原始错误")
+        wrapped = ServiceError(
+            "服务错误", details={"key": "value", "number": 123}, cause=cause
+        )
+        assert wrapped.cause is cause and wrapped.cause.args[0] == "原始错误"
+        payload = wrapped.to_dict()
+        assert {"error_code", "message", "details"} <= set(payload)
+        assert payload["details"] == {"key": "value", "number": 123}
+
+
+def test_integration_basic_flow(
+    project_dir: Path, srt_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "test_api_key")
+    assert isinstance(ProjectConfigManager(str(project_dir)).config, dict)
+    raw_dir = project_dir / "raw"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy(srt_file, raw_dir / "transcript.srt")
+    assert PipelineAdapter(str(project_dir)).validate_pipeline_prerequisites() == []

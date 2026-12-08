@@ -30,7 +30,6 @@
 }
 .publish-media-info > .ac-btn { margin-top: 14px; }
 .publish-revision, .publish-account-setup p { color: var(--ac-sub); font-size: 13px; line-height: 1.5; }
-.publish-revision { margin: 0 0 5px; }
 .publish-controls { padding: 18px 20px; }
 .publish-controls:only-child { grid-column: 1 / -1; }
 .publish-panel-head, .publish-submit { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }

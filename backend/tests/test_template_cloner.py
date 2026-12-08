@@ -185,3 +185,27 @@ def test_shared_sdk_labels_support_japanese_and_international_fallback():
     assert res['ja']['guest'] == 'ゲスト：'
     assert res['ko'] == res['en']
     assert res['legacy'] == res['zh']
+
+
+def test_pack_template_archive_bundles_shared_and_rejects_collision(tmp_path: Path) -> None:
+    import io
+    import zipfile
+    from backend.services.studio.templates import cloner
+
+    root = tmp_path / 'catalog'
+    shared = root / '_shared'
+    shared.mkdir(parents=True)
+    (shared / 'ac-svg-kit.js').write_text('window.ACSvgKit = {};', encoding='utf-8')
+    tpl = root / 'demo_tpl'
+    tpl.mkdir()
+    (tpl / 'index.html').write_text('<script src="../_shared/ac-svg-kit.js"></script>', encoding='utf-8')
+
+    raw = cloner.pack_template_archive(tpl)
+    with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+        names = set(zf.namelist())
+        assert {'demo_tpl/index.html', 'demo_tpl/ac-svg-kit.js'} <= names
+        assert './ac-svg-kit.js' in zf.read('demo_tpl/index.html').decode('utf-8')
+
+    (tpl / 'ac-svg-kit.js').write_text('window.ACSvgKit = {conflict: true};', encoding='utf-8')
+    with pytest.raises(ValueError, match='Shared asset collision'):
+        cloner.pack_template_archive(tpl)

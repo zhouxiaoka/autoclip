@@ -156,23 +156,12 @@ def cmd_extract_ref(args: argparse.Namespace) -> int:
 
 
 def cmd_install_local(args: argparse.Namespace) -> int:
+    from backend.services.studio.templates.cloner import pack_template_archive
+
     folder = Path(args.folder).resolve()
     spec, _info = template_factory.verify_folder(folder)
-
-    buf = io.BytesIO()
-    files = sorted(
-        p for p in folder.rglob('*')
-        if p.is_file() and not any(part.startswith('.') or part == '__MACOSX' for part in p.relative_to(folder).parts)
-    )
-    with zipfile.ZipFile(buf, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-        for path in files:
-            arcname = f'{folder.name}/{path.relative_to(folder).as_posix()}'
-            zi = zipfile.ZipInfo(arcname, date_time=(2026, 1, 1, 0, 0, 0))
-            zi.compress_type = zipfile.ZIP_DEFLATED
-            zf.writestr(zi, path.read_bytes())
-
     loaded = catalog.install_from_archive(
-        buf.getvalue(),
+        pack_template_archive(folder),
         expected_id=spec.id,
         source_url=f'local-clone:{folder}',
     )
