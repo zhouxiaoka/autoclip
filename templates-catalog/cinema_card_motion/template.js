@@ -2,7 +2,8 @@
   'use strict';
   var state = {};
   var root = document.getElementById('stage');
-  var mctx = document.createElement('canvas').getContext('2d');
+  var K = window.ACSvgKit;
+  var measureW = K.measureW;
   var esc = window.ACTemplate.esc;
   var M = window.ACMotion;
   var FONT = "'PingFang SC', 'Noto Sans SC', 'Helvetica Neue', Arial, sans-serif";
@@ -12,10 +13,6 @@
     .fromTo(card, { x: -42, opacity: 0 }, { x: 0, opacity: 1 }, 0.08, 0.42, 'power4.out')
     .fromTo(card, { sweep: 0 }, { sweep: 1 }, 0.25, 0.65, 'expo.out');
 
-  function measureW(text, sz, wt) {
-    mctx.font = (wt || 700) + ' ' + sz + 'px ' + FONT;
-    return Math.max(1, mctx.measureText(text).width);
-  }
 
   function fitLine(text, maxW, startSz, minSz, wt) {
     var sz = startSz;

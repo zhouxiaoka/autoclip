@@ -606,7 +606,7 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
     from playwright.async_api import async_playwright
 
     from backend.services.packaging_runtime import launch_kwargs
-    from backend.services.studio.templates.registry import get, resolve_dir
+    from backend.services.studio.templates.registry import ASSET_ROOT, get, resolve_dir
     from backend.services.studio.templates.user_vars import resolved_vars
 
     out_dir = _capture_out_dir.get()
@@ -616,12 +616,24 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
     if spec.variables and 'vars' not in fill:
         effective_fill = {**fill, 'vars': resolved_vars(spec)}
     page_url = (resolve_dir(template) / entry).as_uri()
+    shared_dir = (ASSET_ROOT / '_shared').resolve()
+
+    async def _fallback_shared(route):
+        name = route.request.url.rsplit('/_shared/', 1)[-1].split('?', 1)[0].split('#', 1)[0]
+        cand = (shared_dir / name).resolve()
+        if '/' not in name and '\\' not in name and cand.parent == shared_dir and cand.is_file():
+            ctype = 'text/css' if name.endswith('.css') else 'application/javascript'
+            await route.fulfill(body=cand.read_bytes(), content_type=ctype)
+        else:
+            await route.continue_()
+
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(**launch_kwargs())
         try:
             pages = []
             for _ordinal in range(min(PAGES, max(1, frame_count))):
                 page = await browser.new_page(viewport={'width': width, 'height': height}, device_scale_factor=1)
+                await page.route('**/_shared/*', _fallback_shared)
                 await page.goto(page_url)
                 await page.evaluate('(fill) => window.setData(fill)', effective_fill)
                 # Ask for the sliced families with the glyphs on the line. check(font)
