@@ -11,11 +11,13 @@
 
 - **Chinese subtitle tracks**: Studio link imports match equivalent script and region tags when selecting Chinese subtitles. When the video specifies a script, automatic captions tagged with the other script are skipped.
 - **Durable Batch Import Queue (Desktop, PR #916)**: Batch imports now persist their metadata and app-managed source copies in a separate local SQLite ledger, run exactly one full Studio production at a time, survive page/app restarts, pause on unknown outcomes, and keep successful history until the user clears it. Original files can be moved or deleted after upload; unfinished uploads can be re-selected without losing queue order or settings.
+- **NLE subtitles**: Exported projects no longer add duplicate source subtitles when captions are already burned into the picture; explicitly edited or translated cues remain available.
 
 ### 修复与改进
 
 - **中文字幕轨道**：Studio 链接导入在选择中文字幕时识别同字形的书写系统和地区标签。视频明确标注简体或繁体时，跳过明确标注为另一种字形的自动字幕。
 - **桌面持久批量队列（PR #916）**：批量导入的元数据与应用托管素材副本写入独立本地 SQLite 账本，完整制作严格逐条执行；页面或应用重启后可恢复，未知结果会暂停，成功记录保留到手动清理。完整上传后移动或删除原文件不影响任务，未完成上传可重新选择且不丢失顺序和设置。
+- **NLE 字幕**：素材已有烧录字幕时，导出工程不再重复添加原字幕；显式编辑或翻译的字幕仍会保留。
 
 - 编辑器支持原片顺播与成片预览切换，含成片时间轴和按导出剪点的字幕跳转。预览与下载使用同一成片版本，镜头编辑在原片顺播中操作。兼容预览中断后可以重试，自动准备只尝试快速封装，完整转码由用户启动。
 - 字幕支持分段与全文、整篇粘贴、双时间跳转和句尾标点开关。切换编辑模式后以当前草稿的字幕为准，同一时间的多条字幕可以独立编辑，导出时保留分页时间。
