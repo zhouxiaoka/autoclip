@@ -27,6 +27,19 @@ PUNCT = re.compile(r'[.,?!。，？！、]')
 QUESTION = re.compile(r'(\?|？|ですか|ますか|でしょうか|吗|呢)["”」』]?\s*$')
 # Japanese ASR has no punctuation: polite sentence-final forms still mark a finished sentence.
 JA_END = re.compile(r'(です|ます|ました|でした|ございます|ません|でしょう|ですね|ますね|ですよ|ますよ)\s*$')
+COLD_OPEN_CONNECTOR = re.compile(
+    r'^(?:>>\s*)?(?:所以(?:现在|说|呢|其实)?|因此|正因(?:为)?如此|这也就是为什么|这就是为什么|结果就是)'
+)
+COLD_OPEN_LEAD_MAX_SEC = 10.0
+COLD_OPEN_GAP_MAX_SEC = 2.0
+TRAILING_BARE_STUB = re.compile(
+    r'^(?:>>\s*)?(?:所以|然后|但是|不过|那么|而且|因为|其实|那|对吧|还有|另外|也就是说|'
+    r'So|And|But|Well|Because|However|Therefore)[,，.。…\s]*$',
+    re.IGNORECASE,
+)
+TRAILING_HOST_PROMPT_STUB = re.compile(
+    r'^(?:>>\s*)?(?:可能你(?:那时候|当时)?|那你(?:当时|觉得|那时候)?|你那时候|你当时|最后一个问题|还有一个问题)'
+)
 TRAILING_QUESTION_SEC = 20  # look this far back from the end for the next topic's question
 ANSWER_STUB_SEC = 12        # an answer shorter than this after the question is the next topic's opening
 PAUSE_SEC = 0.6
@@ -168,7 +181,66 @@ def _start_cut(rows: list[Row], first: int, start: float, has_punct: bool) -> tu
     return first, 0
 
 
-def sentence_bounds(rows: list[Row], start: float, end: float, silences: 'SilenceFinder | None' = None) -> tuple[float, float]:
+def _absorb_leading_anchor(
+    rows: list[Row], s_row: int, s_off: int, has_punct: bool, min_start: float,
+) -> tuple[int, int]:
+    """Pull start back one sentence when a clip cold-opens on a bare causal conclusion ('所以现在…')."""
+    if s_off != 0 or s_row <= 0:
+        return s_row, s_off
+    if not COLD_OPEN_CONNECTOR.search(rows[s_row][2].lstrip()):
+        return s_row, s_off
+    if rows[s_row][0] - rows[s_row - 1][1] > COLD_OPEN_GAP_MAX_SEC:
+        return s_row, s_off
+    cand_row, cand_off = _start_cut(rows, s_row - 1, rows[s_row - 1][0], has_punct)
+    cand_t = rows[cand_row][0] if cand_off == 0 else _time_at(rows[cand_row], cand_off)
+    if cand_t < min_start or rows[s_row][0] - cand_t > COLD_OPEN_LEAD_MAX_SEC:
+        return s_row, s_off
+    return cand_row, cand_off
+
+
+def _drop_trailing_fragment(
+    rows: list[Row],
+    e_row: int,
+    e_off: int,
+    s_row: int,
+    silences: SilenceFinder | None,
+) -> tuple[int, int, bool]:
+    """Drop a dangling next-sentence connector ('所以') or unfinished host prompt stub after a pause."""
+    if e_row <= s_row or e_off < len(rows[e_row][2]):
+        return e_row, e_off, False
+    r_start, r_end, r_text = rows[e_row]
+    stripped = r_text.strip()
+    dur = r_end - r_start
+    is_bare = dur <= 2.2 and bool(TRAILING_BARE_STUB.match(stripped))
+    is_prompt_stub = (
+        dur <= 3.2
+        and not TERMINAL.search(stripped)
+        and not QUESTION.search(stripped)
+        and bool(TRAILING_HOST_PROMPT_STUB.search(stripped))
+    )
+    if not (is_bare or is_prompt_stub):
+        return e_row, e_off, False
+    prev_end = rows[e_row - 1][1]
+    gap = r_start - prev_end
+    has_pause = gap >= (0.18 if is_bare else 0.45)
+    if not has_pause and silences is not None:
+        has_pause = any(
+            (g[1] - g[0]) >= 0.20 and prev_end - 0.5 <= g[0] <= r_start + 0.4
+            for g in silences(prev_end - 0.6, r_end)
+        )
+    if not has_pause:
+        return e_row, e_off, False
+    return e_row - 1, len(rows[e_row - 1][2]), True
+
+
+def sentence_bounds(
+    rows: list[Row],
+    start: float,
+    end: float,
+    silences: SilenceFinder | None = None,
+    *,
+    min_start: float = float('-inf'),
+) -> tuple[float, float]:
     """(start, end) on complete sentences, within MAX_LEAD_SEC / MAX_TAIL_SEC.
 
     With `silences`, both cuts snap to real pauses in the audio: subtitle rows carry no word
@@ -184,12 +256,19 @@ def sentence_bounds(rows: list[Row], start: float, end: float, silences: 'Silenc
         return start, end
     has_punct = punctuated(rows)
     s_row, s_off = _start_cut(rows, first, start, has_punct)
+    s_row, s_off = _absorb_leading_anchor(rows, s_row, s_off, has_punct, min_start)
     e_row, e_off = _end_cut(rows, last, end, has_punct)
     cut_end = rows[e_row][1] if e_off >= len(rows[e_row][2]) else _time_at(rows[e_row], e_off)
     q_row, q_off = _drop_trailing_question(rows, e_row, e_off, s_row, has_punct, cut_end)
+    dropped_tail = False
     q_end = rows[q_row][1] if q_off >= len(rows[q_row][2]) else _time_at(rows[q_row], q_off)
-    if q_end - (rows[s_row][0]) >= (end - start) * 0.6:  # never gut the clip to drop a question
+    if (q_row, q_off) != (e_row, e_off) and q_end - (rows[s_row][0]) >= (end - start) * 0.6:  # never gut the clip to drop a question
         e_row, e_off = q_row, q_off
+        dropped_tail = True
+    f_row, f_off, f_dropped = _drop_trailing_fragment(rows, e_row, e_off, s_row, silences)
+    if f_dropped and rows[f_row][1] - rows[s_row][0] >= (end - start) * 0.6:
+        e_row, e_off = f_row, f_off
+        dropped_tail = True
     new_start = rows[s_row][0] if s_off == 0 else _time_at(rows[s_row], s_off)
     if e_off >= len(rows[e_row][2]):
         # A short tail keeps the last word from being clipped, without running into the next row.
@@ -202,7 +281,7 @@ def sentence_bounds(rows: list[Row], start: float, end: float, silences: 'Silenc
     if silences is not None:
         min_end = new_start + (end - start) * 0.6
         estimate = rows[e_row][1] if e_off >= len(rows[e_row][2]) else _time_at(rows[e_row], e_off)
-        new_end = _snap_end(rows, e_row, e_off, estimate, min_end, silences) or new_end
+        new_end = _snap_end(rows, e_row, e_off, estimate, min_end, silences, allow_extend=not dropped_tail) or new_end
         new_start = _snap_start(new_start, silences, inner=s_off > 0)
     return round(new_start, 3), round(new_end, 3)
 
@@ -249,7 +328,16 @@ def _pause_in(gaps, lo: float, hi: float, near: float, min_sec: float = 0.0):
     return min(fit, key=lambda g: (g[1] - g[0] < BREATH_SEC, abs(g[0] - near))) if fit else None
 
 
-def _snap_end(rows: list[Row], row: int, offset: int, estimate: float, min_end: float, silences: SilenceFinder) -> float | None:
+def _snap_end(
+    rows: list[Row],
+    row: int,
+    offset: int,
+    estimate: float,
+    min_end: float,
+    silences: SilenceFinder,
+    *,
+    allow_extend: bool = True,
+) -> float | None:
     """End inside a real pause after a finished sentence, preferring the end of a whole passage.
 
     1. A pause where the chosen sentence ends (the estimate inside a row may drift, bounded by
@@ -261,7 +349,7 @@ def _snap_end(rows: list[Row], row: int, offset: int, estimate: float, min_end: 
     gaps = [g for g in silences(estimate - MATCH_SEC, estimate + END_SEARCH_FORWARD + PARAGRAPH_REACH + 2) if g[0] >= min_end]
     lo, hi = _cut_window(rows, row, offset, estimate)
     pause, end_row = _pause_in(gaps, lo, hi, estimate), row
-    if pause is None:
+    if pause is None and allow_extend:
         later = list(_later_ends(rows, row, offset, estimate + END_SEARCH_FORWARD))
         for min_sec in (BREATH_SEC, 0.0):
             for i, o, t in later:
@@ -273,12 +361,13 @@ def _snap_end(rows: list[Row], row: int, offset: int, estimate: float, min_end: 
                 break
     if pause is None:
         return None
-    for s, e in gaps:  # the passage ends in a long pause just after: keep it whole
-        if pause[0] < s <= pause[0] + PARAGRAPH_REACH and e - s >= PARAGRAPH_SEC:
-            rows_before = [r for r in rows[end_row:] if r[0] < s]
-            if rows_before and abs(rows_before[-1][1] - s) <= 0.6 and not any(r[2].lstrip().startswith('>>') or QUESTION.search(r[2]) or re.search(r'[?？]', r[2]) for r in rows_before[1:]):
-                pause = (s, e)
-            break
+    if allow_extend:
+        for s, e in gaps:  # the passage ends in a long pause just after: keep it whole
+            if pause[0] < s <= pause[0] + PARAGRAPH_REACH and e - s >= PARAGRAPH_SEC:
+                rows_before = [r for r in rows[end_row:] if r[0] < s]
+                if rows_before and abs(rows_before[-1][1] - s) <= 0.6 and not any(r[2].lstrip().startswith('>>') or QUESTION.search(r[2]) or re.search(r'[?？]', r[2]) for r in rows_before[1:]):
+                    pause = (s, e)
+                break
     return pause[0] + min(0.3, (pause[1] - pause[0]) / 2)
 
 
@@ -286,10 +375,20 @@ def _snap_start(estimate: float, silences: SilenceFinder, *, inner: bool) -> flo
     """Start at the end of the pause just before the first word, so no tail of the previous line leaks in.
 
     A row start is close (ASR may include a little leading silence): never move it into the first words.
+    If the previous sentence's trailing syllable bled <=0.65s past `estimate` followed by a clear silence
+    valley (>=0.28s) within 1.5s, snap past that residual tail into the end of the valley.
     """
     ahead = 0.8 if inner else 0.35
-    gaps = [g for g in silences(estimate - 1.5, estimate + 1.0) if estimate - 1.2 <= g[1] <= estimate + ahead]
+    all_gaps = silences(estimate - 1.5, estimate + 1.5)
+    gaps = [g for g in all_gaps if estimate - 1.2 <= g[1] <= estimate + ahead]
     if not gaps:
+        tail_valleys = [
+            g for g in all_gaps
+            if 0.0 <= (g[0] - estimate) <= 0.65 and (g[1] - g[0]) >= 0.28 and (g[1] - estimate) <= 1.5
+        ]
+        if tail_valleys:
+            s, e = tail_valleys[0]
+            return max(s, e - min(0.08, (e - s) / 2))
         return estimate
     s, e = min(gaps, key=lambda g: abs(g[1] - estimate))
     return max(s, e - min(0.12, (e - s) / 2))
@@ -332,7 +431,8 @@ def audio_silences(video, noise_db: int = -32, min_sec: float = 0.2) -> SilenceF
 BOUNDARY_PROMPT = (
     '你是访谈剪辑师。lines 是一段访谈的原字幕（已按时间排序，常被切成半句），start_line 与 end_line 是当前片段的首尾行。'
     '请调整首尾，让片段从一个完整问题或观点的开头开始，到这个回答或观点真正讲完才结束：'
-    '不能停在半句话，不能在对方刚开始回答时结束，也不能以主持人抛出的下一个问题结尾。'
+    '开头不要突兀地从缺乏主语背景的因果连词或指代词（如“所以现在…”“因此…”“那这个…”）冷启动——若紧邻的前一两句交代了所谈主题或问题，请向前把主题句包含进来；'
+    '结尾不能停在半句话，不能在对方刚开始回答时结束，也不能带上主持人抛出的下一个问题或下一句刚开头的连接词残片（如句末孤立的“所以”“可能你那时候…”）。'
     '可以向前或向后移动，但不要合并下一个话题。返回 JSON：{"start_line":0,"end_line":0,"reason":"..."}。'
 )
 
@@ -381,7 +481,8 @@ def refine_clips(rows: list[Row], clips: list[tuple[float, float]], call: Callab
 
     A model answer that reaches into a neighbouring clip keeps pass 1 instead.
     """
-    snapped = [sentence_bounds(rows, s, e, silences) for s, e in clips]
+    limits = neighbor_limits(clips)
+    snapped = [sentence_bounds(rows, s, e, silences, min_start=lo) for (s, e), (lo, _hi) in zip(clips, limits)]
     if call is None or not rows:
         return snapped
 
@@ -408,7 +509,7 @@ def refine_clips(rows: list[Row], clips: list[tuple[float, float]], call: Callab
 
     from backend.core.llm_usage import run_in_context
     workers = max(1, min(4, int(effective_workers() or 1)))
-    items = list(zip(range(len(clips)), clips, snapped, neighbor_limits(clips)))
+    items = list(zip(range(len(clips)), clips, snapped, limits))
     if workers <= 1:
         return [one(item) for item in items]
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='studio-bounds') as pool:
