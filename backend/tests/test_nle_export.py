@@ -184,6 +184,49 @@ def test_render_fcpxml_and_edl(tmp_path):
     assert '002  AX       AA/V  C        00:00:10:00 00:00:18:00 00:00:05:00 00:00:13:00' in edl
 
 
+@pytest.mark.parametrize('fps', [24000 / 1001, 30000 / 1001, 60000 / 1001])
+def test_edl_archive_fractional_rate_cut_points(tmp_path, fps):
+    draft = _sample_draft(scenes=[
+        Scene(id='first', start=0, end=1001),
+        Scene(id='second', start=2002, end=2003.001),
+    ])
+    ir = nle_export.build_nle_ir('proj-1', draft, tmp_path / 'source.mp4',
+                               {'width': 1920, 'height': 1080, 'fps': fps, 'duration': 2100})
+    _, payload = nle_export.package_nle_archive(ir, 'edl')
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        edl = archive.read('timeline.edl').decode('utf-8')
+    assert 'FCM: NON-DROP FRAME' in edl
+    cuts = [line.split()[-4:] for line in edl.splitlines() if line.startswith(('001 ', '002 '))]
+    assert cuts == [
+        ['00:00:00:00', '00:16:40:00', '00:00:00:00', '00:16:40:00'],
+        ['00:33:20:00', '00:33:21:00', '00:16:40:00', '00:16:41:00'],
+    ]
+
+
+def test_edl_non_frame_aligned_fractional_rate_preserves_equal_source_and_record_spans(tmp_path):
+    ir = nle_export.build_nle_ir(
+        'proj-1',
+        _sample_draft(scenes=[Scene(id='s1', start=0, end=5), Scene(id='s2', start=10, end=18)]),
+        tmp_path / 'source.mp4',
+        {'width': 1920, 'height': 1080, 'fps': 30000 / 1001, 'duration': 30},
+    )
+    edl = nle_export.render_edl(ir)
+    cuts = [line.split()[-4:] for line in edl.splitlines() if line.startswith(('001 ', '002 '))]
+    tb = ir.fps_spec.timebase
+
+    def tc_to_frames(tc: str) -> int:
+        hh, mm, ss, ff = (int(part) for part in tc.split(':'))
+        return ((hh * 3600) + (mm * 60) + ss) * tb + ff
+
+    assert len(cuts) == 2
+    for s_in, s_out, r_in, r_out in cuts:
+        assert tc_to_frames(s_out) - tc_to_frames(s_in) == tc_to_frames(r_out) - tc_to_frames(r_in)
+    assert cuts == [
+        ['00:00:00:00', '00:00:05:00', '00:00:00:00', '00:00:05:00'],
+        ['00:00:10:00', '00:00:17:29', '00:00:05:00', '00:00:12:29'],
+    ]
+
+
 @pytest.mark.parametrize(('captions', 'original_audio', 'expected_tags'), [
     (False, True, ['adjust-transform', 'marker']),
     (False, False, ['adjust-transform', 'adjust-volume', 'marker']),
