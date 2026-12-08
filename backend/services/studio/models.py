@@ -18,7 +18,27 @@ def _without_removed_caption_keys(value, keys: frozenset[str]):
     return value
 
 Goal = Literal['content', 'highlight', 'promo']
-Language = Literal['source', 'zh', 'en', 'ja', 'fa']
+SUPPORTED_LANGUAGES = (
+    'zh', 'en', 'ja', 'fa',
+    'ru', 'uk', 'ko', 'ar', 'hi', 'th',
+    'pt', 'es', 'fr', 'de', 'it', 'id', 'tr', 'vi', 'pl', 'nl',
+)
+AudienceLanguage = Literal[
+    'zh', 'en', 'ja', 'fa',
+    'ru', 'uk', 'ko', 'ar', 'hi', 'th',
+    'pt', 'es', 'fr', 'de', 'it', 'id', 'tr', 'vi', 'pl', 'nl',
+]
+SourceLanguage = Literal[
+    'zh', 'en', 'ja', 'fa',
+    'ru', 'uk', 'ko', 'ar', 'hi', 'th',
+    'pt', 'es', 'fr', 'de', 'it', 'id', 'tr', 'vi', 'pl', 'nl',
+    'other',
+]
+Language = Literal[
+    'source', 'zh', 'en', 'ja', 'fa',
+    'ru', 'uk', 'ko', 'ar', 'hi', 'th',
+    'pt', 'es', 'fr', 'de', 'it', 'id', 'tr', 'vi', 'pl', 'nl',
+]
 
 class Preferences(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -143,8 +163,8 @@ class Packaging(BaseModel):
 
     version: Literal[1, 2] = 1
     template: str
-    audience_language: Literal['zh', 'en', 'ja', 'fa']
-    source_language: Literal['zh', 'en', 'ja', 'fa', 'other'] = 'other'
+    audience_language: AudienceLanguage
+    source_language: SourceLanguage = 'other'
     title_lines: list[str] = Field(default_factory=list, max_length=2)
     title_accent_line: int = Field(default=1, ge=0, le=1)
     cues: list[PackagingCue] = Field(default_factory=list, max_length=600)
@@ -352,10 +372,11 @@ class OutputVariant(BaseModel):
     branding: BrandingOptions = Field(default_factory=BrandingOptions)
     # on_demand: ranked below the automatic limit; framed, packaged and rendered when the user asks.
     # preparing: being framed and packaged for that request; it is queued for rendering only once ready.
-    status: Literal['queued', 'running', 'completed', 'failed', 'on_demand', 'preparing'] = 'queued'
+    status: Literal['queued', 'running', 'completed', 'failed', 'cancelled', 'on_demand', 'preparing'] = 'queued'
     render_job_id: str | None = Field(default=None, pattern=r'^[a-zA-Z0-9_-]+$', max_length=100)
     created_at: str = ''
     error: str | None = Field(default=None, max_length=700)
+    error_code: str | None = Field(default=None, max_length=64)
     # Set only when a hard platform limit (e.g. YouTube Shorts 180 s) shortened the moment.
     trimmed_to_sec: int | None = Field(default=None, ge=1)
     # How a vertical version was framed: speaker-following crop, or the full frame on a backdrop.
@@ -368,12 +389,20 @@ class OutputVariant(BaseModel):
     # rendering the unpackaged draft. `instance` marks which server run is preparing it.
     needs_prepare: bool = False
     instance: str | None = None
+    # Runtime ownership, retry & render dispatch markers persisted in studio.json.
+    produced_by_attempt: str | None = None
+    produced_by_plan: str | None = None
+    redone_by_attempt: str | None = None
+    preparation_run_id: str | None = None
+    render_attempt_id: str | None = None
+    render_dispatch_claimed: bool = False
+    render_dispatch_instance: str | None = None
     # Shadow quality report. Absent when the gate is off. Never changes the file.
     qa: QaReport | None = None
     # Set on the top three scored portrait clips when the import chose an HTML template.
     html_template: str | None = None
     # The other automatic portrait clips record why they stayed on classic.
-    html_fallback: Literal['rank'] | None = None
+    html_fallback: Literal['rank', 'aspect_mismatch'] | None = None
     # The import choice, kept when this clip renders classic because it was not in the top three.
     requested_template: str | None = None
 

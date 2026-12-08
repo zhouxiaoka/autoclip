@@ -23,6 +23,9 @@ from .ffmpeg_utils import get_ffmpeg_path
 logger = logging.getLogger(__name__)
 
 
+SIMPLIFIED_ZH_INITIAL_PROMPT = "以下是普通话简体中文字幕。"
+
+
 class SpeechRecognitionMethod(str, Enum):
     """语音识别方法枚举"""
     WHISPER_LOCAL = "whisper_local"
@@ -974,10 +977,15 @@ class SpeechRecognizer:
                     clock.check()
                     seg_iter = None
                     try:
+                        transcribe_kwargs: Dict[str, Any] = {
+                            "language": language,
+                            "vad_filter": vad_filter,
+                            "word_timestamps": True,
+                        }
+                        if language == "zh" and config.language != LanguageCode.CHINESE_TRADITIONAL:
+                            transcribe_kwargs["initial_prompt"] = SIMPLIFIED_ZH_INITIAL_PROMPT
                         try:
-                            seg_iter, info = model.transcribe(
-                                audio_input, language=language, vad_filter=vad_filter, word_timestamps=True,
-                            )
+                            seg_iter, info = model.transcribe(audio_input, **transcribe_kwargs)
                         except stop_errors:
                             raise
                         except Exception as exc:  # noqa: BLE001
@@ -991,9 +999,7 @@ class SpeechRecognizer:
                             )
                             audio_input = _decode_audio_via_ffmpeg(video_path, clock, exc)
                             clock.check()
-                            seg_iter, info = model.transcribe(
-                                audio_input, language=language, vad_filter=vad_filter, word_timestamps=True,
-                            )
+                            seg_iter, info = model.transcribe(audio_input, **transcribe_kwargs)
                         heard = _positive_duration(getattr(info, "duration", None))
                         if heard is not None:
                             budget_state["total"] = heard

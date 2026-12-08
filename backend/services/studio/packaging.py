@@ -18,7 +18,7 @@ from backend.core.job_budget import (JobDurationExceeded, budget_expired, clip_j
                                      clip_job_read_timeout, clip_step_budget)
 from backend.core.llm_stream import buffered_completion
 from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted, checkpoint
-from backend.services.studio.models import Packaging
+from backend.services.studio.models import Packaging, SUPPORTED_LANGUAGES
 
 logger = logging.getLogger(__name__)
 
@@ -28,14 +28,30 @@ FIRST_STRUCTURED_LIMIT_SEC = 120
 
 CJK = re.compile(r'[㐀-鿿]')
 KANA = re.compile(r'[぀-ヿ]')
+HANGUL = re.compile(r'[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]')
+CYRILLIC = re.compile(r'[\u0400-\u04FF]')
+# Ukrainian-specific Cyrillic letters (Є І Ї Ґ) distinguish Ukrainian from Russian.
+UKRAINIAN = re.compile(r'[\u0404\u0406\u0407\u0454\u0456\u0457\u0490\u0491]')
 ARABIC_SCRIPT = re.compile(r'[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]')
 # Persian-specific letters/digits (پ چ ژ گ ک ی ۀ ۰-۹) distinguish Farsi from Arabic (which uses ي/ك/ة).
 PERSIAN = re.compile(r'[\u067E\u0686\u0698\u06AF\u06A9\u06CC\u06C0\u06F0-\u06F9]')
+DEVANAGARI = re.compile(r'[\u0900-\u097F]')
+THAI = re.compile(r'[\u0E00-\u0E7F]')
 
 
 def foreign_for(audience: str, text: str) -> bool:
-    """Text an English-platform viewer cannot read: Chinese, Japanese, or Arabic/Persian script."""
-    return audience == 'en' and bool(CJK.search(text or '') or KANA.search(text or '') or ARABIC_SCRIPT.search(text or ''))
+    """Text an English-platform viewer cannot read: non-Latin scripts."""
+    if audience != 'en' or not text:
+        return False
+    return bool(
+        CJK.search(text)
+        or KANA.search(text)
+        or HANGUL.search(text)
+        or CYRILLIC.search(text)
+        or ARABIC_SCRIPT.search(text)
+        or DEVANAGARI.search(text)
+        or THAI.search(text)
+    )
 
 
 
@@ -65,7 +81,106 @@ def _items(value) -> list[dict]:
     # Model lists sometimes hold bare strings or come back as one object: keep only the objects.
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 LATIN = re.compile(r'[A-Za-z]')
-TITLE_LIMIT = {'zh': 12, 'en': 36, 'ja': 16, 'fa': 36}
+TITLE_LIMIT = {
+    'zh': 12, 'en': 36, 'ja': 16, 'fa': 36, 'ko': 20, 'th': 28, 'hi': 32,
+    'ru': 36, 'uk': 36, 'ar': 36, 'pt': 36, 'es': 36, 'fr': 36, 'de': 36,
+    'it': 36, 'id': 36, 'tr': 36, 'vi': 36, 'pl': 36, 'nl': 36,
+}
+LANGUAGE_NAMES = {
+    'zh': '简体中文', 'en': 'English', 'ja': '日本語', 'fa': 'فارسی',
+    'ru': 'Русский', 'uk': 'Українська', 'ko': '한국어', 'ar': 'العربية',
+    'hi': 'हिन्दी', 'th': 'ไทย', 'pt': 'Português', 'es': 'Español',
+    'fr': 'Français', 'de': 'Deutsch', 'it': 'Italiano', 'id': 'Bahasa Indonesia',
+    'tr': 'Türkçe', 'vi': 'Tiếng Việt', 'pl': 'Polski', 'nl': 'Nederlands',
+}
+_LATIN_UNIQUE_RE = {
+    'vi': re.compile(r'[ăđơưĂĐƠƯạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỷỹỵ]'),
+    'tr': re.compile(r'[ğşĞŞıİ]'),
+    'pl': re.compile(r'[ąćęłńśźżĄĆĘŁŃŚŹŻ]'),
+    'pt': re.compile(r'[ãõÃÕ]'),
+    'es': re.compile(r'[ñÑ¿¡]'),
+    'de': re.compile(r'[ß]'),
+}
+_LATIN_STOPWORDS: dict[str, frozenset[str]] = {
+    'en': frozenset({
+        'the', 'and', 'that', 'this', 'with', 'for', 'are', 'was', 'were', 'have', 'has',
+        'from', 'they', 'their', 'what', 'about', 'which', 'when', 'will', 'your', 'just',
+        'like', 'into', 'than', 'them', 'then', 'would', 'could', 'should', 'because',
+    }),
+    'pt': frozenset({
+        'não', 'nao', 'você', 'voce', 'vocês', 'voces', 'para', 'com', 'uma', 'que', 'como',
+        'isso', 'está', 'esta', 'aqui', 'então', 'entao', 'muito', 'mais', 'também', 'tambem',
+        'fazer', 'porque', 'gente', 'são', 'sao', 'tudo', 'esse', 'essa', 'pelo', 'pela',
+        'sobre', 'quando', 'onde', 'quem', 'nosso', 'nossa', 'hoje', 'vai', 'ótimo', 'otimo',
+    }),
+    'es': frozenset({
+        'los', 'las', 'una', 'unos', 'unas', 'por', 'con', 'para', 'como', 'pero', 'más',
+        'mas', 'esto', 'esta', 'estos', 'estas', 'también', 'tambien', 'todo', 'todos', 'muy',
+        'sobre', 'cuando', 'donde', 'quien', 'porque', 'tiene', 'puede', 'hacer', 'están',
+        'aqui', 'aquí', 'ahora', 'entonces', 'bueno', 'gracias', 'hola', 'del', 'español',
+    }),
+    'fr': frozenset({
+        'les', 'des', 'une', 'dans', 'pour', 'avec', 'sur', 'pas', 'plus', 'mais', 'vous',
+        'nous', 'cette', 'tout', 'tous', 'sont', 'être', 'etre', 'avoir', 'faire', 'comme',
+        'très', 'tres', 'aussi', 'bien', 'donc', 'alors', 'merci', 'bonjour', 'notre', 'votre',
+        'aujourd', 'allons', 'parler',
+    }),
+    'de': frozenset({
+        'der', 'die', 'das', 'und', 'nicht', 'ein', 'eine', 'ich', 'sie', 'wir', 'ist', 'sind',
+        'auch', 'auf', 'für', 'fur', 'mit', 'sich', 'aber', 'oder', 'wenn', 'weil', 'noch',
+        'schon', 'hier', 'dann', 'sehr', 'mehr', 'haben', 'werden', 'kann', 'heute', 'über',
+        'zusammen', 'sprechen', 'uns', 'hallo',
+    }),
+    'it': frozenset({
+        'gli', 'delle', 'della', 'dello', 'degli', 'che', 'non', 'per', 'con', 'una', 'sono',
+        'come', 'anche', 'questo', 'questa', 'tutto', 'molto', 'quando', 'dove', 'perché',
+        'perche', 'fare', 'oggi', 'ciao', 'grazie', 'nostro', 'vostro', 'siamo',
+    }),
+    'nl': frozenset({
+        'het', 'een', 'van', 'dat', 'niet', 'met', 'voor', 'zijn', 'maar', 'ook', 'aan', 'nog',
+        'wel', 'naar', 'dan', 'bij', 'uit', 'over', 'deze', 'dit', 'wij', 'jullie', 'vandaag',
+    }),
+    'id': frozenset({
+        'yang', 'dan', 'ini', 'itu', 'dengan', 'untuk', 'tidak', 'dari', 'pada', 'adalah',
+        'akan', 'juga', 'bisa', 'kita', 'kami', 'mereka', 'saya', 'kamu', 'hari', 'tentang',
+    }),
+    'tr': frozenset({
+        'bir', 've', 'bu', 'için', 'icin', 'ile', 'ama', 'çok', 'cok', 'daha', 'gibi', 'olarak',
+        'var', 'olan', 'değil', 'degil', 'nasıl', 'nasil', 'bugün', 'bugun', 'merhaba',
+    }),
+    'pl': frozenset({
+        'nie', 'jest', 'się', 'sie', 'jak', 'ale', 'czy', 'tak', 'dla', 'przez', 'tego', 'jako',
+        'tylko', 'bardzo', 'dzisiaj', 'wszystko', 'cześć', 'czesc',
+    }),
+    'vi': frozenset({
+        'của', 'và', 'là', 'trong', 'cho', 'không', 'một', 'những', 'được', 'với', 'này',
+        'khi', 'như', 'các', 'tôi', 'chúng', 'hôm', 'nay',
+    }),
+}
+
+
+def _detect_latin_language(joined: str) -> str:
+    """Distinguish non-English Latin-script languages from English without false positives."""
+    words = [w.lower() for w in re.findall(r"[^\W\d_]+", joined)]
+    en_hits = sum(1 for w in words if w in _LATIN_STOPWORDS['en'])
+    best_lang = 'en'
+    best_score = 0.0
+    for lang, vocab in _LATIN_STOPWORDS.items():
+        if lang == 'en':
+            continue
+        word_hits = sum(1 for w in words if w in vocab)
+        unique_re = _LATIN_UNIQUE_RE.get(lang)
+        unique_hits = len(unique_re.findall(joined)) if unique_re is not None else 0
+        # Require either language-unique diacritics + lexical support or strong stopword dominance over English.
+        score = word_hits + (unique_hits * 1.5)
+        if score > best_score and (
+            (unique_hits >= 2 and word_hits >= 1 and score > en_hits * 1.2)
+            or (unique_hits >= 1 and word_hits >= 2 and score >= en_hits * 1.5)
+            or (word_hits >= 3 and word_hits >= max(2, en_hits * 1.5))
+        ):
+            best_score = score
+            best_lang = lang
+    return best_lang
 TAG_LIMIT = 10
 MAX_TAGS = 5
 MAX_SEGMENT_LINES = 12  # translated sentences may span short ASR rows; reject only paragraph-sized lumps
@@ -138,19 +253,33 @@ def _seed(lines: list[dict[str, Any]]) -> str:
 
 
 def source_language(texts: list[str]) -> str:
-    joined = ''.join(texts)
+    joined = ' '.join(str(t) for t in texts if t)
     cjk, latin = len(CJK.findall(joined)), len(LATIN.findall(joined))
     if len(KANA.findall(joined)) >= max(5, cjk * 0.1):
         return 'ja'  # Japanese: kanji alone must not pass for Chinese
+    if len(HANGUL.findall(joined)) >= max(6, latin * 0.5):
+        return 'ko'
     if cjk >= max(10, latin * 0.5):
         return 'zh'
+    cyrillic = len(CYRILLIC.findall(joined))
+    if cyrillic >= max(8, latin * 0.5):
+        uk = len(UKRAINIAN.findall(joined))
+        if uk >= 2 or (uk >= 1 and cyrillic < 25):
+            return 'uk'
+        return 'ru'
     arabic_script, persian = len(ARABIC_SCRIPT.findall(joined)), len(PERSIAN.findall(joined))
     if arabic_script >= max(8, latin * 0.5) and persian >= 1:
         return 'fa'
     if persian >= 2 and arabic_script >= latin:
         return 'fa'
-    if latin >= 20 and cjk < latin * 0.05 and arabic_script < latin * 0.05:
-        return 'en'
+    if arabic_script >= max(8, latin * 0.5):
+        return 'ar'
+    if len(DEVANAGARI.findall(joined)) >= max(8, latin * 0.5):
+        return 'hi'
+    if len(THAI.findall(joined)) >= max(8, latin * 0.5):
+        return 'th'
+    if latin >= 20 and cjk < latin * 0.05 and arabic_script < latin * 0.05 and cyrillic < latin * 0.05:
+        return _detect_latin_language(joined)
     return 'other'
 
 
@@ -163,13 +292,14 @@ def effective_audience_language(
 ) -> str:
     """Resolve the audience language for packaging, post copy, and titles.
 
-    An explicit user language override (`zh`, `en`, `ja`, `fa`) always wins over the platform default.
-    Otherwise, keep Japanese or Persian on global English-default platforms unless burned English captions
-    already target English viewers.
+    An explicit user language override (`zh`, `en`, `ja`, `fa`, `ru`, ...) always wins over the
+    platform default. Otherwise, preserve the detected spoken language on global English-default
+    platforms (except Chinese, which translates for English-audience platforms unless explicitly
+    requested, and unless burned English captions already target English viewers).
     """
-    if requested_language in ('zh', 'en', 'ja', 'fa'):
+    if requested_language in SUPPORTED_LANGUAGES:
         return requested_language
-    if strategy_audience == 'en' and src in ('ja', 'fa') and burned_language != 'en':
+    if strategy_audience == 'en' and src in SUPPORTED_LANGUAGES and src not in ('zh', 'en') and burned_language != 'en':
         return src
     return strategy_audience
 
@@ -207,9 +337,10 @@ def _fallback_title(draft: dict[str, Any], language: str) -> list[str]:
         text = hook or title
     # Width follows the title's own language: an English title on a Chinese platform is not cut at 12.
     detected = source_language([text])
-    own = detected if detected in ('zh', 'ja', 'fa') else 'en'
+    own = detected if detected in TITLE_LIMIT else 'en'
     from backend.services.studio.caption_layout import lines_for
-    wrap = lambda t: lines_for(t, TITLE_LIMIT[own]) if own in ('zh', 'ja') else textwrap.wrap(t, width=TITLE_LIMIT[own], break_long_words=True)  # noqa: E731
+    title_lim = TITLE_LIMIT.get(own, 36)
+    wrap = lambda t: lines_for(t, title_lim) if own in ('zh', 'ja') else textwrap.wrap(t, width=title_lim, break_long_words=True)  # noqa: E731
     # Keep whole clauses: two lines of the first clauses read better than a line cut mid-phrase.
     clauses = [c for c in re.split(r'(?<=[，。：；！？、,:;!?—،؛؟])', text) if c.strip()]
     kept = ''
@@ -449,7 +580,7 @@ def build_packaging(draft: dict[str, Any], lines: list[dict[str, Any]], strategy
     if call is None:
         from backend.services.studio.intelligence import text_json as call
     payload = {'template': template, 'audience_language': audience, 'translate': translate,
-               'title_limit': TITLE_LIMIT[audience], 'title_hint': draft.get('title', ''),
+               'title_limit': TITLE_LIMIT.get(audience, 36), 'title_hint': draft.get('title', ''),
                'line_count': len(lines), 'last_line_id': len(lines) - 1,
                'protected_terms': _protected_terms(draft, lines, audience),
                'known_names': known_names[:300], 'lines': [{'id': i, 'text': l['text']} for i, l in enumerate(lines)]}
@@ -509,7 +640,7 @@ def source_cues(lines: list[dict[str, Any]], audience: str) -> list[dict[str, An
 
 def _translated_rows(lines: list[dict[str, Any]], audience: str, call, *, keep_original=False,
                      protected_terms: list[str] | None = None) -> list[dict[str, Any]]:
-    language = {'zh': '简体中文', 'en': 'English', 'ja': '日本語', 'fa': 'فارسی'}[audience]
+    language = LANGUAGE_NAMES.get(audience, audience)
     started = time.monotonic()
     try:
         result = call(f'把 lines 逐条翻译成{language}，口语自然，不合并、不遗漏，不添加事实。'
@@ -655,12 +786,12 @@ def _validated(result, lines, base, translate, burned, known_names, draft, avoid
     protected = _protected_terms(draft, lines, audience)
     if protected and any(not _term_present(term, ' '.join(titles)) for term in protected):
         titles = []  # The existing mixed title is safer than renaming its people/terms.
-    limit = TITLE_LIMIT[audience]
+    limit = TITLE_LIMIT.get(audience, 36)
     if titles and any(len(t) > limit + 2 for t in titles):
         # Models often return one long line: keep their wording when it fits two lines, breaking
         # Chinese at punctuation / natural joints and Latin at spaces, never through a word.
         from backend.services.studio.caption_layout import lines_for
-        joined = ('' if audience in ('zh', 'ja') else ' ').join(titles)
+        joined = ('' if audience in ('zh', 'ja', 'th') else ' ').join(titles)
         cap = 16 if audience == 'zh' else (20 if audience == 'ja' else 40)
         chars = min(cap, max(limit, len(joined) / 2 + 4))  # balanced two lines with slack for word boundaries
         # lines_for works in display width (CJK 1, Latin 0.55); convert the character budget.
@@ -688,10 +819,10 @@ def _validated(result, lines, base, translate, burned, known_names, draft, avoid
             # Merged sentence segments spread word timing over 20 s+ and drift from the audio.
             cues = [{'start': l['start'], 'end': l['end'], 'text': l['text'][:600], 'original': '', 'lines': (i, i)}
                     for i, l in enumerate(lines)]
-        if burned or audience in ('en', 'ja', 'fa'):
+        if burned or audience != 'zh':
             for cue in cues:
                 # Burned: the picture already carries a caption, never stack a third line.
-                # English: its templates show English only, so the source text is not kept either.
+                # Non-Chinese audiences: templates show single-language captions only.
                 cue['original'] = ''
     haystack = (' '.join(line['text'] for line in lines) + ' ' + known_names + ' ' + draft.get('title', '')).lower()
     speakers, seen = [], set()

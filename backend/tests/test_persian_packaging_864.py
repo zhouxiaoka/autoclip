@@ -22,8 +22,8 @@ def test_language_code_supports_persian_fa():
 def test_persian_source_language_detected_as_fa_without_misclassifying_arabic():
     assert packaging.source_language([line['text'] for line in FA_LINES]) == 'fa'
     assert packaging.source_language(['سلام، خوش آمدید به برنامه امشب']) == 'fa'
-    # Pure Arabic uses ي/ك/ة and must not be mislabeled as Persian.
-    assert packaging.source_language(['مرحبا بكم في هذه المقابلة الجديدة حول الذكاء الاصطناعي']) == 'other'
+    # Pure Arabic uses ي/ك/ة and must be detected as 'ar', never mislabeled as Persian ('fa').
+    assert packaging.source_language(['مرحبا بكم في هذه المقابلة الجديدة حول الذكاء الاصطناعي']) == 'ar'
 
 
 def test_persian_youtube_shorts_and_original_keep_persian_captions_and_title():

@@ -5,6 +5,7 @@ import json
 import os
 import re
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,21 @@ from backend.services.studio.templates.registry import user_templates_root
 from backend.services.studio.templates.spec import TemplateSpec, TemplateVariableSpec
 
 _HEX_COLOR_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
-_write_lock = threading.Lock()
+_write_lock = threading.RLock()
+_WIN_LOCK_ERRORS = (5, 32, 33)
+_REPLACE_DELAYS = (0.05, 0.1, 0.2, 0.4, 0.8)
+
+
+def _replace_with_retry(src: Path, dst: Path) -> None:
+    """Retry atomic file replacement briefly when Windows AV/Explorer/readers lock .user-vars.json."""
+    for attempt in range(len(_REPLACE_DELAYS) + 1):
+        try:
+            src.replace(dst)
+            return
+        except PermissionError as error:
+            if getattr(error, 'winerror', None) not in _WIN_LOCK_ERRORS or attempt == len(_REPLACE_DELAYS):
+                raise
+            time.sleep(_REPLACE_DELAYS[attempt])
 
 
 def _vars_path(user_root: Path | None = None) -> Path:
@@ -21,14 +36,28 @@ def _vars_path(user_root: Path | None = None) -> Path:
     return base / '.user-vars.json'
 
 
-def _read_all(user_root: Path | None = None) -> dict[str, dict[str, Any]]:
+def _read_all(user_root: Path | None = None, *, strict: bool = False) -> dict[str, dict[str, Any]]:
     path = _vars_path(user_root)
-    if not path.is_file():
-        return {}
-    try:
-        raw = json.loads(path.read_text(encoding='utf-8'))
-        return raw if isinstance(raw, dict) else {}
-    except Exception:
+    with _write_lock:
+        for attempt in range(len(_REPLACE_DELAYS) + 1):
+            try:
+                raw = json.loads(path.read_text(encoding='utf-8'))
+                return raw if isinstance(raw, dict) else {}
+            except FileNotFoundError:
+                return {}
+            except PermissionError as error:
+                if getattr(error, 'winerror', None) in _WIN_LOCK_ERRORS and attempt < len(_REPLACE_DELAYS):
+                    time.sleep(_REPLACE_DELAYS[attempt])
+                    continue
+                if strict:
+                    raise
+                return {}
+            except OSError:
+                if strict:
+                    raise
+                return {}
+            except Exception:
+                return {}
         return {}
 
 
@@ -40,7 +69,7 @@ def _write_all(data: dict[str, dict[str, Any]], user_root: Path | None = None) -
         tmp = path.with_name(f'{path.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex[:8]}.tmp')
         try:
             tmp.write_text(encoded, encoding='utf-8')
-            tmp.replace(path)
+            _replace_with_retry(tmp, path)
         except Exception:
             tmp.unlink(missing_ok=True)
             raise
@@ -93,12 +122,13 @@ def write_user_vars(
         coerced = coerce_var_value(by_key[key], val)
         if coerced is not None:
             cleaned[key] = coerced
-    all_vars = _read_all(user_root)
-    if cleaned:
-        all_vars[spec.id] = cleaned
-    else:
-        all_vars.pop(spec.id, None)
-    _write_all(all_vars, user_root)
+    with _write_lock:
+        all_vars = _read_all(user_root, strict=True)
+        if cleaned:
+            all_vars[spec.id] = cleaned
+        else:
+            all_vars.pop(spec.id, None)
+        _write_all(all_vars, user_root)
     return resolved_vars(spec, overrides=cleaned, user_root=user_root)
 
 
