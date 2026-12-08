@@ -186,3 +186,52 @@ def test_model_refinement_inside_the_gap_is_kept_and_order_does_not_matter():
     assert refined[1] == b.sentence_bounds(SENTENCES, 0.0, 28.0)
     assert refined[1][1] <= 30.0
     assert b.neighbor_limits(clips) == [(10.0, float('inf')), (float('-inf'), 30.0)]
+
+
+def test_leading_residual_tail_before_pause_valley_is_trimmed():
+    # Real interview cold-open defect (Deng Yu / Yao Shunyu): prior sentence's final syllable
+    # bleeds 0.12-0.39s past row start 10.0s, followed by a 0.63s silence valley (10.39, 11.02)
+    # before the clip's actual first word at 11.02s.
+    rows = [(6.0, 10.0, '上一段话题讲到这里。'),
+            (10.0, 13.5, '你好像很喜欢住在河边海边。'),
+            (13.6, 17.0, '包括你在芝加哥住的也离水很近。')]
+    pauses = lambda lo, hi: [(10.39, 11.02)]
+    start, _ = b.sentence_bounds(rows, 10.0, 17.0, pauses)
+    assert 10.90 <= start <= 11.02
+
+
+def test_trailing_bare_conjunction_stub_after_pause_is_dropped():
+    # Real Yao Shunyu tail defect: unpunctuated ASR clip finishes "一下打到 80 多" at 44.44s,
+    # pauses (44.44, 44.70), and leaks the next sentence's first connector "所以" (44.70-45.16s).
+    rows = [(34.0, 39.1, '然后 Claude 4.6 变成 60 多了'),
+            (39.5, 44.44, '然后 Gemini 3 Deep Think 一下打到 80 多'),
+            (44.70, 45.16, '所以')]
+    pauses = lambda lo, hi: [(44.44, 44.70)]
+    _, end = b.sentence_bounds(rows, 34.0, 45.16, pauses)
+    assert 44.44 <= end < 44.70
+
+
+def test_trailing_unfinished_host_prompt_without_question_mark_is_dropped():
+    # Real Deng Yu tail defect: unpunctuated ASR clip finishes guest answer at 40.72s, pauses 0.84s,
+    # and catches the first half of the host's next prompt ("可能你那时候还是个什么样的") with no '?' yet.
+    rows = [(35.8, 37.76, '水是你重要灵感的诞生地'),
+            (37.76, 40.72, '可能我觉得真的是对水有一种亲近感'),
+            (41.56, 43.04, '可能你那时候还是个什么样的')]
+    pauses = lambda lo, hi: [(40.72, 41.56)]
+    _, end = b.sentence_bounds(rows, 35.8, 43.04, pauses)
+    assert 40.72 <= end < 41.56
+
+
+def test_cold_open_causal_conclusion_absorbs_preceding_topic_anchor_within_limits():
+    # Real Yao Shunyu cold-open defect: clip picked on "所以现在大家都打到 80 多..." without the
+    # immediately preceding sentence naming ARC-AGI. Absorb the premise row unless a neighbour blocks it.
+    rows = [(10.0, 14.2, '最近 ARC-AGI 这个推理基准大家都在刷。'),
+            (14.8, 18.2, '所以现在大家都打到 80 多，幸亏没有人超过 83。'),
+            (18.5, 23.0, '因为超过 83 的题目很多本身是不良好定义的。')]
+    start, _ = b.sentence_bounds(rows, 14.8, 23.0)
+    assert start == 10.0
+    # When an earlier selected clip already owns [0.0, 14.2], refine_clips must NOT cross into it.
+    clips = [(0.0, 14.2), (14.8, 23.0)]
+    refined = b.refine_clips([(0.0, 10.0, '前面一段完整内容。'), *rows], clips)
+    assert refined[0][1] <= refined[1][0]
+    assert refined[1][0] >= 14.2
