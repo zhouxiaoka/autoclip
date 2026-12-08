@@ -14,6 +14,7 @@ import re
 
 from backend.services.platform_strategy import PORTRAIT_SAFE_AREAS
 from backend.services.studio.caption_layout import NO_LINE_START, display_text, lines_for, page_screens, strip_speaker_prefix, width
+from backend.services.studio.caption_text import strip_timed_ending, without_ending_punctuation
 from backend.services.studio.templates import registry as template_registry
 from backend.services.studio.templates.spec import CaptionLayoutSpec
 
@@ -1429,7 +1430,7 @@ def _en_for_groups(english: list[dict], groups: list[list], timed: bool) -> list
     return out
 
 
-def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiaohongshu', scenes=None, template: str | None = None, word_timing=None, transcript=None, creator_pack_overrides: dict | None = None) -> dict:
+def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiaohongshu', scenes=None, template: str | None = None, word_timing=None, transcript=None, creator_pack_overrides: dict | None = None, *, strip_caption_punctuation=False) -> dict:
     """A JSON-safe fill. Word times are frame indexes on the clip, not source timestamps."""
     duration = max(0.0, float(duration))
     total = max(1, _frames(duration, fps))
@@ -1503,6 +1504,10 @@ def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiao
             english = _en_on_lines(original, lines_here, phrase)
         else:
             english = _en_words(original, spoken[0][1], spoken[-1][2], phrase, timed)
+        if strip_caption_punctuation:
+            tokens = strip_timed_ending([(word['w'], word['t0'], word['t1']) for word in english])
+            english = [{**word, 'w': token} for word, (token, _, _) in zip(english, tokens) if token]
+            original = without_ending_punctuation(original)
         screen_sec = layout.screen_sec if (layout and layout.paging_mode == 'grouped_screen') else None
         groups = _groups(spoken, group_limit, screen_sec)
         per_group = _en_for_groups(english, groups, bool(timed)) if (layout and layout.bilingual_align == 'synced') else None
@@ -1513,7 +1518,9 @@ def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiao
                 word for word in english
                 if word['t1'] > group[0][1] - 1e-6 and word['t0'] < group[-1][2] + 1e-6
             ]
-            for piece, t0, t1, start_frame, end_frame in group:
+            for piece_index, (piece, t0, t1, start_frame, end_frame) in enumerate(group):
+                if strip_caption_punctuation and piece_index == len(group) - 1:
+                    piece = without_ending_punctuation(piece)
                 key = bool(phrase and (phrase in piece or piece in phrase)) or (en_key_propagates and any(
                     word['key'] and word['t1'] > t0 and word['t0'] < t1 for word in group_en
                 ))

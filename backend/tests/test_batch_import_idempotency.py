@@ -276,15 +276,17 @@ def test_receipt_marker_and_ledger_open_in_binary_mode_on_windows(tmp_path, monk
     import os
     from backend.services.studio import import_receipts as receipts
 
-    fake_o_binary = 0x8000
+    native_o_binary = getattr(os, 'O_BINARY', 0)
+    binary_flag = native_o_binary or 0x8000
     real_open = os.open
     seen_flags: list[tuple[str, int]] = []
 
     def tracking_open(path, flags, mode=0o777):
         seen_flags.append((os.path.basename(str(path)), flags))
-        return real_open(path, flags & ~fake_o_binary, mode)
+        # Only remove a simulated flag. Windows needs its real flag to preserve LF bytes.
+        return real_open(path, flags if native_o_binary else flags & ~binary_flag, mode)
 
-    monkeypatch.setattr(os, 'O_BINARY', fake_o_binary, raising=False)
+    monkeypatch.setattr(os, 'O_BINARY', binary_flag, raising=False)
     monkeypatch.setattr(os, 'open', tracking_open)
 
     ledger = tmp_path / 'studio-import-receipts.sqlite3'
@@ -294,4 +296,4 @@ def test_receipt_marker_and_ledger_open_in_binary_mode_on_windows(tmp_path, monk
     assert seen_flags, 'expected os.open calls'
     for name, flags in seen_flags:
         if name.startswith('studio-import-receipts'):
-            assert flags & fake_o_binary, f'{name} opened without O_BINARY (Windows CRLF hazard)'
+            assert flags & binary_flag, f'{name} opened without O_BINARY (Windows CRLF hazard)'

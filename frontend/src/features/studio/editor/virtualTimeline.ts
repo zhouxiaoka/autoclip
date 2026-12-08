@@ -1,4 +1,4 @@
-import type { CropPoint, Draft, Packaging, Scene } from '../types'
+import type { CropPoint, Draft, ExportPreviewSpan, Packaging, Scene, SubtitleCue } from '../types'
 
 /**
  * Unified logical timeline mapping multi-scene drafts (`Scene[]`) onto a continuous `[0, totalDuration]` clip clock.
@@ -76,6 +76,45 @@ export function clipToSource(timeline: VirtualTimeline, clipTime: number): ClipL
         sourceTime: seg.scene.start + sceneOffset,
         sceneOffset,
       }
+    }
+  }
+  return null
+}
+
+/** Find the first playable part of a subtitle, even when a cut trims its start. */
+export function subtitlePlaybackLocation(timeline: VirtualTimeline, cue: SubtitleCue): ClipLocation | null {
+  for (const segment of timeline.segments) {
+    const sourceTime = Math.max(cue.start, segment.scene.start)
+    if (Math.min(cue.end, segment.scene.end) - sourceTime > 0.05) {
+      return {
+        sceneIndex: segment.sceneIndex,
+        scene: segment.scene,
+        sourceTime,
+        sceneOffset: sourceTime - segment.scene.start,
+      }
+    }
+  }
+  return null
+}
+
+export type SubtitlePreviewPosition = { sourceTime: number; clipTime: number }
+
+export function exportedSubtitlePosition(spans: ReadonlyArray<ExportPreviewSpan>, cue: SubtitleCue): SubtitlePreviewPosition | null {
+  for (const [start, end, offset] of spans) {
+    const sourceTime = Math.max(start, cue.start)
+    if (sourceTime < Math.min(end, cue.end)) {
+      return { sourceTime, clipTime: offset + (sourceTime - start) }
+    }
+  }
+  return null
+}
+
+export function exportedSourceTime(spans: ReadonlyArray<ExportPreviewSpan>, clipTime: number): number | null {
+  for (let i = spans.length - 1; i >= 0; i -= 1) {
+    const [start, end, offset] = spans[i]
+    if (clipTime >= offset) {
+      const seek = start + clipTime - offset
+      return seek < end ? seek : null
     }
   }
   return null
@@ -231,6 +270,21 @@ export function cuesInScenes<T extends { start: number; end: number }>(cues: T[]
   return cues.filter(c => scenes.some(sc => Math.min(c.end, sc.end) - Math.max(c.start, sc.start) > 0.05))
 }
 
+/** Keep one line per cue, ordered by its first appearance on the edited timeline. */
+export function cuesInPlaybackOrder<T extends { start: number; end: number }>(cues: T[], scenes: Scene[]): T[] {
+  const pending = new Set([...cues].sort((a, b) => a.start - b.start || a.end - b.end))
+  const ordered: T[] = []
+  for (const scene of scenes) {
+    for (const cue of pending) {
+      if (Math.min(cue.end, scene.end) - Math.max(cue.start, scene.start) > 0.05) {
+        ordered.push(cue)
+        pending.delete(cue)
+      }
+    }
+  }
+  return ordered
+}
+
 /**
  * Patch a single cue text inside `draft.packaging.cues` for inline typo fixes.
  * Returns `null` if the draft has no editable packaging cues or text is blank.
@@ -246,23 +300,31 @@ export function patchPackagingCueText(draft: Draft, cueIndex: number, nextText: 
 
 /**
  * Update a cue's text on ANY draft (packaged or standalone). When a standalone draft has no
- * `packaging` yet, scaffolds a backend-valid `Packaging` seeded from the visible cues so inline
- * subtitle edits save and render cleanly.
+ * `packaging` yet, keep the edit on the source clock and read untouched captions from the source.
  */
 export function upsertEditableCueText(
   draft: Draft,
   visibleCues: { start: number; end: number; text: string }[],
   targetCue: { start: number; end: number; text: string },
   nextText: string,
+  sourceLineLimit?: number,
 ): Packaging | null {
-  const cleaned = nextText.slice(0, 600)
-  if (!cleaned.trim()) return null
+  const edited = nextText.slice(0, 600)
+  if (!edited.trim()) return null
+  const cleaned = withHiddenPunctuation(targetCue.text, edited, draft.strip_caption_punctuation)
+
+  if (draft.packaging?.source_cue_line_limit || (!draft.packaging?.cues.length && sourceLineLimit)) {
+    const result = applySourceCaptionEdits(draft, visibleCues, new Map([[targetCue, cleaned]]), sourceLineLimit)
+    return result.status === 'updated' ? result.packaging : null
+  }
 
   const matchCue = (c: { start: number; end: number }) =>
     Math.abs(c.start - targetCue.start) < 0.02 && Math.abs(c.end - targetCue.end) < 0.02
 
   if (draft.packaging?.cues?.length) {
-    const idx = draft.packaging.cues.findIndex(matchCue)
+    const selected = draft.packaging.cues.findIndex(c => c === targetCue)
+    const exact = selected >= 0 ? selected : draft.packaging.cues.findIndex(c => c.start === targetCue.start && c.end === targetCue.end)
+    const idx = exact >= 0 ? exact : draft.packaging.cues.findIndex(matchCue)
     if (idx >= 0) {
       return {
         ...draft.packaging,
@@ -278,21 +340,38 @@ export function upsertEditableCueText(
     }
   }
 
-  const detectCueSourceLanguage = (rows: { text: string }[]): Packaging['source_language'] => {
-    const joined = rows.map(r => r.text).join('')
-    const cjk = (joined.match(/[\u3400-\u9fff]/g) || []).length
-    const kana = (joined.match(/[\u3040-\u30ff]/g) || []).length
-    const latin = (joined.match(/[A-Za-z]/g) || []).length
-    const arabic = (joined.match(/[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff]/g) || []).length
-    const persian = (joined.match(/[\u067e\u0686\u0698\u06af\u06a9\u06cc\u06c0\u06f0-\u06f9]/g) || []).length
-    if (kana >= Math.max(5, cjk * 0.1)) return 'ja'
-    if (cjk >= Math.max(10, latin * 0.5)) return 'zh'
-    if ((arabic >= Math.max(8, latin * 0.5) && persian >= 1) || (persian >= 2 && arabic >= latin)) return 'fa'
-    if (latin >= 20 && cjk < latin * 0.05 && arabic < latin * 0.05) return 'en'
-    return 'other'
-  }
+  const baseCues = visibleCues
+    .filter(c => c.end > c.start && c.text.trim())
+    .slice(0, 600)
+    .map(c => ({
+      start: c.start,
+      end: c.end,
+      text: matchCue(c) ? cleaned : c.text.slice(0, 600),
+      original: c.text.slice(0, 900),
+    }))
+  return baseCues.length ? packagingWithCues(draft, baseCues, visibleCues) : null
+}
 
-  const detectedSourceLang = detectCueSourceLanguage(visibleCues)
+const detectCueSourceLanguage = (rows: ReadonlyArray<{ text: string }>): Packaging['source_language'] => {
+  const joined = rows.map(r => r.text).join('')
+  const cjk = (joined.match(/[\u3400-\u9fff]/g) || []).length
+  const kana = (joined.match(/[\u3040-\u30ff]/g) || []).length
+  const latin = (joined.match(/[A-Za-z]/g) || []).length
+  const arabic = (joined.match(/[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff]/g) || []).length
+  const persian = (joined.match(/[\u067e\u0686\u0698\u06af\u06a9\u06cc\u06c0\u06f0-\u06f9]/g) || []).length
+  if (kana >= Math.max(5, cjk * 0.1)) return 'ja'
+  if (cjk >= Math.max(10, latin * 0.5)) return 'zh'
+  if ((arabic >= Math.max(8, latin * 0.5) && persian >= 1) || (persian >= 2 && arabic >= latin)) return 'fa'
+  if (latin >= 20 && cjk < latin * 0.05 && arabic < latin * 0.05) return 'en'
+  return 'other'
+}
+
+function packagingWithCues(
+  draft: Draft, baseCues: Packaging['cues'], sourceCues: ReadonlyArray<{ text: string }>,
+): Packaging {
+  if (draft.packaging) return { ...draft.packaging, cues: baseCues }
+
+  const detectedSourceLang = detectCueSourceLanguage(sourceCues)
   const audienceLang: Packaging['audience_language'] =
     draft.language === 'zh'
       ? 'zh'
@@ -303,20 +382,6 @@ export function upsertEditableCueText(
           : draft.language === 'source' && detectedSourceLang !== 'other'
             ? detectedSourceLang
             : 'en'
-  const baseCues = visibleCues
-    .filter(c => c.end > c.start && c.text.trim())
-    .slice(0, 600)
-    .map(c => ({
-      start: c.start,
-      end: c.end,
-      text: matchCue(c) ? cleaned : c.text.slice(0, 600),
-      original: c.text.slice(0, 900),
-    }))
-  if (!baseCues.length) return null
-
-  if (draft.packaging) {
-    return { ...draft.packaging, cues: baseCues }
-  }
 
   const hookLine = (draft.hook || '').trim().slice(0, 40)
   return {
@@ -439,10 +504,147 @@ export function removeHighlightLeadIn(scenes: Scene[]): Scene[] {
   return remaining.length ? remaining : scenes
 }
 
-/** Join visible subtitle cues into plain multi-line transcript text for one-click copy. */
-export function formatTranscriptText(cues: ReadonlyArray<{ text?: string | null }>): string {
-  return cues
-    .map(cue => (cue.text ?? '').trim())
-    .filter(Boolean)
-    .join('\n')
+function transcriptLine(text?: string | null): string {
+  return (text ?? '').replace(/[\r\n]+/g, ' ').trim()
+}
+
+/** Separate visible subtitle cues with a blank line for reading and copying. */
+export function formatTranscriptText(cues: ReadonlyArray<{ text?: string | null }>, strip?: boolean): string {
+  return cues.map(cue => transcriptLine(strip ? withoutEndingPunctuation(cue.text ?? '') : cue.text)).filter(Boolean).join('\n\n')
+}
+
+/** Pair text lines with their original cue. Blank lines are visual separators. */
+export function transcriptRows(text: string, cues: ReadonlyArray<SubtitleCue>) {
+  const lines = text.split(/\r\n|\r|\n/)
+  const visibleCues = cues.filter(cue => transcriptLine(cue.text))
+  const matched = lines.filter(line => line.trim()).length === visibleCues.length
+  let cueIndex = 0
+  return lines.map(line => ({
+    text: line,
+    cue: matched && line.trim() ? visibleCues[cueIndex++] : undefined,
+  }))
+}
+
+type TranscriptReplacement =
+  | { status: 'updated'; packaging: Packaging }
+  | { status: 'unchanged' }
+  | { status: 'line_count'; expected: number; actual: number }
+  | { status: 'line_length'; line: number }
+  | { status: 'too_many_cues' }
+
+/** Apply a complete transcript to its existing cues, in playback order, without retiming. */
+export function replaceTranscriptText(
+  draft: Draft, orderedCues: ReadonlyArray<SubtitleCue>, text: string, sourceLineLimit?: number,
+): TranscriptReplacement {
+  const cues = orderedCues.filter(cue => transcriptLine(cue.text))
+  const lines = text.split(/\r\n|\r|\n/).map(line => line.trim()).filter(Boolean)
+  if (lines.length !== cues.length) {
+    return { status: 'line_count', expected: cues.length, actual: lines.length }
+  }
+  const tooLong = lines.findIndex(line => line.length > 600 && Array.from(line).length > 600)
+  if (tooLong >= 0) return { status: 'line_length', line: tooLong + 1 }
+
+  const strip = draft.strip_caption_punctuation
+  const edits = new Map(cues.flatMap((cue, index) => {
+    const shown = strip ? withoutEndingPunctuation(cue.text) : cue.text
+    return transcriptLine(shown) === lines[index] ? [] : [[cue, withHiddenPunctuation(cue.text, lines[index], strip)] as const]
+  }))
+  if (draft.packaging?.source_cue_line_limit || (!draft.packaging?.cues.length && sourceLineLimit)) {
+    return applySourceCaptionEdits(draft, cues, edits, sourceLineLimit)
+  }
+  return applyTranscriptEdits(draft, cues, edits)
+}
+
+const SENTENCE_END_PUNCTUATION = /[,.!?;:，。！？；：、．…‥｡､﹐﹑﹒﹔﹕﹖﹗،؛؟۔।॥‼⁇⁈⁉]+(?=[\p{Pe}\p{Pf}"']*\s*$)/u
+
+export function withoutEndingPunctuation(text: string): string {
+  const cleaned = text.replace(SENTENCE_END_PUNCTUATION, '')
+  return /[^\p{P}\s]/u.test(cleaned) ? cleaned : text
+}
+
+function withHiddenPunctuation(original: string, edited: string, strip?: boolean) {
+  if (!strip || SENTENCE_END_PUNCTUATION.test(edited)) return edited
+  const hidden = original.match(SENTENCE_END_PUNCTUATION)?.[0]
+  if (!hidden || withoutEndingPunctuation(original) === original || Array.from(edited).length + hidden.length > 600) {
+    return edited
+  }
+  return edited.replace(/[\p{Pe}\p{Pf}"']*\s*$/u, closing => hidden + closing)
+}
+
+const captionTimeKey = ({ start, end }: SubtitleCue) => `${start}:${end}`
+export const captionKey = (cue: SubtitleCue) => cue.source_page_id ?? captionTimeKey(cue)
+
+export function editableCaptionCues(draft: Pick<Draft, 'packaging'> | null, sourceCues: SubtitleCue[]): SubtitleCue[] {
+  const pack = draft?.packaging
+  if (!pack?.cues.length) return sourceCues
+  if (!pack.source_cue_line_limit) return pack.cues
+  const cues = new Map(sourceCues.map(cue => [captionKey(cue), cue]))
+  const edited = new Set(pack.cues.filter(cue => cue.source_page_id).map(captionKey))
+  const sourceByTime = new Map<string, SubtitleCue[]>()
+  if (edited.size < pack.cues.length) {
+    for (const cue of sourceCues) {
+      const key = captionTimeKey(cue)
+      const sameTime = sourceByTime.get(key)
+      if (sameTime) sameTime.push(cue)
+      else sourceByTime.set(key, [cue])
+    }
+  }
+  for (const cue of pack.cues) {
+    if (cue.source_page_id) {
+      cues.set(captionKey(cue), cue)
+      continue
+    }
+    const candidates = (sourceByTime.get(captionTimeKey(cue)) ?? []).filter(source => !edited.has(captionKey(source)))
+    const matching = candidates.find(source => source.text.slice(0, 900) === cue.original) ?? candidates[0]
+    const key = captionKey(matching ?? cue)
+    edited.add(key)
+    cues.set(key, { ...cue, source_page_id: matching?.source_page_id })
+  }
+  return Array.from(cues.values()).sort((a, b) => a.start - b.start || a.end - b.end)
+}
+
+function applySourceCaptionEdits(
+  draft: Draft, cues: ReadonlyArray<SubtitleCue>, edits: ReadonlyMap<SubtitleCue, string>, sourceLineLimit?: number,
+): TranscriptReplacement {
+  if (!edits.size) return { status: 'unchanged' }
+  const current = new Map((draft.packaging?.cues ?? []).map(cue => [captionKey(cue), cue]))
+  for (const [cue, text] of edits) {
+    const key = captionKey(cue)
+    const legacyKey = captionTimeKey(cue)
+    const legacy = current.get(legacyKey)
+    let existing = current.get(key)
+    if (!existing && legacy && legacy.text === cue.text) {
+      existing = legacy
+      current.delete(legacyKey)
+    }
+    current.set(key, {
+      ...existing, start: cue.start, end: cue.end, source_page_id: cue.source_page_id,
+      text, original: existing?.original ?? cue.text.slice(0, 900),
+    })
+  }
+  if (current.size > 600) return { status: 'too_many_cues' }
+  return { status: 'updated', packaging: {
+    ...packagingWithCues(draft, Array.from(current.values()), cues),
+    source_cue_line_limit: draft.packaging?.source_cue_line_limit ?? sourceLineLimit,
+  } }
+}
+
+function applyTranscriptEdits(
+  draft: Draft, cues: ReadonlyArray<SubtitleCue>, edits: ReadonlyMap<SubtitleCue, string>,
+): TranscriptReplacement {
+  if (!edits.size) return { status: 'unchanged' }
+
+  const current = draft.packaging?.cues
+  if (current?.length) {
+    const next = current.map(cue => {
+      const replacement = edits.get(cue)
+      return replacement === undefined ? cue : { ...cue, text: replacement }
+    })
+    return { status: 'updated', packaging: packagingWithCues(draft, next, cues) }
+  }
+  if (cues.length > 600) return { status: 'too_many_cues' }
+  const seeded = cues.filter(cue => cue.end > cue.start && cue.text.trim()).map(cue => ({
+    start: cue.start, end: cue.end, text: edits.get(cue) ?? cue.text.slice(0, 600), original: cue.text.slice(0, 900),
+  })).sort((a, b) => a.start - b.start || a.end - b.end)
+  return { status: 'updated', packaging: packagingWithCues(draft, seeded, cues) }
 }

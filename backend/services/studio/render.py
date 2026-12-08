@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from backend.services.publish_export import ExportRequest, _build_filter, _load_srt_entries, _probe, resolve_cjk_font, slice_srt, subtitle_line_limit
 from backend.services.studio.intelligence import text_json, validate_scenes
-from backend.services.studio.models import Draft
+from backend.services.studio.models import Draft, Scene
 from backend.services.studio.titles import template_filters
 from backend.services.studio import title_art
 from backend.services.studio import audio
@@ -194,13 +194,12 @@ def _translate_unedited_packaging_cues(draft: Draft, warnings: list[str]) -> Dra
         return draft
     pending = [{'text': pack.cues[idx].text} for idx in unedited_indices]
     _translate_hook_and_cues(target, '', pending, warnings)
-    updated_cues = [cue.model_dump() for cue in pack.cues]
+    updated_cues = list(pack.cues)
     for pos, idx in enumerate(unedited_indices):
         translated = str(pending[pos].get('text') or '').strip()
         if translated:
-            updated_cues[idx]['text'] = translated[:600]
-    from backend.services.studio.models import Packaging
-    return draft.model_copy(update={'packaging': Packaging.model_validate({**pack.model_dump(), 'cues': updated_cues})})
+            updated_cues[idx] = updated_cues[idx].model_copy(update={'text': translated[:600]})
+    return draft.model_copy(update={'packaging': pack.model_copy(update={'cues': updated_cues})})
 
 
 def recover_empty_packaging(project_id, draft: Draft, warnings: list[str]) -> Draft:
@@ -215,6 +214,46 @@ def recover_empty_packaging(project_id, draft: Draft, warnings: list[str]) -> Dr
     cues = source_cues(lines, pack.audience_language)
     warnings.append('包装未能完整生成，已使用原字幕' if cues else '包装未能完整生成，字幕暂不可用')
     return draft.model_copy(update={'packaging': Packaging.model_validate({**pack.model_dump(), 'cues': cues})})
+
+
+def _restore_source_captions(project_id, draft: Draft) -> Draft:
+    pack = draft.packaging
+    if not (pack and pack.source_cue_line_limit and pack.captions_enabled):
+        return draft
+    from backend.pipeline.quality import to_seconds
+    from backend.services.studio.caption_layout import source_captions_with_edits
+
+    rows = (
+        (to_seconds(row['start_time']), to_seconds(row['end_time']), row.get('text') or '')
+        for row in _load_srt_entries(project_id)
+    )
+    rows_in_clip = (row for row in rows if any(row[0] < scene.end and row[1] > scene.start for scene in draft.scenes))
+    edits_in_clip = [cue for cue in pack.cues if any(cue.start < scene.end and cue.end > scene.start for scene in draft.scenes)]
+    cues = source_captions_with_edits(rows_in_clip, pack.source_cue_line_limit, edits_in_clip)
+    return draft.model_copy(update={'packaging': pack.model_copy(update={'cues': cues})})
+
+
+def _stack_simultaneous_source_captions(draft: Draft) -> Draft:
+    pack = draft.packaging
+    if not (pack and pack.source_cue_line_limit):
+        return draft
+    grouped = {}
+    for cue in pack.cues:
+        grouped.setdefault((cue.start, cue.end), []).append(cue)
+    if len(grouped) == len(pack.cues):
+        return draft
+    # The burn-in renderer uses one fixed position. Combine simultaneous lines on that
+    # position while the saved editor cues and NLE tracks keep their separate identities.
+    cues = []
+    for rows in grouped.values():
+        cue = rows[0]
+        if len(rows) > 1:
+            cue = cue.model_copy(update={
+                'text': '\n'.join(row.text for row in rows),
+                'original': '\n'.join(row.original for row in rows if row.original),
+            })
+        cues.append(cue)
+    return draft.model_copy(update={'packaging': pack.model_copy(update={'cues': cues})})
 
 
 def _output_offsets(draft: Draft) -> list[float]:
@@ -297,25 +336,28 @@ def _source_duration_for_render(video: Path, info: dict) -> float:
     return duration
 
 
-def _clamp_scenes_to_video_stream(draft: Draft, info: dict) -> Draft:
+def clamp_scenes_to_video_stream(scenes: list[Scene], info: dict) -> list[Scene]:
     """Clamp scenes to the video stream end when audio/container outruns video frames."""
     try:
         video_dur = float(info.get('video_duration') or 0)
     except (TypeError, ValueError):
-        return draft
+        return scenes
     if not (math.isfinite(video_dur) and video_dur > 0):
-        return draft
-    if all(scene.end <= video_dur for scene in draft.scenes):
-        return draft
+        return scenes
+    if all(scene.end <= video_dur for scene in scenes):
+        return scenes
     clamped = []
-    for scene in draft.scenes:
+    for scene in scenes:
         if scene.end <= video_dur:
             clamped.append(scene)
         elif scene.start < video_dur - 0.1:
             clamped.append(scene.model_copy(update={'end': round(video_dur, 3)}))
-    if not clamped:
-        return draft
-    return draft.model_copy(update={'scenes': clamped})
+    return clamped or scenes
+
+
+def _clamp_scenes_to_video_stream(draft: Draft, info: dict) -> Draft:
+    scenes = clamp_scenes_to_video_stream(draft.scenes, info)
+    return draft if scenes is draft.scenes else draft.model_copy(update={'scenes': scenes})
 
 
 _VALID_MOTION_SKINS = ('kinetic_frameless', 'warm_paper_collage', 'swiss_editorial')
@@ -371,7 +413,9 @@ def render_draft(project_id, video, draft: Draft, job_id, progress, *, brand_out
     w, h = int(w) // 2 * 2, int(h) // 2 * 2
     warnings = []
     draft = recover_empty_packaging(project_id, draft, warnings)
+    draft = _restore_source_captions(project_id, draft)
     draft = _translate_unedited_packaging_cues(draft, warnings)
+    draft = _stack_simultaneous_source_captions(draft)
     keep_audio = draft.original_audio and audio.has_audio(video)
     if draft.original_audio and not keep_audio:
         warnings.append('原素材没有音轨，本次导出无声')
@@ -518,6 +562,21 @@ def _resolve_project_camera_path(project_id: str, raw_cam_path: object) -> Path 
     return resolved
 
 
+def _html_picture_filter(draft, scene, w, h, overlay_spec, info, index):
+    from backend.services.studio import packaging_render
+
+    locked = overlay_spec.base.picture_layout if overlay_spec else 'auto'
+    burned_captions = draft.packaging and draft.packaging.burned_captions
+    if locked == 'crop' and (draft.preserve_full_frame or burned_captions):
+        locked = 'auto'
+    picture_draft = draft if locked in ('auto', draft.layout) else draft.model_copy(update={'layout': locked})
+    if overlay_spec and overlay_spec.base.step_window and picture_draft.layout == 'crop':
+        return packaging_render.street_picture(
+            picture_draft, scene, int(info.get('width') or 0), int(info.get('height') or 0), index=index,
+        )
+    return packaging_render.picture_only(picture_draft, scene, w, h)
+
+
 def _encode_draft(
     project_id, video, draft, job_id, progress, info, w, h, warnings, keep_audio,
     entries, hook, font, *, brand_outro, html_template, html_fallback, features, safe_area,
@@ -585,6 +644,7 @@ def _encode_draft(
                     sum(audio.scene_duration(scene) for scene in draft.scenes),
                     features=features, safe_area=safe_area, scenes=draft.scenes,
                     creator_pack_overrides=effective_cp_overrides,
+                    strip_caption_punctuation=draft.strip_caption_punctuation,
                 )
                 if (
                     overlay_job
@@ -600,6 +660,7 @@ def _encode_draft(
                             sum(audio.scene_duration(scene) for scene in draft.scenes),
                             features=features, safe_area=safe_area, scenes=draft.scenes,
                             creator_pack_overrides=effective_cp_overrides,
+                            strip_caption_punctuation=draft.strip_caption_punctuation,
                             entry=overlay_spec.overlay.back_entry,
                         )
                         if back_job and back_job.path:
@@ -642,7 +703,10 @@ def _encode_draft(
                     for i, scene in enumerate(draft.scenes):
                         duration = audio.scene_duration(scene)
                         srt = folder / f'{i}.srt'
-                        body = slice_srt(entries, scene.start, scene.end, subtitle_line_limit(w, h, draft.subtitle_style))
+                        body = slice_srt(
+                            entries, scene.start, scene.end, subtitle_line_limit(w, h, draft.subtitle_style),
+                            strip_caption_punctuation=draft.strip_caption_punctuation,
+                        )
                         if body:
                             srt.write_text(body, encoding='utf-8')
                         title = folder / 'title.txt'
@@ -697,15 +761,7 @@ def _encode_draft(
                                     camera_input_index=2 if camera_video is not None else None,
                                 )
                             else:
-                                use_step_window = bool(overlay_spec and overlay_spec.base.step_window)
-                                locked = overlay_spec.base.picture_layout if overlay_spec else 'auto'
-                                picture_draft = draft if locked == 'auto' or locked == draft.layout else draft.model_copy(update={'layout': locked})
-                                if use_step_window and picture_draft.layout == 'crop':
-                                    picture, label = packaging_render.street_picture(
-                                        picture_draft, scene, int(info.get('width') or 0), int(info.get('height') or 0), index=i,
-                                    )
-                                else:
-                                    picture, label = packaging_render.picture_only(picture_draft, scene, w, h)
+                                picture, label = _html_picture_filter(draft, scene, w, h, overlay_spec, info, i)
                             # Optional 3-layer local ONNX subject matte (behind-subject depth typography).
                             if overlay_spec and overlay_spec.base.subject_layer:
                                 from backend.services.studio import subject_matte
@@ -751,6 +807,7 @@ def _encode_draft(
                                 packaging_render.scene_ass(
                                     draft.packaging, draft.scenes, i, word_timing=project_word_timing,
                                     layout=draft.layout, width=w, height=h,
+                                    strip_caption_punctuation=draft.strip_caption_punctuation,
                                 ),
                                 encoding='utf-8',
                             )
@@ -1108,6 +1165,7 @@ def _encode_draft(
         project_cancellation.checkpoint(project_id)
         _replace_output(ready, output)
         result = {'title': draft.title, 'duration': duration, 'width': w, 'height': h, 'warnings': warnings, 'outro_applied': outro_applied}
+        result['preview_timeline'] = [[scene.start, scene.end, offset] for scene, offset in zip(draft.scenes, offsets)]
         try:
             from backend.services.studio import framing as _framing
             track_path = out_dir / f'{job_id}.framing_track.json'

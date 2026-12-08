@@ -261,7 +261,14 @@ def build_nle_ir(
         else bool(draft.subtitles)
     )
     raw_cues: list[tuple[float, float, str]] = []
-    if draft.packaging and draft.packaging.cues:
+    if draft.packaging and draft.packaging.source_cue_line_limit:
+        from backend.services.studio.caption_layout import source_captions_with_edits
+        raw_cues = [
+            (cue.start, cue.end, cue.text) for cue in source_captions_with_edits(
+                fallback_cues, draft.packaging.source_cue_line_limit, draft.packaging.cues,
+            )
+        ]
+    elif draft.packaging and draft.packaging.cues:
         for c in draft.packaging.cues:
             txt = (c.text or '').strip()
             if txt and c.end > c.start:
@@ -274,8 +281,11 @@ def build_nle_ir(
 
     clip_cues: list[NleCueItem] = []
     if subtitles_enabled and raw_cues:
+        from backend.services.studio.caption_text import without_ending_punctuation
         cue_idx = 1
         for src_s, src_e, txt in raw_cues:
+            if draft.strip_caption_punctuation:
+                txt = without_ending_punctuation(txt)
             for sc in scenes:
                 ov_s = max(src_s, sc.source_start)
                 ov_e = min(src_e, sc.source_end)

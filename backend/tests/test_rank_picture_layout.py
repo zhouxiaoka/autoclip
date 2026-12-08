@@ -1,8 +1,4 @@
-"""Rank skips the HTML overlay. It does not switch a selected full-bleed picture to the interview window.
-
-Classic imports keep that window. Burned-in captions keep it too. A simulated fit point is not a
-real multi-person or slide detection; it only checks the track is not stripped.
-"""
+"""All eligible portrait output variants inherit the selected HTML template."""
 import pytest
 
 from backend.services.studio import jobs
@@ -67,46 +63,43 @@ def _speaker_with_fit(value, video, *, window=None, wait_sec=120, scans=None, cu
     return scenes, 'speaker'
 
 
-def test_shuffled_scores_keep_rank_pictures_on_the_9x16_crop(monkeypatch):
+def test_all_ranked_portrait_clips_use_the_selected_template(monkeypatch):
     scores = [('low0', 1), ('low1', 2), ('low2', 3), ('mid', 40), ('s70', 70), ('s60', 60), ('s50', 50), ('top80', 80), ('top90', 90), ('top100', 100)]
     _arm(monkeypatch, _drafts(scores), speaker=_speaker_crop)
     rows = _derive('editorial', ['douyin', 'bilibili'])
     douyin = [(source, draft, variant) for source, draft, variant in rows if variant['strategy_id'] == 'douyin']
-    assert [source for source, _draft, variant in douyin if variant.get('html_template') == 'editorial'] == ['top100', 'top90', 'top80']
+    assert len(douyin) == len(scores)
     assert [source for source, _draft, _variant in douyin[:3]] == ['top100', 'top90', 'top80']
-    for source, draft, variant in douyin:
+    for _source, draft, variant in douyin:
         assert draft['layout'] == 'crop'
         assert draft['scenes'][0]['crop_track'][0]['mode'] == 'crop'
-        if source in {'top100', 'top90', 'top80'}:
-            assert variant['html_template'] == 'editorial'
-            assert 'html_fallback' not in variant
-        else:
-            assert 'html_template' not in variant
-            assert variant['html_fallback'] == 'rank'
-            assert variant['requested_template'] == 'editorial'
-            assert variant['framing'] == 'speaker'
+        assert variant['html_template'] == 'editorial'
+        assert draft['html_template'] == 'editorial'
+        assert 'html_fallback' not in variant
+        assert variant['framing'] == 'speaker'
     landscape = [row for row in rows if row[2]['strategy_id'] == 'bilibili']
     assert landscape and all(draft['layout'] == 'fit' and 'html_template' not in variant and 'html_fallback' not in variant for _source, draft, variant in landscape)
 
 
-def test_missing_detector_rank_stays_full_bleed_and_classic_import_stays_window(monkeypatch):
+def test_missing_detector_keeps_the_full_picture_for_html_and_classic_stays_window(monkeypatch):
     scores = [('a', 3), ('b', 2), ('c', 1), ('d', 0)]
     _arm(monkeypatch, _drafts(scores), installed=False)
     html_rows = [row for row in _derive('editorial', ['douyin', 'tiktok']) if row[2]['strategy_id'] == 'douyin']
-    assert html_rows[3][2]['html_fallback'] == 'rank'
+    assert html_rows[3][2]['html_template'] == 'editorial'
     assert html_rows[3][2]['framing'] == 'full_frame_pending'
-    assert html_rows[3][1]['layout'] == 'crop'
+    assert html_rows[3][1]['layout'] == 'blur'
     assert not html_rows[3][1]['scenes'][0].get('crop_track')
-    tiktok_rank = [row for row in _derive('editorial', ['tiktok']) if row[2].get('html_fallback') == 'rank']
-    assert tiktok_rank[0][1]['layout'] == 'blur'
-    assert tiktok_rank[0][2]['framing'] == 'full_frame_pending'
+    tiktok = _derive('editorial', ['tiktok'])[-1]
+    assert tiktok[1]['layout'] == 'blur'
+    assert tiktok[2]['framing'] == 'full_frame_pending'
+    assert tiktok[2]['html_template'] == 'editorial'
     classic = [row for row in _derive(None, ['douyin'])]
     assert classic[0][1]['layout'] == 'window'
     assert 'html_fallback' not in classic[0][2]
     assert classic[0][2]['framing'] == 'full_frame_pending'
 
 
-def test_burned_captions_keep_the_interview_window_for_rank_and_html(monkeypatch):
+def test_burned_captions_keep_the_interview_window_for_html(monkeypatch):
     scores = [('a', 3), ('b', 2), ('c', 1), ('d', 0)]
     _arm(monkeypatch, _drafts(scores), burned=True, speaker=lambda *_a, **_k: pytest.fail('captions must not detect'))
     rows = [row for row in _derive('editorial', ['douyin'])]
@@ -114,10 +107,10 @@ def test_burned_captions_keep_the_interview_window_for_rank_and_html(monkeypatch
     assert {draft['layout'] for _source, draft, _variant in rows} == {'window'}
 
 
-def test_simulated_fit_track_survives_on_a_rank_crop(monkeypatch):
+def test_simulated_fit_track_survives_on_later_html_clip(monkeypatch):
     scores = [('a', 3), ('b', 2), ('c', 1), ('d', 0)]
     _arm(monkeypatch, _drafts(scores), speaker=_speaker_with_fit)
-    _source, draft, variant = [row for row in _derive('editorial', ['douyin']) if row[2].get('html_fallback') == 'rank'][0]
+    _source, draft, variant = _derive('editorial', ['douyin'])[-1]
     assert draft['layout'] == 'crop'
     assert [point['mode'] for point in draft['scenes'][0]['crop_track']] == ['crop', 'fit']
     assert variant['framing'] == 'speaker'
@@ -128,3 +121,42 @@ def test_explicit_interview_without_an_html_template_stays_window(monkeypatch):
     _source, draft, variant = _derive(None, ['douyin'])[0]
     assert draft['layout'] == 'window'
     assert 'html_fallback' not in variant
+
+
+def test_unscored_portrait_clips_also_use_the_selected_style(monkeypatch):
+    drafts = _drafts([(f'visual{i}', 0) for i in range(5)])
+    for draft in drafts:
+        draft.pop(jobs.SCORE_KEY)
+    _arm(monkeypatch, drafts, installed=False)
+    rows = _derive('editorial', ['douyin'])
+    assert len(rows) == 5
+    assert all(variant.get('html_template') == 'editorial' for _, _, variant in rows)
+
+
+def test_magazine_picture_filter_preserves_automatic_full_frame_fallback(monkeypatch, tmp_path):
+    from pathlib import Path
+    from shutil import copytree
+    from backend.services.studio import render
+    from backend.services.studio.models import Draft
+    from backend.services.studio.templates import registry
+
+    monkeypatch.setattr(registry, 'user_templates_root', lambda: tmp_path)
+    copytree(Path(__file__).resolve().parents[2] / 'templates-catalog' / 'magazine_issue', tmp_path / 'magazine_issue')
+    _arm(monkeypatch, _drafts([('a', 4), ('b', 3), ('c', 2), ('d', 1)]), installed=False)
+    rows = _derive('magazine_issue', ['tiktok'])
+    draft = Draft.model_validate(rows[-1][1])
+    assert draft.layout == 'blur'
+    spec = registry.get('magazine_issue')
+    full_filter, _ = render._html_picture_filter(draft, draft.scenes[0], 1080, 1920, spec, {}, 0)
+    regular_filter, _ = render._html_picture_filter(
+        draft.model_copy(update={'preserve_full_frame': False}), draft.scenes[0], 1080, 1920, spec, {}, 0,
+    )
+    assert 'gblur=' in full_filter and 'gblur=' not in regular_filter
+
+    _arm(monkeypatch, _drafts([('burned', 1)]), burned=True)
+    _, value, variant = _derive('magazine_issue', ['douyin'])[0]
+    burned = Draft.model_validate(value)
+    assert variant['framing'] == 'full_frame_captions'
+    assert burned.preserve_full_frame and burned.layout == 'window'
+    burned_filter, _ = render._html_picture_filter(burned, burned.scenes[0], 1080, 1920, spec, {}, 0)
+    assert 'force_original_aspect_ratio=decrease' in burned_filter

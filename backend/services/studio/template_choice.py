@@ -1,6 +1,6 @@
 """Which clips use an HTML template.
 
-Only the three highest-scored clips are eligible. Intel (x86_64) Macs stay on
+Portrait outputs use the selected template. Intel (x86_64) Macs stay on
 classic: that path is unverified until a real Intel Mac runs the overlay.
 The downgrade reason is ``intel_mac_unverified``.
 """
@@ -14,7 +14,6 @@ from backend.services.studio.features import flag_enabled, resolve_features
 from backend.services.studio.templates import registry as template_registry
 from backend.services.studio.templates.spec import HTML_TEMPLATE_IDS, STYLE_IDS
 
-HTML_CLIP_LIMIT = 3
 HTML_TEMPLATES = HTML_TEMPLATE_IDS
 _INTEL = {'x86_64', 'amd64', 'i386'}
 
@@ -40,7 +39,7 @@ def intel_mac_unverified(system: str | None = None, machine: str | None = None) 
 
 
 def selected_template(generation: dict | None) -> str | None:
-    """The import choice, when the flag is on and it is editorial or street."""
+    """The selected HTML template when the feature is enabled."""
     if not isinstance(generation, dict):
         return None
     if not flag_enabled(_resolved(generation.get('features')), 'pkg_templates_v1'):
@@ -105,20 +104,6 @@ def restore_manual_draft_templates(state: dict) -> None:
     for draft in state.get('drafts', []):
         if isinstance(draft, dict) and draft.get('id') in owned:
             draft.setdefault('html_template', choice)
-
-
-def _score(draft: dict) -> float:
-    try:
-        return float(draft.get('_auto_score'))
-    except (TypeError, ValueError):
-        return 0.0
-
-
-def html_candidate_ids(drafts, limit: int = HTML_CLIP_LIMIT) -> set[str]:
-    """Ids of the highest-scored clips. Unscored clips are not eligible."""
-    scored = [draft for draft in drafts if isinstance(draft, dict) and '_auto_score' in draft and draft.get('id')]
-    ordered = sorted(scored, key=_score, reverse=True)
-    return {draft['id'] for draft in ordered[: max(0, limit)]}
 
 
 def blocking_reason(features: dict | None, *, system: str | None = None, machine: str | None = None, runtime_ready: bool | None = None) -> str | None:

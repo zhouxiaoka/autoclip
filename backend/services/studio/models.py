@@ -95,6 +95,7 @@ class PackagingCue(BaseModel):
     end: float = Field(gt=0)
     text: str = Field(min_length=1, max_length=600)
     original: str = Field(default='', max_length=900)
+    source_page_id: str | None = Field(default=None, max_length=64, exclude_if=lambda value: value is None)
     emphasis: str = Field(default='', max_length=30)
     speaker: str = Field(default='', max_length=40)
 
@@ -168,6 +169,8 @@ class Packaging(BaseModel):
     title_lines: list[str] = Field(default_factory=list, max_length=2)
     title_accent_line: int = Field(default=1, ge=0, le=1)
     cues: list[PackagingCue] = Field(default_factory=list, max_length=600)
+    # When set, cues are text edits over source pages composed at this fixed width.
+    source_cue_line_limit: int | None = Field(default=None, ge=1, le=24, exclude_if=lambda value: value is None)
     speakers: list[PackagingSpeaker] = Field(default_factory=list, max_length=8)
     tags: list[PackagingMark] = Field(default_factory=list, max_length=8)
     tags_enabled: bool = True
@@ -250,6 +253,7 @@ class Draft(BaseModel):
     language: Language = 'source'
     aspect: Literal['original', 'portrait', 'landscape'] = 'original'
     layout: Literal['fit', 'crop', 'blur', 'window'] = 'fit'
+    preserve_full_frame: bool = Field(default=False, exclude_if=lambda value: not value)
     crop_x: float = Field(default=.5, ge=0, le=1, allow_inf_nan=False)
     title_style: Literal['plain', 'impact', 'card', 'comic', 'neon', 'arena', 'editorial', 'pixel', 'frosted'] = 'plain'
     title_template_version: Literal[1, 2, 3, 4, 5, 6] = 1
@@ -258,6 +262,7 @@ class Draft(BaseModel):
     title_y: float = Field(default=.12, ge=.06, le=.70, allow_inf_nan=False)
     title_accent: str | None = Field(default=None, pattern=r'^#[0-9a-fA-F]{6}$')
     subtitles: bool = True
+    strip_caption_punctuation: bool = False
     subtitle_style: Literal['clean', 'bold', 'box', 'accent'] = 'clean'
     original_audio: bool = True
     revision: int = Field(default=1, ge=1)

@@ -1514,6 +1514,8 @@ def save_draft(project_id, draft, *, create=False):
         if 'html_template' not in draft.model_fields_set:
             from backend.services.studio.template_choice import manual_draft_template
             value['html_template'] = existing.get('html_template') if existing else manual_draft_template(data)
+        if existing and 'strip_caption_punctuation' not in draft.model_fields_set:
+            value['strip_caption_punctuation'] = existing.get('strip_caption_punctuation', False)
         value.update(revision=existing['revision'] + 1 if existing else 1, updated_at=now())
         data['drafts'] = [d for d in data['drafts'] if d['id'] != draft.id] + [value]
         return value
@@ -1532,6 +1534,8 @@ def duplicate_draft(project_id, request):
         value = request.draft.model_dump()
         if 'html_template' not in request.draft.model_fields_set:
             value['html_template'] = parent.get('html_template')
+        if 'strip_caption_punctuation' not in request.draft.model_fields_set:
+            value['strip_caption_punctuation'] = parent.get('strip_caption_punctuation', False)
         value.update(id=uuid.uuid4().hex, title=request.title, language=request.language,
                      revision=1, updated_at=now(), origin=parent.get('origin', 'manual'),
                      parent_draft_id=parent['id'], parent_revision=request.draft.revision)

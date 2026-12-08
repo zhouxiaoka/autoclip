@@ -1,7 +1,10 @@
 """Expose a completed immutable Studio export to the shared publishing workflow."""
-from backend.core.failure_codes import UserFacingError
-import re
 import math
+import re
+from functools import lru_cache
+from pathlib import Path
+
+from backend.core.failure_codes import UserFacingError
 from backend.pipeline.quality import to_srt_time
 from backend.services.studio import store
 
@@ -19,10 +22,64 @@ def export_cover_file(project_id, job):
     return stored_path(root / (slot + '.json'), root / (slot + '.jpg'))
 
 
-def public_job(project_id, job):
+@lru_cache(maxsize=64)
+def _probe_legacy_source(path: Path, size: int, modified_ns: int) -> dict:
+    from backend.services.publish_export import _probe
+    info = _probe(path)
+    if not info:
+        raise LookupError('Source video could not be probed')
+    return info
+
+
+def _legacy_source_info(project_id):
+    from backend.services.studio import jobs
+
+    try:
+        path = jobs.source(project_id)
+        stat = path.stat()
+        return _probe_legacy_source(path, stat.st_size, stat.st_mtime_ns)
+    except (OSError, ValueError, LookupError):
+        return {}
+
+
+def _legacy_preview_timeline(project_id, job, source_info=None):
+    from backend.services.studio.models import Scene
+    from backend.services.studio.packaging_render import timeline
+    from backend.services.studio.render import clamp_scenes_to_video_stream
+
+    snapshot = job.get('snapshot') or {}
+    try:
+        scenes = [
+            Scene(id=f'preview-{index}', start=scene['start'], end=scene['end'])
+            for index, scene in enumerate(snapshot.get('scenes') or [])
+        ]
+    except (KeyError, TypeError, ValueError):
+        return []
+    if not scenes:
+        return []
+    info = source_info() if source_info else _legacy_source_info(project_id)
+    return timeline(clamp_scenes_to_video_stream(scenes, info))
+
+
+def public_jobs(project_id, jobs):
+    # Reuse a failed probe for this workspace response only. A later refresh can retry.
+    @lru_cache(maxsize=1)
+    def source_info():
+        return _legacy_source_info(project_id)
+
+    return [public_job(project_id, job, source_info=source_info) for job in jobs]
+
+
+def public_job(project_id, job, *, source_info=None):
     public = {k: v for k, v in job.items() if k not in ('instance', 'snapshot')}
     if job.get('status') == 'completed' and re.fullmatch(r'[a-f0-9]{32}', job['job_id']):
         public['post'] = export_post(job)
+        result = job.get('result') or {}
+        spans = job.get('preview_timeline') or result.get('preview_timeline') or _legacy_preview_timeline(project_id, job, source_info)
+        if spans:
+            public['preview_timeline'] = spans
+        if 'preview_timeline' in result:
+            public['result'] = {key: value for key, value in result.items() if key != 'preview_timeline'}
         try:
             public['cover_revision'] = str(export_cover_file(project_id, job).stat().st_mtime_ns)
         except FileNotFoundError:

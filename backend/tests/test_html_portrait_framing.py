@@ -152,8 +152,8 @@ def test_html_9x16_crop_contains_an_off_center_face(tmp_path, monkeypatch, templ
     interview_fraction = window_fraction(*SOURCE, *jobs.INTERVIEW_WINDOW)
 
     html_starts = (0.0, 10.0, 20.0)
-    rank_start = 30.0
-    for start in (*html_starts, rank_start):
+    last_start = 30.0
+    for start in (*html_starts, last_start):
         for strategy_id in PODCAST_PLATFORMS:
             html_draft, html_variant = html[(strategy_id, start)]
             classic_draft, classic_variant = classic[(strategy_id, start)]
@@ -172,15 +172,14 @@ def test_html_9x16_crop_contains_an_off_center_face(tmp_path, monkeypatch, templ
         assert not _covers(classic_crop, portrait_fraction, MARKER)
         assert _red_pixels(still, classic_crop, PORTRAIT) == 0
 
-        rank_draft, rank_variant = html[(strategy_id, rank_start)]
-        assert rank_variant['html_fallback'] == 'rank'
-        assert rank_variant['requested_template'] == template
-        assert 'html_template' not in rank_variant
-        assert rank_draft['layout'] == 'crop'
-        assert rank_draft['scenes'][0]['crop_x'] != classic[(strategy_id, rank_start)][0]['scenes'][0]['crop_x']
-        assert rank_draft['scenes'][0]['crop_x'] == html[(strategy_id, html_starts[0])][0]['scenes'][0]['crop_x']
-        assert _covers(rank_draft['scenes'][0]['crop_x'], portrait_fraction, FACE)
-        assert _red_pixels(still, _crop_used(rank_draft), PORTRAIT) > 0
+        last_draft, last_variant = html[(strategy_id, last_start)]
+        assert last_variant['html_template'] == template
+        assert 'html_fallback' not in last_variant
+        assert last_draft['layout'] == 'crop'
+        assert last_draft['scenes'][0]['crop_x'] != classic[(strategy_id, last_start)][0]['scenes'][0]['crop_x']
+        assert last_draft['scenes'][0]['crop_x'] == html[(strategy_id, html_starts[0])][0]['scenes'][0]['crop_x']
+        assert _covers(last_draft['scenes'][0]['crop_x'], portrait_fraction, FACE)
+        assert _red_pixels(still, _crop_used(last_draft), PORTRAIT) > 0
 
     for start in html_starts:
         for strategy_id in HTML_PLATFORMS:

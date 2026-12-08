@@ -48,6 +48,30 @@ def test_explicit_preview_transcodes_avi_preserves_source_and_serves_ranges(clie
     assert client.get('/studio/p1/source-preview').json()['status'] == 'idle'
 
 
+@pytest.mark.parametrize('automatic', [False, True])
+def test_late_index_mp4_gets_a_reusable_faststart_copy(client, source, monkeypatch, automatic):
+    monkeypatch.setattr(preview, '_AUTO_PREVIEW_BYTES', 1)
+    original_file = source.read_bytes()
+    assert client.get('/studio/p1/source-preview').json() == {'status': 'idle', 'recommended': True}
+
+    response = client.post('/studio/p1/source-preview', params={'automatic': automatic})
+    assert response.status_code == 200
+    assert response.json()['status'] == 'completed'
+    output = preview.ready_file('p1')
+    assert not preview._needs_preview(output)
+
+    def stream_hash(path):
+        return subprocess.check_output([
+            get_ffmpeg_path(), '-v', 'error', '-i', str(path), '-map', '0:v:0',
+            '-c', 'copy', '-f', 'streamhash', '-hash', 'sha256', '-',
+        ])
+
+    assert stream_hash(output) == stream_hash(source)
+    assert source.read_bytes() == original_file
+    assert client.get('/studio/p1/source-preview').json() == response.json()
+
+
+
 @pytest.mark.parametrize('has_old_preview', [False, True])
 def test_compatible_preview_preserves_anamorphic_display_ratio(client, source, has_old_preview):
     wide_source = source.with_suffix('.mpg')
@@ -79,6 +103,7 @@ def test_compatible_preview_preserves_anamorphic_display_ratio(client, source, h
 
 
 def test_timeout_is_retryable_and_partial_file_is_removed(source, monkeypatch):
+    monkeypatch.setattr(preview, '_can_remux', lambda *_args: False)
     def fail(command, **kwargs):
         assert kwargs['timeout'] == 900
         from pathlib import Path
@@ -158,3 +183,31 @@ def test_preview_never_recreates_a_deleted_project_directory(source, monkeypatch
     finally:
         project_cancellation.restore('p1')
     assert not store.directory('p1').exists()  # bind removed the cancelled project's leftovers
+
+
+def test_automatic_preview_falls_back_to_manual_on_incompatible_stream(client, monkeypatch, source):
+    monkeypatch.setattr(preview, '_can_remux', lambda *_args: False)
+    conversions = []
+
+    def encode(command, **kwargs):
+        from pathlib import Path
+        conversions.append(kwargs['timeout'])
+        Path(command[-1]).write_bytes(b'output')
+
+    monkeypatch.setattr(preview.project_cancellation, 'run', encode)
+    url = '/studio/p1/source-preview'
+    automatic = client.post(url, params={'automatic': True})
+    assert automatic.status_code == 200
+    assert automatic.json()['status'] == 'cancelled'
+    assert conversions == []
+    assert client.post(url).json()['status'] == 'completed'
+    assert conversions == [900]
+
+
+def test_automatic_preview_cannot_write_to_a_nearly_full_volume(client, monkeypatch, source):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(preview.shutil, 'disk_usage', lambda _: SimpleNamespace(free=1024))
+    monkeypatch.setattr(preview.project_cancellation, 'run', lambda *_a, **_k: pytest.fail('must not launch FFmpeg'))
+    assert client.post('/studio/p1/source-preview', params={'automatic': True}).json()['status'] == 'cancelled'
+    assert client.post('/studio/p1/source-preview').json()['status'] == 'failed'

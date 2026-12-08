@@ -79,6 +79,8 @@ def test_missing_detector_falls_back_to_full_frame_and_says_so(monkeypatch):
     monkeypatch.setattr(framing, 'get_status', lambda: {'status': 'not_installed'})
     value, framed = jobs._apply_framing('p1', _value(), 'tiktok', 'video.mp4', False, {})
     assert framed == 'full_frame_pending' and value['layout'] == 'blur'
+    assert jobs._variant_picture_layout(value, framed, use_html=True) == 'blur'
+    assert jobs._variant_picture_layout({**value, 'layout': 'crop'}, framed, use_html=True) == 'crop'
 
 
 def test_detection_errors_never_fail_the_output_and_drop_inherited_tracks(monkeypatch):

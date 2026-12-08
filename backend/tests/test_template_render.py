@@ -1,4 +1,4 @@
-"""Top-3 HTML clips, classic downgrades, and an overlay used as ffmpeg input 1."""
+"""HTML template selection, classic downgrades, and overlay compositing."""
 import asyncio
 import os
 import subprocess
@@ -11,17 +11,10 @@ from backend.services.studio import packaging_html as html
 from backend.services.studio import store
 from backend.services.studio.models import Draft, Packaging, Scene
 from backend.services.studio.overlay_fill import build_fill, paint_fill
-from backend.services.studio.template_choice import blocking_reason, html_candidate_ids, intel_mac_unverified, selected_template
+from backend.services.studio.template_choice import blocking_reason, intel_mac_unverified, selected_template
 
 
-def _drafts(scores):
-    return [{'id': f'c{index}', '_auto_score': score} for index, score in enumerate(scores)]
-
-
-def test_only_the_top_three_scored_clips_are_eligible():
-    ids = html_candidate_ids(_drafts([1, 9, 3, 8, 2]))
-    assert ids == {'c1', 'c2', 'c3'}
-    assert html_candidate_ids([{'id': 'plain'}]) == set()
+def test_selected_template_respects_the_feature_and_safe_mode():
     assert selected_template({'html_template': 'street', 'features': {'pkg_templates_v1': True}}) == 'street'
     assert selected_template({'html_template': 'editorial', 'features': {'pkg_templates_v1': False}}) is None
     assert selected_template({'html_template': 'classic', 'features': {'pkg_templates_v1': True}}) is None
