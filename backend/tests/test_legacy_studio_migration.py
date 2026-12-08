@@ -314,12 +314,9 @@ def test_partial_legacy_editor_link_is_preserved_and_out_of_tree_video_is_refuse
     created = store.open_legacy_editor(project.id, pre_draft, skey, reuse_existing=True)
     store.save_draft(project.id, Draft.model_validate({**created, "hook": "Rev 2"}))
 
-    # Default GET leaves already-populated Studio workspaces untouched; explicit force_backfill
-    # preserves the user's edited draft while backfilling remaining completed clips.
-    assert len(client.get(f"/api/v1/studio/{project.id}").json()["drafts"]) == 1
-    from backend.services.studio.legacy_migration import ensure_legacy_migrated
-
-    ws = ensure_legacy_migrated(project.id, db, force_backfill=True)
+    # Default GET automatically backfills remaining completed legacy clips on partially-edited
+    # legacy projects while preserving the user's saved edits on user-existing-draft!
+    ws = client.get(f"/api/v1/studio/{project.id}").json()
     by_id = {d["id"]: d for d in ws["drafts"]}
     assert "user-existing-draft" in by_id
     assert by_id["user-existing-draft"]["revision"] == 2
@@ -448,3 +445,121 @@ def test_filesystem_manifests_sanitized_collection_names_and_media_retry(
     assert len(second["drafts"]) == 2
     assert len(second["jobs"]) == 2
     assert second["jobs"][0]["result"]["duration"] == 18.5
+
+
+def test_shared_output_ownership_tombstone_safety_edited_export_revision_and_delete_lock(
+    isolated_env, monkeypatch
+):
+    from backend.models.clip import Clip, ClipStatus
+    from backend.models.project import Project, ProjectStatus, ProjectType
+    from backend.services.project_service import ProjectService
+    from backend.services.studio import legacy_migration, store
+    from backend.services.studio.models import Draft, Scene
+
+    data_dir, db, client = isolated_env
+    monkeypatch.setattr(
+        "backend.services.publish_export._probe",
+        lambda _p: {"width": 1080, "height": 1920, "duration": 25.0},
+    )
+    monkeypatch.setattr(
+        "backend.services.studio.intelligence._probe",
+        lambda _p: {"width": 1080, "height": 1920, "duration": 100.0},
+    )
+
+    # Another project's shared collection MP4 must NEVER be claimed by filename collision.
+    shared_cols = data_dir / "output" / "collections"
+    shared_cols.mkdir(parents=True, exist_ok=True)
+    (shared_cols / "Highlights.mp4").write_bytes(b"foreign-project-collection")
+
+    proj = Project(
+        id="strict-leg-proj",
+        name="Strict Legacy",
+        status=ProjectStatus.COMPLETED,
+        project_type=ProjectType.DEFAULT,
+    )
+    db.add(proj)
+    db.add(
+        Clip(
+            id="clip-own-1",
+            project_id=proj.id,
+            title="Owned Clip",
+            start_time=0,
+            end_time=20,
+            duration=20,
+            score=0.9,
+            status=ClipStatus.COMPLETED,
+        )
+    )
+    db.commit()
+
+    pdir = store.directory(proj.id)
+    (pdir / "metadata").mkdir(parents=True, exist_ok=True)
+    (pdir / "output" / "clips").mkdir(parents=True, exist_ok=True)
+    clip_mp4 = pdir / "output" / "clips" / "clip-own-1_Owned.mp4"
+    clip_mp4.write_bytes(b"owned-clip-bytes")
+
+    # Manifest collection named "Highlights" + unmapped DB UUID tombstone -> must NOT resurrect!
+    (pdir / "metadata" / "collections_metadata.json").write_text(
+        json.dumps(
+            [{"id": "1", "collection_title": "Highlights", "clip_ids": ["clip-own-1"]}]
+        ),
+        encoding="utf-8",
+    )
+    (pdir / "metadata" / "deleted_collections.json").write_text(
+        json.dumps({"deleted_collection_ids": ["9f8e7d6c-5b4a-3210-fedc-ba9876543210"]}),
+        encoding="utf-8",
+    )
+
+    # First GET fails materialization; then source MP4 temporarily disappears on second GET;
+    # user edits draft to rev 2; then source MP4 returns on third GET -> historical export gets rev 0!
+    real_mat = legacy_migration._materialize_studio_video
+    attempt = {"n": 0}
+
+    def _controlled_mat(src, proj_dir, fname):
+        attempt["n"] += 1
+        if attempt["n"] == 1:
+            return False
+        return real_mat(src, proj_dir, fname)
+
+    monkeypatch.setattr(legacy_migration, "_materialize_studio_video", _controlled_mat)
+
+    ws1 = client.get(f"/api/v1/studio/{proj.id}").json()
+    assert len(ws1["drafts"]) == 1  # deleted collection was NOT resurrected
+    assert ws1["jobs"] == []
+
+    # Temporarily move MP4 away: pending marker must survive!
+    hidden_mp4 = pdir / "output" / "clips" / "clip-own-1.tmp"
+    clip_mp4.rename(hidden_mp4)
+    ws2 = client.get(f"/api/v1/studio/{proj.id}").json()
+    assert ws2["jobs"] == []
+    assert store.read(proj.id).get("legacy_media_pending") == ["clip:clip-own-1"]
+
+    # User edits the draft scenes to revision 2 before MP4 comes back.
+    d0 = ws2["drafts"][0]
+    edited = Draft.model_validate(
+        {
+            **d0,
+            "scenes": [Scene(id=d0["scenes"][0]["id"], label="Trimmed", start=2.0, end=12.0).model_dump()],
+        }
+    )
+    saved = store.save_draft(proj.id, edited)
+    assert saved["revision"] == 2
+
+    # Restore MP4: third GET links legacy MP4 as historical revision 0 (not current revision 2!).
+    hidden_mp4.rename(clip_mp4)
+    ws3 = client.get(f"/api/v1/studio/{proj.id}").json()
+    assert len(ws3["jobs"]) == 1
+    assert ws3["jobs"][0]["revision"] == 0
+    assert store.read(proj.id).get("legacy_media_pending") is None
+
+    # Finally, verify lock acquisition failure aborts project deletion BEFORE committing DB row removal.
+    class _BusyLock:
+        def __enter__(self):
+            raise TimeoutError("studio lock busy")
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(store, "project_lock", lambda _pid: _BusyLock())
+    assert ProjectService(db).delete_project_with_files(proj.id) is False
+    assert db.query(Project).filter(Project.id == proj.id).count() == 1

@@ -11,10 +11,7 @@ from typing import List, Tuple, Optional, Dict, Any
 import sqlite3
 import threading
 import os
-try:
-    import redis  # 可选依赖
-except Exception:
-    redis = None
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -57,39 +54,6 @@ class ProgressStore:
 
     def get_many(self, project_ids: List[str]) -> List[Dict[str, Any]]:
         return [s for pid in project_ids if (s := self.get(pid))]
-
-
-class RedisProgressStore(ProgressStore):
-    def __init__(self, redis_client):
-        self.r = redis_client
-
-    def save(self, project_id: str, stage: str, percent: int, message: str, ts: int):
-        self.r.hset(f"progress:project:{project_id}", mapping={
-            "stage": stage,
-            "percent": str(percent),
-            "message": message,
-            "ts": str(ts)
-        })
-        payload = {"project_id": project_id, "stage": stage, "percent": percent, "message": message, "ts": ts}
-        try:
-            self.r.publish(f"progress:project:{project_id}", json.dumps(payload))
-        except Exception:
-            pass
-
-    def get(self, project_id: str) -> Optional[Dict[str, Any]]:
-        h = self.r.hgetall(f"progress:project:{project_id}")
-        if not h:
-            return None
-        return {
-            "project_id": project_id,
-            "stage": h.get("stage", ""),
-            "percent": int(h.get("percent", 0)),
-            "message": h.get("message", ""),
-            "ts": int(h.get("ts", 0))
-        }
-
-    def delete(self, project_id: str):
-        self.r.delete(f"progress:project:{project_id}")
 
 
 class SqliteProgressStore(ProgressStore):
@@ -163,40 +127,20 @@ class SqliteProgressStore(ProgressStore):
         return results
 
 
-# 选择存储：Desktop模式强制SQLite；Server模式优先Redis，失败则自动降级到SQLite
-store: ProgressStore
+# 统一单内核 SQLite 进度存储（Desktop 与 Web/Docker 共用）
+store: Optional[ProgressStore]
 try:
-    from backend.core.desktop_config import is_desktop_mode, get_desktop_paths
-    if is_desktop_mode():
-        paths = get_desktop_paths()
-        db_file = os.path.join(str(paths.data_dir), "progress.db")
-        store = SqliteProgressStore(db_file)
-        logger.info(f"桌面模式使用SQLite进度存储: {db_file}")
-    else:
-        if redis is None:
-            raise RuntimeError("redis 未安装")
-        # 从环境变量获取Redis URL，默认为本地地址
-        redis_url = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0")
-        r_client = redis.Redis.from_url(redis_url, decode_responses=True)
-        r_client.ping()
-        store = RedisProgressStore(r_client)
-        logger.info("Server模式使用Redis进度存储")
-except Exception as e:
-    # 自动降级到SQLite
     try:
-        # 优先使用桌面数据目录；若不可用则落到项目根 data 目录
-        db_file = None
-        try:
-            from backend.core.desktop_config import get_desktop_paths
-            db_file = os.path.join(str(get_desktop_paths().data_dir), "progress.db")
-        except Exception:
-            from pathlib import Path
-            db_file = str((Path(__file__).parent.parent.parent / 'data' / 'progress.db').resolve())
-        store = SqliteProgressStore(db_file)
-        logger.warning(f"Redis不可用或未安装，自动降级到SQLite进度存储: {db_file}，原因: {e}")
-    except Exception as e2:
-        logger.error(f"初始化进度存储失败: {e2}")
-        store = None
+        from backend.core.desktop_config import get_desktop_paths
+        db_file = os.path.join(str(get_desktop_paths().data_dir), "progress.db")
+    except Exception:
+        db_file = str((Path(__file__).parent.parent.parent / "data" / "progress.db").resolve())
+    os.makedirs(os.path.dirname(db_file), exist_ok=True)
+    store = SqliteProgressStore(db_file)
+    logger.info("使用 SQLite 进度存储: %s", db_file)
+except Exception as e2:
+    logger.error("初始化进度存储失败: %s", e2)
+    store = None
 
 
 def compute_percent(stage: str, subpercent: Optional[float] = None) -> int:

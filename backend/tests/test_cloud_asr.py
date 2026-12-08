@@ -98,11 +98,12 @@ def test_adapter_result_and_run_content_round_trip_upstream(monkeypatch, tmp_pat
     from backend.services.studio import jobs
     from backend.pipeline.failures import PipelineFailure
 
-    class Result:
-        def get(self):
-            return {'success': False, 'error': '云端转写失败', 'result': {'stage': 'SUBTITLE', 'error_code': 'authentication', 'http_status': 401, 'upstream_error_type': 'invalid_key'}}
-    import backend.tasks.processing as processing
-    monkeypatch.setattr(processing.process_video_pipeline, 'apply', lambda **k: Result())
+    from backend.pipeline import runner
+    monkeypatch.setattr(
+        runner,
+        'process_video_pipeline',
+        lambda **k: {'success': False, 'error': '云端转写失败', 'result': {'stage': 'SUBTITLE', 'error_code': 'authentication', 'http_status': 401, 'upstream_error_type': 'invalid_key'}},
+    )
     video = tmp_path / 'input.mp4'; video.write_bytes(b'0')
     with pytest.raises(PipelineFailure) as info:
         jobs.run_content('p', video)

@@ -40,7 +40,7 @@ On macOS 15 and later, double-click once. If macOS blocks the app, open System S
 2. Check free disk space and note the exact error and failed stage.
 3. Desktop backend ports are managed by the launcher; inspect startup logs instead of assuming port 8000. Docker defaults to port 3000 for the web UI and 8000 for the API.
 4. In web mode, disable browser page translation and refresh if it was enabled.
-5. For Docker, run `docker compose ps` and `docker compose logs --tail=100 autoclip celery-worker`; see the [Docker guide](DOCKER.en.md).
+5. For Docker, run `docker compose ps` and `docker compose logs --tail=100 autoclip`; see the [Docker guide](DOCKER.en.md).
 
 ### Why does the model connection test fail?
 

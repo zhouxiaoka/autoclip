@@ -200,8 +200,7 @@ def test_run_content_reconstructs_job_duration_exceeded_and_auto_generate_rescue
         "error": "本次制作超过了时间上限",
         "result": {"status": "failed", "stage": "ANALYZE", "error_code": "job_budget"},
     }
-    fake_task = SimpleNamespace(apply=lambda kwargs=None, throw=True: SimpleNamespace(get=lambda: outcome))
-    monkeypatch.setattr("backend.tasks.processing.process_video_pipeline", fake_task)
+    monkeypatch.setattr("backend.pipeline.runner.process_video_pipeline", lambda **_kw: outcome)
     monkeypatch.setattr(store, "read", lambda _pid: {})
     with pytest.raises(job_budget.JobDurationExceeded):
         jobs.run_content(pid, video)

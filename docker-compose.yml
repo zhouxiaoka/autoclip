@@ -1,45 +1,26 @@
 services:
-  # Redis服务
-  redis:
-    image: redis:7-alpine
-    container_name: autoclip-redis
-    restart: unless-stopped
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    command: redis-server --appendonly yes
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  # 主应用服务
+  # 单内核主应用服务（Web UI + API + SQLite 持久批量队列 + 有界线程池）
   autoclip:
     build:
       context: .
       dockerfile: Dockerfile
-    # 四个服务共用同一个镜像；统一 image 名后只需 build 一次
     image: autoclip:local
     container_name: autoclip-app
     restart: unless-stopped
     ports:
-      - "8000:8000"  # 后端API
+      - "8000:8000"  # 后端 API
       - "3000:8000"  # 前端界面和 /api 共用后端监听端口
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
       - ./uploads:/app/uploads
     environment:
-      - REDIS_URL=redis://redis:6379/0
       - DATABASE_URL=sqlite:///./data/autoclip.db
       - AUTOCLIP_DATA_DIR=/app/data
       - ENVIRONMENT=production
       - DEBUG=false
       - LOG_LEVEL=INFO
       # LLM 配置从宿主机 .env / shell 透传（compose 会自动读项目根目录的 .env 做变量替换）。
-      # 没有这一段时 DOCKER.md 里让用户填的 API_DASHSCOPE_API_KEY 根本进不了容器。
       - LLM_PROVIDER=${LLM_PROVIDER:-dashscope}
       - API_MODEL_NAME=${API_MODEL_NAME:-qwen-plus}
       - API_DASHSCOPE_API_KEY=${API_DASHSCOPE_API_KEY:-}
@@ -52,111 +33,12 @@ services:
       - AUTOCLIP_ALLOWED_ORIGINS=${AUTOCLIP_ALLOWED_ORIGINS:-}
       - UPLOAD_POST_USER=${UPLOAD_POST_USER:-}
       - AUTOCLIP_YT_SUBTITLE_LANGS=${AUTOCLIP_YT_SUBTITLE_LANGS:-}
-    depends_on:
-      redis:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health/"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 40s
-
-  # Celery Worker服务
-  celery-worker:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: autoclip:local
-    container_name: autoclip-celery-worker
-    restart: unless-stopped
-    volumes:
-      - ./data:/app/data
-      - ./logs:/app/logs
-      - ./uploads:/app/uploads
-    environment:
-      - REDIS_URL=redis://redis:6379/0
-      - DATABASE_URL=sqlite:///./data/autoclip.db
-      - ENVIRONMENT=production
-      - DEBUG=false
-      - LOG_LEVEL=INFO
-      # LLM 配置从宿主机 .env / shell 透传（compose 会自动读项目根目录的 .env 做变量替换）。
-      # 没有这一段时 DOCKER.md 里让用户填的 API_DASHSCOPE_API_KEY 根本进不了容器。
-      - LLM_PROVIDER=${LLM_PROVIDER:-dashscope}
-      - API_MODEL_NAME=${API_MODEL_NAME:-qwen-plus}
-      - API_DASHSCOPE_API_KEY=${API_DASHSCOPE_API_KEY:-}
-      - API_OPENAI_API_KEY=${API_OPENAI_API_KEY:-}
-      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-}
-      - DASHSCOPE_BASE_URL=${DASHSCOPE_BASE_URL:-}
-      - API_GEMINI_API_KEY=${API_GEMINI_API_KEY:-}
-      - API_SILICONFLOW_API_KEY=${API_SILICONFLOW_API_KEY:-}
-      - UPLOAD_POST_API_KEY=${UPLOAD_POST_API_KEY:-}
-      - UPLOAD_POST_USER=${UPLOAD_POST_USER:-}
-      - AUTOCLIP_YT_SUBTITLE_LANGS=${AUTOCLIP_YT_SUBTITLE_LANGS:-}
-    # 任务通过 celery_app.task_routes 被路由到专用队列；不带 -Q 的 worker 只消费默认的
-    # `celery` 队列，流水线任务会一直堆在 `processing` 里没人执行，项目永远卡在处理中。
-    command: celery -A backend.core.celery_app worker --loglevel=info --concurrency=2 -Q celery,processing,video,notification,upload
-    # Workers do not run the image's HTTP server; inspect Celery for readiness.
-    healthcheck:
-      disable: true
-    depends_on:
-      redis:
-        condition: service_healthy
-      autoclip:
-        condition: service_healthy
-
-  # Celery Beat调度器
-  celery-beat:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: autoclip:local
-    container_name: autoclip-celery-beat
-    restart: unless-stopped
-    volumes:
-      - ./data:/app/data
-      - ./logs:/app/logs
-    environment:
-      - REDIS_URL=redis://redis:6379/0
-      - DATABASE_URL=sqlite:///./data/autoclip.db
-      - ENVIRONMENT=production
-      - DEBUG=false
-      - LOG_LEVEL=INFO
-    command: celery -A backend.core.celery_app beat --loglevel=info
-    healthcheck:
-      disable: true
-    depends_on:
-      redis:
-        condition: service_healthy
-      autoclip:
-        condition: service_healthy
-
-  # Flower监控服务（可选）
-  flower:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: autoclip:local
-    container_name: autoclip-flower
-    restart: unless-stopped
-    ports:
-      - "5555:5555"
-    environment:
-      - REDIS_URL=redis://redis:6379/0
-      - DATABASE_URL=sqlite:///./data/autoclip.db
-      - ENVIRONMENT=production
-    command: celery -A backend.core.celery_app flower --port=5555
-    healthcheck:
-      disable: true
-    depends_on:
-      redis:
-        condition: service_healthy
-      celery-worker:
-        condition: service_started
-
-volumes:
-  redis_data:
-    driver: local
 
 networks:
   default:

@@ -473,55 +473,55 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
                     self.db.query(ObsReplayFile).filter(ObsReplayFile.capture_id.in_(capture_ids)).delete(synchronize_session=False)
                     self.db.query(ObsCall).filter_by(project_id=project_id).delete()
                     self.db.query(ObsCapture).filter_by(project_id=project_id).update({'path': '', 'status': 'deleted'})
-                # 4. 删除项目记录
+                # 4. 删除项目记录（先获取 Studio 项目锁，避免锁超时时数据库已提交而文件残留无法重试）
+                from backend.services.studio import store
+                plock = store.project_lock(project_id)
                 self.db.query(Project).filter(Project.id == project_id).delete()
                 logger.info(f"删除项目 {project_id} 记录")
-                
-                # 5. 提交事务
-                self.db.commit()
-                
-                # 6. 删除项目文件
-                self._delete_project_files(project_id)
-                
+
+                with plock:
+                    # 5. 提交事务
+                    self.db.commit()
+
+                    # 6. 删除项目文件（持有项目锁）
+                    self._delete_project_files(project_id, lock_held=True)
+
                 # 7. 清理进度数据
                 self._cleanup_project_progress(project_id)
-                
+
                 logger.info(f"项目 {project_id} 删除成功")
                 return True
-                
+
             except Exception as e:
                 self.db.rollback()
                 from backend.core.project_cancellation import restore as restore_project
                 restore_project(project_id)
                 logger.error(f"删除项目 {project_id} 数据库操作失败: {str(e)}")
                 return False
-            
+
         except Exception as e:
             from backend.core.project_cancellation import restore as restore_project
             restore_project(project_id)
             logger.error(f"删除项目 {project_id} 时发生错误: {str(e)}")
             return False
-    
-    def _delete_project_files(self, project_id: str):
+
+    def _delete_project_files(self, project_id: str, *, lock_held: bool = False):
         """
         删除项目相关的文件
-        
+
         Args:
             project_id: 项目ID
+            lock_held: 调用方是否已持有 store.project_lock(project_id)
         """
         try:
             # get_project_directory() would recreate the folder; remove_files never creates it.
             from backend.core.project_cancellation import remove_files
-            from backend.services.studio import store
-            try:
-                plock = store.project_lock(project_id)
-            except Exception:
-                plock = None
-            if plock is not None:
-                with plock:
-                    removed = remove_files(project_id)
-            else:
+            if lock_held:
                 removed = remove_files(project_id)
+            else:
+                from backend.services.studio import store
+                with store.project_lock(project_id):
+                    removed = remove_files(project_id)
             if removed:
                 logger.info(f"删除项目目录: {project_id}")
             else:

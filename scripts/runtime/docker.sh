@@ -50,7 +50,7 @@ case "$ACTION" in
         ;;
     stop)
         if [[ "$CLEANUP" == true ]]; then compose down; else compose stop; fi
-        echo 'Stopped selected project; data, Redis volumes and other projects retained.'
+        echo 'Stopped selected project; data, volumes and other projects retained.'
         ;;
     *) echo "Unknown action: $ACTION" >&2; exit 2 ;;
 esac

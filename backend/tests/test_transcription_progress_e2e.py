@@ -44,7 +44,7 @@ def app_path(tmp_path, monkeypatch):
     from backend.services import simple_pipeline_adapter as adapter
     from backend.services import simple_progress
     from backend.services.studio import store
-    from backend.tasks import processing
+    from backend.pipeline import runner as processing
 
     engine = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)

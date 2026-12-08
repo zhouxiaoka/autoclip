@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from backend.api.v1 import transcription_gate
 from backend.core.database import get_db
+from backend.pipeline.runner import submit_video_pipeline_task
 from backend.schemas.task import TaskCreate, TaskResponse, TaskUpdate
-from backend.services.task_queue_service import TaskQueueService
 from backend.services.task_service import TaskService
 
 router = APIRouter()
@@ -17,11 +17,11 @@ logger = logging.getLogger(__name__)
 
 
 async def _enqueue_task(task, db: Session, *, gate_first: bool = True) -> dict:
+    del db
     cfg = task.task_config or {}
     task_type = str(
         task.task_type.value if hasattr(task.task_type, "value") else task.task_type
     )
-    queue_service = TaskQueueService(db)
     if task_type == "video_processing":
         video_path, srt_path = cfg.get("input_video_path"), cfg.get("input_srt_path")
         if gate_first and video_path:
@@ -30,19 +30,16 @@ async def _enqueue_task(task, db: Session, *, gate_first: bool = True) -> dict:
             raise HTTPException(
                 status_code=400, detail="任务缺少 input_video_path 配置"
             )
-        return queue_service.submit_video_processing_task(
+        result = submit_video_pipeline_task(
             project_id=task.project_id,
             input_video_path=video_path,
             input_srt_path=srt_path,
         )
-    if task_type == "clip_generation":
-        return queue_service.submit_video_clips_task(
-            task.project_id, cfg.get("clip_data", [])
-        )
-    if task_type == "collection_creation":
-        return queue_service.submit_collection_generation_task(
-            task.project_id, cfg.get("collection_data", [])
-        )
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=500, detail=result.get("error") or "任务提交失败"
+            )
+        return result
     raise HTTPException(status_code=400, detail=f"不支持的任务类型: {task_type}")
 
 

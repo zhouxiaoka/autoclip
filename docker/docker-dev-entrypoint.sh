@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the two development servers; worker runs in its own Compose service.
+# Run the single-kernel API server and Vite frontend dev server.
 set -euo pipefail
 cd /app
 export PATH="/app/venv/bin:$PATH"

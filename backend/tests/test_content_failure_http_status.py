@@ -38,7 +38,7 @@ def pipeline(tmp_path, monkeypatch, request):
     from types import SimpleNamespace
     from backend.core import llm_manager, path_utils
     from backend.services import simple_pipeline_adapter as mod
-    from backend.tasks import processing
+    from backend.pipeline import runner as processing
 
     engine = create_engine('sqlite:///:memory:')
     Base.metadata.create_all(engine)
@@ -83,7 +83,7 @@ def test_one_pass_permanent_failure_survives_task_persistence(pipeline, monkeypa
     from backend.core.llm_telemetry import log_safe_exception
     from backend.core.sentry_setup import studio_failure_context
     from backend.services.studio import jobs, intelligence
-    from backend.tasks import processing
+    from backend.pipeline import runner as processing
     mod, video = pipeline
     calls = []
     original = ProviderError('controlled failure', status)
@@ -184,8 +184,7 @@ def test_failure_without_status_and_out_of_range_values_add_nothing(pipeline, mo
 
     for bad in (200, '500', 600, True, None):
         result = {'success': False, 'error': 'x', 'result': {'status': 'failed', 'stage': 'ANALYZE', 'http_status': bad}}
-        fake = SimpleNamespace(apply=lambda **kw: SimpleNamespace(get=lambda: result))
-        monkeypatch.setitem(sys.modules, 'backend.tasks.processing', SimpleNamespace(process_video_pipeline=fake))
+        monkeypatch.setitem(sys.modules, 'backend.pipeline.runner', SimpleNamespace(process_video_pipeline=lambda **kw: result))
         with pytest.raises(PipelineFailure) as raised:
             jobs.run_content('p', video)
         assert raised.value.http_status is None, bad

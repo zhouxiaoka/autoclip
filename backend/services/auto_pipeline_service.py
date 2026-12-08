@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from backend.core.database import SessionLocal, session_scope
 from backend.models.project import Project, ProjectStatus
 from backend.models.task import Task, TaskStatus
-from backend.utils.task_submission_utils import submit_video_pipeline_task
+from backend.pipeline.runner import submit_video_pipeline_task
 
 logger = logging.getLogger(__name__)
 

@@ -45,7 +45,7 @@ def test_before_send_rechecks_opt_out_without_restart(monkeypatch, tmp_path):
 def test_before_send_splits_import_failures_without_keeping_the_message(monkeypatch, tmp_path):
     """配置类失败用固定 fingerprint；正文仍被抹掉，未预期故障不覆盖默认归组。"""
     monkeypatch.setenv("AUTOCLIP_APP_DIR", str(tmp_path))
-    from backend.tasks.import_processing import (
+    from backend.pipeline.import_errors import (
         ImportMissingCredential,
         ImportProcessingError,
         ImportSubtitleUnavailable,

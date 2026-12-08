@@ -40,7 +40,7 @@ macOS 15 及以上首次打开：双击一次，若被拦截则到「系统设�
 2. 检查磁盘空间，记录界面上的具体错误和发生阶段。
 3. 桌面后端端口由启动器管理，查看实际启动日志，不要假设一直是 8000。Docker 默认 Web 端口为 3000、API 端口为 8000。
 4. Web 模式下若开启了浏览器网页翻译，先关闭翻译再刷新。
-5. Docker 用户执行 `docker compose ps` 和 `docker compose logs --tail=100 autoclip celery-worker`，参见 [Docker 指南](DOCKER.md)。
+5. Docker 用户执行 `docker compose ps` 和 `docker compose logs --tail=100 autoclip`，参见 [Docker 指南](DOCKER.md)。
 
 ### 模型连接测试失败怎么办？
 

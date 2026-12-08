@@ -684,11 +684,155 @@ def test_clear_terminal_removes_only_queue_state_and_managed_files(desktop_clien
     assert project_marker.read_text() == "project survives"
 
 
-def test_readiness_advertises_durable_queue_only_in_desktop_mode(desktop_client):
+def test_readiness_advertises_durable_queue_across_desktop_and_web_modes(desktop_client):
     assert desktop_client.get("/studio/readiness").json()["persistent_batch_import"] is True
+    assert desktop_client.get("/studio/import-queue").status_code == 200
     desktop_client.app.state.mode = "web"
-    assert desktop_client.get("/studio/readiness").json()["persistent_batch_import"] is False
-    assert desktop_client.get("/studio/import-queue").status_code == 503
+    assert desktop_client.get("/studio/readiness").json()["persistent_batch_import"] is True
+    assert desktop_client.get("/studio/import-queue").status_code == 200
+
+
+def test_web_single_kernel_multi_task_queue_executes_sequentially_with_pause_resume(
+    client, source, monkeypatch
+):
+    import threading
+    import time
+    from backend.services.studio import jobs, readiness, store
+
+    client.app.state.mode = "web"
+    monkeypatch.setattr(readiness, "ensure_analysis_usable", lambda: None)
+
+    active_lock = threading.Lock()
+    active_workers = 0
+    max_concurrent = 0
+    executed_order: list[str] = []
+    first_done = threading.Event()
+    allow_first_finish = threading.Event()
+
+    def fake_inspect(project_id, preferences, *args, **kwargs):
+        nonlocal active_workers, max_concurrent
+        item_row = next(
+            row
+            for batch in import_queue.read_queue()["batches"]
+            for row in batch["items"]
+            if row["project_id"] == project_id
+        )
+        with active_lock:
+            active_workers += 1
+            if active_workers > max_concurrent:
+                max_concurrent = active_workers
+            executed_order.append(item_row["id"])
+
+        def _finish():
+            nonlocal active_workers
+            try:
+                if item_row["id"] == "video-1":
+                    first_done.set()
+                    allow_first_finish.wait(timeout=5.0)
+                else:
+                    time.sleep(0.03)
+                store.write(
+                    project_id,
+                    {
+                        "generation": {"status": "completed", "auto_start": True},
+                        "analysis": {"status": "completed"},
+                    },
+                )
+            finally:
+                with active_lock:
+                    active_workers -= 1
+
+        store.write(
+            project_id,
+            {
+                "generation": {"status": "production", "auto_start": True},
+                "analysis": {"status": "running", "instance": store.INSTANCE},
+            },
+        )
+        threading.Thread(target=_finish, daemon=True).start()
+        return f"run-{item_row['id']}"
+
+    monkeypatch.setattr(jobs, "inspect_project", fake_inspect)
+
+    import_queue.reconcile_startup()
+    import_queue.start_background()
+    try:
+        batch_body = {
+            "batch_key": "web-multi-task-e2e",
+            "name": "Web Multi-Task Sequential Queue",
+            "options": {
+                "goal": "auto",
+                "language": "source",
+                "platforms": ["douyin"],
+                "auto_start": True,
+                "source_window": None,
+            },
+            "items": [
+                {
+                    "id": item_id,
+                    "name": f"{item_id}.mp4",
+                    "extension": ".mp4",
+                    "size": None,
+                    "duration": 5,
+                    "source_window": "full",
+                }
+                for item_id in ("video-1", "video-2", "video-3")
+            ],
+            "start_immediately": False,
+        }
+        resp = client.post("/studio/import-queue/batches", json=batch_body)
+        assert resp.status_code == 200, resp.text
+
+        raw_bytes = source.read_bytes()
+        for item_id in ("video-1", "video-2", "video-3"):
+            up = client.put(
+                f"/studio/import-queue/items/{item_id}/source",
+                files={"video": (f"{item_id}.mp4", raw_bytes, "video/mp4")},
+            )
+            assert up.status_code == 200, up.text
+
+        # Start queue in Web mode; pause while video-1 is running so video-2 & video-3 wait.
+        assert (
+            client.post("/studio/import-queue/control", json={"action": "start"}).status_code
+            == 200
+        )
+        assert first_done.wait(timeout=5.0), "video-1 never started"
+        assert (
+            client.post("/studio/import-queue/control", json={"action": "pause"}).status_code
+            == 200
+        )
+        allow_first_finish.set()
+
+        for _ in range(100):
+            if import_queue.get_item("video-1")["status"] == "completed":
+                break
+            time.sleep(0.02)
+        time.sleep(0.08)
+        paused_snapshot = client.get("/studio/import-queue").json()
+        assert paused_snapshot["desired_state"] == "paused"
+        assert executed_order == ["video-1"]
+        assert import_queue.get_item("video-2")["status"] == "ready"
+        assert import_queue.get_item("video-3")["status"] == "ready"
+
+        # Resume queue and verify video-2 then video-3 execute strictly sequentially.
+        assert (
+            client.post("/studio/import-queue/control", json={"action": "start"}).status_code
+            == 200
+        )
+        for _ in range(200):
+            counts = client.get("/studio/import-queue").json()["counts"]
+            if counts["completed"] == 3:
+                break
+            time.sleep(0.02)
+
+        final_queue = client.get("/studio/import-queue").json()
+        assert final_queue["counts"]["completed"] == 3
+        assert final_queue["counts"]["failed"] == 0
+        assert executed_order == ["video-1", "video-2", "video-3"]
+        assert max_concurrent == 1
+    finally:
+        allow_first_finish.set()
+        import_queue.stop_background()
 
 
 def test_queue_ledger_is_local_and_contains_no_source_path(desktop_client, source):

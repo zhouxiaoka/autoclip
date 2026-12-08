@@ -55,7 +55,7 @@ RUN apt-get update && apt-get install -y \
 COPY requirements.txt ./
 
 # 安装Python依赖
-RUN pip install --no-cache-dir -r requirements.txt flower==2.2.0
+RUN pip install --no-cache-dir -r requirements.txt
 
 # 第三阶段：最终镜像
 FROM python:3.11-slim

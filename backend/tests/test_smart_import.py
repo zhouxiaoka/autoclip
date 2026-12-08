@@ -438,16 +438,13 @@ def test_classifier_failure_keeps_source_for_retry(client,source,monkeypatch):
 def test_content_adapter_uses_existing_pipeline_without_broker(source,monkeypatch):
     calls=[]
     (source.parent/'input.srt').write_text('provided captions')
-    fake=SimpleNamespace(apply=lambda **kwargs: calls.append(kwargs) or SimpleNamespace(get=lambda: {'success':True,'result':{'result':{'titled_clips':[{}]}}}))
-    monkeypatch.setitem(sys.modules,'backend.tasks.processing',SimpleNamespace(process_video_pipeline=fake))
+    monkeypatch.setitem(sys.modules,'backend.pipeline.runner',SimpleNamespace(process_video_pipeline=lambda **kwargs: calls.append(kwargs) or {'success':True,'result':{'result':{'titled_clips':[{}]}}}))
     jobs.run_content('p1',source)
-    assert calls[0]['kwargs']['input_srt_path']==str(source.parent/'input.srt')
-    assert calls[0]['throw'] is True
+    assert calls[0]['input_srt_path']==str(source.parent/'input.srt')
 
 
 def test_content_adapter_rejects_empty_success(source,monkeypatch):
-    fake=SimpleNamespace(apply=lambda **kwargs:SimpleNamespace(get=lambda:{'success':True,'result':{'result':{'titled_clips':[]}}}))
-    monkeypatch.setitem(sys.modules,'backend.tasks.processing',SimpleNamespace(process_video_pipeline=fake))
+    monkeypatch.setitem(sys.modules,'backend.pipeline.runner',SimpleNamespace(process_video_pipeline=lambda **kwargs:{'success':True,'result':{'result':{'titled_clips':[]}}}))
     with pytest.raises(ValueError,match='可用'): jobs.run_content('p1',source)
 
 
@@ -867,12 +864,9 @@ def test_link_import_refused_by_site_records_source_blocked_in_chinese(client, m
 
 @pytest.mark.parametrize('code', ['llm_not_configured', 'llm_auth_invalid'])
 def test_studio_content_preserves_structured_pipeline_failure(monkeypatch, tmp_path, code):
-    from backend.tasks.processing import process_video_pipeline
+    from backend.pipeline import runner
     from backend.pipeline.failures import PipelineFailure
-    class Result:
-        def get(self):
-            return {'success':False, 'error':'private hint', 'result':{'stage':'ANALYZE', 'error_code':code}}
-    monkeypatch.setattr(process_video_pipeline, 'apply', lambda **kwargs: Result())
+    monkeypatch.setattr(runner, 'process_video_pipeline', lambda **kwargs: {'success':False, 'error':'private hint', 'result':{'stage':'ANALYZE', 'error_code':code}})
     with pytest.raises(PipelineFailure) as caught:
         jobs.run_content('p', tmp_path/'input.mp4')
     assert caught.value.code == code
