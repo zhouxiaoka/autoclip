@@ -130,7 +130,7 @@ def test_api_app_factory_installs_filter(tmp_path):
 @pytest.mark.stdlib_only
 def test_every_entry_point_calls_unified_filter():
     root = Path(__file__).resolve().parents[1]
-    for rel in ("app_factory.py", "desktop_main.py", "core/celery_app.py", "desktop_celery.py",
+    for rel in ("app_factory.py", "desktop_main.py", "core/celery_app.py",
                 "services/local_runner.py"):
         assert "install_" in (root / rel).read_text(encoding="utf-8") and \
             "log_redaction" in (root / rel).read_text(encoding="utf-8"), rel

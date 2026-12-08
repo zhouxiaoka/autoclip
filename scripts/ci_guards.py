@@ -629,11 +629,7 @@ def global_urlopen_telemetry_mixes(root: Path = ROOT) -> list[str]:
     return sorted(found)
 
 
-_LEGACY_ORPHAN_COMPONENTS = frozenset({
-    'frontend/src/features/studio/FailureActions.tsx',
-    'frontend/src/features/studio/SourceTimeline.tsx',
-    'frontend/src/features/settings/EndpointProviderSetup.tsx',
-})
+_LEGACY_ORPHAN_COMPONENTS: frozenset[str] = frozenset()
 
 
 def tauri_invoke_contracts(root: Path = ROOT) -> list[str]:

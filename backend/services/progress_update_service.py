@@ -10,7 +10,6 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 from ..core.database import SessionLocal
 from ..models.task import Task, TaskStatus
-from ..core.websocket_manager import manager as websocket_manager
 
 logger = logging.getLogger(__name__)
 
@@ -49,9 +48,6 @@ class ProgressUpdateService:
                     }
                     
                     logger.info(f"任务 {task_id} 进度更新: {progress}% - {current_step}")
-                    
-                    # 通过WebSocket发送进度更新
-                    await self.broadcast_progress_update(task)
                 else:
                     logger.warning(f"任务 {task_id} 不存在")
             finally:
@@ -59,27 +55,6 @@ class ProgressUpdateService:
                 
         except Exception as e:
             logger.error(f"更新任务进度失败: {e}")
-    
-    async def broadcast_progress_update(self, task: Task):
-        """广播进度更新到前端"""
-        try:
-            # 构建进度更新消息
-            progress_message = {
-                'type': 'task_progress_update',
-                'task_id': task.id,
-                'project_id': task.project_id,
-                'progress': task.progress,
-                'current_step': task.current_step,
-                'status': task.status,
-                'updated_at': task.updated_at.isoformat() if task.updated_at else None
-            }
-            
-            # 发送到所有连接的客户端
-            await websocket_manager.broadcast(progress_message)
-            logger.debug(f"进度更新已广播: {progress_message}")
-            
-        except Exception as e:
-            logger.error(f"广播进度更新失败: {e}")
     
     async def start_progress_monitoring(self, task_id: str):
         """开始监控任务进度"""
@@ -103,10 +78,7 @@ class ProgressUpdateService:
                     }
                     
                     logger.info(f"开始监控任务进度: {task_id}")
-                    
-                    # 发送任务开始通知
-                    await self.broadcast_progress_update(task)
-                    
+
             finally:
                 db.close()
                 
@@ -137,10 +109,7 @@ class ProgressUpdateService:
                         del self.active_tasks[task_id]
                     
                     logger.info(f"任务完成: {task_id}, 状态: {task.status}")
-                    
-                    # 发送任务完成通知
-                    await self.broadcast_progress_update(task)
-                    
+
             finally:
                 db.close()
                 

@@ -97,9 +97,7 @@ def test_manifest_drops_secrets_paths_names_and_transcript(data_dir):
 
 def test_placeholder_logs_are_gone_and_raw_lines_are_not_returned(data_dir, tmp_path):
     source = (ROOT / "backend/api/v1/projects.py").read_text(encoding="utf-8")
-    desktop = (ROOT / "backend/api/v1/desktop.py").read_text(encoding="utf-8")
     assert "开始处理项目" not in source
-    assert "autoclip.log" not in desktop
     log = tmp_path / "backend.log"
     log.write_text("2026-11-16 00:00:00 ERROR sk-abcdefghijklmnopqrstuvwxyz /Users/me/secret\n", encoding="utf-8")
     from backend.services.diagnostics.redact import sanitized_log_file

@@ -40,7 +40,6 @@ function render(automatic, phase, status = 'running', buttons = [], calls = [], 
     if (name === '../../analytics/flags') return { flagEnabled: () => false, flagAssigned: () => false }
     if (name === '../../analytics/studio') return { trackLegacyEntry() {} }
     if (name === './legacyEntrypoints') return { legacyEntrypointsHidden: () => false }
-    if (name === './FailureActions') return loadTsx('../src/features/studio/FailureActions.tsx', moduleRequire)
     if (name === './SwitchModelDialog') return { __esModule: true, default: empty }
     if (name === './switchModelOptions') return {
       listSwitchModelOptions: () => [],
@@ -359,40 +358,6 @@ test('R22 #173: the real listener returns to the project on the one save notific
   assert.equal(/dispatchEvent|function notifySaved/.test(hook), false, 'no second notification implementation')
   const app = fs.readFileSync(path.join(__dirname, '../src/App.tsx'), 'utf8')
   assert.ok(app.includes('<SettingsReturnListener />'))
-})
-test('R22 code health: failure state computed once, each button at most once', () => {
-  const fa = loadTsx('../src/features/studio/FailureActions.tsx', name => name === './failureAction' ? require('./load-ts.cjs').loadTs(path.resolve(__dirname, '../src/features/studio/failureAction.ts')) : name === '../../utils/llmFailure' ? require('./load-ts.cjs').loadTs(path.resolve(__dirname, '../src/utils/llmFailure.ts')) : name === '../../utils/timelineFailure' ? require('./load-ts.cjs').loadTs(path.resolve(__dirname, '../src/utils/timelineFailure.ts')) : name === '../../utils/externalLinks' ? { openExternalLink: async () => {} } : name === 'react/jsx-runtime' ? require(name) : {})
-  const keys = p => JSON.parse(JSON.stringify(p.buttons.map(b => `${b.key}${b.cta ? '*' : ''}`)))
-  assert.deepEqual(keys(fa.failurePlan({ error_code: 'authentication' }, true, false)), ['settings*', 'continue'])
-  assert.deepEqual(keys(fa.failurePlan({ error_code: 'authentication' }, true, true)), ['continue*', 'settings'])
-  assert.deepEqual(keys(fa.failurePlan({ error_code: 'authentication' }, false, true)), ['settings*'])
-  assert.deepEqual(keys(fa.failurePlan({ error_code: 'timeout' }, true, false)), ['retry*'])
-  assert.deepEqual(keys(fa.failurePlan({ error_code: 'timeout' }, false, false)), [])
-  const repeat = { count: 2, same_code: true }
-  assert.deepEqual(keys(fa.failurePlan({ error_code: 'timeout' }, true, false, repeat)), ['diagnose*', 'retry'])
-  assert.equal(fa.failurePlan({ error_code: 'timeout' }, true, false, repeat).buttons[0].label, '看看哪里不对')
-  assert.equal(fa.failurePlan({ error_code: 'timeout' }, true, false, repeat).buttons[1].cta, false)
-  assert.deepEqual(keys(fa.failurePlan({ error_code: 'timeout' }, false, false, repeat)), ['diagnose*'])
-  assert.deepEqual(keys(fa.failurePlan({ error_code: 'timeout' }, true, false, { count: 2, same_code: false })), ['retry*'])
-  assert.deepEqual(keys(fa.failurePlan({ error_code: 'authentication' }, true, false, repeat)), ['settings*', 'continue'])
-  const install = fa.failurePlan({ error_code: 'whisper_not_installed' }, true, false)
-  assert.deepEqual(keys(install), ['install_asr*', 'retry'])
-  assert.equal(install.buttons[0].label, '安装转写')
-  assert.equal(install.destination, '/settings?section=speech')
-  assert.equal(install.buttons.some(button => button.key === 'retry'), true)
-  const whisperBack = fa.failurePlan({ error_code: 'whisper_model_failed' }, true, true)
-  assert.deepEqual(keys(whisperBack), ['install_asr*', 'retry'])
-  assert.equal(whisperBack.buttons[0].label, '安装转写')
-  assert.equal(fa.failurePlan({ error_code: 'provider_error', upstream_error_type: 'permission_denied' }, true, false).message, '当前令牌没有该模型的权限，请到服务商控制台勾选模型或更换分组。')
-  const weak = '时间线模型回复没有有效时间区间（82 个话题，14 个字幕块）。 这个模型经常无法返回可用的时间线，自动重试已经用完。请改用云端模型，或更大、能返回结构化时间区间的模型。这一步尚未进入评分或最短时长筛选。'
-  const weakPlan = fa.failurePlan({ error_code: 'invalid_response', error: weak }, true, false)
-  assert.equal(weakPlan.message, '当前本地模型无法返回可用时间线')
-  assert.equal(weakPlan.message.includes('82'), false)
-  assert.equal(weakPlan.destination, null)
-  assert.deepEqual(keys(weakPlan), ['retry'])
-  assert.deepEqual(keys(fa.failurePlan({ error_code: 'invalid_response', error: weak }, true, true)), ['retry'])
-  const generic = '时间线模型回复没有有效时间区间（1 个话题，1 个字幕块）。 请换用能稳定返回结构化时间线的模型后重试；本地模型需支持当前字幕长度。这一步尚未进入评分或最短时长筛选。'
-  assert.deepEqual(keys(fa.failurePlan({ error_code: 'invalid_response', error: generic }, true, false)), ['retry*'])
 })
 
 // the results-page line for "this re-run finished, N earlier failures" shows only when the round completed

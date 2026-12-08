@@ -606,26 +606,6 @@ test('all endpoint-only catalog cards open an address entry flow without binding
   }
 })
 
-test('endpoint setup requires an address and model before sending validation', () => {
-  const calls = []
-  const Setup = loadTs('EndpointProviderSetup.tsx', {
-    react: { ...React, useState: () => ['test-model', () => {}] },
-    antd: { Input: props => React.createElement('input', props) },
-    '../../i18n': i18n, '../../ui': ui,
-    './ProviderFields': { default: () => null },
-  }).default
-  for (const base_url of ['', 'https://endpoint.example.test/v1']) {
-    const connection = { id: 'endpoint', provider: 'compatible', base_url }
-    const tree = Setup({ connection, onEdit: () => {}, m: { testing: false,
-      validateCatalogConnection: (...args) => calls.push(args) } })
-    const button = flatten(tree).find(node => node.type === 'button')
-    assert.equal(button.props.disabled, !base_url)
-    if (base_url) button.props.onClick()
-  }
-  assert.equal(calls.length, 1)
-  assert.equal(calls[0][1], 'test-model')
-})
-
 test('R6 transient validation shows an existing hint without marking credentials invalid', () => {
   const access = loadTs('providerAccess.ts', { '../../i18n': i18n })
   const Fields = loadTs('ProviderFields.tsx', {

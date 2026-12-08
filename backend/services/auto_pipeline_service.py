@@ -12,8 +12,6 @@ from sqlalchemy.orm import Session
 from backend.core.database import SessionLocal, session_scope
 from backend.models.project import Project, ProjectStatus
 from backend.models.task import Task, TaskStatus
-from backend.services.progress_update_service import progress_update_service
-# from backend.services.pipeline_adapter import PipelineAdapter  # 临时注释，文件不存在
 from backend.utils.task_submission_utils import submit_video_pipeline_task
 
 logger = logging.getLogger(__name__)
@@ -92,9 +90,6 @@ class AutoPipelineService:
                 logger.info(f"项目 {project_id} 状态已更新为处理中")
             finally:
                 db.close()
-
-            # 桌面端 Celery 可能就在这次调用里把流水线跑完。会话必须先关掉。
-            await progress_update_service.start_progress_monitoring(task_pk)
 
             logger.info(f"准备提交Celery任务: {project_id}")
 

@@ -35,7 +35,6 @@ def db(tmp_path, monkeypatch):
 
     monkeypatch.setattr(processing, 'session_scope', scope)
     monkeypatch.setattr('backend.core.database.SessionLocal', sessions)
-    monkeypatch.setattr(processing, 'run_async_notification', lambda coro: coro.close())
     with sessions() as session:
         session.add(Project(id='p', name='synthetic', status=ProjectStatus.PROCESSING,
                             processing_config={'smart_import': {'auto_start': True}}))

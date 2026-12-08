@@ -47,12 +47,6 @@ function renderResults(workspace, studioApi, cards) {
     if (name === './failurePresentation') return loadTs(path.resolve(ROOT, '../src/features/studio/failurePresentation.ts'))
     if (name === './DiagnosePanel') return { __esModule: true, default: empty }
     if (name === './studioProgress') return loadTs(path.resolve(ROOT, '../src/features/studio/studioProgress.ts'))
-    if (name === './FailureActions') {
-      const out = {}
-      const src = fs.readFileSync(path.join(ROOT, '../src/features/studio/FailureActions.tsx'), 'utf8')
-      runInSandbox(ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports: out, require: moduleRequire })
-      return out
-    }
     if (name === './switchModelOptions') return {
       listSwitchModelOptions: () => [],
       usableConnectionCount: () => 0,
