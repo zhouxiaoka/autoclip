@@ -7,23 +7,39 @@
 
 ## [未发布]
 
+_（本周尚无改动）_
+
+## [1.7.1] - 2026-12-09
+
+### 要点
+
+#### English
+- **Studio Editor Playback & Full-Transcript Editing (`#945`/`#974`)**: added source vs. rendered clip preview toggle (aligned with download output), fast-seek lossless preview for long recordings, segmented & full-transcript one-click copy/paste, dual-timestamp subtitle jump, trailing-punctuation toggle, resizable split pane, and per-clip template retention across all 20 locales
+- **Single-Track Studio Architecture & Durable Multi-Task Queue (`#916`, `#961–#971`)**: unified desktop and single-container Docker onto an SQLite-backed durable batch import queue (retiring Celery/Redis/Flower), retired legacy dual-track manual clip/collection UI routes with idempotent zero-copy migration of legacy projects into Studio Drafts, removed 136 dead files (`-36,346` lines), and cut frontend initial bundle size by `-76%` with lazy-loaded 20 locales (including new Persian/Farsi support `#872`)
+- **Windows HTML Templates, Burned-In Subtitles, NLE Export & Multilingual Packaging (`#952`, `#955`, `#958`, `#967`, `#968`)**: fixed Windows Playwright `ProactorEventLoop` subtitle/template rendering (`#959`/`#960`), VFR audio-video subtitle sync (`#946`), 20-locale packaging (`#948`), Simplified/Traditional Chinese subtitle script matching (`#952`), silence-valley clip boundaries with causal cold-open absorption (`#958`), fractional-rate (`23.976/29.97/59.94 fps`) CMX 3600 EDL alignment (`#967`), and duplicate burned-in source caption prevention in NLE exports (`#968`)
+- **Failover, Desktop Lifecycle & Publish Hardening (`#953`, `#954`, `#956`, `#957`, `#973`, `#976`)**: repaired `v1.7.0` cross-provider failover, provider-model mismatch guards, vision budget handling, and SenseVoice diagnostics (`#954`); hardened Tauri macOS process-group shutdown, Windows upgrade cleanup, IPC security pinning, 20-locale tray menus (`#956`), isolated subprocess `cv2` probing (preventing macOS first-import GIL stalls), and a `>=60s` health-watchdog tolerance (`#976`); added per-project store locks, queue cancellation deadlock fixes (`#953`), cross-filesystem `EXDEV`-safe publish-kit ZIP staging, and null-safe publish connector overview handling (`#973`)
+
+#### 中文
+- **全新 Studio 编辑器播放与整篇字幕编辑体验（`#945`/`#974`）**：支持原片顺播与成片预览一键切换（预览与下载严格同源）、长录屏无损快进预览、字幕分段与全文一键复制/整篇粘贴、点击字幕双时间跳转、句尾标点开关、可拖动分界线以及每条切片保持所选模板，全 20 语种齐全
+- **单轨 Studio 架构大收敛与持久化多任务队列（`#916`、`#961–#971`）**：桌面端与 Docker 统一收敛至单容器 SQLite 持久化批量队列（全面退役 Celery/Redis/Flower 五容器栈），退役旧版双轨手动切片/合集入口并通过零拷贝幂等桥接将历史老项目无缝映射为 Studio 草稿；物理删减 136 个死文件（净减 36,346 行），前端首屏 bundle 直降 76% 并支持 20 语种按需懒加载（新增波斯语 Farsi 全链路支持 `#872`）
+- **Windows HTML 模板压字幕、NLE 导出与多语种字幕精配（`#952`、`#955`、`#958`、`#967`、`#968`）**：根治 Windows Playwright `ProactorEventLoop` 模板与压字幕丢失（`#959`/`#960`）、VFR 音画字幕同步（`#946`）、20 语种智能包装（`#948`）与中文字幕简繁脚本精准匹配（`#952`）；升级切片首尾静音谷闭合与因果冷起句吸附（`#958`）；修复非整数帧率（`23.976/29.97/59.94 fps`）NLE EDL 切点偏移（`#967`）及原片已烧录字幕重复附加问题（`#968`）
+- **跨商容错、桌面生命周期与发布链路加固（`#953`、`#954`、`#956`、`#957`、`#973`、`#976`）**：修复 `v1.7.0` 跨服务商 Failover、服务商-模型错配守卫、视觉预算与 SenseVoice 诊断（`#954`）；加固 Tauri macOS 进程组零孤儿退出、Windows 覆盖升级清理、IPC 安全锁定、20 语种托盘（`#956`），改为独立子进程探活 `cv2` 根治 macOS 首次导入 GIL 阻塞并将健康守护容忍窗口放宽至 `>=60s`（`#976`）；补齐后端项目细粒度锁与队列取消防死锁（`#953`）、Docker 跨卷打包 ZIP 防 `EXDEV` 及前端发布连接器空指针容错（`#973`）
+
 ### Fixes & Improvements
 
-- **EDL export**: Fractional-rate footage (23.976, 29.97 and 59.94 fps) now keeps source and timeline cut points aligned in non-drop-frame exports.
-- **Chinese subtitle tracks**: Studio link imports match equivalent script and region tags when selecting Chinese subtitles. When the video specifies a script, automatic captions tagged with the other script are skipped.
-- **Durable Batch Import Queue (Desktop, PR #916)**: Batch imports now persist their metadata and app-managed source copies in a separate local SQLite ledger, run exactly one full Studio production at a time, survive page/app restarts, pause on unknown outcomes, and keep successful history until the user clears it. Original files can be moved or deleted after upload; unfinished uploads can be re-selected without losing queue order or settings.
-- **NLE subtitles**: Exported projects no longer add duplicate source subtitles when captions are already burned into the picture; explicitly edited or translated cues remain available.
+- **Studio Editor Playback & Transcript Upgrades (PR #945, #974)**: Added source-vs-rendered preview toggle with rendered timeline and cut-point subtitle jumping (preview and download share the exact rendered version, retries supported after interrupted compatible-preview preparation, auto-prepare uses fast remux only); added segmented and full-transcript editing, whole-transcript copy/paste, dual-timestamp jumps, trailing-punctuation toggle, hardened legacy cue matching & out-of-scene cue seeding, resizable split pane, auto-distributed template cards, per-clip template retention, and full-frame preservation on auto-framing fallback.
+- **NLE Export & Chinese Subtitle Script Matching (PR #952, #967, #968)**: Aligned non-drop-frame CMX 3600 EDL source and timeline cut points for fractional-rate footage (`23.976`, `29.97`, `59.94 fps`, #967); stopped adding duplicate source subtitles to NLE exports when captions are already burned into the picture while preserving explicitly edited/translated cues (#968); matched equivalent Chinese script and region tags on Studio link imports and skipped mismatched-script auto-captions when the video specifies Simplified or Traditional Chinese (#952).
+- **Single-Track Studio Convergence, Legacy Migration & Durable Queue (PR #916, #961, #962, #965, #966, #969, #970, #971)**: Added an idempotent zero-copy bridge migrating legacy projects/clips into Studio drafts and jobs (#969); retired legacy manual clip/collection workbench UI and exclusive routes (#970); unified desktop and single-container Docker onto an SQLite-backed durable multi-task batch import queue without Celery/Redis/Flower (#916, #971); removed 136 unreachable files (`-36,346` net lines), consolidated templates onto shared `ACSvgKit` (`-55%`), unified multi-gen `title_art`, and hardened template archive packing (#961, #962, #965, #966).
+- **Windows Playwright Templates, Multilingual Packaging, Subtitles & Clip Boundaries (PR #864/#872, #932, #937, #946, #948, #955, #958)**: Fixed Windows Playwright `ProactorEventLoop` HTML template and burned-in subtitle rendering (#959/#960), VFR subtitle sync (#946), 20-locale packaging (#948), Traditional Chinese handling (#937), `UserVars` / `camera_path` guards (#955), and zero-length Shorts scenes (#932); added Persian/Farsi (`fa`) support across ASR, packaging, captions, and UI (#872); improved clip boundary trimming for leading tail bleed, cold-open causal anchor absorption, and trailing stub removal (#958).
+- **Failover, Backend Concurrency, Tauri Lifecycle, Frontend Perf & Publish Hardening (PR #884, #886, #940, #953, #954, #956, #957, #973, #976)**: Repaired cross-provider failover, Gemini/DashScope endpoint and provider-model mismatch guards, vision budget accounting, and SenseVoice diagnostics (#954); added per-project store locks, queue cancellation deadlock fixes, event-loop unblocking, and subprocess hardening (#953); hardened Tauri macOS process-group sidecar shutdown, startup timeout, IPC pinning, CSP, 20-locale tray menus, Windows upgrade cleanup (#956), isolated subprocess `cv2` readiness probing with install-owner guard, and `>=60s` runtime health-watchdog tolerance (#976); lazy-loaded 20 locales & routes (`-76%` initial bundle) and fixed desktop pollers, editor lag, telemetry fields, cached project list refresh, batch instructions, branded outro discoverability, and quit guards (#884, #886, #940, #957); staged publish-kit ZIPs in the target directory for cross-filesystem `EXDEV` safety and guarded partial publish connector overview payloads (`AUTOCLIP-FRONTEND-W`, #973).
 
 ### 修复与改进
 
-- **EDL 导出**：修复 23.976、29.97 和 59.94 fps 素材在非丢帧导出中的原片与时间线切点偏移。
-- **中文字幕轨道**：Studio 链接导入在选择中文字幕时识别同字形的书写系统和地区标签。视频明确标注简体或繁体时，跳过明确标注为另一种字形的自动字幕。
-- **桌面持久批量队列（PR #916）**：批量导入的元数据与应用托管素材副本写入独立本地 SQLite 账本，完整制作严格逐条执行；页面或应用重启后可恢复，未知结果会暂停，成功记录保留到手动清理。完整上传后移动或删除原文件不影响任务，未完成上传可重新选择且不丢失顺序和设置。
-- **NLE 字幕**：素材已有烧录字幕时，导出工程不再重复添加原字幕；显式编辑或翻译的字幕仍会保留。
-
-- 编辑器支持原片顺播与成片预览切换，含成片时间轴和按导出剪点的字幕跳转。预览与下载使用同一成片版本，镜头编辑在原片顺播中操作。兼容预览中断后可以重试，自动准备只尝试快速封装，完整转码由用户启动。
-- 字幕支持分段与全文、整篇粘贴、双时间跳转和句尾标点开关。切换编辑模式后以当前草稿的字幕为准，同一时间的多条字幕可以独立编辑，导出时保留分页时间。
-- 编辑面板支持跟手拖动调整宽度，模板卡片自动分布。所有适用的自动切片沿用所选风格，自动取景回退时保留完整画面。
+- **Studio 编辑器播放与字幕编辑升级（PR #945、#974）**：支持原片顺播与成片预览切换（含成片时间轴和按导出剪点的字幕跳转，预览与下载使用同一成片版本；兼容预览中断可重试，自动准备仅做快速封装、完整转码由用户主动触发）；支持字幕分段与全文编辑、整篇复制粘贴、双时间跳转和去句尾标点开关，加固旧字幕匹配、场景外字幕补种与输入框重置；编辑面板支持跟手拖动调整宽度与模板卡片自动分布，所有适用自动切片沿用所选风格，自动取景回退时保留完整画面。
+- **NLE 导出修复与中文字幕简繁精配（PR #952、#967、#968）**：修复 `23.976`、`29.97`、`59.94 fps` 素材在非丢帧 CMX 3600 EDL 导出中的原片与时间线切点偏移（#967）；素材已有烧录字幕时 NLE 导出不再重复添加原字幕，同时保留显式编辑或翻译的字幕（#968）；Studio 链接导入选择中文字幕时精准匹配同字形的书写系统与地区标签，视频明确标注简/繁体时跳过异字形自动字幕（#952）。
+- **单轨 Studio 大收敛、老项目迁移与持久化队列（PR #916、#961、#962、#965、#966、#969、#970、#971）**：新增老项目与历史切片零拷贝幂等映射为 Studio 草稿与任务的迁移桥（#969）；退役旧版手动切片/合集双轨工作台 UI 与旧专属路由（#970）；退役 Celery/Redis/Flower 五容器栈，统一桌面端与单容器 Docker 至 SQLite 持久化多任务批量导入队列，支持重启续跑与托管素材副本（#916、#971）；物理清删 136 个死文件（净减 36,346 行），抽取共享 `ACSvgKit` 模板引擎（瘦身 55%）、统一多代 `title_art` 并加固模板包打包校验（#961、#962、#965、#966）。
+- **Windows Playwright 模板压字幕、多语种包装与切片边界优化（PR #864/#872、#932、#937、#946、#948、#955、#958）**：修复 Windows Playwright `ProactorEventLoop` 导致的 HTML 模板与压字幕丢失（#959/#960）、VFR 音画字幕同步（#946）、20 语种智能包装（#948）、繁中输出（#937）、`UserVars`/`camera_path` 守卫（#955）与 Shorts 零时长片段（#932）；全链路新增波斯语（Farsi）转写、包装、字幕与界面支持（#872）；升级切片边界裁切以收敛首尾静音谷、吸附因果冷起句并剔除尾残（#958）。
+- **跨商容错、并发锁、Tauri 退出清理、前端首屏提速与发布容错（PR #884、#886、#940、#953、#954、#956、#957、#973、#976）**：修复 `v1.7.0` 跨服务商 Failover、服务商-模型错配守卫、视觉预算与 SenseVoice 诊断（#954）；新增后端项目细粒度存储锁、队列取消防死锁、事件循环防阻塞与子进程加固（#953）；加固 Tauri macOS 进程组零孤儿退出、启动超时、IPC 安全锁定、CSP、20 语种托盘、Windows 覆盖升级清理（#956），改为独立子进程探活 `cv2`（含安装归属防撞保护）并将运行期健康守护容忍窗口放宽至 `>=60s`（#976）；20 语种与路由懒加载使首屏 bundle 缩小 76%，修复桌面轮询泄漏、编辑器卡顿、首页刷新闪烁、批量指令/品牌片尾入口与退出保存守卫（#884、#886、#940、#957）；修复 Docker 跨卷打包发布包 ZIP 触发 `EXDEV` 及前端发布连接器局部数据空指针（`AUTOCLIP-FRONTEND-W`，#973）。
 
 ## [1.7.0] - 2026-12-07
 
@@ -1091,7 +1107,8 @@
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.9...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.1...HEAD
+- [1.7.1]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.9...v1.7.1
 - [1.6.9]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.8...v1.6.9
 - [1.6.8]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.6...v1.6.8
 - [1.6.6]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.5...v1.6.6
