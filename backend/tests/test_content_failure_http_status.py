@@ -55,7 +55,6 @@ def pipeline(tmp_path, monkeypatch, request):
 
     monkeypatch.setattr(processing, 'session_scope', scope)
     monkeypatch.setattr('backend.core.database.SessionLocal', sessions)
-    monkeypatch.setattr(processing, 'run_async_notification', lambda coro: coro.close())
     with sessions() as session:
         session.add(Project(id='p', name='synthetic', status=ProjectStatus.PROCESSING))
         session.commit()

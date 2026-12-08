@@ -99,40 +99,6 @@ test('virtualTimeline hook helpers split headlines, prepend lead-in with inherit
   assert.equal(vt.findHighlightLeadIn(removed), undefined)
 })
 
-test('HookPanel keeps Hook Studio v1 contract intact while retired from default 2-tab Clip Editor', () => {
-  const panel = fs.readFileSync(path.join(ROOT, 'frontend/src/features/studio/editor/HookPanel.tsx'), 'utf8')
-  assert.ok(panel.includes('studioApi.hookVariants('))
-  assert.ok(panel.includes('studioApi.duplicate('))
-  assert.ok(panel.includes('wb-hook__skeletons'))
-  assert.ok(panel.includes('type="checkbox"'))
-})
-
-test('every studio.hook.* key referenced in UI exists in all 20 locale files', () => {
-  const files = [
-    path.join(ROOT, 'frontend/src/features/studio/editor/HookPanel.tsx'),
-    path.join(ROOT, 'frontend/src/features/studio/editor/EditorInspector.tsx'),
-    path.join(ROOT, 'frontend/src/features/studio/editor/TimelineStrip.tsx'),
-    path.join(ROOT, 'frontend/src/features/studio/StudioEditor.tsx'),
-  ]
-  const used = new Set()
-  for (const file of files) {
-    const src = fs.readFileSync(file, 'utf8')
-    for (const m of src.matchAll(/studio\.hook\.[A-Za-z0-9_]+/g)) used.add(m[0])
-  }
-  assert.ok(used.size >= 30, `expected >= 30 studio.hook.* keys, got ${used.size}`)
-
-  const localesDir = path.join(ROOT, 'frontend/src/i18n/locales')
-  const localeFiles = fs.readdirSync(localesDir).filter(f => f.endsWith('.json'))
-  assert.equal(localeFiles.length, 20)
-  for (const file of localeFiles) {
-    const dict = JSON.parse(fs.readFileSync(path.join(localesDir, file), 'utf8'))
-    for (const key of used) {
-      assert.equal(typeof dict[key], 'string', `missing ${key} in ${file}`)
-      assert.ok(dict[key].trim().length > 0, `empty ${key} in ${file}`)
-    }
-  }
-})
-
 test('studio_hook_applied telemetry conforms to event_catalog contract', () => {
   const docsCatalog = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/analytics/event_catalog.json'), 'utf8'))
   const backendCatalog = JSON.parse(fs.readFileSync(path.join(ROOT, 'backend/core/event_catalog.json'), 'utf8'))

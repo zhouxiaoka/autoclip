@@ -10,10 +10,6 @@ from sqlalchemy.orm import Session
 from backend.core.database import get_db
 from backend.services.project_service import ProjectService
 from backend.services.processing_service import ProcessingService
-from backend.services.websocket_notification_service import WebSocketNotificationService
-# 延迟导入，避免过早触发celery_app导入链
-# from backend.tasks.processing import process_video_pipeline
-from backend.core.websocket_manager import manager as websocket_manager
 from backend.schemas.project import (
     ProjectCreate, ProjectUpdate, ProjectResponse, ProjectListResponse, ProjectFilter,
     ProjectType, ProjectStatus
@@ -33,11 +29,6 @@ def get_project_service(db: Session = Depends(get_db)) -> ProjectService:
 def get_processing_service(db: Session = Depends(get_db)) -> ProcessingService:
     """Dependency to get processing service."""
     return ProcessingService(db)
-
-
-def get_websocket_service():
-    """Dependency to get websocket notification service."""
-    return WebSocketNotificationService
 
 
 async def _transcription_gate(video_path, srt_path) -> None:
@@ -435,7 +426,6 @@ async def start_processing(
     project_id: str,
     project_service: ProjectService = Depends(get_project_service),
     processing_service: ProcessingService = Depends(get_processing_service),
-    websocket_service: WebSocketNotificationService = Depends(get_websocket_service)
 ):
     """Start processing a project using Celery task queue."""
     try:
@@ -482,13 +472,7 @@ async def start_processing(
         
         # 更新项目状态为处理中
         project_service.update_project_status(project_id, "processing")
-        
-        # 发送WebSocket通知：处理开始
-        await websocket_service.send_processing_started(
-            project_id=project_id,
-            message="开始视频处理流程"
-        )
-        
+
         # 延迟导入，避免过早触发celery_app导入链
         from backend.tasks.processing import process_video_pipeline
         
@@ -515,16 +499,7 @@ async def start_processing(
         
     except HTTPException:
         raise
-    except Exception as e:
-        # 发送错误通知
-        try:
-            await websocket_service.send_processing_error(
-                project_id=int(project_id),
-                error=str(e),
-                step="initialization"
-            )
-        except:
-            pass
+    except Exception:
         logger.exception("启动项目处理失败: %s", project_id)
         raise HTTPException(status_code=500, detail="启动处理失败，请稍后重试")
 
@@ -534,7 +509,6 @@ async def retry_processing(
     project_id: str,
     project_service: ProjectService = Depends(get_project_service),
     processing_service: ProcessingService = Depends(get_processing_service),
-    websocket_service: WebSocketNotificationService = Depends(get_websocket_service)
 ):
     """Retry processing a project from the beginning."""
     try:
@@ -828,11 +802,6 @@ async def get_import_status(
         if not project:
             raise HTTPException(status_code=404, detail="Project not found")
         
-        # 检查是否有正在进行的导入任务
-        from backend.celery_app import celery_app
-        
-        # 这里可以添加更复杂的任务状态检查逻辑
-        # 目前简单返回项目状态
         return {
             "project_id": project_id,
             "status": project.status.value,

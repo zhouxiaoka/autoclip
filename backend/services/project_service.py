@@ -554,22 +554,12 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
             project_id: 项目ID
         """
         try:
-            # 清理Redis中的进度数据
             try:
                 from ..services.simple_progress import clear_progress
                 clear_progress(project_id)
                 logger.info(f"清理项目 {project_id} 的Redis进度数据")
             except Exception as e:
                 logger.warning(f"清理Redis进度数据失败: {e}")
-            
-            # 清理增强进度服务中的缓存
-            try:
-                from ..services.enhanced_progress_service import progress_service
-                if project_id in progress_service.progress_cache:
-                    del progress_service.progress_cache[project_id]
-                    logger.info(f"清理项目 {project_id} 的内存进度缓存")
-            except Exception as e:
-                logger.warning(f"清理内存进度缓存失败: {e}")
             
         except Exception as e:
             logger.error(f"清理项目进度数据失败: {str(e)}")

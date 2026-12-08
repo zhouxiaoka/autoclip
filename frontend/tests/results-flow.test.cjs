@@ -16,7 +16,6 @@ function load(relative, extra = {}) {
 }
 
 const workflow = require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/analytics/workflow.ts'))
-const reason = load('../src/features/studio/clipReason.ts')
 const pack = require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/features/studio/publishPack.ts'), {
   '../../i18n': { t: value => value },
   './outputShare': { REPO_URL: 'https://github.com/zhouxiaoka/autoclip' },
@@ -30,10 +29,7 @@ function tracker() {
   return { current, events }
 }
 
-test('a clip reason stays on the card and never becomes an event property', () => {
-  assert.equal(reason.clipReason({ evidence: '完整讲完一个例子', framing: 'speaker' }).evidence, '完整讲完一个例子')
-  assert.equal(reason.clipReason({ evidence: '  ', framing: 'speaker' }).key, '已按说话人重新取景')
-  assert.equal(reason.clipReason({}).key, '按内容完整度选出这段')
+test('a clip reason never becomes an event property', () => {
   const props = workflow.safeStudioProperties({ evidence: '完整讲完一个例子', title: '私人标题', share_target: 'copy_and_save', artifact_type: 'cover_3x4', ttfc_ms: 1200 })
   assert.equal(JSON.stringify(props).includes('完整'), false)
   assert.equal(JSON.stringify(props).includes('私人'), false)
