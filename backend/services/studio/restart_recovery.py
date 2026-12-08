@@ -131,6 +131,11 @@ def auto_resume_interrupted_projects(
         for row in db.query(Project).filter(Project.id.in_(list(project_ids))).all():
             cfg = row.processing_config or {}
             if isinstance(cfg, dict) and isinstance(cfg.get('smart_import'), dict):
+                # A durable queue item has its own single-lane coordinator. Letting
+                # this bounded startup pass dispatch it as well can run two projects
+                # from the same queue at once.
+                if isinstance(cfg.get('batch_import_queue'), dict):
+                    continue
                 configs[str(row.id)] = cfg
 
     candidates: list[tuple[str, str, dict, dict]] = []

@@ -1,0 +1,1356 @@
+"""Durable, single-lane queue for local Studio video imports.
+
+The browser's File objects cannot survive a WebView restart. This ledger owns the
+queue metadata and an app-managed copy of each source, then hands one project at a
+time to the existing Studio pipeline. It deliberately uses a separate SQLite file
+and data directory so upgrading a queue cannot alter the project database.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import re
+import shutil
+import sqlite3
+import threading
+import time
+import uuid
+from collections.abc import Iterable
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from backend.core.file_lock import ProcessLock
+from backend.core.path_utils import get_data_directory
+
+logger = logging.getLogger(__name__)
+
+APPLICATION_ID = 1094928730
+SCHEMA_VERSION = 1
+_INITIALIZED = b"STUDIO_IMPORT_QUEUE_V1\n"
+_VIDEO_EXTENSIONS = frozenset(
+    {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".flv", ".ts", ".mts", ".m2ts", ".mpg", ".mpeg", ".wmv"}
+)
+_ITEM_ID_PATTERN = re.compile(r"^[a-z0-9_-]{1,128}$")
+_TERMINAL = frozenset({"completed", "partial", "failed", "cancelled"})
+_PROJECT_TERMINAL = frozenset({"completed", "partial", "failed"})
+_UPLOADABLE = frozenset({"needs_source", "blocked", "failed"})
+_EDITABLE = frozenset({"needs_source", "uploading", "ready", "blocked", "failed"})
+_INIT_LOCK = ProcessLock(lambda: get_data_directory() / ".studio-import-queue-init.lock", timeout=20)
+_QUEUE_PROCESS_LOCK = ProcessLock(lambda: get_data_directory() / ".studio-import-queue.lock", timeout=20)
+
+
+class QueueError(RuntimeError):
+    """Base error with an HTTP-safe category."""
+
+    code = "queue_error"
+    status = 409
+
+
+class QueueConflict(QueueError):
+    code = "queue_conflict"
+
+
+class QueueInvalid(QueueError):
+    code = "queue_invalid"
+    status = 422
+
+
+class QueueCorrupt(QueueError):
+    code = "queue_corrupt"
+    status = 503
+
+
+class QueueUnavailable(QueueError):
+    code = "queue_unavailable"
+    status = 503
+
+
+class _QueueStopped(RuntimeError):
+    pass
+
+
+def queue_root() -> Path:
+    return get_data_directory() / "studio-import-queue"
+
+
+def ledger_path() -> Path:
+    return get_data_directory() / "studio-import-queue.sqlite3"
+
+
+def initialized_marker(path: Path) -> Path:
+    return path.with_suffix(".initialized")
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def _owned_child(root: Path, value: str) -> Path:
+    if not isinstance(value, str) or not value or Path(value).name != value or value in {".", ".."}:
+        raise QueueCorrupt("queue path is invalid")
+    result = (root / value).resolve()
+    try:
+        result.relative_to(root.resolve())
+    except ValueError:
+        raise QueueCorrupt("queue path escaped its root") from None
+    return result
+
+
+def item_directory(item_id: str) -> Path:
+    if not _ITEM_ID_PATTERN.fullmatch(item_id):
+        raise QueueInvalid("queue item id is invalid")
+    root = queue_root()
+    root.mkdir(parents=True, exist_ok=True)
+    return _owned_child(root, item_id)
+
+
+def _initialize_marker(path: Path) -> None:
+    marker = initialized_marker(path)
+    try:
+        fd = os.open(
+            marker,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0),
+            0o600,
+        )
+    except FileExistsError:
+        if marker.is_symlink() or marker.read_bytes() != _INITIALIZED:
+            raise QueueCorrupt("queue initialization marker is invalid") from None
+        return
+    try:
+        os.write(fd, _INITIALIZED)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _create_schema(conn: sqlite3.Connection) -> None:
+    conn.execute(f"PRAGMA application_id={APPLICATION_ID}")
+    conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+    conn.executescript(
+        """
+        CREATE TABLE control (
+            singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+            desired_state TEXT NOT NULL CHECK (desired_state IN ('running', 'paused')),
+            last_error TEXT NOT NULL DEFAULT '',
+            last_instance TEXT,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE batches (
+            id TEXT PRIMARY KEY,
+            batch_key TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            options TEXT NOT NULL,
+            features TEXT NOT NULL,
+            payload_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE items (
+            id TEXT PRIMARY KEY,
+            batch_id TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
+            position INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            extension TEXT NOT NULL,
+            expected_size INTEGER,
+            duration REAL,
+            source_window TEXT NOT NULL,
+            status TEXT NOT NULL,
+            issue TEXT NOT NULL DEFAULT '',
+            project_id TEXT,
+            source_rel TEXT,
+            subtitle_rel TEXT,
+            source_size INTEGER,
+            source_sha256 TEXT,
+            claim_instance TEXT,
+            recoveries INTEGER NOT NULL DEFAULT 0,
+            retry_requested INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(batch_id, position)
+        );
+        CREATE INDEX items_status_position ON items(status, position);
+        INSERT INTO control(singleton, desired_state, last_error, last_instance, updated_at)
+        VALUES (1, 'paused', '', NULL, datetime('now'));
+        """
+    )
+
+
+def connect() -> sqlite3.Connection:
+    path = ledger_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise QueueCorrupt("queue ledger must not be a symlink")
+    marker = initialized_marker(path)
+    if marker.exists() and not path.exists():
+        raise QueueCorrupt("initialized queue ledger is missing")
+    if not path.exists():
+        with _INIT_LOCK:
+            if marker.exists() and not path.exists():
+                raise QueueCorrupt("initialized queue ledger is missing")
+            if not path.exists():
+                _create_fresh_ledger(path)
+    conn = sqlite3.connect(path, timeout=20)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("PRAGMA synchronous=FULL")
+        conn.execute("PRAGMA foreign_keys=ON")
+        application_id = conn.execute("PRAGMA application_id").fetchone()[0]
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        tables = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+            )
+        }
+        if application_id != APPLICATION_ID or version != SCHEMA_VERSION:
+            raise QueueCorrupt("queue ledger version mismatch")
+        elif tables != {"control", "batches", "items"}:
+            raise QueueCorrupt("queue ledger structure mismatch")
+        elif conn.execute("SELECT COUNT(*) FROM control WHERE singleton=1").fetchone()[0] != 1:
+            raise QueueCorrupt("queue control row is missing")
+        _initialize_marker(path)
+        return conn
+    except BaseException:
+        conn.close()
+        raise
+
+
+def _create_fresh_ledger(path: Path) -> None:
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.init")
+    try:
+        fd = os.open(
+            temporary,
+            os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0),
+            0o600,
+        )
+        os.close(fd)
+        conn = sqlite3.connect(temporary, timeout=20)
+        try:
+            conn.execute("PRAGMA synchronous=FULL")
+            _create_schema(conn)
+            conn.commit()
+        finally:
+            conn.close()
+        with temporary.open("rb+") as handle:
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        if os.name != "nt":
+            parent = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(parent)
+            finally:
+                os.close(parent)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+@contextmanager
+def _transaction():
+    conn = connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        yield conn
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def public_item(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "batch_id": row["batch_id"],
+        "name": row["name"],
+        "status": row["status"],
+        "issue": row["issue"] or "",
+        "project_id": row["project_id"],
+        "duration": row["duration"],
+        "source_window": row["source_window"],
+        "has_managed_source": bool(row.get("source_rel")),
+        "has_subtitle": bool(row.get("subtitle_rel")),
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def read_queue(*, include_terminal: bool = True) -> dict[str, Any]:
+    conn = connect()
+    try:
+        control = dict(conn.execute("SELECT * FROM control WHERE singleton=1").fetchone())
+        batches = [dict(row) for row in conn.execute("SELECT * FROM batches ORDER BY created_at,id").fetchall()]
+        items = [dict(row) for row in conn.execute("SELECT * FROM items ORDER BY position,created_at").fetchall()]
+    finally:
+        conn.close()
+    by_batch: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        if not include_terminal and item["status"] in _TERMINAL:
+            continue
+        by_batch.setdefault(item["batch_id"], []).append(public_item(item))
+    public_batches = [
+        {
+            "id": batch["id"],
+            "name": batch["name"],
+            "options": json.loads(batch["options"]),
+            "created_at": batch["created_at"],
+            "items": by_batch.get(batch["id"], []),
+        }
+        for batch in batches
+        if by_batch.get(batch["id"])
+    ]
+    return {
+        "desired_state": control["desired_state"],
+        "last_error": control["last_error"],
+        "updated_at": control["updated_at"],
+        "coordinator": "running" if _coordinator_alive() else "unavailable",
+        "batches": public_batches,
+        "counts": {
+            status: sum(1 for item in items if item["status"] == status)
+            for status in (
+                "needs_source",
+                "uploading",
+                "ready",
+                "importing",
+                "processing",
+                "completed",
+                "partial",
+                "failed",
+                "blocked",
+                "unknown",
+                "cancelled",
+            )
+        },
+    }
+
+
+def create_batch(
+    *,
+    batch_key: str,
+    name: str,
+    options: dict[str, Any],
+    features: dict[str, Any] | None = None,
+    items: Iterable[dict[str, Any]],
+    start_immediately: bool = False,
+) -> dict[str, Any]:
+    """Persist all item metadata before any source upload begins.
+
+    Repeating the same ``batch_key`` with the same payload returns the existing
+    batch. A changed payload is a conflict rather than an implicit append.
+    """
+    if not isinstance(batch_key, str) or not batch_key or len(batch_key) > 128:
+        raise QueueInvalid("batch_key is invalid")
+    if not name or len(name) > 200:
+        raise QueueInvalid("batch name is invalid")
+    rows: list[dict[str, Any]] = []
+    for index, raw in enumerate(items):
+        item_id = raw.get("id")
+        client_name = str(raw.get("name") or "").strip()
+        extension = str(raw.get("extension") or "").lower()
+        window = raw.get("source_window") or "review"
+        duration = raw.get("duration")
+        expected_size = raw.get("size")
+        if not isinstance(item_id, str) or not _ITEM_ID_PATTERN.fullmatch(item_id):
+            raise QueueInvalid("item id is invalid")
+        if not client_name or len(client_name) > 255 or extension not in _VIDEO_EXTENSIONS:
+            raise QueueInvalid("item file metadata is invalid")
+        if window not in {"review", "first", "full"}:
+            raise QueueInvalid("item source window is invalid")
+        if duration is not None and (not isinstance(duration, (int, float)) or duration < 0):
+            raise QueueInvalid("item duration is invalid")
+        if expected_size is not None and (not isinstance(expected_size, int) or expected_size <= 0):
+            raise QueueInvalid("item size is invalid")
+        rows.append(
+            {
+                "id": item_id,
+                "position": index,
+                "name": client_name,
+                "extension": extension,
+                "expected_size": expected_size,
+                "duration": duration,
+                "source_window": window,
+            }
+        )
+    if not rows:
+        raise QueueInvalid("batch is empty")
+    features = features if isinstance(features, dict) else {}
+    payload_hash = hashlib.sha256(
+        _json({"name": name, "options": options, "features": features, "items": rows}).encode()
+    ).hexdigest()
+    batch_id = uuid.uuid4().hex
+    now = _now()
+    with _transaction() as conn:
+        existing = conn.execute(
+            "SELECT id,payload_hash FROM batches WHERE batch_key=?", (batch_key,)
+        ).fetchone()
+        if existing:
+            if existing["payload_hash"] != payload_hash:
+                raise QueueConflict("batch_key was already used with different data")
+            batch_id = existing["id"]
+        else:
+            has_backlog = conn.execute(
+                """
+                SELECT 1 FROM items
+                WHERE status NOT IN ('completed','partial','failed','cancelled')
+                LIMIT 1
+                """
+            ).fetchone() is not None
+            conn.execute(
+                "INSERT INTO batches(id,batch_key,name,options,features,payload_hash,created_at) VALUES (?,?,?,?,?,?,?)",
+                (batch_id, batch_key, name, _json(options), _json(features), payload_hash, now),
+            )
+            for row in rows:
+                conn.execute(
+                    """
+                    INSERT INTO items(
+                        id,batch_id,position,name,extension,expected_size,duration,source_window,
+                        status,created_at,updated_at
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        row["id"],
+                        batch_id,
+                        row["position"],
+                        row["name"],
+                        row["extension"],
+                        row["expected_size"],
+                        row["duration"],
+                        row["source_window"],
+                        "needs_source",
+                        now,
+                        now,
+                    ),
+                )
+            if start_immediately and not has_backlog:
+                from backend.services.studio import store
+
+                conn.execute(
+                    "UPDATE control SET desired_state='running',last_error='',last_instance=?,updated_at=? WHERE singleton=1",
+                    (store.INSTANCE, now),
+                )
+    if start_immediately:
+        wake()
+    return get_batch(batch_id)
+
+
+def get_batch(batch_id: str) -> dict[str, Any]:
+    conn = connect()
+    try:
+        batch = conn.execute("SELECT * FROM batches WHERE id=?", (batch_id,)).fetchone()
+        if batch is None:
+            raise FileNotFoundError("queue batch not found")
+        items = conn.execute(
+            "SELECT * FROM items WHERE batch_id=? ORDER BY position,created_at", (batch_id,)
+        ).fetchall()
+    finally:
+        conn.close()
+    return {
+        "id": batch["id"],
+        "name": batch["name"],
+        "options": json.loads(batch["options"]),
+        "created_at": batch["created_at"],
+        "items": [public_item(dict(row)) for row in items],
+    }
+
+
+def get_item(item_id: str) -> dict[str, Any]:
+    conn = connect()
+    try:
+        row = conn.execute("SELECT * FROM items WHERE id=?", (item_id,)).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        raise FileNotFoundError("queue item not found")
+    return dict(row)
+
+
+def _batch_options(item: dict[str, Any]) -> dict[str, Any]:
+    conn = connect()
+    try:
+        row = conn.execute("SELECT options FROM batches WHERE id=?", (item["batch_id"],)).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        raise QueueCorrupt("queue item lost its batch")
+    return json.loads(row["options"])
+
+
+def _batch_features(item: dict[str, Any]) -> dict[str, Any]:
+    conn = connect()
+    try:
+        row = conn.execute("SELECT features FROM batches WHERE id=?", (item["batch_id"],)).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        raise QueueCorrupt("queue item lost its batch")
+    value = json.loads(row["features"])
+    return value if isinstance(value, dict) else {}
+
+
+def commit_source(
+    item_id: str,
+    temporary_video: Path,
+    extension: str,
+    size: int,
+    sha256: str,
+    subtitle_bytes: bytes | None = None,
+    *,
+    expected_batch_id: str | None = None,
+) -> dict[str, Any]:
+    if size <= 0 or not temporary_video.is_file():
+        raise QueueInvalid("uploaded video is empty")
+    item = get_item(item_id)
+    if item["status"] not in _UPLOADABLE:
+        raise QueueConflict("queue item is no longer uploadable")
+    expected_batch_id = expected_batch_id or item["batch_id"]
+    if item["batch_id"] != expected_batch_id:
+        raise QueueConflict("queue item belongs to a different batch")
+    directory = item_directory(item_id)
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / f"source-{sha256[:16]}{extension}"
+    subtitle_digest = hashlib.sha256(subtitle_bytes).hexdigest()[:16] if subtitle_bytes else ""
+    subtitle_target = directory / f"subtitle-{subtitle_digest}.srt"
+    subtitle_temp: Path | None = None
+    old_source = old_subtitle = None
+    created_target = created_subtitle = False
+    try:
+        if subtitle_bytes is not None:
+            if not subtitle_bytes or len(subtitle_bytes) > 2 * 1024 * 1024:
+                raise QueueInvalid("subtitle is empty or too large")
+            subtitle_temp = directory / f".subtitle-{uuid.uuid4().hex}.part"
+            subtitle_temp.write_bytes(subtitle_bytes)
+            with subtitle_temp.open("rb+") as handle:
+                os.fsync(handle.fileno())
+        if target.exists():
+            temporary_video.unlink(missing_ok=True)
+        else:
+            os.replace(temporary_video, target)
+            created_target = True
+        if subtitle_temp is not None:
+            if subtitle_target.exists():
+                subtitle_temp.unlink(missing_ok=True)
+            else:
+                os.replace(subtitle_temp, subtitle_target)
+                created_subtitle = True
+        try:
+            now = _now()
+            with _transaction() as conn:
+                current = conn.execute("SELECT * FROM items WHERE id=?", (item_id,)).fetchone()
+                if (
+                    current is None
+                    or current["batch_id"] != expected_batch_id
+                    or current["status"] not in _UPLOADABLE
+                ):
+                    raise QueueConflict("queue item changed during upload")
+                old_source, old_subtitle = current["source_rel"], current["subtitle_rel"]
+                updated = conn.execute(
+                    """
+                    UPDATE items SET status='ready',issue='',source_rel=?,subtitle_rel=?,
+                        source_size=?,source_sha256=?,retry_requested=CASE
+                            WHEN project_id IS NULL THEN retry_requested ELSE 1 END,
+                        updated_at=?
+                    WHERE id=? AND batch_id=? AND status IN ('needs_source','blocked','failed')
+                    """,
+                    (
+                        target.name,
+                        subtitle_target.name if subtitle_temp is not None else None,
+                        size,
+                        sha256,
+                        now,
+                        item_id,
+                        expected_batch_id,
+                    ),
+                ).rowcount
+                if updated != 1:
+                    raise QueueConflict("queue item changed during upload")
+        except BaseException:
+            if created_target:
+                target.unlink(missing_ok=True)
+            if created_subtitle:
+                subtitle_target.unlink(missing_ok=True)
+            raise
+    except BaseException:
+        temporary_video.unlink(missing_ok=True)
+        if subtitle_temp is not None:
+            subtitle_temp.unlink(missing_ok=True)
+        raise
+    if old_source and old_source != target.name:
+        (directory / old_source).unlink(missing_ok=True)
+    if old_subtitle and old_subtitle != subtitle_target.name:
+        (directory / old_subtitle).unlink(missing_ok=True)
+    wake()
+    return get_item(item_id)
+
+
+def commit_subtitle(
+    item_id: str,
+    subtitle_bytes: bytes,
+    *,
+    expected_batch_id: str | None = None,
+) -> dict[str, Any]:
+    item = get_item(item_id)
+    expected_batch_id = expected_batch_id or item["batch_id"]
+    if item["batch_id"] != expected_batch_id:
+        raise QueueConflict("queue item belongs to a different batch")
+    if item["status"] not in _EDITABLE:
+        raise QueueConflict("queue item is not editable")
+    if not item.get("source_rel"):
+        raise QueueConflict("upload the video before its subtitle")
+    if not subtitle_bytes or len(subtitle_bytes) > 2 * 1024 * 1024:
+        raise QueueInvalid("subtitle is empty or too large")
+    directory = item_directory(item_id)
+    digest = hashlib.sha256(subtitle_bytes).hexdigest()[:16]
+    temp = directory / f".subtitle-{uuid.uuid4().hex}.part"
+    target = directory / f"subtitle-{digest}.srt"
+    created = False
+    old_subtitle = None
+    try:
+        temp.write_bytes(subtitle_bytes)
+        with temp.open("rb+") as handle:
+            os.fsync(handle.fileno())
+        if target.exists():
+            temp.unlink(missing_ok=True)
+        else:
+            os.replace(temp, target)
+            created = True
+        try:
+            with _transaction() as conn:
+                current = conn.execute("SELECT * FROM items WHERE id=?", (item_id,)).fetchone()
+                if (
+                    current is None
+                    or current["batch_id"] != expected_batch_id
+                    or current["status"] not in _EDITABLE
+                    or not current["source_rel"]
+                ):
+                    raise QueueConflict("queue item changed during subtitle upload")
+                old_subtitle = current["subtitle_rel"]
+                updated = conn.execute(
+                    """
+                    UPDATE items SET subtitle_rel=?,issue='',retry_requested=CASE
+                        WHEN project_id IS NULL THEN retry_requested ELSE 1 END,
+                        updated_at=? WHERE id=? AND batch_id=?
+                            AND status IN ('needs_source','uploading','ready','blocked','failed')
+                    """,
+                    (target.name, _now(), item_id, expected_batch_id),
+                ).rowcount
+                if updated != 1:
+                    raise QueueConflict("queue item changed during subtitle upload")
+        except BaseException:
+            if created:
+                target.unlink(missing_ok=True)
+            raise
+    finally:
+        temp.unlink(missing_ok=True)
+    if old_subtitle and old_subtitle != target.name:
+        (directory / old_subtitle).unlink(missing_ok=True)
+    wake()
+    return get_item(item_id)
+
+
+def patch_item(item_id: str, *, source_window: str | None = None, name: str | None = None) -> dict[str, Any]:
+    item = get_item(item_id)
+    if item["status"] not in _EDITABLE:
+        raise QueueConflict("queue item is not editable")
+    updates: list[str] = []
+    values: list[Any] = []
+    if source_window is not None:
+        if source_window not in {"review", "first", "full"}:
+            raise QueueInvalid("invalid source window")
+        updates.append("source_window=?")
+        values.append(source_window)
+    if name is not None:
+        safe_name = name.strip()
+        if not safe_name or len(safe_name) > 255:
+            raise QueueInvalid("invalid item name")
+        updates.append("name=?")
+        values.append(safe_name)
+    if not updates:
+        return item
+    updates.append("updated_at=?")
+    values.append(_now())
+    values.append(item_id)
+    with _transaction() as conn:
+        updated = conn.execute(
+            f"UPDATE items SET {','.join(updates)} "
+            "WHERE id=? AND status IN ('needs_source','uploading','ready','blocked','failed')",
+            values,
+        ).rowcount
+        if updated != 1:
+            raise QueueConflict("queue item changed during the edit")
+    wake()
+    return get_item(item_id)
+
+
+def ensure_coordinator() -> None:
+    """Restore the queue worker before any API path requests dispatch."""
+    if _coordinator_alive():
+        return
+    try:
+        # Runtime recovery must not unlink an upload that an API request is
+        # currently writing. Full temporary-file cleanup stays at process startup.
+        reconcile_startup(cleanup_uploads=False)
+        start_background()
+    except QueueError:
+        raise
+    except Exception as error:
+        raise QueueUnavailable("批量队列调度器无法启动；队列文件已保留") from error
+    if not _coordinator_alive():
+        raise QueueUnavailable("批量队列调度器无法启动；队列文件已保留")
+
+
+def control(action: str, reason: str = "", *, ensure_worker: bool = False) -> dict[str, Any]:
+    if action not in {"start", "pause", "recover"}:
+        raise QueueInvalid("invalid queue action")
+    if action == "recover":
+        ensure_coordinator()
+        return read_queue()
+    if action == "start" and ensure_worker:
+        ensure_coordinator()
+    desired = "running" if action == "start" else "paused"
+    from backend.services.studio import store
+
+    with _transaction() as conn:
+        conn.execute(
+            "UPDATE control SET desired_state=?,last_error=?,last_instance=?,updated_at=? WHERE singleton=1",
+            (desired, reason[:500], store.INSTANCE if desired == "running" else None, _now()),
+        )
+    if desired == "running":
+        wake()
+    return read_queue()
+
+
+def _set_paused(reason: str) -> None:
+    with _transaction() as conn:
+        conn.execute(
+            "UPDATE control SET desired_state='paused',last_error=?,updated_at=? WHERE singleton=1",
+            (reason[:500], _now()),
+        )
+
+
+def _mark_item_and_pause(item_id: str, status: str, issue: str, reason: str) -> None:
+    """Commit an item attention state and the queue pause as one transition."""
+    with _transaction() as conn:
+        conn.execute(
+            """
+            UPDATE items SET status=?,issue=?,claim_instance=NULL,updated_at=?
+            WHERE id=?
+            """,
+            (status, issue[:1000], _now(), item_id),
+        )
+        conn.execute(
+            "UPDATE control SET desired_state='paused',last_error=?,updated_at=? WHERE singleton=1",
+            (reason[:500], _now()),
+        )
+
+
+def _update_item(item_id: str, **changes: Any) -> None:
+    allowed = {
+        "status",
+        "issue",
+        "project_id",
+        "claim_instance",
+        "recoveries",
+        "retry_requested",
+    }
+    unknown = set(changes) - allowed
+    if unknown:
+        raise ValueError(f"unsupported queue item fields: {sorted(unknown)}")
+    if not changes:
+        return
+    changes["updated_at"] = _now()
+    assignments = ",".join(f"{key}=?" for key in changes)
+    values = [*changes.values(), item_id]
+    with _transaction() as conn:
+        conn.execute(f"UPDATE items SET {assignments} WHERE id=?", values)
+
+
+def _claim_next() -> dict[str, Any] | None:
+    conn = connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        state = conn.execute("SELECT desired_state FROM control WHERE singleton=1").fetchone()[0]
+        if state != "running":
+            conn.rollback()
+            return None
+        row = conn.execute(
+            """
+            SELECT i.* FROM items i
+            JOIN batches b ON b.id=i.batch_id
+            WHERE i.status='ready'
+              AND NOT EXISTS (
+                  SELECT 1 FROM items active
+                  WHERE active.status IN ('importing','processing','unknown')
+              )
+            ORDER BY b.created_at,i.position
+            LIMIT 1
+            """
+        ).fetchone()
+        if row is None:
+            conn.rollback()
+            return None
+        now = _now()
+        from backend.services.studio import store
+
+        updated = conn.execute(
+            """
+            UPDATE items SET status='importing',issue='',claim_instance=?,updated_at=?
+            WHERE id=? AND status='ready'
+            """,
+            (store.INSTANCE, now, row["id"]),
+        ).rowcount
+        if updated != 1:
+            conn.rollback()
+            return None
+        conn.commit()
+        claimed = dict(row)
+        claimed.update(status="importing", claim_instance=store.INSTANCE, updated_at=now)
+        return claimed
+    finally:
+        conn.close()
+
+
+def _project_id(item_id: str) -> str:
+    from backend.services.studio.import_receipts import operation_project_id
+
+    return operation_project_id(f"studio-import-queue:{item_id}")
+
+
+def _project_exists(project_id: str) -> bool:
+    from backend.core.database import SessionLocal
+    from backend.models.project import Project
+
+    with SessionLocal() as db:
+        return db.get(Project, project_id) is not None
+
+
+def _raw_video(project_id: str) -> Path | None:
+    from backend.services.studio import store
+
+    try:
+        raw = store.get_projects_directory() / project_id / "raw"
+    except (FileNotFoundError, ValueError):
+        return None
+    if not raw.is_dir():
+        return None
+    videos = sorted(
+        path for path in raw.glob("input.*")
+        if path.is_file() and path.suffix.lower() in _VIDEO_EXTENSIONS
+    )
+    return videos[0] if videos else None
+
+
+def _preferences(item: dict[str, Any]):
+    from backend.services.studio.models import ImportOptions
+
+    options = _batch_options(item)
+    options = {**options, "auto_start": True, "source_window": None}
+    window = item["source_window"]
+    duration = item["duration"]
+    if window == "review" and duration is not None and duration <= 1800:
+        window = "full"
+    if window == "review" and (duration is None or duration > 1800):
+        raise QueueInvalid("source window must be chosen for a long or unknown video")
+    if window == "first":
+        options["source_window"] = {"start": 0, "end": 1800}
+    return ImportOptions.model_validate(options)
+
+
+def _ensure_project(item: dict[str, Any], prefs) -> tuple[str, Path]:
+    from backend.core.database import SessionLocal
+    from backend.models.project import Project
+    from backend.services.project_service import ProjectService
+    from backend.services.studio import pipeline_resume, store
+    from backend.services.studio.models import import_project_data
+
+    project_id = _project_id(item["id"])
+    source = item_directory(item["id"]) / item["source_rel"] if item.get("source_rel") else None
+    source = source if source is not None and source.is_file() else None
+    raw_existing = _raw_video(project_id)
+    stale_source_claim = bool(item.get("source_rel")) and source is None and raw_existing is not None
+    if not raw_existing and source is None:
+        raise QueueInvalid("managed source is missing")
+
+    source_moved = subtitle_moved = False
+    with SessionLocal() as db:
+        project = db.get(Project, project_id)
+        if project is None:
+            if store.directory(project_id).exists():
+                raise QueueConflict("queue project directory exists without a durable ownership record")
+            data = import_project_data(Path(item["name"]).stem[:200] or "智能剪辑", prefs)
+            data.settings["batch_import_queue"] = {
+                "item_id": item["id"],
+                "batch_id": item["batch_id"],
+            }
+            project = ProjectService(db).create_project(data, project_id=project_id)
+        else:
+            ownership = (project.processing_config or {}).get("batch_import_queue")
+            if (not isinstance(ownership, dict)
+                    or ownership.get("item_id") != item["id"]
+                    or ownership.get("batch_id") != item["batch_id"]):
+                raise QueueConflict("queue project identity belongs to a different operation")
+        raw = store.directory(project_id) / "raw"
+        raw.mkdir(parents=True, exist_ok=True)
+        target = raw / f"input{item['extension']}"
+        if source is not None:
+            previous_video = Path(project.video_path) if project.video_path else None
+            if target.resolve() != source.resolve():
+                try:
+                    os.replace(source, target)
+                except OSError:
+                    shutil.move(str(source), str(target))
+            source_moved = True
+            if previous_video is not None and previous_video != target:
+                previous_video.unlink(missing_ok=True)
+            for candidate in raw.glob("input.*"):
+                if candidate != target and candidate.suffix.lower() in _VIDEO_EXTENSIONS:
+                    candidate.unlink(missing_ok=True)
+            # A replacement video invalidates checkpoints and an old subtitle
+            # derived from the previous bytes.
+            pipeline_resume.clear_pipeline_cache(store.directory(project_id) / "metadata", raw_dir=raw)
+        elif raw_existing is not None:
+            target = raw_existing
+        if not target.is_file():
+            raise QueueInvalid("project source could not be prepared")
+        subtitle = item_directory(item["id"]) / item["subtitle_rel"] if item.get("subtitle_rel") else None
+        subtitle = subtitle if subtitle is not None and subtitle.is_file() else None
+        project_subtitle = raw / "input.srt"
+        if subtitle is not None:
+            try:
+                os.replace(subtitle, project_subtitle)
+            except OSError:
+                shutil.move(str(subtitle), str(project_subtitle))
+            subtitle_moved = True
+        elif source_moved:
+            project_subtitle.unlink(missing_ok=True)
+        project.video_path = str(target)
+        db.commit()
+    stale_subtitle_claim = bool(item.get("subtitle_rel")) and not (item_directory(item["id"]) / item["subtitle_rel"]).is_file()
+    if source_moved or subtitle_moved or stale_source_claim or stale_subtitle_claim:
+        try:
+            with _transaction() as conn:
+                conn.execute(
+                    """
+                    UPDATE items SET source_rel=CASE WHEN ? THEN NULL ELSE source_rel END,
+                        subtitle_rel=CASE WHEN ? THEN NULL ELSE subtitle_rel END,
+                        updated_at=? WHERE id=?
+                    """,
+                    (
+                        source_moved or stale_source_claim,
+                        subtitle_moved or source_moved or stale_subtitle_claim,
+                        _now(),
+                        item["id"],
+                    ),
+                )
+        except Exception:  # noqa: BLE001 - project custody is already durable
+            logger.warning("Could not clear queue custody after project handoff")
+    directory = item_directory(item["id"])
+    if directory.is_dir() and not any(directory.iterdir()):
+        directory.rmdir()
+    return project_id, target
+
+
+def _generation_state(project_id: str) -> tuple[str, dict[str, Any], dict[str, Any]] | None:
+    from backend.services.studio import store
+
+    try:
+        state = store.read(project_id)
+    except (FileNotFoundError, ValueError):
+        return None
+    generation = state.get("generation") if isinstance(state.get("generation"), dict) else {}
+    analysis = state.get("analysis") if isinstance(state.get("analysis"), dict) else {}
+    status = generation.get("status") or analysis.get("status") or ""
+    return str(status), generation, analysis
+
+
+def _dispatch(
+    item: dict[str, Any],
+    prefs,
+    project_id: str,
+    features: dict[str, Any] | None,
+    *,
+    retry: bool = False,
+) -> str | None:
+    from backend.services.studio import jobs
+
+    if retry:
+        return jobs.inspect_project(
+            project_id,
+            prefs,
+            url=None,
+            browser=None,
+            retry={
+                "key": f"batch-queue-{item['id']}-{int(time.time())}",
+                "fresh": False,
+                "scope": "project",
+            },
+            features=features,
+        )
+    return jobs.inspect_project(project_id, prefs, url=None, browser=None, features=features)
+
+
+def _wait_for_project(
+    item: dict[str, Any],
+    prefs,
+    project_id: str,
+    features: dict[str, Any] | None,
+) -> tuple[str, str]:
+    """Run one project and return its terminal queue status plus user issue."""
+    from backend.services.studio import store
+
+    state = _generation_state(project_id)
+    status = state[0] if state else ""
+    generation = state[1] if state else {}
+    retry_sent = False
+    retry_requested = bool(item.get("retry_requested"))
+    if status in _PROJECT_TERMINAL:
+        if (
+            status == "failed"
+            and generation.get("error_code") == store.RESTART_CODE
+            and generation.get("restart_reason") == "crash"
+            and int(item.get("recoveries") or 0) < 1
+        ):
+            _update_item(item["id"], status="importing", recoveries=1)
+            _dispatch(item, prefs, project_id, features, retry=True)
+            retry_sent = True
+        elif status in {"failed", "partial"} and retry_requested:
+            _update_item(item["id"], retry_requested=0)
+            _dispatch(item, prefs, project_id, features, retry=True)
+            retry_sent = True
+        else:
+            return status, str(generation.get("error") or "")
+    elif status in {"", "queued"}:
+        _dispatch(item, prefs, project_id, features, retry=bool(item.get("project_id")))
+        retry_sent = True
+
+    while True:
+        if _STOP.is_set():
+            raise _QueueStopped()
+        current = _generation_state(project_id)
+        if current and current[0]:
+            current_status, current_generation, _analysis = current
+            if current_status in _PROJECT_TERMINAL:
+                if (
+                    not retry_sent
+                    and current_status == "failed"
+                    and current_generation.get("error_code") == store.RESTART_CODE
+                    and current_generation.get("restart_reason") == "crash"
+                    and int(item.get("recoveries") or 0) < 1
+                ):
+                    _update_item(item["id"], status="importing", recoveries=1)
+                    item["recoveries"] = 1
+                    _dispatch(item, prefs, project_id, features, retry=True)
+                    retry_sent = True
+                    continue
+                return current_status, str(current_generation.get("error") or "")
+        elif not _project_exists(project_id):
+            # The user deliberately deleted the project. Clear the lane rather
+            # than treating an empty workspace as a transient read failure.
+            return "cancelled", ""
+        _WAKE.wait(2)
+        _WAKE.clear()
+
+
+def _run_claimed(item: dict[str, Any]) -> None:
+    from backend.services.studio import preflight, readiness
+
+    project_id = item.get("project_id") or _project_id(item["id"])
+    try:
+        prefs = _preferences(item)
+        features = _batch_features(item)
+    except QueueInvalid as error:
+        _update_item(item["id"], status="blocked", issue=str(error))
+        _set_paused("source_window_required")
+        return
+    try:
+        readiness.ensure_analysis_usable()
+    except _QueueStopped:
+        return
+    except Exception as error:  # noqa: BLE001 - shared configuration failure pauses the lane
+        _mark_item_and_pause(item["id"], "blocked", str(error), "readiness_failed")
+        return
+    try:
+        source = item_directory(item["id"]) / item["source_rel"] if item.get("source_rel") else None
+        if source is None or not source.is_file():
+            source = _raw_video(project_id)
+        if source is None:
+            raise QueueInvalid("managed source is missing")
+        subtitle = item_directory(item["id"]) / item["subtitle_rel"] if item.get("subtitle_rel") else None
+        if subtitle is None or not subtitle.is_file():
+            subtitle = source.parent / "input.srt" if (source.parent / "input.srt").is_file() else None
+        preflight.check(preflight.ResolvedInputs(source, subtitle, entry='studio', goal=prefs.goal))
+        project_id, _video = _ensure_project(item, prefs)
+        _update_item(item["id"], status="processing", project_id=project_id, issue="")
+        status, issue = _wait_for_project(item, prefs, project_id, features)
+        _update_item(item["id"], status=status, issue=issue[:1000], project_id=project_id, claim_instance=None)
+    except _QueueStopped:
+        # The active claim stays in the ledger. Startup recovery will decide
+        # whether this was a crash, update, or an intentional quit.
+        return
+    except Exception as error:  # noqa: BLE001 - one bad item must not kill the queue worker
+        from backend.core.failure_codes import UserFacingError
+        from backend.services.studio.preflight import SourceRejected
+
+        known_source_error = isinstance(error, (QueueInvalid, SourceRejected))
+        if known_source_error:
+            _update_item(item["id"], status="failed", issue=str(error)[:1000], claim_instance=None)
+        elif isinstance(error, readiness.TranscriptionNotReady):
+            _mark_item_and_pause(item["id"], "blocked", str(error), "readiness_failed")
+        elif isinstance(error, UserFacingError):
+            _mark_item_and_pause(item["id"], "blocked", str(error), "queue_blocked")
+        else:
+            detail = str(error) if isinstance(error, QueueConflict) else ""
+            logger.warning("Studio import queue item did not complete (%s%s)",
+                           type(error).__name__, f": {detail}" if detail else "")
+            _mark_item_and_pause(item["id"], "unknown", "queue_result_unknown", "queue_result_unknown")
+
+
+def process_one() -> bool:
+    """Claim and fully process one item. Returns whether work was claimed."""
+    item = _claim_next()
+    if item is None:
+        return False
+    _run_claimed(item)
+    return True
+
+
+def retry_item(item_id: str) -> dict[str, Any]:
+    with _transaction() as conn:
+        updated = conn.execute(
+            """
+            UPDATE items SET status='ready',issue='',claim_instance=NULL,retry_requested=1,updated_at=?
+            WHERE id=? AND status IN ('failed','partial','blocked')
+            """,
+            (_now(), item_id),
+        ).rowcount
+        if updated != 1:
+            row = conn.execute("SELECT status FROM items WHERE id=?", (item_id,)).fetchone()
+            if row is None:
+                raise FileNotFoundError("queue item not found")
+            raise QueueConflict("only a stopped item can be retried")
+    wake()
+    return get_item(item_id)
+
+
+def delete_item(item_id: str) -> None:
+    with _transaction() as conn:
+        row = conn.execute("SELECT status FROM items WHERE id=?", (item_id,)).fetchone()
+        if row is None:
+            raise FileNotFoundError("queue item not found")
+        if row["status"] in {"importing", "processing"}:
+            raise QueueConflict("active queue item cannot be removed")
+        deleted = conn.execute(
+            "DELETE FROM items WHERE id=? AND status NOT IN ('importing','processing')",
+            (item_id,),
+        ).rowcount
+        if deleted != 1:
+            raise QueueConflict("queue item changed before removal")
+    directory = item_directory(item_id)
+    if directory.is_dir():
+        shutil.rmtree(directory, ignore_errors=False)
+
+
+def clear_terminal() -> int:
+    with _transaction() as conn:
+        rows = conn.execute(
+            "SELECT id FROM items WHERE status IN ('completed','partial','failed','cancelled')"
+        ).fetchall()
+        ids = [row["id"] for row in rows]
+        if not ids:
+            return 0
+        placeholders = ",".join("?" for _ in ids)
+        deleted = conn.execute(
+            f"DELETE FROM items WHERE id IN ({placeholders}) "
+            "AND status IN ('completed','partial','failed','cancelled')",
+            ids,
+        ).rowcount
+        if deleted != len(ids):
+            raise QueueConflict("queue item changed while clearing finished history")
+    for item_id in ids:
+        directory = item_directory(item_id)
+        if directory.is_dir():
+            shutil.rmtree(directory, ignore_errors=True)
+    return len(ids)
+
+
+def cleanup_orphans(*, remove_uploads: bool = True) -> int:
+    """Remove only queue-owned partial uploads and folders with no ledger row."""
+    conn = connect()
+    try:
+        known = {row[0] for row in conn.execute("SELECT id FROM items").fetchall()}
+    finally:
+        conn.close()
+    root = queue_root()
+    if not root.is_dir():
+        return 0
+    removed = 0
+    for child in root.iterdir():
+        if not child.is_dir() or child.is_symlink():
+            continue
+        if child.name not in known:
+            try:
+                shutil.rmtree(child)
+                removed += 1
+            except OSError:
+                logger.warning("Could not remove an orphaned Studio queue folder")
+            continue
+        if remove_uploads:
+            for partial in child.glob(".upload-*"):
+                partial.unlink(missing_ok=True)
+            for partial in child.glob(".subtitle-*.part"):
+                partial.unlink(missing_ok=True)
+    return removed
+
+
+def reconcile_startup(*, cleanup_uploads: bool = True) -> dict[str, Any]:
+    """Repair claims and honor crash vs intentional shutdown after a restart."""
+    with _QUEUE_PROCESS_LOCK:
+        return _reconcile_startup_locked(cleanup_uploads=cleanup_uploads)
+
+
+def _reconcile_startup_locked(*, cleanup_uploads: bool = True) -> dict[str, Any]:
+    from backend.services.studio import shutdown_marker
+
+    cleanup_orphans(remove_uploads=cleanup_uploads)
+    conn = connect()
+    try:
+        control_row = conn.execute("SELECT * FROM control WHERE singleton=1").fetchone()
+        active = [
+            dict(row)
+            for row in conn.execute(
+                "SELECT * FROM items WHERE status IN ('importing','processing') ORDER BY position,created_at"
+            ).fetchall()
+        ]
+        has_unknown = conn.execute("SELECT 1 FROM items WHERE status='unknown' LIMIT 1").fetchone() is not None
+    finally:
+        conn.close()
+    reasons: dict[str, str] = {}
+    if control_row["last_instance"]:
+        reasons[control_row["last_instance"]] = shutdown_marker.restart_reason(control_row["last_instance"])
+    for item in active:
+        instance = item.get("claim_instance")
+        if instance and instance not in reasons:
+            reasons[instance] = shutdown_marker.restart_reason(instance)
+    crashed = any(reason == "crash" for reason in reasons.values())
+    intentional = any(reason != "crash" for reason in reasons.values())
+    if intentional and not crashed:
+        _set_paused("restart_paused")
+    elif has_unknown:
+        _set_paused("queue_result_unknown")
+    elif os.getenv("AUTOCLIP_DISABLE_AUTO_RESUME") == "1" and control_row["desired_state"] == "running":
+        _set_paused("restart_paused")
+    elif not reasons and control_row["desired_state"] == "running":
+        # An interrupted upload has no project claim. Its metadata survives and the
+        # row remains needs_source until the user re-selects the file.
+        pass
+    for item in active:
+        project_id = item.get("project_id") or _project_id(item["id"])
+        state = _generation_state(project_id)
+        if state and state[0] in _PROJECT_TERMINAL:
+            _update_item(
+                item["id"],
+                status=state[0],
+                issue=str(state[1].get("error") or "")[:1000],
+                claim_instance=None,
+            )
+        elif item["status"] == "importing":
+            if _project_exists(project_id) or state:
+                _update_item(
+                    item["id"],
+                    status="ready",
+                    project_id=project_id,
+                    claim_instance=None,
+                )
+            else:
+                source = item_directory(item["id"]) / item["source_rel"] if item.get("source_rel") else None
+                _update_item(
+                    item["id"],
+                    status="ready" if source and source.is_file() else "needs_source",
+                    claim_instance=None,
+                )
+        else:
+            # The project worker died with this process. Re-enter the single lane;
+            # ready + its stored project_id resumes that project instead of reimporting.
+            _update_item(
+                item["id"],
+                status="ready",
+                issue="restart_paused" if intentional else "",
+                project_id=project_id if state or _project_exists(project_id) else None,
+                claim_instance=None,
+                retry_requested=1 if intentional and (state or _project_exists(project_id)) else 0,
+            )
+    current = read_queue()
+    if current["desired_state"] == "running":
+        from backend.services.studio import store
+
+        with _transaction() as conn:
+            conn.execute(
+                "UPDATE control SET last_instance=?,updated_at=? WHERE singleton=1",
+                (store.INSTANCE, _now()),
+            )
+    return read_queue()
+
+
+_STOP = threading.Event()
+_WAKE = threading.Event()
+_WORKER_LOCK = threading.Lock()
+_WORKER: threading.Thread | None = None
+
+
+def wake() -> None:
+    _WAKE.set()
+
+
+def _worker_loop() -> None:
+    while not _STOP.is_set():
+        try:
+            with _QUEUE_PROCESS_LOCK:
+                did_work = process_one()
+        except Exception:
+            logger.exception("Studio import queue worker failed")
+            try:
+                _set_paused("queue_worker_failed")
+            except Exception:
+                logger.exception("Could not pause the failed Studio import queue")
+            did_work = False
+        if did_work:
+            continue
+        _WAKE.wait(2)
+        _WAKE.clear()
+
+
+def start_background() -> threading.Thread | None:
+    global _WORKER
+    with _WORKER_LOCK:
+        if _WORKER and _WORKER.is_alive():
+            wake()
+            return _WORKER
+        _STOP.clear()
+        _WORKER = threading.Thread(target=_worker_loop, name="studio-import-queue", daemon=True)
+        _WORKER.start()
+        return _WORKER
+
+
+def _coordinator_alive() -> bool:
+    worker = _WORKER
+    return bool(worker and worker.is_alive() and not _STOP.is_set())
+
+
+def stop_background() -> None:
+    global _WORKER
+    with _WORKER_LOCK:
+        _STOP.set()
+        wake()
+        worker = _WORKER
+    if worker and worker.is_alive():
+        worker.join(timeout=5)
+    with _WORKER_LOCK:
+        if _WORKER is worker and (not worker or not worker.is_alive()):
+            _WORKER = None
+            _STOP.clear()
