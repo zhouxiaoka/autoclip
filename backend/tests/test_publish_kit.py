@@ -99,6 +99,50 @@ def test_failed_disk_kit_removes_its_temporary_file(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == []
 
 
+def test_kit_file_stages_in_explicit_directory_and_export_handles_exdev_fallback(tmp_path, monkeypatch):
+    import errno
+    import os
+
+    video = tmp_path / 'clip.mp4'
+    video.write_bytes(b'video-bytes')
+    dest_dir = tmp_path / 'bind-mount' / 'publish-kits'
+    other_fs_tmp = tmp_path / 'overlay-tmp'
+    other_fs_tmp.mkdir()
+    monkeypatch.setattr(publish_kit.tempfile, 'tempdir', str(other_fs_tmp))
+
+    staged, _ = publish_kit.kit_file(video, None, {'title': 'Same FS'}, 'YouTube', english=True, directory=dest_dir)
+    try:
+        assert staged.parent == dest_dir
+        assert list(other_fs_tmp.iterdir()) == []
+    finally:
+        staged.unlink(missing_ok=True)
+
+    # Defense-in-depth: even if a source temp zip sits on another mount and os.replace raises EXDEV,
+    # export_kit_file falls back to a same-directory atomic replace and removes the temp file.
+    foreign_zip = other_fs_tmp / 'foreign-kit.zip'
+    with zipfile.ZipFile(foreign_zip, 'w') as archive:
+        archive.writestr('Fallback.mp4', b'video-bytes')
+    monkeypatch.setattr(publish_kit, 'kit_file', lambda *a, **kw: (foreign_zip, 'Fallback.zip'))
+
+    real_replace = os.replace
+
+    def cross_fs_replace(src, dst):
+        if os.path.dirname(os.path.abspath(src)) != os.path.dirname(os.path.abspath(dst)):
+            raise OSError(errno.EXDEV, 'Invalid cross-device link', str(src), None, str(dst))
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(os, 'replace', cross_fs_replace)
+
+    final_kit = dest_dir / 'fallback.zip'
+    out_path, name = publish_kit.export_kit_file(final_kit, video, None, {'title': 'Fallback'}, 'YouTube', english=True)
+    assert out_path == final_kit and name == 'Fallback.zip'
+    assert final_kit.is_file()
+    with zipfile.ZipFile(final_kit) as archive:
+        assert archive.read('Fallback.mp4') == b'video-bytes'
+    assert not foreign_zip.exists()
+    assert [p.name for p in dest_dir.iterdir()] == ['fallback.zip']
+
+
 @pytest.mark.parametrize('description', [
     '坦诚分享，出自【】。你怎么看？',
     '浏览器与 Sora 分散了聚焦——出自《Hard Fork》播客。',

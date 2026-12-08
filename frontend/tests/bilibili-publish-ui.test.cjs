@@ -421,3 +421,33 @@ test('PublishWeekPage resumes polling an in-flight Bilibili job after a poll err
     global.setTimeout = origSetTimeout
   }
 })
+
+test('PlatformAuthDialog handles partial/missing channels in initialOverview without TypeError (AUTOCLIP-FRONTEND-W)', async () => {
+  const { PlatformAuthDialog } = loadTs(src('publish/PlatformConnectors.tsx'), {
+    '../i18n': { default: { language: 'zh' }, t: key => key },
+    'react-i18next': { useTranslation() {} },
+    antd: { message: { success: () => {} } },
+    '../ui': ui,
+    '../utils/externalLinks': { openExternalLink: () => {} },
+    './guide': { publishGuideHref: () => 'https://example.com' },
+    './connectors.css': {},
+    './connectorsApi': {
+      connectorsApi: { getOverview: async () => ({ platforms: [], channels: {} }) },
+      onConnectorsChanged: () => () => {},
+      notifyConnectorsChanged: () => {},
+    },
+    './uploadPostApi': { uploadPostApi: {} },
+    './bilibiliApi': { bilibiliApi: { startQrLogin: async () => ({ session_id: 'qr1', qr_image: '', expires_in: 60 }) } },
+  })
+  host = document.body.appendChild(document.createElement('div'))
+  root = require('react-dom/client').createRoot(host)
+  await React.act(async () => {
+    root.render(React.createElement(PlatformAuthDialog, {
+      open: true,
+      platform: 'youtube',
+      initialOverview: { connected_count: 0, connected_strategy_ids: [], overseas_preferred: 'zernio', platforms: [] },
+      onClose: () => {},
+    }))
+  })
+  assert.ok(document.body.textContent.includes('Zernio'))
+})

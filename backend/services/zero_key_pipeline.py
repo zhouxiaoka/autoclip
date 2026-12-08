@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -467,19 +466,15 @@ def render_from_plan(
             if export_kits and rendered_video.is_file():
                 fp = hashlib.sha256(f"{job_id}:{clip.title}".encode("utf-8")).hexdigest()[:12]
                 kit_dir = out_dir / "publish-kits"
-                kit_dir.mkdir(parents=True, exist_ok=True)
                 kit_dst = kit_dir / f"{clip_id}-{platform_id}-{fp}.zip"
-                tmp_zip, _ = publish_kit.kit_file(
+                publish_kit.export_kit_file(
+                    kit_dst,
                     rendered_video,
                     cover_path,
                     post,
                     strategy.label,
                     english=(strategy.audience_language == "en"),
                 )
-                try:
-                    os.replace(tmp_zip, kit_dst)
-                finally:
-                    tmp_zip.unlink(missing_ok=True)
                 kit_path = kit_dst
 
             outputs.append(

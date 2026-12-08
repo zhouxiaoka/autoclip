@@ -154,3 +154,54 @@ def test_mcp_env_api_key_ignores_unexpanded_placeholders(monkeypatch):
     assert mcp_server._env_api_key() is None
     monkeypatch.setenv("AUTOCLIP_API_KEY", "sk-real-key")
     assert mcp_server._env_api_key() == "sk-real-key"
+
+
+def test_render_from_plan_exports_kit_when_tempdir_is_on_another_filesystem(tmp_path, monkeypatch):
+    import errno
+    import os
+    from backend.services.studio import publish_kit, render as studio_render, store
+
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("AUTOCLIP_APP_DIR", str(tmp_path / "data"))
+
+    other_fs_tmp = tmp_path / "container-tmp"
+    other_fs_tmp.mkdir()
+    monkeypatch.setattr(publish_kit.tempfile, "tempdir", str(other_fs_tmp))
+
+    video = tmp_path / "talk.mp4"
+    video.write_bytes(b"fake-mp4-bytes")
+    monkeypatch.setattr(studio_render, "_probe", lambda _p: {"duration": 60.0, "width": 1920, "height": 1080, "fps": 30})
+    prepared = zero_key_pipeline.prepare_media(str(video), transcribe=False)
+
+    def _fake_render_draft(pid, vid, draft, job_id, progress, **kwargs):
+        out = store.directory(pid) / "output" / "studio" / f"{job_id}.mp4"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(b"rendered-mp4")
+        return {"job_id": job_id, "duration": 10.0}
+
+    monkeypatch.setattr(studio_render, "render_draft", _fake_render_draft)
+    monkeypatch.setattr(zero_key_pipeline, "_render_local_cover", lambda *a, **kw: None)
+
+    real_replace = os.replace
+
+    def _cross_fs_replace(src, dst):
+        if Path(src).resolve().parent != Path(dst).resolve().parent:
+            raise OSError(errno.EXDEV, "Invalid cross-device link", str(src), None, str(dst))
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", _cross_fs_replace)
+
+    rendered = zero_key_pipeline.render_from_plan(
+        prepared["project_id"],
+        {
+            "platforms": ["shorts"],
+            "clips": [{"id": "c1", "title": "Docker Clip", "start": 1.0, "end": 12.0}],
+        },
+        export_kits=True,
+    )
+    kit_path = Path(rendered["outputs"][0]["kit_path"])
+    assert kit_path.is_file()
+    with zipfile.ZipFile(kit_path) as zf:
+        assert zf.read("Docker Clip.mp4") == b"rendered-mp4"
+    assert list(other_fs_tmp.iterdir()) == []
+    assert [p.name for p in kit_path.parent.iterdir()] == [kit_path.name]

@@ -74,9 +74,9 @@ const PublishWeekPage: React.FC = () => {
 
   const applyOverview = useCallback((data: ConnectorsOverview, autoSelectPlatform?: string) => {
     setOverview(data)
-    const upCh = data.channels.upload_post
-    const biliCh = data.channels.bilibili
-    const zCh = data.channels.zernio
+    const upCh = data?.channels?.upload_post
+    const biliCh = data?.channels?.bilibili
+    const zCh = data?.channels?.zernio
     setConfigured(Boolean(upCh?.configured))
     setZernioConfigured(Boolean(zCh?.configured))
     setZernioPlatforms(zCh?.connected_platforms || [])
