@@ -103,23 +103,6 @@ def _run(tmp_path, setup):
     return res
 
 
-@pytest.mark.stdlib_only
-@pytest.mark.parametrize("setup", [
-    'importlib.import_module("backend.core.celery_app")',
-    'importlib.import_module("backend.core.log_redaction").install_celery_log_redaction()\n'
-    'from celery.signals import after_setup_logger\n'
-    'h = logging.StreamHandler(sys.stderr); logging.getLogger().addHandler(h)\n'
-    'after_setup_logger.send(sender=None, logger=logging.getLogger())',
-], ids=["celery_import", "celery_signal_new_handler"])
-def test_celery_path_redacts_and_quiets_sdk(tmp_path, setup):
-    res = _run(tmp_path, setup)
-    assert SECRET not in res.stderr
-    assert "sk-abcdefghijklmnop1234" not in res.stderr
-    assert "拉取失败" in res.stderr
-    assert "HTTP Request" not in res.stderr  # httpx INFO suppressed (S1)
-    assert json.loads(res.stdout.strip().splitlines()[-1]) == {n: logging.WARNING for n in ("httpx", "httpcore", "openai")}
-
-
 def test_api_app_factory_installs_filter(tmp_path):
     res = _run(tmp_path, 'importlib.import_module("backend.app_factory").create_app(mode="web")')
     assert SECRET not in res.stderr
@@ -130,7 +113,6 @@ def test_api_app_factory_installs_filter(tmp_path):
 @pytest.mark.stdlib_only
 def test_every_entry_point_calls_unified_filter():
     root = Path(__file__).resolve().parents[1]
-    for rel in ("app_factory.py", "desktop_main.py", "core/celery_app.py",
-                "services/local_runner.py"):
+    for rel in ("app_factory.py", "desktop_main.py", "services/local_runner.py"):
         assert "install_" in (root / rel).read_text(encoding="utf-8") and \
             "log_redaction" in (root / rel).read_text(encoding="utf-8"), rel

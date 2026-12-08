@@ -162,9 +162,9 @@ def test_auto_router_cloud_success_keeps_subtitle_and_provider_neutral_log(cloud
 @pytest.mark.parametrize('model', MODELS)
 def test_cloud_failure_survives_auto_generation_terminal_store(cloud_adapter, model, monkeypatch):
     """Real router/adapter, run_content and production/store; only the Celery DB wrapper is inert."""
+    from backend.pipeline import runner
     from backend.services.studio import jobs, store
     from backend.services.studio.models import Preferences
-    from backend.tasks.processing import process_video_pipeline
     case = cloud_adapter
     case.configure(model, lambda request: httpx.Response(409, request=request,
         json={'error': {'message': 'raw-provider-secret-body'}}))
@@ -173,17 +173,15 @@ def test_cloud_failure_survives_auto_generation_terminal_store(cloud_adapter, mo
     statuses, dispatched = [], []
     monkeypatch.setattr(jobs, 'mark_project', lambda pid, status: statuses.append(status))
     monkeypatch.setattr(jobs, 'capture_studio_exception', lambda *args: None)
-    def apply(*, kwargs, throw):
-        assert throw is True
+    def fake_pipeline(**kwargs):
         expected = {'project_id': 'cloud-project', 'input_video_path': str(case.video),
                     'input_srt_path': None, 'clips_only': True}
         for key, value in expected.items():
             assert kwargs.get(key) == value
-        # tip may also forward resume/fresh; ignore extras.
         result = asyncio.run(case.adapter.process_project_sync(str(case.video), '', clips_only=True))
         dispatched.append(result)
-        return SimpleNamespace(get=lambda: {'success': False, 'error': result['error'], 'result': result})
-    monkeypatch.setattr(process_video_pipeline, 'apply', apply)
+        return {'success': False, 'error': result['error'], 'result': result}
+    monkeypatch.setattr(runner, 'process_video_pipeline', fake_pipeline)
     plan = {'id': 'manual-plan', 'mode': 'manual', 'recommended_analysis': 'subtitle',
             'preferences': Preferences(goal='highlight').model_dump()}
     (case.tmp_path / 'cloud-project').mkdir()
@@ -212,7 +210,7 @@ def test_cloud_failure_survives_auto_generation_terminal_store(cloud_adapter, mo
 @pytest.mark.parametrize('model', MODELS)
 def test_legacy_import_preserves_typed_cloud_failure(cloud_adapter, model, monkeypatch):
     from backend.core import desktop_config
-    from backend.tasks import import_processing as imports
+    from backend.pipeline import import_errors as imports
     case = cloud_adapter
     case.configure(model, lambda request: httpx.Response(409, request=request,
         json={'error': {'message': 'raw-provider-secret-body'}}))

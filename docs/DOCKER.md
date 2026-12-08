@@ -37,11 +37,10 @@ docker compose ps
 | Web 界面 | [http://localhost:3000](http://localhost:3000) |
 | API 文档 | [http://localhost:8000/docs](http://localhost:8000/docs) |
 | 健康检查 | [http://localhost:8000/api/v1/health/](http://localhost:8000/api/v1/health/) |
-| Flower 任务监控 | [http://localhost:5555](http://localhost:5555) |
 
-默认编排同时启动主应用、Redis、Celery Worker、Celery Beat 和 Flower。它面向本地或可信网络使用；若部署到公网，需要另行设置访问控制与网络隔离，尤其不要直接开放 Redis 和 Flower。
+默认编排仅启动单个 `autoclip` 主容器，内置 SQLite 持久化多任务批量队列、中断续跑与有界线程池调度（不再依赖外部 Redis、Celery 或 Flower）。它面向本地或可信网络使用；若部署到公网，需要另行设置访问控制与网络隔离。
 
-生产镜像由后端同时提供打包后的前端和 API，容器内监听 8000；宿主机的 3000 和 8000 都映射到该端口。页面使用同源 `/api/v1`，更换宿主机端口不需要重建前端。Worker / Beat 不运行 HTTP 服务，不使用镜像中的 API 健康检查；Worker 就绪可通过 `docker compose exec celery-worker celery -A backend.core.celery_app inspect ping` 核对。
+生产镜像由后端同时提供打包后的前端和 API，容器内监听 8000；宿主机的 3000 和 8000 都映射到该端口。页面使用同源 `/api/v1`，更换宿主机端口不需要重建前端。队列就绪状态可通过 `curl -f http://localhost:8000/api/v1/studio/readiness` 核对。
 
 ## MCP 接入
 
@@ -72,7 +71,7 @@ OPENAI_BASE_URL=http://host.docker.internal:11434/v1
 API_MODEL_NAME=qwen2.5:7b
 ```
 
-Linux Docker Engine 可能需要在 `autoclip` 和 `celery-worker` 两个服务下加入：
+Linux Docker Engine 可能需要在 `autoclip` 服务下加入：
 
 ```yaml
 extra_hosts:
@@ -87,14 +86,14 @@ extra_hosts:
 
 ```bash
 docker compose ps
-docker compose logs --tail=100 autoclip celery-worker
+docker compose logs --tail=100 autoclip
 curl -f http://localhost:8000/api/v1/health/
 ```
 
 | 现象 | 检查项 |
 | --- | --- |
 | 页面打不开 | `autoclip` 是否运行，3000 / 8000 端口是否被其他进程占用 |
-| 项目一直排队 | `celery-worker` 与 Redis 是否健康，是否保留了编排中的专用队列参数 |
+| 项目一直排队 | 检查持久批量队列是否处于暂停状态（`/api/v1/studio/import-queue`）以及前序任务日志 |
 | Permission denied / 数据库只读 | `data/`、`logs/`、`uploads/` 是否对容器用户可写 |
 | 模型测试失败 | 提供商、模型名、API Key 和保存的 Base URL；本地模型是否能从容器访问 |
 | 没有生成片段 | 按字幕、分析、评分、导出阶段排查，见 [FAQ](FAQ.md) |
@@ -111,7 +110,7 @@ curl -f http://localhost:8000/api/v1/health/
 | `./logs` | `/app/logs` | 日志 |
 | `./uploads` | `/app/uploads` | 上传文件 |
 
-`redis_data` 是 Redis 的命名卷，不能代替项目文件备份。备份前等待任务结束并停止服务，再复制三个目录和 `.env`：
+备份前等待任务结束并停止服务，再复制三个目录和 `.env`：
 
 ```bash
 docker compose stop
@@ -141,7 +140,7 @@ docker compose start
 
 ```bash
 git pull --ff-only
-docker compose up -d --build
+docker compose up -d --build --remove-orphans
 ```
 
 暂时停止使用 `docker compose stop`；删除容器但保留绑定数据使用 `docker compose down`。不要为了日常重启加 `--volumes`。

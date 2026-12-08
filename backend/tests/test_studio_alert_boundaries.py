@@ -38,11 +38,10 @@ def test_quick_screening_media_failure_keeps_fallback_and_skips_provider(monkeyp
 
 
 def test_content_boundary_retains_uncoded_pipeline_stage(monkeypatch):
-    from backend.tasks import processing
+    from backend.pipeline import runner
     outcome = {'success': False, 'error': 'synthetic controlled failure',
                'result': {'status': 'failed', 'stage': 'ANALYZE'}}
-    task = SimpleNamespace(apply=lambda **kwargs: SimpleNamespace(get=lambda: outcome))
-    monkeypatch.setattr(processing, 'process_video_pipeline', task)
+    monkeypatch.setattr(runner, 'process_video_pipeline', lambda **kwargs: outcome)
     with pytest.raises(PipelineFailure) as caught:
         jobs.run_content('synthetic-project', Path('synthetic.mp4'))
     assert caught.value.stage == 'ANALYZE'

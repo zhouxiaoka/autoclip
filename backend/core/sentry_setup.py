@@ -338,7 +338,7 @@ def _import_monitoring_fields(event: dict, hint: Optional[dict]) -> tuple[Option
     指纹里只有 kind，没有错误正文。
     """
     try:
-        from backend.tasks.import_processing import (
+        from backend.pipeline.import_errors import (
             fingerprint_for_import_kind,
             import_failure_kind_for_type,
             kind_of_exception,

@@ -1667,7 +1667,7 @@ SECRET_BODY = 'r29-private-asr-body'
 def test_import_subtitle_failure_keeps_the_transcription_snapshot(cloud_adapter):
     import pytest
     from backend.services import cloud_transcription as asr
-    from backend.tasks.import_processing import import_subtitle_failure
+    from backend.pipeline.import_errors import import_subtitle_failure
     settings = cloud_adapter.configure('qwen-audio-3.0-asr-flash', lambda request: httpx.Response(
         503, json={'error': {'message': SECRET_BODY}}, request=request))
     with pytest.raises(asr.CloudTranscriptionError) as caught:
@@ -3819,9 +3819,9 @@ def test_i623_a_non_error_status_is_never_frozen(status):
 def test_i623_run_content_freezes_the_adapter_status_through_attributed(monkeypatch, tmp_path):
     """LOCK (mut31 M623-2): run_content freezes through attributed(), so a 302 never lands."""
     from backend.services.studio import jobs
-    from backend.tasks import processing
+    from backend.pipeline import runner
     result = {'success': False, 'error': '内容切片失败', 'result': {'http_status': 302, 'attribution': None}}
-    monkeypatch.setattr(processing.process_video_pipeline, 'apply', lambda **_k: SimpleNamespace(get=lambda: result))
+    monkeypatch.setattr(runner, 'process_video_pipeline', lambda **_k: result)
     video = tmp_path / 'input.mp4'
     video.write_bytes(b'')
     with pytest.raises(jobs.ContentRunError) as raised:

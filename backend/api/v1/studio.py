@@ -111,7 +111,7 @@ def import_readiness(request: Request):
     return {
         **readiness.report(),
         'batch_import_receipts': True,
-        'persistent_batch_import': getattr(request.app.state, 'mode', None) == 'desktop',
+        'persistent_batch_import': True,
         'hardware': hardware_profile.detect(),
     }
 
@@ -154,14 +154,6 @@ class DurableQueueControl(BaseModel):
     action: Literal['start', 'pause', 'recover']
 
 
-def _require_desktop_queue(request: Request) -> None:
-    if getattr(request.app.state, 'mode', None) != 'desktop':
-        raise HTTPException(503, {
-            'code': 'durable_queue_desktop_only',
-            'message': '持久批量队列仅支持桌面本地模式',
-        })
-
-
 def _queue_call(fn, *args, **kwargs):
     try:
         return fn(*args, **kwargs)
@@ -182,14 +174,12 @@ def _queue_call(fn, *args, **kwargs):
 
 
 @router.get('/import-queue')
-def get_import_queue(request: Request):
-    _require_desktop_queue(request)
+def get_import_queue():
     return _queue_call(import_queue.read_queue)
 
 
 @router.post('/import-queue/batches')
-def create_import_queue_batch(body: DurableQueueBatchInput, request: Request):
-    _require_desktop_queue(request)
+def create_import_queue_batch(body: DurableQueueBatchInput):
     if body.start_immediately:
         _queue_call(import_queue.ensure_coordinator)
     options = body.options.model_copy(update={'auto_start': True, 'source_window': None})
@@ -207,11 +197,9 @@ def create_import_queue_batch(body: DurableQueueBatchInput, request: Request):
 @router.put('/import-queue/items/{item_id}/source')
 async def upload_import_queue_source(
     item_id: str,
-    request: Request,
     video: UploadFile = File(...),
     subtitle: Optional[UploadFile] = File(None),
 ):
-    _require_desktop_queue(request)
     try:
         item = _queue_call(import_queue.get_item, item_id)
         extension = Path(video.filename or '').suffix.lower()
@@ -289,8 +277,7 @@ async def upload_import_queue_source(
 
 
 @router.patch('/import-queue/items/{item_id}')
-def patch_import_queue_item(item_id: str, body: DurableQueuePatch, request: Request):
-    _require_desktop_queue(request)
+def patch_import_queue_item(item_id: str, body: DurableQueuePatch):
     item = _queue_call(
         import_queue.patch_item,
         item_id,
@@ -303,10 +290,8 @@ def patch_import_queue_item(item_id: str, body: DurableQueuePatch, request: Requ
 @router.put('/import-queue/items/{item_id}/subtitle')
 async def upload_import_queue_subtitle(
     item_id: str,
-    request: Request,
     subtitle: UploadFile = File(...),
 ):
-    _require_desktop_queue(request)
     try:
         if Path(subtitle.filename or '').suffix.lower() != '.srt':
             raise HTTPException(422, '字幕文件仅支持 SRT')
@@ -326,28 +311,24 @@ async def upload_import_queue_subtitle(
 
 
 @router.post('/import-queue/control')
-def control_import_queue(body: DurableQueueControl, request: Request):
-    _require_desktop_queue(request)
+def control_import_queue(body: DurableQueueControl):
     return _queue_call(import_queue.control, body.action, ensure_worker=True)
 
 
 @router.post('/import-queue/items/{item_id}/retry')
-def retry_import_queue_item(item_id: str, request: Request):
-    _require_desktop_queue(request)
+def retry_import_queue_item(item_id: str):
     item = _queue_call(import_queue.retry_item, item_id)
     return {'item': import_queue.public_item(item)}
 
 
 @router.delete('/import-queue/items/{item_id}')
-def delete_import_queue_item(item_id: str, request: Request):
-    _require_desktop_queue(request)
+def delete_import_queue_item(item_id: str):
     _queue_call(import_queue.delete_item, item_id)
     return {'deleted': item_id}
 
 
 @router.delete('/import-queue/terminal')
-def clear_import_queue_terminal(request: Request):
-    _require_desktop_queue(request)
+def clear_import_queue_terminal():
     return {'deleted': _queue_call(import_queue.clear_terminal)}
 
 

@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from backend.api.v1 import transcription_gate
 from backend.core.database import get_db
+from backend.pipeline.runner import submit_video_pipeline_task
 from backend.schemas.task import TaskCreate, TaskResponse, TaskUpdate
-from backend.services.task_queue_service import TaskQueueService
 from backend.services.task_service import TaskService
 
 router = APIRouter()
@@ -17,32 +17,34 @@ logger = logging.getLogger(__name__)
 
 
 async def _enqueue_task(task, db: Session, *, gate_first: bool = True) -> dict:
+    del db
     cfg = task.task_config or {}
     task_type = str(
         task.task_type.value if hasattr(task.task_type, "value") else task.task_type
     )
-    queue_service = TaskQueueService(db)
     if task_type == "video_processing":
         video_path, srt_path = cfg.get("input_video_path"), cfg.get("input_srt_path")
-        if gate_first and video_path:
-            await transcription_gate.for_paths(video_path, srt_path, sibling_srt=False)
         if not video_path:
             raise HTTPException(
                 status_code=400, detail="任务缺少 input_video_path 配置"
             )
-        return queue_service.submit_video_processing_task(
+        if gate_first:
+            await transcription_gate.for_paths(video_path, srt_path, sibling_srt=False)
+        result = submit_video_pipeline_task(
             project_id=task.project_id,
             input_video_path=video_path,
             input_srt_path=srt_path,
+            task_row_id=str(task.id),
         )
-    if task_type == "clip_generation":
-        return queue_service.submit_video_clips_task(
-            task.project_id, cfg.get("clip_data", [])
-        )
-    if task_type == "collection_creation":
-        return queue_service.submit_collection_generation_task(
-            task.project_id, cfg.get("collection_data", [])
-        )
+        if not result.get("success"):
+            status_code = (
+                409 if result.get("skipped") else 429 if result.get("busy") else 500
+            )
+            raise HTTPException(
+                status_code=status_code,
+                detail=result.get("error") or "任务提交失败",
+            )
+        return result
     raise HTTPException(status_code=400, detail=f"不支持的任务类型: {task_type}")
 
 
@@ -103,7 +105,7 @@ async def submit_task(task_id: str, db: Session = Depends(get_db)):
     return {
         "message": "任务已提交到队列",
         "task_id": task_id,
-        "queue_task_id": result.get("task_id"),
+        "queue_task_id": result.get("queue_task_id") or result.get("task_id"),
         "celery_task_id": result.get("celery_task_id"),
     }
 
@@ -115,21 +117,21 @@ async def retry_task(task_id: str, db: Session = Depends(get_db)):
     if not task:
         raise HTTPException(status_code=404, detail="任务不存在")
     cfg = task.task_config or {}
-    if (
-        str(
-            task.task_type.value if hasattr(task.task_type, "value") else task.task_type
-        )
-        == "video_processing"
-    ):
-        await transcription_gate.for_paths(
-            cfg.get("input_video_path"), cfg.get("input_srt_path"), sibling_srt=False
-        )
-    svc.update_task(task_id, TaskUpdate(status="pending", progress=0))
+    task_type = str(
+        task.task_type.value if hasattr(task.task_type, "value") else task.task_type
+    )
+    if task_type != "video_processing":
+        raise HTTPException(status_code=400, detail=f"不支持的任务类型: {task_type}")
+    if not cfg.get("input_video_path"):
+        raise HTTPException(status_code=400, detail="任务缺少 input_video_path 配置")
+    await transcription_gate.for_paths(
+        cfg.get("input_video_path"), cfg.get("input_srt_path"), sibling_srt=False
+    )
     result = await _enqueue_task(task, db, gate_first=False)
     return {
         "message": "任务已重新提交",
         "task_id": task_id,
-        "queue_task_id": result.get("task_id"),
+        "queue_task_id": result.get("queue_task_id") or result.get("task_id"),
         "celery_task_id": result.get("celery_task_id"),
     }
 

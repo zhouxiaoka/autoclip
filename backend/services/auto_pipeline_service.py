@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from backend.core.database import SessionLocal, session_scope
 from backend.models.project import Project, ProjectStatus
 from backend.models.task import Task, TaskStatus
-from backend.utils.task_submission_utils import submit_video_pipeline_task
+from backend.pipeline.runner import submit_video_pipeline_task
 
 logger = logging.getLogger(__name__)
 
@@ -105,30 +105,27 @@ class AutoPipelineService:
             logger.info(f"视频文件: {input_video_path}")
             logger.info(f"字幕文件: {input_srt_path if Path(input_srt_path).exists() else '不存在'}")
 
-            task_result = submit_video_pipeline_task(project_id, input_video_path, input_srt_path)
-            logger.info(f"Celery任务提交结果: {task_result}")
+            task_result = submit_video_pipeline_task(
+                project_id,
+                input_video_path,
+                input_srt_path,
+                task_row_id=str(task_pk),
+            )
+            logger.info(f"单内核任务提交结果: {task_result}")
 
-            with session_scope() as db:
-                task = db.query(Task).filter(Task.id == task_pk).first()
-                if not task_result.get('success'):
-                    error_msg = task_result.get('error', '未知错误')
-                    raise ValueError(f"提交Celery任务失败: {error_msg}")
+            if not task_result.get('success'):
+                error_msg = task_result.get('error', '未知错误')
+                raise ValueError(f"提交任务失败: {error_msg}")
 
-                celery_task_id = task_result['task_id']
-                logger.info(f"Celery任务已提交: {celery_task_id}")
-                if task:
-                    task.celery_task_id = celery_task_id
-                    task.status = TaskStatus.RUNNING
-                    task.started_at = datetime.utcnow()
-                    db.commit()
-
-                return {
-                    "status": "started",
-                    "message": "流水线处理已启动",
-                    "project_id": project_id,
-                    "task_id": task_pk,
-                    "celery_task_id": celery_task_id
-                }
+            celery_task_id = task_result.get('celery_task_id') or task_result['task_id']
+            logger.info(f"单内核任务已提交: {celery_task_id}")
+            return {
+                "status": "started",
+                "message": "流水线处理已启动",
+                "project_id": project_id,
+                "task_id": task_pk,
+                "celery_task_id": celery_task_id
+            }
                 
         except Exception as e:
             logger.error(f"自动启动流水线失败: {e}")

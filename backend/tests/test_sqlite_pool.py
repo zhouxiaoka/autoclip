@@ -155,8 +155,8 @@ def test_request_and_worker_paths_do_not_drop_get_db():
     root = Path(__file__).resolve().parents[2]
     for rel in (
         "backend/api/v1/projects.py",
-        "backend/tasks/import_processing.py",
-        "backend/tasks/processing.py",
+        "backend/pipeline/import_errors.py",
+        "backend/pipeline/runner.py",
     ):
         text = (root / rel).read_text(encoding="utf-8")
         assert "next(get_db())" not in text, rel

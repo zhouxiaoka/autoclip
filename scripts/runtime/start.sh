@@ -2,7 +2,7 @@
 
 # AutoClip 一键启动脚本
 # 版本: 2.0
-# 功能: 启动完整的AutoClip系统（后端API + Celery Worker + 前端界面）
+# 功能: 启动完整的AutoClip系统（单内核后端API + 前端界面）
 
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -42,12 +42,10 @@ HEALTH_CHECK_TIMEOUT=10
 LOG_DIR="logs"
 BACKEND_LOG="$LOG_DIR/backend.log"
 FRONTEND_LOG="$LOG_DIR/frontend.log"
-CELERY_LOG="$LOG_DIR/celery.log"
 
 # PID文件
 BACKEND_PID_FILE="backend.pid"
 FRONTEND_PID_FILE="frontend.pid"
-CELERY_PID_FILE="celery.pid"
 
 # =============================================================================
 # 颜色和样式定义
@@ -205,43 +203,6 @@ check_environment() {
 # 服务启动函数
 # =============================================================================
 
-start_redis() {
-    log_step "启动 Redis 服务"
-    
-    if manage_service redis >/dev/null 2>&1; then
-        log_success "Redis 服务已运行"
-        return 0
-    fi
-    
-    if [[ "${REDIS_URL:-redis://localhost:6379/0}" != 'redis://localhost:6379/0' ]]; then
-        log_error "配置的 Redis 不可用，请检查 REDIS_URL；不会启动本机 Redis 替代它"
-        exit 1
-    fi
-    log_info "启动 Redis 服务..."
-    
-    if [[ "$OSTYPE" == "darwin"* ]]; then
-        if command_exists brew; then
-            brew services start redis
-            sleep 3
-        else
-            log_error "请手动启动 Redis 服务"
-            exit 1
-        fi
-    else
-        systemctl start redis-server 2>/dev/null || service redis-server start 2>/dev/null || {
-            log_error "无法启动 Redis 服务，请手动启动"
-            exit 1
-        }
-    fi
-    
-    if manage_service redis >/dev/null 2>&1; then
-        log_success "Redis 服务启动成功"
-    else
-        log_error "Redis 服务启动失败"
-        exit 1
-    fi
-}
-
 setup_environment() {
     log_step "设置环境"
     
@@ -264,7 +225,7 @@ setup_environment() {
 
     # 检查Python依赖
     log_info "检查 Python 依赖..."
-    if ! python -c "import fastapi, celery, sqlalchemy, psutil, dotenv, redis" 2>/dev/null; then
+    if ! python -c "import fastapi, sqlalchemy, psutil, dotenv" 2>/dev/null; then
         log_error "缺少依赖，请先执行: python -m pip install -r requirements.txt"
         exit 1
     fi
@@ -279,34 +240,6 @@ init_database() {
     
     python scripts/ops/init_database.py
     log_success "数据库初始化成功"
-}
-
-start_celery() {
-    log_step "启动 Celery Worker"
-    
-    log_info "启动 Celery Worker..."
-    nohup celery -A backend.core.celery_app worker \
-        --loglevel=info \
-        --concurrency=1 \
-        --prefetch-multiplier=1 \
-        -Q celery,processing,video,notification,upload \
-        --hostname=worker@%h \
-        > "$CELERY_LOG" 2>&1 &
-    
-    local celery_pid=$!
-    STARTED_ROLES+=(celery)
-    manage_service record celery "$celery_pid"
-    
-    # 等待Worker启动
-    sleep 5
-    
-    if manage_service check celery >/dev/null; then
-        log_success "Celery Worker 已启动 (PID: $celery_pid)"
-    else
-        log_error "Celery Worker 启动失败"
-        log_info "查看日志: tail -f $CELERY_LOG"
-        exit 1
-    fi
 }
 
 start_backend() {
@@ -413,24 +346,6 @@ health_check() {
         all_healthy=false
     fi
     
-    # 检查Redis
-    log_info "检查 Redis 服务..."
-    if manage_service redis >/dev/null 2>&1; then
-        log_success "Redis 服务健康"
-    else
-        log_error "Redis 服务不健康"
-        all_healthy=false
-    fi
-    
-    # 检查Celery Worker
-    log_info "检查 Celery Worker..."
-    if manage_service check celery >/dev/null; then
-        log_success "Celery Worker 健康"
-    else
-        log_error "Celery Worker 不健康"
-        all_healthy=false
-    fi
-    
     if [[ "$all_healthy" == true ]]; then
         log_success "所有服务健康检查通过"
         return 0
@@ -470,7 +385,6 @@ show_system_info() {
     echo -e "${CYAN}📝 日志文件:${NC}"
     echo -e "  后端日志: tail -f $BACKEND_LOG"
     echo -e "  前端日志: tail -f $FRONTEND_LOG"
-    echo -e "  Celery日志: tail -f $CELERY_LOG"
     echo ""
     echo -e "${CYAN}🛑 停止系统:${NC}"
     echo -e "  ./stop_autoclip.sh 或按 Ctrl+C"
@@ -504,7 +418,7 @@ main() {
     # 启动服务
     setup_environment
     # Refuse duplicate starts instead of overwriting PID records or killing other apps.
-    for role in backend frontend celery; do
+    for role in backend frontend; do
         if [[ -f "$role.pid" ]]; then
             if manage_service check "$role"; then
                 log_error "$role 已运行，请先执行 ./stop_autoclip.sh"
@@ -514,9 +428,7 @@ main() {
             manage_service stop "$role"
         fi
     done
-    start_redis
     init_database
-    start_celery
     start_backend
     start_frontend
     

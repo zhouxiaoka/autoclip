@@ -118,15 +118,14 @@ def create_app(mode: str = "web") -> FastAPI:
         except Exception:
             logger.exception("清洗项目枚举旧值失败，列表读取会使用降级值")
         queue_reconciled = False
-        if mode == "desktop":
-            try:
-                # Read the dead instance's shutdown marker before project recovery
-                # releases it; that marker decides crash continuation vs user quit.
-                from backend.services.studio import import_queue
-                import_queue.reconcile_startup()
-                queue_reconciled = True
-            except Exception:
-                logger.exception("持久批量导入队列恢复失败；队列文件已保留")
+        try:
+            # Read the dead instance's shutdown marker before project recovery
+            # releases it; that marker decides crash continuation vs user quit.
+            from backend.services.studio import import_queue
+            import_queue.reconcile_startup()
+            queue_reconciled = True
+        except Exception:
+            logger.exception("持久批量导入队列恢复失败；队列文件已保留")
         recovered_projects: list[str] = []
         try:
             # 上次进程被结束时还在跑的 Studio 任务不会再继续：标为失败并写明原因（RC156 #13）
@@ -159,12 +158,30 @@ def create_app(mode: str = "web") -> FastAPI:
         else:
             logger.warning("未找到 API 密钥配置")
         
-        # 根据模式进行不同的初始化
+        # 单内核持久队列与中断任务自动恢复（Desktop 与 Web/Docker 统一启用）
+        if queue_reconciled:
+            try:
+                from backend.services.studio import import_queue
+                import_queue.start_background()
+            except Exception:
+                logger.exception("持久批量导入队列调度启动失败；队列文件已保留")
+        if recovered_projects:
+            try:
+                from backend.services.studio.restart_recovery import auto_resume_in_background
+                auto_resume_in_background(recovered_projects)
+            except Exception:
+                logger.exception("Studio 中断任务自动续跑失败，用户可在界面手动重试")
+        try:
+            from backend.pipeline.runner import reconcile_startup_tasks
+            reconcile_startup_tasks()
+        except Exception:
+            logger.exception("单内核遗留流水线任务恢复失败")
+
+        # 桌面专属设备与诊断初始化
         if mode == "desktop":
             import asyncio
             from backend.services.diagnostics import queue, upload
             from backend.services.replay_channels import maintain_twitch
-            from backend.services.studio import import_queue
             try:
                 queue.clean_unclaimed_excerpts()
             except (OSError, ValueError):
@@ -174,20 +191,9 @@ def create_app(mode: str = "web") -> FastAPI:
                 upload.wake()
             app.state.replay_validation = asyncio.create_task(maintain_twitch())
             app.state.obs.start()
-            if queue_reconciled:
-                try:
-                    import_queue.start_background()
-                except Exception:
-                    logger.exception("持久批量导入队列调度启动失败；队列文件已保留")
-            if recovered_projects:
-                try:
-                    from backend.services.studio.restart_recovery import auto_resume_in_background
-                    auto_resume_in_background(recovered_projects)
-                except Exception:
-                    logger.exception("Studio 中断任务自动续跑失败，用户可在界面手动重试")
             logger.info("桌面模式：使用本地队列和 SQLite")
         else:
-            logger.info("Web 模式：使用 Redis/Celery")
+            logger.info("Web/Docker 单内核模式：使用本地 SQLite 持久队列与有界线程池")
         
         logger.info("WebSocket 网关服务已禁用，使用新的简化进度系统")
     
@@ -196,14 +202,25 @@ def create_app(mode: str = "web") -> FastAPI:
     async def shutdown_event():
         logger.info("正在关闭 AutoClip API 服务...")
         try:
+            if mode != "desktop":
+                try:
+                    from backend.services.studio import shutdown_marker
+                    shutdown_marker.mark("user_quit")
+                except Exception:
+                    logger.warning("记录 Web/Docker 优雅停机标记失败", exc_info=True)
+            try:
+                from backend.services.studio import import_queue
+                import_queue.stop_background()
+            except Exception:
+                logger.warning("停止持久批量导入队列失败", exc_info=True)
+            try:
+                from backend.pipeline.runner import shutdown_pipeline_runner
+                shutdown_pipeline_runner(timeout=2.0)
+            except Exception:
+                logger.warning("停止单内核流水线执行器失败", exc_info=True)
             if mode == "desktop":
                 import asyncio
                 from backend.services import replay_channels
-                from backend.services.studio import import_queue
-                try:
-                    import_queue.stop_background()
-                except Exception:
-                    logger.warning("停止持久批量导入队列失败", exc_info=True)
                 replay_task = getattr(app.state, "replay_validation", None)
                 if replay_task is not None:
                     replay_task.cancel()

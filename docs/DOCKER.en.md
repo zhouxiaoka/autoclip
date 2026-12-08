@@ -37,9 +37,8 @@ The ownership command makes the three project bind mounts writable by the imageâ
 | Web interface | [http://localhost:3000](http://localhost:3000) |
 | API documentation | [http://localhost:8000/docs](http://localhost:8000/docs) |
 | Health check | [http://localhost:8000/api/v1/health/](http://localhost:8000/api/v1/health/) |
-| Flower task monitor | [http://localhost:5555](http://localhost:5555) |
 
-The default stack starts the app, Redis, Celery Worker, Celery Beat, and Flower. It is intended for local or trusted-network use. Public hosting needs access controls and network isolation; do not expose Redis or Flower directly to the internet.
+The default stack runs a single self-contained `autoclip` container with built-in SQLite durable batch queueing, crash recovery, and bounded thread-pool execution (no external Redis, Celery, or Flower containers required). It is intended for local or trusted-network use; public hosting needs access controls and network isolation.
 
 ## Models and subtitles
 
@@ -53,7 +52,7 @@ OPENAI_BASE_URL=http://host.docker.internal:11434/v1
 API_MODEL_NAME=qwen2.5:7b
 ```
 
-Linux Docker Engine may require this under both the `autoclip` and `celery-worker` services:
+Linux Docker Engine may require this under the `autoclip` service:
 
 ```yaml
 extra_hosts:
@@ -68,14 +67,14 @@ Videos without subtitles need speech components and model files. Initial setup m
 
 ```bash
 docker compose ps
-docker compose logs --tail=100 autoclip celery-worker
+docker compose logs --tail=100 autoclip
 curl -f http://localhost:8000/api/v1/health/
 ```
 
 | Symptom | What to check |
 | --- | --- |
 | Web page unavailable | App container status and port conflicts on 3000 / 8000 |
-| Jobs remain queued | Worker and Redis health; keep the dedicated queue arguments in the supplied Compose file |
+| Jobs remain queued | Check whether the durable batch queue is paused (`/api/v1/studio/import-queue`) and inspect preceding job logs |
 | Permission denied / read-only database | Container write access to `data/`, `logs/`, and `uploads/` |
 | Model test fails | Provider, model, key, saved Base URL, and container access to local model services |
 | No clips generated | Subtitle, analysis, scoring, and export checks in the [FAQ](FAQ.en.md) |
@@ -92,7 +91,7 @@ The supplied Compose file uses bind mounts, not a video data volume named `autoc
 | `./logs` | `/app/logs` | Logs |
 | `./uploads` | `/app/uploads` | Uploaded files |
 
-`redis_data` stores Redis data; it is not a project backup. Wait for active jobs to finish, stop services, and back up the three directories plus `.env`:
+Wait for active jobs to finish, stop services, and back up the three directories plus `.env`:
 
 ```bash
 docker compose stop
@@ -108,7 +107,7 @@ Back up, update the source, and rebuild. Check `git status` and resolve local ch
 
 ```bash
 git pull --ff-only
-docker compose up -d --build
+docker compose up -d --build --remove-orphans
 ```
 
 Use `docker compose stop` to pause services or `docker compose down` to remove containers while retaining bind-mounted data. Routine restarts do not need `--volumes`.

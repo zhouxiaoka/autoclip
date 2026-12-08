@@ -11,7 +11,8 @@ import urllib.request
 import psutil
 
 ROOT = Path(__file__).resolve().parents[1]
-ROLES = ('backend', 'frontend', 'celery')
+ROLES = ('backend', 'frontend')
+LEGACY_STOP_ROLES = ('celery',)
 
 
 def paths(root, role):
@@ -31,8 +32,10 @@ def matches_service(process, root, role):
         return False
     if role == 'backend':
         return 'uvicorn' in args and 'backend.main:app' in args
-    return ('worker' in args and 'backend.core.celery_app' in args
-            and any(Path(a).name == 'celery' for a in args))
+    if role == 'celery':
+        return ('worker' in args and 'backend.core.celery_app' in args
+                and any(Path(a).name == 'celery' for a in args))
+    return False
 
 
 def owned_process(root, role):
@@ -99,13 +102,7 @@ def stop(root, role):
             raise RuntimeError(f'{role}: processes did not exit')
     for path in paths(root, role):
         path.unlink(missing_ok=True)
-    print(f'{role}: stopped (Redis and other checkouts untouched)')
-
-
-def redis_check():
-    import redis
-    redis.Redis.from_url(os.getenv('REDIS_URL', 'redis://localhost:6379/0'),
-                        socket_connect_timeout=3, socket_timeout=3).ping()
+    print(f'{role}: stopped (other checkouts untouched)')
 
 
 def status(root):
@@ -115,37 +112,27 @@ def status(root):
             process = owned_process(root, role)
             if process is None:
                 raise RuntimeError('not running / no PID record')
-            if role in ('backend', 'frontend'):
-                port = os.getenv('BACKEND_PORT' if role == 'backend' else 'FRONTEND_PORT',
-                                 '8000' if role == 'backend' else '3000')
-                suffix = '/api/v1/health/' if role == 'backend' else '/'
-                with urllib.request.urlopen(f'http://127.0.0.1:{int(port)}{suffix}', timeout=3) as response:
-                    if response.status != 200:
-                        raise RuntimeError(f'HTTP {response.status}')
-            print(f'{role}: running (PID {process.pid})' + ('; see logs/celery.log for task readiness' if role == 'celery' else ''))
+            port = os.getenv('BACKEND_PORT' if role == 'backend' else 'FRONTEND_PORT',
+                             '8000' if role == 'backend' else '3000')
+            suffix = '/api/v1/health/' if role == 'backend' else '/'
+            with urllib.request.urlopen(f'http://127.0.0.1:{int(port)}{suffix}', timeout=3) as response:
+                if response.status != 200:
+                    raise RuntimeError(f'HTTP {response.status}')
+            print(f'{role}: running (PID {process.pid})')
         except Exception as error:
             print(f'{role}: {error}', file=sys.stderr)
             ok = False
-    try:
-        redis_check()
-        print('Redis: reachable')
-    except Exception as error:
-        # Do not print exception strings which may contain a credentialed URL.
-        print(f'Redis: unavailable ({type(error).__name__})', file=sys.stderr)
-        ok = False
     return ok
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('record', 'check', 'stop', 'status', 'redis'))
-    parser.add_argument('role', nargs='?', choices=ROLES)
+    parser.add_argument('action', choices=('record', 'check', 'stop', 'status'))
+    parser.add_argument('role', nargs='?', choices=(*ROLES, *LEGACY_STOP_ROLES))
     parser.add_argument('pid', nargs='?', type=int)
     args = parser.parse_args()
     try:
-        if args.action == 'redis':
-            redis_check()
-        elif args.action == 'status':
+        if args.action == 'status':
             return 0 if status(ROOT) else 1
         elif args.action == 'record':
             if args.role is None or args.pid is None:
@@ -157,7 +144,12 @@ def main():
             return 0 if owned_process(ROOT, args.role) else 1
         else:
             ok = True
-            for role in (args.role,) if args.role else ROLES:
+            stop_roles = (
+                (args.role,)
+                if args.role
+                else (*ROLES, *(r for r in LEGACY_STOP_ROLES if paths(ROOT, r)[0].exists()))
+            )
+            for role in stop_roles:
                 try:
                     stop(ROOT, role)
                 except Exception as error:
@@ -165,7 +157,7 @@ def main():
                     ok = False
             return 0 if ok else 1
     except Exception as error:
-        print(type(error).__name__ if args.action == 'redis' else str(error), file=sys.stderr)
+        print(str(error), file=sys.stderr)
         return 1
     return 0
 

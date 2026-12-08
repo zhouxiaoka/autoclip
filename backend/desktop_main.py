@@ -40,10 +40,6 @@ class DesktopServiceManager:
     def __init__(self):
         self.config = get_desktop_config()
         self.app: Optional[FastAPI] = None
-        self.celery_app = None
-        self.celery_worker = None
-        self.celery_worker_process = None
-        self.celery_worker_thread = None
         self.server_thread: Optional[threading.Thread] = None
         self.is_running = False
         self.start_time: Optional[float] = None
@@ -132,9 +128,6 @@ class DesktopServiceManager:
             self.logger.error(f"❌ FastAPI 服务器启动失败: {e}")
             print(f"BACKEND_ERROR={e}", flush=True)
             self.is_running = False
-            if getattr(self, "celery_worker_process", None):
-                self.celery_worker_process.terminate()
-                self.celery_worker_process = None
             raise
     
     def start(self):
@@ -174,27 +167,7 @@ class DesktopServiceManager:
         
         try:
             self.logger.info("🛑 正在停止服务...")
-            
-            # 停止Celery Worker进程
-            if hasattr(self, 'celery_worker_process') and self.celery_worker_process:
-                try:
-                    self.celery_worker_process.terminate()
-                    # 等待进程优雅退出
-                    try:
-                        self.celery_worker_process.wait(timeout=5)
-                        self.logger.info("✅ Celery Worker 已停止")
-                    except subprocess.TimeoutExpired:
-                        self.logger.warning("Celery Worker 未能在5秒内停止，强制终止")
-                        self.celery_worker_process.kill()
-                        self.celery_worker_process.wait()
-                except Exception as e:
-                    self.logger.error(f"停止Celery Worker失败: {e}")
-                finally:
-                    self.celery_worker_process = None
 
-            if hasattr(self, 'celery_worker_thread') and self.celery_worker_thread:
-                self.celery_worker_thread = None
-            
             # 停止FastAPI服务器 - 使用优雅关闭而不是发送信号
             if self.server_thread and self.server_thread.is_alive():
                 # 等待服务器线程自然结束

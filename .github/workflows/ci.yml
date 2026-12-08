@@ -122,23 +122,16 @@ jobs:
         run: |
           python -m venv --system-site-packages venv
           cp env.example .env
-          docker run -d --name autoclip-source-redis -p 6379:6379 redis:7-alpine
-          for i in $(seq 1 30); do
-            if docker exec autoclip-source-redis redis-cli ping; then break; fi
-            sleep 1
-          done
           ./scripts/ops/quick_start.sh
           ./scripts/ops/status_autoclip.sh
           ./scripts/ops/stop_autoclip.sh
           if ./scripts/ops/status_autoclip.sh; then echo 'Stopped services incorrectly reported healthy'; exit 1; fi
       - name: Source runtime logs on failure
         if: failure()
-        run: cat logs/backend.log logs/frontend.log logs/celery.log 2>/dev/null || true
+        run: cat logs/backend.log logs/frontend.log 2>/dev/null || true
       - name: Clean up source smoke
         if: always()
-        run: |
-          ./scripts/ops/stop_autoclip.sh || true
-          docker rm -f autoclip-source-redis || true
+        run: ./scripts/ops/stop_autoclip.sh || true
 
   frontend:
     name: Frontend checks
@@ -225,23 +218,12 @@ jobs:
           curl -fsS http://localhost:3000/api/v1/health/
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/assets/not-found.js)" = 404
 
-      - name: Flower serves its dashboard without restarting
-        run: |
-          for i in $(seq 1 30); do
-            if curl -fsS http://localhost:5555/ >/dev/null; then break; fi
-            sleep 2
-          done
-          curl -fsS http://localhost:5555/ >/dev/null
-          test "$(docker inspect --format '{{.RestartCount}}' "$(docker compose ps -q flower)")" = 0
-          docker compose logs --no-color flower
-
       - name: yt-dlp is importable on the image's Python
         run: docker compose exec -T autoclip python -m yt_dlp --version
 
-      - name: LLM settings from .env reach both api and worker
+      - name: LLM settings from .env reach the single-kernel container
         run: |
-          for svc in autoclip celery-worker; do
-            docker compose exec -T "$svc" python - <<'EOF'
+          docker compose exec -T autoclip python - <<'EOF'
           import os, sys
           sys.path.insert(0, "/app")
           from backend.core.llm_manager import LLMManager
@@ -249,31 +231,23 @@ jobs:
           assert info["provider"] == "openai", info
           assert info["model"] == "smoke-model", info
           assert info.get("base_url") == "http://llm.example.test/v1", info
-          assert info["available"] is True, info   # keyless custom endpoint is enough
+          assert info["available"] is True, info
           print("OK", os.environ.get("HOSTNAME"), info)
           EOF
-          done
 
-      - name: Task submission reaches Redis via REDIS_URL
+      - name: Single-kernel durable multi-task queue is active in Docker
         run: |
-          docker compose exec -T autoclip python - <<'EOF'
-          from backend.utils.task_submission_utils import _log_queue_depth
-          depth = _log_queue_depth("processing")
-          assert depth is not None, "could not reach Redis through REDIS_URL"
-          print("processing queue depth:", depth)
+          python - <<'EOF'
+          import json, urllib.request
+          with urllib.request.urlopen("http://localhost:8000/api/v1/studio/readiness", timeout=10) as resp:
+              readiness = json.loads(resp.read().decode())
+          assert readiness.get("persistent_batch_import") is True, readiness
+          with urllib.request.urlopen("http://localhost:8000/api/v1/studio/import-queue", timeout=10) as resp:
+              assert resp.status == 200
+              queue = json.loads(resp.read().decode())
+          assert "batches" in queue and "counts" in queue and queue.get("coordinator") == "running", queue
+          print("Single-kernel durable queue verified:", queue.get("counts"))
           EOF
-
-      - name: Worker consumes the routed queues
-        run: |
-          for i in $(seq 1 20); do
-            out=$(docker compose exec -T celery-worker celery -A backend.core.celery_app inspect --json --timeout 10 active_queues 2>/dev/null || true)
-            if echo "$out" | grep -q '"name": "processing"'; then break; fi
-            sleep 5
-          done
-          echo "$out"
-          for q in celery processing video notification upload; do
-            echo "$out" | grep -q "\"name\": \"$q\"" || { echo "worker is not consuming queue: $q"; exit 1; }
-          done
 
       - name: Dump logs on failure
         if: failure()
@@ -293,7 +267,7 @@ jobs:
         run: docker compose -f docker/docker-compose.dev.yml build autoclip-dev
       - name: Start development services through compatibility entrypoint
         run: ./docker/docker-start.sh dev --no-build
-      - name: Wait for both development servers and the worker
+      - name: Wait for both development servers and durable queue
         run: |
           for i in $(seq 1 90); do
             if curl -fsS http://localhost:8000/api/v1/health/ >/dev/null 2>&1 && curl -fsS http://localhost:3000/ >/dev/null 2>&1; then break; fi
@@ -301,13 +275,10 @@ jobs:
           done
           curl -fsS http://localhost:8000/api/v1/health/
           curl -fsS http://localhost:3000/ >/dev/null
+          curl -fsS http://localhost:8000/api/v1/studio/import-queue >/dev/null
           for i in $(seq 1 20); do
-            out=$(docker compose -f docker/docker-compose.dev.yml exec -T celery-worker-dev celery -A backend.core.celery_app inspect --json --timeout 5 active_queues 2>/dev/null || true)
-            if echo "$out" | grep -q '"name": "processing"'; then break; fi
-            sleep 3
-          done
-          for q in celery processing video notification upload; do
-            echo "$out" | grep -q "\"name\": \"$q\""
+            if ./docker/docker-status.sh dev >/dev/null 2>&1; then break; fi
+            sleep 2
           done
           ./docker/docker-status.sh dev
       - name: Stop through compatibility entrypoint

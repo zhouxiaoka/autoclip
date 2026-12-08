@@ -211,15 +211,21 @@ def _read_filesystem_manifest_list(
 
 
 def _read_deleted_collection_ids(project_dir: Path) -> set[str]:
-    cand = project_dir / "deleted_collections.json"
-    if not cand.is_file() or cand.is_symlink():
-        return set()
-    try:
-        loaded = json.loads(cand.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return set()
-    raw = loaded.get("deleted_collection_ids") if isinstance(loaded, dict) else None
-    return {str(x) for x in raw if x is not None} if isinstance(raw, list) else set()
+    deleted: set[str] = set()
+    for cand in (
+        project_dir / "deleted_collections.json",
+        project_dir / "metadata" / "deleted_collections.json",
+    ):
+        if not cand.is_file() or cand.is_symlink():
+            continue
+        try:
+            loaded = json.loads(cand.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        raw = loaded.get("deleted_collection_ids") if isinstance(loaded, dict) else None
+        if isinstance(raw, list):
+            deleted.update(str(x) for x in raw if x is not None)
+    return deleted
 
 
 def _snapshot_legacy_records(
@@ -389,41 +395,47 @@ def _snapshot_legacy_records(
 
     if not cols_out:
         deleted_ids = _read_deleted_collection_ids(project_dir)
-        for idx, cmeta in enumerate(
-            _read_filesystem_manifest_list(
-                project_dir,
-                ("collections_metadata.json", "step5_collections.json"),
-                "collections",
-            ),
-            start=1,
-        ):
-            cid = str(cmeta.get("id") or idx)
-            if cid in deleted_ids:
-                continue
-            raw_ids = cmeta.get("clip_ids")
-            ordered_ids = (
-                [str(x) for x in raw_ids if x is not None]
-                if isinstance(raw_ids, list)
-                else []
-            )
-            cols_out.append(
-                {
-                    "id": cid,
-                    "orig_id": cid,
-                    "name": str(
-                        cmeta.get("collection_title") or cmeta.get("name") or ""
-                    ).strip(),
-                    "description": str(
-                        cmeta.get("collection_summary")
-                        or cmeta.get("description")
-                        or ""
-                    ).strip(),
-                    "clip_ids": ordered_ids,
-                    "video_path": cmeta.get("export_path") or cmeta.get("video_path"),
-                    "tags": cmeta.get("tags"),
-                    "created_at": "",
-                }
-            )
+        manifest_rows = _read_filesystem_manifest_list(
+            project_dir,
+            ("collections_metadata.json", "step5_collections.json"),
+            "collections",
+        )
+        manifest_ids = {
+            str(cmeta.get("id") or idx)
+            for idx, cmeta in enumerate(manifest_rows, start=1)
+        }
+        # If deleted_collections.json holds DB UUID tombstones that cannot map to manifest IDs
+        # after the last DB collection was deleted, skip manifest resurrection completely.
+        if not deleted_ids or deleted_ids.issubset(manifest_ids):
+            for idx, cmeta in enumerate(manifest_rows, start=1):
+                cid = str(cmeta.get("id") or idx)
+                if cid in deleted_ids:
+                    continue
+                raw_ids = cmeta.get("clip_ids")
+                ordered_ids = (
+                    [str(x) for x in raw_ids if x is not None]
+                    if isinstance(raw_ids, list)
+                    else []
+                )
+                cols_out.append(
+                    {
+                        "id": cid,
+                        "orig_id": cid,
+                        "name": str(
+                            cmeta.get("collection_title") or cmeta.get("name") or ""
+                        ).strip(),
+                        "description": str(
+                            cmeta.get("collection_summary")
+                            or cmeta.get("description")
+                            or ""
+                        ).strip(),
+                        "clip_ids": ordered_ids,
+                        "video_path": cmeta.get("export_path")
+                        or cmeta.get("video_path"),
+                        "tags": cmeta.get("tags"),
+                        "created_at": "",
+                    }
+                )
     return config, clips_out, cols_out
 
 
@@ -449,9 +461,46 @@ def _collection_candidate_names(col: dict[str, Any]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(names))
 
 
+def _find_existing_source_video(project_dir: Path) -> Path | None:
+    """Locate source video inside ``project_dir / 'raw'`` without creating directories."""
+    raw_dir = project_dir / "raw"
+    if raw_dir.is_symlink() or not raw_dir.is_dir():
+        return None
+    preferred = raw_dir / "input.mp4"
+    if not preferred.is_symlink() and preferred.is_file():
+        return preferred
+    media_exts = {
+        ".mp4",
+        ".mov",
+        ".mkv",
+        ".webm",
+        ".avi",
+        ".m4v",
+        ".flv",
+        ".ts",
+        ".mts",
+        ".m2ts",
+        ".mpg",
+        ".mpeg",
+        ".wmv",
+    }
+    try:
+        for entry in sorted(raw_dir.iterdir()):
+            if (
+                not entry.is_symlink()
+                and entry.is_file()
+                and entry.suffix.lower() in media_exts
+            ):
+                return entry
+    except OSError:
+        return None
+    return None
+
+
 def _resolve_legacy_video(
     raw_path: Any,
     *,
+    project_id: str,
     project_dir: Path,
     allowed_roots: tuple[Path, ...],
     subdir: str,
@@ -462,36 +511,54 @@ def _resolve_legacy_video(
     if isinstance(raw_path, str) and raw_path.strip():
         p = Path(raw_path.strip())
         candidates.append(p if p.is_absolute() else (project_dir / p))
-    for root_dir in (
-        project_dir / "output" / subdir,
-        get_data_directory() / "output" / subdir,
-    ):
-        if root_dir.is_dir() and not root_dir.is_symlink():
-            for fname in explicit_names:
-                if (
-                    fname
-                    and "/" not in fname
-                    and "\\" not in fname
-                    and fname not in (".", "..")
-                ):
-                    candidates.append(root_dir / fname)
-            for prefix in prefixes:
-                if prefix and all(ch.isalnum() or ch in "-_" for ch in prefix):
-                    candidates.extend(sorted(root_dir.glob(f"{prefix}_*.mp4")))
-                    candidates.append(root_dir / f"{prefix}.mp4")
+    local_dir = project_dir / "output" / subdir
+    if local_dir.is_dir() and not local_dir.is_symlink():
+        for fname in explicit_names:
+            if (
+                fname
+                and "/" not in fname
+                and "\\" not in fname
+                and fname not in (".", "..")
+            ):
+                candidates.append(local_dir / fname)
+        for prefix in prefixes:
+            if prefix and all(ch.isalnum() or ch in "-_" for ch in prefix):
+                candidates.extend(sorted(local_dir.glob(f"{prefix}_*.mp4")))
+                candidates.append(local_dir / f"{prefix}.mp4")
+    shared_dir = get_data_directory() / "output" / subdir
+    if shared_dir.is_dir() and not shared_dir.is_symlink():
+        safe_pid = (
+            project_id
+            if project_id and all(ch.isalnum() or ch in "-_" for ch in project_id)
+            else ""
+        )
+        for prefix in prefixes:
+            if not (prefix and all(ch.isalnum() or ch in "-_" for ch in prefix)):
+                continue
+            # Shared output directory requires explicit project-id scoping or a globally unique UUID prefix.
+            if safe_pid:
+                candidates.extend(sorted(shared_dir.glob(f"{prefix}_{safe_pid}*.mp4")))
+                candidates.extend(sorted(shared_dir.glob(f"{safe_pid}_{prefix}*.mp4")))
+            if len(prefix) >= 32 and "-" in prefix:
+                candidates.extend(sorted(shared_dir.glob(f"{prefix}_*.mp4")))
+                candidates.append(shared_dir / f"{prefix}.mp4")
     for cand in candidates:
         if _is_confined_mp4(cand, allowed_roots):
             return cand
     return None
 
 
-def _has_studio_state(data: dict[str, Any]) -> bool:
-    return (
-        bool(data.get("drafts"))
-        or bool(data.get("output_variants"))
+def _has_native_studio_state(data: dict[str, Any]) -> bool:
+    if (
+        bool(data.get("output_variants"))
         or data.get("plan") is not None
         or data.get("generation") is not None
         or data.get("analysis") is not None
+    ):
+        return True
+    drafts = [d for d in (data.get("drafts") or []) if isinstance(d, dict)]
+    return bool(drafts) and any(
+        d.get("origin") not in ("legacy", "legacy-collection") for d in drafts
     )
 
 
@@ -506,22 +573,19 @@ def ensure_legacy_migrated(
     pending_media = set(data.get("legacy_media_pending") or [])
     if data.get("legacy_migrated_at") and not pending_media:
         return data
-    if not force_backfill and not pending_media and _has_studio_state(data):
+    if not force_backfill and not pending_media and _has_native_studio_state(data):
         return data
 
     project_dir = store.directory(project_id)
+    if not project_dir.is_dir():
+        return data
     config, raw_clips, raw_collections = _snapshot_legacy_records(
         project_id, project_dir, db
     )
     if not raw_clips and not raw_collections:
         return data
 
-    try:
-        from backend.services.publish_export import find_source_video
-
-        source_video: Path | None = find_source_video(project_id)
-    except FileNotFoundError:
-        source_video = None
+    source_video = _find_existing_source_video(project_dir)
 
     source_info = _probe_optional(source_video)
     source_duration = float(source_info.get("duration") or 0.0)
@@ -559,6 +623,7 @@ def ensure_legacy_migrated(
         )
         mp4 = _resolve_legacy_video(
             item.get("video_path"),
+            project_id=project_id,
             project_dir=project_dir,
             allowed_roots=allowed_roots,
             subdir="clips",
@@ -595,6 +660,7 @@ def ensure_legacy_migrated(
             continue
         mp4 = _resolve_legacy_video(
             col.get("video_path"),
+            project_id=project_id,
             project_dir=project_dir,
             allowed_roots=allowed_roots,
             subdir="collections",
@@ -628,7 +694,7 @@ def ensure_legacy_migrated(
         pending_media = set(data.get("legacy_media_pending") or [])
         if data.get("legacy_migrated_at") and not pending_media:
             return data
-        if not force_backfill and not pending_media and _has_studio_state(data):
+        if not force_backfill and not pending_media and _has_native_studio_state(data):
             return data
 
         stamp = store.now()
@@ -648,6 +714,8 @@ def ensure_legacy_migrated(
         new_drafts: list[dict[str, Any]] = []
         new_jobs: list[dict[str, Any]] = []
         still_pending_media: list[str] = []
+        expected_job_for_key: dict[str, str] = {}
+        expected_draft_for_key: dict[str, str] = {}
 
         # 1. Collections first (multi-scene compilations), deduplicated by record ID.
         for col in prepared_collections:
@@ -661,46 +729,50 @@ def ensure_legacy_migrated(
                     :16
                 ]
             )
+            job_id = hashlib.md5(
+                f"legacy-col-job:{project_id}:{col_id}".encode("utf-8")
+            ).hexdigest()
+            expected_job_for_key[record_key] = job_id
             created_at = col["created_at"] or stamp
             title = (col["name"] or "历史合集")[:200]
+            scenes = [
+                Scene(
+                    id="sc-"
+                    + hashlib.sha1(
+                        f"{col_id}:{idx}:{m['id']}".encode("utf-8")
+                    ).hexdigest()[:12],
+                    label=(m["title"] or m["raw_title"] or f"片段 {idx + 1}")[:120],
+                    start=m["start"],
+                    end=m["end"],
+                    evidence=m["description"][:1000],
+                )
+                for idx, m in enumerate(col["members"])
+            ]
+            canonical_draft = Draft(
+                id=det_draft_id,
+                title=title,
+                hook=col["description"][:120],
+                scenes=scenes,
+                language=language,
+                aspect=aspect,
+                layout=layout,
+                subtitles=True,
+                revision=1,
+                updated_at=created_at,
+                origin="legacy-collection",
+            ).model_dump()
 
             draft_dict = drafts_by_id.get(det_draft_id)
             if draft_dict is None and record_key not in migrated_records:
-                scenes = [
-                    Scene(
-                        id="sc-"
-                        + hashlib.sha1(
-                            f"{col_id}:{idx}:{m['id']}".encode("utf-8")
-                        ).hexdigest()[:12],
-                        label=(m["title"] or m["raw_title"] or f"片段 {idx + 1}")[:120],
-                        start=m["start"],
-                        end=m["end"],
-                        evidence=m["description"][:1000],
-                    )
-                    for idx, m in enumerate(col["members"])
-                ]
-                draft_dict = Draft(
-                    id=det_draft_id,
-                    title=title,
-                    hook=col["description"][:120],
-                    scenes=scenes,
-                    language=language,
-                    aspect=aspect,
-                    layout=layout,
-                    subtitles=True,
-                    revision=1,
-                    updated_at=created_at,
-                    origin="legacy-collection",
-                ).model_dump()
+                draft_dict = canonical_draft
                 new_drafts.append(draft_dict)
                 drafts_by_id[det_draft_id] = draft_dict
             migrated_records.add(record_key)
             legacy_links.setdefault(skey, det_draft_id)
+            if draft_dict is not None:
+                expected_draft_for_key[record_key] = str(draft_dict["id"])
 
             if col["mp4"] is not None and draft_dict is not None:
-                job_id = hashlib.md5(
-                    f"legacy-col-job:{project_id}:{col_id}".encode("utf-8")
-                ).hexdigest()
                 if job_id not in existing_job_ids:
                     if _materialize_studio_video(
                         col["mp4"], project_dir, f"{job_id}.mp4"
@@ -710,12 +782,23 @@ def ensure_legacy_migrated(
                             description=col["description"][:2000],
                             tags=_sanitize_tags(col.get("tags")),
                         ).model_dump()
+                        draft_rev = int(draft_dict.get("revision") or 1)
+                        is_edited = (
+                            draft_rev != 1
+                            or draft_dict.get("scenes") != canonical_draft["scenes"]
+                        )
+                        job_rev = 0 if is_edited else 1
+                        job_snap = (
+                            {**canonical_draft, "id": draft_dict["id"], "revision": 0}
+                            if is_edited
+                            else draft_dict
+                        )
                         new_jobs.append(
                             {
                                 "job_id": job_id,
                                 "draft_id": draft_dict["id"],
-                                "title": draft_dict["title"],
-                                "revision": int(draft_dict.get("revision") or 1),
+                                "title": title if is_edited else draft_dict["title"],
+                                "revision": job_rev,
                                 "status": "completed",
                                 "percent": 100,
                                 "brand_outro": False,
@@ -724,7 +807,7 @@ def ensure_legacy_migrated(
                                 "created_at": created_at,
                                 "finished_at": created_at,
                                 "post": post,
-                                "snapshot": draft_dict,
+                                "snapshot": job_snap,
                                 "result": {
                                     "width": col["width"],
                                     "height": col["height"],
@@ -748,54 +831,59 @@ def ensure_legacy_migrated(
                     :16
                 ]
             )
+            job_id = hashlib.md5(
+                f"legacy-clip-job:{project_id}:{clip_id}".encode("utf-8")
+            ).hexdigest()
+            expected_job_for_key[record_key] = job_id
             created_at = clip["created_at"] or stamp
             title = (clip["title"] or clip["raw_title"] or "历史切片")[:200]
+            scene = Scene(
+                id="sc-"
+                + hashlib.sha1(
+                    f"{project_id}:scene:{clip_id}".encode("utf-8")
+                ).hexdigest()[:12],
+                label=title[:120],
+                start=clip["start"],
+                end=clip["end"],
+                evidence=clip["description"][:1000],
+            )
+            canonical_draft = Draft(
+                id=det_draft_id,
+                title=title,
+                hook="",
+                scenes=[scene],
+                language=language,
+                aspect=aspect,
+                layout=layout,
+                subtitles=True,
+                revision=1,
+                updated_at=created_at,
+                origin="legacy",
+            ).model_dump()
 
             linked_id = legacy_links.get(skey)
             pre_edited = (
                 drafts_by_id.get(linked_id)
                 if linked_id
+                and linked_id != det_draft_id
                 and not linked_id.startswith("legacy-col-")
                 and linked_id in drafts_by_id
                 else None
             )
             draft_dict = pre_edited or drafts_by_id.get(det_draft_id)
             if draft_dict is None and record_key not in migrated_records:
-                scene = Scene(
-                    id="sc-"
-                    + hashlib.sha1(
-                        f"{project_id}:scene:{clip_id}".encode("utf-8")
-                    ).hexdigest()[:12],
-                    label=title[:120],
-                    start=clip["start"],
-                    end=clip["end"],
-                    evidence=clip["description"][:1000],
-                )
-                draft_dict = Draft(
-                    id=det_draft_id,
-                    title=title,
-                    hook="",
-                    scenes=[scene],
-                    language=language,
-                    aspect=aspect,
-                    layout=layout,
-                    subtitles=True,
-                    revision=1,
-                    updated_at=created_at,
-                    origin="legacy",
-                ).model_dump()
+                draft_dict = canonical_draft
                 new_drafts.append(draft_dict)
                 drafts_by_id[det_draft_id] = draft_dict
             migrated_records.add(record_key)
-            if draft_dict is not None and (
-                skey not in legacy_links or legacy_links[skey].startswith("legacy-col-")
-            ):
-                legacy_links[skey] = draft_dict["id"]
+            if draft_dict is not None:
+                expected_draft_for_key[record_key] = str(draft_dict["id"])
+                if skey not in legacy_links or legacy_links[skey].startswith(
+                    "legacy-col-"
+                ):
+                    legacy_links[skey] = draft_dict["id"]
 
             if clip["mp4"] is not None and draft_dict is not None:
-                job_id = hashlib.md5(
-                    f"legacy-clip-job:{project_id}:{clip_id}".encode("utf-8")
-                ).hexdigest()
                 if job_id not in existing_job_ids:
                     if _materialize_studio_video(
                         clip["mp4"], project_dir, f"{job_id}.mp4"
@@ -805,12 +893,24 @@ def ensure_legacy_migrated(
                             description=clip["description"][:2000],
                             tags=_sanitize_tags(clip.get("tags")),
                         ).model_dump()
+                        draft_rev = int(draft_dict.get("revision") or 1)
+                        is_edited = (
+                            pre_edited is not None
+                            or draft_rev != 1
+                            or draft_dict.get("scenes") != canonical_draft["scenes"]
+                        )
+                        job_rev = 0 if is_edited else 1
+                        job_snap = (
+                            {**canonical_draft, "id": draft_dict["id"], "revision": 0}
+                            if is_edited
+                            else draft_dict
+                        )
                         new_jobs.append(
                             {
                                 "job_id": job_id,
                                 "draft_id": draft_dict["id"],
-                                "title": draft_dict["title"],
-                                "revision": int(draft_dict.get("revision") or 1),
+                                "title": title if is_edited else draft_dict["title"],
+                                "revision": job_rev,
                                 "status": "completed",
                                 "percent": 100,
                                 "brand_outro": False,
@@ -819,7 +919,7 @@ def ensure_legacy_migrated(
                                 "created_at": created_at,
                                 "finished_at": created_at,
                                 "post": post,
-                                "snapshot": draft_dict,
+                                "snapshot": job_snap,
                                 "result": {
                                     "width": clip["width"],
                                     "height": clip["height"],
@@ -831,6 +931,19 @@ def ensure_legacy_migrated(
                         existing_job_ids.add(job_id)
                     else:
                         still_pending_media.append(record_key)
+
+        for pkey in sorted(pending_media):
+            if pkey in still_pending_media:
+                continue
+            p_job = expected_job_for_key.get(pkey)
+            if p_job and p_job in existing_job_ids:
+                continue
+            p_draft = expected_draft_for_key.get(pkey)
+            if pkey in migrated_records and not p_draft:
+                continue
+            if p_draft and p_draft not in drafts_by_id:
+                continue
+            still_pending_media.append(pkey)
 
         data["drafts"] = existing_drafts + new_drafts
         data["jobs"] = existing_jobs + new_jobs

@@ -137,31 +137,26 @@ async def upload_files(
                 f.write(content)
             logger.info(f"用户提供的字幕文件已保存: {srt_path}")
         
-        # 启动异步处理任务
+        # 启动单内核异步导入任务
         try:
-            from ...tasks.import_processing import process_import_task
-            
-            # 检查是否已有相同项目正在处理中
+            from backend.pipeline.runner import submit_import_task
             from ...models.task import Task, TaskStatus
-            # 这里以前写的是裸 `db`（未定义），NameError 被下面的 except 吞掉，
-            # 结果本地上传的项目从来不会自动开始处理，一直停在 pending 等用户手点
+
             existing_task = project_service.db.query(Task).filter(
                 Task.project_id == project_id,
                 Task.status == TaskStatus.RUNNING,
                 Task.name.like('%导入%')
             ).first()
-            
+
             if existing_task:
                 logger.warning(f"项目 {project_id} 已有处理任务在运行，跳过重复启动")
             else:
-                # 提交异步任务
-                celery_task = process_import_task.delay(
+                queued_task_id = submit_import_task(
                     project_id=project_id,
                     video_path=str(video_path),
-                    srt_file_path=str(srt_path) if srt_path else None
+                    srt_file_path=str(srt_path) if srt_path else None,
                 )
-                
-                logger.info(f"项目 {project_id} 异步处理任务已启动，Celery任务ID: {celery_task.id}")
+                logger.info(f"项目 {project_id} 异步处理任务已启动，任务ID: {queued_task_id}")
             
         except Exception as e:
             logger.error(f"启动项目 {project_id} 异步处理失败: {str(e)}")
@@ -465,32 +460,25 @@ async def start_processing(
                 srt_path = None
 
         await _transcription_gate(video_path, srt_path)
-        
-        # 更新项目状态为处理中
-        project_service.update_project_status(project_id, "processing")
 
-        # 延迟导入，避免过早触发celery_app导入链
-        from backend.tasks.processing import process_video_pipeline
-        
-        # 提交Celery任务
-        celery_task = process_video_pipeline.delay(
+        from backend.pipeline.runner import submit_video_pipeline_task
+
+        dispatched = submit_video_pipeline_task(
             project_id=project_id,
             input_video_path=str(video_path),
-            input_srt_path=str(srt_path) if srt_path else None
+            input_srt_path=str(srt_path) if srt_path else None,
+            mark_project_processing=True,
         )
-        
-        # 创建处理任务记录
-        task_result = processing_service._create_processing_task(
-            project_id=project_id,
-            task_type="VIDEO_PROCESSING"
-        )
-        
+        if not dispatched.get("success"):
+            code = 409 if dispatched.get("skipped") else 429 if dispatched.get("busy") else 500
+            raise HTTPException(status_code=code, detail=dispatched.get("error") or "队列提交失败")
+
         return {
             "message": "Processing started successfully",
             "project_id": project_id,
-            "task_id": task_result.id,
-            "celery_task_id": celery_task.id,
-            "status": "processing"
+            "task_id": dispatched["task_id"],
+            "celery_task_id": dispatched["celery_task_id"],
+            "status": "processing",
         }
         
     except HTTPException:
@@ -518,16 +506,7 @@ async def retry_processing(
             raise HTTPException(status_code=400, detail="Project is not in failed, completed, processing, or pending status")
         from backend.api.v1 import transcription_gate
         await transcription_gate.for_project(project_id)  # gate before touching project status, off the loop
-        
-        # 重置项目状态
-        project_service.update_project_status(project_id, "pending")
-        
-        # 发送WebSocket通知 - 已禁用WebSocket通知
-        # await websocket_service.send_processing_started(
-        #     project_id=int(project_id),
-        #     message="重新开始处理流程"
-        # )
-        
+
         # 获取文件路径并重新提交任务
         from ...core.path_utils import get_project_raw_directory
         raw_dir = get_project_raw_directory(project_id)
@@ -634,32 +613,23 @@ async def retry_processing(
         srt_path_str = str(srt_path) if srt_path.exists() else None
         await _transcription_gate(video_path, srt_path_str)
         
-        # 延迟导入，避免过早触发celery_app导入链
-        from backend.tasks.processing import process_video_pipeline
-        
-        # 提交Celery任务 - 使用字符串类型的project_id
-        celery_task = process_video_pipeline.delay(
+        from backend.pipeline.runner import submit_video_pipeline_task
+
+        dispatched = submit_video_pipeline_task(
             project_id=project_id,
             input_video_path=str(video_path),
-            input_srt_path=srt_path_str
+            input_srt_path=srt_path_str,
+            mark_project_processing=True,
         )
-        
-        # 创建新的处理任务记录
-        from ...models.task import TaskType
-        task_result = processing_service._create_processing_task(
-            project_id=project_id,
-            task_type=TaskType.VIDEO_PROCESSING
-        )
-        
-        # 更新任务的Celery任务ID
-        task_result.celery_task_id = celery_task.id
-        processing_service.db.commit()
-        
+        if not dispatched.get("success"):
+            code = 409 if dispatched.get("skipped") else 429 if dispatched.get("busy") else 500
+            raise HTTPException(status_code=code, detail=dispatched.get("error") or "队列提交失败")
+
         return {
             "message": "Processing retry started successfully",
             "project_id": project_id,
-            "task_id": task_result.id,
-            "celery_task_id": celery_task.id,
+            "task_id": dispatched["task_id"],
+            "celery_task_id": dispatched["celery_task_id"],
             "status": "processing"
         }
         

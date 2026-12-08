@@ -1,10 +1,9 @@
 """Unified log redaction exit point (round 6 X2/X3/S1).
 
-Every process entry (API app_factory, desktop_main, Celery, CLI local_runner)
+Every process entry (API app_factory, desktop_main, CLI local_runner)
 calls ``install_log_redaction()``. It attaches one ``RedactingFilter`` to every
-root handler (and to handlers added later via Celery's logging signals), and
-pins chatty HTTP SDK loggers to WARNING. Per-call-site sanitizers stay as a
-second layer; this filter is the primary defense.
+root handler and pins chatty HTTP SDK loggers to WARNING. Per-call-site
+sanitizers stay as a second layer; this filter is the primary defense.
 """
 from __future__ import annotations
 
@@ -141,21 +140,6 @@ def install_log_redaction(*extra_loggers: logging.Logger) -> RedactingFilter:
         root.addFilter(_FILTER)  # records logged directly on root
     for lg in extra_loggers:
         _attach(lg.handlers)
-    for name in ("celery", "celery.task", "uvicorn", "uvicorn.error", "uvicorn.access"):
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
         _attach(logging.getLogger(name).handlers)
     return _FILTER
-
-
-def install_celery_log_redaction() -> None:
-    """Hook Celery so handlers it (re)creates also get the filter."""
-    install_log_redaction()
-    try:
-        from celery.signals import after_setup_logger, after_setup_task_logger
-    except Exception:  # noqa: BLE001
-        return
-
-    def _hook(logger=None, **_kw):
-        install_log_redaction(*( [logger] if logger is not None else []))
-
-    after_setup_logger.connect(_hook, weak=False)
-    after_setup_task_logger.connect(_hook, weak=False)

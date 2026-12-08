@@ -7,7 +7,7 @@ import { useParams, useNavigate, Navigate } from 'react-router-dom'
 import { message } from 'antd'
 import dayjs from 'dayjs'
 import { useProjectStore } from '../store/useProjectStore'
-import { projectApi, speechApi } from '../services/api'
+import api, { projectApi, speechApi } from '../services/api'
 import StudioResults from '../features/studio/StudioResults'
 import { needsImportConfirmation } from '../features/studio/importRouting'
 import { errorText } from '../features/studio/api'
@@ -55,6 +55,34 @@ const ProjectDetailPage: React.FC = () => {
   const [statusLoading, setStatusLoading] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
+  const [legacyProgress, setLegacyProgress] = useState<{ percent: number; message: string } | null>(null)
+  const isNonSmartLegacyRunning = currentProject?.id === id && currentProject?.status === 'processing' && !currentProject?.processing_config?.smart_import && currentProject?.project_type !== 'visual'
+
+  useEffect(() => {
+    if (!isNonSmartLegacyRunning || !id) { setLegacyProgress(null); return }
+    let cancelled = false
+    let projectTimer: number | undefined
+    let snapTimer: number | undefined
+    const pollProject = async () => {
+      await loadProject().catch(() => undefined)
+      if (!cancelled) projectTimer = window.setTimeout(() => { void pollProject() }, 3000)
+    }
+    const pollSnap = async () => {
+      await api.get<unknown, { percent?: number; message?: string }>(`/simple-progress/snapshot/${id}`, { timeout: 4000 })
+        .then(snap => {
+          if (!cancelled && snap) setLegacyProgress({ percent: Math.max(0, Math.min(100, Number(snap.percent || 0))), message: snap.message || '' })
+        })
+        .catch(() => undefined)
+      if (!cancelled) snapTimer = window.setTimeout(() => { void pollSnap() }, 3000)
+    }
+    void pollProject()
+    void pollSnap()
+    return () => {
+      cancelled = true
+      if (projectTimer !== undefined) window.clearTimeout(projectTimer)
+      if (snapTimer !== undefined) window.clearTimeout(snapTimer)
+    }
+  }, [isNonSmartLegacyRunning, id])
 
   useEffect(() => {
     if (!id) return
@@ -284,6 +312,16 @@ const ProjectDetailPage: React.FC = () => {
           ) : (
             t("可以直接重试；如果反复失败，点「反馈问题」，运行环境与错误会自动附上。")
           )}
+        </div>
+      ) : isNonSmartLegacyRunning ? (
+        <div className="ac-empty studio-processing" style={{ marginTop: 32 }}>
+          <div className="studio-progress" role="progressbar" aria-valuenow={legacyProgress?.percent ?? 0} aria-valuemin={0} aria-valuemax={100}>
+            <div className="studio-progress-track"><div className="studio-progress-fill" style={{ width: `${legacyProgress?.percent ?? 0}%` }} /></div>
+            <div className="studio-progress-meta"><span>{legacyProgress?.message ? t(legacyProgress.message) : t("处理中")}</span><span className="ac-mono">{legacyProgress?.percent ?? 0}%</span></div>
+          </div>
+          <div className="studio-actions" style={{ marginTop: 12 }}>
+            <Btn size="sm" onClick={() => void loadProject()}>{t("刷新")}</Btn>
+          </div>
         </div>
       ) : (
         <StudioResults

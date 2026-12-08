@@ -285,7 +285,7 @@ def test_source_input_failures_are_classified_and_never_sent(monkeypatch, tmp_pa
 
 def test_legacy_source_input_import_failures_are_never_sent(monkeypatch, tmp_path):
     from backend.core import sentry_setup
-    from backend.tasks.import_processing import ImportSourceUnusable
+    from backend.pipeline.import_errors import ImportSourceUnusable
     monkeypatch.setenv('AUTOCLIP_APP_DIR', str(tmp_path))
     error = ImportSourceUnusable('x')
     event = {'exception': {'values': [{'type': 'ImportSourceUnusable', 'value': 'x'}]}}

@@ -94,7 +94,6 @@ def test_npm_process_title_and_vite_are_recognized(tmp_path, args):
 
 def test_running_service_is_not_reported_healthy_when_http_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(services, 'owned_process', lambda *_: Mock(pid=123))
-    monkeypatch.setattr(services, 'redis_check', lambda: None)
     monkeypatch.setattr(services.urllib.request, 'urlopen', Mock(side_effect=OSError('unreachable')))
     assert services.status(tmp_path) is False
 
@@ -111,7 +110,7 @@ with open(os.environ['CAPTURE'], 'a') as f: f.write(json.dumps(args)+'\\n')
 if args[:2] == ['compose', 'version']: sys.exit(0)
 if args[0] == 'inspect':
     print(os.getenv('CONTAINER_STATE', 'running healthy')); sys.exit(0)
-if args[-2:] == ['config', '--services']: print('redis\\nautoclip')
+if args[-2:] == ['config', '--services']: print('autoclip')
 if 'ps' in args and '-q' in args:
     if not (os.getenv('MISSING_SERVICE') and args[-1]=='autoclip'): print('abc123')
 ''')

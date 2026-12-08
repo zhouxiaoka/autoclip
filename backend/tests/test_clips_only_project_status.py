@@ -19,7 +19,7 @@ from backend.models.task import Task, TaskStatus
 def db(tmp_path, monkeypatch):
     monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(tmp_path))
     monkeypatch.setenv('AUTOCLIP_APP_DIR', str(tmp_path))
-    from backend.tasks import processing
+    from backend.pipeline import runner as processing
     engine = create_engine('sqlite:///:memory:')
     Base.metadata.create_all(engine)
     sessions = sessionmaker(bind=engine)
@@ -44,7 +44,8 @@ def db(tmp_path, monkeypatch):
 
 
 def run(monkeypatch, outcome, clips_only):
-    from backend.tasks import processing
+    from types import SimpleNamespace
+    from backend.pipeline import runner as processing
 
     class Adapter:
         async def process_project_sync(self, video, srt, clips_only=False, platform_min_sec=None, platform_min_label=''):
@@ -53,9 +54,13 @@ def run(monkeypatch, outcome, clips_only):
             return outcome
 
     monkeypatch.setattr('backend.services.simple_pipeline_adapter.create_simple_pipeline_adapter', lambda *args: Adapter())
-    return processing.process_video_pipeline.apply(kwargs={
-        'project_id': 'p', 'input_video_path': 'synthetic.mp4', 'clips_only': clips_only,
-    })
+
+    def _get():
+        return processing.process_video_pipeline(
+            project_id='p', input_video_path='synthetic.mp4', clips_only=clips_only,
+        )
+
+    return SimpleNamespace(get=_get)
 
 
 def project_and_task(sessions):

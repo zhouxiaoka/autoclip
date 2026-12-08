@@ -447,81 +447,82 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
                 self.db.begin()
             
             try:
-                # 1. 删除相关任务
-                task_count = self.db.query(Task).filter(Task.project_id == project_id).count()
-                if task_count > 0:
-                    self.db.query(Task).filter(Task.project_id == project_id).delete()
-                    logger.info(f"删除项目 {project_id} 的 {task_count} 个任务")
-                
-                # 2. 删除相关切片
-                clip_count = self.db.query(Clip).filter(Clip.project_id == project_id).count()
-                if clip_count > 0:
-                    self.db.query(Clip).filter(Clip.project_id == project_id).delete()
-                    logger.info(f"删除项目 {project_id} 的 {clip_count} 个切片")
-                
-                # 3. 删除相关合集
-                collection_count = self.db.query(Collection).filter(Collection.project_id == project_id).count()
-                if collection_count > 0:
-                    self.db.query(Collection).filter(Collection.project_id == project_id).delete()
-                    logger.info(f"删除项目 {project_id} 的 {collection_count} 个合集")
-                
-                # Erase cached transcripts/model replies together with the project.
-                from backend.services.obs.billing import is_obs
-                if is_obs(project_id) or (project.processing_config or {}).get('import_source') == 'obs':
-                    from backend.services.obs.models import ObsCall, ObsCapture, ObsReplayFile
-                    capture_ids = self.db.query(ObsCapture.id).filter_by(project_id=project_id)
-                    self.db.query(ObsReplayFile).filter(ObsReplayFile.capture_id.in_(capture_ids)).delete(synchronize_session=False)
-                    self.db.query(ObsCall).filter_by(project_id=project_id).delete()
-                    self.db.query(ObsCapture).filter_by(project_id=project_id).update({'path': '', 'status': 'deleted'})
-                # 4. 删除项目记录
-                self.db.query(Project).filter(Project.id == project_id).delete()
-                logger.info(f"删除项目 {project_id} 记录")
-                
-                # 5. 提交事务
-                self.db.commit()
-                
-                # 6. 删除项目文件
-                self._delete_project_files(project_id)
-                
+                # 先获取 Studio 项目锁再执行数据库 DELETE，避免等锁期间长时间持有 SQLite 写锁
+                from backend.services.studio import store
+                with store.project_lock(project_id):
+                    # 1. 删除相关任务
+                    task_count = self.db.query(Task).filter(Task.project_id == project_id).count()
+                    if task_count > 0:
+                        self.db.query(Task).filter(Task.project_id == project_id).delete()
+                        logger.info(f"删除项目 {project_id} 的 {task_count} 个任务")
+
+                    # 2. 删除相关切片
+                    clip_count = self.db.query(Clip).filter(Clip.project_id == project_id).count()
+                    if clip_count > 0:
+                        self.db.query(Clip).filter(Clip.project_id == project_id).delete()
+                        logger.info(f"删除项目 {project_id} 的 {clip_count} 个切片")
+
+                    # 3. 删除相关合集
+                    collection_count = self.db.query(Collection).filter(Collection.project_id == project_id).count()
+                    if collection_count > 0:
+                        self.db.query(Collection).filter(Collection.project_id == project_id).delete()
+                        logger.info(f"删除项目 {project_id} 的 {collection_count} 个合集")
+
+                    # Erase cached transcripts/model replies together with the project.
+                    from backend.services.obs.billing import is_obs
+                    if is_obs(project_id) or (project.processing_config or {}).get('import_source') == 'obs':
+                        from backend.services.obs.models import ObsCall, ObsCapture, ObsReplayFile
+                        capture_ids = self.db.query(ObsCapture.id).filter_by(project_id=project_id)
+                        self.db.query(ObsReplayFile).filter(ObsReplayFile.capture_id.in_(capture_ids)).delete(synchronize_session=False)
+                        self.db.query(ObsCall).filter_by(project_id=project_id).delete()
+                        self.db.query(ObsCapture).filter_by(project_id=project_id).update({'path': '', 'status': 'deleted'})
+
+                    # 4. 删除项目记录
+                    self.db.query(Project).filter(Project.id == project_id).delete()
+                    logger.info(f"删除项目 {project_id} 记录")
+
+                    # 5. 提交事务
+                    self.db.commit()
+
+                    # 6. 删除项目文件（持有项目锁）
+                    self._delete_project_files(project_id, lock_held=True)
+
                 # 7. 清理进度数据
                 self._cleanup_project_progress(project_id)
-                
+
                 logger.info(f"项目 {project_id} 删除成功")
                 return True
-                
+
             except Exception as e:
                 self.db.rollback()
                 from backend.core.project_cancellation import restore as restore_project
                 restore_project(project_id)
                 logger.error(f"删除项目 {project_id} 数据库操作失败: {str(e)}")
                 return False
-            
+
         except Exception as e:
             from backend.core.project_cancellation import restore as restore_project
             restore_project(project_id)
             logger.error(f"删除项目 {project_id} 时发生错误: {str(e)}")
             return False
-    
-    def _delete_project_files(self, project_id: str):
+
+    def _delete_project_files(self, project_id: str, *, lock_held: bool = False):
         """
         删除项目相关的文件
-        
+
         Args:
             project_id: 项目ID
+            lock_held: 调用方是否已持有 store.project_lock(project_id)
         """
         try:
             # get_project_directory() would recreate the folder; remove_files never creates it.
             from backend.core.project_cancellation import remove_files
-            from backend.services.studio import store
-            try:
-                plock = store.project_lock(project_id)
-            except Exception:
-                plock = None
-            if plock is not None:
-                with plock:
-                    removed = remove_files(project_id)
-            else:
+            if lock_held:
                 removed = remove_files(project_id)
+            else:
+                from backend.services.studio import store
+                with store.project_lock(project_id):
+                    removed = remove_files(project_id)
             if removed:
                 logger.info(f"删除项目目录: {project_id}")
             else:
