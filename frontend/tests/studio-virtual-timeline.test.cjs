@@ -350,3 +350,57 @@ test('segmented edits target the selected cue in older packaged drafts with equa
   const pack = vt.upsertEditableCueText({ packaging: { cues } }, cues, cues[1], 'Second edited')
   assert.deepEqual(Array.from(pack.cues, cue => cue.text), ['Old first', 'Second edited'])
 })
+
+test('editing an equal-interval source cue never deletes another cue legacy edit (PR #945 Major #20)', () => {
+  const sourceCues = [
+    { start: 3, end: 4, text: 'Same', source_page_id: 'p1' },
+    { start: 3, end: 4, text: 'Second', source_page_id: 'p2' },
+  ]
+  // Legacy record without source_page_id belongs to p2 (original: 'Second'), whose displayed text now matches p1 ('Same').
+  const draft = {
+    scenes: [{ id: 's1', start: 0, end: 10 }],
+    packaging: {
+      source_cue_line_limit: 12,
+      cues: [{ start: 3, end: 4, text: 'Same', original: 'Second' }],
+    },
+  }
+  const editable = vt.editableCaptionCues(draft, sourceCues)
+  const firstCue = editable.find(c => c.source_page_id === 'p1')
+  const updated = vt.upsertEditableCueText(draft, editable, firstCue, 'First edited', 12, sourceCues)
+  assert.ok(updated)
+  const after = vt.editableCaptionCues({ packaging: updated }, sourceCues)
+  assert.deepEqual(
+    Array.from(after, c => [c.source_page_id, c.text]),
+    [['p1', 'First edited'], ['p2', 'Same']],
+  )
+})
+
+test('fallback transcript seeding preserves source cues outside current scenes for later scene extension (PR #945 Major #8)', () => {
+  const allSourceCues = [
+    { start: 0, end: 3, text: 'Before scene' },
+    { start: 5, end: 8, text: 'Inside scene' },
+    { start: 12, end: 15, text: 'After scene' },
+  ]
+  const draft = { scenes: [{ id: 's1', start: 4, end: 10 }] }
+  const visible = vt.cuesInScenes(allSourceCues, draft.scenes)
+  const full = vt.replaceTranscriptText(draft, visible, 'Inside edited', undefined, allSourceCues)
+  assert.equal(full.status, 'updated')
+  assert.deepEqual(
+    Array.from(full.packaging.cues, c => [c.start, c.end, c.text]),
+    [
+      [0, 3, 'Before scene'],
+      [5, 8, 'Inside edited'],
+      [12, 15, 'After scene'],
+    ],
+  )
+  const segmented = vt.upsertEditableCueText(draft, visible, visible[0], 'Inside segmented', undefined, allSourceCues)
+  assert.ok(segmented)
+  assert.deepEqual(
+    Array.from(segmented.cues, c => [c.start, c.end, c.text]),
+    [
+      [0, 3, 'Before scene'],
+      [5, 8, 'Inside segmented'],
+      [12, 15, 'After scene'],
+    ],
+  )
+})

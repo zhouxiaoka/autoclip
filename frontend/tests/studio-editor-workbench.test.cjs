@@ -74,4 +74,8 @@ test('leaving full transcript mode discards invalid input before segmented edits
   assert.match(change, /setTranscriptInput\(null\)/)
   assert.match(change, /setTranscriptError\(''\)/)
   assert.match(inspector, /onChange=\{changeTranscriptMode\}/)
+  const editCue = inspector.slice(inspector.indexOf('const editCueText'), inspector.indexOf('const changeTranscriptMode'))
+  assert.match(editCue, /setTranscriptInput\(null\)/)
+  assert.match(editCue, /setTranscriptError\(''\)/)
+  assert.match(editCue, /completeSourceCues/)
 })

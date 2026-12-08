@@ -159,9 +159,11 @@ export default function EditorInspector({
   const transcriptText = useMemo(() => formatTranscriptText(orderedCues, stripPunctuation), [orderedCues, stripPunctuation])
   const transcriptValue = transcriptInput ?? transcriptText
 
+  const completeSourceCues = sourceCues.length ? sourceCues : cues
+
   const editTranscript = (value: string) => {
     setTranscriptInput(value)
-    const result = replaceTranscriptText(draft, orderedCues, value, sourceLineLimit)
+    const result = replaceTranscriptText(draft, orderedCues, value, sourceLineLimit, completeSourceCues)
     switch (result.status) {
       case 'updated':
         setTranscriptError('')
@@ -184,7 +186,9 @@ export default function EditorInspector({
 
   const editCueText = (cue: SubtitleCue, value: string, key: string) => {
     setEditingCue({ key, value })
-    const nextPkg = upsertEditableCueText(draft, displayCues, cue, value, sourceLineLimit)
+    setTranscriptInput(null)
+    setTranscriptError('')
+    const nextPkg = upsertEditableCueText(draft, displayCues, cue, value, sourceLineLimit, completeSourceCues)
     if (nextPkg) patch({ packaging: nextPkg }, `cue:${key}`)
   }
 
@@ -436,7 +440,8 @@ export default function EditorInspector({
                   checked={stripPunctuation}
                   onChange={checked => {
                     setEditingCue(null)
-                    if (!transcriptError) setTranscriptInput(null)
+                    setTranscriptInput(null)
+                    setTranscriptError('')
                     patch({ strip_caption_punctuation: checked })
                   }}
                 />
