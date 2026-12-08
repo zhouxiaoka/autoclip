@@ -162,3 +162,13 @@ control/
 
 # Python 打包产物
 *.egg-info/
+
+# 本地 CLI 跑片数据（项目库与下载素材，仅本地保留，可达数 GB）
+autoclip-data/
+downloads/
+
+# 本机个人辅助脚本与笔记（写死绝对路径，不入仓）
+/clip.sh
+/run_with_env.sh
+/scripts/link_outputs.py
+/youtube_marathon_training_links.md
