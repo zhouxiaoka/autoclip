@@ -1,7 +1,7 @@
 import { flagAssigned } from './flags'
 import { captureBusinessEvent } from './posthog'
 import { workflow } from './observer'
-import { errorCode, safeStudioProperties, telemetryId, type Properties, type StudioSnapshot } from './workflow'
+import { ERROR_CODE, errorCode, safeStudioProperties, telemetryId, type Properties, type StudioSnapshot } from './workflow'
 
 /** Only allowlisted values and randomly generated telemetry correlation tokens leave the app.
  * Internal project/job IDs, URLs, filenames, content and model output stay local. */
@@ -245,6 +245,66 @@ export function socialPublishOutcome(status: string, scheduled: boolean, results
   if (results.some(r => r.fallback_to_inbox)) return 'inbox'
   // A completed gateway with no platform evidence is not proof of publishing.
   return success ? 'success' : 'unknown'
+}
+
+type PublishJobLike = {
+  status?: string
+  error?: string
+  error_code?: string
+  remote?: { status?: string; message?: string; results?: { success?: boolean; skipped?: boolean; error?: string | null; message?: string | null }[] }
+  results?: { success?: boolean; skipped?: boolean; error?: string | null; message?: string | null }[]
+}
+
+type PublishSettledLike = {
+  failed?: boolean
+  error?: string
+  results?: { success?: boolean; skipped?: boolean; error?: string | null; message?: string | null }[]
+}
+
+/** Map a failed/partial social publish job to an allowlisted error_code without leaking raw text. */
+export function socialPublishErrorCode(job: PublishJobLike, settled?: PublishSettledLike): string {
+  const direct = typeof job?.error_code === 'string' ? job.error_code.trim() : ''
+  if (direct && ERROR_CODE.test(direct)) return direct
+
+  const results = settled?.results?.length ? settled.results : (job?.remote?.results?.length ? job.remote.results : job?.results || [])
+  const snippets = [
+    job?.error,
+    settled?.error,
+    job?.remote?.message,
+    ...results.filter(r => !r.success && !r.skipped).flatMap(r => [r.error, r.message]),
+  ].filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+  const text = snippets.join(' | ').toLowerCase()
+
+  if (job?.remote?.status === 'not_found') return 'missing_resource'
+  if (/\b(?:401|403)\b|unauthoriz|forbidden|cookie|token|expired|re-?connect|auth(?:entication)?|login|not\s+configured|未登录|过期|授权|重新连接/.test(text)) {
+    return 'authentication'
+  }
+  if (/\b429\b|rate\s*limit|too\s*many\s*requests|quota|频次|限流|额度/.test(text)) {
+    return 'rate_limited'
+  }
+  if (/timed?\s*out|timeout|econnaborted|etimedout|超时/.test(text)) {
+    return 'timeout'
+  }
+  const httpMatch = text.match(/\b(?:http[_\s]*)?([45][0-9]{2})\b/)
+  if (httpMatch && ERROR_CODE.test(`http_${httpMatch[1]}`)) {
+    return `http_${httpMatch[1]}`
+  }
+  if (/econnrefused|enotfound|err_network|network|socket|connection|dns|fetch\s*failed|网络/.test(text)) {
+    return 'network'
+  }
+  if (/not\s*found|missing|no\s+such\s+file|不存在|找不到/.test(text)) {
+    return 'missing_resource'
+  }
+  if (/invalid|validation|too\s*long|too\s*large|aspect|format|duration|unsupported|参数|格式|时长|过大/.test(text)) {
+    return 'validation'
+  }
+  if (/refused|rejected|banned|blocked|policy|violation|审核|拒绝|违规/.test(text)) {
+    return 'refused'
+  }
+  if (/upstream|gateway|service\s+unavailable|bad\s+gateway|provider|服务器错误/.test(text)) {
+    return 'provider_error'
+  }
+  return 'unknown'
 }
 
 /** Reuse the snapshot already shown by the UI; quick confirmations must not

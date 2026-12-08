@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
 import { TaskUpdateMessage, ProjectUpdateMessage } from './useWebSocket';
+import { apiConfigManager } from '../utils/apiConfig';
 
 export interface TaskStatus {
   id: string;
@@ -114,7 +115,7 @@ export const useTaskStatus = () => {
     console.log('📤 开始加载项目任务:', projectId);
     setLoading(true);
     try {
-      const response = await fetch(`/api/v1/tasks/project/${projectId}`);
+      const response = await fetch(apiConfigManager.buildUrl(`/tasks/project/${encodeURIComponent(projectId)}`));
       console.log('📡 API响应状态:', response.status);
       
       if (response.ok) {

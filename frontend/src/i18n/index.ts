@@ -1,27 +1,32 @@
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
-import zh from './locales/zh.json'
-import zhTW from './locales/zh-TW.json'
-import en from './locales/en.json'
-import ja from './locales/ja.json'
-import ko from './locales/ko.json'
-import es from './locales/es.json'
-import pt from './locales/pt.json'
-import ru from './locales/ru.json'
-import fr from './locales/fr.json'
-import id from './locales/id.json'
-import tr from './locales/tr.json'
-import vi from './locales/vi.json'
-import de from './locales/de.json'
-import it from './locales/it.json'
-import pl from './locales/pl.json'
-import th from './locales/th.json'
-import nl from './locales/nl.json'
-import uk from './locales/uk.json'
-import hi from './locales/hi.json'
-import ar from './locales/ar.json'
-import { resolveLanguage, readPreference, LANGUAGE_STORAGE_KEY, type LanguagePreference } from './language'
+import { resolveLanguage, readPreference, LANGUAGE_STORAGE_KEY, type Language, type LanguagePreference } from './language'
 import { setPromoLocale } from '../features/settings/sponsorPromoState'
+
+type LocaleModule = { default: Record<string, string> } | Record<string, string>
+
+const localeLoaders: Record<Language, () => Promise<LocaleModule>> = {
+  zh: () => import('./locales/zh.json'),
+  'zh-TW': () => import('./locales/zh-TW.json'),
+  en: () => import('./locales/en.json'),
+  ja: () => import('./locales/ja.json'),
+  ko: () => import('./locales/ko.json'),
+  es: () => import('./locales/es.json'),
+  pt: () => import('./locales/pt.json'),
+  ru: () => import('./locales/ru.json'),
+  fr: () => import('./locales/fr.json'),
+  id: () => import('./locales/id.json'),
+  tr: () => import('./locales/tr.json'),
+  vi: () => import('./locales/vi.json'),
+  de: () => import('./locales/de.json'),
+  it: () => import('./locales/it.json'),
+  pl: () => import('./locales/pl.json'),
+  th: () => import('./locales/th.json'),
+  nl: () => import('./locales/nl.json'),
+  uk: () => import('./locales/uk.json'),
+  hi: () => import('./locales/hi.json'),
+  ar: () => import('./locales/ar.json'),
+}
 
 export const languages = [
   { value: 'zh', label: '简体中文' }, { value: 'zh-TW', label: '繁體中文' },
@@ -44,18 +49,14 @@ export const localeTags = {
 } as const
 export { readPreference } from './language'
 
+const browserLanguages = () => (typeof navigator !== 'undefined' && Array.isArray(navigator.languages) ? navigator.languages : [])
+
 let currentPreference: LanguagePreference = readPreference()
+const initialLanguage: Language = resolveLanguage(currentPreference, browserLanguages())
 
 void i18n.use(initReactI18next).init({
-  resources: {
-    zh: { translation: zh }, 'zh-TW': { translation: zhTW }, en: { translation: en },
-    ja: { translation: ja }, ko: { translation: ko }, es: { translation: es },
-    pt: { translation: pt }, ru: { translation: ru }, fr: { translation: fr },
-    id: { translation: id }, tr: { translation: tr }, vi: { translation: vi }, de: { translation: de },
-    it: { translation: it }, pl: { translation: pl }, th: { translation: th }, nl: { translation: nl },
-    uk: { translation: uk }, hi: { translation: hi }, ar: { translation: ar },
-  },
-  lng: resolveLanguage(currentPreference, navigator.languages),
+  resources: {},
+  lng: initialLanguage,
   fallbackLng: 'en',
   supportedLngs: languages.map(l => l.value),
   keySeparator: false,
@@ -65,11 +66,40 @@ void i18n.use(initReactI18next).init({
   react: { useSuspense: false },
 })
 
+const loadedLocales = new Set<Language>()
+const inflightLocales = new Map<Language, Promise<void>>()
+
+export async function ensureLocaleLoaded(lang: Language): Promise<void> {
+  if (loadedLocales.has(lang) && i18n.hasResourceBundle(lang, 'translation')) return
+  const existing = inflightLocales.get(lang)
+  if (existing) return existing
+  const loader = localeLoaders[lang] || localeLoaders.en
+  const task = loader()
+    .then((mod) => {
+      const bundle = (mod && typeof mod === 'object' && 'default' in mod ? mod.default : mod) as Record<string, string>
+      i18n.addResourceBundle(lang, 'translation', bundle, true, true)
+      loadedLocales.add(lang)
+    })
+    .finally(() => {
+      inflightLocales.delete(lang)
+    })
+  inflightLocales.set(lang, task)
+  return task
+}
+
+export const i18nReady: Promise<void> = ensureLocaleLoaded(initialLanguage)
+  .then(() => {
+    if (i18n.language === initialLanguage) i18n.emit('languageChanged', initialLanguage)
+  })
+  .catch(() => ensureLocaleLoaded('en').catch(() => undefined))
+
 export const t = (key: string, values?: Record<string, unknown>): string => i18n.t(key, values ?? {}) as string
 export const getLocale = () => localeTags[i18n.language as keyof typeof localeTags] ?? 'en'
 const updateDocument = () => {
-  document.documentElement.lang = getLocale()
-  document.documentElement.dir = i18n.language === 'ar' ? 'rtl' : 'ltr'
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.lang = getLocale()
+    document.documentElement.dir = i18n.language === 'ar' ? 'rtl' : 'ltr'
+  }
   setPromoLocale(i18n.language)
 }
 updateDocument()
@@ -78,10 +108,17 @@ i18n.on('languageChanged', updateDocument)
 export async function setLanguage(preference: LanguagePreference) {
   currentPreference = preference
   try { localStorage.setItem(LANGUAGE_STORAGE_KEY, preference) } catch { /* Private/restricted storage: selection still works for this session. */ }
-  await i18n.changeLanguage(resolveLanguage(preference, navigator.languages))
+  const nextLanguage = resolveLanguage(preference, browserLanguages())
+  await ensureLocaleLoaded(nextLanguage)
+  await i18n.changeLanguage(nextLanguage)
 }
-window.addEventListener('languagechange', () => {
-  if (currentPreference === 'system') void i18n.changeLanguage(resolveLanguage('system', navigator.languages))
-})
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('languagechange', () => {
+    if (currentPreference === 'system') {
+      const nextLanguage = resolveLanguage('system', browserLanguages())
+      void ensureLocaleLoaded(nextLanguage).then(() => i18n.changeLanguage(nextLanguage))
+    }
+  })
+}
 
 export default i18n
