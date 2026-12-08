@@ -241,3 +241,174 @@ def preset_update_available(settings: Any) -> bool:
     if not catalog_version or catalog_version <= int(getattr(settings, 'acked_catalog_version', 0) or 0):
         return False
     return any(0 < int(getattr(item, 'preset_version', 0) or 0) < catalog_version for item in settings.connections)
+
+
+# Multi-model gateways, routers, and local runtimes legitimately serve models from any vendor.
+_MULTI_VENDOR_PROVIDERS = frozenset({
+    'compatible',
+    'openrouter',
+    'apimart',
+    'api88',
+    'infistar',
+    'cometapi',
+    'novita',
+    'poyo',
+    'siliconflow',
+    'ollama',
+    'lmstudio',
+    'shengsuanyun',
+    'together',
+    'fireworks',
+    'huggingface',
+    'nvidia',
+    'groq',
+    'cerebras',
+    'baseten',
+    'vercel-ai-gateway',
+    'cloudflare-ai-gateway',
+    'cloudflare-workers-ai',
+    'amazon-bedrock',
+    'google-vertex',
+    'azure-openai',
+    'qianfan',
+    'byteplus-modelark',
+})
+
+# High-precision rival-vendor model prefixes that cannot run on a strict single-vendor official endpoint.
+# Note: DashScope (Bailian) officially hosts DeepSeek and Kimi models, so those are intentionally excluded
+# from DashScope's forbidden list; glm-* (e.g. Sentry PYTHON-FASTAPI-5J: dashscope + glm-5.4) is blocked.
+_FORBIDDEN_MODEL_PREFIXES_BY_PROVIDER: Dict[str, Tuple[str, ...]] = {
+    'dashscope': (
+        'glm-', 'gpt-', 'o1-', 'o3-', 'o4-', 'chatgpt-', 'claude-', 'gemini-', 'grok-', 'doubao-', 'minimax-', 'abab',
+    ),
+    'deepseek': (
+        'qwen', 'qwq', 'qvq', 'gpt-', 'o1-', 'o3-', 'o4-', 'chatgpt-', 'claude-', 'gemini-', 'glm-', 'kimi-',
+        'moonshot-', 'grok-', 'doubao-', 'minimax-', 'abab',
+    ),
+    'openai': (
+        'qwen', 'qwq', 'qvq', 'deepseek-', 'claude-', 'gemini-', 'glm-', 'kimi-', 'moonshot-', 'grok-',
+        'doubao-', 'minimax-', 'abab',
+    ),
+    'chatgpt_subscription': (
+        'qwen', 'qwq', 'qvq', 'deepseek-', 'claude-', 'gemini-', 'glm-', 'kimi-', 'moonshot-', 'grok-',
+        'doubao-', 'minimax-', 'abab',
+    ),
+    'gemini': (
+        'qwen', 'qwq', 'qvq', 'deepseek-', 'gpt-', 'o1-', 'o3-', 'o4-', 'chatgpt-', 'claude-', 'glm-', 'kimi-',
+        'moonshot-', 'grok-', 'doubao-', 'minimax-', 'abab',
+    ),
+    'glm': (
+        'qwen', 'qwq', 'qvq', 'deepseek-', 'gpt-', 'o1-', 'o3-', 'o4-', 'chatgpt-', 'claude-', 'gemini-', 'kimi-',
+        'moonshot-', 'grok-', 'doubao-', 'minimax-', 'abab',
+    ),
+    'kimi': (
+        'qwen', 'qwq', 'qvq', 'deepseek-', 'gpt-', 'o1-', 'o3-', 'o4-', 'chatgpt-', 'claude-', 'gemini-', 'glm-',
+        'grok-', 'doubao-', 'minimax-', 'abab',
+    ),
+    'moonshotai': (
+        'qwen', 'qwq', 'qvq', 'deepseek-', 'gpt-', 'o1-', 'o3-', 'o4-', 'chatgpt-', 'claude-', 'gemini-', 'glm-',
+        'grok-', 'doubao-', 'minimax-', 'abab',
+    ),
+    'grok': (
+        'qwen', 'qwq', 'qvq', 'deepseek-', 'gpt-', 'o1-', 'o3-', 'o4-', 'chatgpt-', 'claude-', 'gemini-', 'glm-',
+        'kimi-', 'moonshot-', 'doubao-', 'minimax-', 'abab',
+    ),
+    'anthropic': (
+        'qwen', 'qwq', 'qvq', 'deepseek-', 'gpt-', 'o1-', 'o3-', 'o4-', 'chatgpt-', 'gemini-', 'glm-', 'kimi-',
+        'moonshot-', 'grok-', 'doubao-', 'minimax-', 'abab',
+    ),
+    'seed': (
+        'qwen', 'qwq', 'qvq', 'gpt-', 'o1-', 'o3-', 'o4-', 'chatgpt-', 'claude-', 'gemini-', 'grok-', 'minimax-', 'abab',
+    ),
+    'minimax': (
+        'qwen', 'qwq', 'qvq', 'deepseek-', 'gpt-', 'o1-', 'o3-', 'o4-', 'chatgpt-', 'claude-', 'gemini-', 'glm-',
+        'kimi-', 'moonshot-', 'grok-', 'doubao-',
+    ),
+    'minimax-cn': (
+        'qwen', 'qwq', 'qvq', 'deepseek-', 'gpt-', 'o1-', 'o3-', 'o4-', 'chatgpt-', 'claude-', 'gemini-', 'glm-',
+        'kimi-', 'moonshot-', 'grok-', 'doubao-',
+    ),
+}
+
+
+def _is_official_host_for_provider(provider: str, base_url: Optional[str]) -> bool:
+    """True when base_url is empty (default official endpoint) or matches the provider's official host.
+
+    For ``openai``, require an explicit official host (saved connections stamp ``https://api.openai.com/v1``)
+    so unsaved/legacy generic ``openai`` connections that rely on ``OPENAI_BASE_URL`` or custom relays are
+    not falsely rejected.
+    """
+    raw = (base_url or '').strip()
+    if not raw:
+        return provider != 'openai'
+    from urllib.parse import urlparse
+    parsed = urlparse(raw if '://' in raw else f'https://{raw}')
+    host = (parsed.hostname or '').lower().strip('.')
+    if not host:
+        return True
+    if provider == 'dashscope' and host.endswith('.aliyuncs.com'):
+        return True
+    if provider in ('kimi', 'moonshotai') and host in {'api.moonshot.cn', 'api.moonshot.ai'}:
+        return True
+    if provider == 'chatgpt_subscription' and (host == 'api.openai.com' or host.endswith('.chatgpt.com') or host == 'chatgpt.com'):
+        return True
+    try:
+        from backend.core.provider_presets import get_provider
+        preset = get_provider(provider)
+    except Exception:
+        preset = None
+    if preset is None:
+        return False
+    official_hosts = {h.lower() for h in (preset.accepted_hosts or ())}
+    if preset.base_url:
+        p_host = (urlparse(preset.base_url).hostname or '').lower().strip('.')
+        if p_host:
+            official_hosts.add(p_host)
+    return host in official_hosts
+
+
+def is_incompatible_provider_model(
+    provider: Optional[str],
+    model: Optional[str],
+    base_url: Optional[str] = '',
+) -> bool:
+    """Return True when an official single-vendor provider is paired with a rival vendor's model prefix.
+
+    Never blocks multi-model gateways (`compatible`, `openrouter`, `apimart`, `cometapi`, `shengsuanyun`, etc.),
+    local runtimes (`ollama`, `lmstudio`), or connections pointing at a custom third-party relay base URL.
+    """
+    slug = (provider or '').strip().lower()
+    raw_model = (model or '').strip().lower()
+    if not slug or not raw_model or slug in _MULTI_VENDOR_PROVIDERS:
+        return False
+    forbidden = _FORBIDDEN_MODEL_PREFIXES_BY_PROVIDER.get(slug)
+    if not forbidden:
+        return False
+    if not _is_official_host_for_provider(slug, base_url):
+        return False
+    bare = raw_model.rsplit('/', 1)[-1]
+    return any(raw_model.startswith(prefix) or bare.startswith(prefix) for prefix in forbidden)
+
+
+def provider_model_mismatch_message(
+    provider: Optional[str],
+    model: Optional[str],
+    base_url: Optional[str] = '',
+) -> Optional[str]:
+    """Return an actionable user-facing message when provider and model clearly do not match, else None."""
+    if not is_incompatible_provider_model(provider, model, base_url):
+        return None
+    slug = (provider or '').strip()
+    display = slug
+    try:
+        from backend.core.provider_presets import get_provider
+        preset = get_provider(slug.lower())
+        if preset and preset.display_name:
+            display = preset.display_name
+    except Exception:
+        pass
+    clean_model = (model or '').strip()[:80]
+    return (
+        f'当前模型（{clean_model}）与所选服务商（{display}）不匹配，无法调用。'
+        '请到「设置 → 服务商与模型」选择该服务商支持的模型，或改用对应的服务商/兼容中转地址后再试。'
+    )
