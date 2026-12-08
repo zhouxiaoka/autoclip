@@ -23,16 +23,19 @@
 ; 所以钩子里先确认主程序已退出，再清理残留进程。模板随后那次检查找不到进程，不起作用。
 ; CheckIfAppIsRunning 来自模板的 utils.nsh（已在钩子之前 include），标签按插入行号区分，可重复插入。
 
-; 覆盖安装只会写入本版的文件，从不清理目录：旧版有、新版删掉的后端源码会一直留在
-; resources\backend 里，可能被 import（RC156 Win QA #2）。确认主程序已退出、残留进程已结束后，
-; 整个删掉这个目录，随后由模板写入本版文件。
-; 只删安装目录下的后端源码：用户数据（项目、设置、日志、Whisper 运行时和模型）在 %APPDATA%\AutoClip，
-; 不受影响；后端以 PYTHONDONTWRITEBYTECODE=1 运行，这里没有运行时生成的文件。
-; resources\python 体积大且有 #224 的文件占用风险，暂不整目录删除。
+; 覆盖安装只会写入本版的文件，从不清理目录：旧版有、新版删掉的后端源码和 Python 依赖会一直留在
+; resources\backend 与 resources\python\Lib\site-packages 里，可能被 import 或造成版本错配
+; （RC156 Win QA #2）。确认主程序已退出、残留进程已结束后，清理这两个目录，随后由模板写入本版文件。
+; 只删安装目录下的后端源码与打包依赖：用户数据（项目、设置、日志、Whisper 运行时和模型）在
+; %APPDATA%\AutoClip，不受影响；保留 resources\python 根目录本身避免 #224 的核心 DLL/pyd 占用风险。
 !macro AUTOCLIP_REMOVE_OLD_BACKEND
   ${If} "$INSTDIR" != ""
   ${AndIf} ${FileExists} "$INSTDIR\resources\backend\*.*"
     RMDir /r "$INSTDIR\resources\backend"
+  ${EndIf}
+  ${If} "$INSTDIR" != ""
+  ${AndIf} ${FileExists} "$INSTDIR\resources\python\Lib\site-packages\*.*"
+    RMDir /r "$INSTDIR\resources\python\Lib\site-packages"
   ${EndIf}
 !macroend
 
