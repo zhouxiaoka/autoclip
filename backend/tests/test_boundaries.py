@@ -235,3 +235,57 @@ def test_cold_open_causal_conclusion_absorbs_preceding_topic_anchor_within_limit
     refined = b.refine_clips([(0.0, 10.0, '前面一段完整内容。'), *rows], clips)
     assert refined[0][1] <= refined[1][0]
     assert refined[1][0] >= 14.2
+
+
+def test_unpunctuated_chinese_two_row_trailing_question_is_rolled_back():
+    rows = [
+        (0.0, 12.5, '潮水对我来说比较像是提醒我无常的恒常性'),
+        (12.5, 27.6, '就是潮来潮往它的那个往复其实是恒常的'),
+        (27.6, 35.44, '没有什么就永远不变的但也没有什么需要绝望那下一刻也要来了'),
+        (35.44, 36.68, '那个是哪一年'),
+        (36.68, 38.00, '开始写这个剧'),
+    ]
+    _, end = b.sentence_bounds(rows, 0.0, 38.0)
+    assert 35.4 <= end <= 35.85
+
+
+def test_compound_two_sentence_english_host_question_rolls_back_before_first_sentence():
+    rows = [
+        (0.0, 17.5, 'There is a very strong power law in enterprise AI adoption.'),
+        (17.5, 28.8, 'I think Stripe is spending 1% while the average corporation is spending 0.1%.'),
+        (28.8, 36.32, 'digit, you know, increasing on tokens. Do you expect the power law to remain in that a lot of'),
+        (36.32, 42.0, 'the business model is going to be driven by these sort of super empowered builders. Do you expect'),
+        (42.0, 44.0, 'it to become more diffused?'),
+    ]
+    _, end = b.sentence_bounds(rows, 0.0, 44.0)
+    assert 31.0 <= end <= 33.0
+
+
+def test_unanswered_topic_pivot_and_dangling_eof_clause_roll_back_to_closed_sentence():
+    pivot_rows = [
+        (0.0, 16.0, 'Mexico spends 2.5% of GDP on healthcare and they are working on an AI doctor now.'),
+        (16.0, 30.12, 'And that is like a miracle. It totally is a miracle.'),
+        (30.12, 36.04, 'Another version of this for the US is, I think a fundamental sales pitch from the AI industry'),
+        (36.04, 42.04, 'has been something like we will give you material wealth in exchange for your freedom and agency.'),
+    ]
+    _, pivot_end = b.sentence_bounds(pivot_rows, 0.0, 42.04)
+    assert 30.1 <= pivot_end <= 30.55
+
+    dangling_rows = [
+        (0.0, 38.4, 'All of US federal government revenue will be consumed by entitlement spending.'),
+        (38.4, 49.12, 'All of federal government revenue that goes to Washington will just be used to pay'),
+        (49.12, 55.0, "interest on the debt and entitlements. A country can't just spend all of its money on entitlements"),
+        (55.0, 55.98, 'and interest and it...'),
+    ]
+    _, dang_end = b.sentence_bounds(dangling_rows, 0.0, 55.98)
+    assert 51.0 <= dang_end <= 52.8
+
+
+def test_bgm_adaptive_audio_silences_finds_speech_pause_over_minus_25db_bed(tmp_path):
+    import subprocess
+    wav = tmp_path / 'speech_over_bgm.wav'
+    # Continuous -24dB background tone (loud enough to defeat -32dB silencedetect) + louder speech bursts [0..1.8s] and [2.6..4.4s]
+    af = "aevalsrc='0.06*sin(2*PI*220*t) + 0.35*sin(2*PI*620*t)*(between(t,0.1,1.8)+between(t,2.6,4.3))':s=16000:d=4.5"
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', af, '-y', str(wav)], check=True)
+    gaps = b.audio_silences(wav, noise_db=-32, min_sec=0.3)(0.0, 4.5)
+    assert any(1.70 <= s <= 1.95 and 2.50 <= e <= 2.75 for s, e in gaps)

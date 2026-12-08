@@ -429,9 +429,18 @@ class SimplePipelineAdapter:
             return False
         return False
 
-    def _find_clips_in_one_pass(self, srt_path: Path, metadata_dir: Path, platform_min_sec=None, platform_min_label=''):
-        """Titled clips from one model pass over the whole transcript, or None to use the legacy steps."""
-        from backend.pipeline.clip_finder import ClipFinderError, find_clips
+    def _find_clips_in_one_pass(
+        self,
+        srt_path: Path,
+        metadata_dir: Path,
+        platform_min_sec=None,
+        platform_min_label='',
+        video_path=None,
+    ):
+        """Titled clips from Editorial Clip Engine v2 over the whole transcript, or None to use legacy steps."""
+        from backend.pipeline import clip_finder
+        from backend.pipeline.clip_finder import ClipFinderError
+        from backend.pipeline.editorial_v2.engine import find_editorial_clips
         from backend.pipeline.step3_scoring import resolve_min_score_threshold
         from backend.services.studio.intelligence import text_json
         from backend.utils.text_processor import TextProcessor
@@ -440,8 +449,16 @@ class SimplePipelineAdapter:
         try:
             entries = TextProcessor.parse_srt(Path(srt_path))
             with llm_usage.timed("clip_finder"):
-                return find_clips(entries, text_json, threshold=resolve_min_score_threshold(), metadata_dir=metadata_dir,
-                                  platform_min_sec=platform_min_sec, platform_min_label=platform_min_label)
+                return find_editorial_clips(
+                    entries,
+                    text_json,
+                    threshold=resolve_min_score_threshold(),
+                    video_path=video_path,
+                    metadata_dir=metadata_dir,
+                    window=clip_finder.window_size(),
+                    platform_min_sec=platform_min_sec,
+                    platform_min_label=platform_min_label,
+                )
         except ClipFinderError as error:
             # Only unusable model output may try a different analysis strategy.
             # Request, cancellation and budget errors must keep their original cause.
@@ -603,7 +620,7 @@ class SimplePipelineAdapter:
                 if start_step != 'done' or not reuse_steps:
                     try:
                         titled_clips = self._find_clips_in_one_pass(
-                            srt_path, metadata_dir, platform_min_sec, platform_min_label)
+                            srt_path, metadata_dir, platform_min_sec, platform_min_label, video_path)
                     except (ProjectDeleted, JobStopped, ServiceRestarted, JobDurationExceeded, PipelineFailure):
                         raise
                     except Exception as error:

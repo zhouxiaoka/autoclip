@@ -1457,11 +1457,29 @@ def _drafts_from_content_clips(
     if not picked:
         return []
     clip_spans = [(s, e) for _, s, e in picked]
-    if len(picked) > AUTO_RENDER_LIMIT:
-        top_order = sorted(range(len(picked)), key=lambda i: _score(picked[i][0]), reverse=True)
-        bounds = _complete_thought_bounds(project_id, clip_spans, refine_indices=set(top_order[:AUTO_RENDER_LIMIT]))
+    v2_verified_indices = {
+        i for i, (clip, _s, _e) in enumerate(picked)
+        if isinstance(clip.get('editorial_v2'), dict) and clip['editorial_v2'].get('verified') is True
+    }
+    if len(v2_verified_indices) == len(picked):
+        bounds = list(clip_spans)
     else:
-        bounds = _complete_thought_bounds(project_id, clip_spans)
+        non_v2 = [i for i in range(len(picked)) if i not in v2_verified_indices]
+        if len(non_v2) > AUTO_RENDER_LIMIT:
+            top_order = sorted(non_v2, key=lambda i: _score(picked[i][0]), reverse=True)
+            refine_set = set(top_order[:AUTO_RENDER_LIMIT])
+        elif v2_verified_indices:
+            refine_set = set(non_v2)
+        else:
+            refine_set = None
+        if refine_set is None:
+            bounds = _complete_thought_bounds(project_id, clip_spans)
+        else:
+            refined = _complete_thought_bounds(project_id, clip_spans, refine_indices=refine_set)
+            bounds = [
+                clip_spans[i] if i in v2_verified_indices else refined[i]
+                for i in range(len(picked))
+            ]
     win_start = win_end = None
     if isinstance(window, dict) and window.get('end') is not None:
         try:
