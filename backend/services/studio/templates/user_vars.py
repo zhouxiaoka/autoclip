@@ -36,19 +36,26 @@ def _vars_path(user_root: Path | None = None) -> Path:
     return base / '.user-vars.json'
 
 
-def _read_all(user_root: Path | None = None) -> dict[str, dict[str, Any]]:
+def _read_all(user_root: Path | None = None, *, strict: bool = False) -> dict[str, dict[str, Any]]:
     path = _vars_path(user_root)
     with _write_lock:
-        if not path.is_file():
-            return {}
         for attempt in range(len(_REPLACE_DELAYS) + 1):
             try:
                 raw = json.loads(path.read_text(encoding='utf-8'))
                 return raw if isinstance(raw, dict) else {}
+            except FileNotFoundError:
+                return {}
             except PermissionError as error:
-                if getattr(error, 'winerror', None) not in _WIN_LOCK_ERRORS or attempt == len(_REPLACE_DELAYS):
-                    return {}
-                time.sleep(_REPLACE_DELAYS[attempt])
+                if getattr(error, 'winerror', None) in _WIN_LOCK_ERRORS and attempt < len(_REPLACE_DELAYS):
+                    time.sleep(_REPLACE_DELAYS[attempt])
+                    continue
+                if strict:
+                    raise
+                return {}
+            except OSError:
+                if strict:
+                    raise
+                return {}
             except Exception:
                 return {}
         return {}
@@ -116,7 +123,7 @@ def write_user_vars(
         if coerced is not None:
             cleaned[key] = coerced
     with _write_lock:
-        all_vars = _read_all(user_root)
+        all_vars = _read_all(user_root, strict=True)
         if cleaned:
             all_vars[spec.id] = cleaned
         else:

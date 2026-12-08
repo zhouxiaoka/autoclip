@@ -154,6 +154,92 @@ def test_ak_user_vars_read_all_waits_for_write_lock(tmp_path):
     assert result['data'] == {'accent': '#112233'}
 
 
+def test_ak_user_vars_write_aborts_without_clobbering_on_locked_read(tmp_path, monkeypatch):
+    root = tmp_path / 'templates'
+    spec_a = _sample_spec().model_copy(update={'id': 't_other'})
+    spec_b = _sample_spec().model_copy(update={'id': 't_current'})
+    user_vars.write_user_vars(spec_a, {'accent': '#112233'}, user_root=root)
+
+    vars_file = root / '.user-vars.json'
+    before_text = vars_file.read_text(encoding='utf-8')
+
+    attempts = {'n': 0}
+    sleeps: list[float] = []
+    orig_read_text = Path.read_text
+
+    def locked_read_text(self, *args, **kwargs):
+        if self == vars_file:
+            attempts['n'] += 1
+            err = PermissionError('Sharing violation')
+            err.winerror = 32
+            raise err
+        return orig_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_text', locked_read_text)
+    monkeypatch.setattr('time.sleep', lambda sec: sleeps.append(sec))
+
+    with pytest.raises(PermissionError):
+        user_vars.write_user_vars(spec_b, {'accent': '#FF6F59'}, user_root=root)
+
+    assert attempts['n'] == len(user_vars._REPLACE_DELAYS) + 1
+    assert len(sleeps) == len(user_vars._REPLACE_DELAYS)
+
+    # Read-only callers must still degrade safely to empty overrides / defaults.
+    assert user_vars.read_user_vars(spec_a.id, user_root=root) == {}
+    assert user_vars.resolved_vars(spec_a, user_root=root) == {'accent': '#5A8BFF'}
+
+    # Non-lock OSError must abort write immediately without sleeping.
+    sleeps.clear()
+
+    def io_err_read_text(self, *args, **kwargs):
+        if self == vars_file:
+            raise OSError('transient I/O failure')
+        return orig_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_text', io_err_read_text)
+    with pytest.raises(OSError):
+        user_vars.write_user_vars(spec_b, {'accent': '#FF6F59'}, user_root=root)
+    assert sleeps == []
+
+    # Restore real read_text and verify existing overrides were never clobbered.
+    monkeypatch.setattr(Path, 'read_text', orig_read_text)
+    assert vars_file.read_text(encoding='utf-8') == before_text
+    assert user_vars.read_user_vars(spec_a.id, user_root=root) == {'accent': '#112233'}
+    assert user_vars.read_user_vars(spec_b.id, user_root=root) == {}
+
+
+def test_ak_user_vars_write_recovers_after_transient_locked_read(tmp_path, monkeypatch):
+    root = tmp_path / 'templates'
+    spec_a = _sample_spec().model_copy(update={'id': 't_other'})
+    spec_b = _sample_spec().model_copy(update={'id': 't_current'})
+    user_vars.write_user_vars(spec_a, {'accent': '#112233'}, user_root=root)
+
+    vars_file = root / '.user-vars.json'
+    attempts = {'n': 0}
+    sleeps: list[float] = []
+    orig_read_text = Path.read_text
+
+    def flaky_read_text(self, *args, **kwargs):
+        if self == vars_file and attempts['n'] < 2:
+            attempts['n'] += 1
+            err = PermissionError('Sharing violation')
+            err.winerror = 32
+            raise err
+        return orig_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_text', flaky_read_text)
+    monkeypatch.setattr('time.sleep', lambda sec: sleeps.append(sec))
+
+    merged = user_vars.write_user_vars(spec_b, {'accent': '#FF6F59'}, user_root=root)
+    assert merged == {'accent': '#FF6F59'}
+    assert attempts['n'] == 2
+    assert len(sleeps) == 2
+
+    monkeypatch.setattr(Path, 'read_text', orig_read_text)
+    assert user_vars.read_user_vars(spec_a.id, user_root=root) == {'accent': '#112233'}
+    assert user_vars.read_user_vars(spec_b.id, user_root=root) == {'accent': '#FF6F59'}
+
+
 # ---------------------------------------------------------------------------
 # 3. #948 / #943 / #904: Multilingual packaging & OutputVariant schema sync
 # ---------------------------------------------------------------------------
