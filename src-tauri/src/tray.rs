@@ -20,6 +20,13 @@ fn labels(language: &str) -> [&'static str; 6] {
         "tr" => ["Pencereyi göster", "Pencereyi gizle", "Hizmeti başlat", "Hizmeti durdur", "Hizmeti yeniden başlat", "Çıkış"],
         "vi" => ["Hiện cửa sổ", "Ẩn cửa sổ", "Khởi động dịch vụ", "Dừng dịch vụ", "Khởi động lại dịch vụ", "Thoát"],
         "de" => ["Fenster anzeigen", "Fenster ausblenden", "Dienst starten", "Dienst stoppen", "Dienst neu starten", "Beenden"],
+        "it" => ["Mostra finestra", "Nascondi finestra", "Avvia servizio", "Arresta servizio", "Riavvia servizio", "Esci"],
+        "pl" => ["Pokaż okno", "Ukryj okno", "Uruchom usługę", "Zatrzymaj usługę", "Uruchom usługę ponownie", "Zakończ"],
+        "th" => ["แสดงหน้าต่าง", "ซ่อนหน้าต่าง", "เริ่มบริการ", "หยุดบริการ", "รีสตาร์ทบริการ", "ออก"],
+        "nl" => ["Venster tonen", "Venster verbergen", "Service starten", "Service stoppen", "Service herstarten", "Afsluiten"],
+        "uk" => ["Показати вікно", "Сховати вікно", "Запустити сервіс", "Зупинити сервіс", "Перезапустити сервіс", "Вийти"],
+        "hi" => ["विंडो दिखाएं", "विंडो छिपाएं", "सेवा शुरू करें", "सेवा रोकें", "सेवा पुनः प्रारंभ करें", "बंद करें"],
+        "ar" => ["إظهار النافذة", "إخفاء النافذة", "بدء الخدمة", "إيقاف الخدمة", "إعادة تشغيل الخدمة", "إنهاء"],
         _ => ["Show window", "Hide window", "Start service", "Stop service", "Restart service", "Quit"],
     }
 }
@@ -80,16 +87,19 @@ pub fn setup_system_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Erro
                     }
                 }
                 "start_backend" => {
-                    // 启动后端服务
-                    let backend_manager = app.state::<crate::BackendManager>();
-                    match backend_manager.start(app.app_handle().clone()) {
-                        Ok(_) => {
-                            println!("后端服务启动成功");
+                    // 启动后端服务（放到后台线程避免阻塞菜单事件主线程）
+                    let handle = app.app_handle().clone();
+                    std::thread::spawn(move || {
+                        let backend_manager = handle.state::<crate::BackendManager>();
+                        match backend_manager.start(handle.clone()) {
+                            Ok(_) => {
+                                println!("后端服务启动成功");
+                            }
+                            Err(e) => {
+                                eprintln!("后端服务启动失败: {}", e);
+                            }
                         }
-                        Err(e) => {
-                            eprintln!("后端服务启动失败: {}", e);
-                        }
-                    }
+                    });
                 }
                 "stop_backend" => {
                     // 停止后端服务（若有任务在跑，交由 QuitGuard 二次确认，避免误触中断制作）
@@ -105,4 +115,29 @@ pub fn setup_system_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Erro
         .build(app)?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::labels;
+
+    #[test]
+    fn all_20_ui_locales_have_native_tray_labels() {
+        let en = labels("en");
+        assert_eq!(en[0], "Show window");
+        assert_eq!(en[5], "Quit");
+
+        let non_english = [
+            "zh", "zh-TW", "ja", "ko", "es", "pt", "ru", "fr", "id", "tr", "vi", "de", "it",
+            "pl", "th", "nl", "uk", "hi", "ar",
+        ];
+        assert_eq!(non_english.len(), 19);
+        for lang in non_english {
+            let localized = labels(lang);
+            assert_ne!(localized, en, "locale {lang} must not fall back to English tray labels");
+            for item in localized {
+                assert!(!item.trim().is_empty(), "locale {lang} has empty tray label");
+            }
+        }
+    }
 }
