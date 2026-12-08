@@ -16,6 +16,7 @@ import hashlib
 import json
 import logging
 import math
+import os
 import re
 import shutil
 import struct
@@ -38,6 +39,41 @@ from backend.services.studio.motion_spec_v3 import (
 from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
 logger = logging.getLogger(__name__)
+_WIN_NO_WINDOW = int(getattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000))
+
+
+def _is_windows() -> bool:
+    return os.name == 'nt'
+
+
+def _run_ffmpeg(
+    cmd: list[str],
+    *,
+    timeout: float,
+    check: bool = True,
+    capture_output: bool = True,
+) -> subprocess.CompletedProcess:
+    """Run FFmpeg with mandatory timeout, Windows CREATE_NO_WINDOW, and project cancellation."""
+    from backend.core import project_cancellation
+
+    extra: dict[str, Any] = {}
+    if _is_windows():
+        extra['creationflags'] = _WIN_NO_WINDOW
+    if project_cancellation._current.get():
+        return project_cancellation.run(
+            cmd,
+            timeout=timeout,
+            check=check,
+            capture_output=capture_output,
+            **extra,
+        )
+    return subprocess.run(
+        cmd,
+        timeout=timeout,
+        check=check,
+        capture_output=capture_output,
+        **extra,
+    )
 
 ROOT = Path(__file__).resolve().parents[3]
 BUNDLED_KIT_DIR = ROOT / 'backend' / 'assets' / 'templates' / '_shared'
@@ -226,7 +262,7 @@ def sample_portrait_framing(
             return None
         sample_w, sample_h = 270, 480
         fps_sample = min(1.0, max_samples / max(1.0, duration))
-        proc = subprocess.run(
+        proc = _run_ffmpeg(
             [
                 get_ffmpeg_path(),
                 '-v', 'error',
@@ -441,7 +477,8 @@ def _render_kit_layer_ffv1(
     concat_txt.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
     out_mkv = work_dir / f'overlay_{layer}.mkv'
-    subprocess.run(
+    overlay_timeout = max(120.0, max(1.0, float(win_end) - float(win_start)) * 8.0 + 60.0)
+    _run_ffmpeg(
         [
             get_ffmpeg_path(), '-y', '-loglevel', 'error',
             '-f', 'concat', '-safe', '0', '-i', str(concat_txt),
@@ -450,6 +487,7 @@ def _render_kit_layer_ffv1(
             '-pix_fmt', 'yuva420p',
             str(out_mkv),
         ],
+        timeout=overlay_timeout,
         check=True,
     )
     return out_mkv
@@ -526,12 +564,22 @@ def _composite_motion_v3(
     else:
         cmd_prefix = [ffmpeg, '-y', '-loglevel', 'error', *ff_inputs, '-filter_complex', video_fc, '-map', '[vout]']
         tail = ['-an', str(dest_video)]
+    clip_duration = float((bundle.payload or {}).get('duration') or 60.0)
+    composite_timeout = max(180.0, max(1.0, clip_duration) * 10.0 + 60.0)
     try:
-        subprocess.run([*cmd_prefix, *video_encoder.h264_args(W, H, enc), *tail], check=True)
+        _run_ffmpeg(
+            [*cmd_prefix, *video_encoder.h264_args(W, H, enc), *tail],
+            timeout=composite_timeout,
+            check=True,
+        )
     except subprocess.CalledProcessError:
         if enc == video_encoder.SOFTWARE:
             raise
-        subprocess.run([*cmd_prefix, *video_encoder.h264_args(W, H, video_encoder.SOFTWARE), *tail], check=True)
+        _run_ffmpeg(
+            [*cmd_prefix, *video_encoder.h264_args(W, H, video_encoder.SOFTWARE), *tail],
+            timeout=composite_timeout,
+            check=True,
+        )
 
 
 def enhance_rendered_clip(
@@ -607,13 +655,17 @@ def enhance_rendered_clip(
             if enhanced_tmp.is_file() and enhanced_tmp.stat().st_size > 0:
                 staged = rendered_path.with_name(f'.{rendered_path.name}.motionv3.tmp')
                 try:
+                    from backend.services.studio import store as _studio_store
                     shutil.copy2(str(enhanced_tmp), str(staged))
-                    staged.replace(rendered_path)
+                    _studio_store._replace_state(staged, rendered_path)
                     return True
                 finally:
                     if staged.exists():
                         staged.unlink(missing_ok=True)
             return False
-    except Exception as exc:  # noqa: BLE001 — 100% silent fallback contract
+    except Exception as exc:  # noqa: BLE001 — 100% silent fallback contract (except cancellation)
+        from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
+        if isinstance(exc, (JobStopped, ProjectDeleted, ServiceRestarted)):
+            raise
         logger.warning('Motion Spec v3 pipeline degraded silently to classic render: %s', exc)
         return False

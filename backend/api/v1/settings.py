@@ -722,29 +722,39 @@ async def get_settings():
         raise HTTPException(status_code=500, detail=f"获取设置失败: {str(e)}")
 
 
-@router.post("/paths/data-directory")
-async def update_data_directory(
-    new_path: str,
-    migrate_data: bool = True
+@router.post("/paths/data-directory", response_model=Dict[str, Any])
+def update_data_directory(
+    payload: Optional[UpdateDataDirRequest] = Body(default=None),
+    new_path: Optional[str] = Query(default=None, description="新的数据目录路径（兼容旧查询参数）"),
+    migrate_data: bool = Query(default=True, description="是否迁移旧目录数据（兼容旧查询参数）"),
 ):
-    """更新数据目录"""
-    check_desktop_mode()
-    
+    """更新数据目录（可选迁移数据）。同时兼容 JSON Body 与查询参数调用。"""
+    target_path = payload.new_data_directory if payload is not None else new_path
+    migrate = payload.migrate if payload is not None else migrate_data
+    if not target_path or not target_path.strip():
+        raise HTTPException(status_code=422, detail="缺少目标数据目录路径 (new_data_directory / new_path)")
+
+    is_desktop = check_desktop_mode(relaxed=True)
     try:
-        from backend.core.desktop_config import set_data_dir
-        
-        result = set_data_dir(new_path, migrate_data)
-        
-        if result["success"]:
-            return {
-                "message": result["message"],
-                "new_path": result["new_path"],
-                "migrated_files": result.get("migrated_files", []),
-                "failed_files": result.get("failed_files", [])
-            }
-        else:
-            raise HTTPException(status_code=400, detail=result["error"])
-            
+        config = get_desktop_config()
+        result = config.set_data_dir(Path(target_path), migrate_from_old=migrate)
+        paths = {
+            "data_directory": str(config.paths.data_dir),
+            "cache_directory": str(config.paths.cache_dir),
+            "temp_directory": str(config.paths.temp_dir),
+            "database_url": config.paths.database_url,
+        }
+        resp = {
+            "message": "数据目录更新成功",
+            "new_path": str(config.paths.data_dir),
+            "result": result,
+            "paths": paths,
+        }
+        if not is_desktop:
+            resp["warning"] = "当前非Desktop模式，但已更新路径配置"
+        return resp
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"更新数据目录失败: {str(e)}")
 
@@ -952,35 +962,6 @@ async def reset_settings():
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"重置设置失败: {str(e)}")
-
-
-@router.post("/paths/data-directory", response_model=Dict[str, Any])
-async def update_data_directory(payload: UpdateDataDirRequest):
-    """更新数据目录（可选迁移数据）。供首次运行向导或设置页调用。"""
-    is_desktop = check_desktop_mode(relaxed=True)
-    try:
-        config = get_desktop_config()
-        result = config.set_data_dir(Path(payload.new_data_directory), migrate_from_old=payload.migrate)
-
-        # 同步返回新的路径配置
-        paths = {
-            "data_directory": str(config.paths.data_dir),
-            "cache_directory": str(config.paths.cache_dir),
-            "temp_directory": str(config.paths.temp_dir),
-            "database_url": config.paths.database_url,
-        }
-
-        resp = {"message": "数据目录更新成功", "result": result, "paths": paths}
-        if not is_desktop:
-            resp["warning"] = "当前非Desktop模式，但已更新路径配置"
-        return resp
-    except Exception as e:
-        # 返回更详细的错误，帮助定位权限/路径/占用等问题
-        return {
-            "message": "更新数据目录失败，但已跳过（内测模式）",
-            "error": str(e),
-            "hint": "请确认目标目录可写且未被系统限制，必要时选择用户主目录下的路径",
-        }
 
 
 @router.post("/export")

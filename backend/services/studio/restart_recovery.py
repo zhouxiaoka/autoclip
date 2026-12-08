@@ -196,28 +196,27 @@ def auto_resume_interrupted_projects(
             next_count = prior_count + 1
             idempotency_key = _auto_resume_key(parent_id or flow_key, next_count)
 
-            def _claim_auto_resume(data, *, _flow=flow_key):
+            def _record_auto_resume(data, *, _flow=flow_key, _key=idempotency_key):
+                receipt = attempts.by_key(data, _key) or attempts.current(data)
+                resolved_flow = (
+                    receipt['flow_id']
+                    if isinstance(receipt, dict) and receipt.get('flow_id')
+                    else _flow
+                )
                 existing = data.get('auto_resume') if isinstance(data.get('auto_resume'), dict) else {}
-                current_count = int(existing.get('count') or 0) if existing.get('flow_id') == _flow else 0
-                if current_count >= MAX_AUTO_RESUME_ATTEMPTS:
-                    return False
+                current_count = (
+                    int(existing.get('count') or 0)
+                    if existing.get('flow_id') in (_flow, resolved_flow)
+                    else 0
+                )
                 data['auto_resume'] = {
-                    'flow_id': _flow,
+                    'flow_id': resolved_flow,
                     'count': current_count + 1,
                     'last_at': store.now(),
                 }
                 return True
 
-            def _sync_claimed_flow(data, *, _key=idempotency_key):
-                receipt = attempts.by_key(data, _key) or attempts.current(data)
-                if isinstance(receipt, dict) and receipt.get('flow_id'):
-                    guard = data.get('auto_resume')
-                    if isinstance(guard, dict):
-                        guard['flow_id'] = receipt['flow_id']
-
             if jobs.resumable_failed_variants(state):
-                if not store.change(project_id, _claim_auto_resume):
-                    continue
                 retry = {
                     'parent_attempt_id': parent_id,
                     'key': idempotency_key,
@@ -225,7 +224,7 @@ def auto_resume_interrupted_projects(
                     'scope': 'failed_variants',
                 }
                 jobs.retry_failed_variants(project_id, retry=retry)
-                store.change(project_id, _sync_claimed_flow)
+                store.change(project_id, _record_auto_resume)
                 sync_project_completion(project_id)
                 resumed.append(project_id)
                 continue
@@ -236,8 +235,6 @@ def auto_resume_interrupted_projects(
                 preflight.check(
                     preflight.ResolvedInputs(video, video.parent / 'input.srt', entry='studio', goal=prefs.goal)
                 )
-                if not store.change(project_id, _claim_auto_resume):
-                    continue
                 retry = {
                     'parent_attempt_id': parent_id,
                     'key': idempotency_key,
@@ -251,7 +248,7 @@ def auto_resume_interrupted_projects(
                     browser=cfg.get('creative_browser'),
                     retry=retry,
                 )
-                store.change(project_id, _sync_claimed_flow)
+                store.change(project_id, _record_auto_resume)
                 resumed.append(project_id)
         except Exception as error:  # noqa: BLE001 - auto-resume must never block startup
             logger.warning('Studio auto-resume skipped %s: %s', project_id, type(error).__name__)

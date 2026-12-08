@@ -11,11 +11,13 @@ logger = logging.getLogger(__name__)
 
 
 def sync_project_completion(project_id, db=None):
-    # Serialize with re-screening so an old terminal cannot overwrite a new run.
+    # Read and compute the immutable terminal snapshot under the per-project lock,
+    # then RELEASE the file lock BEFORE opening/committing SQLite to prevent AB-BA
+    # lock inversion with routes that hold a SQLite session and touch the store.
     # A failed mirror must not turn an already saved video into a failed render;
     # project-list reads retry the mirror from the durable receipt.
-    with store.lock:
-        try:
+    try:
+        with store.project_lock(project_id):
             path = store.directory(project_id) / 'metadata' / 'studio.json'
             if not path.is_file():
                 return False
@@ -70,20 +72,22 @@ def sync_project_completion(project_id, db=None):
             # generation.status is the project-index source of truth. A terminal
             # receipt must leave SQLite even when analysis or variant rows lag.
             completed = sum(item.get('status') == 'completed' for item in variants)
+            draft_count = len(drafts)
             jobs = data.get('jobs') if isinstance(data.get('jobs'), list) else []
             attempts = data.get('attempts') if isinstance(data.get('attempts'), list) else []
             failure = _failure(generation, analysis, attempts) if outcome != 'completed' else (None, None, None, None, None, None, None)
             billable = _billable_before_failure(generation, analysis) if outcome != 'completed' else None
-            if db is not None:
-                return _update_index(project_id, db, outcome, completed, len(drafts), failure, billable, variants, jobs)
-            from backend.core.database import SessionLocal
-            with SessionLocal() as session:
-                return _update_index(project_id, session, outcome, completed, len(drafts), failure, billable, variants, jobs)
-        except (OSError, ValueError, SQLAlchemyError) as error:
-            if db is not None and isinstance(error, SQLAlchemyError):
-                db.rollback()
-            logger.warning('Studio project completion mirror deferred: %s', type(error).__name__)
-            return False
+
+        if db is not None:
+            return _update_index(project_id, db, outcome, completed, draft_count, failure, billable, variants, jobs)
+        from backend.core.database import SessionLocal
+        with SessionLocal() as session:
+            return _update_index(project_id, session, outcome, completed, draft_count, failure, billable, variants, jobs)
+    except (OSError, ValueError, SQLAlchemyError) as error:
+        if db is not None and isinstance(error, SQLAlchemyError):
+            db.rollback()
+        logger.warning('Studio project completion mirror deferred: %s', type(error).__name__)
+        return False
 
 
 _PLACEHOLDER_CODES = {'validation', 'multiple', 'unknown'}

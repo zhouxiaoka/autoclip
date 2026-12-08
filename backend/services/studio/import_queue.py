@@ -36,7 +36,7 @@ _VIDEO_EXTENSIONS = frozenset(
 )
 _ITEM_ID_PATTERN = re.compile(r"^[a-z0-9_-]{1,128}$")
 _TERMINAL = frozenset({"completed", "partial", "failed", "cancelled"})
-_PROJECT_TERMINAL = frozenset({"completed", "partial", "failed"})
+_PROJECT_TERMINAL = frozenset({"completed", "partial", "failed", "cancelled"})
 _UPLOADABLE = frozenset({"needs_source", "blocked", "failed"})
 _EDITABLE = frozenset({"needs_source", "uploading", "ready", "blocked", "failed"})
 _INIT_LOCK = ProcessLock(lambda: get_data_directory() / ".studio-import-queue-init.lock", timeout=20)
@@ -1113,7 +1113,8 @@ def _run_claimed(item: dict[str, Any]) -> None:
 
 def process_one() -> bool:
     """Claim and fully process one item. Returns whether work was claimed."""
-    item = _claim_next()
+    with _QUEUE_PROCESS_LOCK:
+        item = _claim_next()
     if item is None:
         return False
     _run_claimed(item)
@@ -1230,8 +1231,13 @@ def _reconcile_startup_locked(*, cleanup_uploads: bool = True) -> dict[str, Any]
         has_unknown = conn.execute("SELECT 1 FROM items WHERE status='unknown' LIMIT 1").fetchone() is not None
     finally:
         conn.close()
+    from backend.services.studio import store as _studio_store
+
+    worker_running = bool(_WORKER is not None and _WORKER.is_alive() and not _STOP.is_set())
+    if worker_running:
+        active = [item for item in active if item.get("claim_instance") != _studio_store.INSTANCE]
     reasons: dict[str, str] = {}
-    if control_row["last_instance"]:
+    if control_row["last_instance"] and not (worker_running and control_row["last_instance"] == _studio_store.INSTANCE):
         reasons[control_row["last_instance"]] = shutdown_marker.restart_reason(control_row["last_instance"])
     for item in active:
         instance = item.get("claim_instance")
@@ -1310,8 +1316,7 @@ def wake() -> None:
 def _worker_loop() -> None:
     while not _STOP.is_set():
         try:
-            with _QUEUE_PROCESS_LOCK:
-                did_work = process_one()
+            did_work = process_one()
         except Exception:
             logger.exception("Studio import queue worker failed")
             try:
