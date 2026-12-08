@@ -1,7 +1,10 @@
 from backend.services.studio import publishing
 
 
-def test_public_export_reconstructs_scene_offsets_without_exposing_snapshot(monkeypatch):
+def test_public_export_reconstructs_scene_offsets_without_exposing_snapshot(monkeypatch, tmp_path):
+    from backend.services.studio import jobs
+
+    monkeypatch.setattr(jobs, 'source', lambda _: tmp_path / 'missing-source.mp4')
     monkeypatch.setattr(publishing, 'export_cover_file', lambda *_: (_ for _ in ()).throw(FileNotFoundError()))
     job = {
         'job_id': 'a' * 32,
@@ -52,3 +55,23 @@ def test_public_export_reads_preview_offsets_previously_stored_in_result(monkeyp
     assert public['preview_timeline'] == spans
     assert public['result'] == {'duration': 3}
     assert job['result']['preview_timeline'] == spans
+
+
+def test_public_export_clamps_and_drops_legacy_scenes_before_computing_offsets(monkeypatch, tmp_path):
+    from backend.services import publish_export
+    from backend.services.studio import jobs
+
+    source = tmp_path / 'source.mp4'
+    source.touch()
+    monkeypatch.setattr(jobs, 'source', lambda _: source)
+    monkeypatch.setattr(publish_export, '_probe', lambda _: {'video_duration': 10, 'duration': 12})
+    monkeypatch.setattr(publishing, 'export_cover_file', lambda *_: tmp_path / 'missing.jpg')
+    job = {
+        'job_id': 'd' * 32,
+        'status': 'completed',
+        'title': 'Clamped export',
+        'snapshot': {'scenes': [{'start': 9, 'end': 11}, {'start': 10.5, 'end': 11}, {'start': 2, 'end': 3}]},
+        'result': {'duration': 2},
+    }
+
+    assert publishing.public_job('p1', job)['preview_timeline'] == [(9, 10, 0), (2, 3, 1)]

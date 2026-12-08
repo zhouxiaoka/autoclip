@@ -114,6 +114,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const publishJobId = searchParams.get('publish')
+  const openedExportId = searchParams.get('export') || undefined
   const templatesOn = useFlag('pkg_templates_v1') === true
   const nleExportOn = useFlag('studio_nle_export_v1') === true
   const variantId = searchParams.get('variant') || undefined
@@ -147,8 +148,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   const jobs = workspace.jobs.filter(j => j.draft_id === draftId)
   const selectedVariant = variantId ? workspace.output_variants?.find(v => v.id === variantId && v.draft_id === draftId) : undefined
-  const previewJob = useMemo(() => latestCompletedDraftExport(draftId, workspace.jobs, workspace.output_variants, variantId),
-    [draftId, workspace.jobs, workspace.output_variants, variantId])
+  const previewJob = useMemo(() => latestCompletedDraftExport(draftId, workspace.jobs, workspace.output_variants, variantId, openedExportId),
+    [draftId, workspace.jobs, workspace.output_variants, variantId, openedExportId])
   const showingExport = Boolean(previewJob && previewMode !== 'source')
   const exportSpans = previewJob?.preview_timeline
   const currentExportPlayback = exportPlayback?.jobId === previewJob?.job_id ? exportPlayback : undefined
@@ -600,7 +601,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     return distinctTemplates.size <= 1 ? pool[0] : undefined
   })()
   const effectiveTemplate = draft?.html_template || fallbackVariant?.html_template || 'classic'
-  const editJobId = searchParams.get('export') || selectedVariant?.render_job_id
+  const editJobId = jobs.some(job => job.job_id === openedExportId) ? openedExportId : previewJob?.job_id || selectedVariant?.render_job_id
   const versionJobs = editJobId ? jobs.filter(j => j.job_id === editJobId) : jobs
   const standalone = !workspace.output_variants?.some(item => item.draft_id === draftId)
   const exportState = draft ? draftExportState(draft, versionJobs, standalone) : undefined
@@ -995,7 +996,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
             editableTimeline={!showingExport}
             draft={draft}
             patch={patch}
-            scene={scene}
+            scene={showingExport ? undefined : scene}
             currentTime={inspectorTime}
             cues={cues}
             sourceCues={sourceCues}

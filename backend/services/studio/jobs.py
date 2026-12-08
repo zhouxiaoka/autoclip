@@ -1946,7 +1946,7 @@ def _variant_picture_layout(value, framing, use_html):
         return None
     if not use_html or framing == 'full_frame_captions':
         return value.get('layout')
-    if framing == 'full_frame' and value.get('layout') != 'crop':
+    if framing in ('full_frame', 'full_frame_pending') and value.get('layout') != 'crop':
         # Without a track, keep the speaker or slides in the frame while still painting the template.
         return 'blur'
     return 'crop'

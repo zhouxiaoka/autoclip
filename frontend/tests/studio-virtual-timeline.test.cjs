@@ -273,6 +273,7 @@ test('editing the stripped transcript retains hidden punctuation and timings', (
     { start: 2, end: 3, text: '“Second updated。”' },
   ])
   assert.equal(vt.upsertEditableCueText(draft, cues, cues[0], 'A fix').cues[0].text, 'A fix.')
+  assert.equal(vt.upsertEditableCueText(draft, cues, cues[0], '   '), null)
 })
 
 test('subtitle playback starts inside the first matching scene in playback order', () => {

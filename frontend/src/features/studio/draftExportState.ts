@@ -1,12 +1,16 @@
 import type { Draft, OutputVariant, RenderJob } from './types'
 
-/** Pick the newest playable export for this draft, including re-exports kept in its history. */
+/** Prefer an explicitly opened export, then the newest playable export in the draft's history. */
 export function latestCompletedDraftExport(
   draftId: string,
   jobs: RenderJob[],
   variants: OutputVariant[] = [],
   variantId?: string,
+  openedExportId?: string,
 ): RenderJob | undefined {
+  const opened = openedExportId && jobs.find(job =>
+    job.job_id === openedExportId && job.draft_id === draftId && job.status === 'completed')
+  if (opened) return opened
   const selected = variants.find(v => v.id === variantId && v.draft_id === draftId)
   const otherJobs = new Set(variants.filter(v => v.id !== selected?.id).map(v => v.render_job_id))
   return jobs.filter(job => {

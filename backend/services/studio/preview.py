@@ -1,5 +1,5 @@
 """Build streamable editor previews while keeping the source on its original clock."""
-from backend.core.failure_codes import UserFacingError
+from backend.core.failure_codes import UserFacingError, messages
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
@@ -21,6 +21,8 @@ _states = {}
 _PREVIEW_FORMAT = 'square-pixel-v1'
 _MOV_EXTENSIONS = {'.mp4', '.m4v', '.mov'}
 _AUTO_PREVIEW_BYTES = 128 * 1024 * 1024
+_AUTO_COPY_TIMEOUT = 30
+_DISK_RESERVE_BYTES = 32 * 1024 * 1024
 
 
 def _paths(project_id):
@@ -62,12 +64,12 @@ def _needs_preview(source):
     return False
 
 
-def _can_remux(source, output_dir):
+def _can_remux(source, free_bytes):
     if source.suffix.lower() not in _MOV_EXTENSIONS:
         return False
     from backend.services import render_limits
     try:
-        if shutil.disk_usage(output_dir).free < source.stat().st_size + 32 * 1024 * 1024:
+        if free_bytes < source.stat().st_size + _DISK_RESERVE_BYTES:
             return False
         cmd, priority = render_limits.low_priority([
             get_ffprobe_path(), '-v', 'error', '-show_entries',
@@ -102,19 +104,21 @@ def status(project_id):
     return {'status': 'idle', 'recommended': _needs_preview(source)}
 
 
-def start(project_id):
+def start(project_id, *, automatic=False):
     with _lock:
         source, output, token = _paths(project_id)
         current = status(project_id)
         if current['status'] in ('queued', 'running', 'completed'):
             return current
         if any(s['status'] in ('queued', 'running') for s in _states.values()):
+            if automatic:
+                return {'status': 'idle'}
             raise UserFacingError('已有兼容预览正在生成，请稍后重试')
         while len(_states) >= 64:
             del _states[next(iter(_states))]
         _states[token] = {'status': 'queued', 'project_id': project_id}
         try:
-            _executor.submit(_convert, project_id, source, output, token)
+            _executor.submit(_convert, project_id, source, output, token, automatic)
         except Exception:
             _states.pop(token, None)
             raise UserFacingError('兼容预览未能启动，请重试') from None
@@ -128,7 +132,7 @@ def ready_file(project_id):
     return output
 
 
-def _convert(project_id: str, source: Path, output: Path, token: str):
+def _convert(project_id: str, source: Path, output: Path, token: str, automatic: bool = False):
     temporary = output.with_name(f'{output.stem}.{uuid.uuid4().hex}.tmp.mp4')
     with _lock:
         _states[token] = {'status': 'running', 'project_id': project_id}
@@ -136,6 +140,14 @@ def _convert(project_id: str, source: Path, output: Path, token: str):
         with project_cancellation.bind(project_id):
             project_cancellation.checkpoint(project_id)
             output.parent.mkdir(parents=True, exist_ok=True)
+            free_bytes = shutil.disk_usage(output.parent).free
+            if free_bytes < _DISK_RESERVE_BYTES:
+                with _lock:
+                    _states[token] = (
+                        {'status': 'cancelled'} if automatic else
+                        {'status': 'failed', 'error': messages()['disk']}
+                    )
+                return
             from backend.services import render_limits
             base_cmd = [
                 get_ffmpeg_path(), '-nostdin', '-v', 'error', *render_limits.input_args(), '-i', str(source),
@@ -143,15 +155,20 @@ def _convert(project_id: str, source: Path, output: Path, token: str):
             ]
             muxer = ['-movflags', '+faststart', '-y', str(temporary)]
             copied = False
-            if _can_remux(source, output.parent):
+            if _can_remux(source, free_bytes):
                 cmd, priority = render_limits.low_priority([
                     *base_cmd, '-c', 'copy', '-max_interleave_delta', '500000', *muxer,
                 ])
                 try:
-                    project_cancellation.run(cmd, capture_output=True, check=True, timeout=180, **priority)
+                    timeout = _AUTO_COPY_TIMEOUT if automatic else 180
+                    project_cancellation.run(cmd, capture_output=True, check=True, timeout=timeout, **priority)
                     copied = temporary.is_file() and temporary.stat().st_size > 0
                 except (OSError, subprocess.SubprocessError):
                     pass  # A damaged/unsupported stream still gets the compatibility transcode.
+            if automatic and not copied:
+                with _lock:
+                    _states[token] = {'status': 'cancelled'}
+                return
             if not copied:
                 cmd, priority = render_limits.low_priority([
                     *base_cmd,

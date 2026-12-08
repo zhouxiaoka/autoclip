@@ -11,7 +11,7 @@ from pathlib import Path
 from backend.services.publish_export import ExportRequest, _build_filter, _load_srt_entries, _probe, resolve_cjk_font, slice_srt, subtitle_line_limit
 from backend.services.studio.caption_text import without_ending_punctuation
 from backend.services.studio.intelligence import text_json, validate_scenes
-from backend.services.studio.models import Draft
+from backend.services.studio.models import Draft, Scene
 from backend.services.studio.titles import template_filters
 from backend.services.studio import title_art
 from backend.services.studio import audio
@@ -277,25 +277,28 @@ def _source_duration_for_render(video: Path, info: dict) -> float:
     return duration
 
 
-def _clamp_scenes_to_video_stream(draft: Draft, info: dict) -> Draft:
+def clamp_scenes_to_video_stream(scenes: list[Scene], info: dict) -> list[Scene]:
     """Clamp scenes to the video stream end when audio/container outruns video frames."""
     try:
         video_dur = float(info.get('video_duration') or 0)
     except (TypeError, ValueError):
-        return draft
+        return scenes
     if not (math.isfinite(video_dur) and video_dur > 0):
-        return draft
-    if all(scene.end <= video_dur for scene in draft.scenes):
-        return draft
+        return scenes
+    if all(scene.end <= video_dur for scene in scenes):
+        return scenes
     clamped = []
-    for scene in draft.scenes:
+    for scene in scenes:
         if scene.end <= video_dur:
             clamped.append(scene)
         elif scene.start < video_dur - 0.1:
             clamped.append(scene.model_copy(update={'end': round(video_dur, 3)}))
-    if not clamped:
-        return draft
-    return draft.model_copy(update={'scenes': clamped})
+    return clamped or scenes
+
+
+def _clamp_scenes_to_video_stream(draft: Draft, info: dict) -> Draft:
+    scenes = clamp_scenes_to_video_stream(draft.scenes, info)
+    return draft if scenes is draft.scenes else draft.model_copy(update={'scenes': scenes})
 
 
 _VALID_MOTION_SKINS = ('kinetic_frameless', 'warm_paper_collage', 'swiss_editorial')

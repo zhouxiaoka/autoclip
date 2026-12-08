@@ -56,3 +56,8 @@ test('EditorInspector includes 9:16 vertical template cards, 3 lean MECE tabs (F
   assert.match(fullEditor, /onClick=\{\(\) => onPlaySubtitle\(cue\)\}/)
   assert.match(inspector, /fullTranscript && \(/)
 })
+
+test('export playback does not offer controls tied to the source shot', () => {
+  const editor = read('src/features/studio/StudioEditor.tsx')
+  assert.match(editor, /<EditorInspector[\s\S]+?scene=\{showingExport \? undefined : scene\}/)
+})

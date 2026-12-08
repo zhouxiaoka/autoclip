@@ -1,7 +1,10 @@
 """Expose a completed immutable Studio export to the shared publishing workflow."""
-from backend.core.failure_codes import UserFacingError
-import re
 import math
+import re
+from functools import lru_cache
+from pathlib import Path
+
+from backend.core.failure_codes import UserFacingError
 from backend.pipeline.quality import to_srt_time
 from backend.services.studio import store
 
@@ -19,9 +22,17 @@ def export_cover_file(project_id, job):
     return stored_path(root / (slot + '.json'), root / (slot + '.jpg'))
 
 
-def _legacy_preview_timeline(job):
+@lru_cache(maxsize=64)
+def _probe_legacy_source(path: Path, size: int, modified_ns: int) -> dict:
+    from backend.services.publish_export import _probe
+    return _probe(path)
+
+
+def _legacy_preview_timeline(project_id, job):
+    from backend.services.studio import jobs
     from backend.services.studio.models import Scene
     from backend.services.studio.packaging_render import timeline
+    from backend.services.studio.render import clamp_scenes_to_video_stream
 
     snapshot = job.get('snapshot') or {}
     try:
@@ -31,7 +42,15 @@ def _legacy_preview_timeline(job):
         ]
     except (KeyError, TypeError, ValueError):
         return []
-    return timeline(scenes)
+    if not scenes:
+        return []
+    try:
+        path = jobs.source(project_id)
+        stat = path.stat()
+    except (OSError, ValueError):
+        return timeline(scenes)
+    info = _probe_legacy_source(path, stat.st_size, stat.st_mtime_ns)
+    return timeline(clamp_scenes_to_video_stream(scenes, info))
 
 
 def public_job(project_id, job):
@@ -39,7 +58,7 @@ def public_job(project_id, job):
     if job.get('status') == 'completed' and re.fullmatch(r'[a-f0-9]{32}', job['job_id']):
         public['post'] = export_post(job)
         result = job.get('result') or {}
-        spans = job.get('preview_timeline') or result.get('preview_timeline') or _legacy_preview_timeline(job)
+        spans = job.get('preview_timeline') or result.get('preview_timeline') or _legacy_preview_timeline(project_id, job)
         if spans:
             public['preview_timeline'] = spans
         if 'preview_timeline' in result:

@@ -309,8 +309,9 @@ export function upsertEditableCueText(
   targetCue: { start: number; end: number; text: string },
   nextText: string,
 ): Packaging | null {
-  const cleaned = withHiddenPunctuation(targetCue.text, nextText.slice(0, 600), draft.strip_caption_punctuation)
-  if (!cleaned.trim()) return null
+  const edited = nextText.slice(0, 600)
+  if (!edited.trim()) return null
+  const cleaned = withHiddenPunctuation(targetCue.text, edited, draft.strip_caption_punctuation)
 
   const matchCue = (c: { start: number; end: number }) =>
     Math.abs(c.start - targetCue.start) < 0.02 && Math.abs(c.end - targetCue.end) < 0.02

@@ -81,16 +81,16 @@ def test_all_ranked_portrait_clips_use_the_selected_template(monkeypatch):
     assert landscape and all(draft['layout'] == 'fit' and 'html_template' not in variant and 'html_fallback' not in variant for _source, draft, variant in landscape)
 
 
-def test_missing_detector_keeps_html_full_bleed_and_classic_stays_window(monkeypatch):
+def test_missing_detector_keeps_the_full_picture_for_html_and_classic_stays_window(monkeypatch):
     scores = [('a', 3), ('b', 2), ('c', 1), ('d', 0)]
     _arm(monkeypatch, _drafts(scores), installed=False)
     html_rows = [row for row in _derive('editorial', ['douyin', 'tiktok']) if row[2]['strategy_id'] == 'douyin']
     assert html_rows[3][2]['html_template'] == 'editorial'
     assert html_rows[3][2]['framing'] == 'full_frame_pending'
-    assert html_rows[3][1]['layout'] == 'crop'
+    assert html_rows[3][1]['layout'] == 'blur'
     assert not html_rows[3][1]['scenes'][0].get('crop_track')
     tiktok = _derive('editorial', ['tiktok'])[-1]
-    assert tiktok[1]['layout'] == 'crop'
+    assert tiktok[1]['layout'] == 'blur'
     assert tiktok[2]['framing'] == 'full_frame_pending'
     assert tiktok[2]['html_template'] == 'editorial'
     classic = [row for row in _derive(None, ['douyin'])]

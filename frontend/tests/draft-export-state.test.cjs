@@ -68,3 +68,11 @@ test('preview keeps other variants out and includes a standalone re-export of th
  ]
  assert.equal(latest('d1',rows,variants,'selected').job_id,'re-export')
 })
+
+test('preview honors an explicitly opened completed export and defaults to the latest when it cannot play it', () => {
+ const latest=m.exports.latestCompletedDraftExport
+ const rows=[job('opened','completed',2,1),job('newest','completed',2,2),job('pending','running',3,3)]
+ assert.equal(latest('d1',rows,[],undefined,'opened').job_id,'opened')
+ assert.equal(latest('d1',rows,[],undefined,'pending').job_id,'newest')
+ assert.equal(latest('d1',rows,[],undefined,'missing').job_id,'newest')
+})
