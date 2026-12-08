@@ -1018,9 +1018,9 @@ def template_preview_asset(template_id: str, filename: str):
 @router.get('/{project_id}')
 def workspace(project_id: str, db: Session = Depends(get_db)):
     project = project_or_404(project_id, db)
-    from backend.services.studio import attempts
+    from backend.services.studio import attempts, legacy_migration
     from backend.services.studio import pipeline_resume, publishing
-    data = attempts.public_workspace(call(store.recover, project_id))
+    data = attempts.public_workspace(call(legacy_migration.ensure_legacy_migrated, project_id, db))
     resume_point = pipeline_resume.resume_point_for_project(project_id)
     config = project.processing_config or {}
     origin = 'obs' if config.get('import_source') == 'obs' else 'sample' if config.get('example') else 'user'
