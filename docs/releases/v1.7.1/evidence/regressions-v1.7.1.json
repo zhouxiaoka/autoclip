@@ -1,0 +1,25 @@
+{
+  "version": "1.7.1",
+  "tag": "v1.7.1",
+  "commit": "11afac08f5e9d2353297d9c668508e816bd714f6",
+  "build_run_id": 48121278357,
+  "internal_acceptance_run_id": 48121009611,
+  "desktop_build_ci": {
+    "run_id": 48121278357,
+    "jobs_passed": 22,
+    "jobs_failed": 0,
+    "smoke_windows_x64": "passed"
+  },
+  "pillars": {
+    "v171-p1-upgrade-legacy-zero-copy-migration-969": "Verified idempotent zero-copy SQLite Project+Clip+Collection->Studio migration on official macOS arm64 DMG and Windows x64 EXE.",
+    "v171-p2-single-track-studio-retirement-970": "Verified retired legacy modules absent (collections, pipeline_control, clip_service, collection_service, celery_app), 74 studio routes active, retired HTTP routes return 404 on both official packages.",
+    "v171-p3-durable-queue-restart-and-exdev-zip-971-916-973": "Verified SQLite durable import queue ledger, reconcile, EXDEV target-parent staging, kit ZIP, and zero orphans on both official packages.",
+    "v171-p4-win-playwright-acsvgkit-title-art-multilingual-955-962-966-872": "Verified Windows Playwright guard, corrupted user_vars abort, multilingual packaging, and interview_zh HTML template rendering with burned captions on both official packages.",
+    "v171-p5-llm-failover-endpoint-guard-and-sensevoice-954": "Verified provider endpoint mismatch guards, provider failover, and SenseVoice diagnostics on both official packages.",
+    "v171-p6-store-locks-and-clip-boundaries-953-958": "Verified per-project store locking and clip boundary protection on both official packages.",
+    "v171-p7-publish-connector-and-quick-output-973": "Verified live /publish/connectors HTTP 200 and quick-output runner on both official packages.",
+    "v171-p8-studio-editor-strip-punct-zh-script-945-974-952": "Verified StudioEditor source-preview HTTP 200, punctuation strip, zh script matching, and template restore on both official packages.",
+    "v171-p9-nle-edl-fcpxml-premiere-and-caption-guard-967-968": "Verified fractional-fps NLE EDL export and burned-caption guard on both official packages.",
+    "v171-p10-pr976-macos-cv2-subprocess-probe-and-watchdog-956-976": "Verified PR #976 subprocess cv2 probe and watchdog tolerance on both official packages; official macOS DMG clean first-import logged 0 watchdog failures, 0 ServiceRestarted, 0 ffprobe timeouts, 0 orphans."
+  }
+}
