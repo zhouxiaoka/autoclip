@@ -2,9 +2,9 @@ use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader};
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
@@ -19,11 +19,53 @@ const STARTUP_PORT_TIMEOUT: Duration = Duration::from_secs(35);
 #[cfg(unix)]
 const UNIX_GRACEFUL_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
 
-/// Health monitor polling interval, probe timeout, and consecutive failure threshold.
+/// Health monitor polling interval, probe timeout, startup grace window, and failure threshold.
 const HEALTH_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 const HEALTH_CHECK_TIMEOUT: Duration = Duration::from_secs(2);
+/// Grace period after `PORT=` is received during which `/health` probe failures do not
+/// trigger hung-process termination (FastAPI lifespan / SQLite migrations may block HTTP
+/// readiness for >20s on cold start or upgrade). Once `/health` succeeds at least once,
+/// normal `MAX_CONSECUTIVE_HEALTH_FAILURES` enforcement applies immediately.
+const HEALTH_STARTUP_GRACE_PERIOD: Duration = Duration::from_secs(90);
 const MAX_CONSECUTIVE_HEALTH_FAILURES: u8 = 3;
 const MAX_CRASH_ERROR_LEN: usize = 240;
+
+/// Coordinates process-tree teardown so a concurrent `stop_with_intent()` waits for an
+/// in-flight shutdown/reap to finish before returning `Ok(())`, and `start()` cannot
+/// reserve a new launch while teardown is still in progress.
+#[derive(Default)]
+struct TeardownGate {
+    in_progress: Mutex<bool>,
+    done: Condvar,
+}
+
+struct TeardownGuard<'a> {
+    gate: &'a TeardownGate,
+}
+
+impl TeardownGate {
+    fn acquire(&self) -> TeardownGuard<'_> {
+        let mut active = self.in_progress.lock().unwrap();
+        while *active {
+            active = self.done.wait(active).unwrap();
+        }
+        *active = true;
+        TeardownGuard { gate: self }
+    }
+
+    #[cfg(test)]
+    fn is_in_progress(&self) -> bool {
+        *self.in_progress.lock().unwrap()
+    }
+}
+
+impl Drop for TeardownGuard<'_> {
+    fn drop(&mut self) {
+        let mut active = self.gate.in_progress.lock().unwrap();
+        *active = false;
+        self.gate.done.notify_all();
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BackendStatus {
@@ -70,6 +112,9 @@ pub struct BackendManager {
     /// Bumped on every launch that gets past the early returns. A health loop from an
     /// older launch must not clear status or start another process after this moves.
     generation: Arc<AtomicU64>,
+    /// Serializes child termination/reaping and keeps concurrent stop/start calls waiting
+    /// until the previous process has exited.
+    teardown: Arc<TeardownGate>,
     #[cfg(windows)]
     job: Mutex<Option<crate::windows_job::BackendJob>>,
 }
@@ -92,35 +137,51 @@ impl BackendManager {
             crash_restarts: Arc::new(AtomicU8::new(0)),
             crash_recovery: Arc::new(AtomicBool::new(false)),
             generation: Arc::new(AtomicU64::new(0)),
+            teardown: Arc::new(TeardownGate::default()),
             #[cfg(windows)]
             job: Mutex::new(None),
         }
     }
 
+    /// Wait for any in-flight teardown to finish reaping the previous child, then atomically
+    /// reserve a new launch generation under canonical lock order (`teardown -> status`) so
+    /// two backend processes can never overlap. Returns `Ok(None)` when crash recovery yields
+    /// to an intentional stop.
+    fn begin_launch_after_teardown(&self, recovering: bool) -> Result<Option<u64>, String> {
+        let mut teardown_active = self.teardown.in_progress.lock().unwrap();
+        while *teardown_active {
+            if recovering && self.intentional_stop.load(Ordering::SeqCst) {
+                return Ok(None);
+            }
+            teardown_active = self.teardown.done.wait(teardown_active).unwrap();
+        }
+        let mut status = self.status.lock().unwrap();
+        // Re-check under the same lock stop_with_intent holds after it sets the flag.
+        if recovering && self.intentional_stop.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        if status.is_running {
+            return Err("后端服务已在运行".to_string());
+        }
+        if !recovering {
+            self.intentional_stop.store(false, Ordering::SeqCst);
+            self.crash_restarts.store(0, Ordering::SeqCst);
+        }
+        // Mark starting so concurrent start() calls fail fast without holding the mutex
+        // across launch-path probing (system_python) or process spawn.
+        status.is_running = true;
+        status.port = 0;
+        status.pid = None;
+        status.start_time = None;
+        status.crashed = false;
+        status.last_error = None;
+        Ok(Some(self.generation.fetch_add(1, Ordering::SeqCst) + 1))
+    }
+
     pub fn start(&self, app_handle: AppHandle) -> Result<(), String> {
         let recovering = self.crash_recovery.swap(false, Ordering::SeqCst);
-        let launch_generation = {
-            let mut status = self.status.lock().unwrap();
-            // Re-check under the same lock stop_with_intent holds after it sets the flag.
-            if recovering && self.intentional_stop.load(Ordering::SeqCst) {
-                return Ok(());
-            }
-            if status.is_running {
-                return Err("后端服务已在运行".to_string());
-            }
-            if !recovering {
-                self.intentional_stop.store(false, Ordering::SeqCst);
-                self.crash_restarts.store(0, Ordering::SeqCst);
-            }
-            // Mark starting so concurrent start() calls fail fast without holding the mutex
-            // across launch-path probing (system_python) or process spawn.
-            status.is_running = true;
-            status.port = 0;
-            status.pid = None;
-            status.start_time = None;
-            status.crashed = false;
-            status.last_error = None;
-            self.generation.fetch_add(1, Ordering::SeqCst) + 1
+        let Some(launch_generation) = self.begin_launch_after_teardown(recovering)? else {
+            return Ok(());
         };
 
         // 启动后端服务
@@ -268,6 +329,10 @@ impl BackendManager {
                     }
                 };
                 let pid = child.id();
+                // Bind stdout/stderr pipes directly to this launch BEFORE publishing `child` into
+                // `self.process` so an older launch's monitor thread can never steal a newer
+                // launch's pipes.
+                let (child_stdout, child_stderr) = take_child_pipes(&mut child);
                 let start_time = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .map(|duration| duration.as_secs())
@@ -303,6 +368,9 @@ impl BackendManager {
                 };
 
                 if !published {
+                    drop(child_stdout);
+                    drop(child_stderr);
+                    let _teardown = self.teardown.acquire();
                     #[cfg(windows)]
                     let terminated_tree = {
                         let owned = windows_job.is_some();
@@ -326,6 +394,7 @@ impl BackendManager {
                 // 启动端口读取和健康检查
                 let status_clone = self.status.clone();
                 let process_clone = self.process.clone();
+                let teardown_clone = self.teardown.clone();
                 let app_handle_clone = app_handle.clone();
                 let intentional = self.intentional_stop.clone();
                 let crash_restarts = self.crash_restarts.clone();
@@ -339,6 +408,7 @@ impl BackendManager {
                     Self::read_port_and_health_check(
                         status_clone,
                         process_clone,
+                        teardown_clone,
                         app_handle_clone,
                         intentional,
                         crash_restarts,
@@ -347,6 +417,8 @@ impl BackendManager {
                         launch_generation,
                         launch_markers,
                         launch_instance,
+                        child_stdout,
+                        child_stderr,
                     );
                 });
 
@@ -410,9 +482,10 @@ impl BackendManager {
 
     /// Terminate an unresponsive or startup-timed-out process tree during crash recovery
     /// without marking `intentional_stop`. Re-checks generation & intentional_stop inside the
-    /// canonical locks (status -> process -> job) before taking ownership so an older recovery
-    /// thread can never steal or kill a newer generation's child.
+    /// canonical locks (teardown -> status -> process -> job) before taking ownership so an
+    /// older recovery thread can never steal or kill a newer generation's child.
     fn terminate_hung_child_for_recovery(&self, launch_generation: u64) -> Option<std::process::ExitStatus> {
+        let _teardown = self.teardown.acquire();
         #[cfg(windows)]
         let (job_opt, child_opt) = {
             let _status = self.status.lock().unwrap();
@@ -466,6 +539,13 @@ impl BackendManager {
     /// to -pgid; Windows Job Object). Never holds status/process mutexes across blocking I/O.
     pub fn stop_with_intent(&self, intent: ShutdownIntent) -> Result<(), String> {
         // Before any lock, so a health-loop restart sees the quit immediately.
+        self.intentional_stop.store(true, Ordering::SeqCst);
+        // Serialize teardown and keep shutdown pending until any in-flight child reap finishes,
+        // so a concurrent second stop_with_intent() never returns Ok(()) while the child is
+        // still alive and start() cannot launch a second overlapping backend.
+        let _teardown = self.teardown.acquire();
+        // Re-assert intentional_stop once we own teardown in case a manual start() cleared it
+        // between our initial store and waking from an earlier teardown.
         self.intentional_stop.store(true, Ordering::SeqCst);
         let stop_generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
 
@@ -737,9 +817,11 @@ impl BackendManager {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn read_port_and_health_check(
         status: Arc<Mutex<BackendStatus>>,
         process: Arc<Mutex<Option<Child>>>,
+        teardown: Arc<TeardownGate>,
         app_handle: AppHandle,
         intentional_stop: Arc<AtomicBool>,
         crash_restarts: Arc<AtomicU8>,
@@ -748,16 +830,9 @@ impl BackendManager {
         launch_generation: u64,
         marker_dir: Option<PathBuf>,
         instance_id: String,
+        stdout: Option<ChildStdout>,
+        stderr: Option<ChildStderr>,
     ) {
-        let (stdout, stderr) = {
-            let mut process_guard = process.lock().unwrap();
-            if let Some(child) = process_guard.as_mut() {
-                (child.stdout.take(), child.stderr.take())
-            } else {
-                (None, None)
-            }
-        };
-
         if let Some(stderr) = stderr {
             thread::spawn(move || {
                 let reader = BufReader::new(stderr);
@@ -798,6 +873,7 @@ impl BackendManager {
             launch_generation,
         ) {
             StartupPortWait::Port(port) => {
+                let port_received_at = std::time::Instant::now();
                 let backend_status = {
                     let mut status_guard = status.lock().unwrap();
                     if launch_replaced(&generation, launch_generation)
@@ -835,6 +911,7 @@ impl BackendManager {
                         launch_generation,
                         markers_health,
                         instance_health,
+                        port_received_at,
                     );
                 });
             }
@@ -844,6 +921,7 @@ impl BackendManager {
                     &app_handle,
                     &status,
                     &process,
+                    &teardown,
                     &intentional_stop,
                     &crash_restarts,
                     &crash_recovery,
@@ -868,6 +946,7 @@ impl BackendManager {
                     &app_handle,
                     &status,
                     &process,
+                    &teardown,
                     &intentional_stop,
                     &crash_restarts,
                     &crash_recovery,
@@ -886,12 +965,44 @@ impl BackendManager {
     /// Reap a child whose stdout closed before printing `PORT=`.
     /// Waiting briefly avoids a race where EOF arrives before the OS marks the child exited,
     /// which would otherwise leave `status.is_running = true, port = 0` permanently stuck.
+    /// Re-checks launch ownership (`generation`) and `intentional_stop` inside the `process`
+    /// lock on every poll and before `.take()` so a stale EOF reaper can never kill a newer
+    /// launch's process group.
     fn wait_for_early_exit(
         process: &Arc<Mutex<Option<Child>>>,
+        teardown: &Arc<TeardownGate>,
+        intentional_stop: &Arc<AtomicBool>,
+        generation: &Arc<AtomicU64>,
+        launch_generation: u64,
     ) -> (bool, Option<std::process::ExitStatus>) {
-        for attempt in 0..40 {
+        Self::wait_for_early_exit_with_budget(
+            process,
+            teardown,
+            intentional_stop,
+            generation,
+            launch_generation,
+            40,
+            Duration::from_millis(50),
+        )
+    }
+
+    fn wait_for_early_exit_with_budget(
+        process: &Arc<Mutex<Option<Child>>>,
+        teardown: &Arc<TeardownGate>,
+        intentional_stop: &Arc<AtomicBool>,
+        generation: &Arc<AtomicU64>,
+        launch_generation: u64,
+        attempts: usize,
+        poll_interval: Duration,
+    ) -> (bool, Option<std::process::ExitStatus>) {
+        for attempt in 0..attempts {
             let poll = {
                 let mut process_guard = process.lock().unwrap();
+                if launch_replaced(generation, launch_generation)
+                    || intentional_stop.load(Ordering::SeqCst)
+                {
+                    return (false, None);
+                }
                 if let Some(child) = process_guard.as_mut() {
                     match child.try_wait() {
                         Ok(None) => None,
@@ -911,12 +1022,22 @@ impl BackendManager {
             if let Some(result) = poll {
                 return result;
             }
-            if attempt < 39 {
-                thread::sleep(Duration::from_millis(50));
+            if attempt + 1 < attempts {
+                thread::sleep(poll_interval);
             }
         }
-        // Stdout closed without emitting PORT= and the process still did not exit; kill & reap it.
-        let child_opt = process.lock().unwrap().take();
+        // Stdout closed without emitting PORT= and the process still did not exit; kill & reap it
+        // only while this launch still owns `process` and no intentional stop is active.
+        let _teardown = teardown.acquire();
+        let child_opt = {
+            let mut process_guard = process.lock().unwrap();
+            if launch_replaced(generation, launch_generation)
+                || intentional_stop.load(Ordering::SeqCst)
+            {
+                return (false, None);
+            }
+            process_guard.take()
+        };
         if let Some(mut child) = child_opt {
             #[cfg(unix)]
             let _ = terminate_unix_process_group(&mut child, UNIX_GRACEFUL_SHUTDOWN_TIMEOUT);
@@ -934,6 +1055,7 @@ impl BackendManager {
         app_handle: &AppHandle,
         status: &Arc<Mutex<BackendStatus>>,
         process: &Arc<Mutex<Option<Child>>>,
+        teardown: &Arc<TeardownGate>,
         intentional_stop: &Arc<AtomicBool>,
         crash_restarts: &Arc<AtomicU8>,
         crash_recovery: &Arc<AtomicBool>,
@@ -947,9 +1069,18 @@ impl BackendManager {
     ) {
         let (exited, exit_status) = match already_reaped {
             Some(st) => (true, st),
-            None => Self::wait_for_early_exit(process),
+            None => Self::wait_for_early_exit(
+                process,
+                teardown,
+                intentional_stop,
+                generation,
+                launch_generation,
+            ),
         };
-        if !exited || launch_replaced(generation, launch_generation) {
+        if !exited
+            || launch_replaced(generation, launch_generation)
+            || intentional_stop.load(Ordering::SeqCst)
+        {
             return;
         }
         let already = crash_restarts.load(Ordering::SeqCst);
@@ -994,6 +1125,7 @@ impl BackendManager {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn health_check_loop(
         app_handle: AppHandle,
         status: Arc<Mutex<BackendStatus>>,
@@ -1005,8 +1137,13 @@ impl BackendManager {
         launch_generation: u64,
         marker_dir: Option<PathBuf>,
         instance_id: String,
+        port_received_at: std::time::Instant,
     ) {
-        let mut consecutive_health_failures: u8 = 0;
+        let mut health_state = HealthMonitorState::new(
+            port_received_at,
+            HEALTH_STARTUP_GRACE_PERIOD,
+            MAX_CONSECUTIVE_HEALTH_FAILURES,
+        );
         loop {
             thread::sleep(HEALTH_CHECK_INTERVAL);
             if launch_replaced(&generation, launch_generation) {
@@ -1028,6 +1165,11 @@ impl BackendManager {
             let mut unresponsive_failure = false;
             let mut process_exited = {
                 let mut process_guard = process.lock().unwrap();
+                if launch_replaced(&generation, launch_generation)
+                    || intentional_stop.load(Ordering::SeqCst)
+                {
+                    break;
+                }
                 if let Some(ref mut child) = process_guard.as_mut() {
                     match child.try_wait() {
                         Ok(Some(st)) => {
@@ -1047,30 +1189,45 @@ impl BackendManager {
                 }
             };
 
-            // 进程仍在运行时，探测 HTTP /health；连续失败达到阈值则主动回收并走有界重启。
+            // 进程仍在运行时，探测 HTTP /health；启动迁移宽限期内（首次 /health 成功前且未满
+            // HEALTH_STARTUP_GRACE_PERIOD）不因探测失败杀进程，超过阈值后再主动回收并走有界重启。
             if !process_exited && port > 0 {
                 if probe_backend_health(port, HEALTH_CHECK_TIMEOUT) {
-                    consecutive_health_failures = 0;
+                    health_state.record_success();
                     crash_restarts.store(0, Ordering::SeqCst);
                     continue;
                 }
-                consecutive_health_failures = consecutive_health_failures.saturating_add(1);
-                eprintln!(
-                    "后端健康检查失败 ({}/{}): 端口 {} 无响应",
-                    consecutive_health_failures, MAX_CONSECUTIVE_HEALTH_FAILURES, port
-                );
-                if consecutive_health_failures < MAX_CONSECUTIVE_HEALTH_FAILURES {
-                    continue;
+                match health_state.record_failure(std::time::Instant::now()) {
+                    HealthFailureAction::WaitStartupGrace => {
+                        eprintln!(
+                            "后端启动宽限期内健康检查暂未就绪（已等待 {}s / {}s，端口 {}）",
+                            port_received_at.elapsed().as_secs(),
+                            HEALTH_STARTUP_GRACE_PERIOD.as_secs(),
+                            port
+                        );
+                        continue;
+                    }
+                    HealthFailureAction::Retry => {
+                        eprintln!(
+                            "后端健康检查失败 ({}/{}): 端口 {} 无响应",
+                            health_state.consecutive_failures(),
+                            MAX_CONSECUTIVE_HEALTH_FAILURES,
+                            port
+                        );
+                        continue;
+                    }
+                    HealthFailureAction::TerminateAndRecover => {
+                        eprintln!(
+                            "后端健康检查连续失败 {} 次，终止无响应进程并尝试恢复",
+                            health_state.consecutive_failures()
+                        );
+                    }
                 }
                 if intentional_stop.load(Ordering::SeqCst)
                     || launch_replaced(&generation, launch_generation)
                 {
                     break;
                 }
-                eprintln!(
-                    "后端健康检查连续失败 {} 次，终止无响应进程并尝试恢复",
-                    consecutive_health_failures
-                );
                 exit_status = app_handle
                     .state::<BackendManager>()
                     .terminate_hung_child_for_recovery(launch_generation);
@@ -1138,6 +1295,73 @@ impl BackendManager {
     }
 }
 
+
+/// Take a freshly spawned child's stdout and stderr pipes before publishing `Child` into
+/// shared state, guaranteeing each launch's monitor thread reads exclusively from its own child.
+fn take_child_pipes(child: &mut Child) -> (Option<ChildStdout>, Option<ChildStderr>) {
+    (child.stdout.take(), child.stderr.take())
+}
+
+/// Tracks `/health` probe outcomes for a single backend launch.
+///
+/// Before `/health` has succeeded at least once, probe failures do not trigger hung-process
+/// termination until `startup_grace` has elapsed (giving synchronous SQLite migrations /
+/// `Base.metadata.create_all` room to complete). Once `/health` has returned 2xx at least once,
+/// `max_consecutive_failures` applies immediately.
+#[derive(Debug, Clone)]
+pub(crate) struct HealthMonitorState {
+    started_at: std::time::Instant,
+    startup_grace: Duration,
+    max_consecutive_failures: u8,
+    ever_healthy: bool,
+    consecutive_failures: u8,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HealthFailureAction {
+    WaitStartupGrace,
+    Retry,
+    TerminateAndRecover,
+}
+
+impl HealthMonitorState {
+    pub(crate) fn new(
+        started_at: std::time::Instant,
+        startup_grace: Duration,
+        max_consecutive_failures: u8,
+    ) -> Self {
+        Self {
+            started_at,
+            startup_grace,
+            max_consecutive_failures,
+            ever_healthy: false,
+            consecutive_failures: 0,
+        }
+    }
+
+    pub(crate) fn record_success(&mut self) {
+        self.ever_healthy = true;
+        self.consecutive_failures = 0;
+    }
+
+    pub(crate) fn record_failure(&mut self, now: std::time::Instant) -> HealthFailureAction {
+        self.consecutive_failures = self.consecutive_failures.saturating_add(1);
+        if !self.ever_healthy
+            && now.saturating_duration_since(self.started_at) < self.startup_grace
+        {
+            return HealthFailureAction::WaitStartupGrace;
+        }
+        if self.consecutive_failures < self.max_consecutive_failures {
+            HealthFailureAction::Retry
+        } else {
+            HealthFailureAction::TerminateAndRecover
+        }
+    }
+
+    pub(crate) fn consecutive_failures(&self) -> u8 {
+        self.consecutive_failures
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShutdownIntent {
@@ -1943,5 +2167,394 @@ mod shutdown_intent_tests {
         assert!(mgr.terminate_hung_child_for_recovery(2).is_some());
         assert!(started.elapsed() < Duration::from_secs(2));
         assert!(mgr.process.lock().unwrap().is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pipes_are_bound_before_publishing_child_and_never_stolen() {
+        use std::io::{BufRead, BufReader};
+        use std::process::{Command, Stdio};
+
+        let mgr = super::BackendManager::new();
+
+        // Launch A takes its own pipes before Child A is stored in `mgr.process`.
+        let mut child_a = Command::new("/bin/sh")
+            .args(["-c", "echo PORT=18181"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let (stdout_a, stderr_a) = super::take_child_pipes(&mut child_a);
+        assert!(stdout_a.is_some() && stderr_a.is_some());
+        assert!(child_a.stdout.is_none() && child_a.stderr.is_none());
+        *mgr.process.lock().unwrap() = Some(child_a);
+
+        // Launch B replaces `mgr.process` after taking its own pipes.
+        let mut child_b = Command::new("/bin/sh")
+            .args(["-c", "echo PORT=29292"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let (stdout_b, stderr_b) = super::take_child_pipes(&mut child_b);
+        assert!(stdout_b.is_some() && stderr_b.is_some());
+        let old_a = mgr.process.lock().unwrap().replace(child_b);
+        if let Some(mut a) = old_a {
+            let _ = a.wait();
+        }
+
+        // Launch A's monitor reads exclusively from A's pipe; Launch B's pipe stays intact.
+        let mut line_a = String::new();
+        BufReader::new(stdout_a.unwrap()).read_line(&mut line_a).unwrap();
+        assert_eq!(line_a.trim(), "PORT=18181");
+
+        let mut line_b = String::new();
+        BufReader::new(stdout_b.unwrap()).read_line(&mut line_b).unwrap();
+        assert_eq!(line_b.trim(), "PORT=29292");
+
+        if let Some(mut b) = mgr.process.lock().unwrap().take() {
+            let _ = b.wait();
+        }
+
+        // Source contract: start() binds pipes before publishing `process`, and
+        // read_port_and_health_check() never takes pipes out of `self.process`.
+        let src = include_str!("backend_manager.rs");
+        let start_fn = &src[src.find("pub fn start").unwrap()..src.find("pub fn record_start_failure").unwrap()];
+        let take_pos = start_fn.find("take_child_pipes(&mut child)").unwrap();
+        let publish_pos = start_fn.find("*process = unpublished_child.take();").unwrap();
+        assert!(take_pos < publish_pos, "pipes must be taken before publishing child");
+
+        let read_fn = &src[src.find("fn read_port_and_health_check").unwrap()..src.find("fn wait_for_early_exit").unwrap()];
+        assert!(!read_fn.contains("child.stdout.take()"), "monitor must not steal stdout from shared process");
+        assert!(!read_fn.contains("child.stderr.take()"), "monitor must not steal stderr from shared process");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn early_eof_reaper_checks_generation_and_intentional_stop_before_taking_child() {
+        use std::os::unix::process::CommandExt;
+        use std::process::{Command, Stdio};
+        use std::sync::atomic::Ordering;
+
+        let mgr = super::BackendManager::new();
+        mgr.generation.store(2, Ordering::SeqCst);
+
+        let mut cmd = Command::new("/bin/sleep");
+        cmd.arg("30").stdout(Stdio::null()).stderr(Stdio::null());
+        unsafe {
+            cmd.pre_exec(|| {
+                if libc::setpgid(0, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let child = cmd.spawn().unwrap();
+        let pid = child.id();
+        *mgr.process.lock().unwrap() = Some(child);
+
+        // 1) Stale generation 1 must not poll/take/kill generation 2's running child.
+        let (exited, status) = super::BackendManager::wait_for_early_exit_with_budget(
+            &mgr.process,
+            &mgr.teardown,
+            &mgr.intentional_stop,
+            &mgr.generation,
+            1,
+            3,
+            Duration::from_millis(15),
+        );
+        assert!(!exited && status.is_none());
+        assert_eq!(mgr.process.lock().unwrap().as_ref().unwrap().id(), pid);
+        assert!(mgr.process.lock().unwrap().as_mut().unwrap().try_wait().unwrap().is_none());
+
+        // 2) Intentional stop on current generation 2 must also leave child for stop_with_intent().
+        mgr.intentional_stop.store(true, Ordering::SeqCst);
+        let (exited, status) = super::BackendManager::wait_for_early_exit_with_budget(
+            &mgr.process,
+            &mgr.teardown,
+            &mgr.intentional_stop,
+            &mgr.generation,
+            2,
+            3,
+            Duration::from_millis(15),
+        );
+        assert!(!exited && status.is_none());
+        assert!(mgr.process.lock().unwrap().as_mut().unwrap().try_wait().unwrap().is_none());
+
+        // 3) Generation changes mid-poll -> bails out before `.take()`, child stays alive.
+        mgr.intentional_stop.store(false, Ordering::SeqCst);
+        let gen_bumper = mgr.generation.clone();
+        let bumper = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(45));
+            gen_bumper.store(3, Ordering::SeqCst);
+        });
+        let (exited, status) = super::BackendManager::wait_for_early_exit_with_budget(
+            &mgr.process,
+            &mgr.teardown,
+            &mgr.intentional_stop,
+            &mgr.generation,
+            2,
+            20,
+            Duration::from_millis(20),
+        );
+        bumper.join().unwrap();
+        assert!(!exited && status.is_none());
+        assert_eq!(mgr.process.lock().unwrap().as_ref().unwrap().id(), pid);
+        assert!(mgr.process.lock().unwrap().as_mut().unwrap().try_wait().unwrap().is_none());
+
+        // 4) Current generation 3 with intentional_stop=false reaps hung child cleanly.
+        let (exited, status) = super::BackendManager::wait_for_early_exit_with_budget(
+            &mgr.process,
+            &mgr.teardown,
+            &mgr.intentional_stop,
+            &mgr.generation,
+            3,
+            2,
+            Duration::from_millis(15),
+        );
+        assert!(exited && status.is_some());
+        assert!(mgr.process.lock().unwrap().is_none());
+    }
+
+    #[cfg(unix)]
+    fn spawn_slow_sigterm_child(delay_secs: &str) -> std::process::Child {
+        use std::io::{BufRead, BufReader};
+        use std::os::unix::process::CommandExt;
+        use std::process::{Command, Stdio};
+
+        let script = format!(
+            "trap 'sleep {delay_secs}; exit 0' TERM; echo ready; while true; do sleep 0.05; done"
+        );
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", &script])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        unsafe {
+            cmd.pre_exec(|| {
+                if libc::setpgid(0, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let mut child = cmd.spawn().unwrap();
+        let mut ready = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut ready)
+            .unwrap();
+        assert_eq!(ready.trim(), "ready");
+        child
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn concurrent_stop_waits_for_in_flight_teardown_until_child_exits() {
+        use std::sync::atomic::Ordering;
+        use std::sync::Arc;
+
+        let mgr = Arc::new(super::BackendManager::new());
+        let child = spawn_slow_sigterm_child("0.4");
+        let pid = child.id() as libc::pid_t;
+        {
+            let mut status = mgr.status.lock().unwrap();
+            status.is_running = true;
+            status.pid = Some(child.id());
+            *mgr.process.lock().unwrap() = Some(child);
+            mgr.generation.store(1, Ordering::SeqCst);
+        }
+
+        let mgr1 = mgr.clone();
+        let stop1 = thread::spawn(move || mgr1.stop_with_intent(ShutdownIntent::UserQuit));
+
+        // Wait until first stop has claimed teardown while child is still gracefully exiting.
+        let wait_deadline = Instant::now() + Duration::from_secs(2);
+        while !mgr.teardown.is_in_progress() {
+            assert!(Instant::now() < wait_deadline, "first stop never entered teardown");
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(unsafe { libc::kill(pid, 0) }, 0, "child should still be alive during teardown");
+
+        // Second concurrent stop must block until the first teardown finishes reaping `child`.
+        let second_started = Instant::now();
+        let stop2_res = mgr.stop_with_intent(ShutdownIntent::UserQuit);
+        let second_elapsed = second_started.elapsed();
+        assert!(stop2_res.is_ok());
+        assert!(stop1.join().unwrap().is_ok());
+
+        // When second stop returns Ok(()), the child must already be completely reaped (ESRCH).
+        assert_ne!(unsafe { libc::kill(pid, 0) }, 0, "child must have exited before second stop returned");
+        assert_eq!(
+            std::io::Error::last_os_error().raw_os_error(),
+            Some(libc::ESRCH)
+        );
+        assert!(
+            second_elapsed >= Duration::from_millis(200),
+            "second stop returned too early ({second_elapsed:?}) before teardown finished"
+        );
+        assert!(!mgr.get_status().is_running);
+        assert!(mgr.process.lock().unwrap().is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn start_waits_for_in_flight_teardown_and_recovery_yields_to_stop() {
+        use std::sync::atomic::Ordering;
+        use std::sync::Arc;
+
+        let mgr = Arc::new(super::BackendManager::new());
+        let child = spawn_slow_sigterm_child("0.4");
+        let pid = child.id() as libc::pid_t;
+        {
+            let mut status = mgr.status.lock().unwrap();
+            status.is_running = true;
+            status.pid = Some(child.id());
+            *mgr.process.lock().unwrap() = Some(child);
+            mgr.generation.store(1, Ordering::SeqCst);
+        }
+
+        let mgr_stop = mgr.clone();
+        let stop_handle = thread::spawn(move || mgr_stop.stop_with_intent(ShutdownIntent::UserQuit));
+
+        let wait_deadline = Instant::now() + Duration::from_secs(2);
+        while !mgr.teardown.is_in_progress() {
+            assert!(Instant::now() < wait_deadline, "stop never entered teardown");
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(unsafe { libc::kill(pid, 0) }, 0, "child should still be alive during teardown");
+
+        // Crash recovery yields immediately when an intentional stop is in flight.
+        assert_eq!(mgr.begin_launch_after_teardown(true).unwrap(), None);
+
+        // Manual start must wait until teardown finishes reaping `child` so two backends never overlap.
+        let mgr_start = mgr.clone();
+        let start_started = Instant::now();
+        let start_handle = thread::spawn(move || {
+            let gen = mgr_start.begin_launch_after_teardown(false).unwrap();
+            let child_alive_at_reserve = unsafe { libc::kill(pid, 0) } == 0;
+            (gen, child_alive_at_reserve)
+        });
+
+        let (reserved_gen, child_alive_at_reserve) = start_handle.join().unwrap();
+        let start_elapsed = start_started.elapsed();
+        assert!(stop_handle.join().unwrap().is_ok());
+
+        assert!(reserved_gen.is_some(), "manual start should reserve a launch after teardown finishes");
+        assert!(
+            !child_alive_at_reserve,
+            "old backend child must already be dead before new launch is reserved"
+        );
+        assert!(
+            start_elapsed >= Duration::from_millis(200),
+            "start reserved too early ({start_elapsed:?}) while teardown was in flight"
+        );
+        assert!(mgr.get_status().is_running);
+    }
+
+    #[test]
+    fn teardown_gate_serializes_concurrent_acquires_and_blocks_launch() {
+        use std::sync::Arc;
+
+        let mgr = Arc::new(super::BackendManager::new());
+        let first_guard = mgr.teardown.acquire();
+        assert!(mgr.teardown.is_in_progress());
+
+        let (acquired_tx, acquired_rx) = mpsc::channel();
+        let mgr_second = mgr.clone();
+        let second_teardown = thread::spawn(move || {
+            let _g = mgr_second.teardown.acquire();
+            acquired_tx.send(Instant::now()).unwrap();
+        });
+
+        let (launched_tx, launched_rx) = mpsc::channel();
+        let mgr_start = mgr.clone();
+        let start_waiter = thread::spawn(move || {
+            let gen = mgr_start.begin_launch_after_teardown(false).unwrap();
+            launched_tx.send((Instant::now(), gen)).unwrap();
+        });
+
+        // Neither the second teardown nor a manual start may proceed while the first guard is held.
+        assert!(acquired_rx.recv_timeout(Duration::from_millis(80)).is_err());
+        assert!(launched_rx.recv_timeout(Duration::from_millis(40)).is_err());
+
+        let released_at = Instant::now();
+        drop(first_guard);
+
+        let second_acquired_at = acquired_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        let (launched_at, gen) = launched_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        second_teardown.join().unwrap();
+        start_waiter.join().unwrap();
+
+        assert!(second_acquired_at >= released_at);
+        assert!(launched_at >= released_at);
+        assert!(gen.is_some());
+        assert!(!mgr.teardown.is_in_progress());
+        assert!(mgr.get_status().is_running);
+    }
+
+    #[test]
+    fn health_monitor_honors_startup_grace_before_first_healthy_probe() {
+        use super::{HealthFailureAction, HealthMonitorState, HEALTH_STARTUP_GRACE_PERIOD};
+
+        assert!(
+            HEALTH_STARTUP_GRACE_PERIOD >= Duration::from_secs(60),
+            "startup grace must be generous enough for slow migrations"
+        );
+
+        let t0 = Instant::now();
+
+        // 1) Never healthy yet: >3 consecutive failures inside 90s grace must NOT terminate.
+        let mut cold_start = HealthMonitorState::new(t0, Duration::from_secs(90), 3);
+        for secs in [5, 10, 15, 25, 45, 89] {
+            assert_eq!(
+                cold_start.record_failure(t0 + Duration::from_secs(secs)),
+                HealthFailureAction::WaitStartupGrace,
+                "must not kill backend at +{secs}s inside startup grace"
+            );
+        }
+        // Once grace window elapses with >= 3 consecutive failures and still unhealthy -> recover.
+        assert_eq!(
+            cold_start.record_failure(t0 + Duration::from_secs(90)),
+            HealthFailureAction::TerminateAndRecover
+        );
+
+        // 2) Once /health succeeds at least once, normal 3-failure threshold applies immediately
+        //    even if still within the original 90s window.
+        let mut recovered_then_hung = HealthMonitorState::new(t0, Duration::from_secs(90), 3);
+        for secs in [5, 10, 15, 20] {
+            assert_eq!(
+                recovered_then_hung.record_failure(t0 + Duration::from_secs(secs)),
+                HealthFailureAction::WaitStartupGrace
+            );
+        }
+        recovered_then_hung.record_success();
+        assert_eq!(recovered_then_hung.consecutive_failures(), 0);
+        assert_eq!(
+            recovered_then_hung.record_failure(t0 + Duration::from_secs(30)),
+            HealthFailureAction::Retry
+        );
+        assert_eq!(
+            recovered_then_hung.record_failure(t0 + Duration::from_secs(35)),
+            HealthFailureAction::Retry
+        );
+        assert_eq!(
+            recovered_then_hung.record_failure(t0 + Duration::from_secs(40)),
+            HealthFailureAction::TerminateAndRecover
+        );
+
+        // 3) Sleep/wake edge case: first failure occurs after grace window already elapsed ->
+        //    still requires 3 consecutive failures rather than killing on a single transient miss.
+        let mut post_sleep = HealthMonitorState::new(t0, Duration::from_secs(90), 3);
+        assert_eq!(
+            post_sleep.record_failure(t0 + Duration::from_secs(100)),
+            HealthFailureAction::Retry
+        );
+        assert_eq!(
+            post_sleep.record_failure(t0 + Duration::from_secs(105)),
+            HealthFailureAction::Retry
+        );
+        assert_eq!(
+            post_sleep.record_failure(t0 + Duration::from_secs(110)),
+            HealthFailureAction::TerminateAndRecover
+        );
     }
 }
