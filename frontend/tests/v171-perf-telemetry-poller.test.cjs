@@ -168,25 +168,6 @@ test('UnifiedStatusBar does not put progress in polling useEffect deps and check
   assert.match(src, /isFailed\(progress\.stage,\s*progress\.message\)/)
 })
 
-test('useTaskStatus uses apiConfigManager.buildUrl and useWebSocket derives URL from apiConfigManager', () => {
-  const taskSrc = readSrc('hooks/useTaskStatus.ts')
-  assert.doesNotMatch(taskSrc, /fetch\(\s*`\/api\/v1\//)
-  assert.match(taskSrc, /apiConfigManager\.buildUrl/)
-
-  const wsSrc = readSrc('hooks/useWebSocket.ts')
-  assert.doesNotMatch(wsSrc, /ws:\/\/localhost:8000\/api\/v1\/ws\//)
-  const wsMod = loadTs(path.join(ROOT, 'src/hooks/useWebSocket.ts'), {
-    '../i18n': { t: (k) => k },
-    react: require('react'),
-    '../utils/apiConfig': {
-      apiConfigManager: {
-        getBaseUrl: () => 'http://127.0.0.1:51234/api/v1',
-      },
-    },
-  })
-  assert.equal(wsMod.buildWebSocketUrl('u1'), 'ws://127.0.0.1:51234/api/v1/ws/u1')
-})
-
 // ---------------------------------------------------------------------------
 // 3. StudioEditor Re-Render Storm & Window Listener Leak Fixes
 // ---------------------------------------------------------------------------

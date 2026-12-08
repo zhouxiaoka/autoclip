@@ -512,7 +512,17 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
         try:
             # get_project_directory() would recreate the folder; remove_files never creates it.
             from backend.core.project_cancellation import remove_files
-            if remove_files(project_id):
+            from backend.services.studio import store
+            try:
+                plock = store.project_lock(project_id)
+            except Exception:
+                plock = None
+            if plock is not None:
+                with plock:
+                    removed = remove_files(project_id)
+            else:
+                removed = remove_files(project_id)
+            if removed:
                 logger.info(f"删除项目目录: {project_id}")
             else:
                 logger.info(f"项目目录不存在或暂时无法清空: {project_id}")

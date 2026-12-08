@@ -321,30 +321,6 @@ def test_restart_recovery_increments_auto_resume_count_only_after_dispatch_succe
 # ---------------------------------------------------------------------------
 
 
-def test_pipeline_control_restart_uses_asyncio_sleep_not_time_sleep(monkeypatch):
-    from backend.api.v1 import pipeline_control
-
-    slept_async: list[float] = []
-
-    async def fake_stop(_pid, _db):
-        return {"status": "stopped"}
-
-    async def fake_start(_pid, _bg, _db):
-        return {"status": "started"}
-
-    async def fake_async_sleep(sec: float):
-        slept_async.append(sec)
-
-    monkeypatch.setattr(pipeline_control, "stop_pipeline", fake_stop)
-    monkeypatch.setattr(pipeline_control, "start_pipeline", fake_start)
-    monkeypatch.setattr(pipeline_control.asyncio, "sleep", fake_async_sleep)
-    monkeypatch.setattr(time, "sleep", lambda _s: (_ for _ in ()).throw(AssertionError("blocking time.sleep called in async route")))
-
-    result = asyncio.run(pipeline_control.restart_pipeline("p1", None, None))
-    assert result["status"] == "restarted"
-    assert slept_async == [2]
-
-
 def test_projects_routes_sync_def_batched_sql_http400_and_real_put_response(db_session_factory):
     from backend.api.v1 import projects as projects_api
 

@@ -6,28 +6,22 @@ import React, { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Navigate } from 'react-router-dom'
 import { message } from 'antd'
 import dayjs from 'dayjs'
-import { useProjectStore, Collection } from '../store/useProjectStore'
+import { useProjectStore } from '../store/useProjectStore'
 import { projectApi, speechApi } from '../services/api'
 import StudioResults from '../features/studio/StudioResults'
 import { needsImportConfirmation } from '../features/studio/importRouting'
-import { studioApi, errorText } from '../features/studio/api'
+import { errorText } from '../features/studio/api'
 import LlmKeyFailureEmpty from '../components/LlmKeyFailureEmpty'
 import { classifyLlmKeyFailure, llmFailureText } from '../utils/llmFailure'
 import { classifyTimelineEmpty } from '../utils/timelineFailure'
 import SubtitleFailureEmpty from '../components/SubtitleFailureEmpty'
 import { classifySubtitleFailure, type SubtitleFailureKind } from '../utils/subtitleFailure'
 import { failureAction, isTranscriptionInstall } from '../features/studio/failureAction'
-import ClipCard from '../components/ClipCard'
-import CollectionCard from '../components/CollectionCard'
-import CollectionPreviewModal from '../components/CollectionPreviewModal'
-import CreateCollectionModal from '../components/CreateCollectionModal'
-import { useCollectionVideoDownload } from '../hooks/useCollectionVideoDownload'
-import { ProjectTaskManager } from '../components/ProjectTaskManager'
 import FeedbackDialog from '../components/FeedbackDialog'
 import DiagnosticsDialog from '../features/diagnostics/DiagnosticsDialog'
 import FailureHint from '../features/diagnostics/FailureHint'
 import { nextLiveFailure } from '../features/diagnostics/failureHintPolicy'
-import { Btn, Icon, Segmented, parseTimecode, fmtDuration } from '../ui'
+import { Btn, Icon, Segmented } from '../ui'
 import { openExternalLink } from '../utils/externalLinks'
 import { flagAssigned, useFlag } from '../analytics/flags'
 import { trackLegacyEntry } from '../analytics/studio'
@@ -37,17 +31,7 @@ const ProjectDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const workbenchOn = useFlag('studio_workbench_v2') === true
-  const {
-    currentProject,
-    setCurrentProject,
-    upsertProject,
-    updateCollection,
-    addCollection,
-    deleteCollection,
-    removeClipFromCollection,
-    reorderCollectionClips,
-    addClipToCollection
-  } = useProjectStore()
+  const { currentProject, setCurrentProject, upsertProject } = useProjectStore()
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -69,17 +53,12 @@ const ProjectDetailPage: React.FC = () => {
     trackExperience('example_project_viewed', { ...workflow.context(id), material_origin: 'sample' })
   }, [exampleVisible, id])
   const [statusLoading, setStatusLoading] = useState(false)
-  const [showCreateCollection, setShowCreateCollection] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
-  const [showCollectionDetail, setShowCollectionDetail] = useState(false)
-  const [selectedCollection, setSelectedCollection] = useState<Collection | null>(null)
-  const { generateAndDownloadCollectionVideo } = useCollectionVideoDownload()
 
   useEffect(() => {
     if (!id) return
-    loadProject()
-    loadProcessingStatus()
+    void loadProject()
     return () => { loadVersion.current += 1 }
   }, [id])
 
@@ -89,7 +68,6 @@ const ProjectDetailPage: React.FC = () => {
     : classifySubtitleFailure(currentProject?.error_message, currentProject?.error_code)
   const [refinedSubtitle, setRefinedSubtitle] = useState<{ id?: string; kind: SubtitleFailureKind } | null>(null)
   useEffect(() => {
-    // 1.3.2 只留下一句「本地转写没有生成结果」。升级后按这台机器现在的 Whisper 状态说清楚下一步。
     if (subtitleKind !== 'subtitle_unknown' || !currentProject?.id) return
     const projectId = currentProject.id
     let cancelled = false
@@ -121,32 +99,8 @@ const ProjectDetailPage: React.FC = () => {
     try {
       const project = await projectApi.getProject(id)
       if (version !== loadVersion.current) return
-      if (project.status === 'completed') {
-        try {
-          let clipsIncomplete = false
-          const [clips, collections] = await Promise.all([
-            projectApi.getClips(id, () => { clipsIncomplete = true }),
-            projectApi.getCollections(id)
-          ])
-          if (version !== loadVersion.current) return
-          const previousClips = currentProject?.id === id ? currentProject.clips : project.clips
-          const projectWithData = {
-            ...project, clips: clipsIncomplete && !clips.length ? previousClips || [] : clips,
-            clipsIncomplete, collections: collections || [],
-          }
-          setCurrentProject(projectWithData)
-          // 同步更新项目列表，避免页面与列表状态漂移
-          upsertProject(projectWithData)
-        } catch (err) {
-          if (version !== loadVersion.current) return
-          console.error('Failed to load clips/collections:', err)
-          setCurrentProject(project)
-          upsertProject(project)
-        }
-      } else {
-        setCurrentProject(project)
-        upsertProject(project)
-      }
+      setCurrentProject(project)
+      upsertProject(project)
     } catch (err) {
       if (version !== loadVersion.current) return
       setError(errorText(err))
@@ -155,27 +109,18 @@ const ProjectDetailPage: React.FC = () => {
     }
   }
 
-  const loadProcessingStatus = async () => {
+  const handleStartProcessing = async () => {
     if (!id) return
     setStatusLoading(true)
     try {
-      await projectApi.getProcessingStatus(id)
-    } catch (err) {
-      console.error('Failed to load processing status:', err)
-    } finally {
-      setStatusLoading(false)
-    }
-  }
-
-  const handleStartProcessing = async () => {
-    if (!id) return
-    try {
       await projectApi.startProcessing(id)
       message.success(t("开始处理"))
-      loadProcessingStatus()
+      await loadProject()
     } catch (err) {
       console.error('Failed to start processing:', err)
       message.error(t("启动处理失败"))
+    } finally {
+      setStatusLoading(false)
     }
   }
 
@@ -185,7 +130,6 @@ const ProjectDetailPage: React.FC = () => {
     try {
       await projectApi.retryProcessing(id)
       message.success(t("已重新开始处理"))
-      loadProcessingStatus()
       await loadProject()
     } catch (err) {
       console.error('Failed to retry processing:', err)
@@ -193,89 +137,6 @@ const ProjectDetailPage: React.FC = () => {
     } finally {
       setStatusLoading(false)
     }
-  }
-
-  const handleCreateCollection = async (title: string, summary: string, clipIds: string[]) => {
-    if (!id) return
-    try {
-      await addCollection(id, {
-        id: `collection_${Date.now()}`,
-        collection_title: title,
-        collection_summary: summary,
-        clip_ids: clipIds,
-        collection_type: 'manual',
-        created_at: new Date().toISOString()
-      })
-      setShowCreateCollection(false)
-      message.success(t("合集创建成功"))
-    } catch (err) {
-      console.error('Failed to create collection:', err)
-      message.error(t("创建合集失败"))
-    }
-  }
-
-  const handleViewCollection = (collection: Collection) => {
-    setSelectedCollection(collection)
-    setShowCollectionDetail(true)
-  }
-
-  const handleRemoveClipFromCollection = async (collectionId: string, clipId: string): Promise<void> => {
-    if (!id) return
-    try {
-      await removeClipFromCollection(id, collectionId, clipId)
-      message.success(t("切片已从合集中移除"))
-    } catch (err) {
-      console.error('Failed to remove clip from collection:', err)
-      message.error(t("移除切片失败"))
-    }
-  }
-
-  const handleDeleteCollection = async (collectionId: string) => {
-    if (!id) return
-    try {
-      await deleteCollection(id, collectionId)
-      setShowCollectionDetail(false)
-      setSelectedCollection(null)
-      message.success(t("合集已删除"))
-    } catch (err) {
-      console.error('Failed to delete collection:', err)
-      message.error(t("删除合集失败"))
-    }
-  }
-
-  const handleReorderCollectionClips = async (collectionId: string, newClipIds: string[]): Promise<void> => {
-    if (!id) return
-    try {
-      await reorderCollectionClips(id, collectionId, newClipIds)
-      message.success(t("合集顺序已更新"))
-    } catch (err) {
-      console.error('Failed to reorder collection clips:', err)
-      message.error(t("更新合集顺序失败"))
-    }
-  }
-
-  const handleAddClipToCollection = async (collectionId: string, clipIds: string[]): Promise<void> => {
-    if (!id) return
-    try {
-      await addClipToCollection(id, collectionId, clipIds)
-      message.success(t("切片已添加到合集"))
-    } catch (err) {
-      console.error('Failed to add clip to collection:', err)
-      message.error(t("添加切片失败"))
-    }
-  }
-
-  const createDraft = async (clipIds: string[], title: string) => {
-    try {
-      const draft = await studioApi.create(id!, clipIds, title, true)
-      navigate(`/project/${id}/studio/${draft.id}`)
-    } catch (e) { message.error(errorText(e)) }
-  }
-
-  const getSortedClips = () => {
-    if (!currentProject?.clips) return []
-    const clips = [...currentProject.clips]
-    return clips.sort((a, b) => b.final_score - a.final_score)
   }
 
   if (loading) {
@@ -302,14 +163,6 @@ const ProjectDetailPage: React.FC = () => {
 
   if (needsImportConfirmation(currentProject)) return <Navigate to={`/import/${id}`} replace />
 
-  const clips = currentProject.clips || []
-  const collections = currentProject.collections || []
-  const totalClipSec = clips.reduce((s, c) => s + Math.max(0, parseTimecode(c.end_time) - parseTimecode(c.start_time)), 0)
-  const sortedCollections = [...collections].sort((a, b) => {
-    const ta = a.created_at ? new Date(a.created_at).getTime() : 0
-    const tb = b.created_at ? new Date(b.created_at).getTime() : 0
-    return tb - ta
-  })
   const isExample = !!(currentProject.settings?.example || currentProject.processing_config?.example)
   const sourceHost = (() => { try { return currentProject.source_url ? new URL(currentProject.source_url).hostname.replace(/^www\./, '') : '' } catch { return '' } })()
   const isVisual = !!currentProject.settings?.smart_import || !!currentProject.processing_config?.smart_import || ['highlight', 'promo'].includes(currentProject.settings?.creative?.goal || currentProject.processing_config?.creative?.goal)
@@ -333,7 +186,6 @@ const ProjectDetailPage: React.FC = () => {
 
   return (
     <div className="ac-page">
-      {/* 页头：返回 · 标题 · mono 元信息 */}
       <header>
         <button className="ac-back" onClick={() => navigate('/')}>
           <Icon.Back />{t("项目")}</button>
@@ -341,17 +193,8 @@ const ProjectDetailPage: React.FC = () => {
           <div style={{ minWidth: 0 }}>
             <h1 className="ac-title">{currentProject.name}</h1>
             <div className="ac-meta">
-              {isVisual ? <span>{t('智能制作')}</span> : isCompleted ? (
-                <>
-                  {!currentProject.clipsIncomplete && <><span>{t("切片数量", { count: clips.length })}</span><span className="dot" /></>}
-                  <span>{t("合集数量", { count: collections.length })}</span>
-                  {!currentProject.clipsIncomplete && totalClipSec > 0 && (
-                    <>
-                      <span className="dot" />
-                      <span>{t("共")} <span className="ac-mono">{fmtDuration(totalClipSec)}</span></span>
-                    </>
-                  )}
-                </>
+              {isVisual || isCompleted ? (
+                <span>{t('智能制作')}</span>
               ) : (
                 <span>{currentProject.status === 'pending' ? t("等待处理") : isFailed ? t("处理失败") : t("处理中")}</span>
               )}
@@ -408,57 +251,12 @@ const ProjectDetailPage: React.FC = () => {
         </div>
       </header>
 
-      {currentProject.clipsIncomplete && <div role="status" className="studio-actions">
-        <span>{t('切片列表未加载完整。')}</span>
-        <Btn size="sm" onClick={() => void loadProject()}>{t('重试')}</Btn>
-      </div>}
       {liveFailure && <FailureHint active project={currentProject} />}
       {isCompleted || isVisual ? (
         <StudioResults
           key={currentProject.id}
           project={currentProject}
-          onCreateCollection={() => setShowCreateCollection(true)}
           onReload={loadProject}
-          renderClipList={workspace => (
-            <>
-              {sortedCollections.map(collection => <CollectionCard key={collection.id} collection={collection} clips={clips}
-                onView={handleViewCollection}
-                onEdit={() => createDraft(collection.clip_ids, collection.collection_title)}
-                onUpdate={(collectionId, updates) => updateCollection(currentProject.id, collectionId, updates)}
-                onGenerateVideo={async collectionId => { const c = collections.find(x => x.id === collectionId); if(c) await generateAndDownloadCollectionVideo(currentProject.id, collectionId, c.collection_title) }}
-                onDelete={handleDeleteCollection} />)}
-              {getSortedClips().map(clip => {
-                const clipTitle = clip.title || clip.generated_title || ''
-                const matchedDraft = [...workspace.drafts]
-                  .sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''))
-                  .find(d => d.scenes.some(sc => sc.label === clip.title) || (clipTitle && d.title === clipTitle))
-                const matchedJob = matchedDraft
-                  ? [...workspace.jobs]
-                    .filter(j => j.draft_id === matchedDraft.id && j.status === 'completed')
-                    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))[0]
-                  : undefined
-                return (
-                  <ClipCard
-                    key={clip.id}
-                    clip={clip}
-                    projectId={currentProject.id}
-                    draft={matchedDraft}
-                    completedJob={matchedJob}
-                    onEdit={() => {
-                      if (matchedDraft) {
-                        navigate(`/project/${currentProject.id}/studio/${matchedDraft.id}${matchedJob ? `?export=${encodeURIComponent(matchedJob.job_id)}` : ''}`)
-                      } else {
-                        void createDraft([clip.id], clip.generated_title || clip.title || t('新成片'))
-                      }
-                    }}
-                    videoUrl={projectApi.getClipVideoUrl(currentProject.id, clip.id, clip.title || clip.generated_title)}
-                    onDownload={clipId => projectApi.downloadVideo(currentProject.id, clipId)}
-                    onClipUpdate={(clipId, updates) => setCurrentProject({...currentProject, clips: clips.map(c => c.id === clipId ? {...c, ...updates} : c)})}
-                  />
-                )
-              })}
-            </>
-          )}
         />
       ) : isFailed && shownSubtitleKind ? (
         <SubtitleFailureEmpty
@@ -488,38 +286,15 @@ const ProjectDetailPage: React.FC = () => {
           )}
         </div>
       ) : (
-        <div style={{ marginTop: 32 }}>
-          <ProjectTaskManager projectId={currentProject.id} projectName={currentProject.name} />
-          <div className="ac-empty" style={{ marginTop: 24 }}>
-            <b>{t("还在处理中")}</b>{t("完成后这里会出现切片与合集。")}</div>
-        </div>
+        <StudioResults
+          key={currentProject.id}
+          project={currentProject}
+          onReload={loadProject}
+        />
       )}
 
       <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} context={failureContext} />
       <DiagnosticsDialog open={diagnosticsOpen} onClose={() => setDiagnosticsOpen(false)} projectId={currentProject.id} />
-
-      <CreateCollectionModal
-        visible={showCreateCollection}
-        clips={clips}
-        onCancel={() => setShowCreateCollection(false)}
-        onCreate={handleCreateCollection}
-      />
-
-      <CollectionPreviewModal
-        visible={showCollectionDetail}
-        collection={selectedCollection}
-        clips={clips}
-        projectId={currentProject.id}
-        onClose={() => {
-          setShowCollectionDetail(false)
-          setSelectedCollection(null)
-        }}
-        onUpdateCollection={(collectionId, updates) => updateCollection(currentProject.id, collectionId, updates)}
-        onRemoveClip={handleRemoveClipFromCollection}
-        onReorderClips={handleReorderCollectionClips}
-        onDelete={handleDeleteCollection}
-        onAddClip={handleAddClipToCollection}
-      />
     </div>
   )
 }

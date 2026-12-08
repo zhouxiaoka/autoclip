@@ -7,17 +7,8 @@ collections as SQLAlchemy ``Clip`` / ``Collection`` rows plus ``output/clips/*.m
 When such a project is opened in Studio, ``ensure_legacy_migrated`` projects its historical
 clips and collections into valid Studio ``Draft`` records and zero-copy completed ``jobs``
 (hard-linking existing project-confined ``.mp4`` files into ``output/studio/<job_id>.mp4``),
-stamping ``legacy_migrated_at`` so repeated reads are O(1) and subsequent user edits or
-deletions in Studio are never overwritten.
-
-Invariants:
-- Never mutates or deletes original ``Clip`` / ``Collection`` rows or legacy ``.mp4`` files.
-- Never opens or settles Studio ``attempts`` / ``generation`` / ``analysis`` records, so
-  PostHog v4 success-rate and failure-attribution telemetry is never polluted.
-- Strictly confines linked media paths to ``project_dir`` or ``<data_dir>/output`` (refusing
-  symlinks and out-of-tree paths).
-- Performs SQLite reads and media probing outside ``store.project_lock(project_id)`` to
-  preserve ``db -> store.project_lock`` lock ordering (#953).
+stamping ``legacy_migrated_at`` once all drafts and available media jobs are persisted so
+repeated reads are O(1) and subsequent user edits or deletions in Studio are never overwritten.
 """
 
 from __future__ import annotations
@@ -54,6 +45,16 @@ def _iso_or_now(value: Any, fallback: str) -> str:
     if isinstance(value, str) and value.strip():
         return value.strip()
     return fallback
+
+
+def _finite_score(value: Any) -> float:
+    if value is None or isinstance(value, bool):
+        return 0.0
+    try:
+        score = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    return score if math.isfinite(score) else 0.0
 
 
 def _parse_seconds(raw: Any, fallback: float = 0.0) -> float:
@@ -95,13 +96,45 @@ def _is_confined_mp4(candidate: Path, allowed_roots: tuple[Path, ...]) -> bool:
     return False
 
 
-def _materialize_studio_video(src: Path, dst: Path) -> bool:
-    """Hardlink ``src`` to ``dst`` (falling back to ``copy2`` across filesystems) without altering ``src``."""
+def _confined_studio_output_dir(project_dir: Path) -> Path | None:
+    """Validate and create ``<project_dir>/output/studio`` without traversing symlinks."""
     try:
-        if dst.is_file() and not dst.is_symlink() and dst.stat().st_size > 0:
+        if project_dir.is_symlink() or not project_dir.is_dir():
+            return None
+        canon_root = project_dir.resolve()
+        current = canon_root
+        for part in ("output", "studio"):
+            nxt = current / part
+            if nxt.is_symlink():
+                return None
+            if not nxt.exists():
+                nxt.mkdir(parents=False, exist_ok=True)
+            if nxt.is_symlink() or not nxt.is_dir():
+                return None
+            resolved_nxt = nxt.resolve()
+            try:
+                resolved_nxt.relative_to(canon_root)
+            except ValueError:
+                return None
+            current = resolved_nxt
+        return current
+    except OSError:
+        return None
+
+
+def _materialize_studio_video(src: Path, project_dir: Path, filename: str) -> bool:
+    """Hardlink ``src`` into confined ``<project_dir>/output/studio/<filename>`` without altering ``src``."""
+    studio_dir = _confined_studio_output_dir(project_dir)
+    if studio_dir is None:
+        logger.warning("Refusing unconfined studio output dir under %s", project_dir)
+        return False
+    dst = studio_dir / filename
+    tmp = dst.with_suffix(f".{os.getpid()}.part.mp4")
+    try:
+        if dst.is_symlink():
+            return False
+        if dst.is_file() and dst.stat().st_size > 0:
             return True
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        tmp = dst.with_suffix(f".{os.getpid()}.part.mp4")
         tmp.unlink(missing_ok=True)
         try:
             os.link(src, tmp)
@@ -114,6 +147,11 @@ def _materialize_studio_video(src: Path, dst: Path) -> bool:
             "Could not materialize legacy video %s -> %s: %s", src.name, dst.name, exc
         )
         return False
+    finally:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _probe_optional(video: Path | None) -> dict[str, Any]:
@@ -144,23 +182,44 @@ def _sanitize_tags(raw_tags: Any) -> list[str]:
     return out
 
 
-def _read_filesystem_clips_fallback(project_dir: Path) -> list[dict[str, Any]]:
-    for rel in (
-        Path("metadata") / "clips_metadata.json",
-        Path("output") / "metadata" / "clips_metadata.json",
-        Path("clips_metadata.json"),
-    ):
-        cand = project_dir / rel
-        if cand.is_file() and not cand.is_symlink():
-            try:
-                loaded = json.loads(cand.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict) and isinstance(loaded.get("clips"), list):
-                    loaded = loaded["clips"]
-                if isinstance(loaded, list):
-                    return [row for row in loaded if isinstance(row, dict)]
-            except (OSError, ValueError):
-                continue
+def _read_filesystem_manifest_list(
+    project_dir: Path,
+    filenames: tuple[str, ...],
+    list_key: str,
+) -> list[dict[str, Any]]:
+    subdirs = (
+        Path("metadata"),
+        Path("output") / "metadata",
+        Path("step6_video"),
+        Path("."),
+    )
+    for sub in subdirs:
+        for fn in filenames:
+            cand = project_dir / sub / fn
+            if cand.is_file() and not cand.is_symlink():
+                try:
+                    loaded = json.loads(cand.read_text(encoding="utf-8"))
+                    if isinstance(loaded, dict) and isinstance(
+                        loaded.get(list_key), list
+                    ):
+                        loaded = loaded[list_key]
+                    if isinstance(loaded, list):
+                        return [row for row in loaded if isinstance(row, dict)]
+                except (OSError, ValueError):
+                    continue
     return []
+
+
+def _read_deleted_collection_ids(project_dir: Path) -> set[str]:
+    cand = project_dir / "deleted_collections.json"
+    if not cand.is_file() or cand.is_symlink():
+        return set()
+    try:
+        loaded = json.loads(cand.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    raw = loaded.get("deleted_collection_ids") if isinstance(loaded, dict) else None
+    return {str(x) for x in raw if x is not None} if isinstance(raw, list) else set()
 
 
 def _snapshot_legacy_records(
@@ -214,10 +273,8 @@ def _snapshot_legacy_records(
                     "end": _parse_seconds(
                         meta.get("end_time"), _parse_seconds(row.end_time, 0.0)
                     ),
-                    "score": float(
-                        row.score
-                        if row.score is not None
-                        else (meta.get("final_score") or 0.0)
+                    "score": _finite_score(
+                        row.score if row.score is not None else meta.get("final_score")
                     ),
                     "video_path": row.video_path or meta.get("video_path"),
                     "tags": row.tags
@@ -264,6 +321,7 @@ def _snapshot_legacy_records(
             cols_out.append(
                 {
                     "id": str(col.id),
+                    "orig_id": str(cmeta.get("original_id") or "").strip(),
                     "name": str(
                         col.name or cmeta.get("collection_title") or ""
                     ).strip(),
@@ -294,7 +352,10 @@ def _snapshot_legacy_records(
 
     if not clips_out:
         for idx, meta in enumerate(
-            _read_filesystem_clips_fallback(project_dir), start=1
+            _read_filesystem_manifest_list(
+                project_dir, ("clips_metadata.json",), "clips"
+            ),
+            start=1,
         ):
             cid = str(meta.get("id") or idx)
             clips_out.append(
@@ -319,13 +380,73 @@ def _snapshot_legacy_records(
                     "end": _parse_seconds(
                         meta.get("end_time_seconds", meta.get("end_time")), 0.0
                     ),
-                    "score": float(meta.get("final_score") or 0.0),
+                    "score": _finite_score(meta.get("final_score")),
                     "video_path": meta.get("video_path"),
                     "tags": meta.get("tags"),
                     "created_at": "",
                 }
             )
+
+    if not cols_out:
+        deleted_ids = _read_deleted_collection_ids(project_dir)
+        for idx, cmeta in enumerate(
+            _read_filesystem_manifest_list(
+                project_dir,
+                ("collections_metadata.json", "step5_collections.json"),
+                "collections",
+            ),
+            start=1,
+        ):
+            cid = str(cmeta.get("id") or idx)
+            if cid in deleted_ids:
+                continue
+            raw_ids = cmeta.get("clip_ids")
+            ordered_ids = (
+                [str(x) for x in raw_ids if x is not None]
+                if isinstance(raw_ids, list)
+                else []
+            )
+            cols_out.append(
+                {
+                    "id": cid,
+                    "orig_id": cid,
+                    "name": str(
+                        cmeta.get("collection_title") or cmeta.get("name") or ""
+                    ).strip(),
+                    "description": str(
+                        cmeta.get("collection_summary")
+                        or cmeta.get("description")
+                        or ""
+                    ).strip(),
+                    "clip_ids": ordered_ids,
+                    "video_path": cmeta.get("export_path") or cmeta.get("video_path"),
+                    "tags": cmeta.get("tags"),
+                    "created_at": "",
+                }
+            )
     return config, clips_out, cols_out
+
+
+def _collection_candidate_names(col: dict[str, Any]) -> tuple[str, ...]:
+    from backend.utils.video_processor import VideoProcessor
+
+    names: list[str] = []
+    title = col.get("name") or ""
+    safe_title = VideoProcessor.sanitize_filename(title) if title else ""
+    for prefix in dict.fromkeys(
+        p for p in (col.get("id") or "", col.get("orig_id") or "") if p
+    ):
+        if title:
+            names.append(f"{prefix}_{title}.mp4")
+        if safe_title:
+            names.append(f"{prefix}_{safe_title}.mp4")
+        names.append(f"collection_{prefix}.mp4")
+        names.append(f"{prefix}.mp4")
+    if safe_title:
+        names.append(f"{safe_title}.mp4")
+    if title:
+        names.append(f"{title}.mp4")
+    return tuple(dict.fromkeys(names))
 
 
 def _resolve_legacy_video(
@@ -334,22 +455,44 @@ def _resolve_legacy_video(
     project_dir: Path,
     allowed_roots: tuple[Path, ...],
     subdir: str,
-    prefixes: tuple[str, ...],
+    prefixes: tuple[str, ...] = (),
+    explicit_names: tuple[str, ...] = (),
 ) -> Path | None:
     candidates: list[Path] = []
     if isinstance(raw_path, str) and raw_path.strip():
         p = Path(raw_path.strip())
         candidates.append(p if p.is_absolute() else (project_dir / p))
-    media_dir = project_dir / "output" / subdir
-    if media_dir.is_dir() and not media_dir.is_symlink():
-        for prefix in prefixes:
-            if prefix and all(ch.isalnum() or ch in "-_" for ch in prefix):
-                candidates.extend(sorted(media_dir.glob(f"{prefix}_*.mp4")))
-                candidates.append(media_dir / f"{prefix}.mp4")
+    for root_dir in (
+        project_dir / "output" / subdir,
+        get_data_directory() / "output" / subdir,
+    ):
+        if root_dir.is_dir() and not root_dir.is_symlink():
+            for fname in explicit_names:
+                if (
+                    fname
+                    and "/" not in fname
+                    and "\\" not in fname
+                    and fname not in (".", "..")
+                ):
+                    candidates.append(root_dir / fname)
+            for prefix in prefixes:
+                if prefix and all(ch.isalnum() or ch in "-_" for ch in prefix):
+                    candidates.extend(sorted(root_dir.glob(f"{prefix}_*.mp4")))
+                    candidates.append(root_dir / f"{prefix}.mp4")
     for cand in candidates:
         if _is_confined_mp4(cand, allowed_roots):
             return cand
     return None
+
+
+def _has_studio_state(data: dict[str, Any]) -> bool:
+    return (
+        bool(data.get("drafts"))
+        or bool(data.get("output_variants"))
+        or data.get("plan") is not None
+        or data.get("generation") is not None
+        or data.get("analysis") is not None
+    )
 
 
 def ensure_legacy_migrated(
@@ -358,21 +501,12 @@ def ensure_legacy_migrated(
     *,
     force_backfill: bool = False,
 ) -> dict[str, Any]:
-    """Ensure legacy Clip/Collection records for ``project_id`` are projected into ``studio.json``.
-
-    By default, runs automatically when ``studio.json`` has no drafts or Studio runs yet.
-    Pass ``force_backfill=True`` to backfill unlinked legacy clips into a partially edited workspace.
-    """
+    """Ensure legacy Clip/Collection records for ``project_id`` are projected into ``studio.json``."""
     data = store.recover(project_id)
-    if data.get("legacy_migrated_at"):
+    pending_media = set(data.get("legacy_media_pending") or [])
+    if data.get("legacy_migrated_at") and not pending_media:
         return data
-    if not force_backfill and (
-        bool(data.get("drafts"))
-        or bool(data.get("output_variants"))
-        or data.get("plan") is not None
-        or data.get("generation") is not None
-        or data.get("analysis") is not None
-    ):
+    if not force_backfill and not pending_media and _has_studio_state(data):
         return data
 
     project_dir = store.directory(project_id)
@@ -407,19 +541,18 @@ def ensure_legacy_migrated(
     layout = "blur" if aspect == "portrait" else "fit"
     language = prefs.language
 
-    # Resolve valid clip spans and confined video paths outside project_lock.
     valid_clips: list[dict[str, Any]] = []
     clips_by_id: dict[str, dict[str, Any]] = {}
     for item in raw_clips:
-        start = float(item["start"])
-        end = float(item["end"])
-        if source_duration > 0 and end > source_duration:
-            end = source_duration
-        if (
-            not (math.isfinite(start) and math.isfinite(end))
-            or start < 0
-            or end - start < 0.1
-        ):
+        start_raw = float(item["start"])
+        end_raw = float(item["end"])
+        if source_duration > 0 and end_raw > source_duration:
+            end_raw = source_duration
+        if not (math.isfinite(start_raw) and math.isfinite(end_raw)) or start_raw < 0:
+            continue
+        start = round(start_raw, 3)
+        end = round(end_raw, 3)
+        if end - start < 0.1:
             continue
         prefixes = tuple(
             dict.fromkeys(p for p in (item["id"], item.get("meta_id") or "") if p)
@@ -431,23 +564,24 @@ def ensure_legacy_migrated(
             subdir="clips",
             prefixes=prefixes,
         )
-        media_info = (
-            _probe_optional(mp4) if (mp4 is not None and not source_info) else {}
-        )
+        media_info = _probe_optional(mp4) if mp4 is not None else {}
+        probed_dur = float(media_info.get("duration") or 0.0)
         enriched = {
             **item,
-            "start": round(start, 3),
-            "end": round(end, 3),
+            "start": start,
+            "end": end,
             "mp4": mp4,
             "width": int(media_info.get("width") or default_w),
             "height": int(media_info.get("height") or default_h),
+            "delivered_duration": round(probed_dur, 3)
+            if math.isfinite(probed_dur) and probed_dur > 0
+            else round(end - start, 3),
         }
         valid_clips.append(enriched)
         clips_by_id[item["id"]] = enriched
         if item.get("meta_id"):
             clips_by_id.setdefault(str(item["meta_id"]), enriched)
 
-    # Sort standalone clips by descending score (then chronological) so Studio mirrors the legacy board.
     ordered_clips = sorted(
         valid_clips, key=lambda c: (-c["score"], c["start"], c["id"])
     )
@@ -464,11 +598,14 @@ def ensure_legacy_migrated(
             project_dir=project_dir,
             allowed_roots=allowed_roots,
             subdir="collections",
-            prefixes=(col["id"],),
+            prefixes=tuple(
+                dict.fromkeys(p for p in (col["id"], col.get("orig_id") or "") if p)
+            ),
+            explicit_names=_collection_candidate_names(col),
         )
-        media_info = (
-            _probe_optional(mp4) if (mp4 is not None and not source_info) else {}
-        )
+        media_info = _probe_optional(mp4) if mp4 is not None else {}
+        probed_dur = float(media_info.get("duration") or 0.0)
+        scene_dur = round(sum(m["end"] - m["start"] for m in member_clips), 3)
         prepared_collections.append(
             {
                 **col,
@@ -476,194 +613,234 @@ def ensure_legacy_migrated(
                 "mp4": mp4,
                 "width": int(media_info.get("width") or default_w),
                 "height": int(media_info.get("height") or default_h),
+                "delivered_duration": round(probed_dur, 3)
+                if math.isfinite(probed_dur) and probed_dur > 0
+                else scene_dur,
             }
         )
 
     with store.project_lock(project_id):
+        from backend.core.project_cancellation import is_cancelled
+
         data = store.recover(project_id)
-        if data.get("legacy_migrated_at"):
+        if is_cancelled(project_id) or not project_dir.is_dir():
             return data
-        if not force_backfill and bool(data.get("drafts")):
+        pending_media = set(data.get("legacy_media_pending") or [])
+        if data.get("legacy_migrated_at") and not pending_media:
+            return data
+        if not force_backfill and not pending_media and _has_studio_state(data):
             return data
 
-        project_dir.mkdir(parents=True, exist_ok=True)
         stamp = store.now()
         existing_drafts: list[dict[str, Any]] = list(data.get("drafts") or [])
-        existing_draft_ids = {
-            d.get("id") for d in existing_drafts if isinstance(d, dict)
+        drafts_by_id: dict[str, dict[str, Any]] = {
+            str(d.get("id")): d
+            for d in existing_drafts
+            if isinstance(d, dict) and d.get("id")
         }
         existing_jobs: list[dict[str, Any]] = list(data.get("jobs") or [])
         existing_job_ids = {
             j.get("job_id") for j in existing_jobs if isinstance(j, dict)
         }
         legacy_links: dict[str, str] = dict(data.get("legacy_editors") or {})
+        migrated_records: set[str] = set(data.get("legacy_migrated_records") or [])
 
         new_drafts: list[dict[str, Any]] = []
         new_jobs: list[dict[str, Any]] = []
-        studio_out = project_dir / "output" / "studio"
+        still_pending_media: list[str] = []
 
-        # 1. Collections first (multi-scene compilations), then individual clips.
+        # 1. Collections first (multi-scene compilations), deduplicated by record ID.
         for col in prepared_collections:
+            col_id = col["id"]
+            record_key = f"col:{col_id}"
             member_ids = [m["id"] for m in col["members"]]
             skey = _source_key(member_ids)
-            linked_id = legacy_links.get(skey)
-            if linked_id and linked_id in existing_draft_ids:
-                continue
-            col_id = col["id"]
-            draft_id = f"legacy-col-{hashlib.sha1(f'{project_id}:{col_id}'.encode('utf-8')).hexdigest()[:16]}"
-            if draft_id in existing_draft_ids:
-                legacy_links[skey] = draft_id
-                continue
-            scenes = [
-                Scene(
-                    id="sc-"
-                    + hashlib.sha1(
-                        f"{col_id}:{idx}:{m['id']}".encode("utf-8")
-                    ).hexdigest()[:12],
-                    label=(m["title"] or m["raw_title"] or f"片段 {idx + 1}")[:120],
-                    start=m["start"],
-                    end=m["end"],
-                    evidence=m["description"][:1000],
-                )
-                for idx, m in enumerate(col["members"])
-            ]
+            det_draft_id = (
+                "legacy-col-"
+                + hashlib.sha1(f"{project_id}:{col_id}".encode("utf-8")).hexdigest()[
+                    :16
+                ]
+            )
             created_at = col["created_at"] or stamp
             title = (col["name"] or "历史合集")[:200]
-            draft_obj = Draft(
-                id=draft_id,
-                title=title,
-                hook=col["description"][:120],
-                scenes=scenes,
-                language=language,
-                aspect=aspect,
-                layout=layout,
-                subtitles=True,
-                revision=1,
-                updated_at=created_at,
-                origin="legacy-collection",
-            )
-            draft_dict = draft_obj.model_dump()
-            new_drafts.append(draft_dict)
-            existing_draft_ids.add(draft_id)
-            legacy_links[skey] = draft_id
 
-            if col["mp4"] is not None:
-                job_id = hashlib.md5(
-                    f"legacy-col-job:{project_id}:{col['id']}".encode("utf-8")
-                ).hexdigest()
-                if job_id not in existing_job_ids and _materialize_studio_video(
-                    col["mp4"], studio_out / f"{job_id}.mp4"
-                ):
-                    total_dur = round(sum(s.end - s.start for s in scenes), 3)
-                    post = PostCopy(
-                        title=title[:100],
-                        description=col["description"][:2000],
-                        tags=_sanitize_tags(col.get("tags")),
-                    ).model_dump()
-                    new_jobs.append(
-                        {
-                            "job_id": job_id,
-                            "draft_id": draft_id,
-                            "title": title,
-                            "revision": 1,
-                            "status": "completed",
-                            "percent": 100,
-                            "brand_outro": False,
-                            "template": "classic",
-                            "requested_template": "classic",
-                            "created_at": created_at,
-                            "finished_at": created_at,
-                            "post": post,
-                            "snapshot": draft_dict,
-                            "result": {
-                                "width": col["width"],
-                                "height": col["height"],
-                                "duration": total_dur,
-                                "warnings": [],
-                            },
-                        }
+            draft_dict = drafts_by_id.get(det_draft_id)
+            if draft_dict is None and record_key not in migrated_records:
+                scenes = [
+                    Scene(
+                        id="sc-"
+                        + hashlib.sha1(
+                            f"{col_id}:{idx}:{m['id']}".encode("utf-8")
+                        ).hexdigest()[:12],
+                        label=(m["title"] or m["raw_title"] or f"片段 {idx + 1}")[:120],
+                        start=m["start"],
+                        end=m["end"],
+                        evidence=m["description"][:1000],
                     )
-                    existing_job_ids.add(job_id)
+                    for idx, m in enumerate(col["members"])
+                ]
+                draft_dict = Draft(
+                    id=det_draft_id,
+                    title=title,
+                    hook=col["description"][:120],
+                    scenes=scenes,
+                    language=language,
+                    aspect=aspect,
+                    layout=layout,
+                    subtitles=True,
+                    revision=1,
+                    updated_at=created_at,
+                    origin="legacy-collection",
+                ).model_dump()
+                new_drafts.append(draft_dict)
+                drafts_by_id[det_draft_id] = draft_dict
+            migrated_records.add(record_key)
+            legacy_links.setdefault(skey, det_draft_id)
 
-        # 2. Individual legacy clips.
+            if col["mp4"] is not None and draft_dict is not None:
+                job_id = hashlib.md5(
+                    f"legacy-col-job:{project_id}:{col_id}".encode("utf-8")
+                ).hexdigest()
+                if job_id not in existing_job_ids:
+                    if _materialize_studio_video(
+                        col["mp4"], project_dir, f"{job_id}.mp4"
+                    ):
+                        post = PostCopy(
+                            title=title[:100],
+                            description=col["description"][:2000],
+                            tags=_sanitize_tags(col.get("tags")),
+                        ).model_dump()
+                        new_jobs.append(
+                            {
+                                "job_id": job_id,
+                                "draft_id": draft_dict["id"],
+                                "title": draft_dict["title"],
+                                "revision": int(draft_dict.get("revision") or 1),
+                                "status": "completed",
+                                "percent": 100,
+                                "brand_outro": False,
+                                "template": "classic",
+                                "requested_template": "classic",
+                                "created_at": created_at,
+                                "finished_at": created_at,
+                                "post": post,
+                                "snapshot": draft_dict,
+                                "result": {
+                                    "width": col["width"],
+                                    "height": col["height"],
+                                    "duration": col["delivered_duration"],
+                                    "warnings": [],
+                                },
+                            }
+                        )
+                        existing_job_ids.add(job_id)
+                    else:
+                        still_pending_media.append(record_key)
+
+        # 2. Individual legacy clips, deduplicated by clip record ID (while honoring pre-upgrade single-clip edits).
         for clip in ordered_clips:
-            skey = _source_key([clip["id"]])
-            linked_id = legacy_links.get(skey)
-            if linked_id and linked_id in existing_draft_ids:
-                continue
             clip_id = clip["id"]
-            draft_id = f"legacy-clip-{hashlib.sha1(f'{project_id}:{clip_id}'.encode('utf-8')).hexdigest()[:16]}"
-            if draft_id in existing_draft_ids:
-                legacy_links[skey] = draft_id
-                continue
-            title = (clip["title"] or clip["raw_title"] or "历史切片")[:200]
-            scene = Scene(
-                id=f"sc-{hashlib.sha1(f'{project_id}:scene:{clip_id}'.encode('utf-8')).hexdigest()[:12]}",
-                label=title[:120],
-                start=clip["start"],
-                end=clip["end"],
-                evidence=clip["description"][:1000],
+            record_key = f"clip:{clip_id}"
+            skey = _source_key([clip_id])
+            det_draft_id = (
+                "legacy-clip-"
+                + hashlib.sha1(f"{project_id}:{clip_id}".encode("utf-8")).hexdigest()[
+                    :16
+                ]
             )
             created_at = clip["created_at"] or stamp
-            draft_obj = Draft(
-                id=draft_id,
-                title=title,
-                hook="",
-                scenes=[scene],
-                language=language,
-                aspect=aspect,
-                layout=layout,
-                subtitles=True,
-                revision=1,
-                updated_at=created_at,
-                origin="legacy",
-            )
-            draft_dict = draft_obj.model_dump()
-            new_drafts.append(draft_dict)
-            existing_draft_ids.add(draft_id)
-            legacy_links[skey] = draft_id
+            title = (clip["title"] or clip["raw_title"] or "历史切片")[:200]
 
-            if clip["mp4"] is not None:
+            linked_id = legacy_links.get(skey)
+            pre_edited = (
+                drafts_by_id.get(linked_id)
+                if linked_id
+                and not linked_id.startswith("legacy-col-")
+                and linked_id in drafts_by_id
+                else None
+            )
+            draft_dict = pre_edited or drafts_by_id.get(det_draft_id)
+            if draft_dict is None and record_key not in migrated_records:
+                scene = Scene(
+                    id="sc-"
+                    + hashlib.sha1(
+                        f"{project_id}:scene:{clip_id}".encode("utf-8")
+                    ).hexdigest()[:12],
+                    label=title[:120],
+                    start=clip["start"],
+                    end=clip["end"],
+                    evidence=clip["description"][:1000],
+                )
+                draft_dict = Draft(
+                    id=det_draft_id,
+                    title=title,
+                    hook="",
+                    scenes=[scene],
+                    language=language,
+                    aspect=aspect,
+                    layout=layout,
+                    subtitles=True,
+                    revision=1,
+                    updated_at=created_at,
+                    origin="legacy",
+                ).model_dump()
+                new_drafts.append(draft_dict)
+                drafts_by_id[det_draft_id] = draft_dict
+            migrated_records.add(record_key)
+            if draft_dict is not None and (
+                skey not in legacy_links or legacy_links[skey].startswith("legacy-col-")
+            ):
+                legacy_links[skey] = draft_dict["id"]
+
+            if clip["mp4"] is not None and draft_dict is not None:
                 job_id = hashlib.md5(
-                    f"legacy-clip-job:{project_id}:{clip['id']}".encode("utf-8")
+                    f"legacy-clip-job:{project_id}:{clip_id}".encode("utf-8")
                 ).hexdigest()
-                if job_id not in existing_job_ids and _materialize_studio_video(
-                    clip["mp4"], studio_out / f"{job_id}.mp4"
-                ):
-                    post = PostCopy(
-                        title=title[:100],
-                        description=clip["description"][:2000],
-                        tags=_sanitize_tags(clip.get("tags")),
-                    ).model_dump()
-                    new_jobs.append(
-                        {
-                            "job_id": job_id,
-                            "draft_id": draft_id,
-                            "title": title,
-                            "revision": 1,
-                            "status": "completed",
-                            "percent": 100,
-                            "brand_outro": False,
-                            "template": "classic",
-                            "requested_template": "classic",
-                            "created_at": created_at,
-                            "finished_at": created_at,
-                            "post": post,
-                            "snapshot": draft_dict,
-                            "result": {
-                                "width": clip["width"],
-                                "height": clip["height"],
-                                "duration": round(clip["end"] - clip["start"], 3),
-                                "warnings": [],
-                            },
-                        }
-                    )
-                    existing_job_ids.add(job_id)
+                if job_id not in existing_job_ids:
+                    if _materialize_studio_video(
+                        clip["mp4"], project_dir, f"{job_id}.mp4"
+                    ):
+                        post = PostCopy(
+                            title=title[:100],
+                            description=clip["description"][:2000],
+                            tags=_sanitize_tags(clip.get("tags")),
+                        ).model_dump()
+                        new_jobs.append(
+                            {
+                                "job_id": job_id,
+                                "draft_id": draft_dict["id"],
+                                "title": draft_dict["title"],
+                                "revision": int(draft_dict.get("revision") or 1),
+                                "status": "completed",
+                                "percent": 100,
+                                "brand_outro": False,
+                                "template": "classic",
+                                "requested_template": "classic",
+                                "created_at": created_at,
+                                "finished_at": created_at,
+                                "post": post,
+                                "snapshot": draft_dict,
+                                "result": {
+                                    "width": clip["width"],
+                                    "height": clip["height"],
+                                    "duration": clip["delivered_duration"],
+                                    "warnings": [],
+                                },
+                            }
+                        )
+                        existing_job_ids.add(job_id)
+                    else:
+                        still_pending_media.append(record_key)
 
         data["drafts"] = existing_drafts + new_drafts
         data["jobs"] = existing_jobs + new_jobs
         if legacy_links:
             data["legacy_editors"] = legacy_links
-        data["legacy_migrated_at"] = stamp
+        data["legacy_migrated_records"] = sorted(migrated_records)
+        if still_pending_media:
+            data["legacy_media_pending"] = still_pending_media
+        else:
+            data.pop("legacy_media_pending", None)
+            data["legacy_migrated_at"] = data.get("legacy_migrated_at") or stamp
         store.write(project_id, data)
         return store.read(project_id)
