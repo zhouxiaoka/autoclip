@@ -281,6 +281,7 @@ def submit_video_pipeline_task(
     *,
     from_import: bool = False,
     task_row_id: Optional[str] = None,
+    mark_project_processing: bool = False,
     **kwargs: Any,
 ) -> Dict[str, Any]:
     """Persist and admit a full video pipeline run onto the bounded single-kernel FIFO queue."""
@@ -344,7 +345,15 @@ def submit_video_pipeline_task(
             else:
                 row.celery_task_id = run_task_id
                 row.status = TaskStatus.PENDING
+                row.progress = 0
+                row.error_message = None
+                row.current_step = "排队等待中"
                 row.task_config = {**(row.task_config or {}), **cfg}
+            if mark_project_processing:
+                proj = db.query(Project).filter(Project.id == project_id).first()
+                if proj is not None:
+                    proj.status = ProjectStatus.PROCESSING
+                    proj.updated_at = datetime.utcnow()
             db.commit()
             persisted_id = str(row.id)
     except Exception as exc:
@@ -440,6 +449,9 @@ def submit_import_task(
             else:
                 row.celery_task_id = run_task_id
                 row.status = TaskStatus.PENDING
+                row.progress = 0
+                row.error_message = None
+                row.current_step = "排队等待中"
                 row.task_config = {**(row.task_config or {}), **cfg}
             db.commit()
             persisted_id = str(row.id)

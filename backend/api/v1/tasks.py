@@ -34,6 +34,7 @@ async def _enqueue_task(task, db: Session, *, gate_first: bool = True) -> dict:
             project_id=task.project_id,
             input_video_path=video_path,
             input_srt_path=srt_path,
+            task_row_id=str(task.id),
         )
         if not result.get("success"):
             status_code = (
@@ -126,7 +127,6 @@ async def retry_task(task_id: str, db: Session = Depends(get_db)):
     await transcription_gate.for_paths(
         cfg.get("input_video_path"), cfg.get("input_srt_path"), sibling_srt=False
     )
-    svc.update_task(task_id, TaskUpdate(status="pending", progress=0))
     result = await _enqueue_task(task, db, gate_first=False)
     return {
         "message": "任务已重新提交",

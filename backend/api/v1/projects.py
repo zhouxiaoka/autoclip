@@ -467,12 +467,11 @@ async def start_processing(
             project_id=project_id,
             input_video_path=str(video_path),
             input_srt_path=str(srt_path) if srt_path else None,
+            mark_project_processing=True,
         )
         if not dispatched.get("success"):
             code = 409 if dispatched.get("skipped") else 429 if dispatched.get("busy") else 500
             raise HTTPException(status_code=code, detail=dispatched.get("error") or "队列提交失败")
-
-        project_service.update_project_status(project_id, "processing")
 
         return {
             "message": "Processing started successfully",
@@ -507,16 +506,7 @@ async def retry_processing(
             raise HTTPException(status_code=400, detail="Project is not in failed, completed, processing, or pending status")
         from backend.api.v1 import transcription_gate
         await transcription_gate.for_project(project_id)  # gate before touching project status, off the loop
-        
-        # 重置项目状态
-        project_service.update_project_status(project_id, "pending")
-        
-        # 发送WebSocket通知 - 已禁用WebSocket通知
-        # await websocket_service.send_processing_started(
-        #     project_id=int(project_id),
-        #     message="重新开始处理流程"
-        # )
-        
+
         # 获取文件路径并重新提交任务
         from ...core.path_utils import get_project_raw_directory
         raw_dir = get_project_raw_directory(project_id)
@@ -629,12 +619,11 @@ async def retry_processing(
             project_id=project_id,
             input_video_path=str(video_path),
             input_srt_path=srt_path_str,
+            mark_project_processing=True,
         )
         if not dispatched.get("success"):
             code = 409 if dispatched.get("skipped") else 429 if dispatched.get("busy") else 500
             raise HTTPException(status_code=code, detail=dispatched.get("error") or "队列提交失败")
-
-        project_service.update_project_status(project_id, "processing")
 
         return {
             "message": "Processing retry started successfully",
