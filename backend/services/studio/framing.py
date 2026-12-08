@@ -117,8 +117,23 @@ def ensure_on_path() -> None:
 
 _UNSET = object()
 _cv2: Any = _UNSET
+_cv2_probe: bool | None = None
 _cv2_error = ""
 _cv2_lock = threading.Lock()
+_CV2_PROBE_TIMEOUT_SECONDS = 60.0
+_CV2_PROBE_CODE = (
+    "import json, os, sys; "
+    "d = sys.argv[1]; "
+    "max_major = int(sys.argv[2]); "
+    "d and sys.path.insert(0, d); "
+    "os.environ.setdefault('OPENCV_LOG_LEVEL', 'ERROR'); "
+    "import cv2, numpy; "
+    "ver = str(getattr(cv2, '__version__', '') or '').strip(); "
+    "head = ver.split('.', 1)[0]; "
+    "ok = head.isdigit() and int(head) <= max_major; "
+    "print(json.dumps({'ok': ok, 'version': ver})); "
+    "sys.exit(0 if ok else 2)"
+)
 
 
 def _purge_modules(before: set[str]) -> None:
@@ -157,14 +172,117 @@ def _runtime_has_unsupported_cv2_dist() -> str | None:
 
 
 def reset_cv2_cache() -> None:
-    global _cv2, _cv2_error
+    global _cv2, _cv2_probe, _cv2_error
     with _cv2_lock:
-        _cv2, _cv2_error = _UNSET, ""
+        _cv2, _cv2_probe, _cv2_error = _UNSET, None, ""
+
+
+def _cv2_candidate_present(install_dir: Path) -> bool:
+    """Fast filesystem/spec check without importing cv2 or dlopen-ing native binaries."""
+    if install_dir.is_dir():
+        if (install_dir / IMPORT_NAME).exists():
+            return True
+        if any(install_dir.glob(f"{IMPORT_NAME}*.so")) or any(install_dir.glob(f"{IMPORT_NAME}*.pyd")):
+            return True
+    try:
+        return importlib.util.find_spec(IMPORT_NAME) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def _probe_cv2_subprocess(install_dir: Path) -> tuple[bool, str]:
+    """Verify cv2/numpy importability and major version in a short-lived child process.
+
+    Running ``import cv2`` in an isolated subprocess prevents macOS amfid/syspolicyd first-load
+    code-signature scanning of freshly unpacked native ``.so/.dylib`` files from holding the
+    main FastAPI/Uvicorn process GIL and starving ``/health`` probes, while warming the OS
+    code-signature cache for subsequent worker subprocesses.
+    """
+    import json
+
+    cmd = [sys.executable, "-c", _CV2_PROBE_CODE, str(install_dir), str(MAX_CV2_MAJOR)]
+    env = {
+        **os.environ,
+        "PYTHONUTF8": "1",
+        "PYTHONIOENCODING": "utf-8",
+        "OPENCV_LOG_LEVEL": "ERROR",
+    }
+    extra: dict[str, Any] = {}
+    if sys.platform == "win32":
+        extra["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    try:
+        completed = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=_CV2_PROBE_TIMEOUT_SECONDS,
+            check=False,
+            env=env,
+            **extra,
+        )
+    except subprocess.TimeoutExpired:
+        return False, f"probe_timeout:{int(_CV2_PROBE_TIMEOUT_SECONDS)}s"
+    except OSError as error:
+        return False, f"{type(error).__name__}: {error}"[:300]
+
+    stdout = (completed.stdout or "").strip()
+    payload: dict[str, Any] = {}
+    if stdout:
+        for line in reversed(stdout.splitlines()):
+            line = line.strip()
+            if line.startswith("{") and line.endswith("}"):
+                try:
+                    parsed = json.loads(line)
+                    if isinstance(parsed, dict):
+                        payload = parsed
+                        break
+                except ValueError:
+                    pass
+
+    if completed.returncode == 0 and payload.get("ok") is True:
+        return True, ""
+    if completed.returncode == 2 or (payload and payload.get("ok") is False):
+        ver = str(payload.get("version") or "?")
+        return False, f"unsupported_cv2_version:{ver}"
+    stderr_lines = [ln.strip() for ln in (completed.stderr or "").splitlines() if ln.strip()]
+    detail = stderr_lines[-1] if stderr_lines else f"probe_exit:{completed.returncode}"
+    return False, detail[:300]
+
+
+def probe_cv2() -> bool:
+    """Subprocess-backed cv2 availability check (cached); never imports cv2 into the main process."""
+    global _cv2_probe, _cv2_error
+    with _cv2_lock:
+        if _cv2 is not _UNSET:
+            return _cv2 is not None
+        if _cv2_probe is not None:
+            return _cv2_probe
+        bad_dist = _runtime_has_unsupported_cv2_dist()
+        if bad_dist:
+            _cv2_probe, _cv2_error = False, f"unsupported_cv2_version:{bad_dist}"
+            logger.warning("人物识别组件检测到不兼容的 OpenCV %s (>= 5.0)，需自动重装 4.x", bad_dist)
+            return False
+        install_dir = get_install_dir()
+        if not _cv2_candidate_present(install_dir):
+            return False  # not installed yet: do not cache, an install may follow
+        ok, err = _probe_cv2_subprocess(install_dir)
+        _cv2_probe, _cv2_error = ok, err
+        if not ok:
+            if err.startswith("unsupported_cv2_version:"):
+                logger.warning("人物识别组件检测到不兼容的 OpenCV %s (>= 5.0)，需自动重装 4.x", err.split(":", 1)[1])
+            else:
+                logger.warning("人物识别组件无法加载: %s", err)
+        return ok
 
 
 def load_cv2() -> Any | None:
     """Import cv2 once; None when the on-demand component is missing, broken, or >= 5.0. Never raises."""
     global _cv2, _cv2_error
+    with _state_lock:
+        if _state["status"] == "installing" and _install_owner_tid != threading.get_ident():
+            return None
     with _cv2_lock:
         if _cv2 is not _UNSET:
             return _cv2
@@ -197,23 +315,38 @@ def load_cv2() -> Any | None:
         return _cv2
 
 
+_LOAD_CV2_ORIG = load_cv2
+
+
 def unavailable_reason() -> str:
     """User-facing reason for a 409: broken install gets a reinstall hint."""
-    if _cv2 is None and _cv2_error:
+    if (_cv2 is None or _cv2_probe is False) and _cv2_error:
         return "人物识别组件加载失败，请在设置中重新安装人物识别组件"
     return "人物识别组件未安装"
 
 
 def is_installed() -> bool:
-    """True only when cv2 actually imports (cached) and the YuNet model is present."""
+    """True only when cv2 imports cleanly (< 5.0) and the YuNet model is present.
+
+    Probes cv2 inside a short-lived subprocess so macOS amfid/syspolicyd code-signature
+    scanning never blocks the main Uvicorn process GIL.
+    """
+    if not MODEL.exists():
+        return False
+    with _state_lock:
+        if _state["status"] == "installing" and _install_owner_tid != threading.get_ident():
+            return False
     try:
-        return MODEL.exists() and load_cv2() is not None
+        if load_cv2 is not _LOAD_CV2_ORIG:
+            return load_cv2() is not None
+        return probe_cv2()
     except (ImportError, ValueError):
         return False
 
 
 _state_lock = threading.Lock()
 _state: dict[str, Any] = {"status": "unknown", "progress": 0, "message": ""}
+_install_owner_tid: int | None = None
 
 
 def _set_state(**kw) -> None:
@@ -291,47 +424,55 @@ def _fail(message: str) -> None:
 
 def _do_install(index_url: str | None) -> None:
     """Runs on the one thread start_install() claimed; never two at once (see start_install)."""
+    global _install_owner_tid
     from backend.services import pip_install
-    # Fresh target dir instead of --upgrade: pip --target leaves stale numpy files behind
-    # and a mixed tree is exactly what broke cv2 in PYTHON-FASTAPI-40.
+    with _state_lock:
+        _install_owner_tid = threading.get_ident()
     try:
-        shutil.rmtree(get_install_dir())
-    except OSError as error:
-        # Windows: a running process still holds cv2*.pyd. Not a code fault; say so and stop.
-        logger.warning("人物识别组件旧文件清理失败，已跳过本次安装: %s", error)
-        _fail(f"无法清理旧的人物识别组件，请重启后重试: {error}")
-        return
-    reset_cv2_cache()
-    _set_state(status="installing", progress=5, message="正在准备人物识别组件…", error_code="")
-    try:
-        # Same sources, budgets and stall detection as the Whisper runtime (#339):
-        # PyPI first, then the Tsinghua mirror; PIP_INDEX_URL pins one index.
-        code, failures = pip_install.run_plan(
-            pip_install.index_plan(index_url),
-            lambda url: pip_install.command(PACKAGES, str(get_install_dir()), url),
-            _run,
-            on_switch=lambda _old, new, _why: _set_state(message=f"官方源没有响应，改用{pip_install.SOURCE_NAMES.get(new, new)}…"),
-            what="人物识别组件",
-        )
+        # Fresh target dir instead of --upgrade: pip --target leaves stale numpy files behind
+        # and a mixed tree is exactly what broke cv2 in PYTHON-FASTAPI-40.
+        try:
+            shutil.rmtree(get_install_dir())
+        except OSError as error:
+            # Windows: a running process still holds cv2*.pyd. Not a code fault; say so and stop.
+            logger.warning("人物识别组件旧文件清理失败，已跳过本次安装: %s", error)
+            _fail(f"无法清理旧的人物识别组件，请重启后重试: {error}")
+            return
         reset_cv2_cache()
-        if code == 0 and is_installed():
-            _clear_failure()
-            _set_state(status="installed", progress=100, message="安装完成")
-            logger.info("人物识别组件安装完成")
-            return
-        if code == pip_install.CANCEL_EXIT:  # user/shutdown cancel: no cooldown
-            _set_state(status="not_installed", progress=0, message="安装已取消")
-            logger.info("人物识别组件安装已取消")
-            return
-        message = pip_install.failure_message(code, failures, "人物识别组件") if code else "安装结束，但人物识别组件仍不可用"
-        _set_state(error_code=pip_install.error_code(code, failures) if code else "not_usable")
-        # Network trouble is expected here: one warning with the reason, no traceback.
-        logger.warning("人物识别组件安装失败（%s），竖屏成片先用完整画面；%d 分钟内不再自动重试",
-                       "; ".join(failures) or message, AUTO_RETRY_COOLDOWN_SECONDS // 60)
-        _fail(message)
-    except (OSError, subprocess.SubprocessError) as error:
-        logger.warning("人物识别组件安装没有完成: %s: %s", type(error).__name__, error)
-        _fail(f"安装异常: {error}")
+        _set_state(status="installing", progress=5, message="正在准备人物识别组件…", error_code="")
+        try:
+            # Same sources, budgets and stall detection as the Whisper runtime (#339):
+            # PyPI first, then the Tsinghua mirror; PIP_INDEX_URL pins one index.
+            code, failures = pip_install.run_plan(
+                pip_install.index_plan(index_url),
+                lambda url: pip_install.command(PACKAGES, str(get_install_dir()), url),
+                _run,
+                on_switch=lambda _old, new, _why: _set_state(message=f"官方源没有响应，改用{pip_install.SOURCE_NAMES.get(new, new)}…"),
+                what="人物识别组件",
+            )
+            reset_cv2_cache()
+            if code == 0 and is_installed():
+                _clear_failure()
+                _set_state(status="installed", progress=100, message="安装完成")
+                logger.info("人物识别组件安装完成")
+                return
+            if code == pip_install.CANCEL_EXIT:  # user/shutdown cancel: no cooldown
+                _set_state(status="not_installed", progress=0, message="安装已取消")
+                logger.info("人物识别组件安装已取消")
+                return
+            message = pip_install.failure_message(code, failures, "人物识别组件") if code else "安装结束，但人物识别组件仍不可用"
+            _set_state(error_code=pip_install.error_code(code, failures) if code else "not_usable")
+            # Network trouble is expected here: one warning with the reason, no traceback.
+            logger.warning("人物识别组件安装失败（%s），竖屏成片先用完整画面；%d 分钟内不再自动重试",
+                           "; ".join(failures) or message, AUTO_RETRY_COOLDOWN_SECONDS // 60)
+            _fail(message)
+        except (OSError, subprocess.SubprocessError) as error:
+            logger.warning("人物识别组件安装没有完成: %s: %s", type(error).__name__, error)
+            _fail(f"安装异常: {error}")
+    finally:
+        with _state_lock:
+            if _install_owner_tid == threading.get_ident():
+                _install_owner_tid = None
 
 
 def start_install(index_url: str | None = None, *, manual: bool = False) -> dict[str, Any]:
