@@ -684,3 +684,474 @@ def test_sentry_before_send_filters_disk_guard_and_proactor_accept_teardown(isol
         }
     }
     assert sentry_setup.before_send(proactor_runtime) is not None
+
+
+# ---------------------------------------------------------------------------
+# 5. PR #953 CodeRabbit Major findings regressions
+# ---------------------------------------------------------------------------
+
+
+def test_store_global_lock_waits_for_admitted_project_lock_and_preserves_reentrancy(isolated_data_dir, monkeypatch):
+    """Finding 1: store.lock waits for in-flight/admitted project locks, blocks new project admissions,
+    and preserves store.lock -> project_lock re-entrancy on the same thread."""
+    for pid in ("proj_rw_main", "proj_rw_other"):
+        (store.directory(pid) / "metadata").mkdir(parents=True, exist_ok=True)
+        store.write(pid, {"schema_version": 2, "drafts": [], "events": [], "jobs": [], "output_variants": []})
+
+    in_project_lock = threading.Event()
+    release_project_lock = threading.Event()
+    global_entered = threading.Event()
+    global_done = threading.Event()
+    other_entered = threading.Event()
+    other_done = threading.Event()
+    observed: dict[str, object] = {}
+    errors: list[BaseException] = []
+
+    def project_writer():
+        try:
+            with store.project_lock("proj_rw_main"):
+                in_project_lock.set()
+                assert release_project_lock.wait(5.0)
+                data = store.read("proj_rw_main")
+                data["drafts"].append({"id": "d1", "title": "saved-draft"})
+                store.write("proj_rw_main", data)
+        except BaseException as exc:
+            errors.append(exc)
+
+    def global_writer():
+        try:
+            with store.lock:
+                global_entered.set()
+                # Re-entrant store.lock -> project_lock on the same thread must work and see d1.
+                data = store.read("proj_rw_main")
+                observed["draft_ids_seen_by_global"] = [d["id"] for d in data["drafts"]]
+                data["global_touched"] = True
+                store.write("proj_rw_main", data)
+                observed["other_blocked_during_global"] = not other_entered.is_set()
+                global_done.set()
+        except BaseException as exc:
+            errors.append(exc)
+
+    def other_project_reader():
+        try:
+            with store.project_lock("proj_rw_other"):
+                other_entered.set()
+                store.read("proj_rw_other")
+                other_done.set()
+        except BaseException as exc:
+            errors.append(exc)
+
+    t_proj = threading.Thread(target=project_writer)
+    t_proj.start()
+    assert in_project_lock.wait(3.0)
+
+    # Non-blocking global lock must fail while a per-project lock is active.
+    assert store.lock.acquire(blocking=False) is False
+
+    t_global = threading.Thread(target=global_writer)
+    t_global.start()
+    assert not global_entered.wait(0.15), "store.lock must wait for active project_lock to finish"
+
+    # A new per-project admission arriving while store.lock is waiting must wait behind store.lock.
+    t_other = threading.Thread(target=other_project_reader)
+    t_other.start()
+    assert not other_entered.wait(0.15), "New project_lock must wait behind queued global store.lock"
+
+    release_project_lock.set()
+    t_proj.join(5.0)
+    t_global.join(5.0)
+    t_other.join(5.0)
+
+    assert not errors, errors
+    assert global_done.is_set() and other_done.is_set()
+    assert observed["draft_ids_seen_by_global"] == ["d1"], "Global writer must see the draft saved by in-flight project op"
+    assert observed["other_blocked_during_global"] is True
+    final_data = store.read("proj_rw_main")
+    assert [d["id"] for d in final_data["drafts"]] == ["d1"]
+    assert final_data["global_touched"] is True
+
+    # Also verify the exact pause-after-admission / before-super-acquire window:
+    admitted_pause = threading.Event()
+    resume_admitted = threading.Event()
+    global_entered_2 = threading.Event()
+    real_super_acquire = store.ProcessLock.acquire
+    plock = store.project_lock("proj_rw_main")
+    paused_once = {"done": False}
+
+    def pausing_super_acquire(self, *args, **kwargs):
+        if self is plock and not paused_once["done"]:
+            paused_once["done"] = True
+            admitted_pause.set()
+            resume_admitted.wait(5.0)
+        return real_super_acquire(self, *args, **kwargs)
+
+    monkeypatch.setattr(store.ProcessLock, "acquire", pausing_super_acquire)
+
+    def admitted_writer():
+        try:
+            with store.project_lock("proj_rw_main"):
+                data = store.read("proj_rw_main")
+                data["drafts"].append({"id": "d2", "title": "after-pause"})
+                store.write("proj_rw_main", data)
+        except BaseException as exc:
+            errors.append(exc)
+
+    def global_reader_2():
+        try:
+            with store.lock:
+                global_entered_2.set()
+                observed["draft_ids_after_pause"] = [d["id"] for d in store.read("proj_rw_main")["drafts"]]
+        except BaseException as exc:
+            errors.append(exc)
+
+    t1 = threading.Thread(target=admitted_writer)
+    t1.start()
+    assert admitted_pause.wait(3.0)
+    t2 = threading.Thread(target=global_reader_2)
+    t2.start()
+    assert not global_entered_2.wait(0.15), "store.lock must wait for already-admitted project op even before ProcessLock.acquire"
+    resume_admitted.set()
+    t1.join(5.0)
+    t2.join(5.0)
+    assert not errors, errors
+    assert observed["draft_ids_after_pause"] == ["d1", "d2"]
+
+
+def test_project_completion_stale_failed_snapshot_cannot_overwrite_newer_completed(db_session_factory, monkeypatch):
+    """Finding 2: a paused reader with an older FAILED snapshot must not overwrite a newer COMPLETED retry."""
+    _engine, factory = db_session_factory
+    pid = "proj_stale_completion"
+    meta = store.directory(pid) / "metadata"
+    meta.mkdir(parents=True, exist_ok=True)
+    studio_path = meta / "studio.json"
+
+    failed_state = {
+        "generation": {"status": "failed", "auto_start": True, "attempt_id": "att-1", "error": "boom", "error_code": "timeout"},
+        "analysis": {"status": "failed", "run_id": "run-1"},
+        "attempts": [{"attempt_id": "att-1", "flow_id": "flow-1", "sequence": 1, "state": "failed", "run_id": "run-1"}],
+        "attempt_sequence": 1,
+        "drafts": [{"id": "d1"}],
+        "jobs": [],
+        "output_variants": [{"id": "v1", "status": "failed"}],
+    }
+    completed_state = {
+        "generation": {"status": "completed", "auto_start": True, "attempt_id": "att-2"},
+        "analysis": {"status": "completed", "run_id": "run-2"},
+        "attempts": [
+            {"attempt_id": "att-1", "flow_id": "flow-1", "sequence": 1, "state": "failed", "run_id": "run-1"},
+            {"attempt_id": "att-2", "flow_id": "flow-1", "sequence": 2, "state": "completed", "run_id": "run-2"},
+        ],
+        "attempt_sequence": 2,
+        "drafts": [{"id": "d1"}],
+        "jobs": [],
+        "output_variants": [{"id": "v1", "status": "completed"}],
+    }
+    studio_path.write_text(json.dumps(failed_state), encoding="utf-8")
+
+    with factory() as db:
+        db.add(
+            Project(
+                id=pid,
+                name="Stale Snapshot Test",
+                status=ProjectStatus.PROCESSING,
+                processing_config={"smart_import": {"auto_start": True}},
+            )
+        )
+        db.commit()
+
+    real_update = project_completion._update_index
+    interleaved = {"ran": False}
+
+    def racing_update(project_id, db, outcome, *args, **kwargs):
+        # Thread A snapshotted FAILED and released project_lock; before it writes SQLite,
+        # Thread B retries, succeeds, writes COMPLETED to studio.json and mirrors it to SQLite.
+        if outcome == "failed" and not interleaved["ran"]:
+            interleaved["ran"] = True
+            studio_path.write_text(json.dumps(completed_state), encoding="utf-8")
+            with factory() as other_db:
+                assert project_completion.sync_project_completion(pid, other_db) is True
+                assert other_db.get(Project, pid).status == ProjectStatus.COMPLETED
+        return real_update(project_id, db, outcome, *args, **kwargs)
+
+    monkeypatch.setattr(project_completion, "_update_index", racing_update)
+
+    with factory() as stale_db:
+        # Pre-load Project into stale_db identity map (just like GET /projects/ does).
+        cached = stale_db.get(Project, pid)
+        assert cached.status == ProjectStatus.PROCESSING
+        assert project_completion.sync_project_completion(pid, stale_db) is False
+
+    assert interleaved["ran"] is True
+    with factory() as verify_db:
+        row = verify_db.get(Project, pid)
+        assert row.status == ProjectStatus.COMPLETED
+        assert row.processing_config["studio_generation_status"] == "completed"
+        assert row.processing_config["studio_synced_attempt_seq"] == 2
+        assert "studio_generation_error" not in row.processing_config
+
+    # Also verify SQLite conditional UPDATE (CAS) rejects a stale write if another session
+    # commits COMPLETED in the micro-window right before db.execute(update(Project)...).
+    pid2 = "proj_stale_cas"
+    meta2 = store.directory(pid2) / "metadata"
+    meta2.mkdir(parents=True, exist_ok=True)
+    (meta2 / "studio.json").write_text(json.dumps(failed_state), encoding="utf-8")
+    with factory() as db:
+        db.add(
+            Project(
+                id=pid2,
+                name="Stale CAS Test",
+                status=ProjectStatus.PROCESSING,
+                processing_config={"smart_import": {"auto_start": True}},
+            )
+        )
+        db.commit()
+
+    monkeypatch.setattr(project_completion, "_update_index", real_update)
+    with factory() as cas_db:
+        real_execute = cas_db.execute
+        cas_raced = {"ran": False}
+
+        def racing_execute(stmt, *args, **kwargs):
+            if not cas_raced["ran"] and "UPDATE projects" in str(stmt):
+                cas_raced["ran"] = True
+                (meta2 / "studio.json").write_text(json.dumps(completed_state), encoding="utf-8")
+                with factory() as other_db:
+                    assert project_completion.sync_project_completion(pid2, other_db) is True
+            return real_execute(stmt, *args, **kwargs)
+
+        monkeypatch.setattr(cas_db, "execute", racing_execute)
+        assert project_completion.sync_project_completion(pid2, cas_db) is False
+        assert cas_raced["ran"] is True
+
+    with factory() as verify_db:
+        row2 = verify_db.get(Project, pid2)
+        assert row2.status == ProjectStatus.COMPLETED
+        assert row2.processing_config["studio_generation_status"] == "completed"
+
+
+def test_import_queue_reconcile_startup_skips_active_claim_owned_by_another_live_process(
+    db_session_factory, isolated_data_dir, monkeypatch
+):
+    """Finding 3: reconcile_startup must not reset an importing/processing item owned by another live process."""
+    import sys
+    import textwrap
+    from backend.services.studio import shutdown_marker
+
+    root_dir = str(Path(__file__).resolve().parents[2])
+    other_instance = "11" * 16
+    hb_instance = "22" * 16
+    monkeypatch.setattr(store, "INSTANCE", "aa" * 16)
+
+    import_queue.create_batch(
+        batch_key="live-owner-batch",
+        name="Live Owner Batch",
+        options={"auto_start": True, "platforms": ["douyin"], "goal": "content"},
+        features={},
+        items=[{"id": "item-live-lock", "name": "a.mp4", "extension": ".mp4", "source_window": "review"}],
+        start_immediately=True,
+    )
+    import_queue._update_item(
+        "item-live-lock",
+        status="processing",
+        project_id="proj-live-1",
+        claim_instance=other_instance,
+    )
+    with import_queue._transaction() as conn:
+        conn.execute("UPDATE control SET last_instance=? WHERE singleton=1", (other_instance,))
+
+    lock_path = import_queue._instance_claim_lock_path(other_instance)
+    assert lock_path is not None
+    ready_file = isolated_data_dir / "child_lock.ready"
+    stop_file = isolated_data_dir / "child_lock.stop"
+    child_code = textwrap.dedent(
+        f"""
+        import pathlib, time
+        from backend.core import file_lock
+        h = file_lock.acquire(pathlib.Path({str(lock_path)!r}), 5)
+        pathlib.Path({str(ready_file)!r}).write_text("1")
+        stop = pathlib.Path({str(stop_file)!r})
+        deadline = time.monotonic() + 20
+        while not stop.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        file_lock.release(h)
+        """
+    )
+    child = subprocess.Popen([sys.executable, "-c", child_code], cwd=root_dir)
+    try:
+        deadline = time.monotonic() + 15
+        while not ready_file.exists():
+            assert time.monotonic() < deadline and child.poll() is None, "child failed to acquire instance claim lock"
+            time.sleep(0.02)
+
+        import_queue.reconcile_startup(cleanup_uploads=False)
+        item = import_queue.get_item("item-live-lock")
+        assert item["status"] == "processing", "reconcile_startup must preserve item owned by live sibling process"
+        assert item["claim_instance"] == other_instance
+        with import_queue.connect() as conn:
+            assert conn.execute("SELECT last_instance FROM control WHERE singleton=1").fetchone()[0] == other_instance
+    finally:
+        stop_file.write_text("1")
+        child.wait(15)
+
+    # Once the sibling process exits, its OS lock is released and reconcile_startup recovers the row.
+    import_queue.reconcile_startup(cleanup_uploads=False)
+    recovered_item = import_queue.get_item("item-live-lock")
+    assert recovered_item["status"] == "ready"
+    assert recovered_item["claim_instance"] is None
+
+    # Secondary liveness path: fresh heartbeat sidecar with live PID and no shutdown marker.
+    import_queue._update_item(
+        "item-live-lock",
+        status="importing",
+        claim_instance=hb_instance,
+    )
+    hb_child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(20)"], cwd=root_dir)
+    try:
+        marker_root = shutdown_marker._root()
+        marker_root.mkdir(parents=True, exist_ok=True)
+        (marker_root / f"{hb_instance}.hb").write_text(
+            json.dumps({"pid": hb_child.pid, "ts": time.time(), "stage": "render"}),
+            encoding="ascii",
+        )
+        import_queue.reconcile_startup(cleanup_uploads=False)
+        assert import_queue.get_item("item-live-lock")["status"] == "importing"
+        assert import_queue.get_item("item-live-lock")["claim_instance"] == hb_instance
+
+        # Once a shutdown marker is written for that instance, it is no longer treated as live.
+        assert shutdown_marker.mark("user_quit", hb_instance)
+        import_queue.reconcile_startup(cleanup_uploads=False)
+        assert import_queue.get_item("item-live-lock")["claim_instance"] is None
+    finally:
+        hb_child.terminate()
+        hb_child.wait(10)
+
+
+def test_restart_recovery_persists_auto_resume_before_dispatch_and_rolls_back_on_failure_or_none(
+    db_session_factory, monkeypatch
+):
+    """Finding 4: auto_resume.count is persisted BEFORE dispatch (crash-safe) and rolled back on exception or None."""
+    _engine, factory = db_session_factory
+    from backend.services.studio import jobs, preflight, readiness, shutdown_marker
+
+    shutdown_marker._consumed.clear()
+    shutdown_marker._restart_cached.clear()
+
+    # 1. Interrupted render branch
+    pid_render = "proj_resume_prepersist_render"
+    old_instance = "cd" * 16
+    root = store.directory(pid_render)
+    (root / "metadata").mkdir(parents=True, exist_ok=True)
+    (root / "raw").mkdir(parents=True, exist_ok=True)
+    (root / "raw" / "input.mp4").write_bytes(b"video-data")
+    (root / "metadata" / "studio.json").write_text(
+        json.dumps({
+            "generation": {"status": "rendering", "auto_start": True, "attempt_id": "att-r1"},
+            "analysis": {"status": "running", "phase": "rendering", "run_id": "run-r1", "instance": old_instance},
+            "attempts": [{"attempt_id": "att-r1", "flow_id": "flow-r1", "sequence": 1, "kind": "generation", "trigger": "initial", "state": "open", "run_id": "run-r1", "causes": []}],
+            "attempt_sequence": 1,
+            "drafts": [{"id": "d1", "title": "t1"}],
+            "jobs": [{"job_id": "j1", "status": "running", "instance": old_instance}],
+            "output_variants": [{"id": "v1", "draft_id": "d1", "render_job_id": "j1", "status": "running", "produced_by_attempt": "att-r1"}],
+        }),
+        encoding="utf-8",
+    )
+    with factory() as db:
+        db.add(
+            Project(
+                id=pid_render,
+                name=pid_render,
+                status=ProjectStatus.PROCESSING,
+                processing_config={"smart_import": {"auto_start": True, "platforms": ["douyin"], "goal": "content"}},
+                project_metadata={},
+            )
+        )
+        db.commit()
+
+    recovered = restart_recovery.reconcile_interrupted_projects(factory)
+    assert recovered == [pid_render]
+
+    seen_during_dispatch: list[int] = []
+
+    def fail_after_checking_disk(project_id, retry=None):
+        seen_during_dispatch.append(store.read(project_id)["auto_resume"]["count"])
+        raise RuntimeError("transient dispatch error")
+
+    monkeypatch.setattr(jobs, "retry_failed_variants", fail_after_checking_disk)
+    assert restart_recovery.auto_resume_interrupted_projects(recovered, session_factory=factory) == []
+    assert seen_during_dispatch == [1], "auto_resume.count must be persisted on disk BEFORE calling dispatch"
+    assert "auto_resume" not in store.read(pid_render), "Exception during dispatch must roll back auto_resume.count"
+
+    def return_none_after_checking_disk(project_id, retry=None):
+        seen_during_dispatch.append(store.read(project_id)["auto_resume"]["count"])
+        return None
+
+    monkeypatch.setattr(jobs, "retry_failed_variants", return_none_after_checking_disk)
+    assert restart_recovery.auto_resume_interrupted_projects(recovered, session_factory=factory) == []
+    assert seen_during_dispatch == [1, 1]
+    assert "auto_resume" not in store.read(pid_render), "Returning None from dispatch must roll back auto_resume.count"
+
+    def succeed_after_checking_disk(project_id, retry=None):
+        seen_during_dispatch.append(store.read(project_id)["auto_resume"]["count"])
+        return ("run-r2", [])
+
+    monkeypatch.setattr(jobs, "retry_failed_variants", succeed_after_checking_disk)
+    monkeypatch.setattr("backend.services.studio.project_completion.sync_project_completion", lambda _pid: None)
+    assert restart_recovery.auto_resume_interrupted_projects(recovered, session_factory=factory) == [pid_render]
+    assert seen_during_dispatch == [1, 1, 1]
+    assert store.read(pid_render)["auto_resume"]["count"] == 1
+    assert restart_recovery.auto_resume_interrupted_projects(recovered, session_factory=factory) == []
+
+    # 2. Interrupted production branch (inspect_project returning None also rolls back)
+    pid_prod = "proj_resume_prepersist_prod"
+    root_p = store.directory(pid_prod)
+    (root_p / "metadata").mkdir(parents=True, exist_ok=True)
+    (root_p / "raw").mkdir(parents=True, exist_ok=True)
+    (root_p / "raw" / "input.mp4").write_bytes(b"video-data")
+    (root_p / "metadata" / "studio.json").write_text(
+        json.dumps({
+            "generation": {"status": "production", "auto_start": True, "attempt_id": "att-p1"},
+            "analysis": {"status": "running", "phase": "production", "run_id": "run-p1", "instance": old_instance},
+            "attempts": [{"attempt_id": "att-p1", "flow_id": "flow-p1", "sequence": 1, "kind": "generation", "trigger": "initial", "state": "open", "run_id": "run-p1", "causes": []}],
+            "attempt_sequence": 1,
+            "drafts": [],
+            "jobs": [],
+            "output_variants": [],
+        }),
+        encoding="utf-8",
+    )
+    with factory() as db:
+        db.add(
+            Project(
+                id=pid_prod,
+                name=pid_prod,
+                status=ProjectStatus.PROCESSING,
+                processing_config={"smart_import": {"auto_start": True, "platforms": ["douyin"], "goal": "content"}},
+                project_metadata={},
+            )
+        )
+        db.commit()
+
+    recovered_p = restart_recovery.reconcile_interrupted_projects(factory)
+    assert recovered_p == [pid_prod]
+    monkeypatch.setattr(readiness, "ensure_analysis_usable", lambda: None)
+    monkeypatch.setattr(preflight, "check", lambda *_a, **_k: None)
+
+    prod_seen: list[int] = []
+
+    def inspect_returns_none(project_id, *_a, **_k):
+        prod_seen.append(store.read(project_id)["auto_resume"]["count"])
+        return None
+
+    monkeypatch.setattr(jobs, "inspect_project", inspect_returns_none)
+    assert restart_recovery.auto_resume_interrupted_projects(recovered_p, session_factory=factory) == []
+    assert prod_seen == [1]
+    assert "auto_resume" not in store.read(pid_prod)
+
+    def inspect_succeeds(project_id, *_a, **_k):
+        prod_seen.append(store.read(project_id)["auto_resume"]["count"])
+        return "run-p2"
+
+    monkeypatch.setattr(jobs, "inspect_project", inspect_succeeds)
+    assert restart_recovery.auto_resume_interrupted_projects(recovered_p, session_factory=factory) == [pid_prod]
+    assert prod_seen == [1, 1]
+    assert store.read(pid_prod)["auto_resume"]["count"] == 1

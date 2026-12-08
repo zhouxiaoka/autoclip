@@ -30,33 +30,97 @@ def _lock_path():
     return Path(get_projects_directory()).parent / '.studio-store.lock'
 
 
-_global_lock_free = threading.Event()
-_global_lock_free.set()
+_barrier_cond = threading.Condition(threading.Lock())
+_active_project_ops = 0
+_thread_project_ops: dict[int, int] = {}
+_global_waiters = 0
+_global_owner: int | None = None
+
+
+def _release_project_admission(tid: int) -> None:
+    global _active_project_ops
+    with _barrier_cond:
+        _active_project_ops = max(0, _active_project_ops - 1)
+        remaining = _thread_project_ops.get(tid, 0) - 1
+        if remaining > 0:
+            _thread_project_ops[tid] = remaining
+        else:
+            _thread_project_ops.pop(tid, None)
+        if _active_project_ops == 0:
+            _barrier_cond.notify_all()
 
 
 class _GlobalStoreLock(ProcessLock):
-    """Lightweight global index/barrier lock (used by reference_index / shutdown_marker).
+    """Exclusive global index/barrier lock (used by reference_index / shutdown_marker / legacy transactions).
 
-    Per-project operations acquire ``project_lock(project_id)`` instead of serializing
-    globally, but still honor an active in-process ``with store.lock:`` transaction barrier.
+    Per-project operations acquire ``project_lock(project_id)`` in shared mode so different
+    projects run in parallel, while ``store.lock`` acts as an exclusive in-process RW barrier:
+    it waits for all admitted per-project locks to finish, blocks new per-project admissions
+    while held or waiting, and preserves ``store.lock`` -> ``project_lock`` re-entrancy for
+    the owning thread.
     """
 
     def acquire(self, blocking: bool = True, timeout: float = -1) -> bool:
-        got = super().acquire(blocking=blocking, timeout=timeout)
-        if got and self._depth == 1:
-            _global_lock_free.clear()
+        global _global_waiters, _global_owner
+        if self._is_owned():
+            return super().acquire(blocking=blocking, timeout=timeout)
+        explicit = blocking and timeout >= 0
+        budget = (timeout if explicit else self.timeout) if blocking else 0.0
+        deadline = monotonic() + max(0.0, budget)
+        tid = threading.get_ident()
+        with _barrier_cond:
+            if not blocking:
+                if _global_owner is not None or _active_project_ops > 0:
+                    return False
+                _global_owner = tid
+            else:
+                _global_waiters += 1
+                try:
+                    while _global_owner is not None or _active_project_ops > 0:
+                        remaining = deadline - monotonic()
+                        if remaining <= 0:
+                            if explicit:
+                                return False
+                            logger.warning('Global store lock waited for active operations timeout (%s)', LOCK_TIMEOUT_CODE)
+                            raise LockTimeout()
+                        _barrier_cond.wait(remaining)
+                    _global_owner = tid
+                finally:
+                    _global_waiters -= 1
+                    if _global_owner is None and _global_waiters == 0:
+                        _barrier_cond.notify_all()
+        got = False
+        try:
+            if not blocking:
+                got = super().acquire(blocking=False)
+            else:
+                remaining = max(0.0, deadline - monotonic())
+                got = super().acquire(blocking=True, timeout=remaining)
+                if not got and not explicit:
+                    logger.warning('Global store lock not acquired in time (%s)', LOCK_TIMEOUT_CODE)
+                    raise LockTimeout()
+        finally:
+            if not got:
+                with _barrier_cond:
+                    if _global_owner == tid:
+                        _global_owner = None
+                        _barrier_cond.notify_all()
         return got
 
     def release(self) -> None:
+        global _global_owner
         self._depth -= 1
         finished = self._depth == 0
         if finished and self._handle is not None:
             handle, self._handle = self._handle, None
             _release_file_lock(handle)
         hook = self.after_release if finished else None
-        if finished:
-            _global_lock_free.set()
         self._thread.release()
+        if finished:
+            with _barrier_cond:
+                if _global_owner == threading.get_ident():
+                    _global_owner = None
+                _barrier_cond.notify_all()
         if hook is not None:
             try:
                 hook()
@@ -65,11 +129,12 @@ class _GlobalStoreLock(ProcessLock):
 
 
 class _ProjectProcessLock(ProcessLock):
-    """Per-project re-entrant ProcessLock; respects an active in-process ``store.lock`` barrier."""
+    """Per-project re-entrant ProcessLock coordinated with the in-process ``store.lock`` RW barrier."""
 
     def __init__(self, path_fn):
         super().__init__(path_fn)
         self._override_timeout = None
+        self._admitted_tid: int | None = None
 
     @property
     def timeout(self):
@@ -80,27 +145,72 @@ class _ProjectProcessLock(ProcessLock):
         self._override_timeout = value
 
     def acquire(self, blocking: bool = True, timeout: float = -1) -> bool:
+        global _active_project_ops
+        if self._is_owned():
+            return super().acquire(blocking=blocking, timeout=timeout)
         explicit = blocking and timeout >= 0
         budget = (timeout if explicit else self.timeout) if blocking else 0.0
         deadline = monotonic() + max(0.0, budget)
-        if not self._is_owned() and not lock._is_owned() and not _global_lock_free.is_set():
+        tid = threading.get_ident()
+        admitted = False
+        with _barrier_cond:
+            if _global_owner == tid:
+                # Same thread already holds store.lock -> allow re-entrant store.lock -> project_lock.
+                admitted = False
+            elif _thread_project_ops.get(tid, 0) > 0:
+                # Same thread already holds another project lock -> avoid self-deadlock on waiting global writer.
+                _active_project_ops += 1
+                _thread_project_ops[tid] += 1
+                admitted = True
+            else:
+                while _global_owner is not None or _global_waiters > 0:
+                    if not blocking:
+                        return False
+                    remaining = deadline - monotonic()
+                    if remaining <= 0:
+                        if explicit:
+                            return False
+                        logger.warning('Project lock waited for global store lock timeout (%s)', LOCK_TIMEOUT_CODE)
+                        raise LockTimeout()
+                    _barrier_cond.wait(remaining)
+                _active_project_ops += 1
+                _thread_project_ops[tid] = 1
+                admitted = True
+        got = False
+        try:
             if not blocking:
-                return False
-            remaining = max(0.0, deadline - monotonic())
-            if not _global_lock_free.wait(remaining):
-                if explicit:
-                    return False
-                logger.warning('Project lock waited for global store lock timeout (%s)', LOCK_TIMEOUT_CODE)
-                raise LockTimeout()
-        if not blocking:
-            return super().acquire(blocking=False)
-        remaining = max(0.0, deadline - monotonic())
-        if explicit:
-            return super().acquire(blocking=True, timeout=remaining)
-        if not super().acquire(blocking=True, timeout=remaining):
-            logger.warning('Project lock not acquired in time (%s)', LOCK_TIMEOUT_CODE)
-            raise LockTimeout()
-        return True
+                got = super().acquire(blocking=False)
+            else:
+                remaining = max(0.0, deadline - monotonic())
+                got = super().acquire(blocking=True, timeout=remaining)
+                if not got and not explicit:
+                    logger.warning('Project lock not acquired in time (%s)', LOCK_TIMEOUT_CODE)
+                    raise LockTimeout()
+        finally:
+            if not got and admitted:
+                _release_project_admission(tid)
+        if got and admitted:
+            self._admitted_tid = tid
+        return got
+
+    def release(self) -> None:
+        self._depth -= 1
+        finished = self._depth == 0
+        if finished and self._handle is not None:
+            handle, self._handle = self._handle, None
+            _release_file_lock(handle)
+        hook = self.after_release if finished else None
+        admitted_tid = self._admitted_tid if finished else None
+        if finished:
+            self._admitted_tid = None
+        self._thread.release()
+        if admitted_tid is not None:
+            _release_project_admission(admitted_tid)
+        if hook is not None:
+            try:
+                hook()
+            except Exception:
+                logger.warning('Lock release hook failed')
 
 
 # Lightweight index/barrier lock for reference_index() and legacy store-wide transactions.
@@ -142,7 +252,7 @@ def project_lock(project_id: str) -> ProcessLock:
             for old_key, old_lock in list(_project_locks.items()):
                 if len(_project_locks) <= _MAX_PROJECT_LOCKS:
                     break
-                if old_key != key and old_lock._depth == 0 and not old_lock._is_owned():
+                if old_key != key and old_lock._depth == 0 and not old_lock._is_owned() and old_lock._admitted_tid is None:
                     _project_locks.pop(old_key, None)
         return plock
 from backend.core.launch_token import instance_id as _shell_instance_id  # noqa: E402
