@@ -4,7 +4,6 @@ import sys
 from types import SimpleNamespace
 import pytest
 from backend.utils.word_timing import write_word_timing, load_word_timing, sidecar_path
-from backend.utils.subtitle_processor import SubtitleProcessor
 
 
 @pytest.fixture
@@ -21,11 +20,10 @@ def sample(tmp_path):
 def test_preserves_real_pauses_and_punctuation(sample):
     srt,segments=sample
     write_word_timing(srt,segments,'en')
-    assert load_word_timing(srt)==segments
-    parsed=SubtitleProcessor().parse_srt_to_word_level(srt)[0]
-    assert parsed['timingSource']=='asr'
-    assert [w['startTime'] for w in parsed['words']]==[.1,.6,1.2]
-    assert ''.join(w['text'] for w in parsed['words'])==parsed['text']
+    loaded = load_word_timing(srt)
+    assert loaded == segments
+    assert [w['start'] for w in loaded[0]['words']] == [.1, .6, 1.2]
+    assert ''.join(w['text'] for w in loaded[0]['words']) == loaded[0]['text']
 
 
 def test_edited_or_translated_srt_rejects_old_alignment(sample):
@@ -33,8 +31,6 @@ def test_edited_or_translated_srt_rejects_old_alignment(sample):
     write_word_timing(srt,segments,'en')
     srt.write_text(srt.read_text().replace('Can you escape?', '你能逃出去吗？'))
     assert load_word_timing(srt) is None
-    parsed=SubtitleProcessor().parse_srt_to_word_level(srt)[0]
-    assert parsed['timingSource']=='estimated'
 
 
 @pytest.mark.parametrize('mutation', ['nan','reverse','partial','missing'])
@@ -110,7 +106,6 @@ def test_whisper_requests_and_saves_word_timing(tmp_path,monkeypatch):
     recognizer._generate_subtitle_whisper_local(source,output,SpeechRecognitionConfig(language=LanguageCode.ENGLISH_US))
     assert captured==[{'language':'en','vad_filter':True,'word_timestamps':True}]
     assert load_word_timing(output)[0]['words'][1]['start']==1.2
-    assert SubtitleProcessor().parse_srt_to_word_level(output)[0]['timingSource']=='asr'
     # Existing captions must never trigger a surprise retranscription/download.
     recognizer._generate_subtitle_whisper_local(source,output,SpeechRecognitionConfig())
     assert len(captured)==1

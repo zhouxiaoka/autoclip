@@ -322,10 +322,6 @@ def _faces_in_jpeg(blob: bytes):
     return width, height, frontal, turned, wide
 
 
-def _read_faces(path, at: float, timeout: float):
-    """(width, height, frontal, turned, wide) in normalised source coordinates."""
-    blob = _grab_jpeg(path, at, timeout, 480)
-    return _faces_in_jpeg(blob)
 
 
 # Measured on the 1080p VP9 Bg2 source under load: one frame about 0.36 s, three about

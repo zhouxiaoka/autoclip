@@ -354,18 +354,6 @@ def split_title(title: str, *, max_lines: int = 2, max_chars: int = 18) -> list[
     return [left[:max_chars], right[:max_chars]]
 
 
-def infer_content_type(title: str, description: str = "") -> str:
-    blob = f"{title} {description}".lower()
-    rules = (
-        ("game", ("翻盘", "高光", "1v", "游戏", "通关", "boss", "对局")),
-        ("interview", ("对谈", "访谈", "对话", "第", "期", "ep.")),
-        ("vlog", ("vlog", "日记", "住了", "第1天", "旅行", "日常")),
-        ("knowledge", ("为什么", "解释", "科普", "陷阱", "案例", "普通人", "心理学")),
-    )
-    for kind, words in rules:
-        if any(word.lower() in blob for word in words):
-            return kind
-    return "general"
 
 
 def build_prompt(
@@ -411,74 +399,10 @@ def extract_frame_jpeg(video_path: Path, at_sec: float = 0.5, *, max_width: int 
         return out.read_bytes()
 
 
-def _pil_font(size: int):
-    from PIL import ImageFont
-
-    font_path = resolve_cjk_font()
-    if font_path is None:
-        return ImageFont.load_default()
-    try:
-        return ImageFont.truetype(str(font_path), size=size)
-    except OSError:
-        return ImageFont.load_default()
 
 
-def overlay_title(
-    background: bytes,
-    *,
-    title_lines: list[str],
-    subtitle: str = "",
-    badge: str = "",
-    width: int,
-    height: int,
-    layout_version: int = 0,
-) -> bytes:
-    from PIL import Image, ImageDraw, ImageOps
-
-    img = Image.open(io.BytesIO(background)).convert("RGB")
-    img = ImageOps.fit(img, (width, height), method=Image.Resampling.LANCZOS)
-    # 底部渐隐，保证白字可读
-    shade = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    shade_draw = ImageDraw.Draw(shade)
-    for y in range(height // 2, height):
-        alpha = int(180 * ((y - height / 2) / (height / 2)))
-        shade_draw.line([(0, y), (width, y)], fill=(0, 0, 0, alpha))
-    img = Image.alpha_composite(img.convert("RGBA"), shade).convert("RGB")
-    draw = ImageDraw.Draw(img)
-    title_size = max(36, int(width * 0.055))
-    sub_size = max(22, int(width * 0.028))
-    badge_size = max(18, int(width * 0.022))
-    title_font = _pil_font(title_size)
-    sub_font = _pil_font(sub_size)
-    badge_font = _pil_font(badge_size)
-    margin_x = int(width * 0.06)
-    y = int(height * (0.58, 0.68, 0.52)[layout_version % 3])
-    if layout_version % 3:
-        accent = (242, 181, 68) if layout_version % 3 == 1 else (70, 211, 166)
-        draw.rectangle((margin_x, y - 16, margin_x + title_size * 2, y - 10), fill=accent)
-    for line in title_lines[:3]:
-        draw.text((margin_x + 2, y + 2), line, font=title_font, fill=(0, 0, 0))
-        draw.text((margin_x, y), line, font=title_font, fill=(255, 255, 255))
-        bbox = draw.textbbox((margin_x, y), line, font=title_font)
-        y = bbox[3] + int(title_size * 0.18)
-    if subtitle.strip():
-        draw.text((margin_x + 1, y + 8), subtitle.strip()[:40], font=sub_font, fill=(0, 0, 0))
-        draw.text((margin_x, y + 7), subtitle.strip()[:40], font=sub_font, fill=(230, 230, 228))
-    if badge.strip():
-        draw.text((margin_x, int(height * 0.08)), badge.strip()[:24], font=badge_font, fill=(210, 210, 208))
-    out = io.BytesIO()
-    img.save(out, format="JPEG", quality=90, optimize=True)
-    return out.getvalue()
 
 
-def fit_jpeg(image: bytes, width: int, height: int) -> bytes:
-    from PIL import Image, ImageOps
-
-    img = Image.open(io.BytesIO(image)).convert("RGB")
-    img = ImageOps.fit(img, (width, height), method=Image.Resampling.LANCZOS)
-    out = io.BytesIO()
-    img.save(out, format="JPEG", quality=90, optimize=True)
-    return out.getvalue()
 
 
 def delivery_jpeg(image: bytes) -> bytes:
@@ -506,10 +430,6 @@ def resolve_clip_frame(project_id: str, clip_id: str) -> tuple[Path, float]:
     return video, at
 
 
-def write_cover_meta(project_id: str, clip_id: str, platform: str, meta: dict[str, Any]) -> None:
-    meta_path(project_id, clip_id, platform).write_text(
-        json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
 
 
 def read_cover_meta(project_id: str, clip_id: str, platform: str) -> dict[str, Any] | None:

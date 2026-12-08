@@ -817,7 +817,7 @@ def pack_template_archive(
 ) -> bytes:
     """Pack a template directory into a deterministic .zip, bundling any referenced ../_shared/* assets."""
     arc_prefix = prefix or folder.name
-    shared_dirs = [d for d in (folder.parent / '_shared', registry.ASSET_ROOT / '_shared') if d.is_dir()]
+    shared_dirs = [d.resolve() for d in (folder.parent / '_shared', registry.ASSET_ROOT / '_shared') if d.is_dir() and not d.is_symlink()]
     files = sorted(
         p
         for p in folder.rglob('*')
@@ -825,30 +825,40 @@ def pack_template_archive(
         and not any(part.startswith('.') or part in ('__MACOSX', '__pycache__') for part in p.relative_to(folder).parts)
         and not (skip_en_previews and p.name.endswith(('_en.mp4', '_en.webm', '_en.webp')))
     )
-    existing_bytes: dict[str, bytes] = {}
-    bundled_shared: dict[str, bytes] = {}
+    existing_paths = {p.relative_to(folder).as_posix(): p for p in files}
+    bundled_shared: dict[str, Path] = {}
+
+    def _resolve_shared(shared_name: str) -> Path | None:
+        if shared_name in bundled_shared:
+            return bundled_shared[shared_name]
+        for sdir in shared_dirs:
+            cand = sdir / shared_name
+            if cand.is_file() and not cand.is_symlink() and cand.resolve().parent == sdir:
+                bundled_shared[shared_name] = cand
+                return cand
+        return None
+
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for path in files:
-            rel = path.relative_to(folder).as_posix()
+            rel_parts = path.relative_to(folder).parts
+            rel = '/'.join(rel_parts)
             raw_bytes = path.read_bytes()
-            existing_bytes[rel] = raw_bytes
-            if path.suffix.lower() == '.html':
+            if len(rel_parts) == 1 and path.suffix.lower() == '.html' and b'../_shared/' in raw_bytes:
                 html = raw_bytes.decode('utf-8')
-                for shared_name in re.findall(r'\.\./_shared/([A-Za-z0-9_.-]+)', html):
-                    for sdir in shared_dirs:
-                        cand = sdir / shared_name
-                        if cand.is_file():
-                            bundled_shared.setdefault(shared_name, cand.read_bytes())
-                            break
-                html = re.sub(r'\.\./_shared/([A-Za-z0-9_.-]+)', r'./\1', html)
+                html = re.sub(
+                    r'\.\./_shared/([A-Za-z0-9_.-]+)',
+                    lambda m: f'./{m.group(1)}' if _resolve_shared(m.group(1)) is not None else m.group(0),
+                    html,
+                )
                 raw_bytes = html.encode('utf-8')
             zi = zipfile.ZipInfo(f'{arc_prefix}/{rel}', date_time=(2026, 1, 1, 0, 0, 0))
             zi.compress_type = zipfile.ZIP_DEFLATED
             zf.writestr(zi, raw_bytes)
-        for shared_name, shared_bytes in sorted(bundled_shared.items()):
-            if shared_name in existing_bytes:
-                if existing_bytes[shared_name] != shared_bytes:
+        for shared_name, shared_path in sorted(bundled_shared.items()):
+            shared_bytes = shared_path.read_bytes()
+            if shared_name in existing_paths:
+                if existing_paths[shared_name].read_bytes() != shared_bytes:
                     raise ValueError(f'Shared asset collision in {folder.name}: {shared_name}')
                 continue
             zi = zipfile.ZipInfo(f'{arc_prefix}/{shared_name}', date_time=(2026, 1, 1, 0, 0, 0))
@@ -863,7 +873,10 @@ def export_template_zip(template_id: str, *, user_root: Path | None = None) -> t
     if loaded is None:
         raise UserFacingError(f'未找到模板: {template_id}')
     ver = loaded.spec.effective_meta().package_version
-    raw = pack_template_archive(loaded.root, prefix=template_id, skip_en_previews=True)
+    try:
+        raw = pack_template_archive(loaded.root, prefix=template_id, skip_en_previews=True)
+    except ValueError as exc:
+        raise UserFacingError(f'模板资源冲突，无法导出: {exc}') from exc
     return f'{template_id}-{ver}.zip', raw
 
 

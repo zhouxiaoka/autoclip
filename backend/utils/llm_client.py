@@ -127,18 +127,6 @@ class LLMClient:
         
         return response.strip()
     
-    def _auto_fix_response(self, response: str) -> str:
-        """
-        自动修复常见的响应问题
-        """
-        # 移除BOM和特殊字符
-        response = response.lstrip('\ufeff')
-        response = response.strip()
-        
-        # 修复中文引号
-        response = response.replace('"', '\"').replace('"', '\"')
-        
-        return response
     
     def _validate_json_structure(self, parsed_data: Any) -> bool:
         """

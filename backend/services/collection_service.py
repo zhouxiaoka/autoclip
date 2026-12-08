@@ -112,9 +112,6 @@ class CollectionService(BaseService[Collection, CollectionCreate, CollectionUpda
         
         return True
     
-    def get_collections_by_project(self, project_id: str, skip: int = 0, limit: int = 100) -> List[Collection]:
-        """Get collections by project ID."""
-        return self.repository.find_by(project_id=project_id)
     
     def get_collections_paginated(
         self, 

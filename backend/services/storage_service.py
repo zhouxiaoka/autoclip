@@ -43,14 +43,6 @@ class StorageService:
         logger.info(f"保存元数据: {metadata_file}")
         return str(metadata_file)
     
-    def get_metadata(self, step: str) -> Optional[Dict[str, Any]]:
-        """获取处理元数据"""
-        metadata_file = self.project_dir / "processing" / f"{step}.json"
-        
-        if metadata_file.exists():
-            with open(metadata_file, 'r', encoding='utf-8') as f:
-                return json.load(f)
-        return None
     
     def save_file(self, file_path: Path, target_name: str, file_type: str = "raw") -> str:
         """保存文件到项目目录"""
@@ -71,9 +63,6 @@ class StorageService:
         logger.info(f"保存文件: {target_path}")
         return str(target_path)
     
-    def save_processing_result(self, step: str, result: Dict[str, Any]) -> str:
-        """保存处理结果到文件系统"""
-        return self.save_metadata(result, step)
     
     def save_clip_file(self, clip_data: Dict[str, Any], clip_id: str) -> str:
         """保存切片文件并返回路径"""
@@ -142,16 +131,6 @@ class StorageService:
             logger.error(f"读取文件内容失败: {e}")
             return None
     
-    def get_file_path(self, file_type: str, file_name: str) -> Optional[Path]:
-        """获取文件路径"""
-        if file_type == "raw":
-            return self.project_dir / "raw" / file_name
-        elif file_type == "clip":
-            return self.project_dir / "output" / "clips" / file_name
-        elif file_type == "collection":
-            return self.project_dir / "output" / "collections" / file_name
-        else:
-            return None
     
     def cleanup_temp_files(self):
         """清理临时文件"""

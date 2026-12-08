@@ -411,9 +411,6 @@ def remember_chunk_error(error: BaseException) -> None:
         budget.last_error = error
 
 
-def chunk_calls_used() -> int:
-    budget = _chunk_budget.get()
-    return 0 if budget is None else budget.used
 
 
 def chunk_last_error() -> Optional[BaseException]:

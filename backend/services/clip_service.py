@@ -45,9 +45,6 @@ class ClipService(BaseService[Clip, ClipCreate, ClipUpdate, ClipResponse]):
         
         return self.update(clip_id, **update_data)
     
-    def get_clips_by_project(self, project_id: str, skip: int = 0, limit: int = 100) -> List[Clip]:
-        """Get clips by project ID."""
-        return self.repository.find_by(project_id=project_id)
     
     def get_clips_paginated(
         self, 

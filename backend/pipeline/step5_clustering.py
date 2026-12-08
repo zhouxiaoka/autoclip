@@ -315,18 +315,6 @@ class ClusteringEngine:
         logger.info("合集数据已保存 count=%s", len(collections_data))
         return output_path
     
-    def load_collections(self, input_path: Path) -> List[Dict]:
-        """
-        从文件加载合集数据
-        
-        Args:
-            input_path: 输入文件路径
-            
-        Returns:
-            合集数据
-        """
-        with open(input_path, 'r', encoding='utf-8') as f:
-            return json.load(f)
 
 def run_step5_clustering(clips_with_titles_path: Path, output_path: Optional[Path] = None, metadata_dir: Optional[str] = None, prompt_files: Dict = None) -> List[Dict]:
     """

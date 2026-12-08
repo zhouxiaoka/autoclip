@@ -33,6 +33,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import requests
 
 from backend.services.platform_strategy import default_strategy_for_transport
+from backend.services.publish_common import (
+    PublishJobStore,
+    clear_secret_json,
+    read_secret_json,
+    write_secret_json,
+)
 from backend.services.upload_post_publisher import (
     _write_record,
     mask_key,
@@ -127,27 +133,13 @@ def load_config() -> ZernioConfig:
     """环境变量（ZERNIO_API_KEY / LATE_API_KEY）优先于本地 zernio.json。"""
     env_base = (os.getenv("ZERNIO_API_BASE") or os.getenv("LATE_API_BASE") or "").strip()
     env_key = (os.getenv("ZERNIO_API_KEY") or os.getenv("LATE_API_KEY") or "").strip()
-    file_key = ""
-    file_base = ""
-    path = config_path()
-    if path.exists():
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                file_key = str(data.get("api_key") or "").strip()
-                if data.get("base_url"):
-                    file_base = str(data["base_url"]).strip()
-            else:
-                logger.warning("忽略格式非对象的 %s", path)
-        except (OSError, ValueError) as exc:
-            logger.warning("读取 %s 失败: %s", path, exc)
-
+    data = read_secret_json(config_path())
+    file_key = str(data.get("api_key") or "").strip()
+    file_base = str(data.get("base_url") or "").strip()
     if env_key:
-        raw_base = env_base or DEFAULT_API_BASE
-        return ZernioConfig(api_key=env_key, base_url=raw_base.rstrip("/"), source="env")
+        return ZernioConfig(api_key=env_key, base_url=(env_base or DEFAULT_API_BASE).rstrip("/"), source="env")
     if file_key:
-        raw_base = env_base or file_base or DEFAULT_API_BASE
-        return ZernioConfig(api_key=file_key, base_url=raw_base.rstrip("/"), source="file")
+        return ZernioConfig(api_key=file_key, base_url=(env_base or file_base or DEFAULT_API_BASE).rstrip("/"), source="file")
     return ZernioConfig(base_url=(env_base or DEFAULT_API_BASE).rstrip("/"), source="none")
 
 
@@ -156,29 +148,14 @@ def save_config(api_key: str) -> ZernioConfig:
     cleaned = api_key.strip()
     if not cleaned:
         raise ZernioError("API Key 不能为空", 400)
-    path = config_path()
-    current: dict[str, Any] = {}
-    if path.exists():
-        try:
-            loaded = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                current = loaded
-        except (OSError, ValueError):
-            current = {}
+    current = read_secret_json(config_path())
     current["api_key"] = cleaned
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+    write_secret_json(config_path(), current)
     return load_config()
 
 
 def clear_config() -> None:
-    path = config_path()
-    if path.exists():
-        path.unlink()
+    clear_secret_json(config_path())
 
 
 def normalize_platform(raw: str) -> str:
@@ -789,60 +766,15 @@ def cancel_post(
     return {"ok": True, "post_id": post_id, "status": "cancelled"}
 
 
-_jobs: dict[str, dict[str, Any]] = {}
-_jobs_lock = threading.Lock()
-
-
-def _jobs_dir() -> Path:
-    from backend.core.path_utils import get_data_directory
-    directory = get_data_directory() / "publish_jobs"
-    directory.mkdir(parents=True, exist_ok=True)
-    return directory
-
-
-def _remember_job(job: dict[str, Any], *, suppress_disk_error: bool = False) -> None:
-    stored = dict(job)
-    with _jobs_lock:
-        _jobs[stored["job_id"]] = stored
-        try:
-            path = _jobs_dir() / f"zernio_{stored['job_id']}.json"
-            path.write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
-        except OSError:
-            if not suppress_disk_error:
-                raise
-
-
-def _read_job(job_id: str) -> dict[str, Any] | None:
-    with _jobs_lock:
-        cached = _jobs.get(job_id)
-        if cached is not None:
-            return dict(cached)
-    path = _jobs_dir() / f"zernio_{job_id}.json"
-    if not path.exists():
-        return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
+_job_store = PublishJobStore(subdir="publish_jobs", file_prefix="zernio_", provider="zernio")
+_jobs = _job_store.jobs
+_jobs_lock = _job_store.lock
+_remember_job = _job_store.remember
+_read_job = _job_store.read
 
 
 def start_publish(req: ZernioPublishRequest) -> dict[str, Any]:
-    job_id = str(uuid.uuid4())
-    _remember_job({
-        "job_id": job_id,
-        "provider": "zernio",
-        "status": "queued",
-        "project_id": req.project_id,
-        "clip_id": req.clip_id,
-    })
-    threading.Thread(
-        target=_run_job,
-        args=(job_id, req),
-        daemon=True,
-        name=f"zernio-publish-{job_id[:8]}",
-    ).start()
-    return {"ok": True, "job_id": job_id, "status": "queued"}
+    return _job_store.start(req, _run_job, _remember_job, "zernio-publish")
 
 
 def _run_job(job_id: str, req: ZernioPublishRequest) -> None:
@@ -864,15 +796,11 @@ def _run_job(job_id: str, req: ZernioPublishRequest) -> None:
         _remember_job(job, suppress_disk_error=True)
     except ZernioError as exc:
         from backend.core.log_redaction import redact_text
+
         logger.warning("Zernio 发布未完成: status=%s reason=%s", exc.status_code, redact_text(str(exc))[:200])
-        extra_post_id = (
-            exc.payload.get("accepted_post_id")
-            if isinstance(exc.payload, dict)
-            else None
-        )
         job.update(status="failed", error=str(exc)[:500])
-        if extra_post_id:
-            job["accepted_post_id"] = extra_post_id
+        if isinstance(exc.payload, dict) and exc.payload.get("accepted_post_id"):
+            job["accepted_post_id"] = exc.payload["accepted_post_id"]
         _remember_job(job, suppress_disk_error=True)
     except Exception as exc:
         logger.exception("Zernio 发布失败")
@@ -881,15 +809,8 @@ def _run_job(job_id: str, req: ZernioPublishRequest) -> None:
 
 
 def get_publish_job(job_id: str, refresh_remote: bool = True) -> dict[str, Any] | None:
-    job = _read_job(job_id)
-    if not job:
-        return None
-    with _jobs_lock:
-        alive = job_id in _jobs
-    if not alive and job.get("status") in {"queued", "running"}:
-        job["status"] = "failed"
-        job["error"] = "发布进程已中断，请再发一次。"
-        _remember_job(job, suppress_disk_error=True)
+    job, interrupted = _job_store.get_with_restart_guard(job_id, _read_job, _remember_job, suppress_disk_error=True)
+    if not job or interrupted:
         return job
     if refresh_remote and job.get("status") == "submitted" and job.get("post_id"):
         try:

@@ -314,13 +314,6 @@ class ConfigManager:
             "temp_dir": project_base / "temp"
         }
     
-    def update_api_key(self, api_key: str):
-        """更新API密钥"""
-        self.settings.dashscope_api_key = api_key
-        os.environ["DASHSCOPE_API_KEY"] = api_key
-        
-        # 保存到配置文件
-        self._save_settings()
     
     def update_settings(self, **kwargs):
         """更新设置"""
@@ -399,28 +392,3 @@ def get_prompt_files(video_category: str = VideoCategory.DEFAULT) -> Dict[str, P
 # 创建全局配置管理器实例
 config_manager = ConfigManager()
 
-def get_legacy_config() -> Dict[str, Any]:
-    """获取向后兼容的配置"""
-    return {
-        'PROJECT_ROOT': PROJECT_ROOT,
-        'INPUT_DIR': INPUT_DIR,
-        'INPUT_VIDEO': INPUT_VIDEO,
-        'INPUT_SRT': INPUT_SRT,
-        'INPUT_TXT': INPUT_TXT,
-        'OUTPUT_DIR': OUTPUT_DIR,
-        'CLIPS_DIR': CLIPS_DIR,
-        'COLLECTIONS_DIR': COLLECTIONS_DIR,
-        'METADATA_DIR': METADATA_DIR,
-        'PROMPT_DIR': PROMPT_DIR,
-        'PROMPT_FILES': PROMPT_FILES,
-        'DASHSCOPE_API_KEY': DASHSCOPE_API_KEY,
-        'MODEL_NAME': MODEL_NAME,
-        'CHUNK_SIZE': CHUNK_SIZE,
-        'MIN_SCORE_THRESHOLD': MIN_SCORE_THRESHOLD,
-        'MAX_CLIPS_PER_COLLECTION': MAX_CLIPS_PER_COLLECTION,
-        'MIN_TOPIC_DURATION_MINUTES': MIN_TOPIC_DURATION_MINUTES,
-        'MAX_TOPIC_DURATION_MINUTES': MAX_TOPIC_DURATION_MINUTES,
-        'TARGET_TOPIC_DURATION_MINUTES': TARGET_TOPIC_DURATION_MINUTES,
-        'MIN_TOPICS_PER_CHUNK': MIN_TOPICS_PER_CHUNK,
-        'MAX_TOPICS_PER_CHUNK': MAX_TOPICS_PER_CHUNK
-    }

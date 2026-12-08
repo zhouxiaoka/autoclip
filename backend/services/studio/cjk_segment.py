@@ -106,15 +106,6 @@ def tokenize(text: str, protected: str = '') -> list[str]:
     return [token for token in tokens if token.strip()]
 
 
-def content_words(text: str) -> list[str]:
-    """Tokens a highlight can sit on. Particles and punctuation are not a phrase."""
-    words = []
-    for token in tokenize(text):
-        token = token.strip().strip('，。、！？：；,.!?')
-        if not token or all(ch in _PARTICLE for ch in token):
-            continue
-        words.append(token)
-    return words
 
 
 def whole_phrase(text: str) -> str:

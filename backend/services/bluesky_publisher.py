@@ -27,6 +27,13 @@ from urllib.parse import urlparse
 
 import requests
 
+from backend.services.publish_common import (
+    PublishJobStore,
+    clear_secret_json,
+    publisher_user_agent,
+    read_secret_json,
+    write_secret_json,
+)
 from backend.services.upload_post_publisher import _write_record
 
 logger = logging.getLogger(__name__)
@@ -92,43 +99,21 @@ def load_config() -> BlueskyConfig:
     env_handle = normalize_handle(os.getenv("BLUESKY_HANDLE") or "")
     env_pass = (os.getenv("BLUESKY_APP_PASSWORD") or "").strip()
     env_pds = (os.getenv("BLUESKY_PDS_URL") or "").strip()
-    file_data: dict[str, Any] = {}
-    path = config_path()
-    if path.exists():
+    file_data = read_secret_json(config_path())
+
+    def _safe_pds(raw_pds: str) -> str:
         try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(raw, dict):
-                file_data = raw
-        except (OSError, ValueError) as exc:
-            logger.warning("读取 %s 失败: %s", path, exc)
+            return _validate_pds_url(raw_pds) if raw_pds else DEFAULT_PDS_URL
+        except BlueskyError:
+            return DEFAULT_PDS_URL
 
     if env_handle and env_pass:
-        try:
-            env_pds_url = _validate_pds_url(env_pds) if env_pds else DEFAULT_PDS_URL
-        except BlueskyError:
-            env_pds_url = DEFAULT_PDS_URL
-        return BlueskyConfig(
-            handle=env_handle,
-            app_password=env_pass,
-            did="",
-            pds_url=env_pds_url,
-            source="env",
-        )
+        return BlueskyConfig(handle=env_handle, app_password=env_pass, did="", pds_url=_safe_pds(env_pds), source="env")
     file_handle = normalize_handle(str(file_data.get("handle") or ""))
     file_pass = str(file_data.get("app_password") or "").strip()
     if file_handle and file_pass:
-        raw_file_pds = env_pds or str(file_data.get("pds_url") or DEFAULT_PDS_URL)
-        try:
-            file_pds_url = _validate_pds_url(raw_file_pds)
-        except BlueskyError:
-            file_pds_url = DEFAULT_PDS_URL
-        return BlueskyConfig(
-            handle=file_handle,
-            app_password=file_pass,
-            did=str(file_data.get("did") or ""),
-            pds_url=file_pds_url,
-            source="file",
-        )
+        pds = _safe_pds(env_pds or str(file_data.get("pds_url") or DEFAULT_PDS_URL))
+        return BlueskyConfig(handle=file_handle, app_password=file_pass, did=str(file_data.get("did") or ""), pds_url=pds, source="file")
     return BlueskyConfig(pds_url=DEFAULT_PDS_URL, source="none")
 
 
@@ -137,32 +122,18 @@ def save_config(handle: str, app_password: str, did: str = "", pds_url: str = DE
     cleaned_pass = (app_password or "").strip()
     if not cleaned_handle or not cleaned_pass:
         raise BlueskyError("Bluesky Handle 与 App Password 不能为空", 400)
-    validated_pds = _validate_pds_url(pds_url)
-    path = config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "handle": cleaned_handle,
-        "app_password": cleaned_pass,
-        "did": did,
-        "pds_url": validated_pds,
-    }
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+    write_secret_json(
+        config_path(),
+        {"handle": cleaned_handle, "app_password": cleaned_pass, "did": did, "pds_url": _validate_pds_url(pds_url)},
+    )
     return load_config()
 
 
 def clear_config() -> None:
-    path = config_path()
-    if path.exists():
-        path.unlink()
+    clear_secret_json(config_path())
 
 
-def _user_agent() -> str:
-    version = os.getenv("AUTOCLIP_APP_VERSION", "dev")
-    return f"autoclip/{version} (+https://github.com/zhouxiaoka/autoclip)"
+_user_agent = publisher_user_agent
 
 
 def _raise_for_response(resp: requests.Response, what: str) -> dict[str, Any]:
@@ -519,60 +490,15 @@ def publish_clip(
     return out
 
 
-_jobs: dict[str, dict[str, Any]] = {}
-_jobs_lock = threading.Lock()
-
-
-def _jobs_dir() -> Path:
-    from backend.core.path_utils import get_data_directory
-    directory = get_data_directory() / "publish_jobs"
-    directory.mkdir(parents=True, exist_ok=True)
-    return directory
-
-
-def _remember_job(job: dict[str, Any], *, suppress_disk_error: bool = False) -> None:
-    stored = dict(job)
-    with _jobs_lock:
-        _jobs[stored["job_id"]] = stored
-        try:
-            path = _jobs_dir() / f"bluesky_{stored['job_id']}.json"
-            path.write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
-        except OSError:
-            if not suppress_disk_error:
-                raise
-
-
-def _read_job(job_id: str) -> dict[str, Any] | None:
-    with _jobs_lock:
-        cached = _jobs.get(job_id)
-        if cached is not None:
-            return dict(cached)
-    path = _jobs_dir() / f"bluesky_{job_id}.json"
-    if not path.exists():
-        return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
+_job_store = PublishJobStore(subdir="publish_jobs", file_prefix="bluesky_", provider="bluesky")
+_jobs = _job_store.jobs
+_jobs_lock = _job_store.lock
+_remember_job = _job_store.remember
+_read_job = _job_store.read
 
 
 def start_publish(req: BlueskyPublishRequest) -> dict[str, Any]:
-    job_id = str(uuid.uuid4())
-    _remember_job({
-        "job_id": job_id,
-        "provider": "bluesky",
-        "status": "queued",
-        "project_id": req.project_id,
-        "clip_id": req.clip_id,
-    })
-    threading.Thread(
-        target=_run_job,
-        args=(job_id, req),
-        daemon=True,
-        name=f"bluesky-publish-{job_id[:8]}",
-    ).start()
-    return {"ok": True, "job_id": job_id, "status": "queued"}
+    return _job_store.start(req, _run_job, _remember_job, "bluesky-publish")
 
 
 def _run_job(job_id: str, req: BlueskyPublishRequest) -> None:
@@ -599,13 +525,5 @@ def _run_job(job_id: str, req: BlueskyPublishRequest) -> None:
 
 
 def get_publish_job(job_id: str) -> dict[str, Any] | None:
-    job = _read_job(job_id)
-    if not job:
-        return None
-    with _jobs_lock:
-        alive = job_id in _jobs
-    if not alive and job.get("status") in {"queued", "running"}:
-        job["status"] = "failed"
-        job["error"] = "发布进程已中断，请再发一次。"
-        _remember_job(job, suppress_disk_error=True)
+    job, _ = _job_store.get_with_restart_guard(job_id, _read_job, _remember_job, suppress_disk_error=True)
     return job

@@ -93,17 +93,6 @@ def _frame_counts(span: int, weights: list[float]) -> list[int]:
     return [1 + part for part in extra]
 
 
-def _emphasis_on_screen(text: str, phrase: str, start: int, end: int) -> str:
-    """The part of the first matching phrase that lands on text[start:end]."""
-    if not phrase:
-        return ''
-    at = text.find(phrase)
-    if at < 0:
-        return ''
-    phrase_end = at + len(phrase)
-    if end <= at or start >= phrase_end:
-        return ''
-    return text[max(start, at):min(end, phrase_end)]
 
 
 def _source_line(text: str, limit: int = _SOURCE_LIMIT) -> str:
@@ -144,37 +133,6 @@ def _speakers(packaging) -> list[dict]:
     return found
 
 
-def _append_cue(words: list, text: str, frames: tuple[int, int], phrase: str, limit: int | None, original: str = '', speaker: str = '') -> None:
-    start, end = frames
-    if not limit:
-        words.append({'text': text, 'start_frame': start, 'end_frame': end, 'emphasis': phrase, 'original': original, 'speaker': speaker})
-        return
-    screens = page_screens(text, limit)
-    if ''.join(screen.replace('\n', '') for screen in screens) != text:
-        screens = []
-    if len(screens) <= 1 or end - start < len(screens):
-        # One screen still fits the box, so the template keeps today's CSS wrap.
-        # A cue shorter than one frame per page cannot be split without overlap.
-        words.append({'text': text, 'start_frame': start, 'end_frame': end, 'emphasis': phrase, 'original': original, 'speaker': speaker})
-        return
-    cursor = 0
-    pieces = []
-    for screen in screens:
-        length = len(screen.replace('\n', ''))
-        pieces.append((cursor, cursor + length, screen))
-        cursor += length
-    counts = _frame_counts(end - start, [max(width(screen.replace('\n', '')), 1) for screen in screens])
-    frame = start
-    for (lo, hi, screen), count in zip(pieces, counts):
-        words.append({
-            'text': screen,
-            'start_frame': frame,
-            'end_frame': frame + count,
-            'emphasis': _emphasis_on_screen(text, phrase, lo, hi),
-            'original': original,
-            'speaker': speaker,
-        })
-        frame += count
 
 
 def _cue_phrase(cue, text: str, listed: list[str]) -> str:

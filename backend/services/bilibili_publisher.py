@@ -25,6 +25,13 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+from backend.services.publish_common import (
+    PublishJobStore,
+    clear_secret_json,
+    read_secret_json,
+    write_secret_json,
+)
+
 logger = logging.getLogger(__name__)
 
 CONFIG_FILENAME = "bilibili.json"
@@ -53,8 +60,9 @@ _AUTH_CODES = frozenset({-101, -111, -102})
 _RISK_CODES = frozenset({21540, 21541, 21542, -352, -412})
 _RISK_KEYWORDS = ("验证码", "极验", "风控", "安全验证", "geetest", "captcha", "操作频繁", "请求过于频繁")
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-_jobs: dict[str, dict[str, Any]] = {}
-_jobs_lock = threading.Lock()
+_job_store = PublishJobStore(subdir="bilibili_jobs", provider="bilibili")
+_jobs = _job_store.jobs
+_jobs_lock = _job_store.lock
 _qr_sessions: dict[str, dict[str, Any]] = {}
 _qr_lock = threading.Lock()
 
@@ -133,17 +141,10 @@ def cookie_header(parsed: dict[str, str]) -> str:
 def load_config() -> BilibiliConfig:
     """环境变量 BILIBILI_COOKIE 优先于数据目录里的 bilibili.json。"""
     env_cookie = (os.getenv("BILIBILI_COOKIE") or "").strip()
-    path = config_path()
-    file_cookie, nickname, uid = "", "", ""
-    if path.exists():
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                file_cookie = str(data.get("cookie") or "").strip()
-                nickname = str(data.get("nickname") or "").strip()
-                uid = str(data.get("uid") or "").strip()
-        except (OSError, ValueError) as exc:
-            logger.warning("读取 %s 失败: %s", path, exc)
+    data = read_secret_json(config_path())
+    file_cookie = str(data.get("cookie") or "").strip()
+    nickname = str(data.get("nickname") or "").strip()
+    uid = str(data.get("uid") or "").strip()
     if env_cookie:
         try:
             parsed = parse_cookie(env_cookie)
@@ -160,26 +161,14 @@ def load_config() -> BilibiliConfig:
 
 def save_config(cookie: str, nickname: str, uid: str) -> BilibiliConfig:
     """写入 bilibili.json，权限 0600。cookie 必须已经是校验过的请求头串。"""
-    path = config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({
-        "cookie": cookie,
-        "nickname": nickname,
-        "uid": uid,
-    }, ensure_ascii=False, indent=2), encoding="utf-8")
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+    write_secret_json(config_path(), {"cookie": cookie, "nickname": nickname, "uid": uid})
     return load_config()
 
 
 def clear_config() -> None:
     with _qr_lock:
         _qr_sessions.clear()
-    path = config_path()
-    if path.exists():
-        path.unlink()
+    clear_secret_json(config_path())
 
 
 def _headers(cookie: str, extra: dict[str, str] | None = None) -> dict[str, str]:
@@ -853,44 +842,12 @@ def cancel_record(project_id: str, request_id: str, session: requests.Session | 
     return {"ok": True, "request_id": request_id, "status": "cancelled"}
 
 
-def _jobs_dir() -> Path:
-    from backend.core.path_utils import get_data_directory
-    directory = get_data_directory() / "bilibili_jobs"
-    directory.mkdir(parents=True, exist_ok=True)
-    return directory
-
-
-def _remember_job(job: dict[str, Any]) -> None:
-    stored = dict(job)
-    with _jobs_lock:
-        _jobs[stored["job_id"]] = stored
-        path = _jobs_dir() / f"{stored['job_id']}.json"
-        path.write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
-
-
-def _read_job(job_id: str) -> dict[str, Any] | None:
-    with _jobs_lock:
-        cached = _jobs.get(job_id)
-        if cached is not None:
-            return dict(cached)
-    path = _jobs_dir() / f"{job_id}.json"
-    if not path.exists():
-        return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
+_remember_job = _job_store.remember
+_read_job = _job_store.read
 
 
 def start_publish(req: BilibiliPublishRequest) -> dict[str, Any]:
-    job_id = str(uuid.uuid4())
-    _remember_job({
-        "job_id": job_id, "status": "queued", "project_id": req.project_id, "clip_id": req.clip_id,
-        "provider": "bilibili",
-    })
-    threading.Thread(target=_run_job, args=(job_id, req), daemon=True, name=f"bilibili-{job_id[:8]}").start()
-    return {"ok": True, "job_id": job_id, "status": "queued"}
+    return _job_store.start(req, _run_job, _remember_job, "bilibili")
 
 
 def _run_job(job_id: str, req: BilibiliPublishRequest) -> None:
@@ -899,20 +856,15 @@ def _run_job(job_id: str, req: BilibiliPublishRequest) -> None:
     _remember_job(job)
     try:
         record = publish_clip(req)
-        status = record["status"]
         job.update(
-            status=status,
+            status=record["status"],
             stage="submitted",
             request_id=record["request_id"],
-            results=[{
-                "platform": "bilibili",
-                "success": True,
-                "url": record.get("url"),
-                "message": record.get("bvid"),
-            }],
+            results=[{"platform": "bilibili", "success": True, "url": record.get("url"), "message": record.get("bvid")}],
         )
     except BilibiliError as exc:
         from backend.core.log_redaction import redact_text
+
         logger.warning("B 站投稿未完成: status=%s reason=%s", exc.status_code, redact_text(str(exc))[:200])
         job.update(status="failed", error=str(exc)[:500])
     except Exception as exc:
@@ -922,13 +874,5 @@ def _run_job(job_id: str, req: BilibiliPublishRequest) -> None:
 
 
 def get_publish_job(job_id: str) -> dict[str, Any] | None:
-    job = _read_job(job_id)
-    if not job or job.get("provider") != "bilibili":
-        return None
-    with _jobs_lock:
-        alive = job_id in _jobs
-    if not alive and job.get("status") in {"queued", "running"}:
-        job["status"] = "failed"
-        job["error"] = "发布进程已中断，请再发一次。"
-        _remember_job(job)
+    job, _ = _job_store.get_with_restart_guard(job_id, _read_job, _remember_job, require_provider=True)
     return job

@@ -444,6 +444,3 @@ STAGE_NAMES = {
     "DONE": "处理完成"
 }
 
-def get_stage_display_name(stage: str) -> str:
-    """获取阶段的显示名称"""
-    return STAGE_NAMES.get(stage, stage)

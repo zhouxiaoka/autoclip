@@ -154,9 +154,6 @@ def latency_tier(minutes: float, thresholds: Thresholds = Thresholds()) -> Optio
     return "over_20m"
 
 
-def reset_quality_cache() -> None:
-    global _cache
-    _cache = None
 
 
 def quality_path() -> Optional[Path]:

@@ -174,6 +174,3 @@ def create_error_response(error: ServiceError) -> Dict[str, Any]:
     }
 
 
-def is_service_error(exception: Exception) -> bool:
-    """检查是否为服务异常"""
-    return isinstance(exception, ServiceError) 

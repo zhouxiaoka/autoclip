@@ -1273,33 +1273,6 @@ def _center_for(sample: dict[str, Any], binding: dict[str, float], cues, fractio
     return None
 
 
-def _cue_segments(samples: list[dict[str, Any]], cues, shot_length: float) -> list[tuple[float, float]] | None:
-    """Shot-relative slices where the named speaker changes. Unlabelled cues do not slice the shot."""
-    if not cues or not samples or shot_length <= 0:
-        return None
-    labelled = []
-    for cue in cues:
-        speaker = cue.get("speaker") if isinstance(cue, dict) else None
-        if not speaker:
-            continue
-        try:
-            labelled.append((float(cue["start"]), speaker))
-        except (KeyError, TypeError, ValueError):
-            continue
-    if len(labelled) < 2:
-        return None
-    origin = float(samples[0]["t"]) - float(samples[0]["offset"])
-    bounds = {0.0, shot_length}
-    previous = None
-    for start, speaker in sorted(labelled):
-        if previous is not None and speaker != previous:
-            rel = start - origin
-            if 0.2 <= rel <= shot_length - 0.2:
-                bounds.add(rel)
-        previous = speaker
-    ordered = sorted(bounds)
-    segments = [(a, b) for a, b in zip(ordered, ordered[1:]) if b - a >= 0.2]
-    return segments if len(segments) > 1 else None
 
 
 def _stabilize(samples: list[dict[str, Any]]) -> list[dict[str, Any]]:
