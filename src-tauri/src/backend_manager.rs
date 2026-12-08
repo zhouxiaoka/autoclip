@@ -20,14 +20,17 @@ const STARTUP_PORT_TIMEOUT: Duration = Duration::from_secs(35);
 const UNIX_GRACEFUL_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Health monitor polling interval, probe timeout, startup grace window, and failure threshold.
+/// 6 consecutive failures × (5s interval + 5s probe timeout) >= 60s tolerance prevents false kills
+/// during macOS first-load native dylib scanning (amfid/syspolicyd) or heavy local media encoding,
+/// while still recovering genuinely wedged backends within ~1 minute.
 const HEALTH_CHECK_INTERVAL: Duration = Duration::from_secs(5);
-const HEALTH_CHECK_TIMEOUT: Duration = Duration::from_secs(2);
+const HEALTH_CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 /// Grace period after `PORT=` is received during which `/health` probe failures do not
 /// trigger hung-process termination (FastAPI lifespan / SQLite migrations may block HTTP
 /// readiness for >20s on cold start or upgrade). Once `/health` succeeds at least once,
 /// normal `MAX_CONSECUTIVE_HEALTH_FAILURES` enforcement applies immediately.
 const HEALTH_STARTUP_GRACE_PERIOD: Duration = Duration::from_secs(90);
-const MAX_CONSECUTIVE_HEALTH_FAILURES: u8 = 3;
+const MAX_CONSECUTIVE_HEALTH_FAILURES: u8 = 6;
 const MAX_CRASH_ERROR_LEN: usize = 240;
 
 /// Coordinates process-tree teardown so a concurrent `stop_with_intent()` waits for an
@@ -2554,6 +2557,52 @@ mod shutdown_intent_tests {
         );
         assert_eq!(
             post_sleep.record_failure(t0 + Duration::from_secs(110)),
+            HealthFailureAction::TerminateAndRecover
+        );
+    }
+
+    #[test]
+    fn health_monitor_default_budget_tolerates_at_least_60_seconds_of_busy_backend() {
+        use super::{
+            HealthFailureAction, HealthMonitorState, HEALTH_CHECK_INTERVAL, HEALTH_CHECK_TIMEOUT,
+            HEALTH_STARTUP_GRACE_PERIOD, MAX_CONSECUTIVE_HEALTH_FAILURES,
+        };
+
+        assert!(
+            HEALTH_CHECK_TIMEOUT >= Duration::from_secs(5),
+            "probe timeout must be >= 5s to avoid false timeouts under heavy load"
+        );
+        assert!(
+            MAX_CONSECUTIVE_HEALTH_FAILURES >= 6,
+            "consecutive failure threshold must be >= 6"
+        );
+        let consecutive_budget = (HEALTH_CHECK_INTERVAL + HEALTH_CHECK_TIMEOUT)
+            * u32::from(MAX_CONSECUTIVE_HEALTH_FAILURES);
+        assert!(
+            consecutive_budget >= Duration::from_secs(60),
+            "total consecutive watchdog budget must be >= 60s, got {:?}",
+            consecutive_budget
+        );
+
+        let t0 = Instant::now();
+        let mut state = HealthMonitorState::new(
+            t0,
+            HEALTH_STARTUP_GRACE_PERIOD,
+            MAX_CONSECUTIVE_HEALTH_FAILURES,
+        );
+        state.record_success();
+        for idx in 1..MAX_CONSECUTIVE_HEALTH_FAILURES {
+            assert_eq!(
+                state.record_failure(t0 + Duration::from_secs(u64::from(idx) * 10)),
+                HealthFailureAction::Retry,
+                "failure {idx}/{} must not prematurely kill a busy backend",
+                MAX_CONSECUTIVE_HEALTH_FAILURES
+            );
+        }
+        assert_eq!(
+            state.record_failure(
+                t0 + Duration::from_secs(u64::from(MAX_CONSECUTIVE_HEALTH_FAILURES) * 10)
+            ),
             HealthFailureAction::TerminateAndRecover
         );
     }

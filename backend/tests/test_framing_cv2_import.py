@@ -120,3 +120,66 @@ def test_cv2_5_x_is_rejected_and_marks_reinstall(monkeypatch, tmp_path):
         framing.reset_cv2_cache()
         for name in [n for n in sys.modules if n.split(".")[0] == "cv2"]:
             sys.modules.pop(name, None)
+
+
+def test_is_installed_probes_cv2_in_subprocess_without_importing_in_main_process(monkeypatch, tmp_path):
+    """P0 macOS arm64 regression: is_installed() must NEVER import cv2 into the main Uvicorn process."""
+    runtime = tmp_path / "framing-runtime"
+    (runtime / "cv2").mkdir(parents=True)
+    (runtime / "cv2" / "__init__.py").write_text("__version__ = '4.10.0'\n", encoding="utf-8")
+    monkeypatch.setattr(framing, "get_install_dir", lambda: runtime)
+    monkeypatch.setattr(framing, "MODEL", tmp_path / "model.onnx")
+    (tmp_path / "model.onnx").write_bytes(b"x")
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    for name in [n for n in sys.modules if n.split(".")[0] == "cv2"]:
+        monkeypatch.delitem(sys.modules, name)
+    framing.reset_cv2_cache()
+    probe_calls: list[object] = []
+    real_probe = framing._probe_cv2_subprocess
+
+    def spy_probe(install_dir):
+        probe_calls.append(install_dir)
+        return real_probe(install_dir)
+
+    monkeypatch.setattr(framing, "_probe_cv2_subprocess", spy_probe)
+    try:
+        assert framing.is_installed() is True
+        assert framing.is_installed() is True  # cached: no second subprocess spawn
+        assert len(probe_calls) == 1
+        assert "cv2" not in sys.modules, "is_installed() must probe cv2 in a subprocess, never in the main process"
+    finally:
+        framing.reset_cv2_cache()
+        for name in [n for n in sys.modules if n.split(".")[0] == "cv2"]:
+            sys.modules.pop(name, None)
+
+
+def test_is_installed_broken_cv2_via_subprocess_sets_reinstall_reason_without_polluting_main(broken_cv2):
+    """Calling is_installed() directly on a broken framing-runtime must not import cv2 in main and must set reinstall hint."""
+    assert framing.is_installed() is False
+    assert "cv2" not in sys.modules
+    assert "重新安装" in framing.unavailable_reason()
+
+
+def test_is_installed_returns_false_without_probing_while_another_thread_installs(monkeypatch, tmp_path):
+    """Polling is_installed() from jobs.py while pip is still extracting must never spawn a premature probe."""
+    runtime = tmp_path / "framing-runtime"
+    (runtime / "cv2").mkdir(parents=True)
+    (runtime / "cv2" / "__init__.py").write_text("__version__ = '4.10.0'\n", encoding="utf-8")
+    monkeypatch.setattr(framing, "get_install_dir", lambda: runtime)
+    monkeypatch.setattr(framing, "MODEL", tmp_path / "model.onnx")
+    (tmp_path / "model.onnx").write_bytes(b"x")
+    for name in [n for n in sys.modules if n.split(".")[0] == "cv2"]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setattr(
+        framing,
+        "_probe_cv2_subprocess",
+        lambda *_a, **_k: pytest.fail("must not probe cv2 while another thread is running pip install"),
+    )
+    framing.reset_cv2_cache()
+    framing._set_state(status="installing", progress=50, message="installing")
+    try:
+        assert framing.is_installed() is False
+        assert "cv2" not in sys.modules
+    finally:
+        framing._set_state(status="unknown", progress=0, message="")
+        framing.reset_cv2_cache()
