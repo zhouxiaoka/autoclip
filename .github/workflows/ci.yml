@@ -245,7 +245,7 @@ jobs:
           with urllib.request.urlopen("http://localhost:8000/api/v1/studio/import-queue", timeout=10) as resp:
               assert resp.status == 200
               queue = json.loads(resp.read().decode())
-          assert "items" in queue and "counts" in queue, queue
+          assert "batches" in queue and "counts" in queue and queue.get("coordinator") == "running", queue
           print("Single-kernel durable queue verified:", queue.get("counts"))
           EOF
 
@@ -276,6 +276,10 @@ jobs:
           curl -fsS http://localhost:8000/api/v1/health/
           curl -fsS http://localhost:3000/ >/dev/null
           curl -fsS http://localhost:8000/api/v1/studio/import-queue >/dev/null
+          for i in $(seq 1 20); do
+            if ./docker/docker-status.sh dev >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
           ./docker/docker-status.sh dev
       - name: Stop through compatibility entrypoint
         run: |

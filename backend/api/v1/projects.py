@@ -460,9 +460,6 @@ async def start_processing(
                 srt_path = None
 
         await _transcription_gate(video_path, srt_path)
-        
-        # 更新项目状态为处理中
-        project_service.update_project_status(project_id, "processing")
 
         from backend.pipeline.runner import submit_video_pipeline_task
 
@@ -472,18 +469,16 @@ async def start_processing(
             input_srt_path=str(srt_path) if srt_path else None,
         )
         if not dispatched.get("success"):
-            raise RuntimeError(dispatched.get("error") or "队列提交失败")
+            code = 409 if dispatched.get("skipped") else 429 if dispatched.get("busy") else 500
+            raise HTTPException(status_code=code, detail=dispatched.get("error") or "队列提交失败")
 
-        task_result = processing_service._create_processing_task(
-            project_id=project_id,
-            task_type="VIDEO_PROCESSING",
-        )
+        project_service.update_project_status(project_id, "processing")
 
         return {
             "message": "Processing started successfully",
             "project_id": project_id,
-            "task_id": task_result.id,
-            "celery_task_id": dispatched["task_id"],
+            "task_id": dispatched["task_id"],
+            "celery_task_id": dispatched["celery_task_id"],
             "status": "processing",
         }
         
@@ -636,22 +631,16 @@ async def retry_processing(
             input_srt_path=srt_path_str,
         )
         if not dispatched.get("success"):
-            raise RuntimeError(dispatched.get("error") or "队列提交失败")
+            code = 409 if dispatched.get("skipped") else 429 if dispatched.get("busy") else 500
+            raise HTTPException(status_code=code, detail=dispatched.get("error") or "队列提交失败")
 
-        from ...models.task import TaskType
-        task_result = processing_service._create_processing_task(
-            project_id=project_id,
-            task_type=TaskType.VIDEO_PROCESSING,
-        )
+        project_service.update_project_status(project_id, "processing")
 
-        task_result.celery_task_id = dispatched["task_id"]
-        processing_service.db.commit()
-        
         return {
             "message": "Processing retry started successfully",
             "project_id": project_id,
-            "task_id": task_result.id,
-            "celery_task_id": dispatched["task_id"],
+            "task_id": dispatched["task_id"],
+            "celery_task_id": dispatched["celery_task_id"],
             "status": "processing"
         }
         

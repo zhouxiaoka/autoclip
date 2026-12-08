@@ -12,6 +12,7 @@ import psutil
 
 ROOT = Path(__file__).resolve().parents[1]
 ROLES = ('backend', 'frontend')
+LEGACY_STOP_ROLES = ('celery',)
 
 
 def paths(root, role):
@@ -31,6 +32,9 @@ def matches_service(process, root, role):
         return False
     if role == 'backend':
         return 'uvicorn' in args and 'backend.main:app' in args
+    if role == 'celery':
+        return ('worker' in args and 'backend.core.celery_app' in args
+                and any(Path(a).name == 'celery' for a in args))
     return False
 
 
@@ -124,7 +128,7 @@ def status(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('record', 'check', 'stop', 'status'))
-    parser.add_argument('role', nargs='?', choices=ROLES)
+    parser.add_argument('role', nargs='?', choices=(*ROLES, *LEGACY_STOP_ROLES))
     parser.add_argument('pid', nargs='?', type=int)
     args = parser.parse_args()
     try:
@@ -140,7 +144,12 @@ def main():
             return 0 if owned_process(ROOT, args.role) else 1
         else:
             ok = True
-            for role in (args.role,) if args.role else ROLES:
+            stop_roles = (
+                (args.role,)
+                if args.role
+                else (*ROLES, *(r for r in LEGACY_STOP_ROLES if paths(ROOT, r)[0].exists()))
+            )
+            for role in stop_roles:
                 try:
                     stop(ROOT, role)
                 except Exception as error:

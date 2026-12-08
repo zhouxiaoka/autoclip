@@ -469,7 +469,21 @@ def _find_existing_source_video(project_dir: Path) -> Path | None:
     preferred = raw_dir / "input.mp4"
     if not preferred.is_symlink() and preferred.is_file():
         return preferred
-    media_exts = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".flv", ".ts"}
+    media_exts = {
+        ".mp4",
+        ".mov",
+        ".mkv",
+        ".webm",
+        ".avi",
+        ".m4v",
+        ".flv",
+        ".ts",
+        ".mts",
+        ".m2ts",
+        ".mpg",
+        ".mpeg",
+        ".wmv",
+    }
     try:
         for entry in sorted(raw_dir.iterdir()):
             if (
@@ -851,6 +865,7 @@ def ensure_legacy_migrated(
             pre_edited = (
                 drafts_by_id.get(linked_id)
                 if linked_id
+                and linked_id != det_draft_id
                 and not linked_id.startswith("legacy-col-")
                 and linked_id in drafts_by_id
                 else None

@@ -574,8 +574,8 @@ def test_project_response_exposes_subtitle_error_code():
 
 
 def test_processing_task_reads_error_field_from_adapter_result():
-    """tasks/processing.py 以前只读 message，adapter 返回的是 error → 用户永远只看到「处理失败」"""
-    src = (Path(__file__).resolve().parents[1] / "tasks" / "processing.py").read_text(encoding="utf-8")
+    """pipeline/runner.py 必须读取 adapter 返回的 error 字段，避免只看到默认「处理失败」"""
+    src = (Path(__file__).resolve().parents[1] / "pipeline" / "runner.py").read_text(encoding="utf-8")
     assert 'result.get("error") or result.get("message")' in src
 
 

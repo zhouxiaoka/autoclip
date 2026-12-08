@@ -320,6 +320,7 @@ def submit_video_pipeline_task(
         project_id=project_id,
         input_video_path=input_video_path,
         input_srt_path=input_srt_path,
+        from_import=True,
     )
 
 

@@ -107,7 +107,7 @@ Back up, update the source, and rebuild. Check `git status` and resolve local ch
 
 ```bash
 git pull --ff-only
-docker compose up -d --build
+docker compose up -d --build --remove-orphans
 ```
 
 Use `docker compose stop` to pause services or `docker compose down` to remove containers while retaining bind-mounted data. Routine restarts do not need `--volumes`.

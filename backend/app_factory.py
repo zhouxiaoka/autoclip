@@ -171,6 +171,11 @@ def create_app(mode: str = "web") -> FastAPI:
                 auto_resume_in_background(recovered_projects)
             except Exception:
                 logger.exception("Studio 中断任务自动续跑失败，用户可在界面手动重试")
+        try:
+            from backend.pipeline.runner import reconcile_startup_tasks
+            reconcile_startup_tasks()
+        except Exception:
+            logger.exception("单内核遗留流水线任务恢复失败")
 
         # 桌面专属设备与诊断初始化
         if mode == "desktop":
@@ -197,11 +202,22 @@ def create_app(mode: str = "web") -> FastAPI:
     async def shutdown_event():
         logger.info("正在关闭 AutoClip API 服务...")
         try:
+            if mode != "desktop":
+                try:
+                    from backend.services.studio import shutdown_marker
+                    shutdown_marker.mark("user_quit")
+                except Exception:
+                    logger.warning("记录 Web/Docker 优雅停机标记失败", exc_info=True)
             try:
                 from backend.services.studio import import_queue
                 import_queue.stop_background()
             except Exception:
                 logger.warning("停止持久批量导入队列失败", exc_info=True)
+            try:
+                from backend.pipeline.runner import shutdown_pipeline_runner
+                shutdown_pipeline_runner(timeout=2.0)
+            except Exception:
+                logger.warning("停止单内核流水线执行器失败", exc_info=True)
             if mode == "desktop":
                 import asyncio
                 from backend.services import replay_channels

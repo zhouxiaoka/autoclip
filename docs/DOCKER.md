@@ -140,7 +140,7 @@ docker compose start
 
 ```bash
 git pull --ff-only
-docker compose up -d --build
+docker compose up -d --build --remove-orphans
 ```
 
 暂时停止使用 `docker compose stop`；删除容器但保留绑定数据使用 `docker compose down`。不要为了日常重启加 `--volumes`。

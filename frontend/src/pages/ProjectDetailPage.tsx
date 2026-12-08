@@ -61,17 +61,19 @@ const ProjectDetailPage: React.FC = () => {
   useEffect(() => {
     if (!isNonSmartLegacyRunning || !id) { setLegacyProgress(null); return }
     let cancelled = false
-    const poll = () => {
-      void api.get<unknown, { percent?: number; message?: string }>(`/simple-progress/snapshot/${id}`)
-        .then(snap => {
-          if (!cancelled && snap) setLegacyProgress({ percent: Math.max(0, Math.min(100, Number(snap.percent || 0))), message: snap.message || '' })
-        })
-        .catch(() => undefined)
-      void loadProject()
+    let timer: number | undefined
+    const poll = async () => {
+      await Promise.allSettled([
+        api.get<unknown, { percent?: number; message?: string }>(`/simple-progress/snapshot/${id}`)
+          .then(snap => {
+            if (!cancelled && snap) setLegacyProgress({ percent: Math.max(0, Math.min(100, Number(snap.percent || 0))), message: snap.message || '' })
+          }),
+        loadProject(),
+      ])
+      if (!cancelled) timer = window.setTimeout(() => { void poll() }, 3000)
     }
-    poll()
-    const timer = window.setInterval(poll, 3000)
-    return () => { cancelled = true; window.clearInterval(timer) }
+    void poll()
+    return () => { cancelled = true; if (timer !== undefined) window.clearTimeout(timer) }
   }, [isNonSmartLegacyRunning, id])
 
   useEffect(() => {
