@@ -277,7 +277,7 @@ def build_nle_ir(
             txt = (c.text or '').strip()
             if txt and c.end > c.start:
                 raw_cues.append((float(c.start), float(c.end), txt))
-    else:
+    elif not (draft.packaging and draft.packaging.burned_captions):
         for s, e, txt in fallback_cues:
             cleaned = (txt or '').strip()
             if cleaned and e > s:

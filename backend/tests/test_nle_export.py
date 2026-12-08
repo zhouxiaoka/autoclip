@@ -120,6 +120,24 @@ def test_build_nle_ir_suppresses_cues_when_subtitles_disabled(tmp_path):
     assert nle_export.render_clip_srt(ir) == ''
 
 
+@pytest.mark.parametrize(('burned_captions', 'translated'), [(None, False), (False, False), (True, False), (True, True)])
+def test_nle_export_avoids_duplicate_source_captions(tmp_path, burned_captions, translated):
+    packaging = None if burned_captions is None else Packaging(
+        template='interview_zh', audience_language='zh', burned_captions=burned_captions,
+        cues=[PackagingCue(start=1, end=2, text='translated caption')] if translated else [],
+    )
+    ir = nle_export.build_nle_ir(
+        'proj-1', _sample_draft(packaging=packaging), tmp_path / 'source.mp4',
+        {'width': 1920, 'height': 1080, 'fps': 30, 'duration': 30},
+        fallback_cues=[(1, 2, 'source caption')],
+    )
+    expected = ['translated caption'] if translated else ([] if burned_captions else ['source caption'])
+    assert [cue.text for cue in ir.cues] == expected
+    _, payload = nle_export.package_nle_archive(ir, 'edl')
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        assert ('subtitles.srt' in archive.namelist()) is bool(expected)
+
+
 def test_render_premiere_xml_valid_and_encodes_motion_and_audio(tmp_path):
     source = tmp_path / '素材 空间.mp4'
     source.write_bytes(b'fake')
