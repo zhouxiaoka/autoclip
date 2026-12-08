@@ -9,11 +9,13 @@
 
 ### Fixes & Improvements
 
+- **EDL export**: Fractional-rate footage (23.976, 29.97 and 59.94 fps) now keeps source and timeline cut points aligned in non-drop-frame exports.
 - **Chinese subtitle tracks**: Studio link imports match equivalent script and region tags when selecting Chinese subtitles. When the video specifies a script, automatic captions tagged with the other script are skipped.
 - **Durable Batch Import Queue (Desktop, PR #916)**: Batch imports now persist their metadata and app-managed source copies in a separate local SQLite ledger, run exactly one full Studio production at a time, survive page/app restarts, pause on unknown outcomes, and keep successful history until the user clears it. Original files can be moved or deleted after upload; unfinished uploads can be re-selected without losing queue order or settings.
 
 ### 修复与改进
 
+- **EDL 导出**：修复 23.976、29.97 和 59.94 fps 素材在非丢帧导出中的原片与时间线切点偏移。
 - **中文字幕轨道**：Studio 链接导入在选择中文字幕时识别同字形的书写系统和地区标签。视频明确标注简体或繁体时，跳过明确标注为另一种字形的自动字幕。
 - **桌面持久批量队列（PR #916）**：批量导入的元数据与应用托管素材副本写入独立本地 SQLite 账本，完整制作严格逐条执行；页面或应用重启后可恢复，未知结果会暂停，成功记录保留到手动清理。完整上传后移动或删除原文件不影响任务，未完成上传可重新选择且不丢失顺序和设置。
 
