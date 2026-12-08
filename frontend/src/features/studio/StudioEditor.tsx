@@ -144,6 +144,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const currentTimeRef = useRef(currentTime)
   const clipTimeRef = useRef(clipTime)
   const dragCleanupRef = useRef<(() => void) | null>(null)
+  const localBackupTimerRef = useRef<number | null>(null)
+  const localBackupPendingRef = useRef(false)
   draftRef.current = draft
   savedSnapshotRef.current = savedSnapshot
   currentTimeRef.current = currentTime
@@ -242,37 +244,82 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     dispatch({ type: 'INIT', draft: server, serverSnapshot })
   }, [workspace, draftId, draft, localKey])
 
+  const flushPendingLocalBackup = useCallback(() => {
+    if (localBackupTimerRef.current !== null) {
+      window.clearTimeout(localBackupTimerRef.current)
+      localBackupTimerRef.current = null
+    }
+    if (!localBackupPendingRef.current) return
+    localBackupPendingRef.current = false
+    if (!dirtyRef.current || !draftRef.current) return
+    try {
+      localStorage.setItem(localKey, JSON.stringify(draftRef.current))
+    } catch {
+      /* ignore unavailable localStorage */
+    }
+  }, [localKey])
+
   // Debounced crash-safe localStorage mirror (avoids synchronous JSON.stringify on every drag frame).
   useEffect(() => {
     if (!draft) return
     if (!dirty) {
+      if (localBackupTimerRef.current !== null) {
+        window.clearTimeout(localBackupTimerRef.current)
+        localBackupTimerRef.current = null
+      }
+      localBackupPendingRef.current = false
       try { localStorage.removeItem(localKey) } catch { /* ignore unavailable localStorage */ }
       return
     }
+    localBackupPendingRef.current = true
+    if (localBackupTimerRef.current !== null) {
+      window.clearTimeout(localBackupTimerRef.current)
+    }
     const timer = window.setTimeout(() => {
-      try { localStorage.setItem(localKey, JSON.stringify(draft)) } catch { /* ignore unavailable localStorage */ }
+      if (localBackupTimerRef.current === timer) {
+        localBackupTimerRef.current = null
+      }
+      flushPendingLocalBackup()
     }, LOCAL_BACKUP_DEBOUNCE_MS)
-    return () => window.clearTimeout(timer)
-  }, [draft, dirty, localKey])
+    localBackupTimerRef.current = timer
+    return () => {
+      if (localBackupTimerRef.current === timer) {
+        window.clearTimeout(timer)
+        localBackupTimerRef.current = null
+      }
+    }
+  }, [draft, dirty, localKey, flushPendingLocalBackup])
 
   // Flush unsaved draft mirror on unmount so crash recovery never loses the latest edit.
   useEffect(() => () => {
-    if (!dirtyRef.current || !draftRef.current) return
-    try { localStorage.setItem(localKey, JSON.stringify(draftRef.current)) } catch { /* ignore unavailable localStorage */ }
-  }, [localKey])
+    flushPendingLocalBackup()
+  }, [flushPendingLocalBackup])
 
-  // Protect unsaved drafts against browser refresh AND Tauri desktop QuitGuard.
+  // Protect unsaved drafts against browser refresh/exit AND Tauri desktop QuitGuard,
+  // synchronously flushing any pending <400ms debounced backup before exit or quit confirmation.
   useEffect(() => {
     const guardKey = `studio-draft:${projectId}:${draftId}`
-    setQuitGuardSource(guardKey, dirty)
-    if (!dirty) return () => setQuitGuardSource(guardKey, false)
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    setQuitGuardSource(guardKey, dirty, dirty ? flushPendingLocalBackup : undefined)
+    const flushOnPageHide = () => { flushPendingLocalBackup() }
+    window.addEventListener('pagehide', flushOnPageHide)
+    if (!dirty) {
+      return () => {
+        setQuitGuardSource(guardKey, false)
+        window.removeEventListener('pagehide', flushOnPageHide)
+      }
+    }
+    const warn = (e: BeforeUnloadEvent) => {
+      flushPendingLocalBackup()
+      e.preventDefault()
+      e.returnValue = ''
+    }
     window.addEventListener('beforeunload', warn)
     return () => {
       setQuitGuardSource(guardKey, false)
+      window.removeEventListener('pagehide', flushOnPageHide)
       window.removeEventListener('beforeunload', warn)
     }
-  }, [dirty, projectId, draftId])
+  }, [dirty, projectId, draftId, flushPendingLocalBackup])
 
   // Ensure any active pointer drag listeners are always removed on unmount.
   useEffect(() => () => {

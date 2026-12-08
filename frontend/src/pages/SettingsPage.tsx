@@ -99,9 +99,14 @@ const SettingsPage: React.FC = () => {
         </nav>
 
         <div className="ac-settings-body">
-          {active === 'ai' && (
-            <AIModelSettings returnToImport={new URLSearchParams(location.search).get('return_import') === '1'} requestedSection={requested} requestedProvider={new URLSearchParams(location.search).get('provider') || ''} />
-          )}
+          <div hidden={active !== 'ai'}>
+            <AIModelSettings
+              active={active === 'ai'}
+              returnToImport={new URLSearchParams(location.search).get('return_import') === '1'}
+              requestedSection={requested}
+              requestedProvider={new URLSearchParams(location.search).get('provider') || ''}
+            />
+          </div>
 
           {/* ---------------- 应用 ---------------- */}
           {active === 'app' && (

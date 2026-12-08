@@ -22,20 +22,39 @@ export interface RunningCountOptions {
 
 const ACTIVE_BATCH_STATUSES = new Set(['waiting', 'blocked', 'uploading', 'unknown'])
 const quitGuardSources = new Map<string, boolean>()
+const quitGuardFlushers = new Map<string, () => void>()
 
 /** Register/clear local work that Tauri QuitGuard must protect (e.g. dirty Studio drafts, active batch uploads). */
-export function setQuitGuardSource(id: string, active: boolean): void {
+export function setQuitGuardSource(id: string, active: boolean, onBeforeQuit?: () => void): void {
   if (!id) return
-  if (active) quitGuardSources.set(id, true)
-  else quitGuardSources.delete(id)
+  if (active) {
+    quitGuardSources.set(id, true)
+    if (onBeforeQuit) quitGuardFlushers.set(id, onBeforeQuit)
+    else quitGuardFlushers.delete(id)
+  } else {
+    quitGuardSources.delete(id)
+    quitGuardFlushers.delete(id)
+  }
 }
 
 export function getQuitGuardSources(): Map<string, boolean> {
   return new Map(quitGuardSources)
 }
 
+/** Synchronously flush pending local backups registered by active QuitGuard sources before exiting. */
+export function flushQuitGuardSources(): void {
+  for (const flush of quitGuardFlushers.values()) {
+    try {
+      flush()
+    } catch (error) {
+      console.warn('quitGuard before-quit flush failed', error)
+    }
+  }
+}
+
 export function __resetQuitGuardSourcesForTests(): void {
   quitGuardSources.clear()
+  quitGuardFlushers.clear()
 }
 
 /** Detect active browser `beforeunload` guards (such as in-memory `batchSession` uploads) bypassed by Tauri `exit(0)`. */
@@ -111,6 +130,9 @@ export function runningCount(
 
 async function invokeGuardChoice(choice: 'background' | 'quit', action: GuardAction = 'quit') {
   try {
+    if (choice === 'quit') {
+      flushQuitGuardSources()
+    }
     const { invoke } = await import('@tauri-apps/api/core')
     if (choice === 'background') {
       if (action === 'quit') await invoke('hide_to_tray')

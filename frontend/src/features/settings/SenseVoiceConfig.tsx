@@ -9,23 +9,24 @@ type SenseVoiceStatus = { status: 'not_installed' | 'installing' | 'ready' | 'er
 /**
  * First enable reuses the Whisper prepare row (download + progress).
  */
-export default function SenseVoiceConfig() {
+export default function SenseVoiceConfig({ active = true }: { active?: boolean } = {}) {
   const [runtime, setRuntime] = useState<SenseVoiceStatus | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    let active = true
+    if (!active) return
+    let alive = true
     const refresh = async () => {
       try {
         const value = await api.get<unknown, SenseVoiceStatus>('/sensevoice/status')
-        if (active) { setRuntime(value); setError('') }
-      } catch { if (active) setError(t('暂时无法读取本地模型状态。')) }
+        if (alive) { setRuntime(value); setError('') }
+      } catch { if (alive) setError(t('暂时无法读取本地模型状态。')) }
     }
     void refresh()
     const preparing = runtime?.status === 'installing'
     const timer = window.setInterval(() => void refresh(), preparing ? 2000 : 15000)
-    return () => { active = false; window.clearInterval(timer) }
-  }, [runtime?.status])
+    return () => { alive = false; window.clearInterval(timer) }
+  }, [active, runtime?.status])
   const act = async (remove = false) => {
     setBusy(true)
     try {

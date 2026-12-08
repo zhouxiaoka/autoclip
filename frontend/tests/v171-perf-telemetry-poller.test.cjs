@@ -191,7 +191,7 @@ test('useTaskStatus uses apiConfigManager.buildUrl and useWebSocket derives URL 
 // 3. StudioEditor Re-Render Storm & Window Listener Leak Fixes
 // ---------------------------------------------------------------------------
 
-test('StudioEditor avoids render-time JSON.stringify, removes clipTime from keydown deps, cleans up pointercancel/unmount, and debounces localStorage', () => {
+test('StudioEditor avoids render-time JSON.stringify, removes clipTime from keydown deps, cleans up pointercancel/unmount, and flushes debounced localStorage backup on exit/quit', () => {
   const src = readSrc('features/studio/StudioEditor.tsx')
   // 1. No render-time isDraftDirty(state) JSON.stringify on every timeupdate
   assert.doesNotMatch(src, /\bisDraftDirty\(state\)/)
@@ -203,10 +203,16 @@ test('StudioEditor avoids render-time JSON.stringify, removes clipTime from keyd
   // 3. pointercancel + unmount cleanup for stage drag listeners
   assert.match(src, /pointercancel/)
   assert.match(src, /dragCleanupRef/)
-  // 4. Debounced localStorage mirror (no direct synchronous setItem in every-edit effect)
-  assert.match(src, /LOCAL_BACKUP_DEBOUNCE_MS|setTimeout\(\(\)\s*=>\s*\{[\s\S]{0,160}localStorage\.setItem/)
-  // 5. Dirty draft wired into QuitGuard
-  assert.match(src, /setQuitGuardSource/)
+  // 4. Debounced localStorage mirror (400ms) with synchronous flush on beforeunload, pagehide, unmount, and desktop QuitGuard
+  assert.match(src, /const\s+LOCAL_BACKUP_DEBOUNCE_MS\s*=\s*400/)
+  assert.match(src, /localBackupTimerRef/)
+  assert.match(src, /flushPendingLocalBackup/)
+  assert.match(src, /window\.addEventListener\('pagehide',\s*flushOnPageHide\)/)
+  assert.match(src, /const\s+warn\s*=\s*\(e:\s*BeforeUnloadEvent\)\s*=>\s*\{\s*flushPendingLocalBackup\(\)/)
+  assert.match(src, /setQuitGuardSource\(guardKey,\s*dirty,\s*dirty\s*\?\s*flushPendingLocalBackup\s*:\s*undefined\)/)
+  // 5. QuitGuard flushes registered sources synchronously before desktop quit confirmation invoke
+  const quitGuardSrc = readSrc('features/studio/quitGuard.tsx')
+  assert.match(quitGuardSrc, /if\s*\(choice\s*===\s*'quit'\)\s*\{\s*flushQuitGuardSources\(\)/)
 })
 
 // ---------------------------------------------------------------------------
@@ -277,10 +283,289 @@ test('HomePage does not schedule a duplicate 1s setTimeout(loadProjects) on moun
   assert.doesNotMatch(src, /setTimeout\(\(\)\s*=>\s*\{\s*loadProjects\(\)\s*\},\s*1000\)/)
 })
 
-test('SettingsPage unmounts AIModelSettings when another tab is active (no hidden 15s background poller)', () => {
+test('SettingsPage keeps AIModelSettings mounted in hidden div across tab switches while pausing hidden 15s ASR poller', async () => {
   const src = readSrc('pages/SettingsPage.tsx')
-  assert.doesNotMatch(src, /<div\s+hidden=\{active\s*!==\s*'ai'\}>/)
-  assert.match(src, /\{active\s*===\s*'ai'\s*&&/)
+  assert.match(src, /<div\s+hidden=\{active\s*!==\s*'ai'\}>/)
+  assert.match(src, /<AIModelSettings[\s\S]*active=\{active\s*===\s*'ai'\}/)
+
+  const React = require('react')
+  const { act } = React
+  const win = new Window({ url: 'http://localhost/settings?section=ai' })
+  const prevGlobals = {}
+  const installGlobals = {
+    window: win,
+    document: win.document,
+    navigator: win.navigator,
+    HTMLElement: win.HTMLElement,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  }
+  for (const [k, v] of Object.entries(installGlobals)) {
+    prevGlobals[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+    Object.defineProperty(globalThis, k, { value: v, writable: true, configurable: true })
+  }
+  const { createRoot } = require('react-dom/client')
+
+  try {
+    // Part A: Verify SettingsPage preserves AIModelSettings unsaved state across AI -> App -> AI tab switches
+    let aiMountCount = 0
+    const receivedActiveProps = []
+    let currentSearch = '?section=ai'
+    let rerenderPage = null
+
+    function StatefulAIStub({ active }) {
+      const [draftKey, setDraftKey] = React.useState('')
+      React.useEffect(() => {
+        aiMountCount += 1
+      }, [])
+      receivedActiveProps.push(active)
+      return React.createElement(
+        'div',
+        null,
+        React.createElement('input', {
+          'data-testid': 'unsaved-ai-key',
+          value: draftKey,
+          readOnly: true,
+        }),
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            'data-testid': 'edit-ai-key',
+            onClick: () => setDraftKey('sk-unsaved-draft-key'),
+          },
+          'edit',
+        ),
+      )
+    }
+
+    const nil = { default: () => null }
+    const SettingsPageMod = loadTs(path.join(ROOT, 'src/pages/SettingsPage.tsx'), {
+      react: React,
+      'react-i18next': { useTranslation() {} },
+      'react-router-dom': {
+        useLocation: () => ({ search: currentSearch, state: null }),
+        useNavigate: () => (to) => {
+          const idx = String(to).indexOf('?')
+          currentSearch = idx >= 0 ? String(to).slice(idx) : ''
+          if (rerenderPage) rerenderPage()
+        },
+      },
+      antd: { Switch: () => null, message: { info() {}, warning() {}, error() {}, success() {} } },
+      '../i18n': { t: (k) => k },
+      '../analytics/experience': { trackExperience() {} },
+      '../services/api': {
+        settingsApi: { getPrivacy: async () => ({ crash_reports: false }) },
+        diagnosticsApi: { consent: async () => ({ diagnostics: false, media: false, full_original: false }) },
+      },
+      '../features/settings/AIModelSettings': { default: StatefulAIStub },
+      '../features/settings/OutputBrandingSetting': nil,
+      '../features/settings/OutputCaptionsSetting': nil,
+      '../features/settings/ExportDirectorySetting': nil,
+      '../components/FeedbackDialog': nil,
+      '../components/PublishSettings': nil,
+      '../utils/desktopMode': { isDesktopMode: async () => false },
+      '../utils/externalLinks': { openExternalLink() {} },
+      '../analytics/posthog': { isAnalyticsEnabled: () => false, setAnalyticsEnabled() {} },
+      '../analytics/lifecycle': { getRuntimeInfo: () => ({ version: '1.7.1', os: 'macos', arch: 'aarch64' }) },
+      '../desktop/sentry': { isCrashReportsEnabled: () => false, setCrashReportsEnabled() {} },
+      '../features/studio/keepAwake': { isKeepAwakeEnabled: () => false, getKeepAwakeController: () => ({ onEnabledChange() {} }) },
+      '../desktop/updater': { getAppVersion: async () => '1.7.1' },
+      '../desktop/UpdatePrompt': { useAppUpdate: () => ({ phase: 'idle', preview: false }) },
+      '../analytics/feedback': { FEEDBACK_DISCUSSIONS_URL: '', FEEDBACK_ISSUES_URL: '' },
+      '../context/ThemeContext': { useTheme: () => ({ theme: 'light', setTheme() {} }) },
+      '../ui': {
+        Btn: ({ children, onClick }) => React.createElement('button', { onClick }, children),
+        Icon: { Back: () => null, Chat: () => null, External: () => null },
+        Row: ({ children }) => React.createElement('div', null, children),
+        Section: ({ children }) => React.createElement('section', null, children),
+        Segmented: () => null,
+      },
+      '../features/settings/FlagOverrides': { ...nil, flagOverridesVisible: () => false },
+      '../features/settings/ObsSettings': nil,
+      '../features/settings/ImportPreferenceSettings': nil,
+      __globals: { window: win, document: win.document, HTMLElement: win.HTMLElement },
+    })
+
+    const host = win.document.createElement('div')
+    win.document.body.appendChild(host)
+    const root = createRoot(host)
+    let tick = 0
+    rerenderPage = () => {
+      tick += 1
+      root.render(React.createElement(SettingsPageMod.default, { 'data-tick': tick }))
+    }
+
+    await act(async () => {
+      root.render(React.createElement(SettingsPageMod.default, { 'data-tick': tick }))
+    })
+
+    const input = host.querySelector('[data-testid="unsaved-ai-key"]')
+    const aiWrapper = input?.parentElement?.parentElement
+    assert.ok(input && aiWrapper, 'AIModelSettings input should be mounted on initial ai tab')
+    assert.equal(aiWrapper.hidden, false)
+    assert.equal(aiMountCount, 1)
+    assert.equal(receivedActiveProps[receivedActiveProps.length - 1], true)
+
+    // Simulate user making an unsaved edit on AI tab
+    await act(async () => {
+      host.querySelector('[data-testid="edit-ai-key"]').click()
+    })
+    assert.equal(host.querySelector('[data-testid="unsaved-ai-key"]').value, 'sk-unsaved-draft-key')
+
+    // Switch to App tab -> AIModelSettings stays mounted (hidden=true) and receives active=false
+    const navButtons = [...host.querySelectorAll('.ac-settings-nav button')]
+    const appTabBtn = navButtons.find((b) => b.textContent === '应用')
+    const aiTabBtn = navButtons.find((b) => b.textContent === 'settings.providers.nav')
+    assert.ok(appTabBtn && aiTabBtn)
+    await act(async () => {
+      appTabBtn.click()
+    })
+    const hiddenInput = host.querySelector('[data-testid="unsaved-ai-key"]')
+    assert.ok(hiddenInput, 'AIModelSettings must remain mounted while App tab is active')
+    assert.equal(hiddenInput.parentElement.parentElement.hidden, true)
+    assert.equal(hiddenInput.value, 'sk-unsaved-draft-key')
+    assert.equal(aiMountCount, 1, 'AIModelSettings must NOT unmount on tab switch')
+    assert.equal(receivedActiveProps[receivedActiveProps.length - 1], false)
+
+    // Switch back to AI tab -> unsaved edit preserved & active=true restored
+    await act(async () => {
+      aiTabBtn.click()
+    })
+    const restoredInput = host.querySelector('[data-testid="unsaved-ai-key"]')
+    assert.equal(restoredInput.parentElement.parentElement.hidden, false)
+    assert.equal(restoredInput.value, 'sk-unsaved-draft-key')
+    assert.equal(aiMountCount, 1)
+    assert.equal(receivedActiveProps[receivedActiveProps.length - 1], true)
+
+    await act(async () => { root.unmount() })
+    host.remove()
+
+    // Part B: Verify useLocalAsrReady pauses its 15s 3-API poller when active=false and resumes when active=true
+    const intervals = new Map()
+    let nextTimerId = 1
+    let runtimeCalls = 0
+    let modelCalls = 0
+    let senseCalls = 0
+    const pollWindow = {
+      setInterval(fn, ms) {
+        const id = nextTimerId++
+        intervals.set(id, { fn, ms })
+        return id
+      },
+      clearInterval(id) {
+        intervals.delete(id)
+      },
+      setTimeout: win.setTimeout.bind(win),
+      clearTimeout: win.clearTimeout.bind(win),
+    }
+
+    const aiMod = loadTs(path.join(ROOT, 'src/features/settings/AIModelSettings.tsx'), {
+      react: React,
+      'react-i18next': { useTranslation: () => ({ i18n: { language: 'zh' } }) },
+      '../../i18n': { t: (k) => k },
+      '../../ui': { Btn: () => null, Icon: { Back: () => null }, Row: () => null, Section: () => null, StatusDot: () => null },
+      '../../services/api': {
+        default: { get: async (url) => { if (url === '/sensevoice/status') senseCalls += 1; return { status: 'ready' } } },
+        speechApi: {
+          getRuntimeStatus: async () => { runtimeCalls += 1; return { status: 'installed' } },
+          getModels: async () => { modelCalls += 1; return [{ name: 'base', status: 'downloaded' }] },
+        },
+      },
+      './useModelSettings': { useModelSettings: () => ({ settings: null }) },
+      './modelSettingsLogic': { mainConnection: () => null, failedSelection: () => null, visionFollowLacksCapability: () => false, VISION_HINT_KEY: '' },
+      './TrialRunPanel': nil,
+      './ProviderFields': nil,
+      './CustomRequestOptions': nil,
+      './ModelPicker': nil,
+      './modelKind': { isImageModel: () => false },
+      './ProviderCatalog': nil,
+      './ProviderDetail': nil,
+      './providerCatalogView': {
+        catalogPreset: () => null,
+        customConnectionId: () => null,
+        sensevoiceAsrReady: (s) => s?.status === 'ready',
+        whisperAsrReady: (r) => r?.status === 'installed',
+      },
+      './ModelSettingsLeaveGuard': nil,
+      './DefaultModels': nil,
+      './defaultModelSlots': {
+        analysisImageMisconfig: () => null,
+        analysisImageMisconfigCopy: () => '',
+        applyAnalysisImageFix: () => ({}),
+        applyRequestedCloudTranscription: () => ({ kind: 'idle' }),
+        cloudTranscriptionDiscoverTargets: () => [],
+        cloudTranscriptionSavePatch: () => null,
+        cloudTranscriptionWaitExpired: () => false,
+        CLOUD_TRANSCRIPTION_WAIT_MS: 5000,
+      },
+      './customProvider': { toConnection: () => ({}) },
+      './AddCustomProviderDialog': nil,
+      './keyGuideBus': { requestClipboardScan() {}, takePendingSelect: () => null },
+      './providers': { PROVIDERS: {} },
+      './sponsorPromo': { enabledUsageNotices: () => [] },
+      './sponsorPromoWatch': { useSponsorPromo: () => null },
+      '../../analytics/flags': { useFlag: () => false },
+      __globals: { window: pollWindow, document: win.document, HTMLElement: win.HTMLElement },
+    })
+
+    const settingsFixture = { transcription: { provider: 'whisper_local', model: 'base' } }
+    function PollerHarness({ active }) {
+      const ready = aiMod.useLocalAsrReady(settingsFixture, active)
+      return React.createElement('span', { 'data-whisper': String(Boolean(ready.whisper)), 'data-sense': String(Boolean(ready.sensevoice)) })
+    }
+
+    const pollerHost = win.document.createElement('div')
+    win.document.body.appendChild(pollerHost)
+    const pollerRoot = createRoot(pollerHost)
+
+    // Active=true starts initial 3-API fetch and 15s interval
+    await act(async () => {
+      pollerRoot.render(React.createElement(PollerHarness, { active: true }))
+    })
+    assert.equal(runtimeCalls, 1)
+    assert.equal(modelCalls, 1)
+    assert.equal(senseCalls, 1)
+    assert.equal(intervals.size, 1)
+    assert.equal([...intervals.values()][0].ms, 15000)
+
+    // Active=false clears the 15s interval cleanly and triggers zero new calls
+    await act(async () => {
+      pollerRoot.render(React.createElement(PollerHarness, { active: false }))
+    })
+    assert.equal(intervals.size, 0, 'Hidden AI tab must pause 15s ASR poller')
+    assert.equal(runtimeCalls, 1)
+    assert.equal(modelCalls, 1)
+    assert.equal(senseCalls, 1)
+
+    // Active=true resumes with a fresh 3-API fetch and new 15s interval
+    await act(async () => {
+      pollerRoot.render(React.createElement(PollerHarness, { active: true }))
+    })
+    assert.equal(intervals.size, 1, 'Returning to AI tab must resume 15s ASR poller')
+    assert.equal(runtimeCalls, 2)
+    assert.equal(modelCalls, 2)
+    assert.equal(senseCalls, 2)
+
+    await act(async () => { pollerRoot.unmount() })
+    assert.equal(intervals.size, 0)
+    pollerHost.remove()
+
+    // Part C: Sub-detail pollers also receive and respect active prop
+    const detailSrc = readSrc('features/settings/ProviderDetail.tsx')
+    assert.match(detailSrc, /<SpeechRecognitionConfig[\s\S]*active=\{active\}/)
+    assert.match(detailSrc, /<SenseVoiceConfig\s+active=\{active\}\s*\/>/)
+    const senseSrc = readSrc('features/settings/SenseVoiceConfig.tsx')
+    assert.match(senseSrc, /if\s*\(!active\)\s*return/)
+    const speechSrc = readSrc('components/SpeechRecognitionConfig.tsx')
+    assert.match(speechSrc, /if\s*\(!active\)\s*return/)
+  } finally {
+    win.happyDOM.abort()
+    win.close()
+    for (const [k, desc] of Object.entries(prevGlobals)) {
+      if (desc) Object.defineProperty(globalThis, k, desc)
+      else delete globalThis[k]
+    }
+  }
 })
 
 test('apiConfigManager resets isReady on backend-crashed and hydrates early boot crash state for BackendCrashBanner', async () => {
@@ -343,14 +628,37 @@ test('QuitGuard protects dirty Studio drafts and active batchSession beforeunloa
       __globals: { window: win, Event: win.Event },
     })
 
-    // 1. Registered dirty Studio draft blocks silent quit
+    // 1. Registered dirty Studio draft blocks silent quit and flushes pending backup synchronously on quit
     assert.equal(typeof quitGuard.setQuitGuardSource, 'function')
+    assert.equal(typeof quitGuard.flushQuitGuardSources, 'function')
     quitGuard.__resetQuitGuardSourcesForTests()
     assert.equal(quitGuard.runningCount([], new Map()), 0)
-    quitGuard.setQuitGuardSource('studio-draft:p1:d1', true)
+    let flushedDraftCount = 0
+    quitGuard.setQuitGuardSource('studio-draft:p1:d1', true, () => { flushedDraftCount += 1 })
     assert.equal(quitGuard.runningCount([], new Map(), { extraSources: quitGuard.getQuitGuardSources() }), 1)
+    quitGuard.flushQuitGuardSources()
+    assert.equal(flushedDraftCount, 1, 'flushQuitGuardSources must invoke registered draft backup flusher synchronously')
+    // Throwing flusher must not block subsequent flushers
+    let secondFlushed = 0
+    const warnMessages = []
+    const origWarn = console.warn
+    console.warn = (...args) => warnMessages.push(args)
+    try {
+      quitGuard.setQuitGuardSource('studio-draft:broken', true, () => { throw new Error('storage full') })
+      quitGuard.setQuitGuardSource('studio-draft:p2:d2', true, () => { secondFlushed += 1 })
+      quitGuard.flushQuitGuardSources()
+    } finally {
+      console.warn = origWarn
+    }
+    assert.equal(flushedDraftCount, 2)
+    assert.equal(secondFlushed, 1)
+    assert.equal(warnMessages.length, 1)
     quitGuard.setQuitGuardSource('studio-draft:p1:d1', false)
+    quitGuard.setQuitGuardSource('studio-draft:broken', false)
+    quitGuard.setQuitGuardSource('studio-draft:p2:d2', false)
     assert.equal(quitGuard.runningCount([], new Map(), { extraSources: quitGuard.getQuitGuardSources() }), 0)
+    quitGuard.flushQuitGuardSources()
+    assert.equal(flushedDraftCount, 2, 'cleared QuitGuard source must not flush after deregistration')
 
     // 2. Active batchSession items block silent quit
     assert.equal(
