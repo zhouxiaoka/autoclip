@@ -5,6 +5,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -169,11 +170,127 @@ def operation(*, wait_seconds: float = 0.0):
                 fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def _log_subprocess_failure(stage, log):
-    # Dependency/model logs stay in the local diagnostic log, including timeouts.
+_OOM_PATTERN = re.compile(
+    r'MemoryError|OutOfMemoryError|std::bad_alloc|cannot allocate memory|'
+    r'not enough memory|paging file is too small|\bKilled\b',
+    re.IGNORECASE,
+)
+_MISSING_BINARY_PATTERN = re.compile(
+    r'WinError\s*(?:126|127|1114)|DLL load failed|vcomp140|libomp|dyld|'
+    r'Library not loaded|cannot open shared object|ModuleNotFoundError|ImportError|'
+    r'No such file or directory.*(?:\.dll|\.so|\.dylib|ffmpeg|python)',
+    re.IGNORECASE,
+)
+_NATIVE_CRASH_PATTERN = re.compile(
+    r'Fatal Python error|Segmentation fault|Illegal instruction|Abort trap|Bus error',
+    re.IGNORECASE,
+)
+_DISK_FULL_PATTERN = re.compile(
+    r'No space left on device|ENOSPC|not enough space on the disk|WinError\s*112',
+    re.IGNORECASE,
+)
+_NETWORK_ERROR_PATTERN = re.compile(
+    r'ConnectionError|ReadTimeout|ConnectTimeout|SSLError|MaxRetryError|'
+    r'LocalEntryNotFoundError|HFValidationError|Temporary failure in name resolution|'
+    r'Failed to establish a new connection|RepositoryNotFoundError|'
+    r'\b(?:401|403|429|502|503|504)\s+Client Error|\b(?:502|503|504)\b.*(?:Gateway|Unavailable)',
+    re.IGNORECASE,
+)
+_PERMISSION_ERROR_PATTERN = re.compile(
+    r'PermissionError|Access is denied|WinError\s*5\b|EACCES|Operation not permitted',
+    re.IGNORECASE,
+)
+_MODEL_CORRUPT_PATTERN = re.compile(
+    r'Invalid model cache path|UnpicklingError|PytorchStreamReader failed|'
+    r'zip archive|corrupt|JSONDecodeError|EOFError',
+    re.IGNORECASE,
+)
+_ERROR_LINE_PATTERN = re.compile(
+    r'Error|Exception|Fatal|Killed|WinError|Errno|ModuleNotFoundError|'
+    r'ImportError|MemoryError|DLL|dyld|Library not loaded',
+    re.IGNORECASE,
+)
+_WIN_PATH_RE = re.compile(r'(?:\\\\\?\\)?(?:[A-Za-z]:\\|\\\\)[^\s\'"(),:;]+')
+_UNIX_PATH_RE = re.compile(
+    r'(?<![A-Za-z0-9_])/(?:Users|home|var|private|tmp|opt|Applications|Volumes|mnt|media|root|Library|usr|etc)/[^\s\'"(),:;]+'
+)
+_SAFE_CODE_EXTS = frozenset({'.py', '.dll', '.pyd', '.so', '.dylib'})
+_SECRET_RE = re.compile(
+    r'(?:(?:sk-|hf_|AIza|xai-)[A-Za-z0-9_.\-]+|Bearer\s+[^\s\'"(),;]+)',
+    re.IGNORECASE,
+)
+_URL_RE = re.compile(r'https?://[^\s\'"<>]+', re.IGNORECASE)
+
+
+def _read_log_tail(log, limit: int = 12000) -> str:
     log.seek(0, os.SEEK_END)
-    log.seek(max(0, log.tell() - 12000))
-    logger.error('SenseVoice %s failed: %s', stage, log.read().decode('utf-8', errors='replace'))
+    log.seek(max(0, log.tell() - limit))
+    return log.read().decode('utf-8', errors='replace')
+
+
+def _log_subprocess_failure(stage, log) -> str:
+    # Dependency/model logs stay in the local diagnostic log, including timeouts.
+    tail = _read_log_tail(log, limit=12000)
+    logger.error('SenseVoice %s failed: %s', stage, tail)
+    return tail
+
+
+def _classify_worker_failure(returncode: int, tail: str) -> str:
+    if returncode in (-9, 137, -1073741571, 3221225725) or _OOM_PATTERN.search(tail):
+        return 'oom'
+    if returncode in (127, -1073741515, 3221225781) or _MISSING_BINARY_PATTERN.search(tail):
+        return 'missing_binary'
+    if returncode < 0 or returncode in (-1073741819, 3221225477, -1073741795, 3221225501) or _NATIVE_CRASH_PATTERN.search(tail):
+        return 'native_crash'
+    if _DISK_FULL_PATTERN.search(tail):
+        return 'disk_full'
+    if _NETWORK_ERROR_PATTERN.search(tail):
+        return 'network_error'
+    if _PERMISSION_ERROR_PATTERN.search(tail):
+        return 'permission_denied'
+    if _MODEL_CORRUPT_PATTERN.search(tail):
+        return 'model_corrupt'
+    return 'unknown'
+
+
+def _redact_path_match(match: re.Match) -> str:
+    raw = match.group(0)
+    base = raw.replace('\\', '/').rstrip('/').rsplit('/', 1)[-1]
+    ext = Path(base).suffix.lower()
+    if ext in _SAFE_CODE_EXTS and len(base) <= 64 and re.fullmatch(r'[A-Za-z0-9._-]+', base):
+        return f'<path>/{base}'
+    return '<path>'
+
+
+def _sanitize_diagnostic_tail(tail: str, max_chars: int = 240) -> str:
+    if not tail:
+        return ''
+    lines = [line.strip() for line in tail.splitlines() if line.strip()]
+    if not lines:
+        return ''
+    picked = [
+        line for line in lines[-20:]
+        if _ERROR_LINE_PATTERN.search(line) and not line.lower().startswith('traceback (most recent')
+    ]
+    selected = picked[-3:] if picked else lines[-2:]
+    joined = ' | '.join(selected)
+    joined = _SECRET_RE.sub('<redacted>', joined)
+    joined = _URL_RE.sub(lambda m: m.group(0).split('?', 1)[0][:64], joined)
+    joined = _WIN_PATH_RE.sub(_redact_path_match, joined)
+    joined = _UNIX_PATH_RE.sub(_redact_path_match, joined)
+    joined = re.sub(r'\s+', ' ', joined).strip()
+    if len(joined) > max_chars:
+        joined = joined[-max_chars:].lstrip()
+    return joined
+
+
+def _format_diagnostic_suffix(label: str, value: str, returncode: int, tail: str) -> str:
+    reason = _classify_worker_failure(returncode, tail)
+    detail = _sanitize_diagnostic_tail(tail)
+    parts = [f'{label}={value}', f'exit={returncode}', f'reason={reason}']
+    if detail:
+        parts.append(f'detail={detail}')
+    return ' [' + ' '.join(parts) + ']'
 
 
 def _run_subprocess(command, **kwargs):
@@ -199,9 +316,19 @@ def worker(action, result, audio=None, language='auto', timeout=None, deny_netwo
         except subprocess.TimeoutExpired:
             _log_subprocess_failure('worker timeout', log)
             raise  # Preserve the transcription timeout classification.
+        except OSError as exc:
+            reason = 'missing_binary' if isinstance(exc, FileNotFoundError) else 'permission_denied' if isinstance(exc, PermissionError) else 'unknown'
+            logger.error('SenseVoice worker spawn failed (%s): %s', reason, type(exc).__name__)
+            raise RuntimeError(
+                'SenseVoice 模型运行失败，请到「设置 → 默认模型 → 语音转字幕」重新准备模型；仍失败时附上脱敏日志'
+                f' [action={action} exit=-1 reason={reason} detail={type(exc).__name__}]'
+            ) from None
         if completed.returncode:
-            _log_subprocess_failure(f'worker (exit={completed.returncode})', log)
-            raise RuntimeError('SenseVoice 模型运行失败，请到「设置 → 默认模型 → 语音转字幕」重新准备模型；仍失败时附上脱敏日志')
+            tail = _log_subprocess_failure(f'worker (exit={completed.returncode})', log)
+            diag = _format_diagnostic_suffix('action', action, completed.returncode, tail)
+            raise RuntimeError(
+                'SenseVoice 模型运行失败，请到「设置 → 默认模型 → 语音转字幕」重新准备模型；仍失败时附上脱敏日志' + diag
+            )
 
 
 def _installation_command(runtime):
@@ -245,8 +372,9 @@ def _prepare():
                 _log_subprocess_failure('pip timeout', log)
                 raise RuntimeError('SenseVoice 组件安装失败，请检查网络和磁盘空间后重试') from exc
             if completed.returncode:
-                _log_subprocess_failure('pip', log)
-                raise RuntimeError('SenseVoice 组件安装失败，请检查网络和磁盘空间后重试')
+                tail = _log_subprocess_failure('pip', log)
+                diag = _format_diagnostic_suffix('stage', 'pip', completed.returncode, tail)
+                raise RuntimeError('SenseVoice 组件安装失败，请检查网络和磁盘空间后重试' + diag)
         _state('installing', '正在下载并检查 SenseVoiceSmall 模型')
         result = root() / 'prepare-result.json'
         worker('prepare', result, timeout=1800)

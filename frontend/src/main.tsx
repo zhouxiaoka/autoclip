@@ -1,54 +1,29 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import { createHashRouter, RouterProvider } from 'react-router-dom'
 import { ConfigProvider } from 'antd'
 import { theme as antdTheme } from 'antd'
-import zhCN from 'antd/locale/zh_CN'
-import zhTW from 'antd/locale/zh_TW'
-import enUS from 'antd/locale/en_US'
-import jaJP from 'antd/locale/ja_JP'
-import koKR from 'antd/locale/ko_KR'
-import esES from 'antd/locale/es_ES'
-import ptBR from 'antd/locale/pt_BR'
-import ruRU from 'antd/locale/ru_RU'
-import frFR from 'antd/locale/fr_FR'
-import idID from 'antd/locale/id_ID'
-import trTR from 'antd/locale/tr_TR'
-import viVN from 'antd/locale/vi_VN'
-import deDE from 'antd/locale/de_DE'
 import { useTranslation } from 'react-i18next'
-import i18n from './i18n'
+import i18n, { i18nReady } from './i18n'
 import dayjs from 'dayjs'
-import 'dayjs/locale/zh-cn'
-import 'dayjs/locale/zh-tw'
-import 'dayjs/locale/en'
-import 'dayjs/locale/ja'
-import 'dayjs/locale/ko'
-import 'dayjs/locale/es'
-import 'dayjs/locale/pt-br'
-import 'dayjs/locale/ru'
-import 'dayjs/locale/fr'
-import 'dayjs/locale/id'
-import 'dayjs/locale/tr'
-import 'dayjs/locale/vi'
-import 'dayjs/locale/de'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import timezone from 'dayjs/plugin/timezone'
 import utc from 'dayjs/plugin/utc'
 import App from './App.tsx'
 import ErrorBoundary from './components/ErrorBoundary'
 import { ThemeProvider, useTheme } from './context/ThemeContext'
-import { initAnalytics } from './analytics/posthog'
+import { initAnalytics, registerSentryUserSync } from './analytics/posthog'
 import './analytics/flags'
 import { trackLaunch } from './analytics/lifecycle'
 import { installDomTranslationGuard } from './utils/domTranslationGuard'
-import { initSentry } from './desktop/sentry'
+import { initSentry, setAnonymousUser } from './desktop/sentry'
 import './index.css'
 
 // 必须在 React 挂载前装好：浏览器网页翻译会移动文本节点，否则 React 更新时整页崩（#100）
 installDomTranslationGuard()
 
 initSentry()
+registerSentryUserSync(setAnonymousUser)
 // 初始化产品分析 / 埋点（无 key 时自动 no-op，不发任何网络请求）
 initAnalytics()
 // 注册全局属性 + 上报启动/安装/更新事件
@@ -59,11 +34,72 @@ dayjs.extend(relativeTime)
 dayjs.extend(timezone)
 dayjs.extend(utc)
 
-const antdLocales = { zh: zhCN, 'zh-TW': zhTW, en: enUS, ja: jaJP, ko: koKR, es: esES, pt: ptBR, ru: ruRU, fr: frFR, id: idID, tr: trTR, vi: viVN, de: deDE }
-const dateLocales: Record<string, string> = { zh: 'zh-cn', 'zh-TW': 'zh-tw', pt: 'pt-br' }
-const updateDateLocale = () => dayjs.locale(dateLocales[i18n.language] || i18n.language)
-updateDateLocale()
-i18n.on('languageChanged', updateDateLocale)
+type AntdLocale = React.ComponentProps<typeof ConfigProvider>['locale']
+
+const antdLocaleLoaders: Record<string, () => Promise<{ default: AntdLocale }>> = {
+  zh: () => import('antd/locale/zh_CN'),
+  'zh-TW': () => import('antd/locale/zh_TW'),
+  en: () => import('antd/locale/en_US'),
+  ja: () => import('antd/locale/ja_JP'),
+  ko: () => import('antd/locale/ko_KR'),
+  es: () => import('antd/locale/es_ES'),
+  pt: () => import('antd/locale/pt_BR'),
+  ru: () => import('antd/locale/ru_RU'),
+  fr: () => import('antd/locale/fr_FR'),
+  id: () => import('antd/locale/id_ID'),
+  tr: () => import('antd/locale/tr_TR'),
+  vi: () => import('antd/locale/vi_VN'),
+  de: () => import('antd/locale/de_DE'),
+  it: () => import('antd/locale/it_IT'),
+  pl: () => import('antd/locale/pl_PL'),
+  th: () => import('antd/locale/th_TH'),
+  nl: () => import('antd/locale/nl_NL'),
+  uk: () => import('antd/locale/uk_UA'),
+  hi: () => import('antd/locale/hi_IN'),
+  ar: () => import('antd/locale/ar_EG'),
+}
+
+const dayjsLocaleLoaders: Record<string, { code: string; load: () => Promise<unknown> }> = {
+  zh: { code: 'zh-cn', load: () => import('dayjs/locale/zh-cn') },
+  'zh-TW': { code: 'zh-tw', load: () => import('dayjs/locale/zh-tw') },
+  en: { code: 'en', load: () => import('dayjs/locale/en') },
+  ja: { code: 'ja', load: () => import('dayjs/locale/ja') },
+  ko: { code: 'ko', load: () => import('dayjs/locale/ko') },
+  es: { code: 'es', load: () => import('dayjs/locale/es') },
+  pt: { code: 'pt-br', load: () => import('dayjs/locale/pt-br') },
+  ru: { code: 'ru', load: () => import('dayjs/locale/ru') },
+  fr: { code: 'fr', load: () => import('dayjs/locale/fr') },
+  id: { code: 'id', load: () => import('dayjs/locale/id') },
+  tr: { code: 'tr', load: () => import('dayjs/locale/tr') },
+  vi: { code: 'vi', load: () => import('dayjs/locale/vi') },
+  de: { code: 'de', load: () => import('dayjs/locale/de') },
+  it: { code: 'it', load: () => import('dayjs/locale/it') },
+  pl: { code: 'pl', load: () => import('dayjs/locale/pl') },
+  th: { code: 'th', load: () => import('dayjs/locale/th') },
+  nl: { code: 'nl', load: () => import('dayjs/locale/nl') },
+  uk: { code: 'uk', load: () => import('dayjs/locale/uk') },
+  hi: { code: 'hi', load: () => import('dayjs/locale/hi') },
+  ar: { code: 'ar', load: () => import('dayjs/locale/ar') },
+}
+
+const loadedAntdLocales = new Map<string, AntdLocale>()
+let activeAntdLocale: AntdLocale | undefined
+
+async function loadUiLocale(lang: string): Promise<AntdLocale | undefined> {
+  const dayjsEntry = dayjsLocaleLoaders[lang] || dayjsLocaleLoaders.en
+  const antdLoader = antdLocaleLoaders[lang] || antdLocaleLoaders.en
+  const cached = loadedAntdLocales.get(lang)
+  const [, antdResult] = await Promise.allSettled([
+    dayjsEntry.load().then(() => { dayjs.locale(dayjsEntry.code) }),
+    cached ? Promise.resolve(cached) : antdLoader().then((mod) => {
+      loadedAntdLocales.set(lang, mod.default)
+      return mod.default
+    }),
+  ])
+  const resolved = antdResult.status === 'fulfilled' ? antdResult.value : loadedAntdLocales.get('en')
+  if (resolved) activeAntdLocale = resolved
+  return resolved
+}
 
 // Native tray follows the same resolved language as the React interface.
 const updateTrayLanguage = async () => {
@@ -74,7 +110,10 @@ const updateTrayLanguage = async () => {
   } catch (error) { console.warn('Could not update tray language', error) }
 }
 void updateTrayLanguage()
-i18n.on('languageChanged', () => { void updateTrayLanguage() })
+i18n.on('languageChanged', () => {
+  void updateTrayLanguage()
+  void loadUiLocale(i18n.language)
+})
 
 function Root() {
   // 统一在根节点接入错误边界，避免运行时异常导致白屏
@@ -91,10 +130,28 @@ function ThemedApp() {
   useTranslation()
   const { theme } = useTheme()
   const isDark = theme === 'dark'
+  const [antdLocale, setAntdLocale] = useState<AntdLocale | undefined>(() => loadedAntdLocales.get(i18n.language) || activeAntdLocale)
+
+  useEffect(() => {
+    let cancelled = false
+    const sync = (lang: string) => {
+      void loadUiLocale(lang).then((loc) => {
+        if (!cancelled && loc) setAntdLocale(loc)
+      })
+    }
+    sync(i18n.language)
+    const onChange = (lang: string) => sync(lang)
+    i18n.on('languageChanged', onChange)
+    return () => {
+      cancelled = true
+      i18n.off('languageChanged', onChange)
+    }
+  }, [])
 
   return (
     <ConfigProvider
-      locale={antdLocales[i18n.language as keyof typeof antdLocales] || enUS}
+      locale={antdLocale}
+      direction={i18n.language === 'ar' ? 'rtl' : 'ltr'}
       theme={{
       algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
       token: {
@@ -124,8 +181,13 @@ function ThemedApp() {
   )
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <ThemeProvider>
-    <ThemedApp />
-  </ThemeProvider>,
-)
+async function bootstrap() {
+  await Promise.allSettled([i18nReady, loadUiLocale(i18n.language)])
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <ThemeProvider>
+      <ThemedApp />
+    </ThemeProvider>,
+  )
+}
+
+void bootstrap()

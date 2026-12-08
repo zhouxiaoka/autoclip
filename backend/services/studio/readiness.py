@@ -69,6 +69,10 @@ def _analysis(settings: ai_models.ModelSettings) -> dict:
     from backend.core.model_catalog import is_image_model
     if is_image_model(label):
         return _check(False, 'image_model_in_analysis', 'settings_ai', label=label, trial_ok=trial)
+    from backend.services.model_settings_source import is_incompatible_provider_model
+    effective_provider = connection.catalog_provider_id or connection.provider
+    if is_incompatible_provider_model(effective_provider, label, connection.base_url):
+        return _check(False, 'provider_model_mismatch', 'settings_ai', label=label, trial_ok=trial)
     failure = ai_models.failure_scope(connection, 'analysis', label)
     if failure:
         return _check(False, failure, 'settings_ai', label=label, trial_ok=trial)
@@ -94,6 +98,20 @@ def ensure_analysis_usable() -> None:
     if check['code'] == 'image_model_in_analysis':
         from backend.services.provider_validation import IMAGE_MODEL_IN_ANALYSIS_HINT
         raise UserFacingError(IMAGE_MODEL_IN_ANALYSIS_HINT)
+    if check['code'] == 'provider_model_mismatch':
+        from backend.services.model_settings_source import provider_model_mismatch_message
+        binding = settings.analysis
+        connection = next((item for item in settings.connections if binding and item.id == binding.connection_id), None)
+        effective_provider = (connection.catalog_provider_id or connection.provider) if connection else ''
+        msg = provider_model_mismatch_message(
+            effective_provider,
+            check.get('label') or '',
+            connection.base_url if connection else '',
+        )
+        raise UserFacingError(
+            msg or '当前选择的模型与服务商不匹配，请到「设置 → 服务商与模型」重新选择匹配的模型后再生成。',
+            code='invalid_input',
+        )
     if ai_models.vision_follow_lacks_capability(settings):
         from backend.services.provider_validation import VISION_BLOCK_MESSAGE
         raise UserFacingError(VISION_BLOCK_MESSAGE)
@@ -216,6 +234,11 @@ def _visual(settings: ai_models.ModelSettings, mode: str | None = None) -> dict:
         return _check(False, 'vision_unsupported', 'settings_vision', label=vision_label or None)
     if mode != 'visual':
         return _check(True, 'optional', label='未启用')
+    if connection and vision_label:
+        from backend.services.model_settings_source import is_incompatible_provider_model
+        effective_provider = connection.catalog_provider_id or connection.provider
+        if is_incompatible_provider_model(effective_provider, vision_label, connection.base_url):
+            return _check(False, 'provider_model_mismatch', 'settings_vision', label=vision_label)
     # Same answer as the pipeline (vision_endpoint): capability=auto resolves through
     # provider metadata and supports_vision, not only a literal 'multimodal'.
     try:

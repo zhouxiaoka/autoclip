@@ -129,6 +129,7 @@ pub fn run() {
                 Err(e) => {
                     eprintln!("后端服务启动失败: {}", e);
                     eprintln!("应用将继续运行，但某些功能可能不可用");
+                    backend_manager.ensure_start_failure_reported(&app.handle(), &e);
                 }
             }
 

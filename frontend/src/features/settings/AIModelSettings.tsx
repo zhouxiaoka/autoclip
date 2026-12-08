@@ -33,10 +33,13 @@ import { useSponsorPromo } from './sponsorPromoWatch'
 import type { UsageSlot } from './sponsorPromo'
 import { useFlag } from '../../analytics/flags'
 
-function useLocalAsrReady(settings: ModelSettings | null): LocalAsrReady {
+export function useLocalAsrReady(settings: ModelSettings | null, active = true): LocalAsrReady {
   const [ready, setReady] = useState<LocalAsrReady>({})
+  const hasSettings = Boolean(settings)
+  const transcriptionProvider = settings?.transcription?.provider
+  const transcriptionModel = settings?.transcription?.model
   useEffect(() => {
-    if (!settings) return
+    if (!hasSettings || !active) return
     let alive = true
     const load = async () => {
       try {
@@ -44,7 +47,7 @@ function useLocalAsrReady(settings: ModelSettings | null): LocalAsrReady {
         let sense: { status?: string } | null = null
         try { sense = await api.get('/sensevoice/status') } catch { sense = null }
         if (!alive) return
-        const selected = settings.transcription?.provider === 'whisper_local' ? (settings.transcription.model || 'base') : 'base'
+        const selected = transcriptionProvider === 'whisper_local' ? (transcriptionModel || 'base') : 'base'
         setReady({
           whisper: whisperAsrReady(runtime, models, selected),
           sensevoice: sensevoiceAsrReady(sense),
@@ -54,7 +57,7 @@ function useLocalAsrReady(settings: ModelSettings | null): LocalAsrReady {
     void load()
     const timer = window.setInterval(() => void load(), 15000)
     return () => { alive = false; window.clearInterval(timer) }
-  }, [settings?.transcription?.provider, settings?.transcription?.model])
+  }, [active, hasSettings, transcriptionProvider, transcriptionModel])
   return ready
 }
 
@@ -141,14 +144,14 @@ function CustomGatewayRepair({ connection, m, onBack }: { connection: Connection
   )
 }
 
-export default function AIModelSettings({ requestedSection, requestedProvider = '', returnToImport = false }: { requestedSection: string; requestedProvider?: string; returnToImport?: boolean }) {
+export default function AIModelSettings({ requestedSection, requestedProvider = '', returnToImport = false, active = true }: { requestedSection: string; requestedProvider?: string; returnToImport?: boolean; active?: boolean }) {
   const translation = useTranslation() as { i18n?: { language?: string } }
   const promo = useSponsorPromo()
   const chatgptSubscriptionEnabled = useFlag('chatgpt_subscription_v1') === true
   const language = (translation?.i18n?.language || 'zh').toLowerCase().split('-')[0]
   const m = useModelSettings('settings_model', returnToImport && requestedProvider === 'cloud')
   const { settings } = m
-  const asrReady = useLocalAsrReady(settings)
+  const asrReady = useLocalAsrReady(settings, active)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<CapabilityFilter>('all')
   const [moreOpen, setMoreOpen] = useState(false)
@@ -210,10 +213,10 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
   const [customOpen, setCustomOpen] = useState(false)
   useEffect(() => {
     const anchor = ANCHORS[requestedSection]
-    if (!settings || !anchor || selectedId) return
+    if (!active || !settings || !anchor || selectedId) return
     const timer = window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ block: 'start' }), 0)
     return () => window.clearTimeout(timer)
-  }, [requestedSection, !!settings, selectedId])
+  }, [active, requestedSection, !!settings, selectedId])
 
   const openProvider = (id: string) => {
     setSelectedId(id)
@@ -266,7 +269,7 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
     {settings.migration_warnings?.some(code => ['settings_configuration_invalid', 'analysis_configuration_invalid', 'vision_configuration_invalid', 'transcription_configuration_invalid'].includes(code)) && <p role="alert" className="ac-note">{t('部分 AI 配置无法读取，请重新选择服务并填写密钥。原配置已保留，保存修正时会备份损坏的文件。')}</p>}
     <fieldset className="ac-model-fields" disabled={m.saving || m.testing}>
       {customSelected ? <CustomGatewayRepair connection={customSelected} m={m} onBack={closeProvider} />
-        : selected ? <ProviderDetail key={selected.id} preset={selected} m={m} asrReady={asrReady} chatgptSubscriptionEnabled={chatgptSubscriptionEnabled} onBack={closeProvider} onSwitchProvider={setSelectedId} /> : <>
+        : selected ? <ProviderDetail key={selected.id} preset={selected} m={m} asrReady={asrReady} active={active} chatgptSubscriptionEnabled={chatgptSubscriptionEnabled} onBack={closeProvider} onSwitchProvider={setSelectedId} /> : <>
         <header className="ac-settings-ai-head">
           <p className="ac-note">{t('settings.providers.subtitle')}</p>
           <Btn variant="text" size="sm" onClick={() => requestClipboardScan()}>{t('settings.key_guide.detect')}</Btn>

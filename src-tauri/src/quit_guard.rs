@@ -102,20 +102,24 @@ pub fn handle_backend_action_click(app: &AppHandle, action: &str) {
             }
         }
     }
-    let backend_manager = app.state::<crate::BackendManager>();
-    match action {
-        "stop_backend" => {
-            if let Err(e) = backend_manager.stop() {
-                eprintln!("后端服务停止失败: {}", e);
+    let handle = app.app_handle().clone();
+    let action_owned = action.to_string();
+    std::thread::spawn(move || {
+        let backend_manager = handle.state::<crate::BackendManager>();
+        match action_owned.as_str() {
+            "stop_backend" => {
+                if let Err(e) = backend_manager.stop() {
+                    eprintln!("后端服务停止失败: {}", e);
+                }
             }
-        }
-        "restart_backend" => {
-            if let Err(e) = backend_manager.restart(app.app_handle().clone()) {
-                eprintln!("后端服务重启失败: {}", e);
+            "restart_backend" => {
+                if let Err(e) = backend_manager.restart(handle.clone()) {
+                    eprintln!("后端服务重启失败: {}", e);
+                }
             }
+            _ => {}
         }
-        _ => {}
-    }
+    });
 }
 
 /// macOS app-menu Quit label held so [`crate::tray::set_tray_language`] can update it.
@@ -137,6 +141,13 @@ fn app_quit_label(language: &str) -> &'static str {
         "tr" => "AutoClip'ten Çık",
         "vi" => "Thoát AutoClip",
         "de" => "AutoClip beenden",
+        "it" => "Esci da AutoClip",
+        "pl" => "Zakończ AutoClip",
+        "th" => "ออกจาก AutoClip",
+        "nl" => "AutoClip afsluiten",
+        "uk" => "Вийти з AutoClip",
+        "hi" => "AutoClip बंद करें",
+        "ar" => "إنهاء AutoClip",
         _ => "Quit AutoClip",
     }
 }
@@ -258,9 +269,28 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn app_quit_label_defaults_and_zh() {
+    fn app_quit_label_covers_all_20_locales() {
+        let en = super::app_quit_label("en");
+        assert_eq!(en, "Quit AutoClip");
         assert_eq!(super::app_quit_label("zh"), "退出 AutoClip");
-        assert_eq!(super::app_quit_label("en"), "Quit AutoClip");
         assert_eq!(super::app_quit_label("fr"), "Quitter AutoClip");
+        assert_eq!(super::app_quit_label("it"), "Esci da AutoClip");
+        assert_eq!(super::app_quit_label("pl"), "Zakończ AutoClip");
+        assert_eq!(super::app_quit_label("th"), "ออกจาก AutoClip");
+        assert_eq!(super::app_quit_label("nl"), "AutoClip afsluiten");
+        assert_eq!(super::app_quit_label("uk"), "Вийти з AutoClip");
+        assert_eq!(super::app_quit_label("hi"), "AutoClip बंद करें");
+        assert_eq!(super::app_quit_label("ar"), "إنهاء AutoClip");
+
+        let non_english = [
+            "zh", "zh-TW", "ja", "ko", "es", "pt", "ru", "fr", "id", "tr", "vi", "de", "it",
+            "pl", "th", "nl", "uk", "hi", "ar",
+        ];
+        assert_eq!(non_english.len(), 19);
+        for lang in non_english {
+            let label = super::app_quit_label(lang);
+            assert_ne!(label, en, "locale {lang} must not fall back to English quit label");
+            assert!(label.contains("AutoClip"), "locale {lang} quit label should name AutoClip");
+        }
     }
 }

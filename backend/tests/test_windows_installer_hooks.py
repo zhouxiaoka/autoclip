@@ -46,11 +46,15 @@ def test_preuninstall_checks_the_app_before_killing_the_backend():
     ]
 
 
-def test_only_the_installed_backend_sources_are_removed():
+def test_only_the_installed_backend_sources_and_site_packages_are_removed():
     body = _macro('AUTOCLIP_REMOVE_OLD_BACKEND')
     removals = [line for line in body if line.startswith(('RMDir', 'Delete'))]
-    assert removals == ['RMDir /r "$INSTDIR\\resources\\backend"']
-    assert '${If} "$INSTDIR" != ""' in body
+    assert removals == [
+        'RMDir /r "$INSTDIR\\resources\\backend"',
+        'RMDir /r "$INSTDIR\\resources\\python\\Lib\\site-packages"',
+    ]
+    assert body.count('${If} "$INSTDIR" != ""') == 2
+    assert '${AndIf} ${FileExists} "$INSTDIR\\resources\\python\\Lib\\site-packages\\*.*"' in body
     install_side = '\n'.join(
         _macro('AUTOCLIP_REMOVE_OLD_BACKEND') + _macro('AUTOCLIP_KILL_BUNDLED_PROCESSES') + _macro('NSIS_HOOK_PREINSTALL')
     )
@@ -117,6 +121,7 @@ def test_user_data_removal_deletes_exactly_the_gui_checkbox_directories():
     code = _code(HOOKS.read_text(encoding='utf-8'))
     assert re.findall(r'(?im)^\s*(?:RMDir|Delete)\b.*$', code) == [
         '    RMDir /r "$INSTDIR\\resources\\backend"',
+        '    RMDir /r "$INSTDIR\\resources\\python\\Lib\\site-packages"',
         *[f'      RMDir /r "{path}"' for path in USER_DATA_DIRS],
         *[f'    {line}' for line in LEFTOVER_REMOVALS],
     ]

@@ -5,17 +5,24 @@ import os
 import re
 import threading
 import uuid
+from collections import OrderedDict
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timezone
 from functools import wraps
-from time import sleep
+from time import monotonic, sleep
 from pathlib import Path
 
 from backend.core.failure_codes import UserFacingError, sentence
 from backend.core.path_utils import get_projects_directory
 
-from backend.core.file_lock import LOCK_TIMEOUT_CODE, LOCK_TIMEOUT_MESSAGE, LockTimeout, ProcessLock  # noqa: E402
+from backend.core.file_lock import (  # noqa: E402
+    LOCK_TIMEOUT_CODE,
+    LOCK_TIMEOUT_MESSAGE,
+    LockTimeout,
+    ProcessLock,
+    release as _release_file_lock,
+)
 
 
 def _lock_path():
@@ -23,10 +30,231 @@ def _lock_path():
     return Path(get_projects_directory()).parent / '.studio-store.lock'
 
 
-# every project writer AND the shutdown-marker scan->delete hold this lock; it also
-# excludes CLI/MCP child processes writing the same data directory (file lock with a timeout).
-lock = ProcessLock(_lock_path)
+_barrier_cond = threading.Condition(threading.Lock())
+_active_project_ops = 0
+_thread_project_ops: dict[int, int] = {}
+_global_waiters = 0
+_global_owner: int | None = None
+
+
+def _release_project_admission(tid: int) -> None:
+    global _active_project_ops
+    with _barrier_cond:
+        _active_project_ops = max(0, _active_project_ops - 1)
+        remaining = _thread_project_ops.get(tid, 0) - 1
+        if remaining > 0:
+            _thread_project_ops[tid] = remaining
+        else:
+            _thread_project_ops.pop(tid, None)
+        if _active_project_ops == 0:
+            _barrier_cond.notify_all()
+
+
+class _GlobalStoreLock(ProcessLock):
+    """Exclusive global index/barrier lock (used by reference_index / shutdown_marker / legacy transactions).
+
+    Per-project operations acquire ``project_lock(project_id)`` in shared mode so different
+    projects run in parallel, while ``store.lock`` acts as an exclusive in-process RW barrier:
+    it waits for all admitted per-project locks to finish, blocks new per-project admissions
+    while held or waiting, and preserves ``store.lock`` -> ``project_lock`` re-entrancy for
+    the owning thread.
+    """
+
+    def acquire(self, blocking: bool = True, timeout: float = -1) -> bool:
+        global _global_waiters, _global_owner
+        if self._is_owned():
+            return super().acquire(blocking=blocking, timeout=timeout)
+        explicit = blocking and timeout >= 0
+        budget = (timeout if explicit else self.timeout) if blocking else 0.0
+        deadline = monotonic() + max(0.0, budget)
+        tid = threading.get_ident()
+        with _barrier_cond:
+            if not blocking:
+                if _global_owner is not None or _active_project_ops > 0:
+                    return False
+                _global_owner = tid
+            else:
+                _global_waiters += 1
+                try:
+                    while _global_owner is not None or _active_project_ops > 0:
+                        remaining = deadline - monotonic()
+                        if remaining <= 0:
+                            if explicit:
+                                return False
+                            logger.warning('Global store lock waited for active operations timeout (%s)', LOCK_TIMEOUT_CODE)
+                            raise LockTimeout()
+                        _barrier_cond.wait(remaining)
+                    _global_owner = tid
+                finally:
+                    _global_waiters -= 1
+                    if _global_owner is None and _global_waiters == 0:
+                        _barrier_cond.notify_all()
+        got = False
+        try:
+            if not blocking:
+                got = super().acquire(blocking=False)
+            else:
+                remaining = max(0.0, deadline - monotonic())
+                got = super().acquire(blocking=True, timeout=remaining)
+                if not got and not explicit:
+                    logger.warning('Global store lock not acquired in time (%s)', LOCK_TIMEOUT_CODE)
+                    raise LockTimeout()
+        finally:
+            if not got:
+                with _barrier_cond:
+                    if _global_owner == tid:
+                        _global_owner = None
+                        _barrier_cond.notify_all()
+        return got
+
+    def release(self) -> None:
+        global _global_owner
+        self._depth -= 1
+        finished = self._depth == 0
+        if finished and self._handle is not None:
+            handle, self._handle = self._handle, None
+            _release_file_lock(handle)
+        hook = self.after_release if finished else None
+        self._thread.release()
+        if finished:
+            with _barrier_cond:
+                if _global_owner == threading.get_ident():
+                    _global_owner = None
+                _barrier_cond.notify_all()
+        if hook is not None:
+            try:
+                hook()
+            except Exception:
+                logger.warning('Lock release hook failed')
+
+
+class _ProjectProcessLock(ProcessLock):
+    """Per-project re-entrant ProcessLock coordinated with the in-process ``store.lock`` RW barrier."""
+
+    def __init__(self, path_fn):
+        super().__init__(path_fn)
+        self._override_timeout = None
+        self._admitted_tid: int | None = None
+
+    @property
+    def timeout(self):
+        return self._override_timeout if self._override_timeout is not None else lock.timeout
+
+    @timeout.setter
+    def timeout(self, value):
+        self._override_timeout = value
+
+    def acquire(self, blocking: bool = True, timeout: float = -1) -> bool:
+        global _active_project_ops
+        if self._is_owned():
+            return super().acquire(blocking=blocking, timeout=timeout)
+        explicit = blocking and timeout >= 0
+        budget = (timeout if explicit else self.timeout) if blocking else 0.0
+        deadline = monotonic() + max(0.0, budget)
+        tid = threading.get_ident()
+        admitted = False
+        with _barrier_cond:
+            if _global_owner == tid:
+                # Same thread already holds store.lock -> allow re-entrant store.lock -> project_lock.
+                admitted = False
+            elif _thread_project_ops.get(tid, 0) > 0:
+                # Same thread already holds another project lock -> avoid self-deadlock on waiting global writer.
+                _active_project_ops += 1
+                _thread_project_ops[tid] += 1
+                admitted = True
+            else:
+                while _global_owner is not None or _global_waiters > 0:
+                    if not blocking:
+                        return False
+                    remaining = deadline - monotonic()
+                    if remaining <= 0:
+                        if explicit:
+                            return False
+                        logger.warning('Project lock waited for global store lock timeout (%s)', LOCK_TIMEOUT_CODE)
+                        raise LockTimeout()
+                    _barrier_cond.wait(remaining)
+                _active_project_ops += 1
+                _thread_project_ops[tid] = 1
+                admitted = True
+        got = False
+        try:
+            if not blocking:
+                got = super().acquire(blocking=False)
+            else:
+                remaining = max(0.0, deadline - monotonic())
+                got = super().acquire(blocking=True, timeout=remaining)
+                if not got and not explicit:
+                    logger.warning('Project lock not acquired in time (%s)', LOCK_TIMEOUT_CODE)
+                    raise LockTimeout()
+        finally:
+            if not got and admitted:
+                _release_project_admission(tid)
+        if got and admitted:
+            self._admitted_tid = tid
+        return got
+
+    def release(self) -> None:
+        self._depth -= 1
+        finished = self._depth == 0
+        if finished and self._handle is not None:
+            handle, self._handle = self._handle, None
+            _release_file_lock(handle)
+        hook = self.after_release if finished else None
+        admitted_tid = self._admitted_tid if finished else None
+        if finished:
+            self._admitted_tid = None
+        self._thread.release()
+        if admitted_tid is not None:
+            _release_project_admission(admitted_tid)
+        if hook is not None:
+            try:
+                hook()
+            except Exception:
+                logger.warning('Lock release hook failed')
+
+
+# Lightweight index/barrier lock for reference_index() and legacy store-wide transactions.
+lock = _GlobalStoreLock(_lock_path)
+_project_locks_guard = threading.Lock()
+_project_locks: OrderedDict[tuple[str, str], _ProjectProcessLock] = OrderedDict()
+_MAX_PROJECT_LOCKS = 512
 _deferred_terminals = threading.local()
+_deferred_crash_recoveries = threading.local()
+
+
+def _sanitize_project_id(project_id: str) -> str:
+    if not isinstance(project_id, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,100}', project_id):
+        raise UserFacingError('无效项目 ID')
+    return project_id
+
+
+def _project_lock_path(project_id: str) -> Path:
+    safe = _sanitize_project_id(project_id)
+    # Outside projects/: project listings and orphan cleanup must never see lock files,
+    # and deleting projects/<id> on Windows must never collide with an open lock handle.
+    return Path(get_projects_directory()).parent / '.studio-locks' / f'{safe}.lock'
+
+
+def project_lock(project_id: str) -> ProcessLock:
+    """Return the per-project re-entrant ProcessLock for ``project_id``."""
+    safe = _sanitize_project_id(project_id)
+    root_key = str(Path(get_projects_directory()).resolve())
+    key = (root_key, safe)
+    with _project_locks_guard:
+        plock = _project_locks.get(key)
+        if plock is not None:
+            _project_locks.move_to_end(key)
+            return plock
+        plock = _ProjectProcessLock(lambda _pid=safe: _project_lock_path(_pid))
+        plock.after_release = _after_project_lock_release
+        _project_locks[key] = plock
+        if len(_project_locks) > _MAX_PROJECT_LOCKS:
+            for old_key, old_lock in list(_project_locks.items()):
+                if len(_project_locks) <= _MAX_PROJECT_LOCKS:
+                    break
+                if old_key != key and old_lock._depth == 0 and not old_lock._is_owned() and old_lock._admitted_tid is None:
+                    _project_locks.pop(old_key, None)
+        return plock
 from backend.core.launch_token import instance_id as _shell_instance_id  # noqa: E402
 INSTANCE = _shell_instance_id() or uuid.uuid4().hex  # shell-assigned when launched by the desktop app
 
@@ -91,7 +319,7 @@ def worker_read_scope(project_id, identity):
     finally:
         _worker.reset(token)
         if receipt['denied'] or receipt.get('cover_finished_instance'):
-            with lock:
+            with project_lock(project_id):
                 receipt.pop('read_error', None)
                 _append_receipt(path, receipt)
 
@@ -210,7 +438,7 @@ def _apply_saved_render_links(data):
 def remember_render_link(project_id, expected, job_id):
     # export has really accepted this job; a later read/bind denial must not lose
     # its link or let an old dispatcher bind over a newer retry.
-    with lock:
+    with project_lock(project_id):
         path = directory(project_id) / 'metadata' / 'studio.json'
         _pending_links.setdefault(path, {})[expected] = job_id
 
@@ -303,7 +531,7 @@ def _apply_read_receipts(path, data, receipts=None):
 
 def remember_submission_rejection(project_id, identity, *, error_code='unexpected'):
     """A persisted reservation exists, but submit explicitly accepted no worker."""
-    with lock:
+    with project_lock(project_id):
         path = directory(project_id) / 'metadata' / 'studio.json'
         kind = identity[0]
         message = {'render': '导出任务未能启动，请重试；已有成片已保留',
@@ -386,9 +614,28 @@ def _apply_io_failure(path, data):
 def _serialized(fn):
     @wraps(fn)
     def run(*args, **kwargs):
-        with lock:
+        project_id = args[0] if args else kwargs['project_id']
+        with project_lock(project_id):
             return fn(*args, **kwargs)
     return run
+
+
+def _defer_crash_recovery(dead_instance, data):
+    queued = getattr(_deferred_crash_recoveries, 'items', None)
+    if queued is None:
+        _deferred_crash_recoveries.items = queued = []
+    queued.append((dead_instance, data))
+
+
+def _deliver_deferred_crash_recoveries():
+    pending = getattr(_deferred_crash_recoveries, 'items', None)
+    if not pending:
+        return
+    _deferred_crash_recoveries.items = None
+    for dead_instance, recovered_data in pending:
+        _report_crash_recovery(dead_instance, recovered_data)
+        from backend.services.studio.shutdown_marker import release
+        release(dead_instance)
 
 
 def _defer_terminals(pending):
@@ -415,12 +662,21 @@ def _post_deferred_terminals(pending):
 
 
 def _after_store_release():
+    if lock._is_owned():
+        return
     _deliver_deferred_terminals()
     try:
         from backend.services.diagnostics.observe import deliver_pending
         deliver_pending()
     except Exception:
         logger.warning('diagnostics delivery failed')
+
+
+def _after_project_lock_release():
+    # Release dead shutdown markers AFTER the per-project lock drops so lock order
+    # stays strictly store.lock -> project_lock (never project_lock -> store.lock).
+    _deliver_deferred_crash_recoveries()
+    _after_store_release()
 
 
 lock.after_release = _after_store_release
@@ -446,9 +702,7 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 def directory(project_id: str) -> Path:
-    if not re.fullmatch(r'[a-zA-Z0-9_-]{1,100}', project_id):
-        raise UserFacingError('无效项目 ID')
-    return get_projects_directory() / project_id
+    return get_projects_directory() / _sanitize_project_id(project_id)
 
 @_serialized
 def read(project_id: str):
@@ -542,9 +796,7 @@ def recover(project_id: str):
             _drop_receipts(path, handled)
             _pending_links.pop(path, None)
             if dead_instance:
-                _report_crash_recovery(dead_instance, data)
-                from backend.services.studio.shutdown_marker import release
-                release(dead_instance)
+                _defer_crash_recovery(dead_instance, data)
     else:
         _drop_receipts(path, handled)
         _pending_links.pop(path, None)
@@ -1243,7 +1495,7 @@ def _attach_run_telemetry(data, project_id, previous, *, restore=False):
 def change(project_id, mutate):
     from backend.core.project_cancellation import checkpoint
     checkpoint(project_id)  # deleted mid-run: stop before mutating a state that no longer exists
-    with lock:
+    with project_lock(project_id):
         data = recover(project_id)  # repair at the explicit write, not during read
         result = mutate(data)
         write(project_id, data)

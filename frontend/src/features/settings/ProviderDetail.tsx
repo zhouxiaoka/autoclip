@@ -55,11 +55,12 @@ const MODEL_GROUP: Array<{ key: GroupKey; title: string; open: boolean }> = [
 ]
 
 export default function ProviderDetail({
-  preset, m, asrReady = {}, chatgptSubscriptionEnabled = true, onBack, onSwitchProvider,
+  preset, m, asrReady = {}, active = true, chatgptSubscriptionEnabled = true, onBack, onSwitchProvider,
 }: {
   preset: ProviderPreset
   m: ModelSettingsStore
   asrReady?: LocalAsrReady
+  active?: boolean
   chatgptSubscriptionEnabled?: boolean
   onBack: () => void
   onSwitchProvider?: (providerId: string) => void
@@ -388,6 +389,7 @@ export default function ProviderDetail({
                 )}
                 <SpeechRecognitionConfig
                   hideProvider
+                  active={active}
                   selectedModel={settings.transcription?.provider === 'whisper_local' ? (settings.transcription.model || 'base') : 'base'}
                   onModelChange={m.setTranscriptionLocal}
                 />
@@ -400,7 +402,7 @@ export default function ProviderDetail({
                     <Btn size="sm" onClick={() => m.selectLocalAsrProvider('sensevoice')}>{t('settings.providers.use_sensevoice')}</Btn>
                   </Row>
                 )}
-                <SenseVoiceConfig />
+                <SenseVoiceConfig active={active} />
               </>
             )}
           </section>

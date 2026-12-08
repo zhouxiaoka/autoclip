@@ -289,6 +289,14 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
     identity = config.get('identity') or sent_vision_identity(config)
     if not base or not model:
         raise UserFacingError('当前模型只能处理文字，不能看画面。请到「设置 → 服务商与模型」换一个能看图的模型，或改用字幕分析。')
+    from backend.services.model_settings_source import provider_model_mismatch_message
+    mismatch_msg = provider_model_mismatch_message(config.get('provider') or '', model, base)
+    if mismatch_msg:
+        raise VisionRequestError(
+            'invalid_input',
+            mismatch_msg,
+            upstream_error_type='provider_model_mismatch',
+        )
     from backend.core.llm_providers import (
         _GEMINI_FALLBACK_MODEL,
         _GEMINI_RETIRED_PRESET_MODELS,
@@ -360,12 +368,20 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
             return urllib.request.Request(url, data=json.dumps(native_body).encode(), headers=native_headers)
         return urllib.request.Request(base.rstrip('/') + '/chat/completions', data=json.dumps(payload).encode(), headers=headers)
 
-    def load(payload):
-        from backend.core.job_budget import clip_job_read_timeout
+    def _consume_vision_call() -> bool:
         from backend.core.llm_degrade import consume_chunk_call
+        try:
+            return bool(consume_chunk_call(cost=1))
+        except TypeError:
+            return bool(consume_chunk_call())
+
+    def load(payload):
+        from backend.core.job_budget import clip_job_read_timeout, ensure_clip_job_budget
         from backend.core.llm_stream import read_completion_response, stream_rejected
 
         def once(body):
+            checkpoint()
+            ensure_clip_job_budget()
             timeout = clip_job_read_timeout(float(config.get('timeout', 180)))
             if is_siwc:
                 from backend.core.openai_responses_transport import (
@@ -442,7 +458,7 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
             return once(payload)
         except urllib.error.HTTPError as error:
             detail = _http_error_detail(error)
-            if payload.get('stream') is True and stream_rejected(error.code, detail) and consume_chunk_call():
+            if payload.get('stream') is True and stream_rejected(error.code, detail) and _consume_vision_call():
                 error.close()
                 fallback = dict(payload)
                 fallback['stream'] = False
@@ -488,13 +504,13 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
             return None
         checkpoint()
         from backend.core.job_budget import budget_expired
-        from backend.core.llm_degrade import call_note_same_provider_degrade, consume_chunk_call
-        if budget_expired():
+        from backend.core.llm_degrade import call_note_same_provider_degrade, single_attempt_cap_active
+        if budget_expired() or single_attempt_cap_active():
             return None
         for cand in preset_candidates:
             norm = cand.strip().lower()
             if norm and norm not in tried_preset_models:
-                if not consume_chunk_call():
+                if not _consume_vision_call():
                     return None
                 tried_preset_models.add(norm)
                 call_note_same_provider_degrade()
@@ -502,353 +518,375 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
         return None
 
     switched_for_missing_or_unsupported = False
+    from backend.core.llm_degrade import (
+        chunk_call_budget,
+        chunk_last_error,
+        remember_chunk_error,
+        single_attempt_cap_active,
+        timeout_fail_fast_active,
+    )
     try:
-        while True:
-            read_detail['text'] = None
-            try:
+        with chunk_call_budget():
+            if not _consume_vision_call():
+                prev_err = chunk_last_error()
+                if isinstance(prev_err, VisionRequestError):
+                    raise prev_err
+                raise failure('provider_error', '视觉模型调用次数已达上限，请稍后重试', upstream_error_type='upstream_unavailable')
+            while True:
+                read_detail['text'] = None
                 try:
-                    result = load(body)
-                except urllib.error.HTTPError as error:
-                    detail = _http_error_detail(error)
-                    read_detail['text'] = detail
-                    if error.code == 400 and 'max_tokens' in body and asks_for_max_completion_tokens(detail):
-                        error.close()
-                        read_detail['text'] = None
-                        # One retry with the parameter the provider asked for; never more.
-                        _telem['retries'] += 1
-                        body = to_max_completion_tokens(body)
+                    try:
                         result = load(body)
-                    elif (
-                        error.code == 400
-                        and not _rejects_vision_400(detail)
-                        and any(k in body for k in ('enable_thinking', 'thinking', 'think', 'reasoning_effort'))
-                    ):
-                        error.close()
-                        read_detail['text'] = None
+                    except urllib.error.HTTPError as error:
+                        detail = _http_error_detail(error)
+                        read_detail['text'] = detail
+                        if error.code == 400 and 'max_tokens' in body and asks_for_max_completion_tokens(detail) and _consume_vision_call():
+                            error.close()
+                            read_detail['text'] = None
+                            # One retry with the parameter the provider asked for; never more.
+                            _telem['retries'] += 1
+                            body = to_max_completion_tokens(body)
+                            result = load(body)
+                        elif (
+                            error.code == 400
+                            and not _rejects_vision_400(detail)
+                            and any(k in body for k in ('enable_thinking', 'thinking', 'think', 'reasoning_effort'))
+                            and _consume_vision_call()
+                        ):
+                            error.close()
+                            read_detail['text'] = None
+                            _telem['retries'] += 1
+                            body = {k: v for k, v in body.items() if k not in ('enable_thinking', 'thinking', 'think', 'reasoning_effort')}
+                            result = load(body)
+                            from backend.core.llm_providers import record_thinking_param_rejection
+                            record_thinking_param_rejection(base, model)
+                        elif error.code == 400 and is_local_url(base) and body.get('stream') is True and _consume_vision_call():
+                            error.close()
+                            read_detail['text'] = None
+                            _telem['retries'] += 1
+                            body = {**body, 'stream': False}
+                            result = load(body)
+                        else:
+                            raise
+                except _SIWCRetryableVisionError as error:
+                    from backend.core.job_budget import JobDurationExceeded, budget_expired
+                    if budget_expired():
+                        raise JobDurationExceeded() from None
+                    if allow_frame_stepdown and not tried_frame_stepdown and not single_attempt_cap_active():
+                        reduced = _step_down_vision_frames(content)
+                        if reduced is not None and _consume_vision_call():
+                            tried_frame_stepdown = True
+                            content = reduced
+                            _telem['retries'] += 1
+                            logger.warning('SIWC vision transient error (%s); retrying once with reduced frames', error.code)
+                            checkpoint()
+                            body = build_body(model)
+                            continue
+                    if not tried_transient_retry and not single_attempt_cap_active() and _consume_vision_call():
+                        tried_transient_retry = True
                         _telem['retries'] += 1
-                        body = {k: v for k, v in body.items() if k not in ('enable_thinking', 'thinking', 'think', 'reasoning_effort')}
-                        result = load(body)
-                        from backend.core.llm_providers import record_thinking_param_rejection
-                        record_thinking_param_rejection(base, model)
-                    elif error.code == 400 and is_local_url(base) and body.get('stream') is True:
-                        error.close()
-                        read_detail['text'] = None
-                        _telem['retries'] += 1
-                        body = {**body, 'stream': False}
-                        result = load(body)
-                    else:
-                        raise
-            except _SIWCRetryableVisionError as error:
-                from backend.core.job_budget import JobDurationExceeded, budget_expired
-                from backend.core.llm_degrade import consume_chunk_call
-                if budget_expired():
-                    raise JobDurationExceeded() from None
-                if allow_frame_stepdown and not tried_frame_stepdown:
-                    reduced = _step_down_vision_frames(content)
-                    if reduced is not None:
-                        tried_frame_stepdown = True
-                        content = reduced
-                        _telem['retries'] += 1
-                        logger.warning('SIWC vision transient error (%s); retrying once with reduced frames', error.code)
+                        logger.warning('SIWC vision transient error (%s); retrying once after backoff', error.code)
                         checkpoint()
-                        body = build_body(model)
+                        time.sleep(1.0)
                         continue
-                if not tried_transient_retry and consume_chunk_call():
-                    tried_transient_retry = True
-                    _telem['retries'] += 1
-                    logger.warning('SIWC vision transient error (%s); retrying once after backoff', error.code)
-                    checkpoint()
-                    time.sleep(1.0)
-                    continue
-                raise failure(error.code, error.message, error.status) from None
-            except TimeoutError:
-                from backend.core.job_budget import JobDurationExceeded, budget_expired
-                if budget_expired():
-                    raise JobDurationExceeded() from None
-                if allow_frame_stepdown and not tried_frame_stepdown:
-                    reduced = _step_down_vision_frames(content)
-                    if reduced is not None:
-                        tried_frame_stepdown = True
-                        content = reduced
+                    raise failure(error.code, error.message, error.status) from None
+                except TimeoutError:
+                    from backend.core.job_budget import JobDurationExceeded, budget_expired
+                    if budget_expired():
+                        raise JobDurationExceeded() from None
+                    if not timeout_fail_fast_active() and not single_attempt_cap_active():
+                        if allow_frame_stepdown and not tried_frame_stepdown:
+                            reduced = _step_down_vision_frames(content)
+                            if reduced is not None and _consume_vision_call():
+                                tried_frame_stepdown = True
+                                content = reduced
+                                _telem['retries'] += 1
+                                logger.warning('Vision call timed out; retrying once with reduced frame count')
+                                body = build_body(model)
+                                continue
+                        alt_preset = _next_preset_vision_candidate()
+                        if alt_preset:
+                            _telem['retries'] += 1
+                            model = alt_preset
+                            body = build_body(model)
+                            continue
+                    raise failure('timeout', '视觉模型响应超时，请稍后重试；原素材已保留。', upstream_error_type='timeout') from None
+                except urllib.error.HTTPError as error:
+                    status = error.code
+                    if read_detail['text'] is not None:
+                        detail = read_detail['text']
+                    else:
+                        detail = _http_error_detail(error)
+                    error.close()
+                    from backend.core.llm_retry import studio_code_for
+                    from backend.core.upstream_errors import UpstreamErrorType, classify_upstream_error
+                    info = classify_upstream_error(status, detail)
+                    # Official Gemini: if a 3.x/4.x model rejects thinkingLevel/thinkingBudget with HTTP 400, strip and retry once.
+                    if (
+                        native
+                        and status == 400
+                        and not tried_strip_gemini_thinking
+                        and ('thinking_level' in body or 'thinking_budget' in body)
+                        and any(tok in (detail or '').lower() for tok in ('thinking', 'thinkingconfig', 'thinkinglevel', 'thinkingbudget'))
+                        and _consume_vision_call()
+                    ):
+                        tried_strip_gemini_thinking = True
                         _telem['retries'] += 1
-                        logger.warning('Vision call timed out; retrying once with reduced frame count')
                         body = build_body(model)
                         continue
-                alt_preset = _next_preset_vision_candidate()
-                if alt_preset:
-                    _telem['retries'] += 1
-                    model = alt_preset
-                    body = build_body(model)
-                    continue
-                raise failure('timeout', '视觉模型响应超时，请稍后重试；原素材已保留。') from None
-            except urllib.error.HTTPError as error:
-                status = error.code
-                if read_detail['text'] is not None:
-                    detail = read_detail['text']
-                else:
-                    detail = _http_error_detail(error)
-                error.close()
-                from backend.core.llm_retry import studio_code_for
-                from backend.core.upstream_errors import UpstreamErrorType, classify_upstream_error
-                info = classify_upstream_error(status, detail)
-                # Official Gemini: if a 3.x/4.x model rejects thinkingLevel/thinkingBudget with HTTP 400, strip and retry once.
-                if (
-                    native
-                    and status == 400
-                    and not tried_strip_gemini_thinking
-                    and ('thinking_level' in body or 'thinking_budget' in body)
-                    and any(tok in (detail or '').lower() for tok in ('thinking', 'thinkingconfig', 'thinkinglevel', 'thinkingbudget'))
-                ):
-                    tried_strip_gemini_thinking = True
-                    _telem['retries'] += 1
-                    body = build_body(model)
-                    continue
-                # Official Gemini retired preset / 2.5->3.x 404 or clip-job 429(rate-limit)/503 fallback.
-                if native and (
-                    status in (404, 503)
-                    or (status == 429 and info.error_type is not UpstreamErrorType.INSUFFICIENT_QUOTA)
-                ):
-                    from backend.core.job_budget import clip_job_active
-                    fresh_candidates = [
-                        c for c in gemini_fallback_candidates(
-                            model,
-                            status,
-                            active_clip_job=bool(clip_job_active() or config.get('quick_screening')),
-                        )
-                        if c not in tried_gemini_models and c not in pending_gemini_models
-                    ]
-                    if fresh_candidates:
-                        pending_gemini_models.extend(fresh_candidates)
-                    next_gemini = next((c for c in pending_gemini_models if c not in tried_gemini_models), None)
-                    if next_gemini:
-                        can_fallback = True
-                        if status == 429:
-                            from backend.core.llm_degrade import consume_chunk_call
-                            can_fallback = consume_chunk_call()
-                        if can_fallback:
+                    # Official Gemini retired preset / 2.5->3.x 404 or clip-job 429(rate-limit)/503 fallback.
+                    if native and (
+                        status in (404, 503)
+                        or (status == 429 and info.error_type is not UpstreamErrorType.INSUFFICIENT_QUOTA)
+                    ):
+                        from backend.core.job_budget import clip_job_active
+                        fresh_candidates = [
+                            c for c in gemini_fallback_candidates(
+                                model,
+                                status,
+                                active_clip_job=bool(clip_job_active() or config.get('quick_screening')),
+                            )
+                            if c not in tried_gemini_models and c not in pending_gemini_models
+                        ]
+                        if fresh_candidates:
+                            pending_gemini_models.extend(fresh_candidates)
+                        next_gemini = next((c for c in pending_gemini_models if c not in tried_gemini_models), None)
+                        if next_gemini and not single_attempt_cap_active() and _consume_vision_call():
                             pending_gemini_models.remove(next_gemini)
                             model = next_gemini
                             tried_gemini_models.add(model)
                             _telem['retries'] += 1
                             body = build_body(model)
                             continue
-                # Bounded single transient retry on 502/503/504 during an active clip job.
-                if status in (502, 503, 504) and not tried_transient_retry:
-                    from backend.core.job_budget import JobDurationExceeded, budget_expired, clip_job_active
-                    from backend.core.llm_degrade import consume_chunk_call
-                    if clip_job_active() and not budget_expired() and consume_chunk_call():
-                        tried_transient_retry = True
-                        _telem['retries'] += 1
-                        logger.warning('Vision call hit transient HTTP %s; retrying once', status)
-                        checkpoint()
-                        time.sleep(1.0)
-                        checkpoint()
-                        if budget_expired():
-                            raise JobDurationExceeded() from None
-                        continue
-                # The saved id is gone, or rejected image input on a preset model.
-                # Ask the account's live /models list first (source of truth), then fall back to preset candidates.
-                vision_400_unsupported = (status == 400 and _rejects_vision_400(detail))
-                if (
-                    allow_substitute
-                    and not tried_substitute
-                    and (info.error_type is UpstreamErrorType.MODEL_NOT_FOUND or vision_400_unsupported)
-                ):
-                    tried_substitute = True
-                    alt = resolve_available_model(
-                        base_url=base, api_key=key, provider=provider,
-                        failed_model=model, exclude=(saved_model, model), **auth_options,
-                    )
-                    if alt and alt != model:
-                        switched_for_missing_or_unsupported = True
-                        tried_preset_models.add(alt.strip().lower())
-                        _telem['retries'] += 1
-                        model = alt
-                        body = build_body(model)
-                        continue
-                # On HTTP 400 (non-vision-rejection), try frame stepdown first if multi-frame.
-                if (
-                    status == 400
-                    and not vision_400_unsupported
-                    and info.error_type not in {
-                        UpstreamErrorType.INVALID_KEY,
-                        UpstreamErrorType.INSUFFICIENT_QUOTA,
-                        UpstreamErrorType.PERMISSION_DENIED,
-                        UpstreamErrorType.BAD_ENDPOINT,
-                    }
-                    and allow_frame_stepdown
-                    and not tried_frame_stepdown
-                ):
-                    reduced = _step_down_vision_frames(content)
-                    if reduced is not None:
-                        tried_frame_stepdown = True
-                        content = reduced
-                        _telem['retries'] += 1
-                        logger.warning('Vision call hit HTTP 400; retrying once with reduced frame count')
-                        body = build_body(model)
-                        continue
-                # Same-provider preset failover on non-auth/non-quota 400, 408, 429, 502/503/504/524
-                # (MODEL_NOT_FOUND is handled by live /models substitution above, never blind preset guesses;
-                # context-length and content-moderation 400s stay on the current model).
-                from backend.core.llm_degrade import _is_non_degradable_400
-                non_auth_quota_failover = (
-                    info.error_type not in {
-                        UpstreamErrorType.INVALID_KEY,
-                        UpstreamErrorType.INSUFFICIENT_QUOTA,
-                        UpstreamErrorType.PERMISSION_DENIED,
-                        UpstreamErrorType.BAD_ENDPOINT,
-                        UpstreamErrorType.MODEL_NOT_FOUND,
-                    }
-                    and (
-                        status in (408, 429, 502, 503, 504, 524)
-                        or (status == 400 and not _is_non_degradable_400(detail, error))
-                    )
-                )
-                if non_auth_quota_failover:
-                    alt_preset = _next_preset_vision_candidate()
-                    if alt_preset:
-                        if vision_400_unsupported:
+                    # Bounded single transient retry on 502/503/504 during an active clip job.
+                    if status in (502, 503, 504) and not tried_transient_retry and not single_attempt_cap_active():
+                        from backend.core.job_budget import JobDurationExceeded, budget_expired, clip_job_active
+                        if clip_job_active() and not budget_expired() and _consume_vision_call():
+                            tried_transient_retry = True
+                            _telem['retries'] += 1
+                            logger.warning('Vision call hit transient HTTP %s; retrying once', status)
+                            checkpoint()
+                            time.sleep(1.0)
+                            checkpoint()
+                            if budget_expired():
+                                raise JobDurationExceeded() from None
+                            continue
+                    # The saved id is gone, or rejected image input on a preset model.
+                    # Ask the account's live /models list first (source of truth), then fall back to preset candidates.
+                    vision_400_unsupported = (status == 400 and _rejects_vision_400(detail))
+                    if (
+                        allow_substitute
+                        and not tried_substitute
+                        and (info.error_type is UpstreamErrorType.MODEL_NOT_FOUND or vision_400_unsupported)
+                    ):
+                        tried_substitute = True
+                        alt = resolve_available_model(
+                            base_url=base, api_key=key, provider=provider,
+                            failed_model=model, exclude=(saved_model, model), **auth_options,
+                        )
+                        if alt and alt != model and _consume_vision_call():
                             switched_for_missing_or_unsupported = True
-                        _telem['retries'] += 1
-                        model = alt_preset
-                        body = build_body(model)
-                        continue
-                if vision_400_unsupported:
-                    raise failure(
-                        'vision_unsupported',
-                        '当前模型不支持图片输入，已自动退回字幕分析或请改用支持视觉的模型。',
-                        status,
-                    ) from None
-                if status == 429:
-                    message = '视觉模型请求过于频繁，请稍后手动重试；不会自动重复请求'
-                else:
-                    message = info.hint_key or f'视觉模型请求失败（HTTP {status}），请检查视觉模型设置后重试'
-                raise failure(studio_code_for(info.error_type, status), message, status) from None
-            except StreamError as error:
-                from backend.core.llm_retry import studio_code_for
-                from backend.core.upstream_errors import UpstreamErrorType, classify_upstream_error
-                status = error.status_code
-                detail = error.body if isinstance(error.body, (str, dict)) else str(error)
-                info = classify_upstream_error(status, detail)
-                from backend.core.llm_degrade import _is_non_degradable_400
-                if info.error_type not in {
-                    UpstreamErrorType.INVALID_KEY,
-                    UpstreamErrorType.INSUFFICIENT_QUOTA,
-                    UpstreamErrorType.PERMISSION_DENIED,
-                    UpstreamErrorType.BAD_ENDPOINT,
-                } and (
-                    status in (408, 429, 502, 503, 504, 524)
-                    or (status == 400 and not _is_non_degradable_400(detail, error))
-                ):
-                    alt_preset = _next_preset_vision_candidate()
-                    if alt_preset:
-                        _telem['retries'] += 1
-                        model = alt_preset
-                        body = build_body(model)
-                        continue
-                message = info.hint_key or '视觉模型请求失败，请检查视觉模型设置后重试'
-                raise failure(studio_code_for(info.error_type, status), message, status) from None
-            except urllib.error.URLError as error:
-                if isinstance(error.reason, TimeoutError):
-                    from backend.core.job_budget import JobDurationExceeded, budget_expired
-                    if budget_expired():
-                        raise JobDurationExceeded() from None
-                    if allow_frame_stepdown and not tried_frame_stepdown:
+                            tried_preset_models.add(alt.strip().lower())
+                            _telem['retries'] += 1
+                            model = alt
+                            body = build_body(model)
+                            continue
+                    # On HTTP 400 (non-vision-rejection), try frame stepdown first if multi-frame.
+                    if (
+                        status == 400
+                        and not vision_400_unsupported
+                        and info.error_type not in {
+                            UpstreamErrorType.INVALID_KEY,
+                            UpstreamErrorType.INSUFFICIENT_QUOTA,
+                            UpstreamErrorType.PERMISSION_DENIED,
+                            UpstreamErrorType.BAD_ENDPOINT,
+                        }
+                        and allow_frame_stepdown
+                        and not tried_frame_stepdown
+                        and not single_attempt_cap_active()
+                    ):
                         reduced = _step_down_vision_frames(content)
-                        if reduced is not None:
+                        if reduced is not None and _consume_vision_call():
                             tried_frame_stepdown = True
                             content = reduced
                             _telem['retries'] += 1
-                            logger.warning('Vision connection timed out; retrying once with reduced frame count')
+                            logger.warning('Vision call hit HTTP 400; retrying once with reduced frame count')
                             body = build_body(model)
                             continue
+                    # Same-provider preset failover on non-auth/non-quota 400, 408, 429, 502/503/504/524
+                    # (MODEL_NOT_FOUND is handled by live /models substitution above, never blind preset guesses;
+                    # context-length and content-moderation 400s stay on the current model).
+                    from backend.core.llm_degrade import _is_non_degradable_400
+                    non_auth_quota_failover = (
+                        info.error_type not in {
+                            UpstreamErrorType.INVALID_KEY,
+                            UpstreamErrorType.INSUFFICIENT_QUOTA,
+                            UpstreamErrorType.PERMISSION_DENIED,
+                            UpstreamErrorType.BAD_ENDPOINT,
+                            UpstreamErrorType.MODEL_NOT_FOUND,
+                        }
+                        and (
+                            status in (408, 429, 502, 503, 504, 524)
+                            or (status == 400 and not _is_non_degradable_400(detail, error))
+                        )
+                    )
+                    if non_auth_quota_failover:
+                        alt_preset = _next_preset_vision_candidate()
+                        if alt_preset:
+                            if vision_400_unsupported:
+                                switched_for_missing_or_unsupported = True
+                            _telem['retries'] += 1
+                            model = alt_preset
+                            body = build_body(model)
+                            continue
+                    if vision_400_unsupported:
+                        raise failure(
+                            'vision_unsupported',
+                            '当前模型不支持图片输入，已自动退回字幕分析或请改用支持视觉的模型。',
+                            status,
+                            upstream_error_type=info.error_type.value,
+                        ) from None
+                    if status == 429:
+                        message = '视觉模型请求过于频繁，请稍后手动重试；不会自动重复请求'
+                    else:
+                        message = info.hint_key or f'视觉模型请求失败（HTTP {status}），请检查视觉模型设置后重试'
+                    raise failure(
+                        studio_code_for(info.error_type, status),
+                        message,
+                        status,
+                        upstream_error_type=info.error_type.value,
+                    ) from None
+                except StreamError as error:
+                    from backend.core.llm_retry import studio_code_for
+                    from backend.core.upstream_errors import UpstreamErrorType, classify_upstream_error
+                    status = error.status_code
+                    detail = error.body if isinstance(error.body, (str, dict)) else str(error)
+                    info = classify_upstream_error(status, detail)
+                    from backend.core.llm_degrade import _is_non_degradable_400
+                    if info.error_type not in {
+                        UpstreamErrorType.INVALID_KEY,
+                        UpstreamErrorType.INSUFFICIENT_QUOTA,
+                        UpstreamErrorType.PERMISSION_DENIED,
+                        UpstreamErrorType.BAD_ENDPOINT,
+                    } and (
+                        status in (408, 429, 502, 503, 504, 524)
+                        or (status == 400 and not _is_non_degradable_400(detail, error))
+                    ):
+                        alt_preset = _next_preset_vision_candidate()
+                        if alt_preset:
+                            _telem['retries'] += 1
+                            model = alt_preset
+                            body = build_body(model)
+                            continue
+                    message = info.hint_key or '视觉模型请求失败，请检查视觉模型设置后重试'
+                    raise failure(
+                        studio_code_for(info.error_type, status),
+                        message,
+                        status,
+                        upstream_error_type=info.error_type.value,
+                    ) from None
+                except urllib.error.URLError as error:
+                    if isinstance(error.reason, TimeoutError):
+                        from backend.core.job_budget import JobDurationExceeded, budget_expired
+                        if budget_expired():
+                            raise JobDurationExceeded() from None
+                        if not timeout_fail_fast_active() and not single_attempt_cap_active():
+                            if allow_frame_stepdown and not tried_frame_stepdown:
+                                reduced = _step_down_vision_frames(content)
+                                if reduced is not None and _consume_vision_call():
+                                    tried_frame_stepdown = True
+                                    content = reduced
+                                    _telem['retries'] += 1
+                                    logger.warning('Vision connection timed out; retrying once with reduced frame count')
+                                    body = build_body(model)
+                                    continue
+                            alt_preset = _next_preset_vision_candidate()
+                            if alt_preset:
+                                _telem['retries'] += 1
+                                model = alt_preset
+                                body = build_body(model)
+                                continue
+                        raise failure('timeout', '视觉模型连接超时，请检查网络后重试；原素材已保留', upstream_error_type='timeout') from None
+                    if (
+                        isinstance(error.reason, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, EOFError, HTTPException))
+                        and not tried_transient_retry
+                        and not single_attempt_cap_active()
+                    ):
+                        from backend.core.job_budget import JobDurationExceeded, budget_expired, clip_job_active
+                        if clip_job_active() and not budget_expired() and _consume_vision_call():
+                            tried_transient_retry = True
+                            _telem['retries'] += 1
+                            logger.warning('Vision URLError connection reset (%s); retrying once', type(error.reason).__name__)
+                            checkpoint()
+                            time.sleep(1.0)
+                            checkpoint()
+                            if budget_expired():
+                                raise JobDurationExceeded() from None
+                            continue
+                    raise failure('connection', '无法连接视觉模型，请检查接口地址与网络后重试', upstream_error_type='connection') from None
+                except (OSError, EOFError, HTTPException):
+                    if not tried_transient_retry and not single_attempt_cap_active():
+                        from backend.core.job_budget import JobDurationExceeded, budget_expired, clip_job_active
+                        if clip_job_active() and not budget_expired() and _consume_vision_call():
+                            tried_transient_retry = True
+                            _telem['retries'] += 1
+                            logger.warning('Vision connection dropped transiently; retrying once')
+                            checkpoint()
+                            time.sleep(1.0)
+                            checkpoint()
+                            if budget_expired():
+                                raise JobDurationExceeded() from None
+                            continue
+                    raise failure('connection', '视觉模型连接中断，请稍后重试；原素材已保留', upstream_error_type='connection') from None
+                except (ValueError, UnicodeError):
                     alt_preset = _next_preset_vision_candidate()
                     if alt_preset:
                         _telem['retries'] += 1
                         model = alt_preset
                         body = build_body(model)
                         continue
-                    raise failure('timeout', '视觉模型连接超时，请检查网络后重试；原素材已保留') from None
-                if (
-                    isinstance(error.reason, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, EOFError, HTTPException))
-                    and not tried_transient_retry
-                ):
-                    from backend.core.job_budget import JobDurationExceeded, budget_expired, clip_job_active
-                    from backend.core.llm_degrade import consume_chunk_call
-                    if clip_job_active() and not budget_expired() and consume_chunk_call():
-                        tried_transient_retry = True
+                    raise failure('invalid_response', '视觉模型返回了无法解析的响应，请检查接口兼容性后重试', upstream_error_type='invalid_response') from None
+                _telem['result'] = result
+                from backend.core import llm_usage
+                llm_usage.record(model, result.get('usage') if isinstance(result, dict) else None, kind='vision',
+                                 prompt_chars=sum(len(part.get('text', '')) for part in content if isinstance(part, dict)),
+                                 completion_chars=len(str(((result.get('choices') or [{}])[0].get('message') or {}).get('content') or '')) if isinstance(result, dict) else 0,
+                                 images=sum(1 for part in content if isinstance(part, dict) and part.get('type') == 'image_url'))
+                try:
+                    choice = result['choices'][0]
+                    if choice.get('finish_reason') == 'length':
+                        if known_text_only(model):
+                            from backend.services.provider_validation import VISION_BLOCK_MESSAGE
+                            raise UserFacingError(VISION_BLOCK_MESSAGE)
+                        raise failure('output_truncated', '视觉模型输出被截断，本次未生成完整结果；请尝试较短素材或其他视觉模型', upstream_error_type='output_truncated')
+                    if choice.get('finish_reason') == 'content_filter' or choice.get('message', {}).get('refusal'):
+                        raise failure('refused', '视觉模型未处理这段素材，请检查素材或更换模型', upstream_error_type='content_filter')
+                    value = decode_json(choice['message']['content'])
+                    # Some compatible models return the requested events as a bare array.
+                    # Only scan/refinement declare that meaning; other stages remain strict.
+                    if allow_event_list and isinstance(value, list) and all(isinstance(item, dict) for item in value):
+                        value = {'events': value}
+                    if not isinstance(value, dict):
+                        raise ValueError('Expected a JSON object')
+                    if model != saved_model and switched_for_missing_or_unsupported:
+                        remember_model(provider, base, key, saved_model, model, purpose='vision', **auth_options)
+                    if model != initial_model:
+                        from backend.core.job_budget import set_job_preferred_model
+                        set_job_preferred_model('vision', provider, model)
+                    _telem['parsed'] = value
+                    return value
+                except (VisionRequestError, UserFacingError):
+                    raise
+                except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+                    alt_preset = _next_preset_vision_candidate()
+                    if alt_preset:
                         _telem['retries'] += 1
-                        logger.warning('Vision URLError connection reset (%s); retrying once', type(error.reason).__name__)
-                        checkpoint()
-                        time.sleep(1.0)
-                        checkpoint()
-                        if budget_expired():
-                            raise JobDurationExceeded() from None
+                        model = alt_preset
+                        body = build_body(model)
                         continue
-                raise failure('connection', '无法连接视觉模型，请检查接口地址与网络后重试') from None
-            except (OSError, EOFError, HTTPException):
-                if not tried_transient_retry:
-                    from backend.core.job_budget import JobDurationExceeded, budget_expired, clip_job_active
-                    from backend.core.llm_degrade import consume_chunk_call
-                    if clip_job_active() and not budget_expired() and consume_chunk_call():
-                        tried_transient_retry = True
-                        _telem['retries'] += 1
-                        logger.warning('Vision connection dropped transiently; retrying once')
-                        checkpoint()
-                        time.sleep(1.0)
-                        checkpoint()
-                        if budget_expired():
-                            raise JobDurationExceeded() from None
-                        continue
-                raise failure('connection', '视觉模型连接中断，请稍后重试；原素材已保留') from None
-            except (ValueError, UnicodeError):
-                alt_preset = _next_preset_vision_candidate()
-                if alt_preset:
-                    _telem['retries'] += 1
-                    model = alt_preset
-                    body = build_body(model)
-                    continue
-                raise failure('invalid_response', '视觉模型返回了无法解析的响应，请检查接口兼容性后重试') from None
-            _telem['result'] = result
-            from backend.core import llm_usage
-            llm_usage.record(model, result.get('usage') if isinstance(result, dict) else None, kind='vision',
-                             prompt_chars=sum(len(part.get('text', '')) for part in content if isinstance(part, dict)),
-                             completion_chars=len(str(((result.get('choices') or [{}])[0].get('message') or {}).get('content') or '')) if isinstance(result, dict) else 0,
-                             images=sum(1 for part in content if isinstance(part, dict) and part.get('type') == 'image_url'))
-            try:
-                choice = result['choices'][0]
-                if choice.get('finish_reason') == 'length':
-                    if known_text_only(model):
-                        from backend.services.provider_validation import VISION_BLOCK_MESSAGE
-                        raise UserFacingError(VISION_BLOCK_MESSAGE)
-                    raise failure('output_truncated', '视觉模型输出被截断，本次未生成完整结果；请尝试较短素材或其他视觉模型')
-                if choice.get('finish_reason') == 'content_filter' or choice.get('message', {}).get('refusal'):
-                    raise failure('refused', '视觉模型未处理这段素材，请检查素材或更换模型')
-                value = decode_json(choice['message']['content'])
-                # Some compatible models return the requested events as a bare array.
-                # Only scan/refinement declare that meaning; other stages remain strict.
-                if allow_event_list and isinstance(value, list) and all(isinstance(item, dict) for item in value):
-                    value = {'events': value}
-                if not isinstance(value, dict):
-                    raise ValueError('Expected a JSON object')
-                if model != saved_model and switched_for_missing_or_unsupported:
-                    remember_model(provider, base, key, saved_model, model, purpose='vision', **auth_options)
-                if model != initial_model:
-                    from backend.core.job_budget import set_job_preferred_model
-                    set_job_preferred_model('vision', provider, model)
-                _telem['parsed'] = value
-                return value
-            except (VisionRequestError, UserFacingError):
-                raise
-            except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-                alt_preset = _next_preset_vision_candidate()
-                if alt_preset:
-                    _telem['retries'] += 1
-                    model = alt_preset
-                    body = build_body(model)
-                    continue
-                raise failure('invalid_response', '视觉模型未返回完整的结构化结果，请检查模型兼容性后重试') from None
+                    raise failure('invalid_response', '视觉模型未返回完整的结构化结果，请检查模型兼容性后重试', upstream_error_type='invalid_response') from None
     except Exception as error:
+        remember_chunk_error(error)
         _telem['error'] = error
         raise
     finally:

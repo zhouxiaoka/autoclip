@@ -88,7 +88,7 @@ def studio_error_code(error: Exception) -> str:
     if isinstance(error, (VisionRequestError, PipelineFailure)):
         if error.code in STUDIO_ERROR_CODES:
             return error.code
-        if error.code == "vision_unsupported":
+        if error.code in ("vision_unsupported", "invalid_input"):
             return "validation"
         if error.code == "insufficient_quota":
             return "provider_error"
@@ -376,6 +376,20 @@ _PROACTOR_DISCONNECT_TYPES = frozenset({
 _PROACTOR_DISCONNECT_WINERRORS = frozenset({6, 64, 109, 995, 10022, 10038, 10052, 10053, 10054, 10058})
 _PROACTOR_MODULES = frozenset({"asyncio.proactor_events", "asyncio.windows_events"})
 _PROACTOR_FILENAMES = frozenset({"proactor_events.py", "windows_events.py"})
+_PROACTOR_ACCEPT_TEARDOWN_FUNCTIONS = frozenset({
+    "accept_coro",
+    "finish_accept",
+    "_accept_connection",
+    "_accept_connection2",
+})
+_PROACTOR_ACCEPT_TEARDOWN_TYPES = frozenset({
+    "OSError",
+    "ConnectionResetError",
+    "ConnectionAbortedError",
+    "BrokenPipeError",
+    "PermissionError",
+    "TimeoutError",
+})
 
 
 def _frame_is_proactor(filename: object, module: object) -> bool:
@@ -438,14 +452,33 @@ def _traceback_has_backend(exc: BaseException) -> bool:
     return False
 
 
-def _is_harmless_proactor_disconnect(event: dict, hint: Optional[dict]) -> bool:
-    """Drop peer-disconnect noise that never entered backend code.
+def _event_has_proactor_accept_frame(event: dict) -> bool:
+    return any(
+        frame.get("function") in _PROACTOR_ACCEPT_TEARDOWN_FUNCTIONS
+        and _frame_is_proactor(frame.get("filename") or frame.get("abs_path"), frame.get("module"))
+        for frame in _event_frames(event)
+    )
 
-    ConnectionResetError (WinError 10054), ConnectionAbortedError (10053) and
-    BrokenPipeError (109) are ignored only when the stack is asyncio's Proactor
-    and no backend frame is on it. The same types raised by application code,
+
+def _traceback_has_proactor_accept(exc: BaseException) -> bool:
+    tb = exc.__traceback__
+    while tb is not None:
+        code = tb.tb_frame.f_code
+        if code.co_name in _PROACTOR_ACCEPT_TEARDOWN_FUNCTIONS and _frame_is_proactor(code.co_filename, ""):
+            return True
+        tb = tb.tb_next
+    return False
+
+
+def _is_harmless_proactor_disconnect(event: dict, hint: Optional[dict]) -> bool:
+    """Drop peer-disconnect and accept-teardown noise that never entered backend code.
+
+    ConnectionResetError (WinError 10054), ConnectionAbortedError (10053),
+    BrokenPipeError (109), and accept_coro/finish_accept OSErrors during Windows
+    Proactor shutdown are ignored only when the stack is asyncio's Proactor and
+    no backend frame is on it. The same types raised by application code,
     including a protocol failure that unwinds through the Proactor, are reported.
-    Classification uses the exception class and winerror, never the message.
+    Classification uses the exception class, winerror and stdlib frame, never the message.
     """
     exc = None
     info = (hint or {}).get("exc_info") if hint else None
@@ -458,7 +491,14 @@ def _is_harmless_proactor_disconnect(event: dict, hint: Optional[dict]) -> bool:
     )
     winerror = getattr(exc, "winerror", None) if isinstance(exc, OSError) else None
     coded = isinstance(winerror, int) and winerror in _PROACTOR_DISCONNECT_WINERRORS
-    if not typed and not coded:
+    accept_teardown = (
+        (type_name in _PROACTOR_ACCEPT_TEARDOWN_TYPES or isinstance(exc, OSError))
+        and (
+            _event_has_proactor_accept_frame(event)
+            or (exc is not None and _traceback_has_proactor_accept(exc))
+        )
+    )
+    if not typed and not coded and not accept_teardown:
         return False
     on_proactor = _event_has_proactor_frame(event) or (exc is not None and _traceback_has_proactor(exc))
     if not on_proactor:
@@ -544,10 +584,27 @@ def _is_job_duration_exceeded(event: dict, hint: Optional[dict]) -> bool:
 
 
 def _is_benign_non_crash(event: dict, hint: Optional[dict]) -> bool:
-    """Drop benign user-initiated cancellations and expected reference-URL download rejections."""
+    """Drop benign user-initiated cancellations, expected <2GB disk guard, and reference-URL rejections."""
     exc_type = _exception_type_name(event, hint)
     if exc_type in {"ProjectDeleted", "JobStopped"}:
         return True
+    info = (hint or {}).get("exc_info") if hint else None
+    exc = info[1] if isinstance(info, tuple) and len(info) >= 2 and isinstance(info[1], BaseException) else None
+    if exc_type == "OSError" or isinstance(exc, OSError):
+        if exc is None or getattr(exc, "errno", None) == errno.ENOSPC:
+            for frame in _event_frames(event):
+                fn = frame.get("function")
+                mod = str(frame.get("module") or "")
+                fname = str(frame.get("filename") or frame.get("abs_path") or "").replace("\\", "/").rsplit("/", 1)[-1]
+                if fn == "check_heavy_job_disk_space" and (mod.endswith(".desktop_env_guard") or fname == "desktop_env_guard.py"):
+                    return True
+            tb = exc.__traceback__ if exc is not None else None
+            while tb is not None:
+                code = tb.tb_frame.f_code
+                fname = str(code.co_filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+                if code.co_name == "check_heavy_job_disk_space" and fname == "desktop_env_guard.py":
+                    return True
+                tb = tb.tb_next
     if exc_type == "UserFacingError":
         for frame in _event_frames(event):
             fn = frame.get("function")
@@ -555,8 +612,6 @@ def _is_benign_non_crash(event: dict, hint: Optional[dict]) -> bool:
             fname = str(frame.get("filename") or frame.get("abs_path") or "").replace("\\", "/").rsplit("/", 1)[-1]
             if fn == "download_reference_url" and (mod.endswith(".cloner") or fname == "cloner.py"):
                 return True
-        info = (hint or {}).get("exc_info") if hint else None
-        exc = info[1] if isinstance(info, tuple) and len(info) >= 2 and isinstance(info[1], BaseException) else None
         tb = exc.__traceback__ if exc is not None else None
         while tb is not None:
             code = tb.tb_frame.f_code

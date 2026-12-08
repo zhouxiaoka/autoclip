@@ -355,8 +355,10 @@ def recommend(video: Path, options: ImportOptions):
                 siwc_degradable = False
                 if (
                     isinstance(error, intelligence.VisionRequestError)
-                    and error.code not in {'authentication', 'invalid_key', 'insufficient_quota', 'forbidden'}
-                    and getattr(error, 'upstream_error_type', None) not in {'invalid_key', 'insufficient_quota', 'permission_denied'}
+                    and error.code not in {'authentication', 'invalid_key', 'insufficient_quota', 'forbidden', 'invalid_input'}
+                    and getattr(error, 'upstream_error_type', None) not in {
+                        'invalid_key', 'insufficient_quota', 'permission_denied', 'provider_model_mismatch',
+                    }
                 ):
                     try:
                         from backend.services.studio import readiness

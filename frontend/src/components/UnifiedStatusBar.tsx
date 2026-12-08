@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
  * 支持下载中、处理中、完成等状态的统一显示
  */
 
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Progress, Typography } from 'antd'
 import { useSimpleProgressStore, getStageDisplayName, getStageColor, isCompleted, isFailed } from '../stores/useSimpleProgressStore'
 import { apiConfigManager } from '../utils/apiConfig'
@@ -30,8 +30,8 @@ export const UnifiedStatusBar: React.FC<UnifiedStatusBarProps> = ({
   onDownloadProgressUpdate
 }) => {
   useTranslation()
-  const { getProgress, startPolling, stopPolling } = useSimpleProgressStore()
-  const [isPolling, setIsPolling] = useState(false)
+  const progress = useSimpleProgressStore(state => state.byId[projectId] ?? null)
+  const notifiedTerminalRef = useRef<string | null>(null)
   // null：这次还没从接口读到进度。不能用 useState(downloadProgress)，
   // 否则卡片第一次挂上时的 5% 占位会一直留在这里。
   const [polledProgress, setPolledProgress] = useState<number | null>(null)
@@ -39,40 +39,17 @@ export const UnifiedStatusBar: React.FC<UnifiedStatusBarProps> = ({
 
   useEffect(() => {
     setPolledProgress(null)
+    notifiedTerminalRef.current = null
   }, [projectId])
-  
-  const progress = getProgress(projectId)
 
-  // 根据状态决定是否轮询
+  const isTerminal = Boolean(progress && (isCompleted(progress.stage) || isFailed(progress.stage, progress.message)))
+  const shouldPoll = (status === 'processing' || status === 'pending') && !isTerminal
+
+  // 按项目引用计数订阅进度轮询，不依赖 progress 对象避免每次更新重建定时器
   useEffect(() => {
-    // 如果已有进度且已到达终态，则不启动轮询
-    if (progress && (isCompleted(progress.stage) || isFailed(progress.message))) {
-      if (isPolling) {
-        console.log(`进度已终态，停止轮询: ${projectId}`)
-        stopPolling()
-        setIsPolling(false)
-      }
-      return
-    }
-
-    if ((status === 'processing' || status === 'pending') && !isPolling) {
-      console.log(`开始轮询处理进度: ${projectId}`)
-      startPolling([projectId], 5000) // 5秒轮询一次，减少频繁请求
-      setIsPolling(true)
-    } else if (status !== 'processing' && status !== 'pending' && isPolling) {
-      console.log(`停止轮询处理进度: ${projectId}`)
-      stopPolling()
-      setIsPolling(false)
-    }
-
-    return () => {
-      if (isPolling) {
-        console.log(`清理轮询: ${projectId}`)
-        stopPolling()
-        setIsPolling(false)
-      }
-    }
-  }, [status, projectId, isPolling, startPolling, stopPolling, progress])
+    if (!shouldPoll) return
+    return useSimpleProgressStore.getState().subscribeProject(projectId, 5000)
+  }, [projectId, shouldPoll])
 
 
   // Report this card's running state to keep-awake (project store also covers Home).
@@ -130,20 +107,16 @@ export const UnifiedStatusBar: React.FC<UnifiedStatusBarProps> = ({
 
   // 处理状态变化
   useEffect(() => {
-    if (progress) {
-      // 进度到达终态时，立刻停止轮询并同步状态
-      if (isCompleted(progress.stage) || isFailed(progress.message)) {
-        if (isPolling) {
-          console.log(`进度达到终态，停止轮询: ${projectId}`)
-          stopPolling()
-          setIsPolling(false)
-        }
-        if (onStatusChange) {
-          onStatusChange(isCompleted(progress.stage) ? 'completed' : 'failed')
-        }
+    if (!progress) return
+    if (isCompleted(progress.stage) || isFailed(progress.stage, progress.message)) {
+      const nextStatus = isCompleted(progress.stage) ? 'completed' : 'failed'
+      const terminalKey = `${projectId}:${nextStatus}:${progress.ts}`
+      if (notifiedTerminalRef.current !== terminalKey) {
+        notifiedTerminalRef.current = terminalKey
+        onStatusChange?.(nextStatus)
       }
     }
-  }, [progress, onStatusChange])
+  }, [projectId, progress, onStatusChange])
 
   // ===== Calm Premium 状态展示（见 DESIGN.md）=====
   // 进行中：细进度线 + 标签 + 右侧 mono 百分比
@@ -172,7 +145,7 @@ export const UnifiedStatusBar: React.FC<UnifiedStatusBarProps> = ({
   if (status === 'processing') {
     if (!progress) return <ProgressRow label={t("初始化中")} percent={0} />
     const { stage, percent, message } = progress
-    if (isFailed(message)) return <StatusRow label={t("处理失败")} dot="var(--ac-error)" color="var(--ac-error)" />
+    if (isFailed(stage, message)) return <StatusRow label={t("处理失败")} dot="var(--ac-error)" color="var(--ac-error)" />
     return <ProgressRow label={getStageDisplayName(stage)} percent={percent} />
   }
 

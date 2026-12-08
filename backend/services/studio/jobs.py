@@ -1510,6 +1510,9 @@ def _can_fallback_visual_to_subtitle(error, video, plan) -> bool:
     }
     if code in non_fallback_codes or direct_code in non_fallback_codes or upstream_code in non_fallback_codes:
         return False
+    analysis_mode = str(((plan or {}).get('analysis_preferences') or {}).get('analysis_mode') or '').strip().lower()
+    if analysis_mode == 'visual' and (upstream_code == 'provider_model_mismatch' or direct_code == 'invalid_input'):
+        return False
     classified = classify_exception(error)
     if classified.error_type in {
         UpstreamErrorType.INVALID_KEY,

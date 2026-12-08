@@ -15,7 +15,15 @@ from typing import Iterable, Optional
 logger = logging.getLogger(__name__)
 
 ENV = 'AUTOCLIP_BACKEND_OWNER'
-TARGET_NAMES = ('ffmpeg', 'ffprobe')
+TARGET_NAMES = ('ffmpeg', 'ffprobe', 'caffeinate')
+_PYTHON_STEMS = ('python', 'python3', 'pythonw')
+_WORKER_SCRIPT_SUFFIXES = (
+    '/whisper_worker.py',
+    '/sensevoice_worker.py',
+    '/framing_worker.py',
+    '/subject_matte_worker.py',
+    '/studio/qa/worker.py',
+)
 
 
 def _owner_token(proc) -> str:
@@ -53,10 +61,32 @@ def _owner_alive(pid: int, created: float) -> bool:
     return _owner_state(pid, created) != 'dead'
 
 
+def _is_python_stem(stem: str) -> bool:
+    return stem in _PYTHON_STEMS or stem.startswith('python3.')
+
+
+def _matches_worker_cmdline(proc) -> bool:
+    try:
+        cmdline = proc.cmdline()
+    except Exception:  # noqa: BLE001 - unreadable cmdline is never reaped
+        return False
+    if not cmdline:
+        return False
+    for arg in cmdline:
+        normalized = str(arg or '').replace('\\', '/').lower()
+        if any(normalized.endswith(suffix) for suffix in _WORKER_SCRIPT_SUFFIXES):
+            return True
+    return False
+
+
 def _is_target(proc) -> bool:
     name = (proc.info.get('name') or '').lower()
     stem = name[:-4] if name.endswith('.exe') else name
-    return stem in TARGET_NAMES
+    if stem in TARGET_NAMES:
+        return True
+    if _is_python_stem(stem):
+        return _matches_worker_cmdline(proc)
+    return False
 
 
 def _reason(error: BaseException, where: str) -> str:

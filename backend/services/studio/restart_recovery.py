@@ -99,6 +99,51 @@ def _auto_resume_key(token: str, attempt_no: int) -> str:
     return f'auto-resume-{safe[:72]}-{attempt_no}'[:100]
 
 
+def _rollback_auto_resume(project_id: str, flow_key: str, prior_record: dict | None) -> None:
+    """Decrement a pre-reserved auto_resume count when dispatch fails or accepts no work."""
+    from backend.services.studio import store
+
+    def _undo(data):
+        existing = data.get('auto_resume') if isinstance(data.get('auto_resume'), dict) else None
+        if not existing or existing.get('flow_id') != flow_key:
+            return False
+        new_count = int(existing.get('count') or 0) - 1
+        if new_count <= 0:
+            if prior_record is not None and prior_record.get('flow_id') != flow_key:
+                data['auto_resume'] = dict(prior_record)
+            else:
+                data.pop('auto_resume', None)
+        else:
+            data['auto_resume'] = {**existing, 'count': new_count}
+        return True
+
+    try:
+        store.change(project_id, _undo)
+    except Exception:  # noqa: BLE001 - rollback failure must not obscure dispatch error
+        logger.warning('Studio auto-resume rollback failed for %s', project_id)
+
+
+def _align_auto_resume_flow(project_id: str, flow_key: str, idempotency_key: str) -> None:
+    """Align persisted auto_resume.flow_id with the created attempt receipt when a fresh flow was opened."""
+    from backend.services.studio import attempts, store
+
+    try:
+        current_state = store.read(project_id)
+        receipt = attempts.by_key(current_state, idempotency_key) or attempts.current(current_state)
+        resolved_flow = receipt.get('flow_id') if isinstance(receipt, dict) else None
+        if not resolved_flow or resolved_flow == flow_key:
+            return
+
+        def _sync(data):
+            existing = data.get('auto_resume') if isinstance(data.get('auto_resume'), dict) else None
+            if existing and existing.get('flow_id') == flow_key:
+                data['auto_resume'] = {**existing, 'flow_id': resolved_flow}
+
+        store.change(project_id, _sync)
+    except Exception:  # noqa: BLE001 - best-effort flow alignment after dispatch
+        logger.warning('Studio auto-resume flow alignment skipped for %s', project_id)
+
+
 def auto_resume_interrupted_projects(
     project_ids: list[str],
     *,
@@ -196,36 +241,43 @@ def auto_resume_interrupted_projects(
             next_count = prior_count + 1
             idempotency_key = _auto_resume_key(parent_id or flow_key, next_count)
 
-            def _claim_auto_resume(data, *, _flow=flow_key):
-                existing = data.get('auto_resume') if isinstance(data.get('auto_resume'), dict) else {}
-                current_count = int(existing.get('count') or 0) if existing.get('flow_id') == _flow else 0
+            def _reserve_auto_resume(data, *, _flow=flow_key):
+                existing = data.get('auto_resume') if isinstance(data.get('auto_resume'), dict) else None
+                prior_record = dict(existing) if existing is not None else None
+                current_count = (
+                    int(existing.get('count') or 0)
+                    if existing and existing.get('flow_id') == _flow
+                    else 0
+                )
                 if current_count >= MAX_AUTO_RESUME_ATTEMPTS:
-                    return False
+                    return None
                 data['auto_resume'] = {
                     'flow_id': _flow,
                     'count': current_count + 1,
                     'last_at': store.now(),
                 }
-                return True
-
-            def _sync_claimed_flow(data, *, _key=idempotency_key):
-                receipt = attempts.by_key(data, _key) or attempts.current(data)
-                if isinstance(receipt, dict) and receipt.get('flow_id'):
-                    guard = data.get('auto_resume')
-                    if isinstance(guard, dict):
-                        guard['flow_id'] = receipt['flow_id']
+                return (prior_record, current_count + 1)
 
             if jobs.resumable_failed_variants(state):
-                if not store.change(project_id, _claim_auto_resume):
+                reserved = store.change(project_id, _reserve_auto_resume)
+                if reserved is None:
                     continue
+                prior_record, _reserved_count = reserved
                 retry = {
                     'parent_attempt_id': parent_id,
                     'key': idempotency_key,
                     'fresh': False,
                     'scope': 'failed_variants',
                 }
-                jobs.retry_failed_variants(project_id, retry=retry)
-                store.change(project_id, _sync_claimed_flow)
+                try:
+                    dispatched = jobs.retry_failed_variants(project_id, retry=retry)
+                except Exception:
+                    _rollback_auto_resume(project_id, flow_key, prior_record)
+                    raise
+                if dispatched is None:
+                    _rollback_auto_resume(project_id, flow_key, prior_record)
+                    continue
+                _align_auto_resume_flow(project_id, flow_key, idempotency_key)
                 sync_project_completion(project_id)
                 resumed.append(project_id)
                 continue
@@ -236,22 +288,31 @@ def auto_resume_interrupted_projects(
                 preflight.check(
                     preflight.ResolvedInputs(video, video.parent / 'input.srt', entry='studio', goal=prefs.goal)
                 )
-                if not store.change(project_id, _claim_auto_resume):
+                reserved = store.change(project_id, _reserve_auto_resume)
+                if reserved is None:
                     continue
+                prior_record, _reserved_count = reserved
                 retry = {
                     'parent_attempt_id': parent_id,
                     'key': idempotency_key,
                     'fresh': False,
                     'scope': 'project',
                 }
-                jobs.inspect_project(
-                    project_id,
-                    prefs,
-                    url=None,
-                    browser=cfg.get('creative_browser'),
-                    retry=retry,
-                )
-                store.change(project_id, _sync_claimed_flow)
+                try:
+                    dispatched = jobs.inspect_project(
+                        project_id,
+                        prefs,
+                        url=None,
+                        browser=cfg.get('creative_browser'),
+                        retry=retry,
+                    )
+                except Exception:
+                    _rollback_auto_resume(project_id, flow_key, prior_record)
+                    raise
+                if dispatched is None:
+                    _rollback_auto_resume(project_id, flow_key, prior_record)
+                    continue
+                _align_auto_resume_flow(project_id, flow_key, idempotency_key)
                 resumed.append(project_id)
         except Exception as error:  # noqa: BLE001 - auto-resume must never block startup
             logger.warning('Studio auto-resume skipped %s: %s', project_id, type(error).__name__)

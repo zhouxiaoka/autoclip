@@ -8,35 +8,47 @@ use tauri_plugin_dialog::DialogExt;
 
 #[tauri::command]
 pub async fn start_backend_service(app_handle: AppHandle) -> Result<String, String> {
-    let backend_manager = app_handle.state::<crate::BackendManager>();
-    match backend_manager.start(app_handle.clone()) {
-        Ok(_) => Ok("后端服务启动成功".to_string()),
-        Err(e) => Err(e),
-    }
+    tokio::task::spawn_blocking(move || {
+        let backend_manager = app_handle.state::<crate::BackendManager>();
+        backend_manager
+            .start(app_handle.clone())
+            .map(|_| "后端服务启动成功".to_string())
+    })
+    .await
+    .map_err(|e| format!("后端任务调度失败: {e}"))?
 }
 
 #[tauri::command]
-pub async fn stop_backend_service(app_handle: AppHandle, reason: Option<String>) -> Result<String, String> {
-    let backend_manager = app_handle.state::<crate::BackendManager>();
+pub async fn stop_backend_service(
+    app_handle: AppHandle,
+    reason: Option<String>,
+) -> Result<String, String> {
     // R16 #42: the updater passes reason="update"; everything else is a user quit/stop.
     let intent = if reason.as_deref() == Some("update") {
         crate::backend_manager::ShutdownIntent::Update
     } else {
         crate::backend_manager::ShutdownIntent::UserQuit
     };
-    match backend_manager.stop_with_intent(intent) {
-        Ok(_) => Ok("后端服务停止成功".to_string()),
-        Err(e) => Err(e),
-    }
+    tokio::task::spawn_blocking(move || {
+        let backend_manager = app_handle.state::<crate::BackendManager>();
+        backend_manager
+            .stop_with_intent(intent)
+            .map(|_| "后端服务停止成功".to_string())
+    })
+    .await
+    .map_err(|e| format!("后端任务调度失败: {e}"))?
 }
 
 #[tauri::command]
 pub async fn restart_backend_service(app_handle: AppHandle) -> Result<String, String> {
-    let backend_manager = app_handle.state::<crate::BackendManager>();
-    match backend_manager.restart(app_handle.clone()) {
-        Ok(_) => Ok("后端服务重启成功".to_string()),
-        Err(e) => Err(e),
-    }
+    tokio::task::spawn_blocking(move || {
+        let backend_manager = app_handle.state::<crate::BackendManager>();
+        backend_manager
+            .restart(app_handle.clone())
+            .map(|_| "后端服务重启成功".to_string())
+    })
+    .await
+    .map_err(|e| format!("后端任务调度失败: {e}"))?
 }
 
 #[tauri::command]
@@ -58,9 +70,13 @@ pub async fn show_main_window(app_handle: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn quit_app(app_handle: AppHandle) -> Result<(), String> {
-    // 停止后端服务
-    let backend_manager = app_handle.state::<crate::BackendManager>();
-    let _ = backend_manager.stop();
+    // 停止后端服务（在阻塞线程池执行，避免阻塞 Tokio worker）
+    let stop_handle = app_handle.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        let backend_manager = stop_handle.state::<crate::BackendManager>();
+        let _ = backend_manager.stop();
+    })
+    .await;
 
     // 退出应用
     app_handle.exit(0);
@@ -117,44 +133,101 @@ pub async fn confirm_quit(app_handle: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn reveal_in_folder(path: String) -> Result<(), String> {
-    let target = validate_reveal_path(&path)?;
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open")
-            .arg("-R")
-            .arg(&target)
-            .spawn()
-            .map_err(|e| e.to_string())?;
+pub async fn reveal_in_folder(app: AppHandle, path: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        let roots = allowed_reveal_roots(&app);
+        let target = validate_reveal_path_in_roots(&path, &roots)?;
+        #[cfg(target_os = "macos")]
+        {
+            std::process::Command::new("open")
+                .arg("-R")
+                .arg(&target)
+                .spawn()
+                .map_err(|e| e.to_string())?;
+        }
+        #[cfg(target_os = "windows")]
+        {
+            let display_target = strip_windows_verbatim_prefix(&target);
+            std::process::Command::new("explorer")
+                .arg(format!("/select,{}", display_target.display()))
+                .spawn()
+                .map_err(|e| e.to_string())?;
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            let dir = target.parent().unwrap_or(&target);
+            std::process::Command::new("xdg-open")
+                .arg(dir)
+                .spawn()
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("打开文件夹失败: {e}"))?
+}
+
+fn allowed_reveal_roots(app: &AppHandle) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if let Ok(prefs) = export_preferences_path(app) {
+        if let Ok(Some(configured)) = crate::export_directory::read(&prefs) {
+            roots.push(configured);
+        }
     }
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("explorer")
-            .arg(format!("/select,{}", target.display()))
-            .spawn()
-            .map_err(|e| e.to_string())?;
+    if let Ok(downloads) = app.path().download_dir() {
+        roots.push(downloads);
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        let dir = target.parent().unwrap_or(&target);
-        std::process::Command::new("xdg-open")
-            .arg(dir)
-            .spawn()
-            .map_err(|e| e.to_string())?;
+    if let Some(app_dir) = crate::telemetry_runtime::app_dir(app.path().data_dir().ok()) {
+        roots.push(app_dir);
     }
-    Ok(())
+    roots
+}
+
+#[cfg(target_os = "windows")]
+fn strip_windows_verbatim_prefix(path: &Path) -> PathBuf {
+    let raw = path.to_string_lossy();
+    if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+        if !stripped.starts_with("UNC\\") {
+            return PathBuf::from(stripped);
+        }
+    }
+    path.to_path_buf()
 }
 
 fn validate_reveal_path(raw: &str) -> Result<std::path::PathBuf, String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err("文件路径为空".to_string());
+    if trimmed.is_empty() || trimmed.contains('\0') {
+        return Err("文件路径为空或包含非法字符".to_string());
     }
     let path = std::path::PathBuf::from(trimmed);
-    if !path.is_absolute() || !path.exists() {
+    if !path.is_absolute() {
         return Err("文件不存在或路径无效".to_string());
     }
-    Ok(path)
+    if path
+        .components()
+        .any(|component| matches!(component, std::path::Component::ParentDir))
+    {
+        return Err("不允许包含上级目录跳转路径".to_string());
+    }
+    let canonical = std::fs::canonicalize(&path).map_err(|_| "文件不存在或路径无效".to_string())?;
+    if !canonical.is_file() {
+        return Err("只能定位已存在的常规文件".to_string());
+    }
+    Ok(canonical)
+}
+
+fn validate_reveal_path_in_roots(raw: &str, allowed_roots: &[PathBuf]) -> Result<PathBuf, String> {
+    let canonical = validate_reveal_path(raw)?;
+    let canonical_roots: Vec<PathBuf> = allowed_roots
+        .iter()
+        .filter_map(|root| std::fs::canonicalize(root).ok())
+        .collect();
+    if !canonical_roots.is_empty()
+        && !canonical_roots.iter().any(|root| canonical.starts_with(root))
+    {
+        return Err("文件路径不在允许的导出或应用目录内".to_string());
+    }
+    Ok(canonical)
 }
 
 #[derive(serde::Serialize)]
@@ -204,7 +277,11 @@ pub fn reset_export_directory(app: AppHandle) -> Result<ExportDirectoryState, St
 
 #[tauri::command]
 pub async fn save_local_download(app: AppHandle, url: String) -> Result<SavedDownload, String> {
-    let parsed = local_http_url(&url)?;
+    let status = app.state::<crate::BackendManager>().get_status();
+    if !status.is_running || status.port == 0 {
+        return Err("后端服务未运行".to_string());
+    }
+    let parsed = pinned_backend_url(&url, status.port)?;
     let dir = crate::export_directory::destination(&export_preferences_path(&app)?, || {
         app.path().download_dir().map_err(|_| "export_directory_unavailable".to_string())
     })?;
@@ -265,13 +342,23 @@ fn local_client() -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
-fn local_http_url(url: &str) -> Result<reqwest::Url, String> {
+/// Strictly pin local downloads to `http://127.0.0.1:<BackendStatus.port>` so a compromised
+/// WebView script cannot use `save_local_download` for localhost SSRF against unrelated ports.
+fn pinned_backend_url(url: &str, expected_port: u16) -> Result<reqwest::Url, String> {
+    if expected_port == 0 {
+        return Err("only downloads from the active local backend are allowed".into());
+    }
     let parsed = reqwest::Url::parse(url).map_err(|e| e.to_string())?;
     let host = parsed.host_str().unwrap_or("");
-    if parsed.scheme() == "http" && (host == "127.0.0.1" || host == "localhost") {
+    if parsed.scheme() == "http"
+        && host == "127.0.0.1"
+        && parsed.port() == Some(expected_port)
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+    {
         Ok(parsed)
     } else {
-        Err("only local http downloads are allowed".into())
+        Err("only downloads from the active local backend are allowed".into())
     }
 }
 
@@ -373,7 +460,10 @@ fn unique_download_path(dir: &Path, filename: &str) -> PathBuf {
 
 #[cfg(test)]
 mod download_tests {
-    use super::{filename_from_disposition, local_client, local_http_url, safe_filename, save_response, unique_download_path};
+    use super::{
+        filename_from_disposition, local_client, pinned_backend_url, safe_filename, save_response,
+        unique_download_path, validate_reveal_path, validate_reveal_path_in_roots,
+    };
     use std::path::Path;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -478,7 +568,9 @@ mod download_tests {
             assert_eq!(restored, custom);
             let mut results = Vec::new();
             for row in manifest["artifacts"].as_array().unwrap() {
-                let response = local_client().unwrap().get(local_http_url(row["url"].as_str().unwrap()).unwrap()).send().await.unwrap();
+                let row_url = row["url"].as_str().unwrap();
+                let port = reqwest::Url::parse(row_url).unwrap().port().unwrap();
+                let response = local_client().unwrap().get(pinned_backend_url(row_url, port).unwrap()).send().await.unwrap();
                 assert!(response.status().is_success());
                 let name = filename_from_disposition(response.headers().get(reqwest::header::CONTENT_DISPOSITION).and_then(|value| value.to_str().ok()));
                 let saved = save_response(response, &restored, &name).await.unwrap();
@@ -549,11 +641,19 @@ mod download_tests {
     }
 
     #[test]
-    fn rejects_remote_and_custom_scheme_urls() {
-        assert!(local_http_url("https://example.com/clip.mp4").is_err());
-        assert!(local_http_url("tauri://localhost/api/v1/projects/p/clips/c").is_err());
-        assert!(local_http_url("http://192.168.1.2:8000/api/v1/projects/p/download").is_err());
-        assert!(local_http_url("http://127.0.0.1:56101/api/v1/projects/p/download?clip_id=c").is_ok());
+    fn rejects_remote_custom_scheme_and_unpinned_localhost_ports() {
+        // Remote / custom schemes
+        assert!(pinned_backend_url("https://example.com/clip.mp4", 56101).is_err());
+        assert!(pinned_backend_url("tauri://localhost/api/v1/projects/p/clips/c", 56101).is_err());
+        assert!(pinned_backend_url("http://192.168.1.2:56101/api/v1/projects/p/download", 56101).is_err());
+        // Localhost SSRF defenses: wrong port, missing port, localhost hostname, userinfo, port 0
+        assert!(pinned_backend_url("http://127.0.0.1:9999/api/v1/projects/p/download", 56101).is_err());
+        assert!(pinned_backend_url("http://127.0.0.1/api/v1/projects/p/download", 56101).is_err());
+        assert!(pinned_backend_url("http://localhost:56101/api/v1/projects/p/download", 56101).is_err());
+        assert!(pinned_backend_url("http://user:pass@127.0.0.1:56101/api/v1/projects/p/download", 56101).is_err());
+        assert!(pinned_backend_url("http://127.0.0.1:56101/api/v1/projects/p/download", 0).is_err());
+        // Exact active backend host & port succeeds
+        assert!(pinned_backend_url("http://127.0.0.1:56101/api/v1/projects/p/download?clip_id=c", 56101).is_ok());
     }
 
     #[test]
@@ -576,19 +676,43 @@ mod download_tests {
     }
 
     #[test]
-    fn reveal_path_rejects_empty_relative_or_missing_targets() {
-        use super::validate_reveal_path;
+    fn reveal_path_rejects_traversal_directories_and_outside_roots() {
         assert!(validate_reveal_path("").is_err());
         assert!(validate_reveal_path("   ").is_err());
         assert!(validate_reveal_path("relative/file.mp4").is_err());
         assert!(validate_reveal_path("/nonexistent/path/for/autoclip_reveal_test.mp4").is_err());
-        let dir = std::env::temp_dir().join(format!("autoclip-reveal-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("clip.mp4");
+
+        let base = std::env::temp_dir().join(format!("autoclip-reveal-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let allowed = base.join("exports");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&allowed).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+
+        let file = allowed.join("clip.mp4");
+        let outside_file = outside.join("secret.txt");
         std::fs::write(&file, b"ok").unwrap();
-        assert_eq!(validate_reveal_path(file.to_str().unwrap()).unwrap(), file);
-        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::write(&outside_file, b"nope").unwrap();
+
+        // Rejects directory target (non-file)
+        assert!(validate_reveal_path(allowed.to_str().unwrap()).is_err());
+        // Rejects NUL byte and parent-dir traversal (`..`)
+        assert!(validate_reveal_path(&format!("{}\0", file.display())).is_err());
+        let traversal = format!("{}/../exports/clip.mp4", allowed.display());
+        assert!(validate_reveal_path(&traversal).is_err());
+
+        // Accepts canonical regular file
+        let expected_canonical = std::fs::canonicalize(&file).unwrap();
+        assert_eq!(validate_reveal_path(file.to_str().unwrap()).unwrap(), expected_canonical);
+
+        // Root confinement accepts file inside allowed root and rejects outside file
+        assert_eq!(
+            validate_reveal_path_in_roots(file.to_str().unwrap(), &[allowed.clone()]).unwrap(),
+            expected_canonical
+        );
+        assert!(validate_reveal_path_in_roots(outside_file.to_str().unwrap(), &[allowed.clone()]).is_err());
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
 

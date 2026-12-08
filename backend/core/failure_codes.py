@@ -32,6 +32,8 @@ def _keep_authored(error, text):
     # are ValueErrors; their text is a dump, not a sentence for the user.
     if not text or _DUMP.search(text) or "sk-" in text: return False
     if type(error).__name__ in {"UserFacingError", "CoverError", "ImageError"}: return True
+    if type(error).__name__ == "VisionRequestError" and getattr(error, "upstream_error_type", None) == "provider_model_mismatch":
+        return True
     return text in messages().values()
 def _local_sentence_code(error):
     """ffmpeg, a full disk and a missing file get a local sentence, never the model-settings one."""

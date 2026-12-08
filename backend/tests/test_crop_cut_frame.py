@@ -27,7 +27,7 @@ def _two_shots(path):
 
 def _frames(path, graph, label, w, h):
     out = subprocess.run([FFMPEG, '-v', 'error', '-i', str(path), '-filter_complex', graph, '-map', f'[{label}]',
-                          '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], check=True, capture_output=True).stdout
+                          '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], check=True, capture_output=True).stdout
     return np.frombuffer(out, dtype=np.uint8).reshape(-1, h, w, 3)
 
 

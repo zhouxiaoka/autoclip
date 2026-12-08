@@ -156,7 +156,7 @@ class BilibiliDownloader:
             **ytdlp_ffmpeg_options(),
             'writesubtitles': True,
             'writeautomaticsub': True,  # 同时尝试下载自动生成字幕
-            'subtitleslangs': ['ai-zh', 'zh-Hans', 'zh', 'en'],  # 多种字幕语言
+            'subtitleslangs': ['ai-zh', 'zh-Hans', 'zh-CN', 'zh', 'en'],  # 多种字幕语言，优先简体中文
             'subtitlesformat': 'srt',  # 强制SRT格式
             'outtmpl': str(self.download_dir / f'{safe_title}.%(ext)s'),
             'noplaylist': True,
@@ -238,7 +238,7 @@ class BilibiliDownloader:
         
         # 尝试不同的字幕语言组合
         lang_combinations = [
-            ['zh-Hans', 'zh'],  # 简体中文
+            ['zh-Hans', 'zh-CN', 'zh'],  # 简体中文
             ['en', 'en-US'],    # 英文
             ['ai-zh'],          # AI中文字幕
             ['auto']            # 自动检测
@@ -284,7 +284,7 @@ class BilibiliDownloader:
                 'skip_download': True,  # 只下载字幕，不下载视频
                 'writesubtitles': True,
                 'writeautomaticsub': True,
-                'subtitleslangs': ['zh-Hans', 'zh', 'en'],
+                'subtitleslangs': ['zh-Hans', 'zh-CN', 'zh', 'en'],
                 'subtitlesformat': 'srt',
                 **ytdlp_ffmpeg_options(),
                 'outtmpl': str(self.download_dir / f'{safe_title}_nocookie.%(ext)s'),
@@ -393,8 +393,26 @@ class BilibiliDownloader:
         
         return None
     
+    @staticmethod
+    def _subtitle_priority(path: Path, title: str) -> tuple[int, str]:
+        """Rank candidate .srt tracks so Simplified Chinese (ai-zh / zh-Hans / zh-CN / zh) beats zh-Hant/zh-HK/zh-TW."""
+        stem = path.stem
+        suffix = stem[len(title):] if stem.startswith(title) else stem
+        lang = suffix.lstrip('._- ').lower()
+        if lang in ('ai-zh', 'zh-hans', 'zh-cn', 'zh-sg') or lang.startswith(('zh-hans-', 'zh-cn-')):
+            return (0, path.name)
+        if lang == 'zh':
+            return (1, path.name)
+        if lang.startswith('zh-') and not any(tok in lang for tok in ('hant', 'tw', 'hk', 'mo')):
+            return (2, path.name)
+        if lang.startswith(('zh-hant', 'zh-tw', 'zh-hk', 'zh-mo')):
+            return (3, path.name)
+        if lang == 'en' or lang.startswith('en-'):
+            return (4, path.name)
+        return (5, path.name)
+
     def _find_downloaded_subtitle(self, title: str) -> Optional[Path]:
-        """查找下载的字幕文件 - 简化版本，专注AI字幕"""
+        """查找下载的字幕文件 - 优先简体中文，避免误选繁体字幕"""
         logger.info(f"正在查找字幕文件，标题: {title}")
         
         # 首先检查AI字幕文件
@@ -414,10 +432,12 @@ class BilibiliDownloader:
             logger.info(f"找到标准字幕文件: {title}.srt")
             return standard_path
         
-        # 模糊匹配字幕文件
-        for file_path in self.download_dir.glob(f"{title}*.srt"):
-            logger.info(f"找到字幕文件: {file_path.name}")
-            return file_path
+        # 模糊匹配字幕文件，按语言优先级排序（简体中文优先于繁体）
+        candidates = list(self.download_dir.glob(f"{title}*.srt"))
+        if candidates:
+            best = min(candidates, key=lambda p: self._subtitle_priority(p, title))
+            logger.info(f"找到字幕文件: {best.name}")
+            return best
         
         logger.warning(f"未找到字幕文件，标题: {title}")
         return None
