@@ -45,8 +45,46 @@ class DataSyncService:
     def __init__(self, db: Session):
         self.db = db
 
+    def sync_all_projects_from_filesystem(self, data_dir: Path) -> Dict[str, Any]:
+        """Synchronize all project directories under ``data_dir / 'projects'`` into SQLite."""
+        try:
+            projects_dir = data_dir / "projects"
+            if not projects_dir.exists():
+                return {"success": False, "error": "项目目录不存在"}
+            synced_projects: List[str] = []
+            failed_projects: List[Dict[str, Any]] = []
+            for project_dir in projects_dir.iterdir():
+                if project_dir.is_dir() and not project_dir.name.startswith("."):
+                    project_id = project_dir.name
+                    try:
+                        res = self.sync_project_from_filesystem(project_id, project_dir)
+                        if res.get("success"):
+                            synced_projects.append(project_id)
+                        else:
+                            failed_projects.append(
+                                {"project_id": project_id, "error": res.get("error")}
+                            )
+                    except Exception as exc:
+                        logger.error("同步项目 %s 失败: %s", project_id, exc)
+                        failed_projects.append(
+                            {"project_id": project_id, "error": str(exc)}
+                        )
+            return {
+                "success": True,
+                "synced_projects": synced_projects,
+                "failed_projects": failed_projects,
+                "total_synced": len(synced_projects),
+                "total_failed": len(failed_projects),
+            }
+        except Exception as exc:
+            logger.error("同步所有项目失败: %s", exc)
+            return {"success": False, "error": str(exc)}
+
     def sync_project_from_filesystem(
-        self, project_id: str, project_dir: Path
+        self,
+        project_id: str,
+        project_dir: Path,
+        metadata_dir: Optional[Path] = None,
     ) -> Dict[str, Any]:
         try:
             existing = self.db.query(Project).filter(Project.id == project_id).first()
@@ -74,9 +112,11 @@ class DataSyncService:
                 self.db.add(project)
                 self.db.commit()
                 self.db.refresh(project)
-            clips_count = self._sync_clips_from_filesystem(project_id, project_dir)
+            clips_count = self._sync_clips_from_filesystem(
+                project_id, project_dir, metadata_dir=metadata_dir
+            )
             collections_count = self._sync_collections_from_filesystem(
-                project_id, project_dir
+                project_id, project_dir, metadata_dir=metadata_dir
             )
             self._update_project_status_if_completed(project_id, project_dir)
             return {
@@ -90,10 +130,25 @@ class DataSyncService:
             self.db.rollback()
             return {"success": False, "error": str(exc)}
 
-    def _sync_clips_from_filesystem(self, project_id: str, project_dir: Path) -> int:
+    def _sync_clips_from_filesystem(
+        self,
+        project_id: str,
+        project_dir: Path,
+        metadata_dir: Optional[Path] = None,
+    ) -> int:
         try:
-            clips_data = _read_first_json(
+            meta_candidates: List[Path] = []
+            if metadata_dir is not None:
+                meta_candidates.extend(
+                    [
+                        Path(metadata_dir) / "clips_metadata.json",
+                        Path(metadata_dir) / "step4_titles.json",
+                    ]
+                )
+            meta_candidates.extend(
                 [
+                    project_dir / "output" / "metadata" / "clips_metadata.json",
+                    project_dir / "output" / "metadata" / "step4_titles.json",
                     project_dir / "step6_video" / "clips_metadata.json",
                     project_dir / "step3_all_scored.json",
                     project_dir / "step4_title" / "step4_title.json",
@@ -101,9 +156,9 @@ class DataSyncService:
                     project_dir / "clips_metadata.json",
                     project_dir / "metadata" / "clips_metadata.json",
                     project_dir / "metadata" / "step4_titles.json",
-                ],
-                list_key="clips",
+                ]
             )
+            clips_data = _read_first_json(meta_candidates, list_key="clips")
             if not isinstance(clips_data, list) or not clips_data:
                 return 0
             canon_dir = get_project_directory(project_id)
@@ -138,8 +193,15 @@ class DataSyncService:
                     if legacy_video.exists() and not proj_video.exists():
                         try:
                             shutil.copy2(legacy_video, proj_video)
-                        except Exception:
-                            pass
+                        except Exception as copy_exc:
+                            logger.error(
+                                "Failed migrating clip video %s -> %s: %s",
+                                legacy_video,
+                                proj_video,
+                                copy_exc,
+                            )
+                            if not existing_clip:
+                                continue
                     if existing_clip:
                         existing_clip.video_path = str(proj_video)
                         if existing_clip.tags is None:
@@ -176,29 +238,43 @@ class DataSyncService:
             return 0
 
     def _sync_collections_from_filesystem(
-        self, project_id: str, project_dir: Path
+        self,
+        project_id: str,
+        project_dir: Path,
+        metadata_dir: Optional[Path] = None,
     ) -> int:
         try:
-            collections_data = _read_first_json(
+            col_candidates: List[Path] = []
+            if metadata_dir is not None:
+                col_candidates.extend(
+                    [
+                        Path(metadata_dir) / "collections_metadata.json",
+                        Path(metadata_dir) / "step5_collections.json",
+                    ]
+                )
+            col_candidates.extend(
                 [
+                    project_dir / "output" / "metadata" / "collections_metadata.json",
+                    project_dir / "output" / "metadata" / "step5_collections.json",
                     project_dir / "step6_video" / "collections_metadata.json",
                     project_dir / "step5_clustering" / "step5_clustering.json",
                     project_dir / "metadata" / "step5_collections.json",
                     project_dir / "collections_metadata.json",
                     project_dir / "metadata" / "collections_metadata.json",
-                ],
-                list_key="collections",
+                ]
             )
+            collections_data = _read_first_json(col_candidates, list_key="collections")
             if not isinstance(collections_data, list) or not collections_data:
                 return 0
             deleted_data = (
                 _read_first_json([project_dir / "deleted_collections.json"]) or {}
             )
-            deleted_ids = (
-                set(deleted_data.get("deleted_collection_ids", []))
+            raw_deleted = (
+                deleted_data.get("deleted_collection_ids")
                 if isinstance(deleted_data, dict)
-                else set()
+                else None
             )
+            deleted_ids = set(raw_deleted) if isinstance(raw_deleted, list) else set()
             canon_dir = get_project_directory(project_id)
             proj_col_dir = canon_dir / "output" / "collections"
             proj_col_dir.mkdir(parents=True, exist_ok=True)
@@ -271,11 +347,35 @@ class DataSyncService:
                         self.db.add(collection)
                         self.db.flush()
                     else:
+                        prev_meta = collection.collection_metadata or {}
+                        prev_ids = prev_meta.get("clip_ids")
+                        effective_ids = (
+                            list(prev_ids)
+                            if isinstance(prev_ids, list)
+                            and len(prev_ids) == len(uuid_ids)
+                            and set(prev_ids) == set(uuid_ids)
+                            else uuid_ids
+                        )
                         collection.collection_metadata = {
-                            **(collection.collection_metadata or {}),
+                            **prev_meta,
                             **meta_payload,
+                            "clip_ids": effective_ids,
                         }
+                        uuid_ids = effective_ids
                         collection.video_path = collection.export_path = video_path
+                    if uuid_ids:
+                        self.db.execute(
+                            clip_collection.delete().where(
+                                clip_collection.c.collection_id == collection.id,
+                                ~clip_collection.c.clip_id.in_(uuid_ids),
+                            )
+                        )
+                    else:
+                        self.db.execute(
+                            clip_collection.delete().where(
+                                clip_collection.c.collection_id == collection.id
+                            )
+                        )
                     for i, clip_uuid in enumerate(uuid_ids):
                         if self.db.query(Clip).filter(Clip.id == clip_uuid).first():
                             exists = self.db.execute(
@@ -291,6 +391,16 @@ class DataSyncService:
                                         collection_id=collection.id,
                                         order_index=i,
                                     )
+                                )
+                            else:
+                                self.db.execute(
+                                    clip_collection.update()
+                                    .where(
+                                        clip_collection.c.clip_id == clip_uuid,
+                                        clip_collection.c.collection_id
+                                        == collection.id,
+                                    )
+                                    .values(order_index=i)
                                 )
                     synced_count += 1
                 except Exception as exc:
@@ -327,16 +437,22 @@ class DataSyncService:
                 out = _read_first_json([step6_file]) or {}
                 project.status = ProjectStatus.COMPLETED
                 if isinstance(out, dict) and out:
-                    project.total_clips = out.get(
-                        "clips_generated",
-                        out.get("clips_count", len(out.get("clip_paths", []))),
-                    )
-                    project.total_collections = out.get(
-                        "collections_generated",
-                        out.get(
-                            "collections_count", len(out.get("collection_paths", []))
-                        ),
-                    )
+                    clips_gen = out.get("clips_generated")
+                    if clips_gen is None:
+                        clips_gen = out.get("clips_count")
+                    if clips_gen is None:
+                        clip_paths = out.get("clip_paths")
+                        clips_gen = (
+                            len(clip_paths) if isinstance(clip_paths, list) else 0
+                        )
+                    cols_gen = out.get("collections_generated")
+                    if cols_gen is None:
+                        cols_gen = out.get("collections_count")
+                    if cols_gen is None:
+                        col_paths = out.get("collection_paths")
+                        cols_gen = len(col_paths) if isinstance(col_paths, list) else 0
+                    project.total_clips = clips_gen
+                    project.total_collections = cols_gen
                 project.completed_at = datetime.now()
                 self.db.commit()
         except Exception as exc:

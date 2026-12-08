@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 import io
+import math
 from pathlib import Path
 import re
 from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFilter, ImageFont
@@ -438,7 +439,7 @@ def _comic_v4_v5(
     size, lines, _ = _fit_three_lines(
         text,
         max(14, round(min(w * 0.20, h * 0.14) * scale)),
-        max(12, round(w * 0.045)),
+        max(12, math.ceil(w * 0.045)),
         w * 0.77,
         _anton_or_cjk_font,
     )

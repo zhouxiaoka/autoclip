@@ -438,14 +438,21 @@ class PipelineAdapter:
         try:
             from .data_sync_service import DataSyncService
 
+            sync_result = DataSyncService(self.db).sync_project_from_filesystem(
+                self.project_id,
+                self.project_paths["project_base"],
+                metadata_dir=self.project_paths.get("metadata_dir"),
+            )
+            if not sync_result.get("success"):
+                logger.error(
+                    "同步结果到数据库失败: %s", sync_result.get("error", "unknown")
+                )
+                return
             project = (
                 self.db.query(Project).filter(Project.id == self.project_id).first()
             )
             if project:
                 project.status = "completed"
                 self.db.commit()
-            DataSyncService(self.db).sync_project_from_filesystem(
-                self.project_id, self.project_paths["project_base"]
-            )
         except Exception as exc:
             logger.error("保存结果到数据库失败: %s", exc)

@@ -70,10 +70,16 @@ class ProjectConfigManager:
             return {}
         try:
             loaded = yaml.safe_load(self.config_path.read_text(encoding="utf-8"))
-            return loaded if isinstance(loaded, dict) else {}
-        except Exception as exc:
+        except (yaml.YAMLError, OSError) as exc:
             logger.error("Failed loading project config %s: %s", self.config_path, exc)
             return {}
+        if loaded is None:
+            return {}
+        if not isinstance(loaded, dict):
+            raise ValueError(
+                f"Invalid YAML structure in {self.config_path}: expected mapping"
+            )
+        return loaded
 
     def _save_config(self) -> None:
         self.config_path.parent.mkdir(parents=True, exist_ok=True)

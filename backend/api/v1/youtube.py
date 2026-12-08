@@ -16,7 +16,11 @@ from typing import Optional
 from fastapi import APIRouter, Form, HTTPException
 import yt_dlp
 
-from ...core.config import get_data_directory
+from ...core import config as _core_config
+
+
+def get_data_directory() -> Path:
+    return _core_config.get_data_directory()
 from ...utils.ffmpeg_utils import ytdlp_ffmpeg_options
 from .async_task_manager import (
     LinkDownloadRequest as YouTubeDownloadRequest,

@@ -11,6 +11,7 @@ Pipeline:
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import logging
@@ -825,7 +826,7 @@ def pack_template_archive(
         and not any(part.startswith('.') or part in ('__MACOSX', '__pycache__') for part in p.relative_to(folder).parts)
         and not (skip_en_previews and p.name.endswith(('_en.mp4', '_en.webm', '_en.webp')))
     )
-    existing_paths = {p.relative_to(folder).as_posix(): p for p in files}
+    existing_digests: dict[str, str] = {}
     bundled_shared: dict[str, Path] = {}
 
     def _resolve_shared(shared_name: str) -> Path | None:
@@ -852,13 +853,14 @@ def pack_template_archive(
                     html,
                 )
                 raw_bytes = html.encode('utf-8')
+            existing_digests[rel] = hashlib.sha256(raw_bytes).hexdigest()
             zi = zipfile.ZipInfo(f'{arc_prefix}/{rel}', date_time=(2026, 1, 1, 0, 0, 0))
             zi.compress_type = zipfile.ZIP_DEFLATED
             zf.writestr(zi, raw_bytes)
         for shared_name, shared_path in sorted(bundled_shared.items()):
             shared_bytes = shared_path.read_bytes()
-            if shared_name in existing_paths:
-                if existing_paths[shared_name].read_bytes() != shared_bytes:
+            if shared_name in existing_digests:
+                if existing_digests[shared_name] != hashlib.sha256(shared_bytes).hexdigest():
                     raise ValueError(f'Shared asset collision in {folder.name}: {shared_name}')
                 continue
             zi = zipfile.ZipInfo(f'{arc_prefix}/{shared_name}', date_time=(2026, 1, 1, 0, 0, 0))
