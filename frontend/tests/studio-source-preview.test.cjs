@@ -8,7 +8,7 @@ const { loadTs } = require('./load-ts.cjs')
 async function mountPreview(t, api) {
   const { Window } = await import('happy-dom')
   const window = new Window()
-  const globals = { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true }
+  const globals = { window, document: window.document, navigator: window.navigator, IS_REACT_ACT_ENVIRONMENT: true }
   const originals = Object.fromEntries(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
   for (const [key, value] of Object.entries(globals)) {
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value })
