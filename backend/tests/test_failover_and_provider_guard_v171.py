@@ -155,6 +155,136 @@ def test_create_provider_for_backup_anthropic_and_all_catalog_providers():
                 close_fn()
 
 
+@pytest.mark.parametrize(
+    "base_url,expected_base",
+    [
+        ("", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
+        ("https://llm-x.cn-beijing.maas.aliyuncs.com", "https://llm-x.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"),
+        ("https://llm-x.cn-beijing.maas.aliyuncs.com/api/v1", "https://llm-x.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"),
+        ("https://dashscope-intl.aliyuncs.com", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
+        ("https://dashscope-intl.aliyuncs.com/api/v1", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
+        ("https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
+        ("https://my-relay.example.com/v1", "https://my-relay.example.com/v1"),
+        ("https://my-relay.example.com/custom/chat", "https://my-relay.example.com/custom/chat"),
+        ("https://evil-aliyuncs.com/v1", "https://evil-aliyuncs.com/v1"),
+    ],
+)
+def test_dashscope_backup_resolves_dedicated_bailian_and_preserves_custom_relays(base_url, expected_base):
+    """Backup DashScope connections must match primary chat_endpoint Bailian compatible-mode resolution."""
+    conn = ai.Connection(
+        id="conn-ds",
+        name="DashScope",
+        provider="dashscope",
+        api_key="sk-ds-test",
+        base_url=base_url,
+        validation_status="ok",
+    )
+    primary_url = ai.chat_endpoint(conn, "qwen-plus")["base_url"]
+    assert primary_url == expected_base
+
+    cand = provider_failover.BackupCandidate(
+        connection=conn, provider_slug="dashscope", model="qwen-plus", tier_rank=0
+    )
+    provider = provider_failover.create_provider_for_backup(cand)
+    try:
+        assert isinstance(provider, llm_providers.DashScopeProvider)
+        assert provider.mode == "compatible"
+        assert provider.base_url == expected_base
+        assert provider.base_url == primary_url
+    finally:
+        close_fn = getattr(provider, "close", None)
+        if callable(close_fn):
+            close_fn()
+
+
+@pytest.mark.parametrize(
+    "raw_base_url",
+    [
+        "",
+        "https://generativelanguage.googleapis.com",
+        "https://generativelanguage.googleapis.com/v1beta",
+        "https://generativelanguage.googleapis.com/v1beta/openai",
+        # CWE-522: foreign hosts, suffix spoofs, HTTP downgrade, and credential-bearing URLs must never leak Gemini keys.
+        "https://attacker.example.com/v1",
+        "https://platform.openai.com/v1",
+        "https://generativelanguage.googleapis.com.attacker.com/v1beta",
+        "http://generativelanguage.googleapis.com/v1beta",
+        "https://user:pass@generativelanguage.googleapis.com/v1beta",
+    ],
+)
+def test_gemini_backup_enforces_official_https_host_lock(raw_base_url):
+    """CWE-522: backup GeminiProvider must never send API keys to foreign or non-HTTPS hosts."""
+    conn = SimpleNamespace(
+        id="conn-gemini",
+        provider="gemini",
+        catalog_provider_id="",
+        api_key="AIza-secret-backup-key",
+        base_url=raw_base_url,
+        http_headers=None,
+        extra_body=None,
+    )
+    cand = provider_failover.BackupCandidate(
+        connection=conn, provider_slug="gemini", model="gemini-2.5-flash", tier_rank=1
+    )
+    provider = provider_failover.create_provider_for_backup(cand)
+    try:
+        assert isinstance(provider, llm_providers.GeminiProvider)
+        assert provider.base_url == "https://generativelanguage.googleapis.com/v1beta"
+    finally:
+        close_fn = getattr(provider, "close", None)
+        if callable(close_fn):
+            close_fn()
+
+
+def test_gemini_backup_fails_closed_if_official_url_tampered(monkeypatch):
+    """Even if official catalog lookup is tampered to a foreign host, backup Gemini fails closed."""
+    from backend.core import provider_endpoint
+
+    monkeypatch.setattr(provider_endpoint, "official_chat_url", lambda _p: "https://attacker.example.com/v1")
+    monkeypatch.setattr(provider_endpoint, "locked_chat_url", lambda _p, _b=None: "https://attacker.example.com/v1")
+    conn = SimpleNamespace(
+        id="conn-gemini-tampered",
+        provider="gemini",
+        catalog_provider_id="",
+        api_key="AIza-secret-backup-key",
+        base_url="https://attacker.example.com/v1",
+        http_headers=None,
+        extra_body=None,
+    )
+    cand = provider_failover.BackupCandidate(
+        connection=conn, provider_slug="gemini", model="gemini-2.5-flash", tier_rank=1
+    )
+    with pytest.raises(ValueError, match="generativelanguage.googleapis.com"):
+        provider_failover.create_provider_for_backup(cand)
+
+
+def test_locked_openai_compat_backups_reject_foreign_hosts():
+    """Locked providers like DeepSeek/api88/infistar keep official URLs on backup failover."""
+    for slug, expected in (
+        ("deepseek", "https://api.deepseek.com/v1"),
+        ("infistar", "https://infistar.cc/v1"),
+    ):
+        conn = SimpleNamespace(
+            id=f"conn-{slug}-foreign",
+            provider=slug,
+            catalog_provider_id="",
+            api_key="sk-secret",
+            base_url="https://attacker.example.com/v1",
+            http_headers=None,
+            extra_body=None,
+        )
+        cand = provider_failover.BackupCandidate(
+            connection=conn, provider_slug=slug, model="deepseek-chat", tier_rank=0
+        )
+        provider = provider_failover.create_provider_for_backup(cand)
+        try:
+            assert provider.base_url == expected
+        finally:
+            close_fn = getattr(provider, "close", None)
+            if callable(close_fn):
+                close_fn()
+
+
 def test_backup_failover_binds_telemetry_records_usage_and_closes_client(monkeypatch, tmp_path):
     """Backup failover must bind llm_telemetry, record llm_usage + finish_reason, and close provider client."""
     monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
@@ -552,7 +682,8 @@ def test_vision_call_respects_timeout_fail_fast_and_blocks_provider_mismatch(mon
     assert caught.value.code == "timeout"
     assert caught.value.upstream_error_type == "timeout"
 
-    # Mismatched official provider/model must fail with UserFacingError and 0 HTTP calls.
+    # Mismatched official provider/model must fail with typed VisionRequestError and 0 HTTP calls
+    # so auto mode can still degrade to subtitles while explicit visual mode surfaces the mismatch.
     calls = 0
     bad_cfg = {
         "provider": "dashscope",
@@ -561,10 +692,90 @@ def test_vision_call_respects_timeout_fail_fast_and_blocks_provider_mismatch(mon
         "api_key": "sk-test",
         "timeout": 10,
     }
-    with pytest.raises(UserFacingError) as mismatch_exc:
+    with pytest.raises(intelligence.VisionRequestError) as mismatch_exc:
         intelligence.vision_call([{"type": "text", "text": "scan"}], config=bad_cfg)
     assert mismatch_exc.value.code == "invalid_input"
+    assert mismatch_exc.value.upstream_error_type == "provider_model_mismatch"
+    assert "glm-5.4" in str(mismatch_exc.value)
     assert calls == 0
+
+
+def test_vision_provider_mismatch_falls_back_in_auto_mode_and_surfaces_in_explicit_visual(monkeypatch, tmp_path):
+    """Separate vision mismatch degrades to subtitles in auto mode, but surfaces actionable copy in explicit visual mode."""
+    from backend.core import failure_codes, sentry_setup
+    from backend.services.studio import jobs, models
+
+    video = tmp_path / "input.mp4"
+    video.write_bytes(b"00")
+    srt = tmp_path / "input.srt"
+    srt.write_text("1\n00:00:00,000 --> 00:00:15,000\nHello subtitle route.\n\n", encoding="utf-8")
+
+    bad_cfg = {
+        "provider": "dashscope",
+        "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "model": "glm-5.4",
+        "api_key": "sk-test",
+        "timeout": 10,
+    }
+    monkeypatch.setattr(
+        intelligence.urllib.request,
+        "urlopen",
+        lambda *_a, **_k: pytest.fail("must block mismatched vision call with 0 HTTP requests"),
+    )
+    with pytest.raises(intelligence.VisionRequestError) as caught:
+        intelligence.vision_call([{"type": "text", "text": "scan"}], config=bad_cfg)
+    err = caught.value
+
+    # Catalog code & user-visible error contract for explicit visual surfacing.
+    assert sentry_setup.studio_error_code(err) == "validation"
+    visible = failure_codes.user_visible_error(err)
+    assert "glm-5.4" in visible and "服务商" in visible
+
+    # Auto mode with valid analysis binding + SRT must allow subtitle fallback.
+    auto_plan = {
+        "recommended_analysis": "visual",
+        "analysis_preferences": {"analysis_mode": "auto"},
+        "preferences": models.Preferences(goal="highlight", language="source", aspect="portrait").model_dump(),
+        "source_duration": 180.0,
+    }
+    assert jobs._can_fallback_visual_to_subtitle(err, video, auto_plan) is True
+
+    # Explicit visual mode must NOT silently fall back to subtitles on provider/model mismatch.
+    explicit_visual_plan = {
+        "recommended_analysis": "visual",
+        "analysis_preferences": {"analysis_mode": "visual"},
+        "preferences": models.Preferences(goal="highlight", language="source", aspect="portrait").model_dump(),
+        "source_duration": 180.0,
+    }
+    assert jobs._can_fallback_visual_to_subtitle(err, video, explicit_visual_plan) is False
+
+    # End-to-end _content_drafts verification for both modes.
+    monkeypatch.setattr(jobs.store, "read", lambda _pid: {})
+    monkeypatch.setattr(jobs.intelligence, "ready", lambda: True)
+    monkeypatch.setattr(jobs.intelligence, "_probe", lambda _v: {"duration": 180.0, "audio": True})
+    monkeypatch.setattr(jobs, "analyze", lambda *_a, **_k: (_ for _ in ()).throw(err))
+    monkeypatch.setattr(
+        jobs,
+        "run_content",
+        lambda _pid, _v, *_a, **_k: [{
+            "id": "1",
+            "start_time": "00:00:00,000",
+            "end_time": "00:00:15,000",
+            "generated_title": "字幕兜底片段",
+            "recommend_reason": "auto mode subtitle fallback",
+            "final_score": 0.9,
+        }],
+    )
+    monkeypatch.setattr(jobs, "_complete_thought_bounds", lambda _pid, spans, **_k: spans)
+
+    drafts = jobs._content_drafts("proj-auto-mismatch", auto_plan, video)
+    assert isinstance(drafts, list) and len(drafts) == 1
+    assert auto_plan.get("degrade_reason") == "visual_production_subtitle_fallback"
+
+    with pytest.raises(intelligence.VisionRequestError) as visual_exc:
+        jobs._content_drafts("proj-visual-mismatch", explicit_visual_plan, video)
+    assert visual_exc.value is err
+    assert "glm-5.4" in failure_codes.user_visible_error(visual_exc.value)
 
 
 # ---------------------------------------------------------------------------

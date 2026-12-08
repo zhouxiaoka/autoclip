@@ -292,7 +292,11 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
     from backend.services.model_settings_source import provider_model_mismatch_message
     mismatch_msg = provider_model_mismatch_message(config.get('provider') or '', model, base)
     if mismatch_msg:
-        raise UserFacingError(mismatch_msg, code='invalid_input')
+        raise VisionRequestError(
+            'invalid_input',
+            mismatch_msg,
+            upstream_error_type='provider_model_mismatch',
+        )
     from backend.core.llm_providers import (
         _GEMINI_FALLBACK_MODEL,
         _GEMINI_RETIRED_PRESET_MODELS,

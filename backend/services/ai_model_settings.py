@@ -477,24 +477,26 @@ def chat_endpoint(connection: Connection, model: str) -> dict:
             'auth_mode': 'oauth_siwc',
             'connection_id': connection.id,
         }
-    from backend.core.provider_endpoint import locked_chat_url, normalize_provider_base_url, official_chat_url
-    locked = locked_chat_url(connection.provider, connection.base_url)
-    # The live catalog lock preserves accepted hosts and schemes, regardless of
-    # preset_version. All chat-path rewriting goes through the shared helper.
-    if locked:
-        base = locked
-    elif connection.base_url:
-        base = normalize_provider_base_url(connection.base_url, connection.provider).url
+    from backend.core.provider_endpoint import (
+        locked_chat_url,
+        normalize_provider_base_url,
+        official_chat_url,
+        resolve_dashscope_compatible_base_url,
+    )
+    if connection.provider == 'dashscope':
+        base = resolve_dashscope_compatible_base_url(connection.base_url)
     else:
-        base = official_chat_url(connection.provider)
-        if not base:
-            raise ValueError('请填写服务商接口地址')
-    if connection.provider == 'dashscope' and connection.base_url and (urlparse(base).hostname or '').endswith('.aliyuncs.com'):
-        # Dedicated Bailian endpoints are pasted as a host or its native /api/v1 path; text models
-        # use the OpenAI-compatible path on the same host (speech recognition uses /api/v1).
-        # Other hosts (a relay or proxy someone set up in 1.4) are used exactly as entered.
-        host = base.rstrip('/').removesuffix('/compatible-mode/v1').removesuffix('/api/v1')
-        base = host + '/compatible-mode/v1'
+        locked = locked_chat_url(connection.provider, connection.base_url)
+        # The live catalog lock preserves accepted hosts and schemes, regardless of
+        # preset_version. All chat-path rewriting goes through the shared helper.
+        if locked:
+            base = locked
+        elif connection.base_url:
+            base = normalize_provider_base_url(connection.base_url, connection.provider).url
+        else:
+            base = official_chat_url(connection.provider)
+            if not base:
+                raise ValueError('请填写服务商接口地址')
     return {'base_url': base, 'api_key': connection.api_key or '', 'model': model, **request_options(connection)}
 
 

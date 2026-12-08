@@ -166,11 +166,38 @@ def backup_analysis_connections(
     return found[: max(0, max_hops)]
 
 
+def _resolve_gemini_backup_base_url(base_url: str) -> str:
+    """Lock backup Gemini endpoints to the official HTTPS Google host (CWE-522)."""
+    from urllib.parse import urlparse
+    from backend.core import gemini_transport
+    from backend.core.provider_endpoint import locked_chat_url, official_chat_url
+
+    official = official_chat_url('gemini') or 'https://generativelanguage.googleapis.com/v1beta/openai'
+    locked = locked_chat_url('gemini', base_url) or official
+    parsed = urlparse(locked)
+    if (
+        parsed.scheme != 'https'
+        or parsed.username
+        or parsed.password
+        or not gemini_transport.is_official_gemini('gemini', locked)
+    ):
+        locked = official
+    resolved = gemini_transport.native_root(locked)
+    parsed_resolved = urlparse(resolved)
+    if parsed_resolved.scheme != 'https' or not gemini_transport.is_official_gemini('gemini', resolved):
+        raise ValueError('Gemini backup endpoint must use official HTTPS generativelanguage.googleapis.com')
+    return resolved
+
+
 def create_provider_for_backup(candidate: BackupCandidate):
     """Instantiate an isolated LLMProvider for a backup connection without mutating global settings."""
     from backend.core.cloud_presets import resolve_cloud_preset
     from backend.core.llm_providers import LLMProviderFactory, ProviderType
-    from backend.core.provider_endpoint import official_chat_url
+    from backend.core.provider_endpoint import (
+        locked_chat_url,
+        official_chat_url,
+        resolve_dashscope_compatible_base_url,
+    )
     from backend.core.provider_url import normalize_provider_base_url
 
     conn = candidate.connection
@@ -187,19 +214,22 @@ def create_provider_for_backup(candidate: BackupCandidate):
         ptype = ProviderType.DASHSCOPE
         # Compatible mode is isolated per-instance (never mutates os.environ['DASHSCOPE_API_KEY']).
         extra_kwargs['mode'] = 'compatible'
-        if base_url:
-            extra_kwargs['base_url'] = normalize_provider_base_url(base_url, 'dashscope')
+        resolved_dashscope = resolve_dashscope_compatible_base_url(base_url)
+        if resolved_dashscope:
+            extra_kwargs['base_url'] = resolved_dashscope
     elif raw_provider == 'gemini':
         ptype = ProviderType.GEMINI
-        if base_url:
-            extra_kwargs['base_url'] = base_url
+        extra_kwargs['base_url'] = _resolve_gemini_backup_base_url(base_url)
     elif raw_provider == 'siliconflow' and not base_url and not extra_kwargs:
         ptype = ProviderType.SILICONFLOW
     else:
         # OpenAI, cloud presets, local servers, compatible gateways, and Anthropic (OpenAI-compat /v1)
         # all execute through OpenAIProvider with normalized base URLs.
         ptype = ProviderType.OPENAI
-        if not base_url:
+        locked = locked_chat_url(raw_provider, base_url)
+        if locked:
+            base_url = locked
+        elif not base_url:
             resolved = resolve_cloud_preset(raw_provider)
             if resolved is not None:
                 base_url = resolved[1] or ''
