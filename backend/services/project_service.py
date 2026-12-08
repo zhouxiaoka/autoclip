@@ -214,27 +214,105 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
             has_prev=pagination.page > 1,
         )
         
-        # Convert to response schemas
-        project_responses = []
+        # Recover failed manual smart_import projects on this page first so their
+        # mirrored studio_completed_variant_count / error fields are up to date.
         for project in items:
-            # Get actual statistics for each project
-            from ..models.clip import Clip
-            from ..models.collection import Collection
-            from ..models.task import Task
-            
             project_id = str(project.id)
             config = project.processing_config or {}
             if (project.status == ProjectStatus.FAILED and not (config.get('smart_import') or {}).get('auto_start')
                     and ('smart_import' in config or (config.get('creative') or {}).get('goal') in ('highlight', 'promo'))):
                 sync_project_completion(project_id, self.db)
-            total_clips = self.db.query(Clip).filter(Clip.project_id == project_id).count()
-            completed_variants = (project.processing_config or {}).get('studio_completed_variant_count', 0)
+
+        # Batch-aggregate Clip, Collection, Task counts and latest failed Tasks
+        # in O(1) SQL queries instead of 4*N per-row queries.
+        from sqlalchemy import func
+        from ..models.clip import Clip
+        from ..models.collection import Collection
+        from ..models.task import Task
+
+        project_ids = [str(project.id) for project in items]
+        clip_counts: Dict[str, int] = {}
+        collection_counts: Dict[str, int] = {}
+        task_counts: Dict[str, int] = {}
+        latest_failed_tasks: Dict[str, Task] = {}
+
+        if project_ids:
+            clip_counts = {
+                str(pid): int(cnt)
+                for pid, cnt in self.db.query(Clip.project_id, func.count(Clip.id))
+                .filter(Clip.project_id.in_(project_ids))
+                .group_by(Clip.project_id)
+                .all()
+            }
+            collection_counts = {
+                str(pid): int(cnt)
+                for pid, cnt in self.db.query(Collection.project_id, func.count(Collection.id))
+                .filter(Collection.project_id.in_(project_ids))
+                .group_by(Collection.project_id)
+                .all()
+            }
+            task_counts = {
+                str(pid): int(cnt)
+                for pid, cnt in self.db.query(Task.project_id, func.count(Task.id))
+                .filter(Task.project_id.in_(project_ids))
+                .group_by(Task.project_id)
+                .all()
+            }
+            failed_task_pids = [
+                str(project.id)
+                for project in items
+                if str(getattr(getattr(project, 'status', None), 'value', getattr(project, 'status', None))).lower() == 'failed'
+                and not (
+                    (project.processing_config or {}).get('studio_generation_status') in ('failed', 'partial')
+                    and isinstance((project.processing_config or {}).get('studio_generation_error'), str)
+                    and (project.processing_config or {}).get('studio_generation_error')
+                )
+            ]
+            if failed_task_pids:
+                failed_task_rows = (
+                    self.db.query(Task)
+                    .filter(Task.project_id.in_(failed_task_pids), Task.error_message.isnot(None))
+                    .order_by(Task.created_at.desc())
+                    .all()
+                )
+                for task_row in failed_task_rows:
+                    t_pid = str(task_row.project_id)
+                    if t_pid not in latest_failed_tasks:
+                        latest_failed_tasks[t_pid] = task_row
+
+        # Convert to response schemas
+        project_responses = []
+        for project in items:
+            project_id = str(project.id)
+            config = project.processing_config or {}
+            total_clips = clip_counts.get(project_id, 0)
+            completed_variants = config.get('studio_completed_variant_count', 0)
             if isinstance(completed_variants, int):
                 total_clips = max(total_clips, completed_variants)
-            total_collections = self.db.query(Collection).filter(Collection.project_id == project_id).count()
-            total_tasks = self.db.query(Task).filter(Task.project_id == project_id).count()
-            
-            error_message, error_code = self.latest_failure(project)
+            total_collections = collection_counts.get(project_id, 0)
+            total_tasks = task_counts.get(project_id, 0)
+
+            status_val = getattr(project, 'status', None)
+            if str(getattr(status_val, 'value', status_val)).lower() != 'failed':
+                error_message, error_code = None, None
+            elif (
+                config.get('studio_generation_status') in ('failed', 'partial')
+                and isinstance(config.get('studio_generation_error'), str)
+                and config.get('studio_generation_error')
+            ):
+                code = config.get('studio_generation_error_code')
+                error_message = config.get('studio_generation_error')
+                error_code = code if isinstance(code, str) and code else None
+            elif project_id in latest_failed_tasks and latest_failed_tasks[project_id].error_message:
+                task_row = latest_failed_tasks[project_id]
+                data = getattr(task_row, 'result_data', None)
+                code = data.get('error_code') if isinstance(data, dict) else None
+                error_message, error_code = task_row.error_message, code or None
+            else:
+                meta = getattr(project, 'project_metadata', None) or {}
+                error_message = meta.get('last_error') or None
+                error_code = meta.get('last_error_code') or None
+
             project_responses.append(ProjectResponse(
                 error_message=error_message,
                 error_code=error_code,

@@ -56,6 +56,8 @@ def save_production_checkpoint(
     """Atomically persist post-analysis drafts so restart or later budget expiry never loses them."""
     if not base_drafts:
         return False
+    from backend.core.project_cancellation import checkpoint
+    checkpoint(project_id)
     try:
         src_fp = pipeline_resume.source_fingerprint(Path(video))
     except OSError:
@@ -65,27 +67,29 @@ def save_production_checkpoint(
     if not isinstance(src_fp, dict) or src_fp.get('size', -1) < 0:
         return False
     path = _checkpoint_path(project_id)
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {
-            'schema_version': 1,
-            'saved_at': store.now(),
-            'source': src_fp,
-            'plan_key': _plan_key(plan),
-            'base_drafts': base_drafts,
-            'events': list(events or []),
-            'coverage': coverage,
-        }
-        tmp = path.with_name(f'{CHECKPOINT_NAME}.{uuid.uuid4().hex[:8]}.tmp')
+    with store.project_lock(project_id):
+        checkpoint(project_id)
         try:
-            tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding='utf-8')
-            os.replace(tmp, path)
-        finally:
-            tmp.unlink(missing_ok=True)
-        return True
-    except OSError as exc:
-        logger.debug('Skipped production checkpoint save for %s: %s', project_id, type(exc).__name__)
-        return False
+            path.parent.mkdir(parents=True, exist_ok=True)
+            payload = {
+                'schema_version': 1,
+                'saved_at': store.now(),
+                'source': src_fp,
+                'plan_key': _plan_key(plan),
+                'base_drafts': base_drafts,
+                'events': list(events or []),
+                'coverage': coverage,
+            }
+            tmp = path.with_name(f'{CHECKPOINT_NAME}.{uuid.uuid4().hex[:8]}.tmp')
+            try:
+                tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding='utf-8')
+                store._replace_state(tmp, path)
+            finally:
+                tmp.unlink(missing_ok=True)
+            return True
+        except OSError as exc:
+            logger.debug('Skipped production checkpoint save for %s: %s', project_id, type(exc).__name__)
+            return False
 
 
 def load_production_checkpoint(

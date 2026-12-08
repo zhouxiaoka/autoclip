@@ -195,19 +195,28 @@ def create_app(mode: str = "web") -> FastAPI:
     @app.on_event("shutdown")
     async def shutdown_event():
         logger.info("正在关闭 AutoClip API 服务...")
-        if mode == "desktop":
-            import asyncio
-            from backend.services import replay_channels
-            from backend.services.studio import import_queue
-            import_queue.stop_background()
-            app.state.replay_validation.cancel()
-            await asyncio.gather(app.state.replay_validation, return_exceptions=True)
-            for provider in replay_channels.locks:
-                await asyncio.to_thread(replay_channels.stop_attempt, provider)
-            await app.state.obs.stop()
-        from backend.services import child_guard
-        child_guard.kill_all()
-        logger.info("WebSocket 网关服务已禁用")
+        try:
+            if mode == "desktop":
+                import asyncio
+                from backend.services import replay_channels
+                from backend.services.studio import import_queue
+                try:
+                    import_queue.stop_background()
+                except Exception:
+                    logger.warning("停止持久批量导入队列失败", exc_info=True)
+                replay_task = getattr(app.state, "replay_validation", None)
+                if replay_task is not None:
+                    replay_task.cancel()
+                    await asyncio.gather(replay_task, return_exceptions=True)
+                for provider in list(replay_channels.locks):
+                    await asyncio.to_thread(replay_channels.stop_attempt, provider)
+                obs = getattr(app.state, "obs", None)
+                if obs is not None:
+                    await obs.stop()
+        finally:
+            from backend.services import child_guard
+            child_guard.kill_all()
+            logger.info("WebSocket 网关服务已禁用")
     
     # 注册路由
     app.include_router(health_router, prefix="/api/health", tags=["health"])

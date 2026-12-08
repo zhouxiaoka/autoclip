@@ -1,8 +1,10 @@
 """Mirror durable automatic-generation terminals into the project index."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import hashlib
 import json
 import logging
 
+from sqlalchemy import update
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.services.studio import store
@@ -11,15 +13,18 @@ logger = logging.getLogger(__name__)
 
 
 def sync_project_completion(project_id, db=None):
-    # Serialize with re-screening so an old terminal cannot overwrite a new run.
+    # Read and compute the immutable terminal snapshot under the per-project lock,
+    # then RELEASE the file lock BEFORE opening/committing SQLite to prevent AB-BA
+    # lock inversion with routes that hold a SQLite session and touch the store.
     # A failed mirror must not turn an already saved video into a failed render;
     # project-list reads retry the mirror from the durable receipt.
-    with store.lock:
-        try:
+    try:
+        with store.project_lock(project_id):
             path = store.directory(project_id) / 'metadata' / 'studio.json'
             if not path.is_file():
                 return False
-            data = json.loads(path.read_text(encoding='utf-8'))
+            raw_text = path.read_text(encoding='utf-8')
+            data = json.loads(raw_text)
             if not isinstance(data, dict):
                 return False
             generation = data.get('generation') or {}
@@ -46,7 +51,8 @@ def sync_project_completion(project_id, db=None):
                 if analysis and not analysis.get('status'):
                     return False
                 store.recover(project_id)
-                data = json.loads(path.read_text(encoding='utf-8'))
+                raw_text = path.read_text(encoding='utf-8')
+                data = json.loads(raw_text)
                 if not isinstance(data, dict):
                     return False
                 generation = data.get('generation') or {}
@@ -70,20 +76,28 @@ def sync_project_completion(project_id, db=None):
             # generation.status is the project-index source of truth. A terminal
             # receipt must leave SQLite even when analysis or variant rows lag.
             completed = sum(item.get('status') == 'completed' for item in variants)
+            draft_count = len(drafts)
             jobs = data.get('jobs') if isinstance(data.get('jobs'), list) else []
             attempts = data.get('attempts') if isinstance(data.get('attempts'), list) else []
             failure = _failure(generation, analysis, attempts) if outcome != 'completed' else (None, None, None, None, None, None, None)
             billable = _billable_before_failure(generation, analysis) if outcome != 'completed' else None
-            if db is not None:
-                return _update_index(project_id, db, outcome, completed, len(drafts), failure, billable, variants, jobs)
-            from backend.core.database import SessionLocal
-            with SessionLocal() as session:
-                return _update_index(project_id, session, outcome, completed, len(drafts), failure, billable, variants, jobs)
-        except (OSError, ValueError, SQLAlchemyError) as error:
-            if db is not None and isinstance(error, SQLAlchemyError):
-                db.rollback()
-            logger.warning('Studio project completion mirror deferred: %s', type(error).__name__)
-            return False
+            freshness = {
+                'path': path,
+                'raw_hash': hashlib.sha256(raw_text.encode('utf-8')).hexdigest(),
+                'attempt_seq': _snapshot_attempt_seq(data, attempts),
+                'attempt_id': _snapshot_attempt_id(generation, attempts),
+            }
+
+        if db is not None:
+            return _update_index(project_id, db, outcome, completed, draft_count, failure, billable, variants, jobs, freshness=freshness)
+        from backend.core.database import SessionLocal
+        with SessionLocal() as session:
+            return _update_index(project_id, session, outcome, completed, draft_count, failure, billable, variants, jobs, freshness=freshness)
+    except (OSError, ValueError, SQLAlchemyError) as error:
+        if db is not None and isinstance(error, SQLAlchemyError):
+            db.rollback()
+        logger.warning('Studio project completion mirror deferred: %s', type(error).__name__)
+        return False
 
 
 _PLACEHOLDER_CODES = {'validation', 'multiple', 'unknown'}
@@ -221,22 +235,83 @@ def _billable_before_failure(generation, analysis):
     return max(counts) if counts else None
 
 
-def _update_index(project_id, db, outcome, completed, draft_count, failure=(None, None, None, None, None, None, None), billable=None, variants=(), jobs=()):
+def _snapshot_attempt_seq(data, attempts) -> int:
+    best = 0
+    seq = data.get('attempt_sequence') if isinstance(data, dict) else None
+    if isinstance(seq, int) and not isinstance(seq, bool) and seq > best:
+        best = seq
+    if isinstance(attempts, list):
+        for item in attempts:
+            if isinstance(item, dict):
+                item_seq = item.get('sequence')
+                if isinstance(item_seq, int) and not isinstance(item_seq, bool) and item_seq > best:
+                    best = item_seq
+    return best
+
+
+def _snapshot_attempt_id(generation, attempts):
+    attempt_id = _text(generation.get('attempt_id')) if isinstance(generation, dict) else None
+    if attempt_id:
+        return attempt_id
+    if isinstance(attempts, list):
+        settled = [
+            item for item in attempts
+            if isinstance(item, dict) and item.get('state') in ('completed', 'partial', 'failed')
+        ]
+        if settled:
+            latest = max(settled, key=lambda item: item.get('sequence') or 0)
+            return _text(latest.get('attempt_id'))
+    return None
+
+
+def _snapshot_still_current(freshness) -> bool:
+    """Lock-free check that studio.json on disk still matches the snapshotted bytes."""
+    if not isinstance(freshness, dict):
+        return True
+    path = freshness.get('path')
+    expected_hash = freshness.get('raw_hash')
+    if path is None or not expected_hash:
+        return True
+    try:
+        current_raw = path.read_text(encoding='utf-8')
+    except OSError:
+        return False
+    return hashlib.sha256(current_raw.encode('utf-8')).hexdigest() == expected_hash
+
+
+def _update_index(project_id, db, outcome, completed, draft_count, failure=(None, None, None, None, None, None, None), billable=None, variants=(), jobs=(), *, freshness=None):
     from backend.models.clip import Clip
     from backend.models.collection import Collection
     from backend.models.project import Project, ProjectStatus
+    if not _snapshot_still_current(freshness):
+        return False
     project = db.get(Project, project_id)
     if project is None:
         return False
-    config = project.processing_config or {}
-    if 'smart_import' not in config and (config.get('creative') or {}).get('goal') not in ('highlight', 'promo'):
+    if project not in db.dirty:
+        db.refresh(project)
+    existing_config = project.processing_config or {}
+    if 'smart_import' not in existing_config and (existing_config.get('creative') or {}).get('goal') not in ('highlight', 'promo'):
         return False
     status = ProjectStatus.COMPLETED if outcome == 'completed' else ProjectStatus.FAILED
+    existing_seq = existing_config.get('studio_synced_attempt_seq')
+    existing_seq = existing_seq if isinstance(existing_seq, int) and not isinstance(existing_seq, bool) else 0
+    snapshot_seq = freshness.get('attempt_seq', 0) if isinstance(freshness, dict) else 0
+    snapshot_attempt_id = _text(freshness.get('attempt_id')) if isinstance(freshness, dict) else None
+    if existing_seq > 0 and snapshot_seq < existing_seq:
+        return False
+    if (
+        project.status == ProjectStatus.COMPLETED
+        and existing_config.get('studio_generation_status') == 'completed'
+        and status == ProjectStatus.FAILED
+        and snapshot_seq <= existing_seq
+    ):
+        return False
     dropped = ('studio_generation_error', 'studio_generation_error_code', 'billable_calls_before_failure',
                'failure_stage', 'analysis_phase', 'llm_calls', 'upstream_error_type',
                'secondary_error_codes', 'secondary_upstream_error_types', 'secondary_failure_stages',
                'preserved_result_count')
-    config = {key: value for key, value in (project.processing_config or {}).items() if key not in dropped}
+    config = {key: value for key, value in existing_config.items() if key not in dropped}
     clips = db.query(Clip).filter(Clip.project_id == project_id).count()
     collections = db.query(Collection).filter(Collection.project_id == project_id).count()
     config.update(
@@ -245,6 +320,10 @@ def _update_index(project_id, db, outcome, completed, draft_count, failure=(None
         studio_generation_status=outcome,
         preserved_result_count=preserved_result_count([], variants, jobs, clips, collections) + draft_count,
     )
+    if snapshot_seq > 0:
+        config['studio_synced_attempt_seq'] = snapshot_seq
+    if snapshot_attempt_id:
+        config['studio_synced_attempt_id'] = snapshot_attempt_id
     fields = failure if len(failure) >= 7 else (*failure, *([None] * (7 - len(failure))))
     message, code, stage, phase, calls, upstream, secondary = fields[:7]
     if message:
@@ -265,9 +344,41 @@ def _update_index(project_id, db, outcome, completed, draft_count, failure=(None
         config['billable_calls_before_failure'] = billable
     if project.status == status and project.processing_config == config:
         return False
-    project.status = status
-    project.processing_config = config
-    if status is ProjectStatus.COMPLETED and project.completed_at is None:
-        project.completed_at = datetime.now(timezone.utc)
+    if not _snapshot_still_current(freshness):
+        return False
+    expected_status = project.status
+    expected_updated_at = project.updated_at
+    now_utc = datetime.now(timezone.utc)
+    if expected_updated_at is not None:
+        cmp_expected = (
+            expected_updated_at.replace(tzinfo=timezone.utc)
+            if expected_updated_at.tzinfo is None
+            else expected_updated_at.astimezone(timezone.utc)
+        )
+        if now_utc <= cmp_expected:
+            now_utc = cmp_expected + timedelta(microseconds=1)
+    new_completed_at = project.completed_at
+    if status is ProjectStatus.COMPLETED and new_completed_at is None:
+        new_completed_at = now_utc
+    where_clauses = [
+        Project.id == project_id,
+        Project.status == expected_status,
+        Project.updated_at.is_(None) if expected_updated_at is None else Project.updated_at == expected_updated_at,
+    ]
+    stmt = (
+        update(Project)
+        .where(*where_clauses)
+        .values(
+            status=status,
+            processing_config=config,
+            completed_at=new_completed_at,
+            updated_at=now_utc,
+        )
+    )
+    result = db.execute(stmt)
+    if result.rowcount != 1:
+        db.expire(project)
+        return False
     db.commit()
+    db.expire(project)
     return True

@@ -243,7 +243,7 @@ async def create_project(
 
 
 @router.get("/", response_model=ProjectListResponse)
-async def get_projects(
+def get_projects(
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Page size"),
     status: Optional[str] = Query(None, description="Filter by status"),
@@ -279,13 +279,15 @@ async def get_projects(
             )
         
         return project_service.get_projects_paginated(pagination, filters)
+    except HTTPException:
+        raise
     except Exception as e:
         logger.exception("获取项目列表失败")
         raise HTTPException(status_code=500, detail="获取项目列表失败，请稍后重试")
 
 
 @router.get("/{project_id}", response_model=ProjectResponse)
-async def get_project(
+def get_project(
     project_id: str,
     include_clips: bool = Query(False, description="是否包含切片数据"),
     include_collections: bool = Query(False, description="是否包含合集数据"),
@@ -337,7 +339,7 @@ async def get_project(
 
 
 @router.put("/{project_id}", response_model=ProjectResponse)
-async def update_project(
+def update_project(
     project_id: str,
     project_data: ProjectUpdate,
     project_service: ProjectService = Depends(get_project_service)
@@ -347,24 +349,10 @@ async def update_project(
         project = project_service.update_project(project_id, project_data)
         if not project:
             raise HTTPException(status_code=404, detail="Project not found")
-        
-        # Convert to response (simplified)
-        return ProjectResponse(
-            id=str(project_id),  # Keep as string for UUID
-            name=project_data.name or "Updated Project",
-            description=project_data.description,
-            project_type=ProjectType.DEFAULT,  # Use enum
-            status=ProjectStatus.PENDING,  # Use enum
-            source_url=None,
-            source_file=None,
-            settings=project_data.settings or {},
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
-            completed_at=None,
-            total_clips=0,
-            total_collections=0,
-            total_tasks=0
-        )
+        updated = project_service.get_project_with_stats(project_id)
+        if not updated:
+            raise HTTPException(status_code=404, detail="Project not found")
+        return updated
     except HTTPException:
         raise
     except Exception as e:
@@ -373,7 +361,7 @@ async def update_project(
 
 
 @router.delete("/{project_id}")
-async def delete_project(
+def delete_project(
     project_id: str,
     project_service: ProjectService = Depends(get_project_service)
 ):

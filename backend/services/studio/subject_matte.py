@@ -28,11 +28,21 @@ MODEL = Path(__file__).resolve().parents[2] / 'assets' / 'models' / 'human_segme
 _WORKER_SCRIPT = Path(__file__).with_name('subject_matte_worker.py')
 
 
+_WIN_NO_WINDOW = int(getattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000))
+
+
+def _is_windows() -> bool:
+    return os.name == 'nt'
+
+
 def _run_worker_subprocess(cmd: list[str], *, timeout: float, env: dict[str, str]):
     from backend.core import project_cancellation
+    extra: dict[str, Any] = {}
+    if _is_windows():
+        extra['creationflags'] = _WIN_NO_WINDOW
     if project_cancellation._current.get():
-        return project_cancellation.run(cmd, capture_output=True, timeout=timeout, check=False, env=env)
-    return subprocess.run(cmd, capture_output=True, timeout=timeout, check=False, env=env)
+        return project_cancellation.run(cmd, capture_output=True, timeout=timeout, check=False, env=env, **extra)
+    return subprocess.run(cmd, capture_output=True, timeout=timeout, check=False, env=env, **extra)
 
 
 def _load_cv2(*, auto_install: bool = False, wait_sec: float = 90.0) -> Any | None:
@@ -142,6 +152,7 @@ def generate_scene_matte(
         'fps': int(fps),
         'work_w': int(work_w),
         'work_h': int(work_h),
+        'timeout_sec': float(timeout_sec),
     }
     env = {
         **os.environ,

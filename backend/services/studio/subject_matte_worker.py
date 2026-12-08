@@ -11,7 +11,10 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+_WIN_NO_WINDOW = int(getattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000))
 
 
 def run_worker(cfg: dict) -> int:
@@ -54,17 +57,23 @@ def run_worker(cfg: dict) -> int:
     ]
 
     frame_bytes = work_w * work_h * 3
+    timeout_sec = float(cfg.get('timeout_sec') or max(120.0, duration * 12.0 + 60.0))
+    deadline = time.monotonic() + max(5.0, timeout_sec)
+    popen_kwargs: dict = {'creationflags': _WIN_NO_WINDOW} if os.name == 'nt' else {}
     dec = None
     enc = None
+    succeeded = False
     try:
         net = cv2.dnn.readNetFromONNX(str(onnx_path))
-        dec = subprocess.Popen(dec_cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        enc = subprocess.Popen(enc_cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        dec = subprocess.Popen(dec_cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **popen_kwargs)
+        enc = subprocess.Popen(enc_cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **popen_kwargs)
         assert dec.stdout is not None and enc.stdin is not None
 
         ema: np.ndarray | None = None
         written = 0
         while True:
+            if time.monotonic() > deadline:
+                return 124
             buf = dec.stdout.read(frame_bytes)
             if len(buf) < frame_bytes:
                 break
@@ -91,8 +100,18 @@ def run_worker(cfg: dict) -> int:
         if written == 0 or enc.returncode != 0 or not dest.is_file() or dest.stat().st_size == 0:
             dest.unlink(missing_ok=True)
             return 1
+        succeeded = True
         return 0
     finally:
+        for stream in (
+            dec.stdout if dec is not None else None,
+            enc.stdin if enc is not None else None,
+        ):
+            if stream is not None:
+                try:
+                    stream.close()
+                except Exception:
+                    pass
         for proc in (dec, enc):
             if proc is not None and proc.poll() is None:
                 try:
@@ -100,6 +119,11 @@ def run_worker(cfg: dict) -> int:
                     proc.wait(timeout=5)
                 except Exception:
                     pass
+        if not succeeded:
+            try:
+                dest.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def main() -> int:

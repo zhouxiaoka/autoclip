@@ -36,7 +36,7 @@ _VIDEO_EXTENSIONS = frozenset(
 )
 _ITEM_ID_PATTERN = re.compile(r"^[a-z0-9_-]{1,128}$")
 _TERMINAL = frozenset({"completed", "partial", "failed", "cancelled"})
-_PROJECT_TERMINAL = frozenset({"completed", "partial", "failed"})
+_PROJECT_TERMINAL = frozenset({"completed", "partial", "failed", "cancelled"})
 _UPLOADABLE = frozenset({"needs_source", "blocked", "failed"})
 _EDITABLE = frozenset({"needs_source", "uploading", "ready", "blocked", "failed"})
 _INIT_LOCK = ProcessLock(lambda: get_data_directory() / ".studio-import-queue-init.lock", timeout=20)
@@ -1111,12 +1111,128 @@ def _run_claimed(item: dict[str, Any]) -> None:
             _mark_item_and_pause(item["id"], "unknown", "queue_result_unknown", "queue_result_unknown")
 
 
+_LOCAL_CLAIMS_LOCK = threading.Lock()
+_ACTIVE_LOCAL_CLAIMS = 0
+_INSTANCE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+
+
+def _instance_claim_lock_path(instance: str) -> Path | None:
+    if not isinstance(instance, str) or not _INSTANCE_ID_PATTERN.fullmatch(instance):
+        return None
+    return get_data_directory() / ".studio-import-queue-claims" / f"{instance}.lock"
+
+
+def _probe_claim_lock_held(path: Path) -> bool:
+    """Return True if another process currently holds an exclusive OS lock on ``path``."""
+    if not path.is_file():
+        return False
+    from backend.core import file_lock
+
+    handle = None
+    try:
+        handle = open(path, "r+b")
+    except OSError as error:
+        return file_lock._is_transient_open_error(error)
+    try:
+        if file_lock._try_lock(handle):
+            file_lock._unlock(handle)
+            return False
+        return True
+    except OSError:
+        return False
+    finally:
+        handle.close()
+
+
+def _pid_is_alive(pid: int) -> bool:
+    try:
+        import psutil
+
+        proc = psutil.Process(pid)
+        return proc.is_running() and proc.status() != psutil.STATUS_ZOMBIE
+    except Exception as error:  # noqa: BLE001
+        name = type(error).__name__
+        if name == "AccessDenied":
+            return True
+        if name == "NoSuchProcess":
+            return False
+    if os.name == "nt":
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def _is_instance_alive(instance: str) -> bool:
+    """Best-effort cross-process liveness check for another backend instance on the same data dir."""
+    if not isinstance(instance, str) or not instance:
+        return False
+    lock_path = _instance_claim_lock_path(instance)
+    if lock_path is not None and _probe_claim_lock_held(lock_path):
+        return True
+    try:
+        from backend.services.studio import run_heartbeat, shutdown_marker
+
+        root = shutdown_marker._root()
+        # A persisted shutdown marker means this instance has already exited or initiated shutdown.
+        if (root / instance).exists():
+            return False
+        hb_path = root / f"{instance}.hb"
+        if not hb_path.is_file():
+            return False
+        payload = json.loads(hb_path.read_text(encoding="ascii"))
+        if not isinstance(payload, dict):
+            return False
+        pid = payload.get("pid")
+        ts = payload.get("ts")
+        if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0 or pid == os.getpid():
+            return False
+        if not isinstance(ts, (int, float)) or time.time() - float(ts) > run_heartbeat._STALE_S:
+            return False
+        return _pid_is_alive(pid)
+    except Exception:  # noqa: BLE001 - liveness probe must never break startup
+        return False
+
+
+def _local_claims_active() -> bool:
+    with _LOCAL_CLAIMS_LOCK:
+        return _ACTIVE_LOCAL_CLAIMS > 0
+
+
 def process_one() -> bool:
     """Claim and fully process one item. Returns whether work was claimed."""
-    item = _claim_next()
+    global _ACTIVE_LOCAL_CLAIMS
+    from backend.core import file_lock
+    from backend.services.studio import store as _studio_store
+
+    claim_handle = None
+    with _QUEUE_PROCESS_LOCK:
+        item = _claim_next()
+        if item is not None:
+            owner = item.get("claim_instance") or _studio_store.INSTANCE
+            lock_path = _instance_claim_lock_path(owner)
+            if lock_path is not None:
+                try:
+                    claim_handle = file_lock.acquire(lock_path, timeout=0)
+                except OSError:
+                    claim_handle = None
+            with _LOCAL_CLAIMS_LOCK:
+                _ACTIVE_LOCAL_CLAIMS += 1
     if item is None:
         return False
-    _run_claimed(item)
+    try:
+        _run_claimed(item)
+    finally:
+        with _LOCAL_CLAIMS_LOCK:
+            _ACTIVE_LOCAL_CLAIMS = max(0, _ACTIVE_LOCAL_CLAIMS - 1)
+        if claim_handle is not None:
+            file_lock.release(claim_handle)
     return True
 
 
@@ -1230,9 +1346,30 @@ def _reconcile_startup_locked(*, cleanup_uploads: bool = True) -> dict[str, Any]
         has_unknown = conn.execute("SELECT 1 FROM items WHERE status='unknown' LIMIT 1").fetchone() is not None
     finally:
         conn.close()
+    from backend.services.studio import store as _studio_store
+
+    worker_running = bool(_WORKER is not None and _WORKER.is_alive() and not _STOP.is_set())
+    local_active = worker_running or _local_claims_active()
+    if local_active:
+        active = [item for item in active if item.get("claim_instance") != _studio_store.INSTANCE]
+    live_instances: set[str] = set()
+    filtered_active: list[dict[str, Any]] = []
+    for item in active:
+        owner = item.get("claim_instance")
+        if owner and owner != _studio_store.INSTANCE and _is_instance_alive(owner):
+            live_instances.add(owner)
+            continue
+        filtered_active.append(item)
+    active = filtered_active
     reasons: dict[str, str] = {}
-    if control_row["last_instance"]:
-        reasons[control_row["last_instance"]] = shutdown_marker.restart_reason(control_row["last_instance"])
+    last_instance = control_row["last_instance"]
+    if (
+        last_instance
+        and not (local_active and last_instance == _studio_store.INSTANCE)
+        and last_instance not in live_instances
+        and not (last_instance != _studio_store.INSTANCE and _is_instance_alive(last_instance))
+    ):
+        reasons[last_instance] = shutdown_marker.restart_reason(last_instance)
     for item in active:
         instance = item.get("claim_instance")
         if instance and instance not in reasons:
@@ -1286,7 +1423,7 @@ def _reconcile_startup_locked(*, cleanup_uploads: bool = True) -> dict[str, Any]
                 retry_requested=1 if intentional and (state or _project_exists(project_id)) else 0,
             )
     current = read_queue()
-    if current["desired_state"] == "running":
+    if current["desired_state"] == "running" and not live_instances:
         from backend.services.studio import store
 
         with _transaction() as conn:
@@ -1310,8 +1447,7 @@ def wake() -> None:
 def _worker_loop() -> None:
     while not _STOP.is_set():
         try:
-            with _QUEUE_PROCESS_LOCK:
-                did_work = process_one()
+            did_work = process_one()
         except Exception:
             logger.exception("Studio import queue worker failed")
             try:
