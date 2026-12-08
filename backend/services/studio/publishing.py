@@ -25,7 +25,10 @@ def export_cover_file(project_id, job):
 @lru_cache(maxsize=64)
 def _probe_legacy_source(path: Path, size: int, modified_ns: int) -> dict:
     from backend.services.publish_export import _probe
-    return _probe(path)
+    info = _probe(path)
+    if not info:
+        raise LookupError('Source video could not be probed')
+    return info
 
 
 def _legacy_preview_timeline(project_id, job):
@@ -47,9 +50,9 @@ def _legacy_preview_timeline(project_id, job):
     try:
         path = jobs.source(project_id)
         stat = path.stat()
-    except (OSError, ValueError):
+        info = _probe_legacy_source(path, stat.st_size, stat.st_mtime_ns)
+    except (OSError, ValueError, LookupError):
         return timeline(scenes)
-    info = _probe_legacy_source(path, stat.st_size, stat.st_mtime_ns)
     return timeline(clamp_scenes_to_video_stream(scenes, info))
 
 

@@ -1530,25 +1530,32 @@ def hook_variants(project_id: str, body: Draft, db: Session = Depends(get_db)):
 @router.get('/{project_id}/subtitles')
 def subtitles(project_id: str, db: Session = Depends(get_db), draft_id: Optional[str] = None,
               width: int = Query(1080, ge=1, le=32768), height: int = Query(1920, ge=1, le=32768),
-              style: Literal['clean', 'box', 'bold', 'accent'] = 'clean'):
+              style: Literal['clean', 'box', 'bold', 'accent'] = 'clean',
+              line_limit: int | None = Query(None, ge=1, le=24)):
     """Preview readable pages on the source clock, including saved translated captions."""
     from backend.pipeline.quality import to_seconds
     from backend.services.publish_export import _load_srt_entries, subtitle_line_limit
-    from backend.services.studio.caption_layout import timed_screens
+    from backend.services.studio.caption_layout import source_caption_pages, source_captions_with_edits
+    from backend.services.studio.models import PackagingCue
     project_or_404(project_id, db)
     package = None
     if draft_id:
         draft = next((d for d in store.read(project_id)['drafts'] if d['id'] == draft_id), None)
         package = (draft or {}).get('packaging')
-    if package and package.get('cues'):
+    stored_limit = (package or {}).get('source_cue_line_limit')
+    limit = stored_limit or line_limit or subtitle_line_limit(width, height, style)
+    if package and package.get('cues') and not stored_limit:
         rows = [(c['start'], c['end'], c['text']) for c in package['cues']]
     else:
         rows = [(to_seconds(e['start_time']), to_seconds(e['end_time']), e.get('text') or '')
                 for e in _load_srt_entries(project_id)]
-    limit = subtitle_line_limit(width, height, style)
-    return {'cues': [{'start': a, 'end': b, 'text': page.replace('\\N', '\n')}
-                     for start, end, text in rows if end > start
-                     for a, b, page, _ in timed_screens(text, start, end, limit)]}
+    pages = (
+        ((cue.start, cue.end, cue.text) for cue in source_captions_with_edits(
+            rows, stored_limit, [PackagingCue.model_validate(c) for c in package['cues']],
+        ))
+        if stored_limit and package else source_caption_pages(rows, limit)
+    )
+    return {'cues': [{'start': start, 'end': end, 'text': text} for start, end, text in pages], 'line_limit': limit}
 
 
 @router.get('/framing/status')
@@ -1738,7 +1745,7 @@ def export_nle(project_id: str, draft_id: str, body: ExportNleRequest, db: Sessi
     probe_info = _probe(video)
 
     fallback_cues: list[tuple[float, float, str]] = []
-    if not (draft.packaging and draft.packaging.cues):
+    if not draft.packaging or not draft.packaging.cues or draft.packaging.source_cue_line_limit:
         try:
             for entry in _load_srt_entries(project_id):
                 start = to_seconds(entry.get('start_time'))

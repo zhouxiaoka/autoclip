@@ -75,3 +75,18 @@ def test_public_export_clamps_and_drops_legacy_scenes_before_computing_offsets(m
     }
 
     assert publishing.public_job('p1', job)['preview_timeline'] == [(9, 10, 0), (2, 3, 1)]
+
+
+def test_failed_legacy_source_probe_is_retried_then_cached(monkeypatch, tmp_path):
+    from backend.services import publish_export
+    from backend.services.studio import jobs
+
+    source = tmp_path / 'source.mp4'
+    source.touch()
+    monkeypatch.setattr(jobs, 'source', lambda _: source)
+    probe_results = iter([{}, {'video_duration': 10}])
+    monkeypatch.setattr(publish_export, '_probe', lambda _: next(probe_results))
+    job = {'snapshot': {'scenes': [{'start': 9, 'end': 12}, {'start': 1, 'end': 2}]}}
+    assert publishing._legacy_preview_timeline('p1', job)[1][2] == 3
+    assert publishing._legacy_preview_timeline('p1', job)[1][2] == 1
+    assert publishing._legacy_preview_timeline('p1', job)[1][2] == 1

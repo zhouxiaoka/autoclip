@@ -300,18 +300,23 @@ export function patchPackagingCueText(draft: Draft, cueIndex: number, nextText: 
 
 /**
  * Update a cue's text on ANY draft (packaged or standalone). When a standalone draft has no
- * `packaging` yet, scaffolds a backend-valid `Packaging` seeded from the visible cues so inline
- * subtitle edits save and render cleanly.
+ * `packaging` yet, keep the edit on the source clock and read untouched captions from the source.
  */
 export function upsertEditableCueText(
   draft: Draft,
   visibleCues: { start: number; end: number; text: string }[],
   targetCue: { start: number; end: number; text: string },
   nextText: string,
+  sourceLineLimit?: number,
 ): Packaging | null {
   const edited = nextText.slice(0, 600)
   if (!edited.trim()) return null
   const cleaned = withHiddenPunctuation(targetCue.text, edited, draft.strip_caption_punctuation)
+
+  if (draft.packaging?.source_cue_line_limit || (!draft.packaging?.cues.length && sourceLineLimit)) {
+    const result = applySourceCaptionEdits(draft, visibleCues, new Map([[targetCue, cleaned]]), sourceLineLimit)
+    return result.status === 'updated' ? result.packaging : null
+  }
 
   const matchCue = (c: { start: number; end: number }) =>
     Math.abs(c.start - targetCue.start) < 0.02 && Math.abs(c.end - targetCue.end) < 0.02
@@ -528,7 +533,7 @@ type TranscriptReplacement =
 
 /** Apply a complete transcript to its existing cues, in playback order, without retiming. */
 export function replaceTranscriptText(
-  draft: Draft, orderedCues: ReadonlyArray<SubtitleCue>, text: string,
+  draft: Draft, orderedCues: ReadonlyArray<SubtitleCue>, text: string, sourceLineLimit?: number,
 ): TranscriptReplacement {
   const cues = orderedCues.filter(cue => transcriptLine(cue.text))
   const lines = text.split(/\r\n|\r|\n/).map(line => line.trim()).filter(Boolean)
@@ -543,6 +548,9 @@ export function replaceTranscriptText(
     const shown = strip ? withoutEndingPunctuation(cue.text) : cue.text
     return transcriptLine(shown) === lines[index] ? [] : [[cue, withHiddenPunctuation(cue.text, lines[index], strip)] as const]
   }))
+  if (draft.packaging?.source_cue_line_limit || (!draft.packaging?.cues.length && sourceLineLimit)) {
+    return applySourceCaptionEdits(draft, cues, edits, sourceLineLimit)
+  }
   return applyTranscriptEdits(draft, cues, edits)
 }
 
@@ -560,6 +568,36 @@ function withHiddenPunctuation(original: string, edited: string, strip?: boolean
     return edited
   }
   return edited.replace(/[\p{Pe}\p{Pf}"']*\s*$/u, closing => hidden + closing)
+}
+
+const captionTimeKey = ({ start, end }: SubtitleCue) => `${start}:${end}`
+
+export function editableCaptionCues(draft: Draft | null, sourceCues: SubtitleCue[]): SubtitleCue[] {
+  const pack = draft?.packaging
+  if (!pack?.cues.length) return sourceCues
+  if (!pack.source_cue_line_limit) return pack.cues
+  const cues = new Map(sourceCues.map(cue => [captionTimeKey(cue), cue]))
+  for (const cue of pack.cues) cues.set(captionTimeKey(cue), cue)
+  return Array.from(cues.values()).sort((a, b) => a.start - b.start || a.end - b.end)
+}
+
+function applySourceCaptionEdits(
+  draft: Draft, cues: ReadonlyArray<SubtitleCue>, edits: ReadonlyMap<SubtitleCue, string>, sourceLineLimit?: number,
+): TranscriptReplacement {
+  if (!edits.size) return { status: 'unchanged' }
+  const current = new Map((draft.packaging?.cues ?? []).map(cue => [captionTimeKey(cue), cue]))
+  for (const [cue, text] of edits) {
+    const key = captionTimeKey(cue)
+    const existing = current.get(key)
+    current.set(key, existing ? { ...existing, text } : {
+      start: cue.start, end: cue.end, text, original: cue.text.slice(0, 900),
+    })
+  }
+  if (current.size > 600) return { status: 'too_many_cues' }
+  return { status: 'updated', packaging: {
+    ...packagingWithCues(draft, Array.from(current.values()), cues),
+    source_cue_line_limit: draft.packaging?.source_cue_line_limit ?? sourceLineLimit,
+  } }
 }
 
 function applyTranscriptEdits(

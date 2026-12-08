@@ -61,3 +61,9 @@ test('export playback does not offer controls tied to the source shot', () => {
   const editor = read('src/features/studio/StudioEditor.tsx')
   assert.match(editor, /<EditorInspector[\s\S]+?scene=\{showingExport \? undefined : scene\}/)
 })
+
+test('subtitle seeks always select the mapped scene and autoplay only on request', () => {
+  const editor = read('src/features/studio/StudioEditor.tsx')
+  assert.match(editor, /seekSourceTime\(target\.sourceTime, target\.sceneIndex, play\)/)
+  assert.match(editor, /if \(autoPlay\) void v\.play\(\)/)
+})

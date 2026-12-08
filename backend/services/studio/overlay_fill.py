@@ -14,6 +14,7 @@ import re
 
 from backend.services.platform_strategy import PORTRAIT_SAFE_AREAS
 from backend.services.studio.caption_layout import NO_LINE_START, display_text, lines_for, page_screens, strip_speaker_prefix, width
+from backend.services.studio.caption_text import ending_punctuation_span, without_ending_punctuation
 from backend.services.studio.templates import registry as template_registry
 from backend.services.studio.templates.spec import CaptionLayoutSpec
 
@@ -689,7 +690,23 @@ def _map_time(t: float, scenes) -> float | None:
     return None
 
 
-def _en_words(original: str, t0: float, t1: float, emphasis: str, timed: list | None) -> list[dict]:
+def _strip_timed_ending(rows):
+    span = ending_punctuation_span(''.join(token for token, _, _ in rows))
+    if not span:
+        return rows
+    start, end = span
+    cleaned, offset = [], 0
+    for token, t0, t1 in rows:
+        token_end = offset + len(token)
+        if start < token_end and end > offset:
+            token = token[:max(0, start - offset)] + token[max(0, end - offset):]
+        if token:
+            cleaned.append((token, t0, t1))
+        offset = token_end
+    return cleaned
+
+
+def _en_words(original: str, t0: float, t1: float, emphasis: str, timed: list | None, *, strip_ending=False) -> list[dict]:
     original = ' '.join(str(original or '').split())
     if not original:
         return []
@@ -706,6 +723,8 @@ def _en_words(original: str, t0: float, t1: float, emphasis: str, timed: list | 
             if end > start:
                 rows.append((token, start, end))
         if rows:
+            if strip_ending:
+                rows = _strip_timed_ending(rows)
             return [{'w': token, 't0': start, 't1': end, 'key': _en_key(token, emphasis)} for token, start, end in rows]
     tokens = original.split(' ')
     weights = [max(len(token), 1) for token in tokens]
@@ -1471,7 +1490,7 @@ def _en_for_groups(english: list[dict], groups: list[list], timed: bool) -> list
     return out
 
 
-def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiaohongshu', scenes=None, template: str | None = None, word_timing=None, transcript=None, creator_pack_overrides: dict | None = None) -> dict:
+def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiaohongshu', scenes=None, template: str | None = None, word_timing=None, transcript=None, creator_pack_overrides: dict | None = None, *, strip_caption_punctuation=False) -> dict:
     """A JSON-safe fill. Word times are frame indexes on the clip, not source timestamps."""
     duration = max(0.0, float(duration))
     total = max(1, _frames(duration, fps))
@@ -1541,10 +1560,12 @@ def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiao
             continue
         if layout and layout.paging_mode == 'grouped_screen':
             spoken = _split_long_screens(spoken, fps)
+        if strip_caption_punctuation:
+            original = without_ending_punctuation(original)
         if not timed and lines_here and layout and layout.bilingual_align == 'sentence_screens':
             english = _en_on_lines(original, lines_here, phrase)
         else:
-            english = _en_words(original, spoken[0][1], spoken[-1][2], phrase, timed)
+            english = _en_words(original, spoken[0][1], spoken[-1][2], phrase, timed, strip_ending=strip_caption_punctuation)
         screen_sec = layout.screen_sec if (layout and layout.paging_mode == 'grouped_screen') else None
         groups = _groups(spoken, group_limit, screen_sec)
         per_group = _en_for_groups(english, groups, bool(timed)) if (layout and layout.bilingual_align == 'synced') else None

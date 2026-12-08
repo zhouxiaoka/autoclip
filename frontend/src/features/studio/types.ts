@@ -57,6 +57,7 @@ export interface Packaging {
   version: 1; template: 'interview_zh' | 'podcast_en'; audience_language: 'zh' | 'en' | 'ja' | 'fa'; source_language: 'zh' | 'en' | 'ja' | 'fa' | 'other'
   title_lines: string[]; title_accent_line: number
   cues: { start: number; end: number; text: string; original: string }[]
+  source_cue_line_limit?: number | null
   speakers: { at: number; name: string; role: string }[]
   tags: { at: number; text: string }[]; tags_enabled: boolean; captions_enabled?: boolean
   issue?: string; issue_enabled?: boolean; title_enabled?: boolean

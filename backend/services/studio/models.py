@@ -168,6 +168,8 @@ class Packaging(BaseModel):
     title_lines: list[str] = Field(default_factory=list, max_length=2)
     title_accent_line: int = Field(default=1, ge=0, le=1)
     cues: list[PackagingCue] = Field(default_factory=list, max_length=600)
+    # When set, cues are text edits over source pages composed at this fixed width.
+    source_cue_line_limit: int | None = Field(default=None, ge=1, le=24, exclude_if=lambda value: value is None)
     speakers: list[PackagingSpeaker] = Field(default_factory=list, max_length=8)
     tags: list[PackagingMark] = Field(default_factory=list, max_length=8)
     tags_enabled: bool = True
@@ -250,6 +252,7 @@ class Draft(BaseModel):
     language: Language = 'source'
     aspect: Literal['original', 'portrait', 'landscape'] = 'original'
     layout: Literal['fit', 'crop', 'blur', 'window'] = 'fit'
+    preserve_full_frame: bool = Field(default=False, exclude_if=lambda value: not value)
     crop_x: float = Field(default=.5, ge=0, le=1, allow_inf_nan=False)
     title_style: Literal['plain', 'impact', 'card', 'comic', 'neon', 'arena', 'editorial', 'pixel', 'frosted'] = 'plain'
     title_template_version: Literal[1, 2, 3, 4, 5, 6] = 1

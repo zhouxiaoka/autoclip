@@ -83,3 +83,49 @@ def test_render_translates_untouched_persian_target_cue_before_removing_punctuat
 
     assert prepared.packaging.cues[0].text == 'به مصاحبه ما خوش آمدید'
     assert draft.packaging.cues[0].text == 'Welcome to our interview?'
+
+
+@pytest.mark.parametrize('separate_mark', [False, True])
+def test_overlay_strips_only_terminal_asr_punctuation_and_preserves_word_times(separate_mark):
+    from backend.services.studio.overlay_fill import build_fill
+
+    draft = _draft(packaged=True)
+    draft.packaging.cues[0].original = 'Can, you escape?'
+    tokens = ['Can,', 'you', 'escape', '?'] if separate_mark else ['Can,', 'you', 'escape?']
+    timing = [{'words': [{'text': word, 'start': 0.3 + i * 0.2, 'end': 0.49 + i * 0.2}
+                         for i, word in enumerate(tokens)]}]
+    off = build_fill(draft.packaging, 2, template='editorial', word_timing=timing)
+    on = build_fill(draft.packaging, 2, template='editorial', word_timing=timing, strip_caption_punctuation=True)
+    before, after = off['moments'][0]['en'], on['moments'][0]['en']
+    assert [row['w'] for row in before] == tokens
+    assert [row['w'] for row in after] == ['Can,', 'you', 'escape']
+    assert [(row['t0'], row['t1']) for row in after] == [(row['t0'], row['t1']) for row in before[:3]]
+    assert timing[0]['words'][-1]['text'] == tokens[-1]
+
+
+def test_sparse_caption_edits_keep_original_cues_at_render_and_nle_export(monkeypatch):
+    from backend.services.studio.models import Packaging
+
+    draft = _draft(packaged=False, strip=False).model_copy(update={
+        'packaging': Packaging.model_validate({
+            'template': 'podcast_en', 'audience_language': 'en', 'source_language': 'en',
+            'source_cue_line_limit': 18,
+            'cues': [{'start': 0.25, 'end': 0.75, 'text': 'Edited first', 'original': 'First'}],
+        }),
+    })
+    entries = [
+        {'start_time': '00:00:00,250', 'end_time': '00:00:00,750', 'text': 'First'},
+        {'start_time': '00:00:01,000', 'end_time': '00:00:01,750', 'text': 'Second'},
+    ]
+    monkeypatch.setattr(render, '_probe', lambda _: {'width': 1920, 'height': 1080, 'duration': 3})
+    monkeypatch.setattr(render, '_source_duration_for_render', lambda *_: 3)
+    monkeypatch.setattr(render, 'resolve_cjk_font', lambda: None)
+    monkeypatch.setattr(render, '_load_srt_entries', lambda _: entries)
+    monkeypatch.setattr(render, '_encode_draft', lambda *args, **_: args[2])
+    prepared = render.render_draft('p1', Path('source.mp4'), draft, 'job', lambda _: None)
+    assert [(c.start, c.end, c.text) for c in prepared.packaging.cues] == [
+        (0.25, 0.75, 'Edited first'), (1, 1.75, 'Second'),
+    ]
+    ir = build_nle_ir('p1', draft, Path('source.mp4'), fallback_cues=[(0.25, 0.75, 'First'), (1, 1.75, 'Second')])
+    assert [c.text for c in ir.cues] == ['Edited first', 'Second']
+    assert len(draft.packaging.cues) == 1

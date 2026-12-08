@@ -31,6 +31,7 @@ import {
   buildTimeline,
   clipToSource,
   cuesInScenes,
+  editableCaptionCues,
   exportedSourceTime,
   exportedSubtitlePosition,
   sourceToClip,
@@ -139,7 +140,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const [nleBusy, setNleBusy] = useState(false)
   const [downloadingMp4, setDownloadingMp4] = useState(false)
   const [playbackError, setPlaybackError] = useState(false)
-  const [cues, setCues] = useState<SubtitleCue[]>([])
+  const [captionPages, setCaptionPages] = useState<{ cues: SubtitleCue[]; line_limit?: number }>({ cues: [] })
   const [sourceCues, setSourceCues] = useState<SubtitleCue[]>([])
   const [currentTime, setCurrentTime] = useState(0)
   const [clipTime, setClipTime] = useState(0)
@@ -209,6 +210,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     studioApi.framingStatus().then(status => setFraming(f => ({ ...f, status }))).catch(() => undefined)
   }, [projectId])
 
+  const effectiveCues = useMemo(() => editableCaptionCues(draft, captionPages.cues), [draft, captionPages.cues])
+  const sourceLineLimit = draft?.packaging?.source_cue_line_limit
   const aspect = draft?.aspect
   const width = aspect === 'original' ? sourceSize.width : aspect === 'portrait' ? 1080 : 1920
   const height = aspect === 'original' ? sourceSize.height : aspect === 'portrait' ? 1920 : 1080
@@ -216,11 +219,11 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   useEffect(() => {
     if (!aspect) return
     const controller = new AbortController()
-    studioApi.subtitles(projectId, draftId, width, height, draft?.subtitle_style, controller.signal)
-      .then(v => { if (!controller.signal.aborted) setCues(v.cues) })
-      .catch(() => { if (!controller.signal.aborted) setCues([]) })
+    studioApi.subtitles(projectId, undefined, width, height, draft?.subtitle_style, controller.signal, sourceLineLimit)
+      .then(v => { if (!controller.signal.aborted) setCaptionPages(v) })
+      .catch(() => { if (!controller.signal.aborted) setCaptionPages({ cues: [] }) })
     return () => controller.abort()
-  }, [projectId, draftId, aspect, width, height, draft?.subtitle_style])
+  }, [projectId, aspect, width, height, draft?.subtitle_style, sourceLineLimit])
 
   // Load full-source SRT cues once so user can extend/trim start & end by neighboring sentences.
   useEffect(() => {
@@ -463,20 +466,20 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     if (v) v.currentTime = loc.sourceTime
   }, [timeline])
 
-  const seekSourceTime = useCallback((sourceSec: number, playbackScene?: number) => {
-    const idx = playbackScene ?? timeline.segments.findIndex(seg => sourceSec >= seg.scene.start - 0.05 && sourceSec <= seg.scene.end + 0.05)
+  const seekSourceTime = useCallback((sourceSec: number, sceneIndex?: number, autoPlay = false) => {
+    const idx = sceneIndex ?? timeline.segments.findIndex(seg => sourceSec >= seg.scene.start - 0.05 && sourceSec <= seg.scene.end + 0.05)
     const targetIdx = idx >= 0 ? idx : selectedScene
     dispatch({ type: 'SELECT_SCENE', index: targetIdx })
     setCurrentTime(sourceSec)
     setClipTime(sourceToClip(timeline, targetIdx, sourceSec))
     const v = video.current
     if (!v || v.readyState < 1) {
-      pendingSeekRef.current = { sourceTime: sourceSec, autoPlay: playbackScene !== undefined || Boolean(v && !v.paused) }
+      pendingSeekRef.current = { sourceTime: sourceSec, autoPlay: autoPlay || Boolean(v && !v.paused) }
       if (!v) showPreview('source')
       return
     }
     v.currentTime = sourceSec
-    if (playbackScene !== undefined) void v.play().catch(() => undefined)
+    if (autoPlay) void v.play().catch(() => undefined)
   }, [timeline, selectedScene, showPreview])
 
   const syncExportPlayback = useCallback((v: HTMLVideoElement) => {
@@ -527,7 +530,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
       return
     }
     const target = subtitlePlaybackLocation(timeline, cue)
-    if (target) seekSourceTime(target.sourceTime, play ? target.sceneIndex : undefined)
+    if (target) seekSourceTime(target.sourceTime, target.sceneIndex, play)
   }, [getSubtitlePosition, seekExport, seekSourceTime, showingExport, timeline])
 
   const togglePlay = useCallback(() => {
@@ -556,7 +559,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     if (!draft || !draft.scenes.length) return
     const clampedStart = Math.min(Math.max(0, Number(cue.start.toFixed(2))), draft.scenes[0].end - 0.5)
     const nextScenes = trimSceneEdge(draft.scenes, 0, 'start', clampedStart, sourceDuration)
-    const nextPkg = draft.packaging?.cues
+    const nextPkg = draft.packaging?.cues && !draft.packaging.source_cue_line_limit
       ? {
           ...draft.packaging,
           cues: [
@@ -575,7 +578,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     const lastIdx = draft.scenes.length - 1
     const clampedEnd = Math.max(Math.min(maxEnd, Number(cue.end.toFixed(2))), draft.scenes[lastIdx].start + 0.5)
     const nextScenes = trimSceneEdge(draft.scenes, lastIdx, 'end', clampedEnd, sourceDuration)
-    const nextPkg = draft.packaging?.cues
+    const nextPkg = draft.packaging?.cues && !draft.packaging.source_cue_line_limit
       ? {
           ...draft.packaging,
           cues: [
@@ -590,36 +593,34 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   const trimFirstCue = useCallback(() => {
     if (!draft || !draft.scenes.length) return
-    const rawList = draft.packaging?.cues?.length ? draft.packaging.cues : cues
-    const visible = cuesInScenes(rawList, draft.scenes)
+    const visible = cuesInScenes(effectiveCues, draft.scenes)
     if (visible.length < 2) return
     const first = draft.scenes[0]
     const nextStart = Number(Math.max(first.start + 0.05, visible[1].start).toFixed(2))
     if (nextStart >= first.end - 0.5) return
     const nextScenes = trimSceneEdge(draft.scenes, 0, 'start', nextStart, sourceDuration)
-    const nextPkg = draft.packaging?.cues?.length
+    const nextPkg = draft.packaging?.cues?.length && !draft.packaging.source_cue_line_limit
       ? { ...draft.packaging, cues: draft.packaging.cues.filter(c => c.end > nextStart + 0.05) }
       : draft.packaging
     patch({ scenes: nextScenes, ...(nextPkg ? { packaging: nextPkg } : {}) })
     seekSourceTime(nextScenes[0]?.start ?? nextStart)
-  }, [draft, cues, sourceDuration, patch, seekSourceTime])
+  }, [draft, effectiveCues, sourceDuration, patch, seekSourceTime])
 
   const trimLastCue = useCallback(() => {
     if (!draft || !draft.scenes.length) return
-    const rawList = draft.packaging?.cues?.length ? draft.packaging.cues : cues
-    const visible = cuesInScenes(rawList, draft.scenes)
+    const visible = cuesInScenes(effectiveCues, draft.scenes)
     if (visible.length < 2) return
     const lastIdx = draft.scenes.length - 1
     const last = draft.scenes[lastIdx]
     const nextEnd = Number(Math.min(last.end - 0.05, visible[visible.length - 2].end).toFixed(2))
     if (nextEnd <= last.start + 0.5) return
     const nextScenes = trimSceneEdge(draft.scenes, lastIdx, 'end', nextEnd, sourceDuration)
-    const nextPkg = draft.packaging?.cues?.length
+    const nextPkg = draft.packaging?.cues?.length && !draft.packaging.source_cue_line_limit
       ? { ...draft.packaging, cues: draft.packaging.cues.filter(c => c.start < nextEnd - 0.05) }
       : draft.packaging
     patch({ scenes: nextScenes, ...(nextPkg ? { packaging: nextPkg } : {}) })
     seekSourceTime(Math.max(last.start, (nextScenes[lastIdx]?.end ?? nextEnd) - 1.5))
-  }, [draft, cues, sourceDuration, patch, seekSourceTime])
+  }, [draft, effectiveCues, sourceDuration, patch, seekSourceTime])
 
   useEffect(() => {
     if (draft) setMuted(!draft.original_audio)
@@ -784,7 +785,6 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   const subtitlesOn = effectiveSubtitles(draft)
   const coverVariant = workspace.output_variants?.find(v => v.render_job_id === currentJob?.job_id && (!variantId || v.id === variantId))
-  const effectiveCues = draft.packaging?.cues?.length ? draft.packaging.cues : cues
   const activeCue = effectiveCues.find(c => c.start <= currentTime && currentTime < c.end)
   const shotMode = frameModeAt(scene, currentTime)
   const currentCropX = cropAt(scene, currentTime, draft.crop_x ?? 0.5)
@@ -1103,7 +1103,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
             patch={patch}
             scene={showingExport ? undefined : scene}
             currentTime={inspectorTime}
-            cues={cues}
+            cues={effectiveCues}
+            sourceLineLimit={captionPages.line_limit}
             sourceCues={sourceCues}
             onSeekSubtitle={cue => jumpSubtitle(cue, false)}
             onPlaySubtitle={cue => jumpSubtitle(cue, true)}

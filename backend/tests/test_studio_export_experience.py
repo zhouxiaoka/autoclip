@@ -27,6 +27,29 @@ def test_old_packaged_draft_previews_saved_translation(client, root):
     assert any('失误' in p['text'] and p['start'] <= 12 < p['end'] for p in pages)
 
 
+def test_saved_source_caption_edit_keeps_unedited_pages_when_reopening_draft(client, root):
+    from backend.services.studio.models import Packaging
+
+    (root / 'metadata').mkdir(exist_ok=True)
+    (root / 'metadata/input.srt').write_text(
+        '1\n00:00:00,100 --> 00:00:01,000\nFirst original caption\n\n'
+        '2\n00:00:01,500 --> 00:00:02,400\nSecond original caption\n',
+        encoding='utf-8',
+    )
+    original = client.get('/studio/p1/subtitles?line_limit=10').json()
+    first = original['cues'][0]
+    d = draft()
+    d.packaging = Packaging(
+        template='podcast_en', audience_language='en', source_language='en',
+        source_cue_line_limit=original['line_limit'],
+        cues=[{**first, 'text': 'Edited caption', 'original': first['text']}],
+    )
+    store.save_draft('p1', d, create=True)
+    reopened = client.get('/studio/p1/subtitles?draft_id=d1&line_limit=24').json()
+    assert reopened['line_limit'] == 10
+    assert reopened['cues'] == [{**first, 'text': 'Edited caption'}, *original['cues'][1:]]
+
+
 def test_standalone_render_creates_one_cover_for_the_finished_video(root, source, monkeypatch):
     from PIL import Image
     from shutil import copyfile

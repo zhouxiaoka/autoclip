@@ -131,3 +131,32 @@ def test_unscored_portrait_clips_also_use_the_selected_style(monkeypatch):
     rows = _derive('editorial', ['douyin'])
     assert len(rows) == 5
     assert all(variant.get('html_template') == 'editorial' for _, _, variant in rows)
+
+
+def test_magazine_picture_filter_preserves_automatic_full_frame_fallback(monkeypatch, tmp_path):
+    from pathlib import Path
+    from shutil import copytree
+    from backend.services.studio import render
+    from backend.services.studio.models import Draft
+    from backend.services.studio.templates import registry
+
+    monkeypatch.setattr(registry, 'user_templates_root', lambda: tmp_path)
+    copytree(Path(__file__).resolve().parents[2] / 'templates-catalog' / 'magazine_issue', tmp_path / 'magazine_issue')
+    _arm(monkeypatch, _drafts([('a', 4), ('b', 3), ('c', 2), ('d', 1)]), installed=False)
+    rows = _derive('magazine_issue', ['tiktok'])
+    draft = Draft.model_validate(rows[-1][1])
+    assert draft.layout == 'blur'
+    spec = registry.get('magazine_issue')
+    full_filter, _ = render._html_picture_filter(draft, draft.scenes[0], 1080, 1920, spec, {}, 0)
+    regular_filter, _ = render._html_picture_filter(
+        draft.model_copy(update={'preserve_full_frame': False}), draft.scenes[0], 1080, 1920, spec, {}, 0,
+    )
+    assert 'gblur=' in full_filter and 'gblur=' not in regular_filter
+
+    _arm(monkeypatch, _drafts([('burned', 1)]), burned=True)
+    _, value, variant = _derive('magazine_issue', ['douyin'])[0]
+    burned = Draft.model_validate(value)
+    assert variant['framing'] == 'full_frame_captions'
+    assert burned.preserve_full_frame and burned.layout == 'window'
+    burned_filter, _ = render._html_picture_filter(burned, burned.scenes[0], 1080, 1920, spec, {}, 0)
+    assert 'force_original_aspect_ratio=decrease' in burned_filter

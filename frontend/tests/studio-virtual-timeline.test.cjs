@@ -306,3 +306,18 @@ test('export subtitle timestamps follow the saved cut order rather than the curr
   assert.equal(vt.exportedSourceTime(exported, 8), 120)
   assert.equal(vt.exportedSourceTime(exported, 13.5), null)
 })
+
+test('source-only edits preserve untouched subtitles in a recording with over 600 cues', () => {
+  const source = Array.from({ length: 700 }, (_, i) => ({ start: i * 2, end: i * 2 + 1, text: 'Cue ' + i }))
+  const draft = { title: 'Clip', language: 'source', subtitles: true, scenes: [{ start: 1300, end: 1301 }] }
+  const updated = vt.replaceTranscriptText(draft, [source[650]], 'Edited first cue', 18)
+  assert.equal(updated.status, 'updated')
+  assert.equal(updated.packaging.source_cue_line_limit, 18)
+  assert.equal(updated.packaging.cues.length, 1)
+  const extended = { ...draft, packaging: updated.packaging, scenes: [{ start: 1300, end: 1305 }] }
+  const visible = vt.cuesInScenes(vt.editableCaptionCues(extended, source), extended.scenes)
+  assert.equal(visible.map(cue => cue.text).join('|'), 'Edited first cue|Cue 651|Cue 652')
+  const packaging = vt.upsertEditableCueText(extended, visible, visible[1], 'Edited second cue', 18)
+  assert.equal(packaging.cues.map(cue => cue.text).join('|'), 'Edited first cue|Edited second cue')
+  assert.equal(vt.editableCaptionCues({ ...extended, packaging }, source).at(-1).text, 'Cue 699')
+})

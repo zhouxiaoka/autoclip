@@ -1235,7 +1235,7 @@ def _snapshotted_captions(generation) -> bool:
 
 
 def _apply_strategy(draft, strategy_id, *, burned_subtitles=False, layout=None, output_captions=True,
-                    source_lang=None, burned_language=None):
+                    source_lang=None, burned_language=None, framing=None):
     """Materialize platform packaging defaults without reinterpreting content.
 
     When the source already has subtitles in the picture, do not stack a second track, and
@@ -1267,6 +1267,8 @@ def _apply_strategy(draft, strategy_id, *, burned_subtitles=False, layout=None, 
             source_lang or 'other',
             burned_language=burned_language,
         )
+    if framing is not None:
+        value['preserve_full_frame'] = framing in ('full_frame', 'full_frame_pending', 'full_frame_captions')
     if burned_subtitles:
         value['subtitles'] = False
     if not output_captions:
@@ -2643,7 +2645,7 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
         draft = _apply_strategy(
             value, strategy_id, burned_subtitles=burned, layout=layout,
             output_captions=_snapshotted_captions(generation),
-            source_lang=src_lang, burned_language=burned_lang,
+            source_lang=src_lang, burned_language=burned_lang, framing=framed,
         )
         if use_html and chosen:
             draft = draft.model_copy(update={'html_template': chosen})
@@ -3092,7 +3094,7 @@ def _produce_on_demand(project_id, variant_id):
         draft = _apply_strategy(
             value, strategy_id, burned_subtitles=burned, layout=_variant_picture_layout(value, framed, portrait_crop),
             output_captions=_snapshotted_captions(generation),
-            source_lang=src_lang, burned_language=burned_lang,
+            source_lang=src_lang, burned_language=burned_lang, framing=framed,
         ).model_dump()
 
         def ready(data):

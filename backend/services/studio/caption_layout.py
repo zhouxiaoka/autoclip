@@ -363,3 +363,21 @@ def timed_screens(text: str, start: float, end: float, line_limit: float, origin
 
 def line_count(text: str) -> int:
     return text.count('\\N') + 1 if text else 0
+
+
+def source_caption_pages(rows, line_limit):
+    """Page original subtitles using the same source clock in preview and export."""
+    for start, end, text in rows:
+        if end > start >= 0:
+            for a, b, page, _ in timed_screens(text, start, end, line_limit):
+                yield a, b, page.replace('\\N', '\n')
+
+
+def source_captions_with_edits(rows, line_limit, edits):
+    from backend.services.studio.models import PackagingCue
+
+    cues = {(cue.start, cue.end): cue for cue in edits}
+    for start, end, text in source_caption_pages(rows, line_limit):
+        if (start, end) not in cues:
+            cues[start, end] = PackagingCue(start=start, end=end, text=text[:600], original=text[:900])
+    return sorted(cues.values(), key=lambda cue: (cue.start, cue.end))

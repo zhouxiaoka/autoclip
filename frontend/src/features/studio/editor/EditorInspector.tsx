@@ -62,6 +62,7 @@ export default function EditorInspector({
   scene,
   currentTime,
   cues,
+  sourceLineLimit,
   sourceCues,
   onSeekSubtitle,
   onPlaySubtitle,
@@ -88,6 +89,7 @@ export default function EditorInspector({
   scene?: Scene
   currentTime: number
   cues: SubtitleCue[]
+  sourceLineLimit?: number
   sourceCues: SubtitleCue[]
   onSeekSubtitle: (cue: SubtitleCue) => void
   onPlaySubtitle: (cue: SubtitleCue) => void
@@ -154,11 +156,7 @@ export default function EditorInspector({
 
   const headlineValue = pkg?.title_lines?.length ? pkg.title_lines.join('\n') : (draft.hook || '')
   const subtitlesOn = pkg ? pkg.captions_enabled !== false : draft.subtitles
-  const pkgCues = pkg?.cues?.length ? pkg.cues : null
-  const displayCues = useMemo(
-    () => cuesInScenes(pkgCues || cues, draft.scenes),
-    [pkgCues, cues, draft.scenes],
-  )
+  const displayCues = useMemo(() => cuesInScenes(cues, draft.scenes), [cues, draft.scenes])
   const fullTranscript = transcriptMode === 'full'
   const orderedCues = useMemo(() => cuesInPlaybackOrder(displayCues, draft.scenes), [displayCues, draft.scenes])
   const stripPunctuation = Boolean(draft.strip_caption_punctuation)
@@ -167,7 +165,7 @@ export default function EditorInspector({
 
   const editTranscript = (value: string) => {
     setTranscriptInput(value)
-    const result = replaceTranscriptText(draft, orderedCues, value)
+    const result = replaceTranscriptText(draft, orderedCues, value, sourceLineLimit)
     switch (result.status) {
       case 'updated':
         setTranscriptError('')
@@ -191,7 +189,7 @@ export default function EditorInspector({
   const editCueText = (cue: SubtitleCue, value: string) => {
     const key = captionKey(cue)
     setEditingCue({ key, value })
-    const nextPkg = upsertEditableCueText(draft, displayCues, cue, value)
+    const nextPkg = upsertEditableCueText(draft, displayCues, cue, value, sourceLineLimit)
     if (nextPkg) patch({ packaging: nextPkg }, `cue:${key}`)
   }
 
