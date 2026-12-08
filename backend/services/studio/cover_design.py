@@ -78,9 +78,6 @@ QUESTION_END = ('?', '？', '吗', '呢', '么')
 CANDIDATE_SHOTS = 3
 
 
-def _question_times(rows: list[dict[str, Any]]) -> list[tuple[float, float]]:
-    """Source intervals of rows that end a question: in an interview, those are the host speaking."""
-    return [(row['start'], row['end']) for row in rows if row['text'].rstrip(' "”」』').endswith(QUESTION_END)]
 
 
 def _face_and_sharpness(frame_jpeg: bytes, geometry=None) -> tuple[float | None, float, bool]:
@@ -112,22 +109,8 @@ def _face_and_sharpness(frame_jpeg: bytes, geometry=None) -> tuple[float | None,
     return centre, ImageStat.Stat(edges).var[0], found
 
 
-def _signature(video, at: float) -> list[float] | None:
-    """Colour profile of a frame (coarse RGB histogram): camera angles of an interview differ clearly."""
-    from PIL import Image
-    from backend.services.cover import extract_frame_jpeg
-    try:
-        image = Image.open(io.BytesIO(extract_frame_jpeg(video, at_sec=at, max_width=320))).convert('RGB').resize((64, 36))
-    except Exception:  # noqa: BLE001
-        return None
-    histogram = image.quantize(colors=64, method=Image.Quantize.FASTOCTREE, kmeans=0).convert('RGB').histogram()
-    bins = [sum(histogram[c * 256 + i * 32:c * 256 + (i + 1) * 32]) for c in range(3) for i in range(8)]
-    total = sum(bins) or 1
-    return [b / total for b in bins]
 
 
-def _similarity(a: list[float], b: list[float]) -> float:
-    return sum(min(x, y) for x, y in zip(a, b))
 
 
 GUEST_SAMPLES = 24
@@ -135,35 +118,8 @@ SAME_LOOK = 0.75
 _guest_looks: dict[str, list[float] | None] = {}
 
 
-def guest_look(video) -> list[float] | None:
-    """Colour profile of the camera the video shows most: in an interview, the guest's.
-
-    Frames across the whole video are grouped by look; the largest group wins. Cached per file.
-    """
-    key = f'{video}:{Path(video).stat().st_size}'
-    if key not in _guest_looks:
-        from backend.services.publish_export import _probe
-        duration = float(_probe(video).get('duration') or 0)
-        looks = [sig for sig in (_signature(video, duration * (i + 0.5) / GUEST_SAMPLES) for i in range(GUEST_SAMPLES)) if sig]
-        groups: list[list[list[float]]] = []
-        for sig in looks:
-            home = next((group for group in groups if _similarity(sig, group[0]) >= SAME_LOOK), None)
-            (home.append(sig) if home else groups.append([sig]))
-        big = max(groups, key=len) if groups else None
-        # A single dominant look only: when no camera holds the screen, there is no guest look.
-        _guest_looks[key] = big[0] if big and len(big) >= max(4, len(looks) * 0.35) else None
-    return _guest_looks[key]
 
 
-def _guest_shots(video, start: float, shots) -> tuple[list, bool]:
-    """Shots that look like the guest's camera, best match first; ([], False) without a guest look."""
-    look = guest_look(video)
-    if look is None:
-        return [], False
-    scored = [(shot, _similarity(sig, look)) for shot in shots
-              if (sig := _signature(video, start + (shot[0] + shot[1]) / 2)) is not None]
-    matches = [shot for shot, score in sorted(scored, key=lambda item: item[1], reverse=True) if score >= SAME_LOOK]
-    return matches, bool(matches)
 
 
 VISION_CANDIDATES = 6

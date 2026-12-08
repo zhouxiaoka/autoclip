@@ -48,27 +48,6 @@ class RepositoryFactory:
             self._repositories["task"] = TaskRepository(self.db)
         return self._repositories["task"]
     
-    def get_repository(self, repository_type: str) -> BaseRepository:
-        """
-        根据类型获取Repository
-        
-        Args:
-            repository_type: Repository类型
-            
-        Returns:
-            Repository实例
-        """
-        repository_map = {
-            "project": self.get_project_repository,
-            "clip": self.get_clip_repository,
-            "collection": self.get_collection_repository,
-            "task": self.get_task_repository
-        }
-        
-        if repository_type not in repository_map:
-            raise ValueError(f"Unknown repository type: {repository_type}")
-        
-        return repository_map[repository_type]()
     
     def clear_cache(self):
         """清除Repository缓存"""

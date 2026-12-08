@@ -492,12 +492,3 @@ def get_export_job(job_id: str) -> Optional[Dict[str, Any]]:
         return dict(job) if job else None
 
 
-def export_many(project_id: str, clip_ids: Sequence[str], preset: str,
-                subtitles: bool = True, title_card: bool = True) -> List[Dict[str, Any]]:
-    out = []
-    for cid in clip_ids:
-        try:
-            out.append(export_clip(ExportRequest(project_id, cid, preset, subtitles, title_card)))
-        except Exception as e:  # noqa: BLE001
-            out.append({"ok": False, "clip_id": cid, "error": str(e)[:400]})
-    return out

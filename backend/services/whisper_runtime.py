@@ -317,11 +317,6 @@ def _do_install(index_url: Optional[str]) -> None:
         _set_state(status="error", message=message)
 
 
-def _bump_progress(min_v: int, max_v: int, message: str) -> None:
-    with _state_lock:
-        cur = _state.get("progress", 0)
-        _state["progress"] = max(min_v, min(max_v, cur + 2))
-        _state["message"] = message
 
 
 def start_install(index_url: Optional[str] = None) -> Dict[str, Any]:

@@ -71,29 +71,9 @@ def get_project_raw_directory(project_id: str) -> Path:
     raw_dir.mkdir(parents=True, exist_ok=True)
     return raw_dir
 
-def get_project_output_directory(project_id: str) -> Path:
-    """获取项目输出目录"""
-    output_dir = get_project_directory(project_id) / "output"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    return output_dir
 
-def get_clips_directory() -> Path:
-    """获取切片目录"""
-    clips_dir = get_output_directory() / "clips"
-    clips_dir.mkdir(parents=True, exist_ok=True)
-    return clips_dir
 
-def get_collections_directory() -> Path:
-    """获取合集目录"""
-    collections_dir = get_output_directory() / "collections"
-    collections_dir.mkdir(parents=True, exist_ok=True)
-    return collections_dir
 
-def get_metadata_directory() -> Path:
-    """获取元数据目录"""
-    metadata_dir = get_output_directory() / "metadata"
-    metadata_dir.mkdir(parents=True, exist_ok=True)
-    return metadata_dir
 
 def get_settings_file_path() -> Path:
     """获取设置文件路径"""
@@ -111,36 +91,11 @@ def get_temp_directory() -> Path:
     temp_dir.mkdir(parents=True, exist_ok=True)
     return temp_dir
 
-def ensure_directory_exists(path: Path) -> Path:
-    """确保目录存在"""
-    path.mkdir(parents=True, exist_ok=True)
-    return path
 
-def get_video_file_path(project_id: str, filename: str) -> Path:
-    """获取项目视频文件路径"""
-    return get_project_raw_directory(project_id) / filename
 
-def get_srt_file_path(project_id: str, filename: str) -> Path:
-    """获取项目SRT文件路径"""
-    return get_project_raw_directory(project_id) / filename
 
-def get_clip_file_path(clip_id: str, title: str) -> Path:
-    """获取切片文件路径"""
-    # 清理文件名，移除特殊字符
-    safe_title = "".join(c for c in title if c.isalnum() or c in (' ', '-', '_')).rstrip()
-    safe_title = safe_title.replace(' ', '_')
-    return get_clips_directory() / f"{clip_id}_{safe_title}.mp4"
 
-def get_collection_file_path(collection_id: str, title: str) -> Path:
-    """获取合集文件路径"""
-    # 清理文件名，移除特殊字符
-    safe_title = "".join(c for c in title if c.isalnum() or c in (' ', '-', '_')).rstrip()
-    safe_title = safe_title.replace(' ', '_')
-    return get_collections_directory() / f"{collection_id}_{safe_title}.mp4"
 
-def get_metadata_file_path(project_id: str) -> Path:
-    """获取项目元数据文件路径"""
-    return get_metadata_directory() / f"{project_id}_metadata.json"
 
 def get_log_file_path() -> Path:
     """获取日志文件路径"""
@@ -161,11 +116,6 @@ def get_cache_directory() -> Path:
     cache_dir.mkdir(parents=True, exist_ok=True)
     return cache_dir
 
-def get_backup_directory() -> Path:
-    """获取备份目录"""
-    backup_dir = get_data_directory() / "backups"
-    backup_dir.mkdir(parents=True, exist_ok=True)
-    return backup_dir
 
 def cleanup_temp_files(max_age_hours: int = 24):
     """清理临时文件"""
@@ -182,17 +132,3 @@ def cleanup_temp_files(max_age_hours: int = 24):
                 except Exception as e:
                     print(f"清理临时文件失败: {file_path}, 错误: {e}")
 
-def validate_file_path(file_path: Path) -> bool:
-    """验证文件路径是否安全"""
-    try:
-        # 检查路径是否在允许的目录内
-        allowed_dirs = [
-            get_data_directory(),
-            get_output_directory(),
-            get_project_root()
-        ]
-        
-        file_path = file_path.resolve()
-        return any(file_path.is_relative_to(allowed_dir) for allowed_dir in allowed_dirs)
-    except Exception:
-        return False

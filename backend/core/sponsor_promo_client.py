@@ -546,5 +546,3 @@ def get_client() -> SponsorPromoClient:
         return _client
 
 
-def current_view(*, trigger: str = "settings") -> dict:
-    return get_client().view(trigger=trigger)

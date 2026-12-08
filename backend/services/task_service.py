@@ -42,9 +42,6 @@ class TaskService(BaseService[Task, TaskCreate, TaskUpdate, TaskResponse]):
         
         return self.update(task_id, **update_data)
     
-    def get_tasks_by_project(self, project_id: str, skip: int = 0, limit: int = 100) -> List[Task]:
-        """Get tasks by project ID."""
-        return self.repository.find_by(project_id=project_id)
     
     def update_task_progress(self, task_id: str, progress: float, status: Optional[str] = None, result: Optional[dict] = None) -> Optional[Task]:
         """Update task progress."""

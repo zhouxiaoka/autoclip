@@ -9,20 +9,8 @@ from typing import Optional, Dict, Any
 from pydantic import BaseModel, Field, AliasChoices
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-class APISettings(BaseModel):
-    """API配置"""
-    dashscope_api_key: str = Field(default='', validation_alias=AliasChoices('API_DASHSCOPE_API_KEY'))
-    model_name: str = Field(default='qwen-plus', validation_alias=AliasChoices('API_MODEL_NAME'))
-    max_tokens: int = Field(default=4096, validation_alias=AliasChoices('API_MAX_TOKENS'))
-    timeout: int = Field(default=30, validation_alias=AliasChoices('API_TIMEOUT'))
 
-class DatabaseSettings(BaseModel):
-    """数据库配置"""
-    url: str = Field(default='sqlite:///./data/autoclip.db', validation_alias=AliasChoices('DATABASE_URL'))
 
-class RedisSettings(BaseModel):
-    """Redis配置"""
-    url: str = Field(default='redis://localhost:6379/0', validation_alias=AliasChoices('REDIS_URL'))
 
 class ProcessingSettings(BaseModel):
     """处理配置"""
@@ -31,11 +19,6 @@ class ProcessingSettings(BaseModel):
     max_clips_per_collection: int = Field(default=5, validation_alias=AliasChoices('PROCESSING_MAX_CLIPS_PER_COLLECTION'))
     max_retries: int = Field(default=3, validation_alias=AliasChoices('PROCESSING_MAX_RETRIES'))
 
-class LoggingSettings(BaseModel):
-    """日志配置"""
-    level: str = Field(default='INFO', validation_alias=AliasChoices('LOG_LEVEL'))
-    fmt: str = Field(default='%(asctime)s - %(name)s - %(levelname)s - %(message)s', validation_alias=AliasChoices('LOG_FORMAT'))
-    file: str = Field(default='backend.log', validation_alias=AliasChoices('LOG_FILE'))
 
 class Settings(BaseSettings):
     """应用设置"""

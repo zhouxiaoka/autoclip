@@ -17,6 +17,7 @@ def test_concurrent_downloads_ignore_stale_files_and_reach_whisper(tmp_path, mon
     temp.mkdir()
     (temp / 'stale.mp4').write_bytes(b'wrong video')
     (temp / 'stale.srt').write_text('wrong subtitles')
+    monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(tmp_path))
     monkeypatch.setattr(config, 'get_data_directory', lambda: tmp_path)
     monkeypatch.setattr(path_utils, 'get_project_directory', lambda pid: tmp_path / 'projects' / pid)
     from backend.models.project import Project
@@ -56,6 +57,7 @@ def test_concurrent_downloads_ignore_stale_files_and_reach_whisper(tmp_path, mon
         ) for pid in projects))
     asyncio.run(run())
     assert len(set(folders)) == 2
+    assert all(f.parent == temp for f in folders)
     assert sorted(transcribed) == [b'one', b'two']
     assert sorted(started) == ['one', 'two']
     for pid in projects:

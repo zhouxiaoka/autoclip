@@ -89,13 +89,8 @@ class DesktopServiceManager:
             }
         
         return app
-    
-    def _start_celery_worker(self):
-        """桌面版不启动 Celery。Docker / 脚本模式仍用独立 worker。"""
-        self.celery_app = None
-        self.celery_worker = None
-        self.logger.info("桌面模式不启动 Celery；Studio 任务在本进程线程池执行")
-    
+
+    # 桌面模式不启动 Celery；Studio 任务在本进程线程池执行
     def _start_fastapi_server(self):
         """启动FastAPI服务器"""
         try:

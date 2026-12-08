@@ -349,9 +349,6 @@ _MODELS = {
 }
 
 
-def repo_id_for(model_name: str) -> Optional[str]:
-    cfg = _MODELS.get(model_name)
-    return cfg["repo_id"] if cfg else None
 
 
 def _snapshot_is_complete(snapshot: Path) -> bool:

@@ -33,6 +33,13 @@ from typing import Any
 import requests
 
 from backend.services.platform_strategy import default_strategy_for_transport
+from backend.services.publish_common import (
+    PublishJobStore,
+    clear_secret_json,
+    publisher_user_agent,
+    read_secret_json,
+    write_secret_json,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -93,18 +100,11 @@ def load_config() -> UploadPostConfig:
     base_url = (os.getenv("UPLOAD_POST_API_BASE") or DEFAULT_API_BASE).rstrip("/")
     env_key = (os.getenv("UPLOAD_POST_API_KEY") or "").strip()
     env_user = (os.getenv("UPLOAD_POST_USER") or "").strip()
-    file_key, file_user = "", ""
-    path = config_path()
-    if path.exists():
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            file_key = str(data.get("api_key") or "").strip()
-            file_user = str(data.get("user") or "").strip()
-            if data.get("base_url") and not os.getenv("UPLOAD_POST_API_BASE"):
-                base_url = str(data["base_url"]).rstrip("/")
-        except (OSError, ValueError) as e:
-            logger.warning("读取 %s 失败: %s", path, e)
-
+    data = read_secret_json(config_path())
+    file_key = str(data.get("api_key") or "").strip()
+    file_user = str(data.get("user") or "").strip()
+    if data.get("base_url") and not os.getenv("UPLOAD_POST_API_BASE"):
+        base_url = str(data["base_url"]).rstrip("/")
     user = env_user or file_user
     if env_key:
         return UploadPostConfig(api_key=env_key, user=user, base_url=base_url, source="env")
@@ -115,38 +115,21 @@ def load_config() -> UploadPostConfig:
 
 def save_config(api_key: str | None = None, user: str | None = None) -> UploadPostConfig:
     """写入 upload_post.json。传 None 的字段保留原值。权限 0600。"""
-    path = config_path()
-    current: dict[str, Any] = {}
-    if path.exists():
-        try:
-            current = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            current = {}
+    current = read_secret_json(config_path())
     if api_key is not None:
         current["api_key"] = api_key.strip()
     if user is not None:
         current["user"] = user.strip()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+    write_secret_json(config_path(), current)
     return load_config()
 
 
 def clear_config() -> None:
-    path = config_path()
-    if path.exists():
-        path.unlink()
+    clear_secret_json(config_path())
 
 
 def _headers(config: UploadPostConfig) -> dict[str, str]:
-    version = os.getenv("AUTOCLIP_APP_VERSION", "dev")
-    return {
-        "Authorization": f"Apikey {config.api_key}",
-        "User-Agent": f"autoclip/{version} (+https://github.com/zhouxiaoka/autoclip)",
-    }
+    return {"Authorization": f"Apikey {config.api_key}", "User-Agent": publisher_user_agent()}
 
 
 def _require(config: UploadPostConfig | None) -> UploadPostConfig:
@@ -601,48 +584,15 @@ def wait_for_status(request_id: str, timeout_sec: float = 600, poll_sec: float =
         time.sleep(min(poll_sec, remaining))
 
 
-_jobs: dict[str, dict[str, Any]] = {}
-_jobs_lock = threading.Lock()
-
-
-def _jobs_dir() -> Path:
-    from backend.core.path_utils import get_data_directory
-    directory = get_data_directory() / "publish_jobs"
-    directory.mkdir(parents=True, exist_ok=True)
-    return directory
-
-
-def _remember_job(job: dict[str, Any]) -> None:
-    """内存给当前进程用，文件让进程重启后仍能查到已提交的任务。"""
-    stored = dict(job)
-    with _jobs_lock:
-        _jobs[stored["job_id"]] = stored
-        path = _jobs_dir() / f"{stored['job_id']}.json"
-        path.write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
-
-
-def _read_job(job_id: str) -> dict[str, Any] | None:
-    with _jobs_lock:
-        cached = _jobs.get(job_id)
-        if cached is not None:
-            return dict(cached)
-    path = _jobs_dir() / f"{job_id}.json"
-    if not path.exists():
-        return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
+_job_store = PublishJobStore(subdir="publish_jobs")
+_jobs = _job_store.jobs
+_jobs_lock = _job_store.lock
+_remember_job = _job_store.remember
+_read_job = _job_store.read
 
 
 def start_publish(req: PublishRequest) -> dict[str, Any]:
-    job_id = str(uuid.uuid4())
-    _remember_job({
-        "job_id": job_id, "status": "queued", "project_id": req.project_id, "clip_id": req.clip_id,
-    })
-    threading.Thread(target=_run_job, args=(job_id, req), daemon=True, name=f"publish-{job_id[:8]}").start()
-    return {"ok": True, "job_id": job_id, "status": "queued"}
+    return _job_store.start(req, _run_job, _remember_job, "publish")
 
 
 def _run_job(job_id: str, req: PublishRequest) -> None:
@@ -659,16 +609,8 @@ def _run_job(job_id: str, req: PublishRequest) -> None:
 
 
 def get_publish_job(job_id: str, refresh_remote: bool = True) -> dict[str, Any] | None:
-    job = _read_job(job_id)
-    if not job:
-        return None
-    # 导出线程只活在当前进程。重启后磁盘上仍是 queued/running 的任务不会再往下走。
-    with _jobs_lock:
-        alive = job_id in _jobs
-    if not alive and job.get("status") in {"queued", "running"}:
-        job["status"] = "failed"
-        job["error"] = "发布进程已中断，请再发一次。"
-        _remember_job(job)
+    job, interrupted = _job_store.get_with_restart_guard(job_id, _read_job, _remember_job)
+    if not job or interrupted:
         return job
     if refresh_remote and job.get("status") == "submitted" and job.get("request_id"):
         try:

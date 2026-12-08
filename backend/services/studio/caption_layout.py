@@ -307,12 +307,6 @@ def page_screens(text: str, line_limit: float) -> list[str]:
     return ['\n'.join(lines[i:i + 2]) for i in range(0, len(lines), 2)]
 
 
-def wrap_two(text: str, line_limit: float) -> str:
-    """Fit `text` in at most two lines; extra lines are merged into the second line."""
-    lines = lines_for(text, line_limit)
-    if len(lines) <= 2:
-        return '\\N'.join(lines)
-    return lines[0] + '\\N' + ' '.join(lines[1:])
 
 
 def _split_words(text: str, parts: int) -> list[str]:

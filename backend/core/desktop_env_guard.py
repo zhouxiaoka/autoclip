@@ -321,26 +321,3 @@ def probe_media_anomalies(video_path: Path | str) -> MediaAnomalies:
         return MediaAnomalies()
 
 
-def safe_normalize_video(src: Path | str, dst: Path | str, *, target_fps: int = 30, timeout: float = 300.0) -> Path:
-    """Transcode VFR / 10-bit / corrupt-container video into CFR 8-bit yuv420p H.264 + AAC."""
-    from backend.utils.ffmpeg_utils import get_ffmpeg_path
-    cmd = [
-        get_ffmpeg_path(),
-        '-nostdin',
-        '-v', 'error',
-        '-err_detect', 'ignore_err',
-        '-fflags', '+genpts+discardcorrupt',
-        '-y',
-        '-i', str(src),
-        '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p',
-        '-vsync', 'cfr',
-        '-r', str(target_fps),
-        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac', '-ar', '48000', '-ac', '2',
-        '-movflags', '+faststart',
-        str(dst),
-    ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, check=False)
-    if proc.returncode != 0 or not Path(dst).is_file():
-        raise RuntimeError(f'媒体规范化失败: {(proc.stderr or "")[-300:]}')
-    return Path(dst)

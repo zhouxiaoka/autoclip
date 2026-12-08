@@ -41,14 +41,5 @@ class ErrorResponse(BaseSchema):
     code: Optional[str] = Field(default=None, description="Error code")
 
 
-class SuccessResponse(BaseSchema):
-    """Standard success response format."""
-    message: str = Field(description="Success message")
-    data: Optional[Any] = Field(default=None, description="Response data")
 
 
-class HealthResponse(BaseSchema):
-    """Health check response."""
-    status: str = Field(description="Service status")
-    timestamp: datetime = Field(description="Current timestamp")
-    version: Optional[str] = Field(default=None, description="API version") 

@@ -67,9 +67,6 @@ class CollectionListResponse(BaseSchema):
     pagination: PaginationResponse = Field(description="Pagination information")
 
 
-class CollectionWithClipsResponse(CollectionResponse):
-    """Schema for collection response with clips."""
-    clips: List[Any] = Field(description="Clips in this collection")
 
 
 class CollectionFilter(BaseSchema):

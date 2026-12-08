@@ -198,11 +198,6 @@ GATEWAYS: dict[str, PublishGateway] = {
 }
 
 
-def get_gateway(gateway_id: str) -> PublishGateway:
-    key = gateway_id.replace("-", "_").strip().lower()
-    if key not in GATEWAYS:
-        raise ValueError(f"未知的发布通道: {gateway_id}")
-    return GATEWAYS[key]
 
 
 def get_connectors_overview(*, fetch_remote: bool = True) -> dict[str, Any]:

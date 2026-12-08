@@ -443,12 +443,6 @@ class OutlineExtractor:
         logger.info("大纲已保存")
         return output_path
     
-    def load_outline(self, input_path: Path) -> List[Dict]:
-        """
-        从文件加载大纲
-        """
-        with open(input_path, 'r', encoding='utf-8') as f:
-            return json.load(f)
 
 def run_step1_outline(srt_path: Path, metadata_dir: Path = None, output_path: Optional[Path] = None, prompt_files: Dict = None) -> List[Dict]:
     """

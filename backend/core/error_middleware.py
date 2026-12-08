@@ -346,52 +346,6 @@ def get_status_code_for_service_error(error_code) -> int:
 
 
 # 装饰器：自动错误处理
-def handle_errors(error_category: ErrorCategory = ErrorCategory.SYSTEM):
-    """错误处理装饰器"""
-    def decorator(func):
-        @functools.wraps(func)
-        async def async_wrapper(*args, **kwargs):
-            try:
-                return await func(*args, **kwargs)
-            except AutoClipsException:
-                # 重新抛出AutoClipsException
-                raise
-            except ServiceError:
-                # 重新抛出ServiceError
-                raise
-            except Exception as e:
-                # 转换为AutoClipsException
-                raise AutoClipsException(
-                    message=str(e),
-                    category=error_category,
-                    original_exception=e
-                )
-        
-        @functools.wraps(func)
-        def sync_wrapper(*args, **kwargs):
-            try:
-                return func(*args, **kwargs)
-            except AutoClipsException:
-                # 重新抛出AutoClipsException
-                raise
-            except ServiceError:
-                # 重新抛出ServiceError
-                raise
-            except Exception as e:
-                # 转换为AutoClipsException
-                raise AutoClipsException(
-                    message=str(e),
-                    category=error_category,
-                    original_exception=e
-                )
-        
-        # 根据函数类型返回对应的包装器
-        if asyncio.iscoroutinefunction(func):
-            return async_wrapper
-        else:
-            return sync_wrapper
-    
-    return decorator
 
 
 # 上下文管理器：错误上下文

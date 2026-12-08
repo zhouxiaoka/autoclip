@@ -71,11 +71,6 @@ JSON_INCOMPATIBLE_HINT = '当前模型未能稳定返回结构化 JSON，建议�
 PROBE_JSON_PROMPT = 'Reply with ONLY valid JSON: {"ok":true}'
 
 
-def image_model_in_analysis_hint(model: str = '', recommend: str = '') -> str:
-    """Fixed catalog sentence. Put recommend in ValidationResult.recommended['analysis'];
-    frontend composes with analysisImageMisconfigCopy(model, recommend).
-    """
-    return IMAGE_MODEL_IN_ANALYSIS_HINT
 
 
 def _recommended_analysis_model(connection: ai_models.Connection) -> str:

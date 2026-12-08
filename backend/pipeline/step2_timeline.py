@@ -572,13 +572,6 @@ class TimelineExtractor:
         except (ValueError, TypeError):
             return False
 
-    def _convert_time_format(self, time_str: str) -> str:
-        """
-        转换时间格式：SRT格式 -> FFmpeg格式
-        """
-        if not time_str or time_str == "end":
-            return time_str
-        return time_str.replace(',', '.')
 
     def _save_debug_response(self, response: str, chunk_index: int, error_type: str) -> None:
         """仅保存响应长度，调试日志不得包含模型正文。"""
@@ -607,12 +600,6 @@ class TimelineExtractor:
         logger.info("时间数据已保存")
         return output_path
 
-    def load_timeline(self, input_path: Path) -> List[Dict]:
-        """
-        从文件加载时间数据
-        """
-        with open(input_path, 'r', encoding='utf-8') as f:
-            return json.load(f)
 
 def run_step2_timeline(outline_path: Path, metadata_dir: Path = None, output_path: Optional[Path] = None, prompt_files: Dict = None) -> List[Dict]:
     """
