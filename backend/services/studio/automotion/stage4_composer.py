@@ -1474,16 +1474,17 @@ html, body {{
   font-family: var(--ac-font-data);
   font-size: 18px;
   font-weight: 700;
+  line-height: 1.25;
   letter-spacing: 0.12em;
   color: var(--ac-accent-text);
-  margin-bottom: 6px;
+  margin-bottom: 14px;
   font-variant-numeric: tabular-nums;
 }}
 .ac-headline {{
   font-family: var(--ac-font-primary);
   font-size: 46px;
   font-weight: 900;
-  line-height: 1.12;
+  line-height: 1.18;
   letter-spacing: -0.02em;
   color: var(--ac-ink);
 }}
@@ -4008,7 +4009,7 @@ def _compose_full_or_corner_vertical_ir(
   font-family: var(--ac-font-primary);
   font-size: {h_fs}px;
   font-weight: 900;
-  line-height: 1.12;
+  line-height: 1.18;
   letter-spacing: -0.02em;
   color: var(--ac-ink);
   overflow: hidden;

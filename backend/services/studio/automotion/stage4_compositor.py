@@ -95,6 +95,8 @@ def probe_video_stream(video_path: Path | str) -> tuple[int, int, float]:
             str(video_path),
         ],
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=30,
     )
     info = json.loads(out)
@@ -113,6 +115,8 @@ def _ffmpeg_supports_ass_filter() -> bool:
             [get_ffmpeg_path(), "-hide_banner", "-filters"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=10,
             check=False,
         )
@@ -1573,7 +1577,7 @@ def composite_viewer_first_film(
         ]
 
     def _run_cmd(cmd: list[str]) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=300, check=False)
+        return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300, check=False)
 
     completed = video_encoder.run_with_fallback(_build_cmd, _run_cmd)
     if completed.returncode != 0:

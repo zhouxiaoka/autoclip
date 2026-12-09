@@ -1613,7 +1613,7 @@ def _trim_media_with_audio_fades(
             "+faststart",
             str(clean_video),
         ]
-        res_pad = subprocess.run(cmd_pad, capture_output=True, text=True, timeout=180, check=False)
+        res_pad = subprocess.run(cmd_pad, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, check=False)
         if res_pad.returncode != 0 and enc != video_encoder.SOFTWARE:
             video_encoder.mark_broken(enc)
             cmd_pad_sw = [
@@ -1631,7 +1631,7 @@ def _trim_media_with_audio_fades(
                 "+faststart",
                 str(clean_video),
             ]
-            subprocess.run(cmd_pad_sw, check=True, capture_output=True, text=True, timeout=180)
+            subprocess.run(cmd_pad_sw, check=True, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
         elif res_pad.returncode != 0:
             raise RuntimeError(f"Stage 0 ffmpeg cadence pad failed: {res_pad.stderr[-400:]}")
         return
@@ -1664,7 +1664,7 @@ def _trim_media_with_audio_fades(
         else:
             cmd += ["-an"]
         cmd += ["-movflags", "+faststart", str(clean_video)]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=120, check=False)
+        res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, check=False)
         if res.returncode == 0 and clean_video.is_file() and clean_video.stat().st_size > 0:
             return
 
@@ -1692,7 +1692,7 @@ def _trim_media_with_audio_fades(
     else:
         cmd += ["-an"]
     cmd += ["-movflags", "+faststart", str(clean_video)]
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=180, check=False)
+    res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, check=False)
     if res.returncode != 0 and enc != video_encoder.SOFTWARE:
         # Fallback to software libx264 if hardware encoder rejected odd dimensions
         video_encoder.mark_broken(enc)
@@ -1716,7 +1716,7 @@ def _trim_media_with_audio_fades(
             "+faststart",
             str(clean_video),
         ]
-        subprocess.run(cmd_sw, check=True, capture_output=True, text=True, timeout=180)
+        subprocess.run(cmd_sw, check=True, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
     elif res.returncode != 0:
         raise RuntimeError(f"Stage 0 ffmpeg trim failed: {res.stderr[-400:]}")
 
