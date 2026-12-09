@@ -512,8 +512,7 @@ def _submit_production(project_id, run_id, plan, *, attempt_id=None):
                 _j.store.change(project_id, _stamp_quota)
             except Exception as exc:  # noqa: BLE001
                 logger.debug('quota precheck stamp skipped (%s)', type(exc).__name__)
-        from backend.core.run_context import submit_with_context
-        submit_with_context(_j.executor, _j._auto_generate, project_id, plan, _io_receipt=('analysis', run_id, 'production'))
+        _j.executor.submit(_j._auto_generate, project_id, plan, _io_receipt=('analysis', run_id, 'production'))
     except Exception as error:
         logger.warning('automatic generation dispatch failed (%s)', type(error).__name__)
         _j.store.analysis_handoff_rejected(project_id, run_id)
