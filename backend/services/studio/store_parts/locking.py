@@ -32,22 +32,19 @@ def _lock_path():
 
 
 _barrier_cond = threading.Condition(threading.Lock())
-_active_project_ops = 0
 _thread_project_ops: dict[int, int] = {}
-_global_waiters = 0
-_global_owner: int | None = None
 
 
 def _release_project_admission(tid: int) -> None:
-    global _active_project_ops
+    s = _store()
     with _barrier_cond:
-        _active_project_ops = max(0, _active_project_ops - 1)
+        s._active_project_ops = max(0, s._active_project_ops - 1)
         remaining = _thread_project_ops.get(tid, 0) - 1
         if remaining > 0:
             _thread_project_ops[tid] = remaining
         else:
             _thread_project_ops.pop(tid, None)
-        if _active_project_ops == 0:
+        if s._active_project_ops == 0:
             _barrier_cond.notify_all()
 
 
@@ -62,7 +59,7 @@ class _GlobalStoreLock(ProcessLock):
     """
 
     def acquire(self, blocking: bool = True, timeout: float = -1) -> bool:
-        global _global_waiters, _global_owner
+        s = _store()
         if self._is_owned():
             return super().acquire(blocking=blocking, timeout=timeout)
         explicit = blocking and timeout >= 0
@@ -71,13 +68,13 @@ class _GlobalStoreLock(ProcessLock):
         tid = threading.get_ident()
         with _barrier_cond:
             if not blocking:
-                if _global_owner is not None or _active_project_ops > 0:
+                if s._global_owner is not None or s._active_project_ops > 0:
                     return False
-                _global_owner = tid
+                s._global_owner = tid
             else:
-                _global_waiters += 1
+                s._global_waiters += 1
                 try:
-                    while _global_owner is not None or _active_project_ops > 0:
+                    while s._global_owner is not None or s._active_project_ops > 0:
                         remaining = deadline - monotonic()
                         if remaining <= 0:
                             if explicit:
@@ -85,10 +82,10 @@ class _GlobalStoreLock(ProcessLock):
                             logger.warning('Global store lock waited for active operations timeout (%s)', LOCK_TIMEOUT_CODE)
                             raise LockTimeout()
                         _barrier_cond.wait(remaining)
-                    _global_owner = tid
+                    s._global_owner = tid
                 finally:
-                    _global_waiters -= 1
-                    if _global_owner is None and _global_waiters == 0:
+                    s._global_waiters -= 1
+                    if s._global_owner is None and s._global_waiters == 0:
                         _barrier_cond.notify_all()
         got = False
         try:
@@ -103,13 +100,13 @@ class _GlobalStoreLock(ProcessLock):
         finally:
             if not got:
                 with _barrier_cond:
-                    if _global_owner == tid:
-                        _global_owner = None
+                    if s._global_owner == tid:
+                        s._global_owner = None
                         _barrier_cond.notify_all()
         return got
 
     def release(self) -> None:
-        global _global_owner
+        s = _store()
         self._depth -= 1
         finished = self._depth == 0
         if finished and self._handle is not None:
@@ -119,8 +116,8 @@ class _GlobalStoreLock(ProcessLock):
         self._thread.release()
         if finished:
             with _barrier_cond:
-                if _global_owner == threading.get_ident():
-                    _global_owner = None
+                if s._global_owner == threading.get_ident():
+                    s._global_owner = None
                 _barrier_cond.notify_all()
         if hook is not None:
             try:
@@ -146,7 +143,7 @@ class _ProjectProcessLock(ProcessLock):
         self._override_timeout = value
 
     def acquire(self, blocking: bool = True, timeout: float = -1) -> bool:
-        global _active_project_ops
+        s = _store()
         if self._is_owned():
             return super().acquire(blocking=blocking, timeout=timeout)
         explicit = blocking and timeout >= 0
@@ -155,16 +152,16 @@ class _ProjectProcessLock(ProcessLock):
         tid = threading.get_ident()
         admitted = False
         with _barrier_cond:
-            if _global_owner == tid:
+            if s._global_owner == tid:
                 # Same thread already holds store.lock -> allow re-entrant store.lock -> project_lock.
                 admitted = False
             elif _thread_project_ops.get(tid, 0) > 0:
                 # Same thread already holds another project lock -> avoid self-deadlock on waiting global writer.
-                _active_project_ops += 1
+                s._active_project_ops += 1
                 _thread_project_ops[tid] += 1
                 admitted = True
             else:
-                while _global_owner is not None or _global_waiters > 0:
+                while s._global_owner is not None or s._global_waiters > 0:
                     if not blocking:
                         return False
                     remaining = deadline - monotonic()
@@ -174,7 +171,7 @@ class _ProjectProcessLock(ProcessLock):
                         logger.warning('Project lock waited for global store lock timeout (%s)', LOCK_TIMEOUT_CODE)
                         raise LockTimeout()
                     _barrier_cond.wait(remaining)
-                _active_project_ops += 1
+                s._active_project_ops += 1
                 _thread_project_ops[tid] = 1
                 admitted = True
         got = False

@@ -48,11 +48,14 @@ RESTART_MESSAGE = sentence('service_restarted')
 RESTART_CODE = 'service_restarted'
 # Content-free terminal patches, scoped to the exact project path. A worker
 # must remain retryable even when persisting its failure is also denied.
-_io_failures: dict = {}
-_read_failures: dict = {}
-_pending_links: dict = {}
+_io_failures = {}
+_read_failures = {}
+_pending_links = {}
 _worker: ContextVar = ContextVar('studio_metadata_worker', default=None)
 _receipt_mutex = threading.Lock()
+_active_project_ops = 0
+_global_waiters = 0
+_global_owner: int | None = None
 
 from backend.services.studio.store_parts.ledger import (  # noqa: E402,F401
     REFS_NAME,
@@ -76,7 +79,6 @@ from backend.services.studio.store_parts.ledger import (  # noqa: E402,F401
 )
 from backend.services.studio.store_parts.locking import (  # noqa: E402,F401
     _MAX_PROJECT_LOCKS,
-    _active_project_ops,
     _after_project_lock_release,
     _after_store_release,
     _barrier_cond,
@@ -86,8 +88,6 @@ from backend.services.studio.store_parts.locking import (  # noqa: E402,F401
     _deferred_terminals,
     _deliver_deferred_crash_recoveries,
     _deliver_deferred_terminals,
-    _global_owner,
-    _global_waiters,
     _GlobalStoreLock,
     _lock_path,
     _post_deferred_terminals,
