@@ -19,7 +19,7 @@ import StyleProbeLine from './StyleProbeLine'
 import { readStyle } from './editingStyleSession'
 import { defaultImportOptions, FIRST_WINDOW_END_SEC, ImportOptions } from './types'
 import ImportPreferences from './ImportPreferences'
-import { speechApi } from '../../services/api'
+import apiClient, { speechApi } from '../../services/api'
 import { CLOUD_TRANSCRIPTION_DESTINATION, analysisNeedsSetup, asrReadinessProperties, durationBucket, isLowSpecHardware, probeReadiness, repairDestination, submissionBlock, transcriptionRoute, visibleIssues, type ImportReadiness, type ReadinessCheck, type ReadinessIssue } from './importReadiness'
 import ImportSetupCard from './ImportSetupCard'
 import { platformLabel } from './platformLabel'
@@ -27,6 +27,7 @@ import { hasSuccessHistory, readRememberedPlatforms, resolvePlatforms, samePlatf
 import { claimBackgroundWhisperInstall, extractImportUrl, importUrlKind, isVideoFile, shouldArmAutostart, shouldAutoStart, shouldBackgroundInstallWhisper, UNDO_MS } from './pasteStart'
 import { readImportPreferences } from './importPreferencesStore'
 import TranscriptionGatePrompt from './TranscriptionGatePrompt'
+import CalmAsrChoiceCard from './CalmAsrChoiceCard'
 import { isRecoveryCode, probeConfig, type RecoveryController } from './transcriptionRecovery'
 import { browserCookieRecovery, cookieAssistFromLocation, stageBrowserCookieRecovery, stagedRecoveryUrl } from './browserCookieRecovery'
 import { SETTINGS_SAVED_EVENT } from './settingsReturn'
@@ -313,11 +314,22 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const hidePreferences = flagEnabled('hide_legacy_entrypoints')
   const pasteFlag = String(flagValue('one_click_paste_start'))
   const platformSubtitles = source === 'link' && previewUrlRef.current === url.trim() && urlPreview?.preview_route === 'platform_subtitle'
-  const blockOptions = { source: effectiveSource, allowLinkWithoutWhisper: allowLink || platformSubtitles }
+  const hasSourceInput = Boolean(
+    file
+    || activeRemote
+    || (source === 'link' && previewUrlRef.current === url.trim() && urlPreview?.preview_route === 'local_transcription'),
+  )
+  const blockOptions = {
+    source: effectiveSource,
+    allowLinkWithoutWhisper: allowLink || platformSubtitles,
+    hasSourceInput,
+    skipTranscription: Boolean(options.skip_transcription),
+  }
   const transcriber = readiness?.checks?.transcription
-  const needsSourceTranscript = !subtitle && !platformSubtitles &&
+  const isTranscriptionInProgress = transcriber?.code === 'whisper_installing' || transcriber?.code === 'whisper_model_downloading'
+  const needsSourceTranscript = !subtitle && !platformSubtitles && !options.skip_transcription &&
     (effectiveSource === 'file' ? !!file : urlPreview?.preview_route === 'local_transcription') &&
-    transcriber?.ok === false && !transcriber.skippable
+    transcriber?.ok === false && !transcriber.skippable && !isTranscriptionInProgress
   const subtitleLabel = subtitle?.name || (platformSubtitles ? t('平台字幕') : '')
   const latestDraft = useRef<ImportDraft | null>(null)
   latestDraft.current = { source, url, file, subtitle, options, platforms, browser, platformSource: platformSource.current, workflowMode, motionSkin }
@@ -645,6 +657,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
         if (replayOrigin) body.append('replay_source', replayOrigin + '_file')
       }
       body.append('goal', replayOrigin ? 'auto' : options.goal); body.append('language', options.language); body.append('instruction', options.instruction)
+      if (options.skip_transcription) body.append('skip_transcription', 'true')
       platforms.forEach(platform => body.append('platforms', platform))
       body.append('auto_start', 'true')
       body.append('portrait_style', options.portrait_style || 'auto')
@@ -965,8 +978,43 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
         <OutputCaptionsSwitch label={t('成片显示字幕')} hint={t('关闭后成片不带字幕。标题只在封面上，不会烧进视频。')} />
         <OutputBrandingSwitch label={t('自动添加品牌片尾')} hint={t('默认开启，为自动成片及修改后的导出添加 1.8 秒 AutoClip 动画。关闭后不影响已生成的视频。')} />
         <details className="studio-details"><summary>{t("有特别要求？（选填）")}</summary><label className="studio-field"><span className="studio-sr">{t("制作要求")}</span><input aria-label={t("制作要求")} placeholder={t("例如：保留完整观点或挑战过程")} maxLength={1000} value={options.instruction} disabled={busy} onChange={e=>setOptions({...options,instruction:e.target.value})}/></label></details>
-        {issues.length > 0 && <div className="studio-readiness" role="status">
-          {issues.map(item => <div className="studio-readiness-row" key={item.key}>
+        {needsSourceTranscript && recovery.phase === 'idle' && (
+          <CalmAsrChoiceCard
+            busy={busy}
+            cloudCandidate={readiness?.cloud_asr_candidate}
+            visionAvailable={Boolean(readiness?.vision_available)}
+            hasWhisperInstall={transcriber?.repair === 'install_whisper'}
+            hasSubtitle={Boolean(subtitle)}
+            onEnableCloud={async (candidate) => {
+              const current = await apiClient.get<unknown, Record<string, unknown>>('/settings/ai-models')
+              await apiClient.put('/settings/ai-models', {
+                ...current,
+                transcription: {
+                  provider: 'cloud',
+                  connection_id: candidate.connection_id,
+                  model: candidate.model,
+                  model_source: 'preset',
+                },
+              })
+              window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT))
+              const nextReadiness = await studioApi.readiness().catch(() => null)
+              if (nextReadiness) setReadiness(nextReadiness)
+            }}
+            onInstallLocal={() => {
+              resumeSubmit.current = false
+              recover.open(transcriber?.code || 'whisper_not_installed', transcriber?.model)
+              void recover.install()
+            }}
+            onAttachSrt={() => subtitleInput.current?.click()}
+            onOpenCloudSettings={(dest) => openSettings(dest)}
+            onSkipTranscription={() => {
+              setOptions(prev => ({ ...prev, skip_transcription: true }))
+              setError('')
+            }}
+          />
+        )}
+        {issues.filter(item => !(needsSourceTranscript && item.key === 'transcription')).length > 0 && <div className="studio-readiness" role="status">
+          {issues.filter(item => !(needsSourceTranscript && item.key === 'transcription')).map(item => <div className="studio-readiness-row" key={item.key}>
             <StatusDot tone={item.code === 'whisper_installing' || item.code === 'whisper_model_downloading' ? 'accent' : 'muted'} label={issueCopy(item)} />
             {item.repair !== 'none' && <Btn size="sm" disabled={busy || repairing} loading={repairing && item.repair === 'install_whisper'} onClick={() => void repair(item)}>{repairLabel(item)}</Btn>}
           </div>)}
@@ -1266,17 +1314,43 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       />}
 
       {needsSourceTranscript && recovery.phase === 'idle' && (
-        <div className="studio-source-subtitles ac-launcher-inline-gate">
-          <span>{t('选择字幕来源')}</span>
-          <Btn size="sm" disabled={busy} onClick={() => subtitleInput.current?.click()}>{t(subtitle ? '更换字幕' : '上传 SRT 字幕')}</Btn>
-          {transcriber?.repair === 'install_whisper' && <Btn size="sm" disabled={busy}
-            onClick={() => { resumeSubmit.current = false; recover.open(transcriber.code, transcriber.model) }}>{t('本机转写')}</Btn>}
-          <Btn size="sm" disabled={busy} onClick={() => openSettings(CLOUD_TRANSCRIPTION_DESTINATION)}>{t('改用云端转写')}</Btn>
-        </div>
+        <CalmAsrChoiceCard
+          busy={busy}
+          cloudCandidate={readiness?.cloud_asr_candidate}
+          visionAvailable={Boolean(readiness?.vision_available)}
+          hasWhisperInstall={transcriber?.repair === 'install_whisper'}
+          hasSubtitle={Boolean(subtitle)}
+          onEnableCloud={async (candidate) => {
+            const current = await apiClient.get<unknown, Record<string, unknown>>('/settings/ai-models')
+            await apiClient.put('/settings/ai-models', {
+              ...current,
+              transcription: {
+                provider: 'cloud',
+                connection_id: candidate.connection_id,
+                model: candidate.model,
+                model_source: 'preset',
+              },
+            })
+            window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT))
+            const nextReadiness = await studioApi.readiness().catch(() => null)
+            if (nextReadiness) setReadiness(nextReadiness)
+          }}
+          onInstallLocal={() => {
+            resumeSubmit.current = false
+            recover.open(transcriber?.code || 'whisper_not_installed', transcriber?.model)
+            void recover.install()
+          }}
+          onAttachSrt={() => subtitleInput.current?.click()}
+          onOpenCloudSettings={(dest) => openSettings(dest)}
+          onSkipTranscription={() => {
+            setOptions(prev => ({ ...prev, skip_transcription: true }))
+            setError('')
+          }}
+        />
       )}
 
-      {issues.length > 0 && <div className="studio-readiness" role="status">
-        {issues.map(item => <div className="studio-readiness-row" key={item.key}>
+      {issues.filter(item => !(needsSourceTranscript && item.key === 'transcription')).length > 0 && <div className="studio-readiness" role="status">
+        {issues.filter(item => !(needsSourceTranscript && item.key === 'transcription')).map(item => <div className="studio-readiness-row" key={item.key}>
           <StatusDot tone={item.code === 'whisper_installing' || item.code === 'whisper_model_downloading' ? 'accent' : 'muted'} label={issueCopy(item)} />
           {item.repair !== 'none' && <Btn size="sm" disabled={busy || repairing} loading={repairing && item.repair === 'install_whisper'} onClick={() => void repair(item)}>{repairLabel(item)}</Btn>}
         </div>)}

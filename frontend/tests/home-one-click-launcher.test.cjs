@@ -108,6 +108,7 @@ async function mountCreativeImport({ launcherEnabled, templatesEnabled = true })
     './ImportPreferences': { default: () => h('div', { 'data-testid': 'import-preferences-mock' }) },
     './ImportSetupCard': { default: () => null },
     './TranscriptionGatePrompt': { default: () => null },
+    './CalmAsrChoiceCard': { default: () => null },
     './transcriptionRecovery': { isRecoveryCode: () => false, probeConfig: () => ({}) },
     './useTranscriptionRecovery': { useTranscriptionRecovery: () => [{ phase: 'idle', percent: null }, { open() {}, close() {}, install: async () => {}, retry: async () => {} }] },
     './BatchVideoImport': { default: () => null, batchSession: { items: [] } },

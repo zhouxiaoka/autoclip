@@ -13,7 +13,8 @@ import { syncFollowingCover } from './modelDefaults'
 export type CapabilityFilter = 'all' | 'language' | 'asr' | 'tts' | 'image' | 'music' | 'video'
 export type CatalogConnectKind = 'legacy' | 'local_asr' | 'compatible' | 'guide' | 'needs_endpoint' | 'oauth_subscription'
 export type LocalAsrId = 'whisper' | 'sensevoice'
-export type LocalAsrReady = { whisper?: boolean; sensevoice?: boolean }
+import type { WhisperModel } from '../../services/api'
+export type LocalAsrReady = { whisper?: boolean; sensevoice?: boolean; whisperModels?: WhisperModel[] }
 
 export const CAPABILITY_FILTERS: CapabilityFilter[] = ['all', 'language', 'asr', 'tts', 'image', 'music', 'video']
 export const CATALOG_GROUPS: ProviderGroupId[] = ['recommended', 'popular', 'local', 'more']

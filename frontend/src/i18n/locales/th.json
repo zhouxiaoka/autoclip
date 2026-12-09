@@ -2961,5 +2961,17 @@
   "文案语言": "ภาษาของข้อความ",
   "按此语言重新生成文案": "สร้างข้อความใหม่ด้วยภาษานี้",
   "已按所选语言重新生成文案": "สร้างข้อความใหม่ตามภาษาที่เลือกแล้ว",
-  "文案生成失败，请稍后重试": "สร้างข้อความไม่สำเร็จ โปรดลองอีกครั้ง"
+  "文案生成失败，请稍后重试": "สร้างข้อความไม่สำเร็จ โปรดลองอีกครั้ง",
+  "选择字幕转写方式": "Choose transcription method",
+  "当前素材不含字幕，选一种转写方式即可继续": "This source has no subtitles. Pick a transcription option to continue.",
+  "云端转写（免安装 · 推荐）": "Cloud transcription (no install · recommended)",
+  "免下载大模型，连接支持语音转写的服务商即可直用": "No local model download — connect an ASR-capable provider and start right away",
+  "立即启用": "Enable now",
+  "本机转写（免费 · 离线）": "Local transcription (free · offline)",
+  "一键安装本地 Whisper（base 约 145 MB），音频不上传": "One-click install local Whisper (base ~145 MB); audio stays on your device",
+  "已有 SRT？直接上传": "Have an SRT? Upload directly",
+  "无语音 / 游戏纯画面？跳过转写（不含字幕）": "No speech / gameplay footage? Skip transcription (no subtitles)",
+  "云端转写 · 免安装推荐": "Cloud transcription · recommended",
+  "本机转写 · 免费离线": "Local transcription · free offline",
+  "视频自带平台字幕时自动直用；无字幕时按此处配置转写。": "Platform subtitles are used automatically when available; this setting applies when none exist."
 }

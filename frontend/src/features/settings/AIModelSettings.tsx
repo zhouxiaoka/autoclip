@@ -51,6 +51,7 @@ export function useLocalAsrReady(settings: ModelSettings | null, active = true):
         setReady({
           whisper: whisperAsrReady(runtime, models, selected),
           sensevoice: sensevoiceAsrReady(sense),
+          whisperModels: Array.isArray(models) ? models : undefined,
         })
       } catch { /* keep last known readiness */ }
     }
@@ -262,6 +263,8 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
     <DefaultModels
       settings={settings}
       lists={m.lists}
+      whisperModels={asrReady.whisperModels}
+      sensevoiceInstalled={asrReady.sensevoice}
       onChange={next => m.update(next)}
       transcriptionNote={<>
         {cloudChecking && <p className="ac-note" role="status">{t('正在检查可用的云端转写…')}</p>}
