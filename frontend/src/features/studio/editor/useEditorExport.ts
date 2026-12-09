@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { message } from 'antd'
 import type { SetURLSearchParams } from 'react-router-dom'
 import { t } from '../../../i18n'
@@ -41,7 +41,7 @@ export function useEditorExport({
   const [showNleModal, setShowNleModal] = useState(false)
   const [nleBusy, setNleBusy] = useState(false)
   const [downloadingMp4, setDownloadingMp4] = useState(false)
-  const pendingDownloadJobRef = useRef<string | null>(null)
+  const [pendingDownloadJobId, setPendingDownloadJobId] = useState<string | null>(null)
 
   const jobs = useMemo(
     () => workspace.jobs.filter(j => j.draft_id === draftId),
@@ -118,18 +118,17 @@ export function useEditorExport({
 
   // Auto-save to disk as soon as a newly triggered Export MP4 job completes!
   useEffect(() => {
-    const pendingId = pendingDownloadJobRef.current
-    if (!pendingId) return
-    const finished = jobs.find(j => j.job_id === pendingId)
+    if (!pendingDownloadJobId) return
+    const finished = jobs.find(j => j.job_id === pendingDownloadJobId)
     if (!finished) return
     if (finished.status === 'completed') {
-      pendingDownloadJobRef.current = null
+      setPendingDownloadJobId(null)
       void triggerDownloadJob(finished.job_id)
     } else if (finished.status === 'failed') {
-      pendingDownloadJobRef.current = null
+      setPendingDownloadJobId(null)
       setError(t(finished.error || '渲染失败'))
     }
-  }, [jobs, triggerDownloadJob, setError])
+  }, [jobs, pendingDownloadJobId, triggerDownloadJob, setError])
 
   const exportAndSaveMp4 = useCallback(async () => {
     if (!dirty && currentJob?.status === 'completed') {
@@ -139,7 +138,7 @@ export function useEditorExport({
     await perform('render', async () => {
       const savedDraft = await saveNow()
       const job = await studioApi.export(projectId, savedDraft.id, savedDraft.revision, savedDraft, variantId)
-      pendingDownloadJobRef.current = job.job_id
+      setPendingDownloadJobId(job.job_id)
       setSearchParams({ ...(variantId && { variant: variantId }), export: job.job_id }, { replace: true })
       refresh()
     })

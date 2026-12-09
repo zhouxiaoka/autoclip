@@ -43,9 +43,11 @@ export function usePublishConnectors({
   userRef.current = user
   const [selected, setSelected] = useState<string[]>([])
   const overviewReqRef = useRef(0)
+  const appliedOverviewVersionRef = useRef(0)
 
   const applyOverview = useCallback((data: ConnectorsOverview, autoSelectPlatform?: string) => {
     overviewReqRef.current += 1
+    appliedOverviewVersionRef.current += 1
     setOverview(data)
     const resolved = resolveOverviewChannels(data, { currentUser: userRef.current, includeBluesky: true })
     setConfigured(resolved.upConfigured)
@@ -83,6 +85,7 @@ export function usePublishConnectors({
   useEffect(() => {
     const session = ++runId.current
     let cancelled = false
+    const startAppliedVersion = appliedOverviewVersionRef.current
     const load = async () => {
       setLoading(true)
       try {
@@ -101,7 +104,7 @@ export function usePublishConnectors({
           uploadPostApi.getConfig(),
           bilibiliApi.getConfig(),
         ])
-        if (cancelled || runId.current !== session) return
+        if (cancelled || runId.current !== session || appliedOverviewVersionRef.current !== startAppliedVersion) return
         setConfigured(cfg.configured)
         setBiliConfigured(bili.configured)
         if (bili.partitions?.length) setBiliPartitions(bili.partitions)
@@ -109,10 +112,11 @@ export function usePublishConnectors({
         let next = ''
         if (cfg.configured) {
           const res = await uploadPostApi.profiles()
-          if (cancelled || runId.current !== session) return
+          if (cancelled || runId.current !== session || appliedOverviewVersionRef.current !== startAppliedVersion) return
           list = res.profiles || []
           next = list.some((p) => p.username === cfg.user) ? cfg.user : (list[0]?.username || cfg.user || '')
         }
+        if (cancelled || runId.current !== session || appliedOverviewVersionRef.current !== startAppliedVersion) return
         setProfiles(list)
         setUser(next)
         const connected = list.find((p) => p.username === next)?.connected_platforms || []
