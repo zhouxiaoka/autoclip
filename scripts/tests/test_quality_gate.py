@@ -144,6 +144,73 @@ class QualityGateTests(unittest.TestCase):
             path.write_text('<testsuite><testcase classname="backend.tests.test_whisper_snapshot_repair" name="test_corrupt_file_is_deleted_and_redownloaded_without_force"><skipped/></testcase></testsuite>')
             self.assertFalse(quality_gate.pytest_skips(path)[0]['allowed'])
 
+    def test_backend_shards_partition_every_test_file_disjointly(self):
+        all_files = sorted((quality_gate.ROOT / 'backend/tests').rglob('test_*.py'))
+        redline_files = sorted((quality_gate.ROOT / 'backend/tests/redline').glob('test_*.py'))
+        shards_all = quality_gate.backend_test_shards(4, exclude_redline=False)
+        self.assertEqual(len(shards_all), 4)
+        flat_all = [p for s in shards_all for p in s]
+        self.assertEqual(len(flat_all), len(set(flat_all)))
+        self.assertEqual(sorted(flat_all), all_files)
+
+        shards_no_rl = quality_gate.backend_test_shards(4, exclude_redline=True)
+        flat_no_rl = [p for s in shards_no_rl for p in s]
+        self.assertEqual(len(flat_no_rl), len(set(flat_no_rl)))
+        self.assertEqual(sorted(flat_no_rl + redline_files), all_files)
+        self.assertTrue(all(len(s) > 0 for s in shards_no_rl))
+
+    def test_parse_shard_validates_bounds(self):
+        self.assertEqual(quality_gate.parse_shard('1/4'), (1, 4))
+        self.assertEqual(quality_gate.parse_shard('4/4'), (4, 4))
+        self.assertIsNone(quality_gate.parse_shard(None))
+        for bad in ('0/4', '5/4', '1/0', 'abc', '1/2/3'):
+            with self.assertRaises(ValueError):
+                quality_gate.parse_shard(bad)
+
+    def test_merge_backend_reports_requires_complete_shards_and_modules(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'backend/tests/redline').mkdir(parents=True)
+            (root / 'backend/tests/test_a.py').write_text('def test_a(): pass\n')
+            (root / 'backend/tests/test_b.py').write_text('def test_b(): pass\n')
+            (root / 'backend/tests/redline/test_rl.py').write_text('def test_rl(): pass\n')
+            sha = 'a' * 40
+            s1 = root / 's1.json'
+            s2 = root / 's2.json'
+            rl = root / 'rl.json'
+            out = root / 'merged.json'
+            s1.write_text(json.dumps({
+                'commit': sha, 'status': 'passed', 'shard': {'index': 1, 'total': 2, 'exclude_redline': True},
+                'checks': [
+                    {'name': 'llm_hot_reload_tests', 'status': 'passed', 'coverage': {'missing_modules': [], 'missing_reload_cases': []}},
+                    {'name': 'backend_tests', 'status': 'passed', 'duration_sec': 12.5, 'skipped_tests': [],
+                     'coverage': {'test_count': 1, 'executed_modules': ['test_a'], 'missing_modules': [], 'missing_reload_cases': []}},
+                ],
+            }))
+            s2.write_text(json.dumps({
+                'commit': sha, 'status': 'passed', 'shard': {'index': 2, 'total': 2, 'exclude_redline': True},
+                'checks': [
+                    {'name': 'backend_tests', 'status': 'passed', 'duration_sec': 10.0, 'skipped_tests': [],
+                     'coverage': {'test_count': 1, 'executed_modules': ['test_b'], 'missing_modules': [], 'missing_reload_cases': []}},
+                ],
+            }))
+            rl.write_text(json.dumps({
+                'commit': sha, 'status': 'passed',
+                'checks': [
+                    {'name': 'redline_backend', 'status': 'passed', 'skipped_tests': [],
+                     'coverage': {'test_count': 1, 'executed_modules': ['test_rl'], 'missing_modules': []}},
+                ],
+            }))
+            with patch('quality_gate.subprocess.check_output', side_effect=[sha, '', sha, '']):
+                self.assertEqual(quality_gate.merge_backend_reports([s1, s2], out, redline_report=rl, root=root), 0)
+                data = json.loads(out.read_text())
+                self.assertEqual(data['status'], 'passed')
+                bt = next(c for c in data['checks'] if c['name'] == 'backend_tests')
+                self.assertEqual(bt['coverage']['missing_modules'], [])
+                self.assertEqual(bt['coverage']['module_count'], 3)
+                # Missing redline_report must fail completeness check
+                self.assertEqual(quality_gate.merge_backend_reports([s1, s2], out, root=root), 1)
+
 
 if __name__ == '__main__':
     unittest.main()

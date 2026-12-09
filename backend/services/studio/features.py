@@ -54,6 +54,7 @@ SAFE_OFF: dict[str, bool | str] = {
     'studio_workbench_v2': False,
     'studio_nle_export_v1': False,
     'studio_hook_studio_v1': False,
+    'studio_labs_visible': False,
     'studio_one_click_launcher_v1': False,
 }
 

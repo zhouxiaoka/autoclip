@@ -691,6 +691,86 @@ def orphaned_ui_components(root: Path = ROOT) -> list[str]:
     return hits
 
 
+def feature_flag_parity(root: Path = ROOT) -> list[str]:
+    """Verify frontend/backend feature-flag defaults, names, and safe_off values stay in lockstep."""
+    defaults_path = root / 'frontend' / 'src' / 'analytics' / 'flags.defaults.json'
+    flags_ts_path = root / 'frontend' / 'src' / 'analytics' / 'flags.ts'
+    features_py_path = root / 'backend' / 'services' / 'studio' / 'features.py'
+    if not (defaults_path.is_file() and flags_ts_path.is_file() and features_py_path.is_file()):
+        return []
+    hits: list[str] = []
+    fe_defaults = json.loads(defaults_path.read_text(encoding='utf-8'))
+
+    # Parse backend DEFAULTS and SAFE_OFF via AST (no runtime import needed).
+    py_tree = ast.parse(features_py_path.read_text(encoding='utf-8'))
+    be_defaults: dict[str, object] = {}
+    be_safe_off: dict[str, object] = {}
+    for node in py_tree.body:
+        target_name = None
+        value_node = None
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            target_name, value_node = node.target.id, node.value
+        elif isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            target_name, value_node = node.targets[0].id, node.value
+        if target_name == 'DEFAULTS' and value_node is not None:
+            be_defaults = ast.literal_eval(value_node)
+        elif target_name == 'SAFE_OFF' and value_node is not None:
+            be_safe_off = ast.literal_eval(value_node)
+
+    # 1. Exact key & value parity between flags.defaults.json and backend features.DEFAULTS
+    for key in sorted(set(fe_defaults) | set(be_defaults)):
+        if key not in be_defaults:
+            hits.append(f'feature_flag_parity: {key} in flags.defaults.json missing from backend/services/studio/features.py DEFAULTS')
+        elif key not in fe_defaults:
+            hits.append(f'feature_flag_parity: {key} in backend/services/studio/features.py DEFAULTS missing from flags.defaults.json')
+        elif type(fe_defaults[key]) is not type(be_defaults[key]) or fe_defaults[key] != be_defaults[key]:
+            hits.append(
+                f'feature_flag_parity: default mismatch for {key}: '
+                f'frontend={fe_defaults[key]!r} vs backend={be_defaults[key]!r}'
+            )
+
+    # 2. Frontend flags.ts FLAG_NAMES & SAFE_OFF parity
+    ts_text = flags_ts_path.read_text(encoding='utf-8')
+    names_match = re.search(r'export\s+const\s+FLAG_NAMES\s*=\s*\[(.*?)\]\s*as\s+const', ts_text, re.DOTALL)
+    if not names_match:
+        hits.append('feature_flag_parity: could not parse FLAG_NAMES in frontend/src/analytics/flags.ts')
+    else:
+        ts_names = set(re.findall(r"['\"]([a-z0-9_]+)['\"]", names_match.group(1)))
+        for key in sorted(ts_names - set(fe_defaults)):
+            hits.append(f'feature_flag_parity: {key} in flags.ts FLAG_NAMES missing from flags.defaults.json')
+        for key in sorted(set(fe_defaults) - ts_names):
+            hits.append(f'feature_flag_parity: {key} in flags.defaults.json missing from flags.ts FLAG_NAMES')
+
+    safe_match = re.search(r'const\s+SAFE_OFF[^=]*=\s*\{(.*?)\}', ts_text, re.DOTALL)
+    if not safe_match:
+        hits.append('feature_flag_parity: could not parse SAFE_OFF in frontend/src/analytics/flags.ts')
+    else:
+        fe_safe_off: dict[str, object] = {}
+        for raw_line in safe_match.group(1).splitlines():
+            line = re.sub(r'//.*$', '', raw_line).strip().rstrip(',').strip()
+            if not line:
+                continue
+            m = re.fullmatch(
+                r"(?:['\"]([a-z0-9_]+)['\"]|([a-z0-9_]+))\s*:\s*(true|false|'[^']*'|\"[^\"]*\")",
+                line,
+            )
+            if not m:
+                hits.append(f'feature_flag_parity: unsupported SAFE_OFF entry in flags.ts: {line}')
+                continue
+            key_name = m.group(1) or m.group(2)
+            raw_v = m.group(3)
+            fe_safe_off[key_name] = True if raw_v == 'true' else (False if raw_v == 'false' else raw_v[1:-1])
+        for key in sorted(set(fe_defaults) & set(be_defaults)):
+            fe_eff = fe_safe_off.get(key, fe_defaults[key])
+            be_eff = be_safe_off.get(key, be_defaults[key])
+            if type(fe_eff) is not type(be_eff) or fe_eff != be_eff:
+                hits.append(
+                    f'feature_flag_parity: safe_off mismatch for {key}: '
+                    f'frontend={fe_eff!r} vs backend={be_eff!r}'
+                )
+    return hits
+
+
 def main() -> int:
     base = os.environ.get('GITHUB_BASE_REF', '')
     if base:
@@ -734,6 +814,9 @@ def main() -> int:
     orphan_hits = orphaned_ui_components()
     if orphan_hits:
         problems.append('新增孤立 UI 组件（0 引用）:\n' + '\n'.join(orphan_hits))
+    flag_hits = feature_flag_parity()
+    if flag_hits:
+        problems.append('前后端 Feature Flag 漂移:\n' + '\n'.join(flag_hits))
     if problems:
         print('\n\n'.join(problems), file=sys.stderr)
         return 1

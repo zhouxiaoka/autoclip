@@ -52,9 +52,57 @@ jobs:
           path: quality/contracts.json
           if-no-files-found: error
 
-  backend:
-    name: Backend tests
+  redline:
+    name: Redline contracts
     runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install video test runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-cjk
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements/requirements-test.txt
+
+      - name: Set up Node for redline frontend tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.22.0"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
+
+      - name: Required red-line contracts (RL)
+        run: python scripts/quality_gate.py --group redline --report quality/redline.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-redline
+          path: quality/redline.json
+          if-no-files-found: error
+
+  backend-shards:
+    name: Backend tests (shard ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -78,38 +126,70 @@ jobs:
           pip install -r requirements.txt
           pip install -r requirements/requirements-test.txt
 
-      - name: Set up Node for model settings round-trip tests and source launcher
+      - name: Set up Node for model settings round-trip tests
         uses: actions/setup-node@v4
         with:
           node-version: "22.22.0"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
 
-      - name: Required red-line contracts (RL)
-        run: python scripts/quality_gate.py --group redline --report quality/redline.json
-
       - name: Report existing Python style debt (advisory)
+        if: matrix.shard == 1
         continue-on-error: true
         run: ruff check backend
 
-      - name: Blocking correctness, ordered hot reload and complete backend suite
+      - name: Blocking correctness and sharded backend suite (${{ matrix.shard }}/4)
         env:
           DASHSCOPE_API_KEY: test_api_key
           LOG_FORMAT: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-        run: python scripts/quality_gate.py --group backend --report quality/backend.json
+        run: python scripts/quality_gate.py --group backend --shard ${{ matrix.shard }}/4 --exclude-redline --report quality/backend-shard-${{ matrix.shard }}.json
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: quality-backend
-          path: |
-            quality/backend.json
-            quality/redline.json
+          name: quality-backend-shard-${{ matrix.shard }}
+          path: quality/backend-shard-${{ matrix.shard }}.json
           if-no-files-found: error
+
+  backend-smoke:
+    name: Wheel and source launcher smoke
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install video test runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-cjk
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements/requirements-test.txt
+
+      - name: Set up Node for source launcher
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.22.0"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
 
       - name: Installed wheel portrait framing smoke
         run: |
-          pip install 'opencv-python-headless>=4.10,<5'
           pip wheel --no-deps --wheel-dir /tmp/autoclip-wheel .
           python scripts/verify_python_wheel.py /tmp/autoclip-wheel/autoclip_mcp-*-py3-none-any.whl --video backend/assets/example/source.mp4 --report /tmp/autoclip-wheel/portrait-report.json
 
@@ -132,6 +212,59 @@ jobs:
       - name: Clean up source smoke
         if: always()
         run: ./scripts/ops/stop_autoclip.sh || true
+
+  backend:
+    name: Backend tests
+    needs: [redline, backend-shards, backend-smoke]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all backend dependencies to succeed
+        env:
+          REDLINE_RESULT: ${{ needs.redline.result }}
+          SHARDS_RESULT: ${{ needs.backend-shards.result }}
+          SMOKE_RESULT: ${{ needs.backend-smoke.result }}
+        run: |
+          echo "redline=${REDLINE_RESULT} backend-shards=${SHARDS_RESULT} backend-smoke=${SMOKE_RESULT}"
+          if [ "${REDLINE_RESULT}" != "success" ] || [ "${SHARDS_RESULT}" != "success" ] || [ "${SMOKE_RESULT}" != "success" ]; then
+            echo "One or more required backend jobs did not succeed."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Download sharded backend and redline quality reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: quality-*
+          path: quality
+          merge-multiple: true
+
+      - name: Verify 100% module coverage and merge quality/backend.json
+        run: |
+          python scripts/quality_gate.py \
+            --merge-reports \
+              quality/backend-shard-1.json \
+              quality/backend-shard-2.json \
+              quality/backend-shard-3.json \
+              quality/backend-shard-4.json \
+            --redline-report quality/redline.json \
+            --report quality/backend.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-backend
+          path: |
+            quality/backend.json
+            quality/redline.json
+          if-no-files-found: error
 
   frontend:
     name: Frontend checks
