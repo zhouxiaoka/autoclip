@@ -957,12 +957,13 @@ class SpeechRecognizer:
             from faster_whisper import WhisperModel  # 延迟导入：运行时安装目录里的包
 
             def load_model(use_device: str, use_compute: str):
+                from backend.core.memory_guard import recommended_whisper_cpu_threads
                 return WhisperModel(
                     str(cached_model) if cached_model else config.model,
                     device=use_device,
                     compute_type=use_compute,
                     download_root=models_dir,
-                    cpu_threads=min(2, os.cpu_count() or 1),
+                    cpu_threads=recommended_whisper_cpu_threads(),
                     num_workers=1,
                 )
 

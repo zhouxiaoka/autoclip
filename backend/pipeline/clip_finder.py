@@ -336,6 +336,9 @@ def _window_is_cjk(rows: list[dict[str, Any]], first: int, last: int) -> bool:
 
 
 def _parse(raw: Any, first: int, last: int, rows, profile: DurationProfile) -> list[dict[str, Any]]:
+    if isinstance(raw, str):
+        from backend.pipeline.json_salvage import salvage_json_payload
+        raw = salvage_json_payload(raw)
     items = (raw or {}).get('clips') if isinstance(raw, dict) else raw
     if not isinstance(items, list):
         raise ValueError('response has no clips list')
