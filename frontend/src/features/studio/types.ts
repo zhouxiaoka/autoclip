@@ -1,7 +1,21 @@
 import type { HtmlTemplateChoice } from './editingStyle'
 import type { AttemptReceipt } from '../../analytics/workflow'
 export type Goal = 'content' | 'highlight' | 'promo'
-export type Language = 'source' | 'zh' | 'en' | 'ja' | 'fa'
+export type AudienceLanguage =
+  | 'zh' | 'zh-Hant' | 'en' | 'ru' | 'ja' | 'ko'
+  | 'es' | 'pt' | 'fr' | 'de' | 'ar' | 'fa'
+  | 'hi' | 'th' | 'uk' | 'vi' | 'id' | 'tr' | 'it' | 'nl' | 'pl'
+export type Language = 'source' | AudienceLanguage
+export interface OutputLanguageSpec {
+  code: AudienceLanguage | string
+  native_name: string
+  prompt_name?: string
+  script?: string
+  rtl?: boolean
+  wrap_mode?: string
+  supports_captions?: boolean
+  supports_post_copy?: boolean
+}
 export type SubtitleStyle = 'clean' | 'bold' | 'box' | 'accent'
 export const subtitleStyles: { value: SubtitleStyle; label: string }[] = [{ value: 'clean', label: '简洁描边' }, { value: 'bold', label: '粗体大字' }, { value: 'box', label: '底色字幕条' }, { value: 'accent', label: '醒目黄字' }]
 export interface SubtitleCue { start: number; end: number; text: string; source_page_id?: string }
@@ -54,7 +68,7 @@ export function patchShot(scene: Scene, time: number, changes: Partial<CropPoint
 export interface Candidate extends Scene { kind: 'visual' | 'legacy' }
 export interface CandidateList { duration: number; candidates: Candidate[]; warnings: string[] }
 export interface Packaging {
-  version: 1; template: 'interview_zh' | 'podcast_en'; audience_language: 'zh' | 'en' | 'ja' | 'fa'; source_language: 'zh' | 'en' | 'ja' | 'fa' | 'other'
+  version: 1; template: 'interview_zh' | 'podcast_en'; audience_language: AudienceLanguage; source_language: AudienceLanguage | 'other'
   title_lines: string[]; title_accent_line: number
   cues: (SubtitleCue & { original: string })[]
   source_cue_line_limit?: number | null
@@ -140,11 +154,13 @@ export interface OutputVariant {
   html_template?: HtmlTemplateChoice
   /** Publish kit: copy written for this platform, and a cover designed (or AI-made) after the render. */
   post?: PostCopy | null
+  language?: AudienceLanguage | null
+  posts_by_language?: Record<string, PostCopy> | null
   cover?: 'design' | 'ai' | null
   cover_job?: { job_id: string; status: 'queued' | 'running' | 'completed' | 'failed'; error?: string } | null
   qa?: QaReport | null
 }
-export interface PostCopy { title: string; description: string; tags: string[] }
+export interface PostCopy { title: string; description: string; tags: string[]; language?: AudienceLanguage | null }
 export interface GenerationState {
   requested_platforms: string[]; branding: { outro_enabled: boolean; outro_version: string }
   auto_start: boolean; status: 'screening' | 'awaiting_confirmation' | 'production' | 'rendering' | 'completed' | 'partial' | 'failed'; not_redone_failed_count?: number; attempt_id?: string
@@ -220,7 +236,7 @@ export interface SourceWindow { start: number; end: number }
 export interface ImportOptions {
   auto_start?: boolean
   platforms?: string[]
-  goal: 'auto' | Goal; language: Language; aspect: Draft['aspect'] | null
+  goal: 'auto' | Goal; language: Language; target_languages?: Language[]; ui_locale?: string; aspect: Draft['aspect'] | null
   duration: number | null; instruction: string
   portrait_style?: 'auto' | 'interview' | 'podcast'
   html_template?: string

@@ -10,6 +10,11 @@ from __future__ import annotations
 from backend.core.failure_codes import UserFacingError
 from backend.core.job_budget import JobDurationExceeded
 from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
+from backend.services.studio.languages import (
+    is_foreign_script_for,
+    prompt_language_label,
+    resolve_output_language,
+)
 import logging
 import re
 import unicodedata
@@ -164,8 +169,8 @@ def fallback(title: str, platform: str, *, language: str | None = None) -> dict[
     rules = RULES.get(platform, RULES['original'])
     target_language = language or rules.language
     text = _clean(title)
-    if target_language == 'en' and FOREIGN_FOR_EN.search(text):
-        text = ''  # never a Chinese title on an English platform; the user fills it in
+    if target_language == 'en' and (platform != 'original' or language == 'en') and is_foreign_script_for('en', text):
+        text = ''  # never leak a non-Latin title onto an English target; the user fills it in
     return {'title': _fit(text, rules.title_max), 'description': '', 'tags': []}
 
 
@@ -212,17 +217,20 @@ def _rejection_reason(error: BaseException, fallback_reason: str) -> str:
 def build_posts(title: str, lines: list[str], platforms: list[str], *, source: str = '',
                 burned_language: str | None = None,
                 requested_language: str | None = None,
+                ui_locale: str | None = None,
                 call: Callable[[str, dict], dict] | None = None) -> dict[str, dict[str, Any]]:
     """{platform: {'title','description','tags'}}; never raises for model problems."""
-    from backend.services.studio.packaging import effective_audience_language, source_language as detect_source_language
+    from backend.services.studio.packaging import source_language as detect_source_language
     platforms = [p for p in dict.fromkeys(platforms) if p in RULES]
     src_lang = detect_source_language(lines)
     platform_languages = {
-        p: effective_audience_language(
-            RULES[p].language,
-            src_lang,
-            burned_language=burned_language,
+        p: resolve_output_language(
             requested_language=requested_language,
+            source_language=src_lang,
+            ui_locale=ui_locale,
+            platform_default_language=RULES[p].language,
+            burned_language=burned_language,
+            force_platform_default_zh=(p != 'original'),
         )
         for p in platforms
     }
@@ -233,9 +241,24 @@ def build_posts(title: str, lines: list[str], platforms: list[str], *, source: s
         return posts
     if call is None:
         from backend.services.studio.intelligence import text_json as call
-    payload = {'title_hint': title, 'source': source, 'lines': text, 'platforms': platforms,
-               'rules': {p: {'language': platform_languages[p], 'title_max': r.title_max, 'description_max': r.description_max,
-                             'tags': f'{r.tags[0]}-{r.tags[1]}', 'style': r.style} for p in platforms for r in [RULES[p]]}}
+    payload = {
+        'title_hint': title,
+        'source': source,
+        'lines': text,
+        'platforms': platforms,
+        'rules': {
+            p: {
+                'language': platform_languages[p],
+                'language_name': prompt_language_label(platform_languages[p]),
+                'title_max': r.title_max,
+                'description_max': r.description_max,
+                'tags': f'{r.tags[0]}-{r.tags[1]}',
+                'style': r.style,
+            }
+            for p in platforms
+            for r in [RULES[p]]
+        },
+    }
     for attempt in range(2):
         reject_reason = ''
         try:
@@ -243,7 +266,7 @@ def build_posts(title: str, lines: list[str], platforms: list[str], *, source: s
             raw, reject_reason = _extract_posts(result, platforms)
             if not isinstance(raw, dict):
                 raise ValueError(reject_reason or 'posts_missing')
-            mixed = []
+            mixed: list[tuple[str, str]] = []
             for platform in platforms:
                 item = raw.get(platform) if isinstance(raw.get(platform), dict) else {}
                 rules = RULES[platform]
@@ -258,18 +281,41 @@ def build_posts(title: str, lines: list[str], platforms: list[str], *, source: s
                     # Keep valid title/tags and do not retry a model just for optional copy.
                     description = ''
                 tags = _tags(item.get('tags'), rules, evidence=text if not source else None)
-                if target_lang == 'en':
-                    # English platforms are English only: a Chinese title is retried, never posted.
-                    if FOREIGN_FOR_EN.search(post_title):
-                        mixed.append(platform)
+                # Script-aware leakage guard driven by LanguageSpec.script:
+                # - Latin targets (e.g. 'en') reject non-Latin titles/descriptions/tags.
+                # - Non-Latin targets (ru/uk/zh/ja/ko/ar/fa/hi/th) reject pure-English titles
+                #   when explicitly requested or matching the spoken source language, while
+                #   preserving short ASCII brand/person hashtags (e.g. #Sora, #OpenAI).
+                spec_is_latin = target_lang == 'en' and (platform != 'original' or requested_language == 'en')
+                enforce_non_latin = (
+                    target_lang != 'en'
+                    and (platform != 'original' or requested_language not in (None, '', 'source'))
+                    and (
+                        (requested_language not in (None, '', 'source'))
+                        or (src_lang == target_lang)
+                    )
+                )
+                if spec_is_latin:
+                    if is_foreign_script_for(target_lang, post_title):
+                        mixed.append((platform, target_lang))
                         continue
-                    description = '' if FOREIGN_FOR_EN.search(description) else description
-                    tags = [tag for tag in tags if not FOREIGN_FOR_EN.search(tag)]
+                    description = '' if is_foreign_script_for(target_lang, description) else description
+                    tags = [tag for tag in tags if not is_foreign_script_for(target_lang, tag)]
+                elif enforce_non_latin:
+                    if is_foreign_script_for(target_lang, post_title):
+                        mixed.append((platform, target_lang))
+                        continue
+                    if is_foreign_script_for(target_lang, description):
+                        if attempt == 0 and description:
+                            mixed.append((platform, target_lang))
+                            continue
+                        description = ''
                 if post_title:
                     posts[platform] = {'title': post_title, 'description': description, 'tags': tags}
             if mixed and attempt == 0:
                 reject_reason = 'mixed_language_title'
-                raise UserFacingError(f'{"、".join(mixed)} 的标题必须是英文，不能有中文')
+                details = '；'.join(f'{p} 必须使用 {prompt_language_label(lang)}' for p, lang in mixed)
+                raise UserFacingError(f'语言不匹配：{details}')
             return posts
         except (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted):
             raise  # a stopped request is not malformed copy to regenerate

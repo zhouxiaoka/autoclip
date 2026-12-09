@@ -113,7 +113,8 @@ def test_captions_are_added_only_when_the_audience_cannot_read_the_burned_ones(l
     sent = []
     response = good_response(segments=[{'from': 0, 'to': 0, 'text': '所以我才进了游戏行业' if zh else 'This is a subtitle'}],
                              title_lines=['好的投资人'] if zh else ['Great investors'])
-    result = packaging.build_packaging(DRAFT, lines, platform_strategy(platform), burned=True, burned_language=burned_language,
+    draft = {**DRAFT, 'language': 'en'} if expect == 'This is a subtitle' else DRAFT
+    result = packaging.build_packaging(draft, lines, platform_strategy(platform), burned=True, burned_language=burned_language,
                                        call=lambda _p, data: sent.append(data) or response)
     assert [c['text'] for c in result['cues']] == ([expect] if expect else [])
     assert sent[0]['translate'] is bool(expect and (expect == 'This is a subtitle' or zh))  # no translation asked for when not shown
@@ -239,7 +240,7 @@ def test_duplicate_translation_ids_cannot_replace_a_missing_caption():
 
 def test_failed_english_translation_does_not_burn_unreadable_chinese():
     zh = [{'start': 0., 'end': 2., 'text': '这是一段原始中文内容，需要翻译'}]
-    result = packaging.build_packaging(DRAFT, zh, platform_strategy('tiktok'), call=lambda *_: {})
+    result = packaging.build_packaging({**DRAFT, 'language': 'en'}, zh, platform_strategy('tiktok'), call=lambda *_: {})
     assert result['fallback'] and result['cues'] == []
 
 

@@ -2957,5 +2957,9 @@
   "约 {{minutes}} 分钟": "~{{minutes}} min",
   "一键单框启动器": "1-Click Single-Box Launcher",
   "本机推荐": "Recommended for this device",
-  "接近 large-v3 准确度，速度提升 4–6 倍，推荐高配电脑使用": "Near large-v3 accuracy at 4–6× faster speed; recommended for high-RAM machines"
+  "接近 large-v3 准确度，速度提升 4–6 倍，推荐高配电脑使用": "Near large-v3 accuracy at 4–6× faster speed; recommended for high-RAM machines",
+  "文案语言": "Copy language",
+  "按此语言重新生成文案": "Regenerate copy in this language",
+  "已按所选语言重新生成文案": "Copy regenerated in the selected language",
+  "文案生成失败，请稍后重试": "Failed to regenerate copy. Please try again."
 }

@@ -2957,5 +2957,9 @@
   "约 {{minutes}} 分钟": "~{{minutes}} min",
   "一键单框启动器": "Launcher con 1 clic",
   "本机推荐": "Consigliato per questo dispositivo",
-  "接近 large-v3 准确度，速度提升 4–6 倍，推荐高配电脑使用": "Precisione vicina a large-v3 con velocità 4–6× superiore; consigliato su PC con molta RAM"
+  "接近 large-v3 准确度，速度提升 4–6 倍，推荐高配电脑使用": "Precisione vicina a large-v3 con velocità 4–6× superiore; consigliato su PC con molta RAM",
+  "文案语言": "Lingua del testo",
+  "按此语言重新生成文案": "Rigenera testo in questa lingua",
+  "已按所选语言重新生成文案": "Testo rigenerato nella lingua selezionata",
+  "文案生成失败，请稍后重试": "Impossibile rigenerare il testo. Riprova più tardi."
 }

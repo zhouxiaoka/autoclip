@@ -2957,5 +2957,9 @@
   "约 {{minutes}} 分钟": "~{{minutes}} phút",
   "一键单框启动器": "Trình khởi chạy 1 chạm",
   "本机推荐": "Khuyên dùng cho thiết bị này",
-  "接近 large-v3 准确度，速度提升 4–6 倍，推荐高配电脑使用": "Độ chính xác gần bằng large-v3, nhanh hơn 4–6 lần; khuyên dùng cho máy cấu hình cao"
+  "接近 large-v3 准确度，速度提升 4–6 倍，推荐高配电脑使用": "Độ chính xác gần bằng large-v3, nhanh hơn 4–6 lần; khuyên dùng cho máy cấu hình cao",
+  "文案语言": "Ngôn ngữ nội dung",
+  "按此语言重新生成文案": "Tạo lại nội dung theo ngôn ngữ này",
+  "已按所选语言重新生成文案": "Đã tạo lại nội dung theo ngôn ngữ đã chọn",
+  "文案生成失败，请稍后重试": "Tạo nội dung thất bại. Vui lòng thử lại sau."
 }

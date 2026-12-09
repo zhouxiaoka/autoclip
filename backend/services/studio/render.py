@@ -49,42 +49,18 @@ def _mask_captions(graph, band):
 
 def _needs_translation(language, hook, entries):
     """Skip the model call when the hook and captions are already in the target language."""
-    from backend.services.studio.models import SUPPORTED_LANGUAGES
-    from backend.services.studio.packaging import (
-        ARABIC_SCRIPT, CJK, CYRILLIC, DEVANAGARI, HANGUL, KANA, LATIN, THAI,
-        foreign_for, source_language,
-    )
-    if language not in SUPPORTED_LANGUAGES:
+    from backend.services.studio.languages import needs_script_translation, normalize_language
+    from backend.services.studio.packaging import source_language
+
+    norm = normalize_language(language)
+    if not norm:
         return True
-    if entries and source_language([e.get('text', '') for e in entries]) != language:
+    if entries:
+        detected = normalize_language(source_language([e.get('text', '') for e in entries]))
+        if detected != norm:
+            return True
+    if hook and needs_script_translation(norm, hook):
         return True
-    if hook:
-        if language == 'en' and foreign_for('en', hook):
-            return True
-        if language == 'zh' and not CJK.search(hook):
-            return True
-        if language == 'ja' and not (CJK.search(hook) or KANA.search(hook)):
-            return True
-        if language in ('fa', 'ar'):
-            arabic_count = len(ARABIC_SCRIPT.findall(hook))
-            if not arabic_count or len(LATIN.findall(hook)) >= arabic_count:
-                return True
-        if language in ('ru', 'uk'):
-            cyr_count = len(CYRILLIC.findall(hook))
-            if not cyr_count or len(LATIN.findall(hook)) >= cyr_count:
-                return True
-        if language == 'ko':
-            ko_count = len(HANGUL.findall(hook))
-            if not ko_count or len(LATIN.findall(hook)) >= ko_count:
-                return True
-        if language == 'hi':
-            hi_count = len(DEVANAGARI.findall(hook))
-            if not hi_count or len(LATIN.findall(hook)) >= hi_count:
-                return True
-        if language == 'th':
-            th_count = len(THAI.findall(hook))
-            if not th_count or len(LATIN.findall(hook)) >= th_count:
-                return True
     return False
 
 

@@ -18,7 +18,15 @@ from backend.core.job_budget import (JobDurationExceeded, budget_expired, clip_j
                                      clip_job_read_timeout, clip_step_budget)
 from backend.core.llm_stream import buffered_completion
 from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted, checkpoint
-from backend.services.studio.models import Packaging, SUPPORTED_LANGUAGES
+from backend.services.studio.languages import (
+    LANGUAGE_NAMES,
+    SUPPORTED_LANGUAGES,
+    TITLE_LIMITS as TITLE_LIMIT,
+    is_foreign_script_for,
+    resolve_output_language,
+    wrap_mode_for,
+)
+from backend.services.studio.models import Packaging
 
 logger = logging.getLogger(__name__)
 
@@ -43,15 +51,7 @@ def foreign_for(audience: str, text: str) -> bool:
     """Text an English-platform viewer cannot read: non-Latin scripts."""
     if audience != 'en' or not text:
         return False
-    return bool(
-        CJK.search(text)
-        or KANA.search(text)
-        or HANGUL.search(text)
-        or CYRILLIC.search(text)
-        or ARABIC_SCRIPT.search(text)
-        or DEVANAGARI.search(text)
-        or THAI.search(text)
-    )
+    return is_foreign_script_for('en', text)
 
 
 
@@ -81,18 +81,6 @@ def _items(value) -> list[dict]:
     # Model lists sometimes hold bare strings or come back as one object: keep only the objects.
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 LATIN = re.compile(r'[A-Za-z]')
-TITLE_LIMIT = {
-    'zh': 12, 'en': 36, 'ja': 16, 'fa': 36, 'ko': 20, 'th': 28, 'hi': 32,
-    'ru': 36, 'uk': 36, 'ar': 36, 'pt': 36, 'es': 36, 'fr': 36, 'de': 36,
-    'it': 36, 'id': 36, 'tr': 36, 'vi': 36, 'pl': 36, 'nl': 36,
-}
-LANGUAGE_NAMES = {
-    'zh': '简体中文', 'en': 'English', 'ja': '日本語', 'fa': 'فارسی',
-    'ru': 'Русский', 'uk': 'Українська', 'ko': '한국어', 'ar': 'العربية',
-    'hi': 'हिन्दी', 'th': 'ไทย', 'pt': 'Português', 'es': 'Español',
-    'fr': 'Français', 'de': 'Deutsch', 'it': 'Italiano', 'id': 'Bahasa Indonesia',
-    'tr': 'Türkçe', 'vi': 'Tiếng Việt', 'pl': 'Polski', 'nl': 'Nederlands',
-}
 _LATIN_UNIQUE_RE = {
     'vi': re.compile(r'[ăđơưĂĐƠƯạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỷỹỵ]'),
     'tr': re.compile(r'[ğşĞŞıİ]'),
@@ -289,19 +277,22 @@ def effective_audience_language(
     *,
     burned_language: str | None = None,
     requested_language: str | None = None,
+    ui_locale: str | None = None,
 ) -> str:
     """Resolve the audience language for packaging, post copy, and titles.
 
-    An explicit user language override (`zh`, `en`, `ja`, `fa`, `ru`, ...) always wins over the
-    platform default. Otherwise, preserve the detected spoken language on global English-default
-    platforms (except Chinese, which translates for English-audience platforms unless explicitly
-    requested, and unless burned English captions already target English viewers).
+    Delegates to the canonical `resolve_output_language()` policy in `languages.py`:
+    1. Explicit `requested_language` (not `'source'`) always wins.
+    2. Default `'source'` preserves detected `src` across all platforms.
+    3. Unknown/no-speech falls back to `ui_locale`, `burned_language`, then `strategy_audience`.
     """
-    if requested_language in SUPPORTED_LANGUAGES:
-        return requested_language
-    if strategy_audience == 'en' and src in SUPPORTED_LANGUAGES and src not in ('zh', 'en') and burned_language != 'en':
-        return src
-    return strategy_audience
+    return resolve_output_language(
+        requested_language=requested_language,
+        source_language=src,
+        ui_locale=ui_locale,
+        platform_default_language=strategy_audience,
+        burned_language=burned_language,
+    )
 
 
 def draft_lines(entries: list[dict[str, Any]], scenes: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -340,7 +331,7 @@ def _fallback_title(draft: dict[str, Any], language: str) -> list[str]:
     own = detected if detected in TITLE_LIMIT else 'en'
     from backend.services.studio.caption_layout import lines_for
     title_lim = TITLE_LIMIT.get(own, 36)
-    wrap = lambda t: lines_for(t, title_lim) if own in ('zh', 'ja') else textwrap.wrap(t, width=title_lim, break_long_words=True)  # noqa: E731
+    wrap = lambda t: lines_for(t, title_lim) if wrap_mode_for(own) == 'cjk_char' else textwrap.wrap(t, width=title_lim, break_long_words=True)  # noqa: E731
     # Keep whole clauses: two lines of the first clauses read better than a line cut mid-phrase.
     clauses = [c for c in re.split(r'(?<=[，。：；！？、,:;!?—،؛؟])', text) if c.strip()]
     kept = ''
@@ -791,11 +782,11 @@ def _validated(result, lines, base, translate, burned, known_names, draft, avoid
         # Models often return one long line: keep their wording when it fits two lines, breaking
         # Chinese at punctuation / natural joints and Latin at spaces, never through a word.
         from backend.services.studio.caption_layout import lines_for
-        joined = ('' if audience in ('zh', 'ja', 'th') else ' ').join(titles)
-        cap = 16 if audience == 'zh' else (20 if audience == 'ja' else 40)
+        joined = ('' if wrap_mode_for(audience) in ('cjk_char', 'thai_cluster') else ' ').join(titles)
+        cap = 16 if audience in ('zh', 'zh-Hant') else (20 if audience == 'ja' else 40)
         chars = min(cap, max(limit, len(joined) / 2 + 4))  # balanced two lines with slack for word boundaries
         # lines_for works in display width (CJK 1, Latin 0.55); convert the character budget.
-        rewrapped = lines_for(joined, chars if audience in ('zh', 'ja') else chars * 0.55)
+        rewrapped = lines_for(joined, chars if wrap_mode_for(audience) == 'cjk_char' else chars * 0.55)
         titles = rewrapped if 0 < len(rewrapped) <= 2 and all(len(t) <= cap for t in rewrapped) else []
     if not titles:
         titles = [line for line in _fallback_title(draft, audience) if not foreign_for(audience, line)]
