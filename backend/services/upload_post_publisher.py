@@ -172,7 +172,7 @@ def _raise_for_response(resp: Any, what: str) -> dict[str, Any]:
         payload = resp.json()
     except ValueError:
         payload = {"raw": (resp.text or "")[:500]}
-    if resp.status_code >= 400:
+    if resp.status_code < 200 or resp.status_code >= 300:
         msg = _payload_message(payload)
         if resp.status_code == 401:
             msg = msg or "API Key 无效或已过期"

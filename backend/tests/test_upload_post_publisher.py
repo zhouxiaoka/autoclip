@@ -214,6 +214,11 @@ def test_publish_clip_maps_http_errors(data_dir, monkeypatch):
     session = _Session([_Resp(200, {"success": False, "error": "tiktok_privacy_unavailable"})])
     with pytest.raises(up.UploadPostError, match="tiktok_privacy_unavailable"):
         up.publish_clip(up.PublishRequest("p1", "2", ["tiktok"]), config=cfg, session=session)
+    for redirect_status in (307, 308):
+        session = _Session([_Resp(redirect_status, None, text="")])
+        with pytest.raises(up.UploadPostError, match=f"HTTP {redirect_status}") as redir_exc:
+            up.publish_clip(up.PublishRequest("p1", "2", ["tiktok"]), config=cfg, session=session)
+        assert redir_exc.value.status_code == redirect_status
     assert up.list_records("p1") == []  # 失败不落记录
 
 
