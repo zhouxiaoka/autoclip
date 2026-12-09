@@ -169,8 +169,8 @@ def fallback(title: str, platform: str, *, language: str | None = None) -> dict[
     rules = RULES.get(platform, RULES['original'])
     target_language = language or rules.language
     text = _clean(title)
-    if is_foreign_script_for(target_language, text):
-        text = ''  # never leak a foreign script when target_language requires a different script
+    if target_language == 'en' and (platform != 'original' or language == 'en') and is_foreign_script_for('en', text):
+        text = ''  # never leak a non-Latin title onto an English target; the user fills it in
     return {'title': _fit(text, rules.title_max), 'description': '', 'tags': []}
 
 

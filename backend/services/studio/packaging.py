@@ -48,8 +48,10 @@ THAI = re.compile(r'[\u0E00-\u0E7F]')
 
 
 def foreign_for(audience: str, text: str) -> bool:
-    """Script-aware leakage check delegated to the single-source language registry."""
-    return is_foreign_script_for(audience, text)
+    """Text an English-platform viewer cannot read: non-Latin scripts."""
+    if audience != 'en' or not text:
+        return False
+    return is_foreign_script_for('en', text)
 
 
 
