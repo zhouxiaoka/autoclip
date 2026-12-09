@@ -4,7 +4,8 @@ import { Btn, Dialog } from '../../ui'
 import ImportPreferences from './ImportPreferences'
 import PlatformPicker from './PlatformPicker'
 import { errorText, studioApi } from './api'
-import { defaultImportOptions, languages, type ImportPlan, type ImportOptions } from './types'
+import { useOutputLanguages } from './outputLanguages'
+import { defaultImportOptions, type ImportPlan, type ImportOptions } from './types'
 
 interface Props {
   projectId: string
@@ -17,7 +18,9 @@ interface Props {
 }
 
 export default function PlanEditDialog({ projectId, plan, remake, initialPlatforms, existingPlatforms, onClose, onSubmitted }: Props) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const uiLocale = i18n?.language
+  const outputLanguages = useOutputLanguages(uiLocale)
   const [platforms, setPlatforms] = useState<string[]>(() => {
     if (initialPlatforms?.length) return initialPlatforms
     if (existingPlatforms?.length) return existingPlatforms
@@ -46,13 +49,14 @@ export default function PlanEditDialog({ projectId, plan, remake, initialPlatfor
       if (remake) {
         await studioApi.correctPlan(projectId, {
           ...value,
+          ...(value.ui_locale || uiLocale ? { ui_locale: value.ui_locale || uiLocale } : {}),
           goal: 'auto',
           aspect: null,
           platforms,
           auto_start: true,
         })
       } else {
-        await studioApi.correctPlan(projectId, { ...value, auto_start: false })
+        await studioApi.correctPlan(projectId, { ...value, ...(value.ui_locale || uiLocale ? { ui_locale: value.ui_locale || uiLocale } : {}), auto_start: false })
       }
       onSubmitted()
     } catch (err) {
@@ -73,7 +77,8 @@ export default function PlanEditDialog({ projectId, plan, remake, initialPlatfor
         <label className="studio-field">{t('文字语言')}
           <select aria-label={t('文字语言')} disabled={busy} value={value.language}
             onChange={e => setValue({ ...value, language: e.target.value as ImportOptions['language'] })}>
-            {languages.map(l => <option key={l.value} value={l.value}>{l.value === 'source' ? t('沿用素材语言（推荐）') : l.label}</option>)}
+            <option value="source">{t('沿用素材语言（推荐）')}</option>
+            {outputLanguages.map(l => <option key={l.code} value={l.code}>{l.native_name}</option>)}
           </select>
         </label>
         <label className="studio-field">{t('补充要求')}

@@ -57,6 +57,7 @@ test('unified redo dialog submits platform auto-start in-place while manual plan
     './ImportPreferences': { default: () => null },
     './PlatformPicker': { default: ({ value }) => { pickedPlatforms = value; return null } },
     './types': { defaultImportOptions: { goal: 'auto', language: 'source', aspect: null, duration: null, instruction: '' }, languages: [{ value: 'source', label: '原语言' }, { value: 'en', label: 'English' }] },
+    './outputLanguages': { useOutputLanguages: () => [{ code: 'zh', native_name: '简体中文' }, { code: 'en', native_name: 'English' }] },
     './api': { studioApi: { correctPlan: async (id, body) => calls.push({ id, body }) }, errorText: String },
   }).default
   const plan = {

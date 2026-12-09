@@ -5,7 +5,9 @@ import { packagingLabel, packagingFallbackHint } from './packagingLabel'
 import type { Draft, Packaging } from './types'
 import { effectiveSubtitles } from './subtitleState'
 
-const TITLE_MAX: Record<Packaging['audience_language'], number> = { zh: 12, en: 36, ja: 16, fa: 36 }
+const TITLE_MAX: Partial<Record<Packaging['audience_language'], number>> = {
+  zh: 12, 'zh-Hant': 12, en: 36, ja: 16, fa: 36, ko: 20, th: 28, hi: 32,
+}
 const STYLES: Record<Packaging['template'], { value: NonNullable<Packaging['style']>; label: string }[]> = {
   interview_zh: [{ value: 'classic', label: '经典' }, { value: 'boxed', label: '字幕条' }, { value: 'spotlight', label: '聚焦' }],
   podcast_en: [{ value: 'pop', label: '跳字' }, { value: 'boxed', label: '字幕条' }, { value: 'cinematic', label: '电影感' }],
@@ -19,7 +21,7 @@ export default function PackagingSettings({ draft, patch }: { draft: Draft; patc
   const packaging = draft.packaging
   if (!packaging) return null
   const fallbackHint = packagingFallbackHint(packaging, [], effectiveSubtitles(draft))
-  const max = TITLE_MAX[packaging.audience_language]
+  const max = TITLE_MAX[packaging.audience_language] ?? 36
   const lines = [packaging.title_lines[0] ?? '', packaging.title_lines[1] ?? '']
   const update = (changes: Partial<Packaging>) => patch({ packaging: { ...packaging, ...changes } })
   const setLine = (index: number, value: string) => {

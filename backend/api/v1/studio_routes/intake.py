@@ -226,11 +226,14 @@ async def inspect_url(body: InspectUrlBody):
 
 @router.get("/capabilities")
 def capabilities():
+    from backend.services.studio.languages import SUPPORTED_LANGUAGES, output_languages_catalog
+
     s = _studio()
     return {
         "visual_analysis": s.intelligence.ready(),
         "visual_model": s.intelligence.visual_config()[2],
-        "languages": ["source", "zh", "en", "ja", "fa"],
+        "languages": ["source", *SUPPORTED_LANGUAGES],
+        "output_languages": output_languages_catalog(),
     }
 
 

@@ -452,6 +452,10 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
         if use_html and chosen:
             draft = draft.model_copy(update={'html_template': chosen})
         derived_drafts.append(draft.model_dump())
+        from backend.services.studio.languages import normalize_language, post_copy_key
+
+        resolved_lang = normalize_language(draft.language)
+        variant_post = posts.get((_j._content_key(value), strategy_id))
         variants.append({
             'id': uuid.uuid4().hex, 'draft_id': draft.id, 'draft_revision': draft.revision,
             'strategy_id': strategy_id, 'strategy_version': 1, 'branding': branding,
@@ -459,7 +463,13 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
             **({_j.SCORE_KEY: scores[source_id]} if source_id in scores else {}),
             **({'trimmed_to_sec': trimmed} if trimmed else {}),
             **({'framing': framed} if framed else {}),
-            **({'post': posts[_j._content_key(value), strategy_id]} if (_j._content_key(value), strategy_id) in posts else {}),
+            **({'language': resolved_lang} if resolved_lang else {}),
+            **({'post': variant_post} if variant_post is not None else {}),
+            **(
+                {'posts_by_language': {post_copy_key(strategy_id, resolved_lang): variant_post}}
+                if (variant_post is not None and resolved_lang)
+                else {}
+            ),
             **({'html_template': chosen} if use_html else {}),
         })
     _j._queue_best_first(variants)

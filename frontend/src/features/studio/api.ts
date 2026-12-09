@@ -131,7 +131,7 @@ export const studioApi = {
   /* the install-recovery probe (probeConfig: one attempt, READINESS_TIMEOUT_MS, the round's
 signal); every HTTP answer (even a 500) is seen. */
   readinessProbe: (signal: AbortSignal): Promise<ImportReadiness> => api.get('/studio/readiness', probeConfig(signal)),
-  capabilities: (): Promise<{ visual_analysis: boolean; visual_model: string }> => api.get('/studio/capabilities'),
+  capabilities: (): Promise<{ visual_analysis: boolean; visual_model: string; languages?: string[]; output_languages?: import('./types').OutputLanguageSpec[] }> => api.get('/studio/capabilities'),
   platformStrategies: (): Promise<{ strategies: PlatformStrategySummary[] }> => api.get('/studio/platform-strategies'),
   retryOutputVariant: (pid: string, variantId: string): Promise<OutputVariant> =>
     // #419: the one retry command. The backend validates the parent and returns the attempt receipt;
@@ -154,6 +154,7 @@ signal); every HTTP answer (even a 500) is seen. */
   updateExportPost: (pid: string, jobId: string, post: PostCopy): Promise<PostCopy> => observeStudioOperation('studio_post_save', () => api.put(`/studio/${pid}/jobs/${jobId}/post`, post), undefined, workflow.context(pid)),
   variantKit: (pid: string, variantId: string) => `${api.defaults.baseURL}/studio/${pid}/output-variants/${variantId}/kit`,
   updateVariantPost: (pid: string, variantId: string, post: PostCopy): Promise<PostCopy> => observeStudioOperation('studio_post_save', () => api.put(`/studio/${pid}/output-variants/${variantId}/post`, post), undefined, workflow.context(pid)),
+  regenerateVariantPost: (pid: string, variantId: string, body: { language?: string; target_languages?: string[]; ui_locale?: string }): Promise<PostCopy> => observeStudioOperation('studio_post_save', () => api.post(`/studio/${pid}/output-variants/${variantId}/post/regenerate`, body), undefined, workflow.context(pid)),
   variantCoverDesign: (pid: string, variantId: string): Promise<CoverView> => api.get(`/studio/${pid}/output-variants/${variantId}/cover/design`),
   redesignVariantCover: (pid: string, variantId: string, body?: { title?: string; design: CoverDesign; allow_reference_once?: boolean }): Promise<NonNullable<OutputVariant['cover_job']>> => observeStudioOperation('studio_cover_redesign', () => api.post(`/studio/${pid}/output-variants/${variantId}/cover/regenerate`, body), (job: NonNullable<OutputVariant['cover_job']>, props) => {
     workflow.watch('studio-cover', job.job_id, pid, undefined, props)

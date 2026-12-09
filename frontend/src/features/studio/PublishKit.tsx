@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
 import { message } from 'antd'
-import { t } from '../../i18n'
+import i18n, { t } from '../../i18n'
 import { Btn, Dialog, Icon } from '../../ui'
 import { openExternalLink } from '../../utils/externalLinks'
 import { studioApi } from './api'
+import { useOutputLanguages } from './outputLanguages'
 import { copyText } from './outputShare'
 import { isDesktopDownload, revealInFolder, saveLocalFile, saveStudioExport } from './nativeDownload'
 import type { OutputVariant, PostCopy, RenderJob } from './types'
@@ -30,6 +31,10 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
   const [saving, setSaving] = useState(false)
   const [packing, setPacking] = useState(false)
   const [launching, setLaunching] = useState(false)
+  const uiLocale = i18n?.language
+  const outputLanguages = useOutputLanguages(uiLocale)
+  const [copyLanguage, setCopyLanguage] = useState<string>(() => variant?.language || post.language || outputLanguages[0]?.code || 'en')
+  const [regeneratingCopy, setRegeneratingCopy] = useState(false)
   const savedVideoPathRef = useRef<{ jobId: string; path: string } | null>(null)
   const combined = useFlag('publish_pack_v2') === 'combined' && !!variant
   const jobId = job.job_id
@@ -61,6 +66,22 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
   const copy = async () => {
     if (await copyText(postCaption(post))) { markOutputTaken(projectId); onCopied(); message.success(t('发布文案已复制')) }
     else message.error(t('复制失败，请稍后重试'))
+  }
+  const regenerateCopy = async () => {
+    if (!variant || regeneratingCopy || !copyLanguage) return
+    setRegeneratingCopy(true)
+    try {
+      const next = await studioApi.regenerateVariantPost(projectId, variant.id, {
+        language: copyLanguage,
+        ...(uiLocale ? { ui_locale: uiLocale } : {}),
+      })
+      onPostChange(next)
+      message.success(t('已按所选语言重新生成文案'))
+    } catch {
+      message.error(t('文案生成失败，请稍后重试'))
+    } finally {
+      setRegeneratingCopy(false)
+    }
   }
   const kitPath = variant ? `/studio/${projectId}/output-variants/${variant.id}/kit` : `/studio/${projectId}/jobs/${jobId}/kit`
   const saveCombined = async () => {
@@ -178,6 +199,25 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
         {post.description && <p className="studio-post-desc">{post.description}</p>}
         {post.tags.length > 0 && <p className="studio-post-tags" title={post.tags.map(tag => `#${tag}`).join(' ')}>{post.tags.map(tag => `#${tag}`).join(' ')}</p>}
       </div>
+      {variant && variant.status === 'completed' && (
+        <div className="studio-post-lang-switch" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0 10px', flexWrap: 'wrap' }}>
+          <select
+            className="ac-input"
+            style={{ width: 160, height: 30, fontSize: 13 }}
+            aria-label={t('文案语言')}
+            disabled={regeneratingCopy}
+            value={copyLanguage}
+            onChange={(e) => setCopyLanguage(e.target.value)}
+          >
+            {outputLanguages.map((lang) => (
+              <option key={lang.code} value={lang.code}>{lang.native_name}</option>
+            ))}
+          </select>
+          <Btn size="sm" variant="text" loading={regeneratingCopy} onClick={() => void regenerateCopy()}>
+            {t('按此语言重新生成文案')}
+          </Btn>
+        </div>
+      )}
     <div className="studio-post-actions">
       {launcherUrl && variant && (
         <Btn size="sm" variant="cta" loading={launching} onClick={() => void launchCreator()}>

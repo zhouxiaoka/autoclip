@@ -3,6 +3,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from backend.services.studio.languages import (
+    SUPPORTED_LANGUAGES,
+    normalize_language,
+    normalize_target_languages,
+)
 from backend.services.studio.templates import registry as template_registry
 from backend.services.studio.templates.spec import HTML_TEMPLATE_IDS
 
@@ -17,27 +22,31 @@ def _without_removed_caption_keys(value, keys: frozenset[str]):
         return {key: item for key, item in value.items() if key not in keys}
     return value
 
+
+def _coerce_language(value, *, allow_source: bool = False):
+    if value is None or not isinstance(value, str):
+        return value
+    norm = normalize_language(value, allow_source=allow_source)
+    return norm if norm is not None else value
+
+
 Goal = Literal['content', 'highlight', 'promo']
-SUPPORTED_LANGUAGES = (
-    'zh', 'en', 'ja', 'fa',
-    'ru', 'uk', 'ko', 'ar', 'hi', 'th',
-    'pt', 'es', 'fr', 'de', 'it', 'id', 'tr', 'vi', 'pl', 'nl',
-)
 AudienceLanguage = Literal[
-    'zh', 'en', 'ja', 'fa',
-    'ru', 'uk', 'ko', 'ar', 'hi', 'th',
-    'pt', 'es', 'fr', 'de', 'it', 'id', 'tr', 'vi', 'pl', 'nl',
+    'zh', 'zh-Hant', 'en', 'ru', 'ja', 'ko',
+    'es', 'pt', 'fr', 'de', 'ar', 'fa',
+    'hi', 'th', 'uk', 'vi', 'id', 'tr', 'it', 'nl', 'pl',
 ]
 SourceLanguage = Literal[
-    'zh', 'en', 'ja', 'fa',
-    'ru', 'uk', 'ko', 'ar', 'hi', 'th',
-    'pt', 'es', 'fr', 'de', 'it', 'id', 'tr', 'vi', 'pl', 'nl',
+    'zh', 'zh-Hant', 'en', 'ru', 'ja', 'ko',
+    'es', 'pt', 'fr', 'de', 'ar', 'fa',
+    'hi', 'th', 'uk', 'vi', 'id', 'tr', 'it', 'nl', 'pl',
     'other',
 ]
 Language = Literal[
-    'source', 'zh', 'en', 'ja', 'fa',
-    'ru', 'uk', 'ko', 'ar', 'hi', 'th',
-    'pt', 'es', 'fr', 'de', 'it', 'id', 'tr', 'vi', 'pl', 'nl',
+    'source',
+    'zh', 'zh-Hant', 'en', 'ru', 'ja', 'ko',
+    'es', 'pt', 'fr', 'de', 'ar', 'fa',
+    'hi', 'th', 'uk', 'vi', 'id', 'tr', 'it', 'nl', 'pl',
 ]
 
 class Preferences(BaseModel):
@@ -46,6 +55,11 @@ class Preferences(BaseModel):
     language: Language = 'source'
     aspect: Literal['original', 'portrait', 'landscape'] = 'original'
     duration: int = Field(30, ge=10, le=120)
+
+    @field_validator('language', mode='before')
+    @classmethod
+    def _norm_lang(cls, value):
+        return _coerce_language(value, allow_source=True)
 
 class CropPoint(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
@@ -281,6 +295,11 @@ class Draft(BaseModel):
     # Reserved multi-track audio stems (e.g. Seed Audio 1.5 translated dubbing / SFX / BGM).
     audio_tracks: list[AudioTrack] | None = Field(default=None, max_length=12)
 
+    @field_validator('language', mode='before')
+    @classmethod
+    def _norm_draft_language(cls, value):
+        return _coerce_language(value, allow_source=True)
+
     @field_validator('html_template')
     @classmethod
     def valid_draft_template(cls, value: str | None) -> str | None:
@@ -315,6 +334,11 @@ class DuplicateDraft(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     language: Language
 
+    @field_validator('language', mode='before')
+    @classmethod
+    def _norm_dup_language(cls, value):
+        return _coerce_language(value, allow_source=True)
+
     @model_validator(mode='after')
     def valid_title(self):
         self.title = self.title.strip()
@@ -340,6 +364,35 @@ class PostCopy(BaseModel):
     title: str = Field(default='', max_length=100)
     description: str = Field(default='', max_length=2000)
     tags: list[str] = Field(default_factory=list, max_length=12)
+    language: AudienceLanguage | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @field_validator('language', mode='before')
+    @classmethod
+    def _norm_post_language(cls, value):
+        return _coerce_language(value, allow_source=False)
+
+
+class RegeneratePostCopyRequest(BaseModel):
+    """Regenerate publish copy in a chosen language without re-rendering video."""
+    model_config = ConfigDict(extra='forbid')
+    language: AudienceLanguage | None = None
+    target_languages: list[AudienceLanguage] | None = Field(default=None, max_length=21)
+    ui_locale: str | None = Field(default=None, max_length=32)
+
+    @field_validator('language', mode='before')
+    @classmethod
+    def _norm_regen_lang(cls, value):
+        return _coerce_language(value, allow_source=False)
+
+    @field_validator('target_languages', mode='before')
+    @classmethod
+    def _norm_regen_langs(cls, value):
+        if isinstance(value, list):
+            return [_coerce_language(item, allow_source=False) for item in value]
+        return value
+
+    def resolved_target_languages(self) -> list[str]:
+        return normalize_target_languages(self.language, self.target_languages)
 
 
 class CoverJob(BaseModel):
@@ -388,6 +441,9 @@ class OutputVariant(BaseModel):
     framing: Literal['speaker', 'full_frame', 'full_frame_pending', 'full_frame_captions'] | None = None
     # Publish kit: copy written during production, cover designed after the render.
     post: PostCopy | None = None
+    # Expansion seam #3: explicit resolved language + multi-language post copy map (keyed by platform:lang).
+    language: AudienceLanguage | None = Field(default=None, exclude_if=lambda value: value is None)
+    posts_by_language: dict[str, PostCopy] | None = Field(default=None, exclude_if=lambda value: value is None)
     cover: Literal['design', 'ai'] | None = None
     cover_job: CoverJob | None = None
     # A backup whose preparation failed or was interrupted: retrying prepares it again instead of
@@ -410,6 +466,11 @@ class OutputVariant(BaseModel):
     html_fallback: Literal['rank', 'aspect_mismatch'] | None = None
     # The import choice, kept when this clip renders classic because it was not in the top three.
     requested_template: str | None = None
+
+    @field_validator('language', mode='before')
+    @classmethod
+    def _norm_variant_language(cls, value):
+        return _coerce_language(value, allow_source=False)
 
     @field_validator('html_template', 'requested_template')
     @classmethod
@@ -437,6 +498,10 @@ class ImportOptions(BaseModel):
     goal: Literal['auto', 'content', 'highlight', 'promo'] = 'auto'
     replay_source: Literal['obs', 'twitch_archive', 'youtube_file', 'twitch_file', 'kick_file', 'discord_file', 'other_file'] | None = None
     language: Language = 'source'
+    # Expansion seam #1: array-compatible target languages (normalized alongside `language`).
+    target_languages: list[Language] | None = Field(default=None, max_length=21)
+    # Active frontend UI locale used as no-speech/unknown-source fallback.
+    ui_locale: str | None = Field(default=None, max_length=32)
     aspect: Literal['original', 'portrait', 'landscape'] | None = None
     duration: int | None = Field(default=None, ge=10, le=120)
     instruction: str = Field(default='', max_length=1000)
@@ -452,6 +517,18 @@ class ImportOptions(BaseModel):
     branding: BrandingOptions = Field(default_factory=BrandingOptions)
     source_window: SourceWindow | None = None
 
+    @field_validator('language', mode='before')
+    @classmethod
+    def _norm_import_language(cls, value):
+        return _coerce_language(value, allow_source=True)
+
+    @field_validator('target_languages', mode='before')
+    @classmethod
+    def _norm_import_target_languages(cls, value):
+        if isinstance(value, list):
+            return [_coerce_language(item, allow_source=True) for item in value]
+        return value
+
     @field_validator('html_template', 'recommended_template')
     @classmethod
     def valid_import_template(cls, value: str | None) -> str | None:
@@ -463,7 +540,15 @@ class ImportOptions(BaseModel):
     def unique_platforms(self):
         from backend.services.platform_strategy import normalize_platform_ids
         self.platforms = normalize_platform_ids(self.platforms)
+        if self.target_languages:
+            normalized = normalize_target_languages(self.language, self.target_languages)
+            self.target_languages = normalized  # type: ignore[assignment]
+            if self.language == 'source' and normalized:
+                self.language = normalized[0]  # type: ignore[assignment]
         return self
+
+    def resolved_target_languages(self) -> list[str]:
+        return normalize_target_languages(self.language, self.target_languages)
 
 
 class AppendPlatformsRequest(BaseModel):
@@ -484,13 +569,32 @@ class ConfirmPlan(BaseModel):
     plan_id: str = Field(min_length=1, max_length=100)
     goals: list[Goal] = Field(min_length=1, max_length=3)
     language: Language | None = None
+    target_languages: list[Language] | None = Field(default=None, max_length=21)
+    ui_locale: str | None = Field(default=None, max_length=32)
     aspect: Literal['original', 'portrait', 'landscape'] | None = None
     duration: int | None = Field(default=None, ge=10, le=120)
+
+    @field_validator('language', mode='before')
+    @classmethod
+    def _norm_confirm_language(cls, value):
+        return _coerce_language(value, allow_source=True)
+
+    @field_validator('target_languages', mode='before')
+    @classmethod
+    def _norm_confirm_target_languages(cls, value):
+        if isinstance(value, list):
+            return [_coerce_language(item, allow_source=True) for item in value]
+        return value
 
     @model_validator(mode='after')
     def unique_goals(self):
         if len(set(self.goals)) != len(self.goals):
             raise UserFacingError('制作类型不能重复')
+        if self.target_languages:
+            normalized = normalize_target_languages(self.language, self.target_languages)
+            self.target_languages = normalized  # type: ignore[assignment]
+            if self.language is None and normalized:
+                self.language = normalized[0]  # type: ignore[assignment]
         return self
 
 def import_project_data(name, options, *, url=None, browser=None):

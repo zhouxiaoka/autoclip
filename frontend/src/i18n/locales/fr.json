@@ -2957,5 +2957,9 @@
   "约 {{minutes}} 分钟": "~{{minutes}} min",
   "一键单框启动器": "Lanceur en un clic",
   "本机推荐": "Recommandé pour cet appareil",
-  "接近 large-v3 准确度，速度提升 4–6 倍，推荐高配电脑使用": "Précision proche de large-v3 et 4–6× plus rapide ; recommandé pour les machines puissantes"
+  "接近 large-v3 准确度，速度提升 4–6 倍，推荐高配电脑使用": "Précision proche de large-v3 et 4–6× plus rapide ; recommandé pour les machines puissantes",
+  "文案语言": "Langue du texte",
+  "按此语言重新生成文案": "Régénérer le texte dans cette langue",
+  "已按所选语言重新生成文案": "Texte régénéré dans la langue choisie",
+  "文案生成失败，请稍后重试": "Échec de la génération du texte. Veuillez réessayer."
 }

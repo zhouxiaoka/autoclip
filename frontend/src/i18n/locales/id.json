@@ -2957,5 +2957,9 @@
   "约 {{minutes}} 分钟": "~{{minutes}} mnt",
   "一键单框启动器": "Peluncur 1-Klik",
   "本机推荐": "Disarankan untuk perangkat ini",
-  "接近 large-v3 准确度，速度提升 4–6 倍，推荐高配电脑使用": "Akurasi mendekati large-v3 dengan kecepatan 4–6× lebih cepat; disarankan untuk komputer RAM besar"
+  "接近 large-v3 准确度，速度提升 4–6 倍，推荐高配电脑使用": "Akurasi mendekati large-v3 dengan kecepatan 4–6× lebih cepat; disarankan untuk komputer RAM besar",
+  "文案语言": "Bahasa teks",
+  "按此语言重新生成文案": "Buat ulang teks dalam bahasa ini",
+  "已按所选语言重新生成文案": "Teks berhasil dibuat ulang dalam bahasa pilihan",
+  "文案生成失败，请稍后重试": "Gagal membuat teks. Silakan coba lagi."
 }

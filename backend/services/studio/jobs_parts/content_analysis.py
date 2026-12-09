@@ -673,15 +673,13 @@ def _caption_mask(project_id, strategy_id, *, requested_language=None):
     """
     _j = jobs_facade()
     from backend.services.platform_strategy import platform_strategy
+    from backend.services.studio.languages import normalize_language
     generation = _j.store.read(project_id).get('generation') or {}
     band, language = generation.get('burned_caption_band'), generation.get('burned_caption_language')
     if not (generation.get('source_has_burned_subtitles') and band and language and language != 'en'):
         return None
-    target_audience = (
-        requested_language
-        if requested_language in ('zh', 'en', 'ja', 'fa')
-        else platform_strategy(strategy_id).audience_language
-    )
+    norm_req = normalize_language(requested_language)
+    target_audience = norm_req if norm_req else platform_strategy(strategy_id).audience_language
     return list(band) if target_audience == 'en' else None
 
 
@@ -703,9 +701,9 @@ def _burned_caption_language(video, found, title=''):
     _j = jobs_facade()
     if not found:
         return None
+    from backend.services.studio.languages import normalize_language
     from backend.services.studio.packaging import source_language
-    guess = source_language([title]) if title else None
-    guess = guess if guess in ('zh', 'en', 'ja', 'fa') else None
+    guess = normalize_language(source_language([title])) if title else None
     if not _j.intelligence.source_frame_analysis_allowed():
         return guess
     import base64
@@ -726,8 +724,11 @@ def _burned_caption_language(video, found, title=''):
             from backend.services.studio.vision_settings import effective
             with llm_usage.stage('burned_captions'):
                 answer = _j.intelligence.vision_call([{'type': 'text', 'text': _j.BURNED_LANGUAGE_PROMPT}, *frames], {**effective(), 'quick_screening': True})
-        language = str((answer or {}).get('language') or '').lower()
-        return language if language in ('zh', 'en', 'ja', 'fa', 'ko', 'other', 'none') else guess
+        raw_lang = str((answer or {}).get('language') or '').strip().lower()
+        if raw_lang in ('other', 'none'):
+            return raw_lang
+        norm_lang = normalize_language(raw_lang)
+        return norm_lang if norm_lang else guess
     except Exception as error:  # noqa: BLE001 - fall back to the title's language
         logger.warning('Burned caption language unknown: %s', type(error).__name__)
         return guess

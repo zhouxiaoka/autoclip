@@ -247,9 +247,15 @@ def _posts_for(project_id, items, cache):
         key, (value, platforms) = entry
         lines = [line['text'] for line in packaging.draft_lines(cache['entries'], value['scenes'])]
         title = ((value.get('packaging') or {}).get('title_lines') and ''.join(value['packaging']['title_lines'])) or value.get('title', '')
-        posts = post_copy.build_posts(title, lines, platforms, source=cache.get('names', ''),
-                                      burned_language=cache.get('burned_language'),
-                                      requested_language=value.get('language'))
+        posts = post_copy.build_posts(
+            title,
+            lines,
+            platforms,
+            source=cache.get('names', ''),
+            burned_language=cache.get('burned_language'),
+            requested_language=value.get('language'),
+            ui_locale=cache.get('ui_locale'),
+        )
         if (cache.get('gameplay') and 'original' in posts
                 and value.get('origin') in ('subtitle-highlight', 'visual-highlight')):
             # The original-format publish card shares the reviewed clip title.
@@ -519,6 +525,10 @@ def _packaging_inputs(project_id, cache):
         meta = state.get('source_meta') or {}
         cache['names'] = f"{meta.get('title', '')} {meta.get('channel', '')}"
         cache['burned_language'] = (state.get('generation') or {}).get('burned_caption_language')
+        cache['ui_locale'] = (
+            (state.get('plan') or {}).get('overrides', {}).get('ui_locale')
+            or (state.get('generation') or {}).get('ui_locale')
+        )
         cache['gameplay'] = (state.get('plan') or {}).get('content_type') == 'gameplay'
 
 

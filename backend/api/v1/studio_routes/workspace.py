@@ -18,6 +18,7 @@ from backend.services.studio.models import (
     ImportOptions,
     PostCopy,
     Preferences,
+    RegeneratePostCopyRequest,
     Scene,
 )
 
@@ -506,6 +507,20 @@ def update_output_variant_post(project_id: str, variant_id: str, body: PostCopy,
     s = _studio()
     s.project_or_404(project_id, db)
     return s.call(s.jobs.update_post, project_id, variant_id, body)
+
+
+@router.post("/{project_id}/output-variants/{variant_id}/post/regenerate")
+def regenerate_output_variant_post(
+    project_id: str,
+    variant_id: str,
+    body: RegeneratePostCopyRequest,
+    db: Session = Depends(get_db),
+):
+    from backend.services.studio import publishing
+
+    s = _studio()
+    s.project_or_404(project_id, db)
+    return s.call(publishing.regenerate_variant_post, project_id, variant_id, body)
 
 
 @router.put("/{project_id}/jobs/{job_id}/post")
