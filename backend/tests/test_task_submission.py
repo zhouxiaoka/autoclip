@@ -266,7 +266,7 @@ def test_import_worker_blocks_duplicate_reentry_while_allowing_own_handoff(
         ext_pipe = runner.submit_video_pipeline_task("p-imp", str(video))
         assert ext_pipe["success"] is False
         assert ext_pipe.get("skipped") is True
-        assert ext_pipe.get("error_code") == "pipeline_already_active"
+        assert ext_pipe.get("reason_code") == "pipeline_already_active"
 
         # Releasing the import allows its own from_import=True handoff to succeed and run.
         release_import.set()

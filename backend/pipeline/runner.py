@@ -299,7 +299,7 @@ def submit_video_pipeline_task(
                 "success": False,
                 "busy": True,
                 "error": "服务正在关闭，请稍后重试",
-                "error_code": "queue_shutting_down",
+                "reason_code": "queue_shutting_down",
                 "project_id": project_id,
             }
         already_active = (
@@ -312,7 +312,7 @@ def submit_video_pipeline_task(
                 "success": False,
                 "skipped": True,
                 "error": "项目已有流水线在运行或排队中",
-                "error_code": "pipeline_already_active",
+                "reason_code": "pipeline_already_active",
                 "project_id": project_id,
             }
         if not from_import and len(_pending_jobs) >= MAX_PENDING_PIPELINES:
@@ -320,7 +320,7 @@ def submit_video_pipeline_task(
                 "success": False,
                 "busy": True,
                 "error": "队列已满，请稍后重试",
-                "error_code": "queue_full",
+                "reason_code": "queue_full",
                 "project_id": project_id,
             }
         _queued_projects.add(project_id)
@@ -378,7 +378,7 @@ def submit_video_pipeline_task(
         return {
             "success": False,
             "error": str(exc),
-            "error_code": "task_persist_failed",
+            "reason_code": "task_persist_failed",
             "error_type": type(exc).__name__,
             "project_id": project_id,
         }
@@ -400,7 +400,7 @@ def submit_video_pipeline_task(
                 "success": False,
                 "busy": True,
                 "error": "服务正在关闭，请稍后重试",
-                "error_code": "queue_shutting_down",
+                "reason_code": "queue_shutting_down",
                 "project_id": project_id,
             }
         _pending_jobs.append((project_id, _run))
