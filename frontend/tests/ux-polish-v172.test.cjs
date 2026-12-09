@@ -180,7 +180,7 @@ test('UX-4b: ProviderFields hides dead-end Add Provider hint in home_setup onboa
 })
 
 test('UX-5: selected template card does not apply vertical translateY shift in quick-output.css', () => {
-  const css = fs.readFileSync(path.join(src, 'features/studio/quick-output.css'), 'utf8')
+  const css = fs.readFileSync(path.join(src, 'features/studio/styles/quick-output-style-picker.css'), 'utf8')
   assert.doesNotMatch(css, /\.studio-style-card\.is-selected[^{]*\{[^}]*translateY/, 'selected card must stay aligned on baseline')
 })
 

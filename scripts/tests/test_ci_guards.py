@@ -300,6 +300,19 @@ def test_vision(monkeypatch):
             self.assertTrue(any('only_fe' in h for h in hits))
             self.assertTrue(any('safe_off mismatch for studio_labs_visible' in h for h in hits))
 
+    def test_production_offline_script_pollution_blocks_evolution_and_benchmarks(self):
+        self.assertEqual(ci_guards.production_offline_script_pollution(), [])
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'backend/services/studio/automotion/evolution').mkdir(parents=True)
+            (root / 'backend/services/studio/automotion/evolution/raw_benchmark.py').write_text('# offline\n', encoding='utf-8')
+            (root / 'backend/services/studio/foo_benchmark.py').write_text('# offline\n', encoding='utf-8')
+            (root / 'backend/services/studio/normal_service.py').write_text('# prod\n', encoding='utf-8')
+            hits = ci_guards.production_offline_script_pollution(root)
+            self.assertEqual(len(hits), 2)
+            self.assertTrue(any('evolution/raw_benchmark.py' in h for h in hits))
+            self.assertTrue(any('foo_benchmark.py' in h for h in hits))
+
 
 if __name__ == '__main__':
     unittest.main()

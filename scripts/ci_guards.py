@@ -771,6 +771,27 @@ def feature_flag_parity(root: Path = ROOT) -> list[str]:
     return hits
 
 
+_OFFLINE_RESEARCH_DIRS = {'evolution'}
+_OFFLINE_RESEARCH_FILE_RE = re.compile(r'^(?:raw_benchmark|exemplar_bank|rule_immunizer|.*_benchmark)\.py$', re.IGNORECASE)
+
+
+def production_offline_script_pollution(root: Path = ROOT) -> list[str]:
+    """Block offline R&D benchmark/self-evolution scripts from entering backend/services/."""
+    services_root = root / 'backend' / 'services'
+    if not services_root.is_dir():
+        return []
+    hits: list[str] = []
+    for path in sorted(services_root.rglob('*')):
+        if not path.is_file() or any(part in SKIP_PARTS for part in path.parts):
+            continue
+        rel = path.relative_to(services_root)
+        if any(part.lower() in _OFFLINE_RESEARCH_DIRS for part in rel.parts[:-1]):
+            hits.append(f'backend/services/{rel.as_posix()}: offline research directory banned in production')
+        elif _OFFLINE_RESEARCH_FILE_RE.fullmatch(path.name):
+            hits.append(f'backend/services/{rel.as_posix()}: offline benchmark/research script banned in production')
+    return hits
+
+
 def main() -> int:
     base = os.environ.get('GITHUB_BASE_REF', '')
     if base:
@@ -817,6 +838,9 @@ def main() -> int:
     flag_hits = feature_flag_parity()
     if flag_hits:
         problems.append('前后端 Feature Flag 漂移:\n' + '\n'.join(flag_hits))
+    pollution_hits = production_offline_script_pollution()
+    if pollution_hits:
+        problems.append('生产目录禁止混入离线实验/跑分脚本:\n' + '\n'.join(pollution_hits))
     if problems:
         print('\n\n'.join(problems), file=sys.stderr)
         return 1
