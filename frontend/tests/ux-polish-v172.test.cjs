@@ -106,8 +106,8 @@ test('UX-3b: validationCopy avoids telling users to go to Settings while already
 
   const msg1 = access.validationCopy('invalid_key')
   const msg2 = access.validationCopy('invalid_key', 'API Key 无效或已过期，请到设置里更新后再试')
-  assert.equal(msg1, 'API Key 无效或已过期，请检查后重试')
-  assert.equal(msg2, 'API Key 无效或已过期，请检查后重试')
+  assert.equal(msg1, 'settings.providers.invalid_key_inline')
+  assert.equal(msg2, 'settings.providers.invalid_key_inline')
   assert.doesNotMatch(msg1, /到设置里/)
 })
 
@@ -254,7 +254,7 @@ test('UX-7: legacy copy cleaned up, splitter grip added, and all 20 locales carr
   const localeFiles = fs.readdirSync(localesDir).filter(f => f.endsWith('.json'))
   assert.equal(localeFiles.length, 20)
   const requiredKeys = [
-    'API Key 无效或已过期，请检查后重试',
+    'settings.providers.invalid_key_inline',
     '此服务商使用官方接口。',
     '请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。',
     '成片数量',

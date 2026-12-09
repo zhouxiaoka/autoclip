@@ -2941,9 +2941,9 @@
   "settings.labs.automotion.hint": "Ajoute des animations visuelles uniquement aux clips face caméra, interviews et vidéos explicatives à forte valeur informative. En cas de contenu inadapté ou d'erreur de rendu, bascule sans accroc sur le modèle standard sans nuire à la fiabilité d'export.",
   "settings.labs.style_clone.title": "Clonage de style (Beta)",
   "settings.labs.style_clone.hint": "Extrait la police, les couleurs et le style de sous-titres d'un extrait de référence pour créer un style de montage personnalisé. En cours d'itération ; la désactivation masque l'accès sans affecter les modèles existants.",
-  "API Key 无效或已过期，请检查后重试": "La clé API est invalide ou expirée. Vérifiez-la puis réessayez.",
   "此服务商使用官方接口。": "Ce fournisseur utilise son point de terminaison officiel.",
   "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Testez et activez un fournisseur d'IA, ou choisissez un modèle d'analyse par défaut avant de continuer l'import.",
   "成片数量": "Vidéos : {{count}}",
-  "从成片上打开发布。": "Ouvrez une vidéo et publiez depuis celle-ci."
+  "从成片上打开发布。": "Ouvrez une vidéo et publiez depuis celle-ci.",
+  "settings.providers.invalid_key_inline": "La clé API est invalide ou expirée. Vérifiez-la puis réessayez."
 }

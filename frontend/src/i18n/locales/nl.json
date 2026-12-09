@@ -2941,9 +2941,9 @@
   "settings.labs.automotion.hint": "Voegt alleen achteraf motion graphics toe aan praatvideo's, interviews en uitlegclips met duidelijke meerwaarde. Bij ongeschikt materiaal of renderfouten valt dit naadloos terug op de standaardtemplate zonder de exportbetrouwbaarheid te raken.",
   "settings.labs.style_clone.title": "Stijl klonen (Beta)",
   "settings.labs.style_clone.hint": "Haalt lettertype, kleurenpalet en ondertitelstijl uit een referentieclip als eigen montagestijl. Nog in ontwikkeling; uitschakelen verbergt de ingang zonder bestaande templates te beïnvloeden.",
-  "API Key 无效或已过期，请检查后重试": "De API-sleutel is ongeldig of verlopen. Controleer deze en probeer het opnieuw.",
   "此服务商使用官方接口。": "Deze aanbieder gebruikt het officiële eindpunt.",
   "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Test en schakel eerst een AI-aanbieder in, of kies een standaard analysemodel voordat je doorgaat met importeren.",
   "成片数量": "Video's: {{count}}",
-  "从成片上打开发布。": "Open een video en publiceer vanaf daar."
+  "从成片上打开发布。": "Open een video en publiceer vanaf daar.",
+  "settings.providers.invalid_key_inline": "De API-sleutel is ongeldig of verlopen. Controleer deze en probeer het opnieuw."
 }

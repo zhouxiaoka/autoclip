@@ -338,21 +338,30 @@ test('PublishWeekPage retry after Bilibili failure skips already-accepted Upload
     root = require('react-dom/client').createRoot(host)
     await React.act(async () => root.render(React.createElement(PublishWeekPage)))
 
+    const waitUntil = async (predicate, timeoutMs = 1000) => {
+      const deadline = Date.now() + timeoutMs
+      while (!predicate() && Date.now() < deadline) {
+        await React.act(async () => {
+          await new Promise(resolve => origSetTimeout(resolve, 10))
+        })
+      }
+    }
+
     // Select Bilibili alongside YouTube
     await React.act(async () => findButton('B站').click())
     // First attempt: Upload-Post succeeds, Bilibili fails
     await React.act(async () => {
       findButton('确认排期').click()
-      await new Promise(resolve => origSetTimeout(resolve, 30))
     })
+    await waitUntil(() => upStarts.length === 1 && biliStarts.length === 1 && !findButton('确认排期').disabled)
     assert.equal(upStarts.length, 1)
     assert.equal(biliStarts.length, 1)
 
     // Retry: Upload-Post must NOT be called again for the accepted slot; only Bilibili retries
     await React.act(async () => {
       findButton('确认排期').click()
-      await new Promise(resolve => origSetTimeout(resolve, 30))
     })
+    await waitUntil(() => biliStarts.length === 2)
     assert.equal(upStarts.length, 1)
     assert.equal(biliStarts.length, 2)
   } finally {

@@ -2941,9 +2941,9 @@
   "settings.labs.automotion.hint": "Fügt Motion-Graphics-Elemente nur bei Talking-Head-, Interview- und Erklär-Clips mit klarem Mehrwert hinzu. Bei ungeeignetem Material oder Renderfehlern wird nahtlos auf die saubere Standardvorlage zurückgefallen, ohne die Exportzuverlässigkeit zu beeinträchtigen.",
   "settings.labs.style_clone.title": "Stil-Klonen (Beta)",
   "settings.labs.style_clone.hint": "Extrahiert Schriftart, Farbpalette und Untertitelstil aus einem Referenzclip als eigenen Schnittstil. Noch in Entwicklung; das Deaktivieren blendet den Einstieg aus, bestehende Vorlagen bleiben unberührt.",
-  "API Key 无效或已过期，请检查后重试": "Der API-Schlüssel ist ungültig oder abgelaufen. Prüfe ihn und versuche es erneut.",
   "此服务商使用官方接口。": "Dieser Anbieter verwendet seinen offiziellen Endpunkt.",
   "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Teste und aktiviere zuerst einen KI-Anbieter oder wähle ein Standard-Analysemodell, bevor du mit dem Import fortfährst.",
   "成片数量": "Videos: {{count}}",
-  "从成片上打开发布。": "Öffne ein Video und veröffentliche von dort."
+  "从成片上打开发布。": "Öffne ein Video und veröffentliche von dort.",
+  "settings.providers.invalid_key_inline": "Der API-Schlüssel ist ungültig oder abgelaufen. Prüfe ihn und versuche es erneut."
 }

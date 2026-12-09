@@ -110,7 +110,7 @@ export function telemetryHost(url?: string) {
   return hostnameOfBaseUrl(url) || 'unknown'
 }
 
-const SETTINGS_INVALID_KEY_COPY = 'API Key 无效或已过期，请检查后重试'
+const SETTINGS_INVALID_KEY_COPY = 'settings.providers.invalid_key_inline'
 const LEGACY_SETTINGS_REDIRECT_KEY = 'API Key 无效或已过期，请到设置里更新后再试'
 
 export function validationCopy(errorType?: string, hintKey?: string) {

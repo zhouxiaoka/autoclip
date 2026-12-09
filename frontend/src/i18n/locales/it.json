@@ -2941,9 +2941,9 @@
   "settings.labs.automotion.hint": "Applica grafica animata post-render solo a clip parlati, interviste e video divulgativi con reale valore informativo. Se il materiale non è adatto o il rendering fallisce, passa senza interruzioni al modello standard senza compromettere l'esportazione.",
   "settings.labs.style_clone.title": "Clona stile (Beta)",
   "settings.labs.style_clone.hint": "Estrae font, palette di colori e stile dei sottotitoli da una clip di riferimento come stile di montaggio personalizzato. Ancora in evoluzione; disattivarlo nasconde l'accesso senza influire sui modelli esistenti.",
-  "API Key 无效或已过期，请检查后重试": "L'API key non è valida o è scaduta. Controllala e riprova.",
   "此服务商使用官方接口。": "Questo provider utilizza il suo endpoint ufficiale.",
   "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Testa e attiva un provider IA oppure scegli un modello di analisi predefinito prima di continuare l'importazione.",
   "成片数量": "Video: {{count}}",
-  "从成片上打开发布。": "Apri un video e pubblica da lì."
+  "从成片上打开发布。": "Apri un video e pubblica da lì.",
+  "settings.providers.invalid_key_inline": "L'API key non è valida o è scaduta. Controllala e riprova."
 }
