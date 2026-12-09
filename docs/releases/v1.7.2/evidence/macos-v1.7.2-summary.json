@@ -1,0 +1,128 @@
+{
+  "version": "1.7.2",
+  "tag": "v1.7.2",
+  "commit": "5076e4b3c8afd32fbfc3fe2c34f24049d1dc568c",
+  "build_run_id": 48317013166,
+  "internal_acceptance_run_id": 48310324361,
+  "platform": "macos-arm64",
+  "os": "macOS 26.6.2 (Build 25G83) arm64",
+  "machine": "Apple Silicon Mac (native arm64, no emulation)",
+  "package": {
+    "file": "AutoClip.Desktop_1.7.2_aarch64.dmg",
+    "sha256": "c61be98488f88cb9fe13d0fd32f753aacf1699d6c7b9ad18e1bafc06a4c99a41",
+    "codesign_strict_ok": true,
+    "native_binary_sha256": "31789d3a431c2f3d5b25642b1ab4ef98cc4198bfbb37992d43078daa3a4899d3"
+  },
+  "live_endpoints": {
+    "health_version": "1.7.2",
+    "ytdlp_status_http": 200,
+    "ytdlp_active_version": "2026.08.19",
+    "publish_connectors_http": 200,
+    "import_queue_http": 200,
+    "retired_collections_http": 404,
+    "asr_catalog_http": 200,
+    "asr_catalog_has_large_v3_turbo": true,
+    "studio_capabilities_http": 200,
+    "studio_capabilities_language_count": 21,
+    "studio_readiness_http": 200,
+    "settings_labs_http": 200,
+    "settings_labs_payload": {
+      "automotion_enabled": false,
+      "style_clone_enabled": false,
+      "labs_ui_forced": false
+    }
+  },
+  "pr976_macos_clean_first_import_audit": {
+    "status": "passed",
+    "completed_at": "2026-12-09T14:30:36Z",
+    "watchdog_health_failures": 0,
+    "service_restarted_count": 0,
+    "ffprobe_timeout_count": 0,
+    "framing_installed_logged": true,
+    "orphans_after_close": 0
+  },
+  "cases": {
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-09T14:26:27Z",
+      "connections_migrated": 1,
+      "privacy_preserved": true,
+      "orphans_after_close": 0
+    },
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-09T14:26:28Z",
+      "health_version": "1.7.2"
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-09T14:26:28Z",
+      "crash_reports": false,
+      "analytics_enabled": false
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-09T14:26:28Z",
+      "invalid_key_error_type": "invalid_key"
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-09T14:26:29Z",
+      "provider": "dashscope",
+      "probe_kind": "quick",
+      "blank_key_resave_preserved": true
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-09T14:30:36Z",
+      "elapsed_sec": 247.2,
+      "template_id": "interview_zh",
+      "burned_captions": true,
+      "brand_outro": true,
+      "draft_count": 10,
+      "live_source_preview_http": 200,
+      "live_nle_edl_export_ok": true,
+      "bytes": 3850422,
+      "width": 1080,
+      "height": 1920,
+      "duration_sec": 26.9,
+      "decode_errors": 0
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-09T14:31:21Z",
+      "elapsed_sec": 44.7,
+      "bytes": 5378458,
+      "width": 1080,
+      "height": 1920,
+      "duration_sec": 37.65,
+      "decode_errors": 0
+    },
+    "link_import": {
+      "status": "passed",
+      "completed_at": "2026-12-09T14:32:22Z",
+      "elapsed_sec": 60.7,
+      "source": "public Bilibili video",
+      "bytes": 3329863,
+      "width": 1080,
+      "height": 1920,
+      "duration_sec": 17.42,
+      "decode_errors": 0
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-09T14:33:14Z",
+      "elapsed_sec": 52.5,
+      "bytes": 1285744,
+      "width": 1080,
+      "height": 1920,
+      "duration_sec": 11.21,
+      "decode_errors": 0
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-09T14:33:14Z",
+      "all_outputs_decode_errors": 0
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "version": "1.7.2",
+  "tag": "v1.7.2",
+  "commit": "5076e4b3c8afd32fbfc3fe2c34f24049d1dc568c",
+  "build_run_id": 48317013166,
+  "internal_acceptance_run_id": 48310324361,
+  "desktop_build_ci": {
+    "run_id": 48317013166,
+    "smoke_windows_x64": "passed",
+    "provider_e2e_live": "passed"
+  },
+  "pillars": {
+    "v172-p1-editorial-v2-portable-no-numpy-978-1003": "Verified Editorial Clip Engine v2 runs cleanly on shipped official portable Python without numpy (portable_numpy_preinstalled=false) on both macOS arm64 DMG (10 drafts) and Windows x64 EXE (9 drafts).",
+    "v172-p2-unified-dynamic-asr-catalog-and-smooth-ux-995-1002": "Verified live GET /api/v1/asr-catalog HTTP 200 includes large-v3-turbo, GET /api/v1/studio/readiness HTTP 200, and skip_transcription option on both official packages.",
+    "v172-p3-multilingual-21-lang-registry-and-975-fix-1000": "Verified 21 production languages via GET /api/v1/studio/capabilities, youtube_shorts + language=source preserves Chinese/Russian (#975), and live POST /post/regenerate (language=ja) HTTP 200 on both official packages.",
+    "v172-p4-one-click-home-launcher-and-ux-polish-991-989": "Verified studio_one_click_launcher_v1 default enabled and unobstructed official WinQA Session 2 WebView2 GUI screenshot confirms clean 1-click single-box home, 0 Whisper scare banner, and 3 pill controls.",
+    "v172-p5-labs-fail-closed-and-silent-automotion-984-1003": "Verified live GET /api/v1/settings/labs returns all false and AutoMotionV8Engine remains lazily unloaded on both official packages.",
+    "v172-p6-streaming-upload-handoff-and-telemetry-981-982-983": "Verified Upload-Post streaming timeout, import handoff reentry guard, and telemetry setup on both official packages.",
+    "v172-p7-slim-waves-8-to-15-modularization-985-1001": "Verified legacy retired modules absent, 80 modular Studio routes + settings_* + /source-preview + /export-nle + /publish/connectors active, retired /collections returns 404 on both official packages.",
+    "v172-p8-pr976-framing-subprocess-probe-and-zero-orphans": "Verified subprocess cv2 probe wired, clean macOS official DMG first-import logged 0 watchdog failures / 0 ServiceRestarted / 0 ffprobe timeouts, and 0 orphan processes on both official packages."
+  }
+}

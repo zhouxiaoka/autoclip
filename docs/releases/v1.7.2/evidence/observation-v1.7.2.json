@@ -1,0 +1,16 @@
+{
+  "version": "1.7.2",
+  "tag": "v1.7.2",
+  "build_run_id": 48317013166,
+  "started_at": "2026-12-09T14:26:19Z",
+  "ended_at": "2026-12-09T14:40:11Z",
+  "devices": {
+    "windows-x64": 1,
+    "macos-arm64": 1
+  },
+  "completed_flows": {
+    "windows-x64": 3,
+    "macos-arm64": 4
+  },
+  "summary": "Official Pre-release v1.7.2 installers verified end-to-end on both macOS arm64 (4/4 real DashScope video flows: local_with_subtitles, local_without_subtitles, live Bilibili link_import, visual_generation) and Windows x64 Session 2 GUI (unobstructed 1-Click home verified + 3/3 local/visual DashScope video flows + live Japanese post/regenerate + clean 4.2s source_blocked on datacenter link_import). Zero crashes, zero watchdog restarts, zero decode errors, zero orphan processes on close."
+}
