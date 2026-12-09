@@ -476,6 +476,8 @@ def publish_clip(req: PublishRequest, config: UploadPostConfig | None = None,
                         data=form,
                         files=files,
                     )
+            except httpx.ReadTimeout as error:
+                raise UploadPostError("等待 Upload-Post 响应超时，视频可能已提交，请先查看发布记录再决定是否重试") from error
             except httpx.TimeoutException as error:
                 raise UploadPostError("上传成片超时，请检查网络连接后重试") from error
             except httpx.RequestError as error:

@@ -727,6 +727,9 @@ def test_publish_clip_uses_independent_write_timeout_for_slow_upload(data_dir, m
     exported.write_bytes(b"\x55" * (4 * 1024 * 1024))
     monkeypatch.setattr("backend.services.publish_export.export_clip", lambda req: {"ok": True, "path": str(exported)})
 
+    # Clear proxy env vars so loopback 127.0.0.1 traffic never routes through a developer proxy.
+    for proxy_var in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.delenv(proxy_var, raising=False)
     # Shrink connect timeout to 0.2s while keeping write/read timeout generous (10s).
     monkeypatch.setattr(up, "UPLOAD_CONNECT_TIMEOUT", 0.2)
     monkeypatch.setattr(up, "UPLOAD_WRITE_TIMEOUT", 10.0)
@@ -820,9 +823,18 @@ def test_publish_clip_wraps_httpx_transport_errors(data_dir, monkeypatch):
             raise httpx.WriteTimeout("write timed out")
 
     monkeypatch.setattr(up.httpx, "Client", _TimeoutClient)
-    with pytest.raises(up.UploadPostError, match="超时") as exc_info:
+    with pytest.raises(up.UploadPostError, match="上传成片超时") as exc_info:
         up.publish_clip(up.PublishRequest("p1", "err1", ["tiktok"]), config=cfg)
     assert isinstance(exc_info.value.__cause__, httpx.WriteTimeout)
+
+    class _ReadTimeoutClient(_TimeoutClient):
+        def post(self, *a, **kw):
+            raise httpx.ReadTimeout("read timed out")
+
+    monkeypatch.setattr(up.httpx, "Client", _ReadTimeoutClient)
+    with pytest.raises(up.UploadPostError, match="可能已提交") as exc_read:
+        up.publish_clip(up.PublishRequest("p1", "err1", ["tiktok"]), config=cfg)
+    assert isinstance(exc_read.value.__cause__, httpx.ReadTimeout)
 
     class _ConnErrClient(_TimeoutClient):
         def post(self, *a, **kw):
