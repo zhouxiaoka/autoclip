@@ -138,7 +138,11 @@ def _whisper_ready_fallback() -> dict | None:
         if whisper_runtime.get_status().get('status') != 'installed':
             return None
         manager = get_model_manager()
-        for candidate in ('base', 'small', 'tiny', 'medium', 'large-v3'):
+        seen: set[str] = set()
+        for candidate in ('base', 'small', 'large-v3-turbo', 'tiny', 'medium', 'large-v3', *manager.model_configs.keys()):
+            if candidate in seen:
+                continue
+            seen.add(candidate)
             if candidate in manager.model_configs and manager.get_local_model_path(candidate) is not None:
                 return _check(True, 'whisper_installed', label=f'本地 {candidate}', fallback_from='sensevoice_local')
     except Exception:  # noqa: BLE001

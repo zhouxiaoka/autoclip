@@ -2955,5 +2955,7 @@
   "可选：附带 SRT 字幕文件": "İsteğe bağlı: SRT altyazı dosyası ekleyin",
   "有平台字幕": "Platform altyazısı",
   "约 {{minutes}} 分钟": "~{{minutes}} dk",
-  "一键单框启动器": "Tek Tıkla Başlatıcı"
+  "一键单框启动器": "Tek Tıkla Başlatıcı",
+  "本机推荐": "Bu cihaz için önerilen",
+  "接近 large-v3 准确度，速度提升 4–6 倍，推荐高配电脑使用": "large-v3'e yakın doğruluk ve 4–6× daha yüksek hız; yüksek RAM'li bilgisayarlar için önerilir"
 }

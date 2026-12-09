@@ -2955,5 +2955,7 @@
   "可选：附带 SRT 字幕文件": "Tùy chọn: đính kèm tệp phụ đề SRT",
   "有平台字幕": "Có phụ đề nền tảng",
   "约 {{minutes}} 分钟": "~{{minutes}} phút",
-  "一键单框启动器": "Trình khởi chạy 1 chạm"
+  "一键单框启动器": "Trình khởi chạy 1 chạm",
+  "本机推荐": "Khuyên dùng cho thiết bị này",
+  "接近 large-v3 准确度，速度提升 4–6 倍，推荐高配电脑使用": "Độ chính xác gần bằng large-v3, nhanh hơn 4–6 lần; khuyên dùng cho máy cấu hình cao"
 }

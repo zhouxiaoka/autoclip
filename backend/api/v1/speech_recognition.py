@@ -103,6 +103,30 @@ async def put_whisper_model_source(request: WhisperModelSourceRequest):
         raise HTTPException(status_code=422, detail="不支持的模型下载源")
 
 
+@router.get("/asr-catalog")
+async def get_asr_catalog():
+    """Return the active unified ASR catalog (bundled + verified remote) and hardware recommendation."""
+    try:
+        from backend.core import asr_catalog
+
+        catalog = asr_catalog.get_active_catalog(trigger_refresh=True)
+        local_whisper = {
+            item["model_id"]: item
+            for item in catalog.get("local_models", [])
+            if item.get("engine") == "faster-whisper"
+        }
+        return {
+            "source": catalog.get("source", "bundled"),
+            "sequence": catalog.get("sequence", 1),
+            "recommended_whisper_model": asr_catalog.recommend_local_whisper_model(available_models=local_whisper),
+            "local_models": catalog.get("local_models", []),
+            "cloud_providers": catalog.get("cloud_providers", {}),
+        }
+    except Exception as exc:
+        logger.error("获取统一 ASR 目录失败: %s", exc)
+        raise HTTPException(status_code=500, detail="获取统一 ASR 目录失败")
+
+
 @router.get("/whisper-models")
 async def get_whisper_models():
     try:
@@ -120,6 +144,12 @@ async def get_whisper_models():
                 "errorMessage": info.error_message,
                 "errorCode": info.error_code,
                 "source": info.source,
+                "engine": info.engine,
+                "minRamGb": info.min_ram_gb,
+                "languages": list(info.languages),
+                "supportsWordTimestamps": info.supports_word_timestamps,
+                "tier": info.tier,
+                "recommended": info.recommended,
             }
             for info in get_model_manager().get_all_models_info()
         ]

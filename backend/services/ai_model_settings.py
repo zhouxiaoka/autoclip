@@ -252,7 +252,9 @@ class Transcription(BaseModel):
         if not self.model:
             raise ValueError('请选择转写模型')
         if self.provider == 'whisper_local':
-            if self.model not in {'tiny', 'base', 'small', 'medium', 'large', 'large-v3'}:
+            from backend.core.asr_catalog import valid_whisper_model_names
+
+            if self.model not in valid_whisper_model_names():
                 raise ValueError('请选择本地 Whisper 模型')
             self.connection_id = None
         elif self.provider == 'sensevoice_local':

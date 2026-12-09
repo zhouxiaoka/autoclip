@@ -2955,5 +2955,7 @@
   "可选：附带 SRT 字幕文件": "Opsional: lampirkan file subtitle SRT",
   "有平台字幕": "Subtitle platform",
   "约 {{minutes}} 分钟": "~{{minutes}} mnt",
-  "一键单框启动器": "Peluncur 1-Klik"
+  "一键单框启动器": "Peluncur 1-Klik",
+  "本机推荐": "Disarankan untuk perangkat ini",
+  "接近 large-v3 准确度，速度提升 4–6 倍，推荐高配电脑使用": "Akurasi mendekati large-v3 dengan kecepatan 4–6× lebih cepat; disarankan untuk komputer RAM besar"
 }
