@@ -114,10 +114,13 @@ class DesktopServiceManager:
             print(f"PORT={self.actual_port}", flush=True)
             print(f"BACKEND_URL=http://{self.config.host}:{self.actual_port}", flush=True)
             
-            # 将端口写入文件（备用方案）
+            # 将端口写入文件（备用方案；Windows 数据盘瞬时锁死或满盘时绝不阻断已监听的服务）
             port_file = self.config.paths.data_dir / "backend.port"
-            with open(port_file, 'w') as f:
-                f.write(str(self.actual_port))
+            try:
+                port_file.parent.mkdir(parents=True, exist_ok=True)
+                port_file.write_text(str(self.actual_port), encoding="utf-8")
+            except OSError as port_err:
+                self.logger.warning(f"写入备用端口文件失败（不影响主服务启动）: {port_err}")
             
             self.logger.info(f"🚀 后端服务启动在端口: {self.actual_port}")
             

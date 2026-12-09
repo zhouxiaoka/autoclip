@@ -427,6 +427,35 @@ def mark_analysis_quota_exhausted() -> None:
     _mark_quota_exhausted(settings)
 
 
+MIN_IMPORT_FREE_DISK_BYTES = 512 * 1024 * 1024  # 512 MiB pre-submit safety floor
+
+
+def ensure_disk_space_usable(
+    *,
+    min_free_bytes: int = MIN_IMPORT_FREE_DISK_BYTES,
+    data_dir: Path | None = None,
+) -> None:
+    """Pre-submit disk guard: stop critically full data drives before entering screening."""
+    import shutil
+    from backend.core.path_utils import get_data_directory
+
+    target = Path(data_dir) if data_dir is not None else Path(get_data_directory())
+    probe_dir = target
+    while not probe_dir.exists() and probe_dir.parent != probe_dir:
+        probe_dir = probe_dir.parent
+    try:
+        free_bytes = int(shutil.disk_usage(probe_dir).free)
+    except OSError:
+        return  # Fail-open on exotic/unreadable filesystems
+    if free_bytes < min_free_bytes:
+        free_mb = max(0, free_bytes // (1024 * 1024))
+        raise UserFacingError(
+            f'当前数据盘可用空间不足（仅剩 {free_mb} MB），无法启动剪辑。'
+            '请先清理历史项目缓存，或在「设置 → 通用」中更换数据目录至其他磁盘后重试。',
+            code='insufficient_disk_space',
+        )
+
+
 def maybe_mark_quota_from_failure(error=None, *, upstream_error_type: str | None = None) -> None:
     """Stamp when this failure is insufficient_quota (precheck or live provider)."""
     upstream = upstream_error_type

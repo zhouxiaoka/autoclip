@@ -132,18 +132,17 @@ def _initialize_marker(path: Path) -> None:
 
 
 def _create_schema(conn: sqlite3.Connection) -> None:
-    conn.execute(f"PRAGMA application_id={APPLICATION_ID}")
-    conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
-    conn.executescript(
-        """
-        CREATE TABLE control (
+    from backend.core.database import _SQLITE_RETRY_DELAYS, is_transient_sqlite_operational_error
+
+    schema_sql = """
+        CREATE TABLE IF NOT EXISTS control (
             singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
             desired_state TEXT NOT NULL CHECK (desired_state IN ('running', 'paused')),
             last_error TEXT NOT NULL DEFAULT '',
             last_instance TEXT,
             updated_at TEXT NOT NULL
         );
-        CREATE TABLE batches (
+        CREATE TABLE IF NOT EXISTS batches (
             id TEXT PRIMARY KEY,
             batch_key TEXT NOT NULL UNIQUE,
             name TEXT NOT NULL,
@@ -152,7 +151,7 @@ def _create_schema(conn: sqlite3.Connection) -> None:
             payload_hash TEXT NOT NULL,
             created_at TEXT NOT NULL
         );
-        CREATE TABLE items (
+        CREATE TABLE IF NOT EXISTS items (
             id TEXT PRIMARY KEY,
             batch_id TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
             position INTEGER NOT NULL,
@@ -175,11 +174,20 @@ def _create_schema(conn: sqlite3.Connection) -> None:
             updated_at TEXT NOT NULL,
             UNIQUE(batch_id, position)
         );
-        CREATE INDEX items_status_position ON items(status, position);
-        INSERT INTO control(singleton, desired_state, last_error, last_instance, updated_at)
+        CREATE INDEX IF NOT EXISTS items_status_position ON items(status, position);
+        INSERT OR IGNORE INTO control(singleton, desired_state, last_error, last_instance, updated_at)
         VALUES (1, 'paused', '', NULL, datetime('now'));
         """
-    )
+    for delay in (*_SQLITE_RETRY_DELAYS, None):
+        try:
+            conn.execute(f"PRAGMA application_id={APPLICATION_ID}")
+            conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            conn.executescript(schema_sql)
+            return
+        except sqlite3.OperationalError as exc:
+            if delay is None or not is_transient_sqlite_operational_error(exc):
+                raise
+            time.sleep(delay)
 
 
 def connect() -> sqlite3.Connection:

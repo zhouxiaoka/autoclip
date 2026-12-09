@@ -79,6 +79,60 @@ def _cut_audio_window(video: Path, start: float, end: float, out_wav: Path) -> P
     return out_wav
 
 
+_EMPTY_ASR_STREAK: dict[str, int] = {}
+
+
+def _probe_audio_mean_volume_db(video_path: Path) -> float | None:
+    """Fast FFmpeg volumedetect probe to distinguish silent tracks from ASR empty outputs."""
+    try:
+        import re as _re
+        import subprocess as _sp
+        from backend.utils.ffmpeg_utils import get_ffmpeg_path
+
+        ffmpeg_bin = get_ffmpeg_path()
+        if not ffmpeg_bin or not video_path.is_file():
+            return None
+        proc = _sp.run(
+            [ffmpeg_bin, '-hide_banner', '-t', '30', '-i', str(video_path), '-af', 'volumedetect', '-f', 'null', '-'],
+            stdout=_sp.DEVNULL,
+            stderr=_sp.PIPE,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        match = _re.search(r'mean_volume:\s*(-?\d+(?:\.\d+)?)\s*dB', proc.stderr or '')
+        return float(match.group(1)) if match else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _transcription_empty_failure(video_path: Path) -> PipelineFailure:
+    """Build a clear, actionable transcription_empty failure distinguishing silent tracks vs ASR miss."""
+    try:
+        sig = f'{video_path.resolve()}::{video_path.stat().st_size}'
+    except OSError:
+        sig = str(video_path)
+    streak = _EMPTY_ASR_STREAK.get(sig, 0) + 1
+    _EMPTY_ASR_STREAK[sig] = streak
+    mean_db = _probe_audio_mean_volume_db(video_path)
+    if mean_db is not None and mean_db < -55.0:
+        msg = (
+            '视频音轨几乎没有可识别人声（静音或纯画面）。'
+            '可勾选「无语音 / 游戏纯画面？跳过转写」改用画面分析，或手动上传 SRT 字幕。'
+        )
+    elif streak >= 2:
+        msg = (
+            '该视频连续多次本地转写均未识别出文字，请勿重复重试。'
+            '建议在设置中切换「云端转写」、手动上传 SRT 字幕，或选择「跳过转写（不含字幕）」改用画面分析。'
+        )
+    else:
+        msg = (
+            '视频包含声音但本地转写未能识别出清晰人声（可能为纯音乐、方言或背景噪音偏大）。'
+            '建议切换「云端转写」重试，或上传 SRT 字幕 / 选择「跳过转写」改用画面分析。'
+        )
+    return PipelineFailure('SUBTITLE', msg, code='transcription_empty')
+
+
 def _apply_source_window_to_srt(srt_path: Path, start: float, end: float, *, shift: float = 0.0, dest: Path | None = None) -> Path:
     """Keep cues overlapping [start, end] on the original timeline; optional shift from a cut (T2).
 
@@ -332,7 +386,7 @@ class SimplePipelineAdapter:
                         start, end = window
                         _apply_source_window_to_srt(Path(srt_path), start, end, shift=shift)
                     if not TextProcessor.has_usable_srt(Path(srt_path)):
-                        raise PipelineFailure('SUBTITLE', sentence('transcription_empty'), code='transcription_empty')
+                        raise _transcription_empty_failure(Path(video_path))
                     from backend.services.cloud_transcription import last_asr_info
                     asr_info = last_asr_info()
                     logger.info(
@@ -579,8 +633,7 @@ class SimplePipelineAdapter:
                     # 以前这里写一个空大纲然后一路「成功」到底，用户看到的是 Completed · 0 切片
                     raise missing_subtitle_failure()
                 if not TextProcessor.has_usable_srt(Path(srt_path)):
-                    from backend.core.failure_codes import sentence
-                    raise PipelineFailure('SUBTITLE', sentence('transcription_empty'), code='transcription_empty')
+                    raise _transcription_empty_failure(Path(input_video_path))
                 logger.info(f"自动生成字幕成功: {srt_path}")
                 # Stamp source fingerprint as soon as transcription is accepted.
                 # P1 #6: mark ASR origin so 「从头重做」 can safely delete only Whisper/cloud SRT.
