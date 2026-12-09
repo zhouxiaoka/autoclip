@@ -2867,7 +2867,7 @@ def test_model_response_invalid_from_text_json(monkeypatch):
 # payload tests (test_r31_415_payload.py, frontend failure-attribution.test.cjs) are the guarantee now. What
 # stays here is the cheap structural part: one factory, one restore point.
 FACTORY_NAMES = {'FailureAttribution', '_make', 'from_fields'}
-RESTORE_ALLOWED = {('backend/services/studio/jobs.py', 'run_content')}
+RESTORE_ALLOWED = {('backend/services/studio/jobs_parts/content_analysis.py', 'run_content')}
 
 
 def py_offences(source, rel='<memory>'):
