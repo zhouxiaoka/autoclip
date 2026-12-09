@@ -851,7 +851,7 @@ class AutoMotionV8Engine:
         brand_kit: dict[str, Any] | None = None,
         capability_tier: CapabilityTier | None = None,
         domain_hint: str = "",
-        render_timeline_sheet: bool = True,
+        render_timeline_sheet: bool = False,
         timeline_sheet_path: str | Path | None = None,
         allow_strap_on_zero_cues: bool = False,
         zero_touch_export: bool = False,
@@ -862,6 +862,8 @@ class AutoMotionV8Engine:
         vlm_critic_fn: Callable[[Path, RenderedCueArtifact], dict[str, float]] | None = None,
     ) -> PipelineRunResult:
         """Execute full AutoMotion v8 pipeline with `StudioAutoMotionOptions` support."""
+        if render_timeline_sheet and self._timeline_sheet_fn is None:
+            raise ValueError("render_timeline_sheet=True requires a timeline_sheet_fn renderer")
         ux_mode: AutoMotionUXMode = options.mode if options is not None else "adaptive_director"
         style_family: StyleFamilyOverride = (
             options.style_family_override if options is not None else "auto"
@@ -997,7 +999,7 @@ class AutoMotionV8Engine:
         brand_kit: dict[str, Any] | None = None,
         domain_hint: str = "",
         title: str = "",
-        render_timeline_sheet: bool = True,
+        render_timeline_sheet: bool = False,
         timeline_sheet_path: str | Path | None = None,
         allow_strap_on_zero_cues: bool = False,
         burn_captions: bool = True,
@@ -1005,7 +1007,9 @@ class AutoMotionV8Engine:
         composer_llm_call: Callable[[str, str], str] | None = None,
         vlm_critic_fn: Callable[[Path, RenderedCueArtifact], dict[str, float]] | None = None,
     ) -> PipelineRunResult:
-        """1-Click Style Reroll: skips Stages 0–2, re-synthesizes Stages 3–5, and logs `style_reroll` telemetry."""
+        """1-Click Style Reroll: skips Stages 0–2 and re-synthesizes Stages 3–5 in seconds."""
+        if render_timeline_sheet and self._timeline_sheet_fn is None:
+            raise ValueError("render_timeline_sheet=True requires a timeline_sheet_fn renderer")
         ux_mode: AutoMotionUXMode = options.mode if options is not None else "adaptive_director"
         if ux_mode == "off":
             ux_mode = "adaptive_director"

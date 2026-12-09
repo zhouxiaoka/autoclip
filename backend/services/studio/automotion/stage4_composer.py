@@ -1,7 +1,7 @@
 """Stage 4 Capability-Augmented Code-as-IR Composer & Hardened Offline Chromium Renderer.
 
 Lightweight public entrypoint orchestrating `backend.services.studio.automotion.composer.*`
-submodules while preserving full backwards-compatible symbol exports.
+submodules and re-exporting active production composer symbols.
 """
 from __future__ import annotations
 
