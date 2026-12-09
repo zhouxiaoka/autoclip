@@ -2138,8 +2138,12 @@ NOT_SNAPSHOT_READERS = {
     ('backend/services/studio/store.py', 'settle_attempt'): 'writes the caller failure_stage onto the one terminal record',
     ('backend/services/studio/store.py', 'settle_generation'): 'ranks variant failures for the generation cause',
     ('backend/services/studio/store.py', '_ensure_failure_identity'): "normalizes the job's own error_code/stage",
+    ('backend/services/studio/store_parts/recovery.py', 'settle_attempt'): 'writes the caller failure_stage onto the one terminal record',
+    ('backend/services/studio/store_parts/recovery.py', 'settle_generation'): 'ranks variant failures for the generation cause',
+    ('backend/services/studio/store_parts/persistence.py', '_ensure_failure_identity'): "normalizes the job's own error_code/stage",
     ('backend/services/studio/project_completion.py', '_failure'): 'copies the chosen attempt cause onto the project index',
     ('backend/services/studio/store.py', 'fill'): "normalizes the job's own error_code/stage",
+    ('backend/services/studio/store_parts/persistence.py', 'fill'): "normalizes the job's own error_code/stage",
     ('backend/services/studio/vision_settings.py', '*'): 'vision settings',
     ('backend/api/v1/settings.py', 'get_settings'): 'model settings page',
     ('backend/api/v1/settings.py', 'get_current_provider'): 'model settings page',
@@ -2234,7 +2238,9 @@ def _ts_reads(path):
 @pytest.mark.usefixtures('isolated__r22_415')
 def test_grep_no_attribution_reads_outside_the_one_reader():
     offenders = []
-    for path in [*(ROOT / 'backend/services/studio').glob('*.py'), ROOT / 'backend/core/llm_emit.py',
+    for path in [*(ROOT / 'backend/services/studio').glob('*.py'),
+                 *(ROOT / 'backend/services/studio/store_parts').glob('*.py'),
+                 ROOT / 'backend/core/llm_emit.py',
                  ROOT / 'backend/core/sentry_setup.py', *(ROOT / 'backend/api').rglob('*.py')]:
         offenders += _py_reads(path)
     for path in [ROOT / 'frontend/src/analytics/workflow.ts', *(ROOT / 'frontend/src/features/studio').rglob('*.ts*')]:
@@ -2508,12 +2514,18 @@ def test_i458_release_validation_comment_says_local_is_not_responsibility():
 
 @pytest.mark.usefixtures('isolated__r22_415')
 def test_one_snapshot_factory():
-    for path in ('backend/core/llm_emit.py', 'backend/core/sentry_setup.py', 'backend/services/studio/store.py'):
-        text = (ROOT / path).read_text(encoding='utf-8')
+    targets = [
+        ROOT / 'backend/core/llm_emit.py',
+        ROOT / 'backend/core/sentry_setup.py',
+        ROOT / 'backend/services/studio/store.py',
+        *sorted((ROOT / 'backend/services/studio/store_parts').glob('*.py')),
+    ]
+    for path in targets:
+        text = path.read_text(encoding='utf-8')
         assert 'FailureAttribution(' not in text and 'FailureAttribution._make' not in text and '.build(' not in text, path
-    assert 'build_attribution' in (ROOT / 'backend/core/sentry_setup.py').read_text(encoding='utf-8')
-    assert 'build_attribution' in (ROOT / 'backend/core/llm_emit.py').read_text(encoding='utf-8')
-    assert 'build_attribution' in (ROOT / 'backend/services/studio/store.py').read_text(encoding='utf-8')
+    assert 'build_attribution(' in (ROOT / 'backend/core/sentry_setup.py').read_text(encoding='utf-8')
+    assert 'build_attribution(' in (ROOT / 'backend/core/llm_emit.py').read_text(encoding='utf-8')
+    assert 'build_attribution(' in (ROOT / 'backend/services/studio/store_parts/receipts.py').read_text(encoding='utf-8')
 
 
 @pytest.mark.usefixtures('isolated__r22_415')
@@ -2706,9 +2718,10 @@ def test_i503_a_new_local_error_in_the_same_run_with_the_same_code_replaces_the_
 
 @pytest.mark.usefixtures('isolated__r22_415')
 def test_i503_store_has_no_same_failure_rule():
-    text = (ROOT / 'backend/services/studio/store.py').read_text(encoding='utf-8')
-    assert "prior.get('error_code') == record.get('error_code')" not in text
-    assert 'same_failure' not in text and 'prior_snapshot' not in text
+    for path in [ROOT / 'backend/services/studio/store.py', *sorted((ROOT / 'backend/services/studio/store_parts').glob('*.py'))]:
+        text = path.read_text(encoding='utf-8')
+        assert "prior.get('error_code') == record.get('error_code')" not in text, path
+        assert 'same_failure' not in text and 'prior_snapshot' not in text, path
 
 
 # --- redaction boundaries: the snapshot is built before ``from None`` and rides on the safe error ------
