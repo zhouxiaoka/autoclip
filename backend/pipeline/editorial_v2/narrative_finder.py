@@ -376,10 +376,8 @@ def _parse_window_candidates(
     platform_min_sec: float | None = None,
 ) -> list[NarrativeCandidate]:
     if isinstance(raw, str):
-        try:
-            raw = json.loads(raw)
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"invalid json string: {exc}") from exc
+        from backend.pipeline.json_salvage import salvage_json_payload
+        raw = salvage_json_payload(raw)
 
     items = (raw or {}).get("clips") if isinstance(raw, dict) else raw
     if not isinstance(items, list):

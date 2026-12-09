@@ -33,8 +33,24 @@ def export(project_id, draft, *, brand_outro=False, _variant_identity=None, html
             job['requested_template'] = requested_template
     if _variant_identity is not None:
         job['variant_links'] = [list(_variant_identity)]
+    def _completed_output_reusable(candidate) -> bool:
+        if candidate.get('status') != 'completed':
+            return False
+        raw_out = candidate.get('output_path') or candidate.get('file_path') or ''
+        if not raw_out:
+            return False
+        try:
+            from pathlib import Path as _Path
+            out_path = _Path(raw_out)
+            return out_path.is_file() and out_path.stat().st_size >= 1024
+        except OSError:
+            return False
+
     def same_render(candidate):
-        if candidate.get('status') not in ('queued', 'running') or candidate.get('draft_id') != draft.id:
+        status = candidate.get('status')
+        if status not in ('queued', 'running') and not _completed_output_reusable(candidate):
+            return False
+        if candidate.get('draft_id') != draft.id:
             return False
         if candidate.get('brand_outro', False) != brand_outro:
             return False
@@ -251,6 +267,11 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
             logger.debug('render features lookup skipped (%s)', type(exc).__name__)
             features = None
         with llm_usage.timed('render'):
+            from backend.core.memory_guard import is_memory_constrained
+            if is_memory_constrained():
+                import gc
+                gc.collect()
+                logger.info('Low-memory render guard active on %s/%s; reclaimed memory before render', project_id, job_id)
             render_kwargs = {'brand_outro': brand_outro}
             if html_template:
                 render_kwargs.update(html_template=html_template, features=features, safe_area=safe_area)

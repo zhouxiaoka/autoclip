@@ -571,6 +571,34 @@ def _content_drafts(project_id, plan, video, platforms=()):
                 include_score=True,
             )
             if not drafts:
+                # Wave 2 (99% SR): when usable subtitles exist on disk, salvage deterministic
+                # local_quick_cut drafts before failing with timeline_empty.
+                srt_candidate = Path(video).parent / 'input.srt'
+                if srt_candidate.is_file():
+                    try:
+                        from backend.pipeline import local_fallback_slicer
+                        from backend.utils.text_processor import TextProcessor
+                        rows = TextProcessor.parse_srt(srt_candidate)
+                        if rows:
+                            fallback_clips = local_fallback_slicer.slice_locally(rows, video_path=Path(video))
+                            if fallback_clips:
+                                drafts = _j._drafts_from_content_clips(
+                                    project_id,
+                                    fallback_clips,
+                                    prefs,
+                                    source_duration,
+                                    window=(plan.get('overrides') or {}).get('source_window'),
+                                    origin='auto-content',
+                                    include_score=True,
+                                )
+                                logger.warning(
+                                    'Content drafts empty on %s with usable SRT; salvaged %d local_quick_cut draft(s)',
+                                    project_id,
+                                    len(drafts),
+                                )
+                    except Exception as fb_exc:  # noqa: BLE001
+                        logger.debug('local_quick_cut rescue skipped on %s: %s', project_id, fb_exc)
+            if not drafts:
                 raise UserFacingError('没有提取到可渲染的内容片段，请检查字幕或重新导入', code='timeline_empty')
             return drafts
     if route != 'visual':
