@@ -516,6 +516,7 @@ class ImportOptions(BaseModel):
     motion_skin: Literal['kinetic_frameless', 'warm_paper_collage', 'swiss_editorial'] = 'kinetic_frameless'
     branding: BrandingOptions = Field(default_factory=BrandingOptions)
     source_window: SourceWindow | None = None
+    skip_transcription: bool = False
 
     @field_validator('language', mode='before')
     @classmethod
@@ -603,4 +604,5 @@ def import_project_data(name, options, *, url=None, browser=None):
         'creative': {'goal': options.goal}, 'smart_import': options.model_dump(),
         'import_staging': not options.auto_start, 'creative_browser': browser,
         'platforms': options.platforms, 'brand_outro_enabled': options.branding.outro_enabled,
+        **({'output_captions_enabled': False} if getattr(options, 'skip_transcription', False) else {}),
     })

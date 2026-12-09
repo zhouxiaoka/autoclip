@@ -252,6 +252,8 @@ def recommend(video: Path, options: ImportOptions):
     duration = planning_duration(full_duration, options)
     info = {**info, 'duration': duration}
     consent = analysis_preferences.load()
+    if getattr(options, 'skip_transcription', False):
+        consent = consent.model_copy(update={'analysis_mode': 'visual', 'allow_visual_screening': True})
     # sources over 120 min go to the subtitle route BEFORE any vision config
     # check or screening, on the same provider, with a structured reason code + hint (auto
     # and visual alike). Subtitle/transcription readiness is verified up front.

@@ -227,7 +227,16 @@ def test_http_readiness_is_registered_before_project_routes(isolated, monkeypatc
     response = TestClient(app).get('/api/v1/studio/readiness')
     assert response.status_code == 200, response.text
     body = response.json()
-    assert set(body) == {'analysis_mode', 'ready', 'checks', 'batch_import_receipts', 'persistent_batch_import', 'hardware'}
+    assert set(body) == {
+        'analysis_mode',
+        'ready',
+        'checks',
+        'batch_import_receipts',
+        'persistent_batch_import',
+        'hardware',
+        'vision_available',
+        'cloud_asr_candidate',
+    }
     assert set(body['hardware']) == {'ram_tier', 'gpu_tier', 'low_spec'}
     assert type(body['batch_import_receipts']) is bool
     assert body['batch_import_receipts'] is True

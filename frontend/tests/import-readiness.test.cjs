@@ -87,7 +87,7 @@ function render(options = {}) {
   const states = [
     [options.source || 'link', () => {}],
     [options.url === undefined ? 'https://youtube.com/watch?v=video' : options.url, () => {}],
-    [null, () => {}],
+    [options.file || null, () => {}],
     [options.remote, () => {}],
     [options.subtitle || null, () => {}],
     [{ goal: 'auto', language: 'source', aspect: null, duration: null, instruction: '' }, () => {}],
@@ -167,7 +167,7 @@ function render(options = {}) {
     './importReadiness': readiness,
     './browserCookieRecovery': require('./load-ts.cjs').loadTs(path.join(__dirname, '../src/features/studio/browserCookieRecovery.ts')),
     './settingsReturn': { SETTINGS_SAVED_EVENT: 'autoclip:model-settings-saved' },
-    './TranscriptionGatePrompt':{default:'transcription-gate'},'./transcriptionRecovery':{isRecoveryCode:c=>['whisper_not_installed','whisper_install_failed','whisper_model_missing','whisper_model_failed','whisper_installing','whisper_model_downloading'].includes(c)},'./useTranscriptionRecovery':{useTranscriptionRecovery:()=>[{phase:'idle',percent:null},{open:(c,m)=>{(globalThis.__recoveryOpened||(globalThis.__recoveryOpened=[])).push(c);installs.push('open:'+c+(m?':'+m:''))},close(){},install:async()=>{installs.push('controller.install')},retry:async()=>{}}]},
+    './TranscriptionGatePrompt':{default:'transcription-gate'},'./CalmAsrChoiceCard':{default:'calm-asr-card'},'./transcriptionRecovery':{isRecoveryCode:c=>['whisper_not_installed','whisper_install_failed','whisper_model_missing','whisper_model_failed','whisper_installing','whisper_model_downloading'].includes(c)},'./useTranscriptionRecovery':{useTranscriptionRecovery:()=>[{phase:'idle',percent:null},{open:(c,m)=>{(globalThis.__recoveryOpened||(globalThis.__recoveryOpened=[])).push(c);installs.push('open:'+c+(m?':'+m:''))},close(){},install:async()=>{installs.push('controller.install')},retry:async()=>{}}]},
     './BatchVideoImport': { default: () => null, batchSession: { items: [] } }, './studio.css': {},
     './quick-output.css': {},
     '../settings/OutputCaptionsSetting': { OutputCaptionsSwitch: () => null }, '../settings/OutputBrandingSetting': { OutputBrandingSwitch: () => null },
@@ -207,13 +207,14 @@ test('the banner installs whisper and blocks an unready import', async () => {
   const failing = report({
     transcription: check(false, 'whisper_not_installed', 'install_whisper'),
   })
-  const opened = render({ report: failing })
-  assert.ok(opened.tree.some(node => node.props?.className === 'studio-readiness'))
+  const opened = render({ report: failing, source: 'file', file: { name: 'clip.mp4' } })
+  const asrCard = opened.tree.find(node => node.type === 'calm-asr-card')
+  assert.ok(asrCard, 'subtitle-less file with missing whisper surfaces CalmAsrChoiceCard')
   assert.equal(opened.tree.some(node => node.type === ImportSetupCardMark), false)
-  await button(opened.tree, '安装 Whisper').props.onClick()
-  // #353: the banner button goes through the one recovery controller, never a page-owned install call.
+  await asrCard.props.onInstallLocal()
+  // #353: the local ASR button goes through the one recovery controller, never a page-owned install call.
   assert.deepEqual(opened.installs, ['open:whisper_not_installed', 'controller.install'])
-  const unready = render({ report: failing })
+  const unready = render({ report: failing, source: 'file', file: { name: 'clip.mp4' } })
   await button(unready.tree, '生成成片').props.onClick()
   assert.equal(unready.calls.length, 0)
 
@@ -299,15 +300,17 @@ test('a text-only vision follow blocks generation with a clear message', async (
 test('an installed runtime without its model offers the model download, not another install', async () => {
   // RC156 Win QA #5: readiness used to report ready with only the runtime installed.
   const missing = report({ transcription: { ...check(false, 'whisper_model_missing', 'install_whisper'), model: 'small' } })
-  const view = render({ report: missing })
+  const view = render({ report: missing, source: 'file', file: { name: 'clip.mp4' } })
   assert.equal(button(view.tree, '安装 Whisper'), undefined)
-  await button(view.tree, '下载转写模型').props.onClick()
+  const asrCard = view.tree.find(node => node.type === 'calm-asr-card')
+  assert.ok(asrCard, 'missing model surfaces CalmAsrChoiceCard')
+  await asrCard.props.onInstallLocal()
   assert.deepEqual(view.installs, ['open:whisper_model_missing:small', 'controller.install'], 'the controller downloads the model (#353)')
   assert.equal(readiness.submissionBlock(missing, false, true), 'transcription')
   assert.equal(readiness.submissionBlock(missing, true, true), null)
   const downloading = render({ report: report({ transcription: { ...check(false, 'whisper_model_downloading', 'none'), model: 'small' } }) })
   assert.ok(downloading.tree.some(node => node.type === 'status' && node.props?.label === '正在下载转写模型…' && node.props?.tone === 'accent'))
-  const unready = render({ report: missing })
+  const unready = render({ report: missing, source: 'file', file: { name: 'clip.mp4' } })
   await button(unready.tree, '生成成片').props.onClick()
   assert.equal(unready.calls.length, 0)
 })

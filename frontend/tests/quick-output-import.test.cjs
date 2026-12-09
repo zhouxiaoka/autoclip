@@ -38,7 +38,7 @@ test('quick import submits platform targets, branding and auto-starts to results
   './importPreferencesStore':{readImportPreferences:()=>null},
   './types':{defaultImportOptions:{goal:'auto',language:'source',aspect:null,duration:null,instruction:''}},
   './ImportPreferences':{default:'preferences'},'../../services/api':{speechApi:{installRuntime:async()=>({started:true,message:''})}},
-  './importReadiness':loadReadiness(),'./browserCookieRecovery':require('./load-ts.cjs').loadTs(path.join(__dirname,'../src/features/studio/browserCookieRecovery.ts')),'./settingsReturn':{SETTINGS_SAVED_EVENT:'autoclip:model-settings-saved'},'./TranscriptionGatePrompt':{default:'transcription-gate'},'./transcriptionRecovery':{isRecoveryCode:c=>['whisper_not_installed','whisper_install_failed','whisper_model_missing','whisper_model_failed','whisper_installing','whisper_model_downloading'].includes(c)},'./useTranscriptionRecovery':{useTranscriptionRecovery:()=>[{phase:'idle',percent:null},{open:(c)=>{(globalThis.__recoveryOpened||(globalThis.__recoveryOpened=[])).push(c)},close(){},install:async()=>{},retry:async()=>{}}]},'./BatchVideoImport': { default: () => null, batchSession: { items: [] } }, './studio.css':{},'./quick-output.css':{},
+  './importReadiness':loadReadiness(),'./browserCookieRecovery':require('./load-ts.cjs').loadTs(path.join(__dirname,'../src/features/studio/browserCookieRecovery.ts')),'./settingsReturn':{SETTINGS_SAVED_EVENT:'autoclip:model-settings-saved'},'./TranscriptionGatePrompt':{default:'transcription-gate'},'./CalmAsrChoiceCard':{default:'calm-asr-card'},'./transcriptionRecovery':{isRecoveryCode:c=>['whisper_not_installed','whisper_install_failed','whisper_model_missing','whisper_model_failed','whisper_installing','whisper_model_downloading'].includes(c)},'./useTranscriptionRecovery':{useTranscriptionRecovery:()=>[{phase:'idle',percent:null},{open:(c)=>{(globalThis.__recoveryOpened||(globalThis.__recoveryOpened=[])).push(c)},close(){},install:async()=>{},retry:async()=>{}}]},'./BatchVideoImport': { default: () => null, batchSession: { items: [] } }, './studio.css':{},'./quick-output.css':{},
   '../settings/OutputCaptionsSetting':{OutputCaptionsSwitch:()=>null},'../settings/OutputBrandingSetting':{OutputBrandingSwitch:()=>null},
   './ImportSetupCard':{default:()=>null},
  })
@@ -363,6 +363,7 @@ async function mountImport(window, React, h, calls, options = {}) {
     './ImportPreferences': { default: () => null },
     '../../services/api': { speechApi: { installRuntime: async () => ({}), downloadModel: async () => ({}), getRuntimeStatus: async () => ({ status: 'installed' }), getModels: async () => [] } },
     './TranscriptionGatePrompt': { default: () => null },
+    './CalmAsrChoiceCard': { default: () => null },
     './transcriptionRecovery': { isRecoveryCode: () => false, probeConfig: () => ({}) },
     './useTranscriptionRecovery': { useTranscriptionRecovery: () => [{ phase: 'idle', percent: null }, { open() {}, close() {}, install: async () => {}, retry: async () => {} }] },
     '../settings/OutputCaptionsSetting': { OutputCaptionsSwitch: () => null }, '../settings/OutputBrandingSetting': { OutputBrandingSwitch: () => null },

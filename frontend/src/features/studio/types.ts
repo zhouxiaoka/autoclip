@@ -243,6 +243,7 @@ export interface ImportOptions {
   workflow_mode?: 'clip' | 'auto_edit'
   motion_skin?: 'kinetic_frameless' | 'warm_paper_collage' | 'swiss_editorial'
   source_window?: SourceWindow | null
+  skip_transcription?: boolean
 }
 
 /** T2: first-success devices are nudged to process only the first 30 minutes. */

@@ -52,9 +52,20 @@ export function subscribeHardwareTier(listener: HardwareTierListener): () => voi
   return () => { hardwareListeners.delete(listener) }
 }
 
+export interface CloudAsrCandidate {
+  connection_id: string
+  provider: string
+  provider_name: string
+  model: string
+}
+
 export interface ImportReadiness {
   analysis_mode: AnalysisMode
   ready: boolean
+  /** True when the configured model supports visual analysis (allows visual-first skip-ASR). */
+  vision_available?: boolean
+  /** Ready connected provider's supported sync cloud ASR model for 1-click enablement. */
+  cloud_asr_candidate?: CloudAsrCandidate | null
   /** Required by batch submissions so an older backend cannot silently ignore operation IDs. */
   batch_import_receipts?: boolean
   /** Desktop-only durable queue with app-managed source copies and restart recovery. */
@@ -81,6 +92,10 @@ export interface SubmissionOptions {
   source?: 'link' | 'file'
   /** Link imports can use captions the platform already published. Files still need a transcriber or an SRT. */
   allowLinkWithoutWhisper?: boolean
+  /** When false (empty Home launcher with no file or resolved subtitle-less URL), suppress premature ASR issues. */
+  hasSourceInput?: boolean
+  /** Visual-first escape hatch: user explicitly chose to skip ASR and rely on visual analysis. */
+  skipTranscription?: boolean
 }
 
 /** Analysis is missing a usable model. A failed validation stays on the import zone. */
@@ -102,7 +117,13 @@ export function submissionBlock(report: ImportReadiness | null, hasSubtitle: boo
   // A missing check is unknown, not failed: it never traps the user (same as a failed probe).
   const checks = report.checks
   if (checks?.analysis?.ok === false) return 'analysis'
-  if (checks?.transcription?.ok === false && !hasSubtitle && !(options.allowLinkWithoutWhisper && options.source !== 'file') && !checks.transcription.skippable) return 'transcription'
+  if (
+    checks?.transcription?.ok === false
+    && !hasSubtitle
+    && !options.skipTranscription
+    && !(options.allowLinkWithoutWhisper && options.source !== 'file')
+    && !checks.transcription.skippable
+  ) return 'transcription'
   if (checks?.visual?.ok === false) return 'visual'
   if (checks?.ffmpeg?.ok === false) return 'ffmpeg'
   return null
@@ -110,10 +131,16 @@ export function submissionBlock(report: ImportReadiness | null, hasSubtitle: boo
 
 export function visibleIssues(report: ImportReadiness | null, hasSubtitle: boolean, options: SubmissionOptions = {}): ReadinessIssue[] {
   if (!report) return []
-  const skipTranscription = options.allowLinkWithoutWhisper && options.source !== 'file'
+  const skipTranscription =
+    Boolean(options.skipTranscription)
+    || options.hasSourceInput === false
+    || (options.allowLinkWithoutWhisper && options.source !== 'file')
   return ORDER.flatMap(key => {
     const check = report.checks?.[key]
-    if (!check || check.ok || (key === 'transcription' && (hasSubtitle || skipTranscription || check.skippable))) return []
+    const inProgress =
+      key === 'transcription'
+      && (check?.code === 'whisper_installing' || check?.code === 'whisper_model_downloading')
+    if (!check || check.ok || (key === 'transcription' && !inProgress && (hasSubtitle || skipTranscription || check.skippable))) return []
     return [{ key, ...check }]
   })
 }

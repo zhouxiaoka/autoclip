@@ -1800,11 +1800,12 @@ test('#353: the readiness list install button runs through the one recovery cont
   const clock = fakeClock()
   const installs = []
   let report = check('whisper_not_installed', { repair: 'install_whisper' })
-  const view = await render({ clock, readiness: async () => report,
+  const view = await render({ clock, dropZone: true, readiness: async () => report,
     speech: { installRuntime: async () => { installs.push('runtime'); report = check('whisper_installing'); return {} }, getRuntimeStatus: async () => ({ status: 'installing', progress: 30 }) },
     importImpl: async () => ({ project_id: 'p' }) })
-  const listButton = [...view.host.querySelectorAll('button')].find(b => b.textContent === '安装 Whisper')
-  assert.ok(listButton, 'readiness list offers install')
+  await dropFile(view.host, 'talk.mp4')
+  const listButton = view.host.querySelector('[data-testid="calm-asr-local-btn"]') || [...view.host.querySelectorAll('button')].find(b => b.textContent === '一键安装' || b.textContent === '安装 Whisper')
+  assert.ok(listButton, 'on-demand ASR choice card offers local install')
   await act(async () => { listButton.click() }); await act(async () => {}); await act(async () => {})
   assert.deepEqual(installs, ['runtime'])
   await clock.advance(2000)
@@ -1821,7 +1822,7 @@ test('#370: 下载转写模型 from the list without 生成成片 does not send 
     speech: { getModels: async () => [{ name: 'small', status: 'downloading', downloadProgress: 50 }], downloadModel: async model => { report = check('whisper_model_downloading', { model }); return {} } },
     importImpl: async body => { imports.push(body); return { project_id: 'p' } } })
   await dropFile(view.host, 'talk.mp4')
-  const listButton = [...view.host.querySelectorAll('button')].find(b => b.textContent === '下载转写模型')
+  const listButton = view.host.querySelector('[data-testid="calm-asr-local-btn"]') || [...view.host.querySelectorAll('button')].find(b => b.textContent === '一键安装' || b.textContent === '下载转写模型')
   assert.ok(listButton)
   await act(async () => { listButton.click() }); await act(async () => {}); await act(async () => {})
   await clock.advance(2000)
