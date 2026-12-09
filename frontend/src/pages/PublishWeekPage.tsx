@@ -15,6 +15,7 @@ import {
   PlatformConnectorsDialog,
   type AuthDialogTarget,
 } from '../publish/PlatformConnectors'
+import { nextSelectedPlatforms, resolveOverviewChannels } from '../publish/connectorMeta'
 import {
   defaultPlatforms, platformLabel, planWeek, privateExtra, publishDestinations, readApiDetail, remainingClips, renderPreset,
   type WeekClip, type WeekRecord,
@@ -74,32 +75,15 @@ const PublishWeekPage: React.FC = () => {
 
   const applyOverview = useCallback((data: ConnectorsOverview, autoSelectPlatform?: string) => {
     setOverview(data)
-    const upCh = data?.channels?.upload_post
-    const biliCh = data?.channels?.bilibili
-    const zCh = data?.channels?.zernio
-    setConfigured(Boolean(upCh?.configured))
-    setZernioConfigured(Boolean(zCh?.configured))
-    setZernioPlatforms(zCh?.connected_platforms || [])
-    setBiliConfigured(Boolean(biliCh?.configured))
-    if (biliCh?.partitions?.length) setBiliPartitions(biliCh.partitions)
-    const list = upCh?.profiles || []
-    const nextUser = list.some((p) => p.username === upCh?.user) ? (upCh?.user || '') : (list[0]?.username || upCh?.user || '')
-    setUser(nextUser)
-    const upConnected = list.find((p) => p.username === nextUser)?.connected_platforms || []
-    const combinedOverseas = Array.from(new Set([...(zCh?.connected_platforms || []), ...upConnected]))
-    const available = publishDestinations(combinedOverseas, Boolean(biliCh?.configured))
-    setDestinations(available)
-    setPlatforms((cur) => {
-      const stillValid = cur.filter((p) => available.includes(p))
-      if (autoSelectPlatform && available.includes(autoSelectPlatform)) {
-        return Array.from(new Set([...stillValid, autoSelectPlatform]))
-      }
-      if (autoSelectPlatform && combinedOverseas.length) {
-        const freshlyLit = combinedOverseas.filter((p) => available.includes(p))
-        if (freshlyLit.length) return Array.from(new Set([...stillValid, ...freshlyLit]))
-      }
-      return stillValid.length ? stillValid : defaultPlatforms(available)
-    })
+    const resolved = resolveOverviewChannels(data, { includeBluesky: false })
+    setConfigured(resolved.upConfigured)
+    setZernioConfigured(resolved.zernioConfigured)
+    setZernioPlatforms(resolved.zernioPlatforms)
+    setBiliConfigured(resolved.biliConfigured)
+    if (data?.channels?.bilibili?.partitions?.length) setBiliPartitions(data.channels.bilibili.partitions)
+    setUser(resolved.nextUser)
+    setDestinations(resolved.available)
+    setPlatforms((cur) => nextSelectedPlatforms(cur, resolved.available, resolved.combinedOverseas, autoSelectPlatform))
   }, [])
 
   useEffect(() => {

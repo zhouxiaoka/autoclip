@@ -27,6 +27,7 @@ import {
   PlatformConnectorsDialog,
   type AuthDialogTarget,
 } from '../publish/PlatformConnectors'
+import { nextSelectedPlatforms, resolveOverviewChannels } from '../publish/connectorMeta'
 import { coverApi, type CoverView } from '../publish/coverApi'
 import {
   buildSchedule, defaultPlatforms, platformLabel, privateExtra, publishDestinations, readApiDetail, renderPreset,
@@ -232,41 +233,17 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const applyOverview = useCallback((data: ConnectorsOverview, autoSelectPlatform?: string) => {
     overviewReqRef.current += 1
     setOverview(data)
-    const upCh = data?.channels?.upload_post
-    const biliCh = data?.channels?.bilibili
-    const bskyCh = data?.channels?.bluesky
-    const zCh = data?.channels?.zernio
-    setConfigured(Boolean(upCh?.configured))
-    setBiliConfigured(Boolean(biliCh?.configured))
-    setBskyConfigured(Boolean(bskyCh?.configured))
-    setZernioConfigured(Boolean(zCh?.configured))
-    setZernioPlatforms(zCh?.connected_platforms || [])
-    setZernioReconnect(zCh?.reconnect_platforms || [])
-    if (biliCh?.partitions?.length) setBiliPartitions(biliCh.partitions)
-    const list = upCh?.profiles || []
-    const currentSelected = userRef.current
-    const nextUser = (currentSelected && list.some((p) => p.username === currentSelected))
-      ? currentSelected
-      : (list.some((p) => p.username === upCh?.user) ? (upCh?.user || '') : (list[0]?.username || upCh?.user || ''))
-    setProfiles(list)
-    setUser(nextUser)
-    const upConnected = list.find((p) => p.username === nextUser)?.connected_platforms || []
-    const combinedOverseas = Array.from(new Set([...(zCh?.connected_platforms || []), ...upConnected]))
-    const available = Array.from(new Set([
-      ...publishDestinations(combinedOverseas, Boolean(biliCh?.configured)),
-      ...(bskyCh?.configured ? ['bluesky'] : []),
-    ]))
-    setSelected((cur) => {
-      const stillValid = cur.filter((p) => available.includes(p))
-      if (autoSelectPlatform && available.includes(autoSelectPlatform)) {
-        return Array.from(new Set([...stillValid, autoSelectPlatform]))
-      }
-      if (autoSelectPlatform && (zCh?.connected_platforms?.length || upConnected.length)) {
-        const freshlyLit = combinedOverseas.filter((p) => available.includes(p))
-        if (freshlyLit.length) return Array.from(new Set([...stillValid, ...freshlyLit]))
-      }
-      return stillValid.length ? stillValid : defaultPlatforms(available)
-    })
+    const resolved = resolveOverviewChannels(data, { currentUser: userRef.current, includeBluesky: true })
+    setConfigured(resolved.upConfigured)
+    setBiliConfigured(resolved.biliConfigured)
+    setBskyConfigured(resolved.bskyConfigured)
+    setZernioConfigured(resolved.zernioConfigured)
+    setZernioPlatforms(resolved.zernioPlatforms)
+    setZernioReconnect(resolved.zernioReconnect)
+    if (data?.channels?.bilibili?.partitions?.length) setBiliPartitions(data.channels.bilibili.partitions)
+    setProfiles(resolved.profiles)
+    setUser(resolved.nextUser)
+    setSelected((cur) => nextSelectedPlatforms(cur, resolved.available, resolved.combinedOverseas, autoSelectPlatform))
   }, [])
 
   const refreshOverview = useCallback(async (autoSelectPlatform?: string) => {
