@@ -2933,5 +2933,12 @@
   "语音合成 / 音频": "Suara & Audio",
   "其它类型": "Jenis lainnya",
   "本地模型所需内存超过当前可用内存，请换更小的模型（如 4B/7B）或改用云端模型。": "Model lokal membutuhkan lebih banyak memori daripada yang tersedia saat ini. Ganti ke model yang lebih kecil (seperti 4B/7B) atau gunakan model cloud.",
-  "当前地区暂不支持直接访问该模型接口，请切换网络地区、使用中转接口或更换其他模型服务商。": "Akses langsung ke API model ini tidak didukung di wilayah Anda saat ini. Ubah wilayah jaringan, gunakan endpoint perantara, atau pilih penyedia lain."
+  "当前地区暂不支持直接访问该模型接口，请切换网络地区、使用中转接口或更换其他模型服务商。": "Akses langsung ke API model ini tidak didukung di wilayah Anda saat ini. Ubah wilayah jaringan, gunakan endpoint perantara, atau pilih penyedia lain.",
+  "settings.labs.nav": "Lab",
+  "settings.labs.title": "Lab",
+  "settings.labs.description": "Kelola fitur eksperimental yang masih terus disempurnakan. Semua nonaktif secara default dan otomatis kembali ke alur standar yang stabil jika terjadi kendala.",
+  "settings.labs.automotion.title": "AutoMotion (Beta)",
+  "settings.labs.automotion.hint": "Menambahkan grafis gerak hanya pada klip bicara, wawancara, dan penjelasan yang memiliki nilai visual jelas. Jika materi tidak cocok atau render gagal, otomatis kembali mulus ke template standar tanpa memengaruhi keberhasilan ekspor.",
+  "settings.labs.style_clone.title": "Kloning Gaya (Beta)",
+  "settings.labs.style_clone.hint": "Mengekstrak font, palet warna, dan gaya takarir dari klip referensi sebagai gaya edit kustom. Masih terus dikembangkan; menonaktifkannya akan menyembunyikan pintu masuk tanpa memengaruhi template yang sudah ada."
 }

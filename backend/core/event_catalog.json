@@ -1199,6 +1199,14 @@
         "fallback_to_v1": {
           "description": "v1.7.2 #978: true when Editorial Clip Engine v2 encountered a non-transport parse/alignment/empty failure and gracefully fell back to v1.",
           "format": "boolean"
+        },
+        "automotion_enabled": {
+          "description": "True when experimental Labs AutoMotion post-packaging was enabled for this attempt.",
+          "format": "boolean"
+        },
+        "automotion_fallback": {
+          "description": "True when AutoMotion post-packaging fell back to preserving the clean template render.",
+          "format": "boolean"
         }
       },
       "properties": {
@@ -1321,6 +1329,14 @@
         },
         "fallback_to_v1": {
           "description": "v1.7.2 #978: true when Editorial Clip Engine v2 encountered a non-transport parse/alignment/empty failure and gracefully fell back to v1.",
+          "format": "boolean"
+        },
+        "automotion_enabled": {
+          "description": "True when experimental Labs AutoMotion post-packaging was enabled for this attempt.",
+          "format": "boolean"
+        },
+        "automotion_fallback": {
+          "description": "True when AutoMotion post-packaging fell back to preserving the clean template render.",
           "format": "boolean"
         }
       },

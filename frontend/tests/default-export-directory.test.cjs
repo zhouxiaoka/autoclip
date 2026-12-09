@@ -60,6 +60,7 @@ function settingsPage() {
     '../context/ThemeContext': { useTheme: () => ({ theme: 'light', setTheme() {} }) },
     '../features/settings/FlagOverrides': { ...nil, flagOverridesVisible: () => false },
     '../features/settings/ObsSettings': nil, '../features/settings/ImportPreferenceSettings': nil,
+    '../features/settings/LabsSettings': nil,
     '../features/settings/ExportDirectorySetting': { default: setting() },
   }
   const file = path.resolve(__dirname, '../src/pages/SettingsPage.tsx')

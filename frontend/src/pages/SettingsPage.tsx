@@ -25,12 +25,14 @@ import { Btn, Icon, Row, Section, Segmented } from '../ui'
 import FlagOverrides, { flagOverridesVisible } from '../features/settings/FlagOverrides'
 import ObsSettings from '../features/settings/ObsSettings'
 import ImportPreferenceSettings from '../features/settings/ImportPreferenceSettings'
+import LabsSettings from '../features/settings/LabsSettings'
 
-type SectionKey = 'ai' | 'publish' | 'app' | 'feedback'
+type SectionKey = 'ai' | 'publish' | 'app' | 'labs' | 'feedback'
 const NAV: Array<{ key: SectionKey; label: string }> = [
   { key: 'ai', get label() { return t('settings.providers.nav') } },
   { key: 'publish', get label() { return t("发布") } },
   { key: 'app', get label() { return t("应用") } },
+  { key: 'labs', get label() { return t('settings.labs.nav') } },
   { key: 'feedback', get label() { return t("反馈") } },
 ]
 // 旧链接（项目卡「模型设置」「转写设置」等）仍能打开，并滚到对应小节
@@ -114,6 +116,8 @@ const SettingsPage: React.FC = () => {
           )}
 
           {active === 'publish' && <PublishSettings />}
+
+          {active === 'labs' && <LabsSettings />}
 
           {/* ---------------- 反馈 ---------------- */}
           {active === 'feedback' && (

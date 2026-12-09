@@ -364,6 +364,7 @@ test('SettingsPage keeps AIModelSettings mounted in hidden div across tab switch
       '../features/settings/FlagOverrides': { ...nil, flagOverridesVisible: () => false },
       '../features/settings/ObsSettings': nil,
       '../features/settings/ImportPreferenceSettings': nil,
+      '../features/settings/LabsSettings': nil,
       __globals: { window: win, document: win.document, HTMLElement: win.HTMLElement },
     })
 

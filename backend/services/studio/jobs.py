@@ -514,6 +514,56 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                 else:
                     raise
         elapsed = round((monotonic() - started) * 1000)
+        if getattr(draft, 'aspect', None) == 'portrait':
+            try:
+                from backend.services import labs_settings
+                if labs_settings.is_automotion_enabled():
+                    from backend.services.studio.automotion.studio_bridge import apply_automotion_post_packaging
+                    out_mp4 = store.directory(project_id) / 'output' / 'studio' / f'{job_id}.mp4'
+                    if out_mp4.is_file():
+                        srt_candidate = None
+                        try:
+                            src_video = source(project_id)
+                            if src_video is not None and (src_video.parent / 'input.srt').is_file():
+                                srt_candidate = src_video.parent / 'input.srt'
+                        except Exception:
+                            srt_candidate = None
+                        am_work_dir = store.directory(project_id) / 'output' / 'studio' / f'.automotion_{job_id}'
+                        _, am_meta = apply_automotion_post_packaging(
+                            out_mp4,
+                            srt_candidate,
+                            title=str(getattr(draft, 'title', '') or ''),
+                            language=str(getattr(draft, 'language', '') or ''),
+                            work_dir=am_work_dir,
+                            burn_captions=bool(getattr(draft, 'subtitles', True)),
+                        )
+                        if isinstance(result, dict):
+                            result = {**result, **am_meta}
+
+                        def _record_am_flags(data):
+                            for section_key in ('generation', 'analysis'):
+                                sec = data.get(section_key)
+                                if isinstance(sec, dict):
+                                    sec['automotion_enabled'] = bool(am_meta.get('automotion_enabled', True))
+                                    if am_meta.get('automotion_fallback'):
+                                        sec['automotion_fallback'] = True
+                                    elif 'automotion_fallback' not in sec:
+                                        sec['automotion_fallback'] = False
+
+                        store.change(project_id, _record_am_flags)
+            except Exception as am_err:  # noqa: BLE001 - silent fail-safe, never fail _render
+                logger.warning('AutoMotion post-packaging hook failed (%s); preserving clean render', type(am_err).__name__)
+                try:
+                    def _record_am_fallback(data):
+                        for section_key in ('generation', 'analysis'):
+                            sec = data.get(section_key)
+                            if isinstance(sec, dict):
+                                sec['automotion_enabled'] = True
+                                sec['automotion_fallback'] = True
+
+                    store.change(project_id, _record_am_fallback)
+                except Exception:  # noqa: BLE001
+                    pass
         if isinstance(result, dict) and result.get('template_render'):
             from backend.services.studio.template_telemetry import host_facts, render_event
             # duration_ms on the event is the overlay's own time. The job record keeps the whole render.

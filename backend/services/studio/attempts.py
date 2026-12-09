@@ -35,7 +35,7 @@ SUMMARY_KEYS = ('provider', 'config_source', 'attribution_source', 'model', 'bas
                 'llm_calls', 'prompt_tokens', 'completion_tokens', 'route', 'http_status', 'duration_ms',
                 'requested_goals', 'succeeded_goals', 'failed_goals', 'result_count', 'completed_variant_count',
                 'eta_initial_min', 'eta_error_ratio', 'resumed_from', 'fallback_origin',
-                'clip_engine', 'fallback_to_v1')
+                'clip_engine', 'fallback_to_v1', 'automotion_enabled', 'automotion_fallback')
 
 
 class RetryRejected(ConflictError):
