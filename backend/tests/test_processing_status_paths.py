@@ -72,3 +72,27 @@ def test_status_unexpected_error_still_reports_and_returns_500(caplog):
     assert exc.value.status_code == 500
     assert any("获取处理状态失败" in record.message for record in caplog.records)
     assert any(record.exc_info and record.exc_info[0] is RuntimeError for record in caplog.records)
+
+
+def test_status_handles_string_display_label_in_current_step():
+    from types import SimpleNamespace
+
+    task = SimpleNamespace(
+        id="task-1",
+        created_at=1,
+        status=SimpleNamespace(value="running"),
+        current_step="排队等待中",
+        total_steps=6,
+        progress=12.5,
+        error_message=None,
+    )
+    project = SimpleNamespace(tasks=[task])
+    project_service = Mock()
+    project_service.get.return_value = project
+
+    result = asyncio.run(get_processing_status("project-1", project_service))
+
+    assert result["status"] == "running"
+    assert result["current_step"] == 0
+    assert result["step_name"] == "排队等待中"
+    assert result["progress"] == 12.5

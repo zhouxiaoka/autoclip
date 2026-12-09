@@ -619,11 +619,22 @@ async def get_processing_status(
         
         raw_status = getattr(latest_task, "status", "pending")
         status_val = raw_status.value if hasattr(raw_status, "value") else str(raw_status or "pending")
+        raw_step = getattr(latest_task, "current_step", None)
+        explicit_step_name = getattr(latest_task, "step_name", None)
+        if isinstance(raw_step, int) and not isinstance(raw_step, bool):
+            current_step = raw_step
+            step_name = str(explicit_step_name or status_val)
+        elif isinstance(raw_step, str) and raw_step.strip().isdigit():
+            current_step = int(raw_step.strip())
+            step_name = str(explicit_step_name or raw_step.strip())
+        else:
+            current_step = 0
+            step_name = str(explicit_step_name or raw_step or status_val)
         return {
             "status": status_val,
-            "current_step": int(getattr(latest_task, "current_step", 0) or 0),
+            "current_step": current_step,
             "total_steps": int(getattr(latest_task, "total_steps", 6) or 6),
-            "step_name": str(getattr(latest_task, "step_name", "") or status_val),
+            "step_name": step_name,
             "progress": float(getattr(latest_task, "progress", 0) or 0),
             "error_message": getattr(latest_task, "error_message", None),
         }
