@@ -107,13 +107,14 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
                         video = None
                         try:
                             video = _j.source(project_id)
-                        except Exception:
+                        except Exception as exc:
+                            logger.debug('pipeline cache clear source lookup skipped (%s)', type(exc).__name__)
                             video = None
                         pipeline_resume.clear_pipeline_cache(root / 'metadata', raw_dir=(video.parent if video is not None else root / 'raw'))
                         from backend.services.studio import production_checkpoint
                         production_checkpoint.clear_production_checkpoint(project_id)
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as exc:  # noqa: BLE001
+                        logger.debug('pipeline cache/checkpoint clear skipped (%s)', type(exc).__name__)
         _j.store.write(project_id, state)
         try:
             from backend.core.llm_telemetry import emit_asr_readiness_checked

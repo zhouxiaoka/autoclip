@@ -401,7 +401,8 @@ def _video_height(path):
     from backend.services.publish_export import _probe
     try:
         return int(_probe(path).get('height') or 0)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        logger.debug('video height probe failed (%s)', type(exc).__name__)
         return 0
 
 

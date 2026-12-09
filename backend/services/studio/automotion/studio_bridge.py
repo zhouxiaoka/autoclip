@@ -407,10 +407,40 @@ def inject_automotion_overlays_into_jianying_draft(
                         }
                     )
                 updated["draft_meta_info.json"] = json.dumps(meta, ensure_ascii=False, indent=2)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("AutoMotion draft_meta_info injection skipped (%s)", type(exc).__name__)
 
     return updated
+
+
+def classify_automotion_fallback_reason(exc: BaseException | None = None, *, approved: Any = None, has_output: bool = True) -> str:
+    """Classify an AutoMotion post-packaging fallback into a closed-set reason code."""
+    if exc is not None:
+        if isinstance(exc, TimeoutError):
+            return "timeout"
+        if isinstance(exc, (ImportError, ModuleNotFoundError, FileNotFoundError)):
+            return "runtime_missing"
+        msg = str(exc).lower()
+        if "timeout" in msg or "timed out" in msg:
+            return "timeout"
+        if any(
+            marker in msg
+            for marker in (
+                "missing",
+                "not found",
+                "no such file",
+                "executable doesn't exist",
+                "not installed",
+                "browsertype.launch",
+            )
+        ):
+            return "runtime_missing"
+        return "render_error"
+    if not approved:
+        return "zero_approved_cues"
+    if not has_output:
+        return "empty_output"
+    return "unknown"
 
 
 def apply_automotion_post_packaging(
@@ -431,6 +461,7 @@ def apply_automotion_post_packaging(
     - On any error, missing runtime, timeout, zero approved cues, or invalid output,
       leaves ``video_path`` untouched and returns ``automotion_fallback=True``.
     """
+    from backend.core.run_context import bind_run_context
     from backend.services import labs_settings
 
     target = Path(video_path)
@@ -440,62 +471,68 @@ def apply_automotion_post_packaging(
     created_temp_dir = False
     run_work_dir: Path | None = None
     sibling_tmp: Path | None = None
-    try:
-        if work_dir is not None:
-            run_work_dir = Path(work_dir)
-            run_work_dir.mkdir(parents=True, exist_ok=True)
-        else:
-            run_work_dir = Path(tempfile.mkdtemp(prefix="automotion_post_", dir=str(target.parent)))
-            created_temp_dir = True
+    with bind_run_context(stage="automotion"):
+        try:
+            if work_dir is not None:
+                run_work_dir = Path(work_dir)
+                run_work_dir.mkdir(parents=True, exist_ok=True)
+            else:
+                run_work_dir = Path(tempfile.mkdtemp(prefix="automotion_post_", dir=str(target.parent)))
+                created_temp_dir = True
 
-        candidate_mp4 = run_work_dir / f"{target.stem}.automotion.{uuid.uuid4().hex[:8]}.mp4"
-        engine = _get_automotion_engine_cls()()
-        run_result = engine.run_clip(
-            video_path=target,
-            srt_path=srt_path,
-            output_mp4_path=candidate_mp4,
-            work_dir=run_work_dir,
-            title=title,
-            language=language,
-            render_timeline_sheet=False,
-            burn_captions=burn_captions,
-        )
+            candidate_mp4 = run_work_dir / f"{target.stem}.automotion.{uuid.uuid4().hex[:8]}.mp4"
+            engine = _get_automotion_engine_cls()()
+            run_result = engine.run_clip(
+                video_path=target,
+                srt_path=srt_path,
+                output_mp4_path=candidate_mp4,
+                work_dir=run_work_dir,
+                title=title,
+                language=language,
+                render_timeline_sheet=False,
+                burn_captions=burn_captions,
+            )
 
-        approved = getattr(run_result, "approved_artifacts", None)
-        out_raw = getattr(run_result, "output_mp4_path", "") or str(candidate_mp4)
-        produced = Path(out_raw) if out_raw else candidate_mp4
+            approved = getattr(run_result, "approved_artifacts", None)
+            out_raw = getattr(run_result, "output_mp4_path", "") or str(candidate_mp4)
+            produced = Path(out_raw) if out_raw else candidate_mp4
+            has_output = produced.is_file() and produced.stat().st_size > 0
 
-        if not approved or not produced.is_file() or produced.stat().st_size <= 0:
+            if not approved or not has_output:
+                reason = classify_automotion_fallback_reason(approved=approved, has_output=has_output)
+                logger.warning(
+                    "AutoMotion post-packaging fallback automotion_fallback_reason=%s; preserving clean template MP4",
+                    reason,
+                )
+                return target, {"automotion_enabled": True, "automotion_fallback": True}
+
+            try:
+                os.replace(produced, target)
+            except OSError as replace_err:
+                if replace_err.errno != errno.EXDEV:
+                    raise
+                sibling_tmp = target.parent / f".{target.name}.{uuid.uuid4().hex[:8]}.tmp"
+                shutil.copy2(produced, sibling_tmp)
+                os.replace(sibling_tmp, target)
+                sibling_tmp = None
+
+            return target, {"automotion_enabled": True, "automotion_fallback": False}
+        except Exception as exc:  # noqa: BLE001 - strict fail-safe fallback
+            reason = classify_automotion_fallback_reason(exc)
             logger.warning(
-                "AutoMotion post-packaging produced no approved cues or empty output; preserving clean template MP4"
+                "AutoMotion post-packaging fallback automotion_fallback_reason=%s exc=%s; preserving clean template MP4",
+                reason,
+                type(exc).__name__,
             )
             return target, {"automotion_enabled": True, "automotion_fallback": True}
-
-        try:
-            os.replace(produced, target)
-        except OSError as replace_err:
-            if replace_err.errno != errno.EXDEV:
-                raise
-            sibling_tmp = target.parent / f".{target.name}.{uuid.uuid4().hex[:8]}.tmp"
-            shutil.copy2(produced, sibling_tmp)
-            os.replace(sibling_tmp, target)
-            sibling_tmp = None
-
-        return target, {"automotion_enabled": True, "automotion_fallback": False}
-    except Exception as exc:  # noqa: BLE001 - strict fail-safe fallback
-        logger.warning(
-            "AutoMotion post-packaging failed (%s); preserving clean template MP4",
-            type(exc).__name__,
-        )
-        return target, {"automotion_enabled": True, "automotion_fallback": True}
-    finally:
-        if sibling_tmp is not None:
-            try:
-                sibling_tmp.unlink(missing_ok=True)
-            except OSError:
-                pass
-        if created_temp_dir and run_work_dir is not None:
-            shutil.rmtree(run_work_dir, ignore_errors=True)
+        finally:
+            if sibling_tmp is not None:
+                try:
+                    sibling_tmp.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            if created_temp_dir and run_work_dir is not None:
+                shutil.rmtree(run_work_dir, ignore_errors=True)
 
 
 __all__ = [

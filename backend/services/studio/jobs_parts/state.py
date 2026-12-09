@@ -47,12 +47,13 @@ def _project_has_subtitle(project_id):
         video = _j.source(project_id)
         if video is not None and (video.parent / 'input.srt').is_file():
             return True
-    except Exception:  # noqa: BLE001 - missing source is just "no subtitle yet"
-        pass
+    except Exception as exc:  # noqa: BLE001 - missing source is just "no subtitle yet"
+        logger.debug('source subtitle probe failed (%s)', type(exc).__name__)
     try:
         root = _j.store.directory(project_id)
         return (root / 'input.srt').is_file()
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        logger.debug('project root subtitle probe failed (%s)', type(exc).__name__)
         return False
 
 
@@ -84,7 +85,8 @@ def _is_cancelled_render_job(project_id: str, job_id: str) -> bool:
     _j = jobs_facade()
     try:
         data = _j.store.read(project_id)
-    except Exception:  # noqa: BLE001 - missing/unreadable project handled inside worker
+    except Exception as exc:  # noqa: BLE001 - missing/unreadable project handled inside worker
+        logger.debug('cancelled render check could not read store (%s)', type(exc).__name__)
         return False
     for job in (data.get('jobs') or []):
         if isinstance(job, dict) and job.get('job_id') == job_id:
@@ -97,7 +99,8 @@ def _is_stale_or_cancelled_production_task(project_id: str, identity, fn_name: s
     _j = jobs_facade()
     try:
         data = _j.store.read(project_id)
-    except Exception:  # noqa: BLE001 - missing/unreadable project handled inside worker
+    except Exception as exc:  # noqa: BLE001 - missing/unreadable project handled inside worker
+        logger.debug('stale production check could not read store (%s)', type(exc).__name__)
         return False
     if not isinstance(data, dict):
         return False
@@ -177,8 +180,21 @@ def _tracked(stage):
             from backend.core import llm_telemetry
             from backend.core.desktop_env_guard import keep_awake
             from backend.core.job_budget import bound_clip_job
+            from backend.core.run_context import bind_run_context
             budget = bound_clip_job() if stage in _j._BUDGETED_STAGES else nullcontext()
             wake_guard = keep_awake() if stage in _j._BUDGETED_STAGES or stage in ('download', 'render', 'subtitle') else nullcontext()
+            tracked_job_id = (
+                identity[1]
+                if isinstance(identity, (tuple, list)) and len(identity) >= 2 and identity[0] == 'render'
+                else kwargs.get('job_id')
+            )
+            tracked_attempt_id = kwargs.get('attempt_id')
+            if not tracked_attempt_id and isinstance(identity, (tuple, list)) and identity and identity[0] == 'analysis':
+                try:
+                    gen = (_j.store.read(project_id) or {}).get('generation') or {}
+                    tracked_attempt_id = gen.get('attempt_id')
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug('attempt_id lookup skipped (%s)', type(exc).__name__)
             # Map tracked studio stages onto heartbeat buckets (1.5.9 A1-C).
             hb_stage = {
                 'screening': 'screening', 'download': 'download', 'subtitle': 'subtitle',
@@ -187,11 +203,25 @@ def _tracked(stage):
             }.get(stage, 'idle')
             try:
                 from backend.services.studio import run_heartbeat
-                run_heartbeat.set_stage(hb_stage)
-            except Exception:  # noqa: BLE001
-                pass
+                run_heartbeat.set_stage(hb_stage, project_id=project_id)
+            except Exception as exc:  # noqa: BLE001
+                logger.debug('run_heartbeat set_stage failed (%s)', type(exc).__name__)
             try:
-                with budget, wake_guard, bind(project_id), _j.store.worker_read_scope(project_id, identity), llm_usage.tracking(project_id), llm_usage.stage(stage), llm_telemetry.track_run():
+                with (
+                    bind_run_context(
+                        project_id=project_id,
+                        job_id=tracked_job_id,
+                        attempt_id=tracked_attempt_id,
+                        stage=stage,
+                    ),
+                    budget,
+                    wake_guard,
+                    bind(project_id),
+                    _j.store.worker_read_scope(project_id, identity),
+                    llm_usage.tracking(project_id),
+                    llm_usage.stage(stage),
+                    llm_telemetry.track_run(),
+                ):
                     if identity and identity[0] == 'analysis':
                         _j._freeze_phase_identity(project_id)
                     try:
@@ -206,9 +236,9 @@ def _tracked(stage):
             finally:
                 try:
                     from backend.services.studio import run_heartbeat
-                    run_heartbeat.set_stage('idle')
-                except Exception:  # noqa: BLE001
-                    pass
+                    run_heartbeat.set_stage('idle', project_id=project_id)
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug('run_heartbeat clear stage failed (%s)', type(exc).__name__)
         return run
     return wrap
 
@@ -317,7 +347,8 @@ def _is_job_budget_error(error: BaseException) -> bool:
         return True
     try:
         return studio_error_code(error) == 'job_budget'
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        logger.debug('job_budget error classification failed (%s)', type(exc).__name__)
         return False
 
 
@@ -332,8 +363,8 @@ def _fail_generation(project_id, error, started, skipped, attempt_id=None, run_i
     try:
         from backend.services.studio.readiness import maybe_mark_quota_from_failure
         maybe_mark_quota_from_failure(error)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logger.debug('quota failure marker update failed (%s)', type(exc).__name__)
     error_text = user_visible_error(error)
     def fail(data):
         return _j.store.settle_attempt(data, kind='fail', error=error_text, error_code=code, skipped=skipped, context=context, duration_ms=round((_j.monotonic() - started) * 1000), guard=lambda d: _still_this_run(d, attempt_id, run_id))

@@ -346,6 +346,7 @@ def _auto_generate(project_id, plan):
     except project_cancellation.JobStopped:
         return
     except Exception as error:
+        logger.warning('automatic generation failed (%s)', type(error).__name__)
         with suspend_clip_job_budget():
             _j._fail_generation(project_id, error, started, skipped, attempt_id, run_id)
 
@@ -509,10 +510,11 @@ def _submit_production(project_id, run_id, plan, *, attempt_id=None):
                 return data
             try:
                 _j.store.change(project_id, _stamp_quota)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.debug('quota precheck stamp skipped (%s)', type(exc).__name__)
         _j.executor.submit(_j._auto_generate, project_id, plan, _io_receipt=('analysis', run_id, 'production'))
     except Exception as error:
+        logger.warning('automatic generation dispatch failed (%s)', type(error).__name__)
         _j.store.analysis_handoff_rejected(project_id, run_id)
         _j.store.remember_submission_rejection(project_id, ('analysis', run_id, 'production'), error_code=studio_error_code(error))
         _j.capture_studio_exception(error, 'dispatch')

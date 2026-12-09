@@ -34,7 +34,8 @@ def _allowed_file_uris(extra_paths: list[Path] | None = None) -> set[str]:
             rp = Path(p).resolve()
             if rp.is_file():
                 allowed.add(rp.as_uri())
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("renderer allowlist URI skipped (%s)", type(exc).__name__)
             continue
     return allowed
 
@@ -52,7 +53,8 @@ def is_offline_sandbox_url_allowed(url: str, allowed_uris: set[str]) -> bool:
                 return False
             resolved = Path(urllib.parse.unquote(parsed.path)).resolve().as_uri()
             return resolved in allowed_uris
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("renderer sandbox URL parse failed (%s)", type(exc).__name__)
             return False
     return False
 
@@ -61,7 +63,8 @@ def launch_offline_chromium(playwright_instance: Any) -> Any:
     """Launch headless Chromium cleanly falling back to channel='chrome' if headless shell is absent."""
     try:
         return playwright_instance.chromium.launch(headless=True)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("bundled Chromium launch failed (%s); falling back to channel=chrome", type(exc).__name__)
         return playwright_instance.chromium.launch(headless=True, channel="chrome")
 
 
@@ -140,8 +143,8 @@ class _DedicatedRenderWorker:
 
         try:
             self._executor.submit(_shutdown).result(timeout=5)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("render worker shutdown timed out (%s)", type(exc).__name__)
         self._executor.shutdown(wait=False)
 
 
@@ -258,8 +261,8 @@ def render_html_frames_to_mov(
     finally:
         try:
             proc.stdin.close()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("ffmpeg stdin close skipped (%s)", type(exc).__name__)
         if proc.stderr is not None:
             stderr_bytes = proc.stderr.read()
             proc.stderr.close()

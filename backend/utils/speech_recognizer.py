@@ -373,8 +373,8 @@ def _emit_worker_event(payload: dict[str, Any]) -> None:
         return
     try:
         cb(payload)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("speech progress callback failed (%s)", type(exc).__name__)
 
 
 def _use_whisper_subprocess() -> bool:
@@ -425,14 +425,14 @@ def _stop_whisper_worker(proc: subprocess.Popen, *, kill_tree: bool = True) -> N
                         check=False,
                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                     )
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("taskkill cleanup failed (%s)", type(exc).__name__)
             if proc.poll() is None:
                 try:
                     proc.kill()
                     proc.wait(timeout=3.0)
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("subprocess kill/wait failed (%s)", type(exc).__name__)
             return
 
         if proc.poll() is None:
@@ -442,17 +442,17 @@ def _stop_whisper_worker(proc: subprocess.Popen, *, kill_tree: bool = True) -> N
                 except (ProcessLookupError, PermissionError, OSError):
                     try:
                         proc.terminate()
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as exc:  # noqa: BLE001
+                        logger.debug("subprocess terminate fallback failed (%s)", type(exc).__name__)
             else:
                 try:
                     proc.terminate()
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("subprocess terminate failed (%s)", type(exc).__name__)
             try:
                 proc.wait(timeout=1.5)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("subprocess graceful wait timed out (%s)", type(exc).__name__)
 
         # Always sweep the worker's process group with SIGKILL even if the leader exited quickly,
         # so descendant ffmpeg processes cannot linger after cancel/timeout.
@@ -465,8 +465,8 @@ def _stop_whisper_worker(proc: subprocess.Popen, *, kill_tree: bool = True) -> N
             child_guard._kill(proc)
             try:
                 proc.wait(timeout=3.0)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("subprocess kill wait timed out (%s)", type(exc).__name__)
     finally:
         child_guard.untrack(proc)
 
@@ -726,7 +726,8 @@ class SpeechRecognizer:
             # 这里可以检查环境变量或者配置对象中的API Key
             access_key = os.getenv("ALIYUN_API_KEY") or (self.config.aliyun_access_key if hasattr(self, 'config') else None)
             return bool(access_key)
-        except Exception:
+        except Exception as exc:
+            logger.debug("speech credential check failed (%s)", type(exc).__name__)
             return False
     
     def _extract_audio_from_video(self, video_path: Path, output_dir: Path) -> Path:
@@ -863,7 +864,8 @@ class SpeechRecognizer:
                 # 简单的健康检查
                 response = requests.get(f"{self.config.custom_api_url}/health", timeout=5)
                 return response.status_code == 200
-            except Exception:
+            except Exception as exc:
+                logger.debug("whisper server health probe failed (%s)", type(exc).__name__)
                 return False
         return False
     
@@ -1194,8 +1196,8 @@ class SpeechRecognizer:
                                 # Never adopt synthetic heartbeat totals as audio duration;
                                 # genuine audio length arrives via the explicit "duration" event.
                                 ctx.run(transcription_progress.report, float(processed), float(total))
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("whisper progress line parse skipped (%s)", type(exc).__name__)
 
             reader = threading.Thread(target=_drain_progress, name="whisper-worker-progress", daemon=True)
             reader.start()
@@ -1233,8 +1235,8 @@ class SpeechRecognizer:
                 if stream is not None:
                     try:
                         stream.close()
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as exc:  # noqa: BLE001
+                        logger.debug("subprocess stream close skipped (%s)", type(exc).__name__)
 
             rc = proc.poll()
             if rc == 0 and output_path.exists() and srt_has_cue_text(output_path):
@@ -1537,7 +1539,8 @@ def generate_subtitle_for_video(video_path: Path, output_path: Optional[Path] = 
             for name in candidates:
                 if name in manager.model_configs and manager.get_local_model_path(name) is not None:
                     return name
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("local whisper ready model probe failed (%s)", type(exc).__name__)
             return None
         return None
 
@@ -1596,8 +1599,8 @@ def generate_subtitle_for_video(video_path: Path, output_path: Optional[Path] = 
                 if sensevoice_runtime.status().get('status') == 'ready':
                     logger.warning('Cloud ASR failed (%s); falling back to local SenseVoice', type(cloud_err).__name__)
                     return _run_sensevoice_local('cloud_asr_fallback')
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("SenseVoice cloud-ASR fallback failed (%s); falling back to local Whisper", type(exc).__name__)
             fallback_model = _local_whisper_ready_model(model)
             if fallback_model:
                 logger.warning('Cloud ASR failed (%s); falling back to local Whisper model=%s', type(cloud_err).__name__, fallback_model)
@@ -1628,8 +1631,8 @@ def generate_subtitle_for_video(video_path: Path, output_path: Optional[Path] = 
                 and sensevoice_runtime.status().get('status') == 'ready'
             ):
                 use_sensevoice_fallback = True
-        except Exception:  # noqa: BLE001 - fall through to normal Whisper path on probe error only
-            pass
+        except Exception as exc:  # noqa: BLE001 - fall through to normal Whisper path on probe error only
+            logger.debug("SenseVoice readiness probe failed (%s); using Whisper path", type(exc).__name__)
         if use_sensevoice_fallback:
             return _run_sensevoice_local('whisper_unavailable_fallback')
     if enable_fallback is None:
@@ -1687,7 +1690,8 @@ def generate_subtitle_for_video(video_path: Path, output_path: Optional[Path] = 
             try:
                 from backend.services import sensevoice_runtime
                 sv_ready = sensevoice_runtime.status().get('status') == 'ready'
-            except Exception:  # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("SenseVoice status probe failed (%s)", type(exc).__name__)
                 sv_ready = False
             if sv_ready:
                 logger.warning('Whisper local ASR failed at runtime; falling back to ready SenseVoice: %s', whisper_err)
