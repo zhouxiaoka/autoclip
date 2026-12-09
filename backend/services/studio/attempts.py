@@ -35,7 +35,30 @@ SUMMARY_KEYS = ('provider', 'config_source', 'attribution_source', 'model', 'bas
                 'llm_calls', 'prompt_tokens', 'completion_tokens', 'route', 'http_status', 'duration_ms',
                 'requested_goals', 'succeeded_goals', 'failed_goals', 'result_count', 'completed_variant_count',
                 'eta_initial_min', 'eta_error_ratio', 'resumed_from', 'fallback_origin',
-                'clip_engine', 'fallback_to_v1', 'automotion_enabled', 'automotion_fallback')
+                'clip_engine', 'fallback_to_v1', 'automotion_enabled', 'automotion_fallback', 'transcription_provider')
+
+_VALID_TRANSCRIPTION_PROVIDERS = frozenset({
+    'whisper_local', 'sensevoice_local', 'cloud', 'platform_subtitle', 'user_srt', 'skip',
+})
+
+
+def _resolve_transcription_provider(summary: dict, receipt: dict) -> str | None:
+    """Resolve closed-set transcription_provider for studio_generation_finished telemetry."""
+    explicit = str(summary.get('transcription_provider') or '').strip().lower()
+    if explicit in _VALID_TRANSCRIPTION_PROVIDERS:
+        return explicit
+    route = str(summary.get('route') or '').strip().lower()
+    if route == 'visual':
+        return 'skip'
+    try:
+        from backend.services import ai_model_settings
+        choice = ai_model_settings.load().transcription
+        provider = str(getattr(choice, 'provider', '') or '').strip().lower()
+        if provider in _VALID_TRANSCRIPTION_PROVIDERS:
+            return provider
+    except Exception:  # noqa: BLE001 - never block terminal event emission
+        pass
+    return None
 
 
 class RetryRejected(ConflictError):
@@ -446,6 +469,9 @@ def _terminal_event(receipt):
     props.pop('route', None) if not generation else props.update(trigger=receipt['trigger']) if receipt.get('trigger') else None
     props.update(outcome={'completed': 'success', 'failed': 'error'}.get(receipt.get('state'), receipt.get('state')), attempt_id=receipt.get('attempt_id'), flow_id=receipt.get('flow_id'), studio_schema_version=2, **({'attempt_sequence': receipt['sequence']} if isinstance(receipt.get('sequence'), int) else {}), **({'retry_of': receipt['retry_of']} if receipt.get('retry_of') else {}), **({'degrade_reason': receipt['degrade_reason']} if receipt.get('degrade_reason') else {}), **({'error_code': receipt['error_code']} if failed and receipt.get('error_code') else {}), **({'failure_stage': receipt['failure_stage']} if failed and receipt.get('failure_stage') else {}), **({'upstream_error_type': receipt['upstream_error_type']} if failed and not local and receipt.get('upstream_error_type') else {}), **{key: ','.join(str(item) for item in list(receipt[key])[:3]) for key in ('secondary_error_codes', 'secondary_upstream_error_types') if failed and receipt.get(key)})
     if generation:
+        tp = _resolve_transcription_provider(summary, receipt)
+        if tp:
+            props['transcription_provider'] = tp
         try:
             from backend.services.studio.device_attempts import record as record_device_attempt
             props.update(record_device_attempt(receipt.get('attempt_id'), props.get('outcome') or receipt.get('state')))

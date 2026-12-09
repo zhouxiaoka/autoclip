@@ -286,6 +286,38 @@ export function visionFollowLacksCapability(s: ModelSettings, lists: Record<stri
 
 export { VISION_HINT_KEY }
 
+/** Auto-bind a ready/validated connection to the default analysis slot if unbound before save. */
+export function autoBindReadyAnalysis(s: ModelSettings, lists: Record<string, ModelList>): ModelSettings {
+  const bound = s.connections.find(c => c.id === s.analysis?.connection_id)
+  if (bound && s.analysis?.model.trim()) return s
+  const ready = s.connections.filter(c => connectionReady(c))
+  const candidate =
+    (bound && connectionReady(bound) ? bound : null)
+    || ready.find(c => c.validation_status === 'ok')
+    || ready[0]
+  if (!candidate) return s
+  const list = lists[candidate.id]
+  const firstCustom = candidate.custom_models?.[0]
+  const customId = typeof firstCustom === 'string' ? firstCustom : (firstCustom?.id || '')
+  const fallbackModel =
+    list?.models?.[0]?.id
+    || getProvider(presetKey(candidate))?.default_model
+    || customId
+    || ''
+  let next: ModelSettings = {
+    ...s,
+    analysis: {
+      connection_id: candidate.id,
+      model: fallbackModel,
+      capability: 'auto',
+      model_source: 'preset',
+    },
+  }
+  next = syncFollowingCover(s, next)
+  if (list && !list.preview) next = applyModelDefaults(next, candidate, list.models, false)
+  return next
+}
+
 /** First blocking problem before save, in page order. */
 export function saveIssue(s: ModelSettings, allowAccountOnly = false): SaveIssue | null {
   for (const role of ['analysis', 'vision', 'transcription', 'cover'] as const) {

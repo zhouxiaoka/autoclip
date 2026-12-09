@@ -236,12 +236,19 @@ async def inspect_url(body: InspectUrlBody):
 
 @router.get("/capabilities")
 def capabilities():
+    from backend.core.failure_codes import UserFacingError
     from backend.services.studio.languages import SUPPORTED_LANGUAGES, output_languages_catalog
 
     s = _studio()
+    try:
+        visual_analysis = bool(s.intelligence.ready())
+        visual_model = s.intelligence.visual_config()[2]
+    except (ValueError, UserFacingError):
+        visual_analysis = False
+        visual_model = ""
     return {
-        "visual_analysis": s.intelligence.ready(),
-        "visual_model": s.intelligence.visual_config()[2],
+        "visual_analysis": visual_analysis,
+        "visual_model": visual_model,
         "languages": ["source", *SUPPORTED_LANGUAGES],
         "output_languages": output_languages_catalog(),
     }
