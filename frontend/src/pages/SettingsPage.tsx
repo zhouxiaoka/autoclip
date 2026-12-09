@@ -95,8 +95,10 @@ const SettingsPage: React.FC = () => {
         <h1 className="ac-title">{t("设置")}</h1>
         <div className="ac-meta">
           <span className="ac-mono">{runtime.version !== 'unknown' ? `v${runtime.version}` : 'dev'}</span>
-          <span className="dot" />
-          <span className="ac-mono">{runtime.os}/{runtime.arch}</span>
+          {runtime.os && runtime.os !== 'unknown' && <>
+            <span className="dot" />
+            <span className="ac-mono">{runtime.arch && runtime.arch !== 'unknown' ? `${runtime.os}/${runtime.arch}` : runtime.os}</span>
+          </>}
         </div>
       </header>
 

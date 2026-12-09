@@ -343,11 +343,18 @@ test('#403 after an offline failure the slow polls continue the wait by themselv
   assert.ok(reads > before)
 })
 
-test('#404 prompt: background installing stays hidden, background failed / timeout / offline are shown with retry', async () => {
+test('prompt: silent background warmup stays hidden even on failure; user-triggered failure / timeout / offline are shown with retry', async () => {
   const host = document.createElement('div'); const root = dom.createRoot(host)
   const show = async state => { await act(async () => { root.render(React.createElement(Prompt, { state, busy: false, onInstall() {}, onRetry() {}, onContinue() {}, navigate() {} })) }); return host }
-  assert.equal((await show({ phase: 'installing', percent: 10, background: true })).querySelector('[role=alertdialog]'), null)
-  for (const state of [{ phase: 'failed', percent: null, background: true }, { phase: 'timeout', percent: null, background: true }, { phase: 'failed', percent: null, background: true, offline: true }]) {
+  for (const state of [
+    { phase: 'installing', percent: 10, background: true },
+    { phase: 'failed', percent: null, background: true },
+    { phase: 'timeout', percent: null, background: true },
+    { phase: 'failed', percent: null, background: true, offline: true },
+  ]) {
+    assert.equal((await show(state)).querySelector('[role=alertdialog]'), null, JSON.stringify(state))
+  }
+  for (const state of [{ phase: 'failed', percent: null }, { phase: 'timeout', percent: null }, { phase: 'failed', percent: null, offline: true }]) {
     const view = await show(state)
     assert.ok(view.querySelector('[role=alertdialog]'), JSON.stringify(state))
     assert.ok([...view.querySelectorAll('button')].some(b => b.textContent === '重试'), JSON.stringify(state))
@@ -1847,7 +1854,7 @@ test('#371: link_import_without_whisper background install runs through the cont
   act(() => view.root.unmount())
 })
 
-test('#404: a background install that fails is shown (no longer hidden) with a retry that installs again', async () => {
+test('silent background warmup failure does not pop up premature Whisper error card before user clicks Install', async () => {
   const clock = fakeClock()
   let report = check('whisper_not_installed', { repair: 'install_whisper' })
   const installs = []
@@ -1860,13 +1867,7 @@ test('#404: a background install that fails is shown (no longer hidden) with a r
   assert.equal(view.host.querySelector('[role=alertdialog]'), null, 'running: inline')
   runtime = { status: 'error' }
   await clock.advance(2000); await act(async () => {}); await act(async () => {})
-  const dialog = view.host.querySelector('[role=alertdialog]')
-  assert.ok(dialog, 'failed background install is shown')
-  assert.match(dialog.textContent, /安装或模型下载失败/)
-  const retry = [...dialog.querySelectorAll('button')].find(b => b.textContent === '重试')
-  assert.ok(retry, 'retry entry')
-  await act(async () => { retry.click() }); await act(async () => {}); await act(async () => {})
-  assert.deepEqual(installs, ['runtime', 'runtime'], 'retry installs again')
+  assert.equal(view.host.querySelector('[role=alertdialog]'), null, 'background warmup failure stays suppressed')
   act(() => view.root.unmount())
 })
 

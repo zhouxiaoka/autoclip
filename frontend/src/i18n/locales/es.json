@@ -2940,5 +2940,10 @@
   "settings.labs.automotion.title": "AutoMotion (Beta)",
   "settings.labs.automotion.hint": "Aplica gráficos en movimiento solo a clips hablados, entrevistas y videos explicativos con valor visual claro. Si el material no es adecuado o falla el renderizado, vuelve sin cortes a la plantilla estándar sin afectar la tasa de éxito.",
   "settings.labs.style_clone.title": "Clonación de estilo (Beta)",
-  "settings.labs.style_clone.hint": "Extrae tipografía, paleta de colores y estilo de subtítulos de un clip de referencia como estilo de edición personalizado. Sigue en iteración; desactivarla oculta el acceso sin afectar las plantillas existentes."
+  "settings.labs.style_clone.hint": "Extrae tipografía, paleta de colores y estilo de subtítulos de un clip de referencia como estilo de edición personalizado. Sigue en iteración; desactivarla oculta el acceso sin afectar las plantillas existentes.",
+  "此服务商使用官方接口。": "Este proveedor usa su punto de conexión oficial.",
+  "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Prueba y activa un proveedor de IA o elige un modelo de análisis predeterminado antes de continuar con la importación.",
+  "成片数量": "Videos: {{count}}",
+  "从成片上打开发布。": "Abre un video y publícalo desde ahí.",
+  "settings.providers.invalid_key_inline": "La clave API no es válida o ha caducado. Compruébala y vuelve a intentarlo."
 }

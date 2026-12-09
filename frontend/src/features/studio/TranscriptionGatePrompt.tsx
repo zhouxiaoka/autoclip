@@ -20,9 +20,8 @@ export interface TranscriptionGatePromptProps {
  * Every phase has an exit: install, wait with progress, continue, or retry / transcription settings. */
 export default function TranscriptionGatePrompt({ state, busy, onInstall, onRetry, onContinue, navigate, onAttach }: TranscriptionGatePromptProps) {
   const settings = () => navigate(repairDestination('settings_transcription') as string)
-  // #371: a background install stays inline while it runs; #404: once it failed or timed out it is shown, with retry.
-  const ended = state.phase === 'failed' || state.phase === 'timeout'
-  if (state.phase === 'idle' || (state.background && !ended)) return null
+  // Background warmup installs stay silent even if they fail or time out; only user-triggered installs surface the prompt.
+  if (state.phase === 'idle' || state.background) return null
   if (state.phase === 'install_required') return <div className="studio-readiness" role="alertdialog" aria-label={t(onAttach ? '选择字幕来源' : '需要先安装本地转写')}>
     <b>{onAttach ? t('选择字幕来源') : t('需要先安装本地转写')}</b>
     <span>{t('视频没有字幕，需要本地转写组件（约 220 MB，国内约 15 分钟），或改用云端转写。')}</span>

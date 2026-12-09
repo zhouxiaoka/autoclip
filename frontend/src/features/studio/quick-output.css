@@ -1110,7 +1110,6 @@
   transition: transform 180ms ease;
 }
 
-.studio-style-card.is-selected,
 .studio-style-card.is-hover:not(.is-selected) {
   transform: translateY(-2px);
 }
@@ -1127,7 +1126,7 @@
   border-radius: 14px;
   background: var(--ac-thumb);
   outline: 2px solid transparent;
-  outline-offset: 3px;
+  outline-offset: 2px;
   transition: outline-color 180ms ease, box-shadow 180ms ease;
 }
 

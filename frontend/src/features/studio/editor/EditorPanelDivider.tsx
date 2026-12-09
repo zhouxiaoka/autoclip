@@ -70,5 +70,7 @@ export default function EditorPanelDivider({ width, onResize }: {
       else return
       event.preventDefault()
     }}
-  />
+  >
+    <span className="studio-wb-panel-divider-grip" aria-hidden="true" />
+  </div>
 }

@@ -2940,5 +2940,10 @@
   "settings.labs.automotion.title": "AutoMotion (Beta)",
   "settings.labs.automotion.hint": "Aplica gráficos em movimento apenas a clipes falados, entrevistas e explicativos com claro ganho visual. Se o material não for adequado ou a renderização falhar, volta sem interrupções ao modelo padrão sem afetar a taxa de sucesso.",
   "settings.labs.style_clone.title": "Clonagem de estilo (Beta)",
-  "settings.labs.style_clone.hint": "Extrai fonte, paleta de cores e estilo de legendas de um clipe de referência como estilo de edição personalizado. Ainda em evolução; desativar oculta a entrada sem afetar modelos existentes."
+  "settings.labs.style_clone.hint": "Extrai fonte, paleta de cores e estilo de legendas de um clipe de referência como estilo de edição personalizado. Ainda em evolução; desativar oculta a entrada sem afetar modelos existentes.",
+  "此服务商使用官方接口。": "Este serviço usa a API oficial.",
+  "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Teste e ative um provedor de IA ou escolha um modelo de análise padrão antes de continuar a importação.",
+  "成片数量": "Vídeos: {{count}}",
+  "从成片上打开发布。": "Abra um vídeo e publique a partir dele.",
+  "settings.providers.invalid_key_inline": "A chave de API é inválida ou expirou. Verifique-a e tente novamente."
 }

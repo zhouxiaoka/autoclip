@@ -110,11 +110,17 @@ export function telemetryHost(url?: string) {
   return hostnameOfBaseUrl(url) || 'unknown'
 }
 
+const SETTINGS_INVALID_KEY_COPY = 'settings.providers.invalid_key_inline'
+const LEGACY_SETTINGS_REDIRECT_KEY = 'API Key 无效或已过期，请到设置里更新后再试'
+
 export function validationCopy(errorType?: string, hintKey?: string) {
   if (errorType === 'console_host') return t(CONSOLE_COPY)
   if (errorType === VISION_UNSUPPORTED) return t(hintKey || VISION_HINT_KEY)
   if (errorType === IMAGE_MODEL_IN_ANALYSIS) return t(hintKey || '该模型是生图模型，只能用于封面，不能做分析。')
   if (errorType === JSON_INCOMPATIBLE) return t(hintKey || JSON_INCOMPATIBLE_HINT)
+  if (errorType === 'invalid_key' && (!hintKey || hintKey === LEGACY_SETTINGS_REDIRECT_KEY)) {
+    return t(SETTINGS_INVALID_KEY_COPY)
+  }
   return t(hintKey || hintKeyForUpstreamError(errorType || 'unknown'))
 }
 

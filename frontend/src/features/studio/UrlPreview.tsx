@@ -77,6 +77,8 @@ export function shouldSuggestFirstWindow(
 export default function UrlPreview({
   preview,
   loading,
+  busy = false,
+  settled = true,
   needsTranscriptionInstall,
   installing,
   onInstallTranscription,
@@ -89,6 +91,8 @@ export default function UrlPreview({
 }: {
   preview: UrlInspectPreview | null
   loading?: boolean
+  busy?: boolean
+  settled?: boolean
   needsTranscriptionInstall?: boolean
   installing?: boolean
   onInstallTranscription?: () => void
@@ -148,24 +152,28 @@ export default function UrlPreview({
         )}
         {showFirstWindow ? (
           <>
-            <Btn size="sm" variant={needsTranscriptionInstall ? 'default' : 'cta'} disabled={needsTranscriptionInstall} onClick={onConfirmFirstWindow} data-testid="t2-window-partial">
+            <Btn size="sm" variant={needsTranscriptionInstall ? 'default' : 'cta'} loading={busy} disabled={needsTranscriptionInstall || busy || !settled} onClick={onConfirmFirstWindow} data-testid="t2-window-partial">
               {t('只处理前 30 分钟')}
             </Btn>
-            <Btn size="sm" variant="default" disabled={needsTranscriptionInstall} onClick={onConfirmFull} data-testid="t2-window-full">
+            <Btn size="sm" variant="default" disabled={needsTranscriptionInstall || busy || !settled} onClick={onConfirmFull} data-testid="t2-window-full">
               {t('处理全片')}
             </Btn>
           </>
         ) : onConfirm ? (
           <>
-            <Btn size="sm" variant={needsTranscriptionInstall ? 'default' : 'cta'} disabled={needsTranscriptionInstall} onClick={onConfirm}>
+            <Btn size="sm" variant={needsTranscriptionInstall ? 'default' : 'cta'} loading={busy} disabled={needsTranscriptionInstall || busy || !settled} onClick={onConfirm}>
               {confirmLabel || t('确认并开始下载')}
             </Btn>
             {showLongLocalAsrTip && (
-              <Btn size="sm" variant="default" disabled={needsTranscriptionInstall} onClick={onConfirmFirstWindow} data-testid="long-local-window-partial">
+              <Btn size="sm" variant="default" disabled={needsTranscriptionInstall || busy || !settled} onClick={onConfirmFirstWindow} data-testid="long-local-window-partial">
                 {t('只处理前 30 分钟')}
               </Btn>
             )}
           </>
+        ) : showLongLocalAsrTip ? (
+          <Btn size="sm" variant="default" disabled={needsTranscriptionInstall || busy || !settled} onClick={onConfirmFirstWindow} data-testid="long-local-window-partial">
+            {t('只处理前 30 分钟')}
+          </Btn>
         ) : null}
         {onDismiss && (
           <Btn size="sm" variant="text" onClick={onDismiss}>{t('换一个链接')}</Btn>

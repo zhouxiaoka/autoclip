@@ -2940,5 +2940,10 @@
   "settings.labs.automotion.title": "AutoMotion (Beta)",
   "settings.labs.automotion.hint": "Chỉ bổ sung đồ họa chuyển động hậu kỳ cho clip nói chuyện, phỏng vấn và giải thích có giá trị thông tin rõ ràng. Nếu nội dung không phù hợp hoặc kết xuất lỗi, hệ thống tự động quay về mẫu chuẩn mượt mà, không ảnh hưởng tỷ lệ xuất video thành công.",
   "settings.labs.style_clone.title": "Nhân bản phong cách (Beta)",
-  "settings.labs.style_clone.hint": "Trích xuất phông chữ, bảng màu và kiểu phụ đề từ video mẫu làm phong cách dựng tùy chỉnh. Tính năng vẫn đang được cải tiến; tắt đi sẽ ẩn lối vào mà không ảnh hưởng các mẫu hiện có."
+  "settings.labs.style_clone.hint": "Trích xuất phông chữ, bảng màu và kiểu phụ đề từ video mẫu làm phong cách dựng tùy chỉnh. Tính năng vẫn đang được cải tiến; tắt đi sẽ ẩn lối vào mà không ảnh hưởng các mẫu hiện có.",
+  "此服务商使用官方接口。": "Nhà cung cấp này sử dụng điểm cuối chính thức.",
+  "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Hãy kiểm tra và bật một nhà cung cấp AI, hoặc chọn mô hình phân tích mặc định trước khi tiếp tục nhập.",
+  "成片数量": "Video: {{count}}",
+  "从成片上打开发布。": "Mở một video và xuất bản từ đó.",
+  "settings.providers.invalid_key_inline": "Khóa API không hợp lệ hoặc đã hết hạn. Hãy kiểm tra lại rồi thử lại."
 }

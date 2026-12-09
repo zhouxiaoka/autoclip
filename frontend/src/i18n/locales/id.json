@@ -2940,5 +2940,10 @@
   "settings.labs.automotion.title": "AutoMotion (Beta)",
   "settings.labs.automotion.hint": "Menambahkan grafis gerak hanya pada klip bicara, wawancara, dan penjelasan yang memiliki nilai visual jelas. Jika materi tidak cocok atau render gagal, otomatis kembali mulus ke template standar tanpa memengaruhi keberhasilan ekspor.",
   "settings.labs.style_clone.title": "Kloning Gaya (Beta)",
-  "settings.labs.style_clone.hint": "Mengekstrak font, palet warna, dan gaya takarir dari klip referensi sebagai gaya edit kustom. Masih terus dikembangkan; menonaktifkannya akan menyembunyikan pintu masuk tanpa memengaruhi template yang sudah ada."
+  "settings.labs.style_clone.hint": "Mengekstrak font, palet warna, dan gaya takarir dari klip referensi sebagai gaya edit kustom. Masih terus dikembangkan; menonaktifkannya akan menyembunyikan pintu masuk tanpa memengaruhi template yang sudah ada.",
+  "此服务商使用官方接口。": "Penyedia ini menggunakan endpoint resmi.",
+  "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Uji dan aktifkan penyedia AI, atau pilih model analisis default sebelum melanjutkan impor.",
+  "成片数量": "Video: {{count}}",
+  "从成片上打开发布。": "Buka video lalu publikasikan dari sana.",
+  "settings.providers.invalid_key_inline": "Kunci API tidak valid atau kedaluwarsa. Periksa kembali lalu coba lagi."
 }

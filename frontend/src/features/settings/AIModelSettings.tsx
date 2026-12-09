@@ -238,6 +238,10 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
       slot?.scrollIntoView({ block: 'start', behavior: 'smooth' })
     }
     else if (result.validationFailed) document.getElementById('ai-defaults')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    else if (returnToImport && result.ok && !result.returned) {
+      m.setError(t('请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。'))
+      document.getElementById('ai-provider-search')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }
     return result.ok
   }
   const needsCloudModel = returnToImport && requestedProvider === 'cloud' && settings.transcription?.provider !== 'cloud'
@@ -250,6 +254,38 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
     { provider: settings.transcription?.provider === 'cloud' ? providerOf(settings.transcription.connection_id) : undefined, label: 'transcription' },
   ]
   const usageNotices = enabledUsageNotices(usageSlots, promo, language)
+  const hasConfiguredProvider = Boolean(settings.analysis?.model) || settings.connections.some(
+    connection => Boolean(connection.has_key || connection.api_key?.trim() || connection.oauth_status?.connected || connection.provider === 'ollama' || connection.provider === 'lmstudio'),
+  )
+  const prioritizeCatalog = returnToImport && !hasConfiguredProvider
+  const defaultModelsBlock = (
+    <DefaultModels
+      settings={settings}
+      lists={m.lists}
+      onChange={next => m.update(next)}
+      transcriptionNote={<>
+        {cloudChecking && <p className="ac-note" role="status">{t('正在检查可用的云端转写…')}</p>}
+        {cloudNote && <p className="ac-note" role="status">{t('已改用 {{provider}} 的 {{model}} 做云端转写。音频会上传到云端。', cloudNote)}</p>}
+      </>}
+    />
+  )
+  const providerCatalogBlock = (
+    <ProviderCatalog
+      settings={settings}
+      query={query}
+      filter={filter}
+      moreOpen={moreOpen}
+      selectedId={selectedId}
+      asrReady={asrReady}
+      unsavedConnectionIds={m.unsavedConnectionIds}
+      chatgptSubscriptionEnabled={chatgptSubscriptionEnabled}
+      onQuery={setQuery}
+      onFilter={setFilter}
+      onToggleMore={() => setMoreOpen(open => !open)}
+      onOpen={openProvider}
+      onAdd={() => setCustomOpen(true)}
+    />
+  )
   const visionFailed = visionFollowLacksCapability(settings, m.lists)
   const invalid = failedSelection(settings)
   const failed = !!invalid || visionFailed
@@ -274,32 +310,17 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
           <p className="ac-note">{t('settings.providers.subtitle')}</p>
           <Btn variant="text" size="sm" onClick={() => requestClipboardScan()}>{t('settings.key_guide.detect')}</Btn>
         </header>
-        <div className="ac-model-section" data-section="default-models">
-          <DefaultModels
-            settings={settings}
-            lists={m.lists}
-            onChange={next => m.update(next)}
-            transcriptionNote={<>
-              {cloudChecking && <p className="ac-note" role="status">{t('正在检查可用的云端转写…')}</p>}
-              {cloudNote && <p className="ac-note" role="status">{t('已改用 {{provider}} 的 {{model}} 做云端转写。音频会上传到云端。', cloudNote)}</p>}
-            </>}
-          />
-        </div>
-        <ProviderCatalog
-          settings={settings}
-          query={query}
-          filter={filter}
-          moreOpen={moreOpen}
-          selectedId={selectedId}
-          asrReady={asrReady}
-          unsavedConnectionIds={m.unsavedConnectionIds}
-          chatgptSubscriptionEnabled={chatgptSubscriptionEnabled}
-          onQuery={setQuery}
-          onFilter={setFilter}
-          onToggleMore={() => setMoreOpen(open => !open)}
-          onOpen={openProvider}
-          onAdd={() => setCustomOpen(true)}
-        />
+        {prioritizeCatalog ? <>
+          {providerCatalogBlock}
+          <details className="ac-disclosure ac-model-section" data-section="default-models"><summary>{t('默认模型')}</summary>
+            {defaultModelsBlock}
+          </details>
+        </> : <>
+          <div className="ac-model-section" data-section="default-models">
+            {defaultModelsBlock}
+          </div>
+          {providerCatalogBlock}
+        </>}
         <details className="ac-disclosure ac-model-section"><summary>{t('高级')}</summary>
           <Row label={t('文本分块大小')}><input aria-label={t('文本分块大小')} className="ac-input" type="number" min={1000} max={10000} step={500} value={settings.chunk_size} onChange={e => m.update({ chunk_size: Number(e.target.value) })} /></Row>
           <Row label={t('最低评分阈值')}><input aria-label={t('最低评分阈值')} className="ac-input" type="number" min={.1} max={1} step={.05} value={settings.min_score_threshold} onChange={e => m.update({ min_score_threshold: Number(e.target.value) })} /></Row>
@@ -319,7 +340,7 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
     })}
     {needsCloudModel && <p className="ac-note">{t('连接支持语音识别的服务商后，即可继续导入。')}</p>}
     {!m.error && failed && <p role="alert" className="studio-error">{failureHint}</p>}
-    {m.error && <p className="studio-error" role="alert">{m.error}</p>}
+    {m.error && !selected && <p className="studio-error" role="alert">{m.error}</p>}
     {m.conflicted && <Btn size="sm" onClick={() => void m.load()}>{t('放弃本页更改并重新载入')}</Btn>}
     <div className="ac-savebar">
       <StatusDot tone={m.dirty ? 'muted' : failed ? 'error' : 'ok'} label={m.dirty ? t('有未保存的更改') : settings.saved ? t('设置已保存') : t('首次使用，保存后生效')} />
