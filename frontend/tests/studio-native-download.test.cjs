@@ -41,7 +41,13 @@ function link({ desktop = true, save } = {}) {
   'react-i18next': { useTranslation: ()=>({t:key=>key}) },
   antd: { message: { success:()=>calls.push('success'),error:()=>calls.push('error') } },
   '../../analytics/studio': { studioDownloadRequested:()=>calls.push('intent'), observeStudioDownload:async action=>{calls.push('intent');return action()} },
-  '../../desktop/sentry': { captureStudioException:()=>{} },
+  '../../desktop/sentry': {
+    captureStudioException:(_err, phase, code)=>calls.push(['sentry', phase, code]),
+    classifyNativeDownloadError:err=>{
+      const msg = String(err instanceof Error ? err.message : err || '').toLowerCase()
+      return msg.includes('disk full') ? 'disk_full' : 'unknown'
+    },
+  },
   './api': { studioApi:{video:()=>'/immutable.mp4?download=true'} },
   './nativeDownload': { isDesktopDownload:()=>desktop,saveStudioExport:save|| (async()=>''), revealInFolder: async p => calls.push(['reveal', p]) },
   './overrides': { markOutputTaken() {} },
@@ -59,8 +65,8 @@ test('browser link keeps its download navigation; desktop blocks duplicate click
 })
 test('native failure leaves the link retryable without reporting success',async()=>{
  let attempts=0;const app=link({save:async()=>{if(++attempts===1)throw Error('disk full')}})
- await app.props.onClick({preventDefault(){}});assert.deepEqual(app.calls,['intent','error']);assert.equal(app.refs[0].current,false)
- await app.props.onClick({preventDefault(){}});assert.deepEqual(app.calls,['intent','error','intent','success'])
+ await app.props.onClick({preventDefault(){}});assert.deepEqual(app.calls,['intent',['sentry','native_download','disk_full'],'error']);assert.equal(app.refs[0].current,false)
+ await app.props.onClick({preventDefault(){}});assert.deepEqual(app.calls,['intent',['sentry','native_download','disk_full'],'error','intent','success'])
 })
 
 test('backend readiness timeout does not invoke a stale or relative native URL',async()=>{
@@ -74,4 +80,67 @@ test('desktop save returns local path and revealInFolder invokes reveal_in_folde
  await x.revealInFolder(saved)
  assert.equal(x.calls[1].name,'reveal_in_folder')
  assert.equal(x.calls[1].path,'/Users/demo/Downloads/clip.mp4')
+})
+
+test('classifyNativeDownloadError maps Tauri strings to non-PII error codes and normalizes stackless rejections',()=>{
+ const sentryFile = path.resolve(__dirname, '../src/desktop/sentry.ts')
+ const captured = []
+ let beforeSend = null
+ const mocks = {
+   '@sentry/react': {
+     init: cfg => { beforeSend = cfg.beforeSend },
+     setUser: () => {},
+     withScope: fn => {
+       const entry = { tags: {}, err: null }
+       captured.push(entry)
+       fn({ setTag: (k, v) => { entry.tags[k] = v } })
+     },
+     captureException: err => { captured[captured.length - 1].err = err },
+   },
+   '../analytics/client': { getAnonymousId: () => '01a256fc-d3bf-7a41-9a5c-cd4bb203d210', hasDistinctId: () => true },
+   './telemetryConfig': { getTelemetryConfig: () => ({ sentryDsn: 'https://abc@example.ingest.sentry.io/1', release: 'autoclip-frontend@1.7.2', environment: 'production' }) },
+ }
+ const exportsObj = {}
+ const rawSrc = fs.readFileSync(sentryFile, 'utf8').replaceAll(
+   'import.meta.env',
+   '({ VITE_PUBLIC_SENTRY_DSN: "https://abc@example.ingest.sentry.io/1", VITE_APP_VERSION: "1.7.2", PROD: true, DEV: false })',
+ )
+ const code = ts.transpileModule(rawSrc, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
+ const store = new Map()
+ runInSandbox(code, {
+   exports: exportsObj,
+   require: id => { assert.ok(mocks[id], id); return mocks[id] },
+   window: { __TAURI_INTERNALS__: {}, location: { protocol: 'tauri:', hostname: 'localhost' } },
+   document: { documentElement: { lang: 'en' } },
+   localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
+ })
+ assert.equal(exportsObj.classifyNativeDownloadError('后端服务未运行'), 'backend_not_running')
+ assert.equal(exportsObj.classifyNativeDownloadError('export_directory_unavailable'), 'export_dir_unavailable')
+ assert.equal(exportsObj.classifyNativeDownloadError('download failed: 404 Not Found'), 'http_404')
+ assert.equal(exportsObj.classifyNativeDownloadError('download failed: 500 Internal Server Error'), 'http_5xx')
+ assert.equal(exportsObj.classifyNativeDownloadError('Permission denied (os error 13) /Users/secret/file.mp4'), 'permission_denied')
+ assert.equal(exportsObj.classifyNativeDownloadError('No space left on device'), 'disk_full')
+ assert.equal(exportsObj.classifyNativeDownloadError(new Error('Empty media response')), 'empty_media')
+ assert.equal(exportsObj.classifyNativeDownloadError('some opaque error'), 'unknown')
+
+ exportsObj.initSentry()
+ assert.ok(beforeSend)
+ exportsObj.captureStudioException('Permission denied (os error 13) /Users/secret/file.mp4', 'native_download')
+ assert.equal(captured.length, 1)
+ assert.equal(captured[0].err?.name, 'Error')
+ assert.equal(typeof captured[0].err?.stack, 'string')
+ assert.equal(captured[0].tags.error_code, 'permission_denied')
+
+ const cleaned = beforeSend({
+   event_id: '1'.repeat(32),
+   tags: { area: 'studio', phase: 'native_download', error_code: 'permission_denied' },
+   exception: { values: [{ type: 'Error', value: '/Users/secret/file.mp4' }] },
+ })
+ assert.equal(cleaned.tags.error_code, 'permission_denied')
+ const stripped = beforeSend({
+   event_id: '2'.repeat(32),
+   tags: { area: 'studio', phase: 'native_download', error_code: '/Users/secret/leak' },
+   exception: { values: [{ type: 'Error', value: 'leak' }] },
+ })
+ assert.equal(stripped.tags.error_code, undefined)
 })

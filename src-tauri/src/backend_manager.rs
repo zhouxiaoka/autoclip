@@ -30,7 +30,12 @@ const HEALTH_CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 /// readiness for >20s on cold start or upgrade). Once `/health` succeeds at least once,
 /// normal `MAX_CONSECUTIVE_HEALTH_FAILURES` enforcement applies immediately.
 const HEALTH_STARTUP_GRACE_PERIOD: Duration = Duration::from_secs(90);
+/// Wall-clock jump beyond `HEALTH_CHECK_INTERVAL` that indicates OS sleep/hibernation resume.
+const HEALTH_WAKE_JUMP_THRESHOLD: Duration = Duration::from_secs(30);
+/// Post-wake grace window during which transient `/health` misses do not kill a waking backend.
+const HEALTH_WAKE_GRACE_PERIOD: Duration = Duration::from_secs(60);
 const MAX_CONSECUTIVE_HEALTH_FAILURES: u8 = 6;
+const WATCHDOG_TIMEOUT_MARKER: &str = "watchdog_timeout";
 const MAX_CRASH_ERROR_LEN: usize = 240;
 
 /// Coordinates process-tree teardown so a concurrent `stop_with_intent()` waits for an
@@ -503,10 +508,11 @@ impl BackendManager {
             (job, child)
         };
         #[cfg(windows)]
-        let terminated_tree = {
-            let owned = job_opt.is_some();
-            drop(job_opt);
-            owned
+        let terminated_tree = if let Some(job) = job_opt {
+            job.terminate(1);
+            true
+        } else {
+            false
         };
 
         #[cfg(not(windows))]
@@ -590,10 +596,11 @@ impl BackendManager {
             }
         };
         #[cfg(windows)]
-        let terminated_tree = {
-            let owned = job_opt.is_some();
-            drop(job_opt);
-            owned
+        let terminated_tree = if let Some(job) = job_opt {
+            job.terminate(1);
+            true
+        } else {
+            false
         };
         #[cfg(not(windows))]
         let (terminated_tree, child_opt) = {
@@ -1148,9 +1155,20 @@ impl BackendManager {
             MAX_CONSECUTIVE_HEALTH_FAILURES,
         );
         loop {
+            let sleep_started = SystemTime::now();
             thread::sleep(HEALTH_CHECK_INTERVAL);
             if launch_replaced(&generation, launch_generation) {
                 break;
+            }
+            if let Ok(wall_elapsed) = sleep_started.elapsed() {
+                if detect_wake_jump(wall_elapsed, HEALTH_CHECK_INTERVAL, HEALTH_WAKE_JUMP_THRESHOLD) {
+                    eprintln!(
+                        "检测到系统休眠唤醒（间隔 {}s），重置健康检查计数并进入 {}s 唤醒宽限期",
+                        wall_elapsed.as_secs(),
+                        HEALTH_WAKE_GRACE_PERIOD.as_secs()
+                    );
+                    health_state.note_system_wake(std::time::Instant::now(), HEALTH_WAKE_GRACE_PERIOD);
+                }
             }
 
             // 检查状态
@@ -1210,6 +1228,13 @@ impl BackendManager {
                         );
                         continue;
                     }
+                    HealthFailureAction::WaitWakeGrace => {
+                        eprintln!(
+                            "系统唤醒宽限期内健康检查暂未就绪（端口 {}），继续等待恢复",
+                            port
+                        );
+                        continue;
+                    }
                     HealthFailureAction::Retry => {
                         eprintln!(
                             "后端健康检查失败 ({}/{}): 端口 {} 无响应",
@@ -1246,8 +1271,12 @@ impl BackendManager {
                 if !should_auto_restart(intentional_stop.load(Ordering::SeqCst), already) {
                     if !intentional_stop.load(Ordering::SeqCst) {
                         eprintln!("后端进程已退出，自动重启次数已用尽");
-                        if let (Some(dir), Some(st)) = (marker_dir.as_deref(), exit_status.as_ref()) {
-                            let _ = record_crash_exit(dir, &instance_id, &crash_marker_text(st));
+                        if let Some(dir) = marker_dir.as_deref() {
+                            if unresponsive_failure {
+                                let _ = record_crash_exit(dir, &instance_id, WATCHDOG_TIMEOUT_MARKER);
+                            } else if let Some(st) = exit_status.as_ref() {
+                                let _ = record_crash_exit(dir, &instance_id, &crash_marker_text(st));
+                            }
                         }
                         let (reason, summary) = if unresponsive_failure {
                             ("health_check_failed", bounded_error_summary("后端健康检查连续失败，已停止自动重启"))
@@ -1268,8 +1297,12 @@ impl BackendManager {
                 }
                 // Write crash marker after the restart decision and before start() (A1-4).
                 if !intentional_stop.load(Ordering::SeqCst) {
-                    if let (Some(dir), Some(st)) = (marker_dir.as_deref(), exit_status.as_ref()) {
-                        let _ = record_crash_exit(dir, &instance_id, &crash_marker_text(st));
+                    if let Some(dir) = marker_dir.as_deref() {
+                        if unresponsive_failure {
+                            let _ = record_crash_exit(dir, &instance_id, WATCHDOG_TIMEOUT_MARKER);
+                        } else if let Some(st) = exit_status.as_ref() {
+                            let _ = record_crash_exit(dir, &instance_id, &crash_marker_text(st));
+                        }
                     }
                 }
                 let delay = crash_restart_delay(already);
@@ -1318,13 +1351,19 @@ pub(crate) struct HealthMonitorState {
     max_consecutive_failures: u8,
     ever_healthy: bool,
     consecutive_failures: u8,
+    wake_grace_until: Option<std::time::Instant>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HealthFailureAction {
     WaitStartupGrace,
+    WaitWakeGrace,
     Retry,
     TerminateAndRecover,
+}
+
+pub(crate) fn detect_wake_jump(wall_elapsed: Duration, interval: Duration, threshold: Duration) -> bool {
+    wall_elapsed.saturating_sub(interval) >= threshold
 }
 
 impl HealthMonitorState {
@@ -1339,15 +1378,26 @@ impl HealthMonitorState {
             max_consecutive_failures,
             ever_healthy: false,
             consecutive_failures: 0,
+            wake_grace_until: None,
         }
     }
 
     pub(crate) fn record_success(&mut self) {
         self.ever_healthy = true;
         self.consecutive_failures = 0;
+        self.wake_grace_until = None;
+    }
+
+    pub(crate) fn note_system_wake(&mut self, now: std::time::Instant, grace: Duration) {
+        self.consecutive_failures = 0;
+        self.wake_grace_until = Some(now + grace);
     }
 
     pub(crate) fn record_failure(&mut self, now: std::time::Instant) -> HealthFailureAction {
+        if self.wake_grace_until.is_some_and(|until| now < until) {
+            return HealthFailureAction::WaitWakeGrace;
+        }
+        self.wake_grace_until = None;
         self.consecutive_failures = self.consecutive_failures.saturating_add(1);
         if !self.ever_healthy
             && now.saturating_duration_since(self.started_at) < self.startup_grace
@@ -2605,5 +2655,63 @@ mod shutdown_intent_tests {
             ),
             HealthFailureAction::TerminateAndRecover
         );
+    }
+
+    #[test]
+    fn health_monitor_wake_jump_opens_grace_window_and_resets_failures() {
+        use super::{
+            detect_wake_jump, HealthFailureAction, HealthMonitorState, HEALTH_CHECK_INTERVAL,
+            HEALTH_WAKE_GRACE_PERIOD, HEALTH_WAKE_JUMP_THRESHOLD,
+        };
+
+        assert!(!detect_wake_jump(
+            HEALTH_CHECK_INTERVAL + Duration::from_secs(10),
+            HEALTH_CHECK_INTERVAL,
+            HEALTH_WAKE_JUMP_THRESHOLD,
+        ));
+        assert!(detect_wake_jump(
+            HEALTH_CHECK_INTERVAL + HEALTH_WAKE_JUMP_THRESHOLD,
+            HEALTH_CHECK_INTERVAL,
+            HEALTH_WAKE_JUMP_THRESHOLD,
+        ));
+
+        let t0 = Instant::now();
+        let mut state = HealthMonitorState::new(t0, Duration::from_secs(90), 3);
+        state.record_success();
+        assert_eq!(state.record_failure(t0 + Duration::from_secs(10)), HealthFailureAction::Retry);
+        assert_eq!(state.record_failure(t0 + Duration::from_secs(15)), HealthFailureAction::Retry);
+        assert_eq!(state.consecutive_failures(), 2);
+
+        // OS wake resets accumulated failures and opens wake grace window.
+        let wake_at = t0 + Duration::from_secs(100);
+        state.note_system_wake(wake_at, HEALTH_WAKE_GRACE_PERIOD);
+        assert_eq!(state.consecutive_failures(), 0);
+        for offset in [0, 10, 30, 59] {
+            assert_eq!(
+                state.record_failure(wake_at + Duration::from_secs(offset)),
+                HealthFailureAction::WaitWakeGrace
+            );
+        }
+        assert_eq!(state.consecutive_failures(), 0);
+
+        // Once wake grace expires, normal 3-strike threshold resumes.
+        let after = wake_at + HEALTH_WAKE_GRACE_PERIOD;
+        assert_eq!(state.record_failure(after), HealthFailureAction::Retry);
+        assert_eq!(state.record_failure(after + Duration::from_secs(5)), HealthFailureAction::Retry);
+        assert_eq!(
+            state.record_failure(after + Duration::from_secs(10)),
+            HealthFailureAction::TerminateAndRecover
+        );
+    }
+
+    #[test]
+    fn watchdog_kill_writes_distinct_marker_and_windows_job_uses_nonzero_terminate() {
+        let bm_src = include_str!("backend_manager.rs");
+        assert!(bm_src.contains("WATCHDOG_TIMEOUT_MARKER"));
+        assert!(bm_src.contains("if unresponsive_failure {"));
+        assert!(bm_src.contains("record_crash_exit(dir, &instance_id, WATCHDOG_TIMEOUT_MARKER)"));
+        assert!(bm_src.contains("job.terminate(1);"));
+        let job_src = include_str!("windows_job.rs");
+        assert!(job_src.contains("TerminateJobObject(self.0, exit_code)"));
     }
 }

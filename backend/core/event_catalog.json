@@ -361,6 +361,7 @@
       "sigsegv",
       "sigkill",
       "oom",
+      "watchdog_timeout",
       "nonzero_other",
       "zero",
       "unknown"

@@ -437,3 +437,17 @@ def test_n5_exit_code_3_is_nonzero_other_not_abort():
     assert crash_exit_from_text('exit:3') == 'nonzero_other'
     assert crash_exit_from_text('signal:6') == 'abort'
     assert crash_exit_from_text('exit:134') == 'abort'
+
+
+def test_watchdog_timeout_marker_is_classified_distinctly_from_zero_exit():
+    """Regression for PYTHON-FASTAPI-5Z: watchdog recovery kill must not masquerade as crash_exit=zero."""
+    from backend.services.studio.shutdown_marker import (
+        CRASH_EXITS,
+        _kind_from_text,
+        _restart_from_text,
+        crash_exit_from_text,
+    )
+    assert 'watchdog_timeout' in CRASH_EXITS
+    assert _kind_from_text('watchdog_timeout') == 'crash'
+    assert _restart_from_text('watchdog_timeout') == 'crash'
+    assert crash_exit_from_text('watchdog_timeout') == 'watchdog_timeout'

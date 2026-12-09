@@ -53,7 +53,7 @@ export const LLM_REQUEST_STAGES = [
 
 export const CRASH_EXITS = [
   'access_violation', 'stack_overflow', 'heap_corruption', 'abort',
-  'sigsegv', 'sigkill', 'oom', 'nonzero_other', 'zero', 'unknown',
+  'sigsegv', 'sigkill', 'oom', 'watchdog_timeout', 'nonzero_other', 'zero', 'unknown',
 ] as const
 export const CRASH_STAGES = ['screening', 'download', 'subtitle', 'analyze', 'render', 'idle', 'unknown'] as const
 export const CRASH_UPTIME_BUCKETS = ['lt_1m', 'lt_10m', 'lt_1h', 'ge_1h', 'unknown'] as const
