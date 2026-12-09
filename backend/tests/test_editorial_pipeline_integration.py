@@ -574,3 +574,161 @@ def test_multi_window_empty_clips_response_does_not_waste_retries() -> None:
     assert calls == report["window_count"]  # Zero retries on valid {"clips": []} windows!
     assert len(cands) >= 1
 
+
+def test_clip_engine_flag_v1_routes_directly_to_legacy_find_clips(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from backend.pipeline import clip_finder
+
+    monkeypatch.setenv("AUTOCLIP_CLIP_ENGINE", "v1")
+    v2_called = False
+    v1_called = False
+
+    def _forbid_v2(*_a: Any, **_k: Any) -> Any:
+        nonlocal v2_called
+        v2_called = True
+        raise AssertionError("v2 must not be invoked when AUTOCLIP_CLIP_ENGINE=v1")
+
+    def _fake_v1(*_a: Any, **_k: Any) -> list[dict[str, Any]]:
+        nonlocal v1_called
+        v1_called = True
+        return [{"id": "1", "start_time": "00:00:00,000", "end_time": "00:00:22,000", "generated_title": "V1 Clip"}]
+
+    monkeypatch.setattr(clip_finder, "find_editorial_clips", _forbid_v2)
+    monkeypatch.setattr(clip_finder, "find_clips", _fake_v1)
+
+    clips, meta = clip_finder.find_clips_with_fallback(_synthetic_interview_srt(), lambda *a: {})
+    assert v1_called is True
+    assert v2_called is False
+    assert len(clips) == 1
+    assert meta == {"clip_engine": "v1", "fallback_to_v1": False}
+
+
+def test_clip_engine_v2_normal_path_does_not_fallback_to_v1(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from backend.pipeline import clip_finder
+
+    monkeypatch.delenv("AUTOCLIP_CLIP_ENGINE", raising=False)
+    v1_called = False
+
+    def _fake_v2(*_a: Any, **_k: Any) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": "1",
+                "start_time": "00:00:00,000",
+                "end_time": "00:00:22,000",
+                "generated_title": "V2 Clip",
+                "editorial_v2": {"verified": True},
+            }
+        ]
+
+    def _forbid_v1(*_a: Any, **_k: Any) -> Any:
+        nonlocal v1_called
+        v1_called = True
+        raise AssertionError("v1 must not be called when v2 succeeds")
+
+    monkeypatch.setattr(clip_finder, "find_editorial_clips", _fake_v2)
+    monkeypatch.setattr(clip_finder, "find_clips", _forbid_v1)
+
+    clips, meta = clip_finder.find_clips_with_fallback(_synthetic_interview_srt(), lambda *a: {})
+    assert v1_called is False
+    assert len(clips) == 1
+    assert meta == {"clip_engine": "v2", "fallback_to_v1": False}
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        ValueError("quote alignment parse failure"),
+        RuntimeError("empty_return"),
+    ],
+)
+def test_clip_engine_v2_parse_or_empty_error_falls_back_gracefully_to_v1(
+    monkeypatch: pytest.MonkeyPatch, exc: Exception
+) -> None:
+    from backend.pipeline import clip_finder
+
+    monkeypatch.setenv("AUTOCLIP_CLIP_ENGINE", "v2")
+
+    def _failing_v2(*_a: Any, **_k: Any) -> list[dict[str, Any]]:
+        if str(exc) == "empty_return":
+            return []
+        raise exc
+
+    def _fake_v1(*_a: Any, **_k: Any) -> list[dict[str, Any]]:
+        return [{"id": "1", "start_time": "00:00:00,000", "end_time": "00:00:22,000", "generated_title": "V1 Rescue"}]
+
+    monkeypatch.setattr(clip_finder, "find_editorial_clips", _failing_v2)
+    monkeypatch.setattr(clip_finder, "find_clips", _fake_v1)
+
+    clips, meta = clip_finder.find_clips_with_fallback(_synthetic_interview_srt(), lambda *a: {})
+    assert clips[0]["generated_title"] == "V1 Rescue"
+    assert meta == {"clip_engine": "v1", "fallback_to_v1": True}
+
+
+def test_clip_engine_v2_transport_or_cancel_error_propagates_without_v1_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from backend.core.project_cancellation import JobStopped
+    from backend.pipeline import clip_finder
+
+    monkeypatch.setenv("AUTOCLIP_CLIP_ENGINE", "v2")
+    v1_called = False
+
+    def _forbid_v1(*_a: Any, **_k: Any) -> Any:
+        nonlocal v1_called
+        v1_called = True
+        return []
+
+    monkeypatch.setattr(clip_finder, "find_clips", _forbid_v1)
+
+    monkeypatch.setattr(
+        clip_finder,
+        "find_editorial_clips",
+        lambda *_a, **_k: (_ for _ in ()).throw(JobStopped("p1")),
+    )
+    with pytest.raises(JobStopped):
+        clip_finder.find_clips_with_fallback(_synthetic_interview_srt(), lambda *a: {})
+    assert v1_called is False
+
+    monkeypatch.setattr(
+        clip_finder,
+        "find_editorial_clips",
+        lambda *_a, **_k: (_ for _ in ()).throw(ConnectionError("upstream 503")),
+    )
+    with pytest.raises(ConnectionError):
+        clip_finder.find_clips_with_fallback(_synthetic_interview_srt(), lambda *a: {})
+    assert v1_called is False
+
+
+def test_clip_engine_telemetry_passes_event_catalog_validation() -> None:
+    from backend.core import event_catalog
+    from backend.services.studio import attempts
+
+    assert "clip_engine" in attempts.SUMMARY_KEYS
+    assert "fallback_to_v1" in attempts.SUMMARY_KEYS
+
+    for kind, event_name in (("production", "studio_production_finished"), ("generation", "studio_generation_finished")):
+        for engine, fb in (("v2", False), ("v1", True), ("v1", False)):
+            receipt = {
+                "kind": kind,
+                "state": "completed",
+                "attempt_id": f"t-{kind}-{engine}-{int(fb)}",
+                "flow_id": "f-1",
+                "sequence": 1,
+                "summary": {
+                    "provider": "openai",
+                    "clip_engine": engine,
+                    "fallback_to_v1": fb,
+                    "duration_ms": 1200,
+                },
+            }
+            ev = attempts._terminal_event(receipt)
+            assert ev["event"] == event_name
+            assert ev["properties"]["clip_engine"] == engine
+            assert ev["properties"]["fallback_to_v1"] is fb
+            errors = event_catalog.validate_event(ev["event"], ev["properties"])
+            assert errors == [], errors
+
+

@@ -437,10 +437,9 @@ class SimplePipelineAdapter:
         platform_min_label='',
         video_path=None,
     ):
-        """Titled clips from Editorial Clip Engine v2 over the whole transcript, or None to use legacy steps."""
+        """Titled clips from Editorial Clip Engine v2 (with v1 flag/fallback) over the whole transcript, or None to use legacy steps."""
         from backend.pipeline import clip_finder
         from backend.pipeline.clip_finder import ClipFinderError
-        from backend.pipeline.editorial_v2.engine import find_editorial_clips
         from backend.pipeline.step3_scoring import resolve_min_score_threshold
         from backend.services.studio.intelligence import text_json
         from backend.utils.text_processor import TextProcessor
@@ -449,7 +448,7 @@ class SimplePipelineAdapter:
         try:
             entries = TextProcessor.parse_srt(Path(srt_path))
             with llm_usage.timed("clip_finder"):
-                return find_editorial_clips(
+                clips, engine_meta = clip_finder.find_clips_with_fallback(
                     entries,
                     text_json,
                     threshold=resolve_min_score_threshold(),
@@ -459,6 +458,8 @@ class SimplePipelineAdapter:
                     platform_min_sec=platform_min_sec,
                     platform_min_label=platform_min_label,
                 )
+            self._last_clip_engine_meta = dict(engine_meta)
+            return clips
         except ClipFinderError as error:
             # Only unusable model output may try a different analysis strategy.
             # Request, cancellation and budget errors must keep their original cause.
@@ -794,11 +795,18 @@ class SimplePipelineAdapter:
                 pipeline_resume.write_stamp(metadata_dir, video=Path(input_video_path), prompt_files=prompt_files)
             except Exception as error:  # noqa: BLE001
                 logger.debug('R3 stamp write skipped: %s', type(error).__name__)
+            clip_engine_meta = getattr(self, '_last_clip_engine_meta', None) or {}
+            clip_engine = clip_engine_meta.get('clip_engine')
+            if clip_engine not in ('v2', 'v1') and isinstance(titled_clips, list) and titled_clips:
+                first_clip = titled_clips[0] if isinstance(titled_clips[0], dict) else {}
+                clip_engine = 'v2' if isinstance(first_clip.get('editorial_v2'), dict) else 'v1'
+            fallback_to_v1 = bool(clip_engine_meta.get('fallback_to_v1', False))
             return {
                 "status": "succeeded",
                 "project_id": self.project_id,
                 "task_id": self.task_id,
                 "resumed_from": resumed_from,
+                **({"clip_engine": clip_engine, "fallback_to_v1": fallback_to_v1} if clip_engine in ('v2', 'v1') else {}),
                 "result": {
                     "outlines": outlines,
                     "timeline": timeline_data,
@@ -807,6 +815,7 @@ class SimplePipelineAdapter:
                     "collections": collections,
                     "video_result": video_result,
                     "resumed_from": resumed_from,
+                    **({"clip_engine": clip_engine, "fallback_to_v1": fallback_to_v1} if clip_engine in ('v2', 'v1') else {}),
                 }
             }
             

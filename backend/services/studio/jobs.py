@@ -1238,13 +1238,32 @@ def run_content(project_id, video, platform_min_sec=None, platform_min_label='',
         or (result.get('result') or {}).get('result', {}).get('resumed_from')
         or 'none'
     )
+    clip_engine = (
+        result.get('clip_engine')
+        or (result.get('result') or {}).get('clip_engine')
+        or (result.get('result') or {}).get('result', {}).get('clip_engine')
+    )
+    if clip_engine not in ('v2', 'v1') and isinstance(clips, list) and clips:
+        first_clip = clips[0] if isinstance(clips[0], dict) else {}
+        clip_engine = 'v2' if isinstance(first_clip.get('editorial_v2'), dict) else 'v1'
+    raw_fallback = (
+        result.get('fallback_to_v1')
+        if 'fallback_to_v1' in result
+        else (result.get('result') or {}).get(
+            'fallback_to_v1',
+            (result.get('result') or {}).get('result', {}).get('fallback_to_v1'),
+        )
+    )
+    fallback_to_v1 = bool(raw_fallback) if raw_fallback is not None else False
     try:
         from backend.services.studio import store
-        def _note(data, value=resumed_from):
-            if isinstance(data.get('generation'), dict):
-                data['generation']['resumed_from'] = value
-            if isinstance(data.get('analysis'), dict):
-                data['analysis']['resumed_from'] = value
+        def _note(data, value=resumed_from, engine=clip_engine, fb=fallback_to_v1):
+            for section in ('generation', 'analysis'):
+                if isinstance(data.get(section), dict):
+                    data[section]['resumed_from'] = value
+                    if engine in ('v2', 'v1'):
+                        data[section]['clip_engine'] = engine
+                        data[section]['fallback_to_v1'] = fb
         store.change(project_id, _note)
     except Exception:  # noqa: BLE001 - telemetry must not fail the pipeline
         pass

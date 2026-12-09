@@ -605,6 +605,21 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
     return chosen
 
 
+CLIP_ENGINE_ENV = 'AUTOCLIP_CLIP_ENGINE'
+_V1_ENGINE_ALIASES = frozenset({'v1', '1', 'legacy'})
+_NON_TRANSPORT_V2_FALLBACK_ERRORS = (ClipFinderError, ValueError, KeyError, TypeError, IndexError)
+
+
+def resolve_clip_engine() -> str:
+    """Resolve the active clip selection engine from ``AUTOCLIP_CLIP_ENGINE`` (default ``'v2'``)."""
+    import os
+
+    raw = os.environ.get(CLIP_ENGINE_ENV, 'v2').strip().lower()
+    if raw in _V1_ENGINE_ALIASES:
+        return 'v1'
+    return 'v2'
+
+
 def find_editorial_clips(
     srt_entries: list[dict[str, Any]],
     call,
@@ -629,3 +644,62 @@ def find_editorial_clips(
         platform_min_sec=platform_min_sec,
         platform_min_label=platform_min_label,
     )
+
+
+def find_clips_with_fallback(
+    srt_entries: list[dict[str, Any]],
+    call,
+    *,
+    threshold: float = 0.7,
+    video_path: str | Path | None = None,
+    metadata_dir: Path | None = None,
+    window: WindowSize | None = None,
+    platform_min_sec: float | None = None,
+    platform_min_label: str = '',
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Run Editorial Clip Engine v2 (default) or v1 (via ``AUTOCLIP_CLIP_ENGINE=v1``) with safe v2->v1 fallback.
+
+    Only non-transport parse / alignment / empty-result failures trigger automatic v1 fallback;
+    request/transport/auth/quota/budget/cancellation exceptions always propagate with their original cause.
+    Returns ``(clips, {'clip_engine': 'v2' | 'v1', 'fallback_to_v1': bool})``.
+    """
+    selected = resolve_clip_engine()
+    if selected == 'v1':
+        clips = find_clips(
+            srt_entries,
+            call,
+            threshold=threshold,
+            metadata_dir=metadata_dir,
+            window=window,
+            platform_min_sec=platform_min_sec,
+            platform_min_label=platform_min_label,
+        )
+        return clips, {'clip_engine': 'v1', 'fallback_to_v1': False}
+
+    try:
+        clips = find_editorial_clips(
+            srt_entries,
+            call,
+            threshold=threshold,
+            video_path=video_path,
+            metadata_dir=metadata_dir,
+            window=window,
+            platform_min_sec=platform_min_sec,
+            platform_min_label=platform_min_label,
+        )
+        if clips:
+            return clips, {'clip_engine': 'v2', 'fallback_to_v1': False}
+        logger.warning('Editorial Clip Engine v2 returned empty clips; falling back to v1')
+    except _NON_TRANSPORT_V2_FALLBACK_ERRORS as error:
+        logger.warning('Editorial Clip Engine v2 failed (%s: %s); falling back to v1', type(error).__name__, error)
+
+    clips = find_clips(
+        srt_entries,
+        call,
+        threshold=threshold,
+        metadata_dir=metadata_dir,
+        window=window,
+        platform_min_sec=platform_min_sec,
+        platform_min_label=platform_min_label,
+    )
+    return clips, {'clip_engine': 'v1', 'fallback_to_v1': True}
