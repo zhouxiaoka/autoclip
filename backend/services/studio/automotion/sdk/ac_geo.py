@@ -569,7 +569,7 @@ def solve_label_placements(
         w_title = _estimate_text_width_px(title_str, title_font_px)
         w_sub = _estimate_text_width_px(sub_str, subtitle_font_px) if sub_str else 0.0
         box_w = max(w_title, w_sub) + 2.0 * halo_px + 4.0
-        line_gap = 6.0 if sub_str else 0.0
+        line_gap = 12.0 if sub_str else 0.0
         box_h = title_font_px + (subtitle_font_px + line_gap if sub_str else 0.0) + 2.0 * halo_px
 
         min_x = vp.panel_x + edge_margin_px
