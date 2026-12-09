@@ -195,3 +195,84 @@ def test_admission_cap_conflict_guard_import_handoff_and_startup_recovery(
     with sessions() as db:
         proj_b = db.get(Project, "p-b")
         assert proj_b is not None and proj_b.status == ProjectStatus.FAILED
+
+
+def test_import_worker_blocks_duplicate_reentry_while_allowing_own_handoff(
+    monkeypatch, tmp_path
+):
+    """While process_import_task runs for project_id, external duplicates are blocked but from_import handoff succeeds."""
+    from contextlib import contextmanager
+    import threading
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from backend.core.database import Base
+    from backend.models.project import Project, ProjectStatus
+    from backend.pipeline import import_errors, runner
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'imp.db'}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=engine)
+    Session = sessionmaker(bind=engine)
+
+    @contextmanager
+    def _scope():
+        db = Session()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    monkeypatch.setattr(runner, "session_scope", _scope)
+    runner.reset_runner_for_tests()
+
+    video = tmp_path / "in.mp4"
+    video.write_bytes(b"mp4")
+    with _scope() as db:
+        db.add(Project(id="p-imp", name="Import", status=ProjectStatus.PENDING))
+        db.commit()
+
+    in_import = threading.Event()
+    release_import = threading.Event()
+    handoff_result: dict[str, object] = {}
+
+    def _fake_import(project_id, video_path, srt_file_path=None, task_id=None):
+        in_import.set()
+        release_import.wait(timeout=3.0)
+        handoff_result.update(
+            runner.submit_video_pipeline_task(
+                project_id=project_id,
+                input_video_path=video_path,
+                input_srt_path=srt_file_path,
+                from_import=True,
+                mark_project_processing=True,
+            )
+        )
+        return {"status": "completed"}
+
+    pipeline_ran = threading.Event()
+    monkeypatch.setattr(import_errors, "process_import_task", _fake_import)
+    monkeypatch.setattr(
+        runner,
+        "process_video_pipeline",
+        lambda **kwargs: (pipeline_ran.set(), {"success": True})[1],
+    )
+
+    try:
+        runner.submit_import_task("p-imp", str(video))
+        assert in_import.wait(timeout=3.0)
+
+        # Duplicate import and external pipeline submissions must be rejected while import is active.
+        with pytest.raises(RuntimeError, match="运行或排队"):
+            runner.submit_import_task("p-imp", str(video))
+        ext_pipe = runner.submit_video_pipeline_task("p-imp", str(video))
+        assert ext_pipe["success"] is False
+        assert ext_pipe.get("skipped") is True
+        assert ext_pipe.get("reason_code") == "pipeline_already_active"
+
+        # Releasing the import allows its own from_import=True handoff to succeed and run.
+        release_import.set()
+        assert pipeline_ran.wait(timeout=3.0)
+        assert handoff_result.get("success") is True
+    finally:
+        release_import.set()
+        runner.shutdown_pipeline_runner(timeout=0.5)
+        runner.reset_runner_for_tests()

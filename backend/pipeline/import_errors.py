@@ -130,6 +130,7 @@ def _record_import_failure(
     project_id: str,
     error: str,
     error_code: Optional[str] = None,
+    submit_reason: Optional[str] = None,
 ) -> None:
     message = (error or "导入失败")[:2000]
     project_service.update_project_status(project_id, "failed")
@@ -141,9 +142,28 @@ def _record_import_failure(
         meta["last_error"] = message
         if error_code:
             meta["last_error_code"] = error_code
+        if submit_reason:
+            meta["last_submit_reason"] = submit_reason
         project_service.update(project_id, project_metadata=meta)
     except Exception:
         logger.warning("写入导入失败原因失败: %s", project_id, exc_info=True)
+
+
+_IMPORT_SUBMIT_REASON_CODES = {
+    "queue_shutting_down": "import_queue_shutting_down",
+    "pipeline_already_active": "import_duplicate_active",
+    "queue_full": "import_queue_full",
+    "task_persist_failed": "import_task_persist_failed",
+}
+
+
+def _import_submit_reason(task_result: dict[str, Any]) -> str:
+    raw = str(task_result.get("reason_code") or "").strip()
+    if raw in _IMPORT_SUBMIT_REASON_CODES:
+        return _IMPORT_SUBMIT_REASON_CODES[raw]
+    if task_result.get("busy"):
+        return "import_queue_full"
+    return "import_queue_submit_failed"
 
 
 def _fail_import(
@@ -151,17 +171,32 @@ def _fail_import(
     project_id: str,
     error: str,
     error_code: Optional[str] = None,
+    *,
+    submit_reason: Optional[str] = None,
+    cause: Optional[BaseException] = None,
 ) -> NoReturn:
-    _record_import_failure(project_service, project_id, error, error_code=error_code)
+    _record_import_failure(
+        project_service,
+        project_id,
+        error,
+        error_code=error_code,
+        submit_reason=submit_reason,
+    )
     exc_cls = classify_import_failure(error, error_code)
     logger.error(
-        "导入失败分类: kind=%s exc=%s code=%s project=%s",
+        "导入失败分类: kind=%s exc=%s code=%s reason=%s project=%s",
         exc_cls.kind,
         exc_cls.__name__,
         error_code or "-",
+        submit_reason or "-",
         project_id,
     )
-    raise exc_cls(error)
+    exc = exc_cls(error)
+    if submit_reason:
+        setattr(exc, "submit_reason", submit_reason)
+    if cause is not None:
+        raise exc from cause
+    raise exc
 
 
 def import_subtitle_failure(
@@ -313,6 +348,9 @@ def submit_video_pipeline_task(
     project_id: str,
     input_video_path: str,
     input_srt_path: Optional[str] = None,
+    *,
+    from_import: bool = True,
+    mark_project_processing: bool = True,
 ) -> dict[str, Any]:
     from backend.pipeline.runner import submit_video_pipeline_task as _submit
 
@@ -320,7 +358,8 @@ def submit_video_pipeline_task(
         project_id=project_id,
         input_video_path=input_video_path,
         input_srt_path=input_srt_path,
-        from_import=True,
+        from_import=from_import,
+        mark_project_processing=mark_project_processing,
     )
 
 
@@ -393,26 +432,46 @@ def process_import_task(
             project_service = ProjectService(db)
             project_service.update_project_status(project_id, "processing")
 
-            if srt_path and Path(srt_path).exists():
-                try:
-                    task_result = submit_video_pipeline_task(
-                        project_id=project_id,
-                        input_video_path=video_path,
-                        input_srt_path=srt_path,
+        if srt_path and Path(srt_path).exists():
+            try:
+                task_result = submit_video_pipeline_task(
+                    project_id=project_id,
+                    input_video_path=video_path,
+                    input_srt_path=srt_path,
+                    from_import=True,
+                    mark_project_processing=True,
+                )
+            except Exception as exc:
+                with session_scope() as db:
+                    _fail_import(
+                        ProjectService(db),
+                        project_id,
+                        str(exc),
+                        error_code="unexpected",
+                        submit_reason="import_queue_submit_exception",
+                        cause=exc,
                     )
-                except Exception as exc:
-                    _fail_import(project_service, project_id, str(exc))
-                else:
-                    if not task_result.get("success"):
-                        _fail_import(
-                            project_service,
-                            project_id,
-                            str(task_result.get("error") or "队列提交失败"),
-                        )
             else:
-                failure = import_subtitle_failure(speech_error)
+                if not task_result.get("success"):
+                    if task_result.get("skipped"):
+                        logger.info(
+                            "导入交接幂等跳过: 项目 %s 已有流水线在运行或排队中",
+                            project_id,
+                        )
+                    else:
+                        with session_scope() as db:
+                            _fail_import(
+                                ProjectService(db),
+                                project_id,
+                                str(task_result.get("error") or "队列提交失败"),
+                                error_code="unexpected",
+                                submit_reason=_import_submit_reason(task_result),
+                            )
+        else:
+            failure = import_subtitle_failure(speech_error)
+            with session_scope() as db:
                 _fail_import(
-                    project_service,
+                    ProjectService(db),
                     project_id,
                     failure.user_message(),
                     error_code=failure.code,

@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 MAX_PENDING_PIPELINES = 32
 
 _active_pipeline_projects: set[str] = set()
+_active_import_projects: set[str] = set()
 _queued_projects: set[str] = set()
 _active_pipeline_lock = threading.Lock()
 _queue_cond = threading.Condition(_active_pipeline_lock)
@@ -53,6 +54,9 @@ def _worker_loop() -> None:
                 return
             project_id, job = _pending_jobs.popleft()
             _queued_projects.discard(project_id)
+            is_import = bool(getattr(job, "_is_import_job", False))
+            if is_import:
+                _active_import_projects.add(project_id)
             _worker_busy = True
         try:
             job()
@@ -60,6 +64,8 @@ def _worker_loop() -> None:
             logger.exception("后台流水线任务执行异常: project=%s", project_id)
         finally:
             with _queue_cond:
+                if is_import:
+                    _active_import_projects.discard(project_id)
                 _worker_busy = False
                 _queue_cond.notify_all()
 
@@ -70,6 +76,7 @@ def reset_runner_for_tests() -> None:
     with _queue_cond:
         _pending_jobs.clear()
         _queued_projects.clear()
+        _active_import_projects.clear()
         _shutting_down = False
         _queue_cond.notify_all()
 
@@ -292,13 +299,20 @@ def submit_video_pipeline_task(
                 "success": False,
                 "busy": True,
                 "error": "服务正在关闭，请稍后重试",
+                "reason_code": "queue_shutting_down",
                 "project_id": project_id,
             }
-        if project_id in _active_pipeline_projects or project_id in _queued_projects:
+        already_active = (
+            project_id in _active_pipeline_projects
+            or project_id in _queued_projects
+            or (not from_import and project_id in _active_import_projects)
+        )
+        if already_active:
             return {
                 "success": False,
                 "skipped": True,
                 "error": "项目已有流水线在运行或排队中",
+                "reason_code": "pipeline_already_active",
                 "project_id": project_id,
             }
         if not from_import and len(_pending_jobs) >= MAX_PENDING_PIPELINES:
@@ -306,6 +320,7 @@ def submit_video_pipeline_task(
                 "success": False,
                 "busy": True,
                 "error": "队列已满，请稍后重试",
+                "reason_code": "queue_full",
                 "project_id": project_id,
             }
         _queued_projects.add(project_id)
@@ -363,6 +378,8 @@ def submit_video_pipeline_task(
         return {
             "success": False,
             "error": str(exc),
+            "reason_code": "task_persist_failed",
+            "error_type": type(exc).__name__,
             "project_id": project_id,
         }
 
@@ -383,6 +400,7 @@ def submit_video_pipeline_task(
                 "success": False,
                 "busy": True,
                 "error": "服务正在关闭，请稍后重试",
+                "reason_code": "queue_shutting_down",
                 "project_id": project_id,
             }
         _pending_jobs.append((project_id, _run))
@@ -413,7 +431,11 @@ def submit_import_task(
     with _queue_cond:
         if _shutting_down:
             raise RuntimeError("服务正在关闭，请稍后重试")
-        if project_id in _active_pipeline_projects or project_id in _queued_projects:
+        if (
+            project_id in _active_pipeline_projects
+            or project_id in _active_import_projects
+            or project_id in _queued_projects
+        ):
             raise RuntimeError("项目已有任务在运行或排队中")
         if len(_pending_jobs) >= MAX_PENDING_PIPELINES:
             raise RuntimeError("队列已满，请稍后重试")
@@ -492,6 +514,8 @@ def submit_import_task(
             except Exception:
                 logger.warning("更新导入任务失败状态异常", exc_info=True)
             raise
+
+    setattr(_run, "_is_import_job", True)
 
     with _queue_cond:
         if _shutting_down:
