@@ -2945,5 +2945,15 @@
   "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Uji dan aktifkan penyedia AI, atau pilih model analisis default sebelum melanjutkan impor.",
   "成片数量": "Video: {{count}}",
   "从成片上打开发布。": "Buka video lalu publikasikan dari sana.",
-  "settings.providers.invalid_key_inline": "Kunci API tidak valid atau kedaluwarsa. Periksa kembali lalu coba lagi."
+  "settings.providers.invalid_key_inline": "Kunci API tidak valid atau kedaluwarsa. Periksa kembali lalu coba lagi.",
+  "自动匹配": "Cocokkan otomatis",
+  "风格：{{name}}": "Gaya: {{name}}",
+  "松开鼠标以导入视频": "Lepaskan video untuk mengimpor",
+  "粘贴 B 站 / YouTube 链接，或拖拽本地视频到这里": "Tempel tautan Bilibili / YouTube, atau seret video lokal ke sini",
+  "本地文件": "File lokal",
+  "偏好": "Opsi",
+  "可选：附带 SRT 字幕文件": "Opsional: lampirkan file subtitle SRT",
+  "有平台字幕": "Subtitle platform",
+  "约 {{minutes}} 分钟": "~{{minutes}} mnt",
+  "一键单框启动器": "Peluncur 1-Klik"
 }

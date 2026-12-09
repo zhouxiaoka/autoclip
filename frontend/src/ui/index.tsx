@@ -108,7 +108,9 @@ export const Dialog: React.FC<{
   footer?: React.ReactNode
   children?: React.ReactNode
   className?: string
-}> = ({ open, onClose, title, description, footer, children, className = '' }) => {
+  closable?: boolean
+  closeLabel?: string
+}> = ({ open, onClose, title, description, footer, children, className = '', closable = false, closeLabel = 'Close' }) => {
   const dialogRef = React.useRef<HTMLDivElement>(null)
   const titleId = React.useId()
   const closeRef = React.useRef(onClose)
@@ -151,7 +153,16 @@ export const Dialog: React.FC<{
     <ConfigProvider theme={{ token: { zIndexPopupBase: 1300 } }}>
       <div className="ac-dialog-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
         <div ref={dialogRef} className={`ac-dialog${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
-          <h3 id={titleId}>{title}</h3>
+          {closable ? (
+            <div className="ac-dialog-head">
+              <h3 id={titleId}>{title}</h3>
+              <button type="button" className="ac-dialog-close" aria-label={closeLabel} onClick={onClose}>
+                <Icon.Close size={15} />
+              </button>
+            </div>
+          ) : (
+            <h3 id={titleId}>{title}</h3>
+          )}
           {description && <p>{description}</p>}
           <div style={{ marginTop: 18 }}>{children}</div>
           {footer && <div className="ac-dialog-foot">{footer}</div>}

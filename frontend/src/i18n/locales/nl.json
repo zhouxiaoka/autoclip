@@ -2945,5 +2945,15 @@
   "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Test en schakel eerst een AI-aanbieder in, of kies een standaard analysemodel voordat je doorgaat met importeren.",
   "成片数量": "Video's: {{count}}",
   "从成片上打开发布。": "Open een video en publiceer vanaf daar.",
-  "settings.providers.invalid_key_inline": "De API-sleutel is ongeldig of verlopen. Controleer deze en probeer het opnieuw."
+  "settings.providers.invalid_key_inline": "De API-sleutel is ongeldig of verlopen. Controleer deze en probeer het opnieuw.",
+  "自动匹配": "Automatisch",
+  "风格：{{name}}": "Stijl: {{name}}",
+  "松开鼠标以导入视频": "Zet video neer om te importeren",
+  "粘贴 B 站 / YouTube 链接，或拖拽本地视频到这里": "Plak een Bilibili- / YouTube-link of sleep hier een lokale video heen",
+  "本地文件": "Lokaal bestand",
+  "偏好": "Opties",
+  "可选：附带 SRT 字幕文件": "Optioneel: voeg een SRT-ondertitelingsbestand toe",
+  "有平台字幕": "Platformondertitels",
+  "约 {{minutes}} 分钟": "~{{minutes}} min.",
+  "一键单框启动器": "1-klik-launcher"
 }

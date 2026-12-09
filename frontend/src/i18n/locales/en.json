@@ -2945,5 +2945,15 @@
   "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Test and enable an AI provider, or choose a default analysis model before continuing to import.",
   "成片数量": "Videos: {{count}}",
   "从成片上打开发布。": "Open a video and publish from there.",
-  "settings.providers.invalid_key_inline": "The API key is invalid or expired. Check it and try again."
+  "settings.providers.invalid_key_inline": "The API key is invalid or expired. Check it and try again.",
+  "自动匹配": "Auto-match",
+  "风格：{{name}}": "Style: {{name}}",
+  "松开鼠标以导入视频": "Drop video to import",
+  "粘贴 B 站 / YouTube 链接，或拖拽本地视频到这里": "Paste a Bilibili / YouTube link, or drop a local video here",
+  "本地文件": "Local file",
+  "偏好": "Options",
+  "可选：附带 SRT 字幕文件": "Optional: attach an SRT subtitle file",
+  "有平台字幕": "Platform subtitles",
+  "约 {{minutes}} 分钟": "~{{minutes}} min",
+  "一键单框启动器": "1-Click Single-Box Launcher"
 }

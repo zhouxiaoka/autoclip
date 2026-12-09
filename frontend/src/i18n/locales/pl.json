@@ -2945,5 +2945,15 @@
   "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Przetestuj i włącz dostawcę AI lub wybierz domyślny model analizy, zanim przejdziesz do importu.",
   "成片数量": "Filmy: {{count}}",
   "从成片上打开发布。": "Otwórz film i opublikuj go stamtąd.",
-  "settings.providers.invalid_key_inline": "Klucz API jest nieprawidłowy lub wygasł. Sprawdź go i spróbuj ponownie."
+  "settings.providers.invalid_key_inline": "Klucz API jest nieprawidłowy lub wygasł. Sprawdź go i spróbuj ponownie.",
+  "自动匹配": "Automatycznie",
+  "风格：{{name}}": "Styl: {{name}}",
+  "松开鼠标以导入视频": "Upuść wideo, aby zaimportować",
+  "粘贴 B 站 / YouTube 链接，或拖拽本地视频到这里": "Wklej link Bilibili / YouTube lub przeciągnij tutaj lokalne wideo",
+  "本地文件": "Plik lokalny",
+  "偏好": "Opcje",
+  "可选：附带 SRT 字幕文件": "Opcjonalnie: dołącz plik napisów SRT",
+  "有平台字幕": "Napisy z platformy",
+  "约 {{minutes}} 分钟": "ok. {{minutes}} min",
+  "一键单框启动器": "Launcher jednym kliknięciem"
 }

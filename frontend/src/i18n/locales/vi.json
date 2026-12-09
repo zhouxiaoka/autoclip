@@ -2945,5 +2945,15 @@
   "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Hãy kiểm tra và bật một nhà cung cấp AI, hoặc chọn mô hình phân tích mặc định trước khi tiếp tục nhập.",
   "成片数量": "Video: {{count}}",
   "从成片上打开发布。": "Mở một video và xuất bản từ đó.",
-  "settings.providers.invalid_key_inline": "Khóa API không hợp lệ hoặc đã hết hạn. Hãy kiểm tra lại rồi thử lại."
+  "settings.providers.invalid_key_inline": "Khóa API không hợp lệ hoặc đã hết hạn. Hãy kiểm tra lại rồi thử lại.",
+  "自动匹配": "Tự động khớp",
+  "风格：{{name}}": "Phong cách: {{name}}",
+  "松开鼠标以导入视频": "Thả video để nhập",
+  "粘贴 B 站 / YouTube 链接，或拖拽本地视频到这里": "Dán liên kết Bilibili / YouTube hoặc kéo thả video cục bộ vào đây",
+  "本地文件": "Tệp cục bộ",
+  "偏好": "Tùy chọn",
+  "可选：附带 SRT 字幕文件": "Tùy chọn: đính kèm tệp phụ đề SRT",
+  "有平台字幕": "Có phụ đề nền tảng",
+  "约 {{minutes}} 分钟": "~{{minutes}} phút",
+  "一键单框启动器": "Trình khởi chạy 1 chạm"
 }
