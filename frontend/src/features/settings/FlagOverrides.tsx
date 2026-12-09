@@ -30,6 +30,7 @@ const LABELS: Record<FlagName, string> = {
   studio_motion_spec_v3: 'Motion Spec v3 动效引擎',
   studio_auto_edit_v1: 'studio.autoEdit.title',
   studio_motion_custom_scene_v1: 'Motion Spec v3 生成式微动效沙盒',
+  studio_labs_visible: 'settings.labs.title',
 }
 
 const VARIANT_LABELS: Record<string, string> = {

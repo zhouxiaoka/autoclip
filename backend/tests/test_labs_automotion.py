@@ -18,6 +18,7 @@ def test_labs_settings_defaults_and_api_roundtrip(tmp_path, monkeypatch):
     from backend.api.v1.settings import router
 
     monkeypatch.setattr(labs_settings, "settings_path", lambda: tmp_path / "labs-settings.json")
+    monkeypatch.delenv("AUTOCLIP_LABS_UI", raising=False)
 
     default = labs_settings.load_settings()
     assert default.automotion_enabled is False
@@ -28,7 +29,11 @@ def test_labs_settings_defaults_and_api_roundtrip(tmp_path, monkeypatch):
     with TestClient(app) as api:
         resp = api.get("/api/v1/settings/labs")
         assert resp.status_code == 200
-        assert resp.json() == {"automotion_enabled": False, "style_clone_enabled": False}
+        assert resp.json() == {
+            "automotion_enabled": False,
+            "style_clone_enabled": False,
+            "labs_ui_forced": False,
+        }
 
         put_resp = api.put(
             "/api/v1/settings/labs",
@@ -39,7 +44,11 @@ def test_labs_settings_defaults_and_api_roundtrip(tmp_path, monkeypatch):
 
         get_again = api.get("/api/v1/settings/labs")
         assert get_again.status_code == 200
-        assert get_again.json() == {"automotion_enabled": True, "style_clone_enabled": False}
+        assert get_again.json() == {
+            "automotion_enabled": True,
+            "style_clone_enabled": False,
+            "labs_ui_forced": False,
+        }
 
         # StrictBool rejects non-bool strings; extra='forbid' rejects unknown keys
         assert api.put("/api/v1/settings/labs", json={"automotion_enabled": "true"}).status_code == 422
@@ -93,6 +102,29 @@ def test_is_automotion_enabled_env_and_file_precedence(tmp_path, monkeypatch):
     # 5. Unrecognized env falls back to settings file
     monkeypatch.setenv("AUTOCLIP_AUTOMOTION", "")
     assert labs_settings.is_automotion_enabled() is False
+
+
+def test_labs_ui_forced_env_override(tmp_path, monkeypatch):
+    from backend.api.v1.settings import router
+
+    monkeypatch.setattr(labs_settings, "settings_path", lambda: tmp_path / "labs-settings.json")
+    monkeypatch.delenv("AUTOCLIP_LABS_UI", raising=False)
+    assert labs_settings.is_labs_ui_forced() is False
+
+    app = FastAPI()
+    app.include_router(router, prefix="/api/v1")
+    with TestClient(app) as api:
+        assert api.get("/api/v1/settings/labs").json()["labs_ui_forced"] is False
+
+        for val in ("1", "true", "yes", "on", " TRUE "):
+            monkeypatch.setenv("AUTOCLIP_LABS_UI", val)
+            assert labs_settings.is_labs_ui_forced() is True
+            assert api.get("/api/v1/settings/labs").json()["labs_ui_forced"] is True
+
+        for val in ("0", "false", "no", "off", ""):
+            monkeypatch.setenv("AUTOCLIP_LABS_UI", val)
+            assert labs_settings.is_labs_ui_forced() is False
+            assert api.get("/api/v1/settings/labs").json()["labs_ui_forced"] is False
 
 
 def test_apply_automotion_post_packaging_disabled_is_zero_op(tmp_path, monkeypatch):

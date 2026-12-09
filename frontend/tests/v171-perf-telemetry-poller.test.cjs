@@ -335,7 +335,10 @@ test('SettingsPage keeps AIModelSettings mounted in hidden div across tab switch
       '../i18n': { t: (k) => k },
       '../analytics/experience': { trackExperience() {} },
       '../services/api': {
-        settingsApi: { getPrivacy: async () => ({ crash_reports: false }) },
+        settingsApi: {
+          getPrivacy: async () => ({ crash_reports: false }),
+          getLabs: async () => ({ automotion_enabled: false, style_clone_enabled: false, labs_ui_forced: false }),
+        },
         diagnosticsApi: { consent: async () => ({ diagnostics: false, media: false, full_original: false }) },
       },
       '../features/settings/AIModelSettings': { default: StatefulAIStub },
@@ -347,6 +350,7 @@ test('SettingsPage keeps AIModelSettings mounted in hidden div across tab switch
       '../utils/desktopMode': { isDesktopMode: async () => false },
       '../utils/externalLinks': { openExternalLink() {} },
       '../analytics/posthog': { isAnalyticsEnabled: () => false, setAnalyticsEnabled() {} },
+      '../analytics/flags': { useFlag: () => false },
       '../analytics/lifecycle': { getRuntimeInfo: () => ({ version: '1.7.1', os: 'macos', arch: 'aarch64' }) },
       '../desktop/sentry': { isCrashReportsEnabled: () => false, setCrashReportsEnabled() {} },
       '../features/studio/keepAwake': { isKeepAwakeEnabled: () => false, getKeepAwakeController: () => ({ onEnabledChange() {} }) },

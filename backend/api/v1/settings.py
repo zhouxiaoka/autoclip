@@ -48,7 +48,10 @@ def set_output_captions(body: output_captions.CaptionSettings):
 
 @router.get('/labs')
 def get_labs_settings():
-    return labs_settings.load_settings()
+    return {
+        **labs_settings.load_settings().model_dump(),
+        'labs_ui_forced': labs_settings.is_labs_ui_forced(),
+    }
 
 
 @router.put('/labs')

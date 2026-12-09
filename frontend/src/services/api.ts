@@ -231,12 +231,16 @@ export interface LabsSettings {
   style_clone_enabled: boolean
 }
 
+export interface LabsSettingsResponse extends LabsSettings {
+  labs_ui_forced?: boolean
+}
+
 export const settingsApi = {
   getOutputBranding: (): Promise<{ enabled: boolean }> => api.get('/settings/output-branding'),
   setOutputBranding: (enabled: boolean): Promise<{ enabled: boolean }> => api.put('/settings/output-branding', { enabled }),
   getOutputCaptions: (): Promise<{ enabled: boolean }> => api.get('/settings/output-captions'),
   setOutputCaptions: (enabled: boolean): Promise<{ enabled: boolean }> => api.put('/settings/output-captions', { enabled }),
-  getLabs: (): Promise<LabsSettings> => api.get('/settings/labs'),
+  getLabs: (): Promise<LabsSettingsResponse> => api.get('/settings/labs'),
   setLabs: (body: LabsSettings): Promise<LabsSettings> => api.put('/settings/labs', body),
 
   testApiKey: (

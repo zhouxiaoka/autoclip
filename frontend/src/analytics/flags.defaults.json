@@ -21,5 +21,6 @@
   "studio_hook_studio_v1": false,
   "studio_motion_spec_v3": false,
   "studio_auto_edit_v1": false,
-  "studio_motion_custom_scene_v1": false
+  "studio_motion_custom_scene_v1": false,
+  "studio_labs_visible": false
 }

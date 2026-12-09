@@ -265,13 +265,66 @@ serial('failed initial read offers retry and recovers when backend responds', as
   await view.unmount()
 })
 
-test('SettingsPage wires labs nav between app and feedback and renders LabsSettings', () => {
+test('SettingsPage gates labs nav and LabsSettings behind studio_labs_visible flag and labs_ui_forced', () => {
   const source = fs.readFileSync(settingsPageFile, 'utf8')
   const appIdx = source.indexOf("key: 'app'")
   const labsIdx = source.indexOf("key: 'labs'")
   const feedbackIdx = source.indexOf("key: 'feedback'")
   assert.ok(appIdx > 0 && labsIdx > appIdx && feedbackIdx > labsIdx, 'labs nav must sit between app and feedback')
-  assert.ok(source.includes("{active === 'labs' && <LabsSettings />}"), 'SettingsPage must render LabsSettings')
+  assert.ok(source.includes("useFlag('studio_labs_visible')"), 'SettingsPage must subscribe to studio_labs_visible')
+  assert.ok(source.includes("labs_ui_forced"), 'SettingsPage must honor AUTOCLIP_LABS_UI backend override')
+  assert.ok(source.includes("{active === 'labs' && labsVisible && <LabsSettings />}"), 'SettingsPage must gate LabsSettings render')
+})
+
+test('studio_labs_visible defaults fail-closed false, opens on PostHog remote flag, and closes on analytics opt-out', () => {
+  const defaults = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../src/analytics/flags.defaults.json'), 'utf8'))
+  assert.equal(defaults.studio_labs_visible, false)
+
+  const flagsFile = path.resolve(__dirname, '../src/analytics/flags.ts')
+  const flagsSource = fs.readFileSync(flagsFile, 'utf8').replace(/import\.meta\.env/g, '({ VITE_APP_VERSION: "1.7.1" })')
+  const { outputText } = ts.transpileModule(flagsSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    fileName: flagsFile,
+  })
+  const flagEnv = { analyticsOn: true, remoteFlags: {}, remoteListeners: new Set(), prefListeners: new Set() }
+  const exports = {}
+  const req = (id) => {
+    if (id === 'react') return require('react')
+    if (id === './flags.defaults.json') return { __esModule: true, default: defaults, ...defaults }
+    if (id === './posthog') {
+      return {
+        isAnalyticsEnabled: () => flagEnv.analyticsOn,
+        readLoadedFlag: (name) => flagEnv.remoteFlags[name],
+        subscribeRemoteFlags: (cb) => { flagEnv.remoteListeners.add(cb); return () => flagEnv.remoteListeners.delete(cb) },
+        onAnalyticsPreferenceChange: (cb) => { flagEnv.prefListeners.add(cb); return () => flagEnv.prefListeners.delete(cb) },
+      }
+    }
+    throw new Error('unexpected import ' + id)
+  }
+  runInSandbox(outputText, { exports, require: req, console })
+  const storeMap = new Map()
+  exports.bindFlagStorage({
+    getItem: (k) => storeMap.get(k) ?? null,
+    setItem: (k, v) => { storeMap.set(k, v) },
+    removeItem: (k) => { storeMap.delete(k) },
+  })
+
+  // 1. Default / offline: fail-closed false
+  assert.equal(exports.flagEnabled('studio_labs_visible'), false)
+
+  // 2. PostHog remote flag turns true -> Labs visible immediately
+  flagEnv.remoteFlags.studio_labs_visible = true
+  for (const cb of flagEnv.remoteListeners) cb()
+  assert.equal(exports.flagEnabled('studio_labs_visible'), true)
+
+  // 3. Analytics opt-out -> fail-closed false even if remote flag was previously true
+  flagEnv.analyticsOn = false
+  for (const cb of flagEnv.prefListeners) cb(false)
+  assert.equal(exports.flagEnabled('studio_labs_visible'), false)
+
+  // 4. Local override turns Labs on for local QA even when analytics is off
+  exports.setFlagOverride('studio_labs_visible', true)
+  assert.equal(exports.flagEnabled('studio_labs_visible'), true)
 })
 
 test('all 20 locale files contain non-empty translations for all settings.labs keys', () => {

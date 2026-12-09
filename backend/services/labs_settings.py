@@ -69,3 +69,9 @@ def is_automotion_enabled() -> bool:
     if raw in _ENV_TRUE:
         return True
     return load_settings().automotion_enabled is True
+
+
+def is_labs_ui_forced() -> bool:
+    """Return True only when local QA/dev explicitly sets ``AUTOCLIP_LABS_UI=1``."""
+    raw = os.environ.get('AUTOCLIP_LABS_UI', '').strip().lower()
+    return raw in _ENV_TRUE
