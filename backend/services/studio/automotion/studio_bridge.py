@@ -20,7 +20,17 @@ from backend.services.studio.automotion.contracts import (
     StudioAutoMotionOptions,
     StyleFamilyOverride,
 )
-from backend.services.studio.automotion.pipeline import AutoMotionV8Engine
+# Lazily resolved so importing studio_bridge on portable Python (without numpy/Pillow)
+# never fails; tests may still monkeypatch ``studio_bridge.AutoMotionV8Engine``.
+AutoMotionV8Engine: Any = None
+
+
+def _get_automotion_engine_cls() -> Any:
+    if AutoMotionV8Engine is not None:
+        return AutoMotionV8Engine
+    from backend.services.studio.automotion.pipeline import AutoMotionV8Engine as _EngineCls
+
+    return _EngineCls
 
 _TEMPLATE_BRAND_DEFAULTS: dict[str, dict[str, Any]] = {
     "editorial": {"primary_color": "#C84B31", "safe_bottom_px": 1480},
@@ -210,7 +220,7 @@ def render_studio_draft_with_automotion(
             }
         )
 
-    runner = engine or AutoMotionV8Engine(capability_tier=resolved_options.capability_tier)
+    runner = engine or _get_automotion_engine_cls()(capability_tier=resolved_options.capability_tier)
     return runner.run_clip(
         video_path=video_path,
         options=resolved_options,
@@ -439,7 +449,7 @@ def apply_automotion_post_packaging(
             created_temp_dir = True
 
         candidate_mp4 = run_work_dir / f"{target.stem}.automotion.{uuid.uuid4().hex[:8]}.mp4"
-        engine = AutoMotionV8Engine()
+        engine = _get_automotion_engine_cls()()
         run_result = engine.run_clip(
             video_path=target,
             srt_path=srt_path,
