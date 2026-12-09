@@ -763,6 +763,99 @@ LLM_CONNECT_TIMEOUT_SEC = 15.0
 LLM_SDK_MAX_RETRIES = 1
 
 
+_OLLAMA_TAGS_CACHE: Dict[str, tuple[float, tuple[str, ...]]] = {}
+_OLLAMA_TAGS_TTL_SEC = 30.0
+_OLLAMA_EMBED_MARKERS = ("embed", "bge-", "mxbai", "nomic-embed", "snowflake-arctic-embed")
+
+
+def _ollama_origin(base_url: Optional[str]) -> Optional[str]:
+    if not base_url or not is_local_url(base_url):
+        return None
+    from urllib.parse import urlparse
+    parsed = urlparse(str(base_url).strip())
+    if not parsed.scheme or not parsed.netloc:
+        return None
+    if parsed.port == 11434 or "ollama" in parsed.netloc.lower():
+        return f"{parsed.scheme}://{parsed.netloc}"
+    return None
+
+
+def _ollama_installed_models(base_url: Optional[str]) -> tuple[str, ...]:
+    """Fetch installed Ollama model names from /api/tags with a 30s TTL cache (fail-open)."""
+    origin = _ollama_origin(base_url)
+    if not origin:
+        return ()
+    now = time.monotonic()
+    cached = _OLLAMA_TAGS_CACHE.get(origin)
+    if cached and (now - cached[0]) < _OLLAMA_TAGS_TTL_SEC:
+        return cached[1]
+    try:
+        import requests
+        resp = requests.get(f"{origin}/api/tags", timeout=2.0)
+        if resp.status_code != 200:
+            return ()
+        payload = resp.json() or {}
+        names = tuple(
+            str(item.get("name") or "").strip()
+            for item in (payload.get("models") or [])
+            if isinstance(item, dict) and str(item.get("name") or "").strip()
+        )
+        _OLLAMA_TAGS_CACHE[origin] = (now, names)
+        return names
+    except Exception:  # noqa: BLE001 - fail-open if Ollama /api/tags is unavailable
+        return ()
+
+
+def _match_ollama_installed_model(requested: str, installed: tuple[str, ...]) -> Optional[str]:
+    """Return requested if installed, else best matching installed chat model (or None)."""
+    req = (requested or "").strip()
+    if not req or not installed:
+        return None
+    lower_map = {m.lower(): m for m in installed}
+    if req.lower() in lower_map:
+        return lower_map[req.lower()]
+    if f"{req.lower()}:latest" in lower_map:
+        return lower_map[f"{req.lower()}:latest"]
+    req_base = req.lower().split(":", 1)[0]
+    chat_models = [m for m in installed if not any(tok in m.lower() for tok in _OLLAMA_EMBED_MARKERS)]
+    if not chat_models:
+        return None
+    for m in chat_models:
+        if m.lower().split(":", 1)[0] == req_base:
+            return m
+    return chat_models[0]
+
+
+def _fallback_model_for_404(base_url: Optional[str], current_model: str) -> Optional[str]:
+    """Resolve one safe fallback model after a 404 model_not_found (Ollama tags or cloud preset)."""
+    installed = _ollama_installed_models(base_url)
+    if installed:
+        matched = _match_ollama_installed_model(current_model, installed)
+        if matched and matched.lower() != (current_model or "").strip().lower():
+            return matched
+    try:
+        from urllib.parse import urlparse
+        from backend.core import provider_presets
+        host = (urlparse(str(base_url or "")).hostname or "").lower()
+        for preset in provider_presets.iter_providers():
+            preset_host = (urlparse(str(preset.base_url or "")).hostname or "").lower()
+            if (host and preset_host and host == preset_host) or (not base_url and preset.id == "openai"):
+                for cand in provider_presets.candidates_for(preset.id, "analysis"):
+                    if cand and cand.lower() != (current_model or "").strip().lower():
+                        return cand
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
+def _is_model_not_found_error(error: Exception) -> bool:
+    status = getattr(error, "status_code", None)
+    if status == 404:
+        return True
+    msg = str(error).lower()
+    return "model_not_found" in msg or ("model" in msg and "not found" in msg)
+
+
 class OpenAIProvider(LLMProvider):
     """OpenAI 及一切 OpenAI 兼容接口（智谱、DeepSeek、OpenRouter、Ollama、vLLM、LM Studio 等）
 
@@ -828,6 +921,16 @@ class OpenAIProvider(LLMProvider):
         ephemeral_closables: List[Any] = []
         try:
             model = self.request_model()
+            installed_ollama = _ollama_installed_models(self.base_url)
+            if installed_ollama:
+                resolved_local = _match_ollama_installed_model(model, installed_ollama)
+                if resolved_local and resolved_local.lower() != model.lower():
+                    logger.info(
+                        "本地 Ollama 未安装 %s，自动改用已安装模型 %s",
+                        sanitize_model(model),
+                        sanitize_model(resolved_local),
+                    )
+                    model = resolved_local
             full_input = self._build_full_input(prompt, input_data)
             from backend.core.custom_request_options import apply_chat_options
             payload = token_param_kwargs(model, self.base_url, _ollama_thinking_chat_kwargs(self.base_url, guarded_chat_kwargs(self.base_url, apply_chat_options({
@@ -904,6 +1007,15 @@ class OpenAIProvider(LLMProvider):
                         elif is_local_url(self.base_url) and "response_format" in payload:
                             retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
                             logger.info("本地接口返回 400，移除 response_format 后重试一次 (%s)", sanitize_model(model))
+                    elif _is_model_not_found_error(error):
+                        fallback_model = _fallback_model_for_404(self.base_url, model)
+                        if fallback_model:
+                            retry_payload = {**payload, "model": fallback_model}
+                            logger.warning(
+                                "模型 %s 返回 model_not_found，自动回退主力模型 %s 重试一次",
+                                sanitize_model(model),
+                                sanitize_model(fallback_model),
+                            )
                     if retry_payload is None:
                         raise
                     # The manager reserved the first SDK call, not this compatibility

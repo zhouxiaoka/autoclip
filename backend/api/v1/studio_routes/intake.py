@@ -384,6 +384,7 @@ async def import_visual(
     from backend.services.studio import readiness
 
     s.call(readiness.ensure_analysis_usable)
+    s.call(readiness.ensure_disk_space_usable)
     if obs_capture_id:
         prefs = _build_import_options(
             source_window_start=source_window_start,

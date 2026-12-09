@@ -429,9 +429,13 @@ def _can_fallback_visual_to_subtitle(error, video, plan) -> bool:
 
     if isinstance(error, (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded)):
         return False
-    # Only degrade on visual model / frame / response failures — keep bare ValueError("没有找到可用镜头")
-    # so silent-source / explicit-visual diagnostics stay intact.
-    if not isinstance(error, (VisionRequestError, ModelResponseInvalid, _j.intelligence.FrameExtractError, TimeoutError)):
+    # Degrade on visual model / frame / response / truncation / rate-limit failures, while
+    # keeping bare ValueError("没有找到可用镜头") so silent-source diagnostics stay intact.
+    from backend.pipeline.failures import PipelineFailure
+    if not isinstance(
+        error,
+        (VisionRequestError, ModelResponseInvalid, _j.intelligence.FrameExtractError, TimeoutError, PipelineFailure),
+    ):
         return False
     direct_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
     upstream_code = str(getattr(error, 'upstream_error_type', None) or '').strip().lower()
