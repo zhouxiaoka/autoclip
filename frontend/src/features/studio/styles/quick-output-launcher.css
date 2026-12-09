@@ -45,7 +45,7 @@
   position: relative;
   overflow: hidden;
   border-radius: 18px;
-  background: #383029 url('../../../../backend/assets/example/cover.jpg') center / cover no-repeat;
+  background: #383029 url('../../../../../backend/assets/example/cover.jpg') center / cover no-repeat;
   color: white;
 }
 .ac-welcome-sample::before {
