@@ -345,11 +345,18 @@ def _inject_pauses(
 
 _F0_FRAME_LEN = 640   # 40ms @ 16kHz
 _F0_HOP = 480         # 30ms @ 16kHz
-_F0_WINDOW = np.hanning(_F0_FRAME_LEN).astype(np.float32)
-_F0_FREQS = np.fft.rfftfreq(_F0_FRAME_LEN, d=1.0 / _SAMPLE_RATE).astype(np.float32)
-_F0_LOW_MASK = (_F0_FREQS >= 120.0) & (_F0_FREQS < 450.0)
-_F0_MID_MASK = (_F0_FREQS >= 450.0) & (_F0_FREQS < 1800.0)
-_F0_HIGH_MASK = (_F0_FREQS >= 1800.0) & (_F0_FREQS <= 3800.0)
+if np is not None:
+    _F0_WINDOW = np.hanning(_F0_FRAME_LEN).astype(np.float32)
+    _F0_FREQS = np.fft.rfftfreq(_F0_FRAME_LEN, d=1.0 / _SAMPLE_RATE).astype(np.float32)
+    _F0_LOW_MASK = (_F0_FREQS >= 120.0) & (_F0_FREQS < 450.0)
+    _F0_MID_MASK = (_F0_FREQS >= 450.0) & (_F0_FREQS < 1800.0)
+    _F0_HIGH_MASK = (_F0_FREQS >= 1800.0) & (_F0_FREQS <= 3800.0)
+else:
+    _F0_WINDOW = None
+    _F0_FREQS = None
+    _F0_LOW_MASK = None
+    _F0_MID_MASK = None
+    _F0_HIGH_MASK = None
 
 
 def _extract_6d_acoustic_features(pcm: np.ndarray, start_sec: float, end_sec: float) -> np.ndarray | None:
@@ -363,6 +370,8 @@ def _extract_6d_acoustic_features(pcm: np.ndarray, start_sec: float, end_sec: fl
     4: mid-band energy ratio (450-1800 Hz, vowel core)
     5: high-band energy ratio (1800-3800 Hz, sibilance brightness)
     """
+    if np is None or _F0_WINDOW is None:
+        return None
     s_idx = max(0, int(start_sec * _SAMPLE_RATE))
     e_idx = min(len(pcm), int(end_sec * _SAMPLE_RATE))
     seg = pcm[s_idx:e_idx]
@@ -614,7 +623,7 @@ def _build_turns(
 
     # Extract 6D acoustic features for each block when PCM is available
     block_feats: list[np.ndarray | None] = []
-    if pcm is not None and len(pcm) > 0:
+    if np is not None and pcm is not None and len(pcm) > 0:
         for bs, be in blocks:
             feat = _extract_6d_acoustic_features(pcm, norm_rows[bs]["start"], norm_rows[be]["end"])
             block_feats.append(feat)
@@ -623,7 +632,7 @@ def _build_turns(
 
     valid_indices = [idx for idx, f in enumerate(block_feats) if f is not None]
     block_speakers = [""] * len(blocks)
-    if len(valid_indices) >= 4:
+    if np is not None and len(valid_indices) >= 4:
         feat_matrix = np.stack([block_feats[idx] for idx in valid_indices], axis=0)
         clustered_tags, _sil = _cluster_acoustic_speakers(feat_matrix)
         for idx, tag in zip(valid_indices, clustered_tags):
@@ -666,7 +675,7 @@ def _build_turns(
         if b_spk and prev_speaker and b_spk != prev_speaker and b_dur >= 2.0:
             is_new_turn = True
         # 2. Direct 6D acoustic cosine distance + pitch jump across >= 0.38s valley
-        elif b_feat is not None and prev_feat is not None and b_dur >= 2.0:
+        elif np is not None and b_feat is not None and prev_feat is not None and b_dur >= 2.0:
             cos_sim = float(
                 np.dot(b_feat, prev_feat)
                 / (np.linalg.norm(b_feat) * np.linalg.norm(prev_feat) + 1e-8)
