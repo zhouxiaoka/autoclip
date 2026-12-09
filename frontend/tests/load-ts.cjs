@@ -13,12 +13,21 @@ function jsonModule(file) {
   return { default: data, __esModule: true }
 }
 
-function loadTs(file, mocks = {}, fromDir = SETTINGS) {
+function loadTs(file, mocks = {}, fromDir = SETTINGS, resolvedMocks = null) {
   // Tests that run effects pass `window` / `document` via mocks.__globals. It is not a module.
   const globals = mocks.__globals || {}
   const localMocks = mocks.__globals ? { ...mocks } : mocks
   if (localMocks !== mocks) delete localMocks.__globals
   const abs = path.isAbsolute(file) ? file : path.join(fromDir, file)
+  const mockByAbs = resolvedMocks || (() => {
+    const map = new Map()
+    for (const [key, val] of Object.entries(localMocks)) {
+      if (key.startsWith('.')) {
+        map.set(path.resolve(path.dirname(abs), key), val)
+      }
+    }
+    return map
+  })()
   const source = fs.readFileSync(abs, 'utf8')
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
@@ -33,7 +42,8 @@ function loadTs(file, mocks = {}, fromDir = SETTINGS) {
     if (id === '@failure-messages') return jsonModule(FAILURE_MESSAGES)
     if (id === 'react/jsx-runtime' || id === 'react') return require(id)
     if (id.startsWith('.')) {
-      const resolved = path.join(path.dirname(abs), id)
+      const resolved = path.resolve(path.dirname(abs), id)
+      if (mockByAbs.has(resolved)) return mockByAbs.get(resolved)
       // Static assets (OhMyGame-style provider icons): expose a string URL for <img src>.
       if (/\.(svg|png|jpe?g|webp|gif)(\?.*)?$/i.test(id)) {
         const asset = resolved.split('?')[0]
@@ -43,7 +53,7 @@ function loadTs(file, mocks = {}, fromDir = SETTINGS) {
       const hit = ['', '.ts', '.tsx', '.json'].map(ext => resolved + ext).find(candidate => fs.existsSync(candidate))
       if (!hit) throw new Error(id)
       if (hit.endsWith('.json')) return JSON.parse(fs.readFileSync(hit, 'utf8'))
-      return loadTs(hit, mocks, path.dirname(hit))
+      return loadTs(hit, mocks, path.dirname(hit), mockByAbs)
     }
     throw new Error(id)
   }
