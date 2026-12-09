@@ -350,30 +350,27 @@ def recommend(video: Path, options: ImportOptions):
                 # Subtitle readiness was already required above for AUTO.
                 invalid_degrade = True
             if options.auto_start and consent.analysis_mode == 'visual':
-                # Wave 1 (99% SR): transient/parse vision failures (rate_limited, upstream_unavailable,
-                # invalid_response, output_truncated, timeout) degrade cleanly to subtitle analysis
-                # whenever subtitles or usable audio+ASR exist, while auth/quota/mismatch still fail fast.
-                vision_degradable = False
-                is_degradable_exc = isinstance(
-                    error, (intelligence.VisionRequestError, ModelResponseInvalid, TimeoutError)
-                )
-                err_code = str(getattr(error, 'code', None) or '').strip().lower()
-                err_upstream = str(getattr(error, 'upstream_error_type', None) or '').strip().lower()
+                # Kris rule: a manual visual choice never falls back to subtitles (incl. E1
+                # parse failures); auto-start hard-blocks, the review screen keeps the route.
+                # Exception (Sentry 8Y/8X/96): ChatGPT Subscription (SIWC) vision transport
+                # failures may degrade cleanly to subtitle analysis when subtitles/audio are usable.
+                siwc_degradable = False
                 if (
-                    is_degradable_exc
-                    and err_code not in {'authentication', 'invalid_key', 'insufficient_quota', 'forbidden', 'invalid_input'}
-                    and err_upstream not in {
+                    isinstance(error, intelligence.VisionRequestError)
+                    and error.code not in {'authentication', 'invalid_key', 'insufficient_quota', 'forbidden', 'invalid_input'}
+                    and getattr(error, 'upstream_error_type', None) not in {
                         'invalid_key', 'insufficient_quota', 'permission_denied', 'provider_model_mismatch',
                     }
                 ):
                     try:
                         from backend.services.studio import readiness
+                        is_siwc_cfg = str((config or {}).get('auth_mode') or '').strip().lower() == 'oauth_siwc'
                         has_srt = (video.parent / 'input.srt').is_file()
                         has_usable_sub = has_srt or (bool((info or {}).get('audio')) and bool((readiness.transcription_check() or {}).get('ok')))
-                        vision_degradable = has_usable_sub
+                        siwc_degradable = is_siwc_cfg and has_usable_sub
                     except Exception:  # noqa: BLE001
-                        vision_degradable = False
-                if not vision_degradable:
+                        siwc_degradable = False
+                if not siwc_degradable:
                     raise
                 screening_degrade = True
             from backend.core.sentry_setup import capture_studio_exception
