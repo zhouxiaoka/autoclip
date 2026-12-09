@@ -394,7 +394,8 @@ def _scan_raw_faces_and_busyness(
             import cv2 as _host_cv2  # type: ignore[no-redef]
 
             cv2 = _host_cv2
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("stage1 cv2 import skipped (%s)", type(exc).__name__)
             cv2 = None
 
     yunet_det: Any = None
@@ -403,13 +404,15 @@ def _scan_raw_faces_and_busyness(
         if framing.MODEL.is_file():
             try:
                 yunet_det = framing.create_detector(cv2, fw, fh, score=0.52)
-            except Exception:  # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("stage1 YuNet detector init skipped (%s)", type(exc).__name__)
                 yunet_det = None
         try:
             cascade_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
             if cascade_path.is_file():
                 haar_det = cv2.CascadeClassifier(str(cascade_path))
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("stage1 Haar cascade init skipped (%s)", type(exc).__name__)
             haar_det = None
 
     raw_boxes: list[tuple[float, float, float, float] | None] = []
@@ -944,7 +947,8 @@ def _run_production_auto_frame(
         crop_x = round(float(raw_cx), 4) if raw_cx is not None else None
         crop_track = [dict(pt) for pt in (raw_track or []) if isinstance(pt, dict)]
         return crop_x, crop_track
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("stage1 framing crop track fallback (%s)", type(exc).__name__)
         return None, []
 
 
@@ -991,7 +995,8 @@ def detect_native_burned_subtitles(
         if vpath.is_file() and duration_sec > 0.0:
             try:
                 bs_found, bs_band = burned_subtitles.detect(vpath, duration_sec)
-            except Exception:  # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("stage1 burned subtitle detection failed (%s)", type(exc).__name__)
                 bs_found, bs_band = False, None
 
     frames_found = False

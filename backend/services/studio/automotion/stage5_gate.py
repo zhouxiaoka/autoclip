@@ -269,8 +269,8 @@ def run_tier1_constitutional_gate(
     parser = _VisibleHTMLInspector()
     try:
         parser.feed(src)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("tier1 HTML parser skipped malformed fragment (%s)", type(exc).__name__)
 
     # 7. Fake decorative labels (`FIG. 01`, `CLIPPING`, `SEQ.`, `QUOTE`)
     for txt in parser.visible_texts:
@@ -377,7 +377,8 @@ class _ChromiumGatePool:
                         try:
                             if not browser.is_connected():
                                 browser = None
-                        except Exception:  # noqa: BLE001
+                        except Exception as exc:  # noqa: BLE001
+                            logger.debug("stage5 pooled browser health check reset (%s)", type(exc).__name__)
                             browser = None
                     if browser is None:
                         from playwright.sync_api import sync_playwright
@@ -386,7 +387,8 @@ class _ChromiumGatePool:
                             pw = sync_playwright().start()
                         try:
                             browser = pw.chromium.launch(headless=True)
-                        except Exception:  # noqa: BLE001
+                        except Exception as exc:  # noqa: BLE001
+                            logger.debug("stage5 bundled Chromium launch failed (%s); falling back to channel=chrome", type(exc).__name__)
                             browser = pw.chromium.launch(headless=True, channel="chrome")
                     res = fn(browser)
                     reply_q.put((True, res))
@@ -424,8 +426,8 @@ class _ChromiumGatePool:
             q.put((None, reply_q))
             try:
                 reply_q.get(timeout=5.0)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("stage5 browser pool stop wait skipped (%s)", type(exc).__name__)
 
 
 _BROWSER_POOL = _ChromiumGatePool()
@@ -456,7 +458,8 @@ def _is_local_uri_allowed(url: str, extra_dirs: list[Path] | None = None) -> boo
             return p.is_file() and any(
                 p == root or root in p.parents for root in allowed_roots
             )
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("stage5 sandbox URL check rejected (%s)", type(exc).__name__)
             return False
     return False
 
@@ -929,8 +932,8 @@ def _extract_video_frame_rgb(
             )
             if raw:
                 return Image.open(io.BytesIO(raw)).convert("RGB")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("stage5 frame probe fallback (%s)", type(exc).__name__)
     return Image.new("RGB", (target_w, target_h), fallback_rgb)
 
 

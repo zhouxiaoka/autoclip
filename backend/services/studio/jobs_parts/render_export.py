@@ -247,7 +247,8 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
         features = None
         try:
             features = (_j.store.read(project_id).get('generation') or {}).get('features')
-        except Exception:
+        except Exception as exc:
+            logger.debug('render features lookup skipped (%s)', type(exc).__name__)
             features = None
         with llm_usage.timed('render'):
             render_kwargs = {'brand_outro': brand_outro}
@@ -326,7 +327,8 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                             src_video = _j.source(project_id)
                             if src_video is not None and (src_video.parent / 'input.srt').is_file():
                                 srt_candidate = src_video.parent / 'input.srt'
-                        except Exception:
+                        except Exception as exc:
+                            logger.debug('automotion subtitle lookup skipped (%s)', type(exc).__name__)
                             srt_candidate = None
                         am_work_dir = _j.store.directory(project_id) / 'output' / 'studio' / f'.automotion_{job_id}'
                         _, am_meta = apply_automotion_post_packaging(
@@ -362,8 +364,8 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                                 sec['automotion_fallback'] = True
 
                     _j.store.change(project_id, _record_am_fallback)
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug('automotion fallback state stamp skipped (%s)', type(exc).__name__)
         if isinstance(result, dict) and result.get('template_render'):
             from backend.services.studio.template_telemetry import (
                 host_facts,

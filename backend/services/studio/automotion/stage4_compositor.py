@@ -122,7 +122,8 @@ def _ffmpeg_supports_ass_filter() -> bool:
         )
         txt = proc.stdout or ""
         return bool(re.search(r"\bass\b", txt) or re.search(r"\bsubtitles\b", txt))
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("ffmpeg subtitle filter probe failed (%s)", type(exc).__name__)
         return False
 
 
@@ -907,8 +908,8 @@ def _resolve_ass_font_family() -> str:
         f_path = publish_export.resolve_cjk_font()
         if f_path is not None:
             return publish_export.cjk_font_family(f_path)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("compositor CJK font lookup skipped (%s)", type(exc).__name__)
     return "PingFang SC"
 
 

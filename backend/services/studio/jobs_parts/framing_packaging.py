@@ -151,7 +151,8 @@ def _apply_framing(project_id, value, strategy_id, video, burned, cache, portrai
         explicit_layout = None
         try:
             explicit_layout = (_j.store.read(project_id).get('generation') or {}).get('portrait_layout')
-        except Exception:  # noqa: BLE001 - unit tests without persisted project state
+        except Exception as exc:  # noqa: BLE001 - unit tests without persisted project state
+            logger.debug('portrait_layout store read skipped (%s)', type(exc).__name__)
             explicit_layout = None
         if explicit_layout in ('crop', 'blur'):
             layout = explicit_layout
@@ -164,8 +165,8 @@ def _apply_framing(project_id, value, strategy_id, video, burned, cache, portrai
                 sw, sh = int(info.get('width') or 0), int(info.get('height') or 0)
                 if sw > 0 and sh > 0 and sh > sw:
                     layout = 'crop'
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.debug('portrait source aspect probe skipped (%s)', type(exc).__name__)
         return {**value, 'scenes': plain, 'layout': layout}, framing
     layout = 'crop' if portrait_crop or not interview else 'window'
     return {**value, 'scenes': scenes, 'layout': layout}, framing
@@ -519,7 +520,8 @@ def _packaging_inputs(project_id, cache):
         from backend.services.publish_export import _load_srt_entries
         try:
             cache['entries'] = _load_srt_entries(project_id)
-        except Exception:  # noqa: BLE001 - no subtitles: packaging falls back to the title only
+        except Exception as exc:  # noqa: BLE001 - no subtitles: packaging falls back to the title only
+            logger.debug('packaging subtitle load skipped (%s)', type(exc).__name__)
             cache['entries'] = []
         state = _j.store.read(project_id)
         meta = state.get('source_meta') or {}
@@ -618,7 +620,8 @@ def _fit_platform_limit(project_id, value, strategy):
     try:
         from backend.services.publish_export import _load_srt_entries, to_seconds
         ends = sorted(to_seconds(e['end_time']) for e in _load_srt_entries(project_id) if e.get('end_time'))
-    except Exception:  # noqa: BLE001 - no subtitles: fall back to an exact cut
+    except Exception as exc:  # noqa: BLE001 - no subtitles: fall back to an exact cut
+        logger.debug('subtitle end-time load skipped (%s)', type(exc).__name__)
         ends = []
     remaining, kept = float(limit), []
     for scene in scenes:

@@ -132,6 +132,8 @@ def _attach(handlers: Iterable[logging.Handler]) -> None:
 
 def install_log_redaction(*extra_loggers: logging.Logger) -> RedactingFilter:
     """Idempotent. Call after logging handlers are configured."""
+    from backend.core.run_context import install_run_context_filter
+
     for name in NOISY_SDK_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
     root = logging.getLogger()
@@ -142,4 +144,5 @@ def install_log_redaction(*extra_loggers: logging.Logger) -> RedactingFilter:
         _attach(lg.handlers)
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
         _attach(logging.getLogger(name).handlers)
+    install_run_context_filter(*extra_loggers)
     return _FILTER

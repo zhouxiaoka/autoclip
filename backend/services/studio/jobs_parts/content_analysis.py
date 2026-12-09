@@ -37,8 +37,8 @@ def run_content(project_id, video, platform_min_sec=None, platform_min_label='',
             from backend.services.studio import store
             analysis = (store.read(project_id) or {}).get('analysis') or {}
             fresh = bool(analysis.get('fresh'))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.debug('analysis fresh-flag read skipped (%s)', type(exc).__name__)
     kwargs = {
         'project_id': project_id, 'input_video_path': str(video),
         'input_srt_path': str(srt) if srt.exists() else None,
@@ -112,8 +112,8 @@ def run_content(project_id, video, platform_min_sec=None, platform_min_label='',
                         data[section]['clip_engine'] = engine
                         data[section]['fallback_to_v1'] = fb
         store.change(project_id, _note)
-    except Exception:  # noqa: BLE001 - telemetry must not fail the pipeline
-        pass
+    except Exception as exc:  # noqa: BLE001 - telemetry must not fail the pipeline
+        logger.debug('clip engine telemetry note skipped (%s)', type(exc).__name__)
     if not clips:
         raise UserFacingError('没有提取到可用内容片段，请检查语音/字幕，或修改方案为精彩高光', code='timeline_empty')
 
@@ -202,14 +202,16 @@ def _complete_thought_bounds(project_id, clips, *, refine_indices=None):
     try:
         from backend.services.publish_export import _load_srt_entries
         rows = boundaries.rows_from_entries(_load_srt_entries(project_id))
-    except Exception:  # noqa: BLE001 - no subtitles: keep the pipeline's bounds
+    except Exception as exc:  # noqa: BLE001 - no subtitles: keep the pipeline's bounds
+        logger.debug('boundary subtitle load skipped (%s)', type(exc).__name__)
         return clips
     call = None
     try:
         from backend.utils.llm_client import LLMClient
         if LLMClient().llm_manager.get_current_provider_info().get('available'):
             call = _j.intelligence.text_json
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        logger.debug('boundary LLM availability check failed (%s)', type(exc).__name__)
         call = None
     with llm_usage.stage('boundaries'), llm_usage.timed('boundaries'):
         import subprocess
@@ -306,7 +308,8 @@ def _can_fallback_subtitle_to_visual(error: BaseException, plan: dict, video: Pa
         return False
     try:
         return bool(_j.intelligence.ready())
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        logger.debug('intelligence readiness probe failed (%s)', type(exc).__name__)
         return False
 
 
@@ -459,14 +462,16 @@ def _can_fallback_visual_to_subtitle(error, video, plan) -> bool:
         return True
     try:
         probed = _j.intelligence._probe(video) or {}
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        logger.debug('audio stream probe failed (%s)', type(exc).__name__)
         probed = {}
     if not probed.get('audio'):
         return False
     try:
         asr = readiness.transcription_check() or {}
         return bool(asr.get('ok'))
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        logger.debug('transcription readiness check failed (%s)', type(exc).__name__)
         return False
 
 

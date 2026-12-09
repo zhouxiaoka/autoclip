@@ -20,8 +20,9 @@ _STALE_S = 120.0
 
 _lock = threading.Lock()
 _stage = 'idle'
-# N1: per-thread stack so nested _tracked(render) inside production cannot pop the outer stage to idle.
-_active_stages: dict[int, list[str]] = {}
+# N1 + Wave 16: per-project (or per-thread fallback) stage stack so concurrent
+# projects and nested _tracked(render) calls never overwrite each other's stage.
+_active_stages: dict[str, list[str]] = {}
 _started_at = time.monotonic()
 _thread: threading.Thread | None = None
 _stop = threading.Event()
@@ -36,32 +37,43 @@ _STAGES = frozenset({'screening', 'download', 'subtitle', 'analyze', 'render', '
 _STAGE_RANK = {'screening': 1, 'download': 2, 'subtitle': 3, 'analyze': 4, 'render': 5}
 
 
-def _resolve_stage(active: dict[int, list[str]]) -> str:
+def _scope_key(project_id: str | None = None) -> str:
+    pid = (project_id or '').strip()
+    if not pid:
+        try:
+            from backend.core.run_context import get_run_context
+            pid = get_run_context().project_id
+        except Exception:  # noqa: BLE001 - heartbeat must never crash
+            pid = ''
+    return f'project:{pid}' if pid else f'tid:{threading.get_ident()}'
+
+
+def _resolve_stage(active: dict[str, list[str]]) -> str:
     tops = [stack[-1] for stack in active.values() if stack]
     if not tops:
         return 'idle'
     return max(tops, key=lambda s: _STAGE_RANK.get(s, 0))
 
 
-def set_stage(stage: str) -> None:
+def set_stage(stage: str, *, project_id: str | None = None) -> None:
     """Workers call this at phase boundaries. Unknown values collapse to idle.
 
-    Concurrent + nested (N1): each thread keeps a stack. ``set_stage(non-idle)`` pushes;
-    ``set_stage('idle')`` pops one frame so a nested render finishing cannot blank the
-    outer production stage on the same thread. Across threads, heartbeat reports the
-    highest-ranked top-of-stack.
+    Concurrent + nested: each project (or thread fallback) keeps its own stack.
+    ``set_stage(non-idle)`` pushes; ``set_stage('idle')`` pops one frame so a
+    nested render finishing cannot blank the outer production stage, and
+    concurrent projects cannot overwrite one another.
     """
     value = stage if stage in _STAGES else 'idle'
-    tid = threading.get_ident()
+    scope = _scope_key(project_id)
     with _lock:
         global _stage
         previous = _stage
-        stack = _active_stages.setdefault(tid, [])
+        stack = _active_stages.setdefault(scope, [])
         if value == 'idle':
             if stack:
                 stack.pop()
             if not stack:
-                _active_stages.pop(tid, None)
+                _active_stages.pop(scope, None)
         else:
             stack.append(value)
         _stage = _resolve_stage(_active_stages)
@@ -70,9 +82,23 @@ def set_stage(stage: str) -> None:
         _pulse.set()
 
 
-def current_stage() -> str:
+def current_stage(project_id: str | None = None) -> str:
+    """Return the active stage for `project_id`, or the highest-ranked active stage."""
     with _lock:
+        if project_id is not None:
+            stack = _active_stages.get(f'project:{project_id.strip()}')
+            return stack[-1] if stack else 'idle'
         return _stage
+
+
+def active_project_stages() -> dict[str, str]:
+    """Return a snapshot of `{project_id: stage}` for all active projects."""
+    with _lock:
+        return {
+            key[8:]: stack[-1]
+            for key, stack in _active_stages.items()
+            if key.startswith('project:') and stack
+        }
 
 
 def _rss_mb() -> int | None:
@@ -147,7 +173,12 @@ def _payload(root: Path) -> dict:
     with _lock:
         stage = _stage
         uptime = time.monotonic() - _started_at
-    return {
+        project_stages = {
+            key[8:]: stack[-1]
+            for key, stack in _active_stages.items()
+            if key.startswith('project:') and stack
+        }
+    body = {
         'ts': time.time(),
         'uptime_s': round(uptime, 1),
         'rss_mb': _rss_mb(),
@@ -156,6 +187,9 @@ def _payload(root: Path) -> dict:
         'ffmpeg_children': _ffmpeg_children(),
         'pid': os.getpid(),
     }
+    if project_stages:
+        body['project_stages'] = project_stages
+    return body
 
 
 def write_once(root: Path | None = None, instance: str | None = None) -> Path | None:
