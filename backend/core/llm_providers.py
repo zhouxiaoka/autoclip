@@ -827,7 +827,11 @@ def _match_ollama_installed_model(requested: str, installed: tuple[str, ...]) ->
 
 
 def _fallback_model_for_404(base_url: Optional[str], current_model: str) -> Optional[str]:
-    """Resolve one safe fallback model after a 404 model_not_found (Ollama tags or cloud preset)."""
+    """Resolve one safe fallback model after a 404 model_not_found (Ollama tags or official OpenAI).
+
+    Third-party OpenAI-compatible aggregators (e.g. apimart) are intentionally left to
+    LLMManager's live ``/models`` discovery + ``remember_model`` cache.
+    """
     installed = _ollama_installed_models(base_url)
     if installed:
         matched = _match_ollama_installed_model(current_model, installed)
@@ -837,12 +841,10 @@ def _fallback_model_for_404(base_url: Optional[str], current_model: str) -> Opti
         from urllib.parse import urlparse
         from backend.core import provider_presets
         host = (urlparse(str(base_url or "")).hostname or "").lower()
-        for preset in provider_presets.iter_providers():
-            preset_host = (urlparse(str(preset.base_url or "")).hostname or "").lower()
-            if (host and preset_host and host == preset_host) or (not base_url and preset.id == "openai"):
-                for cand in provider_presets.candidates_for(preset.id, "analysis"):
-                    if cand and cand.lower() != (current_model or "").strip().lower():
-                        return cand
+        if not base_url or host == "api.openai.com":
+            for cand in provider_presets.candidates_for("openai", "analysis"):
+                if cand and cand.lower() != (current_model or "").strip().lower():
+                    return cand
     except Exception:  # noqa: BLE001
         return None
     return None
