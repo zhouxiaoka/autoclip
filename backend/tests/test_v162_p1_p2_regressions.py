@@ -129,10 +129,13 @@ def test_extended_video_extensions_in_studio_and_preflight(tmp_path):
     assert inputs is not None
     assert inputs.video == m4v
 
-    # Verify studio.py accepts .m4v/.flv/.ts/.wmv and strips whitespace on URLs
-    studio_src = Path("backend/api/v1/studio.py").read_text(encoding="utf-8")
+    # Verify studio intake accepts .m4v/.flv/.ts/.wmv and strips whitespace on URLs
+    studio_src = (
+        Path("backend/api/v1/studio.py").read_text(encoding="utf-8")
+        + Path("backend/api/v1/studio_routes/intake.py").read_text(encoding="utf-8")
+    )
     for ext in (".m4v", ".flv", ".ts", ".wmv"):
-        assert f"'{ext}'" in studio_src
+        assert f'"{ext}"' in studio_src or f"'{ext}'" in studio_src
     assert "url = url.strip()" in studio_src
 
 
