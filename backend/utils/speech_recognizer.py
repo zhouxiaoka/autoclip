@@ -110,8 +110,10 @@ class SpeechRecognitionConfig:
             except ValueError:
                 raise ValueError(f"不支持的语言代码: {self.language}")
         
-        # 验证模型
-        valid_models = ["tiny", "base", "small", "medium", "large", "large-v3"]
+        # 验证模型（从统一动态 ASR 目录加载，兼容 large / turbo 别名）
+        from backend.core.asr_catalog import valid_whisper_model_names
+
+        valid_models = valid_whisper_model_names()
         if self.model not in valid_models:
             raise ValueError(f"不支持的Whisper模型: {self.model}")
         
@@ -1520,14 +1522,16 @@ def generate_subtitle_for_video(video_path: Path, output_path: Optional[Path] = 
             from backend.services.whisper_model_manager import canonical_model_name, get_model_manager
             if whisper_runtime.get_status().get('status') != 'installed':
                 return None
+            from backend.core.asr_catalog import valid_whisper_model_names
+
             manager = get_model_manager()
-            valid_models = {'tiny', 'base', 'small', 'medium', 'large', 'large-v3'}
+            valid_models = valid_whisper_model_names()
             candidates: list[str] = []
             if preferred:
                 canon = canonical_model_name(preferred)
                 if canon in valid_models:
                     candidates.append(canon)
-            for name in ('base', 'small', 'tiny', 'medium', 'large-v3'):
+            for name in ('base', 'small', 'large-v3-turbo', 'tiny', 'medium', 'large-v3', *manager.model_configs.keys()):
                 if name not in candidates:
                     candidates.append(name)
             for name in candidates:

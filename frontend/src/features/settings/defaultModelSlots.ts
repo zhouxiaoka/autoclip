@@ -30,7 +30,7 @@ export const PURPOSE_SLOTS = [
 ]
 export const PURPOSE_IDS = PURPOSE_SLOTS.map(slot => slot.id)
 export const COMING_SOON = ['配音 · 语音合成', '配乐 · 音乐'] as const
-export const WHISPER_MODELS = ['tiny', 'base', 'small', 'medium', 'large', 'large-v3'] as const
+export const WHISPER_MODELS = ['tiny', 'base', 'small', 'medium', 'large-v3-turbo', 'large', 'large-v3'] as const
 const GROUP_RANK: Record<string, number> = { recommended: 0, popular: 1, local: 2, more: 3 }
 export type ModelOffer = {
   modelId: string

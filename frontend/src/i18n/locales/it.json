@@ -2955,5 +2955,7 @@
   "可选：附带 SRT 字幕文件": "Facoltativo: allega un file sottotitoli SRT",
   "有平台字幕": "Sottotitoli della piattaforma",
   "约 {{minutes}} 分钟": "~{{minutes}} min",
-  "一键单框启动器": "Launcher con 1 clic"
+  "一键单框启动器": "Launcher con 1 clic",
+  "本机推荐": "Consigliato per questo dispositivo",
+  "接近 large-v3 准确度，速度提升 4–6 倍，推荐高配电脑使用": "Precisione vicina a large-v3 con velocità 4–6× superiore; consigliato su PC con molta RAM"
 }

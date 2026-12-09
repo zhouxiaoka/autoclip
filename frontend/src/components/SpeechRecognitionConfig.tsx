@@ -186,7 +186,9 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
     </Row>}
     <Row wide label={t('转写模型')} hint={t('视频没有字幕时使用。模型越大通常越准确，也需要更多时间和内存。')}>
       <Select aria-label={t('转写模型')} style={{ width: '100%' }} value={selectedModel} loading={loading} disabled={preparing || installing || downloading}
-        options={(models.length ? models.map(m => ({ value: m.name, label: `${m.name} · ${m.size}` })) : ['tiny', 'base', 'small', 'medium', 'large-v3'].map(name => ({ value: name, label: name })))}
+        options={(models.length
+          ? models.map(m => ({ value: m.name, label: `${m.name} · ${m.size}${m.recommended ? ` · ${t('本机推荐')}` : ''}` }))
+          : ['tiny', 'base', 'small', 'medium', 'large-v3-turbo', 'large-v3'].map(name => ({ value: name, label: name })))}
         onChange={onModelChange} />
     </Row>
     <LocalModelPrepare

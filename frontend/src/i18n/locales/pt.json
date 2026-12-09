@@ -2955,5 +2955,7 @@
   "可选：附带 SRT 字幕文件": "Opcional: anexe um arquivo de legendas SRT",
   "有平台字幕": "Legendas da plataforma",
   "约 {{minutes}} 分钟": "~{{minutes}} min",
-  "一键单框启动器": "Inicializador de 1 clique"
+  "一键单框启动器": "Inicializador de 1 clique",
+  "本机推荐": "Recomendado para este dispositivo",
+  "接近 large-v3 准确度，速度提升 4–6 倍，推荐高配电脑使用": "Precisão próxima ao large-v3 e 4–6× mais rápido; recomendado para PCs com mais RAM"
 }

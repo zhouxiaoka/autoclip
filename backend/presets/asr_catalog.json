@@ -1,0 +1,184 @@
+{
+  "schema": "autoclip.asr-catalog/v1",
+  "sequence": 1,
+  "local_models": [
+    {
+      "engine": "faster-whisper",
+      "model_id": "tiny",
+      "repo_id": "Systran/faster-whisper-tiny",
+      "mirrors": {
+        "huggingface": "Systran/faster-whisper-tiny",
+        "hf-mirror": "Systran/faster-whisper-tiny",
+        "modelscope": "Systran/faster-whisper-tiny"
+      },
+      "size": "~75 MB",
+      "size_bytes": 78643200,
+      "min_ram_gb": 2,
+      "languages": ["multilingual"],
+      "supports_word_timestamps": true,
+      "tier": "fast",
+      "accuracy": "较低",
+      "speed": "最快",
+      "description": "最快，准确度较低，适合快速预览"
+    },
+    {
+      "engine": "faster-whisper",
+      "model_id": "base",
+      "repo_id": "Systran/faster-whisper-base",
+      "mirrors": {
+        "huggingface": "Systran/faster-whisper-base",
+        "hf-mirror": "Systran/faster-whisper-base",
+        "modelscope": "Systran/faster-whisper-base"
+      },
+      "size": "~145 MB",
+      "size_bytes": 152043520,
+      "min_ram_gb": 4,
+      "languages": ["multilingual"],
+      "supports_word_timestamps": true,
+      "tier": "balanced",
+      "accuracy": "中等",
+      "speed": "快",
+      "description": "平衡之选，推荐日常使用"
+    },
+    {
+      "engine": "faster-whisper",
+      "model_id": "small",
+      "repo_id": "Systran/faster-whisper-small",
+      "mirrors": {
+        "huggingface": "Systran/faster-whisper-small",
+        "hf-mirror": "Systran/faster-whisper-small",
+        "modelscope": "Systran/faster-whisper-small"
+      },
+      "size": "~488 MB",
+      "size_bytes": 511705088,
+      "min_ram_gb": 8,
+      "languages": ["multilingual"],
+      "supports_word_timestamps": true,
+      "tier": "accurate",
+      "accuracy": "较好",
+      "speed": "中等",
+      "description": "较好准确度，适合重要内容"
+    },
+    {
+      "engine": "faster-whisper",
+      "model_id": "medium",
+      "repo_id": "Systran/faster-whisper-medium",
+      "mirrors": {
+        "huggingface": "Systran/faster-whisper-medium",
+        "hf-mirror": "Systran/faster-whisper-medium",
+        "modelscope": "Systran/faster-whisper-medium"
+      },
+      "size": "~1.5 GB",
+      "size_bytes": 1572864000,
+      "min_ram_gb": 8,
+      "languages": ["multilingual"],
+      "supports_word_timestamps": true,
+      "tier": "pro",
+      "accuracy": "高",
+      "speed": "较慢",
+      "description": "高准确度，适合专业用途"
+    },
+    {
+      "engine": "faster-whisper",
+      "model_id": "large-v3-turbo",
+      "repo_id": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+      "mirrors": {
+        "huggingface": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+        "hf-mirror": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+        "modelscope": "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
+      },
+      "size": "~1.6 GB",
+      "size_bytes": 1680000000,
+      "min_ram_gb": 8,
+      "languages": ["multilingual"],
+      "supports_word_timestamps": true,
+      "tier": "turbo",
+      "accuracy": "极高",
+      "speed": "快",
+      "description": "接近 large-v3 准确度，速度提升 4–6 倍，推荐高配电脑使用"
+    },
+    {
+      "engine": "faster-whisper",
+      "model_id": "large-v3",
+      "repo_id": "Systran/faster-whisper-large-v3",
+      "mirrors": {
+        "huggingface": "Systran/faster-whisper-large-v3",
+        "hf-mirror": "Systran/faster-whisper-large-v3",
+        "modelscope": "Systran/faster-whisper-large-v3"
+      },
+      "size": "~3 GB",
+      "size_bytes": 3145728000,
+      "min_ram_gb": 16,
+      "languages": ["multilingual"],
+      "supports_word_timestamps": true,
+      "tier": "flagship",
+      "accuracy": "最高",
+      "speed": "最慢",
+      "description": "最高准确度"
+    }
+  ],
+  "cloud_providers": {
+    "api88": {
+      "models": ["whisper-1"],
+      "sync_models": ["whisper-1"],
+      "adapter": "openai",
+      "adapters": { "whisper-1": "openai" },
+      "supports_word_timestamps": true
+    },
+    "openai": {
+      "models": [
+        "whisper-1",
+        "gpt-4o-transcribe-diarize",
+        "gpt-4o-transcribe",
+        "gpt-4o-mini-transcribe"
+      ],
+      "sync_models": ["whisper-1", "gpt-4o-transcribe-diarize"],
+      "adapter": "openai",
+      "adapters": {
+        "whisper-1": "openai",
+        "gpt-4o-transcribe-diarize": "diarized"
+      },
+      "unsupported_models": ["gpt-4o-transcribe", "gpt-4o-mini-transcribe"],
+      "supports_word_timestamps": true
+    },
+    "dashscope": {
+      "models": [
+        "qwen-audio-3.1-asr-flash",
+        "qwen-audio-3.0-asr-flash",
+        "fun-asr-flash-2026-06-15",
+        "qwen-audio-3.1-asr-flash-filetrans",
+        "qwen-audio-3.0-asr-flash-filetrans",
+        "qwen3-asr-flash-filetrans",
+        "qwen3-asr-flash",
+        "fun-asr",
+        "paraformer-v2"
+      ],
+      "sync_models": [
+        "qwen-audio-3.1-asr-flash",
+        "qwen-audio-3.0-asr-flash",
+        "fun-asr-flash-2026-06-15"
+      ],
+      "adapter": "dashscope",
+      "adapters": {
+        "qwen-audio-3.1-asr-flash": "dashscope",
+        "qwen-audio-3.0-asr-flash": "dashscope",
+        "fun-asr-flash-2026-06-15": "dashscope"
+      },
+      "supports_word_timestamps": true
+    },
+    "glm": {
+      "models": ["glm-asr-2512"],
+      "sync_models": [],
+      "adapter": null,
+      "adapters": {},
+      "supports_word_timestamps": false
+    },
+    "siliconflow": {
+      "models": ["FunAudioLLM/SenseVoiceSmall"],
+      "sync_models": [],
+      "adapter": null,
+      "adapters": {},
+      "supports_word_timestamps": false
+    }
+  }
+}

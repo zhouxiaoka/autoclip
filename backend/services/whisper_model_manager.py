@@ -234,8 +234,12 @@ def _disable_xet() -> None:
 
 
 def canonical_model_name(model_name: str) -> str:
-    # SpeechRecognitionConfig 兼容旧配置的 large 别名。
-    return "large-v3" if model_name == "large" else model_name
+    # SpeechRecognitionConfig 兼容旧配置的 large / turbo 别名。
+    if model_name == "large":
+        return "large-v3"
+    if model_name == "turbo":
+        return "large-v3-turbo"
+    return model_name
 
 
 class ModelStatus(str, Enum):
@@ -317,36 +321,22 @@ class ModelInfo:
     error_message: Optional[str] = None
     error_code: Optional[str] = None
     source: Optional[str] = None  # 实际下载用的源：huggingface / hf-mirror / custom
+    engine: str = "faster-whisper"
+    min_ram_gb: float = 2.0
+    languages: tuple[str, ...] = ("multilingual",)
+    supports_word_timestamps: bool = True
+    tier: str = "balanced"
+    recommended: bool = False
 
 
-# 模型名 -> HuggingFace 仓库 + 展示信息（faster-whisper / CTranslate2 模型）
-_MODELS = {
-    "tiny": {
-        "repo_id": "Systran/faster-whisper-tiny",
-        "size": "~75 MB", "size_bytes": 75 * 1024 * 1024,
-        "description": "最快，准确度较低，适合快速预览", "accuracy": "较低", "speed": "最快",
-    },
-    "base": {
-        "repo_id": "Systran/faster-whisper-base",
-        "size": "~145 MB", "size_bytes": 145 * 1024 * 1024,
-        "description": "平衡之选，推荐日常使用", "accuracy": "中等", "speed": "快",
-    },
-    "small": {
-        "repo_id": "Systran/faster-whisper-small",
-        "size": "~488 MB", "size_bytes": 488 * 1024 * 1024,
-        "description": "较好准确度，适合重要内容", "accuracy": "较好", "speed": "中等",
-    },
-    "medium": {
-        "repo_id": "Systran/faster-whisper-medium",
-        "size": "~1.5 GB", "size_bytes": 1500 * 1024 * 1024,
-        "description": "高准确度，适合专业用途", "accuracy": "高", "speed": "较慢",
-    },
-    "large-v3": {
-        "repo_id": "Systran/faster-whisper-large-v3",
-        "size": "~3 GB", "size_bytes": 3000 * 1024 * 1024,
-        "description": "最高准确度", "accuracy": "最高", "speed": "最慢",
-    },
-}
+def _load_default_models() -> Dict[str, Dict]:
+    from backend.core.asr_catalog import get_local_whisper_models
+
+    return get_local_whisper_models()
+
+
+# 模型名 -> 统一动态 ASR 目录中的 faster-whisper / CTranslate2 模型配置
+_MODELS = _load_default_models()
 
 
 
@@ -554,10 +544,20 @@ def _fetch_snapshot(snapshot_download, args: dict, repo_id: str, endpoint: str) 
 
 class WhisperModelManager:
     def __init__(self):
-        self.model_configs = _MODELS
+        self._model_configs_override: Optional[Dict[str, Dict]] = None
         # model_name -> {"status","progress","error"}
         self._download_state: Dict[str, Dict] = {}
         self._lock = threading.Lock()
+
+    @property
+    def model_configs(self) -> Dict[str, Dict]:
+        if self._model_configs_override is not None:
+            return self._model_configs_override
+        return _load_default_models()
+
+    @model_configs.setter
+    def model_configs(self, value: Dict[str, Dict]) -> None:
+        self._model_configs_override = value
 
     # ---- 路径 / 状态 ----
     def _model_cache_dir(self, model_name: str) -> Path:
@@ -598,8 +598,9 @@ class WhisperModelManager:
             return ModelStatus.ERROR  # 运行时没装，模型也用不了
         return ModelStatus.AVAILABLE
 
-    def _info(self, model_name: str) -> ModelInfo:
-        cfg = self.model_configs[model_name]
+    def _info(self, model_name: str, *, recommended_model: Optional[str] = None) -> ModelInfo:
+        configs = self.model_configs
+        cfg = configs[model_name]
         status = self._check_model_status(model_name)
         with self._lock:
             st = self._download_state.get(model_name, {})
@@ -610,6 +611,11 @@ class WhisperModelManager:
                 expected = max(1, int(cfg.get("size_bytes") or (145 * 1024 * 1024)))
                 live_pct = min(99, max(1, int((downloaded * 100) / expected)))
                 progress = max(int(progress or 0), live_pct)
+        if recommended_model is None:
+            from backend.core.asr_catalog import recommend_local_whisper_model
+
+            recommended_model = recommend_local_whisper_model(available_models=configs)
+        raw_langs = cfg.get("languages") or ("multilingual",)
         return ModelInfo(
             name=model_name,
             size=cfg["size"], size_bytes=cfg["size_bytes"],
@@ -620,12 +626,23 @@ class WhisperModelManager:
             error_message=st.get("error"),
             error_code=st.get("error_code"),
             source=st.get("source"),
+            engine=str(cfg.get("engine") or "faster-whisper"),
+            min_ram_gb=float(cfg.get("min_ram_gb") or 2.0),
+            languages=tuple(raw_langs),
+            supports_word_timestamps=bool(cfg.get("supports_word_timestamps", True)),
+            tier=str(cfg.get("tier") or "balanced"),
+            recommended=(model_name == recommended_model),
         )
 
     def get_all_models_info(self) -> List[ModelInfo]:
-        return [self._info(name) for name in self.model_configs]
+        from backend.core.asr_catalog import recommend_local_whisper_model
+
+        configs = self.model_configs
+        recommended_model = recommend_local_whisper_model(available_models=configs)
+        return [self._info(name, recommended_model=recommended_model) for name in configs]
 
     def get_model_info(self, model_name: str) -> Optional[ModelInfo]:
+        model_name = canonical_model_name(model_name)
         if model_name not in self.model_configs:
             return None
         return self._info(model_name)
@@ -636,6 +653,7 @@ class WhisperModelManager:
 
         The download finishes (or fails) later: callers poll get_model_info (RC156 Win QA #5).
         """
+        model_name = canonical_model_name(model_name)
         if model_name not in self.model_configs:
             raise ValueError(f"不支持的模型: {model_name}")
         if not whisper_runtime.is_installed():
@@ -695,7 +713,9 @@ class WhisperModelManager:
         return local
 
     def _download_blocking(self, model_name: str) -> None:
-        repo_id = self.model_configs[model_name]["repo_id"]
+        cfg = self.model_configs[model_name]
+        default_repo_id = cfg["repo_id"]
+        mirrors = cfg.get("mirrors") if isinstance(cfg.get("mirrors"), dict) else {}
         try:
             whisper_runtime.ensure_on_path()
             # Bound socket read stalls inside huggingface_hub BEFORE importing it (and update
@@ -713,6 +733,7 @@ class WhisperModelManager:
             plan = download_plan()
             failures = []
             for index, (source, endpoint) in enumerate(plan):
+                repo_id = mirrors.get(source) or default_repo_id
                 if source != "modelscope" and endpoint != OFFICIAL_ENDPOINT:
                     _disable_xet()
                 logger.info("开始下载 Whisper 模型 %s (%s, 源 %s)", model_name, repo_id, source)
