@@ -26,7 +26,7 @@ test('picker keeps a static poster under the video and hides the video on load e
   const onError = picker.slice(picker.indexOf('onError='), picker.indexOf('onPlaying='))
   assert.ok(onError.includes("classList.remove('is-playing')"))
   assert.ok(onError.includes('trackTemplatePreviewFailed'))
-  const css = read('features/studio/quick-output.css')
+  const css = read('features/studio/styles/quick-output-style-picker.css')
   assert.match(css, /\.studio-style-thumb video \{\s*opacity: 0;/)
   assert.match(css, /\.studio-style-thumb video\.is-playing \{\s*opacity: 1;/)
 })

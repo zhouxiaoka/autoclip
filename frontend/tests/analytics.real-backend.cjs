@@ -863,21 +863,62 @@ function settingsHook(s, transport, initial, placement = 'home_setup') {
     './providerAccess':access,
     './providerPresets':presets,
   })
+  const catalogView={assignAnalysis:value=>value,ensureCatalogConnection:value=>({settings:value,changed:false}),selectLocalAsr:value=>value,unsavedConnectionIds:()=>new Set()}
+  const modelVis=loadTs('modelVisibility.ts')
+  const quickConn=loadTs('quickConnect.ts', { './modelSettingsLogic': logic })
+  const providerSetup=loadTs('providerModelSetup.ts')
+  const keyGuideMod=loadTs('keyGuide.ts')
+  const keyGuideBusMod=loadTs('keyGuideBus.ts')
+  const modelKindMod=loadTs('modelKind.ts')
+  const antdStub={message:{success(){},error(){},warning(){}}}
+  const connActions=load('../features/settings/modelSettingsConnectionActions',{
+    '../../i18n':{t:x=>x},
+    './customProvider':custom,
+    './modelDefaults':defaults,
+    './modelSettingsApi':settingsApi,
+    './modelSettingsHelpers':helpers,
+    './modelSettingsLogic':logic,
+    './modelVisibility':modelVis,
+    './providerAccess':access,
+    './providerCatalogView':catalogView,
+    './providerPresets':presets,
+  })
+  const catActions=load('../features/settings/modelSettingsCatalogActions',{
+    antd:antdStub,
+    '../../analytics/experience':experience,
+    '../../i18n':{t:x=>x},
+    '../studio/api':{errorText:()=> 'redacted'},
+    './customProvider':custom,
+    './keyGuide':keyGuideMod,
+    './keyGuideBus':keyGuideBusMod,
+    './modelKind':modelKindMod,
+    './modelSettingsApi':settingsApi,
+    './modelSettingsHelpers':helpers,
+    './modelSettingsLogic':logic,
+    './providerAccess':access,
+    './providerCatalogView':catalogView,
+    './providerModelSetup':providerSetup,
+    './modelDefaults':defaults,
+    './providerPresets':presets,
+    './quickConnect':quickConn,
+  },{crypto:{randomUUID:()=>'uuid'}, AbortController})
   const hook=load('../features/settings/useModelSettings',{
-    './quickConnect': loadTs('quickConnect.ts', { './modelSettingsLogic': logic }),
-    './providerModelSetup': loadTs('providerModelSetup.ts'),
-    './modelVisibility': loadTs('modelVisibility.ts'),
+    './quickConnect': quickConn,
+    './providerModelSetup': providerSetup,
+    './modelVisibility': modelVis,
     './modelSettingsHelpers': helpers,
-    react,antd:{message:{success(){},error(){}}},'../../i18n':{t:x=>x},'../studio/api':{errorText:()=> 'redacted'},'../studio/settingsReturn':{notifySettingsSaved(){}},
+    './modelSettingsConnectionActions': connActions,
+    './modelSettingsCatalogActions': catActions,
+    react,antd:antdStub,'../../i18n':{t:x=>x},'../studio/api':{errorText:()=> 'redacted'},'../studio/settingsReturn':{notifySettingsSaved(){}},
     '../../analytics/experience':experience,'./providers':providers,'./providerAccess':access,
     './modelSettingsApi':settingsApi,
     './modelDefaults':defaults,'./modelSettingsLogic':logic,'./defaultModelSlots':slotLogic,
-    './providerCatalogView':{assignAnalysis:value=>value,ensureCatalogConnection:value=>({settings:value,changed:false}),selectLocalAsr:value=>value,unsavedConnectionIds:()=>new Set()},
+    './providerCatalogView':catalogView,
     './providerPresets':presets,
     './customProvider':custom,
-    './keyGuide':loadTs('keyGuide.ts'),
-    './keyGuideBus':loadTs('keyGuideBus.ts'),
-    './modelKind':loadTs('modelKind.ts'),
+    './keyGuide':keyGuideMod,
+    './keyGuideBus':keyGuideBusMod,
+    './modelKind':modelKindMod,
   },{window:{setTimeout(){},clearTimeout(){},addEventListener(){},removeEventListener(){}}, AbortController})
   return ()=>{cursor=0;return hook.useModelSettings(placement)}
 }
