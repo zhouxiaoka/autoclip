@@ -22,8 +22,99 @@ def _npm_command() -> str:
     return shutil.which(name) or name
 
 
-def checks(group: str, python: str):
+_HEAVY_TEST_WEIGHTS: dict[str, int] = {
+    'test_frontend_real_backend': 240_000,
+    'test_automotion_composer_stage': 180_000,
+    'test_automotion_upstream_art': 160_000,
+    'test_automotion_gate_evolution': 140_000,
+    'test_portrait_speaker_crop': 140_000,
+    'test_template_preview_look': 140_000,
+    'test_studio_import_queue': 120_000,
+    'test_backend_concurrency_and_queue_v171': 120_000,
+    'test_ai_model_settings': 120_000,
+    'test_failure_attribution': 120_000,
+    'test_provider_validation': 100_000,
+    'test_smart_import': 100_000,
+    'test_studio_attempts': 90_000,
+    'test_studio_read_failure': 90_000,
+    'test_studio': 90_000,
+}
+
+
+def parse_shard(raw: str | None) -> tuple[int, int] | None:
+    if not raw:
+        return None
+    parts = raw.strip().split('/')
+    if len(parts) != 2 or not all(p.isdigit() for p in parts):
+        raise ValueError(f'Invalid --shard value {raw!r}; expected K/N (e.g. 1/4)')
+    index, total = int(parts[0]), int(parts[1])
+    if total < 1 or index < 1 or index > total:
+        raise ValueError(f'Invalid --shard bounds {raw!r}; require 1 <= K <= N')
+    return index, total
+
+
+def backend_test_shards(
+    total: int,
+    *,
+    exclude_redline: bool = False,
+    root: Path = ROOT,
+) -> list[list[Path]]:
+    """Deterministically partition backend/tests/test_*.py into `total` load-balanced shards."""
+    if total < 1:
+        raise ValueError('total shards must be >= 1')
+    tests_root = root / 'backend' / 'tests'
+    files = sorted(
+        p for p in tests_root.rglob('test_*.py')
+        if not (exclude_redline and 'redline' in p.relative_to(tests_root).parts)
+    )
+    weighted = sorted(
+        files,
+        key=lambda p: (-(_HEAVY_TEST_WEIGHTS.get(p.stem, 0) + p.stat().st_size), p.relative_to(root).as_posix()),
+    )
+    buckets: list[list[Path]] = [[] for _ in range(total)]
+    loads = [0] * total
+    for path in weighted:
+        target = min(range(total), key=lambda i: (loads[i], i))
+        buckets[target].append(path)
+        loads[target] += _HEAVY_TEST_WEIGHTS.get(path.stem, 0) + path.stat().st_size
+    return [sorted(bucket, key=lambda p: p.relative_to(root).as_posix()) for bucket in buckets]
+
+
+def checks(
+    group: str,
+    python: str,
+    *,
+    shard: tuple[int, int] | None = None,
+    exclude_redline: bool = False,
+):
     npm = _npm_command()
+    if shard is not None:
+        shard_idx, shard_total = shard
+        shard_files = backend_test_shards(shard_total, exclude_redline=exclude_redline)[shard_idx - 1]
+        shard_args = [p.relative_to(ROOT).as_posix() for p in shard_files]
+        backend_checks = [
+            ('media_test_dependencies', [python, '-c', "import cv2, numpy, shutil; assert shutil.which('ffmpeg') and shutil.which('ffprobe'), 'ffmpeg/ffprobe required'"], ROOT),
+        ]
+        if shard_idx == 1:
+            backend_checks.extend([
+                ('python_correctness', [python, '-m', 'ruff', 'check', '--no-cache', '--select', 'E9,F63,F7,F82', 'backend', 'scripts/quality_gate.py', 'scripts/ci_guards.py', 'scripts/release_acceptance.py', 'scripts/internal_acceptance.py', 'scripts/provider_e2e', 'scripts/tests'], ROOT),
+                ('llm_hot_reload_tests', [python, '-m', 'pytest', '-c', 'backend/pytest.ini', '-o', 'addopts=', 'backend/tests/test_llm_hot_reload.py', '-q', '-r', 's'], ROOT),
+            ])
+        backend_checks.append(
+            ('backend_tests', [python, '-m', 'pytest', '-c', 'backend/pytest.ini', '-o', 'addopts=', *shard_args, '-q', '-r', 's'], ROOT)
+        )
+        if shard_idx == 1:
+            backend_checks.append(('editorial_fixtures', [python, '-m', 'backend.eval'], ROOT))
+    else:
+        backend_checks = [
+            ('media_test_dependencies', [python, '-c', "import cv2, numpy, shutil; assert shutil.which('ffmpeg') and shutil.which('ffprobe'), 'ffmpeg/ffprobe required'"], ROOT),
+            # Correctness rules are blocking; existing style debt is reported separately in CI.
+            ('python_correctness', [python, '-m', 'ruff', 'check', '--no-cache', '--select', 'E9,F63,F7,F82', 'backend', 'scripts/quality_gate.py', 'scripts/ci_guards.py', 'scripts/release_acceptance.py', 'scripts/internal_acceptance.py', 'scripts/provider_e2e', 'scripts/tests'], ROOT),
+            # Run the order-sensitive regression in a fresh process as well as the full suite.
+            ('llm_hot_reload_tests', [python, '-m', 'pytest', '-c', 'backend/pytest.ini', '-o', 'addopts=', 'backend/tests/test_llm_hot_reload.py', '-q', '-r', 's'], ROOT),
+            ('backend_tests', [python, '-m', 'pytest', '-c', 'backend/pytest.ini', '-o', 'addopts=', 'backend/tests', '-q', '-r', 's'], ROOT),
+            ('editorial_fixtures', [python, '-m', 'backend.eval'], ROOT),
+        ]
     groups = {
         'contracts': [
             ('versions', [python, 'scripts/bump_version.py', '--check'], ROOT),
@@ -37,15 +128,7 @@ def checks(group: str, python: str):
             # Same strict setup as `npm test` (#273): swallowed errors fail the redline tests too.
             ('redline_frontend', ['node', '--require', './frontend/tests/setup.cjs', '--test', *[str(path.relative_to(ROOT)) for path in sorted((ROOT / 'frontend/tests').glob('redline-*.test.cjs'))]], ROOT),
         ],
-        'backend': [
-            ('media_test_dependencies', [python, '-c', "import cv2, numpy, shutil; assert shutil.which('ffmpeg') and shutil.which('ffprobe'), 'ffmpeg/ffprobe required'"], ROOT),
-            # Correctness rules are blocking; existing style debt is reported separately in CI.
-            ('python_correctness', [python, '-m', 'ruff', 'check', '--no-cache', '--select', 'E9,F63,F7,F82', 'backend', 'scripts/quality_gate.py', 'scripts/ci_guards.py', 'scripts/release_acceptance.py', 'scripts/internal_acceptance.py', 'scripts/provider_e2e', 'scripts/tests'], ROOT),
-            # Run the order-sensitive regression in a fresh process as well as the full suite.
-            ('llm_hot_reload_tests', [python, '-m', 'pytest', '-c', 'backend/pytest.ini', '-o', 'addopts=', 'backend/tests/test_llm_hot_reload.py', '-q', '-r', 's'], ROOT),
-            ('backend_tests', [python, '-m', 'pytest', '-c', 'backend/pytest.ini', '-o', 'addopts=', 'backend/tests', '-q', '-r', 's'], ROOT),
-            ('editorial_fixtures', [python, '-m', 'backend.eval'], ROOT),
-        ],
+        'backend': backend_checks,
         'diagnostics': [
             ('diagnostics_types', [npm, 'run', 'typecheck'], ROOT / 'services/diagnostics-api'),
             ('diagnostics_tests', [npm, 'test'], ROOT / 'services/diagnostics-api'),
@@ -96,23 +179,38 @@ def pytest_coverage(path: Path, expected_modules: set[str]):
     modules = {part for case in cases for part in case.get('classname', '').split('.')}
     reload_names = {case.get('name') for case in cases
                     if 'test_llm_hot_reload' in case.get('classname', '').split('.')}
-    required = {
-        'test_reload_pins_connection_model_and_candidates[False]',
-        'test_reload_pins_connection_model_and_candidates[True]',
-        'test_reload_false_then_true_with_coarse_write_times',
-    }
-    return {'test_count': len(cases), 'module_count': len(expected_modules & modules),
+    required = (
+        {
+            'test_reload_pins_connection_model_and_candidates[False]',
+            'test_reload_pins_connection_model_and_candidates[True]',
+            'test_reload_false_then_true_with_coarse_write_times',
+        }
+        if 'test_llm_hot_reload' in expected_modules
+        else set()
+    )
+    executed = sorted(expected_modules & modules)
+    return {'test_count': len(cases), 'module_count': len(executed),
+            'executed_modules': executed,
             'missing_modules': sorted(expected_modules - modules),
             'missing_reload_cases': sorted(required - reload_names)}
 
 
-def run(group: str, report_path: Path, python: str) -> int:
+def run(
+    group: str,
+    report_path: Path,
+    python: str,
+    *,
+    shard: tuple[int, int] | None = None,
+    exclude_redline: bool = False,
+) -> int:
     report_path = report_path.resolve()
     report_path.parent.mkdir(parents=True, exist_ok=True)
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     dirty = bool(subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=ROOT, text=True).strip())
-    report = {'schema_version': 1, 'commit': commit, 'tracked_changes': dirty,
-              'group': group, 'status': 'running', 'checks': []}
+    report: dict = {'schema_version': 1, 'commit': commit, 'tracked_changes': dirty,
+                    'group': group, 'status': 'running', 'checks': []}
+    if shard is not None:
+        report['shard'] = {'index': shard[0], 'total': shard[1], 'exclude_redline': exclude_redline}
     with tempfile.TemporaryDirectory(prefix='autoclip-quality-') as temp:
         data = Path(temp) / 'data'
         data.mkdir()
@@ -139,7 +237,7 @@ def run(group: str, report_path: Path, python: str) -> int:
                    REDIS_URL='redis://127.0.0.1:1/0', LOG_FILE=str(Path(temp) / 'tests.log'),
                    DASHSCOPE_API_KEY='test_api_key')
         failed = False
-        for name, command, cwd in checks(group, python):
+        for name, command, cwd in checks(group, python, shard=shard, exclude_redline=exclude_redline):
             print(f'Running {name}', flush=True)
             started = time.monotonic()
             skipped = []
@@ -162,7 +260,12 @@ def run(group: str, report_path: Path, python: str) -> int:
                         cases = list(ET.parse(junit_path).iter('testcase'))
                         executed = {part for case in cases for part in case.get('classname', '').split('.')}
                         coverage = {'test_count': len(cases), 'module_count': len(expected & executed),
+                                    'executed_modules': sorted(expected & executed),
                                     'missing_modules': sorted(expected - executed), 'missing_reload_cases': []}
+                    elif name == 'backend_tests' and shard is not None:
+                        shard_files = backend_test_shards(shard[1], exclude_redline=exclude_redline)[shard[0] - 1]
+                        expected = {p.stem for p in shard_files}
+                        coverage = pytest_coverage(junit_path, expected)
                     else:
                         expected = ({p.stem for p in (ROOT / 'backend/tests').rglob('test_*.py')}
                                     if name == 'backend_tests' else {'test_llm_hot_reload'})
@@ -190,13 +293,140 @@ def run(group: str, report_path: Path, python: str) -> int:
     return int(failed)
 
 
+def merge_backend_reports(
+    shard_paths: list[Path],
+    report_path: Path,
+    *,
+    redline_report: Path | None = None,
+    root: Path = ROOT,
+) -> int:
+    """Merge sharded backend quality_gate reports and assert 100% module coverage."""
+    report_path = report_path.resolve()
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+    dirty = bool(subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=root, text=True).strip())
+
+    shards = [json.loads(Path(p).read_text(encoding='utf-8')) for p in shard_paths]
+    if not shards:
+        print('BLOCKED: no shard reports provided', file=sys.stderr)
+        return 1
+
+    failed = False
+    seen_indices: set[int] = set()
+    expected_total: int | None = None
+    executed_modules: set[str] = set()
+    total_tests = 0
+    all_skipped: list[dict] = []
+    merged_checks: list[dict] = []
+    reload_seen = False
+
+    for item in shards:
+        meta = item.get('shard') or {}
+        idx, total = meta.get('index'), meta.get('total')
+        if not isinstance(idx, int) or not isinstance(total, int) or total < 1:
+            print('BLOCKED: shard report missing shard metadata', file=sys.stderr)
+            failed = True
+        else:
+            if expected_total is None:
+                expected_total = total
+            elif expected_total != total:
+                print('BLOCKED: inconsistent shard totals across reports', file=sys.stderr)
+                failed = True
+            seen_indices.add(idx)
+        if item.get('commit') != commit or item.get('status') != 'passed':
+            failed = True
+        for chk in item.get('checks', []):
+            name = chk.get('name')
+            if chk.get('status') != 'passed':
+                failed = True
+            if name == 'backend_tests':
+                cov = chk.get('coverage') or {}
+                executed_modules.update(cov.get('executed_modules') or [])
+                total_tests += int(cov.get('test_count') or 0)
+                if cov.get('missing_modules') or cov.get('missing_reload_cases'):
+                    failed = True
+                for srow in chk.get('skipped_tests') or []:
+                    all_skipped.append(srow)
+                    if not srow.get('allowed'):
+                        failed = True
+            else:
+                if name == 'llm_hot_reload_tests':
+                    reload_seen = True
+                    cov = chk.get('coverage') or {}
+                    if cov.get('missing_modules') or cov.get('missing_reload_cases'):
+                        failed = True
+                if not any(existing.get('name') == name for existing in merged_checks):
+                    merged_checks.append(chk)
+
+    if redline_report is not None:
+        rl = json.loads(Path(redline_report).read_text(encoding='utf-8'))
+        if rl.get('commit') != commit or rl.get('status') != 'passed':
+            failed = True
+        for chk in rl.get('checks', []):
+            if chk.get('name') == 'redline_backend':
+                cov = chk.get('coverage') or {}
+                executed_modules.update(cov.get('executed_modules') or [])
+                total_tests += int(cov.get('test_count') or 0)
+                if cov.get('missing_modules'):
+                    failed = True
+                for srow in chk.get('skipped_tests') or []:
+                    all_skipped.append(srow)
+                    if not srow.get('allowed'):
+                        failed = True
+
+    if expected_total is None or seen_indices != set(range(1, expected_total + 1)):
+        print(f'BLOCKED: incomplete shard set {sorted(seen_indices)} / {expected_total}', file=sys.stderr)
+        failed = True
+    if not reload_seen:
+        print('BLOCKED: llm_hot_reload_tests evidence missing from shard reports', file=sys.stderr)
+        failed = True
+
+    expected_all = {p.stem for p in (root / 'backend/tests').rglob('test_*.py')}
+    missing_all = sorted(expected_all - executed_modules)
+    if missing_all:
+        print(f'BLOCKED: merged backend shards missing modules: {missing_all[:10]}', file=sys.stderr)
+        failed = True
+
+    merged_checks.append({
+        'name': 'backend_tests',
+        'status': 'failed' if failed else 'passed',
+        'exit_code': int(failed),
+        'duration_sec': round(max((float(c.get('duration_sec') or 0.0) for s in shards for c in s.get('checks', []) if c.get('name') == 'backend_tests'), default=0.0), 2),
+        'skipped_tests': all_skipped,
+        'coverage': {
+            'test_count': total_tests,
+            'module_count': len(expected_all & executed_modules),
+            'missing_modules': missing_all,
+            'missing_reload_cases': [] if reload_seen else ['test_llm_hot_reload'],
+        },
+    })
+    merged = {
+        'schema_version': 1,
+        'commit': commit,
+        'tracked_changes': dirty,
+        'group': 'backend',
+        'status': 'failed' if failed else 'passed',
+        'shards': expected_total or len(shards),
+        'checks': merged_checks,
+    }
+    report_path.write_text(json.dumps(merged, indent=2) + '\n', encoding='utf-8')
+    return int(failed)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--group', choices=('all', 'contracts', 'redline', 'backend', 'frontend', 'diagnostics'), default='all')
     parser.add_argument('--python', default=sys.executable)
     parser.add_argument('--report', type=Path, required=True)
+    parser.add_argument('--shard', default=None, help='Optional backend shard selector K/N (e.g. 1/4)')
+    parser.add_argument('--exclude-redline', action='store_true', help='Exclude backend/tests/redline when redline runs in a parallel job')
+    parser.add_argument('--merge-reports', nargs='+', type=Path, default=None, help='Merge sharded backend reports into --report')
+    parser.add_argument('--redline-report', type=Path, default=None, help='Optional redline quality report to include when merging shards')
     args = parser.parse_args()
-    return run(args.group, args.report, args.python)
+    if args.merge_reports:
+        return merge_backend_reports(args.merge_reports, args.report, redline_report=args.redline_report)
+    shard = parse_shard(args.shard)
+    return run(args.group, args.report, args.python, shard=shard, exclude_redline=args.exclude_redline)
 
 
 if __name__ == '__main__':

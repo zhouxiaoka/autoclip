@@ -278,6 +278,27 @@ def test_vision(monkeypatch):
             self.assertTrue(any('DeadCard.tsx' in h for h in hits))
             self.assertFalse(any('UsedCard.tsx' in h for h in hits))
 
+    def test_feature_flag_parity_passes_on_repo_and_catches_drift(self):
+        self.assertEqual(ci_guards.feature_flag_parity(), [])
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'frontend/src/analytics').mkdir(parents=True)
+            (root / 'backend/services/studio').mkdir(parents=True)
+            (root / 'frontend/src/analytics/flags.defaults.json').write_text(
+                '{"demo_flag": true, "only_fe": false}\n', encoding='utf-8'
+            )
+            (root / 'frontend/src/analytics/flags.ts').write_text(
+                "export const FLAG_NAMES = ['demo_flag', 'only_fe'] as const\n"
+                "const SAFE_OFF = { demo_flag: false }\n",
+                encoding='utf-8',
+            )
+            (root / 'backend/services/studio/features.py').write_text(
+                "DEFAULTS = {'demo_flag': False}\nSAFE_OFF = {}\n", encoding='utf-8'
+            )
+            hits = ci_guards.feature_flag_parity(root)
+            self.assertTrue(any('default mismatch for demo_flag' in h for h in hits))
+            self.assertTrue(any('only_fe' in h for h in hits))
+
 
 if __name__ == '__main__':
     unittest.main()
