@@ -54,20 +54,36 @@ export const OverseasGatewayPanel: React.FC<{
   initialOverview?: ConnectorsOverview | null
   error: string | null
   setError: (msg: string | null) => void
+  savingZernio: boolean
+  setSavingZernio: (v: boolean) => void
+  savingUp: boolean
+  setSavingUp: (v: boolean) => void
   refreshOverview: () => Promise<ConnectorsOverview | null>
   onAuthorized?: (platform: string, overview?: ConnectorsOverview) => void
   onClose: () => void
-}> = ({ open, platform, overview, initialOverview, error, setError, refreshOverview, onAuthorized, onClose }) => {
+}> = ({
+  open,
+  platform,
+  overview,
+  initialOverview,
+  error,
+  setError,
+  savingZernio,
+  setSavingZernio,
+  savingUp,
+  setSavingUp,
+  refreshOverview,
+  onAuthorized,
+  onClose,
+}) => {
   const [overseasTab, setOverseasTab] = useState<'zernio' | 'upload_post'>('zernio')
   const overseasTabTouchedRef = useRef(false)
 
   const [zernioKey, setZernioKey] = useState('')
-  const [savingZernio, setSavingZernio] = useState(false)
   const [clearingZernio, setClearingZernio] = useState(false)
 
   const [upKey, setUpKey] = useState('')
   const [upUser, setUpUser] = useState(overview?.channels?.upload_post?.user || '')
-  const [savingUp, setSavingUp] = useState(false)
   const [clearingUp, setClearingUp] = useState(false)
 
   const zernioChannel = overview?.channels?.zernio

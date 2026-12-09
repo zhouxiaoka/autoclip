@@ -39,6 +39,8 @@ export const PlatformAuthDialog: React.FC<{
   useTranslation()
   const [overview, setOverview] = useState<ConnectorsOverview | null>(initialOverview ?? null)
   const [error, setError] = useState<string | null>(null)
+  const [savingZernio, setSavingZernio] = useState(false)
+  const [savingUp, setSavingUp] = useState(false)
 
   const refreshOverview = useCallback(async (): Promise<ConnectorsOverview | null> => {
     try {
@@ -128,6 +130,10 @@ export const PlatformAuthDialog: React.FC<{
           initialOverview={initialOverview}
           error={error}
           setError={setError}
+          savingZernio={savingZernio}
+          setSavingZernio={setSavingZernio}
+          savingUp={savingUp}
+          setSavingUp={setSavingUp}
           refreshOverview={refreshOverview}
           onAuthorized={onAuthorized}
           onClose={onClose}

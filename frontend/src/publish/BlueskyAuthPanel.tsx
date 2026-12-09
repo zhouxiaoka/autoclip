@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { message } from 'antd'
 import { t } from '../i18n'
 import { Btn, StatusDot } from '../ui'
@@ -17,13 +17,19 @@ export const BlueskyAuthPanel: React.FC<{
 }> = ({ channel, error, setError, refreshOverview, onAuthorized, onClose }) => {
   const [bskyHandle, setBskyHandle] = useState(channel?.handle || '')
   const [bskyPass, setBskyPass] = useState('')
-  const [bskyPds, setBskyPds] = useState('')
+  const [bskyPds, setBskyPds] = useState(channel?.pds_url || '')
   const [savingBsky, setSavingBsky] = useState(false)
   const [clearingBsky, setClearingBsky] = useState(false)
+  const handleTouchedRef = useRef(false)
+  const pdsTouchedRef = useRef(false)
 
   useEffect(() => {
-    if (channel?.handle && !bskyHandle) setBskyHandle(channel.handle)
-  }, [channel?.handle, bskyHandle])
+    if (channel?.handle && !handleTouchedRef.current) setBskyHandle(channel.handle)
+  }, [channel?.handle])
+
+  useEffect(() => {
+    if (channel?.pds_url && !pdsTouchedRef.current) setBskyPds(channel.pds_url)
+  }, [channel?.pds_url])
 
   const saveBluesky = async () => {
     const handle = bskyHandle.trim()
@@ -93,7 +99,10 @@ export const BlueskyAuthPanel: React.FC<{
           spellCheck={false}
           aria-label={t('publish.connectors.bsky_handle_label')}
           value={bskyHandle}
-          onChange={(e) => setBskyHandle(e.target.value)}
+          onChange={(e) => {
+            handleTouchedRef.current = true
+            setBskyHandle(e.target.value)
+          }}
         />
       </div>
       <div className="ac-auth-field">
@@ -128,7 +137,10 @@ export const BlueskyAuthPanel: React.FC<{
             placeholder="https://bsky.social"
             aria-label={t('publish.connectors.bsky_advanced_pds')}
             value={bskyPds}
-            onChange={(e) => setBskyPds(e.target.value)}
+            onChange={(e) => {
+              pdsTouchedRef.current = true
+              setBskyPds(e.target.value)
+            }}
           />
         </div>
       </details>
