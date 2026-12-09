@@ -2940,5 +2940,10 @@
   "settings.labs.automotion.title": "AutoMotion (Beta)",
   "settings.labs.automotion.hint": "Dodaje animowane elementy graficzne tylko do nagrań mówionych, wywiadów i materiałów edukacyjnych z wyraźną wartością informacyjną. Jeśli materiał nie pasuje lub render zawiedzie, płynnie wraca do czystego szablonu standardowego bez wpływu na skuteczność eksportu.",
   "settings.labs.style_clone.title": "Klonowanie stylu (Beta)",
-  "settings.labs.style_clone.hint": "Wyodrębnia czcionkę, paletę kolorów i styl napisów z przykładowego klipu jako własny styl montażu. Funkcja w trakcie rozwoju; wyłączenie ukrywa wejście bez wpływu na istniejące szablony."
+  "settings.labs.style_clone.hint": "Wyodrębnia czcionkę, paletę kolorów i styl napisów z przykładowego klipu jako własny styl montażu. Funkcja w trakcie rozwoju; wyłączenie ukrywa wejście bez wpływu na istniejące szablony.",
+  "API Key 无效或已过期，请检查后重试": "Klucz API jest nieprawidłowy lub wygasł. Sprawdź go i spróbuj ponownie.",
+  "此服务商使用官方接口。": "Ten dostawca korzysta z oficjalnego adresu API.",
+  "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Przetestuj i włącz dostawcę AI lub wybierz domyślny model analizy, zanim przejdziesz do importu.",
+  "成片数量": "Filmy: {{count}}",
+  "从成片上打开发布。": "Otwórz film i opublikuj go stamtąd."
 }

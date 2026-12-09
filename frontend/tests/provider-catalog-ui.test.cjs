@@ -205,7 +205,13 @@ test('detail only shows a successful status for verified connections or ready lo
       })
       const statuses = flatten(tree).filter(node => node.props?.['data-status'])
       assert.equal(statuses.length, validation_status === 'ok' ? 1 : 0)
-      assert.match(textOf(tree), validation_status === 'ok' ? /settings\.providers\.connected|settings\.providers\.available/ : /已配置/)
+      if (validation_status === 'ok') {
+        assert.match(textOf(tree), /settings\.providers\.connected|settings\.providers\.available/)
+      } else if (validation_status === 'unchecked') {
+        assert.match(textOf(tree), /已配置/)
+      } else {
+        assert.doesNotMatch(textOf(tree), /已配置/, 'failed validation must not show 已配置 badge')
+      }
     }
   }
   for (const id of ['whisper', 'sensevoice']) {

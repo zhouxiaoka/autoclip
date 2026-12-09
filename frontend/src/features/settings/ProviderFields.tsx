@@ -109,7 +109,10 @@ export default function ProviderFields({ connection, ariaPrefix = '', hideProvid
           })()}
         </Row>)}
     {addressEditable && <Row wide label={t('接口地址')} hint={[
-      officialHostsOnly ? t('此服务商使用官方接口。第三方地址请在「添加服务商」中配置。')
+      officialHostsOnly
+        ? (placement === 'home_setup'
+          ? t('此服务商使用官方接口。')
+          : t('此服务商使用官方接口。第三方地址请在「添加服务商」中配置。'))
         : preset?.local ? t('本机服务用默认地址即可。')
         : connection.base_url ? t('已填默认，可改。')
         : t('请填写，一般以 /v1 结尾。'),

@@ -2940,5 +2940,10 @@
   "settings.labs.automotion.title": "AutoMotion (Beta)",
   "settings.labs.automotion.hint": "Applies post-render motion graphics only to talking-head, interview, and explainer clips with clear visual value. Falls back seamlessly to the clean standard template if unsuitable or rendering fails, without affecting export reliability.",
   "settings.labs.style_clone.title": "Style Clone (Beta)",
-  "settings.labs.style_clone.hint": "Extract typography, color palette, and caption styling from a reference clip as a custom editing style. Still iterating; turning it off hides the entry without affecting existing templates."
+  "settings.labs.style_clone.hint": "Extract typography, color palette, and caption styling from a reference clip as a custom editing style. Still iterating; turning it off hides the entry without affecting existing templates.",
+  "API Key 无效或已过期，请检查后重试": "The API key is invalid or expired. Check it and try again.",
+  "此服务商使用官方接口。": "This provider uses its official API endpoint.",
+  "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Test and enable an AI provider, or choose a default analysis model before continuing to import.",
+  "成片数量": "Videos: {{count}}",
+  "从成片上打开发布。": "Open a video and publish from there."
 }

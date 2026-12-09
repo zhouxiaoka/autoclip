@@ -447,6 +447,9 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       if (ticket !== previewTicket.current) return null
       const preview = result as UrlInspectPreview
       setUrlPreview(preview)
+      if (preview.preview_route === 'platform_subtitle' && (recoverRef.current?.state?.phase === 'failed' || recoverRef.current?.state?.phase === 'timeout' || recoverRef.current?.state?.phase === 'install_required')) {
+        recoverRef.current.close()
+      }
       setLongGate(prev => ({ ...prev, durationSec: typeof preview.duration === 'number' ? preview.duration : null }))
       trackImportPreviewShown({
         route: preview.preview_route,
@@ -920,6 +923,8 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       {(source === 'link' && (previewLoading || urlPreview)) && <UrlPreview
         preview={urlPreview}
         loading={previewLoading}
+        busy={busy}
+        settled={settled}
         needsTranscriptionInstall={needsPreviewTranscriptionInstall}
         installing={repairing}
         suggestFirstWindow={shouldSuggestFirstWindow(hasSuccessHistory(), urlPreview?.duration ?? null)}
@@ -930,7 +935,6 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           recover.open(check?.code || 'whisper_not_installed', check?.model)
           void recover.install()
         }}
-        onConfirm={() => { setPending(null); void submit('button') }}
         onConfirmFirstWindow={() => {
           firstWindowDecided.current = true
           sourceWindowOverride.current = { start: 0, end: FIRST_WINDOW_END_SEC }
@@ -950,7 +954,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       {platforms.includes('youtube_long') && <p className="studio-muted" role="note">{longFormNotice(longGate.durationSec, platforms)}</p>}
       {assist && <details className="studio-details" open><summary>{t("下载遇到登录限制时")}</summary><BrowserCookieControl assist browser={browser} busy={busy} onChange={setBrowser} selectRef={browserRef} /></details>}
       {pending && <div className="ac-undo" role="status"><span>{t('即将开始制作。')}</span><button type="button" className="ac-undo-action" onClick={undo}>{t('撤销')}</button></div>}
-      <div className="studio-row studio-import-bottom"><div><span className="studio-muted">{t('会按所选平台自动制作，数量由素材内容决定。')}</span>{!hidePreferences && <button className="studio-link studio-preferences-link" disabled={busy} onClick={()=>setPreferences(true)}>{t("高级偏好")}</button>}</div><Btn variant="cta" disabled={!settled} loading={busy} onClick={() => submit('button')}>{!settled ? t('正在确认导入条件…') : busy && activeRemote ? t('channels.directWorking') : busy ? t("正在生成") : replayOrigin ? t("replays.generate") : t("生成成片")}</Btn></div>
+      <div className="studio-row studio-import-bottom"><div><span className="studio-muted">{t('会按所选平台自动制作，数量由素材内容决定。')}</span>{!hidePreferences && <button className="studio-link studio-preferences-link" disabled={busy} onClick={()=>setPreferences(true)}>{t("高级偏好")}</button>}</div>{!(source === 'link' && Boolean(urlPreview) && (needsPreviewTranscriptionInstall || shouldSuggestFirstWindow(hasSuccessHistory(), urlPreview?.duration ?? null))) && <Btn variant="cta" disabled={!settled} loading={busy} onClick={() => submit('button')}>{!settled ? t('正在确认导入条件…') : busy && activeRemote ? t('channels.directWorking') : busy ? t("正在生成") : replayOrigin ? t("replays.generate") : t("生成成片")}</Btn>}</div>
       <TranscriptionGatePrompt state={recovery} busy={busy} onInstall={() => recover.install()} onRetry={() => recover.retry()} onContinue={() => continueAfterRecovery(null)} navigate={openSettings} onAttach={() => subtitleInput.current?.click()}/>
       {error&&<p className="studio-error" role="alert">{error}</p>}
     </div>

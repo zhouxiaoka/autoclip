@@ -444,11 +444,16 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
           ) : (
             <UnifiedStatusBar projectId={project.id} status={normalizedStatus} downloadProgress={progressPercent} />
           ))}
-          {normalizedStatus === 'completed' && (
-            <div className="ac-project-counts ac-mono">
-              {isVisual ? t('成片草稿数量', { count: project.settings?.studio_draft_count || project.processing_config?.studio_draft_count || 0 }) : <>{t("切片数量", { count: project.total_clips || 0 })}<span> · </span>{t("合集数量", { count: project.total_collections || 0 })}</>}
-            </div>
-          )}
+          {normalizedStatus === 'completed' && (() => {
+            const draftCount = project.settings?.studio_draft_count || project.processing_config?.studio_draft_count || 0
+            const outputCount = isVisual ? draftCount : (draftCount || project.total_clips || 0)
+            if (!isVisual && outputCount <= 0) return null
+            return (
+              <div className="ac-project-counts ac-mono">
+                {isVisual ? t('成片草稿数量', { count: draftCount }) : t('成片数量', { count: outputCount })}
+              </div>
+            )
+          })()}
           {failed && (
             <div className="ac-failure-summary" role="alert">
               <p className="ac-failure-reason">{t(failureView.brief, failureView.briefValues)}</p>

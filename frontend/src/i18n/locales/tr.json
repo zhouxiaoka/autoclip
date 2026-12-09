@@ -2940,5 +2940,10 @@
   "settings.labs.automotion.title": "AutoMotion (Beta)",
   "settings.labs.automotion.hint": "Yalnızca net bilgi katkısı sağlayan konuşma, röportaj ve açıklayıcı kliplere sonradan hareketli grafik ekler. Materyal uygun değilse veya işleme başarısız olursa dışa aktarma başarısını etkilemeden standart temiz şablona sorunsuzca döner.",
   "settings.labs.style_clone.title": "Stil Klonlama (Beta)",
-  "settings.labs.style_clone.hint": "Referans bir klipten yazı tipi, renk paleti ve altyazı stilini çıkararak özel kurgu stili oluşturur. Geliştirilmeye devam etmektedir; kapatıldığında giriş gizlenir ve mevcut şablonlar etkilenmez."
+  "settings.labs.style_clone.hint": "Referans bir klipten yazı tipi, renk paleti ve altyazı stilini çıkararak özel kurgu stili oluşturur. Geliştirilmeye devam etmektedir; kapatıldığında giriş gizlenir ve mevcut şablonlar etkilenmez.",
+  "API Key 无效或已过期，请检查后重试": "API anahtarı geçersiz veya süresi dolmuş. Kontrol edip yeniden deneyin.",
+  "此服务商使用官方接口。": "Bu sağlayıcı resmi uç noktasını kullanır.",
+  "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "İçe aktarmaya devam etmeden önce bir yapay zeka sağlayıcısını test edip etkinleştirin veya varsayılan analiz modelini seçin.",
+  "成片数量": "Videolar: {{count}}",
+  "从成片上打开发布。": "Bir video açın ve oradan yayınlayın."
 }

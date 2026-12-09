@@ -466,7 +466,7 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
   /** Validate, persist, and report the first blocking problem so the caller can scroll to it.
    * `patch` is merged first so a click can persist a choice made in the same turn as this save.
    * `base` is an already-built document (key guide) so save does not close over a stale render. */
-  const save = async (patch?: Partial<ModelSettings>, base?: ModelSettings, checked?: { connectionId: string; list: ModelList }, validateConnections = placement !== 'settings_model'): Promise<{ ok: boolean; issue?: SaveIssue; validationFailed?: boolean }> => {
+  const save = async (patch?: Partial<ModelSettings>, base?: ModelSettings, checked?: { connectionId: string; list: ModelList }, validateConnections = placement !== 'settings_model'): Promise<{ ok: boolean; issue?: SaveIssue; validationFailed?: boolean; returned?: boolean }> => {
     const source = base ?? settings
     if (!source) return { ok: false }
     const current = patch ? { ...source, ...patch } : source
@@ -572,8 +572,9 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
       const visionFailed = logic.visionFollowLacksCapability(next, currentLists) || logic.visionFollowLacksCapability(value, currentLists)
       if (visionFailed && !failed) setError(t(VISION_HINT_KEY))
       // back to the failed project, if settings were opened from one (SETTINGS_SAVED_EVENT in studio/settingsReturn).
-      if (!pendingEdits && value.analysis?.model && !failed && !visionFailed) notifySettingsSaved()
-      return { ok: true, validationFailed: failed || visionFailed }
+      const returned = !pendingEdits && Boolean(value.analysis?.model) && !failed && !visionFailed
+      if (returned) notifySettingsSaved()
+      return { ok: true, validationFailed: failed || visionFailed, returned }
     } catch (e) {
       finish('failed', {}, e)
       const conflict = (e as { response?: { status?: number } })?.response?.status === 409
@@ -627,8 +628,10 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
       if (!alive.current) return { ok: false }
       emitValidation(connection, value)
       if (!passed(value)) {
-        setSuggestedModelFix(extractSuggestedFix(connection, target.role, target.binding.model, value))
-        throw new Error(failureCopy(value, target.binding.model))
+        const targetModel = target.binding.model
+        setSettings(old => old ? logic.applyValidation(old, connection.id, value, targetModel, target.role, vision) : old)
+        setSuggestedModelFix(extractSuggestedFix(connection, target.role, targetModel, value))
+        throw new Error(failureCopy(value, targetModel))
       }
       setSuggestedModelFix(current => (current?.connectionId === connection.id ? null : current))
       const effectiveModel = value.validated_model || target.binding.model
