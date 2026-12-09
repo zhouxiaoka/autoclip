@@ -854,16 +854,26 @@ function settingsHook(s, transport, initial, placement = 'home_setup') {
   const slotLogic=loadTs('defaultModelSlots.ts',{'../../i18n':{t:x=>x}})
   const experience=load('experience',{'./posthog':{captureBusinessEvent:s.capture},'./observer':{workflow:s.tracker},'./workflow':core})
   const custom=load('../features/settings/customProvider',{'./providerUrl':urls,'./modelSettingsLogic':logic,'./providerAccess':access},{URL,crypto:{randomUUID:()=>'uuid'}})
+  const settingsApi={modelSettingsApi:{get:async()=>structuredClone(initial),...transport},bindingCapability:()=> 'text'}
+  const presets={getProvider:()=>undefined}
+  const helpers=load('../features/settings/modelSettingsHelpers',{
+    '../../i18n':{t:x=>x},
+    './defaultModelSlots':slotLogic,
+    './modelSettingsApi':settingsApi,
+    './providerAccess':access,
+    './providerPresets':presets,
+  })
   const hook=load('../features/settings/useModelSettings',{
     './quickConnect': loadTs('quickConnect.ts', { './modelSettingsLogic': logic }),
     './providerModelSetup': loadTs('providerModelSetup.ts'),
     './modelVisibility': loadTs('modelVisibility.ts'),
+    './modelSettingsHelpers': helpers,
     react,antd:{message:{success(){},error(){}}},'../../i18n':{t:x=>x},'../studio/api':{errorText:()=> 'redacted'},'../studio/settingsReturn':{notifySettingsSaved(){}},
     '../../analytics/experience':experience,'./providers':providers,'./providerAccess':access,
-    './modelSettingsApi':{modelSettingsApi:{get:async()=>structuredClone(initial),...transport},bindingCapability:()=> 'text'},
+    './modelSettingsApi':settingsApi,
     './modelDefaults':defaults,'./modelSettingsLogic':logic,'./defaultModelSlots':slotLogic,
     './providerCatalogView':{assignAnalysis:value=>value,ensureCatalogConnection:value=>({settings:value,changed:false}),selectLocalAsr:value=>value,unsavedConnectionIds:()=>new Set()},
-    './providerPresets':{getProvider:()=>undefined},
+    './providerPresets':presets,
     './customProvider':custom,
     './keyGuide':loadTs('keyGuide.ts'),
     './keyGuideBus':loadTs('keyGuideBus.ts'),
