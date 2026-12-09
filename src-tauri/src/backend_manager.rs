@@ -1154,13 +1154,13 @@ impl BackendManager {
             HEALTH_STARTUP_GRACE_PERIOD,
             MAX_CONSECUTIVE_HEALTH_FAILURES,
         );
+        let mut last_wall_tick = SystemTime::now();
         loop {
-            let sleep_started = SystemTime::now();
             thread::sleep(HEALTH_CHECK_INTERVAL);
             if launch_replaced(&generation, launch_generation) {
                 break;
             }
-            if let Ok(wall_elapsed) = sleep_started.elapsed() {
+            if let Ok(wall_elapsed) = last_wall_tick.elapsed() {
                 if detect_wake_jump(wall_elapsed, HEALTH_CHECK_INTERVAL, HEALTH_WAKE_JUMP_THRESHOLD) {
                     eprintln!(
                         "检测到系统休眠唤醒（间隔 {}s），重置健康检查计数并进入 {}s 唤醒宽限期",
@@ -1170,6 +1170,7 @@ impl BackendManager {
                     health_state.note_system_wake(std::time::Instant::now(), HEALTH_WAKE_GRACE_PERIOD);
                 }
             }
+            last_wall_tick = SystemTime::now();
 
             // 检查状态
             let (should_continue, port) = {
@@ -1216,8 +1217,29 @@ impl BackendManager {
                 if probe_backend_health(port, HEALTH_CHECK_TIMEOUT) {
                     health_state.record_success();
                     crash_restarts.store(0, Ordering::SeqCst);
+                    last_wall_tick = SystemTime::now();
                     continue;
                 }
+                if let Ok(probe_wall_elapsed) = last_wall_tick.elapsed() {
+                    if detect_wake_jump(
+                        probe_wall_elapsed,
+                        HEALTH_CHECK_TIMEOUT,
+                        HEALTH_WAKE_JUMP_THRESHOLD,
+                    ) {
+                        eprintln!(
+                            "健康探测期间检测到系统休眠唤醒（间隔 {}s），重置计数并进入 {}s 唤醒宽限期",
+                            probe_wall_elapsed.as_secs(),
+                            HEALTH_WAKE_GRACE_PERIOD.as_secs()
+                        );
+                        health_state.note_system_wake(
+                            std::time::Instant::now(),
+                            HEALTH_WAKE_GRACE_PERIOD,
+                        );
+                        last_wall_tick = SystemTime::now();
+                        continue;
+                    }
+                }
+                last_wall_tick = SystemTime::now();
                 match health_state.record_failure(std::time::Instant::now()) {
                     HealthFailureAction::WaitStartupGrace => {
                         eprintln!(
@@ -1720,13 +1742,13 @@ pub(crate) fn crash_marker_text(status: &std::process::ExitStatus) -> String {
     }
 }
 
-/// Write `exit:*` / `signal:*` for an unexpected exit. Same create-new rule as
-/// `record_unacknowledged_intent`: an existing marker (user_quit / update / unacked) wins.
+/// Write `exit:*` / `signal:*` / `watchdog_timeout` for an unexpected exit. Same create-new rule
+/// as `record_unacknowledged_intent`: an existing marker (user_quit / update / unacked) wins.
 pub(crate) fn record_crash_exit(dir: &std::path::Path, instance: &str, text: &str) -> std::io::Result<()> {
     if instance.len() != 32 || !instance.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "instance"));
     }
-    if !(text.starts_with("exit:") || text.starts_with("signal:")) {
+    if !(text == WATCHDOG_TIMEOUT_MARKER || text.starts_with("exit:") || text.starts_with("signal:")) {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "marker"));
     }
     use std::io::Write;
@@ -2706,6 +2728,19 @@ mod shutdown_intent_tests {
 
     #[test]
     fn watchdog_kill_writes_distinct_marker_and_windows_job_uses_nonzero_terminate() {
+        let dir = std::env::temp_dir().join(format!(
+            "autoclip-watchdog-marker-{}",
+            new_instance_id().unwrap()
+        ));
+        let instance = new_instance_id().unwrap();
+        let markers = shutdown_marker_dir(&dir);
+        record_crash_exit(&markers, &instance, super::WATCHDOG_TIMEOUT_MARKER).unwrap();
+        assert_eq!(
+            std::fs::read(markers.join(&instance)).unwrap(),
+            super::WATCHDOG_TIMEOUT_MARKER.as_bytes()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+
         let bm_src = include_str!("backend_manager.rs");
         assert!(bm_src.contains("WATCHDOG_TIMEOUT_MARKER"));
         assert!(bm_src.contains("if unresponsive_failure {"));
