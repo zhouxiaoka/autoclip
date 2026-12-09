@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 def test_required_ci_step_blocks_every_pull_request():
     workflow = yaml.load((ROOT / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader)
     assert "pull_request" in workflow["on"]
-    job = workflow["jobs"]["backend"]
+    job = workflow["jobs"]["redline"]
     assert "if" not in job
     assert job.get("continue-on-error", "false") == "false"
     steps = [step for step in job["steps"] if step.get("name") == "Required red-line contracts (RL)"]
@@ -21,6 +21,9 @@ def test_required_ci_step_blocks_every_pull_request():
     assert "if" not in step
     assert step.get("continue-on-error", "false") == "false"
     assert step["run"] == "python scripts/quality_gate.py --group redline --report quality/redline.json"
+    backend_job = workflow["jobs"]["backend"]
+    assert "redline" in backend_job.get("needs", [])
+    assert backend_job.get("continue-on-error", "false") == "false"
     checks = quality_gate.checks("redline", "python")
     assert {name for name, _, _ in checks} == {"redline_backend", "redline_frontend"}
     commands = {name: command for name, command, _ in checks}

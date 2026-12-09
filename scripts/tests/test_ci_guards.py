@@ -285,19 +285,20 @@ def test_vision(monkeypatch):
             (root / 'frontend/src/analytics').mkdir(parents=True)
             (root / 'backend/services/studio').mkdir(parents=True)
             (root / 'frontend/src/analytics/flags.defaults.json').write_text(
-                '{"demo_flag": true, "only_fe": false}\n', encoding='utf-8'
+                '{"demo_flag": true, "only_fe": false, "studio_labs_visible": false}\n', encoding='utf-8'
             )
             (root / 'frontend/src/analytics/flags.ts').write_text(
-                "export const FLAG_NAMES = ['demo_flag', 'only_fe'] as const\n"
-                "const SAFE_OFF = { demo_flag: false }\n",
+                "export const FLAG_NAMES = ['demo_flag', 'only_fe', 'studio_labs_visible'] as const\n"
+                "const SAFE_OFF = {\n  demo_flag: false,\n  'studio_labs_visible': true,\n}\n",
                 encoding='utf-8',
             )
             (root / 'backend/services/studio/features.py').write_text(
-                "DEFAULTS = {'demo_flag': False}\nSAFE_OFF = {}\n", encoding='utf-8'
+                "DEFAULTS = {'demo_flag': False, 'studio_labs_visible': False}\nSAFE_OFF = {}\n", encoding='utf-8'
             )
             hits = ci_guards.feature_flag_parity(root)
             self.assertTrue(any('default mismatch for demo_flag' in h for h in hits))
             self.assertTrue(any('only_fe' in h for h in hits))
+            self.assertTrue(any('safe_off mismatch for studio_labs_visible' in h for h in hits))
 
 
 if __name__ == '__main__':

@@ -746,9 +746,20 @@ def feature_flag_parity(root: Path = ROOT) -> list[str]:
         hits.append('feature_flag_parity: could not parse SAFE_OFF in frontend/src/analytics/flags.ts')
     else:
         fe_safe_off: dict[str, object] = {}
-        for m in re.finditer(r"([a-z0-9_]+)\s*:\s*(true|false|'[^']*'|\"[^\"]*\")", safe_match.group(1)):
-            raw_v = m.group(2)
-            fe_safe_off[m.group(1)] = True if raw_v == 'true' else (False if raw_v == 'false' else raw_v[1:-1])
+        for raw_line in safe_match.group(1).splitlines():
+            line = re.sub(r'//.*$', '', raw_line).strip().rstrip(',').strip()
+            if not line:
+                continue
+            m = re.fullmatch(
+                r"(?:['\"]([a-z0-9_]+)['\"]|([a-z0-9_]+))\s*:\s*(true|false|'[^']*'|\"[^\"]*\")",
+                line,
+            )
+            if not m:
+                hits.append(f'feature_flag_parity: unsupported SAFE_OFF entry in flags.ts: {line}')
+                continue
+            key_name = m.group(1) or m.group(2)
+            raw_v = m.group(3)
+            fe_safe_off[key_name] = True if raw_v == 'true' else (False if raw_v == 'false' else raw_v[1:-1])
         for key in sorted(set(fe_defaults) & set(be_defaults)):
             fe_eff = fe_safe_off.get(key, fe_defaults[key])
             be_eff = be_safe_off.get(key, be_defaults[key])

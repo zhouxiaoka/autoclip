@@ -216,8 +216,21 @@ jobs:
   backend:
     name: Backend tests
     needs: [redline, backend-shards, backend-smoke]
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
+      - name: Require all backend dependencies to succeed
+        env:
+          REDLINE_RESULT: ${{ needs.redline.result }}
+          SHARDS_RESULT: ${{ needs.backend-shards.result }}
+          SMOKE_RESULT: ${{ needs.backend-smoke.result }}
+        run: |
+          echo "redline=${REDLINE_RESULT} backend-shards=${SHARDS_RESULT} backend-smoke=${SMOKE_RESULT}"
+          if [ "${REDLINE_RESULT}" != "success" ] || [ "${SHARDS_RESULT}" != "success" ] || [ "${SMOKE_RESULT}" != "success" ]; then
+            echo "One or more required backend jobs did not succeed."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v4
 
