@@ -14,6 +14,7 @@ import PublishSettings from '../components/PublishSettings'
 import { isDesktopMode } from '../utils/desktopMode'
 import { openExternalLink } from '../utils/externalLinks'
 import { isAnalyticsEnabled, setAnalyticsEnabled } from '../analytics/posthog'
+import { useFlag } from '../analytics/flags'
 import { getRuntimeInfo } from '../analytics/lifecycle'
 import { isCrashReportsEnabled, setCrashReportsEnabled } from '../desktop/sentry'
 import { isKeepAwakeEnabled, getKeepAwakeController } from '../features/studio/keepAwake'
@@ -25,12 +26,14 @@ import { Btn, Icon, Row, Section, Segmented } from '../ui'
 import FlagOverrides, { flagOverridesVisible } from '../features/settings/FlagOverrides'
 import ObsSettings from '../features/settings/ObsSettings'
 import ImportPreferenceSettings from '../features/settings/ImportPreferenceSettings'
+import LabsSettings from '../features/settings/LabsSettings'
 
-type SectionKey = 'ai' | 'publish' | 'app' | 'feedback'
+type SectionKey = 'ai' | 'publish' | 'app' | 'labs' | 'feedback'
 const NAV: Array<{ key: SectionKey; label: string }> = [
   { key: 'ai', get label() { return t('settings.providers.nav') } },
   { key: 'publish', get label() { return t("发布") } },
   { key: 'app', get label() { return t("应用") } },
+  { key: 'labs', get label() { return t('settings.labs.nav') } },
   { key: 'feedback', get label() { return t("反馈") } },
 ]
 // 旧链接（项目卡「模型设置」「转写设置」等）仍能打开，并滚到对应小节
@@ -50,10 +53,23 @@ const SettingsPage: React.FC = () => {
   const location = useLocation()
   const navigate = useNavigate()
   const requested = new URLSearchParams(location.search).get('section') || ''
-  const initialSection = useMemo<SectionKey>(() => (
-    SECTION_ALIASES[requested]?.section || (NAV.find((n) => n.key === requested)?.key as SectionKey) || 'ai'
-  ), [requested])
-  const [active, setActive] = useState<SectionKey>(initialSection)
+  const labsFlagOn = useFlag('studio_labs_visible') === true
+  const [labsUiForced, setLabsUiForced] = useState(false)
+  useEffect(() => {
+    let alive = true
+    settingsApi.getLabs()
+      .then((res) => { if (alive && res?.labs_ui_forced === true) setLabsUiForced(true) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [])
+  const labsVisible = labsFlagOn || labsUiForced
+  const visibleNav = useMemo(() => NAV.filter((n) => n.key !== 'labs' || labsVisible), [labsVisible])
+  const initialSection = useMemo<SectionKey>(() => {
+    const resolved = SECTION_ALIASES[requested]?.section || (NAV.find((n) => n.key === requested)?.key as SectionKey) || 'ai'
+    return resolved === 'labs' && !labsVisible ? 'ai' : resolved
+  }, [requested, labsVisible])
+  const [selectedSection, setSelectedSection] = useState<SectionKey>(initialSection)
+  const active: SectionKey = selectedSection === 'labs' && !labsVisible ? 'ai' : selectedSection
   const [analyticsOn, setAnalyticsOn] = useState(isAnalyticsEnabled())
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const runtime = getRuntimeInfo()
@@ -63,7 +79,7 @@ const SettingsPage: React.FC = () => {
     viewedSection.current = active
     trackExperience('settings_section_viewed', { section: active, entry_source: location.state?.settingsEntry === 'home_setup' ? 'home_setup' : 'direct' })
   }, [active])
-  useEffect(() => { setActive(initialSection) }, [initialSection])
+  useEffect(() => { setSelectedSection(initialSection) }, [initialSection])
   useEffect(() => {
     const anchor = SECTION_ALIASES[requested]?.anchor
     if (!anchor || SECTION_ALIASES[requested]?.section !== active) return
@@ -86,7 +102,7 @@ const SettingsPage: React.FC = () => {
 
       <div className="ac-settings" style={{ marginTop: 36 }}>
         <nav className="ac-settings-nav" aria-label={t("设置分类")}>
-          {NAV.map((n) => (
+          {visibleNav.map((n) => (
             <button key={n.key} aria-current={active === n.key} onClick={() => {
               const cur = new URLSearchParams(location.search)
               const next = new URLSearchParams({ section: n.key })
@@ -114,6 +130,8 @@ const SettingsPage: React.FC = () => {
           )}
 
           {active === 'publish' && <PublishSettings />}
+
+          {active === 'labs' && labsVisible && <LabsSettings />}
 
           {/* ---------------- 反馈 ---------------- */}
           {active === 'feedback' && (

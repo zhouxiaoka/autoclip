@@ -20,7 +20,7 @@ from backend.core.desktop_config import get_desktop_config, is_desktop_mode, Des
 router = APIRouter(prefix="/settings", tags=["settings"])
 
 from backend.services import ai_model_settings as ai_models
-from backend.services import output_branding, output_captions
+from backend.services import labs_settings, output_branding, output_captions
 
 
 @router.get('/output-branding')
@@ -41,6 +41,19 @@ def get_output_captions():
 @router.put('/output-captions')
 def set_output_captions(body: output_captions.CaptionSettings):
     return output_captions.save_settings(body)
+
+
+@router.get('/labs')
+def get_labs_settings():
+    return {
+        **labs_settings.load_settings().model_dump(),
+        'labs_ui_forced': labs_settings.is_labs_ui_forced(),
+    }
+
+
+@router.put('/labs')
+def set_labs_settings(body: labs_settings.LabsSettings):
+    return labs_settings.save_settings(body)
 
 
 @router.get('/ai-models')
