@@ -12,11 +12,6 @@ from backend.services.studio.jobs_parts._facade import jobs_facade
 logger = logging.getLogger("backend.services.studio.jobs")
 
 
-# yt-dlp 在后处理里跑 ffmpeg 合并时不再回调下载进度。百分比停在封顶的 99，
-# 界面会一直像卡在「下载中」。这里改阶段文案，不把合并伪装成下载条还在往前走。
-MERGE_MESSAGE = '正在合并音视频'
-
-
 # pp_key() 去掉 FFmpeg 前缀后的名字；别名留给直接用类名的钩子。字幕转换不在此列。
 _MERGE_POSTPROCESSORS = frozenset({
     'Merger', 'FFmpegMerger',

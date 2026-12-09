@@ -259,7 +259,7 @@ def _inspect(project_id, options, url, browser):
             def start_automatic(data):
                 run_id = (data.get('analysis') or {}).get('run_id')  # observers match the run across phases
                 screening = screening_identity(data.get('analysis'))
-                data.update(plan=plan, analysis={**production_identity, **({SCREENING_KEY: screening} if screening else {}), 'status': 'running', 'phase': 'production', 'run_id': run_id, 'message': '正在制作可发布成片', 'instance': _j.store.INSTANCE, 'created_at': _j.store.now()})
+                data.update(plan=plan, analysis={**production_identity, **({SCREENING_KEY: screening} if screening else {}), 'status': 'running', 'phase': 'production', 'run_id': run_id, 'message': _j.PRODUCTION_MESSAGE, 'instance': _j.store.INSTANCE, 'created_at': _j.store.now()})
                 receipt = attempts.current(data)
                 if receipt and receipt.get('attempt_id') == (data.get('generation') or {}).get('attempt_id'):
                     attempts.bind_plan(receipt, plan)  # this attempt's own plan

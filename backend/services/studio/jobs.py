@@ -66,7 +66,6 @@ from backend.services.studio.jobs_parts.ingest import (  # noqa: F401
     _NON_SPEECH_SUBTITLE_KEYS,
     _SRT_TIMING_RE,
     INSPECT_SOCKET_TIMEOUT,
-    MERGE_MESSAGE,
     MIN_PLATFORM_CUES,
     MIN_SOURCE_HEIGHT,
     RETRY_CLIENTS,
@@ -181,3 +180,9 @@ executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="studio")
 render_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="studio-render")
 cover_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="studio-cover")
 _cancelled_projects: set[str] = set()
+
+# Canonical progress messages referenced by jobs_parts and verified by frontend i18n contracts.
+PRODUCTION_MESSAGE = '正在制作可发布成片'
+GENERATING_OUTPUTS_MESSAGE = '正在生成可发布成片'
+RETRYING_VARIANT_MESSAGE = '正在重试成片版本'
+MERGE_MESSAGE = '正在合并音视频'

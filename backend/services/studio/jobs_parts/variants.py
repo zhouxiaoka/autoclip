@@ -327,7 +327,7 @@ def _auto_generate(project_id, plan):
                 carry_phase,
                 carry_screening,
             )
-            data['analysis'] = {**_j.store.attempt_identity(data.get('analysis'), data.get('generation')), **carry_phase(data.get('analysis'), data.get('generation')), **carry_screening(data.get('analysis'), data.get('generation')), **_j._carried_progress(data.get('analysis')), 'status': 'running', 'phase': 'rendering', 'run_id': (data.get('analysis') or {}).get('run_id'), 'message': '正在生成可发布成片', 'instance': _j.store.INSTANCE, 'created_at': _j.store.now()}
+            data['analysis'] = {**_j.store.attempt_identity(data.get('analysis'), data.get('generation')), **carry_phase(data.get('analysis'), data.get('generation')), **carry_screening(data.get('analysis'), data.get('generation')), **_j._carried_progress(data.get('analysis')), 'status': 'running', 'phase': 'rendering', 'run_id': (data.get('analysis') or {}).get('run_id'), 'message': _j.GENERATING_OUTPUTS_MESSAGE, 'instance': _j.store.INSTANCE, 'created_at': _j.store.now()}
         if rescue_source:
             with suspend_clip_job_budget():
                 _j.store.change(project_id, persist)
@@ -848,7 +848,7 @@ def retry_variant(project_id, variant_id, retry=None):
             if item.get('status') not in ('failed', 'cancelled'):
                 raise UserFacingError('只有失败的成片版本可以重试')
             receipt = _j._variant_attempt(data, retry, item)
-            data['analysis'] = {**_j.store.attempt_identity(data.get('analysis'), data.get('generation')), **_j._carried_progress(data.get('analysis')), 'status': 'running', 'phase': 'rendering', 'run_id': receipt['run_id'], 'message': '正在重试成片版本', 'instance': _j.store.INSTANCE, 'created_at': _j.store.now()}
+            data['analysis'] = {**_j.store.attempt_identity(data.get('analysis'), data.get('generation')), **_j._carried_progress(data.get('analysis')), 'status': 'running', 'phase': 'rendering', 'run_id': receipt['run_id'], 'message': _j.RETRYING_VARIANT_MESSAGE, 'instance': _j.store.INSTANCE, 'created_at': _j.store.now()}
             return _j._start_preparing(data, item)
         attempt_id = _j.store.change(project_id, prepare)
         _j._submit_on_demand(project_id, variant_id, attempt_id)
@@ -865,7 +865,7 @@ def retry_variant(project_id, variant_id, retry=None):
         item.pop('error_code', None)
         data['generation'].update(status='rendering')
         receipt = _j._variant_attempt(data, retry, item)
-        data['analysis'] = {**_j.store.attempt_identity(data.get('analysis'), data.get('generation')), **_j._carried_progress(data.get('analysis')), 'status': 'running', 'phase': 'rendering', 'run_id': receipt['run_id'], 'message': '正在重试成片版本', 'instance': _j.store.INSTANCE, 'created_at': _j.store.now()}
+        data['analysis'] = {**_j.store.attempt_identity(data.get('analysis'), data.get('generation')), **_j._carried_progress(data.get('analysis')), 'status': 'running', 'phase': 'rendering', 'run_id': receipt['run_id'], 'message': _j.RETRYING_VARIANT_MESSAGE, 'instance': _j.store.INSTANCE, 'created_at': _j.store.now()}
     _j.store.change(project_id, update)
     _j._dispatch_pending_variants(project_id)
     return next(item for item in _j.store.read(project_id)['output_variants'] if item['id'] == variant_id)
