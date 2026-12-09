@@ -1,0 +1,135 @@
+{
+  "version": "1.7.2",
+  "stage": "internal",
+  "commit": "5076e4b3c8afd32fbfc3fe2c34f24049d1dc568c",
+  "build_run_id": 48299165098,
+  "platform": "macos-arm64",
+  "os": "macOS 26.6.2 (Build 25G83) arm64",
+  "machine": "Apple Silicon Mac (native arm64, no emulation)",
+  "package": {
+    "file": "AutoClip Desktop_1.7.2_aarch64.dmg",
+    "sha256": "f8daf68de3a33ebf1db63d390886bfbb9a366c515b8af7d4afc7ca58d3ca93bb",
+    "codesign_strict_ok": true,
+    "native_binary_sha256": "f03992177e36bccc4c00916825e52af1ea2f1c46545d573bbbfde8eccd4cb5cc"
+  },
+  "live_endpoints": {
+    "health_version": "1.7.2",
+    "ytdlp_status_http": 200,
+    "ytdlp_active_version": "2026.08.19",
+    "publish_connectors_http": 200,
+    "import_queue_http": 200,
+    "retired_collections_http": 404,
+    "asr_catalog_http": 200,
+    "asr_catalog_has_large_v3_turbo": true,
+    "studio_capabilities_http": 200,
+    "studio_capabilities_language_count": 21,
+    "studio_readiness_http": 200,
+    "settings_labs_http": 200,
+    "settings_labs_payload": {
+      "automotion_enabled": false,
+      "style_clone_enabled": false,
+      "labs_ui_forced": false
+    }
+  },
+  "v172_deep_live_checks": {
+    "inspect_url_1click_http": 200,
+    "multilingual_975_yt_shorts_preserved_zh": true,
+    "post_regenerate_ja_http": 200,
+    "post_regenerate_ja_has_kana": true,
+    "settings_labs_default_fail_closed": true,
+    "portable_numpy_preinstalled": false
+  },
+  "pr976_macos_clean_first_import_audit": {
+    "status": "passed",
+    "completed_at": "2026-12-09T13:07:08Z",
+    "watchdog_health_failures": 0,
+    "service_restarted_count": 0,
+    "ffprobe_timeout_count": 0,
+    "framing_installed_logged": true,
+    "orphans_after_close": 0
+  },
+  "cases": {
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:03:34Z",
+      "connections_migrated": 1,
+      "privacy_preserved": true,
+      "orphans_after_close": 0
+    },
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:03:36Z",
+      "health_version": "1.7.2"
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:03:36Z",
+      "crash_reports": false,
+      "analytics_enabled": false
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:03:36Z",
+      "invalid_key_error_type": "invalid_key"
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:03:37Z",
+      "provider": "dashscope",
+      "probe_kind": "quick",
+      "blank_key_resave_preserved": true
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:07:08Z",
+      "elapsed_sec": 210.9,
+      "template_id": "interview_zh",
+      "burned_captions": true,
+      "brand_outro": true,
+      "draft_count": 8,
+      "live_source_preview_http": 200,
+      "live_nle_edl_export_ok": true,
+      "bytes": 5906587,
+      "width": 1080,
+      "height": 1920,
+      "duration_sec": 37.49,
+      "decode_errors": 0
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:07:52Z",
+      "elapsed_sec": 44.7,
+      "bytes": 5453666,
+      "width": 1080,
+      "height": 1920,
+      "duration_sec": 37.61,
+      "decode_errors": 0
+    },
+    "link_import": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:08:45Z",
+      "elapsed_sec": 52.4,
+      "source": "public Bilibili video",
+      "bytes": 2472070,
+      "width": 1080,
+      "height": 1920,
+      "duration_sec": 12.79,
+      "decode_errors": 0
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:09:37Z",
+      "elapsed_sec": 52.5,
+      "bytes": 1193627,
+      "width": 1080,
+      "height": 1920,
+      "duration_sec": 10.21,
+      "decode_errors": 0
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:09:37Z",
+      "all_outputs_decode_errors": 0
+    }
+  }
+}

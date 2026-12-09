@@ -1,0 +1,26 @@
+{
+  "version": "1.7.2",
+  "stage": "internal",
+  "commit": "5076e4b3c8afd32fbfc3fe2c34f24049d1dc568c",
+  "build_run_id": 48299165098,
+  "quality_gate_local": {
+    "groups_passed": 18,
+    "groups_total": 18,
+    "tracked_changes": false
+  },
+  "desktop_build_ci": {
+    "run_id": 48299165098,
+    "smoke_windows_x64": "passed",
+    "internal_provenance": "passed"
+  },
+  "pillars": {
+    "v172-p1-editorial-v2-portable-no-numpy-978-1003": "Verified Editorial Clip Engine v2 runs cleanly on shipped portable Python without numpy (portable_numpy_preinstalled=false) on both macOS arm64 (8 drafts rendered) and Windows x64 (10 drafts rendered), fixing RC1 AttributeError.",
+    "v172-p2-unified-dynamic-asr-catalog-and-smooth-ux-995-1002": "Verified live GET /api/v1/asr-catalog HTTP 200 includes large-v3-turbo, GET /api/v1/studio/readiness HTTP 200, and visual-first skip_transcription option on both platforms.",
+    "v172-p3-multilingual-21-lang-registry-and-975-fix-1000": "Verified 21 production languages via GET /api/v1/studio/capabilities, youtube_shorts + language=source preserves Chinese/Russian (#975 verified both unit and live DashScope E2E), and live POST /output-variants/{vid}/post/regenerate (language=ja) succeeded HTTP 200 on both macOS and Windows.",
+    "v172-p4-one-click-home-launcher-and-ux-polish-991-989": "Verified studio_one_click_launcher_v1 enabled by default, unobstructed WinQA Session 2 WebView2 GUI screenshot confirms clean 1-click single-box home, 0 Whisper scare banner, and 3 pill controls, and live POST /api/v1/studio/inspect-url returned HTTP 200 on macOS.",
+    "v172-p5-labs-fail-closed-and-silent-automotion-984-1003": "Verified live GET /api/v1/settings/labs returns automotion_enabled=false, style_clone_enabled=false, labs_ui_forced=false, default flags studio_labs_visible=false / studio_auto_edit_v1=false / studio_motion_spec_v3=false, and AutoMotionV8Engine remains lazily unloaded on portable Python without numpy/PIL.",
+    "v172-p6-streaming-upload-handoff-and-telemetry-981-982-983": "Verified Upload-Post streaming upload timeout guard, single-kernel import handoff reentry guard, and telemetry watchdog/wake-grace setup on both platforms.",
+    "v172-p7-slim-waves-8-to-15-modularization-985-1001": "Verified legacy retired modules absent, modular studio_routes/* (80 routes) and settings_* routes live, StudioEditor /source-preview HTTP 200, /export-nle EDL export OK, and /publish/connectors HTTP 200 on both platforms.",
+    "v172-p8-pr976-framing-subprocess-probe-and-zero-orphans": "Verified subprocess cv2 probe wired, clean macOS first-import logged 0 watchdog failures / 0 ServiceRestarted / 0 ffprobe timeouts, and 0 orphan processes after close on both platforms."
+  }
+}

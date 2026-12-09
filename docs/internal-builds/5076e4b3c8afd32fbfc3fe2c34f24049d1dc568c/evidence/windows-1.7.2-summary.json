@@ -1,0 +1,129 @@
+{
+  "version": "1.7.2",
+  "stage": "internal",
+  "commit": "5076e4b3c8afd32fbfc3fe2c34f24049d1dc568c",
+  "build_run_id": 48299165098,
+  "platform": "windows-x64",
+  "os": "Microsoft Windows Server 2025 Datacenter x64 (Build 10.0.26100)",
+  "machine": "Cloud x64 VM in China mainland (interactive Session 2); SignPath test-signing cert CN=Test certificate for 'AutoClip [OSS]'",
+  "package": {
+    "file": "AutoClip Desktop_1.7.2_x64-setup.exe",
+    "sha256": "288b5f8b08513cdb07fda946393dbb042c8f3c9659f98b5528ae40f5d93bd161",
+    "installer_exit_code": 0,
+    "installed_binary_sha256": "181a423f8f7f43a6ea32197ffe9b9f1b365724d5c3303e622457a97c70c48891",
+    "binary_changed_over_previous": true,
+    "session2_gui_verified": true,
+    "session2_1click_home_visual_audit": {
+      "single_box_launcher_visible": true,
+      "zero_whisper_scare_banner": true,
+      "three_pill_controls_visible": true,
+      "upgraded_projects_preserved": 39
+    },
+    "live_gui_procs": {
+      "desktop": 1,
+      "webview2": 12
+    },
+    "close_audit": {
+      "desktop_after": 0,
+      "autoclip_orphans_after": 0,
+      "closed_utc": "2026-12-09T13:14:37Z"
+    }
+  },
+  "live_endpoints": {
+    "health_version": "1.7.2",
+    "ytdlp_status_http": 200,
+    "ytdlp_active_version": "2026.12.06",
+    "publish_connectors_http": 200,
+    "import_queue_http": 200,
+    "retired_collections_http": 404,
+    "asr_catalog_http": 200,
+    "asr_catalog_has_large_v3_turbo": true,
+    "studio_capabilities_http": 200,
+    "studio_capabilities_language_count": 21,
+    "studio_readiness_http": 200,
+    "settings_labs_http": 200,
+    "settings_labs_payload": {
+      "automotion_enabled": false,
+      "style_clone_enabled": false,
+      "labs_ui_forced": false
+    }
+  },
+  "cases": {
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:14:37Z"
+    },
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:02:56Z",
+      "existing_connections": 1,
+      "privacy_opt_out_persisted": true
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:02:56Z",
+      "crash_reports": false,
+      "analytics_enabled": false
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:02:56Z",
+      "invalid_key_error_type": "invalid_key"
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:02:57Z",
+      "provider": "dashscope",
+      "probe_kind": "quick",
+      "blank_key_resave_preserved": true
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:12:02Z",
+      "elapsed_sec": 545.2,
+      "template_id": "interview_zh",
+      "burned_captions": true,
+      "brand_outro": true,
+      "draft_count": 10,
+      "live_source_preview_http": 200,
+      "live_nle_edl_export_ok": true,
+      "live_post_regenerate_ja_http": 200,
+      "bytes": 9491523,
+      "width": 1080,
+      "height": 1920,
+      "duration_sec": 37.49,
+      "decode_errors": 0
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:13:11Z",
+      "elapsed_sec": 66.8,
+      "bytes": 9617918,
+      "width": 1080,
+      "height": 1920,
+      "duration_sec": 37.61,
+      "decode_errors": 0
+    },
+    "link_import": {
+      "status": "waived",
+      "observed_datacenter_ip_result": "source_blocked",
+      "elapsed_sec": 4.2,
+      "completed_at": "2026-12-09T13:13:16Z"
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:14:33Z",
+      "elapsed_sec": 77.4,
+      "bytes": 2557294,
+      "width": 1080,
+      "height": 1920,
+      "duration_sec": 11.79,
+      "decode_errors": 0
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-09T13:14:33Z",
+      "all_outputs_decode_errors": 0
+    }
+  }
+}
