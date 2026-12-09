@@ -21,7 +21,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .clip_finder import short_video_profile
+from .editorial_v2.contracts import envelope_for_genre
+from .editorial_v2.discourse_index import build_discourse_document
 from .quality import DurationProfile, profile_from_srt, to_seconds, to_srt_time
 
 logger = logging.getLogger(__name__)
@@ -168,11 +169,13 @@ def _segment_rows(
             if dur >= min_sec:
                 gap = (rows[idx + 1]['start'] - rows[idx]['end']) if idx + 1 < n else 2.0
                 ends_sentence = bool(_SENTENCE_END_RE.search(rows[idx]['text']))
-                # Score closeness to target_mid + pause/sentence boundary bonus.
+                next_is_turn = bool(idx + 1 < n and rows[idx + 1].get('is_turn_start'))
+                # Score closeness to target_mid + pause/turn/sentence boundary bonus.
                 dist_penalty = abs(dur - target_mid) / max(target_mid, 1.0)
                 pause_bonus = 1.6 if gap >= PAUSE_BOUNDARY_SEC else (0.7 if gap >= 0.5 else 0.0)
+                turn_bonus = 1.2 if next_is_turn else 0.0
                 sent_bonus = 0.9 if ends_sentence else 0.0
-                b_score = pause_bonus + sent_bonus - dist_penalty
+                b_score = pause_bonus + turn_bonus + sent_bonus - dist_penalty
                 if b_score > best_boundary_score:
                     best_boundary_score = b_score
                     best_end = idx
@@ -202,21 +205,34 @@ def slice_locally(
     """
     rows = [
         {
+            'raw_srt_index': raw_idx,
             'start': to_seconds(e['start_time']),
             'end': to_seconds(e['end_time']),
             'text': str(e.get('text') or '').strip(),
+            'is_turn_start': False,
         }
-        for e in (srt_entries or [])
+        for raw_idx, e in enumerate(srt_entries or [])
         if str(e.get('text') or '').strip()
     ]
     if not rows:
         return []
 
-    prof = profile or short_video_profile(profile_from_srt(srt_entries))
     total_dur = max(1.0, rows[-1]['end'] - rows[0]['start'])
-    min_sec = float(prof.min_clip_sec)
-    target_lo, target_hi = float(prof.target_clip_sec[0]), float(prof.target_clip_sec[1])
-    max_sec = float(prof.max_clip_sec)
+    doc = build_discourse_document(srt_entries, video_path=None)
+    turn_start_raw_indices = {r.raw_srt_index for r in doc.rows if r.is_turn_start}
+    for row in rows:
+        row['is_turn_start'] = row['raw_srt_index'] in turn_start_raw_indices
+
+    prof = profile or profile_from_srt(srt_entries)
+    if profile is not None:
+        min_sec = float(profile.min_clip_sec)
+        target_lo, target_hi = float(profile.target_clip_sec[0]), float(profile.target_clip_sec[1])
+        max_sec = float(profile.max_clip_sec)
+    else:
+        envelope = envelope_for_genre(doc.genre, total_dur)
+        min_sec = float(envelope.soft_min_sec)
+        target_lo, target_hi = float(envelope.sweet_spot_sec[0]), float(envelope.sweet_spot_sec[1])
+        max_sec = float(envelope.safety_max_sec)
     if platform_min_sec and platform_min_sec <= total_dur * 0.9:
         min_sec = max(min_sec, float(platform_min_sec))
         target_lo = max(target_lo, min_sec)

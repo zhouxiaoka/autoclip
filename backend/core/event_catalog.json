@@ -345,6 +345,10 @@
     "fallback_origin": [
       "local_quick_cut"
     ],
+    "clip_engine": [
+      "v2",
+      "v1"
+    ],
     "probe_kind": [
       "quick",
       "trial"
@@ -1087,7 +1091,8 @@
         "crash_disk_bucket": "crash_disk_bucket",
         "unexpected_type": "unexpected_type",
         "quota_precheck": "quota_precheck",
-        "fallback_origin": "fallback_origin"
+        "fallback_origin": "fallback_origin",
+        "clip_engine": "clip_engine"
       },
       "optional_ids": {
         "retry_of": "attempt_id of the failed/partial attempt this one retries (t- id). Owned by the backend AttemptReceipt (POST /studio/{id}/retry validates the parent); the frontend only copies it from the receipt"
@@ -1184,6 +1189,16 @@
           "format": "string",
           "nullable": true,
           "enum": "fallback_origin"
+        },
+        "clip_engine": {
+          "description": "v1.7.2 #978: clip discovery engine used for content analysis (v2 = Editorial Clip Engine v2, v1 = legacy find_clips).",
+          "format": "string",
+          "nullable": true,
+          "enum": "clip_engine"
+        },
+        "fallback_to_v1": {
+          "description": "v1.7.2 #978: true when Editorial Clip Engine v2 encountered a non-transport parse/alignment/empty failure and gracefully fell back to v1.",
+          "format": "boolean"
         }
       },
       "properties": {
@@ -1249,7 +1264,8 @@
         "crash_disk_bucket": "crash_disk_bucket",
         "unexpected_type": "unexpected_type",
         "quota_precheck": "quota_precheck",
-        "fallback_origin": "fallback_origin"
+        "fallback_origin": "fallback_origin",
+        "clip_engine": "clip_engine"
       },
       "optional_ids": {
         "retry_of": "attempt_id of the failed/partial attempt this one retries (t- id). Owned by the backend AttemptReceipt (POST /studio/{id}/retry validates the parent); the frontend only copies it from the receipt"
@@ -1296,6 +1312,16 @@
           "format": "string",
           "nullable": true,
           "enum": "fallback_origin"
+        },
+        "clip_engine": {
+          "description": "v1.7.2 #978: clip discovery engine used for content analysis (v2 = Editorial Clip Engine v2, v1 = legacy find_clips).",
+          "format": "string",
+          "nullable": true,
+          "enum": "clip_engine"
+        },
+        "fallback_to_v1": {
+          "description": "v1.7.2 #978: true when Editorial Clip Engine v2 encountered a non-transport parse/alignment/empty failure and gracefully fell back to v1.",
+          "format": "boolean"
         }
       },
       "properties": {

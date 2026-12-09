@@ -1238,13 +1238,32 @@ def run_content(project_id, video, platform_min_sec=None, platform_min_label='',
         or (result.get('result') or {}).get('result', {}).get('resumed_from')
         or 'none'
     )
+    clip_engine = (
+        result.get('clip_engine')
+        or (result.get('result') or {}).get('clip_engine')
+        or (result.get('result') or {}).get('result', {}).get('clip_engine')
+    )
+    if clip_engine not in ('v2', 'v1') and isinstance(clips, list) and clips:
+        first_clip = clips[0] if isinstance(clips[0], dict) else {}
+        clip_engine = 'v2' if isinstance(first_clip.get('editorial_v2'), dict) else 'v1'
+    raw_fallback = (
+        result.get('fallback_to_v1')
+        if 'fallback_to_v1' in result
+        else (result.get('result') or {}).get(
+            'fallback_to_v1',
+            (result.get('result') or {}).get('result', {}).get('fallback_to_v1'),
+        )
+    )
+    fallback_to_v1 = bool(raw_fallback) if raw_fallback is not None else False
     try:
         from backend.services.studio import store
-        def _note(data, value=resumed_from):
-            if isinstance(data.get('generation'), dict):
-                data['generation']['resumed_from'] = value
-            if isinstance(data.get('analysis'), dict):
-                data['analysis']['resumed_from'] = value
+        def _note(data, value=resumed_from, engine=clip_engine, fb=fallback_to_v1):
+            for section in ('generation', 'analysis'):
+                if isinstance(data.get(section), dict):
+                    data[section]['resumed_from'] = value
+                    if engine in ('v2', 'v1'):
+                        data[section]['clip_engine'] = engine
+                        data[section]['fallback_to_v1'] = fb
         store.change(project_id, _note)
     except Exception:  # noqa: BLE001 - telemetry must not fail the pipeline
         pass
@@ -1457,11 +1476,29 @@ def _drafts_from_content_clips(
     if not picked:
         return []
     clip_spans = [(s, e) for _, s, e in picked]
-    if len(picked) > AUTO_RENDER_LIMIT:
-        top_order = sorted(range(len(picked)), key=lambda i: _score(picked[i][0]), reverse=True)
-        bounds = _complete_thought_bounds(project_id, clip_spans, refine_indices=set(top_order[:AUTO_RENDER_LIMIT]))
+    v2_verified_indices = {
+        i for i, (clip, _s, _e) in enumerate(picked)
+        if isinstance(clip.get('editorial_v2'), dict) and clip['editorial_v2'].get('verified') is True
+    }
+    if len(v2_verified_indices) == len(picked):
+        bounds = list(clip_spans)
     else:
-        bounds = _complete_thought_bounds(project_id, clip_spans)
+        non_v2 = [i for i in range(len(picked)) if i not in v2_verified_indices]
+        if len(non_v2) > AUTO_RENDER_LIMIT:
+            top_order = sorted(non_v2, key=lambda i: _score(picked[i][0]), reverse=True)
+            refine_set = set(top_order[:AUTO_RENDER_LIMIT])
+        elif v2_verified_indices:
+            refine_set = set(non_v2)
+        else:
+            refine_set = None
+        if refine_set is None:
+            bounds = _complete_thought_bounds(project_id, clip_spans)
+        else:
+            refined = _complete_thought_bounds(project_id, clip_spans, refine_indices=refine_set)
+            bounds = [
+                clip_spans[i] if i in v2_verified_indices else refined[i]
+                for i in range(len(picked))
+            ]
     win_start = win_end = None
     if isinstance(window, dict) and window.get('end') is not None:
         try:

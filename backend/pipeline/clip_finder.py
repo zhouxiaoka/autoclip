@@ -270,13 +270,14 @@ PROMPT = (
     '你是短视频主编，要从一段访谈/播客/演讲的完整字幕里，挑出所有值得单独发布成短视频的片段。\n'
     'rows 每行是「行号|开始时间|文本」，已按时间排序（字幕常被切成半句）。\n'
     '挑选标准：信息价值（独到见解、硬核信息）、情感共鸣（观点鲜明、引发强烈情绪）、传播潜力（金句、可讨论）、结构完整。\n'
-    '切点规则（最重要）：每个片段是一个完整的问答或完整的观点——从问题或观点的第一句开始，到回答真正讲完才结束；'
-    '不能停在半句话，不能在对方刚开始回答时结束，不能以主持人抛出的下一个问题结尾，不要带进开场寒暄和下一段的过渡语。\n'
-    '时长：每段 {min_sec}–{max_sec} 秒，最好 {target_lo}–{target_hi} 秒（按行首时间计算，结束时间取 end 下一行的开始时间）；'
-    '一个回答讲完就结束，不要为了凑时长带进下一个问题；太长就在自然段落处拆开。\n'
+    '切点规则（最重要）：每个片段是一个完整的问答或完整的观点——从问题或观点的第一句开始，到当前回答或观点真正收束的那一行才结束；'
+    'end（含 end 行）必须是当前回答/观点的最后一句收尾行，严禁把主持人的下一个提问（即使没有问号，如「那个是哪一年…」「Do you expect…」）、'
+    '新话题起手句（如「另外还有一个…」「Another version of this…」）或没说完的半句话选进 end。\n'
+    '时长：每段 {min_sec}–{max_sec} 秒，最好 {target_lo}–{target_hi} 秒（片段实际结束于 end 行的结束时间，切勿把下一行选作 end）；'
+    '一个回答讲完就立刻收尾，绝不要为了凑时长带进下一个问题或下一段开头；太长就在自然收束句处拆开。\n'
     '{long_rule}'
     '数量：这段字幕里挑 {count_lo}–{count_hi} 个，宁缺毋滥，片段之间不要重叠。\n'
-    '每个片段给出：start / end（起止行号，含 end 行）、title（无论原文是什么语言都用中文写爆款标题，≤20 字，忠于原文、不夸张不编造）、'
+    '每个片段给出：start / end（起止行号，含 end 行，end 即最后保留行）、title（无论原文是什么语言都用中文写爆款标题，≤20 字，忠于原文、不夸张不编造）、'
     'reason（中文推荐理由，15–30 字，点出最核心的亮点）、score（0.0–1.0，综合爆款潜力，0.7 以上才算值得发）。\n'
     '只返回 JSON：{{"clips":[{{"start":0,"end":0,"title":"...","reason":"...","score":0.0}}]}}'
 )
@@ -602,3 +603,103 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
         raise ClipFinderError('没有片段通过评分筛选')
     logger.info('Clip finder: %d %s windows, %d picked, %d kept', len(spans), window.kind, len(picked), len(chosen))
     return chosen
+
+
+CLIP_ENGINE_ENV = 'AUTOCLIP_CLIP_ENGINE'
+_V1_ENGINE_ALIASES = frozenset({'v1', '1', 'legacy'})
+_NON_TRANSPORT_V2_FALLBACK_ERRORS = (ClipFinderError, ValueError, KeyError, TypeError, IndexError)
+
+
+def resolve_clip_engine() -> str:
+    """Resolve the active clip selection engine from ``AUTOCLIP_CLIP_ENGINE`` (default ``'v2'``)."""
+    import os
+
+    raw = os.environ.get(CLIP_ENGINE_ENV, 'v2').strip().lower()
+    if raw in _V1_ENGINE_ALIASES:
+        return 'v1'
+    return 'v2'
+
+
+def find_editorial_clips(
+    srt_entries: list[dict[str, Any]],
+    call,
+    *,
+    threshold: float = 0.7,
+    video_path: str | Path | None = None,
+    metadata_dir: Path | None = None,
+    window: WindowSize | None = None,
+    platform_min_sec: float | None = None,
+    platform_min_label: str = '',
+) -> list[dict[str, Any]]:
+    """Thin compatibility shim forwarding to Editorial Clip Engine v2."""
+    from .editorial_v2.engine import find_editorial_clips as _find_v2
+
+    return _find_v2(
+        srt_entries,
+        call,
+        threshold=threshold,
+        video_path=video_path,
+        metadata_dir=metadata_dir,
+        window=window or window_size(),
+        platform_min_sec=platform_min_sec,
+        platform_min_label=platform_min_label,
+    )
+
+
+def find_clips_with_fallback(
+    srt_entries: list[dict[str, Any]],
+    call,
+    *,
+    threshold: float = 0.7,
+    video_path: str | Path | None = None,
+    metadata_dir: Path | None = None,
+    window: WindowSize | None = None,
+    platform_min_sec: float | None = None,
+    platform_min_label: str = '',
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Run Editorial Clip Engine v2 (default) or v1 (via ``AUTOCLIP_CLIP_ENGINE=v1``) with safe v2->v1 fallback.
+
+    Only non-transport parse / alignment / empty-result failures trigger automatic v1 fallback;
+    request/transport/auth/quota/budget/cancellation exceptions always propagate with their original cause.
+    Returns ``(clips, {'clip_engine': 'v2' | 'v1', 'fallback_to_v1': bool})``.
+    """
+    selected = resolve_clip_engine()
+    if selected == 'v1':
+        clips = find_clips(
+            srt_entries,
+            call,
+            threshold=threshold,
+            metadata_dir=metadata_dir,
+            window=window,
+            platform_min_sec=platform_min_sec,
+            platform_min_label=platform_min_label,
+        )
+        return clips, {'clip_engine': 'v1', 'fallback_to_v1': False}
+
+    try:
+        clips = find_editorial_clips(
+            srt_entries,
+            call,
+            threshold=threshold,
+            video_path=video_path,
+            metadata_dir=metadata_dir,
+            window=window,
+            platform_min_sec=platform_min_sec,
+            platform_min_label=platform_min_label,
+        )
+        if clips:
+            return clips, {'clip_engine': 'v2', 'fallback_to_v1': False}
+        logger.warning('Editorial Clip Engine v2 returned empty clips; falling back to v1')
+    except _NON_TRANSPORT_V2_FALLBACK_ERRORS as error:
+        logger.warning('Editorial Clip Engine v2 failed (%s: %s); falling back to v1', type(error).__name__, error)
+
+    clips = find_clips(
+        srt_entries,
+        call,
+        threshold=threshold,
+        metadata_dir=metadata_dir,
+        window=window,
+        platform_min_sec=platform_min_sec,
+        platform_min_label=platform_min_label,
+    )
+    return clips, {'clip_engine': 'v1', 'fallback_to_v1': True}

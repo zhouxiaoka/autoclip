@@ -299,12 +299,50 @@ def _extend_start_to_min(end: float, start_i: int, cues: List[_Cue], min_sec: fl
     return start, i
 
 
+_QUALITY_TERMINAL_END_RE = re.compile(r'[.!。！…」』"”]\s*$')
+_QUALITY_DANGLING_CUE_RE = re.compile(
+    r'(?:\b(?:and|or|but|so|because|to|the|a|an|of|for|with|in|on|at|from|that|which|like|your|our|their)\s*(?:\.{2,}|…|[,;:\-—])?$'
+    r'|(?:因为|所以|但是|不过|而且|如果|虽然|或者|以及|并且|把|被|跟|和|与|成为一个|开始写这个剧)\s*[，、…—\-]*$)',
+    re.IGNORECASE,
+)
+_QUALITY_QUESTION_CUE_RE = re.compile(
+    r'(?:[?？]\s*$|^(?:>>\s*)?(?:do|does|did|are|is|was|were|can|could|would|will|what|why|how|when|where|who|which)\s+(?:you|we|they|it|do|does|did|is|are)\b|哪一(?:年|个|天)|为什么|怎么(?:看|样|办))',
+    re.IGNORECASE,
+)
+
+
 def _trim_to_max(start: float, end_i: int, cues: List[_Cue], max_sec: float) -> Tuple[float, int]:
     i = end_i
     end = cues[i].end if 0 <= i < len(cues) else start
     while end - start > max_sec and i > 0 and cues[i - 1].end > start:
         i -= 1
         end = cues[i].end
+
+    # Within [0.80 * max_sec, max_sec], prefer stepping back from a dangling/question cue to a clean sentence landing
+    floor_dur = 0.80 * max_sec
+    if 0 <= i < len(cues) and (end - start) >= floor_dur:
+        cur_txt = cues[i].text.strip()
+        cur_clean_terminal = bool(_QUALITY_TERMINAL_END_RE.search(cur_txt)) and not _QUALITY_DANGLING_CUE_RE.search(cur_txt)
+        if not cur_clean_terminal:
+            # Pass 1: look for a terminal-punctuated non-dangling, non-question cue >= 0.80 * max_sec
+            for j in range(i, -1, -1):
+                if cues[j].end - start < floor_dur:
+                    break
+                cand = cues[j].text.strip()
+                if (
+                    _QUALITY_TERMINAL_END_RE.search(cand)
+                    and not _QUALITY_DANGLING_CUE_RE.search(cand)
+                    and not _QUALITY_QUESTION_CUE_RE.search(cand)
+                ):
+                    return cues[j].end, j
+            # Pass 2: if cues[i] itself is syntactically dangling or a trailing question, step back to nearest non-dangling cue
+            if _QUALITY_DANGLING_CUE_RE.search(cur_txt) or _QUALITY_QUESTION_CUE_RE.search(cur_txt):
+                for j in range(i - 1, -1, -1):
+                    if cues[j].end - start < floor_dur:
+                        break
+                    cand = cues[j].text.strip()
+                    if not _QUALITY_DANGLING_CUE_RE.search(cand) and not _QUALITY_QUESTION_CUE_RE.search(cand):
+                        return cues[j].end, j
     return end, i
 
 
