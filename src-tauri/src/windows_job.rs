@@ -6,7 +6,7 @@ use std::process::Child;
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-    SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 
@@ -36,6 +36,16 @@ impl BackendJob {
             }
             Ok(job)
         }
+    }
+
+    /// Explicitly terminate all processes in the job with a non-zero exit code before closing
+    /// the handle. Dropping alone relies on `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, which assigns
+    /// exit code 0 on Windows and masks watchdog/recovery kills as clean exits.
+    pub fn terminate(self, exit_code: u32) {
+        unsafe {
+            TerminateJobObject(self.0, exit_code);
+        }
+        // `Drop` closes `self.0`.
     }
 }
 

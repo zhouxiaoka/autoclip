@@ -45,7 +45,7 @@ _restart_cached: dict[tuple[str, str], str] = {}
 RESTART_REASONS = ('user_quit', 'update', 'unknown', 'crash')
 CRASH_EXITS = (
     'access_violation', 'stack_overflow', 'heap_corruption', 'abort',
-    'sigsegv', 'sigkill', 'oom', 'nonzero_other', 'zero', 'unknown',
+    'sigsegv', 'sigkill', 'oom', 'watchdog_timeout', 'nonzero_other', 'zero', 'unknown',
 )
 CRASH_STAGES = ('screening', 'download', 'subtitle', 'analyze', 'render', 'idle', 'unknown')
 CRASH_UPTIME_BUCKETS = ('lt_1m', 'lt_10m', 'lt_1h', 'ge_1h', 'unknown')
@@ -210,7 +210,7 @@ def _kind_from_text(content: str | None) -> str:
         return 'clean'
     if content == 'parent_lost':
         return 'parent_lost'
-    if content.startswith('exit:') or content.startswith('signal:'):
+    if content == 'watchdog_timeout' or content.startswith('exit:') or content.startswith('signal:'):
         return 'crash'
     return 'unknown'  # 'unacked' or anything unexpected
 
@@ -222,7 +222,9 @@ def _restart_from_text(content: str | None) -> str:
         return content
     if content == 'parent_lost':
         return 'crash'  # shell killed/crashed; shutdown_kind keeps parent_lost
-    if content is not None and (content.startswith('exit:') or content.startswith('signal:')):
+    if content == 'watchdog_timeout' or (
+        content is not None and (content.startswith('exit:') or content.startswith('signal:'))
+    ):
         return 'crash'
     return 'unknown'  # unacked, unreadable, invalid — not a crash
 
@@ -231,6 +233,8 @@ def crash_exit_from_text(content: str | None) -> str:
     """Map shell exit/signal marker text to a crash_exit enum. Never returns a raw number."""
     if content is None:
         return 'unknown'
+    if content == 'watchdog_timeout':
+        return 'watchdog_timeout'
     if content.startswith('exit:'):
         raw = content[5:].strip()
         if raw == 'unknown' or raw == '':

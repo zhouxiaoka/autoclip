@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { message } from 'antd'
 import { studioDownloadRequested, observeStudioDownload, type VariantProperties } from '../../analytics/studio'
-import { captureStudioException } from '../../desktop/sentry'
+import { captureStudioException, classifyNativeDownloadError } from '../../desktop/sentry'
 import { studioApi } from './api'
 import { isDesktopDownload, revealInFolder, saveStudioExport } from './nativeDownload'
 import { markOutputTaken } from './overrides'
@@ -32,7 +32,7 @@ export default function StudioDownloadLink({ projectId, jobId, className = 'stud
           message.success(t('已保存到下载文件夹'))
           onSaved?.()
         } catch (error) {
-          captureStudioException(error, 'native_download')
+          captureStudioException(error, 'native_download', classifyNativeDownloadError(error))
           message.error(t('下载失败，请稍后重试'))
         } finally {
           pending.current = false

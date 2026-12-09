@@ -70,12 +70,15 @@ def test_before_send_splits_import_failures_without_keeping_the_message(monkeypa
 
     assert subtitle["fingerprint"] == ["import-processing", "missing-subtitle"]
     assert subtitle["tags"] == {"import_failure": "missing-subtitle"}
+    assert subtitle["level"] == "warning"
     assert subtitle["exception"]["values"][0]["type"] == "ImportSubtitleUnavailable"
     assert missing_key["fingerprint"] == ["import-processing", "missing-key"]
     assert missing_key["tags"] == {"import_failure": "missing-key"}
+    assert missing_key["level"] == "warning"
     assert missing_key["exception"]["values"][0]["type"] == "ImportMissingCredential"
     assert "fingerprint" not in unexpected
     assert unexpected["tags"] == {"import_failure": "unexpected"}
+    assert unexpected.get("level") != "warning"
     assert unexpected["exception"]["values"][0]["type"] == "ImportProcessingError"
 
     blob = json.dumps({"subtitle": subtitle, "key": missing_key, "unexpected": unexpected}, ensure_ascii=False)

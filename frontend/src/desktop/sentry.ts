@@ -179,7 +179,18 @@ export function initSentry(): void {
         level: event.level, release: event.release, environment: event.environment,
         sdk: event.sdk, debug_meta: event.debug_meta,
         ...(userId && ANONYMOUS_ID.test(userId) ? { user: { id: userId } } : {}),
-        tags: { ...(event.tags?.area === 'studio' && (event.tags?.phase === 'native_download' || event.tags?.phase === 'template_picker') ? { area: 'studio', phase: event.tags.phase } : {}), app_locale: typeof document !== "undefined" ? document.documentElement.lang : "unknown" },
+        tags: {
+          ...(event.tags?.area === 'studio' && (event.tags?.phase === 'native_download' || event.tags?.phase === 'template_picker')
+            ? {
+                area: 'studio',
+                phase: event.tags.phase,
+                ...(typeof event.tags?.error_code === 'string' && ALLOWED_STUDIO_ERROR_CODES.has(event.tags.error_code)
+                  ? { error_code: event.tags.error_code }
+                  : {}),
+              }
+            : {}),
+          app_locale: typeof document !== "undefined" ? document.documentElement.lang : "unknown",
+        },
         exception: { values: event.exception?.values?.map(value => ({
           type: value.type, value: '[message omitted for privacy]',
           stacktrace: { frames: value.stacktrace?.frames?.map(frame => ({
@@ -212,14 +223,70 @@ export function captureException(error: unknown): void {
   Sentry.captureException(error)
 }
 
+export const NATIVE_DOWNLOAD_ERROR_CODES = [
+  'desktop_required',
+  'backend_not_ready',
+  'backend_not_running',
+  'export_dir_unavailable',
+  'http_404',
+  'http_5xx',
+  'http_error',
+  'empty_media',
+  'permission_denied',
+  'disk_full',
+  'io_error',
+  'network_error',
+  'unknown',
+] as const
+
+export type NativeDownloadErrorCode = (typeof NATIVE_DOWNLOAD_ERROR_CODES)[number]
+
+const ALLOWED_STUDIO_ERROR_CODES = new Set<string>(NATIVE_DOWNLOAD_ERROR_CODES)
+
+/** Map raw native_download rejections into a fixed non-PII error_code allowlist. */
+export function classifyNativeDownloadError(error: unknown): NativeDownloadErrorCode {
+  const raw = typeof error === 'string'
+    ? error
+    : error instanceof Error
+      ? error.message
+      : typeof error === 'object' && error !== null && typeof (error as { message?: unknown }).message === 'string'
+        ? (error as { message: string }).message
+        : ''
+  const text = raw.toLowerCase()
+  if (!text) return 'unknown'
+  if (text.includes('desktop runtime required')) return 'desktop_required'
+  if (text.includes('backend not ready')) return 'backend_not_ready'
+  if (text.includes('后端服务未运行') || text.includes('backend not running')) return 'backend_not_running'
+  if (text.includes('export_directory_unavailable') || text.includes('export directory')) return 'export_dir_unavailable'
+  if (text.includes('download failed: 404')) return 'http_404'
+  if (/download failed:\s*5\d\d/.test(text)) return 'http_5xx'
+  if (text.includes('download failed:')) return 'http_error'
+  if (text.includes('empty media') || text.includes('empty response')) return 'empty_media'
+  if (text.includes('permission denied') || text.includes('access is denied') || text.includes('eacces') || text.includes('eperm')) return 'permission_denied'
+  if (text.includes('no space left') || text.includes('disk full') || text.includes('enospc') || text.includes('not enough space')) return 'disk_full'
+  if (text.includes('error sending request') || text.includes('connection refused') || text.includes('connection reset') || text.includes('timed out') || text.includes('dns')) return 'network_error'
+  if (text.includes('os error') || text.includes('io error') || text.includes('read-only') || text.includes('is a directory') || text.includes('no such file')) return 'io_error'
+  return 'unknown'
+}
+
 /** Native disk failures have no backend exception; report them once here. */
-export function captureStudioException(error: unknown, phase: 'native_download' | 'template_picker'): void {
+export function captureStudioException(
+  error: unknown,
+  phase: 'native_download' | 'template_picker',
+  errorCode?: string,
+): void {
   if (!initialized || !isCrashReportsEnabled()) return
   try {
+    const resolvedCode = errorCode ?? (phase === 'native_download' ? classifyNativeDownloadError(error) : undefined)
+    // Tauri invoke() rejects with plain strings, which yield stacktrace: null in Sentry.
+    const normalized = error instanceof Error ? error : new Error(`studio_${phase}_failed`)
     Sentry.withScope(scope => {
       scope.setTag('area', 'studio')
       scope.setTag('phase', phase)
-      Sentry.captureException(error)
+      if (resolvedCode && ALLOWED_STUDIO_ERROR_CODES.has(resolvedCode)) {
+        scope.setTag('error_code', resolvedCode)
+      }
+      Sentry.captureException(normalized)
     })
   } catch { /* monitoring must not break the download recovery UI */ }
 }

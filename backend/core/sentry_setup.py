@@ -738,6 +738,8 @@ def before_send(event: dict, hint: Optional[dict] = None) -> Optional[dict]:
         clean["user"] = {"id": user_id}
     if kind:
         clean_tags["import_failure"] = kind
+        if kind in {"missing-subtitle", "missing-key"}:
+            clean["level"] = "warning"
     if clean_tags:
         clean["tags"] = clean_tags
     if clean_tags.get("area") == "studio" and clean_tags.get("error_code") in {"validation", "missing_resource", "authentication", "rate_limited", "refused", "llm_not_configured", "llm_auth_invalid", "whisper_not_installed", "whisper_install_failed", "transcription_empty", "subtitle_setup", "timeline_empty"}:
