@@ -9,6 +9,40 @@
 
 _（本周尚无改动）_
 
+## [1.7.2] - 2026-12-09
+
+### 要点
+
+#### English
+- **Unified Dynamic ASR & Smooth Transcription UX (`#995`, `#1002`)**: added a signed dynamic ASR model catalog with `large-v3-turbo` rollout, on-demand calm ASR setup card, visual-first skip-ASR workflow, and streamlined 2-group dynamic ASR Settings
+- **21-Language Multilingual Production Architecture (`#1000`)**: decoupled target output language from platform presets with a unified 21-language registry, root-fixing cross-language subtitle/packaging drift (`#975`)
+- **Editorial Clip Engine v2 & UX Polish (`#978`, `#984`, `#989`, `#991`, `#1003`)**: upgraded clip selection to discourse-indexed, quote-aligned discovery with thesis-grounded closure (`#978`) and portable-Python optional `numpy`/`PIL` guards (`#1003`); added the Settings Labs module across all 20 locales with a silent fail-safe AutoMotion backend (`#984`), a flag-gated 1-click single-box home launcher (`studio_one_click_launcher_v1`, `#991`), and smoother onboarding, import readiness, key setup, and StudioEditor layouts (`#989`)
+- **Pipeline Hardening, Telemetry Clarity & Slim Waves 8–15 (`#981`–`#983`, `#985`, `#987`, `#988`, `#990`, `#996`–`#998`, `#1001`)**: hardened single-kernel import handoff against duplicate reentry (`#982`), streamed Upload-Post multipart uploads with independent write timeouts (`#981`), separated watchdog timeouts from clean `exit:0` with wake-grace telemetry and lower Sentry noise (`#983`), retired the legacy 6-step orchestrator, and modularized backend/frontend/Tauri core modules with 4-way CI sharding and feature-flag parity (`#985`–`#1001`)
+
+#### 中文
+- **统一动态语音转写目录与丝滑转写体验（`#995`、`#1002`）**：新增签名动态 ASR 模型目录与 `large-v3-turbo` 灰度支持，提供按需安静引导卡、纯视觉跳过转写模式以及更清晰的两分组动态语音设置
+- **21 语种多语言生产架构（`#1000`）**：将输出语言与发布平台彻底解耦并落地统一 21 语种注册表，从根因修复跨语言字幕与包装漂移（`#975`）
+- **编辑级挑片引擎 v2 与首页/实验室体验升级（`#978`、`#984`、`#989`、`#991`、`#1003`）**：挑片升级至语篇索引、原话锚定与论点闭合（`#978`），并加固桌面端便携 Python 无 `numpy`/`PIL` 时的可选依赖降级（`#1003`）；全 20 语种新增设置实验室（Labs）与静默容错 AutoMotion 后端（`#984`），灰度接入首页单框一键启动（`studio_one_click_launcher_v1`，`#991`），并打磨新手引导、导入就绪态、密钥配置与编辑器布局（`#989`）
+- **主链路加固、遥测提纯与 Slim Waves 8–15 模块化瘦身（`#981`–`#983`、`#985`、`#987`、`#988`、`#990`、`#996`–`#998`、`#1001`）**：加固单核导入交接防重复重入（`#982`），Upload-Post 改为流式上传与独立写超时（`#981`），遥测精准区分看门狗超时与正常 `exit:0` 并增加休眠唤醒宽限期与 Sentry 降噪（`#983`）；彻底退役旧 6 步编排器，完成后端/前端/Tauri 核心模块拆分与 4 路 CI 分片及特性开关一致性校验（`#985`–`#1001`）
+
+### Fixes & Improvements
+
+- **ASR Unified Catalog & Smooth UX (PR #995, #1002)**: Introduced a signed dynamic ASR catalog supporting `large-v3-turbo` rollout with offline fallback, an on-demand calm ASR card during import, visual-first skip-ASR flow, and 2-group dynamic ASR Settings.
+- **21-Language Multilingual Production Architecture (PR #1000)**: Built a canonical 21-language registry decoupling language from platform presets across transcription, analysis, captions, and packaging, root-fixing `#975`.
+- **Editorial Clip Engine v2 & Portable Runtime Guards (PR #978, #1003)**: Added discourse indexing, quote-aligned clip discovery, and thesis-grounded closure to improve hook coherence and complete thought boundaries (`#978`); guarded optional `numpy`/`PIL` imports across `editorial_v2` and `automotion` for minimal portable desktop Python runtimes (`#1003`).
+- **Labs, AutoMotion, 1-Click Launcher & UX Polish (PR #984, #989, #991)**: Added Settings Labs across 20 locales with a fail-safe AutoMotion backend (`#984`), flag-gated 1-click single-box home launcher (`#991`), and refined onboarding, import readiness, API key setup, and `StudioEditor` layout (`#989`).
+- **Import Handoff, Streaming Publish & Telemetry Accuracy (PR #981, #982, #983)**: Prevented duplicate single-kernel import reentry (`#982`), switched Upload-Post multipart uploads to streaming with an independent write timeout (`#981`), and distinguished watchdog timeouts from clean `exit:0` with wake-grace handling and Sentry noise reduction (`#983`).
+- **Slim Waves 8–15 Modularization & CI Parity (PR #985, #987, #988, #990, #996, #997, #998, #1001)**: Retired the legacy 6-step orchestrator, dead settings/sync routes, offline scripts, and unused CSS; split `src-tauri/backend_manager`, `settings.py`, `jobs.py`, `studio.py`, `stage4_composer`, `PlatformConnectors`, `StudioEditor`, and `PublishClipPage` into focused modules; sharded CI backend tests 4-way and enforced feature-flag parity.
+
+### 修复与改进
+
+- **统一动态 ASR 目录与丝滑转写 UX（PR #995、#1002）**：新增带离线兜底的签名动态 ASR 模型目录与 `large-v3-turbo` 灰度能力，上线按需安静引导卡、纯视觉跳过转写流程与两分组动态语音设置。
+- **21 语种多语言生产架构（PR #1000）**：建立 21 语种统一注册表并解耦平台预设与目标语言，打通转写、挑片、字幕与包装全链路，根治 `#975`。
+- **编辑级挑片引擎 v2 与便携运行时可选依赖加固（PR #978、#1003）**：引入语篇索引、金句/原话对齐发现与论点闭合机制，显著提升短视频开场抓手与叙事完整度（`#978`）；加固 `editorial_v2` 与 `automotion` 在桌面端便携 Python 无 `numpy`/`PIL` 环境下的可选导入与安全降级（`#1003`）。
+- **设置实验室、1-Click 首页启动器与交互打磨（PR #984、#989、#991）**：全 20 语种新增 Labs 实验模块与静默容错 AutoMotion 后端（`#984`），在特性开关下接入首页单框一键启动（`#991`），并优化新手引导、导入就绪提示、密钥填写与编辑器布局（`#989`）。
+- **导入交接、流式发布与遥测提纯（PR #981、#982、#983）**：加固单核导入交接防止重复重入（`#982`）；Upload-Post 多段上传改为流式传输并配置独立写超时（`#981`）；区分看门狗超时与正常 `exit:0`、补充唤醒宽限期并清理 Sentry 噪声事件（`#983`）。
+- **Slim Waves 8–15 架构瘦身与 CI 分片（PR #985、#987、#988、#990、#996、#997、#998、#1001）**：退役旧 6 步编排器、废弃路由、离线脚本与无用样式，模块化拆分 `src-tauri/backend_manager`、`settings.py`、`jobs.py`、`studio.py`、`stage4_composer`、`PlatformConnectors`、`StudioEditor` 与 `PublishClipPage`，并将后端 CI 拆分为 4 路并行分片同时强制特性开关一致性校验。
+
 ## [1.7.1] - 2026-12-09
 
 ### 要点
@@ -1107,7 +1141,8 @@ _（本周尚无改动）_
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.1...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.2...HEAD
+- [1.7.2]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.1...v1.7.2
 - [1.7.1]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.9...v1.7.1
 - [1.6.9]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.8...v1.6.9
 - [1.6.8]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.6...v1.6.8
