@@ -19,6 +19,39 @@ from backend.core.desktop_config import get_desktop_config, is_desktop_mode, Des
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
+from .settings_ollama import (  # noqa: E402, F401
+    OllamaPullRequest,
+    _pick_recommended_ollama_model,
+    ollama_detect_local,
+    ollama_pull_model,
+    register_routes as _register_ollama_routes,
+)
+from .settings_privacy import (  # noqa: E402, F401
+    AnalyticsConsent,
+    AnalyticsIdentity,
+    PrivacySettings,
+    get_privacy,
+    put_analytics_consent,
+    put_analytics_identity,
+    put_privacy,
+    register_routes as _register_privacy_routes,
+)
+from .settings_subscriptions import (  # noqa: E402, F401
+    SubscriptionDisconnectRequest,
+    SubscriptionStartRequest,
+    _emit_subscription_auth_event,
+    cancel_chatgpt_subscription_sign_in,
+    disconnect_chatgpt_subscription,
+    get_chatgpt_subscription_status,
+    poll_chatgpt_subscription_sign_in,
+    register_routes as _register_subscription_routes,
+    start_chatgpt_subscription_sign_in,
+)
+
+_register_ollama_routes(router)
+_register_privacy_routes(router)
+_register_subscription_routes(router)
+
 from backend.services import ai_model_settings as ai_models
 from backend.services import labs_settings, output_branding, output_captions
 
@@ -120,155 +153,6 @@ class ConnectionTestRequest(BaseModel):
     purpose: Literal['analysis', 'vision', 'cover', 'transcription'] = 'analysis'
     probe_kind: Literal['quick', 'trial'] = 'quick'
     language: Literal['zh', 'en'] = 'zh'
-
-
-
-class OllamaPullRequest(BaseModel):
-    """One-click pull for the T3 recommended local models."""
-    model: str = Field(min_length=1, max_length=200)
-    base_url: str = Field(default='http://127.0.0.1:11434/v1', max_length=500)
-
-
-_OLLAMA_EMBED_RE = ('embed', 'bge-', 'rerank', 'nomic-')
-_OLLAMA_PREFERRED_PREFIXES = ('qwen3.5', 'qwen3', 'qwen2.5', 'gemma4', 'gemma3', 'deepseek', 'llama3')
-
-
-def _pick_recommended_ollama_model(models: list[str], *, low_spec: bool = False) -> Optional[str]:
-    from backend.core.hardware_profile import ollama_model_fits_low_spec
-
-    chat_models = [m for m in models if not any(tok in m.lower() for tok in _OLLAMA_EMBED_RE)]
-    if low_spec:
-        chat_models = [m for m in chat_models if ollama_model_fits_low_spec(m)]
-    if not chat_models:
-        return None
-    for prefix in _OLLAMA_PREFERRED_PREFIXES:
-        for m in chat_models:
-            if m.lower().startswith(prefix):
-                return m
-    return chat_models[0]
-
-
-@router.get('/ollama/detect')
-def ollama_detect_local(base_url: str = Query(default='http://127.0.0.1:11434/v1', max_length=500)):
-    """Fast local-only probe (800ms) for a running Ollama daemon and its installed models."""
-    from urllib.parse import urlparse
-    import httpx
-    from backend.core import hardware_profile
-    from backend.core.llm_providers import is_local_url
-
-    hw = hardware_profile.detect()
-    raw_base = (base_url or '').strip() or 'http://127.0.0.1:11434/v1'
-    if not is_local_url(raw_base):
-        raise HTTPException(status_code=400, detail='Ollama detect only allowed for local addresses')
-    parsed = urlparse(raw_base if '://' in raw_base else 'http://' + raw_base)
-    host = parsed.hostname or '127.0.0.1'
-    port = parsed.port or (443 if parsed.scheme == 'https' else 80)
-    root = f"{parsed.scheme or 'http'}://{host}:{port}"
-    if raw_base.rstrip('/').endswith('/v1'):
-        root = raw_base.rstrip('/')[:-3].rstrip('/') or root
-    normalized_v1 = root.rstrip('/') + '/v1'
-    try:
-        with httpx.Client(timeout=0.8, trust_env=False) as client:
-            resp = client.get(root.rstrip('/') + '/api/tags')
-            if resp.status_code != 200:
-                return {
-                    'available': False,
-                    'base_url': normalized_v1,
-                    'models': [],
-                    'recommended_model': None,
-                    'low_spec': hw['low_spec'],
-                    'ram_tier': hw['ram_tier'],
-                }
-            data = resp.json() if resp.content else {}
-    except Exception:  # noqa: BLE001 - local daemon not running is normal
-        return {
-            'available': False,
-            'base_url': normalized_v1,
-            'models': [],
-            'recommended_model': None,
-            'low_spec': hw['low_spec'],
-            'ram_tier': hw['ram_tier'],
-        }
-    names: list[str] = []
-    for item in (data.get('models') if isinstance(data, dict) else []) or []:
-        if isinstance(item, dict) and isinstance(item.get('name'), str) and item['name'].strip():
-            names.append(item['name'].strip())
-    return {
-        'available': True,
-        'base_url': normalized_v1,
-        'models': names,
-        'recommended_model': _pick_recommended_ollama_model(names, low_spec=hw['low_spec']),
-        'low_spec': hw['low_spec'],
-        'ram_tier': hw['ram_tier'],
-    }
-
-
-@router.post('/ollama/pull')
-def ollama_pull_model(body: OllamaPullRequest):
-    """Proxy Ollama ``POST /api/pull`` as SSE progress events.
-
-    Never returns keys. Body lines are ``data: {json}\\n\\n`` with
-    ``status`` / ``completed`` / ``total`` / ``done`` / ``error`` only.
-    """
-    import json as _json
-    from urllib.parse import urlparse
-    import httpx
-    from fastapi.responses import StreamingResponse
-    from backend.core.llm_providers import is_local_url
-
-    model = body.model.strip()
-    if not model or any(ch in model for ch in ('\n', '\r', ' ')):
-        raise HTTPException(status_code=422, detail='Invalid model name')
-    raw_base = (body.base_url or '').strip() or 'http://127.0.0.1:11434/v1'
-    try:
-        parsed = urlparse(raw_base if '://' in raw_base else 'http://' + raw_base)
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=422, detail='Invalid base_url') from exc
-    if not is_local_url(raw_base):
-        raise HTTPException(status_code=400, detail='Ollama pull only allowed for local addresses')
-    host = parsed.hostname or '127.0.0.1'
-    port = parsed.port or (443 if parsed.scheme == 'https' else 80)
-    # Ollama native API lives on the root, not /v1.
-    root = f"{parsed.scheme or 'http'}://{host}:{port}"
-    if raw_base.rstrip('/').endswith('/v1'):
-        root = raw_base.rstrip('/')[:-3].rstrip('/') or root
-
-    def events():
-        url = root.rstrip('/') + '/api/pull'
-        try:
-            with httpx.stream('POST', url, json={'name': model, 'stream': True},
-                              timeout=None, trust_env=False) as response:
-                if response.status_code >= 400:
-                    yield f"data: {_json.dumps({'error': 'pull_failed', 'status': response.status_code}, ensure_ascii=False)}\n\n"
-                    return
-                for line in response.iter_lines():
-                    if not line:
-                        continue
-                    try:
-                        payload = _json.loads(line)
-                    except ValueError:
-                        continue
-                    if not isinstance(payload, dict):
-                        continue
-                    out = {}
-                    if isinstance(payload.get('status'), str):
-                        out['status'] = payload['status'][:120]
-                    if isinstance(payload.get('completed'), int):
-                        out['completed'] = payload['completed']
-                    if isinstance(payload.get('total'), int):
-                        out['total'] = payload['total']
-                    if payload.get('done') is True or payload.get('status') == 'success':
-                        out['done'] = True
-                    if isinstance(payload.get('error'), str):
-                        out['error'] = payload['error'][:200]
-                    yield f"data: {_json.dumps(out, ensure_ascii=False)}\n\n"
-                    if out.get('done') or out.get('error'):
-                        return
-        except httpx.HTTPError as exc:
-            yield f"data: {_json.dumps({'error': 'unreachable', 'status': str(exc)[:120]}, ensure_ascii=False)}\n\n"
-
-    return StreamingResponse(events(), media_type='text/event-stream',
-                             headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
 
 
 
@@ -539,82 +423,6 @@ def check_desktop_mode(relaxed: bool = False):
         if relaxed:
             return False
         raise HTTPException(status_code=400, detail="此端点仅在Desktop模式下可用")
-
-
-class PrivacySettings(BaseModel):
-    crash_reports: bool = True
-
-
-@router.get("/privacy")
-async def get_privacy():
-    """崩溃报告与统计开关（桌面数据目录 privacy.json）。
-
-    ``analytics`` is the backend opt-out. The UI must not rewrite it from an
-    implicit local default. ``distinct_id`` is the anonymous id already stored,
-    so a launch-frozen SDK id cannot clobber a newer one.
-    """
-    from backend.core.sentry_setup import crash_reports_enabled
-    from backend.services.studio.qa.telemetry import _analytics_allowed, stored_distinct_id
-    return {
-        "crash_reports": crash_reports_enabled(),
-        "analytics": _analytics_allowed(),
-        "distinct_id": stored_distinct_id(),
-    }
-
-
-class AnalyticsIdentity(BaseModel):
-    distinct_id: str = Field(min_length=8, max_length=200)
-
-
-@router.put("/analytics-identity")
-async def put_analytics_identity(body: AnalyticsIdentity):
-    """Remember the UI's anonymous PostHog id. Backend QA events reuse it."""
-    from backend.services.studio.qa.telemetry import remember_distinct_id
-    if not remember_distinct_id(body.distinct_id):
-        raise HTTPException(status_code=422, detail="invalid distinct_id")
-    return {"ok": True}
-
-
-class AnalyticsConsent(BaseModel):
-    enabled: bool
-
-
-@router.put("/analytics-consent")
-async def put_analytics_consent(body: AnalyticsConsent):
-    """The UI analytics switch. Off: backend Sentry stops attaching user.id in every process
-    (before_send rereads privacy.json); this process's scope user is cleared now."""
-    from backend.core.sentry_setup import clear_anonymous_user, sync_anonymous_user, write_privacy
-    from backend.services.studio.qa.telemetry import set_runtime_analytics_off
-    if not body.enabled:
-        # stop collection in this process (API + worker threads) and drop the Sentry
-        # identity BEFORE touching disk; a failed write leaves it off.
-        # (known limit): the runtime flag is in-process only. Standalone worker
-        # processes (e.g. a separate Celery/CLI worker) learn the preference solely by
-        # re-reading privacy.json, so if the disk write below fails they cannot be reached
-        # and keep the last persisted value until the write succeeds (the UI keeps retrying OFF).
-        set_runtime_analytics_off(True)
-        clear_anonymous_user()
-    try:
-        write_privacy(analytics=body.enabled)
-    except (RuntimeError, OSError) as exc:
-        raise HTTPException(status_code=500 if isinstance(exc, OSError) else 400,
-                            detail="隐私设置保存失败" if isinstance(exc, OSError) else str(exc)) from exc
-    if body.enabled:
-        set_runtime_analytics_off(False)
-    sync_anonymous_user()
-    return {"enabled": body.enabled}
-
-
-@router.put("/privacy")
-async def put_privacy(body: PrivacySettings):
-    from backend.core.sentry_setup import write_privacy, crash_reports_enabled, init_sentry
-    try:
-        write_privacy(crash_reports=body.crash_reports)
-        if body.crash_reports:
-            init_sentry(os.getenv("AUTOCLIP_MODE", "web"))
-    except RuntimeError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return PrivacySettings(crash_reports=crash_reports_enabled())
 
 
 def _effective_llm_settings() -> Dict[str, Any]:
@@ -1083,85 +891,3 @@ async def get_current_provider():
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取当前提供商信息失败: {str(e)}")
-
-
-# ---------------------------------------------------------------------------
-# Sign in with ChatGPT (SIWC) desktop subscription OAuth endpoints
-# ---------------------------------------------------------------------------
-
-class SubscriptionStartRequest(BaseModel):
-    connection_id: str = Field(default="chatgpt_subscription", min_length=1, max_length=100)
-
-
-class SubscriptionDisconnectRequest(BaseModel):
-    connection_id: str = Field(default="chatgpt_subscription", min_length=1, max_length=100)
-
-
-def _emit_subscription_auth_event(outcome: str, error_code: str = "") -> None:
-    """Emit privacy-safe subscription auth telemetry (no email, sub, or token)."""
-    try:
-        from backend.services.studio.qa.telemetry import emit
-        props: dict[str, Any] = {
-            "provider": "chatgpt_subscription",
-            "outcome": outcome,
-        }
-        if outcome == "error" and error_code:
-            props["error_code"] = error_code[:64]
-        emit("subscription_auth_finished", props)
-    except Exception:  # noqa: BLE001
-        pass
-
-
-@router.get("/subscriptions/chatgpt/status")
-def get_chatgpt_subscription_status(connection_id: str = "chatgpt_subscription"):
-    from backend.services import chatgpt_siwc
-    return chatgpt_siwc.get_status(connection_id)
-
-
-@router.post("/subscriptions/chatgpt/start")
-def start_chatgpt_subscription_sign_in(body: Optional[SubscriptionStartRequest] = None):
-    from backend.services import chatgpt_siwc
-    from backend.services.studio.features import flag_enabled, resolve_features
-    if not flag_enabled(resolve_features(), "chatgpt_subscription_v1"):
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "code": "disabled",
-                "message": "ChatGPT subscription sign-in is temporarily unavailable.",
-            },
-        )
-    conn_id = (body.connection_id if body else "chatgpt_subscription").strip() or "chatgpt_subscription"
-    try:
-        return chatgpt_siwc.begin_sign_in(conn_id)
-    except chatgpt_siwc.SIWCError as exc:
-        _emit_subscription_auth_event("error", exc.code)
-        status = 503 if exc.code in ("keychain_unavailable", "callback_port_unavailable", "discovery_failed") else 400
-        raise HTTPException(status_code=status, detail={"code": exc.code, "message": exc.message}) from None
-
-
-@router.get("/subscriptions/chatgpt/status/{attempt_id}")
-def poll_chatgpt_subscription_sign_in(attempt_id: str):
-    from backend.services import chatgpt_siwc
-    result = chatgpt_siwc.poll_sign_in(attempt_id)
-    status = result.get("status")
-    if status == "connected":
-        _emit_subscription_auth_event("success")
-    elif status == "cancelled":
-        _emit_subscription_auth_event("cancelled")
-    elif status in ("error", "expired"):
-        _emit_subscription_auth_event("error", str(result.get("reason") or status))
-    return result
-
-
-@router.post("/subscriptions/chatgpt/cancel/{attempt_id}")
-def cancel_chatgpt_subscription_sign_in(attempt_id: str):
-    from backend.services import chatgpt_siwc
-    _emit_subscription_auth_event("cancelled")
-    return chatgpt_siwc.cancel_sign_in(attempt_id)
-
-
-@router.post("/subscriptions/chatgpt/disconnect")
-def disconnect_chatgpt_subscription(body: Optional[SubscriptionDisconnectRequest] = None):
-    from backend.services import chatgpt_siwc
-    conn_id = (body.connection_id if body else "chatgpt_subscription").strip() or "chatgpt_subscription"
-    return chatgpt_siwc.disconnect(conn_id)
