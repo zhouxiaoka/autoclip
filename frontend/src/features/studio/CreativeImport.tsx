@@ -119,6 +119,33 @@ function uiLocale() {
   try { return getLocale() } catch { return 'en' }
 }
 
+function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return ''
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+}
+
+const BUILTIN_STYLE_KEYS: Record<string, string> = {
+  editorial: 'editing_style.editorial.name',
+  street: 'editing_style.street.name',
+  news: 'editing_style.news.name',
+  cinema: 'editing_style.cinema.name',
+  classic: 'editing_style.classic.name',
+}
+
+function styleDisplayName(htmlTemplate: string | undefined): string {
+  if (!htmlTemplate) return t('自动匹配')
+  if (htmlTemplate in BUILTIN_STYLE_KEYS) return t(BUILTIN_STYLE_KEYS[htmlTemplate])
+  return htmlTemplate
+}
+
+function portraitStyleDisplayName(portraitStyle: string | undefined): string {
+  if (portraitStyle === 'interview') return t('访谈式（人物窗口）')
+  if (portraitStyle === 'podcast') return t('播客式（满屏）')
+  return t('自动匹配')
+}
+
 const YOUTUBE_LONG_MIN_SEC = 180
 
 function longFormNotice(durationSec: number | null, platforms: string[]) {
@@ -226,6 +253,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   }, [assist])
   const [platforms, setPlatforms] = useState<string[]>(restored?.platforms || initialPlatforms.current.platforms)
   const autoEditFlag = useFlag('studio_auto_edit_v1') === true
+  const oneClickLauncher = useFlag('studio_one_click_launcher_v1') === true
   const [workflowMode, setWorkflowMode] = useState<'clip' | 'auto_edit'>(restored?.workflowMode || 'clip')
   const [motionSkin, setMotionSkin] = useState<'kinetic_frameless' | 'warm_paper_collage' | 'swiss_editorial'>(restored?.motionSkin || 'kinetic_frameless')
   const [preferences, setPreferences] = useState(false)
@@ -484,6 +512,18 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     void promise.finally(() => { if (inspectInFlight.current?.promise === promise) inspectInFlight.current = null })
     return promise
   }
+  const runInspectRef = useRef(runInspect)
+  runInspectRef.current = runInspect
+  useEffect(() => {
+    if (source !== 'link' || busy || blocked || analysisBlocked) return
+    const extracted = parseImportUrl(url)
+    if (!extracted || !importUrlKind(extracted)) return
+    if (previewUrlRef.current === extracted && previewBrowserRef.current === (browser || '')) return
+    const timer = window.setTimeout(() => {
+      void runInspectRef.current(extracted, 'paste')
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [url, source, browser, busy, blocked, analysisBlocked])
   const needsPreviewTranscriptionInstall = !!(
     urlPreview?.preview_route === 'local_transcription'
     && readiness?.checks?.transcription?.ok === false
@@ -726,6 +766,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const [batchActive, setBatchActive] = useState(() => batchSession.items.length > 0)
   const [remoteQueue, setRemoteQueue] = useState<DurableImportQueue | null>(null)
   const [remoteQueueRevision, setRemoteQueueRevision] = useState(0)
+  const [styleOpen, setStyleOpen] = useState(false)
   useEffect(() => {
     if (!readiness?.persistent_batch_import) return
     let active = true
@@ -803,11 +844,239 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       </div>
     </section>{persistentQueueBanner}</>
   }
+  const portraitChosen = platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform))
+  const styleSourceKey = effectiveSource === 'file'
+    ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : null)
+    : (url.trim() ? `url:${url.trim()}` : null)
+  const platformPillText = platforms.length <= 1
+    ? platformLabel(platforms[0] || 'douyin')
+    : `${platformLabel(platforms[0])} +${platforms.length - 1}`
+  const stylePillText = t('风格：{{name}}', {
+    name: templatesOn ? styleDisplayName(options.html_template) : portraitStyleDisplayName(options.portrait_style),
+  })
+  const customOptionsCount = [
+    Boolean(options.instruction.trim()),
+    Boolean(subtitle),
+    Boolean(browser),
+    options.goal !== 'auto',
+    options.language !== 'source',
+    options.duration != null,
+    options.aspect != null,
+  ].filter(Boolean).length
+  const hidePrimaryCta = source === 'link'
+    && Boolean(urlPreview)
+    && (needsPreviewTranscriptionInstall || shouldSuggestFirstWindow(hasSuccessHistory(), urlPreview?.duration ?? null))
+
+  if (!oneClickLauncher) {
+    return <section className="ac-creative-import">
+      <h1 className="ac-title">{t("放入视频，直接生成可发布成片。")}</h1>
+      <p className="studio-muted">{t("选择发布平台，AI 会自动挑选内容、完成剪辑与渲染。生成后可直接下载或继续编辑。")}</p>
+      <div className="studio-import-box">
+        {autoEditFlag && <div className="studio-row" style={{ marginBottom: 8, gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Segmented ariaLabel={t('studio.autoEdit.title')} value={workflowMode} onChange={v => { if (!busy) setWorkflowMode(v as 'clip' | 'auto_edit') }}
+            options={[
+              { value: 'clip', label: t('studio.mode.clip') },
+              { value: 'auto_edit', label: t('studio.autoEdit.title') },
+            ]} />
+          {workflowMode === 'auto_edit' && <Select
+            size="small"
+            disabled={busy}
+            aria-label={t('studio.autoEdit.skinLabel')}
+            value={motionSkin}
+            onChange={v => setMotionSkin(v)}
+            style={{ minWidth: 168 }}
+            options={[
+              { value: 'kinetic_frameless', label: t('studio.autoEdit.skin.kinetic_frameless') },
+              { value: 'warm_paper_collage', label: t('studio.autoEdit.skin.warm_paper_collage') },
+              { value: 'swiss_editorial', label: t('studio.autoEdit.skin.swiss_editorial') },
+            ]}
+          />}
+        </div>}
+        {dropZone ? <>
+          {activeRemote ? <div className="replay-selected-card">
+            <div className="replay-selected-info">
+              <strong>{activeRemote.title}</strong>
+              <span>{activeRemote.kind === 'obs' ? 'OBS Studio' : 'Twitch'}</span>
+            </div>
+            <Btn size="sm" disabled={busy} onClick={() => setRemote(undefined)}>{t('移除')}</Btn>
+          </div> : <div className={`ac-dropzone${dragging ? ' is-hot' : ''}`} onDragEnter={event => { event.preventDefault(); setDragging(true) }} onDragOver={event => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
+            <p className="ac-dropzone-title">{t('把链接或视频放在这里')}</p>
+            <p className="ac-dropzone-hint">{t('batchImport.dropHint')}</p>
+            <label className="studio-field ac-dropzone-field"><span className="studio-sr">{t("视频链接")}</span><textarea placeholder={t("粘贴 B 站或 YouTube 视频链接")} value={url} onChange={event => { setPending(null); clearPreview(); setUrl(event.target.value); if (event.target.value) { setFile(null); setSource('link') } }} onBlur={event => { const value = event.target.value.trim(); if (importUrlKind(value)) void runInspect(value, 'blur') }} disabled={busy}/></label>
+            {file && <p className="ac-dropzone-file"><span>{file.name}</span><button type="button" className="studio-link" disabled={busy} onClick={() => setFile(null)}>{t('移除')}</button></p>}
+            <label className="studio-link ac-dropzone-file-label">{t('batchImport.choose')}<input type="file" multiple aria-label={t("视频文件")} accept="video/mp4,video/webm,video/quicktime,.mkv,.avi,.m4v,.flv,.ts,.mts,.m2ts,.mpg,.mpeg,.wmv" disabled={busy} onChange={event => { const picked = [...(event.target.files || [])]; event.target.value = ''; pickVideos(picked) }}/></label>
+          </div>}
+          <div style={{ marginTop: 10 }}>{replayPicker}</div>
+        </> : <>
+          <div className="studio-row"><Segmented ariaLabel={t("导入来源")} value={source} onChange={v => {
+            if (busy || v === source) return
+            clearPreview(); setPending(null)
+            if (v !== 'replay') { setRemote(undefined); if (replayFile.current?.file === file) { replayFile.current = null; setFile(null) } }
+            if (v === 'replay') { previewTicket.current++; setPreviewLoading(false) }
+            setSource(v)
+          }} options={[{value:'link',label:t("链接导入")},{value:'file',label:t("文件导入")},{value:'replay',label:<ReplayTabLabel active={source === 'replay'} />}]}/></div>
+          {source === 'link' ? <label className="studio-field"><span className="studio-sr">{t("视频链接")}</span><textarea placeholder={t("粘贴 B 站或 YouTube 视频链接")} value={url} onChange={e=>{ setPending(null); clearPreview(); setUrl(e.target.value) }} onBlur={e => { const value = e.target.value.trim(); if (importUrlKind(value)) void runInspect(value, 'blur') }} onPaste={event => { const text = event.clipboardData.getData('text'); const extracted = parseImportUrl(text); if (extracted && importUrlKind(extracted)) { if (shouldAutoStart(pasteFlag, 'paste')) { event.preventDefault(); arm('paste', { url: extracted }) } else { void runInspect(extracted, 'paste') } } }} disabled={busy}/></label>
+            : source === 'file' ? (
+              <div className="studio-file">
+                <input type="file" multiple hidden ref={videoInput} aria-label={t('视频文件')}
+                  accept="video/mp4,video/webm,video/quicktime,.mkv,.avi,.m4v,.flv,.ts,.mts,.m2ts,.mpg,.mpeg,.wmv" disabled={busy}
+                  onChange={event => {
+                    const picked = [...(event.currentTarget.files || [])]
+                    event.currentTarget.value = ''
+                    pickVideos(picked)
+                  }} />
+                {file && <span className="studio-file-name" title={file.name} role="status">{file.name}</span>}
+                <Btn size="sm" disabled={busy} aria-describedby="studio-video-formats" onClick={() => videoInput.current?.click()}>
+                  {file ? t('换一个视频') : t('选择一段视频')}
+                </Btn>
+                <small id="studio-video-formats">MP4 / MOV / MKV / WEBM / AVI</small>
+              </div>
+            ) : selectedReplayTitle ? (
+              <div className="replay-selected-card">
+                <div className="replay-selected-info">
+                  <strong title={selectedReplayTitle}>{selectedReplayTitle}</strong>
+                  <span>{replayOriginName(replayOrigin)}</span>
+                </div>
+                <Btn size="sm" disabled={busy} onClick={() => { setRemote(undefined); replayFile.current = null; setFile(null); setError('') }}>{t('换一场')}</Btn>
+              </div>
+            ) : (
+              <LiveReplayPicker inline {...replayHandlers} />
+            )}
+        </>}
+        {(source !== 'replay' || !!selectedReplayTitle) && <div className="studio-source-subtitles">
+          <input type="file" accept=".srt" hidden ref={subtitleInput} aria-label={t('已有字幕')} disabled={busy}
+            onChange={event => { attachSubtitle(event.target.files?.[0]); event.target.value = '' }} />
+          {needsSourceTranscript && recovery.phase === 'idle' && <span>{t('选择字幕来源')}</span>}
+          {subtitleLabel && <span role="status">{t('将使用 {{name}}', { name: subtitleLabel })}</span>}
+          <Btn size="sm" disabled={busy} onClick={() => subtitleInput.current?.click()}>{t(subtitle ? '更换字幕' : '上传 SRT 字幕')}</Btn>
+          {needsSourceTranscript && recovery.phase === 'idle' && <>
+            {transcriber?.repair === 'install_whisper' && <Btn size="sm" disabled={busy}
+              onClick={() => { resumeSubmit.current = false; recover.open(transcriber.code, transcriber.model) }}>{t('本机转写')}</Btn>}
+            <Btn size="sm" disabled={busy} onClick={() => openSettings(CLOUD_TRANSCRIPTION_DESTINATION)}>{t('改用云端转写')}</Btn>
+          </>}
+          {subtitle && <Btn size="sm" variant="text" disabled={busy} onClick={() => setSubtitle(null)}>{t('移除')}</Btn>}
+        </div>}
+        {templatesOn && visualOn && portraitChosen && <StyleProbeLine sourceKey={styleSourceKey} />}
+        {remembered ? <div className="ac-platform-line"><p>{t('为 {{names}} 制作', { names })}</p><button type="button" className="studio-link" disabled={busy} onClick={() => setPlatformOpen(open => !open)}>{t('改')}</button></div> : null}
+        {(!remembered || platformOpen) && <PlatformPicker value={platforms} onChange={changePlatforms} disabled={busy}/>}
+        {templatesOn && portraitChosen && <TemplatePicker visual={visualOn} disabled={busy} value={options.html_template} sourceKey={styleSourceKey} url={url} file={file} sourceKind={effectiveSource === 'file' ? (file ? 'file' : 'none') : (url.trim() ? 'link' : 'none')} onChange={(html_template: HtmlTemplateChoice) => setOptions({...options, html_template})}/>}
+        {!templatesOn && portraitChosen && <div className="studio-field"><span>{t('竖版版式')}</span><Select aria-label={t('竖版版式')} disabled={busy} value={options.portrait_style || 'auto'} options={[{value:'auto',label:t('按平台默认')},{value:'interview',label:t('访谈式（人物窗口）')},{value:'podcast',label:t('播客式（满屏）')}]} onChange={portrait_style=>setOptions({...options,portrait_style})}/><small>{t('仅调整竖版布局，字幕与发布文案语言仍按平台。')}</small></div>}
+        {templatesOn && options.html_template === 'classic' && portraitChosen && <div className="studio-field"><span>{t('竖版版式')}</span><Select aria-label={t('竖版版式')} disabled={busy} value={options.portrait_style || 'auto'} options={[{value:'auto',label:t('按平台默认')},{value:'interview',label:t('访谈式（人物窗口）')},{value:'podcast',label:t('播客式（满屏）')}]} onChange={portrait_style=>setOptions({...options,portrait_style})}/><small>{t('仅调整竖版布局，字幕与发布文案语言仍按平台。')}</small></div>}
+        <OutputCaptionsSwitch label={t('成片显示字幕')} hint={t('关闭后成片不带字幕。标题只在封面上，不会烧进视频。')} />
+        <OutputBrandingSwitch label={t('自动添加品牌片尾')} hint={t('默认开启，为自动成片及修改后的导出添加 1.8 秒 AutoClip 动画。关闭后不影响已生成的视频。')} />
+        <details className="studio-details"><summary>{t("有特别要求？（选填）")}</summary><label className="studio-field"><span className="studio-sr">{t("制作要求")}</span><input aria-label={t("制作要求")} placeholder={t("例如：保留完整观点或挑战过程")} maxLength={1000} value={options.instruction} disabled={busy} onChange={e=>setOptions({...options,instruction:e.target.value})}/></label></details>
+        {issues.length > 0 && <div className="studio-readiness" role="status">
+          {issues.map(item => <div className="studio-readiness-row" key={item.key}>
+            <StatusDot tone={item.code === 'whisper_installing' || item.code === 'whisper_model_downloading' ? 'accent' : 'muted'} label={issueCopy(item)} />
+            {item.repair !== 'none' && <Btn size="sm" disabled={busy || repairing} loading={repairing && item.repair === 'install_whisper'} onClick={() => void repair(item)}>{repairLabel(item)}</Btn>}
+          </div>)}
+        </div>}
+        {effectiveSource === 'file' && !!file && !subtitle && typeof longGate.durationSec === 'number' && longGate.durationSec > FIRST_WINDOW_END_SEC && !String(transcriber?.code || '').startsWith('cloud') && !shouldSuggestFirstWindow(hasSuccessHistory(), longGate.durationSec) && (
+          <div className="studio-url-preview" role="status" data-testid="file-long-local-asr-tip">
+            <p className="studio-url-preview-warn" role="note">{t('视频超过 30 分钟且需要本地转写，低配电脑耗时较长；可先处理前 30 分钟，或在设置中改用 base 模型 / 云端转写。')}</p>
+            <div className="studio-actions studio-url-preview-actions">
+              <Btn size="sm" variant="default" disabled={busy || !settled} data-testid="file-long-local-window-partial" onClick={() => {
+                firstWindowDecided.current = true
+                sourceWindowOverride.current = { start: 0, end: FIRST_WINDOW_END_SEC }
+                setOptions(prev => ({ ...prev, source_window: { start: 0, end: FIRST_WINDOW_END_SEC } }))
+                setPending(null)
+                void submit('button', undefined, true)
+              }}>{t('只处理前 30 分钟')}</Btn>
+            </div>
+          </div>
+        )}
+        {(source === 'link' && (previewLoading || urlPreview)) && <UrlPreview
+          preview={urlPreview}
+          loading={previewLoading}
+          busy={busy}
+          settled={settled}
+          needsTranscriptionInstall={needsPreviewTranscriptionInstall}
+          installing={repairing}
+          suggestFirstWindow={shouldSuggestFirstWindow(hasSuccessHistory(), urlPreview?.duration ?? null)}
+          onInstallTranscription={() => {
+            const check = readiness?.checks?.transcription
+            resumeSubmit.current = false
+            setError('')
+            recover.open(check?.code || 'whisper_not_installed', check?.model)
+            void recover.install()
+          }}
+          onConfirmFirstWindow={() => {
+            firstWindowDecided.current = true
+            sourceWindowOverride.current = { start: 0, end: FIRST_WINDOW_END_SEC }
+            setOptions(prev => ({ ...prev, source_window: { start: 0, end: FIRST_WINDOW_END_SEC } }))
+            setPending(null)
+            void submit('button', undefined, true)
+          }}
+          onConfirmFull={() => {
+            firstWindowDecided.current = true
+            sourceWindowOverride.current = null
+            setOptions(prev => ({ ...prev, source_window: null }))
+            setPending(null)
+            void submit('button', undefined, true)
+          }}
+          onDismiss={() => { clearPreview(); setUrl(''); setPending(null); firstWindowDecided.current = false }}
+        />}
+        {platforms.includes('youtube_long') && <p className="studio-muted" role="note">{longFormNotice(longGate.durationSec, platforms)}</p>}
+        {assist && <details className="studio-details" open><summary>{t("下载遇到登录限制时")}</summary><BrowserCookieControl assist browser={browser} busy={busy} onChange={setBrowser} selectRef={browserRef} /></details>}
+        {pending && <div className="ac-undo" role="status"><span>{t('即将开始制作。')}</span><button type="button" className="ac-undo-action" onClick={undo}>{t('撤销')}</button></div>}
+        <div className="studio-row studio-import-bottom"><div><span className="studio-muted">{t('会按所选平台自动制作，数量由素材内容决定。')}</span>{!hidePreferences && <button className="studio-link studio-preferences-link" disabled={busy} onClick={()=>setPreferences(true)}>{t("高级偏好")}</button>}</div>{!hidePrimaryCta && <Btn variant="cta" disabled={!settled} loading={busy} onClick={() => submit('button')}>{!settled ? t('正在确认导入条件…') : busy && activeRemote ? t('channels.directWorking') : busy ? t("正在生成") : replayOrigin ? t("replays.generate") : t("生成成片")}</Btn>}</div>
+        <TranscriptionGatePrompt state={recovery} busy={busy} onInstall={() => recover.install()} onRetry={() => recover.retry()} onContinue={() => continueAfterRecovery(null)} navigate={openSettings} onAttach={() => subtitleInput.current?.click()}/>
+        {error&&<p className="studio-error" role="alert">{error}</p>}
+      </div>
+      {persistentQueueBanner}
+      <Dialog open={preferences} onClose={()=>setPreferences(false)} title={t("制作偏好")} description={t("默认由 AI 匹配。你指定的选项优先，生成后也可以修改。")} footer={<div className="studio-actions"><Btn onClick={()=>{setOptions({...defaultImportOptions,instruction:options.instruction});setSubtitle(null);setBrowser('')}}>{t("恢复自动")}</Btn><Btn variant="cta" onClick={()=>setPreferences(false)}>{t("完成")}</Btn></div>}>
+        <ImportPreferences value={options} onChange={setOptions}/>
+        {source==='link'&&<details className="studio-details"><summary>{t("下载遇到登录限制时")}</summary><BrowserCookieControl browser={browser} busy={busy} onChange={setBrowser} assist={false} /></details>}
+      </Dialog>
+      <Dialog open={longGate.open} onClose={() => setLongGate(prev => ({ ...prev, open: false }))} title={t('YouTube 横屏')} description={youtubeLongOnlyTooShort ? <>{longFormNotice(longGate.durationSec, platforms)} {t('请再选一个其他平台。')}</> : longFormNotice(longGate.durationSec, platforms)} footer={youtubeLongOnlyTooShort ? <div className="studio-actions"><Btn onClick={() => setLongGate(prev => ({ ...prev, open: false }))}>{t('知道了')}</Btn></div> : <div className="studio-actions"><Btn onClick={() => setLongGate(prev => ({ ...prev, open: false }))}>{t('取消')}</Btn><Btn variant="cta" onClick={() => { const trigger = longGate.trigger || 'button'; setLongGate(prev => ({ ...prev, open: false })); void submit(trigger, undefined, true) }}>{t('确认并开始')}</Btn></div>} />
+      <Dialog open={firstWindowGate.open} onClose={() => setFirstWindowGate(prev => ({ ...prev, open: false }))} title={t('首次素材建议')} description={t('第一次建议先试 30 分钟以内，确认模型配置没问题')} footer={<div className="studio-actions" data-testid="t2-first-window-dialog"><Btn onClick={() => setFirstWindowGate(prev => ({ ...prev, open: false }))}>{t('取消')}</Btn><Btn onClick={() => { firstWindowDecided.current = true; sourceWindowOverride.current = null; setOptions(prev => ({ ...prev, source_window: null })); setFirstWindowGate(prev => ({ ...prev, open: false })); void submit(firstWindowGate.trigger || 'button', undefined, true) }}>{t('处理全片')}</Btn><Btn variant="cta" onClick={() => { firstWindowDecided.current = true; sourceWindowOverride.current = { start: 0, end: FIRST_WINDOW_END_SEC }; setOptions(prev => ({ ...prev, source_window: { start: 0, end: FIRST_WINDOW_END_SEC } })); setFirstWindowGate(prev => ({ ...prev, open: false })); void submit(firstWindowGate.trigger || 'button', undefined, true) }}>{t('只处理前 30 分钟')}</Btn></div>} />
+    </section>
+  }
+
   return <section className="ac-creative-import">
     <h1 className="ac-title">{t("放入视频，直接生成可发布成片。")}</h1>
-    <p className="studio-muted">{t("选择发布平台，AI 会自动挑选内容、完成剪辑与渲染。生成后可直接下载或继续编辑。")}</p>
-    <div className="studio-import-box">
-      {autoEditFlag && <div className="studio-row" style={{ marginBottom: 8, gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+    <p className="studio-muted ac-launcher-subtitle">{t("选择发布平台，AI 会自动挑选内容、完成剪辑与渲染。生成后可直接下载或继续编辑。")}</p>
+    <div
+      className={`studio-import-box ac-launcher ac-dropzone${dragging ? ' is-dragging is-hot' : ''}`}
+      data-testid="one-click-launcher"
+      onDragEnter={event => { event.preventDefault(); setDragging(true) }}
+      onDragOver={event => { event.preventDefault(); setDragging(true) }}
+      onDragLeave={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+      }}
+      onDrop={onDrop}
+    >
+      <input
+        type="file"
+        multiple
+        hidden
+        ref={videoInput}
+        aria-label={t('视频文件')}
+        accept="video/mp4,video/webm,video/quicktime,.mkv,.avi,.m4v,.flv,.ts,.mts,.m2ts,.mpg,.mpeg,.wmv"
+        disabled={busy}
+        onChange={event => {
+          const picked = [...(event.currentTarget.files || [])]
+          event.currentTarget.value = ''
+          pickVideos(picked)
+        }}
+      />
+      <input
+        type="file"
+        accept=".srt"
+        hidden
+        ref={subtitleInput}
+        aria-label={t('已有字幕')}
+        disabled={busy}
+        onChange={event => { attachSubtitle(event.target.files?.[0]); event.target.value = '' }}
+      />
+
+      {dragging && (
+        <div className="ac-launcher-drop-overlay" aria-hidden="true">
+          <span>{t('松开鼠标以导入视频')}</span>
+        </div>
+      )}
+
+      {autoEditFlag && <div className="studio-row ac-launcher-mode-bar">
         <Segmented ariaLabel={t('studio.autoEdit.title')} value={workflowMode} onChange={v => { if (!busy) setWorkflowMode(v as 'clip' | 'auto_edit') }}
           options={[
             { value: 'clip', label: t('studio.mode.clip') },
@@ -827,99 +1096,143 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           ]}
         />}
       </div>}
-      {dropZone ? <>
-        {activeRemote ? <div className="replay-selected-card">
-          <div className="replay-selected-info">
-            <strong>{activeRemote.title}</strong>
-            <span>{activeRemote.kind === 'obs' ? 'OBS Studio' : 'Twitch'}</span>
+
+      {source === 'replay' && !selectedReplayTitle ? (
+        <div className="ac-launcher-replay-panel">
+          <div className="ac-launcher-replay-head">
+            <strong>{t('直播回放')}</strong>
+            <Btn size="sm" variant="text" disabled={busy} onClick={() => { setSource('link'); setRemote(undefined) }}>{t('返回')}</Btn>
           </div>
-          <Btn size="sm" disabled={busy} onClick={() => setRemote(undefined)}>{t('移除')}</Btn>
-        </div> : <div className={`ac-dropzone${dragging ? ' is-hot' : ''}`} onDragEnter={event => { event.preventDefault(); setDragging(true) }} onDragOver={event => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
-          <p className="ac-dropzone-title">{t('把链接或视频放在这里')}</p>
-          <p className="ac-dropzone-hint">{t('batchImport.dropHint')}</p>
-          <label className="studio-field ac-dropzone-field"><span className="studio-sr">{t("视频链接")}</span><textarea placeholder={t("粘贴 B 站或 YouTube 视频链接")} value={url} onChange={event => { setPending(null); clearPreview(); setUrl(event.target.value); if (event.target.value) { setFile(null); setSource('link') } }} onBlur={event => { const value = event.target.value.trim(); if (importUrlKind(value)) void runInspect(value, 'blur') }} disabled={busy}/></label>
-          {file && <p className="ac-dropzone-file"><span>{file.name}</span><button type="button" className="studio-link" disabled={busy} onClick={() => setFile(null)}>{t('移除')}</button></p>}
-          <label className="studio-link ac-dropzone-file-label">{t('batchImport.choose')}<input type="file" multiple aria-label={t("视频文件")} accept="video/mp4,video/webm,video/quicktime,.mkv,.avi,.m4v,.flv,.ts,.mts,.m2ts,.mpg,.mpeg,.wmv" disabled={busy} onChange={event => { const picked = [...(event.target.files || [])]; event.target.value = ''; pickVideos(picked) }}/></label>
-        </div>}
-        <div style={{ marginTop: 10 }}>{replayPicker}</div>
-      </> : <>
-        <div className="studio-row"><Segmented ariaLabel={t("导入来源")} value={source} onChange={v => {
-          if (busy || v === source) return
-          clearPreview(); setPending(null)
-          if (v !== 'replay') { setRemote(undefined); if (replayFile.current?.file === file) { replayFile.current = null; setFile(null) } }
-          if (v === 'replay') { previewTicket.current++; setPreviewLoading(false) }
-          setSource(v)
-        }} options={[{value:'link',label:t("链接导入")},{value:'file',label:t("文件导入")},{value:'replay',label:<ReplayTabLabel active={source === 'replay'} />}]}/></div>
-        {source === 'link' ? <label className="studio-field"><span className="studio-sr">{t("视频链接")}</span><textarea placeholder={t("粘贴 B 站或 YouTube 视频链接")} value={url} onChange={e=>{ setPending(null); clearPreview(); setUrl(e.target.value) }} onBlur={e => { const value = e.target.value.trim(); if (importUrlKind(value)) void runInspect(value, 'blur') }} onPaste={event => { const text = event.clipboardData.getData('text'); if (importUrlKind(text) && shouldAutoStart(pasteFlag, 'paste')) { event.preventDefault(); arm('paste', { url: text.trim() }) } }} disabled={busy}/></label>
-          : source === 'file' ? (
-            <div className="studio-file">
-              <input type="file" multiple hidden ref={videoInput} aria-label={t('视频文件')}
-                accept="video/mp4,video/webm,video/quicktime,.mkv,.avi,.m4v,.flv,.ts,.mts,.m2ts,.mpg,.mpeg,.wmv" disabled={busy}
-                onChange={event => {
-                  const picked = [...(event.currentTarget.files || [])]
-                  event.currentTarget.value = ''
-                  pickVideos(picked)
-                }} />
-              {file && <span className="studio-file-name" title={file.name} role="status">{file.name}</span>}
-              <Btn size="sm" disabled={busy} aria-describedby="studio-video-formats" onClick={() => videoInput.current?.click()}>
-                {file ? t('换一个视频') : t('选择一段视频')}
-              </Btn>
-              <small id="studio-video-formats">MP4 / MOV / MKV / WEBM / AVI</small>
-            </div>
-          ) : selectedReplayTitle ? (
-            <div className="replay-selected-card">
-              <div className="replay-selected-info">
-                <strong title={selectedReplayTitle}>{selectedReplayTitle}</strong>
-                <span>{replayOriginName(replayOrigin)}</span>
-              </div>
-              <Btn size="sm" disabled={busy} onClick={() => { setRemote(undefined); replayFile.current = null; setFile(null); setError('') }}>{t('换一场')}</Btn>
+          <LiveReplayPicker inline {...replayHandlers} />
+        </div>
+      ) : (
+        <div className="ac-launcher-input-area">
+          {source === 'replay' && selectedReplayTitle ? (
+            <div className="ac-launcher-file-chip" role="status">
+              <span className="ac-launcher-chip-icon" aria-hidden="true">◉</span>
+              <strong className="ac-launcher-chip-name" title={selectedReplayTitle}>{selectedReplayTitle}</strong>
+              <span className="ac-launcher-chip-meta">{replayOriginName(replayOrigin)}</span>
+              <button
+                type="button"
+                className="ac-launcher-chip-action"
+                disabled={busy}
+                onClick={() => { setRemote(undefined); replayFile.current = null; setFile(null); setError('') }}
+              >{t('换一场')}</button>
+              <button
+                type="button"
+                className="ac-launcher-chip-remove"
+                aria-label={t('移除')}
+                disabled={busy}
+                onClick={() => { setRemote(undefined); replayFile.current = null; setFile(null); setSource('link'); setError('') }}
+              >×</button>
             </div>
           ) : (
-            <LiveReplayPicker inline {...replayHandlers} />
+            <>
+              <div className="ac-launcher-textarea-wrap">
+                <label className="ac-launcher-field">
+                  <span className="studio-sr">{t("视频链接")}</span>
+                  <textarea
+                    rows={2}
+                    placeholder={t("粘贴 B 站 / YouTube 链接，或拖拽本地视频到这里")}
+                    value={url}
+                    onChange={event => {
+                      setPending(null)
+                      clearPreview()
+                      setUrl(event.target.value)
+                      if (event.target.value) { setFile(null); setSource('link') }
+                    }}
+                    onBlur={event => {
+                      const value = event.target.value.trim()
+                      if (importUrlKind(value)) void runInspect(value, 'blur')
+                    }}
+                    onPaste={event => {
+                      const text = event.clipboardData.getData('text')
+                      const extracted = parseImportUrl(text)
+                      if (extracted && importUrlKind(extracted)) {
+                        if (shouldAutoStart(pasteFlag, 'paste')) {
+                          event.preventDefault()
+                          arm('paste', { url: extracted })
+                        } else {
+                          void runInspect(extracted, 'paste')
+                        }
+                      }
+                    }}
+                    onKeyDown={event => {
+                      if (event.key === 'Enter' && (!event.shiftKey || event.metaKey || event.ctrlKey)) {
+                        if ((url.trim() || file || activeRemote) && !busy && settled) {
+                          event.preventDefault()
+                          void submit('button')
+                        }
+                      }
+                    }}
+                    disabled={busy}
+                  />
+                </label>
+                <div className="ac-launcher-quick-sources">
+                  <button
+                    type="button"
+                    className="ac-launcher-source-btn"
+                    data-testid="launcher-local-file-btn"
+                    disabled={busy}
+                    onClick={() => videoInput.current?.click()}
+                  >{t('本地文件')}</button>
+                  <button
+                    type="button"
+                    className="ac-launcher-source-btn"
+                    data-testid="launcher-replay-btn"
+                    disabled={busy}
+                    onClick={() => {
+                      if (busy) return
+                      try { localStorage.setItem(REPLAY_TAB_SEEN_KEY, '1') } catch { /* ignore */ }
+                      clearPreview(); setPending(null)
+                      previewTicket.current++; setPreviewLoading(false)
+                      setSource('replay')
+                    }}
+                  ><ReplayTabLabel active={false} /></button>
+                </div>
+              </div>
+
+              {(file || subtitle) && (
+                <div className="ac-launcher-chips">
+                  {file && (
+                    <div className="ac-launcher-file-chip" data-testid="launcher-file-chip" role="status">
+                      <span className="ac-launcher-chip-icon" aria-hidden="true">▶</span>
+                      <span className="ac-launcher-chip-name" title={file.name}>{file.name}</span>
+                      {file.size > 0 && <span className="ac-launcher-chip-meta">{formatFileSize(file.size)}</span>}
+                      <button
+                        type="button"
+                        className="ac-launcher-chip-action"
+                        disabled={busy}
+                        onClick={() => videoInput.current?.click()}
+                      >{t('换一个视频')}</button>
+                      <button
+                        type="button"
+                        className="ac-launcher-chip-remove"
+                        aria-label={t('移除')}
+                        disabled={busy}
+                        onClick={() => { setFile(null); setSource('link') }}
+                      >×</button>
+                    </div>
+                  )}
+                  {subtitle && (
+                    <div className="ac-launcher-file-chip ac-launcher-file-chip--srt" role="status">
+                      <span className="ac-launcher-chip-name" title={subtitle.name}>{t('将使用 {{name}}', { name: subtitle.name })}</span>
+                      <button
+                        type="button"
+                        className="ac-launcher-chip-remove"
+                        aria-label={t('移除')}
+                        disabled={busy}
+                        onClick={() => setSubtitle(null)}
+                      >×</button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
           )}
-      </>}
-      {(source !== 'replay' || !!selectedReplayTitle) && <div className="studio-source-subtitles">
-        <input type="file" accept=".srt" hidden ref={subtitleInput} aria-label={t('已有字幕')} disabled={busy}
-          onChange={event => { attachSubtitle(event.target.files?.[0]); event.target.value = '' }} />
-        {needsSourceTranscript && recovery.phase === 'idle' && <span>{t('选择字幕来源')}</span>}
-        {subtitleLabel && <span role="status">{t('将使用 {{name}}', { name: subtitleLabel })}</span>}
-        <Btn size="sm" disabled={busy} onClick={() => subtitleInput.current?.click()}>{t(subtitle ? '更换字幕' : '上传 SRT 字幕')}</Btn>
-        {needsSourceTranscript && recovery.phase === 'idle' && <>
-          {transcriber?.repair === 'install_whisper' && <Btn size="sm" disabled={busy}
-            onClick={() => { resumeSubmit.current = false; recover.open(transcriber.code, transcriber.model) }}>{t('本机转写')}</Btn>}
-          <Btn size="sm" disabled={busy} onClick={() => openSettings(CLOUD_TRANSCRIPTION_DESTINATION)}>{t('改用云端转写')}</Btn>
-        </>}
-        {subtitle && <Btn size="sm" variant="text" disabled={busy} onClick={() => setSubtitle(null)}>{t('移除')}</Btn>}
-      </div>}
-      {templatesOn && visualOn && platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)) && <StyleProbeLine sourceKey={effectiveSource === 'file' ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : null) : (url.trim() ? `url:${url.trim()}` : null)} />}
-      {remembered ? <div className="ac-platform-line"><p>{t('为 {{names}} 制作', { names })}</p><button type="button" className="studio-link" disabled={busy} onClick={() => setPlatformOpen(open => !open)}>{t('改')}</button></div> : null}
-      {(!remembered || platformOpen) && <PlatformPicker value={platforms} onChange={changePlatforms} disabled={busy}/>}
-      {templatesOn && platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)) && <TemplatePicker visual={visualOn} disabled={busy} value={options.html_template} sourceKey={effectiveSource === 'file' ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : null) : (url.trim() ? `url:${url.trim()}` : null)} url={url} file={file} sourceKind={effectiveSource === 'file' ? (file ? 'file' : 'none') : (url.trim() ? 'link' : 'none')} onChange={(html_template: HtmlTemplateChoice) => setOptions({...options, html_template})}/>}
-      {!templatesOn && platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)) && <div className="studio-field"><span>{t('竖版版式')}</span><Select aria-label={t('竖版版式')} disabled={busy} value={options.portrait_style || 'auto'} options={[{value:'auto',label:t('按平台默认')},{value:'interview',label:t('访谈式（人物窗口）')},{value:'podcast',label:t('播客式（满屏）')}]} onChange={portrait_style=>setOptions({...options,portrait_style})}/><small>{t('仅调整竖版布局，字幕与发布文案语言仍按平台。')}</small></div>}
-      {templatesOn && options.html_template === 'classic' && platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)) && <div className="studio-field"><span>{t('竖版版式')}</span><Select aria-label={t('竖版版式')} disabled={busy} value={options.portrait_style || 'auto'} options={[{value:'auto',label:t('按平台默认')},{value:'interview',label:t('访谈式（人物窗口）')},{value:'podcast',label:t('播客式（满屏）')}]} onChange={portrait_style=>setOptions({...options,portrait_style})}/><small>{t('仅调整竖版布局，字幕与发布文案语言仍按平台。')}</small></div>}
-      <OutputCaptionsSwitch label={t('成片显示字幕')} hint={t('关闭后成片不带字幕。标题只在封面上，不会烧进视频。')} />
-      <OutputBrandingSwitch label={t('自动添加品牌片尾')} hint={t('默认开启，为自动成片及修改后的导出添加 1.8 秒 AutoClip 动画。关闭后不影响已生成的视频。')} />
-      <details className="studio-details"><summary>{t("有特别要求？（选填）")}</summary><label className="studio-field"><span className="studio-sr">{t("制作要求")}</span><input aria-label={t("制作要求")} placeholder={t("例如：保留完整观点或挑战过程")} maxLength={1000} value={options.instruction} disabled={busy} onChange={e=>setOptions({...options,instruction:e.target.value})}/></label></details>
-      {issues.length > 0 && <div className="studio-readiness" role="status">
-        {issues.map(item => <div className="studio-readiness-row" key={item.key}>
-          <StatusDot tone={item.code === 'whisper_installing' || item.code === 'whisper_model_downloading' ? 'accent' : 'muted'} label={issueCopy(item)} />
-          {item.repair !== 'none' && <Btn size="sm" disabled={busy || repairing} loading={repairing && item.repair === 'install_whisper'} onClick={() => void repair(item)}>{repairLabel(item)}</Btn>}
-        </div>)}
-      </div>}
-      {effectiveSource === 'file' && !!file && !subtitle && typeof longGate.durationSec === 'number' && longGate.durationSec > FIRST_WINDOW_END_SEC && !String(transcriber?.code || '').startsWith('cloud') && !shouldSuggestFirstWindow(hasSuccessHistory(), longGate.durationSec) && (
-        <div className="studio-url-preview" role="status" data-testid="file-long-local-asr-tip">
-          <p className="studio-url-preview-warn" role="note">{t('视频超过 30 分钟且需要本地转写，低配电脑耗时较长；可先处理前 30 分钟，或在设置中改用 base 模型 / 云端转写。')}</p>
-          <div className="studio-actions studio-url-preview-actions">
-            <Btn size="sm" variant="default" disabled={busy || !settled} data-testid="file-long-local-window-partial" onClick={() => {
-              firstWindowDecided.current = true
-              sourceWindowOverride.current = { start: 0, end: FIRST_WINDOW_END_SEC }
-              setOptions(prev => ({ ...prev, source_window: { start: 0, end: FIRST_WINDOW_END_SEC } }))
-              setPending(null)
-              void submit('button', undefined, true)
-            }}>{t('只处理前 30 分钟')}</Btn>
-          </div>
         </div>
       )}
+
       {(source === 'link' && (previewLoading || urlPreview)) && <UrlPreview
         preview={urlPreview}
         loading={previewLoading}
@@ -951,18 +1264,200 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
         }}
         onDismiss={() => { clearPreview(); setUrl(''); setPending(null); firstWindowDecided.current = false }}
       />}
-      {platforms.includes('youtube_long') && <p className="studio-muted" role="note">{longFormNotice(longGate.durationSec, platforms)}</p>}
+
+      {needsSourceTranscript && recovery.phase === 'idle' && (
+        <div className="studio-source-subtitles ac-launcher-inline-gate">
+          <span>{t('选择字幕来源')}</span>
+          <Btn size="sm" disabled={busy} onClick={() => subtitleInput.current?.click()}>{t(subtitle ? '更换字幕' : '上传 SRT 字幕')}</Btn>
+          {transcriber?.repair === 'install_whisper' && <Btn size="sm" disabled={busy}
+            onClick={() => { resumeSubmit.current = false; recover.open(transcriber.code, transcriber.model) }}>{t('本机转写')}</Btn>}
+          <Btn size="sm" disabled={busy} onClick={() => openSettings(CLOUD_TRANSCRIPTION_DESTINATION)}>{t('改用云端转写')}</Btn>
+        </div>
+      )}
+
+      {issues.length > 0 && <div className="studio-readiness" role="status">
+        {issues.map(item => <div className="studio-readiness-row" key={item.key}>
+          <StatusDot tone={item.code === 'whisper_installing' || item.code === 'whisper_model_downloading' ? 'accent' : 'muted'} label={issueCopy(item)} />
+          {item.repair !== 'none' && <Btn size="sm" disabled={busy || repairing} loading={repairing && item.repair === 'install_whisper'} onClick={() => void repair(item)}>{repairLabel(item)}</Btn>}
+        </div>)}
+      </div>}
+
+      {effectiveSource === 'file' && !!file && !subtitle && typeof longGate.durationSec === 'number' && longGate.durationSec > FIRST_WINDOW_END_SEC && !String(transcriber?.code || '').startsWith('cloud') && !shouldSuggestFirstWindow(hasSuccessHistory(), longGate.durationSec) && (
+        <div className="studio-url-preview ac-launcher-preview" role="status" data-testid="file-long-local-asr-tip">
+          <p className="studio-url-preview-warn" role="note">{t('视频超过 30 分钟且需要本地转写，低配电脑耗时较长；可先处理前 30 分钟，或在设置中改用 base 模型 / 云端转写。')}</p>
+          <div className="studio-actions studio-url-preview-actions">
+            <Btn size="sm" variant="default" disabled={busy || !settled} data-testid="file-long-local-window-partial" onClick={() => {
+              firstWindowDecided.current = true
+              sourceWindowOverride.current = { start: 0, end: FIRST_WINDOW_END_SEC }
+              setOptions(prev => ({ ...prev, source_window: { start: 0, end: FIRST_WINDOW_END_SEC } }))
+              setPending(null)
+              void submit('button', undefined, true)
+            }}>{t('只处理前 30 分钟')}</Btn>
+          </div>
+        </div>
+      )}
+
+      {platforms.includes('youtube_long') && <p className="studio-muted ac-launcher-note" role="note">{longFormNotice(longGate.durationSec, platforms)}</p>}
       {assist && <details className="studio-details" open><summary>{t("下载遇到登录限制时")}</summary><BrowserCookieControl assist browser={browser} busy={busy} onChange={setBrowser} selectRef={browserRef} /></details>}
       {pending && <div className="ac-undo" role="status"><span>{t('即将开始制作。')}</span><button type="button" className="ac-undo-action" onClick={undo}>{t('撤销')}</button></div>}
-      <div className="studio-row studio-import-bottom"><div><span className="studio-muted">{t('会按所选平台自动制作，数量由素材内容决定。')}</span>{!hidePreferences && <button className="studio-link studio-preferences-link" disabled={busy} onClick={()=>setPreferences(true)}>{t("高级偏好")}</button>}</div>{!(source === 'link' && Boolean(urlPreview) && (needsPreviewTranscriptionInstall || shouldSuggestFirstWindow(hasSuccessHistory(), urlPreview?.duration ?? null))) && <Btn variant="cta" disabled={!settled} loading={busy} onClick={() => submit('button')}>{!settled ? t('正在确认导入条件…') : busy && activeRemote ? t('channels.directWorking') : busy ? t("正在生成") : replayOrigin ? t("replays.generate") : t("生成成片")}</Btn>}</div>
       <TranscriptionGatePrompt state={recovery} busy={busy} onInstall={() => recover.install()} onRetry={() => recover.retry()} onContinue={() => continueAfterRecovery(null)} navigate={openSettings} onAttach={() => subtitleInput.current?.click()}/>
-      {error&&<p className="studio-error" role="alert">{error}</p>}
+      {error && <p className="studio-error" role="alert">{error}</p>}
+
+      <div className="ac-launcher-toolbar" data-testid="launcher-toolbar">
+        <div className="ac-launcher-pills">
+          <button
+            type="button"
+            className="ac-launcher-pill"
+            data-testid="launcher-platform-pill"
+            title={names}
+            aria-haspopup="dialog"
+            aria-expanded={platformOpen}
+            disabled={busy}
+            onClick={() => setPlatformOpen(true)}
+          >
+            <span>{platformPillText}</span>
+            <span className="ac-launcher-caret" aria-hidden="true">▾</span>
+          </button>
+
+          {portraitChosen && (
+            <button
+              type="button"
+              className="ac-launcher-pill"
+              data-testid="launcher-style-pill"
+              aria-haspopup="dialog"
+              aria-expanded={styleOpen}
+              disabled={busy}
+              onClick={() => setStyleOpen(true)}
+            >
+              <span>{stylePillText}</span>
+              <span className="ac-launcher-caret" aria-hidden="true">▾</span>
+            </button>
+          )}
+
+          {!hidePreferences && (
+            <button
+              type="button"
+              className={`ac-launcher-pill${customOptionsCount > 0 ? ' is-customized' : ''}`}
+              data-testid="launcher-options-pill"
+              aria-haspopup="dialog"
+              aria-expanded={preferences}
+              disabled={busy}
+              onClick={() => setPreferences(true)}
+            >
+              <span aria-hidden="true">⚙</span>
+              <span>{t('偏好')}</span>
+              {customOptionsCount > 0 && <span className="ac-launcher-pill-badge">{customOptionsCount}</span>}
+            </button>
+          )}
+        </div>
+
+        <div className="ac-launcher-cta">
+          {!hidePrimaryCta && (
+            <Btn variant="cta" data-testid="launcher-submit-btn" disabled={!settled} loading={busy} onClick={() => submit('button')}>
+              {!settled ? t('正在确认导入条件…') : busy && activeRemote ? t('channels.directWorking') : busy ? t("正在生成") : replayOrigin ? t("replays.generate") : t("生成成片")}
+            </Btn>
+          )}
+        </div>
+      </div>
     </div>
     {persistentQueueBanner}
-    <Dialog open={preferences} onClose={()=>setPreferences(false)} title={t("制作偏好")} description={t("默认由 AI 匹配。你指定的选项优先，生成后也可以修改。")} footer={<div className="studio-actions"><Btn onClick={()=>{setOptions({...defaultImportOptions,instruction:options.instruction});setSubtitle(null);setBrowser('')}}>{t("恢复自动")}</Btn><Btn variant="cta" onClick={()=>setPreferences(false)}>{t("完成")}</Btn></div>}>
-      <ImportPreferences value={options} onChange={setOptions}/>
-      {source==='link'&&<details className="studio-details"><summary>{t("下载遇到登录限制时")}</summary><BrowserCookieControl browser={browser} busy={busy} onChange={setBrowser} assist={false} /></details>}
+
+    <Dialog
+      open={platformOpen}
+      onClose={() => setPlatformOpen(false)}
+      title={t('准备发布到哪里？')}
+      closable
+      closeLabel={t('关闭')}
+      className="ac-launcher-dialog ac-launcher-dialog--platforms"
+      footer={<div className="ac-launcher-dialog-foot is-end"><Btn variant="cta" onClick={() => setPlatformOpen(false)}>{t('完成')}</Btn></div>}
+    >
+      <PlatformPicker value={platforms} onChange={changePlatforms} disabled={busy} hideLegend />
     </Dialog>
+
+    <Dialog
+      open={styleOpen}
+      onClose={() => setStyleOpen(false)}
+      title={t('editing_style.title')}
+      closable
+      closeLabel={t('关闭')}
+      className="ac-launcher-dialog ac-launcher-dialog--wide"
+      footer={<div className="ac-launcher-dialog-foot is-end"><Btn variant="cta" onClick={() => setStyleOpen(false)}>{t('完成')}</Btn></div>}
+    >
+      {templatesOn && visualOn && portraitChosen && <StyleProbeLine sourceKey={styleSourceKey} />}
+      {templatesOn && portraitChosen && (
+        <TemplatePicker
+          visual={visualOn}
+          disabled={busy}
+          value={options.html_template}
+          sourceKey={styleSourceKey}
+          url={url}
+          file={file}
+          sourceKind={effectiveSource === 'file' ? (file ? 'file' : 'none') : (url.trim() ? 'link' : 'none')}
+          hideLegend
+          onChange={(html_template: HtmlTemplateChoice) => setOptions({ ...options, html_template })}
+        />
+      )}
+      {(!templatesOn || options.html_template === 'classic') && portraitChosen && (
+        <div className="studio-field">
+          <span>{t('竖版版式')}</span>
+          <Select
+            aria-label={t('竖版版式')}
+            disabled={busy}
+            value={options.portrait_style || 'auto'}
+            options={[
+              { value: 'auto', label: t('按平台默认') },
+              { value: 'interview', label: t('访谈式（人物窗口）') },
+              { value: 'podcast', label: t('播客式（满屏）') },
+            ]}
+            onChange={portrait_style => setOptions({ ...options, portrait_style })}
+          />
+          <small>{t('仅调整竖版布局，字幕与发布文案语言仍按平台。')}</small>
+        </div>
+      )}
+    </Dialog>
+
+    <Dialog
+      open={preferences}
+      onClose={() => setPreferences(false)}
+      title={t("制作偏好")}
+      description={t("默认由 AI 匹配。你指定的选项优先，生成后也可以修改。")}
+      closable
+      closeLabel={t('关闭')}
+      className="ac-launcher-dialog"
+      footer={
+        <div className="ac-launcher-dialog-foot">
+          <Btn onClick={() => { setOptions({ ...defaultImportOptions }); setSubtitle(null); setBrowser('') }}>{t("恢复自动")}</Btn>
+          <Btn variant="cta" onClick={() => setPreferences(false)}>{t("完成")}</Btn>
+        </div>
+      }
+    >
+      <label className="studio-field ac-launcher-instruction-field">
+        <span>{t("有特别要求？（选填）")}</span>
+        <input
+          aria-label={t("制作要求")}
+          placeholder={t("例如：保留完整观点或挑战过程")}
+          maxLength={1000}
+          value={options.instruction}
+          disabled={busy}
+          onChange={e => setOptions({ ...options, instruction: e.target.value })}
+        />
+      </label>
+      <div className="ac-launcher-srt-row">
+        <div className="ac-launcher-srt-info">
+          <b>{t('已有字幕')}</b>
+          <small>{subtitleLabel ? t('将使用 {{name}}', { name: subtitleLabel }) : t('可选：附带 SRT 字幕文件')}</small>
+        </div>
+        <div className="studio-actions">
+          <Btn size="sm" disabled={busy} onClick={() => subtitleInput.current?.click()}>{t(subtitle ? '更换字幕' : '上传 SRT 字幕')}</Btn>
+          {subtitle && <Btn size="sm" variant="text" disabled={busy} onClick={() => setSubtitle(null)}>{t('移除')}</Btn>}
+        </div>
+      </div>
+      <OutputCaptionsSwitch label={t('成片显示字幕')} hint={t('关闭后成片不带字幕。标题只在封面上，不会烧进视频。')} />
+      <OutputBrandingSwitch label={t('自动添加品牌片尾')} hint={t('默认开启，为自动成片及修改后的导出添加 1.8 秒 AutoClip 动画。关闭后不影响已生成的视频。')} />
+      <ImportPreferences value={options} onChange={setOptions} />
+      {source === 'link' && <details className="studio-details"><summary>{t("下载遇到登录限制时")}</summary><BrowserCookieControl browser={browser} busy={busy} onChange={setBrowser} assist={false} /></details>}
+    </Dialog>
+
     <Dialog open={longGate.open} onClose={() => setLongGate(prev => ({ ...prev, open: false }))} title={t('YouTube 横屏')} description={youtubeLongOnlyTooShort ? <>{longFormNotice(longGate.durationSec, platforms)} {t('请再选一个其他平台。')}</> : longFormNotice(longGate.durationSec, platforms)} footer={youtubeLongOnlyTooShort ? <div className="studio-actions"><Btn onClick={() => setLongGate(prev => ({ ...prev, open: false }))}>{t('知道了')}</Btn></div> : <div className="studio-actions"><Btn onClick={() => setLongGate(prev => ({ ...prev, open: false }))}>{t('取消')}</Btn><Btn variant="cta" onClick={() => { const trigger = longGate.trigger || 'button'; setLongGate(prev => ({ ...prev, open: false })); void submit(trigger, undefined, true) }}>{t('确认并开始')}</Btn></div>} />
     <Dialog open={firstWindowGate.open} onClose={() => setFirstWindowGate(prev => ({ ...prev, open: false }))} title={t('首次素材建议')} description={t('第一次建议先试 30 分钟以内，确认模型配置没问题')} footer={<div className="studio-actions" data-testid="t2-first-window-dialog"><Btn onClick={() => setFirstWindowGate(prev => ({ ...prev, open: false }))}>{t('取消')}</Btn><Btn onClick={() => { firstWindowDecided.current = true; sourceWindowOverride.current = null; setOptions(prev => ({ ...prev, source_window: null })); setFirstWindowGate(prev => ({ ...prev, open: false })); void submit(firstWindowGate.trigger || 'button', undefined, true) }}>{t('处理全片')}</Btn><Btn variant="cta" onClick={() => { firstWindowDecided.current = true; sourceWindowOverride.current = { start: 0, end: FIRST_WINDOW_END_SEC }; setOptions(prev => ({ ...prev, source_window: { start: 0, end: FIRST_WINDOW_END_SEC } })); setFirstWindowGate(prev => ({ ...prev, open: false })); void submit(firstWindowGate.trigger || 'button', undefined, true) }}>{t('只处理前 30 分钟')}</Btn></div>} />
   </section>

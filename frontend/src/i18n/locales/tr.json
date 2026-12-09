@@ -2945,5 +2945,15 @@
   "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "İçe aktarmaya devam etmeden önce bir yapay zeka sağlayıcısını test edip etkinleştirin veya varsayılan analiz modelini seçin.",
   "成片数量": "Videolar: {{count}}",
   "从成片上打开发布。": "Bir video açın ve oradan yayınlayın.",
-  "settings.providers.invalid_key_inline": "API anahtarı geçersiz veya süresi dolmuş. Kontrol edip yeniden deneyin."
+  "settings.providers.invalid_key_inline": "API anahtarı geçersiz veya süresi dolmuş. Kontrol edip yeniden deneyin.",
+  "自动匹配": "Otomatik",
+  "风格：{{name}}": "Stil: {{name}}",
+  "松开鼠标以导入视频": "İçe aktarmak için videoyu bırakın",
+  "粘贴 B 站 / YouTube 链接，或拖拽本地视频到这里": "Bilibili / YouTube bağlantısı yapıştırın veya yerel bir videoyu buraya sürükleyin",
+  "本地文件": "Yerel dosya",
+  "偏好": "Seçenekler",
+  "可选：附带 SRT 字幕文件": "İsteğe bağlı: SRT altyazı dosyası ekleyin",
+  "有平台字幕": "Platform altyazısı",
+  "约 {{minutes}} 分钟": "~{{minutes}} dk",
+  "一键单框启动器": "Tek Tıkla Başlatıcı"
 }

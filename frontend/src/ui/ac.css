@@ -172,6 +172,14 @@
 [data-theme="dark"] .ac-dialog-backdrop { background: rgba(0,0,0,.5); }
 .ac-dialog { width: min(520px, calc(100vw - 48px)); max-height: calc(100vh - 48px); overflow: auto; background: var(--ac-card); border: 1px solid var(--ac-line); border-radius: 16px; box-shadow: var(--ac-shadow); padding: 24px 24px 20px; animation: ac-rise var(--ac-t-short, 200ms) ease-out; }
 .ac-dialog h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--ac-ink); }
+.ac-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ac-dialog-close {
+  appearance: none; border: 0; background: transparent; color: var(--ac-muted);
+  width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; flex: none; margin: -4px -6px -4px 0;
+  transition: background var(--ac-t-micro, 100ms) ease-out, color var(--ac-t-micro, 100ms) ease-out;
+}
+.ac-dialog-close:hover { background: var(--ac-line-2); color: var(--ac-ink); }
 .ac-dialog p { margin: 6px 0 0; font-size: 13px; color: var(--ac-sub); line-height: 1.5; }
 .ac-dialog-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px; }
 .ac-dialog-foot .right { display: flex; gap: 8px; }

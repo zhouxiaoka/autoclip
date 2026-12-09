@@ -74,7 +74,7 @@ function itemCategory(item: TemplateCatalogItem): string {
 }
 
 export default function EditingStylePicker({
-  value, disabled, onChange, sourceKey, url, file,
+  value, disabled, onChange, sourceKey, url, file, hideLegend = false,
 }: {
   value: string | undefined
   disabled?: boolean
@@ -82,6 +82,7 @@ export default function EditingStylePicker({
   sourceKey: string | null
   url?: string
   file?: File | null
+  hideLegend?: boolean
 }) {
   const { items: catalogItems, installed, remote } = useTemplateCatalog()
   const [syncing, setSyncing] = useState(false)
@@ -514,7 +515,7 @@ export default function EditingStylePicker({
   const overridden = manual !== null && recommendation !== null && manual !== recommendation.template
   const flat = degraded || reducedTransparency
   return <fieldset className={`studio-template-picker studio-style-picker${disabled ? ' is-disabled' : ''}${flat ? ' is-degraded' : ''}${reducedMotion ? ' is-still' : ''}`} disabled={disabled}>
-    <legend>{t('editing_style.title')}</legend>
+    <legend className={hideLegend ? 'studio-sr' : undefined}>{t('editing_style.title')}</legend>
     <div className="studio-style-toolbar">
       <p className="studio-muted" style={{ margin: 0 }}>{sourceKey ? t('editing_style.lead_ready') : ''}</p>
       <div className="studio-style-toolbar-actions">

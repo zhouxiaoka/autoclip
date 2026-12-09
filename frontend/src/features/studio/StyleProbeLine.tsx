@@ -10,9 +10,17 @@ export default function StyleProbeLine({ sourceKey }: { sourceKey: string | null
   if (!sourceKey) return null
   const current = snap.key === sourceKey ? snap : null
   if (!current || current.status !== 'ready' || !current.result) {
-    return <p className="studio-style-probe" role="status">{t('editing_style.probing')}</p>
+    return null
   }
   const signals = current.result.signals
+  if (
+    signals.scene === 'unknown'
+    && signals.duration_bucket === 'unknown'
+    && signals.pace === 'unknown'
+    && signals.captions === 'unknown'
+  ) {
+    return null
+  }
   return <p className="studio-style-probe" role="status">{t('editing_style.probe', {
     scene: t(sceneKey(signals.scene)),
     duration: t(durationKey(signals.duration_bucket)),

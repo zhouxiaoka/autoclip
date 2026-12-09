@@ -2945,5 +2945,15 @@
   "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Teste und aktiviere zuerst einen KI-Anbieter oder wähle ein Standard-Analysemodell, bevor du mit dem Import fortfährst.",
   "成片数量": "Videos: {{count}}",
   "从成片上打开发布。": "Öffne ein Video und veröffentliche von dort.",
-  "settings.providers.invalid_key_inline": "Der API-Schlüssel ist ungültig oder abgelaufen. Prüfe ihn und versuche es erneut."
+  "settings.providers.invalid_key_inline": "Der API-Schlüssel ist ungültig oder abgelaufen. Prüfe ihn und versuche es erneut.",
+  "自动匹配": "Automatisch",
+  "风格：{{name}}": "Stil: {{name}}",
+  "松开鼠标以导入视频": "Video zum Importieren ablegen",
+  "粘贴 B 站 / YouTube 链接，或拖拽本地视频到这里": "Bilibili- / YouTube-Link einfügen oder lokales Video hierher ziehen",
+  "本地文件": "Lokale Datei",
+  "偏好": "Optionen",
+  "可选：附带 SRT 字幕文件": "Optional: SRT-Untertiteldatei anhängen",
+  "有平台字幕": "Plattform-Untertitel",
+  "约 {{minutes}} 分钟": "ca. {{minutes}} Min.",
+  "一键单框启动器": "1-Klick-Launcher"
 }

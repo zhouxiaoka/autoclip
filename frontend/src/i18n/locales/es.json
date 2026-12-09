@@ -2945,5 +2945,15 @@
   "请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。": "Prueba y activa un proveedor de IA o elige un modelo de análisis predeterminado antes de continuar con la importación.",
   "成片数量": "Videos: {{count}}",
   "从成片上打开发布。": "Abre un video y publícalo desde ahí.",
-  "settings.providers.invalid_key_inline": "La clave API no es válida o ha caducado. Compruébala y vuelve a intentarlo."
+  "settings.providers.invalid_key_inline": "La clave API no es válida o ha caducado. Compruébala y vuelve a intentarlo.",
+  "自动匹配": "Automático",
+  "风格：{{name}}": "Estilo: {{name}}",
+  "松开鼠标以导入视频": "Suelta el vídeo para importar",
+  "粘贴 B 站 / YouTube 链接，或拖拽本地视频到这里": "Pega un enlace de Bilibili / YouTube o arrastra un vídeo local aquí",
+  "本地文件": "Archivo local",
+  "偏好": "Opciones",
+  "可选：附带 SRT 字幕文件": "Opcional: adjunta un archivo de subtítulos SRT",
+  "有平台字幕": "Subtítulos de plataforma",
+  "约 {{minutes}} 分钟": "~{{minutes}} min",
+  "一键单框启动器": "Lanzador de un clic"
 }

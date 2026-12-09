@@ -28,6 +28,8 @@ def test_frontend_and_backend_defaults_match_and_are_off():
     assert flag_enabled(DEFAULTS, 'studio_hook_studio_v1') is False
     assert flag_enabled(DEFAULTS, 'studio_motion_spec_v3') is False
     assert flag_enabled(DEFAULTS, 'studio_auto_edit_v1') is False
+    assert flag_enabled(DEFAULTS, 'studio_one_click_launcher_v1') is True
+    assert resolve_features({'studio_one_click_launcher_v1': True, 'autoclip_safe_mode': True}, env='')['studio_one_click_launcher_v1'] is False
     assert resolve_features({'studio_motion_spec_v3': True, 'autoclip_safe_mode': True}, env='')['studio_motion_spec_v3'] is False
     assert resolve_features({'studio_auto_edit_v1': True, 'autoclip_safe_mode': True}, env='')['studio_auto_edit_v1'] is False
     assert resolve_features({'pkg_template_picker_visual': True, 'autoclip_safe_mode': True}, env='')['pkg_template_picker_visual'] is False
