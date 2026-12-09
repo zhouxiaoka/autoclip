@@ -627,6 +627,7 @@
       "candidates": {
         "analysis": [
           "MiniMax-M3.1-Flash",
+          "MiniMax-M4",
           "MiniMax-M3"
         ],
         "vision": [],
@@ -1287,6 +1288,7 @@
       "candidates": {
         "analysis": [
           "MiniMax-M3.1-Flash",
+          "MiniMax-M4",
           "MiniMax-M3"
         ],
         "vision": [],

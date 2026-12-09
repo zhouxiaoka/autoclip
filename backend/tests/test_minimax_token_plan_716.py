@@ -1,6 +1,7 @@
 """Discussion #716: MiniMax CN & Intl presets must support OpenAI-compatible Token Plan keys."""
 import json
 import httpx
+import pytest
 
 from backend.core import provider_presets
 from backend.core.provider_url import normalize_provider_base_url
@@ -20,6 +21,7 @@ def test_minimax_presets_use_openai_compatible_v1_endpoints():
     assert intl.base_url == 'https://api.minimax.io/v1'
     assert intl.default_model == 'MiniMax-M3.1-Flash'
     assert 'MiniMax-M3.1-Flash' in intl.candidates['analysis']
+    assert all('MiniMax-M4' in preset.candidates['analysis'] for preset in (cn, intl))
 
 
 def test_minimax_anthropic_and_legacy_urls_normalize_to_openai_v1():
@@ -28,7 +30,8 @@ def test_minimax_anthropic_and_legacy_urls_normalize_to_openai_v1():
     assert normalize_provider_base_url('https://api.minimaxi.com/v1/text/chatcompletion_v2', 'compatible') == 'https://api.minimaxi.com/v1'
 
 
-def test_minimax_token_plan_validation_succeeds_when_models_endpoint_is_404(monkeypatch):
+@pytest.mark.parametrize("model", ["MiniMax-M3.1-Flash", "MiniMax-M4"])
+def test_minimax_token_plan_validation_succeeds_when_models_endpoint_is_404(monkeypatch, model):
     seen_requests = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -37,7 +40,7 @@ def test_minimax_token_plan_validation_succeeds_when_models_endpoint_is_404(monk
             return httpx.Response(404, json={'error': {'message': 'not found'}})
         if request.url.path.endswith('/chat/completions'):
             body = json.loads(request.content.decode('utf-8'))
-            assert body['model'] == 'MiniMax-M3.1-Flash'
+            assert body['model'] == model
             return httpx.Response(200, json={
                 'choices': [{'message': {'role': 'assistant', 'content': '{"ok": true}'}, 'finish_reason': 'stop'}]
             })
@@ -54,7 +57,7 @@ def test_minimax_token_plan_validation_succeeds_when_models_endpoint_is_404(monk
         base_url='https://api.minimaxi.com/anthropic',
         api_key='sk-cp-token-plan-test-key',
     )
-    res = provider_validation._validate_resolved(conn, 'MiniMax-M3.1-Flash', purpose='analysis')
+    res = provider_validation._validate_resolved(conn, model, purpose='analysis')
     assert res.ok is True, f'Expected ok=True, got {res}'
     assert res.normalized_base_url == 'https://api.minimaxi.com/v1'
     assert any(
