@@ -9,7 +9,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, 
 from sqlalchemy.orm import Session
 from backend.core.database import get_db
 from backend.services.project_service import ProjectService
-from backend.services.processing_service import ProcessingService
 from backend.schemas.project import (
     ProjectCreate, ProjectUpdate, ProjectResponse, ProjectListResponse, ProjectFilter,
     ProjectType, ProjectStatus
@@ -24,11 +23,6 @@ router = APIRouter()
 def get_project_service(db: Session = Depends(get_db)) -> ProjectService:
     """Dependency to get project service."""
     return ProjectService(db)
-
-
-def get_processing_service(db: Session = Depends(get_db)) -> ProcessingService:
-    """Dependency to get processing service."""
-    return ProcessingService(db)
 
 
 async def _transcription_gate(video_path, srt_path) -> None:
@@ -360,63 +354,10 @@ def delete_project(
         raise HTTPException(status_code=500, detail="删除项目失败，请稍后重试")
 
 
-@router.post("/sync-all-data")
-async def sync_all_projects_data(
-    db: Session = Depends(get_db)
-):
-    """同步所有项目的数据到数据库"""
-    try:
-        from ...services.data_sync_service import DataSyncService
-        from ...core.config import get_data_directory
-        
-        data_dir = get_data_directory()
-        sync_service = DataSyncService(db)
-        
-        result = sync_service.sync_all_projects_from_filesystem(data_dir)
-        
-        return {
-            "message": "数据同步完成",
-            "result": result
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"数据同步失败: {str(e)}")
-
-
-@router.post("/{project_id}/sync-data")
-async def sync_project_data(
-    project_id: str,
-    db: Session = Depends(get_db)
-):
-    """同步指定项目的数据到数据库"""
-    try:
-        from ...services.data_sync_service import DataSyncService
-        from ...core.path_utils import get_project_directory
-        
-        project_dir = get_project_directory(project_id)
-        if not project_dir.exists():
-            raise HTTPException(status_code=404, detail="项目目录不存在")
-        
-        sync_service = DataSyncService(db)
-        result = sync_service.sync_project_from_filesystem(project_id, project_dir)
-        
-        if result.get("success"):
-            return {
-                "message": "项目数据同步成功",
-                "result": result
-            }
-        else:
-            raise HTTPException(status_code=500, detail=f"数据同步失败: {result.get('error')}")
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"数据同步失败: {str(e)}")
-
-
 @router.post("/{project_id}/process")
 async def start_processing(
     project_id: str,
     project_service: ProjectService = Depends(get_project_service),
-    processing_service: ProcessingService = Depends(get_processing_service),
 ):
     """Start processing a project using Celery task queue."""
     try:
@@ -492,7 +433,6 @@ async def start_processing(
 async def retry_processing(
     project_id: str,
     project_service: ProjectService = Depends(get_project_service),
-    processing_service: ProcessingService = Depends(get_processing_service),
 ):
     """Retry processing a project from the beginning."""
     try:
@@ -649,54 +589,10 @@ async def retry_processing(
         raise HTTPException(status_code=500, detail="重试处理失败，请稍后重试")
 
 
-@router.post("/{project_id}/resume")
-async def resume_processing(
-    project_id: str,
-    start_step: str = Form(..., description="Step to resume from (step1_outline, step2_timeline, etc.)"),
-    project_service: ProjectService = Depends(get_project_service),
-    processing_service: ProcessingService = Depends(get_processing_service)
-):
-    """Resume processing from a specific step."""
-    try:
-        # 获取项目信息
-        project = project_service.get(project_id)
-        if not project:
-            raise HTTPException(status_code=404, detail="Project not found")
-        
-        # 检查项目状态
-        if project.status.value not in ["failed", "processing", "pending"]:
-            raise HTTPException(status_code=400, detail="Project is not in failed, processing, or pending status")
-        
-        # 获取SRT文件路径（如果需要）
-        srt_path = None
-        if start_step == "step1_outline":
-            if project.processing_config and "srt_file" in project.processing_config:
-                from pathlib import Path
-                project_root = Path(__file__).parent.parent.parent / "data" / "projects" / project_id
-                srt_path = project_root / "raw" / project.processing_config["srt_file"]
-            
-            if not srt_path or not srt_path.exists():
-                raise HTTPException(status_code=400, detail=f"SRT file not found: {srt_path}")
-        
-        # 调用处理服务恢复执行
-        result = processing_service.resume_processing(project_id, start_step, srt_path)
-        
-        return {
-            "message": f"Processing resumed from {start_step} successfully",
-            "project_id": project_id,
-            "start_step": start_step,
-            "result": result
-        }
-    except Exception as e:
-        logger.exception("恢复项目处理失败: %s", project_id)
-        raise HTTPException(status_code=500, detail="恢复处理失败，请稍后重试")
-
-
 @router.get("/{project_id}/status")
 async def get_processing_status(
     project_id: str,
     project_service: ProjectService = Depends(get_project_service),
-    processing_service: ProcessingService = Depends(get_processing_service)
 ):
     """Get processing status of a project."""
     try:
@@ -721,10 +617,27 @@ async def get_processing_status(
                 "error_message": None
             }
         
-        # 获取处理状态
-        status = processing_service.get_processing_status(project_id, str(latest_task.id))
-        
-        return status
+        raw_status = getattr(latest_task, "status", "pending")
+        status_val = raw_status.value if hasattr(raw_status, "value") else str(raw_status or "pending")
+        raw_step = getattr(latest_task, "current_step", None)
+        explicit_step_name = getattr(latest_task, "step_name", None)
+        if isinstance(raw_step, int) and not isinstance(raw_step, bool):
+            current_step = raw_step
+            step_name = str(explicit_step_name or status_val)
+        elif isinstance(raw_step, str) and raw_step.strip().isdigit():
+            current_step = int(raw_step.strip())
+            step_name = str(explicit_step_name or raw_step.strip())
+        else:
+            current_step = 0
+            step_name = str(explicit_step_name or raw_step or status_val)
+        return {
+            "status": status_val,
+            "current_step": current_step,
+            "total_steps": int(getattr(latest_task, "total_steps", 6) or 6),
+            "step_name": step_name,
+            "progress": float(getattr(latest_task, "progress", 0) or 0),
+            "error_message": getattr(latest_task, "error_message", None),
+        }
     except HTTPException:
         # 404 等预期响应原样返回。记成 exception 会被 Sentry 当成故障，
         # 外层再包一层 500 会让处理页把「项目不存在」当成服务器错误一直重试。
@@ -947,76 +860,6 @@ async def get_project_clip(
     except Exception as e:
         logger.exception("获取项目切片失败: %s/%s", project_id, clip_id)
         raise HTTPException(status_code=500, detail="获取切片文件失败，请稍后重试")
-
-
-@router.post("/sync-all")
-async def sync_all_projects_from_filesystem(
-    db: Session = Depends(get_db)
-):
-    """从文件系统同步所有项目数据到数据库"""
-    try:
-        from backend.services.data_sync_service import DataSyncService
-        from backend.core.config import get_data_directory
-        
-        # 获取数据目录
-        data_dir = get_data_directory()
-        
-        # 创建数据同步服务
-        sync_service = DataSyncService(db)
-        
-        # 同步所有项目
-        result = sync_service.sync_all_projects_from_filesystem(data_dir)
-        
-        return {
-            "success": result.get("success", False),
-            "message": "数据同步完成",
-            "synced_projects": result.get("synced_projects", []),
-            "failed_projects": result.get("failed_projects", []),
-            "total_synced": len(result.get("synced_projects", [])),
-            "total_failed": len(result.get("failed_projects", []))
-        }
-        
-    except Exception as e:
-        logger.error(f"同步所有项目数据失败: {e}")
-        raise HTTPException(status_code=500, detail=f"同步失败: {str(e)}")
-
-
-@router.post("/sync/{project_id}")
-async def sync_project_from_filesystem(
-    project_id: str,
-    db: Session = Depends(get_db)
-):
-    """从文件系统同步指定项目数据到数据库"""
-    try:
-        from backend.services.data_sync_service import DataSyncService
-        from backend.core.config import get_data_directory
-        
-        # 获取数据目录
-        data_dir = get_data_directory()
-        project_dir = data_dir / "projects" / project_id
-        
-        if not project_dir.exists():
-            raise HTTPException(status_code=404, detail=f"项目目录不存在: {project_id}")
-        
-        # 创建数据同步服务
-        sync_service = DataSyncService(db)
-        
-        # 同步项目数据
-        result = sync_service.sync_project_from_filesystem(project_id, project_dir)
-        
-        return {
-            "success": result.get("success", False),
-            "project_id": project_id,
-            "clips_synced": result.get("clips_synced", 0),
-            "collections_synced": result.get("collections_synced", 0),
-            "message": f"项目 {project_id} 同步完成"
-        }
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"同步项目 {project_id} 数据失败: {e}")
-        raise HTTPException(status_code=500, detail=f"同步失败: {str(e)}")
 
 
 @router.get("/{project_id}/download")

@@ -5,11 +5,10 @@
 
 import os
 import json
-import shutil
 import logging
 from pathlib import Path
 from typing import Dict, Any, Optional, List, Literal
-from fastapi import APIRouter, HTTPException, UploadFile, File, Depends, Body, Query
+from fastapi import APIRouter, HTTPException, Depends, Body, Query
 from pydantic import BaseModel, ConfigDict, Field, validator
 
 logger = logging.getLogger(__name__)
@@ -17,8 +16,6 @@ logger = logging.getLogger(__name__)
 from backend import __version__
 from backend.core.llm_telemetry import sanitize_exception_text
 from backend.core.desktop_config import get_desktop_config, is_desktop_mode, DesktopConfig, save_desktop_config
-from backend.services.config_sync_service import config_sync_service
-from pathlib import Path
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -607,19 +604,6 @@ async def put_privacy(body: PrivacySettings):
     return PrivacySettings(crash_reports=crash_reports_enabled())
 
 
-@router.get("/desktop-mode")
-async def check_desktop_mode_endpoint():
-    """检查是否在桌面模式 - 供前端调用"""
-    return {
-        "is_desktop_mode": is_desktop_mode(),
-        "environment": {
-            "AUTOCLIP_DESKTOP_MODE": os.getenv("AUTOCLIP_DESKTOP_MODE"),
-            "AUTOCLIP_MODE": os.getenv("AUTOCLIP_MODE"),
-            "TAURI_PLATFORM": os.getenv("TAURI_PLATFORM"),
-        }
-    }
-
-
 def _effective_llm_settings() -> Dict[str, Any]:
     """LLM 管理器实际生效的 provider / model / base_url（settings.json 优先，其次环境变量）。
     取不到时返回空 dict，调用方回退到默认值。"""
@@ -943,160 +927,6 @@ async def update_settings(settings: DesktopSettings):
         raise HTTPException(status_code=500, detail=f"更新设置失败: {str(e)}")
 
 
-@router.post("/reset")
-async def reset_settings():
-    """重置设置为默认值"""
-    try:
-        config = get_desktop_config()
-        
-        # 删除设置文件
-        settings_file = config.paths.data_dir / "settings.json"
-        if settings_file.exists():
-            settings_file.unlink()
-        
-        # 重新加载默认配置
-        config._settings = None
-        config._paths = None
-        
-        return {"message": "设置已重置为默认值"}
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"重置设置失败: {str(e)}")
-
-
-@router.post("/export")
-async def export_settings():
-    """导出设置"""
-    check_desktop_mode()
-    
-    try:
-        config = get_desktop_config()
-        settings = await get_settings()
-        
-        # 创建导出文件
-        export_file = config.paths.data_dir / "autoclip-settings-export.json"
-        with open(export_file, 'w', encoding='utf-8') as f:
-            json.dump(settings.dict(), f, indent=2, ensure_ascii=False)
-        
-        return {
-            "message": "设置导出成功",
-            "export_file": str(export_file),
-            "download_url": f"/api/v1/settings/download/{export_file.name}"
-        }
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"导出设置失败: {str(e)}")
-
-
-@router.post("/import")
-async def import_settings(file: UploadFile = File(...)):
-    """导入设置"""
-    check_desktop_mode()
-    
-    try:
-        # 读取上传的文件
-        content = await file.read()
-        settings_data = json.loads(content.decode('utf-8'))
-        
-        # 验证设置格式
-        settings = DesktopSettings(**settings_data)
-        
-        # 更新设置
-        result = await update_settings(settings)
-        
-        return {
-            "message": "设置导入成功",
-            "imported_settings": settings.dict()
-        }
-        
-    except json.JSONDecodeError:
-        raise HTTPException(status_code=400, detail="设置文件格式错误")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"导入设置失败: {str(e)}")
-
-
-# 删除重复的test_api_connection函数
-
-
-@router.get("/validation")
-async def validate_settings():
-    """验证当前设置"""
-    try:
-        config = get_desktop_config()
-        validation_result = config.validate_config()
-        
-        return {
-            "valid": validation_result["valid"],
-            "errors": validation_result.get("errors", []),
-            "warnings": validation_result.get("warnings", []),
-            "recommendations": []
-        }
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"设置验证失败: {str(e)}")
-
-
-@router.get("/backup")
-async def backup_settings():
-    """备份设置"""
-    check_desktop_mode()
-    
-    try:
-        config = get_desktop_config()
-        backup_dir = config.paths.data_dir / "backups"
-        backup_dir.mkdir(exist_ok=True)
-        
-        # 创建备份
-        import datetime
-        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        backup_file = backup_dir / f"settings_backup_{timestamp}.json"
-        
-        settings = await get_settings()
-        with open(backup_file, 'w', encoding='utf-8') as f:
-            json.dump(settings.dict(), f, indent=2, ensure_ascii=False)
-        
-        return {
-            "message": "设置备份成功",
-            "backup_file": str(backup_file),
-            "backup_time": timestamp
-        }
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"备份设置失败: {str(e)}")
-
-
-@router.get("/backups")
-async def list_backups():
-    """列出所有备份"""
-    check_desktop_mode()
-    
-    try:
-        config = get_desktop_config()
-        backup_dir = config.paths.data_dir / "backups"
-        
-        if not backup_dir.exists():
-            return {"backups": []}
-        
-        backups = []
-        for backup_file in backup_dir.glob("settings_backup_*.json"):
-            stat = backup_file.stat()
-            backups.append({
-                "filename": backup_file.name,
-                "path": str(backup_file),
-                "size": stat.st_size,
-                "created_time": stat.st_ctime,
-                "modified_time": stat.st_mtime
-            })
-        
-        # 按创建时间排序
-        backups.sort(key=lambda x: x["created_time"], reverse=True)
-        
-        return {"backups": backups}
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"获取备份列表失败: {str(e)}")
-
-
 def _saved_provider_api_key(settings: DesktopSettings, provider: str) -> str:
     keys = settings.api.api_keys
     return {
@@ -1240,87 +1070,6 @@ async def get_current_provider():
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取当前提供商信息失败: {str(e)}")
-
-
-@router.post("/restore/{backup_filename}")
-async def restore_backup(backup_filename: str):
-    """从备份恢复设置"""
-    check_desktop_mode()
-    
-    try:
-        config = get_desktop_config()
-        backup_file = config.paths.data_dir / "backups" / backup_filename
-        
-        if not backup_file.exists():
-            raise HTTPException(status_code=404, detail="备份文件不存在")
-        
-        # 读取备份文件
-        with open(backup_file, 'r', encoding='utf-8') as f:
-            settings_data = json.load(f)
-        
-        # 验证并恢复设置
-        settings = DesktopSettings(**settings_data)
-        result = await update_settings(settings)
-        
-        return {
-            "message": "设置恢复成功",
-            "restored_from": backup_filename,
-            "restored_settings": settings.dict()
-        }
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"恢复设置失败: {str(e)}")
-
-
-@router.post("/sync-config")
-async def sync_config():
-    """手动同步客户端配置到后端"""
-    check_desktop_mode()
-    
-    try:
-        if config_sync_service.sync_from_client():
-            return {
-                "status": "success",
-                "message": "配置同步成功"
-            }
-        else:
-            return {
-                "status": "error",
-                "message": "配置同步失败"
-            }
-    except Exception as e:
-        return {
-            "status": "error",
-            "message": f"配置同步失败: {str(e)}"
-        }
-
-
-@router.get("/config-status")
-async def get_config_status():
-    """获取配置同步状态"""
-    check_desktop_mode()
-    
-    try:
-        client_time = config_sync_service.get_client_config_timestamp()
-        backup_time = config_sync_service.get_backup_config_timestamp()
-        sync_needed = config_sync_service.is_sync_needed()
-        
-        return {
-            "client_config_exists": client_time is not None,
-            "backup_config_exists": backup_time is not None,
-            "client_config_time": client_time,
-            "backup_config_time": backup_time,
-            "sync_needed": sync_needed,
-            "client_config_path": str(config_sync_service.client_config_path),
-            "backup_config_path": str(config_sync_service.backup_config_path)
-        }
-    except Exception as e:
-        return {
-            "status": "error",
-            "message": f"获取配置状态失败: {str(e)}"
-        }
 
 
 # ---------------------------------------------------------------------------

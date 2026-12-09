@@ -102,7 +102,7 @@ broken = Mock()
 broken.get.side_effect = RuntimeError('db locked /Users/private/project')
 for _ in range(100):
     try:
-        asyncio.run(projects.get_processing_status('p1', project_service=broken, processing_service=Mock()))
+        asyncio.run(projects.get_processing_status('p1', project_service=broken))
     except Exception:
         pass
 status_events = [e for e in received if 'get_processing_status' in functions(e)]
