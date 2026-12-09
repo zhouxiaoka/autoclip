@@ -1,6 +1,6 @@
 """Stage 5 — 3-Tier Deterministic & Viewer-Perspective VLM Quality Gate for AutoMotion v8.
 
-Tier 1 (<50ms):  Static Constitutional AST/Token Gate + Dynamic RuleImmunizer Guards.
+Tier 1 (<50ms):  Static Constitutional AST/Token Gate.
 Tier 2 (<300ms): 4-Phase Real Headless Chromium DOM/SVG & Pixel WCAG Contrast Gate.
 Tier 3 (<3s):    4-Frame Whole-Timeline Viewer-Perspective VLM Art Critic (with deterministic offline scorer).
 """
@@ -35,13 +35,12 @@ from backend.services.studio.automotion.contracts import (
     StageMode,
     ViolationItem,
 )
-from backend.services.studio.automotion.evolution.patch_compiler import (
+from backend.services.studio.automotion.patch_compiler import (
     MAX_REPAIR_ROUNDS,
     RUBRIC_WEIGHTS,
     compile_diagnostic_patch,
     compute_weighted_rubric_score,
 )
-from backend.services.studio.automotion.evolution.rule_immunizer import RuleImmunizer
 from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
 logger = logging.getLogger(__name__)
@@ -177,7 +176,6 @@ def run_tier1_constitutional_gate(
     html_code: str,
     *,
     language: str = "zh",
-    rule_immunizer: RuleImmunizer | None = None,
     cue: CognitiveCue | None = None,
 ) -> list[ViolationItem]:
     """Tier 1 (<50ms): Static constitutional anti-slop, determinism, security & language lock checks."""
@@ -334,35 +332,6 @@ def run_tier1_constitutional_gate(
                         ),
                         deterministic_hint="Rewrite primary headline in concise idiomatic Chinese (>= 55% CJK characters).",
                         metrics={"cjk_ratio": cjk_ratio, "min_cjk_ratio": 0.55},
-                    )
-                )
-
-    # 9. Dynamically promoted rules from RuleImmunizer
-    if rule_immunizer is not None:
-        for rule in rule_immunizer.get_active_rules(tier="tier1_ast"):
-            kind = rule["check_kind"]
-            payload = rule["check_payload"]
-            matched = False
-            if kind == "regex_ban" and payload.get("regex"):
-                try:
-                    matched = bool(re.search(str(payload["regex"]), src, flags=re.IGNORECASE))
-                except re.error:
-                    matched = False
-            elif kind in {"literal_ban", "css_token_ban"} and payload.get("banned_token"):
-                matched = str(payload["banned_token"]).lower() in src.lower()
-
-            if matched:
-                violations.append(
-                    ViolationItem(
-                        tier="tier1_ast",
-                        code=f"IMMUNIZED_{rule['violation_code'].upper()}",
-                        selector=str(payload.get("selector") or "document"),
-                        message=(
-                            f"Blocked by 3-strikes auto-immunized rule `{rule['rule_id']}` "
-                            f"({rule['hit_count']} historical hits)"
-                        ),
-                        deterministic_hint=rule["deterministic_hint"],
-                        metrics={"hit_count": float(rule["hit_count"])},
                     )
                 )
 
@@ -972,7 +941,6 @@ def run_tier2_dom_geometry_gate(
     clean_clip: CleanClipBundle | None = None,
     footage_profile: FootageProfile | None = None,
     art_direction: ArtDirectionSpec | None = None,
-    rule_immunizer: RuleImmunizer | None = None,
     capture_phase_screenshots: bool = True,
 ) -> tuple[list[ViolationItem], dict[str, Any]]:
     """Tier 2 (<300ms): 4-Phase Real Chromium DOM/SVG bounding-box, IoU, font-floor & pixel WCAG gate."""
@@ -1632,40 +1600,6 @@ def run_tier2_dom_geometry_gate(
                     )
                 )
 
-    # G. Dynamically promoted Tier-2 rules from RuleImmunizer
-    if rule_immunizer is not None:
-        for rule in rule_immunizer.get_active_rules(tier="tier2_dom"):
-            kind = rule["check_kind"]
-            payload = rule["check_payload"]
-            if kind == "min_font_px":
-                req = float(payload.get("min_font_px", 18.0))
-                for t_it in peak_texts:
-                    if float(t_it["font_size"]) < req:
-                        violations.append(
-                            ViolationItem(
-                                tier="tier2_dom",
-                                code=f"IMMUNIZED_{rule['violation_code'].upper()}",
-                                selector=t_it["selector"],
-                                message=f"Blocked by immunized font-size rule `{rule['rule_id']}` (< {req}px)",
-                                deterministic_hint=rule["deterministic_hint"],
-                                metrics={"font_size_px": float(t_it["font_size"]), "required_font_px": req},
-                            )
-                        )
-                        break
-            elif kind == "contrast_floor":
-                req_c = float(payload.get("min_contrast", 4.5))
-                if min_measured_contrast < req_c:
-                    violations.append(
-                        ViolationItem(
-                            tier="tier2_dom",
-                            code=f"IMMUNIZED_{rule['violation_code'].upper()}",
-                            selector=str(payload.get("selector") or "body"),
-                            message=f"Blocked by immunized contrast rule `{rule['rule_id']}` ({min_measured_contrast:.2f} < {req_c})",
-                            deterministic_hint=rule["deterministic_hint"],
-                            metrics={"contrast_ratio": min_measured_contrast},
-                        )
-                    )
-
     telemetry = {
         "phase_reports": phase_reports,
         "phase_rgba": phase_rgba,
@@ -2082,7 +2016,6 @@ def evaluate_cue_gate(
     art_direction: ArtDirectionSpec | None = None,
     round_index: int = 0,
     language: str | None = None,
-    rule_immunizer: RuleImmunizer | None = None,
     max_rounds: int = MAX_REPAIR_ROUNDS,
     stop_on_tier1_failure: bool = True,
     strip_output_path: Path | None = None,
@@ -2096,7 +2029,6 @@ def evaluate_cue_gate(
     t1_violations = run_tier1_constitutional_gate(
         artifact.html_code,
         language=resolved_lang,
-        rule_immunizer=rule_immunizer,
         cue=cue,
     )
     if t1_violations and stop_on_tier1_failure:
@@ -2118,7 +2050,6 @@ def evaluate_cue_gate(
         clean_clip=clean_clip,
         footage_profile=footage_profile,
         art_direction=art_direction,
-        rule_immunizer=rule_immunizer,
     )
     combined_hard = t1_violations + t2_violations
     if combined_hard:

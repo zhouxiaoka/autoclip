@@ -529,26 +529,6 @@ def _build_face_track_samples(
     return samples
 
 
-def _detect_faces_and_busyness(
-    frames_rgb: np.ndarray,
-    times: list[float],
-    *,
-    framing_crop_track: list[dict[str, Any]] | None = None,
-    src_w: int = 1920,
-    src_h: int = 1080,
-) -> tuple[list[FaceTrackSample], list[bool], list[float]]:
-    """Return ``(face_tracks, raw_face_present_flags, busyness_scores)`` at ``0.2s`` cadence."""
-    raw_boxes, real_face_flags, busyness_scores, _ = _scan_raw_faces_and_busyness(frames_rgb)
-    samples = _build_face_track_samples(
-        raw_boxes,
-        times,
-        framing_crop_track=framing_crop_track,
-        src_w=src_w,
-        src_h=src_h,
-    )
-    return samples, real_face_flags, busyness_scores
-
-
 def _detect_skin_or_foreground_head_box(rgb: np.ndarray) -> tuple[float, float, float, float] | None:
     """Lightweight deterministic YCbCr skin/foreground blob locator in upper-75% frame."""
     fh, fw, _ = rgb.shape

@@ -1663,38 +1663,6 @@ def _join_zh_caption_window(parts: list[str]) -> str:
     return out
 
 
-def _clean_zh_concept_pole(raw_pole: str) -> str:
-    """Clean spoken fillers, condense '把X的Y轻轻收起来' -> '收起XY', and strip dangling '的/什么'."""
-    s = normalize_traditional_to_simplified_zh(raw_pole).strip(" ，,。.；;！？!?")
-    s = re.sub(r"^(?:其实|就是|在|去|要|着|是|做|当|个|一种|这个|那个)+", "", s)
-    # Condense Mandarin ba-construction ("把舞台的边界轻轻地给收起来" -> "收起舞台边界")
-    ba_m = re.match(
-        r"^把(?P<obj>[^的轻给收放打]{2,5})的(?P<noun>[^的轻给收放打]{2,5}).*?(?P<verb>收起来|收起|放下|打开|建立|收回)",
-        s,
-    )
-    if ba_m:
-        v_short = ba_m.group("verb")[:2]
-        return f"{v_short}{ba_m.group('obj')}{ba_m.group('noun')}"
-    s = re.sub(r"(?:什么|一下|一点|地给|给)+", "", s)
-    s = re.sub(r"(?:的|地|得|了|着|吗|呢|吧|啊|嘛)+$", "", s)
-    return s.strip()
-
-
-def _select_zh_pivot_title(concept: str) -> str:
-    c = normalize_traditional_to_simplified_zh(concept)
-    if c in ("权力", "保护", "看守"):
-        return "消解单向权力投射"
-    if c in ("侥幸", "角性", "缴性", "无常"):
-        return "接纳生命随机与无常"
-    if c in ("自我觉察", "自我认同", "主体性", "主题性", "载体"):
-        return "确立内在自我觉察"
-    if c in ("精神内耗", "内耗", "讨好", "焦虑", "压抑", "审查自己"):
-        return "阻断外部评价消耗"
-    if c in ("猎物", "劣物", "牧羊犬", "边界", "边界感", "驯化"):
-        return "收回内在主体边界"
-    return "剥离外部规训与执念"
-
-
 def _trim_verbatim_poetic_line(raw: str, *, language: str = "zh", max_zh_len: int = 14) -> str:
     """Trim conversational filler prefixes while keeping 100% verbatim spoken words (zero consultant rewrite)."""
     if language != "zh":
