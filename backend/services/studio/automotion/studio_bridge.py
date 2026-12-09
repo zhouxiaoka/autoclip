@@ -423,7 +423,17 @@ def classify_automotion_fallback_reason(exc: BaseException | None = None, *, app
         msg = str(exc).lower()
         if "timeout" in msg or "timed out" in msg:
             return "timeout"
-        if "playwright" in msg or "chromium" in msg or "ffmpeg" in msg or "missing" in msg:
+        if any(
+            marker in msg
+            for marker in (
+                "missing",
+                "not found",
+                "no such file",
+                "executable doesn't exist",
+                "not installed",
+                "browsertype.launch",
+            )
+        ):
             return "runtime_missing"
         return "render_error"
     if not approved:

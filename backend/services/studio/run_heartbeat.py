@@ -22,7 +22,7 @@ _lock = threading.Lock()
 _stage = 'idle'
 # N1 + Wave 16: per-project (or per-thread fallback) stage stack so concurrent
 # projects and nested _tracked(render) calls never overwrite each other's stage.
-_active_stages: dict[str, list[str]] = {}
+_active_stages: dict[tuple[str, int], list[str]] = {}
 _started_at = time.monotonic()
 _thread: threading.Thread | None = None
 _stop = threading.Event()
@@ -37,7 +37,7 @@ _STAGES = frozenset({'screening', 'download', 'subtitle', 'analyze', 'render', '
 _STAGE_RANK = {'screening': 1, 'download': 2, 'subtitle': 3, 'analyze': 4, 'render': 5}
 
 
-def _scope_key(project_id: str | None = None) -> str:
+def _scope_key(project_id: str | None = None) -> tuple[str, int]:
     pid = (project_id or '').strip()
     if not pid:
         try:
@@ -45,23 +45,34 @@ def _scope_key(project_id: str | None = None) -> str:
             pid = get_run_context().project_id
         except Exception:  # noqa: BLE001 - heartbeat must never crash
             pid = ''
-    return f'project:{pid}' if pid else f'tid:{threading.get_ident()}'
+    return (pid, threading.get_ident())
 
 
-def _resolve_stage(active: dict[str, list[str]]) -> str:
+def _resolve_stage(active: dict[tuple[str, int], list[str]]) -> str:
     tops = [stack[-1] for stack in active.values() if stack]
     if not tops:
         return 'idle'
     return max(tops, key=lambda s: _STAGE_RANK.get(s, 0))
 
 
+def _project_stage_map(active: dict[tuple[str, int], list[str]]) -> dict[str, str]:
+    per_project: dict[str, list[str]] = {}
+    for (pid, _tid), stack in active.items():
+        if pid and stack:
+            per_project.setdefault(pid, []).append(stack[-1])
+    return {
+        pid: max(stages, key=lambda s: _STAGE_RANK.get(s, 0))
+        for pid, stages in per_project.items()
+    }
+
+
 def set_stage(stage: str, *, project_id: str | None = None) -> None:
     """Workers call this at phase boundaries. Unknown values collapse to idle.
 
-    Concurrent + nested: each project (or thread fallback) keeps its own stack.
-    ``set_stage(non-idle)`` pushes; ``set_stage('idle')`` pops one frame so a
-    nested render finishing cannot blank the outer production stage, and
-    concurrent projects cannot overwrite one another.
+    Concurrent + nested: each ``(project_id, thread_id)`` worker owns its own
+    stack frame so concurrent workers for the same project (e.g. screening ->
+    production handoff) or across different projects cannot pop each other's
+    stage.
     """
     value = stage if stage in _STAGES else 'idle'
     scope = _scope_key(project_id)
@@ -83,22 +94,23 @@ def set_stage(stage: str, *, project_id: str | None = None) -> None:
 
 
 def current_stage(project_id: str | None = None) -> str:
-    """Return the active stage for `project_id`, or the highest-ranked active stage."""
+    """Return the highest-ranked active stage for `project_id`, or globally."""
     with _lock:
         if project_id is not None:
-            stack = _active_stages.get(f'project:{project_id.strip()}')
-            return stack[-1] if stack else 'idle'
+            pid = project_id.strip()
+            tops = [
+                stack[-1]
+                for (p, _tid), stack in _active_stages.items()
+                if p == pid and stack
+            ]
+            return max(tops, key=lambda s: _STAGE_RANK.get(s, 0)) if tops else 'idle'
         return _stage
 
 
 def active_project_stages() -> dict[str, str]:
     """Return a snapshot of `{project_id: stage}` for all active projects."""
     with _lock:
-        return {
-            key[8:]: stack[-1]
-            for key, stack in _active_stages.items()
-            if key.startswith('project:') and stack
-        }
+        return _project_stage_map(_active_stages)
 
 
 def _rss_mb() -> int | None:
@@ -173,11 +185,7 @@ def _payload(root: Path) -> dict:
     with _lock:
         stage = _stage
         uptime = time.monotonic() - _started_at
-        project_stages = {
-            key[8:]: stack[-1]
-            for key, stack in _active_stages.items()
-            if key.startswith('project:') and stack
-        }
+        project_stages = _project_stage_map(_active_stages)
     body = {
         'ts': time.time(),
         'uptime_s': round(uptime, 1),

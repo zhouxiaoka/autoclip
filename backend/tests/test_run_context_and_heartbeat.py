@@ -97,6 +97,28 @@ def test_run_heartbeat_isolates_concurrent_projects(tmp_path: Path):
         assert run_heartbeat.current_stage(project_id="proj_b") == "idle"
         assert run_heartbeat.current_stage(project_id="proj_a") == "analyze"
         assert run_heartbeat.current_stage() == "analyze"
+
+        # Same-project concurrent worker handoff (screening -> analyze on separate threads):
+        # screening finishing must NOT pop production's analyze stage.
+        import threading
+        entered = threading.Event()
+        release = threading.Event()
+
+        def _worker():
+            run_heartbeat.set_stage("analyze", project_id="proj_handoff")
+            entered.set()
+            release.wait(timeout=5)
+            run_heartbeat.set_stage("idle", project_id="proj_handoff")
+
+        run_heartbeat.set_stage("screening", project_id="proj_handoff")
+        t = threading.Thread(target=_worker)
+        t.start()
+        assert entered.wait(timeout=5)
+        run_heartbeat.set_stage("idle", project_id="proj_handoff")
+        assert run_heartbeat.current_stage(project_id="proj_handoff") == "analyze"
+        release.set()
+        t.join(timeout=5)
+        assert run_heartbeat.current_stage(project_id="proj_handoff") == "idle"
     finally:
         for pid in ("proj_a", "proj_b"):
             while run_heartbeat.current_stage(project_id=pid) != "idle":
@@ -108,6 +130,7 @@ def test_automotion_fallback_reason_classification_and_logging(tmp_path: Path, m
 
     assert studio_bridge.classify_automotion_fallback_reason(TimeoutError("timed out")) == "timeout"
     assert studio_bridge.classify_automotion_fallback_reason(RuntimeError("playwright missing")) == "runtime_missing"
+    assert studio_bridge.classify_automotion_fallback_reason(RuntimeError("Stage 4 Viewer-First FFmpeg composition failed")) == "render_error"
     assert studio_bridge.classify_automotion_fallback_reason(ValueError("bad frame")) == "render_error"
     assert studio_bridge.classify_automotion_fallback_reason(approved=[], has_output=True) == "zero_approved_cues"
     assert studio_bridge.classify_automotion_fallback_reason(approved=[1], has_output=False) == "empty_output"

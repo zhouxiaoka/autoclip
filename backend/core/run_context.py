@@ -13,6 +13,7 @@ from concurrent.futures import Executor, Future
 from contextlib import contextmanager
 import contextvars
 from dataclasses import dataclass
+from functools import wraps
 import logging
 import re
 import threading
@@ -75,35 +76,6 @@ def format_run_context(ctx: RunLogContext | None = None) -> str:
     return (ctx or _RUN_CTX.get()).format_prefix()
 
 
-def _record_sentry_breadcrumb(ctx: RunLogContext) -> None:
-    """Attach a structured, ID-only breadcrumb when Sentry SDK is loaded."""
-    if ctx.is_empty():
-        return
-    try:
-        import sys
-        sentry_sdk = sys.modules.get("sentry_sdk")
-        if sentry_sdk is None:
-            return
-        data = {
-            k: v
-            for k, v in (
-                ("project_id", ctx.project_id),
-                ("job_id", ctx.job_id),
-                ("attempt_id", ctx.attempt_id),
-                ("stage", ctx.stage),
-            )
-            if v
-        }
-        sentry_sdk.add_breadcrumb(
-            category="studio.run",
-            message=ctx.stage or "run_context",
-            level="info",
-            data=data,
-        )
-    except Exception:  # noqa: BLE001 - telemetry must never interrupt production
-        return
-
-
 @contextmanager
 def bind_run_context(
     *,
@@ -121,8 +93,6 @@ def bind_run_context(
         stage=sanitize_context_id(stage) if stage is not None else current.stage,
     )
     token = _RUN_CTX.set(merged)
-    if merged != current:
-        _record_sentry_breadcrumb(merged)
     try:
         yield merged
     finally:
@@ -175,9 +145,14 @@ def submit_with_context(
     *args: Any,
     **kwargs: Any,
 ) -> Future[T]:
-    """Submit `fn(*args, **kwargs)` to `executor` preserving the caller's `contextvars.Context`."""
+    """Submit `fn(*args, **kwargs)` to `executor` preserving both `contextvars` and `fn.__name__`."""
     ctx = contextvars.copy_context()
-    return executor.submit(ctx.run, fn, *args, **kwargs)
+
+    @wraps(fn)
+    def _wrapped(*call_args: Any, **call_kwargs: Any) -> T:
+        return ctx.run(fn, *call_args, **call_kwargs)
+
+    return executor.submit(_wrapped, *args, **kwargs)
 
 
 def start_thread_with_context(

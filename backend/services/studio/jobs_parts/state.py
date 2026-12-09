@@ -188,11 +188,13 @@ def _tracked(stage):
                 if isinstance(identity, (tuple, list)) and len(identity) >= 2 and identity[0] == 'render'
                 else kwargs.get('job_id')
             )
-            tracked_attempt_id = (
-                identity[1]
-                if isinstance(identity, (tuple, list)) and len(identity) >= 2 and identity[0] == 'analysis'
-                else kwargs.get('attempt_id')
-            )
+            tracked_attempt_id = kwargs.get('attempt_id')
+            if not tracked_attempt_id and isinstance(identity, (tuple, list)) and identity and identity[0] == 'analysis':
+                try:
+                    gen = (_j.store.read(project_id) or {}).get('generation') or {}
+                    tracked_attempt_id = gen.get('attempt_id')
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug('attempt_id lookup skipped (%s)', type(exc).__name__)
             # Map tracked studio stages onto heartbeat buckets (1.5.9 A1-C).
             hb_stage = {
                 'screening': 'screening', 'download': 'download', 'subtitle': 'subtitle',
