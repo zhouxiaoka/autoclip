@@ -25,7 +25,6 @@ from backend.utils.speech_parts.types_and_audio import (
 from backend.utils.speech_parts.whisper_clock import (
     WHISPER_TIMEOUT_MESSAGE,
     WHISPER_WORKER_CRASH_MESSAGE,
-    WHISPER_WORKER_STARTUP_TIMEOUT_SEC,
     _await_whisper,
     _close_segments,
     _emit_whisper_progress,
@@ -137,7 +136,7 @@ def run_whisper_local_subprocess(
 
         reader = threading.Thread(target=_drain_progress, name="whisper-worker-progress", daemon=True)
         reader.start()
-        startup_deadline = sr.time.monotonic() + float(WHISPER_WORKER_STARTUP_TIMEOUT_SEC)
+        startup_deadline = sr.time.monotonic() + float(sr.WHISPER_WORKER_STARTUP_TIMEOUT_SEC)
         try:
             while proc.poll() is None:
                 project_cancellation.checkpoint()
