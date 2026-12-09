@@ -21,7 +21,10 @@ def test_minimax_presets_use_openai_compatible_v1_endpoints():
     assert intl.base_url == 'https://api.minimax.io/v1'
     assert intl.default_model == 'MiniMax-M3.1-Flash'
     assert 'MiniMax-M3.1-Flash' in intl.candidates['analysis']
-    assert all('MiniMax-M4' in preset.candidates['analysis'] for preset in (cn, intl))
+    for preset in (cn, intl):
+        candidates = preset.candidates['analysis']
+        assert candidates[:2] == ('MiniMax-M3.1-Flash', 'MiniMax-M3')
+        assert 'MiniMax-M4' in candidates[2:]
 
 
 def test_minimax_anthropic_and_legacy_urls_normalize_to_openai_v1():
