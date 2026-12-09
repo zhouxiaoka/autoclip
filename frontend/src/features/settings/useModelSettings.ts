@@ -187,21 +187,25 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
   const save = async (patch?: Partial<ModelSettings>, base?: ModelSettings, checked?: { connectionId: string; list: ModelList }, validateConnections = placement !== 'settings_model'): Promise<{ ok: boolean; issue?: SaveIssue; validationFailed?: boolean; returned?: boolean }> => {
     const source = base ?? settings
     if (!source) return { ok: false }
-    const current = patch ? { ...source, ...patch } : source
+    const merged = patch ? { ...source, ...patch } : source
     const savedEditVersion = editVersion.current
-    if (current.connections.some(row => row._request_scope_conflict)) {
+    if (merged.connections.some(row => row._request_scope_conflict)) {
       setError(t('设置已在另一处修改，请重新载入后再保存。'))
       return { ok: false }
     }
-    if (!checked && (patch || base)) setSettings(current)
     const currentLists = checked ? { ...lists, [checked.connectionId]: checked.list } : lists
+    const allowAccountOnly = placement === 'settings_model' && (!validateConnections || !merged.analysis)
+    const preIssue = logic.saveIssue(merged, allowAccountOnly)
+    const current = (preIssue?.role === 'analysis' && (preIssue.reason === 'provider' || preIssue.reason === 'model'))
+      ? logic.autoBindReadyAnalysis(merged, currentLists)
+      : merged
+    if (!checked && (patch || base || current !== merged)) setSettings(current)
     const finish = beginExperience('provider_configuration_save', summary(current))
     if (current.connections.some(c => requestOptionsIssue(c))) {
       const text = t('自定义请求设置无效，请检查 JSON 和保留字段。')
       finish('blocked', { error_code: 'validation' }); setError(text); message.error(text)
       return { ok: false }
     }
-    const allowAccountOnly = placement === 'settings_model' && (!validateConnections || !current.analysis)
     const issue = logic.saveIssue(current, allowAccountOnly)
     if (issue) { finish('blocked', { reason: issue.reason, role: issue.role, error_code: 'validation' }); const text = issueText(issue); setError(text); message.error(text); return { ok: false, issue } }
     setSaving(true); setError('')

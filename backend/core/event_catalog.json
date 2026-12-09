@@ -158,6 +158,14 @@
       "sensevoice_local",
       "cloud"
     ],
+    "transcription_provider": [
+      "whisper_local",
+      "sensevoice_local",
+      "cloud",
+      "platform_subtitle",
+      "user_srt",
+      "skip"
+    ],
     "request_kind": [
       "text",
       "vision"
@@ -1208,6 +1216,12 @@
         "automotion_fallback": {
           "description": "True when AutoMotion post-packaging fell back to preserving the clean template render.",
           "format": "boolean"
+        },
+        "transcription_provider": {
+          "description": "v1.7.3: transcription provider or subtitle source used for this generation attempt (closed-set enum).",
+          "format": "string",
+          "nullable": true,
+          "enum": "transcription_provider"
         }
       },
       "properties": {
@@ -1339,6 +1353,12 @@
         "automotion_fallback": {
           "description": "True when AutoMotion post-packaging fell back to preserving the clean template render.",
           "format": "boolean"
+        },
+        "transcription_provider": {
+          "description": "v1.7.3: transcription provider or subtitle source used for this generation attempt (closed-set enum).",
+          "format": "string",
+          "nullable": true,
+          "enum": "transcription_provider"
         }
       },
       "properties": {

@@ -698,7 +698,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           skippedWhisper,
           previewRoute: source === 'link' ? preview?.preview_route : undefined,
         }),
-      }, flagAssigned('one_click_paste_start') || flagAssigned('remember_platforms') || flagAssigned('link_import_without_whisper') || flagAssigned('import_drop_zone'))
+      }, flagAssigned('one_click_paste_start') || flagAssigned('remember_platforms') || flagAssigned('link_import_without_whisper') || flagAssigned('import_drop_zone') || flagEnabled('studio_one_click_launcher_v1'))
       trackQuickOutputPlatforms({ platform_count: platforms.length, portrait_style: options.portrait_style || 'auto' })
       if (remembered) writeRememberedPlatforms(platforms)
       // Project refresh should never make a successful import look like an upload failure.
