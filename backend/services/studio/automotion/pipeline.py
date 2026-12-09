@@ -1,11 +1,10 @@
-"""Top-Level AutoMotion v8 End-to-End Orchestrator (`AutoMotionV8Engine` & `EvolutionDaemon`).
+"""Top-Level AutoMotion v8 End-to-End Orchestrator (`AutoMotionV8Engine`).
 
 Wires the full nested operator equation:
   stage0_integrity -> stage1_profiler -> stage2_cognitive (`cues == []` fast clean portrait short-circuit)
-  -> ExemplarBank.retrieve_inspirations -> stage3_art_director
+  -> stage3_art_director
   -> per-cue stage4_composer <-> stage5_gate + patch_compiler (up to 2 surgical repair rounds -> Clean Drop)
-  -> stage4_compositor -> raw_benchmark.render_12frame_timeline_sheet
-  -> EvolutionDaemon (ExemplarBank.ingest + RuleImmunizer.record)
+  -> stage4_compositor
   -> PipelineRunResult (with Studio `live_director_trace` & persistent NLE `transparent_track_paths`)
 
 Also provides 1-click `reroll_art_style(...)` skipping Stages 0–2 and re-synthesizing Stages 3–5 in seconds.
@@ -36,24 +35,11 @@ from backend.services.studio.automotion.contracts import (
     StageMode,
     StudioAutoMotionOptions,
     StyleFamilyOverride,
-    ViolationItem,
 )
-from backend.services.studio.automotion.evolution.exemplar_bank import (
-    ExemplarBank,
-    infer_domain_from_text,
-)
-from backend.services.studio.automotion.evolution.patch_compiler import (
+from backend.services.studio.automotion.patch_compiler import (
     MAX_REPAIR_ROUNDS,
     apply_deterministic_html_patch,
     should_clean_drop,
-)
-from backend.services.studio.automotion.evolution.raw_benchmark import (
-    render_12frame_timeline_sheet,
-)
-from backend.services.studio.automotion.evolution.rule_immunizer import (
-    ProductSignalKind,
-    RuleImmunizer,
-    compute_compact_patch_diff,
 )
 from backend.services.studio.automotion.stage0_integrity import run_stage0_integrity
 from backend.services.studio.automotion.stage1_profiler import run_stage1_profiler
@@ -185,93 +171,54 @@ def _apply_style_or_brand_post_overrides(
     return updated
 
 
-class EvolutionDaemon:
-    """Middle- and Outer-Loop daemon distilling high-score recipes and immunizing recurring repairs."""
+_DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "humanities": (
+        "历史", "人文", "哲学", "地理", "文学", "艺术", "求学", "城市", "迁徙", "古籍", "文明",
+        "心理", "焦虑", "情绪", "潜意识", "内耗", "防御", "自我", "接纳", "执念",
+        "history", "humanities", "geography", "literature", "philosophy", "city", "migration", "archive",
+        "psychology", "psychological", "mental", "anxiety", "paradox", "emotion", "ego", "avoidance",
+    ),
+    "ai_tech": (
+        "大模型", "人工智能", "算法", "算力", "推理", "基准", "神经网络", "芯片", "模型", "代码",
+        "ai", "llm", "benchmark", "arc-agi", "neural", "compute", "algorithm", "reasoning", "gpu",
+    ),
+    "finance_business": (
+        "经济", "金融", "财报", "利率", "国债", "通胀", "营收", "市场", "商业", "估值", "赤字",
+        "finance", "economy", "market", "yield", "revenue", "inflation", "macro", "business", "fiscal",
+    ),
+    "medical_engineering": (
+        "医学", "解剖", "临床", "关节", "生理", "细胞", "工程", "力学", "诊断", "结构", "实验",
+        "medical", "anatomy", "clinical", "biomechanics", "engineering", "cell", "diagnostic", "physics",
+    ),
+    "sports_culture": (
+        "体育", "纪录", "爆发", "比赛", "冲刺", "夺冠", "街头", "极限", "速度", "赛季", "竞技",
+        "sports", "athletic", "sprint", "record", "championship", "velocity", "stadium", "workout",
+    ),
+}
 
-    def __init__(
-        self,
-        *,
-        exemplar_bank: ExemplarBank,
-        rule_immunizer: RuleImmunizer,
-    ) -> None:
-        self.exemplar_bank = exemplar_bank
-        self.rule_immunizer = rule_immunizer
 
-    def process_run(
-        self,
-        *,
-        footage_profile: FootageProfile,
-        cognitive_plan: CognitivePlan,
-        art_direction: ArtDirectionSpec | None,
-        cues_by_id: dict[str, CognitiveCue],
-        final_diagnostics_by_cue: dict[str, DiagnosticPatchSpec],
-        repair_records: list[dict[str, Any]],
-        domain_hint: str = "",
-        zero_touch_export: bool = False,
-    ) -> dict[str, Any]:
-        """Ingest `>=9.2` zero-repair exemplars and log inner-loop repair diffs for 3-strikes promotion."""
-        ingested_ids: list[str] = []
-        promoted_rules: list[str] = []
-
-        if art_direction is not None:
-            for cue_id, diag in final_diagnostics_by_cue.items():
-                if diag.approved and diag.round_index == 0 and diag.total_score >= 9.2:
-                    cue_obj = cues_by_id.get(cue_id)
-                    if cue_obj is not None and cue_obj.stage_mode == "editorial_strap":
-                        continue
-                    ex_id = self.exemplar_bank.ingest(
-                        art_direction=art_direction,
-                        cue=cue_obj,
-                        cognitive_plan=cognitive_plan,
-                        footage_profile=footage_profile,
-                        diagnostic=diag,
-                        domain=domain_hint or None,
-                        zero_touch_export=zero_touch_export,
-                    )
-                    if ex_id:
-                        ingested_ids.append(ex_id)
-
-        for rec in repair_records:
-            v: ViolationItem = rec["violation"]
-            before_html: str = rec.get("before_html") or ""
-            after_html: str = rec.get("after_html") or ""
-            patch_diff = compute_compact_patch_diff(before_html, after_html)
-            target_tier = "tier2_dom" if v.tier == "tier2_dom" else "tier1_ast"
-            sig = str(rec.get("pattern_signature") or "")
-            res = self.rule_immunizer.record(
-                violation_code=v.code,
-                pattern_signature=sig,
-                patch_diff=patch_diff,
-                cue_id=str(rec.get("cue_id") or "cue"),
-                target_tier=target_tier,  # type: ignore[arg-type]
-                selector=v.selector,
-            )
-            if res.get("promoted") and res.get("rule_id"):
-                promoted_rules.append(str(res["rule_id"]))
-
-        return {
-            "ingested_exemplar_ids": ingested_ids,
-            "promoted_rule_ids": promoted_rules,
-        }
-
-    def record_product_signal(
-        self,
-        signal_kind: ProductSignalKind,
-        **kwargs: Any,
-    ) -> dict[str, Any]:
-        """Forward outer-loop product interaction signals (`zero_touch_export`, `card_toggle_off`, etc.)."""
-        return self.rule_immunizer.record_product_signal(signal_kind, **kwargs)
+def infer_domain_from_text(text: str) -> str:
+    """Deterministically infer editorial domain tag from transcript summary or headline."""
+    lowered = (text or "").lower()
+    if not lowered.strip():
+        return "general"
+    best_domain = "general"
+    best_hits = 0
+    for dom, keywords in _DOMAIN_KEYWORDS.items():
+        hits = sum(1 for kw in keywords if kw in lowered)
+        if hits > best_hits:
+            best_hits = hits
+            best_domain = dom
+    return best_domain
 
 
 class AutoMotionV8Engine:
-    """End-to-end AutoMotion v8 orchestrator supporting Studio UX options, 1-click reroll, and 3-loop evolution."""
+    """End-to-end AutoMotion v8 orchestrator supporting Studio UX options and 1-click reroll."""
 
     def __init__(
         self,
         *,
         db_path: Path | str | None = None,
-        exemplar_bank: ExemplarBank | None = None,
-        rule_immunizer: RuleImmunizer | None = None,
         max_repair_rounds: int = MAX_REPAIR_ROUNDS,
         capability_tier: CapabilityTier = "flagship",
         fps: int = 30,
@@ -287,12 +234,7 @@ class AutoMotionV8Engine:
         compositor_fn: Callable[..., str] | None = None,
         timeline_sheet_fn: Callable[..., str] | None = None,
     ) -> None:
-        self.exemplar_bank = exemplar_bank or ExemplarBank(db_path=db_path)
-        self.rule_immunizer = rule_immunizer or RuleImmunizer(db_path=self.exemplar_bank.db_path)
-        self.evolution_daemon = EvolutionDaemon(
-            exemplar_bank=self.exemplar_bank,
-            rule_immunizer=self.rule_immunizer,
-        )
+        _ = db_path
         self.max_repair_rounds = max(0, int(max_repair_rounds))
         self.default_capability_tier: CapabilityTier = capability_tier
         self.fps = max(12, int(fps))
@@ -307,7 +249,7 @@ class AutoMotionV8Engine:
         self._custom_render_cue_fn = render_cue_fn
         self._gate_fn = gate_fn or evaluate_cue_gate
         self._compositor_fn = compositor_fn or composite_viewer_first_film
-        self._timeline_sheet_fn = timeline_sheet_fn or render_12frame_timeline_sheet
+        self._timeline_sheet_fn = timeline_sheet_fn
 
     @staticmethod
     def _build_upstream_trace(
@@ -424,21 +366,14 @@ class AutoMotionV8Engine:
         disabled_set = set(disabled_cue_ids or [])
         overrides_map = dict(cue_headline_overrides or {})
 
-        # Apply user card toggles & inline headline overrides (with outer-loop telemetry)
+        # Apply user card toggles & inline headline overrides
         active_plan_cues: list[CognitiveCue] = []
         disabled_count = 0
         edited_count = 0
+        _ = record_ux_telemetry
         for orig_cue in cognitive_plan.cues:
             if orig_cue.cue_id in disabled_set:
                 disabled_count += 1
-                if record_ux_telemetry:
-                    self.rule_immunizer.record_product_signal(
-                        "card_toggle_off",
-                        cue_id=orig_cue.cue_id,
-                        domain=resolved_domain,
-                        archetype=orig_cue.archetype,
-                        color_temperature=footage_profile.color_temperature,
-                    )
                 continue
 
             cue_item = orig_cue
@@ -446,16 +381,6 @@ class AutoMotionV8Engine:
                 new_h = str(overrides_map[orig_cue.cue_id] or "").strip()
                 if new_h and new_h != orig_cue.headline:
                     edited_count += 1
-                    if record_ux_telemetry:
-                        self.rule_immunizer.record_product_signal(
-                            "inline_text_edit",
-                            cue_id=orig_cue.cue_id,
-                            domain=resolved_domain,
-                            archetype=orig_cue.archetype,
-                            color_temperature=footage_profile.color_temperature,
-                            edited_before=orig_cue.headline,
-                            edited_after=new_h,
-                        )
                     cue_item = orig_cue.model_copy(update={"headline": new_h})
             active_plan_cues.append(cue_item)
 
@@ -494,7 +419,7 @@ class AutoMotionV8Engine:
                 )
             )
             sheet_str = ""
-            if render_timeline_sheet:
+            if render_timeline_sheet and self._timeline_sheet_fn is not None:
                 target_sheet = (
                     Path(timeline_sheet_path).expanduser().resolve()
                     if timeline_sheet_path is not None
@@ -528,13 +453,7 @@ class AutoMotionV8Engine:
                 transparent_track_paths=[],
             )
 
-        # 4. Middle-Loop Style-RAG Retrieval from ExemplarBank
-        inspirations = self.exemplar_bank.retrieve_inspirations(
-            domain=resolved_domain,
-            cognitive_plan=effective_plan,
-            footage_profile=footage_profile,
-            top_k=3,
-        )
+        inspirations: list[dict[str, Any]] = []
 
         # 5. Stage 3: Per-Clip Adaptive Art Director (with style_family_override & brand_shell_fusion)
         try:
@@ -581,18 +500,6 @@ class AutoMotionV8Engine:
             )
 
         if reroll_from_spec is not None and art_direction is not None:
-            self.rule_immunizer.record_product_signal(
-                "style_reroll",
-                domain=resolved_domain,
-                color_temperature=footage_profile.color_temperature,
-                extra={
-                    "previous_design_system": reroll_from_spec.design_system_name,
-                    "previous_bg_hex": reroll_from_spec.surface_bg_hex,
-                    "new_design_system": art_direction.design_system_name,
-                    "new_bg_hex": art_direction.surface_bg_hex,
-                    "new_style_family": style_family_override,
-                },
-            )
             trace.append(
                 DirectorLiveStep(
                     stage="style_reroll",
@@ -675,7 +582,6 @@ class AutoMotionV8Engine:
 
             current_patch: DiagnosticPatchSpec | None = None
             prev_html: str | None = None
-            prev_violations: list[ViolationItem] = []
 
             for round_idx in range(0, self.max_repair_rounds + 1):
                 if self._custom_render_cue_fn is not None:
@@ -786,7 +692,6 @@ class AutoMotionV8Engine:
                     art_direction=art_direction,
                     round_index=round_idx,
                     language=clean_clip.language,
-                    rule_immunizer=self.rule_immunizer,
                     max_rounds=self.max_repair_rounds,
                     strip_output_path=cue_dir / f"{safe_cid}_round{round_idx}_critic_strip.png",
                     vlm_critic_fn=vlm_critic_fn,
@@ -796,16 +701,6 @@ class AutoMotionV8Engine:
                 final_diag_by_cue[staged_cue.cue_id] = diag
 
                 if diag.approved:
-                    if round_idx > 0 and prev_html is not None and prev_violations:
-                        for v in prev_violations:
-                            repair_records.append(
-                                {
-                                    "cue_id": staged_cue.cue_id,
-                                    "violation": v,
-                                    "before_html": prev_html,
-                                    "after_html": candidate_art.html_code,
-                                }
-                            )
                     if not candidate_art.frames_dir_or_mov:
                         final_art = _call_with_supported_kwargs(
                             render_cue_artifact,
@@ -859,7 +754,6 @@ class AutoMotionV8Engine:
                     break
 
                 prev_html = candidate_art.html_code
-                prev_violations = list(diag.hard_violations)
                 current_patch = diag
 
         approved_scores = [
@@ -899,9 +793,8 @@ class AutoMotionV8Engine:
             )
         )
 
-        # 8. Outer-Loop 12-Frame Viewer Contact Sheet & Audio/SRT/Wide-16:9 Audit
         sheet_str = ""
-        if render_timeline_sheet:
+        if render_timeline_sheet and self._timeline_sheet_fn is not None:
             target_sheet = (
                 Path(timeline_sheet_path).expanduser().resolve()
                 if timeline_sheet_path is not None
@@ -921,17 +814,7 @@ class AutoMotionV8Engine:
                 )
             )
 
-        # 9. Middle-Loop EvolutionDaemon (ExemplarBank.ingest + RuleImmunizer.record)
-        self.evolution_daemon.process_run(
-            footage_profile=footage_profile,
-            cognitive_plan=effective_plan,
-            art_direction=art_direction,
-            cues_by_id=cues_by_id,
-            final_diagnostics_by_cue=final_diag_by_cue,
-            repair_records=repair_records,
-            domain_hint=resolved_domain,
-            zero_touch_export=zero_touch_export,
-        )
+        _ = (cues_by_id, final_diag_by_cue, repair_records, zero_touch_export)
 
         return PipelineRunResult(
             clean_clip=clean_clip,
@@ -968,7 +851,7 @@ class AutoMotionV8Engine:
         brand_kit: dict[str, Any] | None = None,
         capability_tier: CapabilityTier | None = None,
         domain_hint: str = "",
-        render_timeline_sheet: bool = True,
+        render_timeline_sheet: bool = False,
         timeline_sheet_path: str | Path | None = None,
         allow_strap_on_zero_cues: bool = False,
         zero_touch_export: bool = False,
@@ -979,6 +862,8 @@ class AutoMotionV8Engine:
         vlm_critic_fn: Callable[[Path, RenderedCueArtifact], dict[str, float]] | None = None,
     ) -> PipelineRunResult:
         """Execute full AutoMotion v8 pipeline with `StudioAutoMotionOptions` support."""
+        if render_timeline_sheet and self._timeline_sheet_fn is None:
+            raise ValueError("render_timeline_sheet=True requires a timeline_sheet_fn renderer")
         ux_mode: AutoMotionUXMode = options.mode if options is not None else "adaptive_director"
         style_family: StyleFamilyOverride = (
             options.style_family_override if options is not None else "auto"
@@ -1114,7 +999,7 @@ class AutoMotionV8Engine:
         brand_kit: dict[str, Any] | None = None,
         domain_hint: str = "",
         title: str = "",
-        render_timeline_sheet: bool = True,
+        render_timeline_sheet: bool = False,
         timeline_sheet_path: str | Path | None = None,
         allow_strap_on_zero_cues: bool = False,
         burn_captions: bool = True,
@@ -1122,7 +1007,9 @@ class AutoMotionV8Engine:
         composer_llm_call: Callable[[str, str], str] | None = None,
         vlm_critic_fn: Callable[[Path, RenderedCueArtifact], dict[str, float]] | None = None,
     ) -> PipelineRunResult:
-        """1-Click Style Reroll: skips Stages 0–2, re-synthesizes Stages 3–5, and logs `style_reroll` telemetry."""
+        """1-Click Style Reroll: skips Stages 0–2 and re-synthesizes Stages 3–5 in seconds."""
+        if render_timeline_sheet and self._timeline_sheet_fn is None:
+            raise ValueError("render_timeline_sheet=True requires a timeline_sheet_fn renderer")
         ux_mode: AutoMotionUXMode = options.mode if options is not None else "adaptive_director"
         if ux_mode == "off":
             ux_mode = "adaptive_director"
@@ -1196,36 +1083,7 @@ class AutoMotionV8Engine:
                 managed_tmp.cleanup()
 
 
-def run_automotion_v8_pipeline(
-    video_path: str | Path,
-    *,
-    options: StudioAutoMotionOptions | None = None,
-    srt_path: str | Path | None = None,
-    output_mp4_path: str | Path | None = None,
-    work_dir: str | Path | None = None,
-    capability_tier: CapabilityTier | None = None,
-    **kwargs: Any,
-) -> PipelineRunResult:
-    """Convenience functional entrypoint wrapping `AutoMotionV8Engine.run_clip(...)`."""
-    eff_tier: CapabilityTier = (
-        capability_tier
-        if capability_tier is not None
-        else (options.capability_tier if options is not None else "flagship")
-    )
-    engine = AutoMotionV8Engine(capability_tier=eff_tier)
-    return engine.run_clip(
-        video_path=video_path,
-        options=options,
-        srt_path=srt_path,
-        output_mp4_path=output_mp4_path,
-        work_dir=work_dir,
-        capability_tier=capability_tier,
-        **kwargs,
-    )
-
-
 __all__ = [
     "AutoMotionV8Engine",
-    "EvolutionDaemon",
-    "run_automotion_v8_pipeline",
+    "infer_domain_from_text",
 ]

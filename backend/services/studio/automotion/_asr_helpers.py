@@ -142,49 +142,8 @@ def correct_asr_terms(
     return cleaned, corrections
 
 
-def find_suspicious_headline_tokens(
-    headline: str,
-    *,
-    reference_terms: list[str] | None = None,
-) -> list[str]:
-    """Identify unverified acronym-like tokens that cannot be confirmed by project metadata or common vocabulary."""
-    ref_norms = {_norm_key(r) for r in (reference_terms or [])}
-    safe_norms = {_norm_key(s) for s in _COMMON_SAFE_ACRONYMS}
-    suspicious: list[str] = []
-    for m in _ENTITY_TOKEN_RE.finditer(str(headline or '')):
-        tok = m.group(0)
-        nt = _norm_key(tok)
-        if nt in safe_norms or nt in ref_norms:
-            continue
-        vowels = sum(1 for ch in nt if ch in 'aeiou')
-        # Short consonant-heavy or garbled acronym not backed by project metadata (e.g. AKGI, XKZT)
-        if len(nt) <= 5 and vowels <= 1 and nt.isalpha():
-            suspicious.append(tok)
-    return suspicious
-
-
 _HANGUL_RE = re.compile(r'[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]')
 _CJK_CHAR_RE = re.compile(r'[\u4e00-\u9fff]')
-
-
-def build_whisper_initial_prompt(title: str = '', description: str = '') -> str:
-    """Build a concise, non-spoiler Whisper initial_prompt from real video title/description.
-
-    Keeps Simplified Chinese + English code-switching anchored so local Whisper does not
-    drift into Korean Hangul or Traditional Chinese on tech/finance interviews.
-    """
-    parts: list[str] = []
-    t = re.sub(r'\s+', ' ', str(title or '')).strip()
-    d = re.sub(r'\s+', ' ', str(description or '')).strip()
-    if t:
-        parts.append(t[:120])
-    if d:
-        parts.append(d[:140])
-    joined = '；'.join(parts)
-    if _CJK_CHAR_RE.search(joined):
-        prefix = '以下是简体中文与英文专有名词混合的口播字幕。'
-        return f'{prefix}{joined}'[:260]
-    return joined[:260]
 
 
 def _parse_srt_blocks(raw_text: str) -> list[dict[str, Any]]:
