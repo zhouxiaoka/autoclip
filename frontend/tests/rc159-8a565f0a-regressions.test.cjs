@@ -12,7 +12,7 @@ test('projectApi.getProjects fetches larger pages and follows has_next paginatio
 })
 
 test('StudioEditor reuses completed export when clean and renders fresh MP4 when dirty', () => {
-  const editorSrc = read('src/features/studio/StudioEditor.tsx')
+  const editorSrc = read('src/features/studio/editor/useEditorExport.ts')
   assert.match(editorSrc, /if \(!dirty && currentJob\?\.status === 'completed'\)/)
   assert.match(editorSrc, /triggerDownloadJob\(currentJob\.job_id\)/)
   assert.match(editorSrc, /studioApi\.export\(projectId, savedDraft\.id, savedDraft\.revision/)

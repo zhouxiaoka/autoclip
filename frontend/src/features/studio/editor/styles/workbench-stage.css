@@ -1,0 +1,152 @@
+/* AutoClip Studio Workbench — Video Stage, Crop Guide & Packaging Overlays */
+
+.studio-wb-stage-bar {
+  min-height: 40px;
+  padding: 5px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  flex: none;
+}
+
+.studio-wb-stage-bar-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.studio-wb-stage-meta {
+  font-size: 11.5px;
+  color: var(--ac-sub);
+  white-space: nowrap;
+}
+
+.studio-wb-stage-area {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 4px 18px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.studio-wb-video-wrap {
+  container-type: inline-size;
+  position: relative;
+  background: #141418;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.16), 0 0 0 1px var(--ac-line);
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.studio-wb-video-wrap--portrait {
+  height: 100%;
+  max-height: min(60vh, 560px);
+  width: auto;
+  aspect-ratio: 9 / 16;
+}
+
+.studio-wb-video-wrap--landscape {
+  width: min(100%, 760px);
+  max-height: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+.studio-wb-video-wrap--original {
+  width: min(100%, 760px, calc(min(60vh, 560px) * var(--stage-ratio, 1.7778)));
+  max-height: min(60vh, 560px);
+  aspect-ratio: 16 / 9;
+}
+
+.studio-wb-video-wrap--original.is-original-portrait {
+  width: auto;
+  height: 100%;
+  max-height: min(60vh, 560px);
+}
+
+.studio-wb-video-wrap.is-croppable {
+  cursor: grab;
+}
+
+.studio-wb-video-wrap.is-dragging {
+  cursor: grabbing;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22), 0 0 0 2px var(--ac-accent);
+}
+
+.studio-wb-video-wrap video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 160px;
+}
+
+/* Direct-manipulation crop guide overlay */
+.studio-wb-crop-guide {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.studio-wb-video-wrap.is-croppable:hover .studio-wb-crop-guide,
+.studio-wb-video-wrap.is-dragging .studio-wb-crop-guide {
+  opacity: 1;
+}
+
+.studio-wb-crop-safe {
+  position: absolute;
+  inset: 10% 7% 16% 7%;
+  border: 1px dashed rgba(255, 255, 255, 0.24);
+  border-radius: 6px;
+}
+
+.studio-wb-crop-center {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.4);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.studio-wb-crop-center.is-snapped {
+  opacity: 1;
+  background: var(--ac-accent);
+}
+
+/* Live packaging title preview when viewing source */
+.studio-wb-pkg-title {
+  position: absolute;
+  top: 8%;
+  left: 6%;
+  right: 6%;
+  text-align: center;
+  pointer-events: none;
+}
+
+.studio-wb-pkg-title-l1 {
+  font-size: 6cqw;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #fff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.72);
+}
+
+.studio-wb-pkg-title-l2 {
+  margin-top: 2px;
+  font-size: 6cqw;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #f6d84e;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.72);
+}

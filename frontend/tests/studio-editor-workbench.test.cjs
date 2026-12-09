@@ -19,17 +19,20 @@ test('L2 Studio Workbench routing and entrypoints are wired across Home, Project
 
 test('StudioEditor wires 2-column Clip Editor, continuous playback, crop drag, autosave, and shortcuts', () => {
   const editor = read('src/features/studio/StudioEditor.tsx')
+  const persistence = read('src/features/studio/editor/useDraftPersistence.ts')
+  const playback = read('src/features/studio/editor/useEditorPlayback.ts')
+  const stage = read('src/features/studio/editor/EditorStage.tsx')
   assert.match(editor, /EditorTopbar/)
   assert.match(editor, /studio-wb-body--2col/)
   assert.match(editor, /<EditorPanelDivider width=\{inspectorWidth\}/)
   assert.match(editor, /TimelineStrip/)
   assert.match(editor, /EditorInspector/)
-  assert.match(editor, /AUTOSAVE_DELAY_MS = 1500/)
-  assert.match(editor, /sentSnapshot: currentSnap/)
-  assert.match(editor, /onStagePointerDown/)
-  assert.match(editor, /splitSceneAt/)
-  assert.match(editor, /e\.code === 'Space'/)
-  assert.match(editor, /type: e\.shiftKey \? 'REDO' : 'UNDO'/)
+  assert.match(persistence, /AUTOSAVE_DELAY_MS = 1500/)
+  assert.match(persistence, /sentSnapshot: currentSnap/)
+  assert.match(stage, /onStagePointerDown/)
+  assert.match(playback, /splitSceneAt/)
+  assert.match(playback, /e\.code === 'Space'/)
+  assert.match(playback, /type: e\.shiftKey \? 'REDO' : 'UNDO'/)
 })
 
 test('EditorInspector includes 9:16 vertical template cards, 3 lean MECE tabs (Frame/Captions/Cover), and inline multi-line cue editing', () => {
@@ -59,13 +62,13 @@ test('EditorInspector includes 9:16 vertical template cards, 3 lean MECE tabs (F
 
 test('export playback does not offer controls tied to the source shot', () => {
   const editor = read('src/features/studio/StudioEditor.tsx')
-  assert.match(editor, /<EditorInspector[\s\S]+?scene=\{showingExport \? undefined : scene\}/)
+  assert.match(editor, /<EditorInspector[\s\S]+?scene=\{playback\.showingExport \? undefined : scene\}/)
 })
 
 test('subtitle seeks always select the mapped scene and autoplay only on request', () => {
-  const editor = read('src/features/studio/StudioEditor.tsx')
-  assert.match(editor, /seekSourceTime\(target\.sourceTime, target\.sceneIndex, play\)/)
-  assert.match(editor, /if \(autoPlay\) void v\.play\(\)/)
+  const playback = read('src/features/studio/editor/useEditorPlayback.ts')
+  assert.match(playback, /seekSourceTime\(target\.sourceTime, target\.sceneIndex, play\)/)
+  assert.match(playback, /if \(autoPlay\) void v\.play\(\)/)
 })
 
 test('leaving full transcript mode discards invalid input before segmented edits can be made', () => {

@@ -184,7 +184,7 @@ test('leaving without a copy or download is recorded once, and a save cancels it
 test('completion and override wiring stays behind the assigned flags', () => {
   const runtime = fs.readFileSync(path.join(__dirname, '../src/features/studio/noticeRuntime.ts'), 'utf8')
   const importer = fs.readFileSync(path.join(__dirname, '../src/features/studio/CreativeImport.tsx'), 'utf8')
-  const editor = fs.readFileSync(path.join(__dirname, '../src/features/studio/StudioEditor.tsx'), 'utf8')
+  const editor = fs.readFileSync(path.join(__dirname, '../src/features/studio/editor/useDraftPersistence.ts'), 'utf8')
   assert.match(runtime, /flagEnabled\('notify_on_done'\)/)
   assert.match(runtime, /flagAssigned\('notify_on_done'\)/)
   assert.match(runtime, /notification_sent/)
