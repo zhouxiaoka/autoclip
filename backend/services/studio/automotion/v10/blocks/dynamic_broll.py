@@ -36,18 +36,24 @@ class DynamicBRollBlock(VisualBlock):
 
         luma_delta = 0.0
         eq_brightness = 0.0
-        if ctx.profile.adaptive_luma_enabled:
+        bright_daylight = ctx.signals.source_mean_luma >= 135.0
+        if bright_daylight:
+            # Bright natural-light source (e.g. whiteboard/daylight studio): keep B-Roll bright & airy,
+            # never apply darkroom dimming or heavy vignette that causes jarring black cuts.
+            eq_brightness = 0.02
+        elif ctx.profile.adaptive_luma_enabled:
             if ctx.signals.source_mean_luma > ctx.profile.broll_darken_when_source_luma_above:
                 luma_delta = ctx.profile.broll_target_luma_delta
                 eq_brightness = max(-0.18, min(0.0, luma_delta / 255.0))
 
         out_mp4 = ctx.work_dir / f"broll_{int(spec.start * 100)}.mp4"
+        # Full-bleed scale+crop guarantees zero top/bottom or pillarbox black borders
         vf_parts = [
             f"scale={W}:{H}:force_original_aspect_ratio=increase",
             f"crop={W}:{H}",
-            f"eq=brightness={eq_brightness:.3f}:contrast=1.05:saturation=0.94",
-            "noise=alls=6:allf=t",
-            "vignette=PI/6",
+            f"eq=brightness={eq_brightness:.3f}:contrast=1.04:saturation={'1.00' if bright_daylight else '0.94'}",
+            "noise=alls=4:allf=t",
+            *([] if bright_daylight else ["vignette=PI/7"]),
             "setsar=1",
         ]
         subprocess.run(

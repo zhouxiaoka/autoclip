@@ -189,6 +189,7 @@ def _hydrate_generative_broll_specs(
     is None. Drops any unresolved B-Roll spec cleanly so pure-local blocks still render.
     """
     import backend.services.video_gen.providers  # noqa: F401, PLC0415
+    from backend.services.studio.automotion.v10.semantic_director import has_banned_abstract_cliche  # noqa: PLC0415
     from backend.services.video_gen import VideoGenRouter  # noqa: PLC0415
 
     router = VideoGenRouter()
@@ -198,7 +199,7 @@ def _hydrate_generative_broll_specs(
             hydrated.append(spec)
             continue
         prompt = str(spec.params.get("broll_prompt") or "").strip()
-        if not prompt:
+        if not prompt or has_banned_abstract_cliche(prompt):
             continue
         duration_sec = max(4, min(10, int(round(spec.duration))))
         broll_path = router.try_generate_broll(

@@ -96,8 +96,11 @@ class AutoMotionOrchestrator:
                 })
                 continue
 
-            # Hard Guardrail 2: Single-camera B-Roll throttling & missing B-Roll asset guard
+            # Hard Guardrail 2: Genre B-Roll gate, single-camera throttling & missing B-Roll asset guard
             if raw.kind == "dynamic_broll":
+                if not profile.allow_generative_broll or max_broll_sec <= 0.0:
+                    log.append({"kind": raw.kind, "start": round(start, 2), "action": "skipped_profile_broll_disabled"})
+                    continue
                 broll_path = raw.params.get("broll_path")
                 if not broll_path:
                     log.append({"kind": raw.kind, "start": round(start, 2), "action": "skipped_no_broll_source"})
