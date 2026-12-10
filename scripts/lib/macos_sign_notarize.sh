@@ -200,7 +200,7 @@ notarize_macos_artifact() {
         --key-id "$APPLE_API_KEY_ID" \
         --issuer "$APPLE_API_ISSUER_ID" \
         --wait \
-        --timeout 20m \
+        --timeout "${APPLE_NOTARIZE_TIMEOUT:-60m}" \
         --output-format json 2>&1)"
     submit_rc=$?
     set -e
