@@ -151,6 +151,31 @@ def select_style_kit(
     return GLOBAL_STYLE_KIT_REGISTRY.get("studio-dark-glass")
 
 
+def _kpi_value_and_suffix(display_value: str, numeric_value: float) -> tuple[float, str]:
+    """Extract clean counter target and display suffix from a spoken metric without bogus `%`."""
+    raw = display_value.strip()
+    low = raw.lower()
+    m = re.search(r"(\d+(?:\.\d+)?)", raw)
+    num = float(m.group(1)) if m else abs(float(numeric_value))
+    if "%" in raw:
+        return num, "%"
+    if "trillion" in low or "万亿" in raw:
+        return num, "万亿" if "万亿" in raw else "T"
+    if "billion" in low or "十亿" in raw:
+        return num, "B"
+    if "million" in low or "百万" in raw:
+        return num, "M"
+    if "亿" in raw:
+        return num, "亿"
+    if "万" in raw:
+        return num, "万"
+    if low.endswith("x") or "倍" in raw:
+        return num, "倍" if "倍" in raw else "x"
+    if low.endswith("k"):
+        return num, "K"
+    return num, ""
+
+
 def plan_v11_beats_from_cues(
     cues: list[SubtitleCue],
     *,
@@ -180,8 +205,10 @@ def plan_v11_beats_from_cues(
             )
         )
     if len(metrics) >= 2:
-        # Beat 1: KPI / Spoken Figure highlight (starts cleanly after Golden 3s Hook)
-        m0 = metrics[0]
+        # Beat 1: KPI / Spoken Figure highlight (prefer non-calendar-year figures)
+        non_year = [m for m in metrics if not (1900 <= abs(m.numeric_value) <= 2099 and "%" not in m.display_value)]
+        m0 = non_year[0] if non_year else metrics[0]
+        kpi_val, kpi_suffix = _kpi_value_and_suffix(m0.display_value, m0.numeric_value)
         b1_start = max(4.0 if beats else 0.8, min(duration_sec - 5.0, m0.start))
         b1_end = min(duration_sec - 0.8, max(b1_start + 5.5, m0.end + 3.5))
         beats.append(
@@ -193,9 +220,9 @@ def plan_v11_beats_from_cues(
                 kicker="KEY FIGURE · 关键数据",
                 title=(title or m0.label)[:26],
                 payload={
-                    "target_value": abs(m0.numeric_value) if abs(m0.numeric_value) <= 10000 else 100,
-                    "suffix": "%" if "%" in m0.display_value else "",
-                    "mark_pct": min(100.0, max(15.0, abs(m0.numeric_value) if abs(m0.numeric_value) <= 100 else 78.0)),
+                    "target_value": kpi_val,
+                    "suffix": kpi_suffix,
+                    "mark_pct": min(100.0, max(18.0, kpi_val if kpi_suffix == "%" else 78.0)),
                     "note": m0.cue_text[:48],
                 },
             )

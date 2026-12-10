@@ -696,7 +696,7 @@ for (const b of BEATS) {{
     const fillEl = el.querySelector(".meter-fill");
     if (numEl) {{
       const target = parseFloat(numEl.dataset.counterTarget || "83");
-      const suffix = numEl.dataset.counterSuffix || "%";
+      const suffix = numEl.dataset.counterSuffix ?? "";
       const obj = {{ v: 0 }};
       tl.to(obj, {{ v: target, duration: 1.3, ease: "power3.out", onUpdate: () => {{ numEl.textContent = `${{Math.round(obj.v)}}${{suffix}}`; }} }}, b.start + 0.2);
     }}

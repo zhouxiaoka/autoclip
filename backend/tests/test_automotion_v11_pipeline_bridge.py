@@ -187,3 +187,33 @@ def test_bundled_gsap_sdk_exists_and_nonempty():
     gsap = _REPO_ROOT / "backend" / "assets" / "automotion_sdk" / "gsap.min.js"
     assert gsap.is_file()
     assert gsap.stat().st_size > 20_000
+
+
+def test_kpi_counter_preserves_empty_and_unit_suffixes():
+    from backend.services.studio.automotion.v11.engine import _kpi_value_and_suffix
+
+    assert _kpi_value_and_suffix("50 billion", 50_000_000_000) == (50.0, "B")
+    assert _kpi_value_and_suffix("1200亿", 1200) == (1200.0, "亿")
+    assert _kpi_value_and_suffix("2031", 2031) == (2031.0, "")
+    assert _kpi_value_and_suffix("83%", 83) == (83.0, "%")
+
+    kit = select_style_kit(kit_id="blueprint-engineering-cyan")
+    cues = [
+        SubtitleCue(start=0.5, end=3.5, text="By 2031 each gigawatt is 50 billion dollars."),
+        SubtitleCue(start=6.0, end=10.0, text="Revenue reaches 40 billion dollars."),
+    ]
+    beats = plan_v11_beats_from_cues(cues, duration_sec=40.0, title="AI Infra")
+    kpi = next(b for b in beats if b.kind == "kpi_counter")
+    assert kpi.payload["suffix"] != "%"
+    scene = HtmlOverlayScene(
+        chapter_label="AI Infra",
+        duration_sec=40.0,
+        beats=(kpi,),
+        subtitles=tuple(cues),
+        aspect="16:9",
+        width=1280,
+        height=720,
+    )
+    html = render_overlay_html(scene, kit, gsap_src="gsap.min.js")
+    assert 'numEl.dataset.counterSuffix ?? ""' in html
+
