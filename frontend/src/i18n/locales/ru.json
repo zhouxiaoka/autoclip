@@ -2974,5 +2974,15 @@
   "云端转写 · 免安装推荐": "Облачная транскрибация · рекомендуется",
   "本机转写 · 免费离线": "Локальная транскрибация · бесплатно офлайн",
   "视频自带平台字幕时自动直用；无字幕时按此处配置转写。": "Субтитры платформы используются автоматически; эта настройка применяется, если их нет.",
-  "settings.savebar.no_analysis_provider": "Провайдер для анализа ещё не подключён. Подключите провайдера выше перед сохранением."
+  "settings.savebar.no_analysis_provider": "Провайдер для анализа ещё не подключён. Подключите провайдера выше перед сохранением.",
+  "settings.overview.connected_provider": "Подключено: {{provider}}",
+  "settings.overview.switch_provider": "Сменить провайдера",
+  "settings.overview.analysis_ready": "Анализ моментов и тексты · Готово",
+  "settings.overview.vision_ready": "Понимание кадра · Готово",
+  "settings.overview.vision_subtitle_only": "Режим только по субтитрам",
+  "settings.overview.transcription_cloud": "Распознавание речи · Облако готово",
+  "settings.overview.transcription_local": "Сначала субтитры платформы · Локально по запросу",
+  "settings.overview.cover_ai": "Обложка · ИИ-генерация готова",
+  "settings.overview.cover_local_frame": "Обложка · Локальный кадр видео",
+  "settings.overview.advanced_custom_models": "Расширенные: настроить модели по этапам"
 }

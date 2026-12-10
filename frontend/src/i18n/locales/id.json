@@ -2974,5 +2974,15 @@
   "云端转写 · 免安装推荐": "Cloud transcription · recommended",
   "本机转写 · 免费离线": "Local transcription · free offline",
   "视频自带平台字幕时自动直用；无字幕时按此处配置转写。": "Platform subtitles are used automatically when available; this setting applies when none exist.",
-  "settings.savebar.no_analysis_provider": "Belum ada penyedia analisis yang terhubung. Hubungkan penyedia di atas sebelum menyimpan."
+  "settings.savebar.no_analysis_provider": "Belum ada penyedia analisis yang terhubung. Hubungkan penyedia di atas sebelum menyimpan.",
+  "settings.overview.connected_provider": "Terhubung: {{provider}}",
+  "settings.overview.switch_provider": "Ganti penyedia",
+  "settings.overview.analysis_ready": "Analisis sorotan & teks · Siap",
+  "settings.overview.vision_ready": "Pemahaman visual · Siap",
+  "settings.overview.vision_subtitle_only": "Mode khusus subtitle",
+  "settings.overview.transcription_cloud": "Suara ke teks · Cloud siap",
+  "settings.overview.transcription_local": "Utamakan subtitle platform · Lokal sesuai kebutuhan",
+  "settings.overview.cover_ai": "Desain sampul · Gambar AI siap",
+  "settings.overview.cover_local_frame": "Desain sampul · Bingkai video lokal",
+  "settings.overview.advanced_custom_models": "Lanjutan: sesuaikan model per langkah"
 }

@@ -2974,5 +2974,15 @@
   "云端转写 · 免安装推荐": "Cloud transcription · recommended",
   "本机转写 · 免费离线": "Local transcription · free offline",
   "视频自带平台字幕时自动直用；无字幕时按此处配置转写。": "Platform subtitles are used automatically when available; this setting applies when none exist.",
-  "settings.savebar.no_analysis_provider": "Es ist noch kein Anbieter für die Analyse verbunden. Verbinde oben einen Anbieter, bevor du speicherst."
+  "settings.savebar.no_analysis_provider": "Es ist noch kein Anbieter für die Analyse verbunden. Verbinde oben einen Anbieter, bevor du speicherst.",
+  "settings.overview.connected_provider": "Verbunden: {{provider}}",
+  "settings.overview.switch_provider": "Anbieter wechseln",
+  "settings.overview.analysis_ready": "Highlight-Analyse & Texte · Bereit",
+  "settings.overview.vision_ready": "Bildverständnis · Bereit",
+  "settings.overview.vision_subtitle_only": "Nur-Untertitel-Modus",
+  "settings.overview.transcription_cloud": "Spracherkennung · Cloud bereit",
+  "settings.overview.transcription_local": "Plattform-Untertitel zuerst · Lokal bei Bedarf",
+  "settings.overview.cover_ai": "Cover-Erstellung · KI-Bild bereit",
+  "settings.overview.cover_local_frame": "Cover-Erstellung · Lokaler Videoframe",
+  "settings.overview.advanced_custom_models": "Erweitert: Modelle pro Schritt anpassen"
 }

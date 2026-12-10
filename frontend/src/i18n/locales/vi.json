@@ -2974,5 +2974,15 @@
   "云端转写 · 免安装推荐": "Cloud transcription · recommended",
   "本机转写 · 免费离线": "Local transcription · free offline",
   "视频自带平台字幕时自动直用；无字幕时按此处配置转写。": "Platform subtitles are used automatically when available; this setting applies when none exist.",
-  "settings.savebar.no_analysis_provider": "Chưa kết nối nhà cung cấp phân tích nào. Hãy kết nối một nhà cung cấp ở trên trước khi lưu."
+  "settings.savebar.no_analysis_provider": "Chưa kết nối nhà cung cấp phân tích nào. Hãy kết nối một nhà cung cấp ở trên trước khi lưu.",
+  "settings.overview.connected_provider": "Đã kết nối: {{provider}}",
+  "settings.overview.switch_provider": "Đổi nhà cung cấp",
+  "settings.overview.analysis_ready": "Phân tích đoạn hay & nội dung · Sẵn sàng",
+  "settings.overview.vision_ready": "Hiểu hình ảnh · Sẵn sàng",
+  "settings.overview.vision_subtitle_only": "Chế độ chỉ dùng phụ đề",
+  "settings.overview.transcription_cloud": "Chuyển giọng nói thành phụ đề · Đám mây sẵn sàng",
+  "settings.overview.transcription_local": "Ưu tiên phụ đề nền tảng · Cục bộ khi cần",
+  "settings.overview.cover_ai": "Tạo ảnh bìa · Ảnh AI sẵn sàng",
+  "settings.overview.cover_local_frame": "Tạo ảnh bìa · Khung hình cục bộ",
+  "settings.overview.advanced_custom_models": "Nâng cao: tùy chỉnh mô hình theo từng bước"
 }

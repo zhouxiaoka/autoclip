@@ -2974,5 +2974,15 @@
   "云端转写 · 免安装推荐": "クラウド文字起こし・おすすめ",
   "本机转写 · 免费离线": "ローカル文字起こし・無料オフライン",
   "视频自带平台字幕时自动直用；无字幕时按此处配置转写。": "プラットフォーム字幕がある場合は自動利用し、ない場合はこの設定で文字起こしします。",
-  "settings.savebar.no_analysis_provider": "ハイライト分析用のプロバイダーがまだ接続されていません。上でプロバイダーを接続してから保存してください。"
+  "settings.savebar.no_analysis_provider": "ハイライト分析用のプロバイダーがまだ接続されていません。上でプロバイダーを接続してから保存してください。",
+  "settings.overview.connected_provider": "接続済み：{{provider}}",
+  "settings.overview.switch_provider": "プロバイダーを切替",
+  "settings.overview.analysis_ready": "ハイライト分析とコピー · 準備完了",
+  "settings.overview.vision_ready": "映像理解 · 準備完了",
+  "settings.overview.vision_subtitle_only": "字幕のみモード",
+  "settings.overview.transcription_cloud": "音声文字起こし · クラウド対応",
+  "settings.overview.transcription_local": "プラットフォーム字幕優先 · 必要時ローカル",
+  "settings.overview.cover_ai": "サムネイル作成 · AI画像生成対応",
+  "settings.overview.cover_local_frame": "サムネイル作成 · ローカル映像フレーム",
+  "settings.overview.advanced_custom_models": "詳細設定：各ステップのモデルをカスタマイズ"
 }

@@ -2974,5 +2974,15 @@
   "云端转写 · 免安装推荐": "雲端轉寫 · 免安裝推薦",
   "本机转写 · 免费离线": "本機轉寫 · 免費離線",
   "视频自带平台字幕时自动直用；无字幕时按此处配置转写。": "影片自帶平台字幕時自動直用；無字幕時依此處設定轉寫。",
-  "settings.savebar.no_analysis_provider": "尚未設定用於精彩片段分析的服務商，請先在上方連線服務商後再儲存。"
+  "settings.savebar.no_analysis_provider": "尚未設定用於精彩片段分析的服務商，請先在上方連線服務商後再儲存。",
+  "settings.overview.connected_provider": "已連線：{{provider}}",
+  "settings.overview.switch_provider": "切換服務商",
+  "settings.overview.analysis_ready": "精彩片段分析與文案 · 已就緒",
+  "settings.overview.vision_ready": "畫面理解 · 已就緒",
+  "settings.overview.vision_subtitle_only": "純字幕模式",
+  "settings.overview.transcription_cloud": "語音轉字幕 · 雲端免安裝",
+  "settings.overview.transcription_local": "平台字幕優先 · 無字幕時按需本機",
+  "settings.overview.cover_ai": "封面製作 · AI 生圖已就緒",
+  "settings.overview.cover_local_frame": "封面製作 · 本機原幀排版",
+  "settings.overview.advanced_custom_models": "進階：自訂各環節模型"
 }
