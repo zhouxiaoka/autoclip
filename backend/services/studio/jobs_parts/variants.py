@@ -656,9 +656,9 @@ def _produce_on_demand(project_id, variant_id):
         from backend.services.studio.template_choice import selected_template
         generation = state.get('generation') or {}
         chosen = variant.get('html_template') or selected_template(generation)
-        explicit_aspect = ((state.get('plan') or {}).get('overrides') or {}).get('aspect')
-        if explicit_aspect not in ('portrait', 'landscape', 'original'):
-            explicit_aspect = None
+        saved_aspect = raw.get('aspect') if raw.get('aspect') in ('portrait', 'landscape', 'original') else None
+        plan_aspect = ((state.get('plan') or {}).get('overrides') or {}).get('aspect')
+        explicit_aspect = saved_aspect or (plan_aspect if plan_aspect in ('portrait', 'landscape', 'original') else None)
         effective_aspect = explicit_aspect or platform_strategy(strategy_id).aspect
         portrait_crop = template_registry.is_html_template(chosen) and effective_aspect == 'portrait'
         if effective_aspect == 'portrait':

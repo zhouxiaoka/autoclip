@@ -564,6 +564,9 @@ def _has_native_studio_state(data: dict[str, Any]) -> bool:
 
 def _needs_store_recovery(project_id: str, data: dict[str, Any]) -> bool:
     """True only when ``store.recover`` would mutate or settle stale/pending state."""
+    path = store.directory(project_id) / "metadata" / "studio.json"
+    if path in store._io_failures or path in store._pending_links:
+        return True
     if store.has_pending_receipts(project_id):
         return True
     if store.interrupted_run(data):
@@ -572,6 +575,11 @@ def _needs_store_recovery(project_id: str, data: dict[str, Any]) -> bool:
     analysis = data.get("analysis")
     if isinstance(analysis, dict) and analysis.get("status") == "running" and not analysis.get("instance"):
         return True
+    variants_by_id = {
+        v.get("id"): v
+        for v in (data.get("output_variants") or [])
+        if isinstance(v, dict) and v.get("id")
+    }
     for job in data.get("jobs") or []:
         if not isinstance(job, dict):
             continue
@@ -579,6 +587,11 @@ def _needs_store_recovery(project_id: str, data: dict[str, Any]) -> bool:
             return True
         if job.get("status") in ("queued", "running") and job.get("instance") != instance:
             return True
+        if job.get("status") == "completed" and job.get("variant_links"):
+            for vid in job.get("variant_links") or []:
+                linked = variants_by_id.get(vid)
+                if linked and linked.get("status") in ("queued", "running", "preparing"):
+                    return True
     for variant in data.get("output_variants") or []:
         if not isinstance(variant, dict):
             continue
@@ -604,17 +617,18 @@ def ensure_legacy_migrated(
     force_backfill: bool = False,
 ) -> dict[str, Any]:
     """Ensure legacy Clip/Collection records for ``project_id`` are projected into ``studio.json``."""
-    # Lock-free fast path (Sentry PYTHON-FASTAPI-B3): already-migrated or native Studio
-    # projects with no stale/pending recovery work must not contend on the project write lock
-    # while a render or analysis job is running.
-    fast_data = store.read(project_id)
-    fast_pending = set(fast_data.get("legacy_media_pending") or [])
-    already_ready = (
-        (bool(fast_data.get("legacy_migrated_at")) and not fast_pending)
-        or (not force_backfill and not fast_pending and _has_native_studio_state(fast_data))
-    )
-    if already_ready and not _needs_store_recovery(project_id, fast_data):
-        return fast_data
+    # Truly lock-free fast path (Sentry PYTHON-FASTAPI-B3): read the atomically-replaced
+    # studio.json snapshot without acquiring project_lock when the project is already
+    # migrated or native Studio and has no stale/pending recovery work.
+    fast_data = store.read_unlocked_snapshot(project_id)
+    if fast_data is not None:
+        fast_pending = set(fast_data.get("legacy_media_pending") or [])
+        already_ready = (
+            (bool(fast_data.get("legacy_migrated_at")) and not fast_pending)
+            or (not force_backfill and not fast_pending and _has_native_studio_state(fast_data))
+        )
+        if already_ready and not _needs_store_recovery(project_id, fast_data):
+            return fast_data
 
     data = store.recover(project_id)
     pending_media = set(data.get("legacy_media_pending") or [])

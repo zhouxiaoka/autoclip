@@ -440,9 +440,21 @@ def _can_fallback_visual_to_subtitle(error, video, plan) -> bool:
     if isinstance(error, (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded)):
         return False
     # Degrade on visual model / frame / response / truncation / rate-limit / 400 image-unsupported
-    # failures, while keeping bare ValueError("没有找到可用镜头") so silent-source diagnostics stay intact.
+    # failures, while keeping valid empty visual results (`timeline_empty`) and bare
+    # ValueError("没有找到可用镜头") intact so silent-source diagnostics still propagate.
     import json
     from backend.pipeline.failures import PipelineFailure
+    _fallback_user_error_codes = {
+        'vision_unsupported',
+        'rate_limited',
+        'model_timeout',
+        'timeout',
+        'upstream_error',
+        'provider_error',
+        'model_unavailable',
+    }
+    direct_err_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
+    is_eligible_user_error = isinstance(error, UserFacingError) and direct_err_code in _fallback_user_error_codes
     is_json_parse_value_error = isinstance(error, json.JSONDecodeError) or (
         isinstance(error, ValueError)
         and any(tok in str(error).lower() for tok in ('json', 'empty', 'response', 'parse'))
@@ -456,9 +468,9 @@ def _can_fallback_visual_to_subtitle(error, video, plan) -> bool:
                 _j.intelligence.FrameExtractError,
                 TimeoutError,
                 PipelineFailure,
-                UserFacingError,
             ),
         )
+        or is_eligible_user_error
         or is_json_parse_value_error
     ):
         return False
@@ -691,7 +703,7 @@ def _content_drafts(project_id, plan, video, platforms=()):
             if silent is not None:
                 raise silent from error
         analysis_mode = str(((plan or {}).get('analysis_preferences') or {}).get('analysis_mode') or '').strip().lower()
-        if analysis_mode == 'visual' and not isinstance(error, UserFacingError):
+        if analysis_mode == 'visual' and not isinstance(error, (UserFacingError, VisionRequestError)):
             direct_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
             upstream_code = str(getattr(error, 'upstream_error_type', None) or '').strip().lower()
             if (

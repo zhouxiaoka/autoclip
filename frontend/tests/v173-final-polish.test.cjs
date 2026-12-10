@@ -86,7 +86,7 @@ test('AIModelSettings hides global savebar in ProviderDetail/zero-config, priori
   assert.match(src, /data-savebar-hint="no-analysis-provider"/)
   assert.match(src, /settings\.savebar\.no_analysis_provider/)
   assert.match(src, /const prioritizeCatalog = !hasConfiguredProvider/)
-  assert.match(src, /const showSaveBar = !inProviderDetail && !noReadyAnalysisProvider/)
+  assert.match(src, /const showSaveBar = \(!inProviderDetail \|\| inLocalAsrDetail\) && !noReadyAnalysisProvider/)
   assert.match(src, /\{showSaveBar && \(\s*<div className="ac-savebar">/)
   assert.match(src, /window\.scrollTo\(\{ top: 0 \}\)/)
 

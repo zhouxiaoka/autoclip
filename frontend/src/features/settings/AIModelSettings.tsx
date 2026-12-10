@@ -305,9 +305,10 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
   const failed = !!invalid || visionFailed
   const failureHint = invalid?.account ? t('模型连接未通过校验。请到「设置 → 服务商与模型」按提示改密钥或地址后再生成。')
     : invalid ? t('型号 {{model}} 未通过校验，请更换型号或重新测试。', { model: invalid.model }) : t(VISION_HINT_KEY)
+  const inLocalAsrDetail = Boolean(selected && (selected.id === 'whisper' || selected.id === 'sensevoice'))
   const inProviderDetail = Boolean(selected || customSelected)
   const noReadyAnalysisProvider = !inProviderDetail && !settings.analysis?.model && !settings.connections.some(c => connectionReady(c))
-  const showSaveBar = !inProviderDetail && !noReadyAnalysisProvider
+  const showSaveBar = (!inProviderDetail || inLocalAsrDetail) && !noReadyAnalysisProvider
   return <div className="ac-ai-settings" data-layout="v6">
     <ModelSettingsLeaveGuard dirty={m.dirtyRef} saving={m.saving} onSave={save} />
     {usageNotices.map(notice => {

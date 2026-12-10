@@ -114,6 +114,7 @@ from backend.services.studio.store_parts.persistence import (  # noqa: E402,F401
     now,
     open_legacy_editor,
     read,
+    read_unlocked_snapshot,
     save_draft,
     write,
 )

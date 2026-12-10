@@ -322,7 +322,7 @@ export function autoBindReadyAnalysis(s: ModelSettings, lists: Record<string, Mo
     },
   }
   next = syncFollowingCover(s, next)
-  if (list && !list.preview && eligibleModels.length) next = applyModelDefaults(next, candidate, eligibleModels, false)
+  if (list && !list.preview && list.models.length) next = applyModelDefaults(next, candidate, list.models, false)
   return next
 }
 

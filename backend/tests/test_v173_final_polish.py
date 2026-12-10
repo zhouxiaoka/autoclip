@@ -44,16 +44,22 @@ def test_b9_initialize_marker_atomic_and_retries_permission_error(tmp_path: Path
         import_queue._initialize_marker(ledger)
 
 
-def test_b3_ensure_legacy_migrated_skips_write_lock_for_ready_studio_project(monkeypatch):
+def test_b3_ensure_legacy_migrated_skips_write_lock_for_ready_studio_project(tmp_path: Path, monkeypatch):
+    project_id = "proj-ready-b3"
+    meta_dir = tmp_path / project_id / "metadata"
+    meta_dir.mkdir(parents=True)
     native_data = {
+        "schema_version": 2,
         "drafts": [{"id": "d1", "origin": "auto-content"}],
+        "events": [],
         "output_variants": [{"id": "v1", "status": "running", "instance": store.INSTANCE}],
         "jobs": [{"job_id": "j1", "status": "running", "instance": store.INSTANCE}],
         "analysis": {"status": "completed"},
         "generation": {"status": "rendering", "auto_start": True},
         "legacy_migrated_at": "2026-12-10T00:00:00Z",
     }
-    monkeypatch.setattr(store, "read", lambda _pid: native_data)
+    (meta_dir / "studio.json").write_text(json.dumps(native_data), encoding="utf-8")
+    monkeypatch.setattr(store, "get_projects_directory", lambda: tmp_path)
     monkeypatch.setattr(store, "has_pending_receipts", lambda _pid: False)
     monkeypatch.setattr(store, "interrupted_run", lambda _data: False)
 
@@ -62,19 +68,24 @@ def test_b3_ensure_legacy_migrated_skips_write_lock_for_ready_studio_project(mon
 
     monkeypatch.setattr(store, "recover", _boom_recover)
 
-    result = legacy_migration.ensure_legacy_migrated("proj-ready", db=None)
-    assert result is native_data
+    # Even while project_lock is held by an active worker, read_unlocked_snapshot succeeds lock-free
+    result = legacy_migration.ensure_legacy_migrated(project_id, db=None)
+    assert result["legacy_migrated_at"] == "2026-12-10T00:00:00Z"
 
-    # When an interrupted run IS detected, store.recover() MUST still be called
+    # When a completed job has variant_links pointing to a still-running variant, recover() MUST run
+    stale_link_data = {
+        **native_data,
+        "jobs": [{"job_id": "j1", "status": "completed", "variant_links": ["v1"], "instance": store.INSTANCE}],
+    }
+    (meta_dir / "studio.json").write_text(json.dumps(stale_link_data), encoding="utf-8")
     called = {"recover": 0}
-    monkeypatch.setattr(store, "interrupted_run", lambda _data: True)
 
     def _ok_recover(_pid):
         called["recover"] += 1
-        return native_data
+        return stale_link_data
 
     monkeypatch.setattr(store, "recover", _ok_recover)
-    legacy_migration.ensure_legacy_migrated("proj-ready", db=None)
+    legacy_migration.ensure_legacy_migrated(project_id, db=None)
     assert called["recover"] == 1
 
 
@@ -165,9 +176,12 @@ def test_vision_runtime_fallback_handles_400_and_dirty_json_while_preserving_aut
         ValueError("Empty JSON response"), video, auto_plan
     ) is True
 
-    # Auth/quota errors and bare silent-video ValueError must NOT be masked
+    # Auth/quota errors, valid empty visual results (`timeline_empty`), and bare silent-video ValueError must NOT be masked
     assert content_analysis._can_fallback_visual_to_subtitle(
         UserFacingError("API Key 无效", code="invalid_key"), video, auto_plan
+    ) is False
+    assert content_analysis._can_fallback_visual_to_subtitle(
+        UserFacingError("没有找到可用镜头", code="timeline_empty"), video, auto_plan
     ) is False
     assert content_analysis._can_fallback_visual_to_subtitle(
         ValueError("没有找到可用镜头"), video, auto_plan
