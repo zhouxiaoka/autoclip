@@ -7,7 +7,9 @@ from __future__ import annotations
 from backend.services.studio.automotion.v11.face_layout import (
     OverlayPlacement,
     ShotFaceZone,
+    VerticalSplitLayout,
     build_placement_timeline,
+    compute_vertical_split_layout,
     detect_shot_face_zones,
     resolve_overlay_placement,
 )
@@ -23,8 +25,10 @@ from backend.services.studio.automotion.v11.html_overlay import (
 )
 from backend.services.studio.automotion.v11.style_kits import (
     CINEMA_MINIMAL_SERIF,
+    DOCUMENTARY_CARTOGRAPHIC,
     EDITORIAL_VOX_LIGHT,
     GLOBAL_STYLE_KIT_REGISTRY,
+    KINETIC_CREATOR_BOLD,
     STUDIO_DARK_GLASS,
     StyleKit,
     StyleKitRegistry,
@@ -32,8 +36,10 @@ from backend.services.studio.automotion.v11.style_kits import (
 
 __all__ = [
     "CINEMA_MINIMAL_SERIF",
+    "DOCUMENTARY_CARTOGRAPHIC",
     "EDITORIAL_VOX_LIGHT",
     "GLOBAL_STYLE_KIT_REGISTRY",
+    "KINETIC_CREATOR_BOLD",
     "STUDIO_DARK_GLASS",
     "HtmlOverlayScene",
     "OverlayBeat",
@@ -42,8 +48,10 @@ __all__ = [
     "StyleKit",
     "StyleKitRegistry",
     "SubtitleCue",
+    "VerticalSplitLayout",
     "build_placement_timeline",
     "compute_min_dwell_sec",
+    "compute_vertical_split_layout",
     "detect_shot_face_zones",
     "enforce_beat_dwell_guardrails",
     "render_html_to_alpha_mov",

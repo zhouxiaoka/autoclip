@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-ThemePolarity = Literal["dark_glass", "light_editorial", "frameless_serif"]
+ThemePolarity = Literal["dark_glass", "light_editorial", "frameless_serif", "cartographic_slate", "kinetic_bold"]
 
 
 @dataclass(frozen=True)
@@ -163,12 +163,102 @@ CINEMA_MINIMAL_SERIF = StyleKit(
 )
 
 
+DOCUMENTARY_CARTOGRAPHIC = StyleKit(
+    kit_id="documentary-cartographic",
+    display_name="Documentary Cartographic",
+    reference_source="Johnny Harris Investigative Documentary (14_doc_johnny_harris.mp4)",
+    theme_polarity="cartographic_slate",
+    css_tokens={
+        "ac-surface": "rgba(22, 32, 40, 0.90)",
+        "ac-surface-subtle": "rgba(243, 237, 226, 0.08)",
+        "ac-border": "rgba(243, 237, 226, 0.20)",
+        "ac-border-strong": "#E85D5A",
+        "ac-shadow": "0 24px 54px rgba(0, 0, 0, 0.48)",
+        "ac-ink-primary": "#F3EDE2",
+        "ac-ink-secondary": "rgba(243, 237, 226, 0.74)",
+        "ac-accent": "#E85D5A",
+        "ac-accent-soft": "rgba(232, 93, 90, 0.16)",
+        "ac-positive": "#68A08E",
+        "ac-danger": "#E85D5A",
+        "ac-radius-card": "4px",
+        "ac-radius-row": "3px",
+        "ac-font-display": '"Georgia", "Songti SC", "Times New Roman", serif',
+        "ac-font-body": '"PingFang SC", "Helvetica Neue", -apple-system, sans-serif',
+        "ac-font-mono": '"SF Mono", ui-monospace, Menlo, monospace',
+        "ac-sub-bg": "rgba(14, 20, 26, 0.84)",
+        "ac-sub-border": "#E85D5A",
+        "ac-sub-color": "#F3EDE2",
+        "ac-sub-hl": "#FF8E8B",
+    },
+    rules=(
+        "Deep maritime slate surface (#162028 @ 90%) with subtle 18px topographic dot-grid.",
+        "Sharp 3-4px dossier corners + 3px coral-rose (#E85D5A) top/left pin rule.",
+        "Georgia/Songti Serif editorial titles paired with uppercase monospace coordinate kickers.",
+        "Muted moss-teal (#68A08E) for baseline series; coral-rose (#E85D5A) for crossover inflection points.",
+        "Auto-retreat cleanly when source video cuts to its own native split-screen chart.",
+    ),
+    avoid=(
+        "Empty building-exterior B-Roll without mechanism annotations.",
+        "Rounded tech HUD pills or neon cyberpunk gradients.",
+        "Overlapping speaker hands, physical props, or source charts.",
+    ),
+    recommended_genres=("macro_finance", "history", "geopolitics"),
+)
+
+KINETIC_CREATOR_BOLD = StyleKit(
+    kit_id="kinetic-creator-bold",
+    display_name="Kinetic Creator Bold",
+    reference_source="Vertical Creator Business & History Explainer (9:16 Native)",
+    theme_polarity="kinetic_bold",
+    css_tokens={
+        "ac-surface": "rgba(251, 248, 241, 0.95)",
+        "ac-surface-subtle": "rgba(20, 20, 20, 0.05)",
+        "ac-border": "rgba(20, 20, 20, 0.16)",
+        "ac-border-strong": "#141414",
+        "ac-shadow": "0 22px 48px rgba(0, 0, 0, 0.32), 6px 6px 0px #141414",
+        "ac-ink-primary": "#141414",
+        "ac-ink-secondary": "#525252",
+        "ac-accent": "#E03E2D",
+        "ac-accent-soft": "rgba(224, 62, 45, 0.12)",
+        "ac-positive": "#1D7A5F",
+        "ac-danger": "#E03E2D",
+        "ac-radius-card": "14px",
+        "ac-radius-row": "8px",
+        "ac-font-display": '"PingFang SC", "Hiragino Sans GB", -apple-system, sans-serif',
+        "ac-font-body": '"PingFang SC", "Hiragino Sans GB", -apple-system, sans-serif',
+        "ac-font-mono": '"SF Mono", ui-monospace, Menlo, monospace',
+        "ac-sub-bg": "rgba(20, 20, 20, 0.86)",
+        "ac-sub-border": "rgba(251, 248, 241, 0.18)",
+        "ac-sub-color": "#FBF8F1",
+        "ac-sub-hl": "#FF7A6B",
+    },
+    rules=(
+        "9:16 vertical-native: lower-chest safe zone (bottom: 232px) strictly below chin & above subtitles.",
+        "Vertical split-screen uses Top 52% mechanism B-Roll / Bottom 48% full head-and-shoulders speaker.",
+        "Split-screen subtitles mount cleanly at the split seam or below chin — 0% mouth/chin clipping.",
+        "Warm cream paper (#FBF8F1) + solid 2px charcoal frame + vermilion (#E03E2D) kinetic figures.",
+    ),
+    avoid=(
+        "Shrinking 16:9 sidebars onto a 9:16 vertical frame.",
+        "Clipping the speaker's chin or mouth in bottom split-screen panes.",
+        "Decorative empty notebook/desk B-Roll with zero quantitative information gain.",
+    ),
+    recommended_genres=("vertical_shorts", "business_history", "creator_explainer"),
+)
+
+
 class StyleKitRegistry:
     """Registry of measured AutoMotion v11 Visual Style Kits."""
 
     def __init__(self, kits: tuple[StyleKit, ...] | None = None) -> None:
         self._kits: dict[str, StyleKit] = {}
-        for kit in kits or (STUDIO_DARK_GLASS, EDITORIAL_VOX_LIGHT, CINEMA_MINIMAL_SERIF):
+        for kit in kits or (
+            STUDIO_DARK_GLASS,
+            EDITORIAL_VOX_LIGHT,
+            CINEMA_MINIMAL_SERIF,
+            DOCUMENTARY_CARTOGRAPHIC,
+            KINETIC_CREATOR_BOLD,
+        ):
             self.register(kit)
 
     def register(self, kit: StyleKit) -> None:
