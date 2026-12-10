@@ -247,12 +247,10 @@ class TextProcessor:
                 if subs is None:
                     raise
 
-            from backend.services.studio.bilingual_srt import split_bilingual_srt_lines
+            from backend.services.studio.bilingual_srt import split_bilingual_srt_cues
 
             subtitles = []
-            for sub in subs:
-                raw_text = sub.text.strip()
-                primary, secondary = split_bilingual_srt_lines(raw_text)
+            for sub, (primary, secondary) in zip(subs, split_bilingual_srt_cues([sub.text for sub in subs])):
                 entry = {
                     'start_time': str(sub.start),
                     'end_time': str(sub.end),
