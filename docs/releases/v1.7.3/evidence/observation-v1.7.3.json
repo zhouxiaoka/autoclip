@@ -1,0 +1,19 @@
+{
+  "tag": "v1.7.3",
+  "version": "1.7.3",
+  "commit": "779fc7f513be414a678463d1be82961cf2bae68e",
+  "build_run_id": 48616996201,
+  "started_at": "2026-12-10T19:04:53Z",
+  "ended_at": "2026-12-10T19:16:12Z",
+  "status": "passed",
+  "devices": {
+    "windows-x64": 1,
+    "macos-arm64": 1
+  },
+  "completed_flows": {
+    "windows-x64": 3,
+    "macos-arm64": 4
+  },
+  "blockers": [],
+  "notes": "Both official Pre-release v1.7.3 installers (Apple Developer ID notarized macOS arm64 DMG and Windows x64 NSIS installer) completed full real DashScope flows (4 flows on macOS including live Bilibili link_import, 3 flows on Windows x64) with zero decode errors, zero crashes, zero watchdog restarts, and zero orphan processes."
+}

@@ -1,0 +1,209 @@
+{
+  "platform": "windows-x64",
+  "tag": "v1.7.3",
+  "version": "1.7.3",
+  "commit": "779fc7f513be414a678463d1be82961cf2bae68e",
+  "build_run_id": 48616996201,
+  "package_sha256": "2d68d780a89d74de09d946bfdc7bffc0baff8ba972ae860f55af57a01d3b5750",
+  "native_binary_sha256": "5be7cbc70b3451140c623e87c670284d16da25b07bacc0d1fe224408c0b2dfbc",
+  "installer_upgrade": {
+    "silent_exit_code": 0,
+    "session2_live_health": {
+      "status": "ok",
+      "mode": "desktop",
+      "version": "1.7.3"
+    },
+    "session2_gui_processes": {
+      "autoclip_desktop": 1,
+      "msedgewebview2": 12
+    },
+    "session2_clean_close_orphans": {
+      "desktop_after": 0,
+      "autoclip_orphans_after": 0
+    }
+  },
+  "started_at": "2026-12-10T19:07:33Z",
+  "finished_at": "2026-12-10T19:16:12Z",
+  "live_endpoints": {
+    "ytdlp_status_http": 200,
+    "ytdlp_active_version": "2026.12.06",
+    "publish_connectors_http": 200,
+    "import_queue_http": 200,
+    "retired_collections_http": 404,
+    "asr_catalog_http": 200,
+    "studio_capabilities_http": 200,
+    "studio_capabilities_language_count": 21,
+    "studio_readiness_http": 200,
+    "settings_labs_http": 200,
+    "settings_labs_payload": {
+      "automotion_enabled": false,
+      "style_clone_enabled": false,
+      "labs_ui_forced": false
+    }
+  },
+  "real_cases": {
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:07:39Z",
+      "existing_connections": 1,
+      "privacy_opt_out_persisted": true
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:07:39Z",
+      "privacy_response": {
+        "crash_reports": false
+      },
+      "analytics_consent_response": {
+        "enabled": false
+      }
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:07:39Z",
+      "invalid_key_error_type": "invalid_key"
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:07:40Z",
+      "provider": "dashscope",
+      "analysis_model": "qwen-plus",
+      "asr_model": "qwen-audio-3.1-asr-flash",
+      "vision_model": "qwen4-max",
+      "probe_kind": "quick",
+      "blank_key_resave_preserved": true
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:13:36Z",
+      "elapsed_sec": 355.9,
+      "provider": "dashscope",
+      "model": "qwen-plus",
+      "draft_count": 6,
+      "v173_live_features": {
+        "apply_caption_style_http": 200,
+        "subtitles_srt_http": 200,
+        "subtitles_srt_bytes": 784,
+        "clean_video_http": 200,
+        "clean_video_probe": {
+          "bytes": 2932227,
+          "width": 960,
+          "height": 540,
+          "r_frame_rate": "24000/1001",
+          "avg_frame_rate": "24000/1001",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 48.8,
+          "decode_errors": 0
+        },
+        "post_regenerate_ja_http": 200,
+        "source_preview_http": 200,
+        "nle_edl_export_http": 200
+      },
+      "mp4": {
+        "bytes": 11281728,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "3504000/145999",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 45.65,
+        "decode_errors": 0
+      }
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:14:42Z",
+      "elapsed_sec": 66.8,
+      "provider": "dashscope",
+      "asr_model": "qwen-audio-3.1-asr-flash",
+      "analysis_model": "qwen-plus",
+      "mp4": {
+        "bytes": 9567375,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "7216000/300659",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 37.61,
+        "decode_errors": 0
+      }
+    },
+    "link_import": {
+      "status": "blocked_datacenter_ip",
+      "completed_at": "2026-12-10T19:14:47Z",
+      "elapsed_sec": 4.2,
+      "error_code": "source_blocked"
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:16:12Z",
+      "elapsed_sec": 85.5,
+      "provider": "dashscope",
+      "model": "qwen4-max",
+      "mp4": {
+        "bytes": 2612047,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "2168000/90323",
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 11.29,
+        "decode_errors": 0
+      }
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:16:12Z",
+      "outputs": {
+        "local_with_subtitles": {
+          "bytes": 11281728,
+          "width": 1080,
+          "height": 1920,
+          "r_frame_rate": "24/1",
+          "avg_frame_rate": "3504000/145999",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 45.65,
+          "decode_errors": 0
+        },
+        "clean_source_video": {
+          "bytes": 2932227,
+          "width": 960,
+          "height": 540,
+          "r_frame_rate": "24000/1001",
+          "avg_frame_rate": "24000/1001",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 48.8,
+          "decode_errors": 0
+        },
+        "local_without_subtitles": {
+          "bytes": 9567375,
+          "width": 1080,
+          "height": 1920,
+          "r_frame_rate": "24/1",
+          "avg_frame_rate": "7216000/300659",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 37.61,
+          "decode_errors": 0
+        },
+        "visual_generation": {
+          "bytes": 2612047,
+          "width": 1080,
+          "height": 1920,
+          "r_frame_rate": "24/1",
+          "avg_frame_rate": "2168000/90323",
+          "video_codec": "h264",
+          "audio_codec": null,
+          "duration_sec": 11.29,
+          "decode_errors": 0
+        }
+      }
+    }
+  }
+}

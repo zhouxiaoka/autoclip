@@ -1,0 +1,244 @@
+{
+  "platform": "macos-arm64",
+  "tag": "v1.7.3",
+  "version": "1.7.3",
+  "commit": "779fc7f513be414a678463d1be82961cf2bae68e",
+  "build_run_id": 48616996201,
+  "package_sha256": "46b896240d04aa8599bbbfde94755163aabe38a060aca00c2a738ea3c3089118",
+  "native_binary_sha256": "c85a4290fd19e399f0e98dbe77a842ba0e59d74380d06ba50596f37db3094472",
+  "apple_notarization_and_gatekeeper": {
+    "codesign_verify_deep_strict": "passed",
+    "spctl_dmg_assessment": "accepted (source=Notarized Developer ID)",
+    "spctl_app_with_quarantine_xattr": "accepted (source=Notarized Developer ID, zero xattr -cr)",
+    "stapler_validate_dmg": "The validate action worked",
+    "stapler_validate_app": "The validate action worked (DeveloperIDTicket)",
+    "signing_authority": "Developer ID Application: Xiaozhou Zhou (2PJWU8S6C7)"
+  },
+  "portable_python": "Python 3.13.13",
+  "started_at": "2026-12-10T19:04:53Z",
+  "finished_at": "2026-12-10T19:10:50Z",
+  "live_endpoints": {
+    "ytdlp_status_http": 200,
+    "ytdlp_active_version": "2026.08.19",
+    "publish_connectors_http": 200,
+    "import_queue_http": 200,
+    "retired_collections_http": 404,
+    "asr_catalog_http": 200,
+    "studio_capabilities_http": 200,
+    "studio_capabilities_language_count": 21,
+    "studio_readiness_http": 200,
+    "settings_labs_http": 200,
+    "settings_labs_payload": {
+      "automotion_enabled": false,
+      "style_clone_enabled": false,
+      "labs_ui_forced": false
+    }
+  },
+  "real_cases": {
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:05:02Z",
+      "connections_migrated": 1,
+      "privacy_preserved": true,
+      "orphans_after_close": 0
+    },
+    "clean_install": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:05:05Z",
+      "backend_port": 52752,
+      "health": {
+        "status": "ok",
+        "mode": "desktop",
+        "version": "1.7.3"
+      }
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:05:05Z",
+      "privacy_response": {
+        "crash_reports": false
+      },
+      "analytics_consent_response": {
+        "enabled": false
+      }
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:05:06Z",
+      "invalid_key_error_type": "invalid_key"
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:05:07Z",
+      "provider": "dashscope",
+      "analysis_model": "qwen-plus",
+      "asr_model": "qwen-audio-3.1-asr-flash",
+      "vision_model": "qwen4-max",
+      "probe_kind": "quick",
+      "blank_key_resave_preserved": true
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:08:14Z",
+      "elapsed_sec": 187.4,
+      "provider": "dashscope",
+      "model": "qwen-plus",
+      "draft_count": 6,
+      "v173_live_features": {
+        "apply_caption_style_http": 200,
+        "subtitles_srt_http": 200,
+        "subtitles_srt_bytes": 949,
+        "clean_video_http": 200,
+        "clean_video_probe": {
+          "bytes": 3574109,
+          "width": 960,
+          "height": 540,
+          "r_frame_rate": "24000/1001",
+          "avg_frame_rate": "24000/1001",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 57.93,
+          "decode_errors": 0
+        },
+        "post_regenerate_ja_http": 200,
+        "source_preview_http": 200,
+        "nle_edl_export_http": 200
+      },
+      "mp4": {
+        "bytes": 5786995,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "46400/1929",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 37.49,
+        "decode_errors": 0
+      }
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:09:03Z",
+      "elapsed_sec": 48.9,
+      "provider": "dashscope",
+      "asr_model": "qwen-audio-3.1-asr-flash",
+      "analysis_model": "qwen-plus",
+      "mp4": {
+        "bytes": 6257266,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "8984000/373659",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 46.82,
+        "decode_errors": 0
+      }
+    },
+    "link_import": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:09:48Z",
+      "elapsed_sec": 44.7,
+      "provider": "dashscope",
+      "model": "qwen-plus",
+      "mp4": {
+        "bytes": 3329477,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "8352000/277333",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 17.42,
+        "decode_errors": 0
+      }
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:10:48Z",
+      "elapsed_sec": 60.5,
+      "provider": "dashscope",
+      "model": "qwen4-max",
+      "mp4": {
+        "bytes": 1285744,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "2168000/89659",
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 11.21,
+        "decode_errors": 0
+      }
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-10T19:10:48Z",
+      "outputs": {
+        "local_with_subtitles": {
+          "bytes": 5786995,
+          "width": 1080,
+          "height": 1920,
+          "r_frame_rate": "24/1",
+          "avg_frame_rate": "46400/1929",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 37.49,
+          "decode_errors": 0
+        },
+        "clean_source_video": {
+          "bytes": 3574109,
+          "width": 960,
+          "height": 540,
+          "r_frame_rate": "24000/1001",
+          "avg_frame_rate": "24000/1001",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 57.93,
+          "decode_errors": 0
+        },
+        "local_without_subtitles": {
+          "bytes": 6257266,
+          "width": 1080,
+          "height": 1920,
+          "r_frame_rate": "24/1",
+          "avg_frame_rate": "8984000/373659",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 46.82,
+          "decode_errors": 0
+        },
+        "link_import": {
+          "bytes": 3329477,
+          "width": 1080,
+          "height": 1920,
+          "r_frame_rate": "30/1",
+          "avg_frame_rate": "8352000/277333",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 17.42,
+          "decode_errors": 0
+        },
+        "visual_generation": {
+          "bytes": 1285744,
+          "width": 1080,
+          "height": 1920,
+          "r_frame_rate": "24/1",
+          "avg_frame_rate": "2168000/89659",
+          "video_codec": "h264",
+          "audio_codec": null,
+          "duration_sec": 11.21,
+          "decode_errors": 0
+        }
+      }
+    }
+  },
+  "pr976_macos_clean_first_import_audit": {
+    "status": "passed",
+    "completed_at": "2026-12-10T19:08:14Z",
+    "watchdog_health_failures": 0,
+    "service_restarted_count": 0,
+    "ffprobe_timeout_count": 0
+  },
+  "orphans_after_close": 0
+}
