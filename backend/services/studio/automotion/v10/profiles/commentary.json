@@ -1,0 +1,27 @@
+{
+  "id": "commentary",
+  "display_name": "影视 / 故事解说 (Commentary)",
+  "description": "情绪推进与概念隐喻并重，J/L-Cut 呼吸衔接，克制金句卡与叙事 B-Roll 穿插",
+  "asl_range_sec": [3.2, 6.2],
+  "max_continuous_talking_head_sec": [6.5, 11.0],
+  "cut_timing_mode": "j_l_cut_breath",
+  "j_cut_lead_range_ms": [120.0, 260.0],
+  "hard_cut_min_ratio": 0.90,
+  "face_first_sacred_enabled": true,
+  "broll_max_share": 0.40,
+  "single_camera_broll_cap": 0.20,
+  "max_interventions_per_45s": 6,
+  "adaptive_luma_enabled": true,
+  "broll_darken_when_source_luma_above": 102.0,
+  "broll_target_luma_delta": -18.0,
+  "sfx_style": "editorial_subtle",
+  "max_sfx_per_45s": 4,
+  "block_weights": {
+    "inframe_card": 0.24,
+    "doc_highlight": 0.26,
+    "data_motion": 0.08,
+    "dynamic_broll": 0.28,
+    "clean_face_cut": 0.14
+  },
+  "signal_triggers": ["asr_cues", "visual_events", "audio_peaks"]
+}

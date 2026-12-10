@@ -66,14 +66,16 @@ class DataMotionBlock(VisualBlock):
 
         kicker = str(spec.params.get("kicker") or "KEY TELEMETRY")
         title = str(spec.params.get("title") or "KEY METRIC")
-        metric_target = float(spec.params.get("metric_value", 88))
-        metric_suffix = str(spec.params.get("metric_suffix") or "%")
+        raw_metric_val = spec.params.get("metric_value")
+        metric_target: float | None = float(raw_metric_val) if raw_metric_val is not None else None
+        metric_prefix = str(spec.params.get("metric_prefix") or "")
+        metric_suffix = str(
+            spec.params.get("metric_suffix") if spec.params.get("metric_suffix") is not None else "%"
+        )
+        hero_display = str(spec.params.get("hero_display") or "").strip()
         subtitle = str(spec.params.get("subtitle") or "")
-        footnote = str(spec.params.get("footnote") or "")
-        bars = spec.params.get("bars") or [
-            {"label": "Baseline", "value": 32, "display": "32%", "highlight": False},
-            {"label": "Current", "value": 88, "display": "88%", "highlight": True},
-        ]
+        footnote = str(spec.params.get("footnote") or spec.params.get("footer") or "")
+        bars = spec.params.get("bars") or []
 
         base_plate = _build_darkroom_plate(W, H)
         frames_dir = ctx.work_dir / f"data_frames_{int(spec.start * 100)}"
@@ -112,48 +114,57 @@ class DataMotionBlock(VisualBlock):
             draw.text((pad_x, y), title, fill=(235, 240, 248, 255), font=title_font)
             y += int(m_dim * 0.062)
 
-            cur_val = metric_target * eased
-            val_str = f"{cur_val:.0f}{metric_suffix}" if abs(metric_target - round(metric_target)) < 0.01 else f"{cur_val:.1f}{metric_suffix}"
-            draw.text((pad_x, y), val_str, fill=(245, 184, 58, 255), font=big_font)
-            y += int(m_dim * 0.175)
+            if hero_display:
+                draw.text((pad_x, y), hero_display, fill=(245, 184, 58, 255), font=big_font)
+                y += int(m_dim * 0.175)
+            elif metric_target is not None:
+                cur_val = metric_target * eased
+                val_str = (
+                    f"{metric_prefix}{cur_val:.0f}{metric_suffix}"
+                    if abs(metric_target - round(metric_target)) < 0.01
+                    else f"{metric_prefix}{cur_val:.1f}{metric_suffix}"
+                )
+                draw.text((pad_x, y), val_str, fill=(245, 184, 58, 255), font=big_font)
+                y += int(m_dim * 0.175)
 
             if subtitle:
                 draw.text((pad_x, y), subtitle, fill=(184, 194, 210, 240), font=sub_font)
                 y += int(m_dim * 0.07)
 
-            max_v = max(1.0, max(float(b["value"]) for b in bars))
-            bar_h = max(24, int(H * (0.032 if ctx.aspect == "9:16" else 0.042)))
-            draw.line([(pad_x, y - 8), (pad_x + usable_w, y - 8)], fill=(255, 255, 255, 36), width=1)
-            y += 10
+            if bars:
+                max_v = max(1e-6, max(abs(float(b["value"])) for b in bars))
+                bar_h = max(24, int(H * (0.032 if ctx.aspect == "9:16" else 0.042)))
+                draw.line([(pad_x, y - 8), (pad_x + usable_w, y - 8)], fill=(255, 255, 255, 36), width=1)
+                y += 10
 
-            curve_pts = []
-            for b in bars[:4]:
-                lbl = str(b["label"])
-                v = float(b["value"])
-                disp = str(b.get("display") or f"{v:.0f}{metric_suffix}")
-                hl = bool(b.get("highlight"))
-                draw.text((pad_x, y), lbl, fill=(228, 234, 244, 255), font=bar_font)
-                dw = int(bar_font.getlength(disp))
-                draw.text(
-                    (pad_x + usable_w - dw, y),
-                    disp,
-                    fill=(245, 184, 58, 255) if hl else (164, 174, 190, 240),
-                    font=bar_font,
-                )
-                y += int(bar_h * 0.98)
-                draw.rounded_rectangle([pad_x, y, pad_x + usable_w, y + bar_h], radius=8, fill=(255, 255, 255, 16))
-                fill_w = max(14, int(usable_w * (v / max_v) * eased))
-                col = (245, 184, 58, 245) if hl else (104, 122, 152, 200)
-                draw.rounded_rectangle([pad_x, y, pad_x + fill_w, y + bar_h], radius=8, fill=col)
-                if hl:
-                    draw.rounded_rectangle([pad_x + fill_w - 6, y + 3, pad_x + fill_w - 2, y + bar_h - 3], radius=2, fill=(255, 244, 210, 230))
-                curve_pts.append((pad_x + fill_w, y + bar_h // 2))
-                y += int(bar_h * 1.48)
+                curve_pts = []
+                for b in bars[:4]:
+                    lbl = str(b["label"])
+                    v = float(b["value"])
+                    disp = str(b.get("display") or f"{v:g}")
+                    hl = bool(b.get("highlight"))
+                    draw.text((pad_x, y), lbl, fill=(228, 234, 244, 255), font=bar_font)
+                    dw = int(bar_font.getlength(disp))
+                    draw.text(
+                        (pad_x + usable_w - dw, y),
+                        disp,
+                        fill=(245, 184, 58, 255) if hl else (164, 174, 190, 240),
+                        font=bar_font,
+                    )
+                    y += int(bar_h * 0.98)
+                    draw.rounded_rectangle([pad_x, y, pad_x + usable_w, y + bar_h], radius=8, fill=(255, 255, 255, 16))
+                    fill_w = max(14, int(usable_w * (v / max_v) * eased))
+                    col = (245, 184, 58, 245) if hl else (104, 122, 152, 200)
+                    draw.rounded_rectangle([pad_x, y, pad_x + fill_w, y + bar_h], radius=8, fill=col)
+                    if hl:
+                        draw.rounded_rectangle([pad_x + fill_w - 6, y + 3, pad_x + fill_w - 2, y + bar_h - 3], radius=2, fill=(255, 244, 210, 230))
+                    curve_pts.append((pad_x + fill_w, y + bar_h // 2))
+                    y += int(bar_h * 1.48)
 
-            if len(curve_pts) >= 2:
-                draw.line(curve_pts, fill=(245, 184, 58, 120), width=2)
-                for px, py in curve_pts:
-                    draw.ellipse([px - 4, py - 4, px + 4, py + 4], fill=(255, 236, 179, 230))
+                if len(curve_pts) >= 2:
+                    draw.line(curve_pts, fill=(245, 184, 58, 120), width=2)
+                    for px, py in curve_pts:
+                        draw.ellipse([px - 4, py - 4, px + 4, py + 4], fill=(255, 236, 179, 230))
 
             if footnote:
                 foot_y = int(H * 0.88)
@@ -184,5 +195,8 @@ class DataMotionBlock(VisualBlock):
             w=W,
             h=H,
             sfx_cue="soft_tick_swell",
-            meta={"title": title, "metric": f"{metric_target}{metric_suffix}"},
+            meta={
+                "title": title,
+                "metric": hero_display or (f"{metric_prefix}{metric_target}{metric_suffix}" if metric_target is not None else ""),
+            },
         )

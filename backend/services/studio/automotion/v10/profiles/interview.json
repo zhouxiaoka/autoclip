@@ -8,8 +8,9 @@
   "j_cut_lead_range_ms": [120.0, 220.0],
   "hard_cut_min_ratio": 0.95,
   "face_first_sacred_enabled": true,
-  "broll_max_share": 0.20,
-  "single_camera_broll_cap": 0.10,
+  "allow_generative_broll": false,
+  "broll_max_share": 0.0,
+  "single_camera_broll_cap": 0.0,
   "max_interventions_per_45s": 4,
   "adaptive_luma_enabled": true,
   "broll_darken_when_source_luma_above": 110.0,
@@ -17,10 +18,9 @@
   "sfx_style": "interview_breath",
   "max_sfx_per_45s": 2,
   "block_weights": {
-    "clean_face_cut": 0.50,
-    "inframe_card": 0.25,
-    "dynamic_broll": 0.15,
-    "doc_highlight": 0.10
+    "clean_face_cut": 0.55,
+    "inframe_card": 0.30,
+    "doc_highlight": 0.15
   },
   "signal_triggers": ["asr_cues", "face_boxes", "audio_peaks"]
 }

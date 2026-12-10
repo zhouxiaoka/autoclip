@@ -28,6 +28,16 @@ from backend.services.studio.automotion.v10.registry import (
     VisualBlock,
     register_block,
 )
+from backend.services.studio.automotion.v10.semantic_director import (
+    ConcreteBrollProposal,
+    LightingProfile,
+    SpokenMetric,
+    build_grounded_data_motion_spec,
+    extract_spoken_metrics,
+    has_banned_abstract_cliche,
+    infer_lighting_profile,
+    propose_semantic_broll,
+)
 from backend.services.studio.automotion.v10.signals import (
     AsrCue,
     AudioPeak,
@@ -38,6 +48,7 @@ from backend.services.studio.automotion.v10.signals import (
 )
 
 __all__ = [
+    "GLOBAL_BLOCK_REGISTRY",
     "AsrCue",
     "AudioPeak",
     "AutoMotionOrchestrator",
@@ -47,15 +58,22 @@ __all__ = [
     "BlockRegistry",
     "BlockSpec",
     "CameraCut",
+    "ConcreteBrollProposal",
     "FaceBox",
-    "GLOBAL_BLOCK_REGISTRY",
     "GenreProfile",
     "LayerArtifact",
+    "LightingProfile",
     "OrchestrationPlan",
     "ProfileRegistry",
     "SoftRange",
+    "SpokenMetric",
     "TimelineSignals",
     "VisualBlock",
     "VisualEvent",
+    "build_grounded_data_motion_spec",
+    "extract_spoken_metrics",
+    "has_banned_abstract_cliche",
+    "infer_lighting_profile",
+    "propose_semantic_broll",
     "register_block",
 ]

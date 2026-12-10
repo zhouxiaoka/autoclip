@@ -40,6 +40,7 @@ class GenreProfile:
     broll_target_luma_delta: float
     sfx_style: str  # 'micro_foley' | 'editorial_subtle' | 'interview_breath'
     max_sfx_per_45s: int
+    allow_generative_broll: bool = True
     block_weights: dict[str, float] = field(default_factory=dict)
     signal_triggers: list[str] = field(default_factory=lambda: ["asr_cues", "audio_peaks"])
 
@@ -71,6 +72,7 @@ class GenreProfile:
             broll_target_luma_delta=float(raw.get("broll_target_luma_delta", -18.0)),
             sfx_style=str(raw.get("sfx_style", "micro_foley")),
             max_sfx_per_45s=max_sfx,
+            allow_generative_broll=bool(raw.get("allow_generative_broll", True)),
             block_weights={str(k): float(v) for k, v in (raw.get("block_weights") or {}).items()},
             signal_triggers=[str(x) for x in (raw.get("signal_triggers") or ["asr_cues", "audio_peaks"])],
         )
