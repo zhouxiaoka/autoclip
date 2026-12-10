@@ -37,6 +37,59 @@ _SCRIPT_MATCHERS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ('latin', LATIN_RE),
 )
 
+# High-signal diacritic and function-word markers for Latin-script languages in languages.py
+# so bilingual SRTs pairing two Latin languages (e.g. EN+ES, EN+FR, EN+DE, EN+PT, EN+VI)
+# split cleanly without false positives on monolingual wrapped sentences.
+_LATIN_WORD_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿĀ-žḀ-ỿ']+")
+_LATIN_DIACRITIC_MARKERS: dict[str, re.Pattern[str]] = {
+    'es': re.compile(r'[¿¡ñÑ]'),
+    'pt': re.compile(r'[ãõÃÕ]'),
+    'fr': re.compile(r'[œæŒÆêëîïûùàâç]'),
+    'de': re.compile(r'[ßäöüÄÖÜ]'),
+    'vi': re.compile(r'[ăâđêôơưĂÂĐÊÔƠƯạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỷỹỵ]'),
+    'tr': re.compile(r'[ğışİĞŞ]'),
+    'pl': re.compile(r'[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]'),
+}
+_LATIN_STOPWORDS: dict[str, frozenset[str]] = {
+    'en': frozenset({'the', 'and', 'is', 'are', 'you', 'we', 'to', 'of', 'that', 'this', 'for', 'with', 'welcome', 'hello', 'today', 'our', 'your', 'not', 'but', 'have', 'from', 'they', 'what', 'about'}),
+    'es': frozenset({'el', 'la', 'los', 'las', 'que', 'de', 'en', 'es', 'por', 'para', 'con', 'una', 'un', 'todos', 'hola', 'bienvenidos', 'hoy', 'como', 'pero', 'más', 'está', 'son', 'del', 'al', 'nosotros'}),
+    'pt': frozenset({'o', 'a', 'os', 'as', 'que', 'de', 'em', 'para', 'com', 'uma', 'um', 'não', 'olá', 'bem', 'hoje', 'como', 'mas', 'mais', 'está', 'são', 'dos', 'das', 'você', 'nós'}),
+    'fr': frozenset({'le', 'la', 'les', 'des', 'est', 'que', 'dans', 'pour', 'avec', 'une', 'bonjour', 'bienvenue', 'nous', 'vous', 'mais', 'plus', 'sont', 'pas', 'tout', 'sur', 'cette'}),
+    'de': frozenset({'der', 'die', 'das', 'und', 'ist', 'nicht', 'ein', 'eine', 'mit', 'für', 'wir', 'sie', 'ich', 'hallo', 'willkommen', 'heute', 'aber', 'auch', 'von', 'auf', 'sind'}),
+    'it': frozenset({'il', 'lo', 'la', 'gli', 'che', 'di', 'per', 'con', 'una', 'ciao', 'benvenuti', 'oggi', 'non', 'sono', 'come', 'anche', 'questo', 'tutti', 'della', 'nel'}),
+    'nl': frozenset({'de', 'het', 'een', 'en', 'van', 'ik', 'te', 'dat', 'die', 'niet', 'zijn', 'voor', 'met', 'welkom', 'hallo', 'vandaag', 'wij', 'maar', 'ook', 'aan'}),
+    'pl': frozenset({'i', 'w', 'nie', 'na', 'do', 'to', 'że', 'się', 'jest', 'jak', 'dla', 'witamy', 'cześć', 'dzisiaj', 'ale', 'czy', 'przez', 'tylko'}),
+    'tr': frozenset({'ve', 'bir', 'bu', 'da', 'de', 'için', 'ile', 'ne', 'var', 'merhaba', 'hoş', 'geldiniz', 'bugün', 'ama', 'çok', 'daha', 'olarak'}),
+    'id': frozenset({'dan', 'yang', 'di', 'ini', 'itu', 'untuk', 'dengan', 'tidak', 'dari', 'selamat', 'datang', 'halo', 'hari', 'kita', 'kami', 'tetapi', 'juga'}),
+}
+
+
+def _latin_sublanguage(line: str) -> str | None:
+    """Identify the likely Latin-script language for ``line`` when strong markers exist."""
+    cleaned = _TAG_RE.sub('', line or '')
+    cleaned = _SPEAKER_PREFIX_RE.sub('', cleaned).strip()
+    if not cleaned:
+        return None
+    words = [w.casefold() for w in _LATIN_WORD_RE.findall(cleaned)]
+    if not words:
+        return None
+    scores: dict[str, int] = {}
+    for lang, pattern in _LATIN_DIACRITIC_MARKERS.items():
+        if pattern.search(cleaned):
+            scores[lang] = scores.get(lang, 0) + 3
+    for lang, vocab in _LATIN_STOPWORDS.items():
+        hits = sum(1 for w in words if w in vocab)
+        if hits:
+            scores[lang] = scores.get(lang, 0) + hits * 2
+    if not scores:
+        return None
+    ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+    top_lang, top_score = ranked[0]
+    second_score = ranked[1][1] if len(ranked) > 1 else 0
+    if top_score >= 2 and top_score > second_score:
+        return top_lang
+    return None
+
 
 def dominant_script(line: str) -> str | None:
     """Return the dominant writing script for ``line``, or None if no letter characters exist.
@@ -120,6 +173,14 @@ def split_bilingual_srt_lines(raw_text: str) -> tuple[str, str | None]:
         secondary = _join_block(blocks[1][1], blocks[1][0])
         if primary and secondary and primary != secondary:
             return primary, secondary
+
+    # Support Latin+Latin bilingual cues (e.g. English + Spanish / French / German / Portuguese)
+    # when two lines carry clearly distinct Latin-language fingerprints.
+    if len(raw_lines) == 2 and blocks and blocks[0][0] == 'latin' and len(blocks) == 1:
+        lang0 = _latin_sublanguage(raw_lines[0])
+        lang1 = _latin_sublanguage(raw_lines[1])
+        if lang0 and lang1 and lang0 != lang1 and raw_lines[0] != raw_lines[1]:
+            return raw_lines[0], raw_lines[1]
 
     return stripped, None
 

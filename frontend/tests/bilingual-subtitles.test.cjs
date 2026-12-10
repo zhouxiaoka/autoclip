@@ -44,6 +44,22 @@ test('detectBilingualSrtText detects EN+ZH and AR+EN bilingual SRTs and ignores 
   ].join('\n')
   assert.equal(bilingualMod.detectBilingualSrtText(arEnSrt), true)
 
+  const esEnSrt = [
+    '1',
+    '00:00:00,000 --> 00:00:03,000',
+    '¡Hola a todos, bienvenidos hoy!',
+    'Hello everyone, welcome back today!',
+  ].join('\n')
+  assert.equal(bilingualMod.detectBilingualSrtText(esEnSrt), true)
+
+  const ruEnSrt = [
+    '1',
+    '00:00:00,000 --> 00:00:03,000',
+    'Привет всем, добро пожаловать!',
+    'Hello everyone, welcome back!',
+  ].join('\n')
+  assert.equal(bilingualMod.detectBilingualSrtText(ruEnSrt), true)
+
   const monoWrappedSrt = [
     '1',
     '00:00:00,000 --> 00:00:03,000',

@@ -29,7 +29,45 @@ function dominantScript(line: string): string | null {
   return keys.reduce((best, cur) => (counts[cur] > counts[best] ? cur : best), keys[0])
 }
 
-/** Detect whether raw SRT text contains bilingual cues (two distinct scripts in a single cue). */
+const LATIN_DIACRITIC_MARKERS: ReadonlyArray<[string, RegExp]> = [
+  ['es', /[¿¡ñÑ]/],
+  ['pt', /[ãõÃÕ]/],
+  ['fr', /[œæŒÆêëîïûùàâç]/],
+  ['de', /[ßäöüÄÖÜ]/],
+  ['vi', /[ăâđêôơưĂÂĐÊÔƠƯ]/],
+  ['tr', /[ğışİĞŞ]/],
+  ['pl', /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/],
+]
+
+const LATIN_STOPWORDS: Record<string, ReadonlySet<string>> = {
+  en: new Set(['the', 'and', 'is', 'are', 'you', 'we', 'to', 'of', 'that', 'this', 'for', 'with', 'welcome', 'hello', 'today', 'our', 'your', 'not', 'but', 'have']),
+  es: new Set(['el', 'la', 'los', 'las', 'que', 'de', 'en', 'es', 'por', 'para', 'con', 'una', 'un', 'todos', 'hola', 'bienvenidos', 'hoy', 'como', 'pero', 'del']),
+  pt: new Set(['o', 'a', 'os', 'as', 'que', 'de', 'em', 'para', 'com', 'uma', 'um', 'não', 'olá', 'hoje', 'mas', 'mais', 'você', 'nós']),
+  fr: new Set(['le', 'la', 'les', 'des', 'est', 'que', 'dans', 'pour', 'avec', 'une', 'bonjour', 'bienvenue', 'nous', 'vous', 'mais', 'plus', 'sont', 'pas']),
+  de: new Set(['der', 'die', 'das', 'und', 'ist', 'nicht', 'ein', 'eine', 'mit', 'für', 'wir', 'sie', 'ich', 'hallo', 'willkommen', 'heute', 'aber', 'auch']),
+}
+
+function latinSublanguage(line: string): string | null {
+  const cleaned = line.replace(TAG_RE, '').replace(SPEAKER_PREFIX_RE, '').trim()
+  if (!cleaned) return null
+  const words = cleaned.toLowerCase().match(/[a-zà-öø-ÿā-ž']+/g) || []
+  if (!words.length) return null
+  const scores: Record<string, number> = {}
+  for (const [lang, re] of LATIN_DIACRITIC_MARKERS) {
+    if (re.test(cleaned)) scores[lang] = (scores[lang] || 0) + 3
+  }
+  for (const [lang, vocab] of Object.entries(LATIN_STOPWORDS)) {
+    const hits = words.filter(w => vocab.has(w)).length
+    if (hits) scores[lang] = (scores[lang] || 0) + hits * 2
+  }
+  const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1])
+  if (!ranked.length) return null
+  const [topLang, topScore] = ranked[0]
+  const secondScore = ranked[1]?.[1] ?? 0
+  return topScore >= 2 && topScore > secondScore ? topLang : null
+}
+
+/** Detect whether raw SRT text contains bilingual cues (two distinct scripts or Latin languages in a single cue). */
 export function detectBilingualSrtText(raw: string): boolean {
   if (!raw || !raw.includes('-->')) return false
   const blocks = raw.replace(/\r\n?/g, '\n').split(/\n{2,}/)
@@ -49,7 +87,13 @@ export function detectBilingualSrtText(raw: string): boolean {
         if (script) scripts.add(script)
       }
       const compatibleJapanese = scripts.size === 2 && scripts.has('cjk') && scripts.has('kana')
-      if (scripts.size >= 2 && !compatibleJapanese) bilingual += 1
+      if (scripts.size >= 2 && !compatibleJapanese) {
+        bilingual += 1
+      } else if (textLines.length === 2 && scripts.size === 1 && scripts.has('latin')) {
+        const lang0 = latinSublanguage(textLines[0])
+        const lang1 = latinSublanguage(textLines[1])
+        if (lang0 && lang1 && lang0 !== lang1) bilingual += 1
+      }
     }
     if (checked >= 40) break
   }

@@ -315,3 +315,73 @@ def test_srt_and_nle_export_emit_two_line_bilingual_blocks(tmp_path):
     nle_srt_single = nle_export.render_clip_srt(ir_single)
     assert '大家好，欢迎回来。' in nle_srt_single
     assert 'Hello everyone, welcome back.' not in nle_srt_single
+
+
+def test_non_zh_en_bilingual_pairs_russian_and_spanish_end_to_end(tmp_path, monkeypatch):
+    """Bilingual subtitles are language-agnostic (target primary + source secondary), never hardcoded to ZH+EN."""
+    # 1. EN+RU and EN+ES bilingual SRT parsing without garbling
+    srt_path = tmp_path / 'multilang.srt'
+    srt_path.write_text(
+        '1\n'
+        '00:00:00,000 --> 00:00:03,000\n'
+        'Привет всем, добро пожаловать!\n'
+        'Hello everyone, welcome back!\n'
+        '\n'
+        '2\n'
+        '00:00:03,000 --> 00:00:06,000\n'
+        '¡Hola a todos, bienvenidos hoy!\n'
+        'Hello everyone, welcome back today!\n',
+        encoding='utf-8',
+    )
+    entries = TextProcessor.parse_srt(srt_path)
+    assert has_bilingual_entries(entries) is True
+    assert entries[0]['text'] == 'Привет всем, добро пожаловать!'
+    assert entries[0]['source_text'] == 'Hello everyone, welcome back!'
+    assert entries[1]['text'] == '¡Hola a todos, bienvenidos hoy!'
+    assert entries[1]['source_text'] == 'Hello everyone, welcome back today!'
+
+    # 2. English source -> Russian target (ru) 1:1 translation preserves English source_text with 0 extra LLM calls
+    calls = 0
+
+    def fake_text_json(_prompt, _payload):
+        nonlocal calls
+        calls += 1
+        return {'title': '', 'cues': [{'n': 1, 'text': 'Добро пожаловать в наше шоу.'}]}
+
+    monkeypatch.setattr(render, 'text_json', fake_text_json)
+    ru_draft = Draft(
+        id='d-ru',
+        title='Russian Bilingual',
+        scenes=[Scene(id='s1', start=0.0, end=4.0)],
+        language='ru',
+        subtitle_mode='bilingual',
+        packaging=Packaging(
+            template='podcast_en',
+            audience_language='ru',
+            source_language='en',
+            style='boxed',
+            cues=[PackagingCue(start=0.0, end=4.0, text='Welcome to our show.', original='Welcome to our show.')],
+        ),
+    )
+    updated = render._translate_unedited_packaging_cues(ru_draft, [])
+    assert calls == 1
+    assert updated.packaging is not None
+    assert updated.packaging.cues[0].text == 'Добро пожаловать в наше шоу.'
+    assert updated.packaging.cues[0].source_text == 'Welcome to our show.'
+
+    # 3. ASS + HTML + SRT rendering for EN -> RU bilingual
+    ru_ass = packaging_render.scene_ass(updated.packaging, updated.scenes, 0, subtitle_mode='bilingual')
+    assert 'Добро пожаловать в наше шоу.' in ru_ass
+    assert ',Secondary,,0,0,0,,' in ru_ass
+    assert 'Welcome to our show.' in ru_ass
+
+    ru_fill = overlay_fill.build_fill(updated.packaging, 4.0, scenes=updated.scenes, template='editorial', subtitle_mode='bilingual')
+    assert ru_fill['subtitle_mode'] == 'bilingual'
+    assert ru_fill['audience_language'] == 'ru'
+    assert any(w['original'] == 'Welcome to our show.' for w in ru_fill['words'])
+
+    video = tmp_path / 'ru.mp4'
+    video.write_bytes(b'')
+    ir_ru = nle_export.build_nle_ir('p1', updated, video, {'width': 1080, 'height': 1920, 'duration': 4.0, 'fps': 30.0})
+    assert 'Добро пожаловать в наше шоу.\nWelcome to our show.' in nle_export.render_clip_srt(ir_ru)
+
