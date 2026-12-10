@@ -381,6 +381,17 @@ Measured on an Apple Silicon Mac (LLM cost estimated with `qwen-plus`; excludes 
 <table>
   <tr>
     <td align="center" width="140">
+      <a href="https://metaso.cn/minimax-h3/?s=autoclip"><img src="docs/sponsors/metaso.png" alt="MetaSota" width="96"></a><br>
+      <a href="https://metaso.cn/minimax-h3/?s=autoclip"><strong>MetaSota</strong></a>
+    </td>
+    <td>
+      <strong>MiniMax H3 Video Generation API · MetaSota (秘塔科技)</strong><br>
+      MetaSota delivers high-value MiniMax H3 video generation backed by <strong>8,000 GPUs</strong>: from <strong>¥0.01/sec (768P)</strong> and <strong>¥0.016/sec (1080P)</strong>. Supports direct <strong>30-second</strong> video output with OpenAI-compatible API and ComfyUI integration — cheaper than self-hosting.<br>
+      🎁 Sign up via this <a href="https://metaso.cn/minimax-h3/?s=autoclip"><strong>exclusive AutoClip link</strong></a> to claim free starter credits and exclusive discounts.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="140">
       <a href="https://go.apimart.ai/tw-autoclip"><img src="docs/sponsors/apimart.png" alt="APIMart" width="88"></a><br>
       <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
     </td>
