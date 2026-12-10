@@ -587,8 +587,15 @@ def _needs_store_recovery(project_id: str, data: dict[str, Any]) -> bool:
             return True
         if job.get("status") in ("queued", "running") and job.get("instance") != instance:
             return True
-        if job.get("status") == "completed" and job.get("variant_links"):
-            for vid in job.get("variant_links") or []:
+        links = job.get("variant_links")
+        if job.get("status") == "completed" and isinstance(links, list):
+            for entry in links:
+                if isinstance(entry, str):
+                    vid = entry
+                elif isinstance(entry, (list, tuple)) and len(entry) == 5 and isinstance(entry[0], str):
+                    vid = entry[0]
+                else:
+                    continue
                 linked = variants_by_id.get(vid)
                 if linked and linked.get("status") in ("queued", "running", "preparing"):
                     return True
