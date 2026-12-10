@@ -18,6 +18,7 @@ class LinkedImportItem(BaseModel):
     item_id: str = Field(pattern=r"^[a-z0-9_-]{1,128}$")
     video_path: str = Field(min_length=1, max_length=32767)
     subtitle_path: str | None = Field(default=None, max_length=32767)
+    defer_ready: bool = False
 
 
 class LinkImportSourcesRequest(BaseModel):
@@ -45,12 +46,12 @@ def link_import_sources(
                 )
                 if subtitle.suffix.lower() != ".srt" or subtitle.parent != video.parent or not subtitle.is_file():
                     raise source_resolver.SourceReferenceError("subtitle does not belong to the source directory")
-                subtitle_bytes = subtitle.read_bytes()
+                subtitle_bytes = source_resolver.read_subtitle_bytes(subtitle)
             item = import_queue.link_source(
                 raw.item_id,
                 raw.video_path,
                 subtitle_bytes,
-                subtitle_origin="attached_sibling" if subtitle_bytes is not None else "",
+                defer_ready=raw.defer_ready,
             )
             linked.append(import_queue.public_item(item))
         except import_queue.QueueError as error:

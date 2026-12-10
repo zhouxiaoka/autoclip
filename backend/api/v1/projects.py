@@ -30,6 +30,28 @@ async def _transcription_gate(video_path, srt_path) -> None:
     await transcription_gate.for_paths(video_path, srt_path)  # off the event loop
 
 
+def _linked_project_inputs(project):
+    """Resolve the exact linked (video, subtitle) pair, or ``None`` for legacy projects."""
+    from backend.services.studio import source_resolver
+
+    config = getattr(project, "processing_config", None) or {}
+    project_id = str(project.id)
+    try:
+        has_link = source_resolver.source_link_path(project_id).is_file()
+    except OSError:
+        has_link = True
+    queue_linked_owner = isinstance(config.get("batch_import_queue"), dict)
+    source_kind = config.get("source_kind")
+    if source_kind == "managed":
+        return None
+    if source_kind != "linked" and not has_link and not queue_linked_owner:
+        return None
+    try:
+        return source_resolver.project_inputs(project_id)
+    except (FileNotFoundError, OSError, ValueError, source_resolver.SourceReferenceError) as error:
+        raise HTTPException(status_code=400, detail="linked video is missing or changed") from error
+
+
 async def _stage_for_gate(video_file: UploadFile, *, srt_file: Optional[UploadFile] = None):
     """Run the import gate; returns the staged upload path when the file had to be probed, else None."""
     subtitle_bytes = await srt_file.read() if srt_file is not None else None
@@ -370,35 +392,25 @@ async def start_processing(
         if project.status.value not in ["pending", "failed"]:
             raise HTTPException(status_code=400, detail="Project is not in pending or failed status")
         
-        # 获取视频和SRT文件路径
-        video_path = project.video_path
-        srt_path = None
-        
-        # 从processing_config中获取SRT文件路径
-        if project.processing_config and "subtitle_path" in project.processing_config:
-            srt_path = project.processing_config["subtitle_path"]
-        
-        # 验证视频文件存在
-        if not video_path or not Path(video_path).exists():
-            raise HTTPException(status_code=400, detail="Video file not found")
-        
-        # 如果没有SRT文件路径，尝试自动查找
-        if not srt_path:
-            video_dir = Path(video_path).parent
-            srt_file = video_dir / "input.srt"
-            if srt_file.exists():
-                srt_path = str(srt_file)
-            else:
-                # SRT文件是可选的，如果没有找到，设置为None
-                srt_path = None
-        elif not Path(srt_path).exists():
-            # 如果指定的SRT文件不存在，尝试自动查找
-            video_dir = Path(video_path).parent
-            srt_file = video_dir / "input.srt"
-            if srt_file.exists():
-                srt_path = str(srt_file)
-            else:
-                srt_path = None
+        linked_inputs = _linked_project_inputs(project)
+        if linked_inputs is not None:
+            linked_video, linked_subtitle = linked_inputs
+            video_path = str(linked_video)
+            srt_path = str(linked_subtitle) if linked_subtitle is not None else None
+        else:
+            # Legacy/managed projects keep their original path and URL behavior.
+            video_path = project.video_path
+            srt_path = None
+            if project.processing_config and "subtitle_path" in project.processing_config:
+                srt_path = project.processing_config["subtitle_path"]
+            if not video_path or not Path(video_path).exists():
+                raise HTTPException(status_code=400, detail="Video file not found")
+            if not srt_path:
+                srt_file = Path(video_path).parent / "input.srt"
+                srt_path = str(srt_file) if srt_file.exists() else None
+            elif not Path(srt_path).exists():
+                srt_file = Path(video_path).parent / "input.srt"
+                srt_path = str(srt_file) if srt_file.exists() else None
 
         await _transcription_gate(video_path, srt_path)
 
@@ -446,6 +458,30 @@ async def retry_processing(
             raise HTTPException(status_code=400, detail="Project is not in failed, completed, processing, or pending status")
         from backend.api.v1 import transcription_gate
         await transcription_gate.for_project(project_id)  # gate before touching project status, off the loop
+
+        linked_inputs = _linked_project_inputs(project)
+        if linked_inputs is not None:
+            linked_video, linked_subtitle = linked_inputs
+            linked_subtitle_path = str(linked_subtitle) if linked_subtitle is not None else None
+            await _transcription_gate(linked_video, linked_subtitle_path)
+            from backend.pipeline.runner import submit_video_pipeline_task
+
+            dispatched = submit_video_pipeline_task(
+                project_id=project_id,
+                input_video_path=str(linked_video),
+                input_srt_path=linked_subtitle_path,
+                mark_project_processing=True,
+            )
+            if not dispatched.get("success"):
+                code = 409 if dispatched.get("skipped") else 429 if dispatched.get("busy") else 500
+                raise HTTPException(status_code=code, detail=dispatched.get("error") or "队列提交失败")
+            return {
+                "message": "Processing retry started successfully",
+                "project_id": project_id,
+                "task_id": dispatched["task_id"],
+                "celery_task_id": dispatched["celery_task_id"],
+                "status": "processing",
+            }
 
         # 获取文件路径并重新提交任务
         from ...core.path_utils import get_project_raw_directory

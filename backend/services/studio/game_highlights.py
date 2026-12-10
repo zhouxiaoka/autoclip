@@ -21,6 +21,7 @@ from backend.services.studio.models import Draft, Scene
 from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
 logger = logging.getLogger(__name__)
+_SRT_UNSET = object()
 
 
 def _as_int(value) -> int | None:
@@ -123,8 +124,12 @@ def _voiced_frames(video, start, length):
     ]
 
 
-def commentary_evidence(video, duration, srt_path=None):
-    captions = local_evidence.inspect_subtitles(video, duration, srt_path)
+def commentary_evidence(video, duration, srt_path=_SRT_UNSET):
+    captions = local_evidence.inspect_subtitles(
+        video,
+        duration,
+        video.parent / 'input.srt' if srt_path is _SRT_UNSET else srt_path,
+    )
     if (
         captions["valid_cues"] >= max(3, duration / 60)
         and captions["covered_seconds"] >= 0.35 * duration

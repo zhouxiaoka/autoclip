@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend.services.studio import import_queue
+from backend.services.studio import import_queue, source_resolver, store
 from backend.tests.test_studio import client, root, source
 
 
@@ -171,6 +171,17 @@ def test_batch_upload_rejects_case_ambiguous_item_ids(desktop_client):
     assert response.status_code == 422
     with pytest.raises(import_queue.QueueInvalid):
         import_queue.item_directory("Item-One")
+
+
+@pytest.mark.parametrize("extension", [".3gp", ".ogv", ".vob"])
+def test_native_queue_accepts_every_desktop_video_extension(
+    desktop_client, extension
+):
+    body = payload()
+    body["items"][0]["name"] = f"fixture{extension}"
+    body["items"][0]["extension"] = extension
+    batch = create(desktop_client, body)
+    assert batch["items"][0]["name"] == f"fixture{extension}"
 
 
 def test_delayed_upload_cannot_attach_to_a_recreated_item_id(desktop_client, tmp_path):
@@ -668,6 +679,200 @@ def test_manual_retry_requeues_only_a_stopped_item(desktop_client, monkeypatch):
     import_queue._update_item("item-one", status="processing")
     with pytest.raises(import_queue.QueueConflict):
         import_queue.retry_item("item-one")
+
+
+def test_linked_subtitle_must_be_durable_before_claim_and_commit_releases_it(
+    desktop_client, tmp_path
+):
+    video = tmp_path / "deferred.flv"
+    video.write_bytes(b"video")
+    body = payload(start=True)
+    body["items"][0]["name"] = video.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    linked = import_queue.link_source("item-one", video, defer_ready=True)
+    assert linked["status"] == "uploading"
+    assert import_queue._claim_next() is None
+
+    subtitle = b"1\n00:00:00,000 --> 00:00:01,000\nhello\n"
+    import_queue.commit_subtitle("item-one", subtitle, origin="attached_sibling")
+    item = import_queue.get_item("item-one")
+    assert item["status"] == "ready"
+    stored = import_queue.item_directory("item-one") / item["subtitle_rel"]
+    assert stored.read_bytes() == subtitle
+
+
+def test_managed_source_rel_is_authoritative_over_a_stale_link(
+    desktop_client, tmp_path
+):
+    create(desktop_client)
+    temporary = tmp_path / ".upload-source.mp4"
+    temporary.write_bytes(b"managed bytes")
+    import_queue.commit_source(
+        "item-one",
+        temporary,
+        ".mp4",
+        temporary.stat().st_size,
+        "a" * 64,
+    )
+    stale = tmp_path / "stale.flv"
+    stale.write_bytes(b"stale linked bytes")
+    import_queue._atomic_json(
+        import_queue._item_source_link_path("item-one"),
+        {
+            "schema_version": import_queue._SOURCE_LINK_SCHEMA,
+            "kind": "linked",
+            "path": str(stale),
+            **source_resolver.fingerprint(stale),
+        },
+    )
+
+    source, _subtitle, link = import_queue._item_source(
+        import_queue.get_item("item-one")
+    )
+    assert source is not None and source.is_file()
+    assert link is None
+    assert not import_queue._item_source_link_path("item-one").exists()
+
+
+def test_linked_handoff_rejects_a_source_changed_after_queue_link(
+    desktop_client, tmp_path
+):
+    video = tmp_path / "changes.flv"
+    video.write_bytes(b"before")
+    body = payload()
+    body["items"][0]["name"] = video.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", video)
+    video.write_bytes(b"after with a different size")
+    with pytest.raises(import_queue._QueueSourceUnavailable, match="source_changed"):
+        import_queue._ensure_project(
+            import_queue.get_item("item-one"),
+            import_queue._preferences(import_queue.get_item("item-one")),
+        )
+
+
+def test_competing_linked_requests_commit_one_consistent_winner(
+    desktop_client, tmp_path
+):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    first = tmp_path / "first.flv"
+    second = tmp_path / "second.flv"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    body = payload()
+    body["items"][0]["name"] = first.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    barrier = threading.Barrier(2)
+
+    def compete(path):
+        barrier.wait(timeout=5)
+        try:
+            return path, import_queue.link_source("item-one", path), None
+        except import_queue.QueueConflict as error:
+            return path, None, error
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(compete, (first, second)))
+
+    winners = [item for item in results if item[1] is not None]
+    assert len(winners) == 1
+    winner_path = winners[0][0].resolve()
+    item = import_queue.get_item("item-one")
+    assert item["status"] == "ready"
+    link = import_queue._read_item_source_link("item-one")
+    assert link is not None
+    assert Path(link["path"]).resolve() == winner_path
+
+
+def test_startup_recovery_restores_a_valid_linked_claim_to_ready(
+    desktop_client, monkeypatch, tmp_path
+):
+    video = tmp_path / "recover.flv"
+    video.write_bytes(b"video")
+    body = payload()
+    body["items"][0]["name"] = video.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", video)
+    import_queue._update_item(
+        "item-one",
+        status="importing",
+        claim_instance="dead-instance",
+    )
+    monkeypatch.setattr(import_queue, "_is_instance_alive", lambda _instance: False)
+    monkeypatch.setattr(import_queue, "_project_exists", lambda _project: False)
+    monkeypatch.setattr(import_queue, "_generation_state", lambda _project: None)
+    monkeypatch.setattr(
+        "backend.services.studio.shutdown_marker.restart_reason",
+        lambda _instance: "crash",
+    )
+
+    import_queue.reconcile_startup(cleanup_uploads=False)
+
+    recovered = import_queue.get_item("item-one")
+    assert recovered["status"] == "ready"
+    assert recovered["claim_instance"] is None
+
+
+def test_startup_recovery_never_clears_a_live_local_linked_claim(
+    desktop_client, monkeypatch, tmp_path
+):
+    video = tmp_path / "live.flv"
+    video.write_bytes(b"video")
+    body = payload()
+    body["items"][0]["name"] = video.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", video)
+    import_queue._update_item(
+        "item-one",
+        status="importing",
+        claim_instance=store.INSTANCE,
+    )
+    monkeypatch.setattr(import_queue, "_local_claims_active", lambda: True)
+    monkeypatch.setattr(import_queue, "_is_instance_alive", lambda _instance: False)
+
+    import_queue.reconcile_startup(cleanup_uploads=False)
+
+    live = import_queue.get_item("item-one")
+    assert live["status"] == "importing"
+    assert live["claim_instance"] == store.INSTANCE
+
+
+def test_startup_recovery_keeps_a_changed_linked_source_out_of_ready(
+    desktop_client, monkeypatch, tmp_path
+):
+    video = tmp_path / "changed.flv"
+    video.write_bytes(b"before")
+    body = payload()
+    body["items"][0]["name"] = video.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", video)
+    import_queue._update_item(
+        "item-one",
+        status="importing",
+        claim_instance="dead-instance",
+    )
+    video.write_bytes(b"after and longer")
+    monkeypatch.setattr(import_queue, "_is_instance_alive", lambda _instance: False)
+    monkeypatch.setattr(import_queue, "_project_exists", lambda _project: False)
+    monkeypatch.setattr(import_queue, "_generation_state", lambda _project: None)
+    monkeypatch.setattr(
+        "backend.services.studio.shutdown_marker.restart_reason",
+        lambda _instance: "crash",
+    )
+
+    import_queue.reconcile_startup(cleanup_uploads=False)
+
+    item = import_queue.get_item("item-one")
+    assert item["status"] == "missing_source"
+    assert item["claim_instance"] is None
 
 
 def test_delete_and_clear_recheck_live_status_inside_the_write(desktop_client):

@@ -42,8 +42,6 @@ import {
   nativeDesktopAvailable,
   pickNativeImportFiles,
   readNativeSubtitle,
-  registerNativeDropPaths,
-  registerNativeSubtitlePath,
   type NativeImportCandidate,
 } from './nativeImport'
 import './studio.css'
@@ -235,6 +233,8 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     return typeof incoming === 'string' ? incoming : ''
   })
   const [file, setFile] = useState<File | null>(restored?.file || null)
+  const fileRef = useRef<File | null>(file)
+  fileRef.current = file
   const replayFile = useRef<{ file: File; source: ReplayFileSource; replay?: ChannelReplay } | null>(null)
   const [remote, setRemote] = useState<RemoteReplay>()
   const effectiveSource: 'link' | 'file' = source === 'link' ? 'link' : 'file'
@@ -792,14 +792,15 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault()
     setDragging(false)
-    // Tauri's native drop event owns file paths on Windows; accepting both sources
-    // would create duplicate queue items for one physical drop.
-    if (nativeDesktopAvailable()) return
     const dropped = [...event.dataTransfer.files]
-    if (dropped.length) { pickVideos(dropped); return }
     const text = event.dataTransfer.getData('text/uri-list') || event.dataTransfer.getData('text/plain')
     const extracted = parseImportUrl(text)
     if (extracted) arm('paste', { url: extracted })
+    // Tauri's native event owns real file paths; consumed HTML5 files in the
+    // same round would create duplicate queue items. Text-only URL drops still
+    // follow the ordinary paste path above.
+    if (nativeDesktopAvailable() && dropped.length) return
+    if (dropped.length) pickVideos(dropped)
   }
   const names = platforms.map(platformLabel).join(uiLocale().toLowerCase().startsWith('zh') ? '、' : ', ')
   const youtubeLongOnlyTooShort = longGate.durationSec != null && longGate.durationSec < YOUTUBE_LONG_MIN_SEC && platforms.length > 0 && platforms.every(platform => platform === 'youtube_long')
@@ -885,26 +886,29 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
         return
       }
       setDragging(false)
-      const paths = event.paths || []
-      if (!paths.length) return
-      const subtitleOnly = paths.every(path => /\.srt$/i.test(path))
-      if (subtitleOnly) {
-        if (paths.length !== 1 || !file) {
+      const candidates = event.candidates || []
+      const subtitles = event.subtitles || []
+      if (candidates.length) {
+        if (subtitles.length) void discardNativeImportSelections(subtitles.map(item => item.selection_id))
+        pickNativeVideos(candidates)
+        return
+      }
+      if (subtitles.length) {
+        if (subtitles.length !== 1 || !fileRef.current) {
+          void discardNativeImportSelections(subtitles.map(item => item.selection_id))
           setError('batchImport.subtitleInvalid')
           return
         }
-        void registerNativeSubtitlePath(paths[0])
-          .then(async subtitle => {
-            const bytes = await readNativeSubtitle(subtitle.selection_id)
+        const subtitle = subtitles[0]
+        void readNativeSubtitle(subtitle.selection_id)
+          .then(async bytes => {
             const body = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
             attachSubtitle(new File([body], subtitle.name, { type: 'text/plain' }))
           })
           .catch(cause => setError(errorText(cause)))
         return
       }
-      void registerNativeDropPaths(paths)
-        .then(candidates => pickNativeVideos(candidates))
-        .catch(cause => setError(errorText(cause)))
+      if (event.error) setError(errorText(event.error))
     }).then(stop => {
       if (disposed) stop()
       else {

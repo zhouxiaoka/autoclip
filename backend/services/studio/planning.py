@@ -158,6 +158,12 @@ VISION_FALLBACK_MESSAGE = '视觉服务暂不可用，已切换为字幕分析�
 # E1: AUTO mode, screening answered but the answer could not be parsed.
 VISION_INVALID_FALLBACK_CODE = 'vision_invalid_subtitle_fallback'
 VISION_INVALID_FALLBACK_MESSAGE = '画面结果不可用，已改用字幕继续制作。'
+_SRT_UNSET = object()
+
+
+def _resolved_srt_argument(video: Path, srt_path):
+    """Legacy callers omitted the argument; an explicit ``None`` means no subtitle."""
+    return video.parent / 'input.srt' if srt_path is _SRT_UNSET else srt_path
 
 
 def _is_parse_failure(error) -> bool:
@@ -170,6 +176,7 @@ def _is_parse_failure(error) -> bool:
 
 def _local_recommendation(video: Path, duration: float, prefix: str = '', srt_path: Path | None = None):
     from backend.services.studio.local_evidence import inspect_subtitles
+    srt_path = _resolved_srt_argument(video, srt_path)
     evidence = inspect_subtitles(video, duration, srt_path)
     if evidence['subtitle_status'] == 'available':
         suggested = ['content']
@@ -201,7 +208,8 @@ def _subtitle_blockers(
     from backend.pipeline import media_precheck
     from backend.services.studio import preflight
     from backend.utils.text_processor import TextProcessor
-    srt_attached = TextProcessor.has_usable_srt(srt_path or (video.parent / 'input.srt'))
+    srt_path = _resolved_srt_argument(video, srt_path)
+    srt_attached = TextProcessor.has_usable_srt(srt_path)
     # #351: the subtitle-route verdict is the one classify_source; audio is only looked up when it matters.
     audio = None if srt_attached or media_precheck.too_short(duration) else media_precheck.has_audio(video)
     probe = preflight.MaterialProbe(preflight.ProbeState.READABLE, Path(video), duration, audio)
@@ -242,15 +250,17 @@ def _require_local_transcription(video: Path, analysis_mode: str, srt_path: Path
     """
     from backend.utils.text_processor import TextProcessor
     from backend.services.studio import readiness
+    srt_path = _resolved_srt_argument(video, srt_path)
     readiness.require_transcription(
         stage='SUBTITLE',
-        srt_available=TextProcessor.has_usable_srt(srt_path or (video.parent / 'input.srt')),
+        srt_available=TextProcessor.has_usable_srt(srt_path),
         analysis_mode=analysis_mode,
     )
 
 
-def recommend(video: Path, options: ImportOptions, *, srt_path: Path | None = None):
+def recommend(video: Path, options: ImportOptions, *, srt_path: Path | None | object = _SRT_UNSET):
     from backend.pipeline.concurrency import reset_limiter
+    srt_path = _resolved_srt_argument(video, srt_path)
     reset_limiter()
     info = intelligence._probe(video)
     # #345: "unreadable" and "under 1 s" are different failures with their own codes;
@@ -372,7 +382,7 @@ def recommend(video: Path, options: ImportOptions, *, srt_path: Path | None = No
                     try:
                         from backend.services.studio import readiness
                         is_siwc_cfg = str((config or {}).get('auth_mode') or '').strip().lower() == 'oauth_siwc'
-                        has_srt = bool((srt_path or (video.parent / 'input.srt')).is_file())
+                        has_srt = bool(srt_path and srt_path.is_file())
                         has_usable_sub = has_srt or (bool((info or {}).get('audio')) and bool((readiness.transcription_check() or {}).get('ok')))
                         siwc_degradable = is_siwc_cfg and has_usable_sub
                     except Exception:  # noqa: BLE001
@@ -428,8 +438,8 @@ def recommend(video: Path, options: ImportOptions, *, srt_path: Path | None = No
         result.content_type, result.goal, result.suggested_goals = 'gameplay', 'highlight', ['highlight']
     effective_subtitle_mode = options.subtitle_mode
     if 'subtitle_mode' not in options.model_fields_set and effective_subtitle_mode == 'single':
-        detection_srt = srt_path or (video.parent / 'input.srt')
-        if detection_srt.is_file():
+        detection_srt = srt_path
+        if detection_srt is not None and detection_srt.is_file():
             try:
                 from backend.services.studio.bilingual_srt import has_bilingual_entries
                 from backend.utils.text_processor import TextProcessor

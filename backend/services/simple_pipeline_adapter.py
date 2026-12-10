@@ -597,10 +597,21 @@ class SimplePipelineAdapter:
             # The one preflight (#418 rewrite), before any paid call, SRT attached or not: the source is decided
             # first (unreadable / under 1 s / too short / no audio without SRT), then transcription.
             from backend.services.studio import preflight
+            from backend.services.studio import source_resolver
             video_path = Path(input_video_path)
-            srt_candidate = Path(input_srt_path) if input_srt_path else (video_path.parent / 'input.srt')
+            if fresh:
+                project_raw = project_dir / 'raw'
+                project_raw.mkdir(parents=True, exist_ok=True)
+                pipeline_resume.clear_pipeline_cache(metadata_dir, raw_dir=project_raw)
+                attached_srt = project_raw / 'input.srt'
+                input_srt_path = str(attached_srt) if TextProcessor.has_usable_srt(attached_srt) else None
+            srt_candidate = (
+                Path(input_srt_path)
+                if input_srt_path
+                else source_resolver.resolve_subtitle(self.project_id, video_path)
+            )
             checked = preflight.preflight(preflight.ResolvedInputs(
-                video_path, None if fresh else srt_candidate, entry='content'))
+                video_path, srt_candidate, entry='content'))
             if checked.source_failure is not None:
                 raise checked.source_failure
             if not checked.ok:
@@ -614,16 +625,14 @@ class SimplePipelineAdapter:
 
             # Clear or decide resume before transcription / model steps
             video_path = Path(input_video_path)
-            srt_candidate = Path(input_srt_path) if input_srt_path else (video_path.parent / 'input.srt')
-            if fresh:
-                project_raw = project_dir / 'raw'
-                project_raw.mkdir(parents=True, exist_ok=True)
-                pipeline_resume.clear_pipeline_cache(metadata_dir, raw_dir=project_raw)
-                input_srt_path = None
-                srt_candidate = project_raw / 'input.srt'
+            srt_candidate = (
+                Path(input_srt_path)
+                if input_srt_path
+                else source_resolver.resolve_subtitle(self.project_id, video_path)
+            )
             decision = pipeline_resume.decide_resume(
                 video=video_path,
-                srt=srt_candidate if srt_candidate.is_file() else None,
+                srt=srt_candidate if srt_candidate is not None and srt_candidate.is_file() else None,
                 metadata_dir=metadata_dir,
                 prompt_files=prompt_files,
                 fresh=fresh,

@@ -32,7 +32,24 @@ APPLICATION_ID = 1094928730
 SCHEMA_VERSION = 1
 _INITIALIZED = b"STUDIO_IMPORT_QUEUE_V1\n"
 _VIDEO_EXTENSIONS = frozenset(
-    {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".flv", ".ts", ".mts", ".m2ts", ".mpg", ".mpeg", ".wmv"}
+    {
+        ".mp4",
+        ".mov",
+        ".mkv",
+        ".webm",
+        ".avi",
+        ".m4v",
+        ".flv",
+        ".ts",
+        ".mts",
+        ".m2ts",
+        ".mpg",
+        ".mpeg",
+        ".wmv",
+        ".3gp",
+        ".ogv",
+        ".vob",
+    }
 )
 _ITEM_ID_PATTERN = re.compile(r"^[a-z0-9_-]{1,128}$")
 _TERMINAL = frozenset({"completed", "partial", "failed", "cancelled"})
@@ -43,6 +60,8 @@ _SOURCE_LINK_NAME = "source-link.json"
 _SOURCE_LINK_SCHEMA = 1
 _INIT_LOCK = ProcessLock(lambda: get_data_directory() / ".studio-import-queue-init.lock", timeout=20)
 _QUEUE_PROCESS_LOCK = ProcessLock(lambda: get_data_directory() / ".studio-import-queue.lock", timeout=20)
+_ITEM_LOCKS: dict[str, ProcessLock] = {}
+_ITEM_LOCKS_GUARD = threading.Lock()
 
 
 class QueueError(RuntimeError):
@@ -134,6 +153,37 @@ def _read_marker_bytes(marker: Path) -> bytes:
 
 def _item_source_link_path(item_id: str) -> Path:
     return item_directory(item_id) / _SOURCE_LINK_NAME
+
+
+@contextmanager
+def _item_lock(item_id: str):
+    """Serialize all source/subtitle custody changes for one queue item."""
+    if not _ITEM_ID_PATTERN.fullmatch(item_id):
+        raise QueueInvalid("queue item id is invalid")
+    with _ITEM_LOCKS_GUARD:
+        lock = _ITEM_LOCKS.get(item_id)
+        if lock is None:
+            lock = ProcessLock(
+                lambda: get_data_directory() / ".studio-import-item-locks" / f"{item_id}.lock",
+                timeout=20,
+            )
+            _ITEM_LOCKS[item_id] = lock
+    with lock:
+        yield
+
+
+def _remove_owned_file(path: Path) -> None:
+    """Best-effort cleanup after a durable queue commit."""
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        logger.warning("Could not remove stale Studio queue file %s", path.name)
+
+
+def _read_subtitle_file(path: Path) -> bytes:
+    from backend.services.studio import source_resolver
+
+    return source_resolver.read_subtitle_bytes(path)
 
 
 def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
@@ -350,7 +400,10 @@ def _transaction():
 def public_item(row: dict[str, Any]) -> dict[str, Any]:
     link = _read_item_source_link(row["id"]) if not row.get("source_rel") else None
     source_kind = "managed" if row.get("source_rel") else ("linked" if link else "none")
-    source_available = bool(row.get("source_rel"))
+    source_available = bool(
+        row.get("source_rel")
+        and (item_directory(row["id"]) / row["source_rel"]).is_file()
+    )
     if link:
         try:
             from backend.services.studio import source_resolver
@@ -598,16 +651,20 @@ def _batch_features(item: dict[str, Any]) -> dict[str, Any]:
 
 
 def _item_has_source(item: dict[str, Any]) -> bool:
-    if item.get("source_rel") and (item_directory(item["id"]) / item["source_rel"]).is_file():
-        return True
+    if item.get("source_rel"):
+        return (item_directory(item["id"]) / item["source_rel"]).is_file()
     link = _read_item_source_link(item["id"])
     if not link:
         return False
     try:
         from backend.services.studio import source_resolver
 
-        source_resolver.canonical_media_file(link.get("path", ""))
-        return True
+        media = source_resolver.canonical_media_file(link.get("path", ""))
+        current = source_resolver.fingerprint(media)
+        return (
+            current["size"] == link.get("size")
+            and current["mtime_ns"] == link.get("mtime_ns")
+        )
     except Exception:
         return False
 
@@ -615,14 +672,19 @@ def _item_has_source(item: dict[str, Any]) -> bool:
 def _item_source(item: dict[str, Any]) -> tuple[Path | None, Path | None, dict[str, Any] | None]:
     from backend.services.studio import source_resolver
 
+    subtitle = item_directory(item["id"]) / item["subtitle_rel"] if item.get("subtitle_rel") else None
+    if subtitle is not None and not subtitle.is_file():
+        subtitle = None
     if item.get("source_rel"):
+        _remove_owned_file(_item_source_link_path(item["id"]))
         source = item_directory(item["id"]) / item["source_rel"]
         if not source.is_file():
             raise _QueueSourceUnavailable("missing_source")
+        return source, subtitle, None
     else:
         link = _read_item_source_link(item["id"])
         if not link:
-            raise _QueueSourceUnavailable("missing_source")
+            return None, subtitle, None
         try:
             source = source_resolver.canonical_media_file(link.get("path", ""))
             current = source_resolver.fingerprint(source)
@@ -630,10 +692,7 @@ def _item_source(item: dict[str, Any]) -> tuple[Path | None, Path | None, dict[s
             raise _QueueSourceUnavailable(source_resolver.LinkedSourceMissing.code) from error
         if current["size"] != link.get("size") or current["mtime_ns"] != link.get("mtime_ns"):
             raise _QueueSourceUnavailable("source_changed")
-    subtitle = item_directory(item["id"]) / item["subtitle_rel"] if item.get("subtitle_rel") else None
-    if subtitle is not None and not subtitle.is_file():
-        subtitle = None
-    return source, subtitle, _read_item_source_link(item["id"])
+    return source, subtitle, link
 
 
 def _sibling_subtitle(media: Path) -> Path | None:
@@ -651,6 +710,28 @@ def _sibling_subtitle(media: Path) -> Path | None:
 
 
 def commit_source(
+    item_id: str,
+    temporary_video: Path,
+    extension: str,
+    size: int,
+    sha256: str,
+    subtitle_bytes: bytes | None = None,
+    *,
+    expected_batch_id: str | None = None,
+) -> dict[str, Any]:
+    with _item_lock(item_id):
+        return _commit_source_locked(
+            item_id,
+            temporary_video,
+            extension,
+            size,
+            sha256,
+            subtitle_bytes,
+            expected_batch_id=expected_batch_id,
+        )
+
+
+def _commit_source_locked(
     item_id: str,
     temporary_video: Path,
     extension: str,
@@ -738,15 +819,31 @@ def commit_source(
             subtitle_temp.unlink(missing_ok=True)
         raise
     if old_source and old_source != target.name:
-        (directory / old_source).unlink(missing_ok=True)
+        _remove_owned_file(directory / old_source)
     if old_subtitle and old_subtitle != subtitle_target.name:
-        (directory / old_subtitle).unlink(missing_ok=True)
-    _item_source_link_path(item_id).unlink(missing_ok=True)
+        _remove_owned_file(directory / old_subtitle)
+    _remove_owned_file(_item_source_link_path(item_id))
     wake()
     return get_item(item_id)
 
 
 def commit_subtitle(
+    item_id: str,
+    subtitle_bytes: bytes,
+    *,
+    expected_batch_id: str | None = None,
+    origin: str = "attached",
+) -> dict[str, Any]:
+    with _item_lock(item_id):
+        return _commit_subtitle_locked(
+            item_id,
+            subtitle_bytes,
+            expected_batch_id=expected_batch_id,
+            origin=origin,
+        )
+
+
+def _commit_subtitle_locked(
     item_id: str,
     subtitle_bytes: bytes,
     *,
@@ -791,7 +888,9 @@ def commit_subtitle(
                 old_subtitle = current["subtitle_rel"]
                 updated = conn.execute(
                     """
-                    UPDATE items SET subtitle_rel=?,issue='',retry_requested=CASE
+                    UPDATE items SET subtitle_rel=?,issue='',
+                        status=CASE WHEN status='uploading' THEN 'ready' ELSE status END,
+                        retry_requested=CASE
                         WHEN project_id IS NULL THEN retry_requested ELSE 1 END,
                         updated_at=? WHERE id=? AND batch_id=?
                             AND status IN ('needs_source','missing_source','uploading','ready','blocked','failed')
@@ -807,11 +906,14 @@ def commit_subtitle(
     finally:
         temp.unlink(missing_ok=True)
     if old_subtitle and old_subtitle != target.name:
-        (directory / old_subtitle).unlink(missing_ok=True)
+        _remove_owned_file(directory / old_subtitle)
     link = _read_item_source_link(item_id)
     if link is not None:
         link["subtitle_origin"] = origin
-        _atomic_json(_item_source_link_path(item_id), link)
+        try:
+            _atomic_json(_item_source_link_path(item_id), link)
+        except OSError:
+            logger.warning("Could not update subtitle origin on the linked queue source")
     wake()
     return get_item(item_id)
 
@@ -823,6 +925,27 @@ def link_source(
     *,
     subtitle_origin: str = "attached_sibling",
     expected_batch_id: str | None = None,
+    defer_ready: bool = False,
+) -> dict[str, Any]:
+    with _item_lock(item_id):
+        return _link_source_locked(
+            item_id,
+            video_path,
+            subtitle_bytes,
+            subtitle_origin=subtitle_origin,
+            expected_batch_id=expected_batch_id,
+            defer_ready=defer_ready,
+        )
+
+
+def _link_source_locked(
+    item_id: str,
+    video_path: str | Path,
+    subtitle_bytes: bytes | None = None,
+    *,
+    subtitle_origin: str = "attached_sibling",
+    expected_batch_id: str | None = None,
+    defer_ready: bool = False,
 ) -> dict[str, Any]:
     """Attach a desktop-local source in place; never copy the video into queue storage."""
     from backend.services.studio import source_resolver
@@ -840,9 +963,10 @@ def link_source(
     if subtitle_bytes is None:
         sibling = _sibling_subtitle(media)
         if sibling is not None:
-            size = sibling.stat().st_size
-            if 0 < size <= 2 * 1024 * 1024:
-                subtitle_bytes = sibling.read_bytes()
+            try:
+                subtitle_bytes = _read_subtitle_file(sibling)
+            except source_resolver.SourceReferenceError:
+                subtitle_bytes = None
     if subtitle_bytes is not None and (not subtitle_bytes or len(subtitle_bytes) > 2 * 1024 * 1024):
         raise QueueInvalid("subtitle is empty or too large")
     directory = item_directory(item_id)
@@ -863,12 +987,13 @@ def link_source(
                 created_subtitle = True
             finally:
                 temporary.unlink(missing_ok=True)
+    current = source_resolver.fingerprint(media)
     payload = {
         "schema_version": _SOURCE_LINK_SCHEMA,
         "path": str(media),
         "kind": "linked",
         "subtitle_origin": subtitle_origin if subtitle_target is not None else "",
-        **{key: value for key, value in source_resolver.fingerprint(media).items() if key in {"size", "mtime_ns", "name"}},
+        **{key: value for key, value in current.items() if key in {"size", "mtime_ns", "name"}},
     }
     link_path = _item_source_link_path(item_id)
     previous_link = link_path.read_bytes() if link_path.is_file() else None
@@ -885,13 +1010,14 @@ def link_source(
             old_source, old_subtitle = current["source_rel"], current["subtitle_rel"]
             updated = conn.execute(
                 """
-                UPDATE items SET status='ready',issue='',source_rel=NULL,subtitle_rel=?,
+                UPDATE items SET status=?,issue='',source_rel=NULL,subtitle_rel=?,
                     source_size=?,source_sha256=NULL,retry_requested=CASE
                         WHEN project_id IS NULL THEN retry_requested ELSE 1 END,updated_at=?
                 WHERE id=? AND batch_id=?
                     AND status IN ('needs_source','missing_source','blocked','failed')
                 """,
                 (
+                    "uploading" if defer_ready else "ready",
                     subtitle_target.name if subtitle_target is not None else None,
                     int(payload["size"]),
                     _now(),
@@ -915,9 +1041,9 @@ def link_source(
             subtitle_target.unlink(missing_ok=True)
         raise
     if old_source:
-        (directory / old_source).unlink(missing_ok=True)
+        _remove_owned_file(directory / old_source)
     if old_subtitle and old_subtitle != (subtitle_target.name if subtitle_target else None):
-        (directory / old_subtitle).unlink(missing_ok=True)
+        _remove_owned_file(directory / old_subtitle)
     wake()
     return get_item(item_id)
 
@@ -1124,6 +1250,11 @@ def _preferences(item: dict[str, Any]):
 
 
 def _ensure_project(item: dict[str, Any], prefs) -> tuple[str, Path]:
+    with _item_lock(item["id"]):
+        return _ensure_project_locked(item, prefs)
+
+
+def _ensure_project_locked(item: dict[str, Any], prefs) -> tuple[str, Path]:
     from backend.core.database import SessionLocal
     from backend.models.project import Project
     from backend.services.project_service import ProjectService
@@ -1137,9 +1268,14 @@ def _ensure_project(item: dict[str, Any], prefs) -> tuple[str, Path]:
     if source is None:
         raise _QueueSourceUnavailable("missing_source")
     linked = bool(link)
-    raw_existing = _raw_video(project_id)
     if linked:
         source = source_resolver.canonical_media_file(source)
+        current = source_resolver.fingerprint(source)
+        if (
+            current["size"] != link.get("size")
+            or current["mtime_ns"] != link.get("mtime_ns")
+        ):
+            raise _QueueSourceUnavailable("source_changed")
     elif not source.is_file():
         raise _QueueSourceUnavailable("missing_source")
 
@@ -1169,16 +1305,37 @@ def _ensure_project(item: dict[str, Any], prefs) -> tuple[str, Path]:
         raw.mkdir(parents=True, exist_ok=True)
         previous_source = Path(project.video_path) if project.video_path else None
         target = source
-        subtitle_origin = (link or {}).get("subtitle_origin") or "attached"
+        link_subtitle_origin = (link or {}).get("subtitle_origin") or None
+        subtitle_origin = link_subtitle_origin or "attached"
+        project_subtitle = raw / "input.srt"
         if linked:
-            previous_link = source_resolver.read_source_link(project_id)
+            previous_link_invalid = False
+            try:
+                previous_link = source_resolver.read_source_link(project_id)
+            except source_resolver.SourceReferenceError:
+                previous_link = None
+                previous_link_invalid = True
             source_changed = bool(
                 previous_link is None
                 or previous_link.get("path") != link.get("path")
                 or previous_link.get("size") != link.get("size")
                 or previous_link.get("mtime_ns") != link.get("mtime_ns")
             )
-            source_resolver.write_source_link(project_id, source, subtitle_origin=subtitle_origin)
+            if source_changed:
+                project_subtitle.unlink(missing_ok=True)
+                pipeline_resume.clear_pipeline_cache(
+                    store.directory(project_id) / "metadata",
+                    raw_dir=raw,
+                )
+                if previous_link_invalid:
+                    source_resolver.clear_source_link(project_id)
+            project_link = source_resolver.write_source_link(
+                project_id,
+                source,
+                subtitle_origin=link_subtitle_origin,
+                expected_fingerprint=link,
+            )
+            subtitle_origin = project_link.get("subtitle_origin") or subtitle_origin
             for candidate in raw.glob("input.*"):
                 if candidate.suffix.lower() in _VIDEO_EXTENSIONS:
                     candidate.unlink(missing_ok=True)
@@ -1204,9 +1361,8 @@ def _ensure_project(item: dict[str, Any], prefs) -> tuple[str, Path]:
 
         if not target.is_file():
             raise _QueueSourceUnavailable("missing_source")
-        if source_changed:
+        if source_changed and not linked:
             pipeline_resume.clear_pipeline_cache(store.directory(project_id) / "metadata", raw_dir=raw)
-        project_subtitle = raw / "input.srt"
         if subtitle is not None:
             temporary = raw / f".input.{uuid.uuid4().hex}.srt.tmp"
             try:
@@ -1217,6 +1373,9 @@ def _ensure_project(item: dict[str, Any], prefs) -> tuple[str, Path]:
         elif source_changed:
             project_subtitle.unlink(missing_ok=True)
         project.video_path = str(target)
+        config = dict(project.processing_config or {})
+        config["source_kind"] = "linked" if linked else "managed"
+        project.processing_config = config
         db.commit()
 
         if project_subtitle.is_file():
@@ -1368,7 +1527,10 @@ def _run_claimed(item: dict[str, Any]) -> None:
                 raise _QueueSourceUnavailable("missing_source")
             source = _raw_video(project_id)
         if subtitle is None:
-            subtitle = source.parent / "input.srt" if (source.parent / "input.srt").is_file() else None
+            from backend.services.studio import source_resolver
+
+            if link is None and (item.get("project_id") or _project_exists(project_id)):
+                subtitle = source_resolver.resolve_subtitle(project_id, source)
         preflight.check(preflight.ResolvedInputs(source, subtitle, entry='studio', goal=prefs.goal))
         project_id, _video = _ensure_project(item, prefs)
         _update_item(item["id"], status="processing", project_id=project_id, issue="")
@@ -1492,6 +1654,16 @@ def _is_instance_alive(instance: str) -> bool:
 def _local_claims_active() -> bool:
     with _LOCAL_CLAIMS_LOCK:
         return _ACTIVE_LOCAL_CLAIMS > 0
+
+
+def _claim_is_live(claim_instance: str | None, *, local_active: bool) -> bool:
+    from backend.services.studio import store
+
+    if not claim_instance:
+        return False
+    if claim_instance == store.INSTANCE:
+        return local_active
+    return _is_instance_alive(claim_instance)
 
 
 def process_one() -> bool:
@@ -1652,13 +1824,15 @@ def _reconcile_startup_locked(*, cleanup_uploads: bool = True) -> dict[str, Any]
     filtered_active: list[dict[str, Any]] = []
     for item in active:
         owner = item.get("claim_instance")
-        if owner and owner != _studio_store.INSTANCE and _is_instance_alive(owner):
+        if owner and _claim_is_live(owner, local_active=local_active):
             live_instances.add(owner)
             continue
         filtered_active.append(item)
     active = filtered_active
     missing_ids: set[str] = set()
     for item in open_items:
+        if _claim_is_live(item.get("claim_instance"), local_active=local_active):
+            continue
         if item.get("source_rel"):
             continue
         link = _read_item_source_link(item["id"])
@@ -1710,10 +1884,10 @@ def _reconcile_startup_locked(*, cleanup_uploads: bool = True) -> dict[str, Any]
                     claim_instance=None,
                 )
             else:
-                source = item_directory(item["id"]) / item["source_rel"] if item.get("source_rel") else None
+                source_available = _item_has_source(item)
                 _update_item(
                     item["id"],
-                    status="ready" if source and source.is_file() else "needs_source",
+                    status="ready" if source_available else "needs_source",
                     claim_instance=None,
                 )
         else:

@@ -4,11 +4,14 @@ from pathlib import Path
 import pysrt
 
 MAX_SUBTITLE_BYTES = 256 * 1024
+_SRT_UNSET = object()
 
 
-def inspect_subtitles(video: Path, duration: float, srt_path: Path | None = None):
-    path = srt_path or (video.parent / 'input.srt')
+def inspect_subtitles(video: Path, duration: float, srt_path: Path | None | object = _SRT_UNSET):
+    path = video.parent / 'input.srt' if srt_path is _SRT_UNSET else srt_path
     evidence = {'subtitle_status': 'missing', 'valid_cues': 0, 'covered_seconds': 0.0}
+    if path is None:
+        return evidence
     try:
         with path.open('rb') as stream:
             raw = stream.read(MAX_SUBTITLE_BYTES + 1)

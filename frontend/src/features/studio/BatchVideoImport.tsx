@@ -248,7 +248,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
           queue.notify()
           try {
             if (item.nativeSelectionId && !['ready', 'importing', 'processing', 'completed', 'partial'].includes(remoteItem.status)) {
-              await linkNativeImportItem(remoteItem.id, item.nativeSelectionId)
+              await linkNativeImportItem(remoteItem.id, item.nativeSelectionId, { deferReady: Boolean(item.subtitle) })
               if (item.subtitle) await studioApi.uploadImportQueueSubtitle(remoteItem.id, item.subtitle)
             } else if (!item.nativeSelectionId) {
               await studioApi.uploadImportQueueSource(remoteItem.id, item.file, item.subtitle, ratio => {
@@ -529,7 +529,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
               </label>}
             {nativeDesktopAvailable() && ['needs_source', 'missing_source', 'blocked'].includes(item.status) &&
               <Btn size="sm" disabled={persistentBusy} onClick={() => void reselectLinkedSource(item)}>{t('batchImport.reselectNative')}</Btn>}
-            {item.has_managed_source && !item.has_subtitle && ['blocked', 'ready'].includes(item.status) &&
+            {item.has_source && !item.has_subtitle && ['blocked', 'ready', 'uploading'].includes(item.status) &&
               <label className="studio-link batch-reselect">{t('batchImport.subtitle')}
                 <input type="file" accept=".srt" disabled={persistentBusy}
                   onChange={event => {

@@ -36,6 +36,7 @@ VIDEO_EXTENSION_ORDER = (
 VIDEO_SUFFIXES = frozenset(VIDEO_EXTENSION_ORDER)
 SOURCE_LINK_NAME = "source-link.json"
 SOURCE_LINK_SCHEMA = 1
+SUBTITLE_MAX_BYTES = 2 * 1024 * 1024
 
 
 class SourceReferenceError(FileNotFoundError):
@@ -92,6 +93,11 @@ def canonical_media_file(path: str | Path, *, allowed_suffixes: set[str] | froze
         raise SourceReferenceError("source path is not a regular file")
     if resolved.suffix.lower() not in allowed_suffixes:
         raise SourceReferenceError("unsupported source file type")
+    try:
+        with resolved.open("rb"):
+            pass
+    except OSError as error:
+        raise LinkedSourceMissing("source file is missing or inaccessible") from error
     return resolved
 
 
@@ -121,6 +127,18 @@ def sibling_subtitle(source: str | Path) -> Path | None:
     return sorted(matches, key=lambda path: (path.stem != media.stem, path.name.casefold()))[0] if matches else None
 
 
+def read_subtitle_bytes(path: str | Path) -> bytes:
+    """Read at most the supported SRT size plus one byte, including if the file grows."""
+    try:
+        with Path(path).open("rb") as stream:
+            data = stream.read(SUBTITLE_MAX_BYTES + 1)
+    except OSError as error:
+        raise SourceReferenceError("subtitle file is unreadable") from error
+    if not data or len(data) > SUBTITLE_MAX_BYTES:
+        raise SourceReferenceError("subtitle is empty or too large")
+    return data
+
+
 def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
@@ -140,15 +158,22 @@ def write_source_link(
     video: str | Path,
     *,
     subtitle_origin: str | None = None,
+    expected_fingerprint: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     media = canonical_media_file(video)
+    current = fingerprint(media)
+    if expected_fingerprint is not None and (
+        current["size"] != expected_fingerprint.get("size")
+        or current["mtime_ns"] != expected_fingerprint.get("mtime_ns")
+    ):
+        raise LinkedSourceChanged("linked source file changed")
     previous = read_source_link(project_id) or {}
     retained_origin = subtitle_origin if subtitle_origin is not None else previous.get("subtitle_origin")
     payload = {
         "schema_version": SOURCE_LINK_SCHEMA,
         "kind": "linked",
         **({"subtitle_origin": retained_origin} if retained_origin else {}),
-        **fingerprint(media),
+        **current,
     }
     _atomic_json(source_link_path(project_id), payload)
     return payload
@@ -242,6 +267,7 @@ __all__ = [
     "LinkedSourceChanged",
     "LinkedSourceMissing",
     "SOURCE_LINK_NAME",
+    "SUBTITLE_MAX_BYTES",
     "SourceReferenceError",
     "VIDEO_SUFFIXES",
     "canonical_media_file",
@@ -250,6 +276,7 @@ __all__ = [
     "project_inputs",
     "project_subtitle_path",
     "read_source_link",
+    "read_subtitle_bytes",
     "resolve_source",
     "resolve_subtitle",
     "sibling_subtitle",

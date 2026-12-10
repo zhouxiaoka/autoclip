@@ -8,9 +8,9 @@ export type NativeImportCandidate = {
 
 export type NativeDropEvent = {
   type: 'enter' | 'over' | 'drop' | 'leave'
-  paths?: string[]
-  x?: number
-  y?: number
+  candidates?: NativeImportCandidate[]
+  subtitles?: NativeSubtitleSelection[]
+  error?: string
 }
 
 export type NativeSubtitleSelection = {
@@ -30,28 +30,22 @@ export async function pickNativeImportFiles(): Promise<NativeImportCandidate[]> 
   return invoke<NativeImportCandidate[]>('pick_native_import_files')
 }
 
-export async function registerNativeDropPaths(paths: string[]): Promise<NativeImportCandidate[]> {
-  if (!nativeDesktopAvailable() || !paths.length) return []
-  const { invoke } = await import('@tauri-apps/api/core')
-  return invoke<NativeImportCandidate[]>('register_native_drop_paths', { paths })
-}
-
-export async function registerNativeSubtitlePath(path: string): Promise<NativeSubtitleSelection> {
-  const { invoke } = await import('@tauri-apps/api/core')
-  return invoke<NativeSubtitleSelection>('register_native_subtitle_path', { path })
-}
-
 export async function readNativeSubtitle(selectionId: string): Promise<Uint8Array> {
   const { invoke } = await import('@tauri-apps/api/core')
   const value = await invoke<ArrayBuffer | number[]>('read_native_subtitle', { selectionId })
   return value instanceof ArrayBuffer ? new Uint8Array(value) : new Uint8Array(value)
 }
 
-export async function linkNativeImportItem(queueItemId: string, selectionId: string): Promise<unknown> {
+export async function linkNativeImportItem(
+  queueItemId: string,
+  selectionId: string,
+  options: { deferReady?: boolean } = {},
+): Promise<unknown> {
   const { invoke } = await import('@tauri-apps/api/core')
   return invoke('link_native_import_item', {
     queueItemId,
     selectionId,
+    deferReady: options.deferReady === true,
   })
 }
 export async function discardNativeImportSelections(selectionIds: string[]): Promise<void> {
@@ -62,18 +56,6 @@ export async function discardNativeImportSelections(selectionIds: string[]): Pro
 
 export async function listenNativeFileDrop(handler: (event: NativeDropEvent) => void): Promise<() => void> {
   if (!nativeDesktopAvailable()) return () => {}
-  const { getCurrentWebview } = await import('@tauri-apps/api/webview')
-  const ratio = Math.max(1, window.devicePixelRatio || 1)
-  return getCurrentWebview().onDragDropEvent(event => {
-    const payload = event.payload
-    if (payload.type === 'enter') {
-      handler({ type: 'enter', paths: payload.paths, x: payload.position.x / ratio, y: payload.position.y / ratio })
-    } else if (payload.type === 'over') {
-      handler({ type: 'over', x: payload.position.x / ratio, y: payload.position.y / ratio })
-    } else if (payload.type === 'drop') {
-      handler({ type: 'drop', paths: payload.paths, x: payload.position.x / ratio, y: payload.position.y / ratio })
-    } else {
-      handler({ type: 'leave' })
-    }
-  })
+  const { listen } = await import('@tauri-apps/api/event')
+  return listen<NativeDropEvent>('native-import-drop', event => handler(event.payload))
 }

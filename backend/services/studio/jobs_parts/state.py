@@ -46,7 +46,7 @@ def _project_has_subtitle(project_id):
     try:
         from backend.services.studio import source_resolver
 
-        return source_resolver.resolve_subtitle(project_id) is not None
+        return source_resolver.resolve_subtitle(project_id, source(project_id)) is not None
     except Exception as exc:  # noqa: BLE001 - missing source is just "no subtitle yet"
         logger.debug('source subtitle probe failed (%s)', type(exc).__name__)
         return False

@@ -69,8 +69,6 @@ pub fn run() {
             reset_export_directory,
             reveal_in_folder,
             native_import::pick_native_import_files,
-            native_import::register_native_drop_paths,
-            native_import::register_native_subtitle_path,
             native_import::read_native_subtitle,
             native_import::discard_native_import_selections,
             native_import::link_native_import_item
@@ -79,6 +77,25 @@ pub fn run() {
         .manage(native_import::NativeImportState::default())
         .manage(crate::quit_guard::QuitGuardState::new())
         .on_window_event(|window, event| {
+            let drag_payload = match event {
+                tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Enter { .. }) => {
+                    Some(native_import::drag_payload("enter"))
+                }
+                tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Over { .. }) => {
+                    Some(native_import::drag_payload("over"))
+                }
+                tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                    let state = window.state::<native_import::NativeImportState>();
+                    Some(native_import::observe_native_drop(&state, paths))
+                }
+                tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Leave) => {
+                    Some(native_import::drag_payload("leave"))
+                }
+                _ => None,
+            };
+            if let Some(payload) = drag_payload {
+                let _ = window.emit("native-import-drop", payload);
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 // P2 #10: if QuitGuard never mounted, do not trap the user.
                 if !crate::quit_guard::is_ready(window.app_handle()) {

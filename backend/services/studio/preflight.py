@@ -268,8 +268,22 @@ def check(inputs: ResolvedInputs, **kwargs) -> PreflightResult:
 
 def project_inputs(project_id: str, *, entry: Entry = 'content', goal: Optional[str] = 'auto') -> Optional[ResolvedInputs]:
     """Resolve managed or desktop-linked project media, or None when no local video exists."""
+    from backend.core.path_utils import get_project_raw_directory
     from backend.services.studio import source_resolver
 
+    # Keep the original managed raw/input.* contract. Tests and older callers
+    # can point path_utils at a project fixture without mounting a project DB.
+    raw = get_project_raw_directory(project_id)
+    video = next(
+        (
+            raw / f"input{extension}"
+            for extension in source_resolver.VIDEO_EXTENSION_ORDER
+            if (raw / f"input{extension}").is_file()
+        ),
+        None,
+    )
+    if video is not None:
+        return ResolvedInputs(video, raw / "input.srt", entry=entry, goal=goal)
     try:
         video, subtitle = source_resolver.project_inputs(project_id)
     except (FileNotFoundError, source_resolver.SourceReferenceError):

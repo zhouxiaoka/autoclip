@@ -390,7 +390,13 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
             and base_drafts and all(d.get('origin') in ('visual-highlight', 'subtitle-highlight')
                                     and len(d['scenes']) == 1 for d in base_drafts)):
         from backend.services.studio.game_edits import assemble_game_edits
-        base_drafts, reviewed = assemble_game_edits(base_drafts, video, plan)
+        from backend.services.studio import source_resolver
+        base_drafts, reviewed = assemble_game_edits(
+            base_drafts,
+            video,
+            plan,
+            source_resolver.resolve_subtitle(project_id, video),
+        )
         if not events:
             events = reviewed
         if not base_drafts:

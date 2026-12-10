@@ -56,6 +56,12 @@ def _public_video_reference(project) -> Optional[str]:
     value = str(raw)
     name = Path(value).name
     safe_name = name if name not in {'', '.', '..'} else 'linked-source'
+    config = getattr(project, 'processing_config', None) or {}
+    source_kind = config.get('source_kind')
+    if source_kind == 'linked':
+        return safe_name
+    if source_kind == 'managed':
+        return value
     try:
         from backend.services.studio import source_resolver
 
@@ -72,7 +78,12 @@ def _public_video_reference(project) -> Optional[str]:
             managed_raw = (get_data_directory() / 'projects' / str(getattr(project, 'id', '')) / 'raw').resolve(strict=False)
             video.resolve(strict=False).relative_to(managed_raw)
     except ValueError:
-        return safe_name
+        # Queue-created linked projects from the first PR build predate
+        # ``source_kind``; their ownership marker still distinguishes them from
+        # legacy ``POST /projects`` source_file paths, which must stay unchanged.
+        if isinstance(config.get('batch_import_queue'), dict):
+            return safe_name
+        return value
     except (OSError, TypeError):
         return safe_name
     return value

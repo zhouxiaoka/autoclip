@@ -1,7 +1,8 @@
 //! Native desktop video selection and in-place source registration.
 
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -42,7 +43,7 @@ pub struct NativeImportState {
     subtitles: Mutex<HashMap<String, NativeSubtitleSelection>>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct NativeImportSummary {
     pub selection_id: String,
     pub name: String,
@@ -51,10 +52,20 @@ pub struct NativeImportSummary {
     pub subtitle_name: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct NativeSubtitleSummary {
     pub selection_id: String,
     pub name: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct NativeDropPayload {
+    #[serde(rename = "type")]
+    pub event_type: String,
+    pub candidates: Vec<NativeImportSummary>,
+    pub subtitles: Vec<NativeSubtitleSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 fn strip_windows_verbatim_prefix(path: PathBuf) -> PathBuf {
@@ -167,14 +178,15 @@ fn store_paths(
     state: &NativeImportState,
     paths: impl IntoIterator<Item = PathBuf>,
 ) -> Result<Vec<NativeImportSummary>, String> {
-    let mut unique = HashMap::<PathBuf, NativeSelection>::new();
+    let mut unique = Vec::<NativeSelection>::new();
+    let mut seen = HashSet::<PathBuf>::new();
     let mut first_error = None;
     for path in paths {
         match inspect_path(&path) {
             Ok(selection) => {
-                unique
-                    .entry(selection.video_path.clone())
-                    .or_insert(selection);
+                if seen.insert(selection.video_path.clone()) {
+                    unique.push(selection);
+                }
             }
             Err(error) => {
                 first_error.get_or_insert(error);
@@ -190,7 +202,7 @@ fn store_paths(
         .map_err(|_| "source_selection_state_unavailable".to_string())?;
     prune_expired(&mut selections);
     let mut out = Vec::with_capacity(unique.len());
-    for selection in unique.into_values() {
+    for selection in unique {
         let id = token()?;
         out.push(summary(id.clone(), &selection));
         selections.insert(id, selection);
@@ -221,20 +233,7 @@ pub async fn pick_native_import_files(
     store_paths(&state, paths)
 }
 
-#[tauri::command]
-pub fn register_native_drop_paths(
-    state: State<'_, NativeImportState>,
-    paths: Vec<String>,
-) -> Result<Vec<NativeImportSummary>, String> {
-    store_paths(&state, paths.into_iter().map(PathBuf::from))
-}
-
-#[tauri::command]
-pub fn register_native_subtitle_path(
-    state: State<'_, NativeImportState>,
-    path: String,
-) -> Result<NativeSubtitleSummary, String> {
-    let raw = PathBuf::from(path);
+fn inspect_subtitle(raw: &Path) -> Result<(NativeSubtitleSelection, String), String> {
     if !raw.is_absolute() {
         return Err("source_import_requires_absolute_path".to_string());
     }
@@ -258,20 +257,121 @@ pub fn register_native_subtitle_path(
         .and_then(|value| value.to_str())
         .unwrap_or("subtitle.srt")
         .to_string();
-    let selection_id = token()?;
+    Ok((
+        NativeSubtitleSelection {
+            path: canonical,
+            created: Instant::now(),
+        },
+        name,
+    ))
+}
+
+fn store_subtitles(
+    state: &NativeImportState,
+    subtitles: Vec<(NativeSubtitleSelection, String)>,
+) -> Result<Vec<NativeSubtitleSummary>, String> {
+    if subtitles.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut selections = state
         .subtitles
         .lock()
         .map_err(|_| "source_selection_state_unavailable".to_string())?;
     prune_subtitles(&mut selections);
-    selections.insert(
-        selection_id.clone(),
-        NativeSubtitleSelection {
-            path: canonical,
-            created: Instant::now(),
+    let mut out = Vec::with_capacity(subtitles.len());
+    for (selection, name) in subtitles {
+        let selection_id = token()?;
+        out.push(NativeSubtitleSummary {
+            selection_id: selection_id.clone(),
+            name,
+        });
+        selections.insert(selection_id, selection);
+    }
+    Ok(out)
+}
+
+pub fn observe_native_drop(state: &NativeImportState, paths: &[PathBuf]) -> NativeDropPayload {
+    let mut videos = Vec::new();
+    let mut subtitles = Vec::new();
+    let mut first_error = None;
+    let mut seen_videos = HashSet::new();
+    for path in paths {
+        let is_subtitle = path
+            .extension()
+            .and_then(|value| value.to_str())
+            .is_some_and(|value| value.eq_ignore_ascii_case("srt"));
+        if is_subtitle {
+            match inspect_subtitle(path) {
+                Ok(selection) => subtitles.push(selection),
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                }
+            }
+        } else {
+            match inspect_path(path) {
+                Ok(selection) => {
+                    if seen_videos.insert(selection.video_path.clone()) {
+                        videos.push(selection);
+                    }
+                }
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                }
+            }
+        }
+    }
+
+    let mut candidates = Vec::new();
+    for selection in videos {
+        match token() {
+            Ok(selection_id) => {
+                let item = summary(selection_id.clone(), &selection);
+                if let Ok(mut selections) = state.selections.lock() {
+                    prune_expired(&mut selections);
+                    selections.insert(selection_id, selection);
+                    candidates.push(item);
+                } else {
+                    first_error
+                        .get_or_insert_with(|| "source_selection_state_unavailable".to_string());
+                    break;
+                }
+            }
+            Err(error) => {
+                first_error.get_or_insert(error);
+                break;
+            }
+        }
+    }
+    // A video candidate already carries its Rust-observed same-stem subtitle.
+    // Subtitle-only drops are tokenized separately for the single-file picker.
+    let subtitles = if candidates.is_empty() {
+        store_subtitles(state, subtitles).unwrap_or_else(|error| {
+            first_error.get_or_insert(error);
+            Vec::new()
+        })
+    } else {
+        Vec::new()
+    };
+    let empty = candidates.is_empty() && subtitles.is_empty();
+    NativeDropPayload {
+        event_type: "drop".to_string(),
+        candidates,
+        subtitles,
+        error: if empty {
+            Some(first_error.unwrap_or_else(|| "source_import_empty".to_string()))
+        } else {
+            first_error
         },
-    );
-    Ok(NativeSubtitleSummary { selection_id, name })
+    }
+}
+
+pub fn drag_payload(event_type: &str) -> NativeDropPayload {
+    NativeDropPayload {
+        event_type: event_type.to_string(),
+        candidates: Vec::new(),
+        subtitles: Vec::new(),
+        error: None,
+    }
 }
 
 #[tauri::command]
@@ -287,8 +387,16 @@ pub fn read_native_subtitle(
     let selection = selections
         .remove(&selection_id)
         .ok_or_else(|| "source_selection_expired".to_string())?;
-    let bytes =
-        std::fs::read(selection.path).map_err(|_| "subtitle_file_unreadable".to_string())?;
+    let mut bytes = Vec::with_capacity(2 * 1024 * 1024);
+    std::fs::File::open(selection.path)
+        .and_then(|file| {
+            file.take((2 * 1024 * 1024 + 1) as u64)
+                .read_to_end(&mut bytes)
+        })
+        .map_err(|_| "subtitle_file_unreadable".to_string())?;
+    if bytes.is_empty() || bytes.len() > 2 * 1024 * 1024 {
+        return Err("subtitle_file_invalid".to_string());
+    }
     Ok(tauri::ipc::Response::new(bytes))
 }
 
@@ -318,6 +426,7 @@ pub async fn link_native_import_item(
     state: State<'_, NativeImportState>,
     queue_item_id: String,
     selection_id: String,
+    defer_ready: bool,
 ) -> Result<serde_json::Value, String> {
     let selection = {
         let mut selections = state
@@ -348,6 +457,7 @@ pub async fn link_native_import_item(
                 "item_id": queue_item_id,
                 "video_path": selection.video_path.to_string_lossy(),
                 "subtitle_path": selection.subtitle_path.as_ref().map(|path| path.to_string_lossy()),
+                "defer_ready": defer_ready,
             }]
         }))
         .send()
@@ -366,11 +476,16 @@ pub async fn link_native_import_item(
     Ok(value)
 }
 
+/*
+ * Native picker and OS drop are the only producers of selection tokens. The
+ * frontend can consume or discard a token, but it cannot turn an arbitrary path
+ * string into import authority.
+ */
 #[cfg(test)]
 mod tests {
     use super::{
-        inspect_path, sibling_subtitle, store_paths, strip_windows_verbatim_prefix,
-        NativeImportState,
+        inspect_path, inspect_subtitle, observe_native_drop, sibling_subtitle, store_paths,
+        strip_windows_verbatim_prefix, NativeImportState,
     };
     use std::fs;
     use std::path::PathBuf;
@@ -433,6 +548,64 @@ mod tests {
             .unwrap()
             .remove(&summaries[0].selection_id);
         assert_eq!(state.selections.lock().unwrap().len(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn native_drop_signing_returns_only_metadata_and_tokens() {
+        let root = sandbox("native-drop");
+        let video = root.join("直播 回放.FLV");
+        let subtitle = root.join("直播 回放.SRT");
+        fs::write(&video, b"video").unwrap();
+        fs::write(
+            &subtitle,
+            "1\n00:00:00,000 --> 00:00:01,000\n你好\n".as_bytes(),
+        )
+        .unwrap();
+        let state = NativeImportState::default();
+        let payload = observe_native_drop(&state, &[video.clone(), subtitle.clone()]);
+        assert_eq!(payload.candidates.len(), 1);
+        assert!(payload.subtitles.is_empty());
+        assert_eq!(payload.candidates[0].selection_id.len(), 32);
+        assert!(payload.candidates[0].subtitle_name.is_some());
+        let serialized = serde_json::to_string(&payload).unwrap();
+        assert!(!serialized.contains(&root.to_string_lossy().to_string()));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn subtitle_only_native_drop_receives_an_opaque_token() {
+        let root = sandbox("native-subtitle-drop");
+        let subtitle = root.join("手动 字幕.SRT");
+        fs::write(
+            &subtitle,
+            "1\n00:00:00,000 --> 00:00:01,000\n你好\n".as_bytes(),
+        )
+        .unwrap();
+        assert!(inspect_subtitle(&subtitle).is_ok());
+        let state = NativeImportState::default();
+        let payload = observe_native_drop(&state, &[subtitle]);
+        assert!(payload.candidates.is_empty());
+        assert_eq!(payload.subtitles.len(), 1);
+        assert_eq!(payload.subtitles[0].selection_id.len(), 32);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn native_selection_tokens_expire() {
+        let root = sandbox("expired-selection");
+        let video = root.join("expired.mp4");
+        fs::write(&video, b"video").unwrap();
+        let state = NativeImportState::default();
+        let summary = store_paths(&state, vec![video]).unwrap().remove(0);
+        {
+            let mut selections = state.selections.lock().unwrap();
+            selections.get_mut(&summary.selection_id).unwrap().created = std::time::Instant::now()
+                - super::SELECTION_TTL
+                - std::time::Duration::from_secs(1);
+            super::prune_expired(&mut selections);
+            assert!(selections.is_empty());
+        }
         fs::remove_dir_all(root).unwrap();
     }
 

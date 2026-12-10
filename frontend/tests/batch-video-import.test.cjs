@@ -12,7 +12,7 @@ async function fixture(options = {}) {
   const native = { available: !!options.native, picked: options.nativePicked || [], linked: [], discarded: [], registered: [] }
   let report = { ...ok(), persistent_batch_import: !!options.persistent }, requested = 0
   let durable = options.remoteQueue || emptyQueue()
-  const queueCalls = { read: 0, create: [], upload: [], patch: [], control: [], retry: [], remove: [], clear: 0 }
+  const queueCalls = { read: 0, create: [], upload: [], subtitle: [], patch: [], control: [], retry: [], remove: [], clear: 0 }
   const globals = { crypto: options.crypto || require('node:crypto').webcrypto, window, document: window.document, navigator: window.navigator, HTMLElement: window.HTMLElement, localStorage: window.localStorage, File: window.File, FormData: window.FormData, URL: window.URL, IS_REACT_ACT_ENVIRONMENT: true }
   for (const [key, value] of Object.entries(globals)) { originals[key] = Object.getOwnPropertyDescriptor(globalThis, key); Object.defineProperty(globalThis, key, { value, writable: true, configurable: true }) }
   const create = window.document.createElement.bind(window.document)
@@ -53,6 +53,17 @@ async function fixture(options = {}) {
         batch.items = batch.items.map(item => item.id === id ? { ...item, status: 'ready', has_managed_source: true } : item)
         return { item: batch.items.find(item => item.id === id) }
       },
+      uploadImportQueueSubtitle: async (id, file) => {
+        queueCalls.subtitle.push({ id, file })
+        const batch = durable.batches[0]
+        batch.items = batch.items.map(item => item.id === id ? {
+          ...item,
+          status: 'ready',
+          has_subtitle: true,
+          subtitle_origin: 'attached',
+        } : item)
+        return { item: batch.items.find(item => item.id === id) }
+      },
       patchImportQueueItem: async (id, body) => {
         if (options.patchQueue) await options.patchQueue(id, body, queueCalls.patch.length + 1)
         queueCalls.patch.push({ id, body })
@@ -85,8 +96,10 @@ async function fixture(options = {}) {
     './nativeImport': {
       nativeDesktopAvailable: () => native.available,
       pickNativeImportFiles: async () => native.picked,
-      registerNativeDropPaths: async paths => { native.registered.push(paths); return native.picked },
-      linkNativeImportItem: async (queueItemId, selectionId) => { native.linked.push({ queueItemId, selectionId }); return { ok: true } },
+      linkNativeImportItem: async (queueItemId, selectionId, linkOptions) => {
+        native.linked.push({ queueItemId, selectionId, options: linkOptions })
+        return { ok: true }
+      },
       discardNativeImportSelections: async ids => { native.discarded.push(...ids) },
       listenNativeFileDrop: async () => () => {},
     },
@@ -370,10 +383,51 @@ test('desktop native candidates use opaque selections without copying video byte
   }
 })
 
+test('manual linked subtitle keeps the item unclaimable until its bytes are uploaded', async () => {
+  const view = await fixture({
+    persistent: true,
+    native: true,
+    nativePicked: [{
+      selection_id: 'selection-manual-subtitle',
+      name: '直播 回放.FLV',
+      size: 4096,
+      extension: 'flv',
+      subtitle_name: null,
+    }],
+  })
+  try {
+    const choose = view.host.querySelector('.ac-dropzone-file-label')
+    await act(async () => choose.click())
+    await flush()
+    const item = view.queue.items[0]
+    const manual = view.file('manual.srt', '1\n00:00:00,000 --> 00:00:01,000\nsubtitles\n', 'text/plain')
+    await act(async () => {
+      view.queue.change(item.id, { subtitle: manual })
+      view.queue.notify()
+    })
+    await flush()
+
+    await consent(view)
+    await click(button(view.host, 'batchImport.start'))
+
+    assert.equal(view.native.linked.length, 1)
+    assert.equal(view.native.linked[0].options.deferReady, true)
+    assert.equal(view.queueCalls.subtitle.length, 1)
+    assert.equal(view.queueCalls.subtitle[0].file.name, 'manual.srt')
+    assert.equal(view.queueCalls.upload.length, 0)
+  } finally {
+    await view.close()
+  }
+})
+
 test('desktop ignores the duplicate HTML5 drop when native paths own the event', () => {
   const source = require('node:fs').readFileSync(path.join(studio, 'CreativeImport.tsx'), 'utf8')
-  assert.match(source, /if \(nativeDesktopAvailable\(\)\) return/)
-  assert.match(source, /Tauri's native drop event owns file paths/)
+  assert.match(source, /if \(nativeDesktopAvailable\(\) && dropped\.length\) return/)
+  assert.match(source, /Tauri's native event owns real file paths/)
+  assert.match(source, /const extracted = parseImportUrl\(text\)[\s\S]*arm\('paste'/)
+  const batch = require('node:fs').readFileSync(path.join(studio, 'BatchVideoImport.tsx'), 'utf8')
+  assert.match(batch, /item\.has_source && !item\.has_subtitle && \['blocked', 'ready', 'uploading'\]/)
+  assert.doesNotMatch(batch, /item\.has_managed_source && !item\.has_subtitle && \['blocked', 'ready'\]/)
 })
 
 

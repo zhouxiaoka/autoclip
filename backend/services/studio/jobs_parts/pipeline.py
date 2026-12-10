@@ -110,7 +110,7 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
                         except Exception as exc:
                             logger.debug('pipeline cache clear source lookup skipped (%s)', type(exc).__name__)
                             video = None
-                        pipeline_resume.clear_pipeline_cache(root / 'metadata', raw_dir=(video.parent if video is not None else root / 'raw'))
+                        pipeline_resume.clear_pipeline_cache(root / 'metadata', raw_dir=root / 'raw')
                         from backend.services.studio import production_checkpoint
                         production_checkpoint.clear_production_checkpoint(project_id)
                     except Exception as exc:  # noqa: BLE001
@@ -246,7 +246,8 @@ def _inspect(project_id, options, url, browser):
         _j.store.change(project_id, lambda data:(data['analysis'].pop('percent', None), data['analysis'].update(message='快速判断适合的制作类型')))
         from backend.services.studio import source_resolver
 
-        video, subtitle = source_resolver.project_inputs(project_id)
+        video = _j.source(project_id)
+        subtitle = source_resolver.resolve_subtitle(project_id, video)
         plan = recommend(video, options, srt_path=subtitle)
         try:
             _j.ensure_project_thumbnail(project_id)
@@ -545,7 +546,12 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                         from backend.services.studio.game_edits import (
                             assemble_game_edits,
                         )
-                        assembled, reviewed_events = assemble_game_edits(drafts, video, {**plan, 'preferences': prefs.model_dump()})
+                        assembled, reviewed_events = assemble_game_edits(
+                            drafts,
+                            video,
+                            {**plan, 'preferences': prefs.model_dump()},
+                            source_resolver.resolve_subtitle(project_id, video),
+                        )
                         if assembled:
                             drafts = assembled
                     def _store_commentary(data, drafts=drafts, reviewed_events=reviewed_events):
