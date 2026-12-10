@@ -385,3 +385,94 @@
   .batch-persistent-actions{justify-content:flex-start}
   .batch-persistent-name strong{max-width:100%}
 }
+
+/* ── Caption Appearance Progressive Disclosure & Batch Sync ── */
+.studio-wb-appearance-wrap { display: flex; flex-direction: column; gap: 8px; }
+.studio-wb-appearance-summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; padding: 8px 12px; border-radius: 10px;
+  border: 1px solid var(--ac-line, rgba(255,255,255,0.1));
+  background: var(--ac-surface-2, rgba(255,255,255,0.03));
+  color: var(--ac-ink-2, inherit); font-size: 12px; cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.studio-wb-appearance-summary:hover,
+.studio-wb-appearance-summary.is-open {
+  background: var(--ac-surface-3, rgba(255,255,255,0.06));
+  border-color: var(--ac-line-strong, rgba(255,255,255,0.18));
+}
+.studio-wb-appearance-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-wb-appearance-caret { opacity: 0.65; flex-shrink: 0; font-size: 11px; }
+.studio-wb-appearance-panel {
+  display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--ac-line, rgba(255,255,255,0.09));
+  background: var(--ac-surface-2, rgba(255,255,255,0.025));
+}
+.studio-wb-appearance-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.studio-wb-appearance-key { font-size: 12px; color: var(--ac-sub); white-space: nowrap; }
+.studio-wb-appearance-pills { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.studio-wb-appearance-dots { display: flex; align-items: center; gap: 8px; }
+.studio-wb-color-dot {
+  width: 22px; height: 22px; padding: 2px; border-radius: 999px;
+  border: 1.5px solid transparent; background: transparent; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+.studio-wb-color-dot.is-on { border-color: var(--ac-accent, #5a8bff); transform: scale(1.08); }
+.studio-wb-color-swatch {
+  width: 14px; height: 14px; border-radius: 999px;
+  border: 1px solid rgba(128,128,128,0.35);
+}
+.studio-wb-batch-sync {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 10px; border-radius: 9px;
+  background: color-mix(in srgb, var(--ac-accent, #5a8bff) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ac-accent, #5a8bff) 26%, transparent);
+  font-size: 12px;
+}
+.studio-wb-batch-sync-text { color: var(--ac-ink-2, inherit); }
+.studio-wb-batch-sync-btn {
+  padding: 3px 9px; border-radius: 999px; border: none;
+  background: var(--ac-accent, #5a8bff); color: #fff;
+  font-size: 11.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.studio-wb-batch-sync-btn:disabled { opacity: 0.6; cursor: default; }
+.studio-wb-sec-head-actions { display: flex; align-items: center; gap: 6px; }
+.studio-wb-copy-btn {
+  padding: 2px 8px; border-radius: 6px;
+  border: 1px solid var(--ac-line, rgba(255,255,255,0.14));
+  background: transparent; color: var(--ac-ink-2, inherit);
+  font-size: 11.5px; cursor: pointer;
+}
+.studio-wb-copy-btn:hover { background: var(--ac-surface-2, rgba(255,255,255,0.06)); }
+.studio-wb-copy-btn.is-on { border-color: var(--ac-accent, #5a8bff); color: var(--ac-accent, #5a8bff); }
+
+/* ── Project Card Split Download Menu (#999) ── */
+.studio-download-split,
+.ac-card-actions > .studio-download-split {
+  position: relative; display: inline-flex; align-items: stretch; overflow: visible !important;
+}
+.studio-download-split.has-menu > .studio-output-download {
+  border-top-right-radius: 0; border-bottom-right-radius: 0; padding-right: 8px;
+}
+.studio-download-caret {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 7px; border: 1px solid var(--ac-line, rgba(255,255,255,0.14));
+  border-left: none; border-radius: 0 8px 8px 0;
+  background: var(--ac-surface-2, rgba(255,255,255,0.04));
+  color: inherit; font-size: 11px; cursor: pointer;
+}
+.studio-download-caret:hover { background: var(--ac-surface-3, rgba(255,255,255,0.09)); }
+.studio-download-menu {
+  position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 40;
+  min-width: 210px; padding: 4px; border-radius: 10px;
+  border: 1px solid var(--ac-line-strong, rgba(255,255,255,0.16));
+  background: var(--ac-card, #1c1d22);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.studio-download-menu-item {
+  width: 100%; text-align: left; padding: 7px 10px; border: none; border-radius: 7px;
+  background: transparent; color: var(--ac-ink, inherit); font-size: 12.5px; cursor: pointer;
+}
+.studio-download-menu-item:hover { background: var(--ac-surface-2, rgba(128,128,128,0.12)); }

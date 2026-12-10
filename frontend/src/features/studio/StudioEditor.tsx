@@ -4,6 +4,7 @@ import { useCallback, useMemo, useReducer, useState, type CSSProperties } from '
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Btn, Dialog, ProgressLine } from '../../ui'
 import { useWorkspace } from './useWorkspace'
+import { studioApi } from './api'
 import StudioPublishPreview from './StudioPublishPreview'
 import { outputAnalytics } from './outputVariantPublish'
 import ExportCover from './ExportCover'
@@ -185,6 +186,25 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
 
   const subtitlesOn = effectiveSubtitles(draft)
   const exportBusy = busy === 'render' || !!active || downloadingMp4
+  const otherDraftCount = Math.max(0, workspace.drafts.filter(d => d.id !== draft.id).length)
+
+  const handleApplyCaptionStyleToProject = async () => {
+    const saved = await saveNow()
+    const res = await studioApi.applyCaptionStyle(projectId, {
+      source_draft_id: saved.id,
+      caption_appearance: saved.caption_appearance ?? {
+        font_preset: 'default',
+        size_preset: 'medium',
+        color_preset: 'classic_white',
+        position_preset: 'bottom',
+      },
+      subtitle_mode: saved.subtitle_mode ?? 'single',
+      subtitles: effectiveSubtitles(saved),
+      strip_caption_punctuation: Boolean(saved.strip_caption_punctuation),
+    })
+    refresh()
+    return res.updated_count
+  }
 
   return (
     <div className="studio-wb">
@@ -196,12 +216,14 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
         busy={busy}
         exportBusy={exportBusy}
         nleEnabled={nleExportOn}
+        sourcePreviewMode={!playback.showingExport}
         onBackOverview={() => navigate(`/project/${projectId}`)}
         onRenameTitle={nextTitle => patch({ title: nextTitle }, 'title')}
         onUndo={() => dispatch({ type: 'UNDO' })}
         onRedo={() => dispatch({ type: 'REDO' })}
         onSaveNow={() => void perform('save', async () => { await saveNow() })}
         onExportMp4={() => void exportAndSaveMp4()}
+        onExportCleanSource={() => void exportAndSaveMp4({ cleanSource: true })}
         onExportNle={() => setShowNleModal(true)}
       />
 
@@ -324,6 +346,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
             onExtendEndToCue={extendEndToCue}
             onTrimFirstCue={trimFirstCue}
             onTrimLastCue={trimLastCue}
+            otherDraftCount={otherDraftCount}
+            onApplyCaptionStyleToProject={handleApplyCaptionStyleToProject}
           />
         </div>
       </fieldset>

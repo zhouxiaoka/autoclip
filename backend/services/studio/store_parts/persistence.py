@@ -343,6 +343,8 @@ def save_draft(project_id, draft, *, create=False):
             value['strip_caption_punctuation'] = existing.get('strip_caption_punctuation', False)
         if existing and 'subtitle_mode' not in draft.model_fields_set:
             value['subtitle_mode'] = existing.get('subtitle_mode', 'single')
+        if existing and 'caption_appearance' not in draft.model_fields_set and existing.get('caption_appearance'):
+            value['caption_appearance'] = existing['caption_appearance']
         value.update(revision=existing['revision'] + 1 if existing else 1, updated_at=s.now())
         data['drafts'] = [d for d in data['drafts'] if d['id'] != draft.id] + [value]
         return value
@@ -368,6 +370,8 @@ def duplicate_draft(project_id, request):
             value['strip_caption_punctuation'] = parent.get('strip_caption_punctuation', False)
         if 'subtitle_mode' not in request.draft.model_fields_set:
             value['subtitle_mode'] = parent.get('subtitle_mode', 'single')
+        if 'caption_appearance' not in request.draft.model_fields_set and parent.get('caption_appearance'):
+            value['caption_appearance'] = parent['caption_appearance']
         value.update(id=uuid.uuid4().hex, title=request.title, language=request.language,
                      revision=1, updated_at=s.now(), origin=parent.get('origin', 'manual'),
                      parent_draft_id=parent['id'], parent_revision=request.draft.revision)
@@ -396,5 +400,85 @@ def open_legacy_editor(project_id, draft, source_key, *, reuse_existing):
         if reuse_existing:
             data.setdefault('legacy_editors', {})[source_key] = result['id']
         return result
+
+    return s.change(project_id, mutate)
+
+
+def apply_caption_style_to_project(
+    project_id,
+    *,
+    source_draft_id: str | None = None,
+    caption_appearance=None,
+    subtitle_mode: str | None = None,
+    subtitles: bool | None = None,
+    strip_caption_punctuation: bool | None = None,
+    draft_ids: list[str] | None = None,
+):
+    """Apply caption appearance and/or subtitle toggles across matching drafts in one atomic save."""
+    s = _store()
+    from backend.services.studio.caption_appearance import CaptionAppearance
+
+    target_ids = set(draft_ids) if draft_ids else None
+    appearance_dump: dict | None = None
+    has_appearance = caption_appearance is not None
+    if has_appearance:
+        model = (
+            caption_appearance
+            if isinstance(caption_appearance, CaptionAppearance)
+            else CaptionAppearance.model_validate(caption_appearance)
+        )
+        appearance_dump = None if model.is_default() else model.model_dump()
+
+    def mutate(data):
+        updated_ids: list[str] = []
+        updated_drafts: list[dict] = []
+        now_ts = s.now()
+        for draft in data.get('drafts', []):
+            did = draft.get('id')
+            if source_draft_id and did == source_draft_id:
+                continue
+            if target_ids is not None and did not in target_ids:
+                continue
+            changed = False
+            if has_appearance:
+                prev = draft.get('caption_appearance')
+                if appearance_dump is None:
+                    if prev is not None:
+                        draft.pop('caption_appearance', None)
+                        changed = True
+                elif prev != appearance_dump:
+                    draft['caption_appearance'] = dict(appearance_dump)
+                    changed = True
+            if subtitle_mode is not None:
+                prev_mode = draft.get('subtitle_mode', 'single')
+                if prev_mode != subtitle_mode:
+                    if subtitle_mode == 'single':
+                        draft.pop('subtitle_mode', None)
+                    else:
+                        draft['subtitle_mode'] = subtitle_mode
+                    changed = True
+            if subtitles is not None:
+                desired_subtitles = bool(subtitles)
+                pkg = draft.get('packaging')
+                if isinstance(pkg, dict):
+                    if bool(pkg.get('captions_enabled', True)) != desired_subtitles:
+                        pkg['captions_enabled'] = desired_subtitles
+                        changed = True
+                if bool(draft.get('subtitles', True)) != desired_subtitles:
+                    draft['subtitles'] = desired_subtitles
+                    changed = True
+            if strip_caption_punctuation is not None and bool(draft.get('strip_caption_punctuation', False)) != bool(strip_caption_punctuation):
+                draft['strip_caption_punctuation'] = bool(strip_caption_punctuation)
+                changed = True
+            if changed:
+                draft['revision'] = int(draft.get('revision', 1)) + 1
+                draft['updated_at'] = now_ts
+                updated_ids.append(did)
+                updated_drafts.append(dict(draft))
+        return {
+            'updated_count': len(updated_ids),
+            'updated_draft_ids': updated_ids,
+            'drafts': updated_drafts,
+        }
 
     return s.change(project_id, mutate)

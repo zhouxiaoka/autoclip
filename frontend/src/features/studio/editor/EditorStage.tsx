@@ -5,6 +5,7 @@ import { studioApi, exportPoster, type SourcePreview } from '../api'
 import TitleArtwork from '../TitleArtwork'
 import { isArtworkStyle } from '../titlePresets'
 import { cueSecondaryText } from '../bilingualSrt'
+import { captionAppearancePreviewStyle } from '../captionAppearance'
 import { CropPoint, Draft, RenderJob, Scene, SubtitleCue, cropAt, frameModeAt } from '../types'
 import { type EditorPreviewMode } from './useEditorPlayback'
 import { withoutEndingPunctuation } from './virtualTimeline'
@@ -284,7 +285,10 @@ export default function EditorStage({
             />
 
             {subtitlesOn && activeCaption && (
-              <div className={`studio-caption-overlay studio-caption studio-caption--${draft.subtitle_style || 'clean'}${activeSecondaryCaption ? ' studio-caption--bilingual' : ''}`}>
+              <div
+                className={`studio-caption-overlay studio-caption studio-caption--${draft.subtitle_style || 'clean'}${activeSecondaryCaption ? ' studio-caption--bilingual' : ''}`}
+                style={captionAppearancePreviewStyle(draft.caption_appearance)}
+              >
                 <div className="studio-caption-primary">{activeCaption}</div>
                 {activeSecondaryCaption && (
                   <div className="studio-caption-secondary">{activeSecondaryCaption}</div>

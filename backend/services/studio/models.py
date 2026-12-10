@@ -3,6 +3,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from backend.services.studio.caption_appearance import (
+    CaptionAppearance,
+    CaptionColorPreset,
+    CaptionFontPreset,
+    CaptionPositionPreset,
+    CaptionSizePreset,
+)
 from backend.services.studio.languages import (
     SUPPORTED_LANGUAGES,
     normalize_language,
@@ -282,6 +289,10 @@ class Draft(BaseModel):
     subtitle_mode: SubtitleMode = Field(default='single', exclude_if=lambda value: value == 'single')
     strip_caption_punctuation: bool = False
     subtitle_style: Literal['clean', 'bold', 'box', 'accent'] = 'clean'
+    caption_appearance: CaptionAppearance | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None or value.is_default(),
+    )
     original_audio: bool = True
     revision: int = Field(default=1, ge=1)
     updated_at: str = ''
@@ -354,6 +365,18 @@ class DuplicateDraft(BaseModel):
 class ExportDraftRequest(BaseModel):
     revision: int = Field(ge=1)
     variant_id: str | None = Field(default=None, pattern=r'^[a-zA-Z0-9_-]+$', max_length=100)
+    clean_source: bool = False
+
+
+class ApplyCaptionStyleRequest(BaseModel):
+    """Apply caption appearance and/or subtitle toggles across other drafts in a project."""
+    model_config = ConfigDict(extra='forbid')
+    source_draft_id: str | None = Field(default=None, pattern=r'^[a-zA-Z0-9_-]+$', max_length=100)
+    caption_appearance: CaptionAppearance | None = None
+    subtitle_mode: SubtitleMode | None = None
+    subtitles: bool | None = None
+    strip_caption_punctuation: bool | None = None
+    draft_ids: list[str] | None = Field(default=None, max_length=200)
 
 
 class BrandingOptions(BaseModel):

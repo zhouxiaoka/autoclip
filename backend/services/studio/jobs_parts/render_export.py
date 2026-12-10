@@ -15,17 +15,17 @@ from backend.services.studio.templates import registry as template_registry
 logger = logging.getLogger("backend.services.studio.jobs")
 
 
-def export(project_id, draft, *, brand_outro=False, _variant_identity=None, html_template=None, html_fallback=None, safe_area='xiaohongshu', requested_template=None):
+def export(project_id, draft, *, brand_outro=False, _variant_identity=None, html_template=None, html_fallback=None, safe_area='xiaohongshu', requested_template=None, clean_source=False):
     _j = jobs_facade()
     from backend.services.output_branding import load_settings
-    brand_outro = bool(brand_outro and load_settings().enabled)
+    brand_outro = False if clean_source else bool(brand_outro and load_settings().enabled)
     from backend.services.studio.template_choice import recorded_style
-    style = recorded_style(html_template, requested_template)
-    job = {'job_id': uuid.uuid4().hex, 'status': 'queued', 'percent': 0, 'draft_id': draft.id, 'title': draft.title, 'revision': draft.revision, 'brand_outro': brand_outro, 'created_at': _j.store.now(), 'instance': _j.store.INSTANCE, 'snapshot': draft.model_dump(), **style}
-    if template_registry.is_html_template(html_template) and template_registry.is_html_template(style['template']):
+    style = recorded_style(None if clean_source else html_template, None if clean_source else requested_template)
+    job = {'job_id': uuid.uuid4().hex, 'status': 'queued', 'percent': 0, 'draft_id': draft.id, 'title': draft.title, 'revision': draft.revision, 'brand_outro': brand_outro, 'clean_source': bool(clean_source), 'created_at': _j.store.now(), 'instance': _j.store.INSTANCE, 'snapshot': draft.model_dump(), **style}
+    if not clean_source and template_registry.is_html_template(html_template) and template_registry.is_html_template(style['template']):
         job['html_template'] = html_template
         job['html_safe_area'] = safe_area
-    elif html_fallback in ('rank', 'aspect_mismatch'):
+    elif not clean_source and html_fallback in ('rank', 'aspect_mismatch'):
         job['html_fallback'] = html_fallback
         if html_fallback == 'aspect_mismatch':
             job['template'] = 'classic'
@@ -53,6 +53,8 @@ def export(project_id, draft, *, brand_outro=False, _variant_identity=None, html
         if candidate.get('draft_id') != draft.id:
             return False
         if candidate.get('brand_outro', False) != brand_outro:
+            return False
+        if bool(candidate.get('clean_source', False)) != bool(clean_source):
             return False
         for key in ('html_template', 'html_fallback', 'html_safe_area'):
             if candidate.get(key) != job.get(key):

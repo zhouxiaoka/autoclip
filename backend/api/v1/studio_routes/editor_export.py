@@ -9,7 +9,7 @@ from typing import Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,7 @@ from backend.core.failure_codes import sentence
 from backend.core.quota_precheck import QuotaExhausted
 from backend.models.clip import Clip
 from backend.services.studio.models import (
+    ApplyCaptionStyleRequest,
     CreateDraft,
     Draft,
     DuplicateDraft,
@@ -97,6 +98,23 @@ def save(project_id: str, draft_id: str, body: Draft, db: Session = Depends(get_
         raise HTTPException(422, "草稿 ID 不匹配")
     s.call(s.validate_draft, project_id, body)
     return s.call(s.store.save_draft, project_id, body)
+
+
+@router.post("/{project_id}/apply-caption-style")
+def apply_caption_style(project_id: str, body: ApplyCaptionStyleRequest, db: Session = Depends(get_db)):
+    """Apply caption appearance and/or subtitle settings across other drafts in the project."""
+    s = _studio()
+    s.project_or_404(project_id, db)
+    return s.call(
+        s.store.apply_caption_style_to_project,
+        project_id,
+        source_draft_id=body.source_draft_id,
+        caption_appearance=body.caption_appearance,
+        subtitle_mode=body.subtitle_mode,
+        subtitles=body.subtitles,
+        strip_caption_punctuation=body.strip_caption_punctuation,
+        draft_ids=body.draft_ids,
+    )
 
 
 @router.post("/{project_id}/drafts/{draft_id}/duplicate")
@@ -395,6 +413,25 @@ def export(project_id: str, draft_id: str, body: ExportDraftRequest | None = Non
         raise HTTPException(409, "草稿已在另一窗口更新，请重新加载后再导出")
     draft = Draft.model_validate(raw)
     s.call(s.validate_draft, project_id, draft)
+    if body and body.clean_source:
+        clean_draft = draft.model_copy(
+            update={
+                "aspect": "original",
+                "layout": "fit",
+                "title_style": "plain",
+                "title_template_version": 1,
+                "title_motion": False,
+                "hook": "",
+                "subtitles": False,
+                "html_template": None,
+                "creator_pack": None,
+                "packaging": None,
+                "caption_mask": None,
+                "audio_tracks": None,
+                "caption_appearance": None,
+            }
+        )
+        return s.call(s.jobs.export, project_id, clean_draft, brand_outro=False, clean_source=True)
     variant = s.jobs.export_variant(
         state.get("output_variants", []),
         draft_id,
@@ -585,22 +622,218 @@ _WHITESPACE_RE = re.compile(r"\s+")
 _ASCII_SAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
-def _export_download_headers(title: str | None, job_id: str) -> dict[str, str]:
+def _export_download_headers(title: str | None, job_id: str, *, clean_source: bool = False) -> dict[str, str]:
     """Build RFC 5987 Content-Disposition header with sanitized clip title + short job ID (GitHub D#1004)."""
     short_id = re.sub(r"[^A-Za-z0-9_-]", "", str(job_id or ""))[:8] or "export"
+    suffix = "_clean" if clean_source else ""
     cleaned = _INVALID_FILENAME_RE.sub("", str(title or ""))
     cleaned = _WHITESPACE_RE.sub(" ", cleaned).strip(" ._-")
     if len(cleaned) > 60:
         cleaned = cleaned[:60].rstrip(" ._-")
-    utf8_name = f"{cleaned}_{short_id}.mp4" if cleaned else f"clip_{short_id}.mp4"
+    utf8_name = f"{cleaned}{suffix}_{short_id}.mp4" if cleaned else f"clip{suffix}_{short_id}.mp4"
     ascii_stem = _ASCII_SAFE_RE.sub("_", cleaned).strip(" ._-")
-    ascii_name = f"{ascii_stem}_{short_id}.mp4" if ascii_stem else f"clip_{short_id}.mp4"
+    ascii_name = f"{ascii_stem}{suffix}_{short_id}.mp4" if ascii_stem else f"clip{suffix}_{short_id}.mp4"
     return {
         "Content-Disposition": (
             f'attachment; filename="{ascii_name}"; '
             f"filename*=UTF-8''{quote(utf8_name, safe='')}"
         )
     }
+
+
+def _render_clean_source_mp4(source_video, scenes: list[Scene], dest) -> None:
+    """Fast direct-cut of source scenes without templates, overlays, or burned subtitles (#999)."""
+    import os
+    import tempfile
+    from pathlib import Path
+    from backend.utils.ffmpeg_utils import get_ffmpeg_path
+
+    dest_path = Path(dest)
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    part_path = dest_path.with_name(f"{dest_path.stem}.{uuid.uuid4().hex}.part.mp4")
+    ffmpeg = get_ffmpeg_path()
+
+    try:
+        if len(scenes) == 1:
+            sc = scenes[0]
+            dur = max(0.1, float(sc.end) - float(sc.start))
+            cmd = [
+                ffmpeg, "-v", "error", "-y",
+                "-ss", f"{float(sc.start):.3f}",
+                "-i", str(source_video),
+                "-t", f"{dur:.3f}",
+                "-map", "0:v:0", "-map", "0:a?",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "128k",
+                "-movflags", "+faststart",
+                str(part_path),
+            ]
+            subprocess.run(cmd, check=True, capture_output=True, timeout=180)
+        else:
+            with tempfile.TemporaryDirectory(prefix="ac-clean-cut-") as tmp:
+                tmp_dir = Path(tmp)
+                listing_lines: list[str] = []
+                for idx, sc in enumerate(scenes):
+                    seg = tmp_dir / f"seg_{idx:03d}.mp4"
+                    dur = max(0.1, float(sc.end) - float(sc.start))
+                    cmd = [
+                        ffmpeg, "-v", "error", "-y",
+                        "-ss", f"{float(sc.start):.3f}",
+                        "-i", str(source_video),
+                        "-t", f"{dur:.3f}",
+                        "-map", "0:v:0", "-map", "0:a?",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+                        "-c:a", "aac", "-b:a", "128k",
+                        str(seg),
+                    ]
+                    subprocess.run(cmd, check=True, capture_output=True, timeout=180)
+                    escaped = seg.as_posix().replace("'", "'\\''")
+                    listing_lines.append(f"file '{escaped}'\n")
+                listing = tmp_dir / "concat.txt"
+                listing.write_text("".join(listing_lines), encoding="utf-8")
+                concat_cmd = [
+                    ffmpeg, "-v", "error", "-y",
+                    "-f", "concat", "-safe", "0", "-i", str(listing),
+                    "-c", "copy", "-movflags", "+faststart",
+                    str(part_path),
+                ]
+                subprocess.run(concat_cmd, check=True, capture_output=True, timeout=180)
+        os.replace(part_path, dest_path)
+    finally:
+        if part_path.exists():
+            part_path.unlink(missing_ok=True)
+
+
+def _srt_timestamp(seconds: float) -> str:
+    ms = max(0, round(float(seconds) * 1000))
+    h, rem = divmod(ms, 3_600_000)
+    m, rem = divmod(rem, 60_000)
+    s, millis = divmod(rem, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{millis:03d}"
+
+
+@router.get("/{project_id}/drafts/{draft_id}/subtitles.srt")
+def draft_subtitles_srt(project_id: str, draft_id: str, db: Session = Depends(get_db)):
+    """Download clip-aligned SRT subtitles for a draft (respecting bilingual mode)."""
+    from backend.pipeline.quality import to_seconds
+    from backend.services.publish_export import _load_srt_entries
+    from backend.services.studio import audio as studio_audio
+
+    s = _studio()
+    s.project_or_404(project_id, db)
+    state = s.store.read(project_id)
+    raw = next((d for d in state.get("drafts", []) if d.get("id") == draft_id), None)
+    if not raw:
+        raise HTTPException(404, "草稿不存在")
+    draft = Draft.model_validate(raw)
+    bilingual = draft.subtitle_mode == "bilingual"
+
+    raw_cues: list[tuple[float, float, str]] = []
+    if draft.packaging and draft.packaging.cues and not draft.packaging.source_cue_line_limit:
+        for cue in draft.packaging.cues:
+            txt = (cue.text or "").strip()
+            if not txt:
+                continue
+            if bilingual:
+                sec = str(cue.source_text or cue.original or "").strip()
+                if sec and sec != txt:
+                    txt = f"{txt}\n{sec}"
+            raw_cues.append((float(cue.start), float(cue.end), txt))
+    elif draft.packaging and draft.packaging.cues and draft.packaging.source_cue_line_limit:
+        from backend.services.studio.caption_layout import source_captions_with_edits
+
+        source_entries = _load_srt_entries(project_id)
+        source_rows = [
+            (to_seconds(e.get("start_time")), to_seconds(e.get("end_time")), (e.get("text") or "").strip())
+            for e in source_entries
+        ]
+        secondary_spans = [
+            (
+                to_seconds(e.get("start_time")),
+                to_seconds(e.get("end_time")),
+                str(e.get("source_text") or e.get("original") or "").strip(),
+            )
+            for e in source_entries
+            if str(e.get("source_text") or e.get("original") or "").strip()
+        ]
+        merged = source_captions_with_edits(
+            source_rows,
+            draft.packaging.source_cue_line_limit,
+            draft.packaging.cues,
+        )
+        for cue in merged:
+            txt = (cue.text or "").strip()
+            if not txt:
+                continue
+            if bilingual:
+                sec = str(cue.source_text or cue.original or "").strip()
+                if not sec:
+                    sec = next(
+                        (s_txt for s0, s1, s_txt in secondary_spans if s0 - 1e-6 <= cue.start and cue.end <= s1 + 1e-6),
+                        "",
+                    )
+                if sec and sec != txt:
+                    txt = f"{txt}\n{sec}"
+            raw_cues.append((float(cue.start), float(cue.end), txt))
+    else:
+        for entry in _load_srt_entries(project_id):
+            st = to_seconds(entry.get("start_time"))
+            en = to_seconds(entry.get("end_time"))
+            txt = (entry.get("text") or "").strip()
+            if bilingual:
+                sec = str(entry.get("source_text") or entry.get("original") or "").strip()
+                if sec and sec != txt:
+                    txt = f"{txt}\n{sec}"
+            if txt and en > st:
+                raw_cues.append((st, en, txt))
+
+    blocks: list[str] = []
+    offset = 0.0
+    idx = 1
+    for scene in draft.scenes:
+        sc_start, sc_end = float(scene.start), float(scene.end)
+        for c_start, c_end, txt in raw_cues:
+            s0 = max(c_start, sc_start)
+            s1 = min(c_end, sc_end)
+            if s1 <= s0:
+                continue
+            out_s0 = offset + (s0 - sc_start)
+            out_s1 = offset + (s1 - sc_start)
+            blocks.append(f"{idx}\n{_srt_timestamp(out_s0)} --> {_srt_timestamp(out_s1)}\n{txt}\n")
+            idx += 1
+        offset += studio_audio.scene_duration(scene)
+
+    srt_body = "\n".join(blocks)
+    headers = _export_download_headers(draft.title, draft.id)
+    headers["Content-Disposition"] = headers["Content-Disposition"].replace(".mp4", ".srt")
+    return Response(content=srt_body, media_type="application/x-subrip; charset=utf-8", headers=headers)
+
+
+@router.get("/{project_id}/drafts/{draft_id}/clean-video")
+def clean_source_video(project_id: str, draft_id: str, download: bool = True, db: Session = Depends(get_db)):
+    """Direct clean-source clip download (no templates, no burned subtitles; #999)."""
+    s = _studio()
+    s.project_or_404(project_id, db)
+    state = s.store.read(project_id)
+    raw = next((d for d in state.get("drafts", []) if d.get("id") == draft_id), None)
+    if not raw:
+        raise HTTPException(404, "草稿不存在")
+    draft = Draft.model_validate(raw)
+    s.call(s.validate_draft, project_id, draft)
+    source_video = s.call(s.jobs.source, project_id)
+    scene_sig = hashlib.sha256(
+        json.dumps([[round(sc.start, 3), round(sc.end, 3)] for sc in draft.scenes]).encode("utf-8")
+    ).hexdigest()[:12]
+    safe_draft = re.sub(r"[^A-Za-z0-9_-]", "", draft.id)[:32] or "draft"
+    dest = s.store.directory(project_id) / "output" / "studio" / "clean" / f"{safe_draft}_{scene_sig}.mp4"
+    if not (dest.is_file() and dest.stat().st_size > 0):
+        try:
+            _render_clean_source_mp4(source_video, draft.scenes, dest)
+        except Exception as error:  # noqa: BLE001 - report clean cut failure cleanly
+            s.capture_studio_exception(error, "clean_source_video")
+            raise HTTPException(502, "纯净原片直出失败，请稍后重试") from None
+    headers = _export_download_headers(draft.title, draft.id, clean_source=True) if download else {}
+    return FileResponse(dest, media_type="video/mp4", headers=headers)
 
 
 @router.get("/{project_id}/exports/{job_id}/video")
@@ -619,5 +852,9 @@ def rendered_video(project_id: str, job_id: str, download: bool = False, db: Ses
     if download:
         draft = next((d for d in state.get("drafts", []) if d.get("id") == job.get("draft_id")), None)
         title = (draft or {}).get("title") or job.get("title")
-        return FileResponse(path, media_type="video/mp4", headers=_export_download_headers(title, job_id))
+        return FileResponse(
+            path,
+            media_type="video/mp4",
+            headers=_export_download_headers(title, job_id, clean_source=bool(job.get("clean_source"))),
+        )
     return FileResponse(path, media_type="video/mp4")

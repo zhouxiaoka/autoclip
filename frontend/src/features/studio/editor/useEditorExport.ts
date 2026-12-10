@@ -130,16 +130,21 @@ export function useEditorExport({
     }
   }, [jobs, pendingDownloadJobId, triggerDownloadJob, setError])
 
-  const exportAndSaveMp4 = useCallback(async () => {
-    if (!dirty && currentJob?.status === 'completed') {
-      await triggerDownloadJob(currentJob.job_id)
-      return
+  const exportAndSaveMp4 = useCallback(async (opts?: { cleanSource?: boolean }) => {
+    const cleanSource = Boolean(opts?.cleanSource)
+    if (!cleanSource) {
+      if (!dirty && currentJob?.status === 'completed') {
+        await triggerDownloadJob(currentJob.job_id)
+        return
+      }
     }
     await perform('render', async () => {
       const savedDraft = await saveNow()
-      const job = await studioApi.export(projectId, savedDraft.id, savedDraft.revision, savedDraft, variantId)
+      const job = await studioApi.export(projectId, savedDraft.id, savedDraft.revision, savedDraft, cleanSource ? undefined : variantId, cleanSource ? { cleanSource: true } : undefined)
       setPendingDownloadJobId(job.job_id)
-      setSearchParams({ ...(variantId && { variant: variantId }), export: job.job_id }, { replace: true })
+      if (!cleanSource) {
+        setSearchParams({ ...(variantId && { variant: variantId }), export: job.job_id }, { replace: true })
+      }
       refresh()
     })
   }, [dirty, currentJob, triggerDownloadJob, perform, saveNow, projectId, variantId, setSearchParams, refresh])

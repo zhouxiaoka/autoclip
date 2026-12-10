@@ -108,6 +108,7 @@ from backend.services.studio.store_parts.persistence import (  # noqa: E402,F401
     _attach_run_telemetry,
     _ensure_failure_identity,
     _paired,
+    apply_caption_style_to_project,
     change,
     directory,
     duplicate_draft,
