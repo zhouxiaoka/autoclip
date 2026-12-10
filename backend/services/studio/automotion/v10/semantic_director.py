@@ -14,8 +14,8 @@ Enforces three editorial iron rules (pure Python, zero top-level numpy/PIL/cv2):
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 from typing import Literal
 
 from backend.services.studio.automotion.v10.profile import GenreProfile
@@ -171,8 +171,13 @@ def build_grounded_data_motion_spec(
         return None
     picked = metrics[:3]
     bars = [
-        {"label": m.display_value[:12], "value": max(1.0, m.numeric_value)}
-        for m in picked
+        {
+            "label": m.display_value[:12],
+            "value": max(1.0, m.numeric_value),
+            "display": m.display_value,
+            "highlight": idx == 0,
+        }
+        for idx, m in enumerate(picked)
     ]
     headline = (title or picked[0].cue_text)[:32].strip()
     return BlockSpec(
@@ -181,9 +186,10 @@ def build_grounded_data_motion_spec(
         end=round(end, 2),
         params={
             "title": headline,
+            "hero_display": picked[0].display_value,
             "subtitle": "Spoken figures",
             "bars": bars,
-            "footer": " / ".join(m.display_value for m in picked),
+            "footnote": " · ".join(m.display_value for m in picked),
         },
     )
 

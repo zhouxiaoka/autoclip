@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import backend.services.studio.automotion.v10.blocks  # noqa: F401
 from backend.services.studio.automotion.v10 import (
     AsrCue,
     AutoMotionOrchestrator,
@@ -15,7 +16,6 @@ from backend.services.studio.automotion.v10 import (
     infer_lighting_profile,
     propose_semantic_broll,
 )
-import backend.services.studio.automotion.v10.blocks  # noqa: F401
 
 
 def test_iron_rule_1_spoken_metrics_and_banned_abstract_cliche_filter() -> None:
@@ -34,9 +34,14 @@ def test_iron_rule_1_spoken_metrics_and_banned_abstract_cliche_filter() -> None:
     spec = build_grounded_data_motion_spec(cues, start=10.0, end=14.0, title="Subscription Math")
     assert spec is not None
     assert spec.kind == "data_motion"
+    assert spec.params["hero_display"] == "$1M"
+    assert "metric_value" not in spec.params
     bar_labels = [b["label"] for b in spec.params["bars"]]
+    bar_displays = [b["display"] for b in spec.params["bars"]]
     assert "$1M" in bar_labels
+    assert "$1M" in bar_displays
     assert "88%" not in bar_labels
+    assert "88%" not in bar_displays
 
     # No numbers spoken -> returns None ("宁缺毋滥")
     assert build_grounded_data_motion_spec([AsrCue(start=0.0, end=3.0, text="Just talking about feelings.")], start=1.0, end=4.0) is None
