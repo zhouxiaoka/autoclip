@@ -93,12 +93,33 @@ def _emphasize(text: str, phrases: list[str], accent: str = ACCENT) -> str:
     return text
 
 
-def _header(look: dict[str, str] | None = None, width: int = W, height: int = H, *, primary_font: str = FONT, secondary_font: str = FONT) -> str:
+def _header(
+    look: dict[str, str] | None = None,
+    width: int = W,
+    height: int = H,
+    *,
+    primary_font: str = FONT,
+    secondary_font: str = FONT,
+    caption_appearance=None,
+) -> str:
+    from backend.services.studio.caption_appearance import resolve_caption_appearance
+
     look = look or colours(None)
     ACCENT, ON_ACCENT = look['accent'], look['on_accent']  # noqa: N806 - keeps the style table readable
+    app = resolve_caption_appearance(caption_appearance)
+    cap_font = app.ass_font_override or primary_font
+    cap_primary = WHITE if app.is_default else app.ass_primary
+    cap_outline = '&H00000000' if app.is_default else app.ass_outline_colour
+    cap_back = '&H80000000' if app.is_default else app.ass_back_colour
+    cap_border = 1 if app.is_default else app.ass_border_style
+    cap_outline_w_l = 12 if cap_border == 3 else 4
+    cap_outline_w_p = 14 if cap_border == 3 else 5
+    cap_shadow = 0 if cap_border == 3 else 1
+    sz_scale = app.size_scale
     if width >= height:
         scale = height / 1080.0
         sc = lambda px: max(12, round(px * scale))
+        csc = lambda px: max(12, round(px * scale * sz_scale))
         margin_x = max(48, round(width * 0.05))
         return f"""[Script Info]
 ScriptType: v4.00+
@@ -111,23 +132,24 @@ ScaledBorderAndShadow: yes
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Title,{primary_font},{sc(88)},{WHITE},{WHITE},{INK},{INK},1,0,0,0,100,100,3,0,1,0,0,8,{margin_x},{margin_x},0,1
 Style: TitleAccent,{primary_font},{sc(88)},{ACCENT},{ACCENT},{INK},{INK},1,0,0,0,100,100,3,0,1,0,0,8,{margin_x},{margin_x},0,1
-Style: Caption,{primary_font},{sc(54)},{WHITE},{WHITE},&H00000000,&H80000000,1,0,0,0,100,100,1,0,1,4,1,2,{margin_x},{margin_x},0,1
-Style: Original,{secondary_font},{sc(32)},{SUB},{SUB},{INK},{INK},0,0,0,0,100,100,0,0,1,0,0,8,{margin_x},{margin_x},0,1
-Style: Secondary,{secondary_font},{sc(40)},{SUB_SOFT},{SUB_SOFT},&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,1,8,{margin_x},{margin_x},0,1
-Style: Words,{primary_font},{sc(64)},{WHITE},{WHITE},&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,5,2,2,{margin_x},{margin_x},0,1
+Style: Caption,{cap_font},{csc(54)},{cap_primary},{cap_primary},{cap_outline},{cap_back},1,0,0,0,100,100,1,0,{cap_border},{cap_outline_w_l},{cap_shadow},2,{margin_x},{margin_x},0,1
+Style: Original,{secondary_font},{csc(32)},{SUB},{SUB},{INK},{INK},0,0,0,0,100,100,0,0,1,0,0,8,{margin_x},{margin_x},0,1
+Style: Secondary,{secondary_font},{csc(40)},{SUB_SOFT},{SUB_SOFT},&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,1,8,{margin_x},{margin_x},0,1
+Style: Words,{cap_font},{csc(64)},{cap_primary},{cap_primary},{cap_outline},{cap_back},1,0,0,0,100,100,0,0,{cap_border},{max(5, cap_outline_w_l)},{cap_shadow},2,{margin_x},{margin_x},0,1
 Style: Hook,{primary_font},{sc(56)},{WHITE},{WHITE},{INK},{INK},1,0,0,0,100,100,0,0,3,18,0,8,{margin_x},{margin_x},0,1
 Style: Tag,{primary_font},{sc(44)},{ACCENT},{ACCENT},&H00000000,&H80000000,1,1,0,0,100,100,2,0,1,4,2,5,{margin_x},{margin_x},0,1
 Style: PlateName,{primary_font},{sc(40)},{WHITE},{WHITE},{INK_SOFT},{INK_SOFT},1,0,0,0,100,100,0,0,3,12,0,7,0,0,0,1
 Style: PlateRole,{primary_font},{sc(28)},{SUB},{SUB},{INK_SOFT},{INK_SOFT},0,0,0,0,100,100,0,0,3,10,0,7,0,0,0,1
 Style: PlateBar,{primary_font},10,{ACCENT},{ACCENT},{ACCENT},{ACCENT},0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
-Style: CaptionBox,{primary_font},{sc(50)},{WHITE},{WHITE},{INK_SOFT},{INK_SOFT},1,0,0,0,100,100,1,0,3,12,0,2,{margin_x},{margin_x},0,1
+Style: CaptionBox,{cap_font},{csc(50)},{cap_primary},{cap_primary},{INK_SOFT},{INK_SOFT},1,0,0,0,100,100,1,0,3,12,0,2,{margin_x},{margin_x},0,1
 Style: TagPill,{primary_font},{sc(40)},{ON_ACCENT},{ON_ACCENT},{ACCENT},{ACCENT},1,0,0,0,100,100,2,0,3,12,0,5,{margin_x},{margin_x},0,1
-Style: Cine,{primary_font},{sc(56)},{WHITE},{WHITE},&H00000000,&H00000000,1,0,0,0,100,100,2,0,1,0,0,2,{margin_x},{margin_x},0,1
-Style: CineGlow,{primary_font},{sc(56)},{ACCENT},{ACCENT},{ACCENT},&H00000000,1,0,0,0,100,100,2,0,1,3,0,2,{margin_x},{margin_x},0,1
+Style: Cine,{cap_font},{csc(56)},{cap_primary},{cap_primary},{cap_outline},&H00000000,1,0,0,0,100,100,2,0,{cap_border},{cap_outline_w_l if cap_border == 3 else 0},0,2,{margin_x},{margin_x},0,1
+Style: CineGlow,{cap_font},{csc(56)},{ACCENT},{ACCENT},{ACCENT},&H00000000,1,0,0,0,100,100,2,0,1,3,0,2,{margin_x},{margin_x},0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
+    psc = lambda px: max(12, round(px * sz_scale))
     return f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {W}
@@ -139,19 +161,19 @@ ScaledBorderAndShadow: yes
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Title,{primary_font},112,{WHITE},{WHITE},{INK},{INK},1,0,0,0,100,100,3,0,1,0,0,8,40,40,0,1
 Style: TitleAccent,{primary_font},112,{ACCENT},{ACCENT},{INK},{INK},1,0,0,0,100,100,3,0,1,0,0,8,40,40,0,1
-Style: Caption,{primary_font},62,{WHITE},{WHITE},&H00000000,&H80000000,1,0,0,0,100,100,1,0,1,5,1,2,48,48,0,1
-Style: Original,{secondary_font},36,{SUB},{SUB},{INK},{INK},0,0,0,0,100,100,0,0,1,0,0,8,64,64,0,1
-Style: Secondary,{secondary_font},46,{SUB_SOFT},{SUB_SOFT},&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,1,8,56,56,0,1
-Style: Words,{primary_font},82,{WHITE},{WHITE},&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,6,2,2,60,60,0,1
+Style: Caption,{cap_font},{psc(62)},{cap_primary},{cap_primary},{cap_outline},{cap_back},1,0,0,0,100,100,1,0,{cap_border},{cap_outline_w_p},{cap_shadow},2,48,48,0,1
+Style: Original,{secondary_font},{psc(36)},{SUB},{SUB},{INK},{INK},0,0,0,0,100,100,0,0,1,0,0,8,64,64,0,1
+Style: Secondary,{secondary_font},{psc(46)},{SUB_SOFT},{SUB_SOFT},&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,1,8,56,56,0,1
+Style: Words,{cap_font},{psc(82)},{cap_primary},{cap_primary},{cap_outline},{cap_back},1,0,0,0,100,100,0,0,{cap_border},{max(6, cap_outline_w_p)},{cap_shadow},2,60,60,0,1
 Style: Hook,{primary_font},66,{WHITE},{WHITE},{INK},{INK},1,0,0,0,100,100,0,0,3,22,0,8,60,60,0,1
 Style: Tag,{primary_font},60,{ACCENT},{ACCENT},&H00000000,&H80000000,1,1,0,0,100,100,2,0,1,5,2,5,40,40,0,1
 Style: PlateName,{primary_font},46,{WHITE},{WHITE},{INK_SOFT},{INK_SOFT},1,0,0,0,100,100,0,0,3,14,0,7,0,0,0,1
 Style: PlateRole,{primary_font},32,{SUB},{SUB},{INK_SOFT},{INK_SOFT},0,0,0,0,100,100,0,0,3,12,0,7,0,0,0,1
 Style: PlateBar,{primary_font},10,{ACCENT},{ACCENT},{ACCENT},{ACCENT},0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
-Style: CaptionBox,{primary_font},58,{WHITE},{WHITE},{INK_SOFT},{INK_SOFT},1,0,0,0,100,100,1,0,3,14,0,2,48,48,0,1
+Style: CaptionBox,{cap_font},{psc(58)},{cap_primary},{cap_primary},{INK_SOFT},{INK_SOFT},1,0,0,0,100,100,1,0,3,14,0,2,48,48,0,1
 Style: TagPill,{primary_font},48,{ON_ACCENT},{ON_ACCENT},{ACCENT},{ACCENT},1,0,0,0,100,100,2,0,3,14,0,5,40,40,0,1
-Style: Cine,{primary_font},64,{WHITE},{WHITE},&H00000000,&H00000000,1,0,0,0,100,100,2,0,1,0,0,2,60,60,0,1
-Style: CineGlow,{primary_font},64,{ACCENT},{ACCENT},{ACCENT},&H00000000,1,0,0,0,100,100,2,0,1,3,0,2,60,60,0,1
+Style: Cine,{cap_font},{psc(64)},{cap_primary},{cap_primary},{cap_outline},&H00000000,1,0,0,0,100,100,2,0,{cap_border},{cap_outline_w_p if cap_border == 3 else 0},0,2,60,60,0,1
+Style: CineGlow,{cap_font},{psc(64)},{ACCENT},{ACCENT},{ACCENT},&H00000000,1,0,0,0,100,100,2,0,1,3,0,2,60,60,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -298,7 +320,7 @@ def _nameplate(scene: _Scene, at: float, name: str, role: str, y: int, *, scale:
         scene.add(5, at, end, 'PlateRole', slide(y + role_off, 80) + _esc(role), carry=False)
 
 
-def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing: dict | list[dict] | None = None, *, titles_only: bool = False, layout: str | None = None, width: int = W, height: int = H, strip_caption_punctuation: bool = False, subtitle_mode: str | None = None) -> str:
+def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing: dict | list[dict] | None = None, *, titles_only: bool = False, layout: str | None = None, width: int = W, height: int = H, strip_caption_punctuation: bool = False, subtitle_mode: str | None = None, caption_appearance=None) -> str:
     """ASS document for scene `index`; times are relative to that scene's start.
 
     Every caption screen is at most two lines (see caption_layout). Styles only change looks and
@@ -308,6 +330,7 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
     `titles_only` is that empty title layer with the caption rows left out.
     """
     from backend.services.studio.bilingual_srt import cue_secondary_text, format_rtl_line, preferred_font_for
+    from backend.services.studio.caption_appearance import resolve_caption_appearance
     from backend.services.studio.caption_layout import display_text, strip_speaker_prefix, timed_screens, width as text_width
     from backend.services.studio.caption_text import strip_timed_ending, without_ending_punctuation
     rows = timeline(scenes)
@@ -316,9 +339,17 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
     out = _Scene(offset, length)
     source_scene = scenes[index]
     non_portrait = width >= height
+    play_h = height if non_portrait else H
     cx = width // 2 if non_portrait else 540
     usable_w = max(200, width - 2 * max(48, round(width * 0.05))) if non_portrait else 920
     scale = height / 1080.0 if non_portrait else 1.0
+    app = resolve_caption_appearance(caption_appearance)
+    sz_scale = app.size_scale
+    pos_delta_y = round(play_h * app.position_offset_frac)
+    def _shift_y(base_y: int) -> int:
+        if pos_delta_y == 0:
+            return base_y
+        return max(int(play_h * 0.12), min(int(play_h * 0.94), base_y + pos_delta_y))
     primary_font = preferred_font_for(packaging.audience_language, FONT)
     secondary_font = preferred_font_for(packaging.source_language, FONT)
     bilingual_active = subtitle_mode == 'bilingual'
@@ -336,7 +367,7 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
     tag_texts = [t.text for t in packaging.tags] if packaging.tags_enabled else []
 
     if titles_only:
-        return _header(look, width=width, height=height, primary_font=primary_font, secondary_font=secondary_font) + '\n'.join(out.lines) + '\n'
+        return _header(look, width=width, height=height, primary_font=primary_font, secondary_font=secondary_font, caption_appearance=caption_appearance) + '\n'.join(out.lines) + '\n'
 
     for cue in (packaging.cues if packaging.captions_enabled else []):
         start, end = cue.start, cue.end
@@ -359,23 +390,23 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
             caption_style = 'CaptionBox' if style == 'boxed' else 'Caption'
             secondary_style = 'Secondary' if bilingual_active else 'Original'
             if non_portrait:
-                size = max(12, round((50 if style == 'boxed' else 54) * scale))
-                orig_size = max(12, round(size * 0.75)) if bilingual_active else max(12, round(32 * scale))
+                size = max(12, round((50 if style == 'boxed' else 54) * scale * sz_scale))
+                orig_size = max(12, round(size * 0.75)) if bilingual_active else max(12, round(32 * scale * sz_scale))
                 anchor = '\\an2'
-                y = round(height * (0.86 if orig_fmt else 0.91))
-                orig_y = round(height * 0.88)
+                y = _shift_y(round(height * (0.86 if orig_fmt else 0.91)))
+                orig_y = _shift_y(round(height * 0.88))
             else:
-                size = 58 if style == 'boxed' else 62
-                orig_size = round(size * 0.75) if bilingual_active else 36
+                size = max(12, round((58 if style == 'boxed' else 62) * sz_scale))
+                orig_size = max(12, round(size * 0.75)) if bilingual_active else max(12, round(36 * sz_scale))
                 full_bleed = layout == 'crop'
                 # Burned captions sit at the bottom of the picture: put ours under the window instead.
                 # On full-bleed 9:16 crop clips, keep captions inside the portrait safe area (y <= 1560).
                 if full_bleed:
-                    anchor, y = ('\\an2', 1420)
-                    orig_y = 1440
+                    anchor, y = ('\\an2', _shift_y(1420))
+                    orig_y = _shift_y(1440)
                 else:
-                    anchor, y = ('\\an8', WIN_Y + WIN_H + 30) if packaging.burned_captions else ('\\an2', WIN_Y + WIN_H - 22)
-                    orig_y = WIN_Y + WIN_H + 34
+                    anchor, y = ('\\an8', _shift_y(WIN_Y + WIN_H + 30)) if packaging.burned_captions else ('\\an2', _shift_y(WIN_Y + WIN_H - 22))
+                    orig_y = _shift_y(WIN_Y + WIN_H + 34)
             for s, e, text, original in timed_screens(spoken_fmt, start, end, _limit(size, usable_w), orig_fmt, _limit(orig_size, usable_w)):
                 if strip_caption_punctuation:
                     text = without_ending_punctuation(text)
@@ -396,13 +427,14 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
         if style == 'boxed' or packaging.audience_language in non_karaoke_langs:
             if non_portrait:
                 caption_style, base_size = {'boxed': ('CaptionBox', 50), 'cinematic': ('Cine', 56)}.get(style, ('Words', 64))
-                size = max(12, round(base_size * scale))
-                y = round(height * (0.86 if (bilingual_active and orig_fmt) else 0.89))
-                orig_y = round(height * 0.88)
+                size = max(12, round(base_size * scale * sz_scale))
+                y = _shift_y(round(height * (0.86 if (bilingual_active and orig_fmt) else 0.89)))
+                orig_y = _shift_y(round(height * 0.88))
             else:
-                caption_style, size = {'boxed': ('CaptionBox', 58), 'cinematic': ('Cine', 64)}.get(style, ('Words', 82))
-                y = 1420
-                orig_y = 1442
+                caption_style, base_p_size = {'boxed': ('CaptionBox', 58), 'cinematic': ('Cine', 64)}.get(style, ('Words', 82))
+                size = max(12, round(base_p_size * sz_scale))
+                y = _shift_y(1420)
+                orig_y = _shift_y(1442)
             orig_size = max(12, round(size * 0.75))
             bilingual_sec = orig_fmt if bilingual_active else ''
             for s, e, text, original in timed_screens(spoken_fmt, start, end, _limit(size, usable_w) / 0.95, bilingual_sec, _limit(orig_size, usable_w)):
@@ -422,8 +454,8 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
         if style == 'cinematic':
             # One calm line of 2–5 words at a time; single-word flashes read as jittery.
             phrases = _chunks(words, max_words=5, max_chars=26)
-            cine_cap = max(12, round(56 * scale)) if non_portrait else 64
-            cine_y = round(height * 0.86) if non_portrait else 1320
+            cine_cap = max(12, round(56 * scale * sz_scale)) if non_portrait else max(12, round(64 * sz_scale))
+            cine_y = _shift_y(round(height * 0.86) if non_portrait else 1320)
             for n, phrase in enumerate(phrases):
                 p0 = phrase[0][0]
                 p1 = phrases[n + 1][0][0] if n + 1 < len(phrases) else phrase[-1][1] + .1
@@ -434,15 +466,15 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
                 add_caption(2, p0, max(p1, p0 + .4), 'Cine', f'{{\\an2\\fs{size}\\pos({cx},{cine_y})\\fad(160,120)}}{text}')
             if bilingual_active and orig_fmt:
                 orig_size = max(12, round(cine_cap * 0.75))
-                orig_y = round(height * 0.88) if non_portrait else 1344
+                orig_y = _shift_y(round(height * 0.88) if non_portrait else 1344)
                 for s, e, _, original in timed_screens(spoken_fmt, start, end, _limit(cine_cap, usable_w), orig_fmt, _limit(orig_size, usable_w)):
                     if original:
                         if strip_caption_punctuation:
                             original = without_ending_punctuation(original)
                         add_caption(1, s, e, 'Secondary', f'{{\\an8\\fs{orig_size}\\pos({cx},{orig_y})\\fad(60,60)}}{_esc_lines(original)}')
             continue
-        words_cap = max(12, round(64 * scale)) if non_portrait else 82
-        words_y = round(height * (0.86 if (bilingual_active and orig_fmt) else 0.89)) if non_portrait else 1400
+        words_cap = max(12, round(64 * scale * sz_scale)) if non_portrait else max(12, round(82 * sz_scale))
+        words_y = _shift_y(round(height * (0.86 if (bilingual_active and orig_fmt) else 0.89)) if non_portrait else 1400)
         for chunk in _chunks(words):
             chunk_end = chunk[-1][1] + .05
             size = min(words_cap, int(usable_w / max(text_width(' '.join(word[2] for word in chunk)), 1)))
@@ -461,7 +493,7 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
                 add_caption(2, w0, stop, 'Words', f'{{\\an2\\fs{size}\\pos({cx},{words_y})}}{pop}' + ' '.join(parts))
         if bilingual_active and orig_fmt:
             orig_size = max(12, round(words_cap * 0.75))
-            orig_y = round(height * 0.88) if non_portrait else 1424
+            orig_y = _shift_y(round(height * 0.88) if non_portrait else 1424)
             for s, e, _, original in timed_screens(spoken_fmt, start, end, _limit(words_cap, usable_w), orig_fmt, _limit(orig_size, usable_w)):
                 if original:
                     if strip_caption_punctuation:
@@ -498,7 +530,7 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
                 continue
             motion = '\\fscx50\\fscy50\\t(0,140,\\fscx112\\fscy112)\\t(140,260,\\fscx100\\fscy100)\\fad(0,240)'
             out.add(4, at, at + 1.8, 'Tag', f'{{\\an5\\pos({cx},{tag_y}){motion}}}{_esc(tag.text)}', carry=False)
-    return _header(look, width=width, height=height, primary_font=primary_font, secondary_font=secondary_font) + '\n'.join(out.lines) + '\n'
+    return _header(look, width=width, height=height, primary_font=primary_font, secondary_font=secondary_font, caption_appearance=caption_appearance) + '\n'.join(out.lines) + '\n'
 
 
 STREET_WINDOW = (1080, 1920)

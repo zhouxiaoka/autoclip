@@ -61,7 +61,7 @@ export default function DraftResultCard({ projectId, draft, jobs, onEdit, onExpo
       {status === 'ready' && failure && <p className="studio-output-hint">{t('本版曾有导出失败，已完成文件仍可下载。')}</p>}
       {previous && !completed && <button className="studio-link" onClick={onHistory}>{t('查看已导出的 V{{revision}} 旧版', { revision: previous.revision })}</button>}
       <div className="ac-card-foot"><div className={`ac-card-actions${completed ? ' ac-card-actions--with-edit' : ''}`}>
-        {completed && <StudioDownloadLink className="studio-output-download" projectId={projectId} jobId={completed.job_id} />}
+        {completed && <StudioDownloadLink className="studio-output-download" projectId={projectId} jobId={completed.job_id} draftId={draft.id} />}
         {active ? <Btn size="sm" onClick={onHistory}>{t('查看进度')}</Btn>
           : !completed && allowExport && <Btn size="sm" variant="cta" data-testid="draft-export-btn" data-draft-id={draft.id} aria-label={`${t(status === 'failed' ? '重试导出' : '导出成片')} · ${draft.title}`} onClick={onExport}>{t(status === 'failed' ? '重试导出' : '导出成片')}</Btn>}
         {completed

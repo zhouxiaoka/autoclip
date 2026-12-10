@@ -1430,7 +1430,7 @@ def _en_for_groups(english: list[dict], groups: list[list], timed: bool) -> list
     return out
 
 
-def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiaohongshu', scenes=None, template: str | None = None, word_timing=None, transcript=None, creator_pack_overrides: dict | None = None, *, strip_caption_punctuation=False, subtitle_mode: str | None = None) -> dict:
+def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiaohongshu', scenes=None, template: str | None = None, word_timing=None, transcript=None, creator_pack_overrides: dict | None = None, *, strip_caption_punctuation=False, subtitle_mode: str | None = None, caption_appearance=None) -> dict:
     """A JSON-safe fill. Word times are frame indexes on the clip, not source timestamps."""
     from backend.services.studio.bilingual_srt import cue_secondary_text, format_rtl_line
     duration = max(0.0, float(duration))
@@ -1629,6 +1629,8 @@ def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiao
                 pack=pack,
             )
             creator_pack_payload = plan.to_overlay_dict()
+    from backend.services.studio.caption_appearance import coerce_caption_appearance
+    appearance_payload = coerce_caption_appearance(caption_appearance).to_fill_dict() if caption_appearance is not None else None
     return {
         'fps': fps,
         'T': duration,
@@ -1657,6 +1659,7 @@ def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiao
         'subtitle_mode': subtitle_mode or ('bilingual' if any(w.get('original') for w in words) else 'single'),
         # True when the captions were translated from another language (drives disclosure lines).
         'translated': translated,
+        **({'caption_appearance': appearance_payload} if appearance_payload is not None else {}),
         **({'creator_pack': creator_pack_payload} if creator_pack_payload is not None else {}),
     }
 

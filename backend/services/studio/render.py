@@ -633,6 +633,7 @@ def _encode_draft(
                     creator_pack_overrides=effective_cp_overrides,
                     strip_caption_punctuation=draft.strip_caption_punctuation,
                     subtitle_mode=draft.subtitle_mode,
+                    caption_appearance=draft.caption_appearance,
                 )
                 if (
                     overlay_job
@@ -650,6 +651,7 @@ def _encode_draft(
                             creator_pack_overrides=effective_cp_overrides,
                             strip_caption_punctuation=draft.strip_caption_punctuation,
                             subtitle_mode=draft.subtitle_mode,
+                            caption_appearance=draft.caption_appearance,
                             entry=overlay_spec.overlay.back_entry,
                         )
                         if back_job and back_job.path:
@@ -799,6 +801,7 @@ def _encode_draft(
                                     layout=draft.layout, width=w, height=h,
                                     strip_caption_punctuation=draft.strip_caption_punctuation,
                                     subtitle_mode=draft.subtitle_mode,
+                                    caption_appearance=draft.caption_appearance,
                                 ),
                                 encoding='utf-8',
                             )
