@@ -169,6 +169,9 @@ class OutlineExtractor:
         
         # 4. 每个文本块独立调用模型（并行，结果按块顺序）
         from backend.core.llm_degrade import chunk_call_budget
+        from . import shard_cache
+
+        cache_route = shard_cache.route_identity()
 
         @chunk_call_budget()
         @chunk_failure_context("step1_outline")
@@ -191,6 +194,33 @@ class OutlineExtractor:
             def _outline_text(text: str, depth: int = 0):
                 from backend.core import llm_usage
                 from backend.core.llm_degrade import fail_fast_on_timeout, single_attempt_cap
+
+                logical_key = shard_cache.make_key(
+                    engine='legacy_step1',
+                    engine_version=1,
+                    source={'srt': srt_data},
+                    prompt=outline_prompt,
+                    payload={'text': text},
+                    window={
+                        'chunk_index': i,
+                        'depth': depth,
+                        'content_hash': shard_cache.digest(text),
+                    },
+                    route=cache_route,
+                )
+
+                def cached_validate(value):
+                    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+                        raise ValueError('cached outline is invalid')
+                    return value
+
+                cached_outline = shard_cache.load(
+                    self.metadata_dir,
+                    logical_key,
+                    validate=cached_validate,
+                )
+                if cached_outline is not None:
+                    return cached_outline, None
 
                 halves = _split_chunk_text(text) if depth < _MAX_SPLIT_DEPTH else None
                 can_split = halves is not None
@@ -247,6 +277,12 @@ class OutlineExtractor:
                         continue
                     parsed = self._parse_outline_response(response, i)
                     if parsed:
+                        shard_cache.store(
+                            self.metadata_dir,
+                            logical_key,
+                            parsed,
+                            validate=cached_validate,
+                        )
                         touch_clip_job_progress()
                         return parsed, None
                     if can_split and halves is not None and llm_usage.last_finish_reason() in _TRUNCATED_FINISH_REASONS:

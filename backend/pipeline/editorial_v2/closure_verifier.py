@@ -26,7 +26,8 @@ import json
 import logging
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import replace
+from dataclasses import asdict, replace
+from pathlib import Path
 from typing import Any
 
 from .contracts import (
@@ -1109,10 +1110,17 @@ def _run_batched_llm_verification(
     doc: DiscourseDocument,
     items: list[tuple[AlignedCandidate, VerificationVerdict]],
     call: Callable[[str, dict[str, Any]], Any],
+    *,
+    metadata_dir: Path | None = None,
 ) -> tuple[list[VerificationVerdict], int]:
     """Verify all surviving candidates in batches of up to 4 with ``[-30s, +45s]`` context."""
     updated = [verdict for _, verdict in items]
     batches_run = 0
+    cache_route = None
+    if metadata_dir is not None:
+        from backend.pipeline import shard_cache
+
+        cache_route = shard_cache.route_identity()
 
     for batch_start in range(0, len(items), _VERIFY_BATCH_SIZE):
         batch = items[batch_start : batch_start + _VERIFY_BATCH_SIZE]
@@ -1142,6 +1150,48 @@ def _run_batched_llm_verification(
             "safety_max_sec": doc.envelope.safety_max_sec,
             "candidates": batch_payload_items,
         }
+        logical_key = None
+
+        def verdicts_from_cache(value):
+            if not isinstance(value, list) or len(value) != len(batch):
+                raise ValueError("cached verifier batch size mismatch")
+            out: list[VerificationVerdict] = []
+            for raw_verdict in value:
+                if not isinstance(raw_verdict, dict):
+                    raise ValueError("cached verifier item is not an object")
+                item = dict(raw_verdict)
+                item["ops"] = tuple(item.get("ops") or ())
+                verdict = VerificationVerdict(**item)
+                if verdict.end_row < verdict.start_row:
+                    raise ValueError("cached verifier row range is reversed")
+                out.append(verdict)
+            return out
+
+        if metadata_dir is not None:
+            from backend.pipeline import shard_cache
+
+            logical_key = shard_cache.make_key(
+                engine='editorial_v2_verify',
+                engine_version=1,
+                source=[asdict(row) for row in doc.rows],
+                prompt=CLOSURE_VERIFY_PROMPT,
+                payload=payload,
+                window={
+                    'batch_index': batch_start // _VERIFY_BATCH_SIZE,
+                    'candidate_count': len(batch),
+                    'content_hash': shard_cache.digest(batch_payload_items),
+                },
+                route=cache_route,
+            )
+            cached_verdicts = shard_cache.load(
+                metadata_dir,
+                logical_key,
+                validate=verdicts_from_cache,
+            )
+            if cached_verdicts is not None:
+                for offset, verdict in enumerate(cached_verdicts):
+                    updated[batch_start + offset] = verdict
+                continue
         try:
             raw = call(CLOSURE_VERIFY_PROMPT, payload)
             batches_run += 1
@@ -1166,6 +1216,15 @@ def _run_batched_llm_verification(
         for offset, (_aligned, base_verdict) in enumerate(batch):
             if offset in by_cid:
                 updated[batch_start + offset] = _apply_llm_verdict(doc, base_verdict, by_cid[offset])
+        if metadata_dir is not None and logical_key is not None:
+            from backend.pipeline import shard_cache
+
+            batch_result = [
+                {**asdict(updated[batch_start + offset]), "ops": list(updated[batch_start + offset].ops)}
+                for offset in range(len(batch))
+            ]
+            verdicts_from_cache(batch_result)
+            shard_cache.store(metadata_dir, logical_key, batch_result)
 
     return updated, batches_run
 
@@ -1337,6 +1396,7 @@ def verify_and_close_candidates(
     *,
     max_clips: int | None = None,
     threshold: float = 0.7,
+    metadata_dir: Path | None = None,
 ) -> tuple[list[EditorialClip], dict[str, Any]]:
     """Verify, shift/rollback/reject, valley-snap, and non-overlap solve all candidates."""
     if not candidates or not doc.rows:
@@ -1373,7 +1433,9 @@ def verify_and_close_candidates(
 
     llm_batches = 0
     if call is not None and surviving:
-        updated_verdicts, llm_batches = _run_batched_llm_verification(doc, surviving, call)
+        updated_verdicts, llm_batches = _run_batched_llm_verification(
+            doc, surviving, call, metadata_dir=metadata_dir
+        )
         next_surviving: list[tuple[AlignedCandidate, VerificationVerdict]] = []
         for (aligned, _old_v), new_v in zip(surviving, updated_verdicts):
             if new_v.action == "reject":

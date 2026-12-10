@@ -43,6 +43,9 @@ class TitleGenerator:
         logger.info(f"开始为 {len(high_score_clips)} 个高分片段进行批量标题生成...")
         
         self.llm_raw_output_dir.mkdir(parents=True, exist_ok=True)
+        from . import shard_cache
+
+        cache_route = shard_cache.route_identity()
         
         clips_by_chunk = defaultdict(list)
         for clip in high_score_clips:
@@ -65,8 +68,34 @@ class TitleGenerator:
                         "recommend_reason": clip.get('recommend_reason')
                     } for clip in chunk_clips
                 ]
-                
-                raw_response = self.llm_client.call_with_retry(self.title_prompt, input_for_llm)
+                logical_key = shard_cache.make_key(
+                    engine='legacy_step4',
+                    engine_version=1,
+                    source=high_score_clips,
+                    prompt=self.title_prompt,
+                    payload=input_for_llm,
+                    window={
+                        'chunk_index': chunk_index,
+                        'content_hash': shard_cache.digest(input_for_llm),
+                    },
+                    route=cache_route,
+                )
+
+                def cached_validate(value):
+                    if not isinstance(value, dict):
+                        raise ValueError('cached title map is invalid')
+                    return value
+
+                cached_titles = shard_cache.load(
+                    self.metadata_dir,
+                    logical_key,
+                    validate=cached_validate,
+                )
+                raw_response = ''
+                if cached_titles is not None:
+                    titles_map = cached_titles
+                else:
+                    raw_response = self.llm_client.call_with_retry(self.title_prompt, input_for_llm)
                 
                 if raw_response:
                     # 调试文件不作缓存，仅保留响应长度。
@@ -75,7 +104,14 @@ class TitleGenerator:
                         f.write(f"response_length={len(raw_response)}\n")
                     logger.info("  > LLM响应 length=%s", len(raw_response))
                     titles_map = self.llm_client.parse_json_response(raw_response)
-                else:
+                    if isinstance(titles_map, dict):
+                        shard_cache.store(
+                            self.metadata_dir,
+                            logical_key,
+                            titles_map,
+                            validate=cached_validate,
+                        )
+                elif cached_titles is None:
                     titles_map = {}
                 
                 if not isinstance(titles_map, dict):

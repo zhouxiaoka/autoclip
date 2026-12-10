@@ -299,6 +299,7 @@ class ModelSettings(BaseModel):
     chunk_size: int = Field(default=5000, ge=1000, le=10000)
     min_score_threshold: float = Field(default=.7, ge=.1, le=1)
     max_clips_per_collection: int = Field(default=5, ge=1, le=20)
+    llm_max_concurrency: int = Field(default=4, ge=1, le=8)
 
     @field_validator('seen_notices')
     @classmethod
@@ -643,6 +644,26 @@ def public(settings: ModelSettings) -> dict:
         value['routing_summary'] = build_routing_summary(settings)
     except Exception:  # noqa: BLE001 - summary must never break settings GET
         pass
+    try:
+        from backend.core.llm_concurrency import effective_limit
+
+        provider = 'other'
+        base_url = ''
+        model = ''
+        if settings.analysis:
+            connection = connection_for(settings, settings.analysis)
+            endpoint = chat_endpoint(connection, settings.analysis.model)
+            provider = connection.provider
+            base_url = endpoint['base_url']
+            model = settings.analysis.model
+        value['llm_max_concurrency_effective'] = effective_limit(
+            provider,
+            model,
+            base_url,
+            requested=settings.llm_max_concurrency,
+        )
+    except Exception:  # noqa: BLE001 - display fallback must not break settings GET
+        value['llm_max_concurrency_effective'] = settings.llm_max_concurrency
     return value
 
 
@@ -868,6 +889,7 @@ def migrate_legacy() -> ModelSettings:
                          cover_ocr_model=cfg.ocr_model, vision_timeout=v.get('timeout', 180),
                          allow_visual_screening=prefs.allow_visual_screening,
                          chunk_size=s.get('chunk_size', 5000), min_score_threshold=s.get('min_score_threshold', .7),
-                         max_clips_per_collection=s.get('max_clips_per_collection', 5))
+                         max_clips_per_collection=s.get('max_clips_per_collection', 5),
+                         llm_max_concurrency=s.get('llm_max_concurrency', 4))
     settings._migration_warnings = list(dict.fromkeys([*migration_warnings, *settings._migration_warnings]))
     return settings

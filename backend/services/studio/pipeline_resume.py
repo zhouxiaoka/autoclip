@@ -418,6 +418,9 @@ def clear_pipeline_cache(metadata_dir: Path, *, raw_dir: Path | None = None) -> 
     stamp = read_stamp(metadata_dir) if metadata_dir.is_dir() else None
     srt_origin = str((stamp or {}).get('srt_origin') or '')
     clear_step_artifacts(metadata_dir)
+    from backend.pipeline.shard_cache import clear_analysis_shards
+
+    clear_analysis_shards(metadata_dir)
     if metadata_dir.is_dir():
         stamp_path = metadata_dir / STAMP_NAME
         if stamp_path.is_file():

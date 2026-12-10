@@ -188,7 +188,8 @@ class LLMManager:
             "model_name": "qwen-plus",
             "chunk_size": 5000,
             "min_score_threshold": 0.7,
-            "max_clips_per_collection": 5
+            "max_clips_per_collection": 5,
+            "llm_max_concurrency": 4,
         }
         
         if self.settings_file.exists():
@@ -282,6 +283,7 @@ class LLMManager:
                 chunk_size=configured.chunk_size,
                 min_score_threshold=configured.min_score_threshold,
                 max_clips_per_collection=configured.max_clips_per_collection,
+                llm_max_concurrency=configured.llm_max_concurrency,
             )
         self._route_identity = route_identity  # kept off settings: settings.json is saved verbatim
         self._custom_request_options = custom_request_options  # header secrets must stay out of legacy settings
@@ -584,27 +586,71 @@ class LLMManager:
         )
         return catalog, base, key
 
-    def _invoke_text(self, route: _CallRoute, prompt: str, input_data: Any, model_override, kwargs) -> tuple[LLMResponse, str]:
+    def _invoke_text(self, route: _CallRoute, prompt: str, input_data: Any, model_override, kwargs,
+                     *, retry_managed: bool = False) -> tuple[LLMResponse, str]:
         from backend.core import llm_telemetry
+        from backend.core.llm_concurrency import llm_slot, note_rate_limited, note_success
         from backend.core.llm_degrade import bind_request_model, bound_request_model
         provider, settings, info = route.provider, route.settings, route.info
+        provider_key = str(
+            info.get("provider")
+            or settings.get("connection_provider")
+            or settings.get("llm_provider_preset")
+            or settings.get("llm_provider")
+            or ""
+        )
+        base_url = str(
+            info.get("base_url")
+            or settings.get("openai_base_url")
+            or settings.get("dashscope_base_url")
+            or getattr(provider, "base_url", "")
+            or ""
+        )
+        credential = str(
+            getattr(provider, "_configured_api_key", "")
+            or getattr(provider, "api_key", "")
+            or ""
+        )
         with bind_request_model(model_override):
             chosen = bound_request_model(
                 str(info.get("model") or getattr(provider, "model_name", "") or "")
             )
             with llm_telemetry.bind_context(
-                provider=str(info.get("provider") or ""),
+                provider=provider_key,
                 model=chosen,
-                base_url=str(info.get("base_url") or settings.get("openai_base_url") or settings.get("dashscope_base_url") or ""),
+                base_url=base_url,
                 kind="text",
                 identity=route.identity,
             ):
-                response = provider.call(prompt, input_data, **kwargs)
+                lease = None
+                try:
+                    with llm_slot(
+                        provider=provider_key,
+                        model=chosen,
+                        base_url=base_url,
+                        credential=credential,
+                    ) as lease:
+                        response = provider.call(prompt, input_data, **kwargs)
+                except Exception as error:
+                    if not retry_managed:
+                        from backend.core.upstream_errors import UpstreamErrorType, classify_exception
+
+                        if classify_exception(error).error_type is UpstreamErrorType.RATE_LIMITED:
+                            note_rate_limited(
+                                provider_key,
+                                chosen,
+                                base_url,
+                                credential=credential,
+                                wave_epoch=lease.epoch if lease is not None else None,
+                            )
+                    raise
+                else:
+                    note_success(provider_key, chosen, base_url, credential=credential)
         return response, chosen
 
     def _retry_missing_text_model(
         self, error: Exception, route: _CallRoute, prompt: str, input_data: Any, kwargs,
-        *, asked: str, sent: str,
+        *, asked: str, sent: str, retry_managed: bool = False,
     ) -> tuple[LLMResponse, str]:
         """One substitute when the text model is gone. Does not write settings.
 
@@ -653,7 +699,9 @@ class LLMManager:
             raise error
         token = llm_telemetry.set_retry_count(llm_telemetry.current_retry_count() + 1)
         try:
-            response, chosen = self._invoke_text(route, prompt, input_data, alt, kwargs)
+            response, chosen = self._invoke_text(
+                route, prompt, input_data, alt, kwargs, retry_managed=retry_managed
+            )
         except Exception as sub_err:
             try:
                 setattr(sub_err, "_model_recovery_attempted", True)
@@ -682,6 +730,7 @@ class LLMManager:
         from backend.core.project_cancellation import checkpoint
         override = kwargs.pop("model", None)
         route = kwargs.pop("_route", None)
+        retry_managed = bool(kwargs.pop("_retry_managed", False))
         checkpoint()  # 项目已删除，或这次制作已超过总时长：不再为它花钱
         route = route or self._snapshot_call_route()
         provider, info = route.provider, route.info
@@ -719,12 +768,16 @@ class LLMManager:
         sent = cached or asked
         try:
             try:
-                response, chosen = self._invoke_text(route, prompt, input_data, override, kwargs)
+                response, chosen = self._invoke_text(
+                    route, prompt, input_data, override, kwargs,
+                    retry_managed=retry_managed,
+                )
             except Exception as error:
                 if not allow_substitute:
                     raise
                 response, chosen = self._retry_missing_text_model(
                     error, route, prompt, input_data, kwargs, asked=asked, sent=sent,
+                    retry_managed=retry_managed,
                 )
             content = response.content
             from backend.core import llm_usage
@@ -830,7 +883,10 @@ class LLMManager:
                         )
                     token = llm_telemetry.set_retry_count(attempt)
                     try:
-                        raw_response = self.call(prompt, input_data, model=model, _route=route, **kwargs)
+                        raw_response = self.call(
+                            prompt, input_data, model=model, _route=route,
+                            _retry_managed=True, **kwargs,
+                        )
                         if callable(response_validator):
                             response_validator(raw_response)
                         if index > 0 and model and provider_slug:
@@ -846,8 +902,35 @@ class LLMManager:
                         info, status, retry_after = classify_http(error)
                         result_kind, result_retryable = classify_result(error)
                         if info.error_type is UpstreamErrorType.RATE_LIMITED:
-                            from backend.pipeline.concurrency import note_rate_limited
-                            note_rate_limited()
+                            from backend.core.llm_concurrency import current_route, note_rate_limited
+
+                            limit_provider = provider_slug or from_slug
+                            limit_model = str(model or settings.get("model_name") or "")
+                            route_info = route.info if isinstance(getattr(route, "info", None), dict) else {}
+                            route_provider = getattr(route, "provider", None)
+                            limit_base = str(
+                                route_info.get("base_url")
+                                or settings.get("openai_base_url")
+                                or settings.get("dashscope_base_url")
+                                or getattr(route_provider, "base_url", "")
+                                or ""
+                            )
+                            if not limit_model and not limit_base:
+                                fallback_route = current_route()
+                                limit_provider = fallback_route["provider"]
+                                limit_model = fallback_route["model"]
+                                limit_base = fallback_route["base_url"]
+
+                            note_rate_limited(
+                                limit_provider,
+                                limit_model,
+                                limit_base,
+                                credential=str(
+                                    getattr(route_provider, "_configured_api_key", "")
+                                    or getattr(route_provider, "api_key", "")
+                                    or ""
+                                ),
+                            )
                         retryable = bool(info.retryable or result_retryable)
                         kind = result_kind if result_retryable else info.error_type.value
                         if single_attempt_cap_active() or (
@@ -962,7 +1045,33 @@ class LLMManager:
                                 kind="text",
                                 identity=backup_identity,
                             ):
-                                backup_response = backup_provider.call(prompt, input_data, **kwargs)
+                                from backend.core.llm_concurrency import llm_slot, note_rate_limited
+
+                                backup_lease = None
+                                try:
+                                    with llm_slot(
+                                        provider=backup.provider_slug,
+                                        model=backup.model,
+                                        base_url=backup_base_url,
+                                        credential=str(getattr(backup_provider, "api_key", "") or ""),
+                                    ) as backup_lease:
+                                        backup_response = backup_provider.call(prompt, input_data, **kwargs)
+                                except Exception as backup_error:
+                                    from backend.core.upstream_errors import UpstreamErrorType, classify_exception
+
+                                    if classify_exception(backup_error).error_type is UpstreamErrorType.RATE_LIMITED:
+                                        note_rate_limited(
+                                            backup.provider_slug,
+                                            backup.model,
+                                            backup_base_url,
+                                            credential=str(getattr(backup_provider, "api_key", "") or ""),
+                                            wave_epoch=(
+                                                backup_lease.epoch
+                                                if backup_lease is not None
+                                                else None
+                                            ),
+                                        )
+                                    raise
                             content = backup_response.content if hasattr(backup_response, "content") else str(backup_response)
                             build_input = getattr(backup_provider, "_build_full_input", None)
                             if callable(build_input):

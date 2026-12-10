@@ -75,15 +75,50 @@ class ClipScorer:
                 logger.warning("  > 话题缺少 chunk_index，将被跳过 outline_length=%s", len(str(item.get('outline', ''))))
         
         all_scored_clips = []
+        from . import shard_cache
+
+        cache_route = shard_cache.route_identity()
         # 2. 每个块独立评分（并行，结果按块顺序）
         @chunk_failure_context("step3_scoring")
         def score_chunk(item):
             chunk_index, chunk_items = item
             logger.info(f"处理块 {chunk_index}，其中包含 {len(chunk_items)} 个话题...")
             try:
+                logical_key = shard_cache.make_key(
+                    engine='legacy_step3',
+                    engine_version=1,
+                    source={'timeline': timeline_data, 'srt': self._srt_entries},
+                    prompt=self.recommendation_prompt,
+                    payload=chunk_items,
+                    window={
+                        'chunk_index': chunk_index,
+                        'content_hash': shard_cache.digest(chunk_items),
+                    },
+                    route=cache_route,
+                )
+
+                def cached_validate(value):
+                    if not isinstance(value, list) or not all(isinstance(row, dict) for row in value):
+                        raise ValueError('cached scoring batch is invalid')
+                    return value
+
+                cached = shard_cache.load(
+                    self.metadata_dir,
+                    logical_key,
+                    validate=cached_validate,
+                )
+                if cached is not None:
+                    return cached
                 scored_chunk_items = self._get_llm_evaluation(chunk_items)
                 if not scored_chunk_items:
                     logger.warning(f"块 {chunk_index} 的LLM评估返回为空，跳过。")
+                if scored_chunk_items:
+                    shard_cache.store(
+                        self.metadata_dir,
+                        logical_key,
+                        scored_chunk_items,
+                        validate=cached_validate,
+                    )
                 return scored_chunk_items or []
             except Exception as e:
                 logger.error("评分块处理失败: %s message_length=%s", type(e).__name__, len(str(e)))

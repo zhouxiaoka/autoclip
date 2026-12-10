@@ -208,7 +208,8 @@ def test_secrets_are_masked_preserved_and_can_be_cleared():
     response['connections'][0]['api_key'] = ''
     ai.save(ai.ModelSettings.model_validate(response))
     assert ai.load().connections[0].api_key == ''
-    assert os.stat(ai.path()).st_mode & 0o777 == 0o600
+    if os.name != 'nt':
+        assert os.stat(ai.path()).st_mode & 0o777 == 0o600
 
 
 def test_changed_endpoint_cannot_reuse_hidden_key():
@@ -1393,3 +1394,39 @@ def test_failure_scope_preserves_model_specific_failure_after_unknown_account_pr
     )
     assert ai.failure_scope(conn, 'analysis', 'gpt-4o') == 'model_validation_failed'
     assert ai.failure_scope(conn, 'analysis', 'gpt-5-mini') is None
+
+
+def test_llm_max_concurrency_defaults_to_four_and_enforces_range():
+    assert ai.ModelSettings().llm_max_concurrency == 4
+    assert ai.ModelSettings(llm_max_concurrency=1).llm_max_concurrency == 1
+    assert ai.ModelSettings(llm_max_concurrency=8).llm_max_concurrency == 8
+    with pytest.raises(ValidationError):
+        ai.ModelSettings(llm_max_concurrency=0)
+    with pytest.raises(ValidationError):
+        ai.ModelSettings(llm_max_concurrency=9)
+    assert 'llm_max_concurrency' in ai._EDITABLE_FIELDS
+
+
+def test_public_reports_safe_effective_concurrency_for_local_model(monkeypatch):
+    from backend.core.llm_concurrency import reset_state, set_user_limit
+
+    reset_state()
+    monkeypatch.delenv('AUTOCLIP_LLM_CONCURRENCY', raising=False)
+    set_user_limit(8)
+    settings = ai.ModelSettings(
+        connections=[
+            ai.Connection(
+                id='local',
+                name='Local',
+                provider='compatible',
+                base_url='http://localhost:1234/v1',
+                api_key='',
+            )
+        ],
+        analysis=ai.Assignment(connection_id='local', model='local-model', capability='text'),
+        llm_max_concurrency=8,
+    )
+    public = ai.public(settings)
+    assert public['llm_max_concurrency'] == 8
+    assert public['llm_max_concurrency_effective'] == 1
+    reset_state()

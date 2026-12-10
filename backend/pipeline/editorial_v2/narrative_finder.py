@@ -16,6 +16,7 @@ import re
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from backend.core.failure_attribution import ModelResponseInvalid
@@ -562,6 +563,7 @@ def discover_narrative_candidates(
     doc: DiscourseDocument,
     call: Callable[[str, dict[str, Any]], Any],
     *,
+    metadata_dir: Path | None = None,
     window: Any = None,
     platform_min_sec: float | None = None,
     platform_min_label: str = "",
@@ -576,6 +578,7 @@ def discover_narrative_candidates(
     Raises ``ClipFinderError`` only when zero valid candidates are discovered.
     """
     from backend.pipeline.concurrency import map_chunks
+    from backend.pipeline import shard_cache
 
     if not doc.rows:
         raise ClipFinderError("字幕为空")
@@ -591,6 +594,8 @@ def discover_narrative_candidates(
     prefer_compact_first = win_kind == "local" and win_chars <= 6_000
 
     spans = turn_aware_windows(doc, win)
+    span_index = {span: index for index, span in enumerate(spans)}
+    cache_route = shard_cache.route_identity()
     multi_window = len(spans) > 1
 
     stopped = threading.Event()
@@ -643,6 +648,51 @@ def discover_narrative_candidates(
         )
         active_prompt = compact_prompt if prefer_compact_first else full_prompt
         payload: dict[str, Any] = {"rows": format_discourse_rows(doc, first, last + 1)}
+        logical_key = shard_cache.make_key(
+            engine='editorial_v2_discovery',
+            engine_version=1,
+            source=[dataclasses.asdict(row) for row in doc.rows],
+            prompt=active_prompt,
+            payload=payload,
+            window={
+                'index': win_idx,
+                'span_index': span_index.get(span, -1),
+                'first_row': first,
+                'last_row': last,
+                'content_hash': shard_cache.digest([
+                    dataclasses.asdict(row) for row in doc.rows[first:last + 1]
+                ]),
+            },
+            route=cache_route,
+        )
+
+        def cached_validate(value):
+            if not isinstance(value, list):
+                raise ValueError('cached narrative result is not a list')
+            out: list[NarrativeCandidate] = []
+            for item in value:
+                if not isinstance(item, dict):
+                    raise ValueError('cached narrative item is not an object')
+                candidate = NarrativeCandidate(**item)
+                if (
+                    candidate.window_index != win_idx
+                    or candidate.start_row < first
+                    or candidate.end_row > last
+                    or candidate.start_row > candidate.end_row
+                ):
+                    raise ValueError('cached narrative window mismatch')
+                out.append(candidate)
+            return out
+
+        if metadata_dir is not None:
+            cached_result = shard_cache.load(
+                metadata_dir,
+                logical_key,
+                validate=cached_validate,
+            )
+            if cached_result is not None:
+                touch_clip_job_progress()
+                return cached_result
 
         format_attempts = 0
         transport_retries = 0
@@ -668,6 +718,13 @@ def discover_narrative_candidates(
                         window_index=win_idx,
                         platform_min_sec=platform_min_sec,
                     )
+                    if metadata_dir is not None:
+                        cached_validate([dataclasses.asdict(item) for item in parsed])
+                        shard_cache.store(
+                            metadata_dir,
+                            logical_key,
+                            [dataclasses.asdict(item) for item in parsed],
+                        )
                     touch_clip_job_progress()
                     return parsed
                 except ValueError as error:
@@ -718,10 +775,6 @@ def discover_narrative_candidates(
                     return None
                 if not info.retryable:
                     raise
-                if info.error_type.value == "rate_limited":
-                    from backend.pipeline.concurrency import note_rate_limited
-
-                    note_rate_limited()
                 if transport_retries >= max_transport_retries:
                     if multi_window or depth > 0:
                         logger.warning(

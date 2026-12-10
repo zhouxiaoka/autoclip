@@ -223,6 +223,7 @@ def testing_identity(identity):
 
 def test(body, *, auth_mode: str = '', connection_id: str = ''):
     from backend.services.studio.intelligence import vision_call
+    from backend.core.llm_concurrency import bypass_llm_concurrency
     import base64, struct, zlib
     config = _resolve(body)
     if auth_mode == 'oauth_siwc':
@@ -233,7 +234,8 @@ def test(body, *, auth_mode: str = '', connection_id: str = ''):
     def chunk(kind, data):
         return struct.pack('!I', len(data)) + kind + data + struct.pack('!I', zlib.crc32(kind + data))
     image = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('!2I5B', 32, 32, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress((b'\0' + b'\xff\0\0' * 32) * 32)) + chunk(b'IEND', b'')
-    result = vision_call([{'type': 'text', 'text': 'Identify the dominant color of this test image. Return only JSON: {"color":"red|green|blue|other"}.'}, {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(image).decode()}}], config=config)
+    with bypass_llm_concurrency():
+        result = vision_call([{'type': 'text', 'text': 'Identify the dominant color of this test image. Return only JSON: {"color":"red|green|blue|other"}.'}, {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(image).decode()}}], config=config)
     if result.get('color', '').lower() != 'red':
         raise UserFacingError('接口已响应，但图像识别测试未通过；请确认所选模型支持图片输入')
     # 记下通过验证的端点。只有已保存的配置才更新标记，未保存的表单值测试通过不落盘。

@@ -109,11 +109,11 @@ def test_rate_limit_halves_concurrency_down_to_one(monkeypatch):
     concurrency.reset_limiter()
     monkeypatch.setenv('AUTOCLIP_LLM_CONCURRENCY', '4')
     assert concurrency.effective_workers() == 4
-    concurrency.note_rate_limited()
+    concurrency.note_rate_limited(wave_epoch=0)
     assert concurrency.effective_workers() == 2
-    concurrency.note_rate_limited()
+    concurrency.note_rate_limited(wave_epoch=1)
     assert concurrency.effective_workers() == 1
-    concurrency.note_rate_limited()
+    concurrency.note_rate_limited(wave_epoch=2)
     assert concurrency.effective_workers() == 1
     concurrency.reset_limiter()
     assert concurrency.effective_workers() == 4
@@ -141,20 +141,24 @@ def test_one_chunk_raising_does_not_cancel_siblings(monkeypatch):
 
 
 def test_map_chunks_respects_halved_limit(monkeypatch):
+    from backend.core.llm_concurrency import llm_slot
+
     concurrency.reset_limiter()
     monkeypatch.setenv('AUTOCLIP_LLM_CONCURRENCY', '4')
-    concurrency.note_rate_limited()
-    concurrency.note_rate_limited()
+    route = {'provider': 'dashscope', 'model': 'qwen-plus', 'base_url': 'https://llm.test/v1'}
+    concurrency.note_rate_limited(**route, wave_epoch=0)
+    concurrency.note_rate_limited(**route, wave_epoch=1)
     active, peak, lock = [0], [0], threading.Lock()
 
     def call(n):
-        with lock:
-            active[0] += 1
-            peak[0] = max(peak[0], active[0])
-        time.sleep(0.03)
-        with lock:
-            active[0] -= 1
-        return n
+        with llm_slot(**route):
+            with lock:
+                active[0] += 1
+                peak[0] = max(peak[0], active[0])
+            time.sleep(0.03)
+            with lock:
+                active[0] -= 1
+            return n
 
     assert concurrency.map_chunks(call, range(4)) == list(range(4))
     assert peak[0] == 1
