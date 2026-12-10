@@ -322,8 +322,8 @@ assert "explainer" in reg.list_ids()
 x, y, cw, ch, place = compute_inframe_card_geometry(1920, 1080, "16:9", 0.30, 0.25, 0.30)
 assert place == "ots_right"
 
-# 2. studio_bridge resolves AutoMotionV10Engine by default and fails safe without numpy/PIL/cv2
-assert studio_bridge._get_automotion_engine_cls().__name__ == "AutoMotionV10Engine"
+# 2. studio_bridge resolves AutoMotionV11Engine by default and fails safe without numpy/PIL/cv2
+assert studio_bridge._get_automotion_engine_cls().__name__ == "AutoMotionV11Engine"
 labs_settings.save_settings(labs_settings.LabsSettings(automotion_enabled=True))
 target = Path({str(video)!r})
 out_path, meta = studio_bridge.apply_automotion_post_packaging(target, None, title="Portable Test")
@@ -348,4 +348,4 @@ print(json.dumps({{"ok": True, "engine": studio_bridge._get_automotion_engine_cl
     )
     assert proc.returncode == 0, f"Portable Python v10 check failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
     payload = json.loads(proc.stdout.strip().splitlines()[-1])
-    assert payload == {"ok": True, "engine": "AutoMotionV10Engine"}
+    assert payload == {"ok": True, "engine": "AutoMotionV11Engine"}

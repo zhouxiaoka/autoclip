@@ -336,7 +336,10 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                 else:
                     raise
         elapsed = round((_j.monotonic() - started) * 1000)
-        if getattr(draft, 'aspect', None) == 'portrait':
+        if (
+            getattr(draft, 'aspect', None) in ('portrait', 'landscape', 'original')
+            and not (isinstance(result, dict) and result.get('degraded_plain_render'))
+        ):
             try:
                 from backend.services import labs_settings
                 if labs_settings.is_automotion_enabled():
@@ -347,9 +350,14 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                     if out_mp4.is_file():
                         srt_candidate = None
                         try:
-                            src_video = _j.source(project_id)
-                            if src_video is not None and (src_video.parent / 'input.srt').is_file():
-                                srt_candidate = src_video.parent / 'input.srt'
+                            # Prefer clip-aligned / bilingual SRT if generated alongside render, else source input.srt
+                            clip_srt = out_mp4.with_suffix('.srt')
+                            if clip_srt.is_file():
+                                srt_candidate = clip_srt
+                            else:
+                                src_video = _j.source(project_id)
+                                if src_video is not None and (src_video.parent / 'input.srt').is_file():
+                                    srt_candidate = src_video.parent / 'input.srt'
                         except Exception as exc:
                             logger.debug('automotion subtitle lookup skipped (%s)', type(exc).__name__)
                             srt_candidate = None
