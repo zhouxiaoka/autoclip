@@ -163,7 +163,7 @@ _SRT_UNSET = object()
 
 def _resolved_srt_argument(video: Path, srt_path):
     """Legacy callers omitted the argument; an explicit ``None`` means no subtitle."""
-    return video.parent / 'input.srt' if srt_path is _SRT_UNSET else srt_path
+    return Path(video).parent / 'input.srt' if srt_path is _SRT_UNSET else srt_path
 
 
 def _is_parse_failure(error) -> bool:

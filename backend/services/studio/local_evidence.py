@@ -8,7 +8,7 @@ _SRT_UNSET = object()
 
 
 def inspect_subtitles(video: Path, duration: float, srt_path: Path | None | object = _SRT_UNSET):
-    path = video.parent / 'input.srt' if srt_path is _SRT_UNSET else srt_path
+    path = Path(video).parent / 'input.srt' if srt_path is _SRT_UNSET else srt_path
     evidence = {'subtitle_status': 'missing', 'valid_cues': 0, 'covered_seconds': 0.0}
     if path is None:
         return evidence

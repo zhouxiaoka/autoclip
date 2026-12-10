@@ -128,7 +128,7 @@ def commentary_evidence(video, duration, srt_path=_SRT_UNSET):
     captions = local_evidence.inspect_subtitles(
         video,
         duration,
-        video.parent / 'input.srt' if srt_path is _SRT_UNSET else srt_path,
+        Path(video).parent / 'input.srt' if srt_path is _SRT_UNSET else srt_path,
     )
     if (
         captions["valid_cues"] >= max(3, duration / 60)
