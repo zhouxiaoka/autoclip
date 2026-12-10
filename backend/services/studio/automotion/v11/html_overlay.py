@@ -25,17 +25,30 @@ from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
 logger = logging.getLogger(__name__)
 
-BeatKind = Literal["kpi_counter", "ladder_steps", "svg_bar_curve", "svg_architecture", "svg_cycle_loop", "broll_badge"]
+BeatKind = Literal[
+    "kpi_counter",
+    "ladder_steps",
+    "svg_bar_curve",
+    "svg_architecture",
+    "svg_cycle_loop",
+    "broll_badge",
+    "sankey_flow",
+    "compounding_scale",
+    "timeline_route",
+    "era_comparison",
+    "dual_line_crossover",
+]
 
 
 @dataclass(frozen=True)
 class SubtitleCue:
-    """Single timed editorial subtitle line with optional highlighted spans."""
+    """Single timed editorial subtitle line with optional highlights & bilingual secondary text."""
 
     start: float
     end: float
     text: str
     highlights: tuple[str, ...] = ()
+    secondary_text: str = ""
 
 
 @dataclass(frozen=True)
@@ -62,6 +75,10 @@ class HtmlOverlayScene:
     default_side: Literal["left", "right"] = "right"
     placement_windows: tuple[dict[str, Any], ...] = ()
     broll_windows: tuple[tuple[float, float], ...] = ()
+    native_graphic_windows: tuple[tuple[float, float], ...] = ()
+    split_windows: tuple[tuple[float, float], ...] = ()
+    split_subtitle_top_px: int | None = None
+    aspect: Literal["16:9", "9:16"] = "16:9"
     width: int = 1280
     height: int = 720
 
@@ -306,6 +323,94 @@ def _render_beat_inner_html(beat: OverlayBeat) -> str:
             + "".join(nodes)
             + "</svg>"
         )
+    if beat.kind == "sankey_flow":
+        src_title = html_lib.escape(str(p.get("source_title", "SOURCE POOL")))
+        src_sub = html_lib.escape(str(p.get("source_sub", "100%")))
+        top_title = html_lib.escape(str(p.get("top_title", "Primary Outflow")))
+        top_stat = html_lib.escape(str(p.get("top_stat", "3.5×")))
+        bot_title = html_lib.escape(str(p.get("bottom_title", "Squeezed Allocation")))
+        bot_stat = html_lib.escape(str(p.get("bottom_stat", "1.0×")))
+        return (
+            '<svg class="sankey-svg" viewBox="0 0 420 210">'
+            '<rect x="6" y="48" width="112" height="114" rx="4" fill="var(--ac-surface-subtle)" stroke="var(--ac-border)" stroke-width="1.3" />'
+            f'<text x="62" y="98" text-anchor="middle" fill="var(--ac-ink-primary)" font-size="13.5" font-weight="800">{src_title}</text>'
+            f'<text x="62" y="120" text-anchor="middle" fill="var(--ac-ink-secondary)" font-size="11.5" font-weight="600">{src_sub}</text>'
+            '<path class="mech-flow" d="M 118 82 C 170 82, 185 52, 232 52" fill="none" stroke="var(--ac-accent)" stroke-width="26" stroke-dasharray="180" stroke-dashoffset="180" />'
+            '<path class="mech-flow" d="M 118 134 C 170 134, 185 158, 232 158" fill="none" stroke="var(--ac-positive)" stroke-width="9" stroke-dasharray="180" stroke-dashoffset="180" />'
+            '<rect x="232" y="20" width="182" height="68" rx="4" fill="var(--ac-accent-soft)" stroke="var(--ac-accent)" stroke-width="1.5" />'
+            f'<text x="244" y="47" fill="var(--ac-ink-primary)" font-size="12.5" font-weight="700">{top_title}</text>'
+            f'<text x="402" y="76" text-anchor="end" fill="var(--ac-accent)" font-size="22" font-weight="900">{top_stat}</text>'
+            '<rect x="232" y="126" width="182" height="62" rx="4" fill="var(--ac-surface-subtle)" stroke="var(--ac-positive)" stroke-width="1.3" />'
+            f'<text x="244" y="152" fill="var(--ac-ink-primary)" font-size="12.5" font-weight="700">{bot_title}</text>'
+            f'<text x="402" y="178" text-anchor="end" fill="var(--ac-positive)" font-size="16" font-weight="800">{bot_stat}</text>'
+            "</svg>"
+        )
+    if beat.kind == "compounding_scale":
+        start_yr = html_lib.escape(str(p.get("start_label", "2000")))
+        start_val = html_lib.escape(str(p.get("start_value", "$1,000 亿")))
+        end_yr = html_lib.escape(str(p.get("end_label", "Today")))
+        end_val = html_lib.escape(str(p.get("end_value", "$1 万亿")))
+        rate_note = html_lib.escape(str(p.get("rate_note", "~8% Compounding · 10×")))
+        return (
+            '<svg class="comp-svg" viewBox="0 0 420 210">'
+            '<line x1="16" y1="182" x2="404" y2="182" stroke="var(--ac-border-strong)" stroke-width="1.6" />'
+            '<path class="mech-flow" d="M 68 152 Q 196 142, 332 38" fill="none" stroke="var(--ac-accent)" stroke-width="3" stroke-dasharray="360" stroke-dashoffset="360" />'
+            '<rect x="30" y="152" width="76" height="30" rx="4" fill="var(--ac-ink-primary)" />'
+            f'<text x="68" y="172" text-anchor="middle" fill="var(--ac-surface)" font-size="11.5" font-weight="800">{start_val}</text>'
+            f'<text x="68" y="200" text-anchor="middle" fill="var(--ac-ink-secondary)" font-size="11.5" font-weight="700">{start_yr}</text>'
+            f'<text x="204" y="88" text-anchor="middle" fill="var(--ac-accent)" font-size="12.5" font-weight="800">{rate_note}</text>'
+            '<rect x="290" y="38" width="90" height="144" rx="4" fill="var(--ac-accent)" stroke="var(--ac-border-strong)" stroke-width="1.5" />'
+            f'<text x="335" y="74" text-anchor="middle" fill="#FBF8F1" font-size="16" font-weight="900">{end_val}</text>'
+            f'<text x="335" y="200" text-anchor="middle" fill="var(--ac-accent)" font-size="11.5" font-weight="800">{end_yr}</text>'
+            "</svg>"
+        )
+    if beat.kind == "timeline_route":
+        start_yr = html_lib.escape(str(p.get("start_year", "1995")))
+        start_lbl = html_lib.escape(str(p.get("start_label", "Founded")))
+        mid_lbl = html_lib.escape(str(p.get("mid_label", "5 Years")))
+        end_yr = html_lib.escape(str(p.get("end_year", "2000")))
+        end_lbl = html_lib.escape(str(p.get("end_label", "Peak")))
+        return (
+            '<svg class="route-svg" viewBox="0 0 420 112">'
+            '<line x1="48" y1="52" x2="372" y2="52" stroke="var(--ac-border)" stroke-width="2.5" stroke-dasharray="5 5" />'
+            '<path class="mech-flow" d="M 48 52 L 372 52" fill="none" stroke="var(--ac-accent)" stroke-width="3.2" stroke-dasharray="340" stroke-dashoffset="340" />'
+            '<circle cx="48" cy="52" r="9" fill="var(--ac-surface)" stroke="var(--ac-border-strong)" stroke-width="3" />'
+            f'<text x="48" y="28" text-anchor="middle" fill="var(--ac-ink-primary)" font-size="14" font-weight="800">{start_yr}</text>'
+            f'<text x="48" y="84" text-anchor="middle" fill="var(--ac-ink-secondary)" font-size="11.5" font-weight="600">{start_lbl}</text>'
+            '<rect x="164" y="37" width="92" height="28" rx="14" fill="var(--ac-border-strong)" />'
+            f'<text x="210" y="55" text-anchor="middle" fill="var(--ac-surface)" font-size="12" font-weight="800">{mid_lbl}</text>'
+            '<circle cx="372" cy="52" r="10" fill="var(--ac-accent)" stroke="var(--ac-border-strong)" stroke-width="3" />'
+            f'<text x="372" y="28" text-anchor="middle" fill="var(--ac-accent)" font-size="14" font-weight="900">{end_yr}</text>'
+            f'<text x="372" y="84" text-anchor="middle" fill="var(--ac-ink-primary)" font-size="11.5" font-weight="700">{end_lbl}</text>'
+            "</svg>"
+        )
+    if beat.kind == "era_comparison":
+        left_yr = html_lib.escape(str(p.get("left_label", "2000")))
+        left_val = html_lib.escape(str(p.get("left_value", "$100B")))
+        right_yr = html_lib.escape(str(p.get("right_label", "Today")))
+        right_val = html_lib.escape(str(p.get("right_value", "$1T")))
+        return (
+            '<div class="era-cmp-grid">'
+            f'<div class="era-cmp-box"><div class="era-yr">{left_yr}</div><div class="era-val">{left_val}</div></div>'
+            '<div class="era-arrow">→</div>'
+            f'<div class="era-cmp-box hi"><div class="era-yr">{right_yr}</div><div class="era-val">{right_val}</div></div>'
+            "</div>"
+        )
+    if beat.kind == "dual_line_crossover":
+        base_lbl = html_lib.escape(str(p.get("base_label", "Baseline")))
+        rise_lbl = html_lib.escape(str(p.get("rising_label", "Outflow")))
+        cross_lbl = html_lib.escape(str(p.get("crossover_label", "2030–31")))
+        return (
+            '<svg class="cross-svg" viewBox="0 0 420 200">'
+            '<line x1="16" y1="172" x2="404" y2="172" stroke="var(--ac-border)" stroke-width="1" />'
+            '<path class="mech-flow" d="M 24 84 L 160 80 L 296 74 L 392 70" fill="none" stroke="var(--ac-positive)" stroke-width="2.4" stroke-dasharray="400" stroke-dashoffset="400" />'
+            f'<text x="26" y="72" fill="var(--ac-positive)" font-size="11.5" font-weight="700">{base_lbl}</text>'
+            '<path class="mech-flow" d="M 24 158 L 160 128 L 296 74 L 392 32" fill="none" stroke="var(--ac-accent)" stroke-width="3" stroke-dasharray="440" stroke-dashoffset="440" />'
+            f'<text x="26" y="150" fill="var(--ac-accent)" font-size="11.5" font-weight="700">{rise_lbl}</text>'
+            '<circle cx="296" cy="74" r="6" fill="var(--ac-accent)" stroke="var(--ac-ink-primary)" stroke-width="2" />'
+            f'<text x="296" y="192" text-anchor="middle" fill="var(--ac-accent)" font-size="12" font-weight="800">{cross_lbl}</text>'
+            "</svg>"
+        )
     # broll_badge
     return ""
 
@@ -314,13 +419,13 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
     """Compile an `HtmlOverlayScene` + measured `StyleKit` into deterministic HTML/GSAP."""
     root_css = kit.to_css_root_block()
     is_frameless = kit.theme_polarity == "frameless_serif"
-    is_light = kit.theme_polarity == "light_editorial"
+    is_light = kit.theme_polarity in ("light_editorial", "kinetic_bold")
 
     # Enforce minimum readable dwell time & anti-flash guardrails before emitting DOM
     safe_beats = enforce_beat_dwell_guardrails(
         scene.beats,
         placement_windows=scene.placement_windows,
-        broll_windows=scene.broll_windows,
+        broll_windows=tuple(scene.broll_windows) + tuple(scene.native_graphic_windows),
     )
 
     # Build beat DOM nodes
@@ -355,11 +460,20 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
         )
 
     cues_js = [
-        {"s": c.start, "e": c.end, "html": _highlight_text(c.text, c.highlights)}
+        {
+            "s": c.start,
+            "e": c.end,
+            "html": _highlight_text(c.text, c.highlights),
+            "sub2": html_lib.escape(c.secondary_text) if c.secondary_text else "",
+        }
         for c in scene.subtitles
     ]
     placements_js = list(scene.placement_windows)
     broll_js = [{"s": s, "e": e} for s, e in scene.broll_windows]
+    native_graphic_js = [{"s": s, "e": e} for s, e in scene.native_graphic_windows]
+    split_js = [{"s": s, "e": e} for s, e in scene.split_windows]
+    split_sub_top = scene.split_subtitle_top_px
+    is_vertical = scene.aspect == "9:16"
 
     # Polarity-specific visual framing rules (completely distinct across the 3 kits!)
     if is_frameless:
@@ -452,6 +566,15 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
 {panel_css}
   .hud-panel.pos-left  {{ left: 36px; right: auto; }}
   .hud-panel.pos-right {{ right: 40px; left: auto; }}
+  .hud-panel.pos-vertical {{ left: 30px; right: 30px; width: auto; top: auto; bottom: 232px; }}
+  .hud-panel.pos-vertical-split {{ left: 30px; right: 30px; width: auto; top: 44px; bottom: auto; }}
+  .era-cmp-grid {{ display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; }}
+  .era-cmp-box {{ padding: 12px 14px; border-radius: var(--ac-radius-row); background: var(--ac-surface-subtle); border: 1px solid var(--ac-border); }}
+  .era-cmp-box.hi {{ background: var(--ac-accent-soft); border-color: var(--ac-accent); }}
+  .era-yr {{ font-size: 12px; font-weight: 700; color: var(--ac-ink-secondary); }}
+  .era-val {{ font-size: 26px; font-weight: 900; color: var(--ac-ink-primary); }}
+  .era-arrow {{ font-size: 20px; font-weight: 900; color: var(--ac-accent); }}
+  .sub-secondary {{ display: block; margin-top: 3px; font-size: 14.5px; font-weight: 500; opacity: 0.74; }}
 
   /* Per-shot centered-speaker micro pill (100% zero face/shoulder overlap!) */
   .micro-pill {{
@@ -531,8 +654,12 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
 
 <script>
 const DEFAULT_SIDE = {json.dumps(scene.default_side)};
+const IS_VERTICAL = {json.dumps(is_vertical)};
 const PLACEMENTS = {json.dumps(placements_js, ensure_ascii=False)};
 const BROLL_WINDOWS = {json.dumps(broll_js)};
+const NATIVE_GRAPHIC_WINDOWS = {json.dumps(native_graphic_js)};
+const SPLIT_WINDOWS = {json.dumps(split_js)};
+const SPLIT_SUB_TOP = {json.dumps(split_sub_top)};
 const BEATS = {json.dumps(beats_meta, ensure_ascii=False)};
 const CUES = {json.dumps(cues_js, ensure_ascii=False)};
 
@@ -603,7 +730,19 @@ for (const b of BEATS) {{
     const cap = el.querySelector(".loop-caption");
     if (arc) tl.to(arc, {{ strokeDashoffset: 0, duration: 0.65, ease: "power2.out" }}, lastAt + 0.3);
     if (cap) tl.to(cap, {{ opacity: 1, duration: 0.35, ease: "power2.out" }}, lastAt + 0.5);
+  }} else if (["sankey_flow", "compounding_scale", "timeline_route", "dual_line_crossover"].includes(b.kind)) {{
+    const flows = el.querySelectorAll(".mech-flow");
+    if (flows.length) {{
+      tl.to(flows, {{ strokeDashoffset: 0, duration: 1.0, stagger: 0.25, ease: "power2.out" }}, b.start + 0.35);
+    }}
   }}
+}}
+
+function inAnyWindow(t, windows) {{
+  for (const w of windows) {{
+    if (t >= w.s && t <= w.e) return true;
+  }}
+  return false;
 }}
 
 function resolvePlacement(t) {{
@@ -615,6 +754,7 @@ function resolvePlacement(t) {{
   return DEFAULT_SIDE;
 }}
 
+const subWrap = document.querySelector(".subtitle-wrap");
 const subPill = document.getElementById("subPill");
 const microPill = document.getElementById("microPill");
 const microText = document.getElementById("microText");
@@ -623,8 +763,10 @@ const edgeScrim = document.getElementById("edgeScrim");
 window.seekTo = function(t) {{
   tl.time(t);
   const placement = resolvePlacement(t);
+  const retreatNative = inAnyWindow(t, NATIVE_GRAPHIC_WINDOWS);
+  const inSplit = inAnyWindow(t, SPLIT_WINDOWS);
 
-  // Per-shot face-side auto-flip + soft >=0.35s crossfade on centered-host degradation
+  // Per-shot face-side auto-flip + native-graphic auto-retreat + 9:16 vertical safe-zone
   let activeBeat = null;
   for (const b of BEATS) {{
     if (b.kind === "broll_badge") continue;
@@ -632,16 +774,26 @@ window.seekTo = function(t) {{
     if (!el) continue;
     const inBeat = (t >= b.start && t <= b.end);
     if (inBeat) activeBeat = b;
-    if (placement === "corner_micro") {{
+    if (retreatNative || placement === "corner_micro") {{
       el.style.visibility = "hidden";
+    }} else if (IS_VERTICAL) {{
+      el.style.visibility = "visible";
+      el.classList.toggle("pos-vertical-split", inSplit);
+      el.classList.toggle("pos-vertical", !inSplit);
+      el.classList.remove("pos-left", "pos-right");
     }} else {{
       el.style.visibility = "visible";
+      el.classList.remove("pos-vertical", "pos-vertical-split");
       el.classList.toggle("pos-left", placement === "left");
       el.classList.toggle("pos-right", placement === "right");
     }}
   }}
 
-  if (placement === "corner_micro" && activeBeat) {{
+  if (retreatNative) {{
+    microPill.style.opacity = "0";
+    document.getElementById("chapterPill").style.visibility = "hidden";
+    edgeScrim.style.opacity = "0";
+  }} else if (placement === "corner_micro" && activeBeat) {{
     microText.textContent = `${{activeBeat.kicker}} · ${{activeBeat.title}}`;
     microPill.style.opacity = "1";
     document.getElementById("chapterPill").style.visibility = "hidden";
@@ -654,12 +806,22 @@ window.seekTo = function(t) {{
     edgeScrim.style.opacity = activeBeat ? "1" : "0";
   }}
 
+  if (inSplit && SPLIT_SUB_TOP !== null) {{
+    subWrap.style.bottom = "auto";
+    subWrap.style.top = `${{SPLIT_SUB_TOP}}px`;
+  }} else {{
+    subWrap.style.top = "auto";
+    subWrap.style.bottom = IS_VERTICAL ? "112px" : "24px";
+  }}
+
   let activeCue = null;
   for (const c of CUES) {{
     if (t >= c.s && t <= c.e) {{ activeCue = c; break; }}
   }}
   if (activeCue) {{
-    subPill.innerHTML = activeCue.html;
+    subPill.innerHTML = activeCue.sub2
+      ? `<div>${{activeCue.html}}</div><span class="sub-secondary">${{activeCue.sub2}}</span>`
+      : activeCue.html;
     const fadeIn = Math.min(1, (t - activeCue.s) / 0.14);
     const fadeOut = Math.min(1, (activeCue.e - t) / 0.12);
     subPill.style.opacity = Math.max(0, Math.min(fadeIn, fadeOut)).toFixed(3);
@@ -686,8 +848,8 @@ def render_taste_canvas_html(kit: StyleKit) -> str:
             )
     rules_li = "".join(f"<li>{html_lib.escape(r)}</li>" for r in kit.rules)
     avoid_li = "".join(f"<li>{html_lib.escape(a)}</li>" for a in kit.avoid)
-    page_bg = "#12141A" if kit.theme_polarity != "light_editorial" else "#EAE5D8"
-    page_fg = "#F5F3EE" if kit.theme_polarity != "light_editorial" else "#18191A"
+    page_bg = "#12141A" if kit.theme_polarity not in ("light_editorial", "kinetic_bold") else "#EAE5D8"
+    page_fg = "#F5F3EE" if kit.theme_polarity not in ("light_editorial", "kinetic_bold") else "#18191A"
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>

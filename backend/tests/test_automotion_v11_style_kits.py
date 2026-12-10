@@ -16,6 +16,7 @@ from backend.services.studio.automotion.v11 import (
     SubtitleCue,
     build_placement_timeline,
     compute_min_dwell_sec,
+    compute_vertical_split_layout,
     enforce_beat_dwell_guardrails,
     render_html_to_alpha_mov,
     render_overlay_html,
@@ -24,16 +25,19 @@ from backend.services.studio.automotion.v11 import (
 )
 
 
-def test_three_distinct_style_kits_and_genre_routing() -> None:
+def test_five_distinct_style_kits_and_genre_routing() -> None:
     ids = GLOBAL_STYLE_KIT_REGISTRY.list_ids()
-    assert ids == ["cinema-minimal-serif", "editorial-vox-light", "studio-dark-glass"]
+    assert ids == [
+        "cinema-minimal-serif",
+        "documentary-cartographic",
+        "editorial-vox-light",
+        "kinetic-creator-bold",
+        "studio-dark-glass",
+    ]
 
-    dark = GLOBAL_STYLE_KIT_REGISTRY.get("studio-dark-glass")
-    vox = GLOBAL_STYLE_KIT_REGISTRY.get("editorial-vox-light")
-    cinema = GLOBAL_STYLE_KIT_REGISTRY.get("cinema-minimal-serif")
-
-    assert len({dark.theme_polarity, vox.theme_polarity, cinema.theme_polarity}) == 3
-    for kit in (dark, vox, cinema):
+    kits = [GLOBAL_STYLE_KIT_REGISTRY.get(k) for k in ids]
+    assert len({k.theme_polarity for k in kits}) == 5
+    for kit in kits:
         css = kit.to_css_root_block()
         assert ":root {" in css
         assert "--ac-ink-primary:" in css
@@ -43,6 +47,8 @@ def test_three_distinct_style_kits_and_genre_routing() -> None:
     assert GLOBAL_STYLE_KIT_REGISTRY.resolve_for_genre("explainer").kit_id == "editorial-vox-light"
     assert GLOBAL_STYLE_KIT_REGISTRY.resolve_for_genre("tech").kit_id == "studio-dark-glass"
     assert GLOBAL_STYLE_KIT_REGISTRY.resolve_for_genre("interview").kit_id == "cinema-minimal-serif"
+    assert GLOBAL_STYLE_KIT_REGISTRY.resolve_for_genre("macro_finance").kit_id == "documentary-cartographic"
+    assert GLOBAL_STYLE_KIT_REGISTRY.resolve_for_genre("vertical_shorts").kit_id == "kinetic-creator-bold"
     assert GLOBAL_STYLE_KIT_REGISTRY.resolve_for_genre("unknown_genre").kit_id == "studio-dark-glass"
 
     with pytest.raises(KeyError):
@@ -210,3 +216,64 @@ def test_min_readable_dwell_time_and_camera_cut_hysteresis_prevent_flash_cards()
         ),
     )
     assert kept2 == ()
+
+
+def test_vertical_split_layout_never_clips_face_or_covers_chin_with_subtitles() -> None:
+    # Typical 9:16 portrait speaker with large close-up face (e.g. Zeng Ming)
+    layout_closeup = compute_vertical_split_layout(
+        canvas_w=720,
+        canvas_h=1280,
+        face_box_norm=(0.24, 0.14, 0.52, 0.34),
+        split_ratio=0.52,
+        subtitle_h=64,
+    )
+    assert layout_closeup.top_pane_h + layout_closeup.bottom_pane_h == 1280
+    assert layout_closeup.face_top_px >= layout_closeup.bottom_pane_y
+    assert layout_closeup.face_bottom_px <= layout_closeup.canvas_h
+    # Zero mouth/chin overlap: either subtitle is strictly below chin OR cleanly above head on the split seam
+    if layout_closeup.subtitle_anchor == "below_chin":
+        assert layout_closeup.face_bottom_px <= layout_closeup.subtitle_top_px
+    else:
+        assert layout_closeup.subtitle_bottom_px <= layout_closeup.face_top_px
+
+    # Medium shot where chin leaves room below -> subtitle sits cleanly below chin
+    layout_medium = compute_vertical_split_layout(
+        canvas_w=720,
+        canvas_h=1280,
+        face_box_norm=(0.32, 0.16, 0.36, 0.22),
+        split_ratio=0.52,
+        subtitle_h=60,
+    )
+    assert layout_medium.face_top_px >= layout_medium.bottom_pane_y
+    assert layout_medium.subtitle_anchor == "below_chin"
+    assert layout_medium.face_bottom_px <= layout_medium.subtitle_top_px
+
+
+def test_v113_infogain_mechanisms_bilingual_subtitles_and_native_graphic_retreat() -> None:
+    kit = GLOBAL_STYLE_KIT_REGISTRY.get("documentary-cartographic")
+    scene = HtmlOverlayScene(
+        chapter_label="Macro Fiscal Briefing",
+        duration_sec=40.0,
+        aspect="16:9",
+        native_graphic_windows=((35.0, 40.0),),
+        beats=(
+            OverlayBeat("m1", "sankey_flow", 1.0, 7.0, "MECHANISM", "Budget Squeeze", {"top_stat": "3.5×"}),
+            OverlayBeat("m2", "compounding_scale", 8.0, 14.0, "SCALE", "10x Growth", {"end_value": "$1T"}),
+            OverlayBeat("m3", "timeline_route", 15.0, 21.0, "HISTORY", "5-Year Run", {"start_year": "1995"}),
+            OverlayBeat("m4", "era_comparison", 22.0, 28.0, "EQUIV", "Then vs Now", {"right_value": "$1T"}),
+            OverlayBeat("m5", "dual_line_crossover", 29.0, 34.8, "PROJECTION", "2030 Crossover", {"crossover_label": "2030–31"}),
+        ),
+        subtitles=(
+            SubtitleCue(
+                start=0.5,
+                end=5.0,
+                text="联邦财政支出持续扩张至 3.5 倍",
+                highlights=("3.5 倍",),
+                secondary_text="Federal entitlement spending grew to 3.5x.",
+            ),
+        ),
+    )
+    html = render_overlay_html(scene, kit, gsap_src="./gsap.min.js")
+    for token in ("sankey-svg", "comp-svg", "route-svg", "era-cmp-grid", "cross-svg", "NATIVE_GRAPHIC_WINDOWS", "sub-secondary"):
+        assert token in html
+    assert "Federal entitlement spending grew to 3.5x." in html

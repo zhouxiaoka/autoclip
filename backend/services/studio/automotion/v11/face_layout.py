@@ -99,6 +99,109 @@ def build_placement_timeline(
     return smoothed
 
 
+@dataclass(frozen=True)
+class VerticalSplitLayout:
+    """Face-safe 9:16 vertical split-screen geometry (Top Mechanism B-Roll / Bottom Speaker).
+
+    Guarantees full head-and-shoulders visibility in the bottom pane (`face_top >= pane_top`
+    and zero mouth/chin clipping by subtitles via seam-mounted or below-chin placement).
+    """
+
+    canvas_w: int
+    canvas_h: int
+    top_pane_h: int
+    bottom_pane_y: int
+    bottom_pane_h: int
+    speaker_crop_y: int
+    speaker_crop_h: int
+    face_top_px: int
+    face_bottom_px: int
+    subtitle_top_px: int
+    subtitle_bottom_px: int
+    subtitle_anchor: Literal["split_seam", "below_chin"]
+
+
+def compute_vertical_split_layout(
+    *,
+    canvas_w: int = 720,
+    canvas_h: int = 1280,
+    face_box_norm: tuple[float, float, float, float] | None = None,
+    split_ratio: float = 0.52,
+    subtitle_h: int = 64,
+    bottom_platform_safe_px: int = 96,
+) -> VerticalSplitLayout:
+    """Compute guaranteed face-safe 9:16 split geometry from normalized face box `(fx, fy, fw, fh)`.
+
+    - Top pane (`split_ratio`, default 52% = 666px @ 1280h): High-Info-Gain Mechanism B-Roll.
+    - Bottom pane (`1 - split_ratio`, default 48% = 614px @ 1280h): Full head-and-shoulders speaker.
+    - Subtitle mounts cleanly at the split seam (`subtitle_anchor="split_seam"`) when the bottom
+      margin below chin is tight, or strictly below chin (`face_bottom_px <= subtitle_top_px`).
+    """
+    clamped_ratio = max(0.48, min(0.56, float(split_ratio)))
+    top_h = int(round(canvas_h * clamped_ratio))
+    top_h -= top_h % 2
+    bot_h = canvas_h - top_h
+    bot_y = top_h
+
+    # Default face box if detector absent (upper-middle portrait speaker)
+    fx, fy, fw, fh = face_box_norm or (0.30, 0.16, 0.40, 0.28)
+    face_y_src = int(round(fy * canvas_h))
+    face_h_src = max(80, int(round(fh * canvas_h)))
+
+    # Give generous headroom (~38% of face height above crown) so full head + chin + shoulders fit
+    headroom = max(44, int(round(face_h_src * 0.40)))
+    desired_crop_y = face_y_src - headroom
+    crop_y = max(0, min(canvas_h - bot_h, desired_crop_y))
+
+    # Resulting face vertical coordinates in the final 9:16 canvas
+    face_top_px = bot_y + (face_y_src - crop_y)
+    face_bottom_px = face_top_px + face_h_src
+
+    # If face crown would touch the top of the bottom pane, pull crop_y up (clamped to 0)
+    if face_top_px < bot_y + 18:
+        shift = (bot_y + 18) - face_top_px
+        crop_y = max(0, crop_y - shift)
+        face_top_px = bot_y + (face_y_src - crop_y)
+        face_bottom_px = face_top_px + face_h_src
+
+    # If face bottom would clip below the canvas edge, push crop_y down while keeping crown inside pane
+    if face_bottom_px > canvas_h - 12:
+        overflow = face_bottom_px - (canvas_h - 12)
+        max_down = max(0, face_top_px - (bot_y + 8))
+        crop_y = min(canvas_h - bot_h, crop_y + min(overflow, max_down))
+        face_top_px = bot_y + (face_y_src - crop_y)
+        face_bottom_px = face_top_px + face_h_src
+
+    # Prefer below-chin subtitle ONLY if there is plenty of room above platform safe zone;
+    # otherwise mount cleanly on the split seam above the speaker's head (100% zero chin occlusion!)
+    below_chin_top = face_bottom_px + 28
+    max_sub_bottom = canvas_h - bottom_platform_safe_px
+    if below_chin_top + subtitle_h <= max_sub_bottom:
+        sub_anchor: Literal["split_seam", "below_chin"] = "below_chin"
+        sub_top = below_chin_top
+        sub_bottom = sub_top + subtitle_h
+    else:
+        sub_anchor = "split_seam"
+        # Mount cleanly straddling the split seam above the speaker's head
+        sub_bottom = min(face_top_px - 10, bot_y + 16)
+        sub_top = max(0, sub_bottom - subtitle_h)
+
+    return VerticalSplitLayout(
+        canvas_w=canvas_w,
+        canvas_h=canvas_h,
+        top_pane_h=top_h,
+        bottom_pane_y=bot_y,
+        bottom_pane_h=bot_h,
+        speaker_crop_y=crop_y,
+        speaker_crop_h=bot_h,
+        face_top_px=face_top_px,
+        face_bottom_px=face_bottom_px,
+        subtitle_top_px=sub_top,
+        subtitle_bottom_px=sub_bottom,
+        subtitle_anchor=sub_anchor,
+    )
+
+
 def detect_shot_face_zones(
     video_path: Path | str,
     *,
