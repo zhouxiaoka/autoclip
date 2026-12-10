@@ -419,13 +419,13 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
     """Compile an `HtmlOverlayScene` + measured `StyleKit` into deterministic HTML/GSAP."""
     root_css = kit.to_css_root_block()
     is_frameless = kit.theme_polarity == "frameless_serif"
-    is_light = kit.theme_polarity == "light_editorial"
+    is_light = kit.theme_polarity in ("light_editorial", "kinetic_bold")
 
     # Enforce minimum readable dwell time & anti-flash guardrails before emitting DOM
     safe_beats = enforce_beat_dwell_guardrails(
         scene.beats,
         placement_windows=scene.placement_windows,
-        broll_windows=scene.broll_windows,
+        broll_windows=tuple(scene.broll_windows) + tuple(scene.native_graphic_windows),
     )
 
     # Build beat DOM nodes
@@ -567,6 +567,7 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
   .hud-panel.pos-left  {{ left: 36px; right: auto; }}
   .hud-panel.pos-right {{ right: 40px; left: auto; }}
   .hud-panel.pos-vertical {{ left: 30px; right: 30px; width: auto; top: auto; bottom: 232px; }}
+  .hud-panel.pos-vertical-split {{ left: 30px; right: 30px; width: auto; top: 44px; bottom: auto; }}
   .era-cmp-grid {{ display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; }}
   .era-cmp-box {{ padding: 12px 14px; border-radius: var(--ac-radius-row); background: var(--ac-surface-subtle); border: 1px solid var(--ac-border); }}
   .era-cmp-box.hi {{ background: var(--ac-accent-soft); border-color: var(--ac-accent); }}
@@ -777,10 +778,12 @@ window.seekTo = function(t) {{
       el.style.visibility = "hidden";
     }} else if (IS_VERTICAL) {{
       el.style.visibility = "visible";
-      el.classList.add("pos-vertical");
+      el.classList.toggle("pos-vertical-split", inSplit);
+      el.classList.toggle("pos-vertical", !inSplit);
       el.classList.remove("pos-left", "pos-right");
     }} else {{
       el.style.visibility = "visible";
+      el.classList.remove("pos-vertical", "pos-vertical-split");
       el.classList.toggle("pos-left", placement === "left");
       el.classList.toggle("pos-right", placement === "right");
     }}
@@ -788,6 +791,7 @@ window.seekTo = function(t) {{
 
   if (retreatNative) {{
     microPill.style.opacity = "0";
+    document.getElementById("chapterPill").style.visibility = "hidden";
     edgeScrim.style.opacity = "0";
   }} else if (placement === "corner_micro" && activeBeat) {{
     microText.textContent = `${{activeBeat.kicker}} · ${{activeBeat.title}}`;
@@ -844,8 +848,8 @@ def render_taste_canvas_html(kit: StyleKit) -> str:
             )
     rules_li = "".join(f"<li>{html_lib.escape(r)}</li>" for r in kit.rules)
     avoid_li = "".join(f"<li>{html_lib.escape(a)}</li>" for a in kit.avoid)
-    page_bg = "#12141A" if kit.theme_polarity != "light_editorial" else "#EAE5D8"
-    page_fg = "#F5F3EE" if kit.theme_polarity != "light_editorial" else "#18191A"
+    page_bg = "#12141A" if kit.theme_polarity not in ("light_editorial", "kinetic_bold") else "#EAE5D8"
+    page_fg = "#F5F3EE" if kit.theme_polarity not in ("light_editorial", "kinetic_bold") else "#18191A"
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>

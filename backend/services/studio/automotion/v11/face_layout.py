@@ -164,6 +164,14 @@ def compute_vertical_split_layout(
         face_top_px = bot_y + (face_y_src - crop_y)
         face_bottom_px = face_top_px + face_h_src
 
+    # If face bottom would clip below the canvas edge, push crop_y down while keeping crown inside pane
+    if face_bottom_px > canvas_h - 12:
+        overflow = face_bottom_px - (canvas_h - 12)
+        max_down = max(0, face_top_px - (bot_y + 8))
+        crop_y = min(canvas_h - bot_h, crop_y + min(overflow, max_down))
+        face_top_px = bot_y + (face_y_src - crop_y)
+        face_bottom_px = face_top_px + face_h_src
+
     # Prefer below-chin subtitle ONLY if there is plenty of room above platform safe zone;
     # otherwise mount cleanly on the split seam above the speaker's head (100% zero chin occlusion!)
     below_chin_top = face_bottom_px + 28
