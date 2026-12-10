@@ -473,7 +473,7 @@
   appearance: none;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 32px;
   padding: 0 12px;
   border-radius: 999px;
@@ -498,10 +498,27 @@
 .ac-launcher-pill.is-customized {
   border-color: color-mix(in srgb, var(--ac-accent) 45%, var(--ac-line));
 }
-.ac-launcher-caret {
-  color: var(--ac-muted);
-  font-size: 10px;
+.ac-launcher-caret,
+.ac-launcher-pill-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: rgba(24, 24, 27, 0.55);
   line-height: 1;
+}
+.ac-launcher-caret svg,
+.ac-launcher-pill-icon svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+  flex-shrink: 0;
+}
+[data-theme="dark"] .ac-launcher-caret,
+[data-theme="dark"] .ac-launcher-pill-icon {
+  color: rgba(255, 255, 255, 0.6);
 }
 .ac-launcher-pill-badge {
   display: inline-flex;

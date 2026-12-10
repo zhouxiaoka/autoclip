@@ -98,6 +98,10 @@ async function mountCreativeImport({ launcherEnabled, templatesEnabled = true })
           )
         : null,
       StatusDot: ({ label }) => h('span', null, label),
+      Icon: {
+        ChevronDown: () => h('svg', { width: 14, height: 14 }),
+        Settings: () => h('svg', { width: 14, height: 14 }),
+      },
     },
     './LiveReplayPicker': { default: () => null },
     './PlatformPicker': { default: ({ hideLegend }) => h('fieldset', { 'data-testid': 'platform-picker-mock', 'data-hide-legend': String(Boolean(hideLegend)) }, hideLegend ? null : h('span', { className: 'studio-platform-legend' }, '准备发布到哪里？')) },
