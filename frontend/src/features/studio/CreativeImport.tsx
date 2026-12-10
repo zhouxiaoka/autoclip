@@ -900,8 +900,11 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           return
         }
         const subtitle = subtitles[0]
+        const selectedVideo = fileRef.current
+        const ticket = ++subtitleReadTicketRef.current
         void readNativeSubtitle(subtitle.selection_id)
           .then(async bytes => {
+            if (subtitleReadTicketRef.current !== ticket || fileRef.current !== selectedVideo) return
             const body = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
             attachSubtitle(new File([body], subtitle.name, { type: 'text/plain' }))
           })

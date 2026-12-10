@@ -1264,6 +1264,12 @@ def _ensure_project_locked(item: dict[str, Any], prefs) -> tuple[str, Path]:
     project_id = _project_id(item["id"])
     source, subtitle, link = _item_source(item)
     if source is None:
+        try:
+            project_link = source_resolver.read_source_link(project_id)
+        except source_resolver.SourceReferenceError as error:
+            raise _QueueSourceUnavailable("source_unavailable") from error
+        if project_link is not None:
+            raise _QueueSourceUnavailable("source_unavailable")
         source = _raw_video(project_id)
     if source is None:
         raise _QueueSourceUnavailable("missing_source")
@@ -1321,14 +1327,8 @@ def _ensure_project_locked(item: dict[str, Any], prefs) -> tuple[str, Path]:
                 or previous_link.get("size") != link.get("size")
                 or previous_link.get("mtime_ns") != link.get("mtime_ns")
             )
-            if source_changed:
-                project_subtitle.unlink(missing_ok=True)
-                pipeline_resume.clear_pipeline_cache(
-                    store.directory(project_id) / "metadata",
-                    raw_dir=raw,
-                )
-                if previous_link_invalid:
-                    source_resolver.clear_source_link(project_id)
+            if source_changed and previous_link_invalid:
+                source_resolver.clear_source_link(project_id)
             project_link = source_resolver.write_source_link(
                 project_id,
                 source,
@@ -1336,6 +1336,12 @@ def _ensure_project_locked(item: dict[str, Any], prefs) -> tuple[str, Path]:
                 expected_fingerprint=link,
             )
             subtitle_origin = project_link.get("subtitle_origin") or subtitle_origin
+            if source_changed:
+                project_subtitle.unlink(missing_ok=True)
+                pipeline_resume.clear_pipeline_cache(
+                    store.directory(project_id) / "metadata",
+                    raw_dir=raw,
+                )
             for candidate in raw.glob("input.*"):
                 if candidate.suffix.lower() in _VIDEO_EXTENSIONS:
                     candidate.unlink(missing_ok=True)
@@ -1529,8 +1535,21 @@ def _run_claimed(item: dict[str, Any]) -> None:
         if subtitle is None:
             from backend.services.studio import source_resolver
 
-            if link is None and (item.get("project_id") or _project_exists(project_id)):
-                subtitle = source_resolver.resolve_subtitle(project_id, source)
+            if item.get("project_id") or _project_exists(project_id):
+                project_link = None
+                try:
+                    project_link = source_resolver.read_source_link(project_id)
+                except source_resolver.SourceReferenceError:
+                    project_link = None
+                same_link = bool(
+                    link is not None
+                    and project_link is not None
+                    and project_link.get("path") == link.get("path")
+                    and project_link.get("size") == link.get("size")
+                    and project_link.get("mtime_ns") == link.get("mtime_ns")
+                )
+                if link is None or same_link:
+                    subtitle = source_resolver.resolve_subtitle(project_id, source)
         preflight.check(preflight.ResolvedInputs(source, subtitle, entry='studio', goal=prefs.goal))
         project_id, _video = _ensure_project(item, prefs)
         _update_item(item["id"], status="processing", project_id=project_id, issue="")

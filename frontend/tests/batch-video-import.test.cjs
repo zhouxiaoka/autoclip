@@ -426,7 +426,8 @@ test('desktop ignores the duplicate HTML5 drop when native paths own the event',
   assert.match(source, /Tauri's native event owns real file paths/)
   assert.match(source, /const extracted = parseImportUrl\(text\)[\s\S]*arm\('paste'/)
   const batch = require('node:fs').readFileSync(path.join(studio, 'BatchVideoImport.tsx'), 'utf8')
-  assert.match(batch, /item\.has_source && !item\.has_subtitle && \['blocked', 'ready', 'uploading'\]/)
+  assert.match(batch, /item\.has_source && \(item\.status === 'uploading' \|\| !item\.has_subtitle\)/)
+  assert.match(batch, /\['blocked', 'ready', 'uploading'\]\.includes\(item\.status\)/)
   assert.doesNotMatch(batch, /item\.has_managed_source && !item\.has_subtitle && \['blocked', 'ready'\]/)
 })
 

@@ -617,6 +617,38 @@ def test_source_timeline_subtitle_is_mapped_to_concatenated_clip_timeline(
     ]
 
 
+def test_mapped_subtitles_follow_frame_aligned_output_order(tmp_path):
+    import pysrt
+
+    from backend.services.studio.jobs_parts import render_export
+    from backend.services.studio.models import Draft, Scene
+    from backend.services.studio.packaging_render import timeline
+
+    source = tmp_path / "source-order.srt"
+    source.write_text(
+        "1\n00:00:00,500 --> 00:00:01,500\nearly\n\n"
+        "2\n00:00:52,000 --> 00:00:55,000\nlate\n",
+        encoding="utf-8",
+    )
+    draft = Draft(
+        id="reordered",
+        title="Reordered",
+        scenes=[
+            Scene(id="late-scene", start=50, end=60.017),
+            Scene(id="early-scene", start=0, end=2.017),
+        ],
+    )
+    destination = tmp_path / "ordered.srt"
+
+    assert render_export._clip_aligned_subtitle(source, draft, destination) == destination
+    cues = pysrt.open(str(destination), encoding="utf-8")
+    offsets = timeline(draft.scenes)
+    assert [cue.index for cue in cues] == [1, 2]
+    assert [cue.text for cue in cues] == ["late", "early"]
+    assert cues[0].start.ordinal == round((offsets[0][2] + 2.0) * 1000)
+    assert cues[1].start.ordinal == round((offsets[1][2] + 0.5) * 1000)
+
+
 def test_planning_sentinel_distinguishes_omitted_srt_from_explicit_none(tmp_path):
     from backend.services.studio import local_evidence
     from backend.services.studio import planning

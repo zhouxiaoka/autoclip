@@ -219,17 +219,12 @@ def _clip_aligned_subtitle(source_srt, draft: Draft, destination):
         subtitles = pysrt.open(str(source_srt), encoding="utf-8")
     except Exception:
         return None
-    scenes = []
-    cursor = 0.0
-    for scene in draft.scenes:
-        start = max(0.0, float(scene.start))
-        end = max(start, float(scene.end))
-        scenes.append((start, end, cursor))
-        cursor += end - start
-    if not scenes or cursor <= 0:
+    from backend.services.studio.packaging_render import timeline
+
+    scenes = timeline(draft.scenes)
+    if not scenes or (scenes[-1][2] + scenes[-1][1] - scenes[-1][0]) <= 0:
         return None
     rows = []
-    index = 1
     for subtitle in subtitles:
         cue_start = subtitle.start.ordinal / 1000
         cue_end = subtitle.end.ordinal / 1000
@@ -240,15 +235,17 @@ def _clip_aligned_subtitle(source_srt, draft: Draft, destination):
                 continue
             rows.append(
                 pysrt.SubRipItem(
-                    index=index,
+                    index=0,
                     start=pysrt.SubRipTime(milliseconds=round((offset + start - scene_start) * 1000)),
                     end=pysrt.SubRipTime(milliseconds=round((offset + end - scene_start) * 1000)),
                     text=subtitle.text,
                 )
             )
-            index += 1
     if not rows:
         return None
+    rows.sort(key=lambda item: (item.start.ordinal, item.end.ordinal))
+    for index, row in enumerate(rows, start=1):
+        row.index = index
     destination.parent.mkdir(parents=True, exist_ok=True)
     pysrt.SubRipFile(items=rows).save(str(destination), encoding="utf-8")
     return destination

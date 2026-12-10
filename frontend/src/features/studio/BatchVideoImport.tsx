@@ -529,7 +529,8 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
               </label>}
             {nativeDesktopAvailable() && ['needs_source', 'missing_source', 'blocked'].includes(item.status) &&
               <Btn size="sm" disabled={persistentBusy} onClick={() => void reselectLinkedSource(item)}>{t('batchImport.reselectNative')}</Btn>}
-            {item.has_source && !item.has_subtitle && ['blocked', 'ready', 'uploading'].includes(item.status) &&
+            {item.has_source && (item.status === 'uploading' || !item.has_subtitle) &&
+              ['blocked', 'ready', 'uploading'].includes(item.status) &&
               <label className="studio-link batch-reselect">{t('batchImport.subtitle')}
                 <input type="file" accept=".srt" disabled={persistentBusy}
                   onChange={event => {

@@ -85,8 +85,17 @@ pub fn run() {
                     Some(native_import::drag_payload("over"))
                 }
                 tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
-                    let state = window.state::<native_import::NativeImportState>();
-                    Some(native_import::observe_native_drop(&state, paths))
+                    let app = window.app_handle().clone();
+                    let label = window.label().to_string();
+                    let paths = paths.clone();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        let payload = {
+                            let state = app.state::<native_import::NativeImportState>();
+                            native_import::observe_native_drop(&state, &paths)
+                        };
+                        let _ = app.emit_to(label, "native-import-drop", payload);
+                    });
+                    return;
                 }
                 tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Leave) => {
                     Some(native_import::drag_payload("leave"))

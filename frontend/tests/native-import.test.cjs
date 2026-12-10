@@ -140,6 +140,8 @@ test('desktop HTML5 drop yields to the native path-owned event', () => {
   assert.match(source, /const subtitles = event\.subtitles \|\| \[\]/)
   assert.match(source, /!fileRef\.current/)
   assert.match(source, /fileRef\.current = file/)
+  assert.match(source, /const selectedVideo = fileRef\.current/)
+  assert.match(source, /subtitleReadTicketRef\.current !== ticket \|\| fileRef\.current !== selectedVideo/)
   assert.doesNotMatch(source, /registerNativeDropPaths|registerNativeSubtitlePath/)
   assert.doesNotMatch(source, /event\.paths/)
 })

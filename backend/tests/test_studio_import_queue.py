@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend.services.studio import import_queue, source_resolver, store
+from backend.services.studio import import_queue, preflight, source_resolver, store
 from backend.tests.test_studio import client, root, source
 
 
@@ -751,6 +751,103 @@ def test_linked_handoff_rejects_a_source_changed_after_queue_link(
             import_queue.get_item("item-one"),
             import_queue._preferences(import_queue.get_item("item-one")),
         )
+
+
+def test_linked_project_fallback_rejects_a_missing_queue_sidecar(
+    desktop_client, tmp_path
+):
+    video = tmp_path / "identity.flv"
+    video.write_bytes(b"video")
+    body = payload()
+    body["items"][0]["name"] = video.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", video)
+    item = import_queue.get_item("item-one")
+    import_queue._ensure_project(item, import_queue._preferences(item))
+    import_queue._item_source_link_path("item-one").unlink()
+    import_queue._update_item("item-one", status="blocked")
+
+    with pytest.raises(import_queue._QueueSourceUnavailable, match="source_unavailable"):
+        import_queue._ensure_project(
+            import_queue.get_item("item-one"),
+            import_queue._preferences(import_queue.get_item("item-one")),
+        )
+
+    assert video.read_bytes() == b"video"
+
+
+def test_rejected_link_replacement_preserves_project_subtitle_and_cache(
+    desktop_client, monkeypatch, tmp_path
+):
+    first = tmp_path / "first.flv"
+    second = tmp_path / "second.flv"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    subtitle = tmp_path / "first.srt"
+    subtitle.write_text("1\n00:00:00,000 --> 00:00:01,000\nkeep\n", encoding="utf-8")
+    body = payload()
+    body["items"][0]["name"] = first.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", first)
+    item = import_queue.get_item("item-one")
+    project_id, _ = import_queue._ensure_project(item, import_queue._preferences(item))
+    project_raw = store.directory(project_id) / "raw"
+    project_subtitle = project_raw / "input.srt"
+    cache_marker = store.directory(project_id) / "metadata" / "step4_titles.json"
+    cache_marker.parent.mkdir(parents=True, exist_ok=True)
+    cache_marker.write_text("[]", encoding="utf-8")
+    with import_queue._transaction() as conn:
+        conn.execute("UPDATE items SET status='blocked',claim_instance=NULL WHERE id='item-one'")
+    import_queue.link_source("item-one", second)
+    monkeypatch.setattr(
+        source_resolver,
+        "write_source_link",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("link write denied")),
+    )
+
+    with pytest.raises(OSError, match="link write denied"):
+        import_queue._ensure_project(
+            import_queue.get_item("item-one"),
+            import_queue._preferences(import_queue.get_item("item-one")),
+        )
+
+    assert project_subtitle.is_file()
+    assert cache_marker.is_file()
+    assert source_resolver.read_source_link(project_id)["path"] == str(first.resolve())
+
+
+def test_linked_retry_reuses_project_subtitle_for_the_same_link(
+    desktop_client, monkeypatch, tmp_path
+):
+    video = tmp_path / "retry.flv"
+    video.write_bytes(b"video")
+    body = payload()
+    body["items"][0]["name"] = video.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", video)
+    item = import_queue.get_item("item-one")
+    project_id, _ = import_queue._ensure_project(item, import_queue._preferences(item))
+    generated = store.directory(project_id) / "metadata" / "resume.srt"
+    generated.parent.mkdir(parents=True, exist_ok=True)
+    generated.write_text("1\n00:00:00,000 --> 00:00:01,000\nresume\n", encoding="utf-8")
+    seen = []
+    from backend.services.studio import readiness
+
+    monkeypatch.setattr(readiness, "ensure_analysis_usable", lambda: None)
+    monkeypatch.setattr(preflight, "check", lambda inputs: seen.append(inputs))
+    monkeypatch.setattr(
+        import_queue,
+        "_ensure_project",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(import_queue._QueueStopped()),
+    )
+    import_queue._update_item("item-one", status="importing")
+
+    import_queue._run_claimed(import_queue.get_item("item-one"))
+
+    assert seen and seen[0].subtitle == generated
 
 
 def test_competing_linked_requests_commit_one_consistent_winner(
