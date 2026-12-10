@@ -430,10 +430,13 @@ def build_routing_summary(
     provider_id = getattr(primary, "provider", None) if primary is not None else None
     provider_name = ""
     if primary is not None:
-        provider_name = (
-            str(getattr(primary, "name", "") or "").strip()
-            or _PROVIDER_DISPLAY_NAMES.get(str(provider_id or ""), str(provider_id or ""))
-        )
+        pid = str(provider_id or "").strip()
+        raw_name = str(getattr(primary, "name", "") or "").strip()
+        friendly = _PROVIDER_DISPLAY_NAMES.get(pid, "")
+        if friendly and (not raw_name or raw_name.lower() == pid.lower()):
+            provider_name = friendly
+        else:
+            provider_name = raw_name or friendly or pid
 
     # Detect whether the user explicitly pinned different connections across slots
     primary_id = getattr(primary, "id", None) if primary is not None else None
