@@ -1,0 +1,27 @@
+{
+  "id": "documentary",
+  "display_name": "纪录片 / 人文调查 (Documentary)",
+  "description": "J/L-Cut 声画错位呼吸感、纪实 B-Roll 与档案高亮、克制轻量拟音",
+  "asl_range_sec": [3.0, 6.5],
+  "max_continuous_talking_head_sec": [8.0, 12.0],
+  "cut_timing_mode": "j_l_cut_breath",
+  "j_cut_lead_range_ms": [120.0, 240.0],
+  "hard_cut_min_ratio": 0.95,
+  "face_first_sacred_enabled": true,
+  "broll_max_share": 0.42,
+  "single_camera_broll_cap": 0.18,
+  "max_interventions_per_45s": 5,
+  "adaptive_luma_enabled": true,
+  "broll_darken_when_source_luma_above": 100.0,
+  "broll_target_luma_delta": -18.0,
+  "sfx_style": "editorial_subtle",
+  "max_sfx_per_45s": 3,
+  "block_weights": {
+    "dynamic_broll": 0.38,
+    "doc_highlight": 0.24,
+    "inframe_card": 0.16,
+    "clean_face_cut": 0.14,
+    "data_motion": 0.08
+  },
+  "signal_triggers": ["asr_cues", "audio_peaks", "camera_cuts"]
+}
