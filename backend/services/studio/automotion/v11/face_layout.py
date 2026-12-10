@@ -1,9 +1,9 @@
 """Per-Shot Face-Side Auto-Flip for AutoMotion v11.1.
 
 Detects where the active speaker's face sits horizontally in each shot:
-- Speaker on left (`face_cx < 0.42`)   -> place overlay in `"right"` negative space.
-- Speaker on right (`face_cx > 0.58`)  -> place overlay in `"left"` negative space.
-- Speaker centered (`0.42..0.58`)      -> degrade full card to `"corner_micro"` pill
+- Speaker on left (`face_cx < 0.47`)   -> place overlay in `"right"` negative space.
+- Speaker on right (`face_cx > 0.53`)  -> place overlay in `"left"` negative space.
+- Speaker centered (`0.47..0.53`)      -> degrade full card to `"corner_micro"` pill
   so overlays NEVER cover the speaker's face or shoulders (e.g. centered host cuts).
 
 Strict portable-Python contract: zero top-level cv2/numpy imports.

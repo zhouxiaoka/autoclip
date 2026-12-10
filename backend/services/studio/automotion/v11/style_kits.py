@@ -110,7 +110,7 @@ EDITORIAL_VOX_LIGHT = StyleKit(
         "High-contrast deep ink typography (#18191A, WCAG AAA > 14:1) with monospace telemetry kickers.",
         "Signature Vox highlighter band (#F7E84A) behind key phrases/kicker tags and coral-red (#D9483B) ceiling markers.",
         "Visible 1px editorial grid hairlines behind charts; zero blurred dark glass.",
-        "Auto-collapses to compact corner micro-tag whenever speaker is centered (0.42 <= face_cx <= 0.58).",
+        "Auto-collapses to compact corner micro-tag whenever speaker is centered (0.47 <= face_cx <= 0.53).",
     ),
     avoid=(
         "Dark blurred glassmorphism or rounded bubble pills (radius > 8px).",
@@ -190,7 +190,9 @@ class StyleKitRegistry:
         for kit in self._kits.values():
             if key in kit.recommended_genres:
                 return kit
-        return self._kits["studio-dark-glass"]
+        if "studio-dark-glass" in self._kits:
+            return self._kits["studio-dark-glass"]
+        return next(iter(self._kits.values()))
 
 
 GLOBAL_STYLE_KIT_REGISTRY = StyleKitRegistry()

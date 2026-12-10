@@ -516,8 +516,10 @@ for (const b of BEATS) {{
 }}
 
 function resolvePlacement(t) {{
-  for (const w of PLACEMENTS) {{
-    if (t >= w.start && t <= w.end) return w.placement;
+  for (let i = 0; i < PLACEMENTS.length; i++) {{
+    const w = PLACEMENTS[i];
+    const isLast = i === PLACEMENTS.length - 1;
+    if (t >= w.start && (isLast ? t <= w.end : t < w.end)) return w.placement;
   }}
   return DEFAULT_SIDE;
 }}
@@ -701,6 +703,12 @@ def render_html_to_alpha_mov(
     if exe:
         launch_kwargs["executable_path"] = exe
 
+    def _close_stdin_safely() -> None:
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(**launch_kwargs)
@@ -714,11 +722,11 @@ def render_html_to_alpha_mov(
             browser.close()
     except Exception as exc:  # noqa: BLE001
         logger.warning("HTML/GSAP Chromium render failed gracefully: %s", exc)
-        proc.stdin.close()
+        _close_stdin_safely()
         proc.wait()
         return None
 
-    proc.stdin.close()
+    _close_stdin_safely()
     if proc.wait() != 0 or not out_file.is_file():
         return None
     return out_file
