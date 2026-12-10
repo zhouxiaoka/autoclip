@@ -449,24 +449,64 @@
 
 /* ── Project Card Split Download Menu (#999) ── */
 .studio-download-split,
-.ac-card-actions > .studio-download-split {
-  position: relative; display: inline-flex; align-items: stretch; overflow: visible !important;
+.ac-card-actions > .studio-download-split,
+.studio-output-card .ac-card-actions > .studio-download-split {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: none;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  gap: 0;
+  overflow: visible !important;
 }
 .studio-download-split.has-menu > .studio-output-download {
-  border-top-right-radius: 0; border-bottom-right-radius: 0; padding-right: 8px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  justify-content: center;
+  padding: 0 8px 0 10px;
+  border-radius: 8px 0 0 8px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .studio-download-caret {
-  display: inline-flex; align-items: center; justify-content: center;
-  padding: 0 7px; border: 1px solid var(--ac-line, rgba(255,255,255,0.14));
-  border-left: none; border-radius: 0 8px 8px 0;
-  background: var(--ac-surface-2, rgba(255,255,255,0.04));
-  color: inherit; font-size: 11px; cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 100%;
+  min-width: 28px;
+  padding: 0 7px;
+  border: none;
+  border-left: 1px solid color-mix(in srgb, var(--ac-cta-fg, #ffffff) 22%, transparent);
+  border-radius: 0 8px 8px 0;
+  background: var(--ac-cta-bg, #1a1a19);
+  color: var(--ac-cta-fg, #ffffff);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: opacity var(--ac-t-micro, 100ms) ease-out;
 }
-.studio-download-caret:hover { background: var(--ac-surface-3, rgba(255,255,255,0.09)); }
+.studio-download-caret svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+  flex-shrink: 0;
+}
+.studio-download-caret:hover:not(:disabled) { opacity: 0.88; }
+.studio-download-caret:disabled { cursor: wait; opacity: 0.5; }
 .studio-download-menu {
   position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 40;
   min-width: 210px; padding: 4px; border-radius: 10px;
-  border: 1px solid var(--ac-line-strong, rgba(255,255,255,0.16));
+  border: 1px solid var(--ac-line-strong, var(--ac-line, rgba(255,255,255,0.16)));
   background: var(--ac-card, #1c1d22);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
   display: flex; flex-direction: column; gap: 2px;

@@ -4,7 +4,7 @@ import { getLocale, t } from '../../i18n'
 import { useEffect, useRef, useState, type DragEvent, type Ref } from 'react'
 import { Select } from 'antd'
 import { useNavigate } from 'react-router-dom'
-import { Btn, Segmented, Dialog, StatusDot } from '../../ui'
+import { Btn, Segmented, Dialog, StatusDot, Icon } from '../../ui'
 import PlatformPicker from './PlatformPicker'
 import type { ChannelReplay } from './ChannelReplays'
 import LiveReplayPicker, { type RemoteReplay, type ReplayFileSource } from './LiveReplayPicker'
@@ -1409,7 +1409,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
             onClick={() => setPlatformOpen(true)}
           >
             <span>{platformPillText}</span>
-            <span className="ac-launcher-caret" aria-hidden="true">▾</span>
+            <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
           </button>
 
           {portraitChosen && (
@@ -1423,7 +1423,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
               onClick={() => setStyleOpen(true)}
             >
               <span>{stylePillText}</span>
-              <span className="ac-launcher-caret" aria-hidden="true">▾</span>
+              <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
             </button>
           )}
 
@@ -1437,7 +1437,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
               disabled={busy}
               onClick={() => setPreferences(true)}
             >
-              <span aria-hidden="true">⚙</span>
+              <span className="ac-launcher-pill-icon" aria-hidden="true"><Icon.Settings size={14} /></span>
               <span>{t('偏好')}</span>
               {customOptionsCount > 0 && <span className="ac-launcher-pill-badge">{customOptionsCount}</span>}
             </button>

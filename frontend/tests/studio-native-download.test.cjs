@@ -48,6 +48,7 @@ function link({ desktop = true, save } = {}) {
       return msg.includes('disk full') ? 'disk_full' : 'unknown'
     },
   },
+  '../../ui': { Icon: { ChevronDown: () => ({}) } },
   './api': { studioApi:{video:()=>'/immutable.mp4?download=true'} },
   './nativeDownload': { isDesktopDownload:()=>desktop,saveStudioExport:save|| (async()=>''), revealInFolder: async p => calls.push(['reveal', p]) },
   './overrides': { markOutputTaken() {} },
