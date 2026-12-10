@@ -186,6 +186,20 @@ def _read_subtitle_file(path: Path) -> bytes:
     return source_resolver.read_subtitle_bytes(path)
 
 
+def _normalize_subtitle_bytes(data: bytes | None) -> bytes | None:
+    if data is None:
+        return None
+    from backend.services.studio.subtitle_codec import (
+        SubtitleValidationError,
+        normalize_subtitle_bytes,
+    )
+
+    try:
+        return normalize_subtitle_bytes(data)
+    except SubtitleValidationError as error:
+        raise QueueInvalid("subtitle_invalid") from error
+
+
 def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
@@ -696,17 +710,9 @@ def _item_source(item: dict[str, Any]) -> tuple[Path | None, Path | None, dict[s
 
 
 def _sibling_subtitle(media: Path) -> Path | None:
-    try:
-        matches = [
-            entry
-            for entry in media.parent.iterdir()
-            if entry.is_file()
-            and entry.suffix.lower() == ".srt"
-            and entry.stem.casefold() == media.stem.casefold()
-        ]
-    except OSError:
-        return None
-    return sorted(matches, key=lambda path: (path.stem != media.stem, path.name.casefold()))[0] if matches else None
+    from backend.services.studio import source_resolver
+
+    return source_resolver.sibling_subtitle(media)
 
 
 def commit_source(
@@ -743,6 +749,7 @@ def _commit_source_locked(
 ) -> dict[str, Any]:
     if size <= 0 or not temporary_video.is_file():
         raise QueueInvalid("uploaded video is empty")
+    subtitle_bytes = _normalize_subtitle_bytes(subtitle_bytes)
     item = get_item(item_id)
     if item["status"] not in _UPLOADABLE:
         raise QueueConflict("queue item is no longer uploadable")
@@ -850,6 +857,8 @@ def _commit_subtitle_locked(
     expected_batch_id: str | None = None,
     origin: str = "attached",
 ) -> dict[str, Any]:
+    subtitle_bytes = _normalize_subtitle_bytes(subtitle_bytes)
+    assert subtitle_bytes is not None
     item = get_item(item_id)
     expected_batch_id = expected_batch_id or item["batch_id"]
     if item["batch_id"] != expected_batch_id:
@@ -969,6 +978,7 @@ def _link_source_locked(
                 subtitle_bytes = None
     if subtitle_bytes is not None and (not subtitle_bytes or len(subtitle_bytes) > 2 * 1024 * 1024):
         raise QueueInvalid("subtitle is empty or too large")
+    subtitle_bytes = _normalize_subtitle_bytes(subtitle_bytes)
     directory = item_directory(item_id)
     directory.mkdir(parents=True, exist_ok=True)
     old_source = old_subtitle = None
@@ -1249,9 +1259,271 @@ def _preferences(item: dict[str, Any]):
     return ImportOptions.model_validate(options)
 
 
+def _file_sha256(path: Path | None) -> str:
+    if path is None or not path.is_file():
+        return ""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _source_key(path: Path) -> str:
+    return hashlib.sha256(str(path.resolve(strict=False)).encode("utf-8")).hexdigest()
+
+
+def _data_relative_path(path: Path | None) -> str:
+    if path is None:
+        return ""
+    try:
+        return str(Path(path).resolve(strict=False).relative_to(get_data_directory().resolve(strict=False)))
+    except ValueError:
+        return ""
+
+
+def _transition_paths(project_id: str):
+    from backend.services.studio import source_resolver
+
+    return (
+        source_resolver.source_transition_path(project_id),
+        source_resolver.source_transition_backup_dir(project_id),
+    )
+
+
+def _read_transition(project_id: str) -> dict[str, Any] | None:
+    marker, _backup = _transition_paths(project_id)
+    if not marker.is_file():
+        return None
+    try:
+        value = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"phase": "invalid"}
+    return value if isinstance(value, dict) else {"phase": "invalid"}
+
+
+def _transition_matches_committed(project_id: str, record: dict[str, Any]) -> bool:
+    from backend.core.database import SessionLocal
+    from backend.models.project import Project
+    from backend.services.studio import source_resolver, store
+
+    with SessionLocal() as db:
+        project = db.get(Project, project_id)
+        if project is None:
+            return False
+        expected_kind = str(record.get("new_source_kind") or "")
+        config = dict(project.processing_config or {})
+        metadata = dict(project.project_metadata or {})
+        if config.get("source_kind") != expected_kind or metadata.get("source_kind") != expected_kind:
+            return False
+        if expected_kind == "linked":
+            try:
+                link = source_resolver.read_source_link(project_id)
+                current_source = source_resolver.canonical_media_file(link["path"]) if link else None
+            except (OSError, ValueError, KeyError, source_resolver.SourceReferenceError):
+                current_source = None
+        else:
+            current_source = Path(project.video_path) if project.video_path else None
+        if current_source is None or _source_key(current_source) != record.get("new_source_key"):
+            return False
+        subtitle = store.directory(project_id) / "raw" / "input.srt"
+        return _file_sha256(subtitle) == str(record.get("new_subtitle_sha256") or "")
+
+
+def _finish_transition(project_id: str) -> None:
+    marker, backup = _transition_paths(project_id)
+    if backup.exists():
+        shutil.rmtree(backup)
+    marker.unlink(missing_ok=True)
+
+
+def _restore_transition_file(target: Path, backup: Path, existed: bool) -> None:
+    if existed:
+        if not backup.is_file():
+            raise OSError(f"missing source transition backup for {target.name}")
+        os.replace(backup, target)
+    else:
+        target.unlink(missing_ok=True)
+
+
+def _rollback_transition(project_id: str, record: dict[str, Any]) -> None:
+    from backend.services.studio import source_resolver, store
+
+    marker, backup = _transition_paths(project_id)
+    raw = store.directory(project_id) / "raw"
+    metadata = store.directory(project_id) / "metadata"
+    _restore_transition_file(
+        source_resolver.source_link_path(project_id),
+        backup / "source-link.json",
+        bool(record.get("old_link_exists")),
+    )
+    _restore_transition_file(
+        raw / "input.srt",
+        backup / "input.srt",
+        bool(record.get("old_subtitle_exists")),
+    )
+    _restore_transition_file(
+        metadata / "pipeline_stamp.json",
+        backup / "pipeline_stamp.json",
+        bool(record.get("old_stamp_exists")),
+    )
+    managed_target = raw / str(record.get("managed_target_name") or "")
+    source_rel = str(record.get("source_rel_to_data") or "")
+    if source_rel:
+        source_path = get_data_directory() / source_rel
+        try:
+            source_path.resolve(strict=False).relative_to(get_data_directory().resolve(strict=False))
+        except ValueError:
+            raise OSError("invalid source transition restore path")
+        if not source_path.exists() and managed_target.is_file():
+            source_path.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(managed_target, source_path)
+    if record.get("old_managed_exists"):
+        managed_backup = backup / "managed-target"
+        if managed_backup.is_file():
+            managed_target.unlink(missing_ok=True)
+            os.replace(managed_backup, managed_target)
+        elif not managed_target.is_file():
+            raise OSError("missing managed source transition backup")
+    elif record.get("managed_target_name"):
+        managed_target.unlink(missing_ok=True)
+    _finish_transition(project_id)
+
+
+def _cleanup_committed_transition(project_id: str, record: dict[str, Any]) -> None:
+    from backend.core.database import SessionLocal
+    from backend.models.project import Project
+    from backend.services.studio import pipeline_resume, store
+
+    with SessionLocal() as db:
+        project = db.get(Project, project_id)
+        if project is None:
+            return
+        raw = store.directory(project_id) / "raw"
+        if str(record.get("new_source_kind") or "") == "linked":
+            for candidate in raw.glob("input.*"):
+                if candidate.suffix.lower() in _VIDEO_EXTENSIONS:
+                    candidate.unlink(missing_ok=True)
+        else:
+            target = Path(project.video_path) if project.video_path else None
+            for candidate in raw.glob("input.*"):
+                if candidate != target and candidate.suffix.lower() in _VIDEO_EXTENSIONS:
+                    candidate.unlink(missing_ok=True)
+        pipeline_resume.clear_pipeline_cache(store.directory(project_id) / "metadata", raw_dir=raw)
+
+
+def _recover_source_transition(project_id: str) -> None:
+    record = _read_transition(project_id)
+    if record is None:
+        return
+    if record.get("phase") == "invalid":
+        raise OSError("source transition metadata is invalid")
+    if record.get("phase") == "db_committed" or _transition_matches_committed(project_id, record):
+        _cleanup_committed_transition(project_id, record)
+        _finish_transition(project_id)
+        return
+    _rollback_transition(project_id, record)
+
+
+def _begin_source_transition(
+    project_id: str,
+    *,
+    target: Path,
+    subtitle_bytes: bytes | None,
+    source_kind: str,
+    managed_target: Path | None = None,
+    source_for_rollback: Path | None = None,
+) -> None:
+    """Back up the old pair and publish a private, path-free intent record."""
+    from backend.services.studio import source_resolver, store
+
+    _recover_source_transition(project_id)
+    marker, backup = _transition_paths(project_id)
+    if backup.exists() and not marker.exists():
+        shutil.rmtree(backup)
+    backup.mkdir(parents=True, exist_ok=True)
+    raw = store.directory(project_id) / "raw"
+    metadata = store.directory(project_id) / "metadata"
+    old_link = source_resolver.source_link_path(project_id)
+    old_subtitle = raw / "input.srt"
+    old_stamp = metadata / "pipeline_stamp.json"
+    backup_files = (
+        ("source-link.json", old_link),
+        ("input.srt", old_subtitle),
+        ("pipeline_stamp.json", old_stamp),
+    )
+    for name, source in backup_files:
+        if source.is_file():
+            try:
+                source_resolver.atomic_write_bytes(backup / name, source.read_bytes())
+            except OSError:
+                shutil.rmtree(backup, ignore_errors=True)
+                raise
+    record = {
+        "schema_version": 1,
+        "phase": "prepared",
+        "old_link_exists": old_link.is_file(),
+        "old_subtitle_exists": old_subtitle.is_file(),
+        "old_stamp_exists": old_stamp.is_file(),
+        "new_source_key": _source_key(target),
+        "new_subtitle_sha256": hashlib.sha256(subtitle_bytes).hexdigest() if subtitle_bytes is not None else "",
+        "new_source_kind": source_kind,
+        "managed_target_name": managed_target.name if managed_target is not None else "",
+        "old_managed_exists": bool(managed_target and managed_target.is_file()),
+        "source_rel_to_data": _data_relative_path(source_for_rollback),
+    }
+    try:
+        source_resolver.atomic_write_json(marker, record)
+    except BaseException:
+        shutil.rmtree(backup, ignore_errors=True)
+        raise
+    if managed_target is not None and managed_target.is_file():
+        try:
+            os.replace(managed_target, backup / "managed-target")
+        except BaseException:
+            _rollback_transition(project_id, record)
+            raise
+
+
+def _mark_transition_committed(project_id: str) -> None:
+    from backend.services.studio import source_resolver
+
+    record = _read_transition(project_id)
+    if record is None:
+        return
+    record["phase"] = "db_committed"
+    source_resolver.atomic_write_json(source_resolver.source_transition_path(project_id), record)
+
+
+def _project_source_busy(project_id: str, project=None) -> bool:
+    from backend.services.studio import store
+
+    if project is not None and str(getattr(project.status, "value", project.status)).lower() == "processing":
+        return True
+    try:
+        from backend.pipeline.runner import pipeline_is_active
+
+        if pipeline_is_active(project_id):
+            return True
+    except ImportError:
+        pass
+    try:
+        state = store.read(project_id)
+    except (FileNotFoundError, ValueError, store.ConflictError):
+        return False
+    analysis = state.get("analysis") if isinstance(state.get("analysis"), dict) else {}
+    generation = state.get("generation") if isinstance(state.get("generation"), dict) else {}
+    active = {"queued", "running", "screening", "production", "rendering", "processing"}
+    return str(analysis.get("status") or "").lower() in active or str(generation.get("status") or "").lower() in active
+
+
 def _ensure_project(item: dict[str, Any], prefs) -> tuple[str, Path]:
-    with _item_lock(item["id"]):
-        return _ensure_project_locked(item, prefs)
+    from backend.services.studio import store
+
+    project_id = _project_id(item["id"])
+    with store.project_lock(project_id):
+        with _item_lock(item["id"]):
+            return _ensure_project_locked(item, prefs)
 
 
 def _ensure_project_locked(item: dict[str, Any], prefs) -> tuple[str, Path]:
@@ -1262,6 +1534,7 @@ def _ensure_project_locked(item: dict[str, Any], prefs) -> tuple[str, Path]:
     from backend.services.studio.models import import_project_data
 
     project_id = _project_id(item["id"])
+    _recover_source_transition(project_id)
     source, subtitle, link = _item_source(item)
     if source is None:
         try:
@@ -1289,6 +1562,7 @@ def _ensure_project_locked(item: dict[str, Any], prefs) -> tuple[str, Path]:
     subtitle_changed = bool(subtitle is not None)
     with SessionLocal() as db:
         project = db.get(Project, project_id)
+        existing_project = project is not None
         if project is None:
             if store.directory(project_id).exists():
                 raise QueueConflict("queue project directory exists without a durable ownership record")
@@ -1306,11 +1580,20 @@ def _ensure_project_locked(item: dict[str, Any], prefs) -> tuple[str, Path]:
                 or ownership.get("batch_id") != item["batch_id"]
             ):
                 raise QueueConflict("queue project identity belongs to a different operation")
+        if existing_project and _project_source_busy(project_id, project):
+            raise QueueConflict("queue item is no longer editable while the project is running")
 
         raw = store.directory(project_id) / "raw"
         raw.mkdir(parents=True, exist_ok=True)
         previous_source = Path(project.video_path) if project.video_path else None
-        target = source
+        target = source if linked else raw / f"input{item['extension']}"
+        if linked:
+            try:
+                target.resolve(strict=False).relative_to(raw.resolve(strict=False))
+            except ValueError:
+                pass
+            else:
+                raise _QueueSourceUnavailable("source_inside_project")
         link_subtitle_origin = (link or {}).get("subtitle_origin") or None
         subtitle_origin = link_subtitle_origin or "attached"
         project_subtitle = raw / "input.srt"
@@ -1327,69 +1610,111 @@ def _ensure_project_locked(item: dict[str, Any], prefs) -> tuple[str, Path]:
                 or previous_link.get("size") != link.get("size")
                 or previous_link.get("mtime_ns") != link.get("mtime_ns")
             )
-            if source_changed and previous_link_invalid:
+        else:
+            previous_link_invalid = False
+            source_changed = source.resolve() != target.resolve()
+
+        desired_subtitle: bytes | None = None
+        if subtitle is not None:
+            try:
+                from backend.services.studio.subtitle_codec import read_subtitle
+
+                desired_subtitle = read_subtitle(subtitle).canonical_bytes
+            except ValueError as error:
+                raise QueueInvalid("subtitle_invalid") from error
+        elif not source_changed and project_subtitle.is_file():
+            try:
+                from backend.services.studio.subtitle_codec import read_subtitle
+
+                desired_subtitle = read_subtitle(project_subtitle).canonical_bytes
+            except ValueError as error:
+                raise QueueInvalid("subtitle_invalid") from error
+
+        source_kind = "linked" if linked else "managed"
+        _begin_source_transition(
+            project_id,
+            target=target,
+            subtitle_bytes=desired_subtitle,
+            source_kind=source_kind,
+            managed_target=target if not linked and source_changed else None,
+            source_for_rollback=source if not linked and source_changed else None,
+        )
+        try:
+            if linked:
+                if source_changed and previous_link_invalid:
+                    source_resolver.clear_source_link(project_id)
+                project_link = source_resolver.write_source_link(
+                    project_id,
+                    source,
+                    subtitle_origin=link_subtitle_origin,
+                    expected_fingerprint=link,
+                )
+                subtitle_origin = project_link.get("subtitle_origin") or subtitle_origin
+            else:
+                if source.resolve() != target.resolve():
+                    try:
+                        os.replace(source, target)
+                    except OSError:
+                        shutil.move(str(source), str(target))
                 source_resolver.clear_source_link(project_id)
-            project_link = source_resolver.write_source_link(
-                project_id,
-                source,
-                subtitle_origin=link_subtitle_origin,
-                expected_fingerprint=link,
-            )
-            subtitle_origin = project_link.get("subtitle_origin") or subtitle_origin
-            if source_changed:
+
+            if not target.is_file():
+                raise _QueueSourceUnavailable("missing_source")
+            if desired_subtitle is not None:
+                source_resolver.atomic_write_bytes(project_subtitle, desired_subtitle)
+            elif source_changed:
                 project_subtitle.unlink(missing_ok=True)
+
+            project.video_path = str(target)
+            config = dict(project.processing_config or {})
+            config["source_kind"] = source_kind
+            project.processing_config = config
+            metadata = dict(project.project_metadata or {})
+            metadata["source_kind"] = source_kind
+            project.project_metadata = metadata
+            if project_subtitle.is_file():
+                pipeline_resume.record_srt_origin(
+                    store.directory(project_id) / "metadata",
+                    subtitle_origin,
+                    video=target,
+                )
+            db.commit()
+        except BaseException:
+            db.rollback()
+            try:
+                _rollback_transition(project_id, _read_transition(project_id) or {})
+            except OSError:
+                logger.exception("Could not roll back interrupted source transition")
+            raise
+
+        try:
+            _mark_transition_committed(project_id)
+        except OSError:
+            logger.warning("Could not mark source transition committed")
+        try:
+            if linked:
+                for candidate in raw.glob("input.*"):
+                    if candidate.suffix.lower() in _VIDEO_EXTENSIONS:
+                        candidate.unlink(missing_ok=True)
+                if previous_source is not None and previous_source != target:
+                    try:
+                        previous_source.relative_to(raw)
+                    except ValueError:
+                        pass
+                    else:
+                        previous_source.unlink(missing_ok=True)
+            else:
+                for candidate in raw.glob("input.*"):
+                    if candidate != target and candidate.suffix.lower() in _VIDEO_EXTENSIONS:
+                        candidate.unlink(missing_ok=True)
+            if source_changed:
                 pipeline_resume.clear_pipeline_cache(
                     store.directory(project_id) / "metadata",
                     raw_dir=raw,
                 )
-            for candidate in raw.glob("input.*"):
-                if candidate.suffix.lower() in _VIDEO_EXTENSIONS:
-                    candidate.unlink(missing_ok=True)
-            if previous_source is not None and previous_source != target:
-                try:
-                    previous_source.relative_to(raw)
-                except ValueError:
-                    pass
-                else:
-                    previous_source.unlink(missing_ok=True)
-        else:
-            target = raw / f"input{item['extension']}"
-            if source.resolve() != target.resolve():
-                try:
-                    os.replace(source, target)
-                except OSError:
-                    shutil.move(str(source), str(target))
-                source_changed = True
-            source_resolver.clear_source_link(project_id)
-            for candidate in raw.glob("input.*"):
-                if candidate != target and candidate.suffix.lower() in _VIDEO_EXTENSIONS:
-                    candidate.unlink(missing_ok=True)
-
-        if not target.is_file():
-            raise _QueueSourceUnavailable("missing_source")
-        if source_changed and not linked:
-            pipeline_resume.clear_pipeline_cache(store.directory(project_id) / "metadata", raw_dir=raw)
-        if subtitle is not None:
-            temporary = raw / f".input.{uuid.uuid4().hex}.srt.tmp"
-            try:
-                shutil.copy2(subtitle, temporary)
-                os.replace(temporary, project_subtitle)
-            finally:
-                temporary.unlink(missing_ok=True)
-        elif source_changed:
-            project_subtitle.unlink(missing_ok=True)
-        project.video_path = str(target)
-        config = dict(project.processing_config or {})
-        config["source_kind"] = "linked" if linked else "managed"
-        project.processing_config = config
-        db.commit()
-
-        if project_subtitle.is_file():
-            pipeline_resume.record_srt_origin(
-                store.directory(project_id) / "metadata",
-                subtitle_origin,
-                video=target,
-            )
+            _finish_transition(project_id)
+        except OSError:
+            logger.warning("Source switch committed; deferred cleanup remains pending")
 
     if not linked:
         try:
@@ -1850,6 +2175,11 @@ def _reconcile_startup_locked(*, cleanup_uploads: bool = True) -> dict[str, Any]
     active = filtered_active
     missing_ids: set[str] = set()
     for item in open_items:
+        project_id = item.get("project_id") or _project_id(item["id"])
+        try:
+            _recover_source_transition(project_id)
+        except OSError:
+            logger.warning("Could not recover an interrupted source transition for %s", project_id)
         if _claim_is_live(item.get("claim_instance"), local_active=local_active):
             continue
         if item.get("source_rel"):

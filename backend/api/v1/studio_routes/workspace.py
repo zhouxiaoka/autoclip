@@ -269,6 +269,7 @@ def retry_command(project_id: str, body: RetryCommand, db: Session = Depends(get
     )
     url = None
     video = None
+    source_token = None
     try:
         video = s.jobs.source(project_id)
     except FileNotFoundError:
@@ -296,8 +297,31 @@ def retry_command(project_id: str, body: RetryCommand, db: Session = Depends(get
 
             video = s.jobs.source(project_id)
             subtitle = source_resolver.resolve_subtitle(project_id, video)
+            source_token = source_resolver.input_snapshot_token(project_id, video, subtitle)
             s.call(preflight.check, preflight.ResolvedInputs(video, subtitle, entry="studio", goal=prefs.goal))
-    run_id = s.call(s.jobs.inspect_project, project_id, prefs, url, config.get("creative_browser"), retry=retry)
+    if source_token is None:
+        run_id = s.call(s.jobs.inspect_project, project_id, prefs, url, config.get("creative_browser"), retry=retry)
+    else:
+        from backend.services.studio import source_resolver
+
+        with s.store.lock:
+            with s.store.project_lock(project_id):
+                s.project_or_404(project_id, db)
+                try:
+                    current_video = s.jobs.source(project_id)
+                    current_subtitle = source_resolver.resolve_subtitle(project_id, current_video)
+                except (FileNotFoundError, source_resolver.SourceReferenceError) as error:
+                    raise HTTPException(409, "source changed during preflight") from error
+                if source_resolver.input_snapshot_token(project_id, current_video, current_subtitle) != source_token:
+                    raise HTTPException(409, "source changed during preflight")
+                run_id = s.call(
+                    s.jobs.inspect_project,
+                    project_id,
+                    prefs,
+                    url,
+                    config.get("creative_browser"),
+                    retry=retry,
+                )
     receipt = attempts.by_key(s.call(s.store.read, project_id), body.idempotency_key)
     return {"ok": True, "analysis_run_id": run_id, "attempt": attempts.public(receipt) if receipt else None}
 

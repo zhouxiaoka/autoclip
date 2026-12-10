@@ -132,19 +132,31 @@ test('native link failure exposes no private path in visible error text', async 
   assert.ok(!visible.includes(privatePath))
 })
 
+test('stale dropped subtitle is discarded after a manual subtitle selection', () => {
+  const native = loadNative()
+  const videoA = { name: 'a.mp4' }
+  const videoB = { name: 'b.mp4' }
+  const inspection = { video: videoA, subtitleGeneration: 0 }
+
+  assert.equal(native.nativeDropInspectionStillCurrent(inspection, videoA, 0), true)
+  assert.equal(native.nativeDropInspectionStillCurrent(inspection, videoA, 1), false)
+  assert.equal(native.nativeDropInspectionStillCurrent(inspection, videoB, 0), false)
+  assert.equal(native.nativeDropInspectionStillCurrent(undefined, videoA, 0), false)
+})
+
 test('desktop HTML5 drop yields to the native path-owned event', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/features/studio/CreativeImport.tsx'), 'utf8')
   assert.match(source, /Tauri's native event owns real file paths/)
   assert.match(source, /if \(nativeDesktopAvailable\(\) && dropped\.length\) return/)
   assert.match(source, /const extracted = parseImportUrl\(text\)[\s\S]*if \(extracted\) arm\('paste'/)
   assert.match(source, /const subtitles = event\.subtitles \|\| \[\]/)
-  assert.match(source, /!inspectedVideo/)
   assert.match(source, /fileRef\.current = file/)
   assert.match(source, /const selectedVideo = fileRef\.current/)
-  assert.match(source, /subtitleReadTicketRef\.current !== ticket \|\| fileRef\.current !== selectedVideo/)
+  assert.match(source, /const selectedGeneration = subtitleGenerationRef\.current/)
+  assert.match(source, /subtitleReadTicketRef\.current !== ticket[\s\S]*fileRef\.current !== selectedVideo[\s\S]*subtitleGenerationRef\.current !== selectedGeneration/)
   assert.match(source, /event\.type === 'inspect_start'/)
-  assert.match(source, /nativeDropInspections\.current\.set\(event\.inspection_id, fileRef\.current\)/)
-  assert.match(source, /fileRef\.current !== inspectedVideo/)
+  assert.match(source, /nativeDropInspections\.current\.set\(event\.inspection_id, \{[\s\S]*video: fileRef\.current,[\s\S]*subtitleGeneration: subtitleGenerationRef\.current/)
+  assert.match(source, /nativeDropInspectionStillCurrent\([\s\S]*inspection,[\s\S]*fileRef\.current,[\s\S]*subtitleGenerationRef\.current/)
   assert.doesNotMatch(source, /registerNativeDropPaths|registerNativeSubtitlePath/)
   assert.doesNotMatch(source, /event\.paths/)
 })

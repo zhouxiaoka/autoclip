@@ -7,6 +7,7 @@ Web/Docker and legacy uploads keep the managed ``raw/input.*`` contract.
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import stat
 import sys
@@ -37,6 +38,8 @@ VIDEO_SUFFIXES = frozenset(VIDEO_EXTENSION_ORDER)
 SOURCE_LINK_NAME = "source-link.json"
 SOURCE_LINK_SCHEMA = 1
 SUBTITLE_MAX_BYTES = 2 * 1024 * 1024
+SOURCE_TRANSITION_NAME = "source-transition.json"
+SOURCE_TRANSITION_DIR = ".source-transition"
 
 
 class SourceReferenceError(FileNotFoundError):
@@ -49,6 +52,10 @@ class LinkedSourceMissing(SourceReferenceError):
 
 class LinkedSourceChanged(SourceReferenceError):
     code = "source_changed"
+
+
+class InvalidSubtitle(SourceReferenceError):
+    code = "subtitle_invalid"
 
 
 def strip_windows_verbatim_prefix(value: str | Path) -> str:
@@ -69,6 +76,14 @@ def _project_directory(project_id: str) -> Path:
 
 def source_link_path(project_id: str) -> Path:
     return _project_directory(project_id) / "raw" / SOURCE_LINK_NAME
+
+
+def source_transition_path(project_id: str) -> Path:
+    return _project_directory(project_id) / "metadata" / SOURCE_TRANSITION_NAME
+
+
+def source_transition_backup_dir(project_id: str) -> Path:
+    return _project_directory(project_id) / "metadata" / SOURCE_TRANSITION_DIR
 
 
 def project_subtitle_path(project_id: str) -> Path:
@@ -115,42 +130,74 @@ def fingerprint(path: str | Path) -> dict[str, int | str]:
 def sibling_subtitle(source: str | Path) -> Path | None:
     media = Path(source)
     try:
-        matches = [
-            entry
-            for entry in media.parent.iterdir()
-            if entry.is_file()
-            and entry.suffix.lower() == ".srt"
-            and entry.stem.casefold() == media.stem.casefold()
-        ]
-    except OSError:
+        canonical_parent = media.resolve(strict=True).parent
+        matches = []
+        for entry in media.parent.iterdir():
+            if (
+                entry.suffix.lower() != ".srt"
+                or entry.stem.casefold() != media.stem.casefold()
+            ):
+                continue
+            try:
+                if entry.is_file() and entry.resolve(strict=True).parent == canonical_parent:
+                    matches.append(entry)
+            except (OSError, RuntimeError):
+                continue
+    except (OSError, RuntimeError):
         return None
     return sorted(matches, key=lambda path: (path.stem != media.stem, path.name.casefold()))[0] if matches else None
 
 
 def read_subtitle_bytes(path: str | Path) -> bytes:
-    """Read at most the supported SRT size plus one byte, including if the file grows."""
+    """Read and normalize a bounded, structurally usable SRT file."""
+    from backend.services.studio.subtitle_codec import (
+        SUBTITLE_MAX_BYTES as CODEC_SUBTITLE_MAX_BYTES,
+        SubtitleTooLarge,
+        SubtitleValidationError,
+        normalize_subtitle_bytes,
+    )
+
     try:
         with Path(path).open("rb") as stream:
-            data = stream.read(SUBTITLE_MAX_BYTES + 1)
+            data = stream.read(min(SUBTITLE_MAX_BYTES, CODEC_SUBTITLE_MAX_BYTES) + 1)
     except OSError as error:
         raise SourceReferenceError("subtitle file is unreadable") from error
-    if not data or len(data) > SUBTITLE_MAX_BYTES:
-        raise SourceReferenceError("subtitle is empty or too large")
-    return data
+    try:
+        return normalize_subtitle_bytes(data, max_bytes=SUBTITLE_MAX_BYTES)
+    except SubtitleTooLarge as error:
+        raise SourceReferenceError("subtitle is empty or too large") from error
+    except SubtitleValidationError as error:
+        raise InvalidSubtitle("subtitle is invalid") from error
 
 
-def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
+def atomic_write_bytes(path: Path, payload: bytes, *, mode: int = 0o600) -> None:
+    """Atomically replace one project-private file and flush it before publication."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
-        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-            json.dump(payload, stream, ensure_ascii=False, indent=2)
+        descriptor = os.open(
+            temporary,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0),
+            mode,
+        )
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    atomic_write_bytes(
+        path,
+        json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8"),
+    )
+
+
+def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
+    atomic_write_json(path, payload)
 
 
 def write_source_link(
@@ -201,6 +248,45 @@ def read_source_link(project_id: str) -> dict[str, Any] | None:
     return payload
 
 
+def transition_blocks_resolution(project_id: str) -> bool:
+    """Fail closed while a source switch is only partially published."""
+    path = source_transition_path(project_id)
+    if not path.is_file():
+        return False
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    return not isinstance(payload, dict) or payload.get("phase") != "db_committed"
+
+
+def input_snapshot_token(project_id: str, video: str | Path, subtitle: str | Path | None) -> str:
+    """Hash the exact local input pair without exposing its path in public responses."""
+    digest = hashlib.sha256()
+    link = source_link_path(project_id)
+    try:
+        if link.is_file():
+            digest.update(link.read_bytes())
+    except OSError:
+        digest.update(b"link-unreadable")
+    for value in (video, subtitle):
+        if value is None:
+            digest.update(b"\0none")
+            continue
+        path = Path(value)
+        try:
+            info = path.stat()
+            digest.update(
+                f"\0{info.st_size}\0{getattr(info, 'st_mtime_ns', int(info.st_mtime * 1_000_000_000))}".encode()
+            )
+            if subtitle is not None and path == Path(subtitle):
+                with path.open("rb") as stream:
+                    digest.update(stream.read(SUBTITLE_MAX_BYTES + 1))
+        except OSError:
+            digest.update(b"\0missing")
+    return digest.hexdigest()
+
+
 def _managed_source(raw: Path) -> Path | None:
     if not raw.is_dir():
         return None
@@ -215,26 +301,30 @@ def _managed_source(raw: Path) -> Path | None:
 
 
 def resolve_source(project_id: str, *, verify: bool = True) -> Path:
-    """Return managed ``raw/input.*`` first, otherwise the validated linked desktop source."""
+    """Return the link record when present, otherwise the managed ``raw/input.*`` source."""
+    if transition_blocks_resolution(project_id):
+        raise SourceReferenceError("source transition is incomplete")
     raw = _project_directory(project_id) / "raw"
+    linked = read_source_link(project_id)
+    if linked is not None:
+        try:
+            media = canonical_media_file(linked["path"])
+        except SourceReferenceError as error:
+            raise LinkedSourceMissing("linked source file is missing or inaccessible") from error
+        if verify:
+            current = fingerprint(media)
+            if current["size"] != linked.get("size") or current["mtime_ns"] != linked.get("mtime_ns"):
+                raise LinkedSourceChanged("linked source file changed")
+        return media
     managed = _managed_source(raw)
     if managed is not None:
         return managed
-    linked = read_source_link(project_id)
-    if linked is None:
-        raise FileNotFoundError(f"项目 {project_id} 没有源视频")
-    try:
-        media = canonical_media_file(linked["path"])
-    except SourceReferenceError as error:
-        raise LinkedSourceMissing("linked source file is missing or inaccessible") from error
-    if verify:
-        current = fingerprint(media)
-        if current["size"] != linked.get("size") or current["mtime_ns"] != linked.get("mtime_ns"):
-            raise LinkedSourceChanged("linked source file changed")
-    return media
+    raise FileNotFoundError(f"项目 {project_id} 没有源视频")
 
 
 def resolve_subtitle(project_id: str, source: str | Path | None = None) -> Path | None:
+    if transition_blocks_resolution(project_id):
+        raise SourceReferenceError("source transition is incomplete")
     project = _project_directory(project_id)
     explicit = [project / "raw" / "input.srt", project / "metadata" / "input.srt"]
     for path in explicit:
@@ -266,21 +356,30 @@ def project_inputs(project_id: str, *, verify_linked: bool = True) -> tuple[Path
 __all__ = [
     "LinkedSourceChanged",
     "LinkedSourceMissing",
+    "InvalidSubtitle",
     "SOURCE_LINK_NAME",
+    "SOURCE_TRANSITION_DIR",
+    "SOURCE_TRANSITION_NAME",
     "SUBTITLE_MAX_BYTES",
     "SourceReferenceError",
     "VIDEO_SUFFIXES",
     "canonical_media_file",
     "clear_source_link",
     "fingerprint",
+    "input_snapshot_token",
     "project_inputs",
     "project_subtitle_path",
     "read_source_link",
     "read_subtitle_bytes",
     "resolve_source",
     "resolve_subtitle",
+    "source_transition_backup_dir",
+    "source_transition_path",
     "sibling_subtitle",
     "source_link_path",
     "strip_windows_verbatim_prefix",
+    "transition_blocks_resolution",
+    "atomic_write_bytes",
+    "atomic_write_json",
     "write_source_link",
 ]

@@ -1,9 +1,13 @@
 """Desktop in-place imports, sibling SRT matching, and linked-source recovery."""
 from __future__ import annotations
 
+import asyncio
 import json
+import os
 import re
+import threading
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 from fastapi import FastAPI
@@ -90,6 +94,31 @@ def test_chinese_case_insensitive_srt(tmp_path):
     assert source_resolver.sibling_subtitle(video) == subtitle
 
 
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_bomless_utf16_sibling_is_canonicalized_for_queue(root, tmp_path, encoding):
+    video = tmp_path / "无BOM视频.FLV"
+    subtitle = tmp_path / "无BOM视频.SRT"
+    video.write_bytes(b"video")
+    subtitle.write_bytes("1\n00:00:00,000 --> 00:00:01,000\n中文字幕\n".encode(encoding))
+    import_queue.create_batch(**queue_payload(video))
+
+    item = import_queue.link_source("native-item", video)
+    stored = import_queue.item_directory(item["id"]) / item["subtitle_rel"]
+    assert "中文字幕" in stored.read_text(encoding="utf-8")
+    assert import_queue.public_item(item)["subtitle_origin"] == "attached_sibling"
+
+
+def test_invalid_manual_subtitle_keeps_the_invalid_subtitle_error(root, tmp_path):
+    video = tmp_path / "manual.flv"
+    video.write_bytes(b"video")
+    import_queue.create_batch(**queue_payload(video))
+
+    with pytest.raises(import_queue.QueueInvalid) as caught:
+        import_queue.link_source("native-item", video, b"not an srt")
+
+    assert caught.value.code == "queue_invalid"
+
+
 def test_windows_verbatim_prefix_branch_with_scoped_platform(monkeypatch):
     monkeypatch.setattr(source_resolver.sys, "platform", "win32")
     assert source_resolver.strip_windows_verbatim_prefix(r"\\?\C:\媒体\片段.flv") == r"C:\媒体\片段.flv"
@@ -174,7 +203,9 @@ def test_linked_source_handoff_creates_project_pointer_without_raw_video_copy(ro
     assert link and link["path"] == str(video.resolve())
     assert link["subtitle_origin"] == "attached_sibling"
     with SessionLocal() as db:
-        assert (db.get(Project, project_id).processing_config or {}).get("source_kind") == "linked"
+        project = db.get(Project, project_id)
+        assert (project.processing_config or {}).get("source_kind") == "linked"
+        assert (project.project_metadata or {}).get("source_kind") == "linked"
 
 
 def test_public_project_and_studio_apis_hide_linked_source_path(root, tmp_path):
@@ -231,6 +262,57 @@ def test_public_project_and_studio_apis_hide_linked_source_path(root, tmp_path):
     detail = responses["project detail"].json()
     assert detail["source_file"] == video.name
     assert detail["video_path"] == video.name
+    private_metadata = client.get(
+        f"/api/v1/projects/{project_id}/files/{source_resolver.SOURCE_LINK_NAME}"
+    )
+    assert private_metadata.status_code == 404
+    assert_public_response_hides_linked_source(private_metadata, video)
+    transition = source_resolver.source_transition_path(project_id)
+    transition.write_text('{"phase":"prepared"}', encoding="utf-8")
+    private_variants = [
+        "SOURCE-LINK.JSON",
+        r"raw\SOURCE-LINK.JSON",
+        r"metadata\source-transition.json",
+        r"..\metadata\source-transition.json",
+        r".\.source-transition.bak",
+        "raw/SOURCE-LINK.JSON",
+        "metadata/source-transition.json",
+        source_resolver.SOURCE_TRANSITION_NAME,
+    ]
+    for variant in private_variants:
+        response = client.get(f"/api/v1/projects/{project_id}/files/{quote(variant, safe='')}")
+        assert response.status_code == 404, (variant, response.text)
+        assert_public_response_hides_linked_source(response, video)
+    transition.unlink()
+    public_subtitle = client.get(f"/api/v1/projects/{project_id}/files/input.srt")
+    assert public_subtitle.status_code == 200
+    assert "字幕" in public_subtitle.text
+    tampered = client.put(
+        f"/api/v1/projects/{project_id}",
+        json={"settings": {"source_kind": "managed", "user_setting": "kept"}},
+    )
+    assert tampered.status_code == 200
+    assert tampered.json()["source_file"] == video.name
+    assert tampered.json()["video_path"] == video.name
+    assert_public_response_hides_linked_source(tampered, video)
+    with SessionLocal() as db:
+        project = db.get(Project, project_id)
+        assert (project.processing_config or {})["source_kind"] == "linked"
+        assert (project.processing_config or {})["user_setting"] == "kept"
+        assert (project.project_metadata or {})["source_kind"] == "linked"
+    original_video = video.read_bytes()
+    video.write_bytes(original_video + b"changed")
+    try:
+        with SessionLocal() as db:
+            project = db.get(Project, project_id)
+            project.status = ProjectStatus.FAILED
+            db.commit()
+        changed = client.post(f"/api/v1/projects/{project_id}/process")
+        assert changed.status_code == 400
+        assert_public_response_hides_linked_source(changed, video)
+    finally:
+        video.write_bytes(original_video)
+        source_resolver.write_source_link(project_id, video, subtitle_origin="attached_sibling")
     source_resolver.source_link_path(project_id).unlink()
     detail_without_sidecar = client.get(f"/api/v1/projects/{project_id}")
     assert detail_without_sidecar.status_code == 200
@@ -332,6 +414,85 @@ def test_process_and_retry_dispatch_the_verified_linked_video_and_subtitle_pair(
         assert kwargs["input_video_path"] == str(video.resolve())
         assert kwargs["input_srt_path"] == expected_subtitle
         assert "linked video" not in str(kwargs).lower()
+
+
+@pytest.mark.parametrize("endpoint", ["process", "retry"])
+def test_process_and_retry_reject_a_linked_source_switch_during_preflight(
+    endpoint, root, tmp_path, monkeypatch
+):
+    Base.metadata.create_all(bind=engine)
+    first = tmp_path / "first.FLV"
+    second = tmp_path / "second.FLV"
+    first_srt = tmp_path / "first.SRT"
+    second_srt = tmp_path / "second.SRT"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    first_srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nfirst\n", encoding="utf-8")
+    second_srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nsecond\n", encoding="utf-8")
+    item_id = f"retry-race-{endpoint}"
+    import_queue.create_batch(**queue_payload(first, item_id=item_id))
+    import_queue.link_source(item_id, first)
+    item = import_queue.get_item(item_id)
+    project_id, _ = import_queue._ensure_project(item, import_queue._preferences(item))
+    with SessionLocal() as db:
+        project = db.get(Project, project_id)
+        project.status = ProjectStatus.FAILED
+        db.commit()
+
+    import backend.api.v1.projects as projects_api
+    from backend.api.v1 import transcription_gate as transcription_gate_module
+    from backend.pipeline import runner
+
+    entered = threading.Event()
+    release = threading.Event()
+
+    async def gate_for_project(_project_id):
+        return None
+
+    async def gate_for_paths(path, _subtitle):
+        if Path(path) == first.resolve():
+            entered.set()
+            await asyncio.to_thread(release.wait, 5)
+
+    dispatched = []
+    monkeypatch.setattr(transcription_gate_module, "for_project", gate_for_project)
+    monkeypatch.setattr(projects_api, "_transcription_gate", gate_for_paths)
+    monkeypatch.setattr(
+        runner,
+        "submit_video_pipeline_task",
+        lambda **kwargs: dispatched.append(kwargs) or {
+            "success": True,
+            "task_id": "race-task",
+            "celery_task_id": "race-celery",
+        },
+    )
+    app = FastAPI()
+    app.include_router(projects_api.router, prefix="/api/v1/projects")
+    client = TestClient(app, raise_server_exceptions=False)
+    result = {}
+
+    def request_retry():
+        result["response"] = client.post(f"/api/v1/projects/{project_id}/{endpoint}")
+
+    worker = threading.Thread(target=request_retry)
+    worker.start()
+    assert entered.wait(5)
+    with import_queue._transaction() as conn:
+        conn.execute("UPDATE items SET status='blocked' WHERE id=?", (item_id,))
+    import_queue.link_source(item_id, second, second_srt.read_bytes())
+    import_queue._ensure_project(
+        import_queue.get_item(item_id),
+        import_queue._preferences(import_queue.get_item(item_id)),
+    )
+    release.set()
+    worker.join(10)
+
+    assert not worker.is_alive()
+    assert result["response"].status_code == 409, result["response"].text
+    assert dispatched == []
+    link = source_resolver.read_source_link(project_id)
+    assert link and Path(link["path"]) == second.resolve()
+    assert "second" in (store.directory(project_id) / "raw" / "input.srt").read_text(encoding="utf-8")
 
 
 def test_legacy_source_file_project_keeps_absolute_path_contract(root):
@@ -518,6 +679,38 @@ def test_internal_link_endpoint_rejects_oversized_srt_without_accepting_item(
     assert_public_response_hides_linked_source(response, video)
 
 
+def test_internal_link_endpoint_rejects_invalid_srt_without_locale_dependency(
+    root, tmp_path, monkeypatch
+):
+    video = tmp_path / "invalid-subtitle.flv"
+    subtitle = tmp_path / "invalid-subtitle.srt"
+    video.write_bytes(b"video")
+    subtitle.write_bytes(b"not an srt")
+    import_queue.create_batch(**queue_payload(video))
+    app = FastAPI()
+    app.include_router(internal_imports.router)
+    client = TestClient(app)
+    monkeypatch.setattr(internal_imports, "_loopback", lambda _request: True)
+    monkeypatch.setattr(launch_token, "_token", "desktop-secret")
+
+    response = client.post(
+        "/internal/import/link-sources",
+        json={
+            "items": [{
+                "item_id": "native-item",
+                "video_path": str(video),
+                "subtitle_path": str(subtitle),
+            }]
+        },
+        headers={"X-Autoclip-Local-Token": "desktop-secret"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "subtitle_invalid"
+    assert import_queue.get_item("native-item")["status"] == "needs_source"
+    assert_public_response_hides_linked_source(response, video)
+
+
 def test_internal_link_endpoint_does_not_forward_private_path_on_os_error(root, tmp_path, monkeypatch):
     video = tmp_path / "private 绝对路径 视频.FLV"
     video.write_bytes(b"video")
@@ -647,6 +840,108 @@ def test_mapped_subtitles_follow_frame_aligned_output_order(tmp_path):
     assert [cue.text for cue in cues] == ["late", "early"]
     assert cues[0].start.ordinal == round((offsets[0][2] + 2.0) * 1000)
     assert cues[1].start.ordinal == round((offsets[1][2] + 0.5) * 1000)
+
+
+def test_linked_content_analysis_ignores_unrelated_external_input_srt(
+    root, tmp_path
+):
+    from backend.services.studio.jobs_parts import content_analysis
+
+    Base.metadata.create_all(bind=engine)
+    linked_id = "content-linked-srt"
+    linked_raw = store.directory(linked_id) / "raw"
+    linked_raw.mkdir(parents=True)
+    video = tmp_path / "movie.mp4"
+    unrelated = tmp_path / "input.srt"
+    video.write_bytes(b"video")
+    unrelated.write_text("1\n00:00:00,000 --> 00:00:01,000\nunrelated\n", encoding="utf-8")
+    source_resolver.write_source_link(linked_id, video)
+    with SessionLocal() as db:
+        project = db.get(Project, linked_id)
+        if project is not None:
+            db.delete(project)
+            db.commit()
+        db.add(Project(
+            id=linked_id,
+            name="Linked subtitle boundary",
+            video_path=str(video),
+            processing_config={"source_kind": "linked"},
+            project_metadata={"source_kind": "linked"},
+        ))
+        db.commit()
+    assert content_analysis._resolve_project_srt(linked_id, video) is None
+
+    managed_id = "content-managed-srt"
+    managed_raw = store.directory(managed_id) / "raw"
+    managed_raw.mkdir(parents=True)
+    managed_video = managed_raw / "input.mp4"
+    managed_srt = managed_raw / "input.srt"
+    managed_video.write_bytes(b"video")
+    managed_srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nmanaged\n", encoding="utf-8")
+    with SessionLocal() as db:
+        project = db.get(Project, managed_id)
+        if project is not None:
+            db.delete(project)
+            db.commit()
+        db.add(Project(
+            id=managed_id,
+            name="Managed subtitle fallback",
+            video_path=str(managed_video),
+            processing_config={"source_kind": "managed"},
+            project_metadata={"source_kind": "managed"},
+        ))
+        db.commit()
+    assert content_analysis._resolve_project_srt(managed_id, managed_video) == managed_srt
+
+
+def test_linked_content_analysis_reads_bomless_utf16_project_subtitle(root, tmp_path):
+    from backend.services.studio.jobs_parts import content_analysis
+    from backend.utils.text_processor import TextProcessor
+
+    Base.metadata.create_all(bind=engine)
+    project_id = "content-linked-bomless-utf16"
+    raw = store.directory(project_id) / "raw"
+    raw.mkdir(parents=True)
+    video = tmp_path / "movie.mp4"
+    subtitle = raw / "input.srt"
+    video.write_bytes(b"video")
+    subtitle.write_bytes("1\n00:00:00,000 --> 00:00:01,000\n中文字幕\n".encode("utf-16-le"))
+    source_resolver.write_source_link(project_id, video, subtitle_origin="attached")
+    with SessionLocal() as db:
+        project = db.get(Project, project_id)
+        if project is not None:
+            db.delete(project)
+            db.commit()
+        db.add(Project(
+            id=project_id,
+            name="BOM-less linked subtitle",
+            video_path=str(video),
+            processing_config={"source_kind": "linked"},
+            project_metadata={"source_kind": "linked"},
+        ))
+        db.commit()
+
+    assert content_analysis._resolve_project_srt(project_id, video) == subtitle
+    assert TextProcessor.parse_srt(subtitle)[0]["text"] == "中文字幕"
+
+
+def test_sibling_subtitle_ignores_symlink_escaping_the_video_directory(tmp_path):
+    source_dir = tmp_path / "source"
+    external_dir = tmp_path / "external"
+    source_dir.mkdir()
+    external_dir.mkdir()
+    video = source_dir / "movie.mp4"
+    external = external_dir / "movie.srt"
+    link = source_dir / "movie.srt"
+    video.write_bytes(b"video")
+    external.write_text("1\n00:00:00,000 --> 00:00:01,000\noutside\n", encoding="utf-8")
+    try:
+        os.symlink(external, link)
+    except OSError as error:
+        pytest.skip(f"symlink unavailable: {error}")
+
+    assert source_resolver.sibling_subtitle(video) is None
+    assert import_queue._sibling_subtitle(video) is None
 
 
 def test_planning_sentinel_distinguishes_omitted_srt_from_explicit_none(tmp_path):

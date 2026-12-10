@@ -34,31 +34,76 @@ def _linked_project_inputs(project):
     """Resolve the exact linked (video, subtitle) pair, or ``None`` for legacy projects."""
     from backend.services.studio import source_resolver
 
-    config = getattr(project, "processing_config", None) or {}
+    if ProjectService.project_source_kind(project) != "linked":
+        return None
     project_id = str(project.id)
-    try:
-        has_link = source_resolver.source_link_path(project_id).is_file()
-    except OSError:
-        has_link = True
-    queue_linked_owner = isinstance(config.get("batch_import_queue"), dict)
-    source_kind = config.get("source_kind")
-    if source_kind == "managed":
-        return None
-    if source_kind != "linked" and not has_link and not queue_linked_owner:
-        return None
     try:
         return source_resolver.project_inputs(project_id)
     except (FileNotFoundError, OSError, ValueError, source_resolver.SourceReferenceError) as error:
         raise HTTPException(status_code=400, detail="linked video is missing or changed") from error
 
 
+def _refreshed_project(project_service: ProjectService, project_id: str):
+    project = project_service.get(project_id)
+    database = getattr(project_service, "db", None)
+    if project is not None and database is not None:
+        database.refresh(project)
+    return project
+
+
+def _project_dispatch_paths(project) -> tuple[str, str | None, str]:
+    """Resolve one dispatch pair and its in-memory source/subtitle fingerprint."""
+    from backend.services.studio import source_resolver
+
+    linked_inputs = _linked_project_inputs(project)
+    if linked_inputs is not None:
+        linked_video, linked_subtitle = linked_inputs
+        video_path = str(linked_video)
+        srt_path = str(linked_subtitle) if linked_subtitle is not None else None
+        return video_path, srt_path, source_resolver.input_snapshot_token(
+            str(project.id), linked_video, linked_subtitle,
+        )
+
+    # Legacy/managed projects keep their original path and URL behavior.
+    video_path = project.video_path
+    srt_path = None
+    if project.processing_config and "subtitle_path" in project.processing_config:
+        srt_path = project.processing_config["subtitle_path"]
+    if not video_path or not Path(video_path).exists():
+        raise HTTPException(status_code=400, detail="Video file not found")
+    if not srt_path:
+        srt_file = Path(video_path).parent / "input.srt"
+        srt_path = str(srt_file) if srt_file.exists() else None
+    elif not Path(srt_path).exists():
+        srt_file = Path(video_path).parent / "input.srt"
+        srt_path = str(srt_file) if srt_file.exists() else None
+    return str(video_path), srt_path, source_resolver.input_snapshot_token(
+        str(project.id), video_path, srt_path,
+    )
+
+
 async def _stage_for_gate(video_file: UploadFile, *, srt_file: Optional[UploadFile] = None):
-    """Run the import gate; returns the staged upload path when the file had to be probed, else None."""
+    """Run the import gate and return both the staged video and canonical subtitle bytes."""
+    from backend.services.studio.subtitle_codec import SubtitleValidationError, normalize_subtitle_bytes
+
     subtitle_bytes = await srt_file.read() if srt_file is not None else None
+    if subtitle_bytes is not None:
+        try:
+            subtitle_bytes = normalize_subtitle_bytes(subtitle_bytes)
+        except SubtitleValidationError:
+            # Preserve the existing import contract: an unusable attached SRT is
+            # treated as absent by the gate, which then applies ASR readiness.
+            pass
     if srt_file is not None:
-        await srt_file.seek(0)  # The accepted upload is persisted later from these same bytes.
-    return await stage_for_gate(video_file, b'', Path(video_file.filename or '').suffix.lower() or '.mp4',
-                                subtitle_bytes=subtitle_bytes, route='content')
+        await srt_file.seek(0)
+    staged = await stage_for_gate(
+        video_file,
+        b'',
+        Path(video_file.filename or '').suffix.lower() or '.mp4',
+        subtitle_bytes=subtitle_bytes,
+        route='content',
+    )
+    return staged, subtitle_bytes
 
 
 from .studio import stage_upload, _stage_for_gate as stage_for_gate  # noqa: E402
@@ -99,7 +144,7 @@ async def upload_files(
         )
         
         # 1.5.7: local Whisper selected but missing/installing and no subtitle -> refuse before creating a project.
-        staged = await _stage_for_gate(video_file, srt_file=srt_file)
+        staged, accepted_subtitle = await _stage_for_gate(video_file, srt_file=srt_file)
 
         # 创建项目 + 落盘。从暂存成功到 move 结束都在同一个 try 里：任何一步失败都删暂存文件（ ）。
         try:
@@ -148,9 +193,9 @@ async def upload_files(
         if srt_file:
             # 用户提供了字幕文件
             srt_path = raw_dir / "input.srt"
-            with open(srt_path, "wb") as f:
-                content = await srt_file.read()
-                f.write(content)
+            from backend.services.studio.source_resolver import atomic_write_bytes
+
+            atomic_write_bytes(srt_path, accepted_subtitle or b"")
             logger.info(f"用户提供的字幕文件已保存: {srt_path}")
         
         # 启动单内核异步导入任务
@@ -383,45 +428,35 @@ async def start_processing(
 ):
     """Start processing a project using Celery task queue."""
     try:
-        # 获取项目信息
-        project = project_service.get(project_id)
-        if not project:
-            raise HTTPException(status_code=404, detail="Project not found")
-        
-        # 检查项目状态
-        if project.status.value not in ["pending", "failed"]:
-            raise HTTPException(status_code=400, detail="Project is not in pending or failed status")
-        
-        linked_inputs = _linked_project_inputs(project)
-        if linked_inputs is not None:
-            linked_video, linked_subtitle = linked_inputs
-            video_path = str(linked_video)
-            srt_path = str(linked_subtitle) if linked_subtitle is not None else None
-        else:
-            # Legacy/managed projects keep their original path and URL behavior.
-            video_path = project.video_path
-            srt_path = None
-            if project.processing_config and "subtitle_path" in project.processing_config:
-                srt_path = project.processing_config["subtitle_path"]
-            if not video_path or not Path(video_path).exists():
-                raise HTTPException(status_code=400, detail="Video file not found")
-            if not srt_path:
-                srt_file = Path(video_path).parent / "input.srt"
-                srt_path = str(srt_file) if srt_file.exists() else None
-            elif not Path(srt_path).exists():
-                srt_file = Path(video_path).parent / "input.srt"
-                srt_path = str(srt_file) if srt_file.exists() else None
+        from backend.services.studio import store
+
+        with store.project_lock(project_id):
+            project = _refreshed_project(project_service, project_id)
+            if not project:
+                raise HTTPException(status_code=404, detail="Project not found")
+            if project.status.value not in ["pending", "failed"]:
+                raise HTTPException(status_code=400, detail="Project is not in pending or failed status")
+            video_path, srt_path, input_token = _project_dispatch_paths(project)
 
         await _transcription_gate(video_path, srt_path)
 
         from backend.pipeline.runner import submit_video_pipeline_task
 
-        dispatched = submit_video_pipeline_task(
-            project_id=project_id,
-            input_video_path=str(video_path),
-            input_srt_path=str(srt_path) if srt_path else None,
-            mark_project_processing=True,
-        )
+        with store.project_lock(project_id):
+            project = _refreshed_project(project_service, project_id)
+            if not project:
+                raise HTTPException(status_code=404, detail="Project not found")
+            if project.status.value not in ["pending", "failed"]:
+                raise HTTPException(status_code=400, detail="Project is not in pending or failed status")
+            current_video, current_srt, current_token = _project_dispatch_paths(project)
+            if current_token != input_token:
+                raise HTTPException(status_code=409, detail="source changed during preflight")
+            dispatched = submit_video_pipeline_task(
+                project_id=project_id,
+                input_video_path=str(current_video),
+                input_srt_path=str(current_srt) if current_srt else None,
+                mark_project_processing=True,
+            )
         if not dispatched.get("success"):
             code = 409 if dispatched.get("skipped") else 429 if dispatched.get("busy") else 500
             raise HTTPException(status_code=code, detail=dispatched.get("error") or "队列提交失败")
@@ -448,30 +483,50 @@ async def retry_processing(
 ):
     """Retry processing a project from the beginning."""
     try:
-        # 获取项目信息
-        project = project_service.get(project_id)
-        if not project:
-            raise HTTPException(status_code=404, detail="Project not found")
-        
-        # 检查项目状态 - 允许失败、完成、处理中和等待中状态重试
-        if project.status.value not in ["failed", "completed", "processing", "pending"]:
-            raise HTTPException(status_code=400, detail="Project is not in failed, completed, processing, or pending status")
+        from backend.services.studio import store
+
+        with store.project_lock(project_id):
+            project = _refreshed_project(project_service, project_id)
+            if not project:
+                raise HTTPException(status_code=404, detail="Project not found")
+            if project.status.value not in ["failed", "completed", "processing", "pending"]:
+                raise HTTPException(status_code=400, detail="Project is not in failed, completed, processing, or pending status")
+            linked_inputs = _linked_project_inputs(project)
+            linked_token = None
+            if linked_inputs is not None:
+                from backend.services.studio import source_resolver
+
+                linked_video, linked_subtitle = linked_inputs
+                linked_token = source_resolver.input_snapshot_token(project_id, linked_video, linked_subtitle)
         from backend.api.v1 import transcription_gate
         await transcription_gate.for_project(project_id)  # gate before touching project status, off the loop
 
-        linked_inputs = _linked_project_inputs(project)
         if linked_inputs is not None:
-            linked_video, linked_subtitle = linked_inputs
             linked_subtitle_path = str(linked_subtitle) if linked_subtitle is not None else None
             await _transcription_gate(linked_video, linked_subtitle_path)
             from backend.pipeline.runner import submit_video_pipeline_task
 
-            dispatched = submit_video_pipeline_task(
-                project_id=project_id,
-                input_video_path=str(linked_video),
-                input_srt_path=linked_subtitle_path,
-                mark_project_processing=True,
-            )
+            with store.project_lock(project_id):
+                current_project = _refreshed_project(project_service, project_id)
+                if not current_project:
+                    raise HTTPException(status_code=404, detail="Project not found")
+                current_inputs = _linked_project_inputs(current_project)
+                if current_inputs is None:
+                    raise HTTPException(status_code=409, detail="source changed during preflight")
+                from backend.services.studio import source_resolver
+
+                current_video, current_subtitle = current_inputs
+                current_token = source_resolver.input_snapshot_token(
+                    project_id, current_video, current_subtitle,
+                )
+                if current_token != linked_token:
+                    raise HTTPException(status_code=409, detail="source changed during preflight")
+                dispatched = submit_video_pipeline_task(
+                    project_id=project_id,
+                    input_video_path=str(current_video),
+                    input_srt_path=str(current_subtitle) if current_subtitle is not None else None,
+                    mark_project_processing=True,
+                )
             if not dispatched.get("success"):
                 code = 409 if dispatched.get("skipped") else 429 if dispatched.get("busy") else 500
                 raise HTTPException(status_code=code, detail=dispatched.get("error") or "队列提交失败")
@@ -482,6 +537,14 @@ async def retry_processing(
                 "celery_task_id": dispatched["celery_task_id"],
                 "status": "processing",
             }
+
+        with store.project_lock(project_id):
+            current_project = _refreshed_project(project_service, project_id)
+            if current_project is None:
+                raise HTTPException(status_code=404, detail="Project not found")
+            if _linked_project_inputs(current_project) is not None:
+                raise HTTPException(status_code=409, detail="source changed during preflight")
+            project = current_project
 
         # 获取文件路径并重新提交任务
         from ...core.path_utils import get_project_raw_directory
@@ -775,6 +838,43 @@ async def generate_project_thumbnail(
         raise HTTPException(status_code=500, detail=f"生成缩略图失败: {str(e)}")
 
 
+def _private_project_file_name(name: str) -> bool:
+    from backend.services.studio.source_resolver import (
+        SOURCE_LINK_NAME,
+        SOURCE_TRANSITION_DIR,
+        SOURCE_TRANSITION_NAME,
+    )
+
+    private_names = {
+        SOURCE_LINK_NAME.casefold(),
+        SOURCE_TRANSITION_NAME.casefold(),
+    }
+    transition_prefix = SOURCE_TRANSITION_DIR.casefold()
+    for part in name.replace("\\", "/").split("/"):
+        folded = part.casefold()
+        if folded in private_names or folded.startswith(transition_prefix):
+            return True
+    return False
+
+
+def _validated_project_file_name(filename: str) -> str:
+    from pathlib import Path
+
+    if (
+        not filename
+        or "\x00" in filename
+        or "/" in filename
+        or "\\" in filename
+        or ".." in filename
+        or (len(filename) >= 2 and filename[1] == ":" and filename[0].isalpha())
+        or Path(filename).name != filename
+        or Path(filename).is_absolute()
+        or _private_project_file_name(filename)
+    ):
+        raise HTTPException(status_code=404, detail="File not found")
+    return filename
+
+
 @router.get("/{project_id}/files/{filename}")
 async def get_project_file(
     project_id: str,
@@ -786,21 +886,36 @@ async def get_project_file(
         from pathlib import Path
         import json
         from fastapi.responses import FileResponse
+        filename = _validated_project_file_name(filename)
         
         # 构建文件路径 - 使用正确的项目目录路径
         from ...core.path_utils import get_project_directory
-        project_root = get_project_directory(project_id)
+        project_root = Path(get_project_directory(project_id)).resolve(strict=False)
         
         # 尝试多个可能的路径
-        possible_paths = [
-            project_root / "raw" / filename,  # 原始文件
-            project_root / "metadata" / filename,  # 元数据文件
-            project_root / filename,  # 直接在项目根目录
+        possible_directories = [
+            project_root / "raw",
+            project_root / "metadata",
+            project_root,
         ]
         
         file_path = None
-        for path in possible_paths:
-            if path.exists():
+        for directory in possible_directories:
+            boundary = directory.resolve(strict=False)
+            try:
+                relative_boundary = boundary.relative_to(project_root)
+            except ValueError:
+                continue
+            if _private_project_file_name(str(relative_boundary)):
+                continue
+            path = (boundary / filename).resolve(strict=False)
+            try:
+                relative = path.relative_to(boundary)
+            except ValueError:
+                continue
+            if _private_project_file_name(str(relative)) or _private_project_file_name(path.name):
+                continue
+            if path.is_file():
                 file_path = path
                 break
         

@@ -19,6 +19,23 @@ export type NativeSubtitleSelection = {
   name: string
 }
 
+export type NativeDropInspection = {
+  video: File | null
+  subtitleGeneration: number
+}
+
+export function nativeDropInspectionStillCurrent(
+  inspection: NativeDropInspection | undefined,
+  currentVideo: File | null,
+  currentGeneration: number,
+): boolean {
+  return Boolean(
+    inspection
+    && inspection.video === currentVideo
+    && inspection.subtitleGeneration === currentGeneration,
+  )
+}
+
 export function nativeDesktopAvailable(): boolean {
   return typeof window !== 'undefined' && Boolean(
     (window as any).__TAURI__ || (window as any).__TAURI_INTERNALS__,

@@ -26,6 +26,12 @@ STEP_ARTIFACTS: tuple[tuple[str, str], ...] = (
 RESUMED_FROM_VALUES = ('none', 'subtitle', 'step1', 'step2', 'step3', 'step4')
 
 
+def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
+    from backend.services.studio.source_resolver import atomic_write_json
+
+    atomic_write_json(Path(path), payload)
+
+
 def source_fingerprint(video: Path) -> dict[str, Any]:
     video = Path(video)
     st = video.stat()
@@ -131,7 +137,7 @@ def write_stamp(metadata_dir: Path, *, video: Path, prompt_files: dict | None = 
         stamp['srt_origin'] = prev['srt_origin']
     if extra:
         stamp.update(extra)
-    (metadata_dir / STAMP_NAME).write_text(json.dumps(stamp, ensure_ascii=False, indent=2), encoding='utf-8')
+    _write_json_atomic(metadata_dir / STAMP_NAME, stamp)
     return stamp
 
 
@@ -150,7 +156,7 @@ def record_srt_origin(metadata_dir: Path, origin: str, *, video: Path | None = N
             stamp['source'] = source_fingerprint(video)
         except OSError:
             pass
-    (metadata_dir / STAMP_NAME).write_text(json.dumps(stamp, ensure_ascii=False, indent=2), encoding='utf-8')
+    _write_json_atomic(metadata_dir / STAMP_NAME, stamp)
     return stamp
 
 
@@ -238,7 +244,7 @@ def write_pause_checkpoint(metadata_dir: Path, reason_code: str) -> dict[str, An
     meta = Path(metadata_dir)
     meta.mkdir(parents=True, exist_ok=True)
     payload = {'reason_code': code, 'schema': 1}
-    (meta / PAUSE_CHECKPOINT_FILE).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding='utf-8')
+    _write_json_atomic(meta / PAUSE_CHECKPOINT_FILE, payload)
     return payload
 
 

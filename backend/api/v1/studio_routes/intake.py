@@ -456,6 +456,17 @@ async def import_visual(
             subtitle_bytes = await subtitle.read(2 * 1024 * 1024 + 1)
             if not subtitle_bytes or len(subtitle_bytes) > 2 * 1024 * 1024:
                 raise HTTPException(422, "字幕文件为空或超过 2 MB")
+            from backend.services.studio.subtitle_codec import (
+                SubtitleValidationError,
+                normalize_subtitle_bytes,
+            )
+
+            try:
+                subtitle_bytes = normalize_subtitle_bytes(subtitle_bytes)
+            except SubtitleValidationError:
+                # Keep the established fallback: preflight treats an unusable
+                # explicit subtitle as absent and applies the normal ASR gate.
+                pass
         finally:
             await subtitle.close()
     staged = None
@@ -551,7 +562,9 @@ async def import_visual(
         raw = s.store.directory(pid) / "raw"
         raw.mkdir(parents=True, exist_ok=True)
         if subtitle_bytes is not None:
-            (raw / "input.srt").write_bytes(subtitle_bytes)
+            from backend.services.studio.source_resolver import atomic_write_bytes
+
+            atomic_write_bytes(raw / "input.srt", subtitle_bytes)
             if not video:
                 # Upload carried an SRT but no local video yet (URL / async Twitch path); still stamp origin.
                 from backend.services.studio import pipeline_resume

@@ -23,12 +23,25 @@ class ContentRunError(AttributedError, RuntimeError):
 
 
 def _resolve_project_srt(project_id, video):
-    """Resolve linked/project subtitles first, then retain the legacy sibling input.srt."""
+    """Resolve project subtitles, retaining sibling input.srt only for managed projects."""
     from backend.services.studio import source_resolver
 
     resolved = source_resolver.resolve_subtitle(project_id, video)
     if resolved is not None:
         return resolved
+    try:
+        from backend.core.database import SessionLocal
+        from backend.models.project import Project
+        from backend.services.project_service import ProjectService
+
+        with SessionLocal() as db:
+            project = db.get(Project, str(project_id))
+            if project is not None and ProjectService.project_source_kind(project) == 'linked':
+                return None
+    except Exception as exc:  # noqa: BLE001 - fail closed when link identity cannot be inspected
+        logger.debug('project source-kind read skipped (%s)', type(exc).__name__)
+        if source_resolver.source_link_path(str(project_id)).is_file():
+            return None
     legacy = Path(video).parent / 'input.srt'
     return legacy if legacy.is_file() else None
 

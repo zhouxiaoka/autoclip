@@ -42,6 +42,39 @@ def _remember_input_origin(project) -> None:
         logger.warning("input origin was not recorded", exc_info=True)
 
 
+def _project_source_kind(project) -> str | None:
+    """Resolve import custody from server-owned markers before mutable settings."""
+    project_id = str(getattr(project, "id", ""))
+    try:
+        from backend.services.studio import source_resolver
+
+        if project_id and source_resolver.source_link_path(project_id).is_file():
+            return "linked"
+    except (OSError, ValueError):
+        return "linked"
+    metadata = getattr(project, "project_metadata", None) or {}
+    kind = metadata.get("source_kind")
+    if kind in {"linked", "managed"}:
+        return kind
+    config = getattr(project, "processing_config", None) or {}
+    if isinstance(config.get("batch_import_queue"), dict):
+        video_path = getattr(project, "video_path", None)
+        if video_path:
+            try:
+                from backend.core.path_utils import get_data_directory
+
+                managed_raw = (get_data_directory() / "projects" / project_id / "raw").resolve(strict=False)
+                Path(video_path).resolve(strict=False).relative_to(managed_raw)
+            except ValueError:
+                return "linked"
+            except (OSError, TypeError):
+                return "linked"
+    kind = config.get("source_kind")
+    if kind in {"linked", "managed"}:
+        return kind
+    return None
+
+
 def _public_video_reference(project) -> Optional[str]:
     """Keep managed-project paths, but never expose a linked source's host path.
 
@@ -56,20 +89,11 @@ def _public_video_reference(project) -> Optional[str]:
     value = str(raw)
     name = Path(value).name
     safe_name = name if name not in {'', '.', '..'} else 'linked-source'
-    config = getattr(project, 'processing_config', None) or {}
-    source_kind = config.get('source_kind')
+    source_kind = _project_source_kind(project)
     if source_kind == 'linked':
         return safe_name
     if source_kind == 'managed':
         return value
-    try:
-        from backend.services.studio import source_resolver
-
-        if source_resolver.source_link_path(str(getattr(project, 'id', ''))).exists():
-            return safe_name
-    except (OSError, ValueError):
-        # A source-link probe failure must never fall back to a host path.
-        return safe_name
     try:
         video = Path(value)
         if video.is_absolute():
@@ -81,8 +105,6 @@ def _public_video_reference(project) -> Optional[str]:
         # Queue-created linked projects from the first PR build predate
         # ``source_kind``; their ownership marker still distinguishes them from
         # legacy ``POST /projects`` source_file paths, which must stay unchanged.
-        if isinstance(config.get('batch_import_queue'), dict):
-            return safe_name
         return value
     except (OSError, TypeError):
         return safe_name
@@ -100,6 +122,10 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
     @staticmethod
     def public_video_reference(project) -> Optional[str]:
         return _public_video_reference(project)
+
+    @staticmethod
+    def project_source_kind(project) -> str | None:
+        return _project_source_kind(project)
     
     def create_project(self, project_data: ProjectCreate, *, project_id: Optional[str] = None) -> Project:
         """Create a project; a keyed import may bind its existing unique primary key."""
@@ -130,6 +156,9 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
     
     def update_project(self, project_id: str, project_data: ProjectUpdate) -> Optional[Project]:
         """Update a project with business logic."""
+        project = self.get(project_id)
+        if project is None:
+            return None
         # Filter out None values
         update_data = {k: v for k, v in project_data.model_dump().items() if v is not None}
         if not update_data:
@@ -139,9 +168,23 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
         orm_data = {}
         for key, value in update_data.items():
             if key == "settings":
-                orm_data["processing_config"] = value
+                incoming = dict(value or {})
+                incoming.pop("source_kind", None)
+                current = dict(project.processing_config or {})
+                if "source_kind" in current:
+                    incoming["source_kind"] = current["source_kind"]
+                if "batch_import_queue" in current:
+                    incoming["batch_import_queue"] = current["batch_import_queue"]
+                orm_data["processing_config"] = incoming
             elif key == "processing_config":
-                orm_data["processing_config"] = value
+                incoming = dict(value or {})
+                incoming.pop("source_kind", None)
+                current = dict(project.processing_config or {})
+                if "source_kind" in current:
+                    incoming["source_kind"] = current["source_kind"]
+                if "batch_import_queue" in current:
+                    incoming["batch_import_queue"] = current["batch_import_queue"]
+                orm_data["processing_config"] = incoming
             else:
                 orm_data[key] = value
         
