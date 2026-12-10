@@ -6,7 +6,7 @@ import api, { speechApi } from '../../services/api'
 import { useModelSettings, type ModelSettingsStore } from './useModelSettings'
 import { connectionReady, mainConnection, failedSelection, visionFollowLacksCapability, VISION_HINT_KEY, type SaveIssue } from './modelSettingsLogic'
 import TrialRunPanel from './TrialRunPanel'
-import type { Connection, ModelSettings } from './modelSettingsApi'
+import type { Connection, ModelSettings, RoutingSummary } from './modelSettingsApi'
 import ProviderFields from './ProviderFields'
 import CustomRequestOptions from './CustomRequestOptions'
 import ModelPicker from './ModelPicker'
@@ -32,6 +32,31 @@ import { enabledUsageNotices } from './sponsorPromo'
 import { useSponsorPromo } from './sponsorPromoWatch'
 import type { UsageSlot } from './sponsorPromo'
 import { useFlag } from '../../analytics/flags'
+
+export function resolveConnectedProviderName(
+  summary?: Pick<RoutingSummary, 'primary_provider' | 'primary_provider_name'> | null,
+  primaryConn?: Pick<Connection, 'provider' | 'name'> | null,
+): string {
+  const pid = String(summary?.primary_provider || primaryConn?.provider || '').trim()
+  const builtinEntry = pid && pid !== 'compatible' ? PROVIDERS[pid as keyof typeof PROVIDERS] : undefined
+  if (builtinEntry?.short) return builtinEntry.short
+
+  const rawSummaryName = String(summary?.primary_provider_name || '').trim()
+  if (rawSummaryName) {
+    const slugEntry = rawSummaryName.toLowerCase() !== 'compatible'
+      ? PROVIDERS[rawSummaryName.toLowerCase() as keyof typeof PROVIDERS]
+      : undefined
+    if (slugEntry?.short) return slugEntry.short
+    return rawSummaryName
+  }
+
+  if (primaryConn) {
+    const connName = String(primaryConn.name || '').trim()
+    if (connName) return connName
+    return primaryConn.provider
+  }
+  return ''
+}
 
 export function useLocalAsrReady(settings: ModelSettings | null, active = true): LocalAsrReady {
   const [ready, setReady] = useState<LocalAsrReady>({})
@@ -313,8 +338,7 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
     : invalid ? t('型号 {{model}} 未通过校验，请更换型号或重新测试。', { model: invalid.model }) : t(VISION_HINT_KEY)
   const summary = m.dirty ? undefined : settings.routing_summary
   const primaryConn = mainConnection(settings)
-  const connectedProviderName = summary?.primary_provider_name
-    || (primaryConn ? (PROVIDERS[primaryConn.provider as keyof typeof PROVIDERS]?.short || primaryConn.name || primaryConn.provider) : '')
+  const connectedProviderName = resolveConnectedProviderName(summary, primaryConn)
   const visionReady = summary
     ? summary.capabilities.vision.status === 'ready'
     : Boolean(!visionFailed && (settings.vision?.model || (settings.analysis?.model && settings.analysis.capability === 'multimodal')))

@@ -199,3 +199,33 @@ def test_execute_with_capability_fallback_vision_retries_400_unsupported():
     assert result.value == "vision-ok"
     assert result.fallback_used is True
     assert result.fallback_reason == "vision_unsupported"
+
+
+def test_build_routing_summary_maps_raw_builtin_provider_slug_to_friendly_name():
+    from types import SimpleNamespace
+
+    conn = SimpleNamespace(id="c1", provider="dashscope", name="dashscope", api_key="sk-test", base_url="")
+    settings = SimpleNamespace(
+        connections=[conn],
+        analysis=SimpleNamespace(connection_id="c1", model="qwen-plus", capability="text"),
+        vision=None,
+        transcription=None,
+        cover=None,
+        cover_enabled=False,
+    )
+    summary = build_routing_summary(settings)
+    assert summary["primary_provider"] == "dashscope"
+    assert summary["primary_provider_name"] != "dashscope"
+    assert "百炼" in summary["primary_provider_name"] or "Bailian" in summary["primary_provider_name"]
+
+    custom_conn = SimpleNamespace(id="c2", provider="compatible", name="My Relay", api_key="sk-test", base_url="https://example.com")
+    custom_settings = SimpleNamespace(
+        connections=[custom_conn],
+        analysis=SimpleNamespace(connection_id="c2", model="gpt-4o", capability="text"),
+        vision=None,
+        transcription=None,
+        cover=None,
+        cover_enabled=False,
+    )
+    custom_summary = build_routing_summary(custom_settings)
+    assert custom_summary["primary_provider_name"] == "My Relay"
