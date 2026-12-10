@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "Plattform-Untertitel zuerst · Lokal bei Bedarf",
   "settings.overview.cover_ai": "Cover-Erstellung · KI-Bild bereit",
   "settings.overview.cover_local_frame": "Cover-Erstellung · Lokaler Videoframe",
-  "settings.overview.advanced_custom_models": "Erweitert: Modelle pro Schritt anpassen"
+  "settings.overview.advanced_custom_models": "Erweitert: Modelle pro Schritt anpassen",
+  "studio.subtitle_mode.keep_original": "Originalzeile behalten (zweisprachig)",
+  "studio.subtitle_mode.bilingual_toggle": "Zweisprachige Untertitel"
 }

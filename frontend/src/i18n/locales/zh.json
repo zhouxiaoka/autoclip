@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "平台字幕优先 · 无字幕时按需本机",
   "settings.overview.cover_ai": "封面制作 · AI 生图已就绪",
   "settings.overview.cover_local_frame": "封面制作 · 本机原帧排版",
-  "settings.overview.advanced_custom_models": "高级：自定义各环节模型"
+  "settings.overview.advanced_custom_models": "高级：自定义各环节模型",
+  "studio.subtitle_mode.keep_original": "同时保留原文（双语字幕）",
+  "studio.subtitle_mode.bilingual_toggle": "双语字幕"
 }

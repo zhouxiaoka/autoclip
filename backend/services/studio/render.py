@@ -107,6 +107,9 @@ def _apply_cue_translation(hook, entries, title, aligned):
     for index, entry in enumerate(entries, start=1):
         text = aligned.get(index)
         if isinstance(text, str):
+            prev = str(entry.get('text') or '').strip()
+            if prev and prev != text.strip():
+                entry['source_text'] = prev[:900]
             entry['text'] = text
     return hook
 
@@ -164,7 +167,9 @@ def _translate_unedited_packaging_cues(draft: Draft, warnings: list[str]) -> Dra
         return draft
     unedited_indices = [
         idx for idx, cue in enumerate(pack.cues)
-        if cue.original and cue.text == cue.original and _needs_translation(target, '', [{'text': cue.text}])
+        if (cue.source_text or cue.original)
+        and cue.text == (cue.source_text or cue.original)
+        and _needs_translation(target, '', [{'text': cue.text}])
     ]
     if not unedited_indices:
         return draft
@@ -174,7 +179,13 @@ def _translate_unedited_packaging_cues(draft: Draft, warnings: list[str]) -> Dra
     for pos, idx in enumerate(unedited_indices):
         translated = str(pending[pos].get('text') or '').strip()
         if translated:
-            updated_cues[idx] = updated_cues[idx].model_copy(update={'text': translated[:600]})
+            cue = updated_cues[idx]
+            orig = (cue.source_text or cue.original or cue.text)[:900]
+            updated_cues[idx] = cue.model_copy(update={
+                'text': translated[:600],
+                'source_text': orig,
+                'original': (cue.original or orig)[:900],
+            })
     return draft.model_copy(update={'packaging': pack.model_copy(update={'cues': updated_cues})})
 
 
@@ -621,6 +632,7 @@ def _encode_draft(
                     features=features, safe_area=safe_area, scenes=draft.scenes,
                     creator_pack_overrides=effective_cp_overrides,
                     strip_caption_punctuation=draft.strip_caption_punctuation,
+                    subtitle_mode=draft.subtitle_mode,
                 )
                 if (
                     overlay_job
@@ -637,6 +649,7 @@ def _encode_draft(
                             features=features, safe_area=safe_area, scenes=draft.scenes,
                             creator_pack_overrides=effective_cp_overrides,
                             strip_caption_punctuation=draft.strip_caption_punctuation,
+                            subtitle_mode=draft.subtitle_mode,
                             entry=overlay_spec.overlay.back_entry,
                         )
                         if back_job and back_job.path:
@@ -682,6 +695,7 @@ def _encode_draft(
                         body = slice_srt(
                             entries, scene.start, scene.end, subtitle_line_limit(w, h, draft.subtitle_style),
                             strip_caption_punctuation=draft.strip_caption_punctuation,
+                            subtitle_mode=draft.subtitle_mode,
                         )
                         if body:
                             srt.write_text(body, encoding='utf-8')
@@ -784,6 +798,7 @@ def _encode_draft(
                                     draft.packaging, draft.scenes, i, word_timing=project_word_timing,
                                     layout=draft.layout, width=w, height=h,
                                     strip_caption_punctuation=draft.strip_caption_punctuation,
+                                    subtitle_mode=draft.subtitle_mode,
                                 ),
                                 encoding='utf-8',
                             )

@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "プラットフォーム字幕優先 · 必要時ローカル",
   "settings.overview.cover_ai": "サムネイル作成 · AI画像生成対応",
   "settings.overview.cover_local_frame": "サムネイル作成 · ローカル映像フレーム",
-  "settings.overview.advanced_custom_models": "詳細設定：各ステップのモデルをカスタマイズ"
+  "settings.overview.advanced_custom_models": "詳細設定：各ステップのモデルをカスタマイズ",
+  "studio.subtitle_mode.keep_original": "原文も残す（バイリンガル字幕）",
+  "studio.subtitle_mode.bilingual_toggle": "バイリンガル字幕"
 }

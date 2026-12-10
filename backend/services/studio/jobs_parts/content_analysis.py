@@ -413,6 +413,7 @@ def _drafts_from_content_clips(
             fallback_origin=fallback_origin,
             language=prefs.language, aspect=prefs.aspect, layout='crop' if prefs.aspect == 'portrait' else 'fit',
             subtitles=True,
+            subtitle_mode=prefs.subtitle_mode,
         ).model_dump()
         if include_score:
             row[_j.SCORE_KEY] = _j._score(clip)

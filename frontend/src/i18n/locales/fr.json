@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "Sous-titres de plateforme d’abord · Local au besoin",
   "settings.overview.cover_ai": "Création de couverture · Image IA prête",
   "settings.overview.cover_local_frame": "Création de couverture · Image vidéo locale",
-  "settings.overview.advanced_custom_models": "Avancé : personnaliser les modèles par étape"
+  "settings.overview.advanced_custom_models": "Avancé : personnaliser les modèles par étape",
+  "studio.subtitle_mode.keep_original": "Conserver la ligne originale (bilingue)",
+  "studio.subtitle_mode.bilingual_toggle": "Sous-titres bilingues"
 }

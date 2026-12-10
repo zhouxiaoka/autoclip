@@ -341,6 +341,8 @@ def save_draft(project_id, draft, *, create=False):
             value['html_template'] = existing.get('html_template') if existing else manual_draft_template(data)
         if existing and 'strip_caption_punctuation' not in draft.model_fields_set:
             value['strip_caption_punctuation'] = existing.get('strip_caption_punctuation', False)
+        if existing and 'subtitle_mode' not in draft.model_fields_set:
+            value['subtitle_mode'] = existing.get('subtitle_mode', 'single')
         value.update(revision=existing['revision'] + 1 if existing else 1, updated_at=s.now())
         data['drafts'] = [d for d in data['drafts'] if d['id'] != draft.id] + [value]
         return value
@@ -364,6 +366,8 @@ def duplicate_draft(project_id, request):
             value['html_template'] = parent.get('html_template')
         if 'strip_caption_punctuation' not in request.draft.model_fields_set:
             value['strip_caption_punctuation'] = parent.get('strip_caption_punctuation', False)
+        if 'subtitle_mode' not in request.draft.model_fields_set:
+            value['subtitle_mode'] = parent.get('subtitle_mode', 'single')
         value.update(id=uuid.uuid4().hex, title=request.title, language=request.language,
                      revision=1, updated_at=s.now(), origin=parent.get('origin', 'manual'),
                      parent_draft_id=parent['id'], parent_revision=request.draft.revision)

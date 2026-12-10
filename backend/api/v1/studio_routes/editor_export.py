@@ -216,21 +216,45 @@ def subtitles(
     s = _studio()
     s.project_or_404(project_id, db)
     package = None
+    draft_subtitle_mode = "single"
     if draft_id:
         draft = next((d for d in s.store.read(project_id)["drafts"] if d["id"] == draft_id), None)
         package = (draft or {}).get("packaging")
+        draft_subtitle_mode = (draft or {}).get("subtitle_mode") or "single"
     stored_limit = (package or {}).get("source_cue_line_limit")
     limit = stored_limit or line_limit or subtitle_line_limit(width, height, style)
+    source_entries = _load_srt_entries(project_id) if not (package and package.get("cues") and not stored_limit) else []
+    secondary_spans: list[tuple[float, float, str]] = []
     if package and package.get("cues") and not stored_limit:
         rows = [(c["start"], c["end"], c["text"]) for c in package["cues"]]
+        for c in package["cues"]:
+            sec = str(c.get("source_text") or (c.get("original") if draft_subtitle_mode == "bilingual" else "") or "").strip()
+            if sec:
+                secondary_spans.append((float(c["start"]), float(c["end"]), sec))
     else:
-        rows = [
-            (to_seconds(e["start_time"]), to_seconds(e["end_time"]), e.get("text") or "")
-            for e in _load_srt_entries(project_id)
-        ]
+        rows = []
+        for e in source_entries:
+            st, en = to_seconds(e["start_time"]), to_seconds(e["end_time"])
+            rows.append((st, en, e.get("text") or ""))
+            sec = str(e.get("source_text") or "").strip()
+            if sec:
+                secondary_spans.append((st, en, sec))
+
+    def _secondary_for_span(start: float, end: float) -> str:
+        for orig_s, orig_e, sec in secondary_spans:
+            if orig_s - 1e-6 <= start and end <= orig_e + 1e-6:
+                return sec
+        return ""
+
     pages = (
         (
-            (cue.start, cue.end, cue.text, cue.source_page_id)
+            (
+                cue.start,
+                cue.end,
+                cue.text,
+                cue.source_page_id,
+                cue.source_text or (cue.original if draft_subtitle_mode == "bilingual" else ""),
+            )
             for cue in source_captions_with_edits(
                 rows,
                 stored_limit,
@@ -238,12 +262,21 @@ def subtitles(
             )
         )
         if stored_limit and package
-        else source_caption_pages(rows, limit)
+        else (
+            (start, end, text, page_id, _secondary_for_span(start, end))
+            for start, end, text, page_id in source_caption_pages(rows, limit)
+        )
     )
     return {
         "cues": [
-            {"start": start, "end": end, "text": text, **({"source_page_id": page_id} if page_id else {})}
-            for start, end, text, page_id in pages
+            {
+                "start": start,
+                "end": end,
+                "text": text,
+                **({"source_page_id": page_id} if page_id else {}),
+                **({"source_text": sec} if sec else {}),
+            }
+            for start, end, text, page_id, sec in pages
         ],
         "line_limit": limit,
     }
@@ -466,10 +499,17 @@ def export_nle(project_id: str, draft_id: str, body: ExportNleRequest, db: Sessi
     fallback_cues: list[tuple[float, float, str]] = []
     if not draft.packaging or not draft.packaging.cues or draft.packaging.source_cue_line_limit:
         try:
+            bilingual_fallback = draft.subtitle_mode == "bilingual" and not (
+                draft.packaging and draft.packaging.source_cue_line_limit
+            )
             for entry in _load_srt_entries(project_id):
                 start = to_seconds(entry.get("start_time"))
                 end = to_seconds(entry.get("end_time"))
                 text = (entry.get("text") or "").strip()
+                if bilingual_fallback:
+                    sec = str(entry.get("source_text") or entry.get("original") or "").strip()
+                    if sec and sec != text:
+                        text = f"{text}\n{sec}"
                 if end > start and text:
                     fallback_cues.append((start, end, text))
         except Exception:  # noqa: BLE001 - subtitles are optional for NLE export

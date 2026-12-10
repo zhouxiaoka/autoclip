@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "Ưu tiên phụ đề nền tảng · Cục bộ khi cần",
   "settings.overview.cover_ai": "Tạo ảnh bìa · Ảnh AI sẵn sàng",
   "settings.overview.cover_local_frame": "Tạo ảnh bìa · Khung hình cục bộ",
-  "settings.overview.advanced_custom_models": "Nâng cao: tùy chỉnh mô hình theo từng bước"
+  "settings.overview.advanced_custom_models": "Nâng cao: tùy chỉnh mô hình theo từng bước",
+  "studio.subtitle_mode.keep_original": "Giữ nguyên bản gốc (phụ đề song ngữ)",
+  "studio.subtitle_mode.bilingual_toggle": "Phụ đề song ngữ"
 }

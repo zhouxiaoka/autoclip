@@ -17,8 +17,9 @@ export interface OutputLanguageSpec {
   supports_post_copy?: boolean
 }
 export type SubtitleStyle = 'clean' | 'bold' | 'box' | 'accent'
+export type SubtitleMode = 'single' | 'bilingual'
 export const subtitleStyles: { value: SubtitleStyle; label: string }[] = [{ value: 'clean', label: '简洁描边' }, { value: 'bold', label: '粗体大字' }, { value: 'box', label: '底色字幕条' }, { value: 'accent', label: '醒目黄字' }]
-export interface SubtitleCue { start: number; end: number; text: string; source_page_id?: string }
+export interface SubtitleCue { start: number; end: number; text: string; source_text?: string | null; original?: string; source_page_id?: string }
 export interface FramingStatus { status: 'installed' | 'not_installed' | 'installing' | 'error'; progress: number; message: string; size_mb: number; cooldown_seconds?: number }
 export interface AutoFrameResult { window_fraction: number; scenes: { id: string; crop_x: number | null; crop_track: CropPoint[] | null; faces: number; samples: number; shots: number; fit_shots: number; switches: number }[] }
 export type FrameMode = 'crop' | 'fit'
@@ -118,7 +119,7 @@ export interface Draft {
   aspect: 'original' | 'portrait' | 'landscape'; layout: 'fit' | 'crop' | 'blur' | 'window'
   crop_x?: number; title_style?: 'plain' | 'impact' | 'card' | 'comic' | 'neon' | 'arena' | 'editorial' | 'pixel' | 'frosted'
   title_template_version?: 1 | 2 | 3 | 4 | 5 | 6; title_motion?: boolean; title_scale?: number; title_y?: number; title_accent?: string | null
-  subtitles: boolean; subtitle_style?: SubtitleStyle; original_audio: boolean; revision: number; updated_at: string; origin: string; fallback_origin?: 'local_quick_cut' | null
+  subtitles: boolean; subtitle_mode?: SubtitleMode; subtitle_style?: SubtitleStyle; original_audio: boolean; revision: number; updated_at: string; origin: string; fallback_origin?: 'local_quick_cut' | null
   parent_draft_id?: string | null; parent_revision?: number | null
   /** Automatic template packaging; kept as-is on save so edits never drop it. */
   html_template?: HtmlTemplateChoice | null
@@ -236,7 +237,7 @@ export interface SourceWindow { start: number; end: number }
 export interface ImportOptions {
   auto_start?: boolean
   platforms?: string[]
-  goal: 'auto' | Goal; language: Language; target_languages?: Language[]; ui_locale?: string; aspect: Draft['aspect'] | null
+  goal: 'auto' | Goal; language: Language; subtitle_mode?: SubtitleMode; target_languages?: Language[]; ui_locale?: string; aspect: Draft['aspect'] | null
   duration: number | null; instruction: string
   portrait_style?: 'auto' | 'interview' | 'podcast'
   html_template?: string
@@ -257,10 +258,10 @@ export interface ImportPlan {
 
   id: string; source_duration?:number; suggested_goals: Goal[]; selected_goals?: Goal[]
   mode: 'ai' | 'manual' | 'fallback' | 'local'; content_type: string; reason: string; confidence: number
-  preferences: {goal: Goal; language: Language; aspect: Draft['aspect']; duration: number}
+  preferences: {goal: Goal; language: Language; subtitle_mode?: SubtitleMode; aspect: Draft['aspect']; duration: number}
   confirmed_preferences?: ImportPlan['preferences']
   goal_preferences?: Partial<Record<Goal, ImportPlan['preferences']>>
   overrides: ImportOptions
 }
-export const defaultImportOptions: ImportOptions = {goal:'auto', language:'source', aspect:null, duration:null, instruction:'', portrait_style:'auto'}
+export const defaultImportOptions: ImportOptions = {goal:'auto', language:'source', subtitle_mode:'single', aspect:null, duration:null, instruction:'', portrait_style:'auto'}
 export const goalLabels = {auto:'AI 自动匹配', content:'内容切片', highlight:'精彩高光', promo:'推广成片'} as const

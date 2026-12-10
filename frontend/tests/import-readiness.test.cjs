@@ -160,6 +160,7 @@ function render(options = {}) {
     './importPreferencesStore': { readImportPreferences: () => null },
     './types': { defaultImportOptions: { goal: 'auto', language: 'source', aspect: null, duration: null, instruction: '' } },
     './ImportPreferences': { default: 'preferences' },
+    './bilingualSrt': { detectBilingualSrtText: () => false },
     '../../services/api': { speechApi: {
       installRuntime: async () => { installs.push('whisper'); return { started: true, message: '' } },
       downloadModel: async model => { installs.push('model:' + model); return { status: 'downloading', model, message: '' } },

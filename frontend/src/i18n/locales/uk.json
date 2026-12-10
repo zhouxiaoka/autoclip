@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "Спершу субтитри платформи · Локально за потреби",
   "settings.overview.cover_ai": "Обкладинка · ШІ-генерація готова",
   "settings.overview.cover_local_frame": "Обкладинка · Локальний кадр відео",
-  "settings.overview.advanced_custom_models": "Розширені: налаштувати моделі за етапами"
+  "settings.overview.advanced_custom_models": "Розширені: налаштувати моделі за етапами",
+  "studio.subtitle_mode.keep_original": "Зберегти оригінал (двомовні субтитри)",
+  "studio.subtitle_mode.bilingual_toggle": "Двомовні субтитри"
 }

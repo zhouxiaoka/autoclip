@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "Önce platform altyazıları · Gerektiğinde yerel",
   "settings.overview.cover_ai": "Kapak tasarımı · YZ görsel hazır",
   "settings.overview.cover_local_frame": "Kapak tasarımı · Yerel video karesi",
-  "settings.overview.advanced_custom_models": "Gelişmiş: adım başına modelleri özelleştir"
+  "settings.overview.advanced_custom_models": "Gelişmiş: adım başına modelleri özelleştir",
+  "studio.subtitle_mode.keep_original": "Orijinal satırı koru (çift dilli altyazı)",
+  "studio.subtitle_mode.bilingual_toggle": "Çift dilli altyazı"
 }

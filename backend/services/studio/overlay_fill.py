@@ -1430,14 +1430,17 @@ def _en_for_groups(english: list[dict], groups: list[list], timed: bool) -> list
     return out
 
 
-def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiaohongshu', scenes=None, template: str | None = None, word_timing=None, transcript=None, creator_pack_overrides: dict | None = None, *, strip_caption_punctuation=False) -> dict:
+def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiaohongshu', scenes=None, template: str | None = None, word_timing=None, transcript=None, creator_pack_overrides: dict | None = None, *, strip_caption_punctuation=False, subtitle_mode: str | None = None) -> dict:
     """A JSON-safe fill. Word times are frame indexes on the clip, not source timestamps."""
+    from backend.services.studio.bilingual_srt import cue_secondary_text, format_rtl_line
     duration = max(0.0, float(duration))
     total = max(1, _frames(duration, fps))
     lines = [str(line).strip() for line in (_get(packaging, 'title_lines', []) or []) if str(line).strip()]
     # #367 / P2: HTML templates must honor the same captions switch as ASS packaging_render.
     captions_on = _get(packaging, 'captions_enabled', True)
     cues = list(_get(packaging, 'cues', []) or []) if captions_on is not False else []
+    single_forced = subtitle_mode == 'single'
+    bilingual_active = subtitle_mode == 'bilingual'
     emphasis = [str(_get(mark, 'text', '')).strip() for mark in (_get(packaging, 'emphasis', []) or [])]
     emphasis = [phrase for phrase in emphasis if phrase]
     area = safe_area if safe_area in SAFE_AREAS else 'xiaohongshu'
@@ -1464,8 +1467,13 @@ def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiao
         text = display_text(str(_get(cue, 'text', '')).strip())
         if not text:
             continue
-        raw_original = display_text(str(_get(cue, 'original', '') or ''))
-        # English wraps in HTML template stylesheets. It is not clipped to a nowrap line.
+        raw_original = '' if single_forced else display_text(cue_secondary_text(cue))
+        if raw_original == text:
+            raw_original = ''
+        if raw_original:
+            raw_original = format_rtl_line(raw_original, str(_get(packaging, 'source_language', '') or ''))
+        # English/secondary text wraps in HTML template stylesheets; keep the full secondary text
+        # so _en_words / _en_for_groups can distribute it across all screens without premature truncation.
         original = ' '.join(raw_original.split()) if is_html else _source_line(raw_original, source_limit)
         speaker = _agree_speaker(
             _cue_speaker_name(cue, roster, packaging),
@@ -1646,6 +1654,7 @@ def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiao
         'safe_area': area,
         'audience_language': audience_language,
         'source_language': source_language,
+        'subtitle_mode': subtitle_mode or ('bilingual' if any(w.get('original') for w in words) else 'single'),
         # True when the captions were translated from another language (drives disclosure lines).
         'translated': translated,
         **({'creator_pack': creator_pack_payload} if creator_pack_payload is not None else {}),

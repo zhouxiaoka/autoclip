@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "ใช้ซับจากแพลตฟอร์มก่อน · แปลงบนเครื่องเมื่อจำเป็น",
   "settings.overview.cover_ai": "ทำหน้าปก · สร้างภาพ AI พร้อมใช้",
   "settings.overview.cover_local_frame": "ทำหน้าปก · จัดวางจากเฟรมวิดีโอบนเครื่อง",
-  "settings.overview.advanced_custom_models": "ขั้นสูง: กำหนดโมเดลเองในแต่ละขั้นตอน"
+  "settings.overview.advanced_custom_models": "ขั้นสูง: กำหนดโมเดลเองในแต่ละขั้นตอน",
+  "studio.subtitle_mode.keep_original": "แสดงข้อความต้นฉบับคู่กัน (คำบรรยายสองภาษา)",
+  "studio.subtitle_mode.bilingual_toggle": "คำบรรยายสองภาษา"
 }

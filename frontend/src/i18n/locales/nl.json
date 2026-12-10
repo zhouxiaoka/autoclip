@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "Platformondertiteling eerst · Lokaal op aanvraag",
   "settings.overview.cover_ai": "Omslag · AI-afbeelding gereed",
   "settings.overview.cover_local_frame": "Omslag · Lokaal videoframe",
-  "settings.overview.advanced_custom_models": "Geavanceerd: modellen per stap aanpassen"
+  "settings.overview.advanced_custom_models": "Geavanceerd: modellen per stap aanpassen",
+  "studio.subtitle_mode.keep_original": "Originele regel behouden (tweetalig)",
+  "studio.subtitle_mode.bilingual_toggle": "Tweetalige ondertiteling"
 }
