@@ -58,7 +58,9 @@ class MacOSSigningContractTests(unittest.TestCase):
 
         # Inspect every codesign invocation in the Developer ID path:
         # --verify --deep is allowed for verification, but signing must never pass --deep.
-        for line in dev_id_path.splitlines():
+        # Join backslash-newline continuations so each codesign command is checked whole.
+        logical_text = re.sub(r"\\\n\s*", " ", dev_id_path)
+        for line in logical_text.splitlines():
             stripped = line.strip()
             if stripped.startswith("#") or "codesign " not in stripped:
                 continue
