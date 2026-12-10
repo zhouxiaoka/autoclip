@@ -633,8 +633,6 @@ window.seekTo = function(t) {{
     const inBeat = (t >= b.start && t <= b.end);
     if (inBeat) activeBeat = b;
     if (placement === "corner_micro") {{
-      const curOp = parseFloat(el.style.opacity || "0");
-      el.style.opacity = String(Math.min(curOp, 0));
       el.style.visibility = "hidden";
     }} else {{
       el.style.visibility = "visible";
