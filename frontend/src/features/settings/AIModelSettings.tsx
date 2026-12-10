@@ -220,9 +220,20 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
   }, [active, requestedSection, !!settings, selectedId])
 
   const openProvider = (id: string) => {
+    m.setError('')
     setSelectedId(id)
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0 })
+    }
   }
   const closeProvider = () => setSelectedId(null)
+  useEffect(() => {
+    if (!selectedId) return
+    m.setError('')
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0 })
+    }
+  }, [selectedId])
 
   if (!settings) return <Section title={t('settings.providers.title')}><p className="ac-note">{m.error || t('加载中…')}</p>{m.error && <Btn onClick={() => void m.load()}>{t('重试')}</Btn>}</Section>
   const save = async () => {
@@ -258,7 +269,7 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
   const hasConfiguredProvider = Boolean(settings.analysis?.model) || settings.connections.some(
     connection => Boolean(connection.has_key || connection.api_key?.trim() || connection.oauth_status?.connected || connection.provider === 'ollama' || connection.provider === 'lmstudio'),
   )
-  const prioritizeCatalog = returnToImport && !hasConfiguredProvider
+  const prioritizeCatalog = !hasConfiguredProvider
   const defaultModelsBlock = (
     <DefaultModels
       settings={settings}
@@ -294,7 +305,9 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
   const failed = !!invalid || visionFailed
   const failureHint = invalid?.account ? t('模型连接未通过校验。请到「设置 → 服务商与模型」按提示改密钥或地址后再生成。')
     : invalid ? t('型号 {{model}} 未通过校验，请更换型号或重新测试。', { model: invalid.model }) : t(VISION_HINT_KEY)
-  const noReadyAnalysisProvider = !selected && !customSelected && !settings.analysis?.model && !settings.connections.some(c => connectionReady(c))
+  const inProviderDetail = Boolean(selected || customSelected)
+  const noReadyAnalysisProvider = !inProviderDetail && !settings.analysis?.model && !settings.connections.some(c => connectionReady(c))
+  const showSaveBar = !inProviderDetail && !noReadyAnalysisProvider
   return <div className="ac-ai-settings" data-layout="v6">
     <ModelSettingsLeaveGuard dirty={m.dirtyRef} saving={m.saving} onSave={save} />
     {usageNotices.map(notice => {
@@ -354,10 +367,12 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
     {!m.error && failed && <p role="alert" className="studio-error">{failureHint}</p>}
     {m.error && !selected && <p className="studio-error" role="alert">{m.error}</p>}
     {m.conflicted && <Btn size="sm" onClick={() => void m.load()}>{t('放弃本页更改并重新载入')}</Btn>}
-    <div className="ac-savebar">
-      <StatusDot tone={m.dirty ? 'muted' : failed ? 'error' : 'ok'} label={m.dirty ? t('有未保存的更改') : settings.saved ? t('设置已保存') : t('首次使用，保存后生效')} />
-      <Btn variant="cta" size="sm" className="ac-btn--pill" disabled={m.testing || needsCloudModel} loading={m.saving} onClick={() => void save()}>{returnToImport ? t('保存并继续导入') : t('保存设置')}</Btn>
-    </div>
+    {showSaveBar && (
+      <div className="ac-savebar">
+        <StatusDot tone={m.dirty ? 'muted' : failed ? 'error' : 'ok'} label={m.dirty ? t('有未保存的更改') : settings.saved ? t('设置已保存') : t('首次使用，保存后生效')} />
+        <Btn variant="cta" size="sm" className="ac-btn--pill" disabled={m.testing || needsCloudModel} loading={m.saving} onClick={() => void save()}>{returnToImport ? t('保存并继续导入') : t('保存设置')}</Btn>
+      </div>
+    )}
     <AddCustomProviderDialog open={customOpen} onClose={() => setCustomOpen(false)}
       onAuto={async draft => {
         const connection = toConnection(draft)

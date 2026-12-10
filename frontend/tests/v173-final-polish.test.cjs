@@ -78,13 +78,24 @@ test('saveIssue rejects image, ASR, and embedding models on analysis and vision 
   assert.equal(analysisEmbedIssue?.reason, 'model')
 })
 
-test('AIModelSettings renders pre-save no-analysis-provider hint and all 20 locales carry the key', () => {
+test('AIModelSettings hides global savebar in ProviderDetail/zero-config, prioritizes catalog, scrolls top, and FirstRunSetup exposes settings link on step 1', () => {
   const src = fs.readFileSync(
     path.join(__dirname, '../src/features/settings/AIModelSettings.tsx'),
     'utf8',
   )
   assert.match(src, /data-savebar-hint="no-analysis-provider"/)
   assert.match(src, /settings\.savebar\.no_analysis_provider/)
+  assert.match(src, /const prioritizeCatalog = !hasConfiguredProvider/)
+  assert.match(src, /const showSaveBar = !inProviderDetail && !noReadyAnalysisProvider/)
+  assert.match(src, /\{showSaveBar && \(\s*<div className="ac-savebar">/)
+  assert.match(src, /window\.scrollTo\(\{ top: 0 \}\)/)
+
+  const firstRunSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/settings/FirstRunSetup.tsx'),
+    'utf8',
+  )
+  assert.doesNotMatch(firstRunSrc, /choice === 'other' && <p className="ac-note"><button[^>]*goSettings/)
+  assert.match(firstRunSrc, /onClick=\{goSettings\}>\{t\('去设置选择其他服务商'\)\}/)
 
   const localesDir = path.join(__dirname, '../src/i18n/locales')
   const localeFiles = fs.readdirSync(localesDir).filter(f => f.endsWith('.json'))
