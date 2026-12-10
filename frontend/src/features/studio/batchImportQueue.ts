@@ -1,16 +1,20 @@
 import type { ImportOptions } from './types'
 import { isVideoFile } from './pasteStart'
+import type { NativeImportCandidate } from './nativeImport'
 
 export type BatchStatus = 'waiting' | 'uploading' | 'submitted' | 'invalid' | 'blocked' | 'unknown' | 'failed' | 'cancelled'
 export type BatchItem = {
   id: number; clientId: string; file: File; subtitle: File | null; status: BatchStatus; projectId?: string
   duration: number | null; window: 'review' | 'full' | 'first'; issue?: string
+  nativeSelectionId?: string
+  nativeSubtitleName?: string | null
+  nativeSize?: number
 }
 export type BatchSettings = { options: ImportOptions; platforms: string[] }
 export type BatchOutcome = { projectId: string } | { issue: string; status: 'blocked' | 'unknown' | 'failed' }
 
 export type DurableQueueStatus =
-  | 'needs_source' | 'uploading' | 'ready' | 'importing' | 'processing'
+  | 'needs_source' | 'missing_source' | 'uploading' | 'ready' | 'importing' | 'processing'
   | 'completed' | 'partial' | 'failed' | 'blocked' | 'unknown' | 'cancelled'
 
 export type DurableQueueItem = {
@@ -23,7 +27,11 @@ export type DurableQueueItem = {
   duration?: number | null
   source_window: 'review' | 'first' | 'full'
   has_managed_source: boolean
+  has_source?: boolean
+  source_kind?: 'managed' | 'linked' | 'none'
+  source_available?: boolean
   has_subtitle: boolean
+  subtitle_origin?: 'asr' | 'attached' | 'attached_sibling' | 'platform' | ''
   created_at: string
   updated_at: string
 }
@@ -94,6 +102,27 @@ export class BatchImportQueue {
       file, subtitle: null, duration: null, window: 'review',
       status: isVideoFile(file) && file.size > 0 ? 'waiting' : 'invalid', issue: isVideoFile(file) && file.size > 0 ? undefined : 'batchImport.invalid' }))
     this.notify()
+  }
+  addNative(candidates: NativeImportCandidate[], settings: BatchSettings) {
+    if (this.running || this.items.length || !candidates.length) return false
+    this.settings = { options: { ...settings.options, source_window: null }, platforms: [...settings.platforms] }
+    this.items = candidates.map(candidate => {
+      const id = ++this.nextId
+      return {
+        id,
+        clientId: hasImportOperationRandom() ? importOperationId() : `item-${Date.now()}-${id}`,
+        file: new File([], candidate.name),
+        subtitle: null,
+        nativeSelectionId: candidate.selection_id,
+        nativeSubtitleName: candidate.subtitle_name || null,
+        nativeSize: candidate.size,
+        duration: null,
+        window: 'review',
+        status: 'waiting',
+      }
+    })
+    this.notify()
+    return true
   }
   change(id: number, changes: Partial<Pick<BatchItem, 'subtitle' | 'window' | 'duration'>>) {
     if (this.running) return

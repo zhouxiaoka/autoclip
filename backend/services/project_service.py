@@ -42,6 +42,42 @@ def _remember_input_origin(project) -> None:
         logger.warning("input origin was not recorded", exc_info=True)
 
 
+def _public_video_reference(project) -> Optional[str]:
+    """Keep managed-project paths, but never expose a linked source's host path.
+
+    The database/API compatibility field ``video_path`` still stores the absolute
+    path used by managed project flows. Linked desktop imports need that value
+    internally, but their public response is only a basename so the frontend's
+    existing truthiness checks keep working without revealing the host directory.
+    """
+    raw = getattr(project, 'video_path', None)
+    if raw is None:
+        return None
+    value = str(raw)
+    name = Path(value).name
+    safe_name = name if name not in {'', '.', '..'} else 'linked-source'
+    try:
+        from backend.services.studio import source_resolver
+
+        if source_resolver.source_link_path(str(getattr(project, 'id', ''))).exists():
+            return safe_name
+    except (OSError, ValueError):
+        # A source-link probe failure must never fall back to a host path.
+        return safe_name
+    try:
+        video = Path(value)
+        if video.is_absolute():
+            from backend.core.path_utils import get_data_directory
+
+            managed_raw = (get_data_directory() / 'projects' / str(getattr(project, 'id', '')) / 'raw').resolve(strict=False)
+            video.resolve(strict=False).relative_to(managed_raw)
+    except ValueError:
+        return safe_name
+    except (OSError, TypeError):
+        return safe_name
+    return value
+
+
 class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectResponse]):
     """Project service with business logic."""
     
@@ -49,6 +85,10 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
         repository = ProjectRepository(db)
         super().__init__(repository)
         self.db = db
+
+    @staticmethod
+    def public_video_reference(project) -> Optional[str]:
+        return _public_video_reference(project)
     
     def create_project(self, project_data: ProjectCreate, *, project_id: Optional[str] = None) -> Project:
         """Create a project; a keyed import may bind its existing unique primary key."""
@@ -159,6 +199,7 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
         
         # Convert to response schema
         error_message, error_code = self.latest_failure(project)
+        public_video = _public_video_reference(project)
         return ProjectResponse(
             error_message=error_message,
             error_code=error_code,
@@ -168,8 +209,8 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
             project_type=ProjectType(getattr(project, 'project_type').value) if hasattr(project, 'project_type') and getattr(project, 'project_type', None) is not None else ProjectType.DEFAULT,
             status=getattr(project, 'status', ProjectStatus.PENDING),
             source_url=project.project_metadata.get("source_url") if getattr(project, 'project_metadata', None) else None,
-            source_file=str(getattr(project, 'video_path', '')) if getattr(project, 'video_path', None) is not None else None,
-            video_path=str(getattr(project, 'video_path', '')) if getattr(project, 'video_path', None) is not None else None,  # 添加video_path字段供前端使用
+            source_file=public_video,
+            video_path=public_video,  # 添加video_path字段供前端使用
             thumbnail=getattr(project, 'thumbnail', None),  # 从数据库获取缩略图
             settings=getattr(project, 'processing_config', {}) or {},
             created_at=self._convert_utc_to_local(getattr(project, 'created_at', None)),
@@ -313,6 +354,7 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
                 error_message = meta.get('last_error') or None
                 error_code = meta.get('last_error_code') or None
 
+            public_video = _public_video_reference(project)
             project_responses.append(ProjectResponse(
                 error_message=error_message,
                 error_code=error_code,
@@ -322,8 +364,8 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
                 project_type=ProjectType(getattr(project, 'project_type').value) if hasattr(project, 'project_type') and hasattr(getattr(project, 'project_type'), 'value') else ProjectType.DEFAULT,
                 status=ProjectStatus(getattr(project, 'status').value) if hasattr(project, 'status') and hasattr(getattr(project, 'status'), 'value') else ProjectStatus.PENDING,
                 source_url=project.project_metadata.get("source_url") if getattr(project, 'project_metadata', None) else None,
-                source_file=str(getattr(project, 'video_path', '')) if getattr(project, 'video_path', None) is not None else None,
-                video_path=str(getattr(project, 'video_path', '')) if getattr(project, 'video_path', None) is not None else None,  # 添加video_path字段供前端使用
+                source_file=public_video,
+                video_path=public_video,  # 添加video_path字段供前端使用
                 thumbnail=getattr(project, 'thumbnail', None),  # 从数据库获取缩略图
                 settings=getattr(project, 'processing_config', {}) or {},
                 created_at=self._convert_utc_to_local(getattr(project, 'created_at', None)),
@@ -574,5 +616,4 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
             
         except Exception as e:
             logger.error(f"清理项目进度数据失败: {str(e)}")
-    
- 
+

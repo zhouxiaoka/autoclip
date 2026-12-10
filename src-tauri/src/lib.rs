@@ -1,17 +1,18 @@
 use crate::backend_manager::BackendManager;
 use crate::commands::*;
+mod native_import;
 use crate::tray::setup_system_tray;
 use tauri::{Emitter, Manager};
 
 mod backend_manager;
-#[cfg(windows)]
-mod windows_job;
 mod commands;
 mod export_directory;
-mod quit_guard;
-mod tray;
 mod power;
+mod quit_guard;
 mod telemetry_runtime;
+mod tray;
+#[cfg(windows)]
+mod windows_job;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -31,9 +32,11 @@ pub fn run() {
         }));
     }
     builder
-        .plugin(tauri::plugin::Builder::<tauri::Wry>::new("telemetry-runtime")
-            .js_init_script(telemetry_runtime::webview_script(telemetry_dir.as_deref()))
-            .build())
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("telemetry-runtime")
+                .js_init_script(telemetry_runtime::webview_script(telemetry_dir.as_deref()))
+                .build(),
+        )
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -64,9 +67,16 @@ pub fn run() {
             get_export_directory,
             choose_export_directory,
             reset_export_directory,
-            reveal_in_folder
+            reveal_in_folder,
+            native_import::pick_native_import_files,
+            native_import::register_native_drop_paths,
+            native_import::register_native_subtitle_path,
+            native_import::read_native_subtitle,
+            native_import::discard_native_import_selections,
+            native_import::link_native_import_item
         ])
         .manage(BackendManager::new())
+        .manage(native_import::NativeImportState::default())
         .manage(crate::quit_guard::QuitGuardState::new())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -76,10 +86,7 @@ pub fn run() {
                     return;
                 }
                 api.prevent_close();
-                let _ = window.emit(
-                    "close-requested",
-                    serde_json::json!({ "from": "window" }),
-                );
+                let _ = window.emit("close-requested", serde_json::json!({ "from": "window" }));
             }
         })
         .setup(|app| {
@@ -144,16 +151,17 @@ pub fn run() {
             // above — muda's predefined Quit used terminate: with no prevent_exit.
             // Programmatic confirm_quit → AppHandle::exit(0) carries Some(code) — allow it.
             tauri::RunEvent::ExitRequested { api, code, .. } => {
-                if crate::quit_guard::should_intercept_exit(
-                    crate::quit_guard::is_ready(app),
-                    code,
-                ) {
+                if crate::quit_guard::should_intercept_exit(crate::quit_guard::is_ready(app), code)
+                {
                     api.prevent_exit();
                     crate::quit_guard::emit_close_requested(app, "menu");
                 }
             }
             #[cfg(target_os = "macos")]
-            tauri::RunEvent::Reopen { has_visible_windows, .. } => {
+            tauri::RunEvent::Reopen {
+                has_visible_windows,
+                ..
+            } => {
                 if !has_visible_windows {
                     if let Some(window) = app.get_webview_window("main") {
                         let _ = window.unminimize();

@@ -350,7 +350,10 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                     if out_mp4.is_file():
                         srt_candidate = None
                         try:
-                            # Prefer clip-aligned / LLM-corrected / bilingual SRT over raw ASR input.srt
+                            from backend.services.studio import source_resolver
+
+                            # Prefer clip-aligned / LLM-corrected / bilingual SRT over raw ASR input.srt.
+                            # source_resolver keeps linked imports working without assuming raw/input.*.
                             src_video = _j.source(project_id)
                             candidates = [
                                 out_mp4.with_suffix('.bilingual.srt'),
@@ -361,8 +364,12 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                                     src_video.parent / 'bilingual.srt',
                                     src_video.parent / 'polished.srt',
                                     src_video.parent / 'translated.srt',
-                                    src_video.parent / 'input.srt',
                                 ])
+                            resolved_subtitle = source_resolver.resolve_subtitle(project_id, src_video)
+                            if resolved_subtitle is not None:
+                                candidates.append(resolved_subtitle)
+                            if src_video is not None:
+                                candidates.append(src_video.parent / 'input.srt')
                             srt_candidate = next((p for p in candidates if p.is_file()), None)
                         except Exception as exc:
                             logger.debug('automotion subtitle lookup skipped (%s)', type(exc).__name__)

@@ -1,12 +1,11 @@
 """local-only endpoints the desktop shell calls; never part of the public /api/v1 surface."""
 from __future__ import annotations
 
-import hmac
-import ipaddress
-
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 
+from backend.api.internal_auth import authorized as _authorized
+from backend.api.internal_auth import loopback as _loopback
 from backend.core.launch_token import TOKEN_ENV  # noqa: F401 - re-exported for tests
 
 router = APIRouter()
@@ -14,20 +13,6 @@ router = APIRouter()
 
 class ShutdownIntent(BaseModel):
     kind: str
-
-
-def _loopback(request: Request) -> bool:
-    host = request.client.host if request.client else ''
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
-
-
-def _authorized(token: str | None) -> bool:
-    from backend.core import launch_token
-    expected = launch_token.get()
-    return bool(expected) and bool(token) and hmac.compare_digest(token.encode(), expected.encode())
 
 
 @router.post('/internal/shutdown-intent')
@@ -41,3 +26,10 @@ def shutdown_intent(body: ShutdownIntent, request: Request, x_autoclip_local_tok
     if not mark(body.kind):
         raise HTTPException(status_code=500, detail='marker not written')
     return {'ok': True}
+
+
+# Import after the shared authorization helpers exist so the two internal routers
+# can be composed without a circular-import half-initialized module.
+from backend.api.internal_imports import router as internal_imports_router  # noqa: E402
+
+router.include_router(internal_imports_router)

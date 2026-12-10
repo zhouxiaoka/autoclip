@@ -65,7 +65,7 @@ def _with_context(shot, ref, cues):
     return scene
 
 
-def assemble_game_edits(drafts, video, plan):
+def assemble_game_edits(drafts, video, plan, srt_path=None):
     """Return ranked edits and reviewed source shots, before any platform versions exist."""
     target = plan['preferences']['duration']
     minimum = min(STANDALONE_SECONDS, target)
@@ -74,7 +74,7 @@ def assemble_game_edits(drafts, video, plan):
     if not short:
         return drafts, shots
     subtitle = drafts[0]['origin'] == 'subtitle-highlight'
-    path = Path(video).parent / 'input.srt'
+    path = Path(srt_path) if srt_path else (Path(video).parent / 'input.srt')
     rows = _commentary_rows(path, plan['source_duration']) if subtitle and path.is_file() else []
     choices = _context_choices(shots, short, rows, (plan.get('overrides') or {}).get('source_window') or {})
     edits = _propose_edits(shots, short, choices, minimum, target, subtitle)

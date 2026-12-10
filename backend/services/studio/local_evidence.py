@@ -6,8 +6,8 @@ import pysrt
 MAX_SUBTITLE_BYTES = 256 * 1024
 
 
-def inspect_subtitles(video: Path, duration: float):
-    path = video.parent / 'input.srt'
+def inspect_subtitles(video: Path, duration: float, srt_path: Path | None = None):
+    path = srt_path or (video.parent / 'input.srt')
     evidence = {'subtitle_status': 'missing', 'valid_cues': 0, 'covered_seconds': 0.0}
     try:
         with path.open('rb') as stream:

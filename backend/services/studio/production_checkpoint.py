@@ -132,6 +132,11 @@ def clear_production_checkpoint(project_id: str) -> None:
 
 
 def _find_srt(project_id: str, video: Path) -> Path | None:
+    from backend.services.studio import source_resolver
+
+    resolved = source_resolver.resolve_subtitle(project_id, video)
+    if resolved is not None:
+        return resolved
     candidates = [
         Path(video).parent / 'input.srt',
         store.directory(project_id) / 'raw' / 'input.srt',

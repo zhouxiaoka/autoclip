@@ -239,7 +239,11 @@ impl BackendManager {
             .env("AUTOCLIP_MODE", "desktop")
             .env(
                 "AUTOCLIP_BUILD_ENVIRONMENT",
-                if cfg!(debug_assertions) { "development" } else { "production" },
+                if cfg!(debug_assertions) {
+                    "development"
+                } else {
+                    "production"
+                },
             )
             // Keep signed bundle resources immutable, including Python startup imports.
             .env("PYTHONDONTWRITEBYTECODE", "1")
@@ -282,17 +286,11 @@ impl BackendManager {
         // The backend's ffmpeg_utils reads these env vars before falling back
         // to PATH, so this is what makes video processing work on machines
         // without a system ffmpeg installed.
-        let ffmpeg_bin = launch
-            .working_dir
-            .join("ffmpeg")
-            .join(exe_name("ffmpeg"));
+        let ffmpeg_bin = launch.working_dir.join("ffmpeg").join(exe_name("ffmpeg"));
         if ffmpeg_bin.is_file() {
             cmd.env("AUTOCLIP_FFMPEG_PATH", &ffmpeg_bin);
         }
-        let ffprobe_bin = launch
-            .working_dir
-            .join("ffmpeg")
-            .join(exe_name("ffprobe"));
+        let ffprobe_bin = launch.working_dir.join("ffmpeg").join(exe_name("ffprobe"));
         if ffprobe_bin.is_file() {
             cmd.env("AUTOCLIP_FFPROBE_PATH", &ffprobe_bin);
         }
@@ -412,7 +410,10 @@ impl BackendManager {
                     if let Some(mut c) = unpublished_child {
                         if !terminated_tree && matches!(c.try_wait(), Ok(None)) {
                             #[cfg(unix)]
-                            let _ = terminate_unix_process_group(&mut c, UNIX_GRACEFUL_SHUTDOWN_TIMEOUT);
+                            let _ = terminate_unix_process_group(
+                                &mut c,
+                                UNIX_GRACEFUL_SHUTDOWN_TIMEOUT,
+                            );
                             #[cfg(not(unix))]
                             let _ = c.kill();
                         }
@@ -464,7 +465,12 @@ impl BackendManager {
 
     /// Persist crash state into `BackendStatus` (so `BackendCrashBanner` can hydrate on mount)
     /// and emit `backend-crashed` with a bounded, sanitized error summary.
-    pub fn record_start_failure(&self, app_handle: &AppHandle, launch_generation: u64, error: &str) {
+    pub fn record_start_failure(
+        &self,
+        app_handle: &AppHandle,
+        launch_generation: u64,
+        error: &str,
+    ) {
         if launch_replaced(&self.generation, launch_generation)
             || self.intentional_stop.load(Ordering::SeqCst)
         {
@@ -514,7 +520,10 @@ impl BackendManager {
     /// without marking `intentional_stop`. Re-checks generation & intentional_stop inside the
     /// canonical locks (teardown -> status -> process -> job) before taking ownership so an
     /// older recovery thread can never steal or kill a newer generation's child.
-    fn terminate_hung_child_for_recovery(&self, launch_generation: u64) -> Option<std::process::ExitStatus> {
+    fn terminate_hung_child_for_recovery(
+        &self,
+        launch_generation: u64,
+    ) -> Option<std::process::ExitStatus> {
         let _teardown = self.teardown.acquire();
         #[cfg(windows)]
         let (job_opt, child_opt) = {
@@ -680,6 +689,14 @@ impl BackendManager {
         self.status.lock().unwrap().clone()
     }
 
+    /// Credentials for token-guarded calls made by another trusted Rust command.
+    /// These never cross the IPC boundary into the WebView.
+    pub(crate) fn local_service_credentials(&self) -> Option<(u16, String)> {
+        let status = self.get_status();
+        let token = self.local_token.lock().unwrap().clone();
+        (status.is_running && status.port != 0 && !token.is_empty()).then_some((status.port, token))
+    }
+
     fn get_backend_launch(&self, app_handle: &AppHandle) -> Result<BackendLaunch, String> {
         if let Ok(resource_path) = app_handle.path().resource_dir() {
             for backend_work_dir in [resource_path.clone(), resource_path.join("resources")] {
@@ -745,10 +762,7 @@ impl BackendManager {
                         ));
                     }
                     if let Some(sys_py) = system_python() {
-                        return Ok(python_launch(
-                            sys_py,
-                            project_root.to_path_buf(),
-                        ));
+                        return Ok(python_launch(sys_py, project_root.to_path_buf()));
                     }
                 }
             }
@@ -1066,7 +1080,8 @@ impl BackendManager {
         }
         let delay = crash_restart_delay(already);
         thread::sleep(delay);
-        if intentional_stop.load(Ordering::SeqCst) || launch_replaced(generation, launch_generation) {
+        if intentional_stop.load(Ordering::SeqCst) || launch_replaced(generation, launch_generation)
+        {
             return;
         }
         if !claim_dead_launch(status, generation, launch_generation) {
@@ -1074,7 +1089,10 @@ impl BackendManager {
         }
         crash_restarts.fetch_add(1, Ordering::SeqCst);
         crash_recovery.store(true, Ordering::SeqCst);
-        match app_handle.state::<BackendManager>().start(app_handle.clone()) {
+        match app_handle
+            .state::<BackendManager>()
+            .start(app_handle.clone())
+        {
             Ok(()) => {}
             Err(error) if error.contains("已在运行") => {}
             Err(error) => eprintln!("自动重启后端失败: {error}"),
@@ -1107,13 +1125,18 @@ impl BackendManager {
                 break;
             }
             if let Ok(wall_elapsed) = last_wall_tick.elapsed() {
-                if detect_wake_jump(wall_elapsed, HEALTH_CHECK_INTERVAL, HEALTH_WAKE_JUMP_THRESHOLD) {
+                if detect_wake_jump(
+                    wall_elapsed,
+                    HEALTH_CHECK_INTERVAL,
+                    HEALTH_WAKE_JUMP_THRESHOLD,
+                ) {
                     eprintln!(
                         "检测到系统休眠唤醒（间隔 {}s），重置健康检查计数并进入 {}s 唤醒宽限期",
                         wall_elapsed.as_secs(),
                         HEALTH_WAKE_GRACE_PERIOD.as_secs()
                     );
-                    health_state.note_system_wake(std::time::Instant::now(), HEALTH_WAKE_GRACE_PERIOD);
+                    health_state
+                        .note_system_wake(std::time::Instant::now(), HEALTH_WAKE_GRACE_PERIOD);
                 }
             }
             last_wall_tick = SystemTime::now();
@@ -1177,10 +1200,8 @@ impl BackendManager {
                             probe_wall_elapsed.as_secs(),
                             HEALTH_WAKE_GRACE_PERIOD.as_secs()
                         );
-                        health_state.note_system_wake(
-                            std::time::Instant::now(),
-                            HEALTH_WAKE_GRACE_PERIOD,
-                        );
+                        health_state
+                            .note_system_wake(std::time::Instant::now(), HEALTH_WAKE_GRACE_PERIOD);
                         last_wall_tick = SystemTime::now();
                         continue;
                     }
@@ -1241,17 +1262,30 @@ impl BackendManager {
                         eprintln!("后端进程已退出，自动重启次数已用尽");
                         if let Some(dir) = marker_dir.as_deref() {
                             if unresponsive_failure {
-                                let _ = record_crash_exit(dir, &instance_id, WATCHDOG_TIMEOUT_MARKER);
+                                let _ =
+                                    record_crash_exit(dir, &instance_id, WATCHDOG_TIMEOUT_MARKER);
                             } else if let Some(st) = exit_status.as_ref() {
-                                let _ = record_crash_exit(dir, &instance_id, &crash_marker_text(st));
+                                let _ =
+                                    record_crash_exit(dir, &instance_id, &crash_marker_text(st));
                             }
                         }
                         let (reason, summary) = if unresponsive_failure {
-                            ("health_check_failed", bounded_error_summary("后端健康检查连续失败，已停止自动重启"))
+                            (
+                                "health_check_failed",
+                                bounded_error_summary("后端健康检查连续失败，已停止自动重启"),
+                            )
                         } else {
-                            ("restarts_exhausted", bounded_error_summary("后端进程多次意外退出，已停止自动重启"))
+                            (
+                                "restarts_exhausted",
+                                bounded_error_summary("后端进程多次意外退出，已停止自动重启"),
+                            )
                         };
-                        let _ = mark_dead_launch_crashed(&status, &generation, launch_generation, &summary);
+                        let _ = mark_dead_launch_crashed(
+                            &status,
+                            &generation,
+                            launch_generation,
+                            &summary,
+                        );
                         let _ = app_handle.emit(
                             BACKEND_CRASHED_EVENT,
                             serde_json::json!({
@@ -1280,7 +1314,9 @@ impl BackendManager {
                     already + 1
                 );
                 thread::sleep(delay);
-                if intentional_stop.load(Ordering::SeqCst) || launch_replaced(&generation, launch_generation) {
+                if intentional_stop.load(Ordering::SeqCst)
+                    || launch_replaced(&generation, launch_generation)
+                {
                     break;
                 }
                 if !claim_dead_launch(&status, &generation, launch_generation) {
@@ -1288,7 +1324,10 @@ impl BackendManager {
                 }
                 crash_restarts.fetch_add(1, Ordering::SeqCst);
                 crash_recovery.store(true, Ordering::SeqCst);
-                match app_handle.state::<BackendManager>().start(app_handle.clone()) {
+                match app_handle
+                    .state::<BackendManager>()
+                    .start(app_handle.clone())
+                {
                     Ok(()) => {}
                     Err(error) if error.contains("已在运行") => {}
                     Err(error) => eprintln!("自动重启后端失败: {error}"),
@@ -1298,7 +1337,6 @@ impl BackendManager {
         }
     }
 }
-
 
 /// Take a freshly spawned child's stdout and stderr pipes before publishing `Child` into
 /// shared state, guaranteeing each launch's monitor thread reads exclusively from its own child.

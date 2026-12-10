@@ -165,8 +165,8 @@ async def upload_files(
             "project_type": ProjectType(project.project_type.value),
             "status": ProjectStatus(project.status.value),
             "source_url": project.project_metadata.get("source_url") if project.project_metadata else None,
-            "source_file": str(project.video_path) if project.video_path else None,
-            "video_path": str(video_path),  # 添加video_path字段
+            "source_file": ProjectService.public_video_reference(project),
+            "video_path": ProjectService.public_video_reference(project),  # 添加video_path字段
             "settings": {
                 "video_category": video_category or "knowledge",
                 "video_file": video_file.filename,
@@ -208,7 +208,7 @@ async def create_project(
             project_type=ProjectType(project.project_type.value),
             status=ProjectStatus(project.status.value),
             source_url=project.project_metadata.get("source_url") if project.project_metadata else None,
-            source_file=str(project.video_path) if project.video_path else None,
+            source_file=ProjectService.public_video_reference(project),
             settings=project.processing_config or {},
             created_at=project.created_at,
             updated_at=project.updated_at,
@@ -380,7 +380,7 @@ async def start_processing(
         
         # 验证视频文件存在
         if not video_path or not Path(video_path).exists():
-            raise HTTPException(status_code=400, detail=f"Video file not found: {video_path}")
+            raise HTTPException(status_code=400, detail="Video file not found")
         
         # 如果没有SRT文件路径，尝试自动查找
         if not srt_path:
@@ -545,9 +545,9 @@ async def retry_processing(
                     else:
                         raise HTTPException(status_code=400, detail=f"不支持的视频源: {source_url}")
                 else:
-                    raise HTTPException(status_code=400, detail=f"视频文件不存在且没有源URL: {video_path}")
+                    raise HTTPException(status_code=400, detail="视频文件不存在且没有可重新下载的源")
             else:
-                raise HTTPException(status_code=400, detail=f"视频文件不存在且没有项目元数据: {video_path}")
+                raise HTTPException(status_code=400, detail="视频文件不存在且没有可重新下载的源")
         
         # 字幕文件是可选的
         srt_path_str = str(srt_path) if srt_path.exists() else None

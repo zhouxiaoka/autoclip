@@ -123,8 +123,8 @@ def _voiced_frames(video, start, length):
     ]
 
 
-def commentary_evidence(video, duration):
-    captions = local_evidence.inspect_subtitles(video, duration)
+def commentary_evidence(video, duration, srt_path=None):
+    captions = local_evidence.inspect_subtitles(video, duration, srt_path)
     if (
         captions["valid_cues"] >= max(3, duration / 60)
         and captions["covered_seconds"] >= 0.35 * duration
@@ -1075,11 +1075,20 @@ def _commentary_rows(path, duration):
     return sorted(rows)
 
 
-def subtitle_drafts(video, prefs, duration, instruction="", *, auto_frame_review=False, selection_log=None):
+def subtitle_drafts(
+    video,
+    prefs,
+    duration,
+    instruction="",
+    *,
+    auto_frame_review=False,
+    selection_log=None,
+    srt_path=None,
+):
     from backend.pipeline.failures import failure_from_speech_error
     from backend.utils.speech_recognizer import SpeechRecognitionError, generate_subtitle_for_video
 
-    path = Path(video).parent / "input.srt"
+    path = Path(srt_path) if srt_path else (Path(video).parent / "input.srt")
     if not path.is_file():
         try:
             generate_subtitle_for_video(video, output_path=path)

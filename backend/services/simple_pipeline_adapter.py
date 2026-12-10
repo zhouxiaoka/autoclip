@@ -282,6 +282,40 @@ def mirror_studio_progress(project_id: str, stage: str, percent: int, message: s
 
     TranscriptionProgress.studio_update(project_id, update)
 
+
+def mark_transcription_skipped(project_id: str, metadata_dir: Path) -> None:
+    """Persist the explicit existing-subtitle route before analysis starts."""
+    from backend.services.studio import pipeline_resume, source_resolver, store
+
+    stamp_origin = (pipeline_resume.read_stamp(metadata_dir) or {}).get('srt_origin')
+    try:
+        source_link_origin = (source_resolver.read_source_link(project_id) or {}).get('subtitle_origin')
+    except (OSError, ValueError, source_resolver.SourceReferenceError):
+        source_link_origin = None
+    origin = str(stamp_origin or source_link_origin or 'attached')
+    message = '已跳过语音转字幕（使用已有 .srt）'
+    emit_progress(project_id, 'SUBTITLE', message, subpercent=100)
+
+    def update(data):
+        analysis = data.get('analysis')
+        if not isinstance(analysis, dict):
+            return
+        analysis['transcription'] = {
+            'state': 'skipped',
+            'origin': origin,
+            'source': 'existing_srt',
+        }
+        analysis['progress_stage'] = 'SUBTITLE'
+        analysis['progress_message'] = message
+        analysis['progress_approximate'] = False
+
+    try:
+        store.change(project_id, update)
+    except FileNotFoundError:
+        # Legacy adapters can run without a Studio workspace; the progress snapshot
+        # still records the visible skip while Studio projects persist the detail.
+        logger.debug('Studio skip state unavailable for %s', project_id)
+
 class SimplePipelineAdapter:
     """简化的流水线适配器，使用固定阶段进度系统"""
     
@@ -582,9 +616,11 @@ class SimplePipelineAdapter:
             video_path = Path(input_video_path)
             srt_candidate = Path(input_srt_path) if input_srt_path else (video_path.parent / 'input.srt')
             if fresh:
-                pipeline_resume.clear_pipeline_cache(metadata_dir, raw_dir=video_path.parent)
+                project_raw = project_dir / 'raw'
+                project_raw.mkdir(parents=True, exist_ok=True)
+                pipeline_resume.clear_pipeline_cache(metadata_dir, raw_dir=project_raw)
                 input_srt_path = None
-                srt_candidate = video_path.parent / 'input.srt'
+                srt_candidate = project_raw / 'input.srt'
             decision = pipeline_resume.decide_resume(
                 video=video_path,
                 srt=srt_candidate if srt_candidate.is_file() else None,
@@ -615,6 +651,7 @@ class SimplePipelineAdapter:
             if decision['skip_transcription'] and TextProcessor.has_usable_srt(reused_srt):
                 logger.info(f"R3: 复用现有SRT文件: {reused_srt}")
                 srt_path = reused_srt
+                mark_transcription_skipped(self.project_id, metadata_dir)
             elif input_srt_path and TextProcessor.has_usable_srt(Path(input_srt_path)) and not fresh:
                 logger.info(f"使用现有SRT文件: {input_srt_path}")
                 srt_path = Path(input_srt_path)

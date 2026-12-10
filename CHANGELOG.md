@@ -7,7 +7,8 @@
 
 ## [未发布]
 
-_（本周尚无改动）_
+- **Desktop native local imports**: Tauri file selection and drag-and-drop now link all supported local video formats in place, match sibling `.srt` files case-insensitively, preserve attached subtitles across re-runs, and expose a clear skipped-transcription state without copying multi-gigabyte source files.
+- **桌面端本地原片导入**：Tauri 原生文件选择与拖拽支持全部现有视频格式并原地引用素材，自动匹配同目录同名字幕，重做时保留外部字幕，并明确显示已跳过转写，不再复制超大源文件。
 
 ## [1.7.2] - 2026-12-09
 

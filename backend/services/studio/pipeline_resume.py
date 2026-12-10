@@ -136,7 +136,7 @@ def write_stamp(metadata_dir: Path, *, video: Path, prompt_files: dict | None = 
 
 
 def record_srt_origin(metadata_dir: Path, origin: str, *, video: Path | None = None) -> dict[str, Any]:
-    """Mark where raw/input.srt came from (asr | attached | platform).
+    """Mark where raw/input.srt came from (asr | attached | attached_sibling | platform).
 
     Called when the file is placed (upload / platform fetch) or right after ASR
     succeeds. clear_pipeline_cache only deletes the srt when origin == 'asr'.
@@ -458,7 +458,9 @@ def resume_point_for_project(project_id: str) -> dict[str, Any] | None:
             pass
         project_dir = get_project_directory(project_id)
         metadata_dir = project_dir / 'metadata'
-        srt = Path(video).parent / 'input.srt'
+        from backend.services.studio import source_resolver
+
+        srt = source_resolver.resolve_subtitle(project_id, video)
         prompt_files = None
         try:
             from backend.core.shared_config import get_prompt_files
@@ -469,7 +471,7 @@ def resume_point_for_project(project_id: str) -> dict[str, Any] | None:
         # surface as done / step resume rather than 「只从字幕继续」 (P2 #11).
         decision = decide_resume(
             video=Path(video),
-            srt=srt if srt.is_file() else None,
+            srt=srt,
             metadata_dir=metadata_dir,
             prompt_files=prompt_files,
             fresh=False,
