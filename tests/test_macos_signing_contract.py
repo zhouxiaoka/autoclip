@@ -9,6 +9,7 @@ import io
 import os
 import plistlib
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -351,7 +352,7 @@ class MacOSWheelSigningTests(unittest.TestCase):
                     "--root",
                     str(root),
                     "--signer",
-                    f"{sys.executable} {mock_signer}",
+                    shlex.join([sys.executable, str(mock_signer)]),
                 ],
                 capture_output=True,
                 text=True,
