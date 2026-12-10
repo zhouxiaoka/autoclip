@@ -20,6 +20,8 @@ PORTABLE_PY_REL="bin/python3"
 source "$PROJECT_ROOT/scripts/lib/desktop_build_common.sh"
 # shellcheck source=lib/sign_updater.sh
 source "$PROJECT_ROOT/scripts/lib/sign_updater.sh"
+# shellcheck source=lib/macos_sign_notarize.sh
+source "$PROJECT_ROOT/scripts/lib/macos_sign_notarize.sh"
 # shellcheck source=lib/ffmpeg_pin.sh
 source "$PROJECT_ROOT/scripts/lib/ffmpeg_pin.sh"
 
@@ -99,14 +101,27 @@ cp -R "$RESOURCES_DIR/backend" "$APP_RESOURCES/"
 cp -R "$RESOURCES_DIR/ffmpeg" "$APP_RESOURCES/"
 echo "OK"
 
-# ---- ad-hoc re-sign so macOS will let users open it ----
-echo "==> Re-signing app (ad-hoc)"
-codesign --force --deep --sign - "$APP_PATH"
-echo "OK"
+# ---- sign .app (Developer ID bottom-up + Hardened Runtime, or ad-hoc fallback) ----
+sign_macos_app "$APP_PATH" "$PROJECT_ROOT/src-tauri/entitlements.plist"
 
-# ---- create DMG manually ----
-echo "==> Creating DMG"
+# ---- notarize + staple .app before creating updater tarball & DMG ----
+if macos_notarization_enabled; then
+    notarize_macos_artifact "$APP_PATH"
+    staple_and_verify_macos_app "$APP_PATH"
+fi
+
 APP_VERSION="$(app_version)"
+
+# ---- updater tarball（签名并公证装订后再打，用户手装仍用下面的 DMG）----
+echo "==> Creating updater tarball"
+TAR_PATH="src-tauri/target/release/bundle/macos/AutoClip.Desktop_${APP_VERSION}_aarch64.app.tar.gz"
+rm -f "$TAR_PATH" "${TAR_PATH}.sig"
+tar -czf "$TAR_PATH" -C "$(dirname "$APP_PATH")" "$(basename "$APP_PATH")"
+sign_updater_artifact "$TAR_PATH"
+echo "OK ($TAR_PATH)"
+
+# ---- create DMG manually from the signed+stapled .app ----
+echo "==> Creating DMG"
 DMG_PATH="src-tauri/target/release/bundle/macos/AutoClip Desktop_${APP_VERSION}_aarch64.dmg"
 rm -f "$DMG_PATH"
 # Use a dedicated ephemeral build venv for dmgbuild so the bundled portable Python stays untouched.
@@ -126,13 +141,14 @@ fi
     --format ULMO
 echo "OK"
 
-# ---- updater tarball（注入资源后再打，用户手装仍用上面的 DMG）----
-echo "==> Creating updater tarball"
-TAR_PATH="src-tauri/target/release/bundle/macos/AutoClip.Desktop_${APP_VERSION}_aarch64.app.tar.gz"
-rm -f "$TAR_PATH" "${TAR_PATH}.sig"
-tar -czf "$TAR_PATH" -C "$(dirname "$APP_PATH")" "$(basename "$APP_PATH")"
-sign_updater_artifact "$TAR_PATH"
-echo "OK ($TAR_PATH)"
+# ---- sign, notarize, and staple DMG ----
+if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+    sign_macos_dmg "$DMG_PATH"
+fi
+if macos_notarization_enabled; then
+    notarize_macos_artifact "$DMG_PATH"
+    staple_and_verify_macos_dmg "$DMG_PATH"
+fi
 
 # ---- summary ----
 APP_SIZE=$(du -sh "$APP_PATH" | awk '{print $1}')
