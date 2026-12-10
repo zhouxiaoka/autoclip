@@ -636,9 +636,15 @@ class LLMManager:
                 from backend.services import ai_model_settings as ai
                 saved_settings = ai.load()
                 if saved_settings:
+                    matching_conn_ids = {
+                        c.id
+                        for c in saved_settings.connections
+                        if (c.base_url or "").rstrip("/") == (base or "").rstrip("/")
+                        and (c.api_key or "") == (key or "")
+                    }
                     excluded = {m.lower() for m in (asked, sent, failed) if m}
                     for cand in resolve_capability_chain(saved_settings, "analysis"):
-                        if cand.model_id.lower() not in excluded:
+                        if cand.connection_id in matching_conn_ids and cand.model_id.lower() not in excluded:
                             alt = cand.model_id
                             break
             except Exception:  # noqa: BLE001 - router fallback is best-effort

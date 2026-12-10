@@ -103,6 +103,14 @@ def _connection_ready(connection: Any) -> bool:
         oauth = getattr(connection, "oauth_status", None)
         if isinstance(oauth, dict) and oauth.get("connected"):
             return True
+        conn_id = getattr(connection, "id", None)
+        if conn_id:
+            try:
+                from backend.services import chatgpt_siwc
+                if bool(chatgpt_siwc.get_status(conn_id).get("connected")):
+                    return True
+            except Exception:  # noqa: BLE001
+                pass
     if getattr(connection, "api_key", None) or getattr(connection, "has_key", False):
         return True
     if provider == "compatible" and str(getattr(connection, "base_url", "") or "").strip():
@@ -202,6 +210,17 @@ def _dedupe(candidates: list[RouteCandidate]) -> list[RouteCandidate]:
     return out
 
 
+def _resolved_binding_capability(settings: Any, binding: Any) -> str | None:
+    explicit = getattr(binding, "capability", None)
+    if explicit in ("multimodal", "text"):
+        return explicit
+    try:
+        from backend.services import ai_model_settings as ai
+        return ai.capability(settings, binding)
+    except Exception:  # noqa: BLE001
+        return explicit
+
+
 def resolve_capability_chain(
     settings: Any,
     capability: CapabilityName,
@@ -233,7 +252,7 @@ def resolve_capability_chain(
         if vision and getattr(vision, "model", None):
             conn = connections.get(getattr(vision, "connection_id", ""))
             if conn and _connection_ready(conn) and _is_eligible_vision(
-                vision.model, explicit_capability=getattr(vision, "capability", None)
+                vision.model, explicit_capability=_resolved_binding_capability(settings, vision)
             ):
                 reason = "explicit_user" if getattr(vision, "model_source", None) == "user" else "configured_preset"
                 candidates.append(RouteCandidate(conn.id, conn.provider, vision.model.strip(), reason))
@@ -241,7 +260,7 @@ def resolve_capability_chain(
         if analysis and getattr(analysis, "model", None):
             conn = connections.get(getattr(analysis, "connection_id", ""))
             if conn and _connection_ready(conn) and _is_eligible_vision(
-                analysis.model, explicit_capability=getattr(analysis, "capability", None)
+                analysis.model, explicit_capability=_resolved_binding_capability(settings, analysis)
             ):
                 candidates.append(
                     RouteCandidate(conn.id, conn.provider, analysis.model.strip(), "analysis_multimodal_reuse")
@@ -424,7 +443,14 @@ def build_routing_summary(
         or (getattr(settings, "transcription", None) and getattr(settings.transcription, "provider", None) == "cloud" and getattr(settings.transcription, "connection_id", None) != primary_id)
     )
 
+    trans = getattr(settings, "transcription", None)
     cloud_trans = [c for c in trans_chain if not c.is_local]
+    active_cloud_trans = bool(
+        trans
+        and getattr(trans, "provider", None) == "cloud"
+        and getattr(trans, "model", None)
+        and cloud_trans
+    )
     ai_cover = [c for c in cover_chain if not c.is_local]
 
     return {
@@ -445,8 +471,9 @@ def build_routing_summary(
                 "candidate_count": len(vision_chain),
             },
             "transcription": {
-                "status": "cloud_ready" if cloud_trans else "local_on_demand",
-                "mode": "cloud" if cloud_trans else "local",
+                "status": "cloud_ready" if active_cloud_trans else "local_on_demand",
+                "mode": "cloud" if active_cloud_trans else "local",
+                "cloud_available": bool(cloud_trans),
                 "candidate_count": len(trans_chain),
             },
             "cover": {

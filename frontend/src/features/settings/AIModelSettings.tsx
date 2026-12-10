@@ -212,10 +212,17 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
   }, [requestedProvider, settings, lists, cloudTimedOut])
 
   const [customOpen, setCustomOpen] = useState(false)
+  const revealAndScroll = (id: string, behavior?: ScrollBehavior) => {
+    const el = document.getElementById(id)
+    if (!el) return
+    const disclosure = el.closest('details')
+    if (disclosure && !disclosure.hasAttribute('open')) disclosure.setAttribute('open', '')
+    el.scrollIntoView({ block: 'start', ...(behavior ? { behavior } : {}) })
+  }
   useEffect(() => {
     const anchor = ANCHORS[requestedSection]
     if (!active || !settings || !anchor || selectedId) return
-    const timer = window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ block: 'start' }), 0)
+    const timer = window.setTimeout(() => revealAndScroll(anchor), 0)
     return () => window.clearTimeout(timer)
   }, [active, requestedSection, !!settings, selectedId])
 
@@ -246,10 +253,9 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
       if (chosen.kind === 'selected') setCloudNote({ provider: chosen.providerLabel, model: chosen.model })
     }
     if (result.issue) {
-      const slot = document.getElementById(issueAnchor(result.issue))
-      slot?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      revealAndScroll(issueAnchor(result.issue), 'smooth')
     }
-    else if (result.validationFailed) document.getElementById('ai-defaults')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    else if (result.validationFailed) revealAndScroll('ai-defaults', 'smooth')
     else if (returnToImport && result.ok && !result.returned) {
       m.setError(t('请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。'))
       document.getElementById('ai-provider-search')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -305,7 +311,7 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
   const failed = !!invalid || visionFailed
   const failureHint = invalid?.account ? t('模型连接未通过校验。请到「设置 → 服务商与模型」按提示改密钥或地址后再生成。')
     : invalid ? t('型号 {{model}} 未通过校验，请更换型号或重新测试。', { model: invalid.model }) : t(VISION_HINT_KEY)
-  const summary = settings.routing_summary
+  const summary = m.dirty ? undefined : settings.routing_summary
   const primaryConn = mainConnection(settings)
   const connectedProviderName = summary?.primary_provider_name
     || (primaryConn ? (PROVIDERS[primaryConn.provider as keyof typeof PROVIDERS]?.short || primaryConn.name || primaryConn.provider) : '')
