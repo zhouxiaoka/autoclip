@@ -354,7 +354,7 @@ class AutoMotionV11Engine:
             )
 
         scene = HtmlOverlayScene(
-            chapter_label=(title or kit.display_name)[:36],
+            chapter_label="",
             duration_sec=dur,
             beats=safe_beats,
             subtitles=tuple(cues) if burn_captions else (),

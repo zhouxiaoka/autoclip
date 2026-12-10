@@ -647,10 +647,7 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
 </head>
 <body>
   <div class="edge-scrim" id="edgeScrim"></div>
-  <div class="chapter-pill" id="chapterPill">
-    <span class="chapter-dot"></span>
-    <span class="chapter-text">{html_lib.escape(scene.chapter_label)}</span>
-  </div>
+  {f'<div class="chapter-pill" id="chapterPill"><span class="chapter-dot"></span><span class="chapter-text">{html_lib.escape(scene.chapter_label)}</span></div>' if scene.chapter_label.strip() else ''}
   <div class="micro-pill" id="microPill">
     <span class="micro-dot"></span>
     <span class="micro-text" id="microText"></span>
@@ -671,11 +668,14 @@ const CUES = {json.dumps(cues_js, ensure_ascii=False)};
 
 const tl = gsap.timeline({{ paused: true }});
 
-// Persistent chapter pill (hides during B-Roll windows)
-tl.to("#chapterPill", {{ opacity: 1, duration: 0.4, ease: "power3.out" }}, 0.2);
-for (const bw of BROLL_WINDOWS) {{
-  tl.to("#chapterPill", {{ opacity: 0, duration: 0.2, ease: "power2.in" }}, Math.max(0.25, bw.s - 0.15));
-  tl.to("#chapterPill", {{ opacity: 1, duration: 0.35, ease: "power3.out" }}, bw.e + 0.1);
+// Persistent chapter pill (optional — omitted when chapter_label is empty)
+const _chapterPillEl = document.getElementById("chapterPill");
+if (_chapterPillEl) {{
+  tl.to(_chapterPillEl, {{ opacity: 1, duration: 0.4, ease: "power3.out" }}, 0.2);
+  for (const bw of BROLL_WINDOWS) {{
+    tl.to(_chapterPillEl, {{ opacity: 0, duration: 0.2, ease: "power2.in" }}, Math.max(0.25, bw.s - 0.15));
+    tl.to(_chapterPillEl, {{ opacity: 1, duration: 0.35, ease: "power3.out" }}, bw.e + 0.1);
+  }}
 }}
 
 for (const b of BEATS) {{
@@ -797,16 +797,16 @@ window.seekTo = function(t) {{
 
   if (retreatNative) {{
     microPill.style.opacity = "0";
-    document.getElementById("chapterPill").style.visibility = "hidden";
+    if (_chapterPillEl) _chapterPillEl.style.visibility = "hidden";
     edgeScrim.style.opacity = "0";
   }} else if (placement === "corner_micro" && activeBeat) {{
     microText.textContent = activeBeat.kicker ? `${{activeBeat.kicker}} · ${{activeBeat.title}}` : activeBeat.title;
     microPill.style.opacity = "1";
-    document.getElementById("chapterPill").style.visibility = "hidden";
+    if (_chapterPillEl) _chapterPillEl.style.visibility = "hidden";
     edgeScrim.style.opacity = "0";
   }} else {{
     microPill.style.opacity = "0";
-    document.getElementById("chapterPill").style.visibility = "visible";
+    if (_chapterPillEl) _chapterPillEl.style.visibility = "visible";
     edgeScrim.classList.toggle("side-left", placement === "left");
     edgeScrim.classList.toggle("side-right", placement === "right");
     edgeScrim.style.opacity = activeBeat ? "1" : "0";
