@@ -650,7 +650,7 @@ def _render_clean_source_mp4(source_video, scenes: list[Scene], dest) -> None:
 
     dest_path = Path(dest)
     dest_path.parent.mkdir(parents=True, exist_ok=True)
-    part_path = dest_path.with_suffix(".part.mp4")
+    part_path = dest_path.with_name(f"{dest_path.stem}.{uuid.uuid4().hex}.part.mp4")
     ffmpeg = get_ffmpeg_path()
 
     try:
@@ -729,13 +729,49 @@ def draft_subtitles_srt(project_id: str, draft_id: str, db: Session = Depends(ge
     bilingual = draft.subtitle_mode == "bilingual"
 
     raw_cues: list[tuple[float, float, str]] = []
-    if draft.packaging and draft.packaging.cues:
+    if draft.packaging and draft.packaging.cues and not draft.packaging.source_cue_line_limit:
         for cue in draft.packaging.cues:
             txt = (cue.text or "").strip()
             if not txt:
                 continue
             if bilingual:
                 sec = str(cue.source_text or cue.original or "").strip()
+                if sec and sec != txt:
+                    txt = f"{txt}\n{sec}"
+            raw_cues.append((float(cue.start), float(cue.end), txt))
+    elif draft.packaging and draft.packaging.cues and draft.packaging.source_cue_line_limit:
+        from backend.services.studio.caption_layout import source_captions_with_edits
+
+        source_entries = _load_srt_entries(project_id)
+        source_rows = [
+            (to_seconds(e.get("start_time")), to_seconds(e.get("end_time")), (e.get("text") or "").strip())
+            for e in source_entries
+        ]
+        secondary_spans = [
+            (
+                to_seconds(e.get("start_time")),
+                to_seconds(e.get("end_time")),
+                str(e.get("source_text") or e.get("original") or "").strip(),
+            )
+            for e in source_entries
+            if str(e.get("source_text") or e.get("original") or "").strip()
+        ]
+        merged = source_captions_with_edits(
+            source_rows,
+            draft.packaging.source_cue_line_limit,
+            draft.packaging.cues,
+        )
+        for cue in merged:
+            txt = (cue.text or "").strip()
+            if not txt:
+                continue
+            if bilingual:
+                sec = str(cue.source_text or cue.original or "").strip()
+                if not sec:
+                    sec = next(
+                        (s_txt for s0, s1, s_txt in secondary_spans if s0 - 1e-6 <= cue.start and cue.end <= s1 + 1e-6),
+                        "",
+                    )
                 if sec and sec != txt:
                     txt = f"{txt}\n{sec}"
             raw_cues.append((float(cue.start), float(cue.end), txt))

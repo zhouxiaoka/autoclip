@@ -82,10 +82,10 @@ const FONT_FAMILY_MAP: Record<CaptionFontPreset, string | undefined> = {
   rounded: '"PingFang SC", "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "Microsoft YaHei", sans-serif',
 }
 
-const SIZE_EM_MAP: Record<CaptionSizePreset, string> = {
-  small: '0.86em',
-  medium: '1em',
-  large: '1.16em',
+const SIZE_CLAMP_MAP: Record<CaptionSizePreset, string | undefined> = {
+  small: 'clamp(10.3px, 3.96cqw, 18.9px)',
+  medium: undefined,
+  large: 'clamp(13.9px, 5.34cqw, 25.5px)',
 }
 
 const POSITION_BOTTOM_MAP: Record<CaptionPositionPreset, string> = {
@@ -102,7 +102,8 @@ export function captionAppearancePreviewStyle(app?: CaptionAppearance | null): C
   }
   const ff = FONT_FAMILY_MAP[n.font_preset]
   if (ff) style.fontFamily = ff
-  if (n.size_preset !== 'medium') style.fontSize = SIZE_EM_MAP[n.size_preset]
+  const fontSize = SIZE_CLAMP_MAP[n.size_preset]
+  if (fontSize) style.fontSize = fontSize
   if (n.color_preset === 'cinema_yellow') {
     style.color = '#FFE04C'
   } else if (n.color_preset === 'warm_gold') {

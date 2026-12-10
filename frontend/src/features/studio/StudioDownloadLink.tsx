@@ -4,7 +4,7 @@ import { message } from 'antd'
 import { studioDownloadRequested, observeStudioDownload, type VariantProperties } from '../../analytics/studio'
 import { captureStudioException, classifyNativeDownloadError } from '../../desktop/sentry'
 import { studioApi } from './api'
-import { isDesktopDownload, revealInFolder, saveStudioExport } from './nativeDownload'
+import { isDesktopDownload, revealInFolder, saveLocalFile, saveStudioExport } from './nativeDownload'
 import { markOutputTaken } from './overrides'
 
 export default function StudioDownloadLink({ projectId, jobId, draftId, className = 'studio-link', onSaved, variant }: {
@@ -53,16 +53,35 @@ export default function StudioDownloadLink({ projectId, jobId, draftId, classNam
     }
   }
 
-  const triggerDirectUrl = (url: string) => {
+  const triggerDirectDownload = async (apiPath: string, browserUrl: string) => {
     setMenuOpen(false)
-    markOutputTaken(projectId)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = ''
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    onSaved?.()
+    if (!isDesktopDownload()) {
+      markOutputTaken(projectId)
+      const a = document.createElement('a')
+      a.href = browserUrl
+      a.download = ''
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      onSaved?.()
+      return
+    }
+    if (pending.current) return
+    pending.current = true
+    setBusy(true)
+    try {
+      const localPath = await saveLocalFile(apiPath)
+      if (localPath) setSavedPath(localPath)
+      markOutputTaken(projectId)
+      message.success(t('已保存到下载文件夹'))
+      onSaved?.()
+    } catch (error) {
+      captureStudioException(error, 'native_download', classifyNativeDownloadError(error))
+      message.error(t('下载失败，请稍后重试'))
+    } finally {
+      pending.current = false
+      setBusy(false)
+    }
   }
 
   const mainLink = (
@@ -116,7 +135,12 @@ export default function StudioDownloadLink({ projectId, jobId, draftId, classNam
               role="menuitem"
               className="studio-download-menu-item"
               data-testid="download-clean-source-item"
-              onClick={() => triggerDirectUrl(studioApi.cleanVideo(projectId, draftId, true))}
+              onClick={() => {
+                void triggerDirectDownload(
+                  `/studio/${encodeURIComponent(projectId)}/drafts/${encodeURIComponent(draftId)}/clean-video?download=true`,
+                  studioApi.cleanVideo(projectId, draftId, true),
+                )
+              }}
             >
               {t('studio.clean_export.download_clean_source')}
             </button>
@@ -125,7 +149,12 @@ export default function StudioDownloadLink({ projectId, jobId, draftId, classNam
               role="menuitem"
               className="studio-download-menu-item"
               data-testid="download-srt-item"
-              onClick={() => triggerDirectUrl(studioApi.draftSrt(projectId, draftId))}
+              onClick={() => {
+                void triggerDirectDownload(
+                  `/studio/${encodeURIComponent(projectId)}/drafts/${encodeURIComponent(draftId)}/subtitles.srt`,
+                  studioApi.draftSrt(projectId, draftId),
+                )
+              }}
             >
               {t('studio.clean_export.download_srt')}
             </button>

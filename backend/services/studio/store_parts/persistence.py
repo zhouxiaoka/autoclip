@@ -457,9 +457,16 @@ def apply_caption_style_to_project(
                     else:
                         draft['subtitle_mode'] = subtitle_mode
                     changed = True
-            if subtitles is not None and bool(draft.get('subtitles', True)) != bool(subtitles):
-                draft['subtitles'] = bool(subtitles)
-                changed = True
+            if subtitles is not None:
+                desired_subtitles = bool(subtitles)
+                pkg = draft.get('packaging')
+                if isinstance(pkg, dict):
+                    if bool(pkg.get('captions_enabled', True)) != desired_subtitles:
+                        pkg['captions_enabled'] = desired_subtitles
+                        changed = True
+                if bool(draft.get('subtitles', True)) != desired_subtitles:
+                    draft['subtitles'] = desired_subtitles
+                    changed = True
             if strip_caption_punctuation is not None and bool(draft.get('strip_caption_punctuation', False)) != bool(strip_caption_punctuation):
                 draft['strip_caption_punctuation'] = bool(strip_caption_punctuation)
                 changed = True

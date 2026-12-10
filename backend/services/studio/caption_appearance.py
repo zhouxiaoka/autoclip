@@ -139,11 +139,17 @@ def build_html_caption_css(value: CaptionAppearance | dict[str, Any] | None) -> 
 
     container_rules: list[str] = []
     text_rules: list[str] = []
+    transforms: list[str] = []
 
     if resolved.css_font_family:
         text_rules.append(f"font-family: {resolved.css_font_family} !important;")
+    if resolved.css_translate_y_px != 0:
+        transforms.append(f"translateY({resolved.css_translate_y_px}px)")
     if resolved.size_scale != 1.0:
-        container_rules.append(f"zoom: {resolved.size_scale:.2f};")
+        transforms.append(f"scale({resolved.size_scale:.2f})")
+        container_rules.append("transform-origin: center center !important;")
+    if transforms:
+        container_rules.append(f"transform: {' '.join(transforms)} !important;")
     if resolved.color_preset != "classic_white":
         text_rules.append(f"color: {resolved.css_color} !important;")
     if resolved.css_bg:
@@ -152,8 +158,6 @@ def build_html_caption_css(value: CaptionAppearance | dict[str, Any] | None) -> 
             "padding: 10px 22px !important; border-radius: 12px !important; "
             "box-shadow: 0 4px 18px rgba(0,0,0,0.35) !important;"
         )
-    if resolved.css_translate_y_px != 0:
-        container_rules.append(f"transform: translateY({resolved.css_translate_y_px}px) !important;")
 
     blocks: list[str] = []
     if container_rules:

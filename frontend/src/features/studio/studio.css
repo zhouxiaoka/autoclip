@@ -409,7 +409,7 @@
   background: var(--ac-surface-2, rgba(255,255,255,0.025));
 }
 .studio-wb-appearance-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.studio-wb-appearance-key { font-size: 12px; color: var(--ac-ink-3, rgba(255,255,255,0.62)); white-space: nowrap; }
+.studio-wb-appearance-key { font-size: 12px; color: var(--ac-sub); white-space: nowrap; }
 .studio-wb-appearance-pills { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
 .studio-wb-appearance-dots { display: flex; align-items: center; gap: 8px; }
 .studio-wb-color-dot {
@@ -448,7 +448,10 @@
 .studio-wb-copy-btn.is-on { border-color: var(--ac-accent, #5a8bff); color: var(--ac-accent, #5a8bff); }
 
 /* ── Project Card Split Download Menu (#999) ── */
-.studio-download-split { position: relative; display: inline-flex; align-items: stretch; }
+.studio-download-split,
+.ac-card-actions > .studio-download-split {
+  position: relative; display: inline-flex; align-items: stretch; overflow: visible !important;
+}
 .studio-download-split.has-menu > .studio-output-download {
   border-top-right-radius: 0; border-bottom-right-radius: 0; padding-right: 8px;
 }
@@ -464,12 +467,12 @@
   position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 40;
   min-width: 210px; padding: 4px; border-radius: 10px;
   border: 1px solid var(--ac-line-strong, rgba(255,255,255,0.16));
-  background: var(--ac-surface-1, #1c1d22);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  background: var(--ac-card, #1c1d22);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
   display: flex; flex-direction: column; gap: 2px;
 }
 .studio-download-menu-item {
   width: 100%; text-align: left; padding: 7px 10px; border: none; border-radius: 7px;
-  background: transparent; color: var(--ac-ink-1, inherit); font-size: 12.5px; cursor: pointer;
+  background: transparent; color: var(--ac-ink, inherit); font-size: 12.5px; cursor: pointer;
 }
-.studio-download-menu-item:hover { background: var(--ac-surface-2, rgba(255,255,255,0.08)); }
+.studio-download-menu-item:hover { background: var(--ac-surface-2, rgba(128,128,128,0.12)); }

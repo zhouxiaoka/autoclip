@@ -45,7 +45,7 @@ test('captionAppearance helper normalizes defaults and produces consistent previ
     position_preset: 'upper',
   })
   assert.equal(customStyle.bottom, '24%')
-  assert.equal(customStyle.fontSize, '1.16em')
+  assert.match(customStyle.fontSize, /clamp\(13\.9px/)
   assert.equal(customStyle.color, '#FFFFFF')
   assert.match(customStyle.background, /rgba\(12, 13, 16/)
   assert.match(customStyle.fontFamily, /Noto Serif/)

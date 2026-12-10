@@ -169,7 +169,8 @@ def test_html_fill_css_and_overlay_cache_key_change_with_caption_appearance() ->
 
     css = build_html_caption_css(custom)
     assert "#cap, .ac-mk-caption" in css
-    assert "zoom: 0.86" in css
+    assert "zoom:" not in css
+    assert "scale(0.86)" in css
     assert "rgba(12, 13, 16, 0.84)" in css
     assert "translateY(72px)" in css
 
@@ -194,6 +195,7 @@ def test_batch_apply_caption_style_updates_other_drafts_atomically(tmp_path: Pat
         source_draft_id="d1",
         caption_appearance=custom,
         subtitle_mode="bilingual",
+        subtitles=False,
         strip_caption_punctuation=True,
     )
     assert res["updated_count"] == 2
@@ -206,6 +208,8 @@ def test_batch_apply_caption_style_updates_other_drafts_atomically(tmp_path: Pat
     assert by_id["d2"]["revision"] == 2
     assert by_id["d3"]["revision"] == 2
     assert by_id["d2"]["caption_appearance"] == custom.model_dump()
+    assert by_id["d2"]["packaging"]["captions_enabled"] is False
+    assert by_id["d2"]["subtitles"] is False
     assert by_id["d3"]["strip_caption_punctuation"] is True
 
     # Re-applying identical style is a clean no-op
@@ -214,6 +218,7 @@ def test_batch_apply_caption_style_updates_other_drafts_atomically(tmp_path: Pat
         source_draft_id="d1",
         caption_appearance=custom,
         subtitle_mode="bilingual",
+        subtitles=False,
         strip_caption_punctuation=True,
     )
     assert res_again["updated_count"] == 0

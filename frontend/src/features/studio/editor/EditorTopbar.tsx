@@ -196,7 +196,7 @@ export default function EditorTopbar({
         <div className="studio-wb-export-split" ref={menuRef}>
           <button
             type="button"
-            className={`ac-btn ac-btn--sm ac-btn--cta studio-wb-export-main${nleEnabled ? ' has-caret' : ''}`}
+            className={`ac-btn ac-btn--sm ac-btn--cta studio-wb-export-main${(nleEnabled || onExportCleanSource) ? ' has-caret' : ''}`}
             disabled={!!busy || exportBusy}
             onClick={() => {
               setMenuOpen(false)
@@ -210,7 +210,7 @@ export default function EditorTopbar({
                 ? t('studio.clean_export.editor_cta')
                 : t('导出 MP4')}
           </button>
-          {nleEnabled && (
+          {(nleEnabled || onExportCleanSource) && (
             <button
               type="button"
               className="ac-btn ac-btn--sm ac-btn--cta studio-wb-export-caret"
@@ -222,7 +222,7 @@ export default function EditorTopbar({
               <CaretIcon />
             </button>
           )}
-          {menuOpen && nleEnabled && (
+          {menuOpen && (nleEnabled || onExportCleanSource) && (
             <div className="studio-wb-export-menu" role="menu">
               <button
                 type="button"
@@ -247,16 +247,20 @@ export default function EditorTopbar({
                   </button>
                 </>
               )}
-              <div className="studio-wb-export-sep" />
-              <button
-                type="button"
-                role="menuitem"
-                className="studio-wb-export-item"
-                onClick={() => { setMenuOpen(false); onExportNle() }}
-              >
-                <b>{t('studio.nle.modeNle')}</b>
-                <span>{t('剪映 / CapCut / Final Cut / Premiere / DaVinci')}</span>
-              </button>
+              {nleEnabled && (
+                <>
+                  <div className="studio-wb-export-sep" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="studio-wb-export-item"
+                    onClick={() => { setMenuOpen(false); onExportNle() }}
+                  >
+                    <b>{t('studio.nle.modeNle')}</b>
+                    <span>{t('剪映 / CapCut / Final Cut / Premiere / DaVinci')}</span>
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
