@@ -117,7 +117,7 @@ def test_produce_selected_aligns_commentary_frame_review_and_game_edits(tmp_path
         seen['auto_frame_review'] = auto_frame_review
         return [shot('s1', 10, 21), shot('s2', 30, 41)]
 
-    def fake_assemble(drafts, v, plan):
+    def fake_assemble(drafts, v, plan, _srt_path=None):
         seen['assembled'] = len(drafts)
         return [drafts[0]], [d['scenes'][0] for d in drafts]
 
