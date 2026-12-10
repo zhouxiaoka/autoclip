@@ -1,0 +1,53 @@
+"""AutoMotion v11.1 — HTML/CSS + GSAP Style Kit Engine & Per-Shot Face Auto-Flip.
+
+Strict portable-Python contract: zero top-level numpy, PIL, cv2, or playwright imports.
+"""
+from __future__ import annotations
+
+from backend.services.studio.automotion.v11.face_layout import (
+    OverlayPlacement,
+    ShotFaceZone,
+    build_placement_timeline,
+    detect_shot_face_zones,
+    resolve_overlay_placement,
+)
+from backend.services.studio.automotion.v11.html_overlay import (
+    HtmlOverlayScene,
+    OverlayBeat,
+    SubtitleCue,
+    compute_min_dwell_sec,
+    enforce_beat_dwell_guardrails,
+    render_html_to_alpha_mov,
+    render_overlay_html,
+    render_taste_canvas_html,
+)
+from backend.services.studio.automotion.v11.style_kits import (
+    CINEMA_MINIMAL_SERIF,
+    EDITORIAL_VOX_LIGHT,
+    GLOBAL_STYLE_KIT_REGISTRY,
+    STUDIO_DARK_GLASS,
+    StyleKit,
+    StyleKitRegistry,
+)
+
+__all__ = [
+    "CINEMA_MINIMAL_SERIF",
+    "EDITORIAL_VOX_LIGHT",
+    "GLOBAL_STYLE_KIT_REGISTRY",
+    "STUDIO_DARK_GLASS",
+    "HtmlOverlayScene",
+    "OverlayBeat",
+    "OverlayPlacement",
+    "ShotFaceZone",
+    "StyleKit",
+    "StyleKitRegistry",
+    "SubtitleCue",
+    "build_placement_timeline",
+    "compute_min_dwell_sec",
+    "detect_shot_face_zones",
+    "enforce_beat_dwell_guardrails",
+    "render_html_to_alpha_mov",
+    "render_overlay_html",
+    "render_taste_canvas_html",
+    "resolve_overlay_placement",
+]
