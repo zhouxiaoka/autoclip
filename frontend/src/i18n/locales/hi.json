@@ -2974,5 +2974,15 @@
   "云端转写 · 免安装推荐": "Cloud transcription · recommended",
   "本机转写 · 免费离线": "Local transcription · free offline",
   "视频自带平台字幕时自动直用；无字幕时按此处配置转写。": "Platform subtitles are used automatically when available; this setting applies when none exist.",
-  "settings.savebar.no_analysis_provider": "अभी तक कोई विश्लेषण प्रदाता कनेक्ट नहीं है। सहेजने से पहले ऊपर एक प्रदाता कनेक्ट करें।"
+  "settings.savebar.no_analysis_provider": "अभी तक कोई विश्लेषण प्रदाता कनेक्ट नहीं है। सहेजने से पहले ऊपर एक प्रदाता कनेक्ट करें।",
+  "settings.overview.connected_provider": "कनेक्टेड: {{provider}}",
+  "settings.overview.switch_provider": "प्रदाता बदलें",
+  "settings.overview.analysis_ready": "हाइलाइट विश्लेषण और कॉपी · तैयार",
+  "settings.overview.vision_ready": "विज़ुअल समझ · तैयार",
+  "settings.overview.vision_subtitle_only": "केवल सबटाइटल मोड",
+  "settings.overview.transcription_cloud": "स्पीच-टू-टेक्स्ट · क्लाउड तैयार",
+  "settings.overview.transcription_local": "प्लेटफ़ॉर्म सबटाइटल पहले · ज़रूरत पर लोकल",
+  "settings.overview.cover_ai": "कवर डिज़ाइन · AI इमेज तैयार",
+  "settings.overview.cover_local_frame": "कवर डिज़ाइन · लोकल वीडियो फ़्रेम",
+  "settings.overview.advanced_custom_models": "उन्नत: प्रत्येक चरण के लिए मॉडल कस्टमाइज़ करें"
 }

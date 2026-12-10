@@ -2974,5 +2974,15 @@
   "云端转写 · 免安装推荐": "클라우드 전사 · 추천",
   "本机转写 · 免费离线": "로컬 전사 · 무료 오프라인",
   "视频自带平台字幕时自动直用；无字幕时按此处配置转写。": "플랫폼 자막이 있으면 자동 사용하며, 없을 때 이 설정으로 전사합니다.",
-  "settings.savebar.no_analysis_provider": "하이라이트 분석용 제공업체가 아직 연결되지 않았습니다. 위에서 제공업체를 연결한 후 저장하세요."
+  "settings.savebar.no_analysis_provider": "하이라이트 분석용 제공업체가 아직 연결되지 않았습니다. 위에서 제공업체를 연결한 후 저장하세요.",
+  "settings.overview.connected_provider": "연결됨: {{provider}}",
+  "settings.overview.switch_provider": "제공업체 변경",
+  "settings.overview.analysis_ready": "하이라이트 분석 및 카피 · 준비됨",
+  "settings.overview.vision_ready": "화면 이해 · 준비됨",
+  "settings.overview.vision_subtitle_only": "자막 전용 모드",
+  "settings.overview.transcription_cloud": "음성 자막 변환 · 클라우드 바로 사용",
+  "settings.overview.transcription_local": "플랫폼 자막 우선 · 필요 시 로컬",
+  "settings.overview.cover_ai": "커버 제작 · AI 이미지 준비됨",
+  "settings.overview.cover_local_frame": "커버 제작 · 로컬 영상 프레임",
+  "settings.overview.advanced_custom_models": "고급: 단계별 모델 사용자 지정"
 }

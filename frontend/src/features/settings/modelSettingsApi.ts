@@ -62,10 +62,24 @@ export interface ChatGPTSubscriptionPollResult {
   message?: string
 }
 export interface Assignment { connection_id: string; model: string; capability: Capability; model_source?: Source }
+export interface RoutingSummary {
+  connected: boolean
+  primary_connection_id: string | null
+  primary_provider: string | null
+  primary_provider_name: string
+  has_manual_overrides: boolean
+  capabilities: {
+    analysis: { status: 'ready' | 'unconfigured'; mode: 'cloud' | 'local' | 'unconfigured'; candidate_count: number }
+    vision: { status: 'ready' | 'text_only_fallback' | 'unconfigured'; mode: 'multimodal' | 'subtitle_only' | 'unconfigured'; candidate_count: number }
+    transcription: { status: 'cloud_ready' | 'local_on_demand'; mode: 'cloud' | 'local'; candidate_count: number }
+    cover: { status: 'ai_ready' | 'local_frame'; mode: 'ai' | 'local_frame'; candidate_count: number }
+  }
+}
 export interface ModelSettings {
   revision?: number
   version: 1
   saved?: boolean
+  routing_summary?: RoutingSummary
   transcription_needs_repair?: boolean
   migration_warnings?: string[]
   model_substitutions?: { purpose: string; connection_id?: string; saved_model: string; replacement: string }[]

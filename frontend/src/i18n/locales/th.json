@@ -2974,5 +2974,15 @@
   "云端转写 · 免安装推荐": "Cloud transcription · recommended",
   "本机转写 · 免费离线": "Local transcription · free offline",
   "视频自带平台字幕时自动直用；无字幕时按此处配置转写。": "Platform subtitles are used automatically when available; this setting applies when none exist.",
-  "settings.savebar.no_analysis_provider": "ยังไม่ได้เชื่อมต่อผู้ให้บริการวิเคราะห์ กรุณาเชื่อมต่อผู้ให้บริการด้านบนก่อนบันทึก"
+  "settings.savebar.no_analysis_provider": "ยังไม่ได้เชื่อมต่อผู้ให้บริการวิเคราะห์ กรุณาเชื่อมต่อผู้ให้บริการด้านบนก่อนบันทึก",
+  "settings.overview.connected_provider": "เชื่อมต่อแล้ว: {{provider}}",
+  "settings.overview.switch_provider": "เปลี่ยนผู้ให้บริการ",
+  "settings.overview.analysis_ready": "วิเคราะห์ไฮไลต์และคำบรรยาย · พร้อมใช้งาน",
+  "settings.overview.vision_ready": "ความเข้าใจภาพ · พร้อมใช้งาน",
+  "settings.overview.vision_subtitle_only": "โหมดซับไตเติลเท่านั้น",
+  "settings.overview.transcription_cloud": "แปลงเสียงเป็นซับไตเติล · คลาวด์พร้อมใช้",
+  "settings.overview.transcription_local": "ใช้ซับจากแพลตฟอร์มก่อน · แปลงบนเครื่องเมื่อจำเป็น",
+  "settings.overview.cover_ai": "ทำหน้าปก · สร้างภาพ AI พร้อมใช้",
+  "settings.overview.cover_local_frame": "ทำหน้าปก · จัดวางจากเฟรมวิดีโอบนเครื่อง",
+  "settings.overview.advanced_custom_models": "ขั้นสูง: กำหนดโมเดลเองในแต่ละขั้นตอน"
 }

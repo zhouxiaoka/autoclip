@@ -393,6 +393,15 @@
 /* Model settings share one label/control grid, including nested local-model rows. */
 .ac-ai-settings { min-width: 0; padding-top: 8px; }
 .ac-ai-settings .ac-model-section + .ac-model-section { margin-top: 40px; }
+.ac-overview-card { border: 1px solid var(--ac-line); border-radius: 12px; padding: 18px 20px; background: var(--ac-bg); }
+.ac-overview-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--ac-line); }
+.ac-overview-title { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--ac-ink); }
+.ac-overview-rows { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.ac-overview-row { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ac-ink); }
+.ac-overview-row--muted { color: var(--ac-muted); }
+.ac-overview-mark { width: 16px; text-align: center; flex-shrink: 0; }
+.ac-overview-mark--ok { color: #16a34a; }
+.ac-overview-mark--muted { color: var(--ac-muted); }
 .ac-ai-settings .ac-model-section-title { margin: 0; }
 .ac-ai-settings .ac-model-section > .ac-note { margin: 8px 0 20px; }
 .ac-ai-settings .ac-rows { border-top: 0; }

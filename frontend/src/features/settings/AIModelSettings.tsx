@@ -212,10 +212,17 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
   }, [requestedProvider, settings, lists, cloudTimedOut])
 
   const [customOpen, setCustomOpen] = useState(false)
+  const revealAndScroll = (id: string, behavior?: ScrollBehavior) => {
+    const el = document.getElementById(id)
+    if (!el) return
+    const disclosure = el.closest('details')
+    if (disclosure && !disclosure.hasAttribute('open')) disclosure.setAttribute('open', '')
+    el.scrollIntoView({ block: 'start', ...(behavior ? { behavior } : {}) })
+  }
   useEffect(() => {
     const anchor = ANCHORS[requestedSection]
     if (!active || !settings || !anchor || selectedId) return
-    const timer = window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ block: 'start' }), 0)
+    const timer = window.setTimeout(() => revealAndScroll(anchor), 0)
     return () => window.clearTimeout(timer)
   }, [active, requestedSection, !!settings, selectedId])
 
@@ -246,10 +253,9 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
       if (chosen.kind === 'selected') setCloudNote({ provider: chosen.providerLabel, model: chosen.model })
     }
     if (result.issue) {
-      const slot = document.getElementById(issueAnchor(result.issue))
-      slot?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      revealAndScroll(issueAnchor(result.issue), 'smooth')
     }
-    else if (result.validationFailed) document.getElementById('ai-defaults')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    else if (result.validationFailed) revealAndScroll('ai-defaults', 'smooth')
     else if (returnToImport && result.ok && !result.returned) {
       m.setError(t('请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。'))
       document.getElementById('ai-provider-search')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -305,6 +311,59 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
   const failed = !!invalid || visionFailed
   const failureHint = invalid?.account ? t('模型连接未通过校验。请到「设置 → 服务商与模型」按提示改密钥或地址后再生成。')
     : invalid ? t('型号 {{model}} 未通过校验，请更换型号或重新测试。', { model: invalid.model }) : t(VISION_HINT_KEY)
+  const summary = m.dirty ? undefined : settings.routing_summary
+  const primaryConn = mainConnection(settings)
+  const connectedProviderName = summary?.primary_provider_name
+    || (primaryConn ? (PROVIDERS[primaryConn.provider as keyof typeof PROVIDERS]?.short || primaryConn.name || primaryConn.provider) : '')
+  const visionReady = summary
+    ? summary.capabilities.vision.status === 'ready'
+    : Boolean(!visionFailed && (settings.vision?.model || (settings.analysis?.model && settings.analysis.capability === 'multimodal')))
+  const cloudAsrReady = summary
+    ? summary.capabilities.transcription.status === 'cloud_ready'
+    : settings.transcription?.provider === 'cloud'
+  const aiCoverReady = summary
+    ? summary.capabilities.cover.status === 'ai_ready'
+    : Boolean(settings.cover_enabled && settings.cover?.model)
+  const hasManualMultiProvider = Boolean(summary?.has_manual_overrides)
+  const overviewCardBlock = (
+    <section className="ac-overview-card ac-model-section" data-section="connected-overview">
+      <div className="ac-overview-head">
+        <span className="ac-overview-title">
+          <span className="ac-overview-mark ac-overview-mark--ok" aria-hidden="true">✓</span>
+          {t('settings.overview.connected_provider', { provider: connectedProviderName || t('自定义兼容接口') })}
+        </span>
+        <button
+          type="button"
+          className="ac-link-button"
+          onClick={() => document.getElementById('ai-provider-search')?.focus()}
+        >
+          {t('settings.overview.switch_provider')}
+        </button>
+      </div>
+      <ul className="ac-overview-rows">
+        <li className="ac-overview-row">
+          <span className="ac-overview-mark ac-overview-mark--ok" aria-hidden="true">✓</span>
+          <span>{t('settings.overview.analysis_ready')}</span>
+        </li>
+        <li className={visionReady ? 'ac-overview-row' : 'ac-overview-row ac-overview-row--muted'}>
+          <span className={visionReady ? 'ac-overview-mark ac-overview-mark--ok' : 'ac-overview-mark ac-overview-mark--muted'} aria-hidden="true">
+            {visionReady ? '✓' : '○'}
+          </span>
+          <span>{visionReady ? t('settings.overview.vision_ready') : t('settings.overview.vision_subtitle_only')}</span>
+        </li>
+        <li className={cloudAsrReady ? 'ac-overview-row' : 'ac-overview-row ac-overview-row--muted'}>
+          <span className={cloudAsrReady ? 'ac-overview-mark ac-overview-mark--ok' : 'ac-overview-mark ac-overview-mark--muted'} aria-hidden="true">
+            {cloudAsrReady ? '✓' : '○'}
+          </span>
+          <span>{cloudAsrReady ? t('settings.overview.transcription_cloud') : t('settings.overview.transcription_local')}</span>
+        </li>
+        <li className="ac-overview-row">
+          <span className="ac-overview-mark ac-overview-mark--ok" aria-hidden="true">✓</span>
+          <span>{aiCoverReady ? t('settings.overview.cover_ai') : t('settings.overview.cover_local_frame')}</span>
+        </li>
+      </ul>
+    </section>
+  )
   const inLocalAsrDetail = Boolean(selected && (selected.id === 'whisper' || selected.id === 'sensevoice'))
   const inProviderDetail = Boolean(selected || customSelected)
   const noReadyAnalysisProvider = !inProviderDetail && !settings.analysis?.model && !settings.connections.some(c => connectionReady(c))
@@ -334,9 +393,11 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
             {defaultModelsBlock}
           </details>
         </> : <>
-          <div className="ac-model-section" data-section="default-models">
+          {overviewCardBlock}
+          <details className="ac-disclosure ac-model-section" data-section="default-models" open={hasManualMultiProvider ? true : undefined}>
+            <summary>{t('settings.overview.advanced_custom_models')}</summary>
             {defaultModelsBlock}
-          </div>
+          </details>
           {providerCatalogBlock}
         </>}
         <details className="ac-disclosure ac-model-section"><summary>{t('高级')}</summary>

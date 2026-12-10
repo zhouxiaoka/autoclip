@@ -2974,5 +2974,15 @@
   "云端转写 · 免安装推荐": "Cloud transcription · recommended",
   "本机转写 · 免费离线": "Local transcription · free offline",
   "视频自带平台字幕时自动直用；无字幕时按此处配置转写。": "Platform subtitles are used automatically when available; this setting applies when none exist.",
-  "settings.savebar.no_analysis_provider": "Henüz analiz sağlayıcısı bağlı değil. Kaydetmeden önce yukarıdan bir sağlayıcı bağlayın."
+  "settings.savebar.no_analysis_provider": "Henüz analiz sağlayıcısı bağlı değil. Kaydetmeden önce yukarıdan bir sağlayıcı bağlayın.",
+  "settings.overview.connected_provider": "Bağlandı: {{provider}}",
+  "settings.overview.switch_provider": "Sağlayıcı değiştir",
+  "settings.overview.analysis_ready": "Öne çıkan analizi ve metinler · Hazır",
+  "settings.overview.vision_ready": "Görsel anlama · Hazır",
+  "settings.overview.vision_subtitle_only": "Yalnızca altyazı modu",
+  "settings.overview.transcription_cloud": "Sesten yazıya · Bulut hazır",
+  "settings.overview.transcription_local": "Önce platform altyazıları · Gerektiğinde yerel",
+  "settings.overview.cover_ai": "Kapak tasarımı · YZ görsel hazır",
+  "settings.overview.cover_local_frame": "Kapak tasarımı · Yerel video karesi",
+  "settings.overview.advanced_custom_models": "Gelişmiş: adım başına modelleri özelleştir"
 }

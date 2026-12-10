@@ -2974,5 +2974,15 @@
   "云端转写 · 免安装推荐": "Cloud transcription · recommended",
   "本机转写 · 免费离线": "Local transcription · free offline",
   "视频自带平台字幕时自动直用；无字幕时按此处配置转写。": "Platform subtitles are used automatically when available; this setting applies when none exist.",
-  "settings.savebar.no_analysis_provider": "Er is nog geen analyseprovider verbonden. Verbind hierboven een provider voordat je opslaat."
+  "settings.savebar.no_analysis_provider": "Er is nog geen analyseprovider verbonden. Verbind hierboven een provider voordat je opslaat.",
+  "settings.overview.connected_provider": "Verbonden: {{provider}}",
+  "settings.overview.switch_provider": "Provider wisselen",
+  "settings.overview.analysis_ready": "Hoogtepuntenanalyse & tekst · Gereed",
+  "settings.overview.vision_ready": "Beeldbegrip · Gereed",
+  "settings.overview.vision_subtitle_only": "Alleen-ondertitelingmodus",
+  "settings.overview.transcription_cloud": "Spraak-naar-tekst · Cloud gereed",
+  "settings.overview.transcription_local": "Platformondertiteling eerst · Lokaal op aanvraag",
+  "settings.overview.cover_ai": "Omslag · AI-afbeelding gereed",
+  "settings.overview.cover_local_frame": "Omslag · Lokaal videoframe",
+  "settings.overview.advanced_custom_models": "Geavanceerd: modellen per stap aanpassen"
 }

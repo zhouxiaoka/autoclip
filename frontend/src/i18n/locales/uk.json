@@ -2974,5 +2974,15 @@
   "云端转写 · 免安装推荐": "Cloud transcription · recommended",
   "本机转写 · 免费离线": "Local transcription · free offline",
   "视频自带平台字幕时自动直用；无字幕时按此处配置转写。": "Platform subtitles are used automatically when available; this setting applies when none exist.",
-  "settings.savebar.no_analysis_provider": "Провайдер для аналізу ще не підключений. Підключіть провайдера вище перед збереженням."
+  "settings.savebar.no_analysis_provider": "Провайдер для аналізу ще не підключений. Підключіть провайдера вище перед збереженням.",
+  "settings.overview.connected_provider": "Підключено: {{provider}}",
+  "settings.overview.switch_provider": "Змінити провайдера",
+  "settings.overview.analysis_ready": "Аналіз моментів і тексти · Готово",
+  "settings.overview.vision_ready": "Розуміння кадру · Готово",
+  "settings.overview.vision_subtitle_only": "Режим лише за субтитрами",
+  "settings.overview.transcription_cloud": "Розпізнавання мовлення · Хмара готова",
+  "settings.overview.transcription_local": "Спершу субтитри платформи · Локально за потреби",
+  "settings.overview.cover_ai": "Обкладинка · ШІ-генерація готова",
+  "settings.overview.cover_local_frame": "Обкладинка · Локальний кадр відео",
+  "settings.overview.advanced_custom_models": "Розширені: налаштувати моделі за етапами"
 }
