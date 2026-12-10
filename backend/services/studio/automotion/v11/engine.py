@@ -203,7 +203,7 @@ def plan_v11_beats_from_cues(
                 kind="kpi_counter",
                 start=round(b1_start, 2),
                 end=round(b1_end, 2),
-                kicker="KEY FIGURE · 关键数据",
+                kicker="",
                 title=(title or m0.label)[:26],
                 payload={
                     "target_value": kpi_val,
@@ -233,10 +233,10 @@ def plan_v11_beats_from_cues(
                     kind="svg_bar_curve",
                     start=round(b2_start, 2),
                     end=round(b2_end, 2),
-                    kicker="LIVE TELEMETRY · 真实口播对比",
+                    kicker="",
                     title=(title or "核心数据脉络")[:26],
                     payload={
-                        "foot_left": "原声口播数据同步驱动",
+                        "foot_left": "",
                         "foot_right": " · ".join(m.display_value for m in metrics[:3]),
                         "bars": bars,
                     },
@@ -254,7 +254,7 @@ def plan_v11_beats_from_cues(
                     kind="ladder_steps",
                     start=round(b1_start, 2),
                     end=round(b1_end, 2),
-                    kicker="CORE TAKEAWAYS · 核心要点",
+                    kicker="",
                     title=(title or "核心观点拆解")[:26],
                     payload={
                         "rows": [

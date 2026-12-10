@@ -104,6 +104,8 @@ def test_plan_v11_beats_emits_grounded_metric_beats_without_hook_placeholder():
     )
     html = render_overlay_html(scene, kit, gsap_src="gsap.min.js")
     assert "黄金前 3 秒" not in html
+    assert "原声口播数据同步驱动" not in html
+    assert "LIVE TELEMETRY" not in html
     assert "AI 推理成本暴跌" in html
 
 

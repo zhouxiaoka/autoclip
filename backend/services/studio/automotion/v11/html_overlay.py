@@ -258,10 +258,11 @@ def _render_beat_inner_html(beat: OverlayBeat) -> str:
             )
         svg_parts.extend(bar_groups)
         svg_parts.append("</svg>")
-        svg_parts.append(
-            f'<div class="chart-foot"><span>{foot_left}</span>'
-            f'<span style="color:var(--ac-ink-primary);font-weight:700;">{foot_right}</span></div>'
-        )
+        if foot_left or foot_right:
+            svg_parts.append(
+                f'<div class="chart-foot"><span>{foot_left}</span>'
+                f'<span style="color:var(--ac-ink-primary);font-weight:700;">{foot_right}</span></div>'
+            )
         return "".join(svg_parts)
     if beat.kind == "svg_architecture":
         top_label = html_lib.escape(str(p.get("top_label", "Visual Cortex")))
@@ -441,9 +442,14 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
             )
         else:
             inner = _render_beat_inner_html(beat)
+            kicker_html = (
+                f'<div class="kicker"><span class="kicker-line"></span><span class="kicker-text">{html_lib.escape(beat.kicker)}</span></div>'
+                if beat.kicker.strip()
+                else ""
+            )
             beat_nodes.append(
                 f'<div class="hud-panel" id="beat_{beat.beat_id}" data-kind="{beat.kind}">'
-                f'<div class="kicker"><span class="kicker-line"></span><span class="kicker-text">{html_lib.escape(beat.kicker)}</span></div>'
+                f"{kicker_html}"
                 f'<div class="card-title">{html_lib.escape(beat.title)}</div>'
                 f'<div class="card-body">{inner}</div>'
                 f"</div>"
@@ -794,7 +800,7 @@ window.seekTo = function(t) {{
     document.getElementById("chapterPill").style.visibility = "hidden";
     edgeScrim.style.opacity = "0";
   }} else if (placement === "corner_micro" && activeBeat) {{
-    microText.textContent = `${{activeBeat.kicker}} · ${{activeBeat.title}}`;
+    microText.textContent = activeBeat.kicker ? `${{activeBeat.kicker}} · ${{activeBeat.title}}` : activeBeat.title;
     microPill.style.opacity = "1";
     document.getElementById("chapterPill").style.visibility = "hidden";
     edgeScrim.style.opacity = "0";
