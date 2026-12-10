@@ -235,6 +235,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const [file, setFile] = useState<File | null>(restored?.file || null)
   const fileRef = useRef<File | null>(file)
   fileRef.current = file
+  const nativeDropInspections = useRef(new Map<string, File | null>())
   const replayFile = useRef<{ file: File; source: ReplayFileSource; replay?: ChannelReplay } | null>(null)
   const [remote, setRemote] = useState<RemoteReplay>()
   const effectiveSource: 'link' | 'file' = source === 'link' ? 'link' : 'file'
@@ -881,6 +882,17 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
         setDragging(true)
         return
       }
+      if (event.type === 'inspect_start') {
+        if (event.inspection_id) {
+          nativeDropInspections.current.set(event.inspection_id, fileRef.current)
+          while (nativeDropInspections.current.size > 16) {
+            const oldest = nativeDropInspections.current.keys().next().value
+            if (!oldest) break
+            nativeDropInspections.current.delete(oldest)
+          }
+        }
+        return
+      }
       if (event.type === 'leave') {
         setDragging(false)
         return
@@ -888,13 +900,17 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       setDragging(false)
       const candidates = event.candidates || []
       const subtitles = event.subtitles || []
+      const inspectedVideo = event.inspection_id
+        ? nativeDropInspections.current.get(event.inspection_id)
+        : fileRef.current
+      if (event.inspection_id) nativeDropInspections.current.delete(event.inspection_id)
       if (candidates.length) {
         if (subtitles.length) void discardNativeImportSelections(subtitles.map(item => item.selection_id))
         pickNativeVideos(candidates)
         return
       }
       if (subtitles.length) {
-        if (subtitles.length !== 1 || !fileRef.current) {
+        if (subtitles.length !== 1 || !inspectedVideo || fileRef.current !== inspectedVideo) {
           void discardNativeImportSelections(subtitles.map(item => item.selection_id))
           setError('batchImport.subtitleInvalid')
           return

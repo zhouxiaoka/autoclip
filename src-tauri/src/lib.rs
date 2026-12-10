@@ -87,12 +87,29 @@ pub fn run() {
                 tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
                     let app = window.app_handle().clone();
                     let label = window.label().to_string();
+                    let inspection_id = match native_import::inspection_token() {
+                        Ok(value) => value,
+                        Err(error) => {
+                            let _ = app.emit_to(
+                                label,
+                                "native-import-drop",
+                                native_import::inspection_error_payload(error),
+                            );
+                            return;
+                        }
+                    };
+                    let _ = app.emit_to(
+                        label.clone(),
+                        "native-import-drop",
+                        native_import::inspection_start_payload(inspection_id.clone()),
+                    );
                     let paths = paths.clone();
                     tauri::async_runtime::spawn_blocking(move || {
-                        let payload = {
+                        let mut payload = {
                             let state = app.state::<native_import::NativeImportState>();
                             native_import::observe_native_drop(&state, &paths)
                         };
+                        payload.inspection_id = Some(inspection_id);
                         let _ = app.emit_to(label, "native-import-drop", payload);
                     });
                     return;

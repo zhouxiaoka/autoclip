@@ -62,6 +62,8 @@ pub struct NativeSubtitleSummary {
 pub struct NativeDropPayload {
     #[serde(rename = "type")]
     pub event_type: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inspection_id: Option<String>,
     pub candidates: Vec<NativeImportSummary>,
     pub subtitles: Vec<NativeSubtitleSummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -355,6 +357,7 @@ pub fn observe_native_drop(state: &NativeImportState, paths: &[PathBuf]) -> Nati
     let empty = candidates.is_empty() && subtitles.is_empty();
     NativeDropPayload {
         event_type: "drop".to_string(),
+        inspection_id: None,
         candidates,
         subtitles,
         error: if empty {
@@ -368,9 +371,34 @@ pub fn observe_native_drop(state: &NativeImportState, paths: &[PathBuf]) -> Nati
 pub fn drag_payload(event_type: &str) -> NativeDropPayload {
     NativeDropPayload {
         event_type: event_type.to_string(),
+        inspection_id: None,
         candidates: Vec::new(),
         subtitles: Vec::new(),
         error: None,
+    }
+}
+
+pub fn inspection_token() -> Result<String, String> {
+    token()
+}
+
+pub fn inspection_start_payload(inspection_id: String) -> NativeDropPayload {
+    NativeDropPayload {
+        event_type: "inspect_start".to_string(),
+        inspection_id: Some(inspection_id),
+        candidates: Vec::new(),
+        subtitles: Vec::new(),
+        error: None,
+    }
+}
+
+pub fn inspection_error_payload(error: String) -> NativeDropPayload {
+    NativeDropPayload {
+        event_type: "drop".to_string(),
+        inspection_id: None,
+        candidates: Vec::new(),
+        subtitles: Vec::new(),
+        error: Some(error),
     }
 }
 
@@ -484,8 +512,9 @@ pub async fn link_native_import_item(
 #[cfg(test)]
 mod tests {
     use super::{
-        inspect_path, inspect_subtitle, observe_native_drop, sibling_subtitle, store_paths,
-        strip_windows_verbatim_prefix, NativeImportState,
+        inspect_path, inspect_subtitle, inspection_start_payload, inspection_token,
+        observe_native_drop, sibling_subtitle, store_paths, strip_windows_verbatim_prefix,
+        NativeImportState,
     };
     use std::fs;
     use std::path::PathBuf;
@@ -607,6 +636,18 @@ mod tests {
             assert!(selections.is_empty());
         }
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn drop_inspection_start_carries_an_opaque_identifier() {
+        let inspection_id = inspection_token().unwrap();
+        let payload = inspection_start_payload(inspection_id.clone());
+        assert_eq!(inspection_id.len(), 32);
+        assert_eq!(
+            payload.inspection_id.as_deref(),
+            Some(inspection_id.as_str())
+        );
+        assert!(payload.candidates.is_empty() && payload.subtitles.is_empty());
     }
 
     #[test]

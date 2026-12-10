@@ -7,7 +7,8 @@ export type NativeImportCandidate = {
 }
 
 export type NativeDropEvent = {
-  type: 'enter' | 'over' | 'drop' | 'leave'
+  type: 'enter' | 'over' | 'inspect_start' | 'drop' | 'leave'
+  inspection_id?: string
   candidates?: NativeImportCandidate[]
   subtitles?: NativeSubtitleSelection[]
   error?: string
