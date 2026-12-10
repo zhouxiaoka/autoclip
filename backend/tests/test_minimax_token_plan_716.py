@@ -73,7 +73,7 @@ def test_minimax_token_plan_validation_succeeds_when_models_endpoint_is_404(monk
 @pytest.mark.parametrize('provider', ['minimax', 'minimax-cn'])
 def test_m4_analysis_connection_routes_frames_without_discovery(monkeypatch, provider):
     from backend.core import model_registry, model_router
-    from backend.services.studio import intelligence
+    from backend.services.studio import intelligence, vision_settings
 
     monkeypatch.setattr(model_registry, '_read', lambda: {})
     preset = provider_presets.get_provider(provider)
@@ -88,10 +88,29 @@ def test_m4_analysis_connection_routes_frames_without_discovery(monkeypatch, pro
     routes = model_router.resolve_capability_chain(settings, 'vision')
     assert [(r.model_id, r.reason) for r in routes] == [('MiniMax-M4', 'analysis_multimodal_reuse')]
     assert ai_models.sees_images(settings, settings.analysis)
+    assert ai_models.public(settings)['routing_summary']['capabilities']['vision']['status'] == 'ready'
     listed = model_registry._records(connection, [{'id': 'MiniMax-M4'}], {})
     assert listed[0]['capability'] == 'multimodal'
     custom = connection.model_copy(update={'base_url': 'https://relay.example.test/v1'})
     assert model_registry.lookup_capability(custom, 'MiniMax-M4') is None
+    openai_relay = custom.model_copy(update={'provider': 'openai'})
+    assert model_registry.lookup_capability(openai_relay, 'MiniMax-M4') is None
+    relay = settings.model_copy(update={'connections': [custom]})
+    assert ai_models.vision_endpoint(relay) is None
+    for legacy_connection, expected in [(connection, 'MiniMax-M4'), (custom, '')]:
+        endpoint = ai_models.chat_endpoint(legacy_connection, 'MiniMax-M4')
+        monkeypatch.setattr(vision_settings, 'text_model_endpoint', lambda: endpoint)
+        assert vision_settings._with_text_model({})['model'] == expected
+    assert model_router.resolve_capability_chain(relay, 'vision') == []
+    assert ai_models.public(relay)['routing_summary']['capabilities']['vision']['mode'] == 'subtitle_only'
+    assert model_router.resolve_capability_chain(relay, 'vision', {'mini': ['MiniMax-M4']}) == []
+    advertised = {'mini': [{'id': 'MiniMax-M4', 'capability': 'multimodal'}]}
+    assert [r.reason for r in model_router.resolve_capability_chain(relay, 'vision', advertised)] == [
+        'discovered_fallback'
+    ]
+    override = relay.analysis.model_copy(update={'capability': 'multimodal'})
+    pinned = relay.model_copy(update={'vision': override})
+    assert [r.reason for r in model_router.resolve_capability_chain(pinned, 'vision')] == ['explicit_user']
     frame = {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxC8AAAAASUVORK5CYII='}}
 
     def capture(request, **kwargs):

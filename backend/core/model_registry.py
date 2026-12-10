@@ -18,20 +18,13 @@ from pathlib import Path
 from backend.core import asr_model_catalog as asr_catalog
 from backend.core import model_catalog
 from backend.core import image_model_catalog as image_catalog
-from backend.core.provider_presets import candidates_for, iter_providers
+from backend.core.provider_presets import candidates_for
 from backend.core.path_utils import get_data_directory
 
 _lock = threading.RLock()
 _last_remote_attempt = 0.0
 _remote_task = None
 _CAPABILITY_VERSION = 3
-# The catalog UI saves many named presets as compatible connections with an
-# official base URL. Keep their shipped vision choices scoped to that URL.
-_PRESET_VISION_MODELS = {
-    (preset.base_url.rstrip('/'), model)
-    for preset in iter_providers() if preset.base_url
-    for model in preset.candidates['vision']
-}
 _MODEL_PROVIDER = {'dashscope': 'alibaba', 'seed': 'volcengine', 'gemini': 'google', 'kimi': 'moonshotai', 'glm': 'zhipuai', 'grok': 'xai'}
 # Verified against Alibaba's official text-generation documentation, 2026-09-29.
 # https://www.alibabacloud.com/help/en/model-studio/text-generation
@@ -342,10 +335,10 @@ def lookup_capability(connection, model):
 
 def _named_capability(connection, model):
     if connection.provider == 'compatible':
-        from backend.core.provider_url import normalize_provider_base_url
-        url = normalize_provider_base_url(getattr(connection, 'base_url', ''))
-        return 'multimodal' if (url.rstrip('/'), model) in _PRESET_VISION_MODELS else None
-    if model_catalog.catalog_vision_model(model):
+        if model_catalog.preset_supports_vision(getattr(connection, 'base_url', ''), model):
+            return 'multimodal'
+        return None
+    if model_catalog.catalog_vision_model(model, getattr(connection, 'base_url', '')):
         return 'multimodal'
     return None
 
