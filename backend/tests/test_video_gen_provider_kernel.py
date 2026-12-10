@@ -106,12 +106,22 @@ def test_pluggable_third_party_provider_cache_and_budget_guardrails(tmp_path: Pa
         router.generate_cached(req, provider_id="auto")
     assert kling.submit_calls == 0
 
-    # 2. Credit cap blocks calls exceeding max_credits_per_request
+    # 2. Credit cap blocks calls exceeding max_credits_per_request AND fails closed on missing estimate
     with pytest.raises(VideoBudgetExceededError):
         router.generate_cached(
             req,
             provider_id="auto",
             budget=VideoGenBudgetPolicy(allow_paid_calls=True, max_credits_per_request=20.0),
+        )
+    kling_no_est = _FakeCustomProvider(configured=True, est_credits=0.0)
+    kling_no_est.provider_id = "fake_no_est"
+    kling_no_est.estimate_cost = lambda _req: None  # type: ignore[method-assign]
+    reg.register(kling_no_est)
+    with pytest.raises(VideoBudgetExceededError):
+        router.generate_cached(
+            req,
+            provider_id="fake_no_est",
+            budget=VideoGenBudgetPolicy(allow_paid_calls=True, max_credits_per_request=50.0),
         )
     assert kling.submit_calls == 0
 
@@ -153,6 +163,12 @@ def test_metaso_provider_resolution_normalization_and_signed_download(tmp_path: 
     assert normalize_metaso_resolution("MiniMax-H3", "1080P") == "1080p"
     assert normalize_metaso_resolution("seedance-2.0", "768P") == "720p"
     assert normalize_metaso_resolution("seedance-2.0", "4K") == "4k"
+
+    # Security: non-HTTPS base_url must be rejected before attaching Bearer key
+    from backend.services.video_gen import VideoGenError
+    http_provider = MetasoVideoProvider(api_key="sk-fake", base_url="http://metaso.test")
+    with pytest.raises(VideoGenError, match="https://"):
+        http_provider.list_models()
 
     provider = MetasoVideoProvider(api_key="sk-fake-metaso", base_url="https://metaso.test")
     assert provider.is_configured() is True

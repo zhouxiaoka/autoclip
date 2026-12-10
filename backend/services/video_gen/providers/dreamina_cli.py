@@ -87,7 +87,15 @@ class DreaminaCliVideoProvider(VideoGenProvider):
         if not cli:
             raise VideoProviderNotConfiguredError("dreamina-canvas CLI is not installed")
         cmd = [cli, "--profile", self._profile, "--non-interactive", "--format", "json", *args]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
+        )
         raw = proc.stdout.strip() or proc.stderr.strip()
         try:
             parsed = json.loads(raw) if raw else {}
@@ -174,9 +182,30 @@ class DreaminaCliVideoProvider(VideoGenProvider):
             "--credit-ceiling",
             str(self._credit_ceiling),
         ]
-        first_frame = next((m.source for m in req.media_inputs if m.kind == "image" and m.role == "first_frame"), None)
-        if first_frame:
-            args += ["--mode", "first_last_frame", "--first-frame", first_frame]
+        first_frames = [m.source for m in req.media_inputs if m.kind == "image" and m.role == "first_frame"]
+        last_frames = [m.source for m in req.media_inputs if m.kind == "image" and m.role == "last_frame"]
+        ref_images = [m.source for m in req.media_inputs if m.kind == "image" and m.role == "reference_image"]
+        unsupported = [m for m in req.media_inputs if m.kind != "image"]
+        if unsupported:
+            raise VideoGenError(
+                f"DreaminaCliVideoProvider does not support media input kinds: {[m.kind for m in unsupported]}"
+            )
+        if len(first_frames) > 1 or len(last_frames) > 1:
+            raise VideoGenError("DreaminaCliVideoProvider accepts at most one first_frame and one last_frame")
+        if (first_frames or last_frames) and ref_images:
+            raise VideoGenError(
+                "DreaminaCliVideoProvider cannot mix first_frame/last_frame with reference_image in one request"
+            )
+        if first_frames or last_frames:
+            args += ["--mode", "first_last_frame"]
+            if first_frames:
+                args += ["--first-frame", first_frames[0]]
+            if last_frames:
+                args += ["--last-frame", last_frames[0]]
+        elif ref_images:
+            args += ["--mode", "multimodal_reference"]
+            for ref in ref_images:
+                args += ["--reference-image", ref]
         data = self._run_cli(args, timeout=60.0)
         node_id = str(data.get("nodeId") or data.get("node_id") or data.get("id") or "").strip()
         if not node_id:

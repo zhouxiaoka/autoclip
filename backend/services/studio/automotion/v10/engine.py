@@ -172,6 +172,9 @@ def build_default_proposals(
     return proposals
 
 
+_PENDING_BROLL_SENTINEL = "__pending_generative_broll__"
+
+
 def _hydrate_generative_broll_specs(
     specs: list[BlockSpec],
     *,
@@ -180,11 +183,10 @@ def _hydrate_generative_broll_specs(
     budget: Any | None = None,
     cache_dir: Path | None = None,
 ) -> list[BlockSpec]:
-    """Resolve optional ``broll_prompt`` specs through the provider-agnostic VideoGenRouter.
+    """Resolve ONLY planning-eligible ``broll_prompt`` specs through VideoGenRouter.
 
-    Never hardcodes any vendor; on missing provider/credentials/budget/error, leaves
-    ``broll_path`` unset so ``AutoMotionOrchestrator`` skips B-Roll cleanly and composes
-    pure-local cinema blocks without failing.
+    Never hardcodes any vendor; uses the router's persistent cache when ``cache_dir``
+    is None. Drops any unresolved B-Roll spec cleanly so pure-local blocks still render.
     """
     import backend.services.video_gen.providers  # noqa: F401, PLC0415
     from backend.services.video_gen import VideoGenRouter  # noqa: PLC0415
@@ -192,12 +194,11 @@ def _hydrate_generative_broll_specs(
     router = VideoGenRouter()
     hydrated: list[BlockSpec] = []
     for spec in specs:
-        if spec.kind != "dynamic_broll" or spec.params.get("broll_path"):
+        if spec.kind != "dynamic_broll" or spec.params.get("broll_path") != _PENDING_BROLL_SENTINEL:
             hydrated.append(spec)
             continue
         prompt = str(spec.params.get("broll_prompt") or "").strip()
         if not prompt:
-            hydrated.append(spec)
             continue
         duration_sec = max(4, min(10, int(round(spec.duration))))
         broll_path = router.try_generate_broll(
@@ -210,9 +211,10 @@ def _hydrate_generative_broll_specs(
             cache_dir=cache_dir,
             budget=budget,
         )
+        if broll_path is None:
+            continue
         next_params = dict(spec.params)
-        if broll_path is not None:
-            next_params["broll_path"] = str(broll_path)
+        next_params["broll_path"] = str(broll_path)
         hydrated.append(
             BlockSpec(
                 kind=spec.kind,
@@ -294,14 +296,31 @@ class AutoMotionV10Engine:
             else build_default_proposals(signals, title=title)
         )
         if broll_provider_id:
-            specs = _hydrate_generative_broll_specs(
-                specs,
+            # Preflight planning guards BEFORE paid generation so dropped/sacred-window
+            # B-Roll specs never trigger unnecessary provider calls.
+            preflight_specs = [
+                BlockSpec(
+                    kind=s.kind,
+                    start=s.start,
+                    end=s.end,
+                    params={**s.params, "broll_path": _PENDING_BROLL_SENTINEL},
+                    j_cut_lead_sec=s.j_cut_lead_sec,
+                    l_cut_lag_sec=s.l_cut_lag_sec,
+                )
+                if (s.kind == "dynamic_broll" and not s.params.get("broll_path") and s.params.get("broll_prompt"))
+                else s
+                for s in specs
+            ]
+            plan = self._orchestrator.plan(profile, signals, preflight_specs, aspect=aspect)
+            plan.accepted_specs = _hydrate_generative_broll_specs(
+                plan.accepted_specs,
                 aspect=aspect,
                 provider_id=broll_provider_id,
                 budget=broll_budget,
-                cache_dir=resolved_work_dir / "broll_cache",
+                cache_dir=None,
             )
-        plan = self._orchestrator.plan(profile, signals, specs, aspect=aspect)
+        else:
+            plan = self._orchestrator.plan(profile, signals, specs, aspect=aspect)
         if not plan.accepted_specs:
             return AutoMotionV10RunResult(
                 approved_artifacts=[],

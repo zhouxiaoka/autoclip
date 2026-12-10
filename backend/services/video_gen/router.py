@@ -5,9 +5,12 @@ from dataclasses import dataclass
 import hashlib
 import json
 import logging
+import math
 from pathlib import Path
+import threading
 from typing import Any
 
+from backend.core.file_lock import ProcessLock
 from backend.services.video_gen.contracts import (
     VideoArtifact,
     VideoBudgetExceededError,
@@ -20,6 +23,17 @@ from backend.services.video_gen.registry import (
 )
 
 logger = logging.getLogger(__name__)
+_KEY_LOCKS_GUARD = threading.Lock()
+_KEY_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _thread_lock_for(lock_key: str) -> threading.Lock:
+    with _KEY_LOCKS_GUARD:
+        lock = _KEY_LOCKS.get(lock_key)
+        if lock is None:
+            lock = threading.Lock()
+            _KEY_LOCKS[lock_key] = lock
+        return lock
 
 
 @dataclass(frozen=True)
@@ -93,19 +107,25 @@ class VideoGenRouter:
         target_dir = self._resolve_cache_dir(cache_dir)
         dest = target_dir / f"{provider.provider_id}_{key}.mp4"
 
-        if dest.is_file() and dest.stat().st_size > 0:
-            return VideoArtifact(
-                path=dest,
-                provider_id=provider.provider_id,
-                model_id=model_id,
-                task_id=f"cache:{key}",
-                duration_sec=float(req.duration_sec),
-                ratio=req.ratio,
-                resolution=req.resolution,
-                cached=True,
-                latency_sec=0.0,
-                credits_used=0.0,
-            )
+        def _cached_hit() -> VideoArtifact | None:
+            if dest.is_file() and dest.stat().st_size > 0:
+                return VideoArtifact(
+                    path=dest,
+                    provider_id=provider.provider_id,
+                    model_id=model_id,
+                    task_id=f"cache:{key}",
+                    duration_sec=float(req.duration_sec),
+                    ratio=req.ratio,
+                    resolution=req.resolution,
+                    cached=True,
+                    latency_sec=0.0,
+                    credits_used=0.0,
+                )
+            return None
+
+        hit = _cached_hit()
+        if hit is not None:
+            return hit
 
         policy = budget or VideoGenBudgetPolicy(allow_paid_calls=False)
         if not policy.allow_paid_calls:
@@ -113,23 +133,36 @@ class VideoGenRouter:
                 f"Paid video generation is disabled by budget policy (provider={provider.provider_id})"
             )
 
-        if policy.max_credits_per_request is not None:
-            estimate = provider.estimate_cost(req)
-            if (
-                estimate is not None
-                and estimate.credits is not None
-                and estimate.credits > policy.max_credits_per_request
-            ):
-                raise VideoBudgetExceededError(
-                    f"[{provider.provider_id}] estimated cost {estimate.credits} exceeds max_credits_per_request={policy.max_credits_per_request}"
-                )
+        target_dir.mkdir(parents=True, exist_ok=True)
+        lock_file = target_dir / f".{provider.provider_id}_{key}.lock"
+        tlock = _thread_lock_for(str(lock_file.resolve()))
+        with tlock, ProcessLock(lambda: lock_file, timeout=max(30.0, float(timeout_sec))):
+            # Re-check cache after acquiring per-key lock so concurrent callers never double-submit
+            hit = _cached_hit()
+            if hit is not None:
+                return hit
 
-        return provider.generate(
-            req,
-            dest,
-            poll_interval_sec=poll_interval_sec,
-            timeout_sec=timeout_sec,
-        )
+            if policy.max_credits_per_request is not None:
+                estimate = provider.estimate_cost(req)
+                if (
+                    estimate is None
+                    or estimate.credits is None
+                    or not math.isfinite(estimate.credits)
+                ):
+                    raise VideoBudgetExceededError(
+                        f"[{provider.provider_id}] credit estimate unavailable; failing closed under max_credits_per_request={policy.max_credits_per_request}"
+                    )
+                if estimate.credits > policy.max_credits_per_request:
+                    raise VideoBudgetExceededError(
+                        f"[{provider.provider_id}] estimated cost {estimate.credits} exceeds max_credits_per_request={policy.max_credits_per_request}"
+                    )
+
+            return provider.generate(
+                req,
+                dest,
+                poll_interval_sec=poll_interval_sec,
+                timeout_sec=timeout_sec,
+            )
 
     def try_generate_broll(
         self,

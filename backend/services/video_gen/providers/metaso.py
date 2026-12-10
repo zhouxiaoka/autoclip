@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 import urllib.request
 import uuid
 
@@ -83,6 +84,27 @@ def _load_metaso_env(env_file: Path | None = None) -> tuple[str, str]:
     return api_key, (base_url or _DEFAULT_BASE_URL).rstrip("/")
 
 
+def _validate_https_url(url: str, *, label: str = "URL") -> tuple[str, str]:
+    parsed = urlparse(url)
+    if parsed.scheme.lower() != "https" or not parsed.netloc:
+        raise VideoGenError(f"Metaso {label} must use https://")
+    return parsed.scheme.lower(), parsed.netloc.lower()
+
+
+class _SameOriginHttpsRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Prevent HTTPS downgrades and block off-origin redirects that could leak Bearer keys."""
+
+    def __init__(self, allowed_netloc: str) -> None:
+        super().__init__()
+        self._allowed_netloc = allowed_netloc.lower()
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parsed = urlparse(newurl)
+        if parsed.scheme.lower() != "https" or parsed.netloc.lower() != self._allowed_netloc:
+            raise VideoGenError("Blocked cross-origin or non-HTTPS redirect on credentialed Metaso request")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 @register_video_provider
 class MetasoVideoProvider(VideoGenProvider):
     """Pluggable adapter for Metaso's V2 video generation API (MiniMax-H3 / HappyWan / Seedance)."""
@@ -136,6 +158,7 @@ class MetasoVideoProvider(VideoGenProvider):
         key, base_url = self._credentials()
         if not key:
             raise VideoProviderNotConfiguredError("Metaso API key is not configured")
+        _, allowed_netloc = _validate_https_url(base_url, label="base_url")
         headers = {
             "Authorization": f"Bearer {key}",
             "Content-Type": "application/json",
@@ -145,7 +168,8 @@ class MetasoVideoProvider(VideoGenProvider):
             headers.update(extra_headers)
         data = json.dumps(body).encode("utf-8") if body is not None else None
         req = urllib.request.Request(f"{base_url}{path}", data=data, headers=headers, method=method)
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        opener = urllib.request.build_opener(_SameOriginHttpsRedirectHandler(allowed_netloc))
+        with opener.open(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
     def list_models(self) -> list[VideoModelInfo]:
@@ -266,6 +290,7 @@ class MetasoVideoProvider(VideoGenProvider):
     def download(self, status: VideoTaskStatus, dest: Path) -> Path:
         if not status.download_url:
             raise VideoGenError(f"Metaso task {status.task_id} succeeded without signed content.url")
+        _validate_https_url(status.download_url, label="download_url")
         # Download directly from the pre-signed files.metaso.cn URL (do not attach Bearer header)
         req = urllib.request.Request(status.download_url, headers={"User-Agent": "AutoClip-VideoGen/1.0"})
         dest_path = Path(dest)
