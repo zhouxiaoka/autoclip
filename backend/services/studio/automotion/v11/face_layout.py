@@ -16,8 +16,8 @@ from typing import Any, Literal
 
 OverlayPlacement = Literal["left", "right", "corner_micro"]
 
-LEFT_THRESHOLD = 0.42
-RIGHT_THRESHOLD = 0.58
+LEFT_THRESHOLD = 0.47
+RIGHT_THRESHOLD = 0.53
 
 
 @dataclass(frozen=True)
@@ -139,8 +139,8 @@ def detect_shot_face_zones(
             if len(faces) > 0:
                 # Pick largest face (active foreground speaker)
                 fx, fy, fw, fh = max(faces, key=lambda b: int(b[2]) * int(b[3]))
-                cx = (fx + fw * 0.5) / max(1, w)
-                cy = (fy + fh * 0.5) / max(1, h)
+                cx = float((fx + fw * 0.5) / max(1, w))
+                cy = float((fy + fh * 0.5) / max(1, h))
                 zones.append(ShotFaceZone(start=t, end=t_end, face_cx=round(cx, 3), face_cy=round(cy, 3), has_face=True))
             else:
                 zones.append(ShotFaceZone(start=t, end=t_end, face_cx=None, face_cy=None, has_face=False))
