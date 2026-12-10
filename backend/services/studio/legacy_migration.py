@@ -562,6 +562,41 @@ def _has_native_studio_state(data: dict[str, Any]) -> bool:
     )
 
 
+def _needs_store_recovery(project_id: str, data: dict[str, Any]) -> bool:
+    """True only when ``store.recover`` would mutate or settle stale/pending state."""
+    if store.has_pending_receipts(project_id):
+        return True
+    if store.interrupted_run(data):
+        return True
+    instance = store.INSTANCE
+    analysis = data.get("analysis")
+    if isinstance(analysis, dict) and analysis.get("status") == "running" and not analysis.get("instance"):
+        return True
+    for job in data.get("jobs") or []:
+        if not isinstance(job, dict):
+            continue
+        if job.get("status") == "completed" and job.get("cover_pending") and job.get("instance") != instance:
+            return True
+        if job.get("status") in ("queued", "running") and job.get("instance") != instance:
+            return True
+    for variant in data.get("output_variants") or []:
+        if not isinstance(variant, dict):
+            continue
+        cover_job = variant.get("cover_job") or {}
+        if cover_job.get("status") in ("queued", "running") and cover_job.get("instance") != instance:
+            return True
+        if (
+            variant.get("status") == "queued"
+            and not variant.get("render_job_id")
+            and variant.get("render_dispatch_claimed")
+            and variant.get("render_dispatch_instance") != instance
+        ):
+            return True
+        if variant.get("status") == "preparing" and variant.get("instance") != instance:
+            return True
+    return False
+
+
 def ensure_legacy_migrated(
     project_id: str,
     db: Session | None = None,
@@ -569,6 +604,18 @@ def ensure_legacy_migrated(
     force_backfill: bool = False,
 ) -> dict[str, Any]:
     """Ensure legacy Clip/Collection records for ``project_id`` are projected into ``studio.json``."""
+    # Lock-free fast path (Sentry PYTHON-FASTAPI-B3): already-migrated or native Studio
+    # projects with no stale/pending recovery work must not contend on the project write lock
+    # while a render or analysis job is running.
+    fast_data = store.read(project_id)
+    fast_pending = set(fast_data.get("legacy_media_pending") or [])
+    already_ready = (
+        (bool(fast_data.get("legacy_migrated_at")) and not fast_pending)
+        or (not force_backfill and not fast_pending and _has_native_studio_state(fast_data))
+    )
+    if already_ready and not _needs_store_recovery(project_id, fast_data):
+        return fast_data
+
     data = store.recover(project_id)
     pending_media = set(data.get("legacy_media_pending") or [])
     if data.get("legacy_migrated_at") and not pending_media:

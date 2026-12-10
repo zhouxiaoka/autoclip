@@ -526,7 +526,9 @@ def capability(settings: ModelSettings, assignment: Assignment) -> str | None:
     """Resolve an explicit choice or discover capabilities for the selected account.
     Unrecognized models keep an unknown capability until the user declares a purpose.
     """
-    from backend.core.model_catalog import known_text_only
+    from backend.core.model_catalog import is_non_chat_model, known_text_only
+    if is_non_chat_model(assignment.model):
+        return None
     if known_text_only(assignment.model):
         return 'text'
     connection = connection_for(settings, assignment)
@@ -543,7 +545,10 @@ def capability(settings: ModelSettings, assignment: Assignment) -> str | None:
 
 
 def sees_images(settings: ModelSettings, assignment: Assignment | None) -> bool:
-    return bool(assignment and assignment.model and capability(settings, assignment) == 'multimodal')
+    from backend.core.model_catalog import is_non_chat_model
+    if not assignment or not assignment.model or is_non_chat_model(assignment.model):
+        return False
+    return capability(settings, assignment) == 'multimodal'
 
 
 def vision_follow_binding(settings: ModelSettings) -> Assignment | None:

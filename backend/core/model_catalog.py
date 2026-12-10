@@ -141,6 +141,30 @@ def is_image_model(model: str) -> bool:
     name = (model or "").lower()
     return any(m in name for m in _IMAGE_MARKERS)
 
+
+_NON_CHAT_MARKERS = (
+    "whisper",
+    "sensevoice",
+    "paraformer",
+    "fun-asr",
+    "qwen-audio",
+    "qwen3-asr",
+    "transcribe",
+    "embed",
+    "rerank",
+    "bge-",
+    "tts-",
+    "-tts",
+)
+
+
+def is_non_chat_model(model: str) -> bool:
+    """True for image-generation, ASR, TTS, or embedding/rerank models that cannot serve chat/vision."""
+    name = (model or "").strip().lower()
+    if not name:
+        return False
+    return is_image_model(name) or any(m in name for m in _NON_CHAT_MARKERS)
+
 # 切片分析只要对话模型；嵌入 / 语音 / 图像 / 视频会把下拉撑得没法用
 _SKIP_SUBSTR = (
     "embedding",

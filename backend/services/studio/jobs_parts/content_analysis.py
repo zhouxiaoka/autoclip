@@ -131,23 +131,30 @@ def _snapshotted_captions(generation) -> bool:
 
 
 def _apply_strategy(draft, strategy_id, *, burned_subtitles=False, layout=None, output_captions=True,
-                    source_lang=None, burned_language=None, framing=None):
+                    source_lang=None, burned_language=None, framing=None, aspect_override=None):
     """Materialize platform packaging defaults without reinterpreting content.
 
     When the source already has subtitles in the picture, do not stack a second track, and
     keep the full frame on vertical outputs so cropping cannot cut the original lines.
     `layout` overrides the strategy default once framing has decided crop vs full frame.
+    When the user explicitly specifies `aspect_override` (`portrait` / `landscape` / `original`),
+    that choice takes precedence over `strategy.aspect` (GitHub #1005).
     """
     from backend.services.platform_strategy import platform_strategy
     strategy = platform_strategy(strategy_id)
     value = dict(draft)
-    layout = layout or (strategy.layout if strategy.layout != 'none' else value.get('layout', 'fit'))
+    explicit_aspect = aspect_override if aspect_override in ('portrait', 'landscape', 'original') else None
+    effective_aspect = explicit_aspect or strategy.aspect
+    if explicit_aspect in ('landscape', 'original') and layout is None:
+        layout = 'fit'
+    else:
+        layout = layout or (strategy.layout if strategy.layout != 'none' else value.get('layout', 'fit'))
     if value.get('caption_mask'):
         burned_subtitles = False  # blurred out: our own captions and framing apply
-    if burned_subtitles and strategy.aspect == 'portrait' and layout == 'crop':
+    if burned_subtitles and effective_aspect == 'portrait' and layout == 'crop':
         layout = 'blur'
     value.update(
-        aspect=strategy.aspect,
+        aspect=effective_aspect,
         layout=layout,
         subtitle_style=strategy.subtitle_style,
         title_style=strategy.title_style,
@@ -432,12 +439,27 @@ def _can_fallback_visual_to_subtitle(error, video, plan) -> bool:
 
     if isinstance(error, (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded)):
         return False
-    # Degrade on visual model / frame / response / truncation / rate-limit failures, while
-    # keeping bare ValueError("没有找到可用镜头") so silent-source diagnostics stay intact.
+    # Degrade on visual model / frame / response / truncation / rate-limit / 400 image-unsupported
+    # failures, while keeping bare ValueError("没有找到可用镜头") so silent-source diagnostics stay intact.
+    import json
     from backend.pipeline.failures import PipelineFailure
-    if not isinstance(
-        error,
-        (VisionRequestError, ModelResponseInvalid, _j.intelligence.FrameExtractError, TimeoutError, PipelineFailure),
+    is_json_parse_value_error = isinstance(error, json.JSONDecodeError) or (
+        isinstance(error, ValueError)
+        and any(tok in str(error).lower() for tok in ('json', 'empty', 'response', 'parse'))
+    )
+    if not (
+        isinstance(
+            error,
+            (
+                VisionRequestError,
+                ModelResponseInvalid,
+                _j.intelligence.FrameExtractError,
+                TimeoutError,
+                PipelineFailure,
+                UserFacingError,
+            ),
+        )
+        or is_json_parse_value_error
     ):
         return False
     direct_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
@@ -668,6 +690,18 @@ def _content_drafts(project_id, plan, video, platforms=()):
             silent = media_precheck.silent_visual_failure(video, srt_available=(Path(video).parent / 'input.srt').is_file())
             if silent is not None:
                 raise silent from error
+        analysis_mode = str(((plan or {}).get('analysis_preferences') or {}).get('analysis_mode') or '').strip().lower()
+        if analysis_mode == 'visual' and not isinstance(error, UserFacingError):
+            direct_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
+            upstream_code = str(getattr(error, 'upstream_error_type', None) or '').strip().lower()
+            if (
+                direct_code in ('vision_unsupported', 'invalid_input')
+                or upstream_code in ('vision_unsupported', 'provider_model_mismatch')
+            ):
+                raise UserFacingError(
+                    '当前视觉模型不支持图片输入，请在「设置 → 服务商与模型」更换支持画面理解的多模态模型，或提供字幕后改用字幕分析。',
+                    code='vision_unsupported',
+                ) from error
         raise
     return drafts, [event.model_dump() for event in events], coverage
 

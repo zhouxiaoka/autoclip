@@ -4,7 +4,7 @@ import { t } from '../../i18n'
 import { Btn, Icon, Row, Section, StatusDot } from '../../ui'
 import api, { speechApi } from '../../services/api'
 import { useModelSettings, type ModelSettingsStore } from './useModelSettings'
-import { mainConnection, failedSelection, visionFollowLacksCapability, VISION_HINT_KEY, type SaveIssue } from './modelSettingsLogic'
+import { connectionReady, mainConnection, failedSelection, visionFollowLacksCapability, VISION_HINT_KEY, type SaveIssue } from './modelSettingsLogic'
 import TrialRunPanel from './TrialRunPanel'
 import type { Connection, ModelSettings } from './modelSettingsApi'
 import ProviderFields from './ProviderFields'
@@ -294,6 +294,7 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
   const failed = !!invalid || visionFailed
   const failureHint = invalid?.account ? t('模型连接未通过校验。请到「设置 → 服务商与模型」按提示改密钥或地址后再生成。')
     : invalid ? t('型号 {{model}} 未通过校验，请更换型号或重新测试。', { model: invalid.model }) : t(VISION_HINT_KEY)
+  const noReadyAnalysisProvider = !selected && !customSelected && !settings.analysis?.model && !settings.connections.some(c => connectionReady(c))
   return <div className="ac-ai-settings" data-layout="v6">
     <ModelSettingsLeaveGuard dirty={m.dirtyRef} saving={m.saving} onSave={save} />
     {usageNotices.map(notice => {
@@ -342,6 +343,14 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
       </p>
     })}
     {needsCloudModel && <p className="ac-note">{t('连接支持语音识别的服务商后，即可继续导入。')}</p>}
+    {noReadyAnalysisProvider && !m.error && (
+      <p className="ac-note" role="status" data-savebar-hint="no-analysis-provider">
+        {t('settings.savebar.no_analysis_provider')}{' '}
+        <button type="button" className="ac-link-button" onClick={() => document.getElementById('ai-provider-search')?.focus()}>
+          {t('先连接服务商')}
+        </button>
+      </p>
+    )}
     {!m.error && failed && <p role="alert" className="studio-error">{failureHint}</p>}
     {m.error && !selected && <p className="studio-error" role="alert">{m.error}</p>}
     {m.conflicted && <Btn size="sm" onClick={() => void m.load()}>{t('放弃本页更改并重新载入')}</Btn>}
