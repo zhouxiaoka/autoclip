@@ -562,6 +562,61 @@ def _has_native_studio_state(data: dict[str, Any]) -> bool:
     )
 
 
+def _needs_store_recovery(project_id: str, data: dict[str, Any]) -> bool:
+    """True only when ``store.recover`` would mutate or settle stale/pending state."""
+    path = store.directory(project_id) / "metadata" / "studio.json"
+    if path in store._io_failures or path in store._pending_links:
+        return True
+    if store.has_pending_receipts(project_id):
+        return True
+    if store.interrupted_run(data):
+        return True
+    instance = store.INSTANCE
+    analysis = data.get("analysis")
+    if isinstance(analysis, dict) and analysis.get("status") == "running" and not analysis.get("instance"):
+        return True
+    variants_by_id = {
+        v.get("id"): v
+        for v in (data.get("output_variants") or [])
+        if isinstance(v, dict) and v.get("id")
+    }
+    for job in data.get("jobs") or []:
+        if not isinstance(job, dict):
+            continue
+        if job.get("status") == "completed" and job.get("cover_pending") and job.get("instance") != instance:
+            return True
+        if job.get("status") in ("queued", "running") and job.get("instance") != instance:
+            return True
+        links = job.get("variant_links")
+        if job.get("status") == "completed" and isinstance(links, list):
+            for entry in links:
+                if isinstance(entry, str):
+                    vid = entry
+                elif isinstance(entry, (list, tuple)) and len(entry) == 5 and isinstance(entry[0], str):
+                    vid = entry[0]
+                else:
+                    continue
+                linked = variants_by_id.get(vid)
+                if linked and linked.get("status") in ("queued", "running", "preparing"):
+                    return True
+    for variant in data.get("output_variants") or []:
+        if not isinstance(variant, dict):
+            continue
+        cover_job = variant.get("cover_job") or {}
+        if cover_job.get("status") in ("queued", "running") and cover_job.get("instance") != instance:
+            return True
+        if (
+            variant.get("status") == "queued"
+            and not variant.get("render_job_id")
+            and variant.get("render_dispatch_claimed")
+            and variant.get("render_dispatch_instance") != instance
+        ):
+            return True
+        if variant.get("status") == "preparing" and variant.get("instance") != instance:
+            return True
+    return False
+
+
 def ensure_legacy_migrated(
     project_id: str,
     db: Session | None = None,
@@ -569,6 +624,19 @@ def ensure_legacy_migrated(
     force_backfill: bool = False,
 ) -> dict[str, Any]:
     """Ensure legacy Clip/Collection records for ``project_id`` are projected into ``studio.json``."""
+    # Truly lock-free fast path (Sentry PYTHON-FASTAPI-B3): read the atomically-replaced
+    # studio.json snapshot without acquiring project_lock when the project is already
+    # migrated or native Studio and has no stale/pending recovery work.
+    fast_data = store.read_unlocked_snapshot(project_id)
+    if fast_data is not None:
+        fast_pending = set(fast_data.get("legacy_media_pending") or [])
+        already_ready = (
+            (bool(fast_data.get("legacy_migrated_at")) and not fast_pending)
+            or (not force_backfill and not fast_pending and _has_native_studio_state(fast_data))
+        )
+        if already_ready and not _needs_store_recovery(project_id, fast_data):
+            return fast_data
+
     data = store.recover(project_id)
     pending_media = set(data.get("legacy_media_pending") or [])
     if data.get("legacy_migrated_at") and not pending_media:

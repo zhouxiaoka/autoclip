@@ -636,6 +636,10 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
                 await page.route('**/_shared/*', _fallback_shared)
                 await page.goto(page_url)
                 await page.evaluate('(fill) => window.setData(fill)', effective_fill)
+                from backend.services.studio.caption_appearance import build_html_caption_css
+                appearance_css = build_html_caption_css(effective_fill.get('caption_appearance'))
+                if appearance_css:
+                    await page.add_style_tag(content=appearance_css)
                 # Ask for the sliced families with the glyphs on the line. check(font)
                 # stays false while an unused unicode-range file is pending, and fit()
                 # then refuses to shrink, so the English line stays past the box.
@@ -736,7 +740,7 @@ def load_project_transcript(project_id: str):
         return None
 
 
-def prepare_overlay(project_id: str, template: str, packaging, duration: float, *, features: dict | None, safe_area: str = 'xiaohongshu', capture=None, clock=None, scenes=None, word_timing=None, creator_pack_overrides: dict | None = None, entry: str = 'index.html', strip_caption_punctuation=False) -> OverlayJob:
+def prepare_overlay(project_id: str, template: str, packaging, duration: float, *, features: dict | None, safe_area: str = 'xiaohongshu', capture=None, clock=None, scenes=None, word_timing=None, creator_pack_overrides: dict | None = None, entry: str = 'index.html', strip_caption_punctuation=False, subtitle_mode: str | None = None, caption_appearance=None) -> OverlayJob:
     """Capture the overlay, or return a classic result. This does not raise.
 
     ``capture(frame_count, fps)`` is the test seam. Without it, Playwright runs
@@ -768,6 +772,7 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
             packaging, duration, fps=fps, safe_area=safe_area, scenes=scenes, template=template,
             word_timing=timing, transcript=load_project_transcript(project_id),
             creator_pack_overrides=creator_pack_overrides, strip_caption_punctuation=strip_caption_punctuation,
+            subtitle_mode=subtitle_mode, caption_appearance=caption_appearance,
         ),
         packaging,
         template,

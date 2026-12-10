@@ -6,7 +6,7 @@ name: Desktop Build
 # none of which ever produced a working installable app (see issue #65). It runs
 # the proven python-build-standalone (PBS) route: portable Python + backend
 # source + static ffmpeg/ffprobe, packaged per platform:
-#   - macOS arm64:  scripts/build_macos_arm.sh   -> .app injected + ad-hoc signed + DMG
+#   - macOS arm64:  scripts/build_macos_arm.sh   -> .app injected + Developer ID signed & notarized (or ad-hoc fallback) + DMG
 #   - Windows x64:  scripts/build_windows_x64.sh -> NSIS installer (resources declared
 #                   in src-tauri/tauri.windows.conf.json)
 # Both share scripts/lib/desktop_build_common.sh.
@@ -210,6 +210,71 @@ jobs:
         shell: bash
         run: bash scripts/install_tauri_cli.sh
 
+      - name: Import Apple Developer ID certificate and API key
+        id: apple_signing
+        shell: bash
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APPLE_CERTIFICATE_P12_BASE64:-}" ] || [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            echo "NOTE: Apple Developer ID secrets unset — falling back to ad-hoc signing"
+            echo "p8_path=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          KEYCHAIN_PATH="$RUNNER_TEMP/autoclip-signing.keychain-db"
+          CERT_PATH="$RUNNER_TEMP/apple_cert.p12"
+          P8_PATH="$RUNNER_TEMP/apple_api_key.p8"
+          KEYCHAIN_PASS="$(openssl rand -hex 32)"
+
+          security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true
+          rm -f "$KEYCHAIN_PATH" "$CERT_PATH" "$P8_PATH"
+
+          printf '%s' "$APPLE_CERTIFICATE_P12_BASE64" | tr -d '[:space:]' | base64 --decode > "$CERT_PATH"
+          chmod 600 "$CERT_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+
+          EXISTING_KEYCHAINS=()
+          while IFS= read -r kc; do
+            kc="$(printf '%s' "$kc" | sed -e 's/^[[:space:]]*"//' -e 's/"[[:space:]]*$//')"
+            if [ -n "$kc" ] && [ "$kc" != "$KEYCHAIN_PATH" ]; then
+              EXISTING_KEYCHAINS+=("$kc")
+            fi
+          done < <(security list-keychains -d user)
+          if [ "${#EXISTING_KEYCHAINS[@]}" -gt 0 ]; then
+            security list-keychains -d user -s "$KEYCHAIN_PATH" "${EXISTING_KEYCHAINS[@]}"
+          else
+            security list-keychains -d user -s "$KEYCHAIN_PATH"
+          fi
+
+          security import "$CERT_PATH" -k "$KEYCHAIN_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          rm -f "$CERT_PATH"
+
+          IDENTITIES="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH")"
+          echo "$IDENTITIES"
+          if ! grep -Fq "$APPLE_SIGNING_IDENTITY" <<< "$IDENTITIES"; then
+            echo "ERROR: APPLE_SIGNING_IDENTITY not found in imported codesigning identities" >&2
+            exit 1
+          fi
+
+          if [ -n "${APPLE_API_KEY_P8_BASE64:-}" ]; then
+            printf '%s' "$APPLE_API_KEY_P8_BASE64" | tr -d '[:space:]' | base64 --decode > "$P8_PATH"
+            chmod 600 "$P8_PATH"
+            echo "p8_path=$P8_PATH" >> "$GITHUB_OUTPUT"
+          else
+            echo "p8_path=" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build desktop app (PBS route)
         env:
           AUTOCLIP_TWITCH_CLIENT_ID: ${{ vars.AUTOCLIP_TWITCH_CLIENT_ID }}
@@ -229,12 +294,17 @@ jobs:
           SENTRY_UPLOAD_SOURCEMAPS: ${{ secrets.VITE_PUBLIC_SENTRY_DSN != '' && 'true' || 'false' }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY_P8_PATH: ${{ steps.apple_signing.outputs.p8_path }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: bash scripts/build_macos_arm.sh
 
       - name: Verify shipped macOS runtime before publishing
         shell: bash
         env:
           VITE_PUBLIC_POSTHOG_KEY: ${{ secrets.VITE_PUBLIC_POSTHOG_KEY }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
           set -euo pipefail
           APP="src-tauri/target/release/bundle/macos/AutoClip Desktop.app"
@@ -243,6 +313,9 @@ jobs:
           "$RESOURCES/python/bin/python3" -B scripts/verify_macos_bundle.py --resources "$RESOURCES" --output-parent "$RUNNER_TEMP/autoclip-release-validation"
           "$RESOURCES/python/bin/python3" -B scripts/verify_sensevoice.py --resources "$RESOURCES" --report "$RUNNER_TEMP/macos-sensevoice-installed.json"
           codesign --verify --deep --strict "$APP"
+          if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            spctl -a -vvv -t exec "$APP"
+          fi
 
       - name: Record macOS platform QA marker
         shell: bash
@@ -287,6 +360,13 @@ jobs:
         if: always()
         shell: bash
         run: rm -rf src-tauri/target/release/bundle
+
+      - name: Clean up ephemeral Apple signing credentials
+        if: always()
+        shell: bash
+        run: |
+          security delete-keychain "$RUNNER_TEMP/autoclip-signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/autoclip-signing.keychain-db" "$RUNNER_TEMP/apple_cert.p12" "$RUNNER_TEMP/apple_api_key.p8"
 
   build-windows-x64:
     needs: [candidate-gate, ci-guards]

@@ -630,7 +630,9 @@
           "MiniMax-M3",
           "MiniMax-M4"
         ],
-        "vision": [],
+        "vision": [
+          "MiniMax-M4"
+        ],
         "asr": [],
         "image": []
       },
@@ -1291,7 +1293,9 @@
           "MiniMax-M3",
           "MiniMax-M4"
         ],
-        "vision": [],
+        "vision": [
+          "MiniMax-M4"
+        ],
         "asr": [],
         "image": []
       },

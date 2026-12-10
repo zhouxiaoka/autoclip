@@ -15,7 +15,7 @@ import { findCatalogConnection, matchedCatalogPreset } from './providerCatalogVi
 import { syncFollowingCover } from './modelDefaults'
 import { analysisCandidates, getProvider } from './providerPresets'
 import type { Assignment, Connection, ModelEntry, ModelList, ModelSettings, ModelSource } from './modelSettingsApi'
-import { isImageModel } from './modelKind'
+import { isImageModel, isNonChatModel } from './modelKind'
 
 export type PurposeId = 'analysis' | 'vision' | 'transcription' | 'cover'
 export type SlotKind = 'smart' | 'fixed' | 'local' | 'follow' | 'off' | 'empty'
@@ -111,7 +111,7 @@ export function collectModelGroups(settings: ModelSettings, lists: Record<string
     }
     for (const modelId of ids) {
       if (Array.isArray(connection.enabled_model_ids) && !connection.enabled_model_ids.includes(modelId)) continue
-      if ((purpose === 'analysis' || purpose === 'vision') && isImageModel(modelId)) continue
+      if ((purpose === 'analysis' || purpose === 'vision') && isNonChatModel(modelId)) continue
       addOffer(byId, {
         modelId, provider, connectionId: connection.id, displayName: displayName(connection),
         connected: verified && !failedCheck(connection, purpose, modelId), selectable: !failedCheck(connection, purpose, modelId),

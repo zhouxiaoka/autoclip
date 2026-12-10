@@ -631,6 +631,25 @@ class LLMManager:
             failed_model=failed, exclude=(asked, sent), **auth_options,
         )
         if not alt or alt == failed:
+            try:
+                from backend.core.model_router import resolve_capability_chain
+                from backend.services import ai_model_settings as ai
+                saved_settings = ai.load()
+                if saved_settings:
+                    matching_conn_ids = {
+                        c.id
+                        for c in saved_settings.connections
+                        if (c.base_url or "").rstrip("/") == (base or "").rstrip("/")
+                        and (c.api_key or "") == (key or "")
+                    }
+                    excluded = {m.lower() for m in (asked, sent, failed) if m}
+                    for cand in resolve_capability_chain(saved_settings, "analysis"):
+                        if cand.connection_id in matching_conn_ids and cand.model_id.lower() not in excluded:
+                            alt = cand.model_id
+                            break
+            except Exception:  # noqa: BLE001 - router fallback is best-effort
+                pass
+        if not alt or alt == failed:
             raise error
         token = llm_telemetry.set_retry_count(llm_telemetry.current_retry_count() + 1)
         try:
@@ -643,6 +662,11 @@ class LLMManager:
             raise
         else:
             remember_model(catalog, base, key, asked, alt, purpose="analysis", **auth_options)
+            logger.info(
+                "router_fallback_used=true capability=analysis from_model=%s to_model=%s router_fallback_reason=model_not_found",
+                failed,
+                alt,
+            )
             return response, chosen
         finally:
             llm_telemetry.reset_retry_count(token)

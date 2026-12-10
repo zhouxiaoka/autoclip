@@ -19,6 +19,7 @@ import StyleProbeLine from './StyleProbeLine'
 import { readStyle } from './editingStyleSession'
 import { defaultImportOptions, FIRST_WINDOW_END_SEC, ImportOptions } from './types'
 import ImportPreferences from './ImportPreferences'
+import { detectBilingualSrtText } from './bilingualSrt'
 import apiClient, { speechApi } from '../../services/api'
 import { CLOUD_TRANSCRIPTION_DESTINATION, analysisNeedsSetup, asrReadinessProperties, durationBucket, isLowSpecHardware, probeReadiness, repairDestination, submissionBlock, transcriptionRoute, visibleIssues, type ImportReadiness, type ReadinessCheck, type ReadinessIssue } from './importReadiness'
 import ImportSetupCard from './ImportSetupCard'
@@ -714,6 +715,13 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       else setError(t(errorText(e)))  // includes coded source refusals (source_unreadable ...): shown at once
     } finally { starting.current = false; setBusy(false) }
   }
+  const [bilingualSrt, setBilingualSrt] = useState(false)
+  const subtitleReadTicketRef = useRef(0)
+  const clearSubtitle = () => {
+    subtitleReadTicketRef.current += 1
+    setSubtitle(null)
+    setBilingualSrt(false)
+  }
   const attachSubtitle = (picked?: File) => {
     if (!picked) return
     if (!picked.name.toLowerCase().endsWith('.srt') || !picked.size || picked.size > 2 * 1024 * 1024) {
@@ -725,6 +733,17 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     setError('')
     setPending(null)
     setSubtitle(picked)
+    setBilingualSrt(false)
+    const ticket = ++subtitleReadTicketRef.current
+    if (typeof picked.slice === 'function') {
+      void picked.slice(0, 65536).text().then(sample => {
+        if (subtitleReadTicketRef.current !== ticket) return
+        if (detectBilingualSrtText(sample)) {
+          setBilingualSrt(true)
+          setOptions(prev => ({ ...prev, subtitle_mode: 'bilingual' }))
+        }
+      }).catch(() => undefined)
+    }
   }
   submitRef.current = submit
   const pickVideos = (files: File[]) => {
@@ -1072,8 +1091,8 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
         {error&&<p className="studio-error" role="alert">{error}</p>}
       </div>
       {persistentQueueBanner}
-      <Dialog open={preferences} onClose={()=>setPreferences(false)} title={t("制作偏好")} description={t("默认由 AI 匹配。你指定的选项优先，生成后也可以修改。")} footer={<div className="studio-actions"><Btn onClick={()=>{setOptions({...defaultImportOptions,instruction:options.instruction});setSubtitle(null);setBrowser('')}}>{t("恢复自动")}</Btn><Btn variant="cta" onClick={()=>setPreferences(false)}>{t("完成")}</Btn></div>}>
-        <ImportPreferences value={options} onChange={setOptions}/>
+      <Dialog open={preferences} onClose={()=>setPreferences(false)} title={t("制作偏好")} description={t("默认由 AI 匹配。你指定的选项优先，生成后也可以修改。")} footer={<div className="studio-actions"><Btn onClick={()=>{setOptions({...defaultImportOptions,instruction:options.instruction});clearSubtitle();setBrowser('')}}>{t("恢复自动")}</Btn><Btn variant="cta" onClick={()=>setPreferences(false)}>{t("完成")}</Btn></div>}>
+        <ImportPreferences value={options} onChange={setOptions} bilingualSrtDetected={bilingualSrt}/>
         {source==='link'&&<details className="studio-details"><summary>{t("下载遇到登录限制时")}</summary><BrowserCookieControl browser={browser} busy={busy} onChange={setBrowser} assist={false} /></details>}
       </Dialog>
       <Dialog open={longGate.open} onClose={() => setLongGate(prev => ({ ...prev, open: false }))} title={t('YouTube 横屏')} description={youtubeLongOnlyTooShort ? <>{longFormNotice(longGate.durationSec, platforms)} {t('请再选一个其他平台。')}</> : longFormNotice(longGate.durationSec, platforms)} footer={youtubeLongOnlyTooShort ? <div className="studio-actions"><Btn onClick={() => setLongGate(prev => ({ ...prev, open: false }))}>{t('知道了')}</Btn></div> : <div className="studio-actions"><Btn onClick={() => setLongGate(prev => ({ ...prev, open: false }))}>{t('取消')}</Btn><Btn variant="cta" onClick={() => { const trigger = longGate.trigger || 'button'; setLongGate(prev => ({ ...prev, open: false })); void submit(trigger, undefined, true) }}>{t('确认并开始')}</Btn></div>} />
@@ -1523,12 +1542,12 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
         </div>
         <div className="studio-actions">
           <Btn size="sm" disabled={busy} onClick={() => subtitleInput.current?.click()}>{t(subtitle ? '更换字幕' : '上传 SRT 字幕')}</Btn>
-          {subtitle && <Btn size="sm" variant="text" disabled={busy} onClick={() => setSubtitle(null)}>{t('移除')}</Btn>}
+          {subtitle && <Btn size="sm" variant="text" disabled={busy} onClick={clearSubtitle}>{t('移除')}</Btn>}
         </div>
       </div>
       <OutputCaptionsSwitch label={t('成片显示字幕')} hint={t('关闭后成片不带字幕。标题只在封面上，不会烧进视频。')} />
       <OutputBrandingSwitch label={t('自动添加品牌片尾')} hint={t('默认开启，为自动成片及修改后的导出添加 1.8 秒 AutoClip 动画。关闭后不影响已生成的视频。')} />
-      <ImportPreferences value={options} onChange={setOptions} />
+      <ImportPreferences value={options} onChange={setOptions} bilingualSrtDetected={bilingualSrt} />
       {source === 'link' && <details className="studio-details"><summary>{t("下载遇到登录限制时")}</summary><BrowserCookieControl browser={browser} busy={busy} onChange={setBrowser} assist={false} /></details>}
     </Dialog>
 

@@ -309,12 +309,16 @@ def draft_lines(entries: list[dict[str, Any]], scenes: list[dict[str, Any]]) -> 
             # Paragraph cues need pages on their source clock, just like landscape subtitles.
             # This also avoids silently losing their tail to PackagingCue's 600-character cap.
             pages = timed_screens(text, start, end, 24) if len(text) > 600 or (end - start > 8 and width(text) > 48) else [(start, end, text, '')]
+            source_text = str(entry.get('source_text') or '').strip()
             for a, b, page, _ in pages:
                 a, b = max(a, scene['start']), min(b, scene['end'])
                 # Silence-snapped cuts can overlap only the last few milliseconds of the
                 # previous question. Do not replay that entire row in captions or translation.
                 if b - a >= min(.15, (end - start) * .2):
-                    lines.append({'start': a, 'end': b, 'text': page.replace('\\N', ' ')})
+                    row = {'start': a, 'end': b, 'text': page.replace('\\N', ' ')}
+                    if source_text:
+                        row['source_text'] = source_text[:900]
+                    lines.append(row)
     return lines
 
 
@@ -561,7 +565,13 @@ def build_packaging(draft: dict[str, Any], lines: list[dict[str, Any]], strategy
     # readable source captions rather than silently removing the subtitle track.
     fallback_title = [line for line in _fallback_title(draft, audience) if not foreign_for(audience, line)]
     fallback = {**base, 'title_lines': fallback_title, 'fallback': True,
-                'cues': [] if not captions or translate else [{'start': l['start'], 'end': l['end'], 'text': l['text'][:600], 'original': ''} for l in lines]}
+                'cues': [] if not captions or translate else [
+                    {
+                        'start': l['start'], 'end': l['end'], 'text': l['text'][:600], 'original': '',
+                        **({'source_text': l['source_text'][:900]} if l.get('source_text') else {}),
+                    }
+                    for l in lines
+                ]}
     if translate and not burned:
         fallback['cues'] = source_cues(lines, audience)
         if fallback['cues']:
@@ -617,7 +627,8 @@ def build_packaging(draft: dict[str, Any], lines: list[dict[str, Any]], strategy
     if translate and can_translate:
         # Both the translation and the structured attempt spend the original batch budget.
         checkpoint()
-        translated = _translated_rows(lines, audience, call, keep_original=template == 'interview_zh' and not burned,
+        keep_orig = (template == 'interview_zh' or draft.get('subtitle_mode') == 'bilingual') and not burned
+        translated = _translated_rows(lines, audience, call, keep_original=keep_orig,
                                       protected_terms=_protected_terms(draft, lines, audience))
         if translated:
             fallback.update(cues=translated, fallback_captions='translated')
@@ -625,8 +636,13 @@ def build_packaging(draft: dict[str, Any], lines: list[dict[str, Any]], strategy
 
 
 def source_cues(lines: list[dict[str, Any]], audience: str) -> list[dict[str, Any]]:
-    return [{'start': l['start'], 'end': l['end'], 'text': l['text'][:600], 'original': ''}
-            for l in lines if not foreign_for(audience, l['text'])]
+    return [
+        {
+            'start': l['start'], 'end': l['end'], 'text': l['text'][:600], 'original': '',
+            **({'source_text': l['source_text'][:900]} if l.get('source_text') else {}),
+        }
+        for l in lines if not foreign_for(audience, l['text'])
+    ]
 
 
 def _translated_rows(lines: list[dict[str, Any]], audience: str, call, *, keep_original=False,
@@ -655,8 +671,16 @@ def _translated_rows(lines: list[dict[str, Any]], audience: str, call, *, keep_o
             return []
         for line, row in zip(lines, rows):
             _check_preserved_terms(line['text'], _clean(row)[:600], protected_terms or [])
-        return [{'start': l['start'], 'end': l['end'], 'text': _clean(r)[:600],
-                 'original': l['text'][:900] if keep_original else ''} for l, r in zip(lines, rows)]
+        return [
+            {
+                'start': l['start'],
+                'end': l['end'],
+                'text': _clean(r)[:600],
+                'original': l['text'][:900] if keep_original else '',
+                **({'source_text': l['text'][:900]} if keep_original else {}),
+            }
+            for l, r in zip(lines, rows)
+        ]
     except JobDurationExceeded:
         logger.warning('Packaging deadline phase=translation rows=%d elapsed_ms=%d',
                        len(lines), round((time.monotonic() - started) * 1000))
@@ -753,8 +777,13 @@ def _segments(raw, lines, translate):
             raise ValueError('segment text invalid')
         for (lo, hi), piece in _split_at_jumps(lines, start, end, text):
             original = ' '.join(line['text'] for line in lines[lo:hi + 1])
-            cues.append({'start': lines[lo]['start'], 'end': lines[hi]['end'], 'text': piece,
-                         'original': original[:900] if translate else '', 'lines': (lo, hi), 'group': (start, end)})
+            cue_row = {
+                'start': lines[lo]['start'], 'end': lines[hi]['end'], 'text': piece,
+                'original': original[:900] if translate else '', 'lines': (lo, hi), 'group': (start, end),
+            }
+            if translate and original:
+                cue_row['source_text'] = original[:900]
+            cues.append(cue_row)
         expected = end + 1
     if expected != len(lines):
         raise ValueError(f'segments do not cover every line: expected ids 0..{len(lines) - 1}, stopped at {expected - 1}')
@@ -808,13 +837,20 @@ def _validated(result, lines, base, translate, burned, known_names, draft, avoid
         else:
             # Same language: the source rows are what is actually said and carry the tightest timing.
             # Merged sentence segments spread word timing over 20 s+ and drift from the audio.
-            cues = [{'start': l['start'], 'end': l['end'], 'text': l['text'][:600], 'original': '', 'lines': (i, i)}
-                    for i, l in enumerate(lines)]
-        if burned or audience != 'zh':
+            cues = [
+                {
+                    'start': l['start'], 'end': l['end'], 'text': l['text'][:600], 'original': '', 'lines': (i, i),
+                    **({'source_text': l['source_text'][:900]} if l.get('source_text') else {}),
+                }
+                for i, l in enumerate(lines)
+            ]
+        bilingual_requested = draft.get('subtitle_mode') == 'bilingual'
+        if burned or (audience != 'zh' and not bilingual_requested):
             for cue in cues:
                 # Burned: the picture already carries a caption, never stack a third line.
-                # Non-Chinese audiences: templates show single-language captions only.
+                # Non-Chinese single-mode audiences: templates show single-language captions only.
                 cue['original'] = ''
+                cue.pop('source_text', None)
     haystack = (' '.join(line['text'] for line in lines) + ' ' + known_names + ' ' + draft.get('title', '')).lower()
     speakers, seen = [], set()
     for item in _items(result.get('speakers')):

@@ -419,7 +419,19 @@ def recommend(video: Path, options: ImportOptions):
     if options.replay_source and options.goal == 'auto':
         # The replay picker supplies the editorial goal. Keep the configured analysis route.
         result.content_type, result.goal, result.suggested_goals = 'gameplay', 'highlight', ['highlight']
+    effective_subtitle_mode = options.subtitle_mode
+    if 'subtitle_mode' not in options.model_fields_set and effective_subtitle_mode == 'single':
+        srt_path = video.parent / 'input.srt'
+        if srt_path.is_file():
+            try:
+                from backend.services.studio.bilingual_srt import has_bilingual_entries
+                from backend.utils.text_processor import TextProcessor
+                if has_bilingual_entries(TextProcessor.parse_srt(srt_path)):
+                    effective_subtitle_mode = 'bilingual'
+            except Exception:  # noqa: BLE001 - bilingual auto-detect is best-effort
+                pass
     prefs = Preferences(goal=result.goal, language=options.language,
+        subtitle_mode=effective_subtitle_mode,
         aspect=options.aspect or result.aspect, duration=options.duration or result.duration)
     suggested = list(dict.fromkeys(result.suggested_goals if result.suggested_goals is not None else (["highlight", "promo"] if mode == 'ai' and result.content_type == 'gameplay' else [result.goal])))
     route = resolve_route(consent.analysis_mode, result.goal, duration, ai_screened=mode == 'ai', degraded=invalid_degrade)
@@ -441,5 +453,8 @@ def recommend(video: Path, options: ImportOptions):
             raise media_precheck.too_short_failure() if short else media_precheck.no_audio_failure(after_screening=True)
         # The review screen must not preselect a goal that needs subtitles; confirm_project re-checks.
         suggested = [goal for goal in suggested if goal != 'content']
+    overrides = options.model_dump(exclude_none=True)
+    if effective_subtitle_mode == 'bilingual':
+        overrides['subtitle_mode'] = 'bilingual'
     return {**({'degrade_reason': degrade_reason} if degrade_reason else {}), **({'local_evidence': local_evidence} if local_evidence else {}), 'analysis_preferences': consent.model_dump(), 'recommended_analysis': route, **({'diagnostics': diagnostics} if diagnostics else {}), 'mode': mode, 'source_duration': duration, **result.model_dump(), 'suggested_goals': suggested, 'preferences': prefs.model_dump(),
-            'overrides': options.model_dump(exclude_none=True)}
+            'overrides': overrides}

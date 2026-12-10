@@ -3,6 +3,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from backend.services.studio.caption_appearance import (
+    CaptionAppearance,
+    CaptionColorPreset,
+    CaptionFontPreset,
+    CaptionPositionPreset,
+    CaptionSizePreset,
+)
 from backend.services.studio.languages import (
     SUPPORTED_LANGUAGES,
     normalize_language,
@@ -48,11 +55,13 @@ Language = Literal[
     'es', 'pt', 'fr', 'de', 'ar', 'fa',
     'hi', 'th', 'uk', 'vi', 'id', 'tr', 'it', 'nl', 'pl',
 ]
+SubtitleMode = Literal['single', 'bilingual']
 
 class Preferences(BaseModel):
     model_config = ConfigDict(extra='forbid')
     goal: Goal = 'content'
     language: Language = 'source'
+    subtitle_mode: SubtitleMode = Field(default='single', exclude_if=lambda value: value == 'single')
     aspect: Literal['original', 'portrait', 'landscape'] = 'original'
     duration: int = Field(30, ge=10, le=120)
 
@@ -109,6 +118,7 @@ class PackagingCue(BaseModel):
     end: float = Field(gt=0)
     text: str = Field(min_length=1, max_length=600)
     original: str = Field(default='', max_length=900)
+    source_text: str | None = Field(default=None, max_length=900, exclude_if=lambda value: value is None)
     source_page_id: str | None = Field(default=None, max_length=64, exclude_if=lambda value: value is None)
     emphasis: str = Field(default='', max_length=30)
     speaker: str = Field(default='', max_length=40)
@@ -116,7 +126,7 @@ class PackagingCue(BaseModel):
     @model_validator(mode='before')
     @classmethod
     def drop_removed_caption_identity(cls, value):
-        return _without_removed_caption_keys(value, frozenset({'source_id', 'source_text', 'manually_edited'}))
+        return _without_removed_caption_keys(value, frozenset({'source_id', 'manually_edited'}))
 
 
 class PackagingSpeaker(BaseModel):
@@ -276,8 +286,13 @@ class Draft(BaseModel):
     title_y: float = Field(default=.12, ge=.06, le=.70, allow_inf_nan=False)
     title_accent: str | None = Field(default=None, pattern=r'^#[0-9a-fA-F]{6}$')
     subtitles: bool = True
+    subtitle_mode: SubtitleMode = Field(default='single', exclude_if=lambda value: value == 'single')
     strip_caption_punctuation: bool = False
     subtitle_style: Literal['clean', 'bold', 'box', 'accent'] = 'clean'
+    caption_appearance: CaptionAppearance | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None or value.is_default(),
+    )
     original_audio: bool = True
     revision: int = Field(default=1, ge=1)
     updated_at: str = ''
@@ -350,6 +365,18 @@ class DuplicateDraft(BaseModel):
 class ExportDraftRequest(BaseModel):
     revision: int = Field(ge=1)
     variant_id: str | None = Field(default=None, pattern=r'^[a-zA-Z0-9_-]+$', max_length=100)
+    clean_source: bool = False
+
+
+class ApplyCaptionStyleRequest(BaseModel):
+    """Apply caption appearance and/or subtitle toggles across other drafts in a project."""
+    model_config = ConfigDict(extra='forbid')
+    source_draft_id: str | None = Field(default=None, pattern=r'^[a-zA-Z0-9_-]+$', max_length=100)
+    caption_appearance: CaptionAppearance | None = None
+    subtitle_mode: SubtitleMode | None = None
+    subtitles: bool | None = None
+    strip_caption_punctuation: bool | None = None
+    draft_ids: list[str] | None = Field(default=None, max_length=200)
 
 
 class BrandingOptions(BaseModel):
@@ -498,6 +525,7 @@ class ImportOptions(BaseModel):
     goal: Literal['auto', 'content', 'highlight', 'promo'] = 'auto'
     replay_source: Literal['obs', 'twitch_archive', 'youtube_file', 'twitch_file', 'kick_file', 'discord_file', 'other_file'] | None = None
     language: Language = 'source'
+    subtitle_mode: SubtitleMode = Field(default='single', exclude_if=lambda value: value == 'single')
     # Expansion seam #1: array-compatible target languages (normalized alongside `language`).
     target_languages: list[Language] | None = Field(default=None, max_length=21)
     # Active frontend UI locale used as no-speech/unknown-source fallback.
@@ -570,6 +598,7 @@ class ConfirmPlan(BaseModel):
     plan_id: str = Field(min_length=1, max_length=100)
     goals: list[Goal] = Field(min_length=1, max_length=3)
     language: Language | None = None
+    subtitle_mode: SubtitleMode | None = None
     target_languages: list[Language] | None = Field(default=None, max_length=21)
     ui_locale: str | None = Field(default=None, max_length=32)
     aspect: Literal['original', 'portrait', 'landscape'] | None = None

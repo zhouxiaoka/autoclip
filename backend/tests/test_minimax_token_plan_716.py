@@ -1,4 +1,5 @@
 """Discussion #716: MiniMax CN & Intl presets must support OpenAI-compatible Token Plan keys."""
+import io
 import json
 import httpx
 import pytest
@@ -67,3 +68,42 @@ def test_minimax_token_plan_validation_succeeds_when_models_endpoint_is_404(monk
         method == 'POST' and url == 'https://api.minimaxi.com/v1/chat/completions' and auth == 'Bearer sk-cp-token-plan-test-key'
         for method, url, auth in seen_requests
     )
+
+
+@pytest.mark.parametrize('provider', ['minimax', 'minimax-cn'])
+def test_m4_analysis_connection_routes_frames_without_discovery(monkeypatch, provider):
+    from backend.core import model_registry, model_router
+    from backend.services.studio import intelligence
+
+    monkeypatch.setattr(model_registry, '_read', lambda: {})
+    preset = provider_presets.get_provider(provider)
+    connection = ai_models.Connection(
+        id='mini', name='MiniMax', provider='compatible', base_url=preset.base_url,
+        api_key='offline-fixture', validation_status='ok',
+    )
+    settings = ai_models.ModelSettings(
+        connections=[connection],
+        analysis=ai_models.Assignment(connection_id='mini', model='MiniMax-M4', model_source='user'),
+    )
+    routes = model_router.resolve_capability_chain(settings, 'vision')
+    assert [(r.model_id, r.reason) for r in routes] == [('MiniMax-M4', 'analysis_multimodal_reuse')]
+    assert ai_models.sees_images(settings, settings.analysis)
+    listed = model_registry._records(connection, [{'id': 'MiniMax-M4'}], {})
+    assert listed[0]['capability'] == 'multimodal'
+    custom = connection.model_copy(update={'base_url': 'https://relay.example.test/v1'})
+    assert model_registry.lookup_capability(custom, 'MiniMax-M4') is None
+    frame = {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxC8AAAAASUVORK5CYII='}}
+
+    def capture(request, **kwargs):
+        assert request.full_url == preset.base_url + '/chat/completions'
+        assert request.get_header('Authorization') == 'Bearer offline-fixture'
+        body = json.loads(request.data)
+        assert body['model'] == 'MiniMax-M4'
+        assert body['messages'][0]['content'] == [frame]
+        assert (body.get('thinking') or {}).get('type') != 'disabled'
+        response = {'choices': [{'message': {'content': json.dumps({'events': []})}}]}
+        return io.BytesIO(json.dumps(response).encode())
+
+    monkeypatch.setattr(intelligence.urllib.request, 'urlopen', capture)
+    config = ai_models.chat_endpoint(connection, routes[0].model_id)
+    assert intelligence.vision_call([frame], config={**config, 'model_source': 'user'}) == {'events': []}

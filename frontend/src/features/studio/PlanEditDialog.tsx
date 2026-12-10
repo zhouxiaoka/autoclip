@@ -38,6 +38,7 @@ export default function PlanEditDialog({ projectId, plan, remake, initialPlatfor
       ...(remake && firstGoal && plan?.goal_preferences?.[firstGoal]),
     }
   })
+  const [initiallyBilingual] = useState(() => value.subtitle_mode === 'bilingual')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -76,11 +77,25 @@ export default function PlanEditDialog({ projectId, plan, remake, initialPlatfor
         <summary>{t('更多选项（可选）')}</summary>
         <label className="studio-field">{t('文字语言')}
           <select aria-label={t('文字语言')} disabled={busy} value={value.language}
-            onChange={e => setValue({ ...value, language: e.target.value as ImportOptions['language'] })}>
+            onChange={e => {
+              const nextLang = e.target.value as ImportOptions['language']
+              setValue({ ...value, language: nextLang, ...(nextLang === 'source' && !initiallyBilingual ? { subtitle_mode: 'single' } : {}) })
+            }}>
             <option value="source">{t('沿用素材语言（推荐）')}</option>
             {outputLanguages.map(l => <option key={l.code} value={l.code}>{l.native_name}</option>)}
           </select>
         </label>
+        {(value.language !== 'source' || initiallyBilingual || value.subtitle_mode === 'bilingual') && (
+          <label className="studio-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <input
+              type="checkbox"
+              disabled={busy}
+              checked={value.subtitle_mode === 'bilingual'}
+              onChange={e => setValue({ ...value, subtitle_mode: e.target.checked ? 'bilingual' : 'single' })}
+            />
+            <span>{t('studio.subtitle_mode.keep_original')}</span>
+          </label>
+        )}
         <label className="studio-field">{t('补充要求')}
           <input value={value.instruction} maxLength={1000} onChange={e => setValue({ ...value, instruction: e.target.value })} />
         </label>
