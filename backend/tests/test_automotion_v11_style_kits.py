@@ -15,6 +15,8 @@ from backend.services.studio.automotion.v11 import (
     ShotFaceZone,
     SubtitleCue,
     build_placement_timeline,
+    compute_min_dwell_sec,
+    enforce_beat_dwell_guardrails,
     render_html_to_alpha_mov,
     render_overlay_html,
     render_taste_canvas_html,
@@ -140,3 +142,71 @@ def test_portable_python_zero_top_level_native_deps_and_graceful_playwright_fall
     with mock.patch.dict(sys.modules, {"playwright": None, "playwright.sync_api": None}):
         result = render_html_to_alpha_mov(fake_html, tmp_path / "out.mov", duration_sec=2.0)
         assert result is None
+
+
+def test_min_readable_dwell_time_and_camera_cut_hysteresis_prevent_flash_cards() -> None:
+    # 1. Camera-cut hysteresis absorbs brief <1.5s reaction cut flickers
+    zones = [
+        ShotFaceZone(start=0.0, end=5.0, face_cx=0.72),   # right speaker -> left
+        ShotFaceZone(start=5.0, end=6.0, face_cx=0.50),   # 1.0s brief cut (< 1.5s) -> absorbed!
+        ShotFaceZone(start=6.0, end=12.0, face_cx=0.71),  # back to right speaker
+    ]
+    windows = build_placement_timeline(zones, default_side="left")
+    assert windows == [{"start": 0.0, "end": 12.0, "placement": "left"}]
+
+    # 2. Minimum readable dwell gate drops flashing <min_dwell cards
+    flash_ladder = OverlayBeat(
+        beat_id="flash_aime",
+        kind="ladder_steps",
+        start=10.8,
+        end=12.2,  # only 1.4s -> way below 4.5s min dwell!
+        kicker="REASONING",
+        title="AIME -> IMO -> ARC-AGI",
+        payload={"rows": [{"name": "AIME"}, {"name": "IMO"}, {"name": "ARC-AGI"}]},
+    )
+    readable_ladder = OverlayBeat(
+        beat_id="good_aime",
+        kind="ladder_steps",
+        start=10.8,
+        end=16.0,  # 5.2s >= 4.5s -> kept!
+        kicker="REASONING",
+        title="AIME -> IMO -> ARC-AGI",
+        payload={"rows": [{"name": "AIME"}, {"name": "IMO"}, {"name": "ARC-AGI"}]},
+    )
+    short_kpi = OverlayBeat(
+        beat_id="short_kpi",
+        kind="kpi_counter",
+        start=0.5,
+        end=2.5,  # 2.0s < 3.0s -> dropped!
+        kicker="KPI",
+        title="83%",
+        payload={"target_value": 83, "suffix": "%"},
+    )
+    assert compute_min_dwell_sec(flash_ladder) >= 4.5
+    assert compute_min_dwell_sec(short_kpi) >= 3.0
+
+    kept = enforce_beat_dwell_guardrails(
+        (flash_ladder, readable_ladder, short_kpi),
+        placement_windows=tuple(windows),
+    )
+    assert [b.beat_id for b in kept] == ["good_aime"]
+
+    # 3. Also drop beats shattered into <1.8s visible fragments by centered micro-cuts
+    shattered = OverlayBeat(
+        beat_id="shattered_kpi",
+        kind="kpi_counter",
+        start=0.0,
+        end=4.0,
+        kicker="KPI",
+        title="83%",
+        payload={"target_value": 83, "suffix": "%"},
+    )
+    kept2 = enforce_beat_dwell_guardrails(
+        (shattered,),
+        placement_windows=(
+            {"start": 0.0, "end": 1.0, "placement": "left"},
+            {"start": 1.0, "end": 3.0, "placement": "corner_micro"},
+            {"start": 3.0, "end": 4.0, "placement": "left"},
+        ),
+    )
+    assert kept2 == ()

@@ -66,6 +66,90 @@ class HtmlOverlayScene:
     height: int = 720
 
 
+MIN_FRAGMENT_SEC = 1.8
+
+
+def compute_min_dwell_sec(beat: OverlayBeat) -> float:
+    """Compute minimum readable dwell time (seconds) based on beat complexity & text."""
+    if beat.kind == "broll_badge":
+        return 2.0
+    if beat.kind == "kpi_counter":
+        note_len = len(str(beat.payload.get("note", "")))
+        extra = max(0, note_len - 30) * 0.03
+        return round(min(4.5, 3.0 + extra), 2)
+    # Multi-item cards / diagrams / charts need >= 4.5s for comfortable reading
+    items = (
+        beat.payload.get("rows")
+        or beat.payload.get("bars")
+        or beat.payload.get("children")
+        or beat.payload.get("steps")
+        or []
+    )
+    return round(max(4.5, 2.5 + 0.7 * len(items)), 2)
+
+
+def _longest_unobstructed_span(
+    start: float,
+    end: float,
+    blocked: list[tuple[float, float]],
+) -> float:
+    """Return the longest contiguous sub-interval in [start, end] not covered by `blocked`."""
+    spans: list[tuple[float, float]] = [(start, end)]
+    for bs, be in blocked:
+        next_spans: list[tuple[float, float]] = []
+        for ss, se in spans:
+            if be <= ss or bs >= se:
+                next_spans.append((ss, se))
+            else:
+                if bs > ss:
+                    next_spans.append((ss, bs))
+                if be < se:
+                    next_spans.append((be, se))
+        spans = next_spans
+    return max((se - ss for ss, se in spans), default=0.0)
+
+
+def enforce_beat_dwell_guardrails(
+    beats: tuple[OverlayBeat, ...],
+    *,
+    placement_windows: tuple[dict[str, Any], ...] = (),
+    broll_windows: tuple[tuple[float, float], ...] = (),
+) -> tuple[OverlayBeat, ...]:
+    """Drop beats that cannot satisfy minimum readable dwell time (never flash a card)."""
+    micro_blocks = [
+        (float(w["start"]), float(w["end"]))
+        for w in placement_windows
+        if w.get("placement") == "corner_micro"
+    ]
+    kept: list[OverlayBeat] = []
+    for beat in beats:
+        dur = beat.end - beat.start
+        min_dwell = compute_min_dwell_sec(beat)
+        if dur < min_dwell:
+            logger.info(
+                "Dropping beat %s (%s): duration %.2fs < min_dwell %.2fs",
+                beat.beat_id,
+                beat.kind,
+                dur,
+                min_dwell,
+            )
+            continue
+        if beat.kind != "broll_badge":
+            blocked = list(broll_windows) + micro_blocks
+            longest_span = _longest_unobstructed_span(beat.start, beat.end, blocked)
+            if longest_span < MIN_FRAGMENT_SEC:
+                logger.info(
+                    "Dropping fragmented beat %s (%s): longest visible span %.2fs < %.2fs",
+                    beat.beat_id,
+                    beat.kind,
+                    longest_span,
+                    MIN_FRAGMENT_SEC,
+                )
+                continue
+        kept.append(beat)
+    return tuple(kept)
+
+
 def _highlight_text(text: str, highlights: tuple[str, ...]) -> str:
     escaped = html_lib.escape(text)
     for term in highlights:
@@ -232,10 +316,17 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
     is_frameless = kit.theme_polarity == "frameless_serif"
     is_light = kit.theme_polarity == "light_editorial"
 
+    # Enforce minimum readable dwell time & anti-flash guardrails before emitting DOM
+    safe_beats = enforce_beat_dwell_guardrails(
+        scene.beats,
+        placement_windows=scene.placement_windows,
+        broll_windows=scene.broll_windows,
+    )
+
     # Build beat DOM nodes
     beat_nodes: list[str] = []
     beats_meta: list[dict[str, Any]] = []
-    for beat in scene.beats:
+    for beat in safe_beats:
         if beat.kind == "broll_badge":
             beat_nodes.append(
                 f'<div class="broll-badge" id="beat_{beat.beat_id}">'
@@ -533,7 +624,7 @@ window.seekTo = function(t) {{
   tl.time(t);
   const placement = resolvePlacement(t);
 
-  // Per-shot face-side auto-flip + centered-host micro degradation
+  // Per-shot face-side auto-flip + soft >=0.35s crossfade on centered-host degradation
   let activeBeat = null;
   for (const b of BEATS) {{
     if (b.kind === "broll_badge") continue;
@@ -542,6 +633,8 @@ window.seekTo = function(t) {{
     const inBeat = (t >= b.start && t <= b.end);
     if (inBeat) activeBeat = b;
     if (placement === "corner_micro") {{
+      const curOp = parseFloat(el.style.opacity || "0");
+      el.style.opacity = String(Math.min(curOp, 0));
       el.style.visibility = "hidden";
     }} else {{
       el.style.visibility = "visible";

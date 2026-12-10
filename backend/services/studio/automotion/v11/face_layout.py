@@ -50,9 +50,14 @@ def build_placement_timeline(
     zones: list[ShotFaceZone],
     *,
     default_side: Literal["left", "right"] = "right",
-    min_window_sec: float = 0.4,
+    min_window_sec: float = 1.5,
 ) -> list[dict[str, Any]]:
-    """Coalesce per-sample face zones into clean contiguous placement windows."""
+    """Coalesce per-sample face zones with camera-cut hysteresis (`>= 1.5s`).
+
+    Brief reaction cuts or head-drift flickers shorter than `min_window_sec`
+    are absorbed into the surrounding placement window so active HUD cards
+    never shatter or flash on screen.
+    """
     if not zones:
         return []
 
@@ -70,16 +75,23 @@ def build_placement_timeline(
                 }
             )
 
-    # Smooth out single-frame detection flickers shorter than min_window_sec
     if len(raw_windows) <= 1 or min_window_sec <= 0.0:
         return raw_windows
 
+    # Absorb transient windows shorter than min_window_sec (camera-cut hysteresis)
     smoothed: list[dict[str, Any]] = []
     for idx, win in enumerate(raw_windows):
         dur = win["end"] - win["start"]
-        if dur < min_window_sec and smoothed:
-            smoothed[-1]["end"] = win["end"]
-            continue
+        if dur < min_window_sec:
+            if smoothed:
+                smoothed[-1]["end"] = win["end"]
+                continue
+            if idx + 1 < len(raw_windows):
+                raw_windows[idx + 1] = {
+                    **raw_windows[idx + 1],
+                    "start": win["start"],
+                }
+                continue
         if smoothed and smoothed[-1]["placement"] == win["placement"]:
             smoothed[-1]["end"] = win["end"]
         else:
