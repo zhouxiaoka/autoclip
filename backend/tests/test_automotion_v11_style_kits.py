@@ -25,18 +25,13 @@ from backend.services.studio.automotion.v11 import (
 )
 
 
-def test_five_distinct_style_kits_and_genre_routing() -> None:
+def test_twenty_distinct_style_kits_and_genre_routing() -> None:
     ids = GLOBAL_STYLE_KIT_REGISTRY.list_ids()
-    assert ids == [
-        "cinema-minimal-serif",
-        "documentary-cartographic",
-        "editorial-vox-light",
-        "kinetic-creator-bold",
-        "studio-dark-glass",
-    ]
+    assert len(ids) == 20
+    assert len(set(ids)) == 20
 
     kits = [GLOBAL_STYLE_KIT_REGISTRY.get(k) for k in ids]
-    assert len({k.theme_polarity for k in kits}) == 5
+    assert len({k.theme_polarity for k in kits}) == 20
     for kit in kits:
         css = kit.to_css_root_block()
         assert ":root {" in css
@@ -49,6 +44,8 @@ def test_five_distinct_style_kits_and_genre_routing() -> None:
     assert GLOBAL_STYLE_KIT_REGISTRY.resolve_for_genre("interview").kit_id == "cinema-minimal-serif"
     assert GLOBAL_STYLE_KIT_REGISTRY.resolve_for_genre("macro_finance").kit_id == "documentary-cartographic"
     assert GLOBAL_STYLE_KIT_REGISTRY.resolve_for_genre("vertical_shorts").kit_id == "kinetic-creator-bold"
+    assert GLOBAL_STYLE_KIT_REGISTRY.resolve_for_genre("coding").kit_id == "fireship-terminal-neon"
+    assert GLOBAL_STYLE_KIT_REGISTRY.resolve_for_genre("science").kit_id == "veritasium-chalk-lab"
     assert GLOBAL_STYLE_KIT_REGISTRY.resolve_for_genre("unknown_genre").kit_id == "studio-dark-glass"
 
     with pytest.raises(KeyError):

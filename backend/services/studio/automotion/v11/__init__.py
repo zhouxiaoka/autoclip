@@ -24,6 +24,7 @@ from backend.services.studio.automotion.v11.html_overlay import (
     render_taste_canvas_html,
 )
 from backend.services.studio.automotion.v11.style_kits import (
+    ALL_BUILTIN_STYLE_KITS,
     CINEMA_MINIMAL_SERIF,
     DOCUMENTARY_CARTOGRAPHIC,
     EDITORIAL_VOX_LIGHT,
@@ -35,6 +36,7 @@ from backend.services.studio.automotion.v11.style_kits import (
 )
 
 __all__ = [
+    "ALL_BUILTIN_STYLE_KITS",
     "CINEMA_MINIMAL_SERIF",
     "DOCUMENTARY_CARTOGRAPHIC",
     "EDITORIAL_VOX_LIGHT",
