@@ -97,3 +97,39 @@ def test_iron_rule_3_lighting_inheritance_and_visualizability_confidence_gate() 
     # Purely conversational / non-visualizable cue -> returns None ("宁缺毋滥")
     vague_cue = AsrCue(start=1.0, end=4.0, text="I think it really depends on how you feel about it.")
     assert propose_semantic_broll(vague_cue, bright, aspect="9:16", profile=explainer) is None
+
+
+def test_coderabbit_edge_cases_signs_magnitudes_fractions_and_word_boundaries() -> None:
+    explainer = ProfileRegistry().get("explainer")
+    bright = infer_lighting_profile(mean_luma=160.0)
+
+    # 1. Preserve negative signs
+    signed = extract_spoken_metrics([AsrCue(start=0.0, end=3.0, text="Revenue was -10% and then +20%.")])
+    assert [m.display_value for m in signed] == ["-10%", "+20%"]
+    assert signed[0].numeric_value == -10.0
+    assert signed[1].numeric_value == 20.0
+
+    # 2. Normalize magnitude suffixes ($1M > $500k)
+    mag_cues = [AsrCue(start=0.0, end=4.0, text="Comparing $1M versus $500k in ARR.")]
+    mag_spec = build_grounded_data_motion_spec(mag_cues, start=1.0, end=5.0)
+    assert mag_spec is not None
+    assert mag_spec.params["bars"][0]["display"] == "$1M"
+    assert mag_spec.params["bars"][1]["display"] == "$500k"
+    assert mag_spec.params["bars"][0]["value"] > mag_spec.params["bars"][1]["value"]
+
+    # 3. Preserve fractional metrics without clamping to 1.0
+    frac_cues = [AsrCue(start=0.0, end=4.0, text="Conversion rose from 0.2% to 0.8%.")]
+    frac_spec = build_grounded_data_motion_spec(frac_cues, start=1.0, end=5.0)
+    assert frac_spec is not None
+    assert frac_spec.params["bars"][0]["value"] == 0.2
+    assert frac_spec.params["bars"][1]["value"] == 0.8
+
+    # 4. "200 customers" must NOT match history_archive; should match recurring_revenue_math
+    cust_cue = AsrCue(start=0.0, end=4.0, text="We lose 200 customers every month.")
+    cust_prop = propose_semantic_broll(cust_cue, bright, aspect="9:16", profile=explainer)
+    assert cust_prop is not None
+    assert cust_prop.concept_tag == "recurring_revenue_math"
+
+    # 5. Word-boundary English matching: "capacity" must NOT match "city"
+    cap_cue = AsrCue(start=0.0, end=4.0, text="We need more capacity before next quarter.")
+    assert propose_semantic_broll(cap_cue, bright, aspect="9:16", profile=explainer) is None

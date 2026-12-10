@@ -132,7 +132,7 @@ class DataMotionBlock(VisualBlock):
                 y += int(m_dim * 0.07)
 
             if bars:
-                max_v = max(1.0, max(float(b["value"]) for b in bars))
+                max_v = max(1e-6, max(abs(float(b["value"])) for b in bars))
                 bar_h = max(24, int(H * (0.032 if ctx.aspect == "9:16" else 0.042)))
                 draw.line([(pad_x, y - 8), (pad_x + usable_w, y - 8)], fill=(255, 255, 255, 36), width=1)
                 y += 10

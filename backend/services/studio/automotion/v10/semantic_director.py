@@ -47,9 +47,20 @@ BANNED_ABSTRACT_CLICHES: tuple[str, ...] = (
 )
 
 _METRIC_RE = re.compile(
-    r"(?P<currency>[$€£¥])?\s*(?P<num>\d+(?:,\d{3})*(?:\.\d+)?)\s*(?P<suffix>%|percent|million|billion|thousand|k|m|b|x|万|亿|倍|元|美元|块)?(?:\s*/\s*(?P<per>mo|month|yr|year|day|月|年))?",
+    r"(?<![A-Za-z0-9])(?P<sign>[+-])?(?P<currency>[$€£¥])?\s*(?P<num>\d+(?:,\d{3})*(?:\.\d+)?)\s*(?P<suffix>%|percent|million|billion|thousand|k|m|b|x|万|亿|倍|元|美元|块)?(?:\s*/\s*(?P<per>mo|month|yr|year|day|月|年))?",
     re.IGNORECASE,
 )
+
+_SUFFIX_MULTIPLIERS: dict[str, float] = {
+    "k": 1_000.0,
+    "thousand": 1_000.0,
+    "m": 1_000_000.0,
+    "million": 1_000_000.0,
+    "b": 1_000_000_000.0,
+    "billion": 1_000_000_000.0,
+    "万": 10_000.0,
+    "亿": 100_000_000.0,
+}
 
 
 @dataclass(frozen=True)
@@ -130,14 +141,17 @@ def extract_spoken_metrics(cues: list[AsrCue]) -> list[SpokenMetric]:
             raw_num = match.group("num")
             if not raw_num:
                 continue
+            sign = match.group("sign") or ""
             currency = match.group("currency") or ""
             suffix = match.group("suffix") or ""
             per = match.group("per") or ""
             # Skip bare small integers without currency/suffix/per (e.g. "2 people" unless contextual)
-            val = float(raw_num.replace(",", ""))
-            if not (currency or suffix or per) and val < 50:
+            base_val = float(raw_num.replace(",", ""))
+            if not (currency or suffix or per) and base_val < 50:
                 continue
-            disp = f"{currency}{raw_num}{suffix}" + (f"/{per}" if per else "")
+            multiplier = _SUFFIX_MULTIPLIERS.get(suffix.lower(), 1.0)
+            signed_val = (-1.0 if sign == "-" else 1.0) * base_val * multiplier
+            disp = f"{sign}{currency}{raw_num}{suffix}" + (f"/{per}" if per else "")
             disp = disp.strip()
             if disp.lower() in seen_displays:
                 continue
@@ -149,7 +163,7 @@ def extract_spoken_metrics(cues: list[AsrCue]) -> list[SpokenMetric]:
                 SpokenMetric(
                     label=label,
                     display_value=disp,
-                    numeric_value=val,
+                    numeric_value=signed_val,
                     start=cue.start,
                     end=cue.end,
                     cue_text=text,
@@ -173,7 +187,7 @@ def build_grounded_data_motion_spec(
     bars = [
         {
             "label": m.display_value[:12],
-            "value": max(1.0, m.numeric_value),
+            "value": abs(m.numeric_value),
             "display": m.display_value,
             "highlight": idx == 0,
         }
@@ -236,7 +250,7 @@ _CONCRETE_SCENE_RULES: tuple[tuple[str, tuple[str, ...], str, float], ...] = (
     ),
     (
         "history_archive",
-        ("history", "newspaper", "archive", "decade", "199", "200", "历史", "档案", "报纸", "年代"),
+        ("history", "newspaper", "archive", "decade", "century", "历史", "档案", "报纸", "年代"),
         (
             "Slow macro documentary pan across aged archival newspaper clippings and handwritten field notes "
             "spread neatly on a wooden library desk"
@@ -253,6 +267,14 @@ _CONCRETE_SCENE_RULES: tuple[tuple[str, tuple[str, ...], str, float], ...] = (
         0.72,
     ),
 )
+
+
+def _keyword_matches(keyword: str, lowered_text: str) -> bool:
+    if keyword.isascii():
+        left = r"\b" if keyword[0].isalnum() else ""
+        right = r"\b" if keyword[-1].isalnum() else ""
+        return bool(re.search(f"{left}{re.escape(keyword)}{right}", lowered_text))
+    return keyword in lowered_text
 
 
 def propose_semantic_broll(
@@ -280,7 +302,7 @@ def propose_semantic_broll(
 
     best: tuple[str, str, float] | None = None
     for concept_tag, keywords, scene_desc, conf in _CONCRETE_SCENE_RULES:
-        hits = sum(1 for kw in keywords if kw in lowered)
+        hits = sum(1 for kw in keywords if _keyword_matches(kw, lowered))
         if hits == 0:
             continue
         score = min(0.95, conf + 0.04 * (hits - 1))
