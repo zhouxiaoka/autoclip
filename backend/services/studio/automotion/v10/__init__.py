@@ -28,6 +28,16 @@ from backend.services.studio.automotion.v10.registry import (
     VisualBlock,
     register_block,
 )
+from backend.services.studio.automotion.v10.semantic_director import (
+    ConcreteBrollProposal,
+    LightingProfile,
+    SpokenMetric,
+    build_grounded_data_motion_spec,
+    extract_spoken_metrics,
+    has_banned_abstract_cliche,
+    infer_lighting_profile,
+    propose_semantic_broll,
+)
 from backend.services.studio.automotion.v10.signals import (
     AsrCue,
     AudioPeak,

@@ -77,6 +77,7 @@ class TimelineSignals:
     speech_pauses: list[float] = field(default_factory=list)
     sacred_face_windows: list[tuple[float, float]] = field(default_factory=list)
     has_audio: bool = True
+    source_warmth_bias: float = 0.0
 
     @property
     def native_camera_cut_count(self) -> int:
@@ -141,6 +142,7 @@ def extract_signals_from_video(
     camera_cuts: list[CameraCut] = []
     face_boxes: list[FaceBox] = []
     lumas: list[float] = []
+    warmths: list[float] = []
 
     idx = 0
     while True:
@@ -155,6 +157,7 @@ def extract_signals_from_video(
             sh, sw = small.shape[:2]
             gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
             lumas.append(float(np.mean(gray)))
+            warmths.append(float(np.mean(small[:, :, 2].astype(np.float32) - small[:, :, 0].astype(np.float32))))
 
             hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
             hist = cv2.calcHist([hsv], [0, 1], None, [16, 16], [0, 180, 0, 256])
@@ -241,4 +244,5 @@ def extract_signals_from_video(
         speech_pauses=speech_pauses,
         sacred_face_windows=sacred,
         has_audio=has_audio,
+        source_warmth_bias=round(float(np.mean(warmths)) if warmths else 0.0, 1),
     )
