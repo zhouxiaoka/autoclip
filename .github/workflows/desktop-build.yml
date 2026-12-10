@@ -145,6 +145,7 @@ jobs:
     needs: [candidate-gate, ci-guards]
     if: github.event_name == 'push' || inputs.build_macos
     runs-on: macos-15  # pinned Apple Silicon (arm64) runner
+    timeout-minutes: 150
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

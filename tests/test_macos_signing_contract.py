@@ -367,6 +367,17 @@ class MacOSWheelSigningTests(unittest.TestCase):
             with zipfile.ZipFile(wheel_path, "r") as zf:
                 self.assertEqual(zf.read(so_rel), orig_so + sig)
 
+    def test_notarization_and_macos_job_timeouts_cover_cold_start_queue(self):
+        helper_text = SIGN_HELPER_PATH.read_text(encoding="utf-8")
+        self.assertIn('--timeout "${APPLE_NOTARIZE_TIMEOUT:-60m}"', helper_text)
+        self.assertNotIn("--timeout 20m", helper_text)
+
+        wf_text = WORKFLOW_PATH.read_text(encoding="utf-8")
+        macos_job = wf_text.split("\n  build-macos-arm64:\n", 1)[1].split("\n  build-windows-x64:\n", 1)[0]
+        match = re.search(r"^\s*timeout-minutes:\s*(\d+)\s*$", macos_job, re.M)
+        self.assertIsNotNone(match, "build-macos-arm64 must set explicit timeout-minutes")
+        self.assertGreaterEqual(int(match.group(1)), 150)
+
 
 if __name__ == "__main__":
     unittest.main()
