@@ -355,7 +355,19 @@ def confirm_project(project_id, body):
         plan['selected_goals'] = body.goals
         plan['confirmed_at'] = _j.store.now()
         # A confirmation override is persisted separately from the AI recommendation.
-        plan['confirmed_preferences'] = {**plan['preferences'], 'goal':body.goals[0], **body.model_dump(exclude={'plan_id','goals','analysis_mode'}, exclude_none=True)}
+        confirm_pref_updates = body.model_dump(
+            exclude={'plan_id', 'goals', 'analysis_mode', 'target_languages', 'ui_locale'},
+            exclude_none=True,
+        )
+        overrides = plan.setdefault('overrides', {})
+        target_languages = getattr(body, 'target_languages', None)
+        if target_languages:
+            overrides['target_languages'] = list(target_languages)
+        ui_locale = getattr(body, 'ui_locale', None)
+        if ui_locale:
+            overrides['ui_locale'] = ui_locale
+        base_prefs = {k: v for k, v in (plan.get('preferences') or {}).items() if k in Preferences.model_fields}
+        plan['confirmed_preferences'] = {**base_prefs, 'goal': body.goals[0], **confirm_pref_updates}
         # Null explicitly restores automatic matching; omitted fields retain
         # import overrides for older clients. Match each output independently.
         aspect = body.aspect if 'aspect' in body.model_fields_set else plan.get('overrides', {}).get('aspect')
@@ -366,6 +378,13 @@ def confirm_project(project_id, body):
         }
         plan['confirmed_preferences'] = plan['goal_preferences'][body.goals[0]].copy()
         return _j._dispatch_confirmed_plan(project_id, state, previous)
+
+
+def _validate_goal_preferences(plan, goal):
+    """Validate goal preferences while stripping non-Preferences keys from legacy v1.7.2 plans."""
+    raw = plan.get('goal_preferences', {}).get(goal) or {**plan['confirmed_preferences'], 'goal': goal}
+    allowed = Preferences.model_fields
+    return Preferences.model_validate({k: v for k, v in raw.items() if k in allowed})
 
 
 def _dispatch_confirmed_plan(project_id, state, previous, retry=None, parent=None, restore_source=None):
@@ -487,7 +506,7 @@ def _produce_selected(project_id, plan, *, restore_source=None):
         instruction = plan.get('overrides', {}).get('instruction', '')
         for goal_idx, goal in enumerate(plan['selected_goals']):
             try:
-                prefs = Preferences.model_validate(plan.get('goal_preferences', {}).get(goal) or {**plan['confirmed_preferences'], 'goal':goal})
+                prefs = _validate_goal_preferences(plan, goal)
                 stage('制作' + labels[goal])
                 if (goal == 'highlight' and plan.get('confirmed_analysis') == 'subtitle'
                         and (plan.get('local_evidence') or {}).get('commentary')):
@@ -702,9 +721,7 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                                 clamped_drafts.append({**d, 'scenes': kept_scenes})
                         rescued_drafts = clamped_drafts
                     if rescued_drafts:
-                        prefs_fallback = Preferences.model_validate(
-                            plan.get('goal_preferences', {}).get(goal) or {**plan['confirmed_preferences'], 'goal': goal}
-                        )
+                        prefs_fallback = _validate_goal_preferences(plan, goal)
                         normalized_rescued = []
                         for d in rescued_drafts:
                             scenes_valid = []
