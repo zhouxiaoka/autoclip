@@ -338,7 +338,7 @@ export default function FirstRunSetup({ onStatus, openRequest = 0 }: { onStatus?
           </div>}
           {m.error && <p className="studio-error" role="alert">{m.error}</p>}
           <p className="ac-note">{t('可随时在设置中更换')}</p>
-          {choice === 'other' && <p className="ac-note"><button type="button" className="ac-link-button" onClick={goSettings}>{t('去设置选择其他服务商')}</button></p>}
+          <p className="ac-note"><button type="button" className="ac-link-button" disabled={m.saving || ollamaConnecting} onClick={goSettings}>{t('去设置选择其他服务商')}</button></p>
         </>}
       </div>
     </ConfigProvider>

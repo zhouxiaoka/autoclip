@@ -241,6 +241,9 @@ def _build_budget_rescue_outputs(project_id, plan, video, generation, platforms,
     derived_drafts = []
     variants = []
     limit = _j._render_limit(generation.get('features'))
+    explicit_aspect = ((plan or {}).get('overrides') or {}).get('aspect')
+    if explicit_aspect not in ('portrait', 'landscape', 'original'):
+        explicit_aspect = None
     for idx, raw_base in enumerate(base_drafts):
         base = {key: item for key, item in raw_base.items() if key not in (_j.SCORE_KEY, _j.LONG_ONLY_KEY)}
         for strategy_id in target_platforms:
@@ -249,6 +252,7 @@ def _build_budget_rescue_outputs(project_id, plan, video, generation, platforms,
             draft = _j._apply_strategy(
                 value, strategy_id, burned_subtitles=False, layout=None,
                 output_captions=_j._snapshotted_captions(generation),
+                aspect_override=explicit_aspect,
             )
             derived_drafts.append(draft.model_dump())
             variants.append({
@@ -423,9 +427,13 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
                 continue
             value, trimmed = _j._fit_platform_limit(project_id, {**base, 'id': uuid.uuid4().hex, 'revision': 1}, strategy)
             now = source_id in automatic[strategy_id]
-            use_html = bool(chosen) and strategy.aspect == 'portrait'
+            explicit_aspect = ((plan or {}).get('overrides') or {}).get('aspect')
+            if explicit_aspect not in ('portrait', 'landscape', 'original'):
+                explicit_aspect = None
+            effective_aspect = explicit_aspect or strategy.aspect
+            use_html = bool(chosen) and effective_aspect == 'portrait'
             framed = None  # on-demand versions are framed and packaged when the user asks (produce_variant)
-            if now:
+            if now and effective_aspect == 'portrait':
                 with llm_usage.timed('framing'):
                     value, framed = _j._apply_framing(
                         project_id, value, strategy_id, video, burned, framing_cache, use_html,
@@ -435,6 +443,9 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
         _j._prefetch_packaging(project_id, [(strategy_id, value) for strategy_id, value, _, _, now, _, _source in planned if now], burned, packaging_cache)
     with llm_usage.timed('post_copy'):
         posts = _j._posts_for(project_id, [(strategy_id, value) for strategy_id, value, _, _, now, _, _source in planned if now], packaging_cache)
+    explicit_aspect = ((plan or {}).get('overrides') or {}).get('aspect')
+    if explicit_aspect not in ('portrait', 'landscape', 'original'):
+        explicit_aspect = None
     for strategy_id, value, trimmed, framed, now, use_html, source_id in planned:
         src_lang = _j._draft_source_language(value, packaging_cache)
         burned_lang = packaging_cache.get('burned_language')
@@ -444,11 +455,12 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
                 value, strategy_id, posts.get((_j._content_key(value), strategy_id)),
                 source_lang=src_lang, burned_language=burned_lang,
             )
-        layout = _j._variant_picture_layout(value, framed, use_html)
+        layout = 'fit' if explicit_aspect in ('landscape', 'original') else _j._variant_picture_layout(value, framed, use_html)
         draft = _j._apply_strategy(
             value, strategy_id, burned_subtitles=burned, layout=layout,
             output_captions=_j._snapshotted_captions(generation),
             source_lang=src_lang, burned_language=burned_lang, framing=framed,
+            aspect_override=explicit_aspect,
         )
         if use_html and chosen:
             draft = draft.model_copy(update={'html_template': chosen})
@@ -644,8 +656,15 @@ def _produce_on_demand(project_id, variant_id):
         from backend.services.studio.template_choice import selected_template
         generation = state.get('generation') or {}
         chosen = variant.get('html_template') or selected_template(generation)
-        portrait_crop = template_registry.is_html_template(chosen) and platform_strategy(strategy_id).aspect == 'portrait'
-        value, framed = _j._apply_framing(project_id, raw, strategy_id, video, burned, {}, portrait_crop)
+        saved_aspect = raw.get('aspect') if raw.get('aspect') in ('portrait', 'landscape', 'original') else None
+        plan_aspect = ((state.get('plan') or {}).get('overrides') or {}).get('aspect')
+        explicit_aspect = saved_aspect or (plan_aspect if plan_aspect in ('portrait', 'landscape', 'original') else None)
+        effective_aspect = explicit_aspect or platform_strategy(strategy_id).aspect
+        portrait_crop = template_registry.is_html_template(chosen) and effective_aspect == 'portrait'
+        if effective_aspect == 'portrait':
+            value, framed = _j._apply_framing(project_id, raw, strategy_id, video, burned, {}, portrait_crop)
+        else:
+            value, framed = raw, None
         packaging_cache = {}
         _j._prefetch_packaging(project_id, [(strategy_id, value)], burned, packaging_cache)
         value = _j._apply_packaging(project_id, value, strategy_id, burned, packaging_cache)
@@ -658,10 +677,12 @@ def _produce_on_demand(project_id, variant_id):
         )
         if portrait_crop:
             value = {**value, 'html_template': chosen}
+        layout = 'fit' if explicit_aspect in ('landscape', 'original') else _j._variant_picture_layout(value, framed, portrait_crop)
         draft = _j._apply_strategy(
-            value, strategy_id, burned_subtitles=burned, layout=_j._variant_picture_layout(value, framed, portrait_crop),
+            value, strategy_id, burned_subtitles=burned, layout=layout,
             output_captions=_j._snapshotted_captions(generation),
             source_lang=src_lang, burned_language=burned_lang, framing=framed,
+            aspect_override=explicit_aspect,
         ).model_dump()
 
         def ready(data):

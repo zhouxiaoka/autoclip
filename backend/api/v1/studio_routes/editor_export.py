@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import subprocess
 import uuid
 from typing import Literal
@@ -539,11 +540,35 @@ def download_nle_archive(project_id: str, artifact_id: str, db: Session = Depend
     )
 
 
+_INVALID_FILENAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_WHITESPACE_RE = re.compile(r"\s+")
+_ASCII_SAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def _export_download_headers(title: str | None, job_id: str) -> dict[str, str]:
+    """Build RFC 5987 Content-Disposition header with sanitized clip title + short job ID (GitHub D#1004)."""
+    short_id = re.sub(r"[^A-Za-z0-9_-]", "", str(job_id or ""))[:8] or "export"
+    cleaned = _INVALID_FILENAME_RE.sub("", str(title or ""))
+    cleaned = _WHITESPACE_RE.sub(" ", cleaned).strip(" ._-")
+    if len(cleaned) > 60:
+        cleaned = cleaned[:60].rstrip(" ._-")
+    utf8_name = f"{cleaned}_{short_id}.mp4" if cleaned else f"clip_{short_id}.mp4"
+    ascii_stem = _ASCII_SAFE_RE.sub("_", cleaned).strip(" ._-")
+    ascii_name = f"{ascii_stem}_{short_id}.mp4" if ascii_stem else f"clip_{short_id}.mp4"
+    return {
+        "Content-Disposition": (
+            f'attachment; filename="{ascii_name}"; '
+            f"filename*=UTF-8''{quote(utf8_name, safe='')}"
+        )
+    }
+
+
 @router.get("/{project_id}/exports/{job_id}/video")
 def rendered_video(project_id: str, job_id: str, download: bool = False, db: Session = Depends(get_db)):
     s = _studio()
     s.project_or_404(project_id, db)
-    job = next((j for j in s.store.read(project_id)["jobs"] if j["job_id"] == job_id), None)
+    state = s.store.read(project_id)
+    job = next((j for j in state["jobs"] if j["job_id"] == job_id), None)
     if not job:
         raise HTTPException(404, "导出不存在")
     if job["status"] != "completed":
@@ -551,4 +576,8 @@ def rendered_video(project_id: str, job_id: str, download: bool = False, db: Ses
     path = s.store.directory(project_id) / "output" / "studio" / f"{job_id}.mp4"
     if not path.is_file():
         raise HTTPException(404, "导出文件已移除")
-    return FileResponse(path, media_type="video/mp4", filename=path.name if download else None)
+    if download:
+        draft = next((d for d in state.get("drafts", []) if d.get("id") == job.get("draft_id")), None)
+        title = (draft or {}).get("title") or job.get("title")
+        return FileResponse(path, media_type="video/mp4", headers=_export_download_headers(title, job_id))
+    return FileResponse(path, media_type="video/mp4")

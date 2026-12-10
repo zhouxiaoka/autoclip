@@ -45,6 +45,41 @@ def directory(project_id: str) -> Path:
     return _store().get_projects_directory() / _sanitize_project_id(project_id)
 
 
+def _parse_studio_snapshot(contents: str) -> dict:
+    data = json.loads(contents)
+    from backend.services.studio.template_choice import restore_manual_draft_templates
+    restore_manual_draft_templates(data)
+    data.setdefault('schema_version', 1)
+    data.setdefault('drafts', [])
+    data.setdefault('events', [])
+    data.setdefault('jobs', [])
+    data.setdefault('output_variants', [])
+    for name in ('analysis', 'generation'):
+        project_attribution(data.get(name))
+    for row in data.get('analysis_history') or []:
+        if isinstance(row, dict):
+            project_attribution(row.get('analysis'))
+    return data
+
+
+def read_unlocked_snapshot(project_id: str) -> dict | None:
+    """Lock-free read-only snapshot of ``studio.json`` for fast-path workspace polling (Sentry B3).
+
+    ``studio.json`` is always published via atomic ``os.replace``, so reading without the project
+    write lock yields a consistent JSON document. Returns ``None`` when the file does not exist or
+    cannot be parsed cleanly, letting the caller fall back to serialized ``recover()``.
+    """
+    s = _store()
+    path = s.directory(project_id) / 'metadata' / 'studio.json'
+    if not path.is_file():
+        return None
+    try:
+        contents = path.read_text(encoding='utf-8')
+        return _parse_studio_snapshot(contents)
+    except (OSError, ValueError):
+        return None
+
+
 @_serialized
 def read(project_id: str):
     s = _store()
@@ -62,23 +97,7 @@ def read(project_id: str):
             scope[1]['denied'] = True
             scope[1]['read_error'] = error
         raise
-    data = json.loads(contents)
-    from backend.services.studio.template_choice import restore_manual_draft_templates
-    restore_manual_draft_templates(data)
-    data.setdefault('schema_version', 1)
-    data.setdefault('drafts', [])
-    data.setdefault('events', [])
-    data.setdefault('jobs', [])
-    data.setdefault('output_variants', [])
-    # every record that carries an attribution is read through export_attribution
-    # legacy half identities, local records with an upstream status, failure fields on a success are
-    # cleaned in what this read returns. The read itself never writes this back.
-    for name in ('analysis', 'generation'):
-        project_attribution(data.get(name))
-    for row in data.get('analysis_history') or []:
-        if isinstance(row, dict):
-            project_attribution(row.get('analysis'))
-    return data
+    return _parse_studio_snapshot(contents)
 
 
 @_serialized

@@ -2973,5 +2973,6 @@
   "无语音 / 游戏纯画面？跳过转写（不含字幕）": "No speech / gameplay footage? Skip transcription (no subtitles)",
   "云端转写 · 免安装推荐": "Cloud transcription · recommended",
   "本机转写 · 免费离线": "Local transcription · free offline",
-  "视频自带平台字幕时自动直用；无字幕时按此处配置转写。": "Platform subtitles are used automatically when available; this setting applies when none exist."
+  "视频自带平台字幕时自动直用；无字幕时按此处配置转写。": "Platform subtitles are used automatically when available; this setting applies when none exist.",
+  "settings.savebar.no_analysis_provider": "Aún no hay ningún proveedor de análisis conectado. Conecta un proveedor arriba antes de guardar."
 }

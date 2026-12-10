@@ -18,7 +18,7 @@ import threading
 import time
 import uuid
 from collections.abc import Iterable
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -112,23 +112,60 @@ def item_directory(item_id: str) -> Path:
     return _owned_child(root, item_id)
 
 
+_MARKER_RETRY_DELAYS = (0.02, 0.05, 0.1, 0.2)
+
+
+def _read_marker_bytes(marker: Path) -> bytes:
+    for delay in (*_MARKER_RETRY_DELAYS, None):
+        try:
+            return marker.read_bytes()
+        except PermissionError:
+            if delay is None:
+                raise
+            time.sleep(delay)
+    return b""
+
+
 def _initialize_marker(path: Path) -> None:
     marker = initialized_marker(path)
+    if marker.is_symlink():
+        raise QueueCorrupt("queue initialization marker is invalid")
+    if marker.exists():
+        if _read_marker_bytes(marker) != _INITIALIZED:
+            raise QueueCorrupt("queue initialization marker is invalid")
+        return
+    temporary = marker.with_name(f".{marker.name}.{uuid.uuid4().hex}.tmp")
     try:
         fd = os.open(
-            marker,
+            temporary,
             os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0),
             0o600,
         )
-    except FileExistsError:
-        if marker.is_symlink() or marker.read_bytes() != _INITIALIZED:
-            raise QueueCorrupt("queue initialization marker is invalid") from None
-        return
-    try:
-        os.write(fd, _INITIALIZED)
-        os.fsync(fd)
+        try:
+            os.write(fd, _INITIALIZED)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        for delay in (*_MARKER_RETRY_DELAYS, None):
+            if marker.is_symlink():
+                raise QueueCorrupt("queue initialization marker is invalid")
+            try:
+                os.replace(temporary, marker)
+                return
+            except (PermissionError, FileExistsError):
+                if marker.exists() and not marker.is_symlink():
+                    try:
+                        if _read_marker_bytes(marker) == _INITIALIZED:
+                            return
+                    except OSError:
+                        pass
+                if delay is None:
+                    raise
+                time.sleep(delay)
     finally:
-        os.close(fd)
+        with suppress(OSError):
+            if temporary.exists():
+                temporary.unlink()
 
 
 def _create_schema(conn: sqlite3.Connection) -> None:
