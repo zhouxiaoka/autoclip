@@ -21,14 +21,18 @@ from backend.services.studio.automotion.contracts import (
     StyleFamilyOverride,
 )
 # Lazily resolved so importing studio_bridge on portable Python (without numpy/Pillow)
-# never fails; tests may still monkeypatch ``studio_bridge.AutoMotionV8Engine``.
+# never fails; tests may still monkeypatch ``studio_bridge.AutoMotionV8Engine`` or
+# ``studio_bridge.AutoMotionV10Engine``.
 AutoMotionV8Engine: Any = None
+AutoMotionV10Engine: Any = None
 
 
 def _get_automotion_engine_cls() -> Any:
     if AutoMotionV8Engine is not None:
         return AutoMotionV8Engine
-    from backend.services.studio.automotion.pipeline import AutoMotionV8Engine as _EngineCls
+    if AutoMotionV10Engine is not None:
+        return AutoMotionV10Engine
+    from backend.services.studio.automotion.v10.engine import AutoMotionV10Engine as _EngineCls
 
     return _EngineCls
 

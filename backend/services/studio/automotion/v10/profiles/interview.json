@@ -1,0 +1,26 @@
+{
+  "id": "interview",
+  "display_name": "深度访谈 / 人物观点 (Interview · Face-First)",
+  "description": "Face-First 极度克制，高情绪与金句时刻严禁遮挡人脸，以精切推拉与极少肩上标注为主",
+  "asl_range_sec": [3.5, 7.5],
+  "max_continuous_talking_head_sec": [10.0, 16.0],
+  "cut_timing_mode": "j_l_cut_breath",
+  "j_cut_lead_range_ms": [120.0, 220.0],
+  "hard_cut_min_ratio": 0.95,
+  "face_first_sacred_enabled": true,
+  "broll_max_share": 0.20,
+  "single_camera_broll_cap": 0.10,
+  "max_interventions_per_45s": 4,
+  "adaptive_luma_enabled": true,
+  "broll_darken_when_source_luma_above": 110.0,
+  "broll_target_luma_delta": -12.0,
+  "sfx_style": "interview_breath",
+  "max_sfx_per_45s": 2,
+  "block_weights": {
+    "clean_face_cut": 0.50,
+    "inframe_card": 0.25,
+    "dynamic_broll": 0.15,
+    "doc_highlight": 0.10
+  },
+  "signal_triggers": ["asr_cues", "face_boxes", "audio_peaks"]
+}
