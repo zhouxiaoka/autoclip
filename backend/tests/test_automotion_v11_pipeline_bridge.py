@@ -59,7 +59,7 @@ def test_parse_bilingual_srt_cues_parses_single_and_bilingual_entries(tmp_path: 
     assert "75%" in cues[1].text
 
 
-def test_plan_v11_beats_emits_golden_3s_hook_and_grounded_metric_beats():
+def test_plan_v11_beats_emits_grounded_metric_beats_without_hook_placeholder():
     cues = [
         SubtitleCue(
             start=0.2,
@@ -86,12 +86,10 @@ def test_plan_v11_beats_emits_golden_3s_hook_and_grounded_metric_beats():
         title="AI 推理成本暴跌 10 倍的底层真相",
     )
     assert len(beats) >= 2
-    assert beats[0].kind == "hook_opener"
-    assert beats[0].start == 0.25
-    assert 3.0 <= beats[0].end <= 3.6
-    assert beats[1].kind in {"kpi_counter", "svg_bar_curve", "ladder_steps"}
-    assert beats[1].start >= 4.0
-    assert (beats[1].end - beats[1].start) >= 3.0
+    assert all(b.kind != "hook_opener" for b in beats)
+    assert all("黄金前 3 秒" not in b.kicker for b in beats)
+    assert beats[0].kind == "kpi_counter"
+    assert (beats[0].end - beats[0].start) >= 3.0
 
     kit = select_style_kit(title="AI 推理成本暴跌 10 倍")
     assert kit.kit_id in GLOBAL_STYLE_KIT_REGISTRY.list_ids()
@@ -105,7 +103,7 @@ def test_plan_v11_beats_emits_golden_3s_hook_and_grounded_metric_beats():
         height=1280,
     )
     html = render_overlay_html(scene, kit, gsap_src="gsap.min.js")
-    assert "hook-badge" in html
+    assert "黄金前 3 秒" not in html
     assert "AI 推理成本暴跌" in html
 
 

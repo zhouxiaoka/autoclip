@@ -26,7 +26,6 @@ from backend.utils.ffmpeg_utils import get_ffmpeg_path
 logger = logging.getLogger(__name__)
 
 BeatKind = Literal[
-    "hook_opener",
     "kpi_counter",
     "ladder_steps",
     "svg_bar_curve",
@@ -89,7 +88,7 @@ MIN_FRAGMENT_SEC = 1.8
 
 def compute_min_dwell_sec(beat: OverlayBeat) -> float:
     """Compute minimum readable dwell time (seconds) based on beat complexity & text."""
-    if beat.kind in ("broll_badge", "hook_opener"):
+    if beat.kind == "broll_badge":
         return 2.0
     if beat.kind == "kpi_counter":
         note_len = len(str(beat.payload.get("note", "")))
@@ -180,14 +179,6 @@ def _highlight_text(text: str, highlights: tuple[str, ...]) -> str:
 
 def _render_beat_inner_html(beat: OverlayBeat) -> str:
     p = beat.payload
-    if beat.kind == "hook_opener":
-        sub = html_lib.escape(str(p.get("subtitle", "")))
-        badge = html_lib.escape(str(p.get("badge", "HOOK")))
-        return (
-            f'<div class="hook-sub">{sub}</div>'
-            f'<div class="hook-bar-wrap"><span class="hook-badge">{badge}</span>'
-            f'<span class="hook-rule"></span></div>'
-        )
     if beat.kind == "kpi_counter":
         target = float(p.get("target_value", 83))
         suffix = html_lib.escape(str(p.get("suffix", "%")))
@@ -584,10 +575,6 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
   .era-val {{ font-size: 26px; font-weight: 900; color: var(--ac-ink-primary); }}
   .era-arrow {{ font-size: 20px; font-weight: 900; color: var(--ac-accent); }}
   .sub-secondary {{ display: block; margin-top: 3px; font-size: 14.5px; font-weight: 500; opacity: 0.74; }}
-  .hook-sub {{ font-size: 15px; line-height: 1.45; color: var(--ac-ink-secondary); margin-bottom: 14px; }}
-  .hook-bar-wrap {{ display: flex; align-items: center; gap: 10px; }}
-  .hook-badge {{ font-family: var(--ac-font-mono); font-size: 11px; font-weight: 800; letter-spacing: 0.14em; padding: 4px 10px; border-radius: 4px; background: var(--ac-accent); color: {'#FBF8F1' if is_light else '#0E1016'}; }}
-  .hook-rule {{ flex: 1; height: 2px; background: var(--ac-accent); opacity: 0.7; }}
 
   /* Per-shot centered-speaker micro pill (100% zero face/shoulder overlap!) */
   .micro-pill {{

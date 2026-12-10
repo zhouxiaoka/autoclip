@@ -190,26 +190,12 @@ def plan_v11_beats_from_cues(
     metrics = extract_spoken_metrics(asr_cues)
 
     beats: list[OverlayBeat] = []
-    # Golden First-3-Seconds Hook Opener synced to the clip title & opening cue
-    if title.strip() and duration_sec >= 8.0:
-        opening_line = cues[0].text[:42] if cues else ""
-        beats.append(
-            OverlayBeat(
-                beat_id="golden_hook_3s",
-                kind="hook_opener",
-                start=0.25,
-                end=3.45,
-                kicker="OPENING HOOK · 黄金前 3 秒",
-                title=title.strip()[:30],
-                payload={"subtitle": opening_line, "badge": "KEY INSIGHT"},
-            )
-        )
     if len(metrics) >= 2:
         # Beat 1: KPI / Spoken Figure highlight (prefer non-calendar-year figures)
         non_year = [m for m in metrics if not (1900 <= abs(m.numeric_value) <= 2099 and "%" not in m.display_value)]
         m0 = non_year[0] if non_year else metrics[0]
         kpi_val, kpi_suffix = _kpi_value_and_suffix(m0.display_value, m0.numeric_value)
-        b1_start = max(4.0 if beats else 0.8, min(duration_sec - 5.0, m0.start))
+        b1_start = max(0.8, min(duration_sec - 5.0, m0.start))
         b1_end = min(duration_sec - 0.8, max(b1_start + 5.5, m0.end + 3.5))
         beats.append(
             OverlayBeat(
@@ -259,7 +245,7 @@ def plan_v11_beats_from_cues(
     elif cues:
         # Non-numeric editorial clip: 1 clean structured takeaway ladder
         mid_cues = cues[:3]
-        b1_start = max(4.0 if beats else 1.0, mid_cues[0].start)
+        b1_start = max(1.0, mid_cues[0].start)
         b1_end = min(duration_sec - 1.0, max(b1_start + 6.5, duration_sec * 0.48))
         if b1_end - b1_start >= 4.5:
             beats.append(
