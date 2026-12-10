@@ -692,3 +692,34 @@ details.ac-provider-model-block[open] > summary.ac-provider-model-group::before 
 .ac-request-common-menu { border-radius: 16px !important; padding: 8px !important; background: var(--ac-thumb) !important; border: 1px solid var(--ac-line); }
 .ac-request-common-menu .ant-select-item { min-height: 40px; padding: 10px 12px; border-radius: 10px; font-size: 13.5px; color: var(--ac-ink); }
 .ac-request-common-menu .ant-select-item-option-disabled { color: var(--ac-muted); }
+
+/* Home project status filter chevron */
+.ac-status-filter-select .ant-select-arrow {
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  inset-inline-end: 8px;
+  color: rgba(24, 24, 27, 0.55);
+}
+[data-theme="dark"] .ac-status-filter-select .ant-select-arrow {
+  color: rgba(255, 255, 255, 0.6);
+}
+.ac-status-filter-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: rgba(24, 24, 27, 0.55);
+  line-height: 1;
+}
+.ac-status-filter-caret svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+  flex-shrink: 0;
+}
+[data-theme="dark"] .ac-status-filter-caret {
+  color: rgba(255, 255, 255, 0.6);
+}

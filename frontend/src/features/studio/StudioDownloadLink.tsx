@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { message } from 'antd'
 import { studioDownloadRequested, observeStudioDownload, type VariantProperties } from '../../analytics/studio'
 import { captureStudioException, classifyNativeDownloadError } from '../../desktop/sentry'
+import { Icon } from '../../ui'
 import { studioApi } from './api'
 import { isDesktopDownload, revealInFolder, saveLocalFile, saveStudioExport } from './nativeDownload'
 import { markOutputTaken } from './overrides'
@@ -118,7 +119,7 @@ export default function StudioDownloadLink({ projectId, jobId, draftId, classNam
           disabled={busy}
           onClick={() => setMenuOpen(v => !v)}
         >
-          ▾
+          <Icon.ChevronDown size={13} />
         </button>
         {menuOpen && (
           <div className="studio-download-menu" role="menu" data-testid="download-split-menu">
