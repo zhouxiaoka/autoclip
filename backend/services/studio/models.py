@@ -54,7 +54,7 @@ class Preferences(BaseModel):
     model_config = ConfigDict(extra='forbid')
     goal: Goal = 'content'
     language: Language = 'source'
-    subtitle_mode: SubtitleMode = 'single'
+    subtitle_mode: SubtitleMode = Field(default='single', exclude_if=lambda value: value == 'single')
     aspect: Literal['original', 'portrait', 'landscape'] = 'original'
     duration: int = Field(30, ge=10, le=120)
 
@@ -279,7 +279,7 @@ class Draft(BaseModel):
     title_y: float = Field(default=.12, ge=.06, le=.70, allow_inf_nan=False)
     title_accent: str | None = Field(default=None, pattern=r'^#[0-9a-fA-F]{6}$')
     subtitles: bool = True
-    subtitle_mode: SubtitleMode = 'single'
+    subtitle_mode: SubtitleMode = Field(default='single', exclude_if=lambda value: value == 'single')
     strip_caption_punctuation: bool = False
     subtitle_style: Literal['clean', 'bold', 'box', 'accent'] = 'clean'
     original_audio: bool = True
@@ -502,7 +502,7 @@ class ImportOptions(BaseModel):
     goal: Literal['auto', 'content', 'highlight', 'promo'] = 'auto'
     replay_source: Literal['obs', 'twitch_archive', 'youtube_file', 'twitch_file', 'kick_file', 'discord_file', 'other_file'] | None = None
     language: Language = 'source'
-    subtitle_mode: SubtitleMode = 'single'
+    subtitle_mode: SubtitleMode = Field(default='single', exclude_if=lambda value: value == 'single')
     # Expansion seam #1: array-compatible target languages (normalized alongside `language`).
     target_languages: list[Language] | None = Field(default=None, max_length=21)
     # Active frontend UI locale used as no-speech/unknown-source fallback.

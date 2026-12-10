@@ -1,6 +1,6 @@
 import type { Draft, SubtitleCue } from './types'
 
-const TAG_RE = /<[^>]+>|\{[^}]+\}/g
+const TAG_RE = /<[^<>]{1,64}>|\{[^{}]{1,64}\}/g
 const SPEAKER_PREFIX_RE = /^[-\u2013\u2014]\s*/
 
 const SCRIPT_PATTERNS: ReadonlyArray<[string, RegExp]> = [
@@ -48,7 +48,8 @@ export function detectBilingualSrtText(raw: string): boolean {
         const script = dominantScript(line)
         if (script) scripts.add(script)
       }
-      if (scripts.size >= 2) bilingual += 1
+      const compatibleJapanese = scripts.size === 2 && scripts.has('cjk') && scripts.has('kana')
+      if (scripts.size >= 2 && !compatibleJapanese) bilingual += 1
     }
     if (checked >= 40) break
   }

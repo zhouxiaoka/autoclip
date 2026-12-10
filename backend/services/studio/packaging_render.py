@@ -345,7 +345,7 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
         spoken = display_text(cue.text)
         raw_secondary = display_text(cue_secondary_text(cue))
         same_language_source = packaging.source_cue_line_limit and packaging.source_language == packaging.audience_language
-        if single_forced or raw_secondary == spoken or (same_language_source and not bilingual_active):
+        if single_forced or raw_secondary == spoken or (packaging.burned_captions and interview) or (same_language_source and not bilingual_active):
             original_line = ''
         else:
             original_line = raw_secondary

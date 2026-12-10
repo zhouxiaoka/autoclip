@@ -108,7 +108,7 @@ def _apply_cue_translation(hook, entries, title, aligned):
         text = aligned.get(index)
         if isinstance(text, str):
             prev = str(entry.get('text') or '').strip()
-            if prev and prev != text.strip() and not entry.get('source_text'):
+            if prev and prev != text.strip():
                 entry['source_text'] = prev[:900]
             entry['text'] = text
     return hook

@@ -137,7 +137,7 @@ def test_d855_bilingual_srt_parsing_splits_distinct_language_lines_without_garbl
         '3\n'
         '00:00:06,000 --> 00:00:09,000\n'
         'こんにちは世界\n'
-        '你好世界\n',
+        'Hello world\n',
         encoding='utf-8',
     )
 
@@ -152,7 +152,7 @@ def test_d855_bilingual_srt_parsing_splits_distinct_language_lines_without_garbl
     assert entries[1]['source_text'] == '我们上线了不乱码的双语字幕。'
 
     assert entries[2]['text'] == 'こんにちは世界'
-    assert entries[2]['source_text'] == '你好世界'
+    assert entries[2]['source_text'] == 'Hello world'
 
     # draft_lines preserves source_text cleanly without mashing both languages into text
     lines = packaging.draft_lines(entries, [{'start': 0.0, 'end': 9.0}])
@@ -164,7 +164,7 @@ def test_d855_bilingual_srt_parsing_splits_distinct_language_lines_without_garbl
     assert [line['source_text'] for line in lines] == [
         '大家好，欢迎回来。',
         '我们上线了不乱码的双语字幕。',
-        '你好世界',
+        'Hello world',
     ]
 
 
@@ -181,6 +181,11 @@ def test_monolingual_wrapped_srt_is_not_misclassified_as_bilingual(tmp_path):
     assert len(entries) == 1
     assert 'source_text' not in entries[0]
     assert has_bilingual_entries(entries) is False
+
+    # Japanese kanji-only line + kana continuation line stays monolingual Japanese (never split!)
+    ja_primary, ja_secondary = split_bilingual_srt_lines('世界平和\nを願っています')
+    assert ja_primary == '世界平和\nを願っています'
+    assert ja_secondary is None
 
     # Arabic + English IS bilingual
     primary, secondary = split_bilingual_srt_lines('مرحبا بكم جميعا\nWelcome everyone')

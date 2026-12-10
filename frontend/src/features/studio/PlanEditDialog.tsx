@@ -38,6 +38,7 @@ export default function PlanEditDialog({ projectId, plan, remake, initialPlatfor
       ...(remake && firstGoal && plan?.goal_preferences?.[firstGoal]),
     }
   })
+  const [initiallyBilingual] = useState(() => value.subtitle_mode === 'bilingual')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -78,13 +79,13 @@ export default function PlanEditDialog({ projectId, plan, remake, initialPlatfor
           <select aria-label={t('文字语言')} disabled={busy} value={value.language}
             onChange={e => {
               const nextLang = e.target.value as ImportOptions['language']
-              setValue({ ...value, language: nextLang, ...(nextLang === 'source' ? { subtitle_mode: 'single' } : {}) })
+              setValue({ ...value, language: nextLang, ...(nextLang === 'source' && !initiallyBilingual ? { subtitle_mode: 'single' } : {}) })
             }}>
             <option value="source">{t('沿用素材语言（推荐）')}</option>
             {outputLanguages.map(l => <option key={l.code} value={l.code}>{l.native_name}</option>)}
           </select>
         </label>
-        {(value.language !== 'source' || value.subtitle_mode === 'bilingual') && (
+        {(value.language !== 'source' || initiallyBilingual || value.subtitle_mode === 'bilingual') && (
           <label className="studio-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <input
               type="checkbox"

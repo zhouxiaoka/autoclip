@@ -716,6 +716,12 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     } finally { starting.current = false; setBusy(false) }
   }
   const [bilingualSrt, setBilingualSrt] = useState(false)
+  const subtitleReadTicketRef = useRef(0)
+  const clearSubtitle = () => {
+    subtitleReadTicketRef.current += 1
+    setSubtitle(null)
+    setBilingualSrt(false)
+  }
   const attachSubtitle = (picked?: File) => {
     if (!picked) return
     if (!picked.name.toLowerCase().endsWith('.srt') || !picked.size || picked.size > 2 * 1024 * 1024) {
@@ -728,8 +734,10 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     setPending(null)
     setSubtitle(picked)
     setBilingualSrt(false)
+    const ticket = ++subtitleReadTicketRef.current
     if (typeof picked.slice === 'function') {
       void picked.slice(0, 65536).text().then(sample => {
+        if (subtitleReadTicketRef.current !== ticket) return
         if (detectBilingualSrtText(sample)) {
           setBilingualSrt(true)
           setOptions(prev => ({ ...prev, subtitle_mode: 'bilingual' }))
@@ -1083,7 +1091,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
         {error&&<p className="studio-error" role="alert">{error}</p>}
       </div>
       {persistentQueueBanner}
-      <Dialog open={preferences} onClose={()=>setPreferences(false)} title={t("制作偏好")} description={t("默认由 AI 匹配。你指定的选项优先，生成后也可以修改。")} footer={<div className="studio-actions"><Btn onClick={()=>{setOptions({...defaultImportOptions,instruction:options.instruction});setSubtitle(null);setBilingualSrt(false);setBrowser('')}}>{t("恢复自动")}</Btn><Btn variant="cta" onClick={()=>setPreferences(false)}>{t("完成")}</Btn></div>}>
+      <Dialog open={preferences} onClose={()=>setPreferences(false)} title={t("制作偏好")} description={t("默认由 AI 匹配。你指定的选项优先，生成后也可以修改。")} footer={<div className="studio-actions"><Btn onClick={()=>{setOptions({...defaultImportOptions,instruction:options.instruction});clearSubtitle();setBrowser('')}}>{t("恢复自动")}</Btn><Btn variant="cta" onClick={()=>setPreferences(false)}>{t("完成")}</Btn></div>}>
         <ImportPreferences value={options} onChange={setOptions} bilingualSrtDetected={bilingualSrt}/>
         {source==='link'&&<details className="studio-details"><summary>{t("下载遇到登录限制时")}</summary><BrowserCookieControl browser={browser} busy={busy} onChange={setBrowser} assist={false} /></details>}
       </Dialog>
@@ -1534,7 +1542,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
         </div>
         <div className="studio-actions">
           <Btn size="sm" disabled={busy} onClick={() => subtitleInput.current?.click()}>{t(subtitle ? '更换字幕' : '上传 SRT 字幕')}</Btn>
-          {subtitle && <Btn size="sm" variant="text" disabled={busy} onClick={() => { setSubtitle(null); setBilingualSrt(false) }}>{t('移除')}</Btn>}
+          {subtitle && <Btn size="sm" variant="text" disabled={busy} onClick={clearSubtitle}>{t('移除')}</Btn>}
         </div>
       </div>
       <OutputCaptionsSwitch label={t('成片显示字幕')} hint={t('关闭后成片不带字幕。标题只在封面上，不会烧进视频。')} />

@@ -23,7 +23,7 @@ from backend.services.studio.languages import (
 )
 
 # Strip basic SRT/ASS formatting tags only when measuring script composition.
-_TAG_RE = re.compile(r'<[^>]+>|\{[^}]+\}')
+_TAG_RE = re.compile(r'<[^<>]{1,64}>|\{[^{}]{1,64}\}')
 _SPEAKER_PREFIX_RE = re.compile(r'^[\-\u2013\u2014]\s*')
 
 _SCRIPT_MATCHERS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -111,7 +111,11 @@ def split_bilingual_srt_lines(raw_text: str) -> tuple[str, str | None]:
             blocks.append((script, [line]))
 
     # Distinct bilingual cues form exactly 2 script blocks with different non-None scripts.
+    # Japanese sentences frequently wrap between kanji-only lines ('cjk') and kana lines ('kana');
+    # do not misclassify compatible Japanese script blocks as two different languages.
     if len(blocks) == 2 and blocks[0][0] and blocks[1][0] and blocks[0][0] != blocks[1][0]:
+        if {blocks[0][0], blocks[1][0]} == {'cjk', 'kana'}:
+            return stripped, None
         primary = _join_block(blocks[0][1], blocks[0][0])
         secondary = _join_block(blocks[1][1], blocks[1][0])
         if primary and secondary and primary != secondary:

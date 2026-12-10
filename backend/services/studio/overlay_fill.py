@@ -1472,12 +1472,9 @@ def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiao
             raw_original = ''
         if raw_original:
             raw_original = format_rtl_line(raw_original, str(_get(packaging, 'source_language', '') or ''))
-        # English wraps in HTML template stylesheets. Clamp secondary lines in bilingual mode
-        # to safe bounds so caption slots never clip or overflow.
-        if bilingual_active and raw_original:
-            original = _source_line(raw_original, max(source_limit, 42))
-        else:
-            original = ' '.join(raw_original.split()) if is_html else _source_line(raw_original, source_limit)
+        # English/secondary text wraps in HTML template stylesheets; keep the full secondary text
+        # so _en_words / _en_for_groups can distribute it across all screens without premature truncation.
+        original = ' '.join(raw_original.split()) if is_html else _source_line(raw_original, source_limit)
         speaker = _agree_speaker(
             _cue_speaker_name(cue, roster, packaging),
             float(_get(cue, 'start', 0) or 0), float(_get(cue, 'end', 0) or 0),

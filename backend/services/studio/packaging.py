@@ -627,7 +627,8 @@ def build_packaging(draft: dict[str, Any], lines: list[dict[str, Any]], strategy
     if translate and can_translate:
         # Both the translation and the structured attempt spend the original batch budget.
         checkpoint()
-        translated = _translated_rows(lines, audience, call, keep_original=template == 'interview_zh' and not burned,
+        keep_orig = (template == 'interview_zh' or draft.get('subtitle_mode') == 'bilingual') and not burned
+        translated = _translated_rows(lines, audience, call, keep_original=keep_orig,
                                       protected_terms=_protected_terms(draft, lines, audience))
         if translated:
             fallback.update(cues=translated, fallback_captions='translated')
@@ -670,9 +671,16 @@ def _translated_rows(lines: list[dict[str, Any]], audience: str, call, *, keep_o
             return []
         for line, row in zip(lines, rows):
             _check_preserved_terms(line['text'], _clean(row)[:600], protected_terms or [])
-        return [{'start': l['start'], 'end': l['end'], 'text': _clean(r)[:600],
-                 'original': l['text'][:900] if keep_original else '',
-                 'source_text': l['text'][:900]} for l, r in zip(lines, rows)]
+        return [
+            {
+                'start': l['start'],
+                'end': l['end'],
+                'text': _clean(r)[:600],
+                'original': l['text'][:900] if keep_original else '',
+                **({'source_text': l['text'][:900]} if keep_original else {}),
+            }
+            for l, r in zip(lines, rows)
+        ]
     except JobDurationExceeded:
         logger.warning('Packaging deadline phase=translation rows=%d elapsed_ms=%d',
                        len(lines), round((time.monotonic() - started) * 1000))
@@ -836,11 +844,13 @@ def _validated(result, lines, base, translate, burned, known_names, draft, avoid
                 }
                 for i, l in enumerate(lines)
             ]
-        if burned or audience != 'zh':
+        bilingual_requested = draft.get('subtitle_mode') == 'bilingual'
+        if burned or (audience != 'zh' and not bilingual_requested):
             for cue in cues:
                 # Burned: the picture already carries a caption, never stack a third line.
-                # Non-Chinese audiences: templates show single-language captions only.
+                # Non-Chinese single-mode audiences: templates show single-language captions only.
                 cue['original'] = ''
+                cue.pop('source_text', None)
     haystack = (' '.join(line['text'] for line in lines) + ' ' + known_names + ' ' + draft.get('title', '')).lower()
     speakers, seen = [], set()
     for item in _items(result.get('speakers')):

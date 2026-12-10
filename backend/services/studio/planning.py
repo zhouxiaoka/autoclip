@@ -453,5 +453,8 @@ def recommend(video: Path, options: ImportOptions):
             raise media_precheck.too_short_failure() if short else media_precheck.no_audio_failure(after_screening=True)
         # The review screen must not preselect a goal that needs subtitles; confirm_project re-checks.
         suggested = [goal for goal in suggested if goal != 'content']
+    overrides = options.model_dump(exclude_none=True)
+    if effective_subtitle_mode == 'bilingual':
+        overrides['subtitle_mode'] = 'bilingual'
     return {**({'degrade_reason': degrade_reason} if degrade_reason else {}), **({'local_evidence': local_evidence} if local_evidence else {}), 'analysis_preferences': consent.model_dump(), 'recommended_analysis': route, **({'diagnostics': diagnostics} if diagnostics else {}), 'mode': mode, 'source_duration': duration, **result.model_dump(), 'suggested_goals': suggested, 'preferences': prefs.model_dump(),
-            'overrides': options.model_dump(exclude_none=True)}
+            'overrides': overrides}

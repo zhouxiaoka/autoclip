@@ -216,30 +216,45 @@ def subtitles(
     s = _studio()
     s.project_or_404(project_id, db)
     package = None
+    draft_subtitle_mode = "single"
     if draft_id:
         draft = next((d for d in s.store.read(project_id)["drafts"] if d["id"] == draft_id), None)
         package = (draft or {}).get("packaging")
+        draft_subtitle_mode = (draft or {}).get("subtitle_mode") or "single"
     stored_limit = (package or {}).get("source_cue_line_limit")
     limit = stored_limit or line_limit or subtitle_line_limit(width, height, style)
     source_entries = _load_srt_entries(project_id) if not (package and package.get("cues") and not stored_limit) else []
-    secondary_by_span: dict[tuple[float, float], str] = {}
+    secondary_spans: list[tuple[float, float, str]] = []
     if package and package.get("cues") and not stored_limit:
         rows = [(c["start"], c["end"], c["text"]) for c in package["cues"]]
         for c in package["cues"]:
-            sec = str(c.get("source_text") or c.get("original") or "").strip()
+            sec = str(c.get("source_text") or (c.get("original") if draft_subtitle_mode == "bilingual" else "") or "").strip()
             if sec:
-                secondary_by_span[(float(c["start"]), float(c["end"]))] = sec
+                secondary_spans.append((float(c["start"]), float(c["end"]), sec))
     else:
         rows = []
         for e in source_entries:
             st, en = to_seconds(e["start_time"]), to_seconds(e["end_time"])
             rows.append((st, en, e.get("text") or ""))
-            sec = str(e.get("source_text") or e.get("original") or "").strip()
+            sec = str(e.get("source_text") or "").strip()
             if sec:
-                secondary_by_span[(st, en)] = sec
+                secondary_spans.append((st, en, sec))
+
+    def _secondary_for_span(start: float, end: float) -> str:
+        for orig_s, orig_e, sec in secondary_spans:
+            if orig_s - 1e-6 <= start and end <= orig_e + 1e-6:
+                return sec
+        return ""
+
     pages = (
         (
-            (cue.start, cue.end, cue.text, cue.source_page_id, cue.source_text or cue.original or "")
+            (
+                cue.start,
+                cue.end,
+                cue.text,
+                cue.source_page_id,
+                cue.source_text or (cue.original if draft_subtitle_mode == "bilingual" else ""),
+            )
             for cue in source_captions_with_edits(
                 rows,
                 stored_limit,
@@ -248,7 +263,7 @@ def subtitles(
         )
         if stored_limit and package
         else (
-            (start, end, text, page_id, secondary_by_span.get((start, end), ""))
+            (start, end, text, page_id, _secondary_for_span(start, end))
             for start, end, text, page_id in source_caption_pages(rows, limit)
         )
     )
