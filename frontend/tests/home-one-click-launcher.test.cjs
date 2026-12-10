@@ -116,6 +116,7 @@ async function mountCreativeImport({ launcherEnabled, templatesEnabled = true })
     './transcriptionRecovery': { isRecoveryCode: () => false, probeConfig: () => ({}) },
     './useTranscriptionRecovery': { useTranscriptionRecovery: () => [{ phase: 'idle', percent: null }, { open() {}, close() {}, install: async () => {}, retry: async () => {} }] },
     './BatchVideoImport': { default: () => null, batchSession: { items: [] } },
+    './nativeImport': { nativeDesktopAvailable: () => false, pickNativeImportFiles: async () => [], registerNativeDropPaths: async () => [], registerNativeSubtitlePath: async () => ({ selection_id: '', name: '' }), readNativeSubtitle: async () => new Uint8Array(), linkNativeImportItem: async () => ({}), discardNativeImportSelections: async () => {}, listenNativeFileDrop: async () => () => {} },
     '../settings/OutputCaptionsSetting': { OutputCaptionsSwitch: () => h('div', { 'data-testid': 'captions-switch-mock' }) },
     '../settings/OutputBrandingSetting': { OutputBrandingSwitch: () => h('div', { 'data-testid': 'branding-switch-mock' }) },
     './api': {

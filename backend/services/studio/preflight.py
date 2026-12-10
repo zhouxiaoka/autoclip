@@ -67,8 +67,9 @@ class ResolvedInputs:
 
     @property
     def srt_available(self) -> bool:
-        from backend.utils.text_processor import TextProcessor
-        return TextProcessor.has_usable_srt(self.subtitle)
+        from backend.services.studio.subtitle_codec import has_usable_subtitle
+
+        return has_usable_subtitle(self.subtitle)
 
 
 @dataclass(frozen=True)
@@ -232,7 +233,9 @@ def preflight(inputs: ResolvedInputs, *, probe: MaterialProbe = NOT_PROBED,
             raise FileNotFoundError('视频不存在')
         probe = probe_material(inputs.video)  # a missing file is simply unreadable here
     route, certain = _route(inputs, probe, settings)
-    srt = inputs.srt_available
+    from backend.services.studio.subtitle_codec import has_usable_subtitle
+
+    srt = has_usable_subtitle(inputs.subtitle, duration=probe.duration)
     # 1. the source: decided before any install prompt, on every entry, SRT or not.
     failure = classify_source(probe, srt_available=srt, subtitle_route=(route == 'subtitle' and certain), stage=stage)
     base = PreflightResult(inputs, probe, settings, route, certain)
@@ -267,14 +270,28 @@ def check(inputs: ResolvedInputs, **kwargs) -> PreflightResult:
 
 
 def project_inputs(project_id: str, *, entry: Entry = 'content', goal: Optional[str] = 'auto') -> Optional[ResolvedInputs]:
-    """Inputs of a project already on disk (raw/input.* + raw/input.srt), or None when it has no local video."""
+    """Resolve managed or desktop-linked project media, or None when no local video exists."""
     from backend.core.path_utils import get_project_raw_directory
+    from backend.services.studio import source_resolver
+
+    # Keep the original managed raw/input.* contract. Tests and older callers
+    # can point path_utils at a project fixture without mounting a project DB.
     raw = get_project_raw_directory(project_id)
-    video = next((raw / f'input{ext}' for ext in ('.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v', '.flv', '.ts', '.mts', '.m2ts', '.mpg', '.mpeg', '.wmv')
-                  if (raw / f'input{ext}').is_file()), None)
-    if video is None:
+    video = next(
+        (
+            raw / f"input{extension}"
+            for extension in source_resolver.VIDEO_EXTENSION_ORDER
+            if (raw / f"input{extension}").is_file()
+        ),
+        None,
+    )
+    if video is not None:
+        return ResolvedInputs(video, raw / "input.srt", entry=entry, goal=goal)
+    try:
+        video, subtitle = source_resolver.project_inputs(project_id)
+    except (FileNotFoundError, source_resolver.SourceReferenceError):
         return None
-    return ResolvedInputs(video, raw / 'input.srt', entry=entry, goal=goal)
+    return ResolvedInputs(video, subtitle, entry=entry, goal=goal)
 
 
 def path_inputs(video, srt=None, *, sibling_srt: bool = True, entry: Entry = 'content',

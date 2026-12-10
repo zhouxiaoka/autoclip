@@ -25,7 +25,13 @@ def test_subtitle_evidence_recommends_without_claiming_content_type(video, encod
     assert result['content_type']=='other' and result['confidence']==0
     assert 'First' not in str(result['local_evidence'])
 
-@pytest.mark.parametrize('raw,status',[(None,'missing'),(b'bad','invalid'),(b'\xff','invalid'),(b'x'*(local_evidence.MAX_SUBTITLE_BYTES+1),'too_large'),(b'1\n00:00:19,000 --> 00:00:21,000\nOutside\n','invalid')])
+@pytest.mark.parametrize('raw,status',[
+    (None, 'missing'),
+    (b'bad', 'invalid'),
+    (b'\xff', 'invalid'),
+    pytest.param(b'x' * (local_evidence.MAX_SUBTITLE_BYTES + 1), 'too_large', id='too_large'),
+    (b'1\n00:00:19,000 --> 00:00:21,000\nOutside\n', 'invalid'),
+])
 def test_unverified_subtitles_do_not_preselect_or_start_transcription(video,raw,status):
     if raw is not None:video.with_name('input.srt').write_bytes(raw)
     result=planning.recommend(video,ImportOptions())
@@ -44,3 +50,23 @@ def test_duplicate_cues_do_not_inflate_local_highlight_suggestion(video):
     result=planning.recommend(video,ImportOptions())
     assert result['suggested_goals']==['content']
     assert result['local_evidence']['valid_cues']==1
+
+
+@pytest.mark.parametrize('encoding', ['utf-16-le', 'utf-16-be'])
+def test_bomless_utf16_subtitles_are_valid_evidence(video, encoding):
+    video.with_name('input.srt').write_bytes(
+        '1\n00:00:00,000 --> 00:00:04,000\n中文\n'.encode(encoding)
+    )
+    result = planning.recommend(video, ImportOptions())
+    assert result['local_evidence']['subtitle_status'] == 'available'
+    assert result['suggested_goals'] == ['content']
+
+
+def test_tail_cue_slop_does_not_reject_an_otherwise_valid_subtitle(video):
+    video.with_name('input.srt').write_text(
+        '1\n00:00:00,000 --> 00:00:04,000\nfirst\n\n'
+        '2\n00:00:19,900 --> 00:00:20,100\nlast\n',
+        encoding='utf-8',
+    )
+    result = planning.recommend(video, ImportOptions())
+    assert result['local_evidence']['subtitle_status'] == 'available'

@@ -1,17 +1,18 @@
 use crate::backend_manager::BackendManager;
 use crate::commands::*;
+mod native_import;
 use crate::tray::setup_system_tray;
 use tauri::{Emitter, Manager};
 
 mod backend_manager;
-#[cfg(windows)]
-mod windows_job;
 mod commands;
 mod export_directory;
-mod quit_guard;
-mod tray;
 mod power;
+mod quit_guard;
 mod telemetry_runtime;
+mod tray;
+#[cfg(windows)]
+mod windows_job;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -31,9 +32,11 @@ pub fn run() {
         }));
     }
     builder
-        .plugin(tauri::plugin::Builder::<tauri::Wry>::new("telemetry-runtime")
-            .js_init_script(telemetry_runtime::webview_script(telemetry_dir.as_deref()))
-            .build())
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("telemetry-runtime")
+                .js_init_script(telemetry_runtime::webview_script(telemetry_dir.as_deref()))
+                .build(),
+        )
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -64,11 +67,61 @@ pub fn run() {
             get_export_directory,
             choose_export_directory,
             reset_export_directory,
-            reveal_in_folder
+            reveal_in_folder,
+            native_import::pick_native_import_files,
+            native_import::read_native_subtitle,
+            native_import::discard_native_import_selections,
+            native_import::link_native_import_item
         ])
         .manage(BackendManager::new())
+        .manage(native_import::NativeImportState::default())
         .manage(crate::quit_guard::QuitGuardState::new())
         .on_window_event(|window, event| {
+            let drag_payload = match event {
+                tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Enter { .. }) => {
+                    Some(native_import::drag_payload("enter"))
+                }
+                tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Over { .. }) => {
+                    Some(native_import::drag_payload("over"))
+                }
+                tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                    let app = window.app_handle().clone();
+                    let label = window.label().to_string();
+                    let inspection_id = match native_import::inspection_token() {
+                        Ok(value) => value,
+                        Err(error) => {
+                            let _ = app.emit_to(
+                                label,
+                                "native-import-drop",
+                                native_import::inspection_error_payload(error),
+                            );
+                            return;
+                        }
+                    };
+                    let _ = app.emit_to(
+                        label.clone(),
+                        "native-import-drop",
+                        native_import::inspection_start_payload(inspection_id.clone()),
+                    );
+                    let paths = paths.clone();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        let mut payload = {
+                            let state = app.state::<native_import::NativeImportState>();
+                            native_import::observe_native_drop(&state, &paths)
+                        };
+                        payload.inspection_id = Some(inspection_id);
+                        let _ = app.emit_to(label, "native-import-drop", payload);
+                    });
+                    return;
+                }
+                tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Leave) => {
+                    Some(native_import::drag_payload("leave"))
+                }
+                _ => None,
+            };
+            if let Some(payload) = drag_payload {
+                let _ = window.emit("native-import-drop", payload);
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 // P2 #10: if QuitGuard never mounted, do not trap the user.
                 if !crate::quit_guard::is_ready(window.app_handle()) {
@@ -76,10 +129,7 @@ pub fn run() {
                     return;
                 }
                 api.prevent_close();
-                let _ = window.emit(
-                    "close-requested",
-                    serde_json::json!({ "from": "window" }),
-                );
+                let _ = window.emit("close-requested", serde_json::json!({ "from": "window" }));
             }
         })
         .setup(|app| {
@@ -144,16 +194,17 @@ pub fn run() {
             // above — muda's predefined Quit used terminate: with no prevent_exit.
             // Programmatic confirm_quit → AppHandle::exit(0) carries Some(code) — allow it.
             tauri::RunEvent::ExitRequested { api, code, .. } => {
-                if crate::quit_guard::should_intercept_exit(
-                    crate::quit_guard::is_ready(app),
-                    code,
-                ) {
+                if crate::quit_guard::should_intercept_exit(crate::quit_guard::is_ready(app), code)
+                {
                     api.prevent_exit();
                     crate::quit_guard::emit_close_requested(app, "menu");
                 }
             }
             #[cfg(target_os = "macos")]
-            tauri::RunEvent::Reopen { has_visible_windows, .. } => {
+            tauri::RunEvent::Reopen {
+                has_visible_windows,
+                ..
+            } => {
                 if !has_visible_windows {
                     if let Some(window) = app.get_webview_window("main") {
                         let _ = window.unminimize();

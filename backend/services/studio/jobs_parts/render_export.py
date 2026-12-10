@@ -211,6 +211,46 @@ def _sanitize_render_error_detail(error: BaseException) -> str:
     return cleaned[-280:] if len(cleaned) > 280 else cleaned
 
 
+def _clip_aligned_subtitle(source_srt, draft: Draft, destination):
+    """Map source-timeline cues onto the concatenated scene timeline."""
+    import pysrt
+
+    try:
+        subtitles = pysrt.open(str(source_srt), encoding="utf-8")
+    except Exception:
+        return None
+    from backend.services.studio.packaging_render import timeline
+
+    scenes = timeline(draft.scenes)
+    if not scenes or (scenes[-1][2] + scenes[-1][1] - scenes[-1][0]) <= 0:
+        return None
+    rows = []
+    for subtitle in subtitles:
+        cue_start = subtitle.start.ordinal / 1000
+        cue_end = subtitle.end.ordinal / 1000
+        for scene_start, scene_end, offset in scenes:
+            start = max(cue_start, scene_start)
+            end = min(cue_end, scene_end)
+            if end - start < 0.04:
+                continue
+            rows.append(
+                pysrt.SubRipItem(
+                    index=0,
+                    start=pysrt.SubRipTime(milliseconds=round((offset + start - scene_start) * 1000)),
+                    end=pysrt.SubRipTime(milliseconds=round((offset + end - scene_start) * 1000)),
+                    text=subtitle.text,
+                )
+            )
+    if not rows:
+        return None
+    rows.sort(key=lambda item: (item.start.ordinal, item.end.ordinal))
+    for index, row in enumerate(rows, start=1):
+        row.index = index
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    pysrt.SubRipFile(items=rows).save(str(destination), encoding="utf-8")
+    return destination
+
+
 @_tracked('render')
 def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None, html_fallback=None, safe_area='xiaohongshu', requested_template=None):
     _j = jobs_facade()
@@ -350,20 +390,37 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                     if out_mp4.is_file():
                         srt_candidate = None
                         try:
-                            # Prefer clip-aligned / LLM-corrected / bilingual SRT over raw ASR input.srt
+                            from backend.services.studio import source_resolver
+
+                            # Prefer clip-aligned / LLM-corrected / bilingual SRT over raw ASR input.srt.
+                            # source_resolver keeps linked imports working without assuming raw/input.*.
                             src_video = _j.source(project_id)
-                            candidates = [
+                            aligned_candidates = [
                                 out_mp4.with_suffix('.bilingual.srt'),
                                 out_mp4.with_suffix('.srt'),
                             ]
+                            source_candidates = []
                             if src_video is not None:
-                                candidates.extend([
+                                source_candidates.extend([
                                     src_video.parent / 'bilingual.srt',
                                     src_video.parent / 'polished.srt',
                                     src_video.parent / 'translated.srt',
-                                    src_video.parent / 'input.srt',
                                 ])
-                            srt_candidate = next((p for p in candidates if p.is_file()), None)
+                            resolved_subtitle = source_resolver.resolve_subtitle(project_id, src_video)
+                            if resolved_subtitle is not None:
+                                source_candidates.insert(0, resolved_subtitle)
+                            srt_candidate = next((p for p in aligned_candidates if p.is_file()), None)
+                            if srt_candidate is None:
+                                source_candidate = next((p for p in source_candidates if p.is_file()), None)
+                                if source_candidate is not None:
+                                    destination = (
+                                        _j.store.directory(project_id)
+                                        / 'output'
+                                        / 'studio'
+                                        / f'.automotion_{job_id}'
+                                        / 'source-clip.srt'
+                                    )
+                                    srt_candidate = _clip_aligned_subtitle(source_candidate, draft, destination)
                         except Exception as exc:
                             logger.debug('automotion subtitle lookup skipped (%s)', type(exc).__name__)
                             srt_candidate = None

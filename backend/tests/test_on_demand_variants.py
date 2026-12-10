@@ -299,7 +299,7 @@ def test_screening_failure_settles_automatic_generation(monkeypatch):
     monkeypatch.setattr(jobs, 'mark_project', lambda *_a, **_k: None)
     monkeypatch.setattr(jobs, 'source', lambda *_a: 'missing.mp4')
     monkeypatch.setattr(jobs, 'capture_studio_exception', lambda *_a: None)
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise FileNotFoundError('private local path')
     monkeypatch.setattr(planning, 'recommend', fail)
     jobs._inspect('p1', ImportOptions(auto_start=True), None, None)

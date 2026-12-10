@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend.services.studio import import_queue
+from backend.services.studio import import_queue, preflight, source_resolver, store
 from backend.tests.test_studio import client, root, source
 
 
@@ -171,6 +171,17 @@ def test_batch_upload_rejects_case_ambiguous_item_ids(desktop_client):
     assert response.status_code == 422
     with pytest.raises(import_queue.QueueInvalid):
         import_queue.item_directory("Item-One")
+
+
+@pytest.mark.parametrize("extension", [".3gp", ".ogv", ".vob"])
+def test_native_queue_accepts_every_desktop_video_extension(
+    desktop_client, extension
+):
+    body = payload()
+    body["items"][0]["name"] = f"fixture{extension}"
+    body["items"][0]["extension"] = extension
+    batch = create(desktop_client, body)
+    assert batch["items"][0]["name"] == f"fixture{extension}"
 
 
 def test_delayed_upload_cannot_attach_to_a_recreated_item_id(desktop_client, tmp_path):
@@ -668,6 +679,496 @@ def test_manual_retry_requeues_only_a_stopped_item(desktop_client, monkeypatch):
     import_queue._update_item("item-one", status="processing")
     with pytest.raises(import_queue.QueueConflict):
         import_queue.retry_item("item-one")
+
+
+def test_linked_subtitle_must_be_durable_before_claim_and_commit_releases_it(
+    desktop_client, tmp_path
+):
+    video = tmp_path / "deferred.flv"
+    video.write_bytes(b"video")
+    body = payload(start=True)
+    body["items"][0]["name"] = video.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    linked = import_queue.link_source("item-one", video, defer_ready=True)
+    assert linked["status"] == "uploading"
+    assert import_queue._claim_next() is None
+
+    subtitle = b"1\n00:00:00,000 --> 00:00:01,000\nhello\n"
+    import_queue.commit_subtitle("item-one", subtitle, origin="attached_sibling")
+    item = import_queue.get_item("item-one")
+    assert item["status"] == "ready"
+    stored = import_queue.item_directory("item-one") / item["subtitle_rel"]
+    assert stored.read_bytes() == subtitle
+
+
+def test_managed_source_rel_is_authoritative_over_a_stale_link(
+    desktop_client, tmp_path
+):
+    create(desktop_client)
+    temporary = tmp_path / ".upload-source.mp4"
+    temporary.write_bytes(b"managed bytes")
+    import_queue.commit_source(
+        "item-one",
+        temporary,
+        ".mp4",
+        temporary.stat().st_size,
+        "a" * 64,
+    )
+    stale = tmp_path / "stale.flv"
+    stale.write_bytes(b"stale linked bytes")
+    import_queue._atomic_json(
+        import_queue._item_source_link_path("item-one"),
+        {
+            "schema_version": import_queue._SOURCE_LINK_SCHEMA,
+            "kind": "linked",
+            "path": str(stale),
+            **source_resolver.fingerprint(stale),
+        },
+    )
+
+    source, _subtitle, link = import_queue._item_source(
+        import_queue.get_item("item-one")
+    )
+    assert source is not None and source.is_file()
+    assert link is None
+    assert not import_queue._item_source_link_path("item-one").exists()
+
+
+def test_linked_handoff_rejects_a_source_changed_after_queue_link(
+    desktop_client, tmp_path
+):
+    video = tmp_path / "changes.flv"
+    video.write_bytes(b"before")
+    body = payload()
+    body["items"][0]["name"] = video.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", video)
+    video.write_bytes(b"after with a different size")
+    with pytest.raises(import_queue._QueueSourceUnavailable, match="source_changed"):
+        import_queue._ensure_project(
+            import_queue.get_item("item-one"),
+            import_queue._preferences(import_queue.get_item("item-one")),
+        )
+
+
+def test_linked_project_fallback_rejects_a_missing_queue_sidecar(
+    desktop_client, tmp_path
+):
+    video = tmp_path / "identity.flv"
+    video.write_bytes(b"video")
+    body = payload()
+    body["items"][0]["name"] = video.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", video)
+    item = import_queue.get_item("item-one")
+    import_queue._ensure_project(item, import_queue._preferences(item))
+    import_queue._item_source_link_path("item-one").unlink()
+    import_queue._update_item("item-one", status="blocked")
+
+    with pytest.raises(import_queue._QueueSourceUnavailable, match="source_unavailable"):
+        import_queue._ensure_project(
+            import_queue.get_item("item-one"),
+            import_queue._preferences(import_queue.get_item("item-one")),
+        )
+
+    assert video.read_bytes() == b"video"
+
+
+def test_relinking_a_projects_own_managed_video_is_rejected_without_deleting_it(
+    desktop_client, tmp_path
+):
+    create(desktop_client)
+    upload = tmp_path / ".upload.mp4"
+    upload.write_bytes(b"only managed copy")
+    import_queue.commit_source(
+        "item-one",
+        upload,
+        ".mp4",
+        upload.stat().st_size,
+        "b" * 64,
+    )
+    item = import_queue.get_item("item-one")
+    project_id, managed_video = import_queue._ensure_project(
+        item,
+        import_queue._preferences(item),
+    )
+    assert managed_video.is_file()
+    with import_queue._transaction() as conn:
+        conn.execute("UPDATE items SET status='blocked',source_rel=NULL WHERE id='item-one'")
+    import_queue.link_source("item-one", managed_video)
+
+    with pytest.raises(import_queue._QueueSourceUnavailable, match="source_inside_project"):
+        import_queue._ensure_project(
+            import_queue.get_item("item-one"),
+            import_queue._preferences(import_queue.get_item("item-one")),
+        )
+
+    assert managed_video.read_bytes() == b"only managed copy"
+    assert store.directory(project_id) / "raw" / "input.mp4" == managed_video
+
+
+def test_rejected_link_replacement_preserves_project_subtitle_and_cache(
+    desktop_client, monkeypatch, tmp_path
+):
+    first = tmp_path / "first.flv"
+    second = tmp_path / "second.flv"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    subtitle = tmp_path / "first.srt"
+    subtitle.write_text("1\n00:00:00,000 --> 00:00:01,000\nkeep\n", encoding="utf-8")
+    body = payload()
+    body["items"][0]["name"] = first.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", first)
+    item = import_queue.get_item("item-one")
+    project_id, _ = import_queue._ensure_project(item, import_queue._preferences(item))
+    project_raw = store.directory(project_id) / "raw"
+    project_subtitle = project_raw / "input.srt"
+    cache_marker = store.directory(project_id) / "metadata" / "step4_titles.json"
+    cache_marker.parent.mkdir(parents=True, exist_ok=True)
+    cache_marker.write_text("[]", encoding="utf-8")
+    with import_queue._transaction() as conn:
+        conn.execute("UPDATE items SET status='blocked',claim_instance=NULL WHERE id='item-one'")
+    import_queue.link_source("item-one", second)
+    monkeypatch.setattr(
+        source_resolver,
+        "write_source_link",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("link write denied")),
+    )
+
+    with pytest.raises(OSError, match="link write denied"):
+        import_queue._ensure_project(
+            import_queue.get_item("item-one"),
+            import_queue._preferences(import_queue.get_item("item-one")),
+        )
+
+    assert project_subtitle.is_file()
+    assert cache_marker.is_file()
+    assert source_resolver.read_source_link(project_id)["path"] == str(first.resolve())
+
+
+def test_source_switch_failure_after_link_write_rolls_back_pair(
+    desktop_client, monkeypatch, tmp_path
+):
+    from backend.core.database import SessionLocal
+    from backend.models.project import Project
+    from backend.services.studio import pipeline_resume
+
+    first = tmp_path / "first.flv"
+    second = tmp_path / "second.flv"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    first_srt = tmp_path / "first.srt"
+    second_srt = tmp_path / "second.srt"
+    first_srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nfirst\n", encoding="utf-8")
+    second_srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nsecond\n", encoding="utf-8")
+    body = payload()
+    body["items"][0]["name"] = first.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", first)
+    item = import_queue.get_item("item-one")
+    project_id, _ = import_queue._ensure_project(item, import_queue._preferences(item))
+    project_raw = store.directory(project_id) / "raw"
+    project_subtitle = project_raw / "input.srt"
+    metadata = store.directory(project_id) / "metadata"
+    stamp = metadata / pipeline_resume.STAMP_NAME
+    stamp.write_text('{"srt_origin":"attached"}', encoding="utf-8")
+    cache_marker = metadata / "step4_titles.json"
+    cache_marker.write_text("[]", encoding="utf-8")
+    old_link = source_resolver.read_source_link(project_id)
+    with import_queue._transaction() as conn:
+        conn.execute("UPDATE items SET status='blocked' WHERE id='item-one'")
+    import_queue.link_source("item-one", second, second_srt.read_bytes())
+
+    original_atomic = source_resolver.atomic_write_bytes
+
+    def fail_subtitle_write(path, data, **kwargs):
+        if Path(path) == project_subtitle:
+            raise OSError("subtitle write denied")
+        return original_atomic(path, data, **kwargs)
+
+    monkeypatch.setattr(source_resolver, "atomic_write_bytes", fail_subtitle_write)
+    with pytest.raises(OSError, match="subtitle write denied"):
+        import_queue._ensure_project(
+            import_queue.get_item("item-one"),
+            import_queue._preferences(import_queue.get_item("item-one")),
+        )
+
+    assert source_resolver.read_source_link(project_id)["path"] == old_link["path"]
+    assert project_subtitle.read_text(encoding="utf-8").strip().endswith("first")
+    assert json.loads(stamp.read_text(encoding="utf-8"))["srt_origin"] == "attached"
+    assert cache_marker.is_file()
+    assert not source_resolver.source_transition_path(project_id).exists()
+    with SessionLocal() as db:
+        project = db.get(Project, project_id)
+        assert project.video_path == str(first.resolve())
+
+
+def test_source_switch_cleanup_failure_remains_recoverable(
+    desktop_client, monkeypatch, tmp_path
+):
+    from backend.services.studio import pipeline_resume
+
+    first = tmp_path / "first.flv"
+    second = tmp_path / "second.flv"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    second_srt = tmp_path / "second.srt"
+    second_srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nsecond\n", encoding="utf-8")
+    body = payload()
+    body["items"][0]["name"] = first.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", first)
+    item = import_queue.get_item("item-one")
+    project_id, _ = import_queue._ensure_project(item, import_queue._preferences(item))
+    with import_queue._transaction() as conn:
+        conn.execute("UPDATE items SET status='blocked' WHERE id='item-one'")
+    import_queue.link_source("item-one", second, second_srt.read_bytes())
+    monkeypatch.setattr(
+        pipeline_resume,
+        "clear_pipeline_cache",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("cleanup denied")),
+    )
+
+    import_queue._ensure_project(
+        import_queue.get_item("item-one"),
+        import_queue._preferences(import_queue.get_item("item-one")),
+    )
+
+    assert source_resolver.read_source_link(project_id)["path"] == str(second.resolve())
+    marker = source_resolver.source_transition_path(project_id)
+    marker_text = marker.read_text(encoding="utf-8")
+    assert json.loads(marker_text)["phase"] == "db_committed"
+    assert str(tmp_path) not in marker_text
+    monkeypatch.setattr(pipeline_resume, "clear_pipeline_cache", lambda *_args, **_kwargs: None)
+    import_queue._recover_source_transition(project_id)
+    assert not marker.exists()
+
+
+def test_adoption_rejects_source_switch_while_project_is_processing(
+    desktop_client, tmp_path
+):
+    from backend.core.database import SessionLocal
+    from backend.models.project import Project, ProjectStatus
+
+    first = tmp_path / "first.flv"
+    second = tmp_path / "second.flv"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    body = payload()
+    body["items"][0]["name"] = first.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", first)
+    item = import_queue.get_item("item-one")
+    project_id, _ = import_queue._ensure_project(item, import_queue._preferences(item))
+    with SessionLocal() as db:
+        project = db.get(Project, project_id)
+        project.status = ProjectStatus.PROCESSING
+        db.commit()
+    with import_queue._transaction() as conn:
+        conn.execute("UPDATE items SET status='blocked' WHERE id='item-one'")
+    import_queue.link_source("item-one", second)
+
+    with pytest.raises(import_queue.QueueConflict, match="running"):
+        import_queue._ensure_project(
+            import_queue.get_item("item-one"),
+            import_queue._preferences(import_queue.get_item("item-one")),
+        )
+
+    assert source_resolver.read_source_link(project_id)["path"] == str(first.resolve())
+
+
+def test_adoption_allows_source_switch_for_a_pending_project(desktop_client, tmp_path):
+    first = tmp_path / "first.flv"
+    second = tmp_path / "second.flv"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    body = payload()
+    body["items"][0]["name"] = first.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", first)
+    item = import_queue.get_item("item-one")
+    project_id, _ = import_queue._ensure_project(item, import_queue._preferences(item))
+    store.write(project_id, {
+        "drafts": [],
+        "events": [],
+        "jobs": [],
+        "output_variants": [],
+        "analysis": {"status": "awaiting_confirmation", "phase": "screening"},
+    })
+    with import_queue._transaction() as conn:
+        conn.execute("UPDATE items SET status='blocked' WHERE id='item-one'")
+    import_queue.link_source("item-one", second)
+
+    _, target = import_queue._ensure_project(
+        import_queue.get_item("item-one"),
+        import_queue._preferences(import_queue.get_item("item-one")),
+    )
+
+    assert target == second.resolve()
+    assert source_resolver.read_source_link(project_id)["path"] == str(second.resolve())
+
+
+def test_linked_retry_reuses_project_subtitle_for_the_same_link(
+    desktop_client, monkeypatch, tmp_path
+):
+    video = tmp_path / "retry.flv"
+    video.write_bytes(b"video")
+    body = payload()
+    body["items"][0]["name"] = video.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", video)
+    item = import_queue.get_item("item-one")
+    project_id, _ = import_queue._ensure_project(item, import_queue._preferences(item))
+    generated = store.directory(project_id) / "metadata" / "resume.srt"
+    generated.parent.mkdir(parents=True, exist_ok=True)
+    generated.write_text("1\n00:00:00,000 --> 00:00:01,000\nresume\n", encoding="utf-8")
+    seen = []
+    from backend.services.studio import readiness
+
+    monkeypatch.setattr(readiness, "ensure_analysis_usable", lambda: None)
+    monkeypatch.setattr(preflight, "check", lambda inputs: seen.append(inputs))
+    monkeypatch.setattr(
+        import_queue,
+        "_ensure_project",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(import_queue._QueueStopped()),
+    )
+    import_queue._update_item("item-one", status="importing")
+
+    import_queue._run_claimed(import_queue.get_item("item-one"))
+
+    assert seen and seen[0].subtitle == generated
+
+
+def test_competing_linked_requests_commit_one_consistent_winner(
+    desktop_client, tmp_path
+):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    first = tmp_path / "first.flv"
+    second = tmp_path / "second.flv"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    body = payload()
+    body["items"][0]["name"] = first.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    barrier = threading.Barrier(2)
+
+    def compete(path):
+        barrier.wait(timeout=5)
+        try:
+            return path, import_queue.link_source("item-one", path), None
+        except import_queue.QueueConflict as error:
+            return path, None, error
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(compete, (first, second)))
+
+    winners = [item for item in results if item[1] is not None]
+    assert len(winners) == 1
+    winner_path = winners[0][0].resolve()
+    item = import_queue.get_item("item-one")
+    assert item["status"] == "ready"
+    link = import_queue._read_item_source_link("item-one")
+    assert link is not None
+    assert Path(link["path"]).resolve() == winner_path
+
+
+def test_startup_recovery_restores_a_valid_linked_claim_to_ready(
+    desktop_client, monkeypatch, tmp_path
+):
+    video = tmp_path / "recover.flv"
+    video.write_bytes(b"video")
+    body = payload()
+    body["items"][0]["name"] = video.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", video)
+    import_queue._update_item(
+        "item-one",
+        status="importing",
+        claim_instance="dead-instance",
+    )
+    monkeypatch.setattr(import_queue, "_is_instance_alive", lambda _instance: False)
+    monkeypatch.setattr(import_queue, "_project_exists", lambda _project: False)
+    monkeypatch.setattr(import_queue, "_generation_state", lambda _project: None)
+    monkeypatch.setattr(
+        "backend.services.studio.shutdown_marker.restart_reason",
+        lambda _instance: "crash",
+    )
+
+    import_queue.reconcile_startup(cleanup_uploads=False)
+
+    recovered = import_queue.get_item("item-one")
+    assert recovered["status"] == "ready"
+    assert recovered["claim_instance"] is None
+
+
+def test_startup_recovery_never_clears_a_live_local_linked_claim(
+    desktop_client, monkeypatch, tmp_path
+):
+    video = tmp_path / "live.flv"
+    video.write_bytes(b"video")
+    body = payload()
+    body["items"][0]["name"] = video.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", video)
+    import_queue._update_item(
+        "item-one",
+        status="importing",
+        claim_instance=store.INSTANCE,
+    )
+    monkeypatch.setattr(import_queue, "_local_claims_active", lambda: True)
+    monkeypatch.setattr(import_queue, "_is_instance_alive", lambda _instance: False)
+
+    import_queue.reconcile_startup(cleanup_uploads=False)
+
+    live = import_queue.get_item("item-one")
+    assert live["status"] == "importing"
+    assert live["claim_instance"] == store.INSTANCE
+
+
+def test_startup_recovery_keeps_a_changed_linked_source_out_of_ready(
+    desktop_client, monkeypatch, tmp_path
+):
+    video = tmp_path / "changed.flv"
+    video.write_bytes(b"before")
+    body = payload()
+    body["items"][0]["name"] = video.name
+    body["items"][0]["extension"] = ".flv"
+    create(desktop_client, body)
+    import_queue.link_source("item-one", video)
+    import_queue._update_item(
+        "item-one",
+        status="importing",
+        claim_instance="dead-instance",
+    )
+    video.write_bytes(b"after and longer")
+    monkeypatch.setattr(import_queue, "_is_instance_alive", lambda _instance: False)
+    monkeypatch.setattr(import_queue, "_project_exists", lambda _project: False)
+    monkeypatch.setattr(import_queue, "_generation_state", lambda _project: None)
+    monkeypatch.setattr(
+        "backend.services.studio.shutdown_marker.restart_reason",
+        lambda _instance: "crash",
+    )
+
+    import_queue.reconcile_startup(cleanup_uploads=False)
+
+    item = import_queue.get_item("item-one")
+    assert item["status"] == "missing_source"
+    assert item["claim_instance"] is None
 
 
 def test_delete_and_clear_recheck_live_status_inside_the_write(desktop_client):

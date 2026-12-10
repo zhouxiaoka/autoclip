@@ -33,6 +33,16 @@ _worker_busy = False
 _shutting_down = False
 
 
+def pipeline_is_active(project_id: str) -> bool:
+    """Whether a project is currently queued or executing in this pipeline kernel."""
+    with _active_pipeline_lock:
+        return (
+            project_id in _active_pipeline_projects
+            or project_id in _queued_projects
+            or project_id in _active_import_projects
+        )
+
+
 def _ensure_worker_locked() -> None:
     global _worker_thread
     if _worker_thread is None or not _worker_thread.is_alive():

@@ -110,7 +110,7 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
                         except Exception as exc:
                             logger.debug('pipeline cache clear source lookup skipped (%s)', type(exc).__name__)
                             video = None
-                        pipeline_resume.clear_pipeline_cache(root / 'metadata', raw_dir=(video.parent if video is not None else root / 'raw'))
+                        pipeline_resume.clear_pipeline_cache(root / 'metadata', raw_dir=root / 'raw')
                         from backend.services.studio import production_checkpoint
                         production_checkpoint.clear_production_checkpoint(project_id)
                     except Exception as exc:  # noqa: BLE001
@@ -244,7 +244,11 @@ def _inspect(project_id, options, url, browser):
             with llm_usage.timed('download'):
                 _j._prepare_obs_replay(project_id, obs_replay)
         _j.store.change(project_id, lambda data:(data['analysis'].pop('percent', None), data['analysis'].update(message='快速判断适合的制作类型')))
-        plan = recommend(_j.source(project_id), options)
+        from backend.services.studio import source_resolver
+
+        video = _j.source(project_id)
+        subtitle = source_resolver.resolve_subtitle(project_id, video)
+        plan = recommend(video, options, srt_path=subtitle)
         try:
             _j.ensure_project_thumbnail(project_id)
         except Exception:
@@ -328,8 +332,11 @@ def _check_production_route(project_id, route, goals):
         # The one preflight on the confirmed subtitle route (#418 rewrite): source first, then the install
         # prompt (coded 422, waiting codes kept as is), before production spends any model call.
         from backend.services.studio import preflight
+        from backend.services.studio import source_resolver
+
         video = _j.source(project_id)
-        preflight.check(preflight.ResolvedInputs(video, video.parent / 'input.srt', entry='studio', route='subtitle'))
+        subtitle = source_resolver.resolve_subtitle(project_id, video)
+        preflight.check(preflight.ResolvedInputs(video, subtitle, entry='studio', route='subtitle'))
 
 
 def confirm_project(project_id, body):
@@ -517,14 +524,34 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                         and not plan.get('degrade_reason')
                         and (plan.get('source_duration') or 0) <= VISUAL_MAX_SOURCE_SEC
                     )
-                    drafts = subtitle_drafts(video, prefs, plan['source_duration'], instruction, auto_frame_review=can_frame_review)
+                    from backend.services.studio import source_resolver
+
+                    call_kwargs = {'auto_frame_review': can_frame_review}
+                    import inspect
+                    if 'srt_path' in inspect.signature(subtitle_drafts).parameters:
+                        call_kwargs['srt_path'] = (
+                            source_resolver.resolve_subtitle(project_id, video)
+                            or source_resolver.project_subtitle_path(project_id)
+                        )
+                    drafts = subtitle_drafts(
+                        video,
+                        prefs,
+                        plan['source_duration'],
+                        instruction,
+                        **call_kwargs,
+                    )
                     reviewed_events = []
                     if (plan.get('content_type') == 'gameplay' and drafts
                             and all(d.get('origin') == 'subtitle-highlight' and len(d.get('scenes') or []) == 1 for d in drafts)):
                         from backend.services.studio.game_edits import (
                             assemble_game_edits,
                         )
-                        assembled, reviewed_events = assemble_game_edits(drafts, video, {**plan, 'preferences': prefs.model_dump()})
+                        assembled, reviewed_events = assemble_game_edits(
+                            drafts,
+                            video,
+                            {**plan, 'preferences': prefs.model_dump()},
+                            source_resolver.resolve_subtitle(project_id, video),
+                        )
                         if assembled:
                             drafts = assembled
                     def _store_commentary(data, drafts=drafts, reviewed_events=reviewed_events):
@@ -625,7 +652,7 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                         else:
                             events, coverage = _j.analyze(video, prefs, stage, instruction) if instruction else _j.analyze(video, prefs, stage)
                     except Exception as error:
-                        if _j._can_fallback_visual_to_subtitle(error, video, plan):
+                        if _j._can_fallback_visual_to_subtitle(error, video, plan, project_id):
                             logger.warning(
                                 'Production visual analysis failed on %s (%s); degrading to subtitle route',
                                 project_id,
@@ -672,10 +699,17 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                 if (goal == 'highlight' and plan.get('content_type') == 'gameplay' and drafts
                         and all(d.get('origin') == 'visual-highlight' and len(d.get('scenes') or []) == 1 for d in drafts)):
                     from backend.services.studio.game_edits import assemble_game_edits
-                    assembled, _ = assemble_game_edits(drafts, video, {**plan, 'preferences': prefs.model_dump()})
+                    from backend.services.studio import source_resolver
+
+                    assembled, _ = assemble_game_edits(
+                        drafts,
+                        video,
+                        {**plan, 'preferences': prefs.model_dump()},
+                        source_resolver.resolve_subtitle(project_id, video),
+                    )
                     if assembled:
                         drafts = assembled
-                if (video.parent / 'input.srt').exists():
+                if _j._project_has_subtitle(project_id):
                     for draft in drafts:
                         draft['subtitles'] = True
                 _j.store.change(project_id, lambda data, drafts=drafts: _add_confirmed_drafts(data, drafts))

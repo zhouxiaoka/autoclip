@@ -52,27 +52,19 @@ def list_presets() -> List[Dict[str, Any]]:
 
 
 def find_source_video(project_id: str) -> Path:
-    from backend.core.path_utils import get_project_directory
-    raw = get_project_directory(project_id) / "raw"
-    for p in [raw / "input.mp4", raw / "input.mov", raw / "input.mkv", raw / "input.webm"]:
-        if p.is_file():
-            return p
-    # A downloaded video can disappear while its attached SRT or .part file remains.
-    video_suffixes = {'.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v', '.flv', '.ts', '.mts', '.m2ts', '.mpg', '.mpeg', '.wmv', '.3gp', '.ogv', '.vob'}
-    vids = sorted(p for p in raw.glob("input.*") if p.stem == 'input' and p.suffix.lower() in video_suffixes and p.is_file())
-    if vids:
-        return vids[0]
-    raise FileNotFoundError(f"项目 {project_id} 没有源视频（raw/input.*）")
+    from backend.services.studio import source_resolver
+
+    return source_resolver.resolve_source(project_id)
 
 
 def find_source_srt(project_id: str) -> Optional[Path]:
-    from backend.core.path_utils import get_project_directory
-    project_dir = get_project_directory(project_id)
-    for p in (project_dir / "raw" / "input.srt", project_dir / "metadata" / "input.srt"):
-        if p.exists():
-            return p
-    found = list((project_dir / "metadata").glob("*.srt"))
-    return found[0] if found else None
+    from backend.services.studio import source_resolver
+
+    try:
+        source = source_resolver.resolve_source(project_id, verify=False)
+    except FileNotFoundError:
+        source = None
+    return source_resolver.resolve_subtitle(project_id, source)
 
 
 def load_clip_meta(project_id: str, clip_id: str) -> Dict[str, Any]:

@@ -285,8 +285,11 @@ def auto_resume_interrupted_projects(
             if analysis.get('phase') in ('production', 'screening', 'subtitle', 'analyze'):
                 prefs = ImportOptions.model_validate(cfg['smart_import'])
                 readiness.ensure_analysis_usable()
+                from backend.services.studio import source_resolver
+
+                subtitle = source_resolver.resolve_subtitle(project_id, video)
                 preflight.check(
-                    preflight.ResolvedInputs(video, video.parent / 'input.srt', entry='studio', goal=prefs.goal)
+                    preflight.ResolvedInputs(video, subtitle, entry='studio', goal=prefs.goal)
                 )
                 reserved = store.change(project_id, _reserve_auto_resume)
                 if reserved is None:

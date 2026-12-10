@@ -36,6 +36,16 @@ import { useTranscriptionRecovery } from './useTranscriptionRecovery'
 import UrlPreview, { shouldSuggestFirstWindow, type UrlInspectPreview } from './UrlPreview'
 import BatchVideoImport, { batchSession } from './BatchVideoImport'
 import type { DurableImportQueue } from './batchImportQueue'
+import {
+  discardNativeImportSelections,
+  listenNativeFileDrop,
+  nativeDropInspectionStillCurrent,
+  nativeDesktopAvailable,
+  pickNativeImportFiles,
+  readNativeSubtitle,
+  type NativeDropInspection,
+  type NativeImportCandidate,
+} from './nativeImport'
 import './studio.css'
 import './quick-output.css'
 
@@ -225,12 +235,20 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     return typeof incoming === 'string' ? incoming : ''
   })
   const [file, setFile] = useState<File | null>(restored?.file || null)
+  const fileRef = useRef<File | null>(file)
+  fileRef.current = file
+  const nativeDropInspections = useRef(new Map<string, NativeDropInspection>())
   const replayFile = useRef<{ file: File; source: ReplayFileSource; replay?: ChannelReplay } | null>(null)
   const [remote, setRemote] = useState<RemoteReplay>()
   const effectiveSource: 'link' | 'file' = source === 'link' ? 'link' : 'file'
   const activeRemote = effectiveSource === 'file' && !file ? remote : undefined
   const replayOrigin = activeRemote ? (activeRemote.kind === 'obs' ? 'obs' : 'twitch') : effectiveSource === 'file' && replayFile.current?.file === file ? replayFile.current?.source : undefined
   const [subtitle, setSubtitle] = useState<File | null>(restored?.subtitle || null)
+  const subtitleGenerationRef = useRef(0)
+  const changeSubtitle = (next: File | null) => {
+    subtitleGenerationRef.current += 1
+    setSubtitle(next)
+  }
   const videoInput = useRef<HTMLInputElement>(null)
   const subtitleInput = useRef<HTMLInputElement>(null)
   const [options, setOptions] = useState<ImportOptions>(restored?.options || {...defaultImportOptions})
@@ -719,7 +737,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const subtitleReadTicketRef = useRef(0)
   const clearSubtitle = () => {
     subtitleReadTicketRef.current += 1
-    setSubtitle(null)
+    changeSubtitle(null)
     setBilingualSrt(false)
   }
   const attachSubtitle = (picked?: File) => {
@@ -732,7 +750,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     recover.close()
     setError('')
     setPending(null)
-    setSubtitle(picked)
+    changeSubtitle(picked)
     setBilingualSrt(false)
     const ticket = ++subtitleReadTicketRef.current
     if (typeof picked.slice === 'function') {
@@ -753,19 +771,44 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       else setError(t('batchImport.invalid'))
       return
     }
-    setPending(null); clearPreview(); setFile(null); setSubtitle(null); setRemote(undefined)
+    setPending(null); clearPreview(); setFile(null); changeSubtitle(null); setRemote(undefined)
     const batchOptions = autoEditFlag ? { ...options, workflow_mode: workflowMode, motion_skin: motionSkin } : options
     batchSession.add(files, { options: batchOptions, platforms })
     setBatchActive(true)
+  }
+  const pickNativeVideos = (candidates: NativeImportCandidate[]) => {
+    if (starting.current || !candidates.length) return
+    setPending(null); clearPreview(); setFile(null); changeSubtitle(null); setRemote(undefined)
+    const batchOptions = autoEditFlag ? { ...options, workflow_mode: workflowMode, motion_skin: motionSkin } : options
+    if (!batchSession.addNative(candidates, { options: batchOptions, platforms })) {
+      void discardNativeImportSelections(candidates.map(candidate => candidate.selection_id))
+      return
+    }
+    setBatchActive(true)
+  }
+  const chooseVideos = async () => {
+    if (!nativeDesktopAvailable()) {
+      videoInput.current?.click()
+      return
+    }
+    try {
+      pickNativeVideos(await pickNativeImportFiles())
+    } catch (cause) {
+      setError(errorText(cause))
+    }
   }
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault()
     setDragging(false)
     const dropped = [...event.dataTransfer.files]
-    if (dropped.length) { pickVideos(dropped); return }
     const text = event.dataTransfer.getData('text/uri-list') || event.dataTransfer.getData('text/plain')
     const extracted = parseImportUrl(text)
     if (extracted) arm('paste', { url: extracted })
+    // Tauri's native event owns real file paths; consumed HTML5 files in the
+    // same round would create duplicate queue items. Text-only URL drops still
+    // follow the ordinary paste path above.
+    if (nativeDesktopAvailable() && dropped.length) return
+    if (dropped.length) pickVideos(dropped)
   }
   const names = platforms.map(platformLabel).join(uiLocale().toLowerCase().startsWith('zh') ? '、' : ', ')
   const youtubeLongOnlyTooShort = longGate.durationSec != null && longGate.durationSec < YOUTUBE_LONG_MIN_SEC && platforms.length > 0 && platforms.every(platform => platform === 'youtube_long')
@@ -774,13 +817,13 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     onOpen: () => { setPending(null); previewTicket.current++; setPreviewLoading(false) },
     onRemote: (replay: RemoteReplay) => {
       if (starting.current) return
-      setPending(null); clearPreview(); setFile(null); setUrl(''); setSubtitle(null); setSource('replay')
+      setPending(null); clearPreview(); setFile(null); setUrl(''); changeSubtitle(null); setSource('replay')
       replayFile.current = null; setRemote(replay); setError('')
       sourceWindowOverride.current = undefined; firstWindowDecided.current = false
     },
     onFile: (picked: File, origin: ReplayFileSource, replay?: ChannelReplay) => {
       if (starting.current) return
-      setPending(null); clearPreview(); setSource('replay'); setFile(picked); setUrl(''); setSubtitle(null)
+      setPending(null); clearPreview(); setSource('replay'); setFile(picked); setUrl(''); changeSubtitle(null)
       setRemote(undefined); replayFile.current = { file: picked, source: origin, replay }
       setError(''); setLongGate({ open: false, durationSec: null, trigger: 'button' })
       sourceWindowOverride.current = undefined; firstWindowDecided.current = false
@@ -836,6 +879,90 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       window.removeEventListener('focus', onFocus)
     }
   }, [remoteQueueRevision, readiness?.persistent_batch_import])
+  useEffect(() => {
+    if (!nativeDesktopAvailable()) return
+    let disposed = false
+    let unlisten: (() => void) | undefined
+    void listenNativeFileDrop(event => {
+      if (disposed) return
+      if (event.type === 'enter' || event.type === 'over') {
+        setDragging(true)
+        return
+      }
+      if (event.type === 'inspect_start') {
+        if (event.inspection_id) {
+          nativeDropInspections.current.set(event.inspection_id, {
+            video: fileRef.current,
+            subtitleGeneration: subtitleGenerationRef.current,
+          })
+          while (nativeDropInspections.current.size > 16) {
+            const oldest = nativeDropInspections.current.keys().next().value
+            if (!oldest) break
+            nativeDropInspections.current.delete(oldest)
+          }
+        }
+        return
+      }
+      if (event.type === 'leave') {
+        setDragging(false)
+        return
+      }
+      setDragging(false)
+      const candidates = event.candidates || []
+      const subtitles = event.subtitles || []
+      const inspection = event.inspection_id
+        ? nativeDropInspections.current.get(event.inspection_id)
+        : { video: fileRef.current, subtitleGeneration: subtitleGenerationRef.current }
+      if (event.inspection_id) nativeDropInspections.current.delete(event.inspection_id)
+      if (candidates.length) {
+        if (subtitles.length) void discardNativeImportSelections(subtitles.map(item => item.selection_id))
+        pickNativeVideos(candidates)
+        return
+      }
+      if (subtitles.length) {
+        if (
+          subtitles.length !== 1
+          || !nativeDropInspectionStillCurrent(
+            inspection,
+            fileRef.current,
+            subtitleGenerationRef.current,
+          )
+        ) {
+          void discardNativeImportSelections(subtitles.map(item => item.selection_id))
+          setError('batchImport.subtitleInvalid')
+          return
+        }
+        const subtitle = subtitles[0]
+        const selectedVideo = fileRef.current
+        const selectedGeneration = subtitleGenerationRef.current
+        const ticket = ++subtitleReadTicketRef.current
+        void readNativeSubtitle(subtitle.selection_id)
+          .then(async bytes => {
+            if (
+              subtitleReadTicketRef.current !== ticket
+              || fileRef.current !== selectedVideo
+              || subtitleGenerationRef.current !== selectedGeneration
+            ) return
+            const body = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+            attachSubtitle(new File([body], subtitle.name, { type: 'text/plain' }))
+          })
+          .catch(cause => setError(errorText(cause)))
+        return
+      }
+      if (event.error) setError(errorText(event.error))
+    }).then(stop => {
+      if (disposed) stop()
+      else {
+        unlisten = stop
+      }
+    }).catch(() => {
+      // Browser and old desktop shells keep the HTML5 drop fallback.
+    })
+    return () => {
+      disposed = true
+      unlisten?.()
+    }
+  }, [options, platforms, workflowMode, motionSkin, autoEditFlag])
   const remoteBatches = Array.isArray(remoteQueue?.batches) ? remoteQueue.batches : []
   const remoteQueueCount = remoteBatches.reduce((count, batch) => count + (Array.isArray(batch.items) ? batch.items.length : 0), 0)
   const remoteActiveCount = remoteBatches.reduce((count, batch) =>
@@ -936,7 +1063,11 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
             <p className="ac-dropzone-hint">{t('batchImport.dropHint')}</p>
             <label className="studio-field ac-dropzone-field"><span className="studio-sr">{t("视频链接")}</span><textarea placeholder={t("粘贴 B 站或 YouTube 视频链接")} value={url} onChange={event => { setPending(null); clearPreview(); setUrl(event.target.value); if (event.target.value) { setFile(null); setSource('link') } }} onBlur={event => { const value = event.target.value.trim(); if (importUrlKind(value)) void runInspect(value, 'blur') }} disabled={busy}/></label>
             {file && <p className="ac-dropzone-file"><span>{file.name}</span><button type="button" className="studio-link" disabled={busy} onClick={() => setFile(null)}>{t('移除')}</button></p>}
-            <label className="studio-link ac-dropzone-file-label">{t('batchImport.choose')}<input type="file" multiple aria-label={t("视频文件")} accept="video/mp4,video/webm,video/quicktime,.mkv,.avi,.m4v,.flv,.ts,.mts,.m2ts,.mpg,.mpeg,.wmv" disabled={busy} onChange={event => { const picked = [...(event.target.files || [])]; event.target.value = ''; pickVideos(picked) }}/></label>
+            <label className="studio-link ac-dropzone-file-label" onClick={event => {
+              if (!nativeDesktopAvailable()) return
+              event.preventDefault()
+              void chooseVideos()
+            }}>{t('batchImport.choose')}<input type="file" multiple aria-label={t("视频文件")} accept="video/mp4,video/webm,video/quicktime,.mkv,.avi,.m4v,.flv,.ts,.mts,.m2ts,.mpg,.mpeg,.wmv" disabled={busy} onChange={event => { const picked = [...(event.target.files || [])]; event.target.value = ''; pickVideos(picked) }}/></label>
           </div>}
           <div style={{ marginTop: 10 }}>{replayPicker}</div>
         </> : <>
@@ -961,6 +1092,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
                 <Btn size="sm" disabled={busy} aria-describedby="studio-video-formats" onClick={() => videoInput.current?.click()}>
                   {file ? t('换一个视频') : t('选择一段视频')}
                 </Btn>
+                {nativeDesktopAvailable() && <Btn size="sm" disabled={busy} onClick={() => void chooseVideos()}>{t('batchImport.title')}</Btn>}
                 <small id="studio-video-formats">MP4 / MOV / MKV / WEBM / AVI</small>
               </div>
             ) : selectedReplayTitle ? (
@@ -986,7 +1118,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
               onClick={() => { resumeSubmit.current = false; recover.open(transcriber.code, transcriber.model) }}>{t('本机转写')}</Btn>}
             <Btn size="sm" disabled={busy} onClick={() => openSettings(CLOUD_TRANSCRIPTION_DESTINATION)}>{t('改用云端转写')}</Btn>
           </>}
-          {subtitle && <Btn size="sm" variant="text" disabled={busy} onClick={() => setSubtitle(null)}>{t('移除')}</Btn>}
+          {subtitle && <Btn size="sm" variant="text" disabled={busy} onClick={() => changeSubtitle(null)}>{t('移除')}</Btn>}
         </div>}
         {templatesOn && visualOn && portraitChosen && <StyleProbeLine sourceKey={styleSourceKey} />}
         {remembered ? <div className="ac-platform-line"><p>{t('为 {{names}} 制作', { names })}</p><button type="button" className="studio-link" disabled={busy} onClick={() => setPlatformOpen(open => !open)}>{t('改')}</button></div> : null}
@@ -1243,6 +1375,13 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
                     disabled={busy}
                     onClick={() => videoInput.current?.click()}
                   >{t('本地文件')}</button>
+                  {nativeDesktopAvailable() && <button
+                    type="button"
+                    className="ac-launcher-source-btn"
+                    data-testid="launcher-native-batch-btn"
+                    disabled={busy}
+                    onClick={() => void chooseVideos()}
+                  >{t('batchImport.title')}</button>}
                   <button
                     type="button"
                     className="ac-launcher-source-btn"
@@ -1289,7 +1428,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
                         className="ac-launcher-chip-remove"
                         aria-label={t('移除')}
                         disabled={busy}
-                        onClick={() => setSubtitle(null)}
+                        onClick={() => changeSubtitle(null)}
                       >×</button>
                     </div>
                   )}
@@ -1519,7 +1658,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       className="ac-launcher-dialog"
       footer={
         <div className="ac-launcher-dialog-foot">
-          <Btn onClick={() => { setOptions({ ...defaultImportOptions }); setSubtitle(null); setBrowser('') }}>{t("恢复自动")}</Btn>
+          <Btn onClick={() => { setOptions({ ...defaultImportOptions }); changeSubtitle(null); setBrowser('') }}>{t("恢复自动")}</Btn>
           <Btn variant="cta" onClick={() => setPreferences(false)}>{t("完成")}</Btn>
         </div>
       }

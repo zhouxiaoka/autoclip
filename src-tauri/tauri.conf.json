@@ -23,7 +23,8 @@
         "center": true,
         "decorations": true,
         "alwaysOnTop": false,
-        "skipTaskbar": false
+        "skipTaskbar": false,
+        "dragDropEnabled": true
       }
     ],
     "security": {

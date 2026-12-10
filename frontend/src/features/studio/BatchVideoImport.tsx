@@ -16,6 +16,12 @@ import ImportPreferences from './ImportPreferences'
 import { templateImportFields } from './TemplatePicker'
 import { hasSuccessHistory } from './platformMemory'
 import type { GenerationState } from './types'
+import {
+  discardNativeImportSelections,
+  linkNativeImportItem,
+  nativeDesktopAvailable,
+  pickNativeImportFiles,
+} from './nativeImport'
 
 export const batchSession = new BatchImportQueue()
 const guard = (event: BeforeUnloadEvent) => {
@@ -82,7 +88,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
   }, [])
   useEffect(() => {
     let active = true
-    for (const item of queue.items.filter(value => value.status === 'waiting' && value.duration === null)) {
+    for (const item of queue.items.filter(value => value.status === 'waiting' && value.duration === null && !value.nativeSelectionId)) {
       void duration(item.file).then(seconds => { if (active) queue.change(item.id, { duration: seconds }) })
     }
     return () => { active = false }
@@ -152,7 +158,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
           if (settings.platforms.every(platform => platform === 'youtube_long') && item.duration !== null && item.duration < 180) {
             queue.block(item.id, 'batchImport.tooShort'); invalid = true; continue
           }
-          const reason = submissionBlock(report, !!item.subtitle, true, { source: 'file' })
+          const reason = submissionBlock(report, !!item.subtitle || !!item.nativeSubtitleName, true, { source: 'file' })
           if (reason) { queue.block(item.id, `batchImport.${reason}`); invalid = true }
         }
         if (invalid || !items.length) return
@@ -214,7 +220,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
               id: item.clientId,
               name: item.file.name,
               extension: (item.file.name.match(/\.[^.]+$/)?.[0] || '').toLowerCase(),
-              size: item.file.size,
+              size: item.nativeSize ?? item.file.size,
               duration: item.duration,
               // "Review" means "ask only the first-time long-source user"; an
               // experienced user has already opted into full long jobs.
@@ -241,9 +247,14 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
           queue.items = queue.items.map(value => value.id === item.id ? { ...value, status: 'uploading', issue: undefined } : value)
           queue.notify()
           try {
-            await studioApi.uploadImportQueueSource(remoteItem.id, item.file, item.subtitle, ratio => {
-              setUploadProgress(previous => ({ ...previous, [remoteItem.id]: ratio }))
-            })
+            if (item.nativeSelectionId && !['ready', 'importing', 'processing', 'completed', 'partial'].includes(remoteItem.status)) {
+              await linkNativeImportItem(remoteItem.id, item.nativeSelectionId, { deferReady: Boolean(item.subtitle) })
+              if (item.subtitle) await studioApi.uploadImportQueueSubtitle(remoteItem.id, item.subtitle)
+            } else if (!item.nativeSelectionId) {
+              await studioApi.uploadImportQueueSource(remoteItem.id, item.file, item.subtitle, ratio => {
+                setUploadProgress(previous => ({ ...previous, [remoteItem.id]: ratio }))
+              })
+            }
             queue.items = queue.items.map(value => value.id === item.id ? { ...value, status: 'submitted', issue: undefined } : value)
             setUploadProgress(previous => ({ ...previous, [remoteItem.id]: 1 }))
             void onImported().catch(() => undefined)
@@ -268,6 +279,13 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
         setError('batchImport.backendUpgradeRequired')
         return
       }
+      if (queue.items.some(item => item.nativeSelectionId)) {
+        for (const item of queue.items.filter(value => value.nativeSelectionId)) {
+          queue.block(item.id, 'batchImport.nativeUnavailable')
+        }
+        setError('batchImport.nativeUnavailable')
+        return
+      }
       queue.running = false
       queue.notify()
       await queue.start(async (item, snapshot) => {
@@ -287,7 +305,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
           return { status: 'blocked', issue: 'batchImport.persistentQueueUnavailable' }
         }
         if (itemReport.batch_import_receipts !== true) return { status: 'blocked', issue: 'batchImport.backendUpgradeRequired' }
-        const reason = submissionBlock(itemReport, !!item.subtitle, true, { source: 'file' })
+        const reason = submissionBlock(itemReport, !!item.subtitle || !!item.nativeSubtitleName, true, { source: 'file' })
         if (reason) return { status: 'blocked', issue: `batchImport.${reason}` }
         if (!queue.maySubmit()) return { status: 'blocked', issue: 'batchImport.paused' }
         if (!hasImportOperationRandom()) return { status: 'blocked', issue: 'batchImport.secureRandomUnavailable' }
@@ -362,11 +380,33 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
       setUploadProgress(previous => ({ ...previous, [item.id]: ratio }))
     }))
   }
+  const reselectLinkedSource = async (item: DurableQueueItem) => {
+    try {
+      const candidates = await pickNativeImportFiles()
+      if (!candidates.length) return
+      if (candidates.length !== 1) {
+        setError('batchImport.oneVideo')
+        await discardNativeImportSelections(candidates.map(candidate => candidate.selection_id))
+        return
+      }
+      setPersistentBusy(true)
+      try {
+        await linkNativeImportItem(item.id, candidates[0].selection_id)
+        await refreshQueue()
+      } finally {
+        setPersistentBusy(false)
+      }
+    } catch (cause) {
+      setError(errorText(cause))
+    }
+  }
   const remoteIssue = (issue: string) => {
     if (issue === 'restart_paused') return t('batchImport.restartPaused')
     if (issue === 'source_window_required') return t('batchImport.windowRequired')
     if (issue === 'transcription_not_ready') return t('batchImport.transcription')
     if (issue === 'queue_result_unknown') return t('batchImport.unknownHint')
+    if (issue === 'missing_source') return t('batchImport.sourceMissing')
+    if (issue === 'source_changed') return t('batchImport.sourceChanged')
     return issue
   }
   return <section className="ac-creative-import" aria-labelledby="batch-import-title">
@@ -411,6 +451,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
           <div className="batch-import-summary">
             <strong className="batch-import-name" title={item.file.name}>{item.file.name}</strong>
             <span className="batch-import-status" role="status">{t(`batchImport.status.${item.status}`)}{item.projectId && states[item.projectId] ? ` · ${t(`batchImport.production.${states[item.projectId]}`)}` : ''}</span>
+            {item.nativeSubtitleName && <small className="studio-muted">{t('batchImport.siblingSubtitle', { name: item.nativeSubtitleName })}</small>}
           </div>
           <div className="batch-import-controls">
             {editable(item) && <>
@@ -422,7 +463,10 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
               <label className="studio-link batch-import-subtitle" title={item.subtitle?.name}>{item.subtitle ? item.subtitle.name : t('batchImport.subtitle')}<input type="file" aria-label={t('batchImport.subtitle')} accept=".srt" onChange={event => { chooseSubtitle(item, event.target.files?.[0]); event.target.value = '' }} /></label>
               {item.subtitle && <Btn size="sm" onClick={() => queue.change(item.id, { subtitle: null })}>{t('batchImport.removeSubtitle')}</Btn>}
             </>}
-            {['waiting', 'blocked'].includes(item.status) && <Btn size="sm" onClick={() => queue.cancel(item.id)}>{t('batchImport.cancelItem')}</Btn>}
+            {['waiting', 'blocked'].includes(item.status) && <Btn size="sm" onClick={() => {
+              if (item.nativeSelectionId) void discardNativeImportSelections([item.nativeSelectionId])
+              queue.cancel(item.id)
+            }}>{t('batchImport.cancelItem')}</Btn>}
             {item.projectId && <Btn size="sm" onClick={() => { queue.pause(); navigate(`/project/${item.projectId}`) }}>{t('batchImport.project')}</Btn>}
           </div>
           {item.issue && <p className="studio-error batch-import-issue" role="alert">{t(item.issue)}</p>}
@@ -434,7 +478,10 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
         <Btn variant="cta" loading={queue.running || persistentBusy} disabled={!agreed || queue.running || persistentBusy || !queue.items.some(item => ['waiting', 'blocked'].includes(item.status))} onClick={() => void start()}>{t('batchImport.start')}</Btn>
         {queue.running && <Btn onClick={() => void pauseSubmission()}>{t('batchImport.pause')}</Btn>}
         <Btn disabled={queue.running || persistentBusy} onClick={() => navigate('/settings?section=ai&return_import=1')}>{t('batchImport.settings')}</Btn>
-        <Btn disabled={queue.running || persistentBusy} onClick={() => { queue.clear(); onClose() }}>{t('batchImport.clear')}</Btn>
+        <Btn disabled={queue.running || persistentBusy} onClick={() => {
+          void discardNativeImportSelections(queue.items.flatMap(item => item.nativeSelectionId ? [item.nativeSelectionId] : []))
+          queue.clear(); onClose()
+        }}>{t('batchImport.clear')}</Btn>
       </div>
     </div>}
     {remoteItems.length > 0 && <div className="studio-import-box batch-persistent-queue" data-testid="persistent-import-queue">
@@ -454,6 +501,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
             <strong title={item.name}>{item.name}</strong>
             <span role="status">{t(`batchImport.durable.${item.status}`)}</span>
             {uploadProgress[item.id] !== undefined && item.status === 'needs_source' && <small>{Math.round(uploadProgress[item.id] * 100)}%</small>}
+            {item.subtitle_origin === 'attached_sibling' && <small>{t('batchImport.siblingSubtitleBadge')}</small>}
           </div>
           {item.issue && <p className="studio-error" role="alert">{remoteIssue(item.issue)}</p>}
           <div className="batch-persistent-actions">
@@ -474,12 +522,15 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
                 <option value="first">{t('batchImport.windowFirst')}</option>
                 <option value="full">{t('batchImport.windowFull')}</option>
               </select>}
-            {['needs_source', 'blocked'].includes(item.status) &&
+            {['needs_source', 'missing_source', 'blocked'].includes(item.status) &&
               <label className="studio-link batch-reselect">{t('batchImport.reselect')}
                 <input type="file" accept="video/mp4,video/webm,video/quicktime,.mkv,.avi,.m4v,.flv,.ts,.mts,.m2ts,.mpg,.mpeg,.wmv"
                   disabled={persistentBusy} onChange={event => { void reselectRemoteSource(item, event.target.files?.[0]); event.target.value = '' }} />
               </label>}
-            {item.has_managed_source && !item.has_subtitle && ['blocked', 'ready'].includes(item.status) &&
+            {nativeDesktopAvailable() && ['needs_source', 'missing_source', 'blocked'].includes(item.status) &&
+              <Btn size="sm" disabled={persistentBusy} onClick={() => void reselectLinkedSource(item)}>{t('batchImport.reselectNative')}</Btn>}
+            {item.has_source && (item.status === 'uploading' || !item.has_subtitle) &&
+              ['blocked', 'ready', 'uploading'].includes(item.status) &&
               <label className="studio-link batch-reselect">{t('batchImport.subtitle')}
                 <input type="file" accept=".srt" disabled={persistentBusy}
                   onChange={event => {
@@ -488,7 +539,7 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
                     if (picked) void refreshAfterRemoteAction(() => studioApi.uploadImportQueueSubtitle(item.id, picked))
                   }} />
               </label>}
-            {['failed', 'partial', 'blocked'].includes(item.status) &&
+            {['failed', 'partial', 'blocked', 'missing_source'].includes(item.status) &&
               <Btn size="sm" disabled={persistentBusy} onClick={() => void refreshAfterRemoteAction(() => studioApi.retryImportQueueItem(item.id))}>{t('batchImport.retry')}</Btn>}
             {item.project_id &&
               <Btn size="sm" onClick={() => navigate(`/project/${item.project_id}`)}>{t('batchImport.project')}</Btn>}

@@ -742,7 +742,7 @@ def automatic(monkeypatch):
     monkeypatch.setattr(jobs, 'ensure_project_thumbnail', lambda _pid: None)
     monkeypatch.setattr(jobs, 'capture_studio_exception', lambda *a, **k: None)
     plan = {'mode': 'local', 'recommended_analysis': 'subtitle', 'preferences': {'goal': 'highlight'}, 'selected_goals': ['highlight']}
-    monkeypatch.setattr('backend.services.studio.planning.recommend', lambda *_: dict(plan))
+    monkeypatch.setattr('backend.services.studio.planning.recommend', lambda *_args, **_kwargs: dict(plan))
 
     def run(next_worker=True):
         jobs.inspect_project('auto', ImportOptions(auto_start=True, platforms=['douyin']))

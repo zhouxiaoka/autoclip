@@ -344,6 +344,8 @@ async function mount(server, override = {}) {
     'features/studio/overrides': { followOutputLeave: () => () => {} },
     'features/diagnostics/FailureHint': { __esModule: true, default: () => null },
     'analytics/flags': { flagEnabled: () => false, flagAssigned: () => false },
+    'analytics/lifecycle': { getRuntimeInfo: () => ({ version: 'test', os: 'windows', arch: 'x86_64', locale: 'zh' }) },
+    'desktop/sentry': { captureException() {}, captureStudioException() {}, classifyNativeDownloadError: () => 'unknown' },
     'analytics/studio': { trackLegacyEntry() {} },
     'analytics/posthog': { captureBusinessEvent: (event, props) => { events.push({ event, props }); return true }, isAnalyticsEnabled: () => true, onAnalyticsPreferenceChange() {} },
     'utils/apiConfig': { apiConfigManager: { isReady: () => true, getBaseUrl: () => '', addListener: () => () => {} } },
@@ -352,11 +354,12 @@ async function mount(server, override = {}) {
     'features/settings/modelDefaults': { syncFollowingCover: (s) => s },
   }
   const cache = new Map()
+  const relativeSourcePath = file => path.relative(SRC, file).split(path.sep).join('/')
   const load = file => {
     if (cache.has(file)) return cache.get(file)
     const exports = {}
     cache.set(file, exports)
-    const code = override[path.relative(SRC, file)] ?? fs.readFileSync(file, 'utf8')
+    const code = override[relativeSourcePath(file)] ?? fs.readFileSync(file, 'utf8')
     const out = ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true }, fileName: file }).outputText
     runInSandbox(out, { exports, module: { exports }, window, document: window.document, localStorage: window.localStorage, console, Promise,
       setTimeout, clearTimeout, URL, URLSearchParams, AbortController, Event: window.Event, Date, Math, JSON,
@@ -372,7 +375,7 @@ async function mount(server, override = {}) {
           return { default: data, __esModule: true }
         }
         if (!id.startsWith('.')) throw new Error('Unexpected dependency: ' + id)
-        const abs = path.resolve(path.dirname(file), id), key = path.relative(SRC, abs)
+        const abs = path.resolve(path.dirname(file), id), key = relativeSourcePath(abs)
         if (key in stubs) return stubs[key]
         const hit = ['.ts', '.tsx'].map(ext => abs + ext).find(f => fs.existsSync(f))
         if (!hit) throw new Error('Unresolved: ' + id)

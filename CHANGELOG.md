@@ -7,7 +7,8 @@
 
 ## [未发布]
 
-_（本周尚无改动）_
+- **Desktop native local imports**: Tauri file selection and observed native drops issue short-lived opaque tokens for every supported local video format, match sibling `.srt` files case-insensitively, preserve attached subtitles across re-runs, and serialize queue custody changes without copying multi-gigabyte source files.
+- **桌面端本地原片导入**：Tauri 原生文件选择与实际观测到的系统拖放签发短期 opaque token，支持全部现有视频格式并原地引用素材，自动匹配同目录同名字幕，重做时保留外部字幕，串行化队列交接且不再复制超大源文件。
 
 ## [1.7.3] - 2026-12-10
 

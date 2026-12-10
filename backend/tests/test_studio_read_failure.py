@@ -512,7 +512,7 @@ def inert_worker_services(project, monkeypatch):
             'recommended_analysis': 'subtitle', 'overrides': {}, 'mode': 'fixture'}
     monkeypatch.setattr(jobs, '_prepare_speaker_framing', lambda *a: None)
     monkeypatch.setattr(jobs, 'ensure_project_thumbnail', lambda *a: None)
-    monkeypatch.setattr(planning, 'recommend', lambda *a: deepcopy(plan))
+    monkeypatch.setattr(planning, 'recommend', lambda *a, **k: deepcopy(plan))
     monkeypatch.setattr(intelligence, 'ready', lambda: True)
     monkeypatch.setattr(intelligence, '_probe', lambda *a: {'duration': 1})
     monkeypatch.setattr(jobs, 'analyze', lambda video, prefs, stage, *a: (stage('Synthetic analysis') or [], {}))

@@ -202,16 +202,11 @@ class TextProcessor:
         return chunks
 
     @staticmethod
-    def has_usable_srt(path: Path | None) -> bool:
+    def has_usable_srt(path: Path | None, duration: float | None = None) -> bool:
         """A file is usable only with a parsed, nonempty cue and a positive time span."""
-        if path is None or not Path(path).is_file():
-            return False
-        for cue in TextProcessor.parse_srt(Path(path)):
-            start = pysrt.SubRipTime.from_string(cue['start_time']).ordinal
-            end = pysrt.SubRipTime.from_string(cue['end_time']).ordinal
-            if cue['text'].strip() and 0 <= start < end:
-                return True
-        return False
+        from backend.services.studio.subtitle_codec import has_usable_subtitle
+
+        return has_usable_subtitle(path, duration=duration)
 
     @staticmethod
     def parse_srt(srt_path: Path) -> List[Dict]:
@@ -233,20 +228,10 @@ class TextProcessor:
             return []
 
         try:
-            # Let pysrt detect a byte order mark before falling back to UTF-8, then common legacy encodings.
-            try:
-                subs = pysrt.open(str(srt_path))
-            except UnicodeDecodeError:
-                subs = None
-                for enc in ("gb18030", "cp1252", "latin-1"):
-                    try:
-                        subs = pysrt.open(str(srt_path), encoding=enc)
-                        break
-                    except UnicodeDecodeError:
-                        continue
-                if subs is None:
-                    raise
+            from backend.services.studio.subtitle_codec import read_subtitle
 
+            inspection = read_subtitle(srt_path)
+            subs = pysrt.from_string(inspection.canonical_bytes.decode("utf-8"))
             from backend.services.studio.bilingual_srt import split_bilingual_srt_lines
 
             subtitles = []

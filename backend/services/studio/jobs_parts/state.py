@@ -44,16 +44,11 @@ def source(project_id):
 def _project_has_subtitle(project_id):
     _j = jobs_facade()
     try:
-        video = _j.source(project_id)
-        if video is not None and (video.parent / 'input.srt').is_file():
-            return True
+        from backend.services.studio import source_resolver
+
+        return source_resolver.resolve_subtitle(project_id, source(project_id)) is not None
     except Exception as exc:  # noqa: BLE001 - missing source is just "no subtitle yet"
         logger.debug('source subtitle probe failed (%s)', type(exc).__name__)
-    try:
-        root = _j.store.directory(project_id)
-        return (root / 'input.srt').is_file()
-    except Exception as exc:  # noqa: BLE001
-        logger.debug('project root subtitle probe failed (%s)', type(exc).__name__)
         return False
 
 
