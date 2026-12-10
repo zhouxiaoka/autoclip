@@ -1,0 +1,215 @@
+{
+  "platform": "windows-x64",
+  "version": "1.7.3",
+  "commit": "779fc7f513be414a678463d1be82961cf2bae68e",
+  "build_run_id": 48601906681,
+  "package_sha256": "f5fc02782eda81c580ec859cf52c59c2116756a8ca5087a178003603cb0f10bf",
+  "native_binary_sha256": "c5f8a4c71740aa6460204e652f55baa9b61b9eed4d3507ff01830f55d9c80ccd",
+  "signpath_test_signing_subject": "CN=Test certificate for 'AutoClip [OSS]'",
+  "installer_upgrade": {
+    "silent_exit_code": 0,
+    "binary_changed_over_previous": true,
+    "session2_live_health": {
+      "status": "ok",
+      "mode": "desktop",
+      "version": "1.7.3"
+    },
+    "session2_gui_processes": {
+      "autoclip_desktop": 1,
+      "msedgewebview2": 12
+    },
+    "session2_home_gui_14px_icons_verified": true,
+    "session2_clean_close_orphans": {
+      "desktop_after": 0,
+      "autoclip_orphans_after": 0
+    }
+  },
+  "started_at": "2026-12-10T18:14:43Z",
+  "finished_at": "2026-12-10T18:25:58Z",
+  "live_endpoints": {
+    "ytdlp_status_http": 200,
+    "ytdlp_active_version": "2026.12.06",
+    "publish_connectors_http": 200,
+    "import_queue_http": 200,
+    "retired_collections_http": 404,
+    "asr_catalog_http": 200,
+    "asr_catalog_has_large_v3_turbo": true,
+    "studio_capabilities_http": 200,
+    "studio_capabilities_language_count": 21,
+    "studio_readiness_http": 200,
+    "settings_labs_http": 200,
+    "settings_labs_payload": {
+      "automotion_enabled": false,
+      "style_clone_enabled": false,
+      "labs_ui_forced": false
+    }
+  },
+  "real_cases": {
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:14:48Z",
+      "existing_connections": 1,
+      "privacy_opt_out_persisted": true
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:14:48Z",
+      "privacy_response": {
+        "crash_reports": false
+      },
+      "analytics_consent_response": {
+        "enabled": false
+      }
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:14:48Z",
+      "invalid_key_error_type": "invalid_key"
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:14:49Z",
+      "provider": "dashscope",
+      "analysis_model": "qwen-plus",
+      "asr_model": "qwen-audio-3.1-asr-flash",
+      "vision_model": "qwen4-max",
+      "probe_kind": "quick",
+      "blank_key_resave_preserved": true
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:23:26Z",
+      "elapsed_sec": 516.7,
+      "provider": "dashscope",
+      "model": "qwen-plus",
+      "input": "bundled 23.976fps example spoken MP4 + SRT + HTML template interview_zh + burned captions + brand_outro=true (Chinese/space filename)",
+      "draft_count": 10,
+      "v173_live_features": {
+        "apply_caption_style_http": 200,
+        "subtitles_srt_http": 200,
+        "subtitles_srt_bytes": 753,
+        "clean_video_http": 200,
+        "clean_video_probe": {
+          "bytes": 2932227,
+          "width": 960,
+          "height": 540,
+          "r_frame_rate": "24000/1001",
+          "avg_frame_rate": "24000/1001",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 48.8,
+          "decode_errors": 0
+        },
+        "post_regenerate_ja_http": 200,
+        "source_preview_http": 200,
+        "nle_edl_export_http": 200
+      },
+      "mp4": {
+        "bytes": 9507820,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "7192000/299659",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 37.49,
+        "decode_errors": 0
+      }
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:24:33Z",
+      "elapsed_sec": 66.8,
+      "provider": "dashscope",
+      "asr_model": "qwen-audio-3.1-asr-flash",
+      "analysis_model": "qwen-plus",
+      "input": "45s spoken MP4 without SRT",
+      "mp4": {
+        "bytes": 9539280,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "7216000/300659",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 37.61,
+        "decode_errors": 0
+      }
+    },
+    "link_import": {
+      "status": "blocked_datacenter_ip",
+      "completed_at": "2026-12-10T18:24:37Z",
+      "elapsed_sec": 4.3,
+      "error_code": "source_blocked"
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:25:58Z",
+      "elapsed_sec": 81.3,
+      "provider": "dashscope",
+      "model": "qwen4-max",
+      "input": "45s silent MP4 with allow_send_frame=true",
+      "mp4": {
+        "bytes": 2336616,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "1976000/82323",
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 10.29,
+        "decode_errors": 0
+      }
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:25:58Z",
+      "outputs": {
+        "local_with_subtitles": {
+          "bytes": 9507820,
+          "width": 1080,
+          "height": 1920,
+          "r_frame_rate": "24/1",
+          "avg_frame_rate": "7192000/299659",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 37.49,
+          "decode_errors": 0
+        },
+        "clean_source_video": {
+          "bytes": 2932227,
+          "width": 960,
+          "height": 540,
+          "r_frame_rate": "24000/1001",
+          "avg_frame_rate": "24000/1001",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 48.8,
+          "decode_errors": 0
+        },
+        "local_without_subtitles": {
+          "bytes": 9539280,
+          "width": 1080,
+          "height": 1920,
+          "r_frame_rate": "24/1",
+          "avg_frame_rate": "7216000/300659",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 37.61,
+          "decode_errors": 0
+        },
+        "visual_generation": {
+          "bytes": 2336616,
+          "width": 1080,
+          "height": 1920,
+          "r_frame_rate": "24/1",
+          "avg_frame_rate": "1976000/82323",
+          "video_codec": "h264",
+          "audio_codec": null,
+          "duration_sec": 10.29,
+          "decode_errors": 0
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,172 @@
+{
+  "version": "1.7.3",
+  "commit": "779fc7f513be414a678463d1be82961cf2bae68e",
+  "build_run_id": 48601906681,
+  "macos_v173_pillars": {
+    "p1_bilingual_subtitles_d855_1025": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:18:45Z",
+      "zh_en_split_ok": true,
+      "rtl_detection_ok": true
+    },
+    "p2_caption_appearance_and_editorial_safe_zone_1027_1026": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:18:45Z",
+      "css_len": 325,
+      "packaging_render_wired": true
+    },
+    "p3_clean_source_export_and_batch_caption_sync_999_1027": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:18:46Z",
+      "apply_caption_style_route_ok": true,
+      "subtitles_srt_route_ok": true,
+      "clean_video_route_ok": true
+    },
+    "p4_one_key_capability_router_and_overview_1022_1029": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:18:46Z",
+      "ai_model_settings_module_ok": true
+    },
+    "p5_python_fastapi_ba_and_b7_regressions_1034_1019": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:18:46Z",
+      "confirm_plan_ba_sanitized_ok": true,
+      "preferences_language": "zh"
+    },
+    "p6_reliability_waves_1_to_3_1011_1014_1021": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:18:46Z",
+      "render_export_module_ok": true
+    },
+    "p7_editorial_v2_no_numpy_and_21_lang_registry": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:18:46Z",
+      "portable_numpy_preinstalled": false,
+      "language_count": 21,
+      "yt_shorts_source_zh_preserved": true
+    },
+    "p8_labs_fail_closed_and_automotion_lazy_load": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:18:46Z",
+      "studio_labs_visible_default": false,
+      "automotion_lazy_import_ok": true
+    },
+    "p9_slim_waves_16_to_20_and_pr976_framing_guard": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:18:46Z",
+      "modular_parts_imported_ok": true,
+      "main_process_cv2_not_imported": true
+    }
+  },
+  "windows_v173_pillars": {
+    "p1_bilingual_subtitles_d855_1025": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:14:45Z",
+      "zh_en_split_ok": true,
+      "rtl_detection_ok": true
+    },
+    "p2_caption_appearance_and_editorial_safe_zone_1027_1026": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:14:45Z",
+      "css_len": 325,
+      "packaging_render_wired": true
+    },
+    "p3_clean_source_export_and_batch_caption_sync_999_1027": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:14:48Z",
+      "apply_caption_style_route_ok": true,
+      "subtitles_srt_route_ok": true,
+      "clean_video_route_ok": true
+    },
+    "p4_one_key_capability_router_and_overview_1022_1029": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:14:48Z",
+      "ai_model_settings_module_ok": true
+    },
+    "p5_python_fastapi_ba_and_b7_regressions_1034_1019": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:14:48Z",
+      "confirm_plan_ba_sanitized_ok": true,
+      "preferences_language": "zh"
+    },
+    "p6_reliability_waves_1_to_3_1011_1014_1021": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:14:48Z",
+      "render_export_module_ok": true
+    },
+    "p7_editorial_v2_no_numpy_and_21_lang_registry": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:14:48Z",
+      "portable_numpy_preinstalled": false,
+      "language_count": 21,
+      "yt_shorts_source_zh_preserved": true
+    },
+    "p8_labs_fail_closed_and_automotion_lazy_load": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:14:48Z",
+      "studio_labs_visible_default": false,
+      "automotion_lazy_import_ok": true
+    },
+    "p9_slim_waves_16_to_20_and_pr976_framing_guard": {
+      "status": "passed",
+      "completed_at": "2026-12-10T18:14:48Z",
+      "modular_parts_imported_ok": true,
+      "main_process_cv2_not_imported": true
+    }
+  },
+  "macos_gatekeeper_notarization_1028_1036": {
+    "codesign_verify_deep_strict": "passed",
+    "spctl_dmg_assessment": "accepted (source=Notarized Developer ID)",
+    "spctl_app_with_quarantine_xattr": "accepted (source=Notarized Developer ID, zero xattr -cr)",
+    "stapler_validate_dmg": "The validate action worked",
+    "stapler_validate_app": "The validate action worked (DeveloperIDTicket)",
+    "signing_authority": "Developer ID Application: Xiaozhou Zhou (2PJWU8S6C7)"
+  },
+  "pr1046_dual_platform_ui_css_polish": {
+    "macos_home_icons_and_download_split_verified": true,
+    "windows_session2_home_icons_verified": true,
+    "download_split_menu_3_options_verified": true
+  },
+  "live_v173_endpoints_dual_platform": {
+    "macos": {
+      "apply_caption_style_http": 200,
+      "subtitles_srt_http": 200,
+      "subtitles_srt_bytes": 668,
+      "clean_video_http": 200,
+      "clean_video_probe": {
+        "bytes": 2929074,
+        "width": 960,
+        "height": 540,
+        "r_frame_rate": "24000/1001",
+        "avg_frame_rate": "24000/1001",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 48.8,
+        "decode_errors": 0
+      },
+      "post_regenerate_ja_http": 200,
+      "source_preview_http": 200,
+      "nle_edl_export_http": 200
+    },
+    "windows": {
+      "apply_caption_style_http": 200,
+      "subtitles_srt_http": 200,
+      "subtitles_srt_bytes": 753,
+      "clean_video_http": 200,
+      "clean_video_probe": {
+        "bytes": 2932227,
+        "width": 960,
+        "height": 540,
+        "r_frame_rate": "24000/1001",
+        "avg_frame_rate": "24000/1001",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 48.8,
+        "decode_errors": 0
+      },
+      "post_regenerate_ja_http": 200,
+      "source_preview_http": 200,
+      "nle_edl_export_http": 200
+    }
+  }
+}
