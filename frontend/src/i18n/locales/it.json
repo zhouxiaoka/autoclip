@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "Sottotitoli della piattaforma prima · Locale su richiesta",
   "settings.overview.cover_ai": "Copertina · Immagine IA pronta",
   "settings.overview.cover_local_frame": "Copertina · Fotogramma video locale",
-  "settings.overview.advanced_custom_models": "Avanzate: personalizza i modelli per fase"
+  "settings.overview.advanced_custom_models": "Avanzate: personalizza i modelli per fase",
+  "studio.subtitle_mode.keep_original": "Mantieni la riga originale (bilingue)",
+  "studio.subtitle_mode.bilingual_toggle": "Sottotitoli bilingue"
 }

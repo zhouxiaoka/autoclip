@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "प्लेटफ़ॉर्म सबटाइटल पहले · ज़रूरत पर लोकल",
   "settings.overview.cover_ai": "कवर डिज़ाइन · AI इमेज तैयार",
   "settings.overview.cover_local_frame": "कवर डिज़ाइन · लोकल वीडियो फ़्रेम",
-  "settings.overview.advanced_custom_models": "उन्नत: प्रत्येक चरण के लिए मॉडल कस्टमाइज़ करें"
+  "settings.overview.advanced_custom_models": "उन्नत: प्रत्येक चरण के लिए मॉडल कस्टमाइज़ करें",
+  "studio.subtitle_mode.keep_original": "मूल पंक्ति साथ रखें (द्विभाषी उपशीर्षक)",
+  "studio.subtitle_mode.bilingual_toggle": "द्विभाषी उपशीर्षक"
 }

@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "Utamakan subtitle platform · Lokal sesuai kebutuhan",
   "settings.overview.cover_ai": "Desain sampul · Gambar AI siap",
   "settings.overview.cover_local_frame": "Desain sampul · Bingkai video lokal",
-  "settings.overview.advanced_custom_models": "Lanjutan: sesuaikan model per langkah"
+  "settings.overview.advanced_custom_models": "Lanjutan: sesuaikan model per langkah",
+  "studio.subtitle_mode.keep_original": "Simpan teks asli (subtitle dwibahasa)",
+  "studio.subtitle_mode.bilingual_toggle": "Subtitle dwibahasa"
 }

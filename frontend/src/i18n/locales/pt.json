@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "Legendas da plataforma primeiro · Local sob demanda",
   "settings.overview.cover_ai": "Capa · Imagem IA pronta",
   "settings.overview.cover_local_frame": "Capa · Quadro de vídeo local",
-  "settings.overview.advanced_custom_models": "Avançado: personalizar modelos por etapa"
+  "settings.overview.advanced_custom_models": "Avançado: personalizar modelos por etapa",
+  "studio.subtitle_mode.keep_original": "Manter texto original (bilíngue)",
+  "studio.subtitle_mode.bilingual_toggle": "Legendas bilíngues"
 }

@@ -14,6 +14,7 @@ import {
   shotIndexAt,
 } from '../types'
 import { isBuiltinTemplate } from '../editingStyle'
+import { hasBilingualCapability } from '../bilingualSrt'
 import { posterForTemplate } from '../editingStyleMedia'
 import {
   installRemoteTemplate,
@@ -156,6 +157,8 @@ export default function EditorInspector({
   const fullTranscript = transcriptMode === 'full'
   const orderedCues = useMemo(() => cuesInPlaybackOrder(displayCues, draft.scenes), [displayCues, draft.scenes])
   const stripPunctuation = Boolean(draft.strip_caption_punctuation)
+  const showBilingualToggle = hasBilingualCapability(draft, cues)
+  const bilingualOn = draft.subtitle_mode === 'bilingual'
   const transcriptText = useMemo(() => formatTranscriptText(orderedCues, stripPunctuation), [orderedCues, stripPunctuation])
   const transcriptValue = transcriptInput ?? transcriptText
 
@@ -433,6 +436,16 @@ export default function EditorInspector({
                   }}
                 />
               </Row>
+              {showBilingualToggle && (
+                <Row label={t('studio.subtitle_mode.bilingual_toggle')}>
+                  <Switch
+                    size="small"
+                    checked={bilingualOn}
+                    aria-label={t('studio.subtitle_mode.bilingual_toggle')}
+                    onChange={checked => patch({ subtitle_mode: checked ? 'bilingual' : 'single' })}
+                  />
+                </Row>
+              )}
               <Row label={t('studio.workbench.strip_caption_punctuation')}>
                 <Switch
                   size="small"

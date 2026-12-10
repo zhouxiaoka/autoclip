@@ -4,6 +4,7 @@ import { Btn, Segmented } from '../../../ui'
 import { studioApi, exportPoster, type SourcePreview } from '../api'
 import TitleArtwork from '../TitleArtwork'
 import { isArtworkStyle } from '../titlePresets'
+import { cueSecondaryText } from '../bilingualSrt'
 import { CropPoint, Draft, RenderJob, Scene, SubtitleCue, cropAt, frameModeAt } from '../types'
 import { type EditorPreviewMode } from './useEditorPlayback'
 import { withoutEndingPunctuation } from './virtualTimeline'
@@ -95,10 +96,21 @@ export default function EditorStage({
 
   const preparingPreview = sourcePreview.status === 'queued' || sourcePreview.status === 'running'
   const artworkStyle = isArtworkStyle(draft.title_style)
-  const activeCaption = previewCues
-    .filter(cue => cue.start <= currentTime && currentTime < cue.end)
+  const activeCaptionCues = previewCues.filter(cue => cue.start <= currentTime && currentTime < cue.end)
+  const activeCaption = activeCaptionCues
     .map(cue => draft.strip_caption_punctuation ? withoutEndingPunctuation(cue.text) : cue.text)
     .join('\n')
+  const activeSecondaryCaption = draft.subtitle_mode === 'bilingual'
+    ? activeCaptionCues
+      .map(cue => {
+        const primary = (draft.strip_caption_punctuation ? withoutEndingPunctuation(cue.text) : cue.text).trim()
+        const rawSec = cueSecondaryText(cue)
+        const sec = (draft.strip_caption_punctuation ? withoutEndingPunctuation(rawSec) : rawSec).trim()
+        return sec && sec !== primary ? sec : ''
+      })
+      .filter(Boolean)
+      .join('\n')
+    : ''
   const shotMode = frameModeAt(scene, currentTime)
   const currentCropX = cropAt(scene, currentTime, draft.crop_x ?? 0.5)
   const canDragCrop = cropping && shotMode !== 'fit' && !!scene
@@ -272,8 +284,11 @@ export default function EditorStage({
             />
 
             {subtitlesOn && activeCaption && (
-              <div className={`studio-caption-overlay studio-caption studio-caption--${draft.subtitle_style || 'clean'}`}>
-                {activeCaption}
+              <div className={`studio-caption-overlay studio-caption studio-caption--${draft.subtitle_style || 'clean'}${activeSecondaryCaption ? ' studio-caption--bilingual' : ''}`}>
+                <div className="studio-caption-primary">{activeCaption}</div>
+                {activeSecondaryCaption && (
+                  <div className="studio-caption-secondary">{activeSecondaryCaption}</div>
+                )}
               </div>
             )}
 

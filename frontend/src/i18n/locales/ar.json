@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "ترجمة المنصة أولاً · محلي عند الحاجة",
   "settings.overview.cover_ai": "تصميم الغلاف · صور الذكاء الاصطناعي جاهزة",
   "settings.overview.cover_local_frame": "تصميم الغلاف · إطار فيديو محلي",
-  "settings.overview.advanced_custom_models": "متقدم: تخصيص النماذج لكل خطوة"
+  "settings.overview.advanced_custom_models": "متقدم: تخصيص النماذج لكل خطوة",
+  "studio.subtitle_mode.keep_original": "الاحتفاظ بالنص الأصلي (ترجمة ثنائية اللغة)",
+  "studio.subtitle_mode.bilingual_toggle": "ترجمة ثنائية اللغة"
 }

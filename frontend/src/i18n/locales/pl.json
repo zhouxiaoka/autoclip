@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "Najpierw napisy platformy · Lokalnie na żądanie",
   "settings.overview.cover_ai": "Okładka · Obrazy AI gotowe",
   "settings.overview.cover_local_frame": "Okładka · Lokalna klatka wideo",
-  "settings.overview.advanced_custom_models": "Zaawansowane: dostosuj modele na etap"
+  "settings.overview.advanced_custom_models": "Zaawansowane: dostosuj modele na etap",
+  "studio.subtitle_mode.keep_original": "Zachowaj oryginał (napisy dwujęzyczne)",
+  "studio.subtitle_mode.bilingual_toggle": "Napisy dwujęzyczne"
 }

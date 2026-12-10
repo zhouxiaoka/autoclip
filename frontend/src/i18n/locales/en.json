@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "Platform subtitles first · Local on demand",
   "settings.overview.cover_ai": "Cover design · AI image ready",
   "settings.overview.cover_local_frame": "Cover design · Local video frame",
-  "settings.overview.advanced_custom_models": "Advanced: customize models per step"
+  "settings.overview.advanced_custom_models": "Advanced: customize models per step",
+  "studio.subtitle_mode.keep_original": "Keep original line (bilingual)",
+  "studio.subtitle_mode.bilingual_toggle": "Bilingual captions"
 }

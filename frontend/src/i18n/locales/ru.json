@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "Сначала субтитры платформы · Локально по запросу",
   "settings.overview.cover_ai": "Обложка · ИИ-генерация готова",
   "settings.overview.cover_local_frame": "Обложка · Локальный кадр видео",
-  "settings.overview.advanced_custom_models": "Расширенные: настроить модели по этапам"
+  "settings.overview.advanced_custom_models": "Расширенные: настроить модели по этапам",
+  "studio.subtitle_mode.keep_original": "Сохранить оригинал (двуязычные субтитры)",
+  "studio.subtitle_mode.bilingual_toggle": "Двуязычные субтитры"
 }

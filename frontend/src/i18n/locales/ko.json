@@ -2984,5 +2984,7 @@
   "settings.overview.transcription_local": "플랫폼 자막 우선 · 필요 시 로컬",
   "settings.overview.cover_ai": "커버 제작 · AI 이미지 준비됨",
   "settings.overview.cover_local_frame": "커버 제작 · 로컬 영상 프레임",
-  "settings.overview.advanced_custom_models": "고급: 단계별 모델 사용자 지정"
+  "settings.overview.advanced_custom_models": "고급: 단계별 모델 사용자 지정",
+  "studio.subtitle_mode.keep_original": "원문 함께 표시(이중 자막)",
+  "studio.subtitle_mode.bilingual_toggle": "이중 자막"
 }

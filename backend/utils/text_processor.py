@@ -247,14 +247,21 @@ class TextProcessor:
                 if subs is None:
                     raise
 
+            from backend.services.studio.bilingual_srt import split_bilingual_srt_lines
+
             subtitles = []
             for sub in subs:
-                subtitles.append({
+                raw_text = sub.text.strip()
+                primary, secondary = split_bilingual_srt_lines(raw_text)
+                entry = {
                     'start_time': str(sub.start),
                     'end_time': str(sub.end),
-                    'text': sub.text.strip(),
+                    'text': primary,
                     'index': sub.index
-                })
+                }
+                if secondary:
+                    entry['source_text'] = secondary
+                subtitles.append(entry)
 
             if not subtitles:
                 logger.warning(f"成功打开SRT文件但未能解析出任何字幕内容: {srt_path}")
