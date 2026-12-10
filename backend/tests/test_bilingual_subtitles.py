@@ -469,3 +469,17 @@ def test_wrapped_latin_cue_inside_a_two_script_srt_keeps_both_lines(tmp_path):
 
     assert [entry.get('source_text') for entry in entries] == ['车站在哪里？', None, '就在公园后面。']
     assert entries[1]['text'] == 'That is the\nway to do it.'
+
+
+def test_latin_share_counts_two_line_cues_even_when_the_cue_rule_misses_them(tmp_path):
+    # Three-line English cues cannot be split, so they must not vote for a second language.
+    english = ['We are visiting the town of\nPeña, España.', *['We are here\nwith our friends\ntoday.'] * 3, *['Hello.'] * 12]
+    entries = TextProcessor.parse_srt(_write_srt(tmp_path / 'name.srt', english))
+    assert [entry['text'] for entry in entries] == english
+    assert not any('source_text' in entry for entry in entries)
+
+    # The cue rule recognizes one of these five pairs. The other short lines still count as two languages.
+    pairs = ['This is the house that we bought.\nEsta es la casa que compramos, ¿no?',
+             'Yes.\nSí.', 'Maybe.\nQuizás.', 'Look!\n¡Mira!', 'Run!\n¡Corre!']
+    entries = TextProcessor.parse_srt(_write_srt(tmp_path / 'pairs.srt', pairs))
+    assert entries[0]['source_text'] == 'Esta es la casa que compramos, ¿no?'

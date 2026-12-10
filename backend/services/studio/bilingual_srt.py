@@ -251,11 +251,14 @@ def split_bilingual_srt_cues(raw_texts: Sequence[str]) -> list[tuple[str, str | 
     latin_is_bilingual = _are_two_latin_languages(
         [lines[0] for lines in two_line_latin], [lines[1] for lines in two_line_latin],
     )
+    # Short pairs such as ``Yes.`` / ``Sí.`` count although the per-cue rule misses them. Latin cues
+    # of three or more lines do not: that rule never splits them, so they show only wrapping.
     bilingual_cues = {
-        index for index in cue_lines
-        if (latin_is_bilingual if index in latin_cues else splits[index][1])
+        index for index, lines in cue_lines.items()
+        if (latin_is_bilingual and len(lines) == 2 if index in latin_cues else splits[index][1])
     }
-    # 25% of all cues is also where has_bilingual_entries draws the line.
+    # An exact quarter. has_bilingual_entries rounds down, which would let a single product name
+    # on its own line make a Korean or Chinese file of five to seven cues bilingual.
     if len(bilingual_cues) * 4 < len(texts) or len(bilingual_cues) * 2 < len(cue_lines):
         bilingual_cues = set()
     return [split if index in bilingual_cues else (texts[index], None) for index, split in enumerate(splits)]
