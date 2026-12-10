@@ -1,0 +1,27 @@
+{
+  "id": "gaming",
+  "display_name": "游戏高光 / 电竞解说 (Gaming)",
+  "description": "以视觉事件和音频爆点驱动，短节奏推镜 + 极轻数据/战绩卡，不遮挡核心操作区",
+  "asl_range_sec": [1.8, 3.6],
+  "max_continuous_talking_head_sec": [4.0, 7.0],
+  "cut_timing_mode": "pause_snap",
+  "j_cut_lead_range_ms": [0.0, 60.0],
+  "hard_cut_min_ratio": 0.94,
+  "face_first_sacred_enabled": true,
+  "broll_max_share": 0.18,
+  "single_camera_broll_cap": 0.10,
+  "max_interventions_per_45s": 6,
+  "adaptive_luma_enabled": true,
+  "broll_darken_when_source_luma_above": 115.0,
+  "broll_target_luma_delta": -14.0,
+  "sfx_style": "micro_foley",
+  "max_sfx_per_45s": 4,
+  "block_weights": {
+    "inframe_card": 0.28,
+    "doc_highlight": 0.06,
+    "data_motion": 0.26,
+    "dynamic_broll": 0.10,
+    "clean_face_cut": 0.30
+  },
+  "signal_triggers": ["visual_events", "audio_peaks"]
+}

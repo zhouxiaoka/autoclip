@@ -172,6 +172,60 @@ def build_default_proposals(
     return proposals
 
 
+def _hydrate_generative_broll_specs(
+    specs: list[BlockSpec],
+    *,
+    aspect: AspectMode,
+    provider_id: str,
+    budget: Any | None = None,
+    cache_dir: Path | None = None,
+) -> list[BlockSpec]:
+    """Resolve optional ``broll_prompt`` specs through the provider-agnostic VideoGenRouter.
+
+    Never hardcodes any vendor; on missing provider/credentials/budget/error, leaves
+    ``broll_path`` unset so ``AutoMotionOrchestrator`` skips B-Roll cleanly and composes
+    pure-local cinema blocks without failing.
+    """
+    import backend.services.video_gen.providers  # noqa: F401, PLC0415
+    from backend.services.video_gen import VideoGenRouter  # noqa: PLC0415
+
+    router = VideoGenRouter()
+    hydrated: list[BlockSpec] = []
+    for spec in specs:
+        if spec.kind != "dynamic_broll" or spec.params.get("broll_path"):
+            hydrated.append(spec)
+            continue
+        prompt = str(spec.params.get("broll_prompt") or "").strip()
+        if not prompt:
+            hydrated.append(spec)
+            continue
+        duration_sec = max(4, min(10, int(round(spec.duration))))
+        broll_path = router.try_generate_broll(
+            prompt,
+            duration_sec=duration_sec,
+            ratio=aspect,
+            resolution=str(spec.params.get("broll_resolution") or "768p"),
+            provider_id=provider_id,
+            model=spec.params.get("broll_model"),
+            cache_dir=cache_dir,
+            budget=budget,
+        )
+        next_params = dict(spec.params)
+        if broll_path is not None:
+            next_params["broll_path"] = str(broll_path)
+        hydrated.append(
+            BlockSpec(
+                kind=spec.kind,
+                start=spec.start,
+                end=spec.end,
+                params=next_params,
+                j_cut_lead_sec=spec.j_cut_lead_sec,
+                l_cut_lag_sec=spec.l_cut_lag_sec,
+            )
+        )
+    return hydrated
+
+
 @dataclass
 class AutoMotionV10RunResult:
     approved_artifacts: list[LayerArtifact] = field(default_factory=list)
@@ -205,6 +259,8 @@ class AutoMotionV10Engine:
         burn_captions: bool = True,
         profile_id: str | None = None,
         proposed_specs: list[BlockSpec] | None = None,
+        broll_provider_id: str | None = None,
+        broll_budget: Any | None = None,
     ) -> AutoMotionV10RunResult:
         del language, render_timeline_sheet  # reserved for interface parity
 
@@ -237,6 +293,14 @@ class AutoMotionV10Engine:
             if proposed_specs is not None
             else build_default_proposals(signals, title=title)
         )
+        if broll_provider_id:
+            specs = _hydrate_generative_broll_specs(
+                specs,
+                aspect=aspect,
+                provider_id=broll_provider_id,
+                budget=broll_budget,
+                cache_dir=resolved_work_dir / "broll_cache",
+            )
         plan = self._orchestrator.plan(profile, signals, specs, aspect=aspect)
         if not plan.accepted_specs:
             return AutoMotionV10RunResult(

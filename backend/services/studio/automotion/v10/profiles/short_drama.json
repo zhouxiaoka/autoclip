@@ -1,0 +1,27 @@
+{
+  "id": "short_drama",
+  "display_name": "短剧 / 剧情反转 (Short Drama)",
+  "description": "人物表演神圣不可侵犯，高密度情绪窗保护，极低图文干扰，仅在悬念转折处做呼吸推镜与氛围切镜",
+  "asl_range_sec": [2.2, 4.5],
+  "max_continuous_talking_head_sec": [8.0, 14.0],
+  "cut_timing_mode": "j_l_cut_breath",
+  "j_cut_lead_range_ms": [160.0, 320.0],
+  "hard_cut_min_ratio": 0.95,
+  "face_first_sacred_enabled": true,
+  "broll_max_share": 0.22,
+  "single_camera_broll_cap": 0.12,
+  "max_interventions_per_45s": 4,
+  "adaptive_luma_enabled": true,
+  "broll_darken_when_source_luma_above": 98.0,
+  "broll_target_luma_delta": -20.0,
+  "sfx_style": "interview_breath",
+  "max_sfx_per_45s": 3,
+  "block_weights": {
+    "inframe_card": 0.12,
+    "doc_highlight": 0.06,
+    "data_motion": 0.02,
+    "dynamic_broll": 0.25,
+    "clean_face_cut": 0.55
+  },
+  "signal_triggers": ["visual_events", "asr_cues", "audio_peaks"]
+}
