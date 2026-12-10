@@ -3018,5 +3018,12 @@
   "studio.clean_export.more_downloads": "More download options",
   "studio.clean_export.download_packaged": "Download packaged video",
   "studio.clean_export.download_clean_source": "Download clean clip (no template or captions)",
-  "studio.clean_export.download_srt": "Download subtitles (.srt)"
+  "studio.clean_export.download_srt": "Download subtitles (.srt)",
+  "settings.overview.connect_new_provider": "+ Підключити нового провайдера…",
+  "settings.overview.current_provider_badge": "Поточний",
+  "settings.overview.switched_provider": "Основного провайдера перемкнено на {{provider}}",
+  "settings.providers.switch_to_use": "Вибрати",
+  "settings.providers.set_as_default_provider": "Зробити основним провайдером після успішного тесту",
+  "obs.connection_details": "Параметри підключення (порт і пароль)",
+  "obs.auto_uses_connected_provider": "Використовує підключеного провайдера з «Провайдери та моделі» для автоматичної нарізки після ефіру."
 }

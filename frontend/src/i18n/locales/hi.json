@@ -3018,5 +3018,12 @@
   "studio.clean_export.more_downloads": "More download options",
   "studio.clean_export.download_packaged": "Download packaged video",
   "studio.clean_export.download_clean_source": "Download clean clip (no template or captions)",
-  "studio.clean_export.download_srt": "Download subtitles (.srt)"
+  "studio.clean_export.download_srt": "Download subtitles (.srt)",
+  "settings.overview.connect_new_provider": "+ नया प्रदाता जोड़ें…",
+  "settings.overview.current_provider_badge": "वर्तमान",
+  "settings.overview.switched_provider": "डिफ़ॉल्ट प्रदाता {{provider}} पर बदला गया",
+  "settings.providers.switch_to_use": "उपयोग करें",
+  "settings.providers.set_as_default_provider": "परीक्षण सफल होने के बाद वर्तमान डिफ़ॉल्ट प्रदाता बनाएं",
+  "obs.connection_details": "कनेक्शन सेटिंग्स (पोर्ट और पासवर्ड)",
+  "obs.auto_uses_connected_provider": "स्ट्रीम के बाद अपने-आप क्लिप बनाने के लिए «प्रदाता और मॉडल» में जुड़े प्रदाता का उपयोग करता है।"
 }

@@ -190,14 +190,25 @@ body {
 
 /* 数字输入框 */
 .ant-input-number {
-  background-color: #2d2d2d !important;
-  border-color: #404040 !important;
-  color: #ffffff !important;
+  background-color: var(--ac-card) !important;
+  border-color: var(--ac-line) !important;
+  color: var(--ac-ink) !important;
 }
 
-.ant-input-number .ant-input-number-input {
-  background-color: #2d2d2d !important;
-  color: #ffffff !important;
+.ant-input-number .ant-input-number-input,
+.ant-input-number .ant-input-number-input-wrap,
+.ant-input-number .ant-input-number-handler-wrap {
+  background-color: var(--ac-card) !important;
+  color: var(--ac-ink) !important;
+}
+
+.ant-input-number .ant-input-number-handler-wrap {
+  border-inline-start-color: var(--ac-line) !important;
+}
+
+.ant-input-number .ant-input-number-handler {
+  color: var(--ac-sub) !important;
+  border-block-start-color: var(--ac-line) !important;
 }
 
 /* 选择器样式 */
@@ -546,7 +557,8 @@ body { font-family: var(--ac-font-sans) !important; }
 .ant-card { background-color: var(--ac-card) !important; border: 1px solid var(--ac-line) !important; }
 .ant-card-meta-title { color: var(--ac-ink) !important; }
 .ant-card-meta-description { color: var(--ac-sub) !important; }
-.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-input-number-input, .ant-input-password { background-color: var(--ac-card) !important; border-color: var(--ac-line) !important; color: var(--ac-ink) !important; }
+.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-input-number .ant-input-number-input, .ant-input-number-input, .ant-input-password { background-color: var(--ac-card) !important; border-color: var(--ac-line) !important; color: var(--ac-ink) !important; }
+.ant-input-number.ant-input-number-disabled, .ant-input-number.ant-input-number-disabled .ant-input-number-input { background-color: var(--ac-line-2) !important; color: var(--ac-muted) !important; }
 .ant-input::placeholder { color: var(--ac-muted) !important; }
 .ant-input:focus, .ant-select-focused .ant-select-selector, .ant-input-affix-wrapper-focused { border-color: var(--ac-accent) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--ac-accent) 18%, transparent) !important; }
 .ant-select-selector { background-color: var(--ac-card) !important; border-color: var(--ac-line) !important; color: var(--ac-ink) !important; }

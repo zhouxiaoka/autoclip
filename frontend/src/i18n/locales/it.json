@@ -3018,5 +3018,12 @@
   "studio.clean_export.more_downloads": "More download options",
   "studio.clean_export.download_packaged": "Download packaged video",
   "studio.clean_export.download_clean_source": "Download clean clip (no template or captions)",
-  "studio.clean_export.download_srt": "Download subtitles (.srt)"
+  "studio.clean_export.download_srt": "Download subtitles (.srt)",
+  "settings.overview.connect_new_provider": "+ Connetti nuovo provider…",
+  "settings.overview.current_provider_badge": "Attuale",
+  "settings.overview.switched_provider": "Provider predefinito passato a {{provider}}",
+  "settings.providers.switch_to_use": "Usa",
+  "settings.providers.set_as_default_provider": "Imposta come provider predefinito dopo il test riuscito",
+  "obs.connection_details": "Impostazioni di connessione (porta e password)",
+  "obs.auto_uses_connected_provider": "Usa il provider connesso in Provider e modelli per creare clip automaticamente dopo la diretta."
 }

@@ -3018,5 +3018,12 @@
   "studio.clean_export.more_downloads": "More download options",
   "studio.clean_export.download_packaged": "Download packaged video",
   "studio.clean_export.download_clean_source": "Download clean clip (no template or captions)",
-  "studio.clean_export.download_srt": "Download subtitles (.srt)"
+  "studio.clean_export.download_srt": "Download subtitles (.srt)",
+  "settings.overview.connect_new_provider": "+ เชื่อมต่อผู้ให้บริการใหม่…",
+  "settings.overview.current_provider_badge": "ปัจจุบัน",
+  "settings.overview.switched_provider": "เปลี่ยนผู้ให้บริการเริ่มต้นเป็น {{provider}} แล้ว",
+  "settings.providers.switch_to_use": "สลับใช้งาน",
+  "settings.providers.set_as_default_provider": "ตั้งเป็นผู้ให้บริการเริ่มต้นหลังทดสอบผ่าน",
+  "obs.connection_details": "การตั้งค่าการเชื่อมต่อ (พอร์ตและรหัสผ่าน)",
+  "obs.auto_uses_connected_provider": "ใช้ผู้ให้บริการที่เชื่อมต่ออยู่ใน «ผู้ให้บริการและโมเดล» เพื่อตัดคลิปอัตโนมัติหลังจบไลฟ์"
 }

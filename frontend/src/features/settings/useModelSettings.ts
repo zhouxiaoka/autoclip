@@ -385,6 +385,7 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
   return {
     settings, lists, busy, listErrors, loadSession: loadSession.current, dirty, dirtyRef, conflicted: conflicted || scopeHeld, saving: saving || matching, testing, error: scopeHeld ? t('设置已在另一处修改，请重新载入后再保存。') : error,
     configureProvider: catalogActions.configureProvider,
+    switchPrimaryProvider: (connection: Connection) => catalogActions.configureProvider(connection, settingsRef.current, { makePrimary: true }),
     testWarning, setError, suggestedModelFix,
     applySuggestedModelFix: catalogActions.applySuggestedModelFix,
     main, keyHints, unsavedConnectionIds,

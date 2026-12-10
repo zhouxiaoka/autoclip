@@ -181,7 +181,25 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<CapabilityFilter>('all')
   const [moreOpen, setMoreOpen] = useState(false)
+  const [switchMenuOpen, setSwitchMenuOpen] = useState(false)
+  const switchMenuRef = useRef<HTMLDivElement | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(() => catalogPreset(requestedProvider)?.id || null)
+
+  useEffect(() => {
+    if (!switchMenuOpen) return
+    const onPointer = (event: MouseEvent) => {
+      if (switchMenuRef.current && !switchMenuRef.current.contains(event.target as Node)) setSwitchMenuOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSwitchMenuOpen(false)
+    }
+    document.addEventListener('mousedown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [switchMenuOpen])
   const selected = catalogPreset(selectedId)
   const customSelected = settings?.connections.find(connection => connection.id === customConnectionId(selectedId))
 
@@ -314,6 +332,14 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
       </>}
     />
   )
+  const primaryConn = mainConnection(settings)
+  const readyConnections = settings.connections.filter(c => connectionReady(c))
+  const focusProviderSearch = () => {
+    setSwitchMenuOpen(false)
+    const input = document.getElementById('ai-provider-search')
+    input?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    input?.focus()
+  }
   const providerCatalogBlock = (
     <ProviderCatalog
       settings={settings}
@@ -321,6 +347,7 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
       filter={filter}
       moreOpen={moreOpen}
       selectedId={selectedId}
+      primaryConnectionId={primaryConn?.id}
       asrReady={asrReady}
       unsavedConnectionIds={m.unsavedConnectionIds}
       chatgptSubscriptionEnabled={chatgptSubscriptionEnabled}
@@ -328,6 +355,7 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
       onFilter={setFilter}
       onToggleMore={() => setMoreOpen(open => !open)}
       onOpen={openProvider}
+      onSwitchPrimary={connection => void m.switchPrimaryProvider(connection)}
       onAdd={() => setCustomOpen(true)}
     />
   )
@@ -337,7 +365,6 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
   const failureHint = invalid?.account ? t('模型连接未通过校验。请到「设置 → 服务商与模型」按提示改密钥或地址后再生成。')
     : invalid ? t('型号 {{model}} 未通过校验，请更换型号或重新测试。', { model: invalid.model }) : t(VISION_HINT_KEY)
   const summary = m.dirty ? undefined : settings.routing_summary
-  const primaryConn = mainConnection(settings)
   const connectedProviderName = resolveConnectedProviderName(summary, primaryConn)
   const visionReady = summary
     ? summary.capabilities.vision.status === 'ready'
@@ -356,13 +383,56 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
           <span className="ac-overview-mark ac-overview-mark--ok" aria-hidden="true">✓</span>
           {t('settings.overview.connected_provider', { provider: connectedProviderName || t('自定义兼容接口') })}
         </span>
-        <button
-          type="button"
-          className="ac-link-button"
-          onClick={() => document.getElementById('ai-provider-search')?.focus()}
-        >
-          {t('settings.overview.switch_provider')}
-        </button>
+        <div className="ac-provider-switcher" ref={switchMenuRef}>
+          <button
+            type="button"
+            className="ac-link-button ac-provider-switcher-trigger"
+            data-testid="overview-switch-provider-trigger"
+            aria-haspopup="menu"
+            aria-expanded={switchMenuOpen}
+            onClick={() => setSwitchMenuOpen(open => !open)}
+          >
+            {t('settings.overview.switch_provider')}
+            <span className="ac-provider-switcher-caret" aria-hidden="true">▾</span>
+          </button>
+          {switchMenuOpen && (
+            <div className="ac-provider-switcher-menu" role="menu" data-testid="overview-switch-provider-menu">
+              {readyConnections.map(conn => {
+                const isCurrent = primaryConn?.id === conn.id
+                const label = resolveConnectedProviderName(null, conn)
+                return (
+                  <button
+                    key={conn.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={isCurrent}
+                    className={`ac-provider-switcher-item${isCurrent ? ' is-current' : ''}`}
+                    data-provider-switch-id={conn.id}
+                    disabled={m.saving || m.testing}
+                    onClick={() => {
+                      setSwitchMenuOpen(false)
+                      if (!isCurrent) void m.switchPrimaryProvider(conn)
+                    }}
+                  >
+                    <span className="ac-provider-switcher-check" aria-hidden="true">{isCurrent ? '✓' : ''}</span>
+                    <span className="ac-provider-switcher-name">{label}</span>
+                    {isCurrent && <span className="ac-provider-switcher-tag">{t('settings.overview.current_provider_badge')}</span>}
+                  </button>
+                )
+              })}
+              {readyConnections.length > 0 && <div className="ac-provider-switcher-sep" role="separator" />}
+              <button
+                type="button"
+                role="menuitem"
+                className="ac-provider-switcher-item ac-provider-switcher-item--add"
+                data-testid="overview-connect-new-provider"
+                onClick={focusProviderSearch}
+              >
+                {t('settings.overview.connect_new_provider')}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
       <ul className="ac-overview-rows">
         <li className="ac-overview-row">

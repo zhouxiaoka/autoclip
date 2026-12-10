@@ -3018,5 +3018,12 @@
   "studio.clean_export.more_downloads": "More download options",
   "studio.clean_export.download_packaged": "Download packaged video",
   "studio.clean_export.download_clean_source": "Download clean clip (no template or captions)",
-  "studio.clean_export.download_srt": "Download subtitles (.srt)"
+  "studio.clean_export.download_srt": "Download subtitles (.srt)",
+  "settings.overview.connect_new_provider": "+ Connecter un nouveau fournisseur…",
+  "settings.overview.current_provider_badge": "Actuel",
+  "settings.overview.switched_provider": "Fournisseur par défaut basculé sur {{provider}}",
+  "settings.providers.switch_to_use": "Utiliser",
+  "settings.providers.set_as_default_provider": "Définir comme fournisseur par défaut après réussite du test",
+  "obs.connection_details": "Paramètres de connexion (port et mot de passe)",
+  "obs.auto_uses_connected_provider": "Utilise le fournisseur connecté dans Fournisseurs et modèles pour monter automatiquement après le live."
 }

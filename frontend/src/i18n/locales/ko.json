@@ -3018,5 +3018,12 @@
   "studio.clean_export.more_downloads": "추가 다운로드 옵션",
   "studio.clean_export.download_packaged": "완성 영상 다운로드",
   "studio.clean_export.download_clean_source": "클린 원본 다운로드 (템플릿·자막 없음)",
-  "studio.clean_export.download_srt": "자막 다운로드 (.srt)"
+  "studio.clean_export.download_srt": "자막 다운로드 (.srt)",
+  "settings.overview.connect_new_provider": "+ 새 제공자 연결…",
+  "settings.overview.current_provider_badge": "현재",
+  "settings.overview.switched_provider": "기본 제공자를 {{provider}}(으)로 전환했습니다",
+  "settings.providers.switch_to_use": "전환",
+  "settings.providers.set_as_default_provider": "테스트 통과 후 현재 기본 제공자로 설정",
+  "obs.connection_details": "연결 설정(포트 및 비밀번호)",
+  "obs.auto_uses_connected_provider": "「제공자 및 모델」에 현재 연결된 제공자를 사용하여 방송 종료 후 자동으로 클립을 생성합니다."
 }

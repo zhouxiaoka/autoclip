@@ -3018,5 +3018,12 @@
   "studio.clean_export.more_downloads": "更多下载选项",
   "studio.clean_export.download_packaged": "下载成片（带包装与字幕）",
   "studio.clean_export.download_clean_source": "下载纯净原片（无模板·无字幕）",
-  "studio.clean_export.download_srt": "下载字幕 (.srt)"
+  "studio.clean_export.download_srt": "下载字幕 (.srt)",
+  "settings.overview.connect_new_provider": "+ 连接新服务商…",
+  "settings.overview.current_provider_badge": "当前",
+  "settings.overview.switched_provider": "已切换默认服务商为 {{provider}}",
+  "settings.providers.switch_to_use": "切换使用",
+  "settings.providers.set_as_default_provider": "测试通过后设为当前默认服务商",
+  "obs.connection_details": "连接参数（端口与密码）",
+  "obs.auto_uses_connected_provider": "沿用「服务商与模型」中当前已连接的服务商，下播后自动剪辑成片。"
 }

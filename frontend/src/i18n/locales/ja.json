@@ -3018,5 +3018,12 @@
   "studio.clean_export.more_downloads": "その他のダウンロード",
   "studio.clean_export.download_packaged": "完成動画をダウンロード",
   "studio.clean_export.download_clean_source": "クリーン元動画をダウンロード（装飾・字幕なし）",
-  "studio.clean_export.download_srt": "字幕をダウンロード (.srt)"
+  "studio.clean_export.download_srt": "字幕をダウンロード (.srt)",
+  "settings.overview.connect_new_provider": "+ 新しいプロバイダーを接続…",
+  "settings.overview.current_provider_badge": "現在",
+  "settings.overview.switched_provider": "デフォルトプロバイダーを {{provider}} に切り替えました",
+  "settings.providers.switch_to_use": "切替",
+  "settings.providers.set_as_default_provider": "テスト成功後に現在のデフォルトプロバイダーに設定",
+  "obs.connection_details": "接続設定（ポートとパスワード）",
+  "obs.auto_uses_connected_provider": "「プロバイダーとモデル」で現在接続中のプロバイダーを使用し、配信終了後に自動でクリップ作成します。"
 }
