@@ -9,6 +9,40 @@
 
 _（本周尚无改动）_
 
+## [1.7.3] - 2026-12-10
+
+### 要点
+
+#### English
+- **Official Apple Developer ID Signing & Notarization for macOS (`#1028`, `#1036`)**: signed the macOS arm64 desktop app, nested Mach-O binaries inside bundled `.whl` archives (with PEP 427 `RECORD` re-hashing), and DMG with an Apple Developer ID certificate, Hardened Runtime, `xcrun notarytool` notarization, stapled ticket, and `spctl -a -vvv` release verification so macOS users can open AutoClip Desktop without Gatekeeper warnings
+- **Bilingual Subtitles, Unified `CaptionAppearance` & Clean-Source Export (`#1025`, `#1027`)**: added end-to-end bilingual subtitles (`D#855`), unified `CaptionAppearance` presets with batch sync, full-transcript copy, clean-source (subtitle-free) export (`#999`), and `editorial` vertical safe-zone alignment (`#1026`)
+- **1-Key AI Capability Router & Calm Overview Card (`#1022`, `#1029`)**: configure one API key and automatically route analysis, vision, and transcription with runtime fallback and friendly built-in provider brand names on a calm AI overview card
+- **99% Reliability Waves 1–3, `PYTHON-FASTAPI-BA` Fix & Modular Slim Waves 16–20 (`#1009`–`#1021`, `#1024`, `#1030`–`#1037`)**: added pre-submit disk guards, completed MP4 render reuse, low-RAM dual-load protection, dirty/truncated JSON salvage, `timeline_empty` rescue, `capabilities` 500 guard, analysis auto-bind, and `PYTHON-FASTAPI-BA` confirmed-preferences sanitization (`#1034`); expanded fail-closed Labs AutoMotion v10–v11.4 (20 Style Kits, Semantic B-Roll Director & pluggable `VideoGenProvider` kernel, `#1024`, `#1030`, `#1032`, `#1033`, `#1035`, `#1037`), added MetaSota sponsor (`#1031`), and modularized core backend/frontend engines (`#1009`, `#1012`, `#1013`, `#1016`, `#1017`)
+
+#### 中文
+- **macOS 官方 Apple Developer ID 正式签名与苹果公证（`#1028`、`#1036`）**：首次为 macOS arm64 安装包、内置 `.whl` 嵌套 Mach-O 二进制（按 PEP 427 更新 `RECORD` 哈希）与 DMG 接入个人 Apple Developer ID 证书签名、Hardened Runtime、`xcrun notarytool` 官方公证、`stapler` 钉票与 `spctl -a -vvv` 硬校验，双击打开彻底告别 Gatekeeper 未验证弹窗
+- **双语字幕全链路、统一字幕外观预设与纯净原片导出（`#1025`、`#1027`）**：端到端支持双语字幕（`D#855`），上线统一 `CaptionAppearance` 字幕样式预设与批量同步、整篇文稿复制、无字幕纯净原片导出（`#999`）以及 `editorial` 竖屏安全区对齐（`#1026`）
+- **单 Key 全能力智能路由与清爽 AI 总览卡（`#1022`、`#1029`）**：填写单个 API Key 即可自动分派分析/视觉/转写能力并具备运行期兜底回退，总览卡以友好品牌名称清晰呈现已连接服务商
+- **99% 成功率三波加固、`PYTHON-FASTAPI-BA` 修复与 Slim Waves 16–20 模块化（`#1009`–`#1021`、`#1024`、`#1030`–`#1037`）**：新增提交前磁盘守卫、已完成 MP4 渲染复用、低内存双加载防崩、脏/截断 JSON 挽救、`timeline_empty` 救援、`capabilities` 500 防护、分析模型自动绑定与确认偏好字段清洗（`PYTHON-FASTAPI-BA`，`#1034`）；实验室（默认关闭）升级 AutoMotion v10–v11.4（20 款 Style Kits、语义 B-Roll 导演与可插拔视频生成内核，`#1024`、`#1030`、`#1032`、`#1033`、`#1035`、`#1037`），新增秘塔科技赞助位（`#1031`），并完成后端/前端核心模块拆分（`#1009`、`#1012`、`#1013`、`#1016`、`#1017`）
+
+### Fixes & Improvements
+
+- **macOS Developer ID Signing & Apple Notarization (PR #1028, #1036)**: Enabled Apple Developer ID codesigning, Hardened Runtime entitlements, nested Mach-O signing + PEP 427 `RECORD` re-hashing inside bundled `.whl` archives (`scripts/sign_macos_wheels.py`), `xcrun notarytool` notarization, `stapler` ticketing, and `spctl -a -vvv` verification.
+- **Bilingual Subtitles, CaptionAppearance & Clean-Source Export (PR #1025, #1027)**: Delivered end-to-end bilingual subtitle generation/rendering (`D#855`), unified `CaptionAppearance` style presets with batch sync across clips, full-transcript copy, clean-source video export (`#999`), and `editorial` vertical safe-zone protection (`#1026`).
+- **1-Key Capability Router & Calm Overview Card (PR #1022, #1029)**: Routed analysis, vision, and ASR automatically from a single verified API key with runtime fallback execution and friendly built-in provider brand names on the overview card.
+- **99% Reliability Waves 1–3 & Pre-RC Feedback Fixes (PR #1011, #1014, #1019, #1021, #1034)**: Added pre-submit disk guards, model/vision fallback, SQLite/boot/Zernio hardening, `transcription_empty` diagnosis (`#1011`); added completed MP4 render reuse, low-RAM dual-load guard, dirty/truncated JSON salvage, and `timeline_empty` rescue (`#1014`); fixed `capabilities` 500 guard, telemetry blind spots, analysis auto-bind (`#1019`), pre-RC quick wins `B9/B3/#1005/D#1004` (`#1021`), and stripped extra `target_languages` / `ui_locale` fields from confirmed `Preferences` (`PYTHON-FASTAPI-BA`, `#1034`).
+- **Labs AutoMotion v10–v11.4, VideoGenProvider Kernel & Sponsors (PR #1024, #1030, #1031, #1032, #1033, #1035, #1037)**: Added AutoMotion v10.1 4-layer plugin kernel & cinema blocks (`#1024`), pluggable `VideoGenProvider` (Metaso + Dreamina CLI, `#1030`), Semantic B-Roll Director (`#1032`), HTML/GSAP Style Kit engine & face auto-flip (`#1033`), high-info-gain mechanism beats & face-safe 9:16 split (`#1035`), and 20 distinct extract-taste Style Kits (`#1037`, all fail-closed behind Labs), plus MetaSota sponsor documentation (`#1031`).
+- **Slim Waves 16–20 Modularization & Observability (PR #1009, #1012, #1013, #1016, #1017)**: Added `RunLogContext` filter, project-isolated `run_heartbeat`, and silent fallback logging (`#1009`); modularized `quick-output.css`, `useModelSettings`, `EditingStylePicker` (`#1012`), `store_parts/`, `framing_parts/` (`#1013`), `llm_providers_parts/`, `provider_validation_parts/` (`#1016`), and `speech_parts/` (`#1017`).
+
+### 修复与改进
+
+- **macOS Apple Developer ID 正式签名与公证（PR #1028、#1036）**：接入个人 Developer ID 正式签名、Hardened Runtime、`scripts/sign_macos_wheels.py`（签 `.whl` 内嵌 Mach-O 并按 PEP 427 重算 `RECORD`）、`xcrun notarytool` 苹果公证、`stapler` 钉票与 `spctl -a -vvv` 硬校验。
+- **双语字幕、统一字幕外观预设与纯净原片导出（PR #1025、#1027）**：端到端打通双语字幕生成与渲染（`D#855`）；新增统一 `CaptionAppearance` 样式预设、多切片批量同步、全文复制、无字幕纯净原片导出（`#999`）及 `editorial` 竖屏安全区校准（`#1026`）。
+- **单 Key 能力路由与清爽总览卡（PR #1022、#1029）**：支持单 Key 自动路由分析/视觉/转写与运行期兜底回退，并将已连接总览卡中的内置服务商标识映射为友好品牌名称。
+- **99% 成功率三波加固与 `PYTHON-FASTAPI-BA` 修复（PR #1011、#1014、#1019、#1021、#1034）**：补齐提交前磁盘预检、模型/视觉兜底、SQLite/启动/Zernio 加固与 `transcription_empty` 诊断（`#1011`）；新增已完成 MP4 渲染复用、低内存双加载防崩、脏/截断 JSON 挽救与 `timeline_empty` 救援（`#1014`）；修复 `capabilities` 500 防护、遥测盲区、分析模型自动绑定（`#1019`）、`B9/B3/#1005/D#1004` 反馈项（`#1021`），以及确认偏好清洗 `target_languages` / `ui_locale`（`PYTHON-FASTAPI-BA`，`#1034`）。
+- **Labs AutoMotion v10–v11.4、视频生成内核与赞助更新（PR #1024、#1030、#1031、#1032、#1033、#1035、#1037）**：在默认关闭的 Labs 下落地 AutoMotion v10.1 四层插件内核（`#1024`）、可插拔 `VideoGenProvider`（Metaso + Dreamina CLI，`#1030`）、语义 B-Roll 导演（`#1032`）、HTML/GSAP 风格套件与人脸自动翻转（`#1033`）、高信息增益机制卡与人脸安全 9:16 分屏（`#1035`）以及 20 款差异化 Style Kit（`#1037`），并新增秘塔科技（MiniMax H3）赞助说明（`#1031`）。
+- **Slim Waves 16–20 模块化拆分与可观测性（PR #1009、#1012、#1013、#1016、#1017）**：新增 `RunLogContext` 日志上下文、按项目隔离 `run_heartbeat` 与静默降级日志（`#1009`）；拆分 `quick-output.css`、`useModelSettings`、`EditingStylePicker`（`#1012`）、`store_parts/`、`framing_parts/`（`#1013`）、`llm_providers_parts/`、`provider_validation_parts/`（`#1016`）及 `speech_parts/`（`#1017`）。
+
 ## [1.7.2] - 2026-12-09
 
 ### 要点
@@ -1141,7 +1175,8 @@ _（本周尚无改动）_
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.2...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.3...HEAD
+- [1.7.3]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.2...v1.7.3
 - [1.7.2]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.1...v1.7.2
 - [1.7.1]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.9...v1.7.1
 - [1.6.9]: https://github.com/zhouxiaoka/autoclip/compare/v1.6.8...v1.6.9
