@@ -258,10 +258,11 @@ def _render_beat_inner_html(beat: OverlayBeat) -> str:
             )
         svg_parts.extend(bar_groups)
         svg_parts.append("</svg>")
-        svg_parts.append(
-            f'<div class="chart-foot"><span>{foot_left}</span>'
-            f'<span style="color:var(--ac-ink-primary);font-weight:700;">{foot_right}</span></div>'
-        )
+        if foot_left or foot_right:
+            svg_parts.append(
+                f'<div class="chart-foot"><span>{foot_left}</span>'
+                f'<span style="color:var(--ac-ink-primary);font-weight:700;">{foot_right}</span></div>'
+            )
         return "".join(svg_parts)
     if beat.kind == "svg_architecture":
         top_label = html_lib.escape(str(p.get("top_label", "Visual Cortex")))
@@ -441,9 +442,14 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
             )
         else:
             inner = _render_beat_inner_html(beat)
+            kicker_html = (
+                f'<div class="kicker"><span class="kicker-line"></span><span class="kicker-text">{html_lib.escape(beat.kicker)}</span></div>'
+                if beat.kicker.strip()
+                else ""
+            )
             beat_nodes.append(
                 f'<div class="hud-panel" id="beat_{beat.beat_id}" data-kind="{beat.kind}">'
-                f'<div class="kicker"><span class="kicker-line"></span><span class="kicker-text">{html_lib.escape(beat.kicker)}</span></div>'
+                f"{kicker_html}"
                 f'<div class="card-title">{html_lib.escape(beat.title)}</div>'
                 f'<div class="card-body">{inner}</div>'
                 f"</div>"
@@ -641,10 +647,7 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
 </head>
 <body>
   <div class="edge-scrim" id="edgeScrim"></div>
-  <div class="chapter-pill" id="chapterPill">
-    <span class="chapter-dot"></span>
-    <span class="chapter-text">{html_lib.escape(scene.chapter_label)}</span>
-  </div>
+  {f'<div class="chapter-pill" id="chapterPill"><span class="chapter-dot"></span><span class="chapter-text">{html_lib.escape(scene.chapter_label)}</span></div>' if scene.chapter_label.strip() else ''}
   <div class="micro-pill" id="microPill">
     <span class="micro-dot"></span>
     <span class="micro-text" id="microText"></span>
@@ -665,11 +668,14 @@ const CUES = {json.dumps(cues_js, ensure_ascii=False)};
 
 const tl = gsap.timeline({{ paused: true }});
 
-// Persistent chapter pill (hides during B-Roll windows)
-tl.to("#chapterPill", {{ opacity: 1, duration: 0.4, ease: "power3.out" }}, 0.2);
-for (const bw of BROLL_WINDOWS) {{
-  tl.to("#chapterPill", {{ opacity: 0, duration: 0.2, ease: "power2.in" }}, Math.max(0.25, bw.s - 0.15));
-  tl.to("#chapterPill", {{ opacity: 1, duration: 0.35, ease: "power3.out" }}, bw.e + 0.1);
+// Persistent chapter pill (optional — omitted when chapter_label is empty)
+const _chapterPillEl = document.getElementById("chapterPill");
+if (_chapterPillEl) {{
+  tl.to(_chapterPillEl, {{ opacity: 1, duration: 0.4, ease: "power3.out" }}, 0.2);
+  for (const bw of BROLL_WINDOWS) {{
+    tl.to(_chapterPillEl, {{ opacity: 0, duration: 0.2, ease: "power2.in" }}, Math.max(0.25, bw.s - 0.15));
+    tl.to(_chapterPillEl, {{ opacity: 1, duration: 0.35, ease: "power3.out" }}, bw.e + 0.1);
+  }}
 }}
 
 for (const b of BEATS) {{
@@ -683,7 +689,7 @@ for (const b of BEATS) {{
     const fillEl = el.querySelector(".meter-fill");
     if (numEl) {{
       const target = parseFloat(numEl.dataset.counterTarget || "83");
-      const suffix = numEl.dataset.counterSuffix || "%";
+      const suffix = numEl.dataset.counterSuffix ?? "";
       const obj = {{ v: 0 }};
       tl.to(obj, {{ v: target, duration: 1.3, ease: "power3.out", onUpdate: () => {{ numEl.textContent = `${{Math.round(obj.v)}}${{suffix}}`; }} }}, b.start + 0.2);
     }}
@@ -791,16 +797,16 @@ window.seekTo = function(t) {{
 
   if (retreatNative) {{
     microPill.style.opacity = "0";
-    document.getElementById("chapterPill").style.visibility = "hidden";
+    if (_chapterPillEl) _chapterPillEl.style.visibility = "hidden";
     edgeScrim.style.opacity = "0";
   }} else if (placement === "corner_micro" && activeBeat) {{
-    microText.textContent = `${{activeBeat.kicker}} · ${{activeBeat.title}}`;
+    microText.textContent = activeBeat.kicker ? `${{activeBeat.kicker}} · ${{activeBeat.title}}` : activeBeat.title;
     microPill.style.opacity = "1";
-    document.getElementById("chapterPill").style.visibility = "hidden";
+    if (_chapterPillEl) _chapterPillEl.style.visibility = "hidden";
     edgeScrim.style.opacity = "0";
   }} else {{
     microPill.style.opacity = "0";
-    document.getElementById("chapterPill").style.visibility = "visible";
+    if (_chapterPillEl) _chapterPillEl.style.visibility = "visible";
     edgeScrim.classList.toggle("side-left", placement === "left");
     edgeScrim.classList.toggle("side-right", placement === "right");
     edgeScrim.style.opacity = activeBeat ? "1" : "0";

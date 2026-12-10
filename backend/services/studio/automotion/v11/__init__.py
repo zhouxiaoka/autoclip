@@ -4,6 +4,13 @@ Strict portable-Python contract: zero top-level numpy, PIL, cv2, or playwright i
 """
 from __future__ import annotations
 
+from backend.services.studio.automotion.v11.engine import (
+    AutoMotionV11Engine,
+    AutoMotionV11RunResult,
+    parse_bilingual_srt_cues,
+    plan_v11_beats_from_cues,
+    select_style_kit,
+)
 from backend.services.studio.automotion.v11.face_layout import (
     OverlayPlacement,
     ShotFaceZone,
@@ -37,6 +44,8 @@ from backend.services.studio.automotion.v11.style_kits import (
 
 __all__ = [
     "ALL_BUILTIN_STYLE_KITS",
+    "AutoMotionV11Engine",
+    "AutoMotionV11RunResult",
     "CINEMA_MINIMAL_SERIF",
     "DOCUMENTARY_CARTOGRAPHIC",
     "EDITORIAL_VOX_LIGHT",
@@ -56,8 +65,11 @@ __all__ = [
     "compute_vertical_split_layout",
     "detect_shot_face_zones",
     "enforce_beat_dwell_guardrails",
+    "parse_bilingual_srt_cues",
+    "plan_v11_beats_from_cues",
     "render_html_to_alpha_mov",
     "render_overlay_html",
     "render_taste_canvas_html",
     "resolve_overlay_placement",
+    "select_style_kit",
 ]
