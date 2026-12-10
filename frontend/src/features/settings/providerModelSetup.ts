@@ -31,7 +31,12 @@ export function pickRecommendedTestModel(connection: Pick<Connection, 'provider'
 }
 
 /** Only the selected account's discovered models may supply new assignments. */
-export function recommendProviderSetup(settings: ModelSettings, connection: Connection, list: ModelList): ModelSettings | null {
+export function recommendProviderSetup(
+  settings: ModelSettings,
+  connection: Connection,
+  list: ModelList,
+  options?: { replaceExisting?: boolean },
+): ModelSettings | null {
   if (list.preview || !['live', 'cache'].includes(list.source)) return null
   const allowed = connection.enabled_model_ids ? new Set(connection.enabled_model_ids) : null
   const models = list.models.filter(model => !allowed || allowed.has(model.id))
@@ -52,25 +57,26 @@ export function recommendProviderSetup(settings: ModelSettings, connection: Conn
   const speech = pick('transcription', models.filter(m => m.asr && m.asr_supported && !m.asr_preview), catalog?.asr)
   const cover = pick('cover', models.filter(m => m.image), catalog?.image)
   if (!analysis && !vision && !speech && !cover) return null
+  const replaceExisting = Boolean(options?.replaceExisting)
   const bind = (entry: ModelEntry): Assignment => ({
     connection_id: connection.id, model: entry.id, capability: entry.capability || 'auto', model_source: 'preset',
   })
   const next = { ...settings }
   if (analysis) next.analysis = bind(analysis)
   if (vision) next.vision = bind(vision)
-  else if (next.vision?.connection_id === connection.id) next.vision = null
+  else if (replaceExisting || next.vision?.connection_id === connection.id) next.vision = null
   if (speech) next.transcription = { provider: 'cloud', model: speech.id, connection_id: connection.id, model_source: 'preset' }
-  else if (next.transcription?.connection_id === connection.id) next.transcription = { provider: 'whisper_local', model: 'base', model_source: 'preset' }
+  else if (replaceExisting || next.transcription?.connection_id === connection.id) next.transcription = { provider: 'whisper_local', model: 'base', model_source: 'preset' }
   if (cover) {
     next.cover_enabled = !settings.prefer_local_cover
     next.cover = bind(cover)
     next.cover_follows_analysis = !!analysis
-  } else if (next.cover?.connection_id === connection.id || (analysis && settings.cover_follows_analysis)) {
+  } else if (replaceExisting || next.cover?.connection_id === connection.id || (analysis && settings.cover_follows_analysis)) {
     next.cover = null
     next.cover_enabled = false
     next.cover_follows_analysis = false
   }
-  return preserveFixedAssignments(settings, next)
+  return replaceExisting ? next : preserveFixedAssignments(settings, next)
 }
 
 export function preserveFixedAssignments(settings: ModelSettings, proposed: ModelSettings): ModelSettings {

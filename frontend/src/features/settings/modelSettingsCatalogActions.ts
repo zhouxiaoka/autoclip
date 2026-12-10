@@ -19,7 +19,7 @@ import {
 import * as logic from './modelSettingsLogic'
 import type { Role } from './modelSettingsLogic'
 import { passed, type ValidationResult } from './providerAccess'
-import { assignAnalysis, catalogDraftConnection, catalogPreset, ensureCatalogConnection } from './providerCatalogView'
+import { assignAnalysis, catalogDraftConnection, catalogPreset, displayNameOf, ensureCatalogConnection } from './providerCatalogView'
 import { pickRecommendedTestModel, preserveFixedAssignments, recommendProviderSetup } from './providerModelSetup'
 import { syncFollowingCover } from './modelDefaults'
 import { getProvider } from './providerPresets'
@@ -82,26 +82,47 @@ export function createCatalogActions(ctx: CatalogActionsContext) {
   } = ctx
 
   // Discover, check access, then persist the complete document in one save.
-  const configureProvider = async (connection: Connection, base = settings): Promise<{ ok: boolean; error?: string }> => {
+  const configureProvider = async (
+    connection: Connection,
+    base = settings,
+    options?: { makePrimary?: boolean },
+  ): Promise<{ ok: boolean; error?: string }> => {
     if (!base || matchingRef.current || saving || connection._request_scope_conflict) return { ok: false }
+    const makePrimary = Boolean(options?.makePrimary)
     matchingRef.current = true
     setMatching(true)
     setError('')
     try {
       const discovered = beginExperience('model_discovery', discoveryProperties(connection, 'manual'))
-      const list = await modelSettingsApi.discover({ ...connection, custom_models: [] }, true).catch(e => {
-        discovered('failed', {}, e)
-        throw e
-      })
+      const cached = lists[connection.id]
+      const list = (makePrimary && cached && !cached.preview && cached.models.length > 0)
+        ? cached
+        : await modelSettingsApi.discover({ ...connection, custom_models: [] }, true).catch(e => {
+            discovered('failed', {}, e)
+            throw e
+          })
       discovered('completed', { source: list.source, preview: !!list.preview, has_warning: !!list.warning, result_count: list.models.length })
       if (!alive.current) return { ok: false }
-      let next = recommendProviderSetup(base, connection, list)
+      let next = recommendProviderSetup(base, connection, list, { replaceExisting: makePrimary })
       // Some named providers permit chat but do not expose an account list. Probe one
       // analysis candidate before using it. A catalog preview never enables optional services.
       if (!next && list.preview && !connection.enabled_model_ids && getProvider(connection.provider)?.candidates.analysis.length) {
         const draft = { ...base, analysis: base.analysis?.connection_id === connection.id ? base.analysis : logic.cleanBinding(connection.id) }
         const binding = quickConnectPatch(draft)?.analysis || draft.analysis
-        if (binding?.model && !isImageMarker(binding.model)) next = preserveFixedAssignments(base, syncFollowingCover(base, { ...base, analysis: binding }))
+        if (binding?.model && !isImageMarker(binding.model)) {
+          const previewNext = syncFollowingCover(base, {
+            ...base,
+            analysis: binding,
+            ...(makePrimary ? {
+              vision: null,
+              cover: null,
+              cover_enabled: false,
+              cover_follows_analysis: false,
+              transcription: { provider: 'whisper_local' as const, model: 'base', model_source: 'preset' as const },
+            } : {}),
+          })
+          next = makePrimary ? previewNext : preserveFixedAssignments(base, previewNext)
+        }
       }
       if (!next || (!next.analysis?.model && placement !== 'settings_model')) throw new Error(t('无法自动匹配剪辑模型。请检查密钥，或手动选择模型。'))
       const proposed: ModelSettings = next
@@ -149,7 +170,13 @@ export function createCatalogActions(ctx: CatalogActionsContext) {
         [resolvedNext.analysis, '精彩片段分析'], [resolvedNext.vision, '画面理解'], [resolvedNext.transcription, '语音转字幕'], [resolvedNext.cover, '封面生成'],
       ] as const
       const labels = purposes.filter(([binding, label]) => binding?.connection_id === connection.id && (!list.preview || label === '精彩片段分析')).map(([, label]) => t(label))
-      message.success(t('已配置：{{purposes}}', { purposes: labels.join(' · ') }))
+      if (makePrimary) {
+        const preset = getProvider(connection.catalog_provider_id || connection.provider)
+        const providerLabel = preset ? displayNameOf(preset) : (connection.name || connection.provider)
+        message.success(t('settings.overview.switched_provider', { provider: t(providerLabel) }))
+      } else {
+        message.success(t('已配置：{{purposes}}', { purposes: labels.join(' · ') }))
+      }
       return { ok: true }
     } catch (e) {
       const text = errorText(e)

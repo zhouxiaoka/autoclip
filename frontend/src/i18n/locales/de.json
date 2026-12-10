@@ -3018,5 +3018,12 @@
   "studio.clean_export.more_downloads": "More download options",
   "studio.clean_export.download_packaged": "Download packaged video",
   "studio.clean_export.download_clean_source": "Download clean clip (no template or captions)",
-  "studio.clean_export.download_srt": "Download subtitles (.srt)"
+  "studio.clean_export.download_srt": "Download subtitles (.srt)",
+  "settings.overview.connect_new_provider": "+ Neuen Anbieter verbinden…",
+  "settings.overview.current_provider_badge": "Aktiv",
+  "settings.overview.switched_provider": "Standardanbieter auf {{provider}} umgestellt",
+  "settings.providers.switch_to_use": "Verwenden",
+  "settings.providers.set_as_default_provider": "Nach erfolgreichem Test als Standardanbieter festlegen",
+  "obs.connection_details": "Verbindungseinstellungen (Port & Passwort)",
+  "obs.auto_uses_connected_provider": "Verwendet den aktuell verbundenen Anbieter aus „Anbieter & Modelle“ für automatische Clips nach dem Stream."
 }

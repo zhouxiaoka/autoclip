@@ -10,7 +10,7 @@ import ProviderFields from './ProviderFields'
 import SubscriptionProviderDetail from './SubscriptionProviderDetail'
 import CustomRequestOptions from './CustomRequestOptions'
 import { hasRequestHeaderAuth, requestScopeIdentity } from './requestOptions'
-import { presetKey } from './modelSettingsLogic'
+import { mainConnection, presetKey } from './modelSettingsLogic'
 import SenseVoiceConfig from './SenseVoiceConfig'
 import { validationCopy } from './providerAccess'
 import TrialRunPanel from './TrialRunPanel'
@@ -67,6 +67,7 @@ export default function ProviderDetail({
 }) {
   const { settings, lists, busy, listErrors } = m
   const editingConnectionId = useRef<string | undefined>(undefined)
+  const setAsDefaultRef = useRef(true)
   const draftSession = useRef<{ preset: string; id: string } | null>(null)
   if (!settings) return null
   const kind = connectKind(preset)
@@ -298,9 +299,28 @@ export default function ProviderDetail({
               <div className="ac-provider-test-row">
                 <p className="ac-note">{t('settings.providers.test_cost')}</p>
                 {persisted && <p className="ac-note">{t('自动匹配剪辑、画面理解、转写和封面模型。有云端转写时，音频会发送给这家服务商。')}</p>}
+                {persisted && mainConnection(settings)?.id && mainConnection(settings)?.id !== persisted.id && (
+                  <label className="ac-provider-default-check" data-testid="provider-set-as-default">
+                    <input
+                      type="checkbox"
+                      defaultChecked
+                      onChange={event => { setAsDefaultRef.current = event.target.checked }}
+                    />
+                    <span>{t('settings.providers.set_as_default_provider')}</span>
+                  </label>
+                )}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                   {persisted ? (
-                    <Btn variant="cta" size="sm" disabled={testDisabled || m.saving} loading={m.saving} onClick={() => void m.configureProvider(persisted)}>
+                    <Btn
+                      variant="cta"
+                      size="sm"
+                      disabled={testDisabled || m.saving}
+                      loading={m.saving}
+                      onClick={() => {
+                        const hasOtherPrimary = Boolean(mainConnection(settings)?.id && mainConnection(settings)?.id !== persisted.id)
+                        void m.configureProvider(persisted, undefined, { makePrimary: hasOtherPrimary ? setAsDefaultRef.current : true })
+                      }}
+                    >
                       {t('测试并启用')}
                     </Btn>
                   ) : (
