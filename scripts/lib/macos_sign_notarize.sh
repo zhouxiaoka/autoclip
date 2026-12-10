@@ -6,7 +6,8 @@
 #
 # Developer ID mode (APPLE_SIGNING_IDENTITY set):
 # - Never uses `codesign --deep` for signing; signs bottom-up (shared libs ->
-#   bundled executables -> Contents/MacOS binaries -> .app bundle).
+#   bundled executables -> nested wheel binaries -> Contents/MacOS binaries ->
+#   .app bundle).
 # - Notarizes and staples both the .app bundle (before updater tarball & DMG
 #   creation) and the signed .dmg.
 # - Never echoes secret values, passwords, or .p8 contents.
@@ -128,6 +129,14 @@ sign_macos_app() {
                 --entitlements "$entitlements_plist" \
                 --sign "$APPLE_SIGNING_IDENTITY" "$f"
         done
+    fi
+
+    if [ -d "$app_path/Contents/Resources" ]; then
+        echo "    Signing nested Mach-O binaries inside bundled .whl archives..."
+        local wheel_py="${PYTHON_BIN:-python3}"
+        local wheel_signer="${PROJECT_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}/scripts/sign_macos_wheels.py"
+        APPLE_SIGNING_IDENTITY="$APPLE_SIGNING_IDENTITY" \
+            "$wheel_py" "$wheel_signer" --root "$app_path/Contents/Resources"
     fi
 
     local macos_bins=()
