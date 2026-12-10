@@ -76,6 +76,7 @@ class TimelineSignals:
     camera_cuts: list[CameraCut] = field(default_factory=list)
     speech_pauses: list[float] = field(default_factory=list)
     sacred_face_windows: list[tuple[float, float]] = field(default_factory=list)
+    has_audio: bool = True
 
     @property
     def native_camera_cut_count(self) -> int:
@@ -86,8 +87,11 @@ class TimelineSignals:
         cuts_per_min = self.native_camera_cut_count * 60.0 / max(1.0, self.duration_sec)
         return cuts_per_min <= 4.5
 
+    def face_boxes_in_window(self, start: float, end: float) -> list[FaceBox]:
+        return [fb for fb in self.face_boxes if start <= fb.t <= end]
+
     def face_box_in_window(self, start: float, end: float) -> FaceBox | None:
-        in_win = [fb for fb in self.face_boxes if start <= fb.t <= end]
+        in_win = self.face_boxes_in_window(start, end)
         if not in_win:
             return None
         xs = sorted(fb.x for fb in in_win)
@@ -127,7 +131,8 @@ def extract_signals_from_video(
     h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 720)
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
     raw_dur = total_frames / max(1.0, fps)
-    dur = min(raw_dur, max_sec) if raw_dur > 0 else max_sec
+    full_dur = raw_dur if raw_dur > 0 else max_sec
+    sample_dur = min(full_dur, max_sec)
 
     step = max(1, int(round(fps / 4.0)))
     prev_hist = None
@@ -143,7 +148,7 @@ def extract_signals_from_video(
         if not ret:
             break
         t = idx / fps
-        if t > dur:
+        if t > sample_dur:
             break
         if idx % step == 0:
             small = cv2.resize(frame, (320, max(180, int(320 * h / max(1, w)))))
@@ -182,10 +187,12 @@ def extract_signals_from_video(
     cap.release()
 
     cmd = [
-        get_ffmpeg_path(), "-v", "error", "-t", f"{dur:.2f}", "-i", str(video_path),
+        get_ffmpeg_path(), "-v", "error", "-t", f"{sample_dur:.2f}", "-i", str(video_path),
         "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1",
     ]
-    raw_pcm = subprocess.check_output(cmd, timeout=45)
+    proc = subprocess.run(cmd, capture_output=True, timeout=45, check=False)
+    raw_pcm = proc.stdout if proc.returncode == 0 else b""
+    has_audio = proc.returncode == 0 and len(raw_pcm) > 0
     audio = np.frombuffer(raw_pcm, dtype=np.int16).astype(np.float32) / 32768.0 if raw_pcm else np.zeros(16000, dtype=np.float32)
     hop = 320
     n_frames = max(1, len(audio) // hop)
@@ -198,25 +205,30 @@ def extract_signals_from_video(
     speech_pauses: list[float] = []
     audio_peaks: list[AudioPeak] = []
     p85 = float(np.percentile(rms_db, 85))
+    audible_peak_floor_db = max(p85, -35.0)
     for i in range(1, n_frames):
         t_cur = round(i * 0.02, 3)
         if is_speech[i] != is_speech[i - 1]:
             speech_pauses.append(t_cur)
-        if rms_db[i] >= p85 and (not audio_peaks or t_cur - audio_peaks[-1].t >= 0.8):
+        if (
+            has_audio
+            and rms_db[i] >= audible_peak_floor_db
+            and (not audio_peaks or t_cur - audio_peaks[-1].t >= 0.8)
+        ):
             audio_peaks.append(AudioPeak(t=t_cur, rms_db=round(float(rms_db[i]), 1)))
 
     sacred: list[tuple[float, float]] = []
     for cue in (asr_cues or []):
         if cue.emphasis or cue.emotion_score >= 0.7:
-            sacred.append((max(0.0, cue.start - 0.3), min(dur, cue.end + 0.3)))
+            sacred.append((max(0.0, cue.start - 0.3), min(full_dur, cue.end + 0.3)))
     if not sacred and audio_peaks:
         for pk in sorted(audio_peaks, key=lambda p: -p.rms_db)[:2]:
-            w0, w1 = max(0.0, pk.t - 1.5), min(dur, pk.t + 2.0)
+            w0, w1 = max(0.0, pk.t - 1.5), min(full_dur, pk.t + 2.0)
             if any(w0 <= fb.t <= w1 for fb in face_boxes):
                 sacred.append((round(w0, 2), round(w1, 2)))
 
     return TimelineSignals(
-        duration_sec=round(dur, 2),
+        duration_sec=round(full_dur, 2),
         width=w,
         height=h,
         fps=round(fps, 2),
@@ -228,4 +240,5 @@ def extract_signals_from_video(
         camera_cuts=camera_cuts,
         speech_pauses=speech_pauses,
         sacred_face_windows=sacred,
+        has_audio=has_audio,
     )

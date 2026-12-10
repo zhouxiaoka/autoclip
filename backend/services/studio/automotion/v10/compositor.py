@@ -9,12 +9,26 @@ from backend.services.studio.automotion.v10.registry import BlockContext, LayerA
 from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
 
-def composite_timeline(
+def _escape_ffmpeg_filter_path(path: Path) -> str:
+    """Escape a filesystem path for FFmpeg's ``subtitles=`` filter argument."""
+    raw = str(path).replace("\\", "/")
+    return (
+        raw.replace("\\", "\\\\")
+        .replace(":", "\\:")
+        .replace("'", "\\'")
+        .replace("[", "\\[")
+        .replace("]", "\\]")
+    )
+
+
+def build_composite_command(
     ctx: BlockContext,
     artifacts: list[LayerArtifact],
     out_mp4: Path,
-) -> Path:
-    """Composite source video + rendered LayerArtifacts + restrained micro-Foley SFX."""
+    *,
+    burn_srt_path: Path | None = None,
+) -> list[str] | None:
+    """Build the FFmpeg command for compositing layers, captions, and restrained SFX."""
     W, H = ctx.width, ctx.height
     dur = ctx.signals.duration_sec
     ffmpeg = get_ffmpeg_path()
@@ -61,7 +75,14 @@ def composite_timeline(
             cur_label = out_lbl
 
     if not filter_chains:
-        return ctx.source_video
+        return None
+
+    # Burn captions AFTER all visual overlay/replace layers so full-frame inserts never hide subtitles
+    if burn_srt_path is not None and burn_srt_path.is_file():
+        esc_srt = _escape_ffmpeg_filter_path(burn_srt_path)
+        sub_lbl = "[vsub]"
+        filter_chains.append(f"{cur_label}subtitles='{esc_srt}'{sub_lbl}")
+        cur_label = sub_lbl
 
     sfx_cues = [(a.start, a.sfx_cue) for a in artifacts if a.sfx_cue]
     audio_map = "0:a?"
@@ -70,12 +91,15 @@ def composite_timeline(
         inputs += ["-i", str(sfx_wav)]
         sfx_idx = next_in
         next_in += 1
-        filter_chains.append(
-            f"[0:a][{sfx_idx}:a]amix=inputs=2:duration=first:dropout_transition=0[aout]"
-        )
-        audio_map = "[aout]"
+        if ctx.signals.has_audio:
+            filter_chains.append(
+                f"[0:a][{sfx_idx}:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]"
+            )
+            audio_map = "[aout]"
+        else:
+            audio_map = f"{sfx_idx}:a"
 
-    cmd = [
+    return [
         ffmpeg, "-v", "error", "-y",
         *inputs,
         "-filter_complex", ";".join(filter_chains),
@@ -85,5 +109,18 @@ def composite_timeline(
         "-c:a", "aac", "-b:a", "128k",
         str(out_mp4),
     ]
+
+
+def composite_timeline(
+    ctx: BlockContext,
+    artifacts: list[LayerArtifact],
+    out_mp4: Path,
+    *,
+    burn_srt_path: Path | None = None,
+) -> Path:
+    """Composite source video + rendered LayerArtifacts + optional captions + restrained micro-Foley SFX."""
+    cmd = build_composite_command(ctx, artifacts, out_mp4, burn_srt_path=burn_srt_path)
+    if cmd is None:
+        return ctx.source_video
     subprocess.run(cmd, check=True, timeout=180)
     return out_mp4

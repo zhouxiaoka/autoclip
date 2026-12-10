@@ -31,8 +31,8 @@ class DocHighlightBlock(VisualBlock):
         fps_anim = 12
         n_frames = max(6, int(round(dur * fps_anim)))
 
-        source_label = str(spec.params.get("source") or "EDITORIAL BRIEF")
-        headline = str(spec.params.get("headline") or "Key Paradigm Shift")
+        source_label = str(spec.params.get("source") or spec.params.get("header") or "EDITORIAL BRIEF")
+        headline = str(spec.params.get("headline") or "").strip()
         quote = str(spec.params.get("quote") or "")
         highlight = str(spec.params.get("highlight") or "")
         footnote = str(spec.params.get("footnote") or "")
@@ -73,7 +73,7 @@ class DocHighlightBlock(VisualBlock):
         body_font = load_font(body_sz, bold=False)
         foot_font = load_font(foot_sz, bold=False)
 
-        head_lines = wrap_text(headline, head_font, card_w)[:2]
+        head_lines = wrap_text(headline, head_font, card_w)[:2] if headline else []
         body_lines = wrap_text(quote, body_font, card_w)[:5]
         hl_tokens = [tok.strip() for tok in highlight.split() if len(tok.strip()) >= 3] if highlight else []
 

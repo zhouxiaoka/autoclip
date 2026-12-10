@@ -188,6 +188,24 @@ def test_compute_inframe_card_geometry_16x9_ots_and_9x16_crown_safe() -> None:
     assert y_p + ch_p <= crown_y_px
     assert x_p == (1080 - cw_p) // 2
 
+    # 9:16 portrait with high face (insufficient crown headroom) -> skips instead of overlapping face
+    _x_hi, _y_hi, cw_hi, ch_hi, place_hi = compute_inframe_card_geometry(1080, 1920, "9:16", 0.50, 0.15, 0.22)
+    assert cw_hi == 0 and ch_hi == 0
+    assert place_hi == "portrait_skip_face_conflict"
+
+    # 16:9 multi-sample window with faces on both left and right -> skips instead of colliding
+    _x_bi, _y_bi, cw_bi, ch_bi, place_bi = compute_inframe_card_geometry(
+        1920,
+        1080,
+        "16:9",
+        0.30,
+        0.25,
+        0.30,
+        face_boxes=[(0.20, 0.25, 0.20, 0.30), (0.70, 0.25, 0.20, 0.30)],
+    )
+    assert cw_bi == 0 and ch_bi == 0
+    assert place_bi == "ots_skip_face_conflict"
+
 
 def test_default_proposals_never_hardcode_broll_and_parse_srt(tmp_path: Path) -> None:
     srt = tmp_path / "clip.srt"
@@ -205,6 +223,68 @@ def test_default_proposals_never_hardcode_broll_and_parse_srt(tmp_path: Path) ->
     proposals = build_default_proposals(signals, title="Test Clip")
     assert len(proposals) >= 2
     assert all(p.kind != "dynamic_broll" for p in proposals)
+    card_spec = next(p for p in proposals if p.kind == "inframe_card")
+    assert card_spec.params["tag"] == "KEY TAKEAWAY"
+    assert card_spec.params["title"] == "Test Clip"
+    doc_spec = next(p for p in proposals if p.kind == "doc_highlight")
+    assert doc_spec.params["source"] == "EDITORIAL QUOTE"
+    assert doc_spec.params["headline"] == "Test Clip"
+
+
+def test_compositor_command_amix_normalize_zero_burn_captions_and_video_only(tmp_path: Path) -> None:
+    from backend.services.studio.automotion.v10.compositor import build_composite_command
+    from backend.services.studio.automotion.v10.registry import BlockContext, LayerArtifact
+
+    src = tmp_path / "src.mp4"
+    src.write_bytes(b"mp4")
+    srt = tmp_path / "clip.srt"
+    srt.write_text("1\n00:00:00,000 --> 00:00:02,000\nHello world\n", encoding="utf-8")
+    profile = ProfileRegistry().get("explainer")
+    art = LayerArtifact(
+        kind="clean_face_cut",
+        start=2.0,
+        end=5.0,
+        mode="camera_zoom",
+        zoom=1.08,
+        sfx_cue="soft_card_pop",
+    )
+
+    # 1. With audio + burn_captions=True -> normalize=0 and subtitles filter applied after visual layers
+    ctx_audio = BlockContext(
+        width=1920,
+        height=1080,
+        aspect="16:9",
+        fps=30.0,
+        signals=_make_signals(),
+        profile=profile,
+        source_video=src,
+        work_dir=tmp_path,
+    )
+    cmd = build_composite_command(ctx_audio, [art], tmp_path / "out.mp4", burn_srt_path=srt)
+    assert cmd is not None
+    fc = cmd[cmd.index("-filter_complex") + 1]
+    assert "normalize=0" in fc
+    assert "subtitles=" in fc
+    assert fc.index("overlay=") < fc.index("subtitles=")
+
+    # 2. Video-only source (has_audio=False) -> never references [0:a] in filter_complex
+    sig_no_audio = _make_signals()
+    sig_no_audio.has_audio = False
+    ctx_video_only = BlockContext(
+        width=1920,
+        height=1080,
+        aspect="16:9",
+        fps=30.0,
+        signals=sig_no_audio,
+        profile=profile,
+        source_video=src,
+        work_dir=tmp_path,
+    )
+    cmd_vo = build_composite_command(ctx_video_only, [art], tmp_path / "out_vo.mp4", burn_srt_path=None)
+    assert cmd_vo is not None
+    fc_vo = cmd_vo[cmd_vo.index("-filter_complex") + 1]
+    assert "[0:a]" not in fc_vo
+    assert "subtitles=" not in fc_vo
 
 
 def test_v10_kernel_and_studio_bridge_portable_python_no_numpy_pil_cv2(tmp_path: Path) -> None:
@@ -257,6 +337,7 @@ print(json.dumps({{"ok": True, "engine": studio_bridge._get_automotion_engine_cl
         "PYTHONPATH": str(_REPO_ROOT),
         "AUTOCLIP_DATA_DIR": str(data_dir),
     }
+    env.pop("AUTOCLIP_AUTOMOTION", None)
     proc = subprocess.run(
         [sys.executable, "-c", prelude + "\n" + script],
         capture_output=True,

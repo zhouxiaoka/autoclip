@@ -123,8 +123,8 @@ def build_default_proposals(
                 start=round(card_start, 2),
                 end=round(card_end, 2),
                 params={
-                    "kicker": "KEY TAKEAWAY",
-                    "headline": headline[:48],
+                    "tag": "KEY TAKEAWAY",
+                    "title": headline[:48],
                     "accent_rgb": (245, 184, 58),
                 },
             )
@@ -146,7 +146,8 @@ def build_default_proposals(
                         start=round(doc_start, 2),
                         end=round(doc_end, 2),
                         params={
-                            "header": "EDITORIAL QUOTE",
+                            "source": "EDITORIAL QUOTE",
+                            "headline": (title or "").strip()[:48],
                             "quote": quote[:120],
                             "highlight": highlight,
                         },
@@ -205,7 +206,7 @@ class AutoMotionV10Engine:
         profile_id: str | None = None,
         proposed_specs: list[BlockSpec] | None = None,
     ) -> AutoMotionV10RunResult:
-        del language, render_timeline_sheet, burn_captions  # reserved for interface parity
+        del language, render_timeline_sheet  # reserved for interface parity
 
         # Register all 5 production visual blocks (pure Python, zero numpy/PIL/cv2 imports)
         import backend.services.studio.automotion.v10.blocks  # noqa: F401, PLC0415
@@ -257,7 +258,10 @@ class AutoMotionV10Engine:
             work_dir=resolved_work_dir,
         )
         artifacts = self._orchestrator.render_artifacts(ctx, plan)
-        if not artifacts:
+        rendered_artifacts = [
+            a for a in artifacts if a.mode == "camera_zoom" or (a.path is not None and a.path.is_file())
+        ]
+        if not rendered_artifacts:
             return AutoMotionV10RunResult(
                 approved_artifacts=[],
                 output_mp4_path="",
@@ -266,9 +270,11 @@ class AutoMotionV10Engine:
                 sfx_budget_used=plan.sfx_budget_used,
             )
 
-        final_path = composite_timeline(ctx, artifacts, out_path)
+        srt_file = Path(srt_path) if srt_path else None
+        burn_srt = srt_file if (burn_captions and srt_file is not None and srt_file.is_file()) else None
+        final_path = composite_timeline(ctx, rendered_artifacts, out_path, burn_srt_path=burn_srt)
         return AutoMotionV10RunResult(
-            approved_artifacts=artifacts,
+            approved_artifacts=rendered_artifacts,
             output_mp4_path=str(final_path),
             profile_id=profile.id,
             guardrail_log=plan.guardrail_log,
