@@ -98,6 +98,7 @@ export default function UrlPreview({
   onDismiss,
   confirmLabel,
   suggestFirstWindow,
+  rangeManaged = false,
 }: {
   preview: UrlInspectPreview | null
   loading?: boolean
@@ -112,6 +113,8 @@ export default function UrlPreview({
   onDismiss?: () => void
   confirmLabel?: string
   suggestFirstWindow?: boolean
+  /** True when SmartRangePicker already manages range selection for this URL; hides duplicate first-30m / full-video controls. */
+  rangeManaged?: boolean
 }) {
   if (loading) {
     return (
@@ -129,9 +132,10 @@ export default function UrlPreview({
   }
   if (!preview) return null
   const etaMinutes = totalPreviewEtaMinutes(preview.duration ?? null, preview.preview_route)
-  const showFirstWindow = Boolean(suggestFirstWindow && onConfirmFirstWindow && onConfirmFull)
+  const showFirstWindow = Boolean(!rangeManaged && suggestFirstWindow && onConfirmFirstWindow && onConfirmFull)
   const showLongLocalAsrTip = Boolean(
-    !showFirstWindow
+    !rangeManaged
+    && !showFirstWindow
     && preview.preview_route === 'local_transcription'
     && typeof preview.duration === 'number'
     && preview.duration > FIRST_WINDOW_END_SEC

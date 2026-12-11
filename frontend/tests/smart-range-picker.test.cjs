@@ -57,8 +57,42 @@ test('SmartRangePicker uses zero-modal inline grid-template-rows reveal and warm
   assert.match(css, /380ms cubic-bezier\(0\.22, 1, 0\.36, 1\)/)
   assert.match(css, /blur\(6px\)/)
   assert.match(css, /#eae8e1/i)
+  assert.match(css, /\.ac-range-drawer\.is-open\.is-settled\s+\.ac-range-drawer-clip\s*\{\s*overflow:\s*visible/)
+  assert.match(css, /\.ac-range-filmstrip-frames/)
+  assert.match(css, /\.ac-range-filmstrip-mask/)
 
   const importSrc = read('src/features/studio/CreativeImport.tsx')
   assert.match(importSrc, /<SmartRangePicker/)
   assert.match(importSrc, /launcher-range-pill/)
+  assert.match(importSrc, /rangeManaged=/)
+
+  const previewSrc = read('src/features/studio/UrlPreview.tsx')
+  assert.match(previewSrc, /!rangeManaged\s*&&\s*suggestFirstWindow/)
+})
+
+test('computeBubbleDimensions adapts to portrait, square, and landscape video aspect ratios without stretching', () => {
+  const portrait = plain(mod.computeBubbleDimensions(1080, 1920))
+  assert.equal(portrait.orientation, 'portrait')
+  assert.ok(portrait.height > portrait.width)
+  assert.equal(portrait.width, 81)
+  assert.equal(portrait.height, 144)
+
+  const landscape = plain(mod.computeBubbleDimensions(1920, 1080))
+  assert.equal(landscape.orientation, 'landscape')
+  assert.ok(landscape.width > landscape.height)
+  assert.equal(landscape.width, 148)
+  assert.equal(landscape.height, 83)
+
+  const square = plain(mod.computeBubbleDimensions(1080, 1080))
+  assert.equal(square.orientation, 'square')
+  assert.equal(square.width, 104)
+  assert.equal(square.height, 104)
+})
+
+test('computeFilmstripTimestamps distributes 12 frames evenly across local video duration', () => {
+  const ts = plain(mod.computeFilmstripTimestamps(120, 12))
+  assert.equal(ts.length, 12)
+  assert.equal(ts[0], 5)
+  assert.equal(ts[11], 115)
+  assert.deepEqual(plain(mod.computeFilmstripTimestamps(0, 12)), [])
 })

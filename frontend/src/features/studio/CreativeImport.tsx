@@ -1116,6 +1116,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           settled={settled}
           needsTranscriptionInstall={needsPreviewTranscriptionInstall}
           installing={repairing}
+          rangeManaged={Boolean((rangeDurationSec != null && rangeDurationSec > 0) || activeRange !== null)}
           suggestFirstWindow={shouldSuggestFirstWindow(hasSuccessHistory(), urlPreview?.duration ?? null)}
           onInstallTranscription={() => {
             const check = readiness?.checks?.transcription
@@ -1379,6 +1380,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
         settled={settled}
         needsTranscriptionInstall={needsPreviewTranscriptionInstall}
         installing={repairing}
+        rangeManaged={Boolean((rangeDurationSec != null && rangeDurationSec > 0) || activeRange !== null)}
         suggestFirstWindow={shouldSuggestFirstWindow(hasSuccessHistory(), urlPreview?.duration ?? null)}
         onInstallTranscription={() => {
           const check = readiness?.checks?.transcription
