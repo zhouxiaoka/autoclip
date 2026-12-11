@@ -134,8 +134,17 @@ def plan(
     evidence = [r for r in rows if r.get("text")]
     transcript = " ".join(r["text"] for r in evidence)
     title = title.strip()
+    verified_origin = origin.get("kind") not in ("reference_cover", "style_reference", "unverified")
+    cross_language = bool(
+        title
+        and transcript
+        and bool(re.search(r"[\u3400-\u9fff]", title)) != bool(re.search(r"[\u3400-\u9fff]", transcript))
+    )
     grounded = bool(title and norm(title).casefold() in norm(transcript).casefold())
-    status = "ready" if title and (locked or grounded) else "needs_source_validation"
+    # Verified source frames with a translated cross-language title (kept by choose_copy)
+    # or no-transcript videos must still render the cover title instead of returning a bare frame (#1039).
+    allow_ungrounded = verified_origin and (cross_language or not evidence)
+    status = "ready" if title and (locked or grounded or allow_ungrounded) else "needs_source_validation"
     issues = []
     if not grounded:
         issues.append(
