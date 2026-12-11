@@ -388,6 +388,16 @@ docker compose up -d --build
   </tr>
   <tr>
     <td align="center" width="140">
+      <a href="https://cogfoundry.ai/?from=autoclip"><img src="../sponsors/cogfoundry.png" alt="CogFoundry" width="84"></a><br>
+      <a href="https://cogfoundry.ai/?from=autoclip"><strong>CogFoundry</strong></a>
+    </td>
+    <td>
+      <strong>CogFoundry</strong> 是一家位于新加坡的生产级 AI 执行平台，支持开发者与团队通过单一密钥，一站式接入主流文本、图像、视频与音频模型，并内置队列与限流调度能力，致力于将 AI 能力转化为可复用、可预期的稳定产出。<br>
+      🎁 <strong>AutoClip 用户专属福利：</strong>点击<a href="https://cogfoundry.ai/?from=autoclip"><strong>专属链接注册</strong></a>即可获赠 <strong>$1 新人体验金</strong>；叠加限时首发优惠（Launch Offer），还可享<strong>首充加赠 5%</strong>、<strong>0% 平台费</strong>、<strong>无最低充值门槛</strong>。
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="140">
       <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart.png" alt="APIMart" width="88"></a><br>
       <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
     </td>
