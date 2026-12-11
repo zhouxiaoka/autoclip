@@ -1,0 +1,186 @@
+{
+  "version": "1.7.4",
+  "commit": "3daa37d56c64bb6f17950df0df84eb28b5295f2d",
+  "build_run_id": 48789126090,
+  "macos_v174_pillars": {
+    "p1_reliability_wave4_1051_to_1058": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:05:46Z",
+      "workspace_async_offload_present": false,
+      "packaging_render_ok": true
+    },
+    "p2_reliability_wave5_1080_to_1084": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:05:46Z",
+      "download_recovery_ok": true,
+      "render_encoder_heartbeat_ok": true,
+      "asr_fallback_routing_ok": true,
+      "desktop_self_pipe_retry_ok": true
+    },
+    "p3_community_1043_wrapped_single_lang_srt": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:05:46Z",
+      "parsed_cues": 3,
+      "second_line_preserved": true,
+      "false_bilingual_split_prevented": true
+    },
+    "p4_community_1087_zero_length_asr_cue_skip": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:05:46Z",
+      "zero_len_skipped_valid_kept": true
+    },
+    "p5_community_1088_mpeg_ts_project_import": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:05:46Z",
+      "ts_mts_m2ts_allowed": true,
+      "projects_reuses_studio_allowlist": true
+    },
+    "p6_community_1020_minimax_m4_support": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:05:46Z",
+      "minimax_m4_cn_vision_ok": true,
+      "minimax_m4_intl_vision_ok": true
+    },
+    "p7_smart_range_picker_and_home_progress_1061_1062_1074": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:05:46Z",
+      "inspect_url_route_ok": true
+    },
+    "p8_v173_carryover_guards_and_no_numpy_editorial_v2": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:05:46Z",
+      "portable_numpy_preinstalled": false,
+      "language_count": 21,
+      "clean_video_and_ba_guards_ok": true
+    },
+    "p9_labs_fail_closed_and_automotion_v11_1040": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:05:46Z",
+      "studio_labs_visible_default": false,
+      "automotion_v11_lazy_import_ok": true
+    },
+    "p10_slim_waves_21_to_31_and_pr976_cv2_guard": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:05:47Z",
+      "slim_facades_verified": 13,
+      "main_process_cv2_not_imported": true
+    }
+  },
+  "windows_v174_pillars": {
+    "p1_reliability_wave4_1051_to_1058": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:04:54Z",
+      "workspace_async_offload_present": false,
+      "packaging_render_ok": true
+    },
+    "p2_reliability_wave5_1080_to_1084": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:04:54Z",
+      "download_recovery_ok": true,
+      "render_encoder_heartbeat_ok": true,
+      "asr_fallback_routing_ok": true,
+      "desktop_self_pipe_retry_ok": true
+    },
+    "p3_community_1043_wrapped_single_lang_srt": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:04:54Z",
+      "parsed_cues": 3,
+      "second_line_preserved": true,
+      "false_bilingual_split_prevented": true
+    },
+    "p4_community_1087_zero_length_asr_cue_skip": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:04:54Z",
+      "zero_len_skipped_valid_kept": true
+    },
+    "p5_community_1088_mpeg_ts_project_import": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:04:54Z",
+      "ts_mts_m2ts_allowed": true,
+      "projects_reuses_studio_allowlist": true
+    },
+    "p6_community_1020_minimax_m4_support": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:04:54Z",
+      "minimax_m4_cn_vision_ok": true,
+      "minimax_m4_intl_vision_ok": true
+    },
+    "p7_smart_range_picker_and_home_progress_1061_1062_1074": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:04:54Z",
+      "inspect_url_route_ok": true
+    },
+    "p8_v173_carryover_guards_and_no_numpy_editorial_v2": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:04:54Z",
+      "portable_numpy_preinstalled": false,
+      "language_count": 21,
+      "clean_video_and_ba_guards_ok": true
+    },
+    "p9_labs_fail_closed_and_automotion_v11_1040": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:04:54Z",
+      "studio_labs_visible_default": false,
+      "automotion_v11_lazy_import_ok": true
+    },
+    "p10_slim_waves_21_to_31_and_pr976_cv2_guard": {
+      "status": "passed",
+      "completed_at": "2026-12-11T14:04:56Z",
+      "slim_facades_verified": 13,
+      "main_process_cv2_not_imported": true
+    }
+  },
+  "macos_gatekeeper_notarization_1054": {
+    "codesign_verify_deep_strict": "passed",
+    "spctl_dmg_assessment": "accepted (source=Notarized Developer ID)",
+    "spctl_app_with_quarantine_xattr": "accepted (source=Notarized Developer ID, zero xattr -cr)",
+    "stapler_validate_dmg": "The validate action worked",
+    "stapler_validate_app": "The validate action worked (DeveloperIDTicket)",
+    "signing_authority": "Developer ID Application: Xiaozhou Zhou (2PJWU8S6C7)",
+    "pr1054_no_wait_resilient_polling_build": "passed first try"
+  },
+  "live_v174_endpoints_dual_platform": {
+    "macos": {
+      "apply_caption_style_http": 200,
+      "subtitles_srt_http": 200,
+      "subtitles_srt_bytes": 745,
+      "clean_video_http": 200,
+      "clean_video_probe": {
+        "bytes": 2929074,
+        "width": 960,
+        "height": 540,
+        "r_frame_rate": "24000/1001",
+        "avg_frame_rate": "24000/1001",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 48.8,
+        "decode_errors": 0
+      },
+      "post_regenerate_ja_http": 200,
+      "source_preview_http": 200,
+      "nle_edl_export_http": 200,
+      "mpeg_ts_import_1088_http": 200
+    },
+    "windows": {
+      "apply_caption_style_http": 200,
+      "subtitles_srt_http": 200,
+      "subtitles_srt_bytes": 648,
+      "clean_video_http": 200,
+      "clean_video_probe": {
+        "bytes": 2932227,
+        "width": 960,
+        "height": 540,
+        "r_frame_rate": "24000/1001",
+        "avg_frame_rate": "24000/1001",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 48.8,
+        "decode_errors": 0
+      },
+      "post_regenerate_ja_http": 200,
+      "source_preview_http": 200,
+      "nle_edl_export_http": 200,
+      "mpeg_ts_import_1088_http": 200
+    }
+  }
+}
