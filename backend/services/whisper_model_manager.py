@@ -281,10 +281,55 @@ class ModelDownloadFailed(RuntimeError):
         self.code = code
 
 
+_NETWORK_TEXT_TOKENS = (
+    "connection reset",
+    "connection refused",
+    "connection aborted",
+    "timed out",
+    "timeout",
+    "temporary failure in name resolution",
+    "name or service not known",
+    "nodename nor servname",
+    "getaddrinfo",
+    "ssl:",
+    "certificate_verify_failed",
+    "eof occurred in violation of protocol",
+    "proxyerror",
+    "cannot connect to host",
+    "network is unreachable",
+    "max retries exceeded",
+    "remote end closed",
+    "incomplete read",
+    "broken pipe",
+    "502 bad gateway",
+    "503 service unavailable",
+    "504 gateway timeout",
+)
+
+
 def _is_network_error(error: BaseException) -> bool:
     if isinstance(error, (TimeoutError, ConnectionError)):
         return True
-    return type(error).__module__.startswith(_NETWORK_MODULES) and type(error).__name__ in _NETWORK_NAMES
+    mod = type(error).__module__
+    name = type(error).__name__
+    if mod.startswith(_NETWORK_MODULES) and name in _NETWORK_NAMES:
+        return True
+    if mod.startswith(("urllib.error", "ssl", "http.client", "aiohttp")) and any(
+        tok in name.lower() for tok in ("url", "http", "ssl", "timeout", "connect", "remote", "incomplete", "client")
+    ):
+        return True
+    if isinstance(error, OSError) and getattr(error, "errno", None) in {
+        errno.ECONNRESET,
+        errno.ECONNREFUSED,
+        errno.ECONNABORTED,
+        errno.ETIMEDOUT,
+        errno.EHOSTUNREACH,
+        errno.ENETUNREACH,
+        errno.EPIPE,
+    }:
+        return True
+    msg = str(error or "").lower()
+    return any(tok in msg for tok in _NETWORK_TEXT_TOKENS)
 
 
 def download_failure_code(error: BaseException) -> str:
