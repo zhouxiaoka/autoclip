@@ -545,9 +545,10 @@ def _wait_child(
         now = time.monotonic()
         if progress_path is not None:
             cur_size = _file_size_safe(progress_path)
-            if cur_size > last_size:
+            if cur_size >= 0 and cur_size != last_size:
                 last_size = cur_size
-                last_progress = now
+                if cur_size > 0:
+                    last_progress = now
         slice_timeout = 0.5
         if soft_deadline is not None:
             if now >= soft_deadline:

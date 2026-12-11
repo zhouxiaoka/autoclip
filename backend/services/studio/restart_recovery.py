@@ -305,6 +305,7 @@ def auto_resume_interrupted_projects(
                     'key': idempotency_key,
                     'fresh': False,
                     'scope': 'project',
+                    'has_saved_drafts': has_saved_drafts,
                 }
                 try:
                     dispatched = jobs.inspect_project(
