@@ -1,0 +1,291 @@
+"""Retry loop, same-provider preset degradation, and cross-provider failover."""
+from __future__ import annotations
+
+import time
+from typing import Any
+
+from ..failure_logging import failure_logger
+
+logger = failure_logger("backend.core.llm_manager")
+
+
+def call_with_retry(
+    mgr: Any, prompt: str, input_data: Any = None, max_retries: int = 3, **kwargs: Any
+) -> str:
+    """Retry, then fall back to the next same-provider preset candidate and verified backups."""
+    from backend.core import llm_telemetry
+    from backend.core.job_budget import set_job_preferred_model
+    from backend.core.llm_degrade import (
+        call_note_same_provider_degrade,
+        candidates_for_call,
+        chunk_call_budget,
+        chunk_http_remaining,
+        chunk_last_error,
+        consume_chunk_call,
+        http_attempts_per_call,
+        remember_chunk_error,
+        resolve_model_source,
+        routing_provider_id,
+        should_degrade_to_next,
+        single_attempt_cap_active,
+        timeout_fail_fast_active,
+    )
+    from backend.core.llm_emit import begin_logical_call
+    from backend.core.llm_retry import (
+        backoff_seconds,
+        classify_for_retry as classify_http,
+        max_attempts_for,
+    )
+    from backend.core.llm_telemetry import sanitize_model
+    from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
+    from backend.core.provider_failover import (
+        backup_analysis_connections,
+        create_provider_for_backup,
+        emit_provider_failover,
+        should_failover_across_providers,
+    )
+    from backend.core.result_retry import classify_for_retry as classify_result
+    from backend.core.upstream_errors import UpstreamErrorType
+
+    response_validator = kwargs.pop("response_validator", None)
+    route = mgr._snapshot_call_route()
+    settings = route.settings
+    source = resolve_model_source(settings)
+    candidates = candidates_for_call(settings)
+    provider_slug = routing_provider_id(settings)
+    active_conn_id = str(settings.get("connection_id") or "")
+    from_slug = (
+        str(
+            settings.get("llm_provider_preset")
+            or settings.get("connection_provider")
+            or settings.get("llm_provider")
+            or "unknown"
+        )
+        .strip()
+        .lower()
+    )
+    cached_backups: list[Any] | None = None
+
+    def _failover_backups() -> list[Any]:
+        nonlocal cached_backups
+        if cached_backups is None:
+            from backend.services import ai_model_settings as ai_mod
+
+            try:
+                doc = ai_mod.load()
+            except Exception:  # noqa: BLE001
+                doc = None
+            cached_backups = list(
+                backup_analysis_connections(doc, active_conn_id, active_provider=from_slug)
+            )
+        return cached_backups
+
+    last_error: Exception | None = None
+    attempt = 0
+    begin_logical_call()  # E2: all attempts of this call share one retry peak
+    with chunk_call_budget():
+        for index, model in enumerate(candidates):
+            while True:
+                from backend.core.job_budget import ensure_clip_job_budget
+
+                ensure_clip_job_budget()
+                if not consume_chunk_call():
+                    raise last_error or chunk_last_error() or RuntimeError("llm chunk call budget exhausted")
+                token = llm_telemetry.set_retry_count(attempt)
+                try:
+                    raw_response = mgr.call(prompt, input_data, model=model, _route=route, **kwargs)
+                    if callable(response_validator):
+                        response_validator(raw_response)
+                    if index > 0 and model and provider_slug:
+                        set_job_preferred_model("analysis", provider_slug, str(model))
+                    return raw_response
+                except Exception as error:
+                    from backend.core.job_budget import JobDurationExceeded, promote_if_budget_spent
+
+                    if isinstance(error, (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted)):
+                        raise
+                    promote_if_budget_spent(error)
+                    last_error = error
+                    remember_chunk_error(error)
+                    info, status, retry_after = classify_http(error)
+                    result_kind, result_retryable = classify_result(error)
+                    if info.error_type is UpstreamErrorType.RATE_LIMITED:
+                        from backend.pipeline.concurrency import note_rate_limited
+
+                        note_rate_limited()
+                    retryable = bool(info.retryable or result_retryable)
+                    kind = result_kind if result_retryable else info.error_type.value
+                    if single_attempt_cap_active() or (
+                        info.error_type is UpstreamErrorType.TIMEOUT and timeout_fail_fast_active()
+                    ):
+                        budget = 1
+                    elif result_retryable and not info.retryable:
+                        from backend.core.result_retry import MAX_ATTEMPTS
+
+                        budget = min(MAX_ATTEMPTS, max(1, max_retries))
+                    else:
+                        budget = max_attempts_for(info.error_type, max(1, max_retries))
+                    failover_reserve = (
+                        http_attempts_per_call()
+                        if (should_failover_across_providers(error) and _failover_backups())
+                        else 0
+                    )
+                    more = index + 1 < len(candidates)
+                    can_degrade = (
+                        source == "preset"
+                        and more
+                        and not getattr(error, "_model_recovery_attempted", False)
+                        and should_degrade_to_next(error)
+                        and chunk_http_remaining() >= http_attempts_per_call() + failover_reserve
+                    )
+                    if can_degrade:
+                        if retryable and attempt >= budget - 1:
+                            if attempt:
+                                logger.error(
+                                    "LLM调用在%s次后失败（%s，retryable=%s）。",
+                                    attempt + 1,
+                                    kind,
+                                    retryable,
+                                )
+                            can_degrade = False
+                            break
+                        logger.warning(
+                            "upstream/model failure (%s) on %s, trying next same-provider candidate",
+                            kind,
+                            sanitize_model(str(model or "")) or "model",
+                        )
+                        call_note_same_provider_degrade(mgr)
+                        if retryable and info.retryable:
+                            delay = backoff_seconds(retry_after, attempt)
+                            logger.warning(
+                                "第%s次调用失败（%s，http=%s），%.1fs 后切换候选模型重试: %s",
+                                attempt + 1,
+                                kind,
+                                status,
+                                delay,
+                                llm_telemetry.sanitize_exception_text(error),
+                            )
+                            time.sleep(delay)
+                        attempt += 1
+                        break
+                    if (
+                        not retryable
+                        or attempt >= budget - 1
+                        or (failover_reserve and chunk_http_remaining() < http_attempts_per_call() + failover_reserve)
+                    ):
+                        if attempt:
+                            logger.error(
+                                "LLM调用在%s次后失败（%s，retryable=%s）。",
+                                attempt + 1,
+                                kind,
+                                retryable,
+                            )
+                        break
+                    delay = backoff_seconds(retry_after, attempt) if info.retryable else (2**attempt)
+                    logger.warning(
+                        "第%s次调用失败（%s，http=%s），%.1fs 后重试: %s",
+                        attempt + 1,
+                        kind,
+                        status,
+                        delay,
+                        llm_telemetry.sanitize_exception_text(error),
+                    )
+                    time.sleep(delay)
+                    attempt += 1
+                finally:
+                    llm_telemetry.reset_retry_count(token)
+            if last_error is not None and not can_degrade:
+                break
+
+        if last_error is not None:
+            if should_failover_across_providers(last_error):
+                from backend.core import llm_usage
+                from backend.core.job_budget import (
+                    JobDurationExceeded,
+                    ensure_clip_job_budget,
+                    promote_if_budget_spent,
+                )
+                from backend.core.project_cancellation import checkpoint
+                from backend.services.studio.failure_identity import connection_identity
+
+                for backup in _failover_backups():
+                    checkpoint()
+                    ensure_clip_job_budget()
+                    if not consume_chunk_call():
+                        break
+                    backup_provider = None
+                    try:
+                        backup_provider = create_provider_for_backup(backup)
+                        backup_base_url = str(
+                            getattr(backup_provider, "base_url", "")
+                            or getattr(backup.connection, "base_url", "")
+                            or ""
+                        )
+                        try:
+                            backup_identity = connection_identity(backup.connection, backup.model)
+                        except Exception:  # noqa: BLE001
+                            backup_identity = {}
+                        with llm_telemetry.bind_context(
+                            provider=backup.provider_slug,
+                            model=backup.model,
+                            base_url=backup_base_url,
+                            kind="text",
+                            identity=backup_identity,
+                        ):
+                            backup_response = backup_provider.call(prompt, input_data, **kwargs)
+                        content = (
+                            backup_response.content
+                            if hasattr(backup_response, "content")
+                            else str(backup_response)
+                        )
+                        build_input = getattr(backup_provider, "_build_full_input", None)
+                        if callable(build_input):
+                            prompt_chars = len(build_input(prompt, input_data))
+                        else:
+                            prompt_chars = len(str(prompt or "")) + (
+                                len(str(input_data)) if input_data is not None else 0
+                            )
+                        llm_usage.set_last_finish_reason(getattr(backup_response, "finish_reason", None))
+                        llm_usage.record(
+                            getattr(backup_response, "model", None) or backup.model,
+                            getattr(backup_response, "usage", None),
+                            prompt_chars=prompt_chars,
+                            completion_chars=len(content or ""),
+                        )
+                        if callable(response_validator):
+                            response_validator(content)
+                        call_note_same_provider_degrade(mgr)
+                        emit_provider_failover(
+                            from_slug,
+                            backup.provider_slug,
+                            reason=classify_http(last_error)[0].error_type.value,
+                        )
+                        return content
+                    except (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted):
+                        raise
+                    except Exception as backup_err:  # noqa: BLE001
+                        promote_if_budget_spent(backup_err)
+                        logger.warning(
+                            "Cross-provider failover to %s failed: %s",
+                            backup.provider_slug,
+                            llm_telemetry.sanitize_exception_text(backup_err),
+                        )
+                        continue
+                    finally:
+                        if backup_provider is not None:
+                            close_fn = getattr(backup_provider, "close", None)
+                            if callable(close_fn):
+                                try:
+                                    close_fn()
+                                except Exception:  # noqa: BLE001
+                                    pass
+                            else:
+                                sdk_client = getattr(backup_provider, "client", None)
+                                sdk_close = getattr(sdk_client, "close", None) if sdk_client is not None else None
+                                if callable(sdk_close):
+                                    try:
+                                        sdk_close()
+                                    except Exception:  # noqa: BLE001
+                                        pass
+            raise last_error
+        raise RuntimeError("LLM candidate loop exhausted")
