@@ -1,0 +1,98 @@
+{
+  "version": "1.7.4",
+  "tag": "v1.7.4",
+  "commit": "3daa37d56c64bb6f17950df0df84eb28b5295f2d",
+  "build_run_id": 48859383202,
+  "verified_at": "2026-12-11T20:25:58Z",
+  "regressions": [
+    {
+      "id": "v174-macos-resilient-notarization-and-quarantine-spctl-1054",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "PR #1054 resilient notarytool submit --no-wait + status polling produced valid Apple Developer ID notarized & stapled DMG/APP; passed codesign --deep --strict, spctl Notarized Developer ID, and xcrun stapler validate under real com.apple.quarantine without xattr -cr."
+    },
+    {
+      "id": "v174-reliability-wave4-async-health-disk507-cloner-eta-413-1051-to-1058",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified packaging_render, HTTP 507 intake disk guard, cloner guards, ETA overflow fix, visual-first quick-cut rescue, HTTP 413 oversized window halving, and editorial_serif CJK recovery across both installed bundles."
+    },
+    {
+      "id": "v174-reliability-wave5-ytdlp-remux-heartbeat-asr-fallback-selfpipe-1080-to-1084",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified download_recovery MKV/single-stream remux + macOS ffmpeg path, render_encoder progress-heartbeat extension, SenseVoice RuntimeError -> whisper_local fallback, and Windows self-pipe loopback startup retry on both installed bundles."
+    },
+    {
+      "id": "v174-smart-range-picker-and-home-live-progress-1061-1062-1074",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified /api/v1/studio/inspect-url route and Smart Range Picker + Home live progress card contract + high-DPI macOS UI visual screenshots."
+    },
+    {
+      "id": "v174-community-1043-wrapped-single-lang-srt",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified 2-line wrapped single-language SRT preserves second line without false bilingual splitting on both installed bundles."
+    },
+    {
+      "id": "v174-community-1087-zero-length-asr-cue-skip",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified zero-length ASR cue skipping while retaining valid cues on both installed bundles."
+    },
+    {
+      "id": "v174-community-1088-mpeg-ts-upload-and-project-import",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified .ts/.mts/.m2ts allowlist reuse and live HTTP 200 MPEG-TS (.ts) upload to /api/v1/studio/import on both macOS arm64 and Windows x64 official packages."
+    },
+    {
+      "id": "v174-community-1020-minimax-m4-vision-support",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified MiniMax M4 CN & Intl vision model catalog entries on both installed bundles."
+    },
+    {
+      "id": "v174-labs-fail-closed-and-automotion-v11-1040",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified /api/v1/settings/labs returns automotion_enabled=false, style_clone_enabled=false, labs_ui_forced=false by default and AutoMotion v11 lazy import works cleanly on both platforms."
+    },
+    {
+      "id": "v174-slim-waves-21-to-31-and-pr976-cv2-isolation-zero-orphans",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified all 13 slim facades, main-process cv2 isolation, PR #976 clean first-import audit (0 watchdog failures / 0 restarts / 0 ffprobe timeouts), and 0 orphaned processes after clean close on both macOS arm64 and Windows x64."
+    }
+  ]
+}

@@ -1,0 +1,320 @@
+{
+  "platform": "windows-x64",
+  "version": "1.7.4",
+  "tag": "v1.7.4",
+  "commit": "3daa37d56c64bb6f17950df0df84eb28b5295f2d",
+  "build_run_id": 48859383202,
+  "internal_acceptance_run_id": 48800783262,
+  "package_asset": "AutoClip.Desktop_1.7.4_x64-setup.exe",
+  "package_sha256": "7d85ec4f19e1b811c2e6213cfec2f8ca181c6e64addf6c743f4d03bdd858f1a8",
+  "install_verification": {
+    "nsis_silent_install_exit_code": 0,
+    "installed_product_version": "1.7.4",
+    "session2_interactive_launch": {
+      "desktop_processes": 1,
+      "webview2_processes": 12,
+      "session_id": 2
+    },
+    "session2_clean_close": {
+      "desktop_after": 0,
+      "autoclip_orphans_after": 0
+    }
+  },
+  "started_at": "2026-12-11T20:15:40Z",
+  "finished_at": "2026-12-11T20:23:45Z",
+  "v174_pillars": {
+    "p1_reliability_wave4_1051_to_1058": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:15:43Z",
+      "workspace_async_offload_present": false,
+      "packaging_render_ok": true
+    },
+    "p2_reliability_wave5_1080_to_1084": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:15:43Z",
+      "download_recovery_ok": true,
+      "render_encoder_heartbeat_ok": true,
+      "asr_fallback_routing_ok": true,
+      "desktop_self_pipe_retry_ok": true
+    },
+    "p3_community_1043_wrapped_single_lang_srt": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:15:43Z",
+      "parsed_cues": 3,
+      "second_line_preserved": true,
+      "false_bilingual_split_prevented": true
+    },
+    "p4_community_1087_zero_length_asr_cue_skip": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:15:43Z",
+      "zero_len_skipped_valid_kept": true
+    },
+    "p5_community_1088_mpeg_ts_project_import": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:15:43Z",
+      "ts_mts_m2ts_allowed": true,
+      "projects_reuses_studio_allowlist": true
+    },
+    "p6_community_1020_minimax_m4_support": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:15:43Z",
+      "minimax_m4_cn_vision_ok": true,
+      "minimax_m4_intl_vision_ok": true
+    },
+    "p7_smart_range_picker_and_home_progress_1061_1062_1074": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:15:43Z",
+      "inspect_url_route_ok": true
+    },
+    "p8_v173_carryover_guards_and_no_numpy_editorial_v2": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:15:43Z",
+      "portable_numpy_preinstalled": false,
+      "language_count": 21,
+      "clean_video_and_ba_guards_ok": true
+    },
+    "p9_labs_fail_closed_and_automotion_v11_1040": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:15:43Z",
+      "studio_labs_visible_default": false,
+      "automotion_v11_lazy_import_ok": true
+    },
+    "p10_slim_waves_21_to_31_and_pr976_cv2_guard": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:15:44Z",
+      "slim_facades_verified": 13,
+      "main_process_cv2_not_imported": true
+    }
+  },
+  "live_endpoints": {
+    "ytdlp_status_http": 200,
+    "ytdlp_active_version": "2026.12.06",
+    "publish_connectors_http": 200,
+    "import_queue_http": 200,
+    "retired_collections_http": 404,
+    "asr_catalog_http": 200,
+    "studio_capabilities_http": 200,
+    "studio_capabilities_language_count": 21,
+    "studio_readiness_http": 200,
+    "settings_labs_http": 200,
+    "settings_labs_payload": {
+      "automotion_enabled": false,
+      "style_clone_enabled": false,
+      "labs_ui_forced": false
+    }
+  },
+  "real_cases": {
+    "upgrade_legacy": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:15:44Z",
+      "elapsed_sec": null,
+      "provider": null,
+      "model": null,
+      "asr_model": null,
+      "draft_count": null,
+      "error_code": null,
+      "v174_live_features": null,
+      "mp4": null,
+      "outputs": null
+    },
+    "privacy_telemetry": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:15:44Z",
+      "elapsed_sec": null,
+      "provider": null,
+      "model": null,
+      "asr_model": null,
+      "draft_count": null,
+      "error_code": null,
+      "v174_live_features": null,
+      "mp4": null,
+      "outputs": null
+    },
+    "failure_recovery": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:15:45Z",
+      "elapsed_sec": null,
+      "provider": null,
+      "model": null,
+      "asr_model": null,
+      "draft_count": null,
+      "error_code": null,
+      "v174_live_features": null,
+      "mp4": null,
+      "outputs": null
+    },
+    "model_settings": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:15:46Z",
+      "elapsed_sec": null,
+      "provider": "dashscope",
+      "model": null,
+      "asr_model": "qwen-audio-3.1-asr-flash",
+      "draft_count": null,
+      "error_code": null,
+      "v174_live_features": null,
+      "mp4": null,
+      "outputs": null
+    },
+    "local_with_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:20:53Z",
+      "elapsed_sec": 307.3,
+      "provider": "dashscope",
+      "model": "qwen-plus",
+      "asr_model": null,
+      "draft_count": 5,
+      "error_code": null,
+      "v174_live_features": {
+        "apply_caption_style_http": 200,
+        "subtitles_srt_http": 200,
+        "subtitles_srt_bytes": 877,
+        "clean_video_http": 200,
+        "clean_video_probe": {
+          "bytes": 3572804,
+          "width": 960,
+          "height": 540,
+          "r_frame_rate": "24000/1001",
+          "avg_frame_rate": "24000/1001",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 57.93,
+          "decode_errors": 0
+        },
+        "post_regenerate_ja_http": 200,
+        "source_preview_http": 200,
+        "nle_edl_export_http": 200,
+        "mpeg_ts_import_1088_http": 200
+      },
+      "mp4": {
+        "bytes": 11289942,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "3504000/145999",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 45.65,
+        "decode_errors": 0
+      },
+      "outputs": null
+    },
+    "local_without_subtitles": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:22:04Z",
+      "elapsed_sec": 70.8,
+      "provider": "dashscope",
+      "model": null,
+      "asr_model": "qwen-audio-3.1-asr-flash",
+      "draft_count": null,
+      "error_code": null,
+      "v174_live_features": null,
+      "mp4": {
+        "bytes": 9601584,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "7216000/300659",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 37.61,
+        "decode_errors": 0
+      },
+      "outputs": null
+    },
+    "link_import": {
+      "status": "blocked_datacenter_ip",
+      "completed_at": "2026-12-11T20:22:08Z",
+      "elapsed_sec": 4.3,
+      "provider": null,
+      "model": null,
+      "asr_model": null,
+      "draft_count": null,
+      "error_code": "source_blocked",
+      "v174_live_features": null,
+      "mp4": null,
+      "outputs": null
+    },
+    "visual_generation": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:23:45Z",
+      "elapsed_sec": 97.6,
+      "provider": "dashscope",
+      "model": "qwen4-max",
+      "asr_model": null,
+      "draft_count": null,
+      "error_code": null,
+      "v174_live_features": null,
+      "mp4": {
+        "bytes": 2849108,
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "2368000/98659",
+        "video_codec": "h264",
+        "audio_codec": null,
+        "duration_sec": 12.33,
+        "decode_errors": 0
+      },
+      "outputs": null
+    },
+    "output_delivery": {
+      "status": "passed",
+      "completed_at": "2026-12-11T20:23:45Z",
+      "elapsed_sec": null,
+      "provider": null,
+      "model": null,
+      "asr_model": null,
+      "draft_count": null,
+      "error_code": null,
+      "v174_live_features": null,
+      "mp4": null,
+      "outputs": {
+        "local_with_subtitles": {
+          "bytes": 11289942,
+          "width": 1080,
+          "height": 1920,
+          "r_frame_rate": "24/1",
+          "avg_frame_rate": "3504000/145999",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 45.65,
+          "decode_errors": 0
+        },
+        "clean_source_video": {
+          "bytes": 3572804,
+          "width": 960,
+          "height": 540,
+          "r_frame_rate": "24000/1001",
+          "avg_frame_rate": "24000/1001",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 57.93,
+          "decode_errors": 0
+        },
+        "local_without_subtitles": {
+          "bytes": 9601584,
+          "width": 1080,
+          "height": 1920,
+          "r_frame_rate": "24/1",
+          "avg_frame_rate": "7216000/300659",
+          "video_codec": "h264",
+          "audio_codec": "aac",
+          "duration_sec": 37.61,
+          "decode_errors": 0
+        },
+        "visual_generation": {
+          "bytes": 2849108,
+          "width": 1080,
+          "height": 1920,
+          "r_frame_rate": "24/1",
+          "avg_frame_rate": "2368000/98659",
+          "video_codec": "h264",
+          "audio_codec": null,
+          "duration_sec": 12.33,
+          "decode_errors": 0
+        }
+      }
+    }
+  }
+}

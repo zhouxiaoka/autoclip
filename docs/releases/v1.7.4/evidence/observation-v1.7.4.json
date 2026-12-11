@@ -1,0 +1,20 @@
+{
+  "version": "1.7.4",
+  "tag": "v1.7.4",
+  "commit": "3daa37d56c64bb6f17950df0df84eb28b5295f2d",
+  "build_run_id": 48859383202,
+  "started_at": "2026-12-11T20:10:21Z",
+  "ended_at": "2026-12-11T20:23:45Z",
+  "devices": {
+    "windows-x64": 1,
+    "macos-arm64": 1
+  },
+  "completed_flows": {
+    "windows-x64": 3,
+    "macos-arm64": 4
+  },
+  "telemetry_opt_out_verified": true,
+  "crashes": 0,
+  "orphaned_processes": 0,
+  "summary": "Official Pre-release v1.7.4 packages (build_run_id 48859383202) verified end-to-end on real macOS arm64 (Apple Silicon, notarized & stapled under com.apple.quarantine, 4 real DashScope flows + live .ts + clean-video + 0 anomalies) and Windows x64 (Session 2 live WebView2 UI, 3 real DashScope flows + live .ts + clean-video + 0/0 clean close)."
+}
