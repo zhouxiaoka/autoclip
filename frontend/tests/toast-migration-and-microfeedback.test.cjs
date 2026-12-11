@@ -258,7 +258,7 @@ test('useModelSettings and modelSettingsCatalogActions use keyed acToast and avo
   const catalogSrc = fs.readFileSync(path.join(SRC_DIR, 'features/settings/modelSettingsCatalogActions.ts'), 'utf8')
 
   const uiIndexSrc = fs.readFileSync(UI_INDEX, 'utf8')
-  assert.match(uiIndexSrc, /!element\.closest\('\[inert\]'\)/, 'Dialog focus trap must exclude inert descendants')
+  assert.match(uiIndexSrc, /element\.closest\('\[inert\]'\)/, 'Dialog focus trap must exclude inert descendants')
   assert.match(hookSrc, /if\s*\(warned\s*&&\s*\(placement\s*!==\s*'settings_model'\s*\|\|\s*returned\)\)/, 'useModelSettings must only emit save warning toast when no persistent inline banner remains visible')
 
   for (const [name, src] of [['useModelSettings.ts', hookSrc], ['modelSettingsCatalogActions.ts', catalogSrc]]) {

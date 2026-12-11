@@ -36,6 +36,7 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
   const [copyLanguage, setCopyLanguage] = useState<string>(() => variant?.language || post.language || outputLanguages[0]?.code || 'en')
   const [regeneratingCopy, setRegeneratingCopy] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [copySeq, setCopySeq] = useState(0)
   const copiedTimerRef = useRef<number | null>(null)
   const savedVideoPathRef = useRef<{ jobId: string; path: string } | null>(null)
   useEffect(() => () => {
@@ -73,6 +74,7 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
       markOutputTaken(projectId)
       onCopied()
       setCopied(true)
+      setCopySeq(n => n + 1)
       if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current)
       copiedTimerRef.current = window.setTimeout(() => {
         copiedTimerRef.current = null
@@ -260,7 +262,7 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
         aria-live="polite"
         style={{ position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap', border: 0 }}
       >
-        {copied ? t('发布文案已复制') : ''}
+        {copied ? `${t('发布文案已复制')}${copySeq % 2 === 0 ? '\u200B' : ''}` : ''}
       </span>
     </div>
     {launcherUrl && (
