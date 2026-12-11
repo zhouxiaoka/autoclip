@@ -77,6 +77,8 @@ _YT_720P_FALLBACK_FORMAT = (
     'best[height<=720][ext=mp4]/best[height<=720]/best'
 )
 _NON_YT_720P_FALLBACK_FORMAT = 'best[height<=720]/best'
+_REMUX_SINGLE_STREAM_FORMAT = 'best[height<=1080][ext=mp4]/best[ext=mp4]/best[height<=1080]/best'
+_REMUX_FAILURE_TOKENS = (*_FRAME, 'ffprobe', 'remux', 'postprocessor')
 
 _720P_DOWNGRADE_TOKENS = (
     'requested format is not available',
@@ -221,6 +223,7 @@ def download_with_recovery(url: str, options: dict):
     caller_explicit_yt_client = _has_explicit_yt_client(opts)
     caller_requested_format = bool(str(opts.get('format') or '').strip())
     retried_subtitles = retried_format = retried_cookies = retried_non_hls = retried_direct = retried_720p = False
+    retried_mkv_merge = retried_single_stream = False
     yt_client_step = 0
     while True:
         attempt_logger = _AttemptWarningLogger(opts.get('logger'))
@@ -301,6 +304,17 @@ def download_with_recovery(url: str, options: dict):
                 retried_720p = True
                 opts['format'] = _NON_YT_720P_FALLBACK_FORMAT
                 continue
+            if any(tok in diag for tok in _REMUX_FAILURE_TOKENS):
+                if not retried_mkv_merge and str(opts.get('merge_output_format') or '').lower() == 'mp4':
+                    retried_mkv_merge = True
+                    opts['merge_output_format'] = 'mkv'
+                    continue
+                if not retried_single_stream:
+                    retried_single_stream = True
+                    opts['format'] = _REMUX_SINGLE_STREAM_FORMAT
+                    opts.pop('merge_output_format', None)
+                    opts.pop('postprocessors', None)
+                    continue
             if retried_cookies:
                 _raise_cookie_access()
             blocked = _BLOCKED_HTTP_ERROR.search(text)
