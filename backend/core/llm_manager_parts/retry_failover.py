@@ -9,6 +9,12 @@ from ..failure_logging import failure_logger
 logger = failure_logger("backend.core.llm_manager")
 
 
+def backup_credential(backup: Any) -> str:
+    """Use the saved connection credential, not a provider factory sentinel."""
+    connection = getattr(backup, "connection", None)
+    return str(getattr(connection, "api_key", "") or "")
+
+
 def call_with_retry(
     mgr: Any, prompt: str, input_data: Any = None, max_retries: int = 3, **kwargs: Any
 ) -> str:
@@ -124,7 +130,7 @@ def call_with_retry(
                         limit_provider, limit_model, limit_base, limit_credential = rate_limit_bucket(
                             route,
                             str(model or settings.get("model_name") or ""),
-                            provider_override=provider_slug or from_slug,
+                            provider_override=provider_slug or None,
                         )
                         if not limit_provider or (not limit_model and not limit_base):
                             fallback_route = current_route()
@@ -253,7 +259,7 @@ def call_with_retry(
                             backup.provider_slug,
                             backup_base_url,
                         )
-                        backup_credential = str(getattr(backup_provider, "api_key", "") or "")
+                        backup_key = backup_credential(backup)
                         try:
                             backup_identity = connection_identity(backup.connection, backup.model)
                         except Exception:  # noqa: BLE001
@@ -271,7 +277,7 @@ def call_with_retry(
                                     provider=backup.provider_slug,
                                     model=backup.model,
                                     base_url=backup_base_url,
-                                    credential=backup_credential,
+                                    credential=backup_key,
                                 ) as backup_lease:
                                     backup_response = backup_provider.call(
                                         prompt,
@@ -293,7 +299,7 @@ def call_with_retry(
                                         backup.provider_slug,
                                         backup.model,
                                         backup_base_url,
-                                        credential=backup_credential,
+                                        credential=backup_key,
                                         wave_epoch=(
                                             backup_lease.epoch
                                             if backup_lease is not None

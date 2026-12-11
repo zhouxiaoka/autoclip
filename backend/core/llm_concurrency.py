@@ -267,7 +267,7 @@ def llm_slot(
         with _condition:
             state.in_use = max(0, state.in_use - 1)
             if state.in_use == 0:
-                state.epoch += 1
+                state.epoch = _allocate_wave_locked()
             _condition.notify_all()
 
 

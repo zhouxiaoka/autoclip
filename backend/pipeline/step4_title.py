@@ -45,7 +45,7 @@ class TitleGenerator:
         self.llm_raw_output_dir.mkdir(parents=True, exist_ok=True)
         from . import shard_cache
 
-        cache_route = shard_cache.route_identity()
+        call, cache_route = shard_cache.pin_call_route(self.llm_client.call_with_retry)
         metadata_dir = self.metadata_dir
         source_key = [
             {
@@ -94,9 +94,21 @@ class TitleGenerator:
                         route=cache_route,
                     )
 
+                expected_ids = [
+                    str(clip.get('id'))
+                    for clip in chunk_clips
+                    if clip.get('id') is not None
+                ]
+
                 def cached_validate(value):
                     if not isinstance(value, dict):
                         raise ValueError('cached title map is invalid')
+                    if any(
+                        not isinstance(value.get(clip_id), str)
+                        or not value[clip_id].strip()
+                        for clip_id in expected_ids
+                    ):
+                        raise ValueError('cached title map is incomplete')
                     return value
 
                 cached_titles = (
@@ -108,7 +120,7 @@ class TitleGenerator:
                 if cached_titles is not None:
                     titles_map = cached_titles
                 else:
-                    raw_response = self.llm_client.call_with_retry(self.title_prompt, input_for_llm)
+                    raw_response = call(self.title_prompt, input_for_llm)
                 
                 if raw_response:
                     # 调试文件不作缓存，仅保留响应长度。

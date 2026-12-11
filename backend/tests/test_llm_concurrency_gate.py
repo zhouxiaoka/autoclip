@@ -126,6 +126,98 @@ def test_openai_empty_base_url_uses_the_official_endpoint_bucket(monkeypatch):
     reset_state()
 
 
+def test_managed_openai_429_uses_same_official_and_empty_credential_bucket(monkeypatch):
+    from backend.core import llm_degrade
+    from backend.core.llm_concurrency import effective_limit
+    from backend.core.llm_manager_parts.invocation import rate_limit_bucket
+    from backend.core.llm_providers import OPENAI_OFFICIAL_BASE_URL
+
+    reset_state()
+    monkeypatch.setenv("AUTOCLIP_LLM_CONCURRENCY", "4")
+    monkeypatch.setattr("time.sleep", lambda _seconds: None)
+    monkeypatch.setattr(llm_degrade, "candidates_for_call", lambda _settings: ("gpt-test",))
+    route = SimpleNamespace(
+        provider=SimpleNamespace(
+            _configured_api_key="",
+            api_key="visual-key",
+            model_name="gpt-test",
+            base_url="",
+            kwargs={},
+        ),
+        settings={"model_source": "preset", "model_name": "gpt-test"},
+        info={"provider": "openai", "model": "gpt-test", "base_url": ""},
+        identity={"provider": "openai"},
+    )
+    manager = LLMManager.__new__(LLMManager)
+    manager._snapshot_call_route = lambda: route
+    calls = []
+
+    def first_rate_limited(_prompt, _data=None, **_kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            error = RuntimeError("rate limit")
+            error.status_code = 429
+            raise error
+        return '{"ok":true}'
+
+    manager.call = first_rate_limited
+    assert manager.call_with_retry("prompt") == '{"ok":true}'
+
+    provider, model, base_url, credential = rate_limit_bucket(route, "gpt-test")
+    assert (provider, model, base_url, credential) == (
+        "openai",
+        "gpt-test",
+        OPENAI_OFFICIAL_BASE_URL,
+        "",
+    )
+    assert effective_limit(
+        "openai",
+        "gpt-test",
+        OPENAI_OFFICIAL_BASE_URL,
+        credential="",
+    ) == 2
+    assert effective_limit(
+        "openai",
+        "gpt-test",
+        OPENAI_OFFICIAL_BASE_URL,
+        credential="visual-key",
+    ) == 4
+    reset_state()
+
+
+def test_backup_credential_uses_saved_connection_without_sentinel_collision():
+    from backend.core.llm_concurrency import effective_limit
+    from backend.core.llm_manager_parts.retry_failover import backup_credential
+
+    reset_state()
+    set_user_limit(4)
+    backup = SimpleNamespace(
+        connection=SimpleNamespace(api_key="saved-backup-key"),
+        provider=SimpleNamespace(api_key="local"),
+    )
+    assert backup_credential(backup) == "saved-backup-key"
+    assert note_rate_limited(
+        "openai",
+        "backup-model",
+        "https://backup.example/v1",
+        credential=backup_credential(backup),
+        wave_epoch=1,
+    ) == 2
+    assert effective_limit(
+        "openai",
+        "backup-model",
+        "https://backup.example/v1",
+        credential="saved-backup-key",
+    ) == 2
+    assert effective_limit(
+        "openai",
+        "backup-model",
+        "https://backup.example/v1",
+        credential="local",
+    ) == 4
+    reset_state()
+
+
 def test_increasing_limit_wakes_waiters_without_finishing_inflight():
     reset_state()
     set_user_limit(1)
@@ -268,6 +360,31 @@ def test_same_wave_rate_limits_coalesce_then_new_wave_and_cooldown_recover(monke
     assert gate.effective_limit(**route) == 3
     clock['now'] += gate.RATE_LIMIT_RECOVERY_SEC
     assert gate.effective_limit(**route) == 4
+    reset_state()
+
+
+def test_drain_and_rate_limit_share_one_monotonic_wave_sequence():
+    import backend.core.llm_concurrency as gate
+
+    reset_state()
+    set_user_limit(4)
+    route = {'provider': 'dashscope', 'model': 'qwen-plus', 'base_url': 'https://cloud.test/v1'}
+
+    with gate.llm_slot(**route):
+        pass
+
+    with gate.llm_slot(**route) as first_429_wave:
+        assert gate.note_rate_limited(
+            **route,
+            wave_epoch=first_429_wave.epoch,
+        ) == 2
+
+    with gate.llm_slot(**route) as second_429_wave:
+        assert second_429_wave.epoch > first_429_wave.epoch
+        assert gate.note_rate_limited(
+            **route,
+            wave_epoch=second_429_wave.epoch,
+        ) == 1
     reset_state()
 
 

@@ -101,6 +101,8 @@ def pin_call_route(call: Callable[[str, Any], Any]) -> tuple[Callable[[str, Any]
     """Freeze the LLM manager route and use that same route for cache identity and calls."""
     client = getattr(call, "__self__", None)
     manager = getattr(client, "llm_manager", None)
+    if manager is None and callable(getattr(client, "_snapshot_call_route", None)):
+        manager = client
     if manager is None:
         try:
             from backend.core.llm_manager import get_llm_manager
@@ -159,6 +161,7 @@ def cache_path(metadata_dir: Path, key: Mapping[str, Any]) -> Path:
     engine = str(key.get("engine") or "unknown").replace(os.sep, "_").replace("/", "_")
     version = int(key.get("engine_version") or 1)
     generation = _read_generation(Path(metadata_dir))
+    generation = 0 if generation is None else generation
     return (
         Path(metadata_dir)
         / CACHE_DIR_NAME
@@ -175,16 +178,21 @@ def _generation_path(metadata_dir: Path) -> Path:
     return Path(metadata_dir) / GENERATION_FILE
 
 
-def _read_generation(metadata_dir: Path) -> int:
+def _read_generation(metadata_dir: Path) -> int | None:
     try:
         return max(0, int(_generation_path(metadata_dir).read_text(encoding="utf-8").strip()))
-    except (OSError, ValueError, TypeError):
+    except FileNotFoundError:
         return 0
+    except (OSError, ValueError, TypeError):
+        # An existing but unreadable/corrupt marker disables reuse. Falling back
+        # to generation 0 here could resurrect shards from a previous fresh run.
+        return None
 
 
 def _write_generation(metadata_dir: Path) -> int:
     target = _generation_path(metadata_dir)
-    generation = _read_generation(metadata_dir) + 1
+    current = _read_generation(metadata_dir)
+    generation = (current if current is not None else 0) + 1
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
     fd: int | None = None
@@ -224,6 +232,8 @@ def load(
     _assert_cache_safe(key)
     if str(Path(metadata_dir).resolve()).casefold() in _FRESH_BYPASS_ROOTS:
         return None
+    if _read_generation(Path(metadata_dir)) is None:
+        return None
     target = cache_path(metadata_dir, key)
     try:
         if not target.is_file() or target.stat().st_size > MAX_CACHE_BYTES:
@@ -235,7 +245,8 @@ def load(
         return None
     if envelope.get("schema_version") != SCHEMA_VERSION:
         return None
-    if envelope.get("generation") != _read_generation(Path(metadata_dir)):
+    generation = _read_generation(Path(metadata_dir))
+    if generation is None or envelope.get("generation") != generation:
         return None
     result = envelope.get("result")
     if validate is None:
@@ -278,11 +289,14 @@ def store(
     fd: int | None = None
     try:
         _assert_cache_safe(key)
+        generation = _read_generation(Path(metadata_dir))
+        if generation is None:
+            return False
         target = cache_path(metadata_dir, key)
         target.parent.mkdir(parents=True, exist_ok=True)
         envelope = {
             "schema_version": SCHEMA_VERSION,
-            "generation": _read_generation(Path(metadata_dir)),
+            "generation": generation,
             "key": dict(key),
             "result": result,
         }
@@ -317,12 +331,14 @@ def store(
 def clear_analysis_shards(metadata_dir: Path) -> None:
     """Remove only ``metadata/analysis_shards``; sibling subtitle/stamp files stay."""
     metadata_dir = Path(metadata_dir)
+    metadata_root = str(metadata_dir.resolve()).casefold()
     try:
         _write_generation(metadata_dir)
+        _FRESH_BYPASS_ROOTS.discard(metadata_root)
     except (OSError, ValueError, TypeError):
         # If the generation marker cannot be written, force cache misses for
         # this process rather than reusing residue from the pre-fresh run.
-        _FRESH_BYPASS_ROOTS.add(str(metadata_dir.resolve()).casefold())
+        _FRESH_BYPASS_ROOTS.add(metadata_root)
     root = metadata_dir / CACHE_DIR_NAME
     if not root.exists():
         return

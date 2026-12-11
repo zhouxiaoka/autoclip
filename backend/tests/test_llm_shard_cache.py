@@ -245,6 +245,31 @@ def test_step2_refines_the_mixed_cache_and_model_chunks_once(tmp_path, monkeypat
     assert len(refinements) == 2
 
 
+def test_step2_rejects_shell_timeline_cache_and_recomputes(tmp_path, monkeypatch):
+    import json
+
+    from backend.pipeline import shard_cache
+    from backend.tests.test_recent_feedback import prepared_extractor, topic
+
+    extractor = prepared_extractor(tmp_path)
+    calls = []
+
+    def malformed_load(_metadata_dir, _key, *, validate=None):
+        with pytest.raises(ValueError):
+            validate([{}])
+        return None
+
+    def call(*_args, **_kwargs):
+        calls.append(1)
+        return json.dumps([topic()])
+
+    monkeypatch.setattr(shard_cache, "load", malformed_load)
+    extractor.llm_client.call_with_retry = call
+    result = extractor.extract_timeline([dict(title='current', chunk_index=0)])
+    assert result
+    assert calls == [1]
+
+
 def _timeline_item():
     return {
         "id": "1",
@@ -395,6 +420,44 @@ def test_step4_cache_key_ignores_worker_mutated_generated_title(tmp_path):
     assert len(calls) == 1
 
 
+@pytest.mark.parametrize("invalid_titles", [{"1": 123}, {}])
+def test_step4_rejects_invalid_title_maps_as_cache_misses(tmp_path, invalid_titles):
+    import json
+
+    from backend.pipeline.step4_title import TitleGenerator
+
+    responses = [json.dumps(invalid_titles), json.dumps({"1": "valid title"})]
+    calls = []
+
+    class FakeClient:
+        def call_with_retry(self, _prompt, _clips):
+            calls.append(1)
+            return responses[len(calls) - 1]
+
+        @staticmethod
+        def parse_json_response(value):
+            return json.loads(value)
+
+    generator = object.__new__(TitleGenerator)
+    generator.metadata_dir = tmp_path
+    generator.llm_raw_output_dir = tmp_path / "step4_llm_raw_output"
+    generator.title_prompt = "fixture title prompt"
+    generator.llm_client = FakeClient()
+    clip = [{
+        "id": "1",
+        "chunk_index": 0,
+        "outline": "fallback outline",
+        "content": "content",
+        "recommend_reason": "reason",
+    }]
+
+    first = generator.generate_titles([dict(item) for item in clip])
+    assert first[0]["generated_title"] == "fallback outline"
+    second = generator.generate_titles([dict(item) for item in clip])
+    assert second[0]["generated_title"] == "valid title"
+    assert len(calls) == 2
+
+
 def test_store_failures_never_escape_or_publish_partial_results(tmp_path, monkeypatch):
     key = _key()
     metadata_file = tmp_path / "metadata-file"
@@ -432,6 +495,48 @@ def test_fresh_generation_ignores_surviving_shards_after_delete_failure(tmp_path
     shard_cache.clear_analysis_shards(metadata)
     assert old_path.is_file()
     assert shard_cache.load(metadata, key, validate=_validate) is None
+
+
+def test_fresh_generation_recovers_after_marker_write_failure(tmp_path, monkeypatch):
+    metadata = tmp_path / "metadata"
+    metadata.mkdir()
+    key = _key()
+    real_write_generation = shard_cache._write_generation
+    fail = {'value': True}
+
+    def flaky_write_generation(path):
+        if fail['value']:
+            raise PermissionError("temporary generation lock")
+        return real_write_generation(path)
+
+    monkeypatch.setattr(shard_cache, '_write_generation', flaky_write_generation)
+    shard_cache.clear_analysis_shards(metadata)
+    assert shard_cache.store(metadata, key, {"ok": True}, validate=_validate)
+    assert shard_cache.load(metadata, key, validate=_validate) is None
+
+    fail['value'] = False
+    shard_cache.clear_analysis_shards(metadata)
+    assert shard_cache.store(metadata, key, {"ok": True}, validate=_validate)
+    assert shard_cache.load(metadata, key, validate=_validate) == {"ok": True}
+
+
+def test_corrupt_generation_marker_fails_closed_instead_of_reusing_generation_zero(tmp_path):
+    metadata = tmp_path / "metadata"
+    metadata.mkdir()
+    key = _key()
+    assert shard_cache.store(metadata, key, {"ok": True}, validate=_validate)
+    old_path = shard_cache.cache_path(metadata, key)
+    marker = metadata / shard_cache.GENERATION_FILE
+    marker.write_text("not-an-integer", encoding="utf-8")
+
+    assert old_path.is_file()
+    assert shard_cache.load(metadata, key, validate=_validate) is None
+    assert shard_cache.store(metadata, key, {"ok": True}, validate=_validate) is False
+
+    shard_cache.clear_analysis_shards(metadata)
+    assert marker.read_text(encoding="utf-8") == "1"
+    assert shard_cache.store(metadata, key, {"ok": True}, validate=_validate)
+    assert shard_cache.load(metadata, key, validate=_validate) == {"ok": True}
 
 
 def test_pin_call_route_uses_one_snapshot_for_identity_and_request(monkeypatch):

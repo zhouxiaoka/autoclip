@@ -107,7 +107,7 @@ class TimelineExtractor:
         parse_lock = threading.Lock()
         if chunk_budgets is None:
             chunk_budgets = {}
-        cache_route = shard_cache.route_identity()
+        call, cache_route = shard_cache.pin_call_route(self.llm_client.call_with_retry)
 
         @chunk_failure_context("step2_timeline")
         def timeline_chunk(item):
@@ -184,8 +184,29 @@ class TimelineExtractor:
                     return left, right
 
                 def cached_validate(value):
-                    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+                    if (
+                        not isinstance(value, list)
+                        or not value
+                        or not all(isinstance(item, dict) for item in value)
+                    ):
                         raise ValueError('cached timeline is invalid')
+                    required = {'outline', 'start_time', 'end_time', 'chunk_index'}
+                    for item in value:
+                        if not required.issubset(item):
+                            raise ValueError('cached timeline fields are missing')
+                        if (
+                            not isinstance(item['outline'], str)
+                            or not item['outline'].strip()
+                            or type(item['chunk_index']) is not int
+                            or item['chunk_index'] != chunk_index
+                            or not isinstance(item['start_time'], str)
+                            or not isinstance(item['end_time'], str)
+                            or not self._validate_time_format(item['start_time'])
+                            or not self._validate_time_format(item['end_time'])
+                            or self._timeline_seconds(item['end_time'])
+                            <= self._timeline_seconds(item['start_time'])
+                        ):
+                            raise ValueError('cached timeline fields are invalid')
                     return value
 
                 def _run_srt_slice(
@@ -267,7 +288,7 @@ class TimelineExtractor:
                                 llm_usage.set_last_finish_reason(None)
                                 try:
                                     with fail_fast_on_timeout(can_split), single_attempt_cap(depth > 0):
-                                        raw_response = self.llm_client.call_with_retry(timeline_prompt, input_data)
+                                        raw_response = call(timeline_prompt, input_data)
                                 except stop_errors:
                                     raise
                                 except Exception as call_error:

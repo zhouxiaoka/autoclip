@@ -171,7 +171,7 @@ class OutlineExtractor:
         from backend.core.llm_degrade import chunk_call_budget
         from . import shard_cache
 
-        cache_route = shard_cache.route_identity()
+        call, cache_route = shard_cache.pin_call_route(self.llm_client.call_with_retry)
 
         @chunk_call_budget()
         @chunk_failure_context("step1_outline")
@@ -244,7 +244,7 @@ class OutlineExtractor:
                         # - depth == 0: fail fast on TIMEOUT only so halves can run while 429/5xx degrade normally.
                         # - depth > 0: cap each half to 1 attempt so a failing left half never starves the right half.
                         with fail_fast_on_timeout(can_split), single_attempt_cap(depth > 0):
-                            response = self.llm_client.call_with_retry(outline_prompt, {"text": text})
+                            response = call(outline_prompt, {"text": text})
                     except stop_errors:
                         raise
                     except Exception as raw_err:

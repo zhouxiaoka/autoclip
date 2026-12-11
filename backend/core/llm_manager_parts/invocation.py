@@ -97,9 +97,11 @@ def rate_limit_bucket(
     provider_override: str | None = None,
 ) -> tuple[str, str, str, str]:
     """Provider, model, endpoint, and credential identity for the admission gate."""
-    provider = route.provider
-    info = route.info if isinstance(route.info, dict) else {}
-    settings = route.settings if isinstance(route.settings, dict) else {}
+    provider = getattr(route, "provider", None)
+    route_info = getattr(route, "info", None)
+    route_settings = getattr(route, "settings", None)
+    info = route_info if isinstance(route_info, dict) else {}
+    settings = route_settings if isinstance(route_settings, dict) else {}
     provider_key = str(
         provider_override
         or info.get("provider")
@@ -118,11 +120,13 @@ def rate_limit_bucket(
             or ""
         ),
     )
-    credential = str(
-        getattr(provider, "_configured_api_key", "")
-        or getattr(provider, "api_key", "")
-        or ""
+    configured_api_key = getattr(provider, "_configured_api_key", None)
+    credential_value = (
+        configured_api_key
+        if configured_api_key is not None
+        else getattr(provider, "api_key", "")
     )
+    credential = str(credential_value or "")
     return provider_key, str(model or ""), base_url, credential
 
 

@@ -77,9 +77,15 @@ class ClipScorer:
         all_scored_clips = []
         from . import shard_cache
 
-        cache_route = shard_cache.route_identity()
         metadata_dir = getattr(self, 'metadata_dir', None)
         scoring_backend = getattr(self, 'scoring_backend', None)
+        score_call = None
+        backend_client = getattr(scoring_backend, 'client', None)
+        backend_call = getattr(backend_client, 'call_with_retry', None)
+        if isinstance(scoring_backend, LLMScoringBackend) and callable(backend_call):
+            score_call, cache_route = shard_cache.pin_call_route(backend_call)
+        else:
+            cache_route = shard_cache.route_identity()
         backend_identity = getattr(scoring_backend, 'shard_cache_identity', None)
         cache_enabled = metadata_dir is not None and (
             isinstance(scoring_backend, LLMScoringBackend)
@@ -134,7 +140,7 @@ class ClipScorer:
                 )
                 if cached is not None:
                     return cached
-                scored_chunk_items = self._get_llm_evaluation(chunk_items)
+                scored_chunk_items = self._get_llm_evaluation(chunk_items, call=score_call)
                 if not scored_chunk_items:
                     logger.warning(f"块 {chunk_index} 的LLM评估返回为空，跳过。")
                 if scored_chunk_items and logical_key is not None and not any(
@@ -177,7 +183,7 @@ class ClipScorer:
         except (KeyError, ValueError, TypeError):
             return ""
 
-    def _get_llm_evaluation(self, clips: List[Dict]) -> List[Dict]:
+    def _get_llm_evaluation(self, clips: List[Dict], *, call=None) -> List[Dict]:
         """
         使用LLM进行批量评估，为每个clip添加 final_score 和 recommend_reason。
         数量对不上时按 outline 对齐，不再整块丢弃（#11）。
@@ -196,7 +202,11 @@ class ClipScorer:
                 } for clip in clips
             ]
 
-            parsed_list = self.scoring_backend.score(input_for_llm)
+            if isinstance(self.scoring_backend, LLMScoringBackend) and call is not None:
+                raw = call(self.scoring_backend.prompt, input_for_llm)
+                parsed_list = self.scoring_backend.client.parse_json_response(raw)
+            else:
+                parsed_list = self.scoring_backend.score(input_for_llm)
             source = "llm" if isinstance(self.scoring_backend, LLMScoringBackend) else "backend"
             scored, stats = align_scores(clips, parsed_list, score_source=source)
             logger.info(f"  > 评分对齐: 命中 {stats['matched']}，兜底 {stats['fallback']}")
