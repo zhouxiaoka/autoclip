@@ -45,7 +45,7 @@ def test_cover_planner_trips_circuit_breaker_on_429_and_short_circuits_next_call
     # Second call on the same provider/model must short-circuit without hitting vision_call again
     second = cover_planner.inspect(candidates, ctx, [])
     assert second["status"] == "vision_unavailable"
-    assert second["error_code"] == "circuit_open"
+    assert second["reason"] == "circuit_open"
     assert calls["count"] == 1
     cover_design.clear_cover_vision_circuit()
 

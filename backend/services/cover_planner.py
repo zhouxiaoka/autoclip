@@ -147,10 +147,10 @@ def inspect(candidates, ctx, rows, *, speaker_hints=()):
     try:
         cfg = effective()
     except Exception:  # noqa: BLE001
-        return dict(audit, status="vision_unavailable", error_code="not_configured")
+        return dict(audit, status="vision_unavailable", error_code="llm_not_configured")
     circuit_key = vision_settings._fingerprint(cfg)
     if cd._cover_circuit_open(circuit_key):
-        return dict(audit, status="vision_unavailable", error_code="circuit_open")
+        return dict(audit, status="vision_unavailable", reason="circuit_open")
     payload = dict(
         **ctx, transcript=cues(rows, ctx["title"]), speaker_hints=list(speaker_hints)
     )
