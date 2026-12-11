@@ -11,6 +11,12 @@ import time
 from typing import Any, Dict
 
 from backend import __version__
+
+if __name__ == "__main__" and "backend.mcp_server" not in sys.modules:
+    sys.modules["backend.mcp_server"] = sys.modules[__name__]
+    if "backend" in sys.modules:
+        setattr(sys.modules["backend"], "mcp_server", sys.modules[__name__])
+
 from backend.services import mcp_telemetry
 from backend.services.local_runner import (
     LLMOverride,

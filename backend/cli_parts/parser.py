@@ -101,7 +101,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--copy", action="store_true", help="把视频复制进项目目录（默认硬链接，不占双份空间）")
     r.add_argument("--no-db", action="store_true", help="不写 SQLite（桌面应用里就看不到这个项目）")
     r.add_argument("--json", action="store_true", help="以 JSON 输出结果（给脚本 / agent 用）")
-    _add_llm_args(r)
+    c._add_llm_args(r)
     r.set_defaults(func=c.cmd_run)
 
     l = sub.add_parser("list", help="列出项目")
@@ -120,7 +120,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     d = sub.add_parser("doctor", help="检查 ffmpeg / Whisper / 模型连接")
     d.add_argument("--json", action="store_true")
-    _add_llm_args(d)
+    c._add_llm_args(d)
     d.set_defaults(func=c.cmd_doctor)
 
     m = sub.add_parser(

@@ -25,6 +25,12 @@ from pathlib import Path
 from typing import Optional
 
 from backend import __version__
+
+if __name__ == "__main__" and "backend.cli" not in sys.modules:
+    sys.modules["backend.cli"] = sys.modules[__name__]
+    if "backend" in sys.modules:
+        setattr(sys.modules["backend"], "cli", sys.modules[__name__])
+
 from backend.cli_parts.parser import _add_llm_args, build_parser
 from backend.cli_parts.publish_commands import (
     _cli_bilibili_qr_login,
