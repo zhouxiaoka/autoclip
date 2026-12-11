@@ -1,26 +1,36 @@
 # Code Signing & Verification Policy
 
-AutoClip is a free, MIT-licensed desktop application maintained independently. While public releases are built transparently on GitHub Actions, commercial code-signing certificates (Apple Developer ID notarization and Windows EV Authenticode) are not yet enabled — progress is tracked in [#119](https://github.com/zhouxiaoka/autoclip/issues/119).
+AutoClip is a free, MIT-licensed desktop application maintained independently. Every public release is built transparently on GitHub Actions ([`Desktop Build`](.github/workflows/desktop-build.yml)).
 
-Because the installers are currently unsigned, macOS Gatekeeper and Windows SmartScreen will show an "unidentified developer" warning on first launch. This document explains how to verify an installer and safely open it.
+## Current Signing Status
+
+| Platform | Status | First Launch |
+|---|---|---|
+| **macOS (Apple Silicon, `v1.7.3+`)** | **Signed & notarized** — signed with an Apple Developer ID Application certificate, Hardened Runtime enabled, notarized via `xcrun notarytool`, stapled, and verified with `spctl -a -vvv` | Drag **AutoClip Desktop** to `/Applications` and double-click to open directly (no `xattr` or Gatekeeper workaround needed) |
+| **Windows (x64)** | **Unsigned** — official OSS code signing via SignPath Foundation is pending (tracked in [#119](https://github.com/zhouxiaoka/autoclip/issues/119)) | Windows Defender SmartScreen will show an "unidentified publisher" prompt: click **More info → Run anyway** |
 
 ---
 
-## Opening an Unsigned Build
+## Platform Launch & Verification Notes
 
 ### macOS (Apple Silicon)
 
-After dragging **AutoClip Desktop** to `/Applications`, if macOS says the app cannot be opened or is damaged:
+Starting in **v1.7.3**, both `AutoClip Desktop.app` and the `.dmg` installer are signed with an Apple Developer ID Application certificate with Hardened Runtime enabled, notarized via Apple's `xcrun notarytool`, stapled with the notarization ticket, and verified with `spctl -a -vvv`.
 
-1. **Via Terminal (fastest):**
-   ```bash
-   xattr -dr com.apple.quarantine "/Applications/AutoClip Desktop.app"
-   ```
-2. **Or via System Settings:** open **System Settings → Privacy & Security**, scroll to the Security section, and click **Open Anyway**.
+1. Open the `.dmg` and drag **AutoClip Desktop** into `/Applications`.
+2. Double-click **AutoClip Desktop** to launch directly — Gatekeeper verifies the notarization automatically.
+
+You can optionally verify the signature and notarization locally:
+
+```bash
+spctl -a -vvv -t exec "/Applications/AutoClip Desktop.app"
+```
+
+> **Older releases (`v1.7.2` and earlier) or unsigned development builds:** if macOS Gatekeeper blocks an unsigned build, upgrade to an official notarized `v1.7.3+` release or open **System Settings → Privacy & Security → Open Anyway**.
 
 ### Windows (x64)
 
-When running `AutoClip Desktop_*_x64-setup.exe`, if **Windows Defender SmartScreen** appears:
+Official OSS Authenticode signing via SignPath Foundation is still pending ([#119](https://github.com/zhouxiaoka/autoclip/issues/119)). When running `AutoClip Desktop_*_x64-setup.exe`, if **Windows Defender SmartScreen** appears:
 
 1. Click **More info** (*更多信息*).
 2. Click **Run anyway** (*仍要运行*).
@@ -55,10 +65,10 @@ AutoClip is **local-first**:
 
 ---
 
-## 中文说明（未签名安装包放行指引）
+## 中文说明（签名状态与安装包校验指引）
 
-AutoClip 目前由独立开发者免费维护，尚未购买商业代码签名证书（Apple 公证与 Windows 签名进度见 [#119](https://github.com/zhouxiaoka/autoclip/issues/119)）。所有正式安装包均通过 GitHub Actions 公开构建并附带 SHA-256 校验值：
+AutoClip 由独立开发者免费维护，所有正式安装包均通过 GitHub Actions 公开构建并附带 `build-provenance.json`（含源码 commit 与 SHA-256 校验值）：
 
-- **macOS**：安装后若提示“无法打开”或“已损坏”，在终端执行 `xattr -dr com.apple.quarantine "/Applications/AutoClip Desktop.app"`，或在「系统设置 → 隐私与安全性」中点击**仍要打开**。
-- **Windows**：若弹出 SmartScreen 蓝色拦截框，点击**更多信息 → 仍要运行**即可。
+- **macOS（Apple Silicon，自 `v1.7.3` 起）**：已使用 Apple Developer ID Application 证书签名、开启 Hardened Runtime，并通过 `xcrun notarytool` 完成 Apple 公证、装订票据（staple）及 `spctl -a -vvv` 校验。下载 `.dmg` 后拖入「应用程序」直接双击打开即可，无需执行 `xattr` 命令或绕过 Gatekeeper。
+- **Windows（x64）**：通过 SignPath Foundation 申请的开源代码签名证书仍在推进中（进度见 [#119](https://github.com/zhouxiaoka/autoclip/issues/119)）。安装时若弹出 SmartScreen 蓝色拦截框，点击**更多信息 → 仍要运行**即可。
 - **隐私承诺**：剪辑与渲染完全在本机完成，不会上传你的视频或 API Key；可选匿名统计可在设置页随时关闭。

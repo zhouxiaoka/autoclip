@@ -7,7 +7,6 @@ import { useFlag } from '../../../analytics/flags'
 import {
   CropPoint,
   Draft,
-  Packaging,
   Scene,
   SubtitleCue,
   frameModeAt,
@@ -162,11 +161,6 @@ export default function EditorInspector({
   const runtime = framing.status?.status
 
   const pkg = draft.packaging
-  const updatePkg = (changes: Partial<Packaging>) => {
-    if (!pkg) return
-    patch({ packaging: { ...pkg, ...changes } })
-  }
-
   const headlineValue = pkg?.title_lines?.length ? pkg.title_lines.join('\n') : (draft.hook || '')
   const subtitlesOn = pkg ? pkg.captions_enabled !== false : draft.subtitles
   const displayCues = useMemo(() => cuesInScenes(cues, draft.scenes), [cues, draft.scenes])
@@ -478,8 +472,14 @@ export default function EditorInspector({
                   checked={subtitlesOn}
                   aria-label={t('显示字幕')}
                   onChange={checked => {
-                    if (pkg) updatePkg({ captions_enabled: checked })
-                    else patch({ subtitles: checked })
+                    if (pkg) {
+                      patch({
+                        subtitles: checked,
+                        packaging: { ...pkg, captions_enabled: checked, ...(checked ? { burned_captions: false } : {}) },
+                      })
+                    } else {
+                      patch({ subtitles: checked })
+                    }
                   }}
                 />
               </Row>

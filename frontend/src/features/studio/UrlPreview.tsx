@@ -7,10 +7,13 @@ import {
 } from './importReadiness'
 import { VISUAL_SOURCE_TOO_LONG_MESSAGE } from './planningCopy'
 import { FIRST_WINDOW_END_SEC } from './types'
+import type { VideoChapter } from './smartRange'
 
 export type UrlInspectPreview = {
   title?: string | null
   duration?: number | null
+  duration_sec?: number | null
+  chapters?: VideoChapter[]
   thumbnail?: string | null
   has_manual_subtitle?: boolean
   has_auto_subtitle?: boolean

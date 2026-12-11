@@ -1,0 +1,121 @@
+/* In-progress Home project card: warm monochrome inline progress bar & frosted cover veil */
+.ac-project-thumb-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-end;
+  padding: 10px 12px;
+  background: linear-gradient(180deg, rgba(247, 245, 240, 0.08) 0%, rgba(24, 24, 27, 0.34) 100%);
+  backdrop-filter: blur(1.5px);
+}
+.ac-project-thumb-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #f7f5f0;
+  background: rgba(24, 24, 27, 0.62);
+  backdrop-filter: blur(8px);
+  letter-spacing: 0.01em;
+}
+.ac-card-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.ac-card-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ac-card-progress-stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.ac-card-progress-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ac-ink);
+  flex: none;
+  animation: ac-card-pulse 1.8s ease-in-out infinite;
+}
+@keyframes ac-card-pulse {
+  0%, 100% { opacity: 0.9; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.86); }
+}
+.ac-card-progress-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ac-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ac-card-progress-pct {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ac-ink);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.ac-card-progress-track {
+  position: relative;
+  height: 4px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--ac-line);
+  overflow: hidden;
+}
+.ac-card-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ac-ink);
+  transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ac-card-progress-track.is-indeterminate .ac-card-progress-fill {
+  width: 34%;
+  animation: ac-card-shimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes ac-card-shimmer {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(320%); }
+}
+.ac-card-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ac-muted);
+}
+.ac-card-progress-eta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ac-card-progress-stop {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ac-sub);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;
+}
+.ac-card-progress-stop:hover:not(:disabled) {
+  background: var(--ac-bg);
+  color: var(--ac-ink);
+}
+.ac-card-progress-stop:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

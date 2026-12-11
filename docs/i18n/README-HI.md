@@ -280,7 +280,7 @@ AutoClip द्वारा रेंडर किए गए पूरे क्
 2. **सेटिंग्स** खोलें, एक क्लाउड प्रोवाइडर चुनें (या Ollama / LM Studio शुरू करें), कनेक्शन टेस्ट करें, और सहेजें — या बिना किसी API की के **बिल्ट-इन उदाहरण आज़माएं** पर क्लिक करें।
 3. एक वीडियो लिंक पेस्ट करें, फ़ाइल छोड़ें, या OBS कनेक्ट करने अथवा स्ट्रीम रिकॉर्डिंग इम्पोर्ट करने के लिए **लाइव रीप्ले** पर स्विच करें। अपने प्लेटफ़ॉर्म चुनें और **जेनरेट करें** पर क्लिक करें।
 
-> इंस्टॉलर सार्वजनिक रूप से GitHub Actions (`Desktop Build`) पर `build-provenance.json` SHA-256 सत्यापन के साथ बनाए जाते हैं। अनसाइन्ड बिल्ड पर पहली बार लॉन्च करने के लिए: **macOS** पर `xattr -dr com.apple.quarantine "/Applications/AutoClip Desktop.app"` चलाएं (या *System Settings → Privacy & Security → Open Anyway*); **Windows** पर SmartScreen पर **More info → Run anyway** क्लिक करें। **[कोड साइनिंग और सत्यापन नीति](../../CODE_SIGNING.md)** देखें (नोटराइज़ेशन [#119](https://github.com/zhouxiaoka/autoclip/issues/119) में ट्रैक किया गया है)।
+> इंस्टॉलर सार्वजनिक रूप से GitHub Actions (`Desktop Build`) पर `build-provenance.json` SHA-256 सत्यापन के साथ बनाए जाते हैं। **macOS (Apple Silicon)** आधिकारिक रूप से Apple Developer ID से साइन्ड और Apple द्वारा नोटराइज़्ड है — इसे Applications में ड्रैग करें और सीधे डबल-क्लिक करके खोलें। **Windows x64** अभी अनसाइन्ड है: SmartScreen पर **More info → Run anyway** क्लिक करें। **[कोड साइनिंग और सत्यापन नीति](../../CODE_SIGNING.md)** देखें (Windows साइनिंग [#119](https://github.com/zhouxiaoka/autoclip/issues/119) में ट्रैक की गई है)।
 
 ### 2. CLI और MCP (Claude Code, Cursor, Codex, OpenCode और स्क्रिप्ट्स)
 

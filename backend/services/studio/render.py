@@ -191,15 +191,16 @@ def _translate_unedited_packaging_cues(draft: Draft, warnings: list[str]) -> Dra
 
 def recover_empty_packaging(project_id, draft: Draft, warnings: list[str]) -> Draft:
     pack = draft.packaging
-    if not (draft.subtitles and pack and pack.captions_enabled and pack.fallback and not pack.cues and not pack.burned_captions):
+    if not (draft.subtitles and pack and pack.captions_enabled and not pack.cues and not pack.burned_captions):
         return draft
-    # Previously saved fallbacks have no cues. Re-rendering them must recover the source
-    # track too; changing only new packaging would leave upgraded projects captionless.
+    # Previously saved fallbacks or empty-cue packaging (e.g. after toggling captions back on)
+    # must recover the source subtitle track so exported MP4s match editor preview (#1039).
     from backend.services.studio.packaging import draft_lines, source_cues
     from backend.services.studio.models import Packaging
     lines = draft_lines(_load_srt_entries(project_id), [scene.model_dump() for scene in draft.scenes])
     cues = source_cues(lines, pack.audience_language)
-    warnings.append('包装未能完整生成，已使用原字幕' if cues else '包装未能完整生成，字幕暂不可用')
+    if pack.fallback:
+        warnings.append('包装未能完整生成，已使用原字幕' if cues else '包装未能完整生成，字幕暂不可用')
     return draft.model_copy(update={'packaging': Packaging.model_validate({**pack.model_dump(), 'cues': cues})})
 
 

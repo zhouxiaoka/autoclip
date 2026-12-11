@@ -23,7 +23,20 @@ export default function PackagingSettings({ draft, patch }: { draft: Draft; patc
   const fallbackHint = packagingFallbackHint(packaging, [], effectiveSubtitles(draft))
   const max = TITLE_MAX[packaging.audience_language] ?? 36
   const lines = [packaging.title_lines[0] ?? '', packaging.title_lines[1] ?? '']
-  const update = (changes: Partial<Packaging>) => patch({ packaging: { ...packaging, ...changes } })
+  const update = (changes: Partial<Packaging>) => {
+    if (changes.captions_enabled !== undefined) {
+      patch({
+        subtitles: changes.captions_enabled,
+        packaging: {
+          ...packaging,
+          ...changes,
+          ...(changes.captions_enabled === true ? { burned_captions: false } : {}),
+        },
+      })
+      return
+    }
+    patch({ packaging: { ...packaging, ...changes } })
+  }
   const setLine = (index: number, value: string) => {
     const next = [...lines]
     next[index] = value.slice(0, max)

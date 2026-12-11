@@ -305,7 +305,7 @@
 
 > **第一次上手？** 直接看 **[2 分钟桌面版图文动图指南 →](../QUICKSTART.md)**（含安装防拦截、复制 Key 自动填入与出片操作动图，无需付费代配置）。
 
-> 安装包均在公开 GitHub Actions（`Desktop Build`）构建，支持通过 `build-provenance.json` 校验 SHA-256；代码签名与公证进展跟踪见 [#119](https://github.com/zhouxiaoka/autoclip/issues/119)。
+> 安装包均在公开 GitHub Actions（`Desktop Build`）构建，支持通过 `build-provenance.json` 校验 SHA-256。**macOS（Apple Silicon）**已通过 Apple Developer ID 签名与 Apple 公证，拖入「应用程序」后可直接双击打开；**Windows x64** 目前尚未签名，若弹出 SmartScreen 请点**更多信息 → 仍要运行**。详见 **[代码签名与校验说明](../../CODE_SIGNING.md)**（Windows 签名进度见 [#119](https://github.com/zhouxiaoka/autoclip/issues/119)）。
 
 ### 2. CLI 与 MCP（Claude Code、Codex、OpenCode 与脚本）
 

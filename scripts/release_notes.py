@@ -19,22 +19,49 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CHANGELOG = ROOT / "CHANGELOG.md"
 
+_MACOS_NOTARIZED_MIN_VERSION = (1, 7, 3)
+
+
+def _is_macos_notarized_version(ver: str) -> bool:
+    """Return True if *ver* is v1.7.3 or later (official macOS Developer ID signing & notarization)."""
+    m = re.match(r"^(\d+)\.(\d+)\.(\d+)", ver.lstrip("v"))
+    if not m:
+        return True
+    return tuple(int(part) for part in m.groups()) >= _MACOS_NOTARIZED_MIN_VERSION
+
+
 DOWNLOAD_NOTES_EN = """\
 ### Download & Install
 
 | Platform | File | First Launch |
 |---|---|---|
-| macOS 15+ (Apple Silicon) | `AutoClip.Desktop_{ver}_aarch64.dmg` | Double-click once. If blocked: System Settings → Privacy & Security → **Open Anyway** ([Apple](https://developer.apple.com/news/?id=saqachfa)) |
-| Older macOS (Apple Silicon) | Same as above | Unsigned / unnotarized: right-click app → **Open** |
+{macos_rows}\
 | Windows 10/11 x64 | `AutoClip.Desktop_{ver}_x64-setup.exe` | Unsigned: SmartScreen → **More info → Run anyway** |
 | CLI / MCP (Python 3.11+) | `autoclip-{ver}-cli-mcp.zip` / `autoclip_mcp-{ver}-py3-none-any.whl` | Setup & model config included in ZIP; requires FFmpeg |
 
 - **Zero runtime prerequisites**: Both desktop installers bundle portable Python and static FFmpeg. The Windows installer is per-user (no admin rights required) and downloads WebView2 automatically if missing.
 - **Intel Mac / Linux**: No desktop installer is provided; use Docker (`DOCKER.md`), `uvx autoclip-mcp`, or install the CLI from source (`python -m pip install --no-deps .`).
 - **Quick CLI / MCP & Skill install**: Run `uvx autoclip-mcp` to install and start the MCP server, and `npx skills add zhouxiaoka/autoclip` to install the skill.
-- **Verification & code signing**: Installers are not yet code-signed / notarized ([#119](https://github.com/zhouxiaoka/autoclip/issues/119)) and are built publicly via GitHub Actions `Desktop Build`. Verify SHA-256 hashes against the attached `build-provenance.json` before running (Windows: `Get-FileHash AutoClip.Desktop_{ver}_x64-setup.exe -Algorithm SHA256`; macOS: `shasum -a 256 AutoClip.Desktop_{ver}_aarch64.dmg`). If a listed file is missing, that platform's build failed for this tag — check the Desktop Build workflow run.
+- **Verification & code signing**: {signing_note} All releases are built publicly via GitHub Actions `Desktop Build`; verify SHA-256 hashes against the attached `build-provenance.json` before running (Windows: `Get-FileHash AutoClip.Desktop_{ver}_x64-setup.exe -Algorithm SHA256`; macOS: `shasum -a 256 AutoClip.Desktop_{ver}_aarch64.dmg`). If a listed file is missing, that platform's build failed for this tag — check the Desktop Build workflow run.
 - **First run & transcription**: If your project list is empty, click **Try Sample Project** on the home screen (bundled offline, no API key required). Videos without subtitles download the local transcription component on first use (~220 MB, up to ~15 min on slow networks); if slow or blocked, switch to cloud transcription in **Settings → Default Models → Speech to Subtitles**.
 """
+
+_MACOS_ROWS_EN_NOTARIZED = (
+    "| macOS (Apple Silicon) | `AutoClip.Desktop_{ver}_aarch64.dmg` | "
+    "**Signed with Apple Developer ID & notarized by Apple (v1.7.3+)** — drag to Applications and double-click to open directly |\n"
+)
+_MACOS_ROWS_EN_UNSIGNED = (
+    "| macOS 15+ (Apple Silicon) | `AutoClip.Desktop_{ver}_aarch64.dmg` | "
+    "Double-click once. If blocked: System Settings → Privacy & Security → **Open Anyway** ([Apple](https://developer.apple.com/news/?id=saqachfa)) |\n"
+    "| Older macOS (Apple Silicon) | Same as above | Unsigned / unnotarized: right-click app → **Open** |\n"
+)
+_SIGNING_NOTE_EN_NOTARIZED = (
+    "Starting in v1.7.3, macOS (Apple Silicon) builds are signed with an Apple Developer ID certificate and notarized by Apple. "
+    "Windows x64 installers are not yet code-signed (tracked in [#119](https://github.com/zhouxiaoka/autoclip/issues/119))."
+)
+_SIGNING_NOTE_EN_UNSIGNED = (
+    "Installers for this version were not code-signed / notarized ([#119](https://github.com/zhouxiaoka/autoclip/issues/119))."
+)
 
 FEEDBACK_NOTES_EN = """\
 ### Feedback
@@ -46,17 +73,33 @@ DOWNLOAD_NOTES_ZH = """\
 
 | 平台 | 文件 | 首次打开 |
 |---|---|---|
-| macOS 15 及以上（Apple Silicon） | `AutoClip.Desktop_{ver}_aarch64.dmg` | 双击一次。若被拦截：系统设置 → 隐私与安全性 → **仍要打开**（[Apple](https://developer.apple.com/news/?id=saqachfa)） |
-| 较旧的 macOS（Apple Silicon） | 同上 | 未公证：右键应用 → **打开** |
+{macos_rows}\
 | Windows 10/11 x64 | `AutoClip.Desktop_{ver}_x64-setup.exe` | 未签名：SmartScreen → **更多信息 → 仍要运行** |
 | CLI / MCP（Python 3.11+） | `autoclip-{ver}-cli-mcp.zip` / `autoclip_mcp-{ver}-py3-none-any.whl` | ZIP 内含安装与模型配置说明，需 FFmpeg |
 
 - **开箱即用**：两个桌面包均内置便携 Python 与静态 FFmpeg，无需预装环境；Windows 安装包按用户安装，不需要管理员权限，缺 WebView2 会自动下载。
 - **Intel Mac / Linux**：目前没有桌面安装包，请使用 Docker（`DOCKER.md`）、`uvx autoclip-mcp`，或从源码安装（在仓库根目录执行 `python -m pip install --no-deps .`）。
 - **快捷安装 MCP / Skill**：不下载 ZIP 时，可执行 `uvx autoclip-mcp` 安装并启动 MCP，`npx skills add zhouxiaoka/autoclip` 安装 skill。
-- **校验与签名说明**：桌面包目前未购置代码签名 / Apple 公证（[#119](https://github.com/zhouxiaoka/autoclip/issues/119)），均由公开 GitHub Actions `Desktop Build` 构建；运行前可在附件 `build-provenance.json` 核对安装包 SHA-256（Windows：`Get-FileHash AutoClip.Desktop_{ver}_x64-setup.exe -Algorithm SHA256`；macOS：`shasum -a 256 AutoClip.Desktop_{ver}_aarch64.dmg`）。
+- **校验与签名说明**：{signing_note}所有安装包均由公开 GitHub Actions `Desktop Build` 构建，运行前可在附件 `build-provenance.json` 核对安装包 SHA-256（Windows：`Get-FileHash AutoClip.Desktop_{ver}_x64-setup.exe -Algorithm SHA256`；macOS：`shasum -a 256 AutoClip.Desktop_{ver}_aarch64.dmg`）。
 - **首次体验与转写**：安装后若项目列表为空，可点首页「用示例项目看看效果」（内置离线示例，无需 API Key）。没有字幕的视频首次会下载本地转写组件（约 220 MB，国内网络约 15 分钟）；装不上或太慢时，可在「设置 → 默认模型 → 语音转字幕」改用百炼云端转写（音频会上传到云端），导入被拦住时可直接点「改用云端转写」。
 """
+
+_MACOS_ROWS_ZH_NOTARIZED = (
+    "| macOS（Apple Silicon） | `AutoClip.Desktop_{ver}_aarch64.dmg` | "
+    "**已通过 Apple Developer ID 签名与 Apple 公证（v1.7.3+）**——拖入「应用程序」后直接双击打开 |\n"
+)
+_MACOS_ROWS_ZH_UNSIGNED = (
+    "| macOS 15 及以上（Apple Silicon） | `AutoClip.Desktop_{ver}_aarch64.dmg` | "
+    "双击一次。若被拦截：系统设置 → 隐私与安全性 → **仍要打开**（[Apple](https://developer.apple.com/news/?id=saqachfa)） |\n"
+    "| 较旧的 macOS（Apple Silicon） | 同上 | 未公证：右键应用 → **打开** |\n"
+)
+_SIGNING_NOTE_ZH_NOTARIZED = (
+    "自 v1.7.3 起，macOS（Apple Silicon）安装包已通过 Apple Developer ID 签名与 Apple 公证；"
+    "Windows x64 安装包目前尚未签名（进度见 [#119](https://github.com/zhouxiaoka/autoclip/issues/119)）。"
+)
+_SIGNING_NOTE_ZH_UNSIGNED = (
+    "该版本桌面包尚未购置代码签名 / Apple 公证（[#119](https://github.com/zhouxiaoka/autoclip/issues/119)）。"
+)
 
 FEEDBACK_NOTES_ZH = """\
 ### 反馈
@@ -167,6 +210,12 @@ def build(tag: str) -> str:
     if section:
         en_changes, zh_changes = split_bilingual_changelog(section)
 
+    notarized = _is_macos_notarized_version(ver)
+    macos_rows_en = (_MACOS_ROWS_EN_NOTARIZED if notarized else _MACOS_ROWS_EN_UNSIGNED).format(ver=ver)
+    macos_rows_zh = (_MACOS_ROWS_ZH_NOTARIZED if notarized else _MACOS_ROWS_ZH_UNSIGNED).format(ver=ver)
+    signing_note_en = _SIGNING_NOTE_EN_NOTARIZED if notarized else _SIGNING_NOTE_EN_UNSIGNED
+    signing_note_zh = _SIGNING_NOTE_ZH_NOTARIZED if notarized else _SIGNING_NOTE_ZH_UNSIGNED
+
     parts = [
         f"## AutoClip Desktop v{ver}\n",
         "[English](#english) · [中文](#中文)\n",
@@ -178,7 +227,7 @@ def build(tag: str) -> str:
         parts.append(
             f"_Full changelog: [CHANGELOG.md](https://github.com/zhouxiaoka/autoclip/blob/main/CHANGELOG.md)._\n"
         )
-    parts.append(DOWNLOAD_NOTES_EN.format(ver=ver))
+    parts.append(DOWNLOAD_NOTES_EN.format(ver=ver, macos_rows=macos_rows_en, signing_note=signing_note_en))
     parts.append(FEEDBACK_NOTES_EN)
     parts.append("---\n")
     parts.append("## 中文\n")
@@ -188,7 +237,7 @@ def build(tag: str) -> str:
         parts.append(
             f"_CHANGELOG.md 里没有 [{ver}] 段；完整变更见 [CHANGELOG.md](https://github.com/zhouxiaoka/autoclip/blob/main/CHANGELOG.md)。_\n"
         )
-    parts.append(DOWNLOAD_NOTES_ZH.format(ver=ver))
+    parts.append(DOWNLOAD_NOTES_ZH.format(ver=ver, macos_rows=macos_rows_zh, signing_note=signing_note_zh))
     parts.append(FEEDBACK_NOTES_ZH)
     return "\n".join(parts)
 

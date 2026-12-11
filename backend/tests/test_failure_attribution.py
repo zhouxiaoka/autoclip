@@ -2516,15 +2516,17 @@ def test_i458_release_validation_comment_says_local_is_not_responsibility():
 def test_one_snapshot_factory():
     targets = [
         ROOT / 'backend/core/llm_emit.py',
+        *sorted((ROOT / 'backend/core/llm_emit_parts').glob('*.py')),
         ROOT / 'backend/core/sentry_setup.py',
+        *sorted((ROOT / 'backend/core/sentry_parts').glob('*.py')),
         ROOT / 'backend/services/studio/store.py',
         *sorted((ROOT / 'backend/services/studio/store_parts').glob('*.py')),
     ]
     for path in targets:
         text = path.read_text(encoding='utf-8')
         assert 'FailureAttribution(' not in text and 'FailureAttribution._make' not in text and '.build(' not in text, path
-    assert 'build_attribution(' in (ROOT / 'backend/core/sentry_setup.py').read_text(encoding='utf-8')
-    assert 'build_attribution(' in (ROOT / 'backend/core/llm_emit.py').read_text(encoding='utf-8')
+    assert 'build_attribution(' in (ROOT / 'backend/core/sentry_parts/error_codes.py').read_text(encoding='utf-8')
+    assert 'build_attribution(' in (ROOT / 'backend/core/llm_emit_parts/run_state.py').read_text(encoding='utf-8')
     assert 'build_attribution(' in (ROOT / 'backend/services/studio/store_parts/receipts.py').read_text(encoding='utf-8')
 
 

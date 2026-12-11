@@ -108,6 +108,15 @@ def decode_json(raw):
             for item in others
         ):
             return dicts[0]
+        # Reasoning models (e.g. Ollama qwen3.5) sometimes emit a small example JSON in prose
+        # before the final answer object; prefer the last dict carrying schema keys if unambiguous.
+        if len(dicts) >= 2:
+            schema_dicts = [
+                d for d in dicts
+                if any(k in d for k in ('events', 'best', 'clips', 'moments', 'highlights', 'title'))
+            ]
+            if len(schema_dicts) == 1:
+                return schema_dicts[0]
         raise ValueError('Multiple JSON values found')
     raise ValueError('No valid JSON object or array found')
 

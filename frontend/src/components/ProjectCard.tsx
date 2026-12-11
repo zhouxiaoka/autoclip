@@ -8,6 +8,8 @@ import { projectApi } from '../services/api'
 import { studioApi } from '../features/studio/api'
 import { errorText } from '../features/studio/errorText'
 import { UnifiedStatusBar } from './UnifiedStatusBar'
+import ProjectCardProgress from './ProjectCardProgress'
+import type { StudioProgressView } from '../features/studio/studioProgress'
 import FeedbackDialog from './FeedbackDialog'
 import DiagnosticsDialog from '../features/diagnostics/DiagnosticsDialog'
 import { useSimpleProgressStore } from '../stores/useSimpleProgressStore'
@@ -83,6 +85,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
   const [retryError, setRetryError] = useState('')
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [switchOpen, setSwitchOpen] = useState(false)
+  const [liveProgress, setLiveProgress] = useState<StudioProgressView | null>(null)
 
   // 获取分类信息
   const isExample = !!(project.settings?.example || project.processing_config?.example)
@@ -407,19 +410,28 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
   }
 
   const failed = normalizedStatus === 'failed'
+  const isManagedRunning = isManaged && project.status === 'processing' && !awaitingConfirmation && !failed
   const primary = weakLocalTimeline && switchOptions?.length && !preservedCount
     ? { id: 'switch_model', label: '切换并重试' } as const
     : failureView.primary
 
   return (
     <>
-      <article className={`ac-card ac-project-card${failed ? ' ac-project-card--failed' : ''}`}>
+      <article className={`ac-card ac-project-card${failed ? ' ac-project-card--failed' : ''}${isManagedRunning ? ' ac-project-card--running' : ''}`}>
         <div className="ac-card-thumb" style={{ backgroundImage: videoThumbnail ? `url(${videoThumbnail})` : undefined }}>
           {(!failed || !weakLocalTimeline) && (
             <button type="button" className="ac-project-open" aria-label={project.name} onClick={openProject}>
-              {!videoThumbnail && <Icon.Play size={30} />}
+              {!videoThumbnail && !isManagedRunning && <Icon.Play size={30} />}
               {thumbnailLoading && <span className="ac-project-thumbnail-loading">{t("生成封面中…")}</span>}
             </button>
+          )}
+          {isManagedRunning && (
+            <div className="ac-project-thumb-veil" aria-hidden="true">
+              <span className="ac-project-thumb-pill ac-mono">
+                {liveProgress && !liveProgress.indeterminate ? `${Math.max(0, Math.min(99, Math.round(liveProgress.percent)))}% · ` : ''}
+                {liveProgress?.label ? t(liveProgress.label) : t('素材准备')}
+              </span>
+            </div>
           )}
           <div className="ac-project-tags">
             {isExample && <span className="ac-tag ac-tag--sans">{t("示例")}</span>}
@@ -440,7 +452,12 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
           {normalizedStatus !== 'failed' && (awaitingConfirmation ? (
             <div className="ac-project-status"><StatusDot tone="muted" label={t("待确认制作类型")} /><Btn size="sm" onClick={openProject}>{t("查看建议")}</Btn></div>
           ) : isManaged && project.status === 'processing' ? (
-            <StatusDot tone="accent" label={t("制作中 · 查看进度")} />
+            <ProjectCardProgress
+              projectId={project.id}
+              active={isManagedRunning}
+              onProgressView={setLiveProgress}
+              onStopped={() => { void onRetry?.(project.id) }}
+            />
           ) : (
             <UnifiedStatusBar projectId={project.id} status={normalizedStatus} downloadProgress={progressPercent} />
           ))}

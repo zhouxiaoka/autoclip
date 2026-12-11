@@ -715,9 +715,10 @@ async def generate_project_thumbnail(
         if not video_path.exists():
             raise HTTPException(status_code=400, detail="Video file not found")
         
-        # 生成缩略图
+        # 生成缩略图（放到线程池避免同步 ffmpeg 阻塞 asyncio 事件循环和 /health 探针）
+        from starlette.concurrency import run_in_threadpool
         from ...utils.thumbnail_generator import generate_project_thumbnail
-        thumbnail_data = generate_project_thumbnail(project_id, video_path)
+        thumbnail_data = await run_in_threadpool(generate_project_thumbnail, project_id, video_path)
         
         if thumbnail_data:
             # 保存缩略图到数据库

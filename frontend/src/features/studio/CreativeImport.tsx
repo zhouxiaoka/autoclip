@@ -34,6 +34,8 @@ import { browserCookieRecovery, cookieAssistFromLocation, stageBrowserCookieReco
 import { SETTINGS_SAVED_EVENT } from './settingsReturn'
 import { useTranscriptionRecovery } from './useTranscriptionRecovery'
 import UrlPreview, { shouldSuggestFirstWindow, type UrlInspectPreview } from './UrlPreview'
+import SmartRangePicker from './SmartRangePicker'
+import { defaultTimestampRange, extractUrlTimestampSec, formatRangeClock, type TimeRange } from './smartRange'
 import BatchVideoImport, { batchSession } from './BatchVideoImport'
 import type { DurableImportQueue } from './batchImportQueue'
 import './studio.css'
@@ -277,6 +279,46 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const firstWindowDecided = useRef(false)
   /** Synchronous override so FormData sees the choice before setState flushes (T2). */
   const sourceWindowOverride = useRef<ImportOptions['source_window'] | undefined>(undefined)
+  const [rangeOpen, setRangeOpen] = useState(false)
+  const [rangeFromTimestamp, setRangeFromTimestamp] = useState(false)
+  const lastTimestampUrlRef = useRef('')
+
+  const setSmartRange = (next: TimeRange | null, fromTs = false) => {
+    sourceWindowOverride.current = next
+    setRangeFromTimestamp(fromTs && next !== null)
+    setOptions(prev => ({ ...prev, source_window: next }))
+    if (next) firstWindowDecided.current = true
+  }
+
+  // State 1: Zero-click URL timestamp magic (?t= / &t= / &start=)
+  useEffect(() => {
+    const trimmed = url.trim()
+    if (source !== 'link' || !trimmed) {
+      if (rangeFromTimestamp) setSmartRange(null, false)
+      lastTimestampUrlRef.current = ''
+      return
+    }
+    const ts = extractUrlTimestampSec(trimmed)
+    if (ts !== null && ts > 0) {
+      const dur = urlPreview?.duration ?? urlPreview?.duration_sec ?? null
+      const key = `${trimmed}::${dur ?? ''}`
+      if (lastTimestampUrlRef.current !== key) {
+        lastTimestampUrlRef.current = key
+        setSmartRange(defaultTimestampRange(ts, dur), true)
+      }
+    } else if (rangeFromTimestamp) {
+      setSmartRange(null, false)
+      lastTimestampUrlRef.current = ''
+    }
+  }, [url, source, urlPreview?.duration, urlPreview?.duration_sec])
+
+  const rangeDurationSec = effectiveSource === 'file'
+    ? longGate.durationSec
+    : (urlPreview?.duration ?? urlPreview?.duration_sec ?? longGate.durationSec ?? null)
+  const rangeChapters = effectiveSource === 'link' ? (urlPreview?.chapters || []) : []
+  const activeRange = options.source_window
+    ? { start: options.source_window.start, end: options.source_window.end }
+    : null
   useEffect(() => {
     if (activeRemote) {
       if (activeRemote.kind === 'obs') {
@@ -1052,7 +1094,22 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
             </div>
           </div>
         )}
-        {(source === 'link' && (previewLoading || urlPreview)) && <UrlPreview
+        {(rangeDurationSec != null && rangeDurationSec > 0 || activeRange !== null) && (
+        <SmartRangePicker
+          durationSec={rangeDurationSec}
+          chapters={rangeChapters}
+          thumbnailUrl={effectiveSource === 'link' ? urlPreview?.thumbnail : null}
+          localFile={effectiveSource === 'file' ? file : null}
+          value={activeRange}
+          fromUrlTimestamp={rangeFromTimestamp}
+          open={rangeOpen}
+          disabled={busy}
+          onOpenChange={setRangeOpen}
+          onChange={next => setSmartRange(next, false)}
+        />
+      )}
+
+      {(source === 'link' && (previewLoading || urlPreview)) && <UrlPreview
           preview={urlPreview}
           loading={previewLoading}
           busy={busy}
@@ -1300,6 +1357,21 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
         </div>
       )}
 
+      {(rangeDurationSec != null && rangeDurationSec > 0 || activeRange !== null) && (
+        <SmartRangePicker
+          durationSec={rangeDurationSec}
+          chapters={rangeChapters}
+          thumbnailUrl={effectiveSource === 'link' ? urlPreview?.thumbnail : null}
+          localFile={effectiveSource === 'file' ? file : null}
+          value={activeRange}
+          fromUrlTimestamp={rangeFromTimestamp}
+          open={rangeOpen}
+          disabled={busy}
+          onOpenChange={setRangeOpen}
+          onChange={next => setSmartRange(next, false)}
+        />
+      )}
+
       {(source === 'link' && (previewLoading || urlPreview)) && <UrlPreview
         preview={urlPreview}
         loading={previewLoading}
@@ -1427,6 +1499,24 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
             </button>
           )}
 
+          {(rangeDurationSec != null && rangeDurationSec > 0 || activeRange !== null) && (
+            <button
+              type="button"
+              className={`ac-launcher-pill${activeRange ? ' ac-launcher-pill--range-active' : ''}`}
+              data-testid="launcher-range-pill"
+              aria-expanded={rangeOpen}
+              disabled={busy}
+              onClick={() => setRangeOpen(prev => !prev)}
+            >
+              <span className={activeRange ? 'ac-mono' : undefined}>
+                {activeRange
+                  ? `${formatRangeClock(activeRange.start)} – ${formatRangeClock(activeRange.end)}`
+                  : t('处理范围')}
+              </span>
+              <span className="ac-launcher-caret" aria-hidden="true">{rangeOpen ? '▴' : <Icon.ChevronDown size={14} />}</span>
+            </button>
+          )}
+
           {!hidePreferences && (
             <button
               type="button"
@@ -1446,7 +1536,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
 
         <div className="ac-launcher-cta">
           {!hidePrimaryCta && (
-            <Btn variant="cta" data-testid="launcher-submit-btn" disabled={!settled} loading={busy} onClick={() => submit('button')}>
+            <Btn variant="cta" data-testid="launcher-submit-btn" disabled={!settled} loading={busy} onClick={() => { setRangeOpen(false); void submit('button') }}>
               {!settled ? t('正在确认导入条件…') : busy && activeRemote ? t('channels.directWorking') : busy ? t("正在生成") : replayOrigin ? t("replays.generate") : t("生成成片")}
             </Btn>
           )}

@@ -1,0 +1,296 @@
+"""OIDC discovery, JWKS verification, PKCE generation, and token exchange for SIWC."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import secrets
+import time
+from typing import Any, Optional
+from urllib.parse import urlencode, urlsplit
+
+import requests
+from jose import JOSEError
+from jose import jwt as jose_jwt
+
+from backend.core.failure_logging import failure_logger
+
+logger = failure_logger("backend.services.chatgpt_siwc")
+
+
+def _siwc():
+    from backend.services import chatgpt_siwc
+
+    return chatgpt_siwc
+
+
+def _http_request(
+    method: str,
+    url: str,
+    *,
+    headers: Optional[dict[str, str]] = None,
+    data: Any = None,
+    timeout: float = 15.0,
+) -> requests.Response:
+    """Issue a non-redirecting HTTP request with broken-system-proxy direct fallback."""
+    kwargs: dict[str, Any] = {
+        "headers": headers or {},
+        "timeout": timeout,
+        "allow_redirects": False,
+    }
+    if data is not None:
+        kwargs["data"] = data
+    try:
+        return requests.request(method, url, **kwargs)
+    except (requests.exceptions.ProxyError, requests.exceptions.ConnectionError):
+        session = requests.Session()
+        session.trust_env = False
+        try:
+            return session.request(method, url, **kwargs)
+        finally:
+            session.close()
+
+
+def _origin(url: str) -> str:
+    parsed = urlsplit(url)
+    return f"{parsed.scheme}://{parsed.netloc}".lower()
+
+
+def discover(cfg: Any = None) -> dict[str, Any]:
+    """Fetch and validate the OIDC discovery document."""
+    s = _siwc()
+    cfg = cfg or s.get_config()
+    now = time.monotonic()
+    with s._discovery_lock:
+        cached = s._discovery_cache.get(cfg.issuer)
+        if cached and now - cached[0] < s.DISCOVERY_TTL_SEC:
+            return cached[1]
+
+    url = f"{cfg.issuer}/.well-known/openid-configuration"
+    try:
+        resp = s._http_request("GET", url, headers={"Accept": "application/json"}, timeout=12.0)
+        body = resp.json()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("SIWC OIDC discovery failed: %s", type(exc).__name__)
+        raise s.SIWCError(
+            "discovery_failed",
+            "Unable to reach ChatGPT sign-in configuration. Check your network connection and retry.",
+            retryable=True,
+        ) from None
+
+    if resp.status_code != 200 or not isinstance(body, dict) or str(body.get("issuer", "")).rstrip("/") != cfg.issuer:
+        raise s.SIWCError(
+            "discovery_failed",
+            "ChatGPT sign-in configuration could not be verified.",
+            retryable=True,
+            http_status=resp.status_code,
+        )
+
+    expected_origin = _origin(cfg.issuer)
+    for field in ("authorization_endpoint", "token_endpoint", "jwks_uri"):
+        value = body.get(field)
+        if not isinstance(value, str) or _origin(value) != expected_origin:
+            raise s.SIWCError(
+                "discovery_failed",
+                f"ChatGPT sign-in endpoint '{field}' failed origin verification.",
+                retryable=True,
+            )
+    revocation = body.get("revocation_endpoint")
+    if revocation is not None and (not isinstance(revocation, str) or _origin(revocation) != expected_origin):
+        raise s.SIWCError(
+            "discovery_failed",
+            "ChatGPT sign-in revocation endpoint failed origin verification.",
+            retryable=True,
+        )
+
+    with s._discovery_lock:
+        s._discovery_cache[cfg.issuer] = (now, body)
+    return body
+
+
+def _fetch_jwks(jwks_uri: str, *, force_refresh: bool = False) -> dict[str, Any]:
+    s = _siwc()
+    now = time.monotonic()
+    if not force_refresh:
+        with s._discovery_lock:
+            cached = s._jwks_cache.get(jwks_uri)
+            if cached and now - cached[0] < s.JWKS_TTL_SEC:
+                return cached[1]
+    try:
+        resp = s._http_request("GET", jwks_uri, headers={"Accept": "application/json"}, timeout=12.0)
+        body = resp.json()
+    except Exception:  # noqa: BLE001
+        raise s.SIWCError(
+            "identity_verification_unavailable",
+            "ChatGPT identity verification keys are temporarily unavailable. Please retry shortly.",
+            retryable=True,
+        ) from None
+    if resp.status_code != 200 or not isinstance(body, dict) or not isinstance(body.get("keys"), list):
+        raise s.SIWCError(
+            "identity_verification_unavailable",
+            "ChatGPT identity verification keys returned an invalid response.",
+            retryable=True,
+            http_status=resp.status_code,
+        )
+    with s._discovery_lock:
+        s._jwks_cache[jwks_uri] = (now, body)
+    return body
+
+
+def _select_jwk(jwks: dict[str, Any], kid: Optional[str]) -> Optional[dict[str, Any]]:
+    keys = jwks.get("keys") or []
+    if kid:
+        for item in keys:
+            if isinstance(item, dict) and item.get("kid") == kid:
+                return item
+    if len(keys) == 1 and isinstance(keys[0], dict):
+        return keys[0]
+    return None
+
+
+def verify_id_token(
+    id_token: str,
+    client_id: str,
+    *,
+    nonce: Optional[str] = None,
+    cfg: Any = None,
+) -> dict[str, str]:
+    """Verify RS256 OIDC id_token against issuer JWKS and return {subject, account_label}."""
+    s = _siwc()
+    cfg = cfg or s.get_config()
+    doc = s.discover(cfg)
+    jwks_uri = doc["jwks_uri"]
+    jwks = _fetch_jwks(jwks_uri)
+
+    try:
+        header = jose_jwt.get_unverified_header(id_token)
+    except JOSEError:
+        raise s.SIWCError("invalid_id_token", "ChatGPT identity token is malformed.") from None
+
+    kid = header.get("kid")
+    key = _select_jwk(jwks, kid)
+    if key is None:
+        jwks = _fetch_jwks(jwks_uri, force_refresh=True)
+        key = _select_jwk(jwks, kid)
+    if key is None:
+        raise s.SIWCError(
+            "identity_verification_unavailable",
+            "Signing key for ChatGPT identity token was not found. Please try again.",
+            retryable=True,
+        )
+
+    try:
+        payload = jose_jwt.decode(
+            id_token,
+            key,
+            algorithms=["RS256"],
+            audience=client_id,
+            issuer=doc["issuer"],
+            options={"verify_at_hash": False},
+        )
+    except JOSEError:
+        raise s.SIWCError("invalid_id_token", "ChatGPT identity could not be verified. Please sign in again.") from None
+
+    sub = payload.get("sub")
+    if not isinstance(sub, str) or not sub.strip():
+        raise s.SIWCError("invalid_id_token", "ChatGPT identity is missing a valid subject claim.")
+    if nonce is not None and payload.get("nonce") != nonce:
+        raise s.SIWCError("invalid_id_token", "ChatGPT sign-in nonce mismatch. Please sign in again.")
+    aud = payload.get("aud")
+    azp = payload.get("azp")
+    if azp is not None and azp != client_id:
+        raise s.SIWCError("invalid_id_token", "ChatGPT identity authorized party mismatch.")
+    if isinstance(aud, list) and len(aud) > 1 and azp != client_id:
+        raise s.SIWCError("invalid_id_token", "ChatGPT identity audience mismatch.")
+
+    return {
+        "subject": sub,
+        "account_label": s.mask_account_label(
+            payload.get("email") if isinstance(payload.get("email"), str) else None,
+            payload.get("name") if isinstance(payload.get("name"), str) else None,
+        ),
+    }
+
+
+def _pkce_pair() -> tuple[str, str]:
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
+    return verifier, challenge
+
+
+def _token_exchange(token_endpoint: str, form: dict[str, str]) -> dict[str, Any]:
+    s = _siwc()
+    try:
+        resp = s._http_request(
+            "POST",
+            token_endpoint,
+            headers={
+                "Content-Type": "application/x-www-form-urlencoded",
+                "Accept": "application/json",
+            },
+            data=urlencode(form),
+            timeout=20.0,
+        )
+    except Exception:  # noqa: BLE001
+        raise s.SIWCError(
+            "network_error",
+            "Could not reach ChatGPT authentication server. Check your network and try again.",
+            retryable=True,
+        ) from None
+
+    try:
+        body = resp.json()
+    except ValueError:
+        body = {}
+
+    if not isinstance(body, dict):
+        body = {}
+
+    if resp.status_code < 200 or resp.status_code >= 300:
+        err_code = str(body.get("error") or "").strip().lower()
+        if err_code == "invalid_grant" or resp.status_code == 401:
+            raise s.SIWCError(
+                "subscription_reconnect",
+                "Your ChatGPT session expired or was revoked. Please sign in again.",
+                retryable=False,
+                http_status=resp.status_code,
+            )
+        if err_code == "access_denied" or resp.status_code == 403:
+            raise s.SIWCError(
+                "access_denied",
+                "ChatGPT authorization was denied or your plan is not eligible for direct usage.",
+                retryable=False,
+                http_status=resp.status_code,
+            )
+        raise s.SIWCError(
+            "token_exchange_failed",
+            f"ChatGPT authentication failed (HTTP {resp.status_code}). Please try again.",
+            retryable=resp.status_code >= 500 or resp.status_code == 429,
+            http_status=resp.status_code,
+        )
+
+    if not isinstance(body.get("access_token"), str) or not body["access_token"].strip():
+        raise s.SIWCError(
+            "token_exchange_failed",
+            "ChatGPT authentication response did not include an access token.",
+            retryable=True,
+        )
+    return body
+
+
+def _parse_token_fields(body: dict[str, Any], previous_refresh: Optional[str] = None) -> dict[str, Any]:
+    expires_in = body.get("expires_in", 3600)
+    try:
+        ttl = max(60, int(expires_in))
+    except (TypeError, ValueError):
+        ttl = 3600
+    refresh_token = body.get("refresh_token")
+    if not isinstance(refresh_token, str) or not refresh_token.strip():
+        refresh_token = previous_refresh or ""
+    raw_scope = body.get("scope")
+    scopes = [s for s in str(raw_scope).split() if s] if isinstance(raw_scope, str) else []
+    return {
+        "access_token": body["access_token"].strip(),
+        "refresh_token": refresh_token.strip(),
+        "expires_at": time.time() + ttl,
+        "scopes": scopes,
+    }

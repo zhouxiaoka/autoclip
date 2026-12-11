@@ -1,6 +1,7 @@
 """Studio intake, readiness, URL inspection, preferences, and project import routes."""
 
 import asyncio
+import errno
 import json
 import threading
 import uuid
@@ -40,17 +41,44 @@ def _studio():
     return studio
 
 
+def _is_disk_full_oserror(exc: OSError) -> bool:
+    return (
+        getattr(exc, "errno", None) in {errno.ENOSPC, errno.EDQUOT, errno.EROFS}
+        or getattr(exc, "winerror", None) in {112, 39}
+    )
+
+
+def _disk_full_http_error() -> HTTPException:
+    return HTTPException(
+        status_code=507,
+        detail={
+            "code": "disk_full",
+            "message": "磁盘空间不足，请清理硬盘空间后重试。",
+        },
+    )
+
+
 async def stage_upload(video: UploadFile, first_chunk: bytes, ext: str) -> Path:
     """Write the upload outside any project so a refused import leaves no project behind."""
     s = _studio()
     staging = s.store.get_projects_directory().parent / "import-staging"
-    staging.mkdir(parents=True, exist_ok=True)
+    try:
+        staging.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        if _is_disk_full_oserror(exc):
+            raise _disk_full_http_error() from None
+        raise
     path = staging / (uuid.uuid4().hex + ext)
     try:
         with path.open("wb") as target:
             target.write(first_chunk)
             while chunk := await video.read(1024 * 1024):
                 target.write(chunk)
+    except OSError as exc:
+        path.unlink(missing_ok=True)
+        if _is_disk_full_oserror(exc):
+            raise _disk_full_http_error() from None
+        raise
     except BaseException:  # includes client disconnect / cancellation mid-upload
         path.unlink(missing_ok=True)
         raise
@@ -87,7 +115,12 @@ async def _gate_staged(
     try:
         subtitle = staged.with_suffix(".srt") if subtitle_bytes is not None else None
         if subtitle is not None:
-            subtitle.write_bytes(subtitle_bytes)  # Preflight validates the same bytes later persisted in the project.
+            try:
+                subtitle.write_bytes(subtitle_bytes)  # Preflight validates the same bytes later persisted in the project.
+            except OSError as exc:
+                if _is_disk_full_oserror(exc):
+                    raise _disk_full_http_error() from None
+                raise
         try:
             await transcription_gate.run(
                 preflight.ResolvedInputs(staged, subtitle, entry=route, goal=goal, route=analysis_route)
@@ -344,10 +377,14 @@ async def import_visual(
     obs_capture_id: str | None = Form(None, max_length=64),
     source_window_start: float | None = Form(None, ge=0),
     source_window_end: float | None = Form(None, gt=0),
+    start_sec: float | None = Form(None, ge=0),
+    end_sec: float | None = Form(None, gt=0),
     features: str = Form(""),
     import_operation_id: str | None = Form(None, max_length=128, pattern=r"^[A-Za-z0-9_-]+$"),
     db: Session = Depends(get_db),
 ):
+    eff_window_start = source_window_start if source_window_start is not None else start_sec
+    eff_window_end = source_window_end if source_window_end is not None else end_sec
     s = _studio()
     if obs_capture_id:
         if (
@@ -394,8 +431,8 @@ async def import_visual(
     s.call(readiness.ensure_disk_space_usable)
     if obs_capture_id:
         prefs = _build_import_options(
-            source_window_start=source_window_start,
-            source_window_end=source_window_end,
+            source_window_start=eff_window_start,
+            source_window_end=eff_window_end,
             goal=goal,
             replay_source="obs",
             language=language,
@@ -492,8 +529,8 @@ async def import_visual(
             raise
     try:
         prefs = _build_import_options(
-            source_window_start=source_window_start,
-            source_window_end=source_window_end,
+            source_window_start=eff_window_start,
+            source_window_end=eff_window_end,
             goal=goal,
             replay_source="twitch_archive" if twitch_video_id else replay_source,
             language=language,

@@ -137,6 +137,8 @@ function render(options = {}) {
     '../../ui': { Btn: 'button', Segmented: 'segmented', Dialog: 'dialog', StatusDot: 'status' },
     './LiveReplayPicker': { default: () => null }, './PlatformPicker': { default: 'platform-picker' },
     './UrlPreview': { default: 'url-preview', shouldSuggestFirstWindow: () => false },
+    './SmartRangePicker': { default: () => null },
+    './smartRange': { defaultTimestampRange: () => ({ start: 0, end: 1800 }), extractUrlTimestampSec: () => null, formatRangeClock: () => '00:00' },
     './api': {
       studioApi: {
         import: async body => { calls.push(body); if (options.importError) throw options.importError; return { project_id: 'project-1' } },

@@ -293,6 +293,13 @@ def _classify(
     if _retired_deployment(code, kind, blob):
         return UpstreamErrorType.MODEL_NOT_FOUND
 
+    # HTTP 413 (Payload Too Large) means the request itself exceeds the gateway or
+    # per-request TPM size limit (e.g. Groq returns 413 with code="rate_limit_exceeded"
+    # and type="tokens"). Blindly retrying the identical payload can never succeed;
+    # keep it non-retryable so callers immediately halve the subtitle window.
+    if status == 413:
+        return UpstreamErrorType.UNKNOWN
+
     structured = _from_structured_code(code, kind, blob, status)
     if structured is not None:
         return structured

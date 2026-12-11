@@ -32,7 +32,7 @@ AutoClip 本身仍然免费、开源（MIT）。云端模型调用由你选择�
 
 [Releases](https://github.com/zhouxiaoka/autoclip/releases/latest) 中，Apple Silicon Mac 选 `aarch64.dmg`，Windows x64 选 `x64-setup.exe`。Intel Mac 目前没有桌面安装包，与 Linux 一样使用 Docker 或 CLI。以每次 Release 的实际资产为准，`Source code` 不是桌面安装包。第一次出片用应用里的「用示例项目看看效果」，示例在安装包内。
 
-macOS 15 及以上首次打开：双击一次，若被拦截则到「系统设置 → 隐私与安全性 → 仍要打开」（[Apple 说明](https://developer.apple.com/news/?id=saqachfa)）。较旧的 macOS 可右键应用 →「打开」。Windows 若出现 SmartScreen，点「更多信息 → 仍要运行」。日常运行不需要管理员权限。详见 [安装指南](USER_INSTALLATION_GUIDE.md)。
+自 v1.7.3 起，macOS（Apple Silicon）安装包已通过 Apple Developer ID 签名与 Apple 公证，拖入「应用程序」后直接双击打开即可。Windows x64 安装包目前仍未签名，若出现 SmartScreen，点「更多信息 → 仍要运行」。日常运行不需要管理员权限。详见 [安装指南](USER_INSTALLATION_GUIDE.md)。
 
 ### 空白页、后端未启动或连接失败怎么办？
 
