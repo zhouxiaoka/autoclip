@@ -1,0 +1,293 @@
+"""build_fill and paint_fill payload assembly for overlay_fill."""
+from __future__ import annotations
+
+import re
+
+from backend.services.studio.caption_layout import display_text, strip_speaker_prefix
+from backend.services.studio.caption_text import strip_timed_ending, without_ending_punctuation
+
+
+def _of():
+    from backend.services.studio import overlay_fill as m
+    return m
+
+
+def build_fill(
+    packaging,
+    duration: float,
+    fps: int = 30,
+    safe_area: str = 'xiaohongshu',
+    scenes=None,
+    template: str | None = None,
+    word_timing=None,
+    transcript=None,
+    creator_pack_overrides: dict | None = None,
+    *,
+    strip_caption_punctuation=False,
+    subtitle_mode: str | None = None,
+    caption_appearance=None,
+) -> dict:
+    """A JSON-safe fill. Word times are frame indexes on the clip, not source timestamps."""
+    of = _of()
+    from backend.services.studio.bilingual_srt import cue_secondary_text, format_rtl_line
+    duration = max(0.0, float(duration))
+    total = max(1, of._frames(duration, fps))
+    lines = [str(line).strip() for line in (of._get(packaging, 'title_lines', []) or []) if str(line).strip()]
+    # #367 / P2: HTML templates must honor the same captions switch as ASS packaging_render.
+    captions_on = of._get(packaging, 'captions_enabled', True)
+    cues = list(of._get(packaging, 'cues', []) or []) if captions_on is not False else []
+    single_forced = subtitle_mode == 'single'
+    emphasis = [str(of._get(mark, 'text', '')).strip() for mark in (of._get(packaging, 'emphasis', []) or [])]
+    emphasis = [phrase for phrase in emphasis if phrase]
+    area = safe_area if safe_area in of.SAFE_AREAS else 'xiaohongshu'
+    layout = of._caption_layout(template)
+    is_html = layout is not None
+    limit = of.caption_line_limit(template or '', area)
+    source_limit = layout.source_limit if layout else of._SOURCE_LIMIT
+    people = of._speakers(packaging)
+    words = []
+    moments = []
+    phrase_limit = float(limit or 10)
+    # One caption line. Two full phrases used to share a moment and overflow the box.
+    if layout and layout.screen_chars is not None:
+        phrase_limit = min(phrase_limit, float(layout.screen_chars))
+    if layout and layout.paging_mode in ('grouped_screen', 'phrase'):
+        group_limit = phrase_limit
+    else:
+        group_limit = phrase_limit * 10**6
+    # A flash under 0.6s may join its neighbour a little past the screen size.
+    hold_limit = phrase_limit + (layout.hold_slack if layout else 0)
+    roster = [of._speaker_with_at(item) for item in (of._get(packaging, 'speakers', []) or [])]
+    rows = of._transcript_rows(transcript)
+    for cue in cues:
+        text = display_text(str(of._get(cue, 'text', '')).strip())
+        if not text:
+            continue
+        raw_original = '' if single_forced else display_text(cue_secondary_text(cue))
+        if raw_original == text:
+            raw_original = ''
+        if raw_original:
+            raw_original = format_rtl_line(raw_original, str(of._get(packaging, 'source_language', '') or ''))
+        # English/secondary text wraps in HTML template stylesheets; keep the full secondary text
+        # so _en_words / _en_for_groups can distribute it across all screens without premature truncation.
+        original = ' '.join(raw_original.split()) if is_html else of._source_line(raw_original, source_limit)
+        speaker = of._agree_speaker(
+            of._cue_speaker_name(cue, roster, packaging),
+            float(of._get(cue, 'start', 0) or 0), float(of._get(cue, 'end', 0) or 0),
+            transcript, roster, word_timing,
+        )
+        interview_burn = (layout.strip_speaker_prefix if layout else False) or (
+            of._get(packaging, 'template', '') == 'interview_zh' and not is_html
+        )
+        # The nameplate can stay blank without a transcript turn. The cue's own
+        # speaker still marks a leading 「黄仁勋：」 that should not be burned.
+        claimed_speaker = str(of._get(cue, 'speaker', '') or '').strip()
+        if interview_burn and str(of._get(packaging, 'audience_language', '')) == 'zh' and not of._get(packaging, 'speaker_prefix', False):
+            text = strip_speaker_prefix(text, claimed_speaker or speaker)
+        if not text:
+            continue
+        phrase = of._cue_phrase(cue, text, emphasis)
+        pieces = of._phrases(text, phrase_limit, phrase)
+        if not pieces:
+            continue
+        if layout and layout.keep_punctuation:
+            pieces = of._with_punctuation(pieces, display_text(text))
+        timed = of._timed_in_cue(cue, word_timing, scenes)
+        cue_start, cue_end = float(of._get(cue, 'start', 0) or 0), float(of._get(cue, 'end', 0) or 0)
+        lines_here = of.cue_lines(cue_start, cue_end, rows, scenes) if rows else None
+        spoken = of._once_per_clip(
+            pieces, cue_start, cue_end,
+            scenes, total, fps, of._source_words(cue, word_timing), hold_limit,
+            lines=lines_here, text=text,
+        )
+        if not spoken:
+            continue
+        if layout and layout.paging_mode == 'grouped_screen':
+            spoken = of._split_long_screens(spoken, fps)
+        if not timed and lines_here and layout and layout.bilingual_align == 'sentence_screens':
+            english = of._en_on_lines(original, lines_here, phrase)
+        else:
+            english = of._en_words(original, spoken[0][1], spoken[-1][2], phrase, timed)
+        if strip_caption_punctuation:
+            tokens = strip_timed_ending([(word['w'], word['t0'], word['t1']) for word in english])
+            english = [{**word, 'w': token} for word, (token, _, _) in zip(english, tokens) if token]
+            original = without_ending_punctuation(original)
+        screen_sec = layout.screen_sec if (layout and layout.paging_mode == 'grouped_screen') else None
+        groups = of._groups(spoken, group_limit, screen_sec)
+        per_group = of._en_for_groups(english, groups, bool(timed)) if (layout and layout.bilingual_align == 'synced') else None
+        en_key_propagates = layout.en_key_propagates if layout else True
+        for group_index, group in enumerate(groups):
+            zh = []
+            group_en = per_group[group_index] if per_group is not None else [
+                word for word in english
+                if word['t1'] > group[0][1] - 1e-6 and word['t0'] < group[-1][2] + 1e-6
+            ]
+            for piece_index, (piece, t0, t1, start_frame, end_frame) in enumerate(group):
+                if strip_caption_punctuation and piece_index == len(group) - 1:
+                    piece = without_ending_punctuation(piece)
+                key = bool(phrase and (phrase in piece or piece in phrase)) or (en_key_propagates and any(
+                    word['key'] and word['t1'] > t0 and word['t0'] < t1 for word in group_en
+                ))
+                # The preview's gold serif sits on the key words, not on the whole line.
+                mark = of._whole_word_mark(piece, phrase) if phrase and phrase in piece and phrase != piece else ''
+                zh.append({'s': piece, 't0': t0, 't1': t1, 'key': key, 'acc': False, 'hl': mark})
+                words.append({
+                    'text': piece,
+                    'start_frame': start_frame,
+                    'end_frame': end_frame,
+                    'emphasis': phrase if key and phrase and (phrase in piece or piece in phrase) else '',
+                    'original': original,
+                    'speaker': speaker,
+                })
+            moment = {
+                't0': group[0][1], 't1': group[-1][2], 'speaker': speaker,
+                'zh': zh, 'en': group_en,
+            }
+            if layout and layout.bilingual_align == 'sentence_screens':
+                # The whole sentence stays up across its phrases, a line at a time.
+                moment['en'] = english
+                moment['en_screens'] = of._en_screens(english)
+            moments.append(moment)
+    of._close_blinks(moments, words, fps)
+    of._mark_accents(moments, words)
+    cards = []
+    glosses = list(of._get(packaging, 'gloss', []) or [])
+    for index, card in enumerate(glosses):
+        title = str(of._get(card, 'title', '')).strip()
+        if not title:
+            continue
+        start = min(total, of._frames(of._get(card, 'at', 0) or 0, fps))
+        nxt = glosses[index + 1] if index + 1 < len(glosses) else None
+        end = min(total, of._frames(of._get(nxt, 'at', 0) or 0, fps)) if nxt is not None else min(total, start + of._frames(2.4, fps))
+        if end <= start:
+            end = min(total, start + of._frames(2.4, fps))
+        cards.append({'id': f'g{index}', 'title': title, 'body': str(of._get(card, 'body', '') or ''), 'start_frame': start, 'end_frame': max(start + 1, end)})
+    number = None
+    for item in of._get(packaging, 'numbers', []) or []:
+        start = min(total, of._frames(of._get(item, 'at', 0) or 0, fps))
+        end = min(total, start + of._frames(1.2, fps))
+        try:
+            value = float(of._get(item, 'value', 0))
+        except (TypeError, ValueError):
+            continue
+        number = {
+            'value': value,
+            'unit': str(of._get(item, 'unit', '') or ''),
+            'start_frame': start,
+            'end_frame': max(start + 1, end),
+            'hold_frame': min(total, max(start + 1, end) + of._frames(0.6, fps)),
+            'steps': 8,
+        }
+        break
+    hook = '\n'.join(lines) if lines else str(of._get(packaging, 'kicker', '') or '')
+    deck = of._deck_line(packaging)
+    credit = of._caps_credit(deck, people, lines)
+    accent = of._get(packaging, 'title_accent_line', len(lines) - 1 if lines else 0)
+    try:
+        accent = int(accent)
+    except (TypeError, ValueError):
+        accent = len(lines) - 1 if lines else 0
+    hook_lines = [[line, index == accent] for index, line in enumerate(lines[:2])]
+    issue = of._issue_line(packaging, people)
+    src_start = 0.0
+    if scenes:
+        src_start = float(of._get(scenes[0], 'start', 0) or 0)
+    audience_language = str(of._get(packaging, 'audience_language', '') or '')
+    source_language = str(of._get(packaging, 'source_language', '') or '')
+    guest_names = of._guest_names(people)
+    host_role = re.compile(r'主持|host|interviewer', re.IGNORECASE)
+    hosts = [person['name'] for person in people if person['name'] not in guest_names or host_role.search(person.get('role') or '')]
+    guests = [person for person in people if person['name'] not in hosts]
+    guest = guests[0] if len(guests) == 1 else None
+    translated = bool(source_language and audience_language and source_language != audience_language)
+    creator_pack_payload = None
+    if template and of.template_registry.is_html_template(template):
+        cp_spec = of.template_registry.get(template).base.creator_pack
+        if cp_spec is not None:
+            from backend.services.studio import creator_pack as cp_mod
+            ov = creator_pack_overrides if isinstance(creator_pack_overrides, dict) else {}
+            pack = cp_mod.load_pack(of.template_registry.resolve_dir(template))
+            default_host = (guest['name'] if guest else (people[0]['name'] if people else ''))
+            plan = cp_mod.resolve_render_plan(
+                theme_id=str(ov.get('theme') or cp_spec.theme),
+                layout_id=str(ov.get('layout') or cp_spec.default_layout),
+                duration_frames=total,
+                events=ov.get('events'),
+                camera_mode=str(ov.get('camera_mode') or 'none'),
+                camera_roi=ov.get('camera_roi'),
+                camera_enabled=bool(ov.get('camera', True)),
+                events_enabled=bool(ov.get('events_enabled', True)),
+                reduced_motion=bool(ov.get('reduced_motion', False)),
+                strength=float(ov.get('strength', 1.0)),
+                host=str(ov.get('host') or default_host),
+                location=str(ov.get('location') or str(of._get(packaging, 'kicker', '') or '')),
+                ticker=str(ov.get('ticker') or issue),
+                pack=pack,
+            )
+            creator_pack_payload = plan.to_overlay_dict()
+    from backend.services.studio.caption_appearance import coerce_caption_appearance
+    appearance_payload = coerce_caption_appearance(caption_appearance).to_fill_dict() if caption_appearance is not None else None
+    return {
+        'fps': fps,
+        'T': duration,
+        'kicker': str(of._get(packaging, 'kicker', '') or '')[:16],
+        'hook': {'text': hook, 'until_frame': total},
+        'hook_lines': hook_lines,
+        'hook_trk': credit,
+        'title_lines': lines[:2],
+        'topic': of._short_topic(lines, people),
+        'words': words,
+        'moments': moments,
+        'gloss': cards,
+        'number': number,
+        'speakers': people,
+        # Single identified guest and the known hosts among the speakers, for card templates.
+        'guest': dict(guest) if guest else None,
+        'hosts': hosts,
+        'deck': deck,
+        'credit': credit,
+        'issue': issue,
+        'src_start_tc': of._timecode(src_start),
+        'stickers': [],
+        'safe_area': area,
+        'audience_language': audience_language,
+        'source_language': source_language,
+        'subtitle_mode': subtitle_mode or ('bilingual' if any(w.get('original') for w in words) else 'single'),
+        # True when the captions were translated from another language (drives disclosure lines).
+        'translated': translated,
+        **({'caption_appearance': appearance_payload} if appearance_payload is not None else {}),
+        **({'creator_pack': creator_pack_payload} if creator_pack_payload is not None else {}),
+    }
+
+
+def _without_video_title(fill: dict) -> dict:
+    """Drop the cover hook from the pixels. The unpainted fill keeps it for the cover."""
+    hook = dict(fill.get('hook') or {})
+    hook['text'] = ''
+    return {**fill, 'hook': hook, 'hook_lines': [], 'title_lines': [], 'topic': ''}
+
+
+def paint_fill(fill: dict, packaging, template: str | None = None) -> dict:
+    """The fill the HTML template paints onto the video.
+
+    The cover still reads ``packaging.title_lines``. The clip does not burn a magazine
+    headline, an opening title card, or the street topic line. Captions, speaker names,
+    the editorial deck and byline, and the footer stay.
+
+    ``build_fill`` keeps ``title_lines`` so a caller that has not painted yet still sees
+    them. Stripping here also changes the overlay cache key, so an older movie that
+    burned the title is not reused. A caller that does not name an HTML template and
+    has captions off also clears the deck chrome.
+    """
+    of = _of()
+    layout = of._caption_layout(template)
+    title_on = of._get(packaging, 'title_enabled', True) is not False
+    # Card templates (e.g. interview_card, podcast_dark) declare burn_cover_title unless disabled (#742).
+    painted = fill if (title_on and layout and layout.burn_cover_title) else of._without_video_title(fill)
+    if not title_on:
+        painted = {**painted, 'title': '', 'kicker': '', 'deck': '', 'hook_trk': ''}
+    if of._get(packaging, 'captions_enabled', True) is not False:
+        return painted
+    if of.template_registry.is_html_template(template):
+        return painted
+    return {**painted, 'kicker': '', 'deck': '', 'hook_trk': '', 'credit': ''}
