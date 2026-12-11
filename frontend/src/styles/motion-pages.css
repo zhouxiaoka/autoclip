@@ -7,12 +7,12 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
 .ac-route-stage {
-  animation: ac-route-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ac-route-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes ac-shared-axis-fwd {
@@ -151,6 +151,18 @@
 }
 
 /* StudioEditor floating non-shifting export banner */
+@keyframes ac-float-banner-in {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate(-50%, -4px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate(-50%, 0);
+  }
+}
 .studio-wb-banner--float {
   position: fixed;
   top: 64px;
@@ -160,7 +172,7 @@
   max-width: min(560px, calc(100vw - 32px));
   box-shadow: 0 12px 32px rgba(24, 24, 27, 0.14);
   backdrop-filter: blur(12px);
-  animation: ac-mist-reveal 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ac-float-banner-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
