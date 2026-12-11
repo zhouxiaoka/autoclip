@@ -38,9 +38,10 @@ async def template_recommend(
             await header.close()
     if not url and not blob:
         raise HTTPException(422, "请提供一个视频链接或文件")
+    from starlette.concurrency import run_in_threadpool
     from backend.services.studio.template_recommend import recommend_template
 
-    return recommend_template(url=url, header=blob)
+    return await run_in_threadpool(recommend_template, url=url, header=blob)
 
 
 @router.get("/templates")
