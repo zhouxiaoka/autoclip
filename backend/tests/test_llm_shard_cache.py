@@ -270,6 +270,44 @@ def test_step2_rejects_shell_timeline_cache_and_recomputes(tmp_path, monkeypatch
     assert calls == [1]
 
 
+def test_step2_partial_split_does_not_publish_a_root_cache_hit(tmp_path):
+    import json
+
+    from backend.tests.test_step1_step2_timeout_split import _http_error, _make_step2_fixture
+
+    extractor, outlines = _make_step2_fixture(tmp_path, entry_count=16)
+    right_calls = {'count': 0}
+
+    def call(_prompt, input_data=None, **_kwargs):
+        srt_text = (input_data or {}).get("srt_text", "")
+        if len(srt_text) >= 1200:
+            raise _http_error(413, "context_length_exceeded")
+        if "第1句" in srt_text:
+            return json.dumps([{
+                "outline": "left survives",
+                "start_time": "00:00:00,000",
+                "end_time": "00:00:50,000",
+                "content": ["left"],
+            }], ensure_ascii=False)
+        right_calls['count'] += 1
+        if right_calls['count'] == 1:
+            raise TimeoutError("right half timed out")
+        return json.dumps([{
+            "outline": "right recovers",
+            "start_time": "00:01:30,000",
+            "end_time": "00:02:30,000",
+            "content": ["right"],
+        }], ensure_ascii=False)
+
+    extractor.llm_client.call_with_retry = call
+    first = extractor.extract_timeline(outlines)
+    assert [item["outline"] for item in first] == ["left survives"]
+
+    second = extractor.extract_timeline(outlines)
+    assert [item["outline"] for item in second] == ["left survives", "right recovers"]
+    assert right_calls['count'] == 2
+
+
 def _timeline_item():
     return {
         "id": "1",
@@ -372,6 +410,115 @@ def test_step3_without_metadata_still_scores_chunks(tmp_path):
     assert result[0]["final_score"] == 0.7
     assert backend.calls == 1
     assert not list(tmp_path.rglob(shard_cache.CACHE_DIR_NAME))
+
+
+def test_step3_preserves_llm_backend_subclass_score_override(tmp_path):
+    import json
+
+    from backend.pipeline.scoring_backend import LLMScoringBackend
+    from backend.pipeline.step3_scoring import ClipScorer
+
+    class OverrideBackend(LLMScoringBackend):
+        def __init__(self):
+            super().__init__(SimpleNamespace(), "base prompt")
+            self.calls = 0
+
+        def score(self, clips):
+            self.calls += 1
+            return [{
+                "id": clips[0]["id"],
+                "outline": clips[0]["outline"],
+                "final_score": 0.88,
+                "recommend_reason": "subclass override",
+            }]
+
+    backend = OverrideBackend()
+    backend.client.call_with_retry = lambda *_args, **_kwargs: json.dumps(
+        [{"id": "1", "outline": "fixture topic", "final_score": 0.1}]
+    )
+    backend.client.parse_json_response = json.loads
+    result = ClipScorer(metadata_dir=tmp_path, scoring_backend=backend).score_clips(
+        [_timeline_item()]
+    )
+    assert result[0]["final_score"] == 0.88
+    assert backend.calls == 1
+
+
+def test_step3_cache_identity_uses_the_backend_prompt(tmp_path):
+    import json
+
+    from backend.pipeline.scoring_backend import LLMScoringBackend
+    from backend.pipeline.step3_scoring import ClipScorer
+
+    class Client:
+        def __init__(self, score):
+            self.score = score
+            self.calls = []
+
+        def call_with_retry(self, prompt, clips):
+            self.calls.append((prompt, clips))
+            return json.dumps([{
+                "id": clips[0]["id"],
+                "outline": clips[0]["outline"],
+                "final_score": self.score,
+                "recommend_reason": "prompt-specific",
+            }])
+
+        @staticmethod
+        def parse_json_response(value):
+            return json.loads(value)
+
+    first_client = Client(0.21)
+    second_client = Client(0.79)
+    first = ClipScorer(
+        metadata_dir=tmp_path,
+        scoring_backend=LLMScoringBackend(first_client, "first prompt"),
+    ).score_clips([_timeline_item()])
+    second = ClipScorer(
+        metadata_dir=tmp_path,
+        scoring_backend=LLMScoringBackend(second_client, "different prompt"),
+    ).score_clips([_timeline_item()])
+
+    assert first[0]["final_score"] == 0.21
+    assert second[0]["final_score"] == 0.79
+    assert len(first_client.calls) == len(second_client.calls) == 1
+
+
+def test_step3_incomplete_cached_scores_are_a_miss(tmp_path, monkeypatch):
+    import json
+
+    from backend.pipeline.scoring_backend import LLMScoringBackend
+    from backend.pipeline.step3_scoring import ClipScorer
+
+    class Client:
+        calls = 0
+
+        def call_with_retry(self, _prompt, clips):
+            self.calls += 1
+            return json.dumps([{
+                "id": clips[0]["id"],
+                "outline": clips[0]["outline"],
+                "final_score": 0.91,
+                "recommend_reason": "recomputed",
+            }])
+
+        @staticmethod
+        def parse_json_response(value):
+            return json.loads(value)
+
+    def malformed_load(_metadata_dir, _key, *, validate=None):
+        with pytest.raises(ValueError):
+            validate([{}])
+        return None
+
+    monkeypatch.setattr(shard_cache, "load", malformed_load)
+    client = Client()
+    result = ClipScorer(
+        metadata_dir=tmp_path,
+        scoring_backend=LLMScoringBackend(client, "prompt"),
+    ).score_clips([_timeline_item()])
+    assert result[0]["final_score"] == 0.91
+    assert client.calls == 1
 
 
 def test_step4_cache_key_ignores_worker_mutated_generated_title(tmp_path):
@@ -520,12 +667,25 @@ def test_fresh_generation_recovers_after_marker_write_failure(tmp_path, monkeypa
     assert shard_cache.load(metadata, key, validate=_validate) == {"ok": True}
 
 
+def test_cache_write_started_before_fresh_redo_cannot_publish_into_new_generation(tmp_path):
+    metadata = tmp_path / "metadata"
+    metadata.mkdir()
+    key = _key(generation=shard_cache.generation(metadata))
+    shard_cache.clear_analysis_shards(metadata)
+
+    assert shard_cache.store(metadata, key, {"ok": True}, validate=_validate) is False
+    assert shard_cache.load(metadata, key, validate=_validate) is None
+
+
 def test_corrupt_generation_marker_fails_closed_instead_of_reusing_generation_zero(tmp_path):
     metadata = tmp_path / "metadata"
     metadata.mkdir()
     key = _key()
     assert shard_cache.store(metadata, key, {"ok": True}, validate=_validate)
+    shard_cache.clear_analysis_shards(metadata)
+    assert shard_cache.store(metadata, key, {"ok": True}, validate=_validate)
     old_path = shard_cache.cache_path(metadata, key)
+    assert metadata.joinpath(shard_cache.CACHE_DIR_NAME, "generation-1").is_dir()
     marker = metadata / shard_cache.GENERATION_FILE
     marker.write_text("not-an-integer", encoding="utf-8")
 
@@ -534,7 +694,7 @@ def test_corrupt_generation_marker_fails_closed_instead_of_reusing_generation_ze
     assert shard_cache.store(metadata, key, {"ok": True}, validate=_validate) is False
 
     shard_cache.clear_analysis_shards(metadata)
-    assert marker.read_text(encoding="utf-8") == "1"
+    assert marker.read_text(encoding="utf-8") == "2"
     assert shard_cache.store(metadata, key, {"ok": True}, validate=_validate)
     assert shard_cache.load(metadata, key, validate=_validate) == {"ok": True}
 

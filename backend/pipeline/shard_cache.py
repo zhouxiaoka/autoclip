@@ -140,9 +140,10 @@ def make_key(
     payload: Any,
     window: Mapping[str, Any],
     route: Mapping[str, Any] | None = None,
+    generation: int | None = None,
 ) -> dict[str, Any]:
     route_value = dict(route or route_identity())
-    return {
+    key = {
         "schema_version": SCHEMA_VERSION,
         "engine": str(engine),
         "engine_version": int(engine_version),
@@ -154,13 +155,17 @@ def make_key(
         "payload_hash": digest(payload),
         "window": {str(k): value for k, value in window.items()},
     }
+    if generation is not None:
+        key["generation"] = max(0, int(generation))
+    return key
 
 
 def cache_path(metadata_dir: Path, key: Mapping[str, Any]) -> Path:
     key_hash = digest(key)
     engine = str(key.get("engine") or "unknown").replace(os.sep, "_").replace("/", "_")
     version = int(key.get("engine_version") or 1)
-    generation = _read_generation(Path(metadata_dir))
+    captured = key.get("generation")
+    generation = int(captured) if isinstance(captured, int) else _read_generation(Path(metadata_dir))
     generation = 0 if generation is None else generation
     return (
         Path(metadata_dir)
@@ -189,10 +194,26 @@ def _read_generation(metadata_dir: Path) -> int | None:
         return None
 
 
+def generation(metadata_dir: Path) -> int | None:
+    """Return the generation captured by callers before starting a model request."""
+    return _read_generation(Path(metadata_dir))
+
+
 def _write_generation(metadata_dir: Path) -> int:
     target = _generation_path(metadata_dir)
     current = _read_generation(metadata_dir)
-    generation = (current if current is not None else 0) + 1
+    if current is not None:
+        generation = current + 1
+    else:
+        try:
+            generations = [
+                int(path.name.removeprefix("generation-"))
+                for path in (metadata_dir / CACHE_DIR_NAME).glob("generation-*")
+                if path.is_dir() and path.name.removeprefix("generation-").isdigit()
+            ]
+        except OSError:
+            generations = [uuid.uuid4().int]
+        generation = (max(generations) if generations else 0) + 1
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
     fd: int | None = None
@@ -232,7 +253,11 @@ def load(
     _assert_cache_safe(key)
     if str(Path(metadata_dir).resolve()).casefold() in _FRESH_BYPASS_ROOTS:
         return None
-    if _read_generation(Path(metadata_dir)) is None:
+    current_generation = _read_generation(Path(metadata_dir))
+    if current_generation is None:
+        return None
+    key_generation = key.get("generation")
+    if isinstance(key_generation, int) and key_generation != current_generation:
         return None
     target = cache_path(metadata_dir, key)
     try:
@@ -245,8 +270,7 @@ def load(
         return None
     if envelope.get("schema_version") != SCHEMA_VERSION:
         return None
-    generation = _read_generation(Path(metadata_dir))
-    if generation is None or envelope.get("generation") != generation:
+    if envelope.get("generation") != current_generation:
         return None
     result = envelope.get("result")
     if validate is None:
@@ -291,6 +315,9 @@ def store(
         _assert_cache_safe(key)
         generation = _read_generation(Path(metadata_dir))
         if generation is None:
+            return False
+        key_generation = key.get("generation")
+        if isinstance(key_generation, int) and key_generation != generation:
             return False
         target = cache_path(metadata_dir, key)
         target.parent.mkdir(parents=True, exist_ok=True)

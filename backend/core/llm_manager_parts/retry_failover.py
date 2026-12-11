@@ -12,7 +12,12 @@ logger = failure_logger("backend.core.llm_manager")
 def backup_credential(backup: Any) -> str:
     """Use the saved connection credential, not a provider factory sentinel."""
     connection = getattr(backup, "connection", None)
-    return str(getattr(connection, "api_key", "") or "")
+    from backend.core.llm_concurrency import credential_identity
+
+    return credential_identity(
+        str(getattr(connection, "api_key", "") or ""),
+        getattr(connection, "http_headers", None),
+    )
 
 
 def call_with_retry(
@@ -122,7 +127,10 @@ def call_with_retry(
                     remember_chunk_error(error)
                     info, status, retry_after = classify_http(error)
                     result_kind, result_retryable = classify_result(error)
-                    if info.error_type is UpstreamErrorType.RATE_LIMITED:
+                    if (
+                        info.error_type is UpstreamErrorType.RATE_LIMITED
+                        and not getattr(error, "_llm_rate_limit_recorded", False)
+                    ):
                         from backend.core.llm_concurrency import current_route, note_rate_limited
 
                         from .invocation import rate_limit_bucket
@@ -271,42 +279,41 @@ def call_with_retry(
                             kind="text",
                             identity=backup_identity,
                         ):
-                            backup_lease = None
-                            try:
-                                with llm_slot(
-                                    provider=backup.provider_slug,
-                                    model=backup.model,
-                                    base_url=backup_base_url,
-                                    credential=backup_key,
-                                ) as backup_lease:
+                            with llm_slot(
+                                provider=backup.provider_slug,
+                                model=backup.model,
+                                base_url=backup_base_url,
+                                credential=backup_key,
+                            ) as backup_lease:
+                                try:
                                     backup_response = backup_provider.call(
                                         prompt,
                                         input_data,
                                         **kwargs,
                                     )
-                            except Exception as backup_error:
-                                if (
-                                    classify_exception(backup_error).error_type
-                                    is UpstreamErrorType.RATE_LIMITED
-                                ):
-                                    if backup_lease is not None:
+                                except Exception as backup_error:
+                                    if (
+                                        classify_exception(backup_error).error_type
+                                        is UpstreamErrorType.RATE_LIMITED
+                                    ):
                                         setattr(
                                             backup_error,
                                             "_llm_wave_epoch",
                                             backup_lease.epoch,
                                         )
-                                    note_rate_limited(
-                                        backup.provider_slug,
-                                        backup.model,
-                                        backup_base_url,
-                                        credential=backup_key,
-                                        wave_epoch=(
-                                            backup_lease.epoch
-                                            if backup_lease is not None
-                                            else None
-                                        ),
-                                    )
-                                raise
+                                        note_rate_limited(
+                                            backup.provider_slug,
+                                            backup.model,
+                                            backup_base_url,
+                                            credential=backup_key,
+                                            wave_epoch=backup_lease.epoch,
+                                        )
+                                        setattr(
+                                            backup_error,
+                                            "_llm_rate_limit_recorded",
+                                            True,
+                                        )
+                                    raise
                         content = (
                             backup_response.content
                             if hasattr(backup_response, "content")

@@ -131,6 +131,7 @@ class TimelineExtractor:
             stop_errors = (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded)
 
             try:
+                cache_generation = shard_cache.generation(self.metadata_dir)
                 # 首先加载对应的SRT块文件，无论是否使用缓存都需要这些信息
                 srt_chunk_path = self.srt_chunks_dir / f"chunk_{chunk_index}.json"
                 if not srt_chunk_path.exists():
@@ -215,7 +216,7 @@ class TimelineExtractor:
                     use_cache: bool,
                     depth: int,
                     slice_label: str,
-                ) -> tuple[List[Dict[str, Any]], Optional[dict]]:
+                ) -> tuple[List[Dict[str, Any]], Optional[dict], bool]:
                     slice_start = entries[0]['start_time']
                     slice_end = entries[-1]['end_time']
                     srt_text = _format_srt_entries(entries)
@@ -233,6 +234,7 @@ class TimelineExtractor:
                             'content_hash': shard_cache.digest(entries),
                         },
                         route=cache_route,
+                        generation=cache_generation,
                     )
 
                     shard_cached = (
@@ -247,19 +249,19 @@ class TimelineExtractor:
                     if shard_cached is not None:
                         chunk_report["source"] = "cache"
                         chunk_report["outcome"] = "parsed"
-                        return shard_cached, None
+                        return shard_cached, None, True
 
                     halves = _split_srt_entries(entries) if (not use_cache and depth < 1 and len(srt_text) >= 800) else None
                     can_split = halves is not None
                     attempts = 1 if (use_cache or depth > 0) else MAX_ATTEMPTS
                     slice_failure: Optional[dict] = None
 
-                    def _split_and_merge() -> tuple[List[Dict[str, Any]], Optional[dict]]:
+                    def _split_and_merge() -> tuple[List[Dict[str, Any]], Optional[dict], bool]:
                         assert halves is not None
-                        left_items, left_fail = _run_srt_slice(
+                        left_items, left_fail, left_complete = _run_srt_slice(
                             halves[0], use_cache=False, depth=depth + 1, slice_label=f"{slice_label}_a"
                         )
-                        right_items, right_fail = _run_srt_slice(
+                        right_items, right_fail, right_complete = _run_srt_slice(
                             halves[1], use_cache=False, depth=depth + 1, slice_label=f"{slice_label}_b"
                         )
                         merged: List[Dict[str, Any]] = []
@@ -274,8 +276,8 @@ class TimelineExtractor:
                                 seen_keys.add(key)
                                 merged.append(entry)
                         if merged:
-                            return merged, None
-                        return [], (left_fail or right_fail)
+                            return merged, None, left_complete and right_complete
+                        return [], (left_fail or right_fail), False
 
                     for retry_count in range(attempts):
                         checkpoint()
@@ -297,11 +299,11 @@ class TimelineExtractor:
                                             "块 %s 时间线提取触发超时或超长（%d条/%d字），拆分为两半重试",
                                             chunk_index, len(entries), len(srt_text),
                                         )
-                                        merged, split_fail = _split_and_merge()
+                                        merged, split_fail, complete = _split_and_merge()
                                         if merged:
-                                            return merged, None
+                                            return merged, None, complete
                                         if split_fail:
-                                            return [], split_fail
+                                            return [], split_fail, False
                                     # The client already retries transport failures. Do not
                                     # multiply its request budget by the JSON repair loop.
                                     from backend.core.llm_retry import studio_code_for
@@ -332,11 +334,11 @@ class TimelineExtractor:
                                         "块 %s 时间线返回空截断响应（%d条/%d字），拆分为两半重试",
                                         chunk_index, len(entries), len(srt_text),
                                     )
-                                    merged, split_fail = _split_and_merge()
+                                    merged, split_fail, complete = _split_and_merge()
                                     if merged:
-                                        return merged, None
+                                        return merged, None, complete
                                     if split_fail:
-                                        return [], split_fail
+                                        return [], split_fail, False
                                 chunk_report["outcome"] = "empty_response"
                                 logger.warning("块 %s 响应为空，跳过", chunk_index)
                                 break
@@ -346,7 +348,14 @@ class TimelineExtractor:
                                 )
                                 chunk_report.update(self._last_parse_diagnostics)
                             if parsed_items:
-                                return parsed_items, None
+                                if use_shard_cache:
+                                    shard_cache.store(
+                                        self.metadata_dir,
+                                        shard_key,
+                                        parsed_items,
+                                        validate=cached_validate,
+                                    )
+                                return parsed_items, None, True
                             if (
                                 not use_cache
                                 and can_split
@@ -356,11 +365,11 @@ class TimelineExtractor:
                                     "块 %s 时间线输出被截断（%d条/%d字），拆分为两半重试",
                                     chunk_index, len(entries), len(srt_text),
                                 )
-                                merged, split_fail = _split_and_merge()
+                                merged, split_fail, complete = _split_and_merge()
                                 if merged:
-                                    return merged, None
+                                    return merged, None, complete
                                 if split_fail:
-                                    return [], split_fail
+                                    return [], split_fail, False
                                 break
                             input_data['additional_instruction'] = (
                                 "仅返回有效 JSON 数组，使用英文双引号；起止时间必须引用当前字幕块，结束晚于开始。"
@@ -373,7 +382,7 @@ class TimelineExtractor:
                         if retry_count == attempts - 1:
                             self._save_debug_response(raw_response, chunk_index, "final_parse_failure")
                             logger.warning("块 %s 无有效时间线%s", chunk_index, "（缓存无效）" if use_cache else "")
-                    return [], slice_failure
+                    return [], slice_failure, False
 
                 root_input = {
                     "outline": outline_payload,
@@ -392,8 +401,9 @@ class TimelineExtractor:
                         'content_hash': shard_cache.digest(srt_chunk_data),
                     },
                     route=cache_route,
+                    generation=cache_generation,
                 )
-                parsed_items, failure_info = _run_srt_slice(
+                parsed_items, failure_info, complete = _run_srt_slice(
                     srt_chunk_data, use_cache=cached, depth=0, slice_label=str(chunk_index)
                 )
                 if parsed_items:
@@ -401,7 +411,7 @@ class TimelineExtractor:
                     touch_clip_job_progress()
                     chunk_report["outcome"] = "parsed"
                     parsed = parsed_items
-                    if use_shard_cache:
+                    if use_shard_cache and complete:
                         shard_cache.store(
                             self.metadata_dir,
                             root_shard_key,

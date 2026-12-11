@@ -501,6 +501,7 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
         )
         active_prompt = prompt
         payload = {'rows': '\n'.join(f"{i}|{_clock(rows[i]['start'])}|{rows[i]['text']}" for i in range(first, last + 1))}
+        cache_generation = shard_cache.generation(metadata_dir) if metadata_dir is not None else None
         logical_key = shard_cache.make_key(
             engine='legacy_clip',
             engine_version=1,
@@ -514,6 +515,7 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
                 'content_hash': shard_cache.digest(rows[first:last + 1]),
             },
             route=cache_route,
+            generation=cache_generation,
         )
 
         def cached_validate(value):

@@ -6,6 +6,8 @@ import time
 from contextlib import ExitStack
 from types import SimpleNamespace
 
+import pytest
+
 from backend.core.llm_concurrency import (
     bypass_llm_concurrency,
     effective_limit,
@@ -16,6 +18,11 @@ from backend.core.llm_concurrency import (
 )
 from backend.core.llm_manager import LLMManager
 from backend.pipeline import concurrency
+
+
+@pytest.fixture(autouse=True)
+def _clear_concurrency_override(monkeypatch):
+    monkeypatch.delenv("AUTOCLIP_LLM_CONCURRENCY", raising=False)
 
 
 def _route(provider="dashscope", model="qwen-plus", base_url="https://cloud.test/v1"):
@@ -185,6 +192,47 @@ def test_managed_openai_429_uses_same_official_and_empty_credential_bucket(monke
     reset_state()
 
 
+def test_rate_limit_is_recorded_before_slot_release(monkeypatch):
+    from contextlib import contextmanager
+
+    from backend.core import llm_concurrency
+    from backend.core.llm_concurrency import Lease
+
+    events = []
+    route = _route()
+
+    def rate_limited(*_args, **_kwargs):
+        events.append("rate_limit")
+        return 2
+
+    def provider_call(*_args, **_kwargs):
+        error = RuntimeError("rate limit")
+        error.status_code = 429
+        raise error
+
+    @contextmanager
+    def slot(**_kwargs):
+        events.append("enter")
+        try:
+            yield Lease(1)
+        finally:
+            events.append("exit")
+
+    monkeypatch.setattr(llm_concurrency, "llm_slot", slot)
+    monkeypatch.setattr(llm_concurrency, "note_rate_limited", rate_limited)
+    route.provider.call = provider_call
+    with pytest.raises(Exception, match="rate limit"):
+        LLMManager.__new__(LLMManager)._invoke_text(
+            route,
+            "prompt",
+            None,
+            None,
+            {},
+            retry_managed=True,
+        )
+    assert events == ["enter", "rate_limit", "exit"]
+
+
 def test_backup_credential_uses_saved_connection_without_sentinel_collision():
     from backend.core.llm_concurrency import effective_limit
     from backend.core.llm_manager_parts.retry_failover import backup_credential
@@ -215,6 +263,72 @@ def test_backup_credential_uses_saved_connection_without_sentinel_collision():
         "https://backup.example/v1",
         credential="local",
     ) == 4
+    reset_state()
+
+
+def test_credential_fingerprint_separates_header_authenticated_accounts():
+    from backend.core.llm_concurrency import credential_identity
+
+    reset_state()
+    set_user_limit(4)
+    account_a = credential_identity("", {"X-Account": "a"})
+    account_b = credential_identity("", {"X-Account": "b"})
+    assert account_a != account_b
+    note_rate_limited(
+        "compatible",
+        "gateway-model",
+        "https://gateway.example/v1",
+        credential=account_a,
+        wave_epoch=1,
+    )
+    assert effective_limit(
+        "compatible",
+        "gateway-model",
+        "https://gateway.example/v1",
+        credential=account_a,
+    ) == 2
+    assert effective_limit(
+        "compatible",
+        "gateway-model",
+        "https://gateway.example/v1",
+        credential=account_b,
+    ) == 4
+    reset_state()
+
+
+def test_admission_endpoint_uses_selected_native_provider():
+    from backend.core.llm_manager_parts.invocation import rate_limit_bucket
+
+    route = SimpleNamespace(
+        provider=SimpleNamespace(
+            _configured_api_key="dash-key",
+            api_key="dash-key",
+            base_url="",
+            kwargs={},
+        ),
+        settings={
+            "llm_provider": "dashscope",
+            "openai_base_url": "http://localhost:11434/v1",
+            "dashscope_base_url": "",
+        },
+        info={"provider": "dashscope", "backend_provider": "dashscope"},
+    )
+    provider, _model, base_url, _credential = rate_limit_bucket(route, "qwen-plus")
+    assert provider == "dashscope"
+    assert base_url == ""
+
+
+def test_official_gemini_paths_share_one_bucket():
+    reset_state()
+    set_user_limit(4)
+    route = ("gemini", "gemini-test", "https://generativelanguage.googleapis.com")
+    assert note_rate_limited(
+        "gemini",
+        "gemini-test",
+        "https://generativelanguage.googleapis.com/v1beta/openai/",
+        wave_epoch=1,
+    ) == 1
+    assert effective_limit(*route, credential="") == 1
     reset_state()
 
 
@@ -278,12 +392,13 @@ def test_retry_backoff_outside_slot_does_not_block_other_requests():
     sent = threading.Event()
     sleeping = threading.Event()
     next_acquired = threading.Event()
+    release_backoff = threading.Event()
 
     def retrying():
         with llm_slot(provider="dashscope", model="qwen-plus", base_url="https://cloud.test/v1"):
             sent.set()
         sleeping.set()
-        next_acquired.wait(1)
+        release_backoff.wait(2)
 
     def next_call():
         assert sent.wait(1)
@@ -296,6 +411,8 @@ def test_retry_backoff_outside_slot_does_not_block_other_requests():
     second.start()
     assert sleeping.wait(1)
     assert next_acquired.wait(1)
+    assert not release_backoff.is_set()
+    release_backoff.set()
     first.join(2)
     second.join(2)
     reset_state()
@@ -374,17 +491,13 @@ def test_drain_and_rate_limit_share_one_monotonic_wave_sequence():
         pass
 
     with gate.llm_slot(**route) as first_429_wave:
-        assert gate.note_rate_limited(
-            **route,
-            wave_epoch=first_429_wave.epoch,
-        ) == 2
+        first_epoch = first_429_wave.epoch
+    assert gate.note_rate_limited(**route, wave_epoch=first_epoch) == 2
 
     with gate.llm_slot(**route) as second_429_wave:
-        assert second_429_wave.epoch > first_429_wave.epoch
-        assert gate.note_rate_limited(
-            **route,
-            wave_epoch=second_429_wave.epoch,
-        ) == 1
+        second_epoch = second_429_wave.epoch
+    assert second_epoch > first_epoch
+    assert gate.note_rate_limited(**route, wave_epoch=second_epoch) == 1
     reset_state()
 
 
@@ -424,6 +537,52 @@ def test_settings_update_does_not_wait_for_gate_while_policy_reads(monkeypatch):
     assert slot_done.wait(1)
     slot.join(2)
     update.join(2)
+    reset_state()
+
+
+def test_waiter_revalidates_new_limit_before_lease_grant(monkeypatch):
+    import backend.core.llm_concurrency as gate
+
+    reset_state()
+    set_user_limit(4)
+    route = {'provider': 'dashscope', 'model': 'qwen-plus', 'base_url': 'https://cloud.test/v1'}
+    holder_entered = threading.Event()
+    release_holder = threading.Event()
+
+    def holder():
+        with llm_slot(**route):
+            holder_entered.set()
+            release_holder.wait(2)
+
+    owner = threading.Thread(target=holder)
+    owner.start()
+    assert holder_entered.wait(1)
+    policy_read = threading.Event()
+    release_read = threading.Event()
+    real_requested = gate.requested_limit
+
+    def slow_requested():
+        policy_read.set()
+        release_read.wait(2)
+        return real_requested()
+
+    monkeypatch.setattr(gate, 'requested_limit', slow_requested)
+    waiter_entered = threading.Event()
+
+    def waiter():
+        with llm_slot(**route):
+            waiter_entered.set()
+
+    guest = threading.Thread(target=waiter)
+    guest.start()
+    assert policy_read.wait(1)
+    set_user_limit(1, revision=2)
+    release_read.set()
+    assert not waiter_entered.wait(0.2)
+    release_holder.set()
+    assert waiter_entered.wait(1)
+    owner.join(2)
+    guest.join(2)
     reset_state()
 
 
@@ -516,6 +675,29 @@ def test_waiter_observes_expired_job_budget_between_poll_intervals(monkeypatch):
     assert not release.is_set()
     release.set()
     first.join(2)
+    reset_state()
+
+
+def test_acquired_lease_is_released_when_stop_arrives_before_delivery(monkeypatch):
+    from backend.core.project_cancellation import JobStopped
+    import backend.core.project_cancellation as cancellation
+
+    reset_state()
+    set_user_limit(1)
+    route = {'provider': 'dashscope', 'model': 'qwen-plus', 'base_url': 'https://cloud.test/v1'}
+    calls = {'count': 0}
+
+    def checkpoint():
+        calls['count'] += 1
+        if calls['count'] == 1:
+            raise JobStopped("stopped before delivery")
+
+    monkeypatch.setattr(cancellation, 'checkpoint', checkpoint)
+    with pytest.raises(JobStopped):
+        with llm_slot(**route):
+            pytest.fail("cancelled lease must not be delivered")
+    with llm_slot(**route):
+        pass
     reset_state()
 
 

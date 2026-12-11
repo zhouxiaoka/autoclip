@@ -1467,3 +1467,52 @@ def test_public_reports_credential_scoped_degraded_concurrency_without_secret(mo
     assert public['llm_max_concurrency_effective'] == 2
     assert 'fixture-secret-key' not in json.dumps(public)
     reset_state()
+
+
+def test_public_effective_bucket_includes_header_authenticated_account(monkeypatch):
+    from backend.core.llm_concurrency import (
+        credential_identity,
+        effective_limit,
+        note_rate_limited,
+        reset_state,
+        set_user_limit,
+    )
+
+    reset_state()
+    monkeypatch.delenv('AUTOCLIP_LLM_CONCURRENCY', raising=False)
+    set_user_limit(4)
+    headers = {'X-Account': 'fixture-account'}
+    settings = ai.ModelSettings(
+        connections=[
+            ai.Connection(
+                id='gateway',
+                name='Gateway',
+                provider='compatible',
+                base_url='https://gateway.example/v1',
+                api_key='',
+                http_headers=headers,
+            )
+        ],
+        analysis=ai.Assignment(connection_id='gateway', model='fixture-model', capability='text'),
+        llm_max_concurrency=4,
+    )
+    connection = ai.connection_for(settings, settings.analysis)
+    endpoint = ai.chat_endpoint(connection, settings.analysis.model)
+    credential = credential_identity(endpoint['api_key'], endpoint['http_headers'])
+    note_rate_limited(
+        connection.provider,
+        settings.analysis.model,
+        endpoint['base_url'],
+        credential=credential,
+        wave_epoch=1,
+    )
+
+    public = ai.public(settings)
+    assert public['llm_max_concurrency_effective'] == 2
+    assert effective_limit(
+        connection.provider,
+        settings.analysis.model,
+        endpoint['base_url'],
+        credential=credential_identity('', {'X-Account': 'different'}),
+    ) == 4
+    reset_state()

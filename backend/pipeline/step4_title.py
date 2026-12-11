@@ -79,6 +79,11 @@ class TitleGenerator:
                         "recommend_reason": clip.get('recommend_reason')
                     } for clip in chunk_clips
                 ]
+                cache_generation = (
+                    shard_cache.generation(metadata_dir)
+                    if metadata_dir is not None
+                    else None
+                )
                 logical_key = None
                 if metadata_dir is not None:
                     logical_key = shard_cache.make_key(
@@ -92,6 +97,7 @@ class TitleGenerator:
                             'content_hash': shard_cache.digest(input_for_llm),
                         },
                         route=cache_route,
+                        generation=cache_generation,
                     )
 
                 expected_ids = [

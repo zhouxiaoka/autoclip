@@ -645,7 +645,7 @@ def public(settings: ModelSettings) -> dict:
     except Exception:  # noqa: BLE001 - summary must never break settings GET
         pass
     try:
-        from backend.core.llm_concurrency import effective_limit
+        from backend.core.llm_concurrency import credential_identity, effective_limit
 
         provider = 'other'
         base_url = ''
@@ -657,7 +657,10 @@ def public(settings: ModelSettings) -> dict:
             provider = connection.provider
             base_url = endpoint['base_url']
             model = settings.analysis.model
-            credential = endpoint['api_key']
+            credential = credential_identity(
+                endpoint['api_key'],
+                endpoint.get('http_headers'),
+            )
         value['llm_max_concurrency_effective'] = effective_limit(
             provider,
             model,

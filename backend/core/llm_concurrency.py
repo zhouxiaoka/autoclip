@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import hashlib
+import json
 import os
 import threading
 import time
@@ -81,6 +82,23 @@ def _normalized_url(base_url: str | None) -> str:
 
 def _digest(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8", errors="replace")).hexdigest()
+
+
+def credential_identity(
+    api_key: str | None,
+    http_headers: Mapping[str, str] | None = None,
+) -> str:
+    """Stable account identity without exposing saved credentials in the bucket."""
+    key = str(api_key or "")
+    if http_headers:
+        headers = json.dumps(
+            {str(name): str(value) for name, value in http_headers.items()},
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        return "headers:" + _digest(key + "\0" + headers)
+    return key
 
 
 def _is_local_endpoint(base_url: str | None) -> bool:
@@ -165,8 +183,15 @@ def _bucket_key(
     credential: str | None,
 ) -> tuple[str, str, str]:
     provider_key = (provider or "other").strip().lower() or "other"
-    endpoint_key = _digest(_normalized_url(base_url))
-    credential_key = _digest((credential or "").strip()) if credential else ""
+    endpoint = _normalized_url(base_url)
+    try:
+        parsed = urlsplit(endpoint)
+        if (parsed.hostname or "").lower() == "generativelanguage.googleapis.com":
+            endpoint = f"https://{parsed.hostname}"
+    except Exception:  # noqa: BLE001 - malformed endpoints still use their digest
+        pass
+    endpoint_key = _digest(endpoint)
+    credential_key = _digest(str(credential or "")) if credential else ""
     # Models on one endpoint share an account-level quota; the model stays a
     # separate safety input but is not part of the bucket identity.
     return provider_key, endpoint_key, credential_key
@@ -239,6 +264,11 @@ def llm_slot(
         requested = requested_limit()
         acquired = False
         with _condition:
+            env_value = _valid_limit(os.getenv("AUTOCLIP_LLM_CONCURRENCY", "").strip())
+            if env_value is not None:
+                requested = env_value
+            elif _runtime_user_limit is not None:
+                requested = _runtime_user_limit
             state = _bucket(key)
             _recover_if_due(state)
             allowed = min(requested, safe)
@@ -262,6 +292,11 @@ def llm_slot(
         checkpoint()
         ensure_clip_job_budget()
     try:
+        from backend.core.job_budget import ensure_clip_job_budget
+        from backend.core.project_cancellation import checkpoint
+
+        checkpoint()
+        ensure_clip_job_budget()
         yield lease
     finally:
         with _condition:

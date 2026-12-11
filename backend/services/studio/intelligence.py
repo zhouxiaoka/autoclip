@@ -296,6 +296,8 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
     from backend.services.studio.vision_settings import effective
     config = config or effective()
     key, base, model = config.get('api_key', ''), config['base_url'], config['model']
+    from backend.core.llm_concurrency import credential_identity
+    credential = credential_identity(key, config.get('http_headers'))
     from backend.core.llm_emit import sent_vision_identity
     # the frozen identity, else the config actually being sent (never re-read settings).
     identity = config.get('identity') or sent_vision_identity(config)
@@ -474,7 +476,7 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                 provider=str(provider or ''),
                 model=model,
                 base_url=base,
-                credential=key,
+                credential=credential,
             ) as lease:
                 vision_slot_epoch['value'] = lease.epoch
                 return _send_once(body)
@@ -511,7 +513,7 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
             str(provider or ''),
             model,
             base,
-            credential=key,
+            credential=credential,
             wave_epoch=vision_slot_epoch['value'],
         )
 
@@ -922,7 +924,7 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                         str(provider or ''),
                         model,
                         base,
-                        credential=key,
+                        credential=credential,
                     )
                     return value
                 except (VisionRequestError, UserFacingError):

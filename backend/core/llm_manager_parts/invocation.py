@@ -110,15 +110,24 @@ def rate_limit_bucket(
         or settings.get("llm_provider")
         or ""
     )
+    backend_provider = str(
+        info.get("backend_provider")
+        or settings.get("llm_provider")
+        or provider_key
+    ).strip().lower()
+    info_base_url = str(info.get("base_url") or "")
+    provider_base_url = str(getattr(provider, "base_url", "") or "")
+    if info_base_url:
+        selected_base_url = info_base_url
+    elif provider_base_url:
+        selected_base_url = provider_base_url
+    elif backend_provider == "dashscope":
+        selected_base_url = str(settings.get("dashscope_base_url") or "")
+    else:
+        selected_base_url = str(settings.get("openai_base_url") or "")
     base_url = normalize_provider_base_url(
         provider_key,
-        str(
-            info.get("base_url")
-            or settings.get("openai_base_url")
-            or settings.get("dashscope_base_url")
-            or getattr(provider, "base_url", "")
-            or ""
-        ),
+        selected_base_url,
     )
     configured_api_key = getattr(provider, "_configured_api_key", None)
     credential_value = (
@@ -126,7 +135,12 @@ def rate_limit_bucket(
         if configured_api_key is not None
         else getattr(provider, "api_key", "")
     )
-    credential = str(credential_value or "")
+    from backend.core.llm_concurrency import credential_identity
+
+    credential = credential_identity(
+        str(credential_value or ""),
+        getattr(provider, "kwargs", {}).get("http_headers") if provider is not None else None,
+    )
     return provider_key, str(model or ""), base_url, credential
 
 
@@ -156,36 +170,36 @@ def invoke_text(
             identity=route.identity,
         ):
             lease = None
-            try:
-                with llm_slot(
-                    provider=provider_key,
-                    model=limit_model,
-                    base_url=base_url,
-                    credential=credential,
-                ) as lease:
+            with llm_slot(
+                provider=provider_key,
+                model=limit_model,
+                base_url=base_url,
+                credential=credential,
+            ) as lease:
+                try:
                     response = provider.call(prompt, input_data, **kwargs)
-            except Exception as error:
-                is_rate_limited = (
-                    classify_exception(error).error_type is UpstreamErrorType.RATE_LIMITED
-                )
-                if is_rate_limited and lease is not None:
-                    setattr(error, "_llm_wave_epoch", lease.epoch)
-                if is_rate_limited and not retry_managed:
-                    note_rate_limited(
+                except Exception as error:
+                    is_rate_limited = (
+                        classify_exception(error).error_type is UpstreamErrorType.RATE_LIMITED
+                    )
+                    if is_rate_limited:
+                        setattr(error, "_llm_wave_epoch", lease.epoch)
+                        note_rate_limited(
+                            provider_key,
+                            limit_model,
+                            base_url,
+                            credential=credential,
+                            wave_epoch=lease.epoch,
+                        )
+                        setattr(error, "_llm_rate_limit_recorded", True)
+                    raise
+                else:
+                    note_success(
                         provider_key,
                         limit_model,
                         base_url,
                         credential=credential,
-                        wave_epoch=lease.epoch if lease is not None else None,
                     )
-                raise
-            else:
-                note_success(
-                    provider_key,
-                    limit_model,
-                    base_url,
-                    credential=credential,
-                )
     return response, chosen
 
 

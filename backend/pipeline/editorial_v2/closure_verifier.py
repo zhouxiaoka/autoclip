@@ -1210,6 +1210,7 @@ def _run_batched_llm_verification(
         if metadata_dir is not None:
             from backend.pipeline import shard_cache
 
+            cache_generation = shard_cache.generation(metadata_dir)
             logical_key = shard_cache.make_key(
                 engine='editorial_v2_verify',
                 engine_version=1,
@@ -1222,6 +1223,7 @@ def _run_batched_llm_verification(
                     'content_hash': shard_cache.digest(batch_payload_items),
                 },
                 route=cache_route,
+                generation=cache_generation,
             )
             cached_verdicts = shard_cache.load(
                 metadata_dir,

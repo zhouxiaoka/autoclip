@@ -651,6 +651,7 @@ def discover_narrative_candidates(
         )
         active_prompt = compact_prompt if prefer_compact_first else full_prompt
         payload: dict[str, Any] = {"rows": format_discourse_rows(doc, first, last + 1)}
+        cache_generation = shard_cache.generation(metadata_dir) if metadata_dir is not None else None
         logical_key = shard_cache.make_key(
             engine='editorial_v2_discovery',
             engine_version=1,
@@ -667,6 +668,7 @@ def discover_narrative_candidates(
                 ]),
             },
             route=cache_route,
+            generation=cache_generation,
         )
 
         def cached_validate(value):

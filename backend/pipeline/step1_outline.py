@@ -171,7 +171,9 @@ class OutlineExtractor:
         from backend.core.llm_degrade import chunk_call_budget
         from . import shard_cache
 
-        call, cache_route = shard_cache.pin_call_route(self.llm_client.call_with_retry)
+        call, cache_route = None, None
+        if chunk_files:
+            call, cache_route = shard_cache.pin_call_route(self.llm_client.call_with_retry)
 
         @chunk_call_budget()
         @chunk_failure_context("step1_outline")
@@ -195,6 +197,7 @@ class OutlineExtractor:
                 from backend.core import llm_usage
                 from backend.core.llm_degrade import fail_fast_on_timeout, single_attempt_cap
 
+                cache_generation = shard_cache.generation(self.metadata_dir)
                 logical_key = shard_cache.make_key(
                     engine='legacy_step1',
                     engine_version=1,
@@ -207,6 +210,7 @@ class OutlineExtractor:
                         'content_hash': shard_cache.digest(text),
                     },
                     route=cache_route,
+                    generation=cache_generation,
                 )
 
                 def cached_validate(value):
