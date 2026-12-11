@@ -26,7 +26,8 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
     ``retry`` ({'parent_attempt_id', 'key'}) is set only by the retry command (``retry_analysis``)."""
     _j = jobs_facade()
     from backend.services.studio import readiness
-    readiness.ensure_analysis_usable()
+    if not (isinstance(retry, dict) and retry.get('has_saved_drafts')):
+        readiness.ensure_analysis_usable()
     # Reserve and dispatch together so another request cannot observe an
     # accepted task before submission succeeds. Preserve existing exports/plan.
     with _j.store.lock:
