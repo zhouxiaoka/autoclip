@@ -33,9 +33,7 @@ from .parsers import (
     _raise_if_envelope_error,
     _status_of_error_object,
     _usage,
-    exception_rejects_stream,
     merge_text,
-    stream_rejected,
 )
 
 logger = failure_logger("backend.core.llm_stream")
@@ -230,12 +228,12 @@ def post_chat_completion(
             status = getattr(response, "status_code", 200)
             if status >= 400:
                 err = _error_body(response)
-                if body.get("stream") is True and stream_rejected(status, err):
+                if body.get("stream") is True and s.stream_rejected(status, err):
                     rejected = _http_error(status, err)
                 else:
                     raise _http_error(status, err)
             else:
-                return _collect_requests(response)
+                return s._collect_requests(response)
     finally:
         s._close(response)
     if rejected is None:
@@ -252,7 +250,7 @@ def post_chat_completion(
         status = getattr(again, "status_code", 200)
         if status >= 400:
             raise _http_error(status, _error_body(again))
-        return _collect_requests(again)
+        return s._collect_requests(again)
     finally:
         s._close(again)
 
@@ -287,7 +285,7 @@ def create_openai_chat(client: Any, payload: dict[str, Any], timeout: Any, refre
     try:
         return once(payload, timeout)
     except Exception as error:  # noqa: BLE001
-        if s._buffered_completion.get() or payload.get("stream") is not True or not exception_rejects_stream(error):
+        if s._buffered_completion.get() or payload.get("stream") is not True or not s.exception_rejects_stream(error):
             raise
         from backend.core.llm_degrade import consume_chunk_call
 
@@ -401,7 +399,7 @@ def _consume_chunks(response: Any) -> CollectedChat:
     except StreamError:
         raise
     except Exception as error:  # noqa: BLE001
-        if not started and exception_rejects_stream(error):
+        if not started and s.exception_rejects_stream(error):
             raise StreamRejected(error) from error
         raise
     s._guard(state)
