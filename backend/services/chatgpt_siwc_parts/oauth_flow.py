@@ -161,7 +161,7 @@ def begin_sign_in(connection_id: str = "chatgpt_subscription") -> dict[str, Any]
             "previous_client_id": (existing or {}).get("client_id") or cfg.client_id_override,
             "previous_subject": (existing or {}).get("subject"),
         }
-        redirect_uri = _start_loopback_callback(flow, cfg.callback_port)
+        redirect_uri = s._start_loopback_callback(flow, cfg.callback_port)
         flow["redirect_uri"] = redirect_uri
 
         requested_client_id = flow["previous_client_id"] or s.DEFAULT_CLIENT_ID

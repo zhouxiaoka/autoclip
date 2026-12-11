@@ -67,7 +67,7 @@ def discover(cfg: Any = None) -> dict[str, Any]:
 
     url = f"{cfg.issuer}/.well-known/openid-configuration"
     try:
-        resp = _http_request("GET", url, headers={"Accept": "application/json"}, timeout=12.0)
+        resp = s._http_request("GET", url, headers={"Accept": "application/json"}, timeout=12.0)
         body = resp.json()
     except Exception as exc:  # noqa: BLE001
         logger.warning("SIWC OIDC discovery failed: %s", type(exc).__name__)
@@ -116,7 +116,7 @@ def _fetch_jwks(jwks_uri: str, *, force_refresh: bool = False) -> dict[str, Any]
             if cached and now - cached[0] < s.JWKS_TTL_SEC:
                 return cached[1]
     try:
-        resp = _http_request("GET", jwks_uri, headers={"Accept": "application/json"}, timeout=12.0)
+        resp = s._http_request("GET", jwks_uri, headers={"Accept": "application/json"}, timeout=12.0)
         body = resp.json()
     except Exception:  # noqa: BLE001
         raise s.SIWCError(
@@ -220,7 +220,7 @@ def _pkce_pair() -> tuple[str, str]:
 def _token_exchange(token_endpoint: str, form: dict[str, str]) -> dict[str, Any]:
     s = _siwc()
     try:
-        resp = _http_request(
+        resp = s._http_request(
             "POST",
             token_endpoint,
             headers={

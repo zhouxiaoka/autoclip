@@ -207,7 +207,7 @@ def keychain_available() -> bool:
     if s.sys.platform not in ("darwin", "win32"):
         return False
     try:
-        _get_store()
+        s._get_store()
         return True
     except Exception:  # noqa: BLE001
         return False
@@ -232,7 +232,7 @@ def _connected_marker(connection_id: str) -> Path:
 def _read_record(connection_id: str) -> Optional[dict[str, Any]]:
     s = _siwc()
     try:
-        store = _get_store()
+        store = s._get_store()
         service = _service_name(connection_id)
         account = _credential_account()
         raw = store.get_password(service, account)
@@ -268,7 +268,7 @@ def _read_record(connection_id: str) -> Optional[dict[str, Any]]:
 def _write_record(connection_id: str, record: dict[str, Any]) -> None:
     s = _siwc()
     try:
-        store = _get_store()
+        store = s._get_store()
         store.set_password(
             _service_name(connection_id),
             _credential_account(),
@@ -294,7 +294,7 @@ def _delete_record(connection_id: str) -> None:
     account = _credential_account()
     store = None
     try:
-        store = _get_store()
+        store = _siwc()._get_store()
         if store.get_password(service, account):
             store.delete_password(service, account)
     except Exception as exc:  # noqa: BLE001

@@ -6,7 +6,7 @@ from typing import Any, Dict, Optional
 
 from ..failure_logging import failure_logger
 from ..llm_providers import LLMProvider, LLMResponse
-from ..llm_telemetry import log_safe_exception, sanitize_exception_text
+from ..llm_telemetry import sanitize_exception_text
 
 logger = failure_logger("backend.core.llm_manager")
 
@@ -252,4 +252,4 @@ def call_text(mgr: Any, prompt: str, input_data: Any = None, **kwargs: Any) -> s
 
         promote_if_budget_spent(e)
         logger.error("LLM调用失败: %s", sanitize_exception_text(e))
-        raise log_safe_exception(e) from None
+        raise _mgr().log_safe_exception(e) from None

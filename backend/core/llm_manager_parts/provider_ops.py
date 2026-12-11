@@ -7,7 +7,6 @@ from ..failure_logging import failure_logger
 from ..llm_providers import ProviderType
 from ..llm_telemetry import (
     hostname_of_base_url,
-    log_safe_exception,
     sanitize_exception_text,
     sanitize_model,
 )
@@ -175,7 +174,7 @@ def set_provider(
         logger.info("已切换到%s提供商，模型: %s", provider_type.value, sanitize_model(model_name))
     except Exception as e:
         logger.error("设置提供商失败: %s", sanitize_exception_text(e))
-        raise log_safe_exception(e) from None
+        raise _mgr().log_safe_exception(e) from None
 
 
 def test_provider_connection(
