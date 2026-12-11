@@ -658,8 +658,9 @@ async def test_api_connection(request: TestApiRequest):
         else:
             raise HTTPException(status_code=400, detail="不支持的API提供商")
         
-        # 测试连接
-        test_result = provider_instance.test_connection()
+        # 测试连接（放到线程池避免阻塞 asyncio 事件循环和 /health 探针）
+        from starlette.concurrency import run_in_threadpool
+        test_result = await run_in_threadpool(provider_instance.test_connection)
         
         if test_result:
             return {
