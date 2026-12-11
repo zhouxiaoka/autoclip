@@ -1430,3 +1430,40 @@ def test_public_reports_safe_effective_concurrency_for_local_model(monkeypatch):
     assert public['llm_max_concurrency'] == 8
     assert public['llm_max_concurrency_effective'] == 1
     reset_state()
+
+
+def test_public_reports_credential_scoped_degraded_concurrency_without_secret(monkeypatch):
+    import json
+
+    from backend.core.llm_concurrency import note_rate_limited, reset_state, set_user_limit
+
+    reset_state()
+    monkeypatch.delenv('AUTOCLIP_LLM_CONCURRENCY', raising=False)
+    set_user_limit(4)
+    settings = ai.ModelSettings(
+        connections=[
+            ai.Connection(
+                id='cloud',
+                name='Cloud',
+                provider='compatible',
+                base_url='https://cloud.example/v1',
+                api_key='fixture-secret-key',
+            )
+        ],
+        analysis=ai.Assignment(connection_id='cloud', model='fixture-model', capability='text'),
+        llm_max_concurrency=4,
+    )
+    connection = ai.connection_for(settings, settings.analysis)
+    endpoint = ai.chat_endpoint(connection, settings.analysis.model)
+    note_rate_limited(
+        connection.provider,
+        settings.analysis.model,
+        endpoint['base_url'],
+        credential=endpoint['api_key'],
+        wave_epoch=1,
+    )
+
+    public = ai.public(settings)
+    assert public['llm_max_concurrency_effective'] == 2
+    assert 'fixture-secret-key' not in json.dumps(public)
+    reset_state()

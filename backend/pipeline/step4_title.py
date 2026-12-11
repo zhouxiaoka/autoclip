@@ -46,6 +46,17 @@ class TitleGenerator:
         from . import shard_cache
 
         cache_route = shard_cache.route_identity()
+        metadata_dir = self.metadata_dir
+        source_key = [
+            {
+                'id': clip.get('id'),
+                'chunk_index': clip.get('chunk_index', 0),
+                'outline': clip.get('outline'),
+                'content': clip.get('content'),
+                'recommend_reason': clip.get('recommend_reason'),
+            }
+            for clip in high_score_clips
+        ]
         
         clips_by_chunk = defaultdict(list)
         for clip in high_score_clips:
@@ -68,28 +79,30 @@ class TitleGenerator:
                         "recommend_reason": clip.get('recommend_reason')
                     } for clip in chunk_clips
                 ]
-                logical_key = shard_cache.make_key(
-                    engine='legacy_step4',
-                    engine_version=1,
-                    source=high_score_clips,
-                    prompt=self.title_prompt,
-                    payload=input_for_llm,
-                    window={
-                        'chunk_index': chunk_index,
-                        'content_hash': shard_cache.digest(input_for_llm),
-                    },
-                    route=cache_route,
-                )
+                logical_key = None
+                if metadata_dir is not None:
+                    logical_key = shard_cache.make_key(
+                        engine='legacy_step4',
+                        engine_version=1,
+                        source=[item for item in source_key if item['chunk_index'] == chunk_index],
+                        prompt=self.title_prompt,
+                        payload=input_for_llm,
+                        window={
+                            'chunk_index': chunk_index,
+                            'content_hash': shard_cache.digest(input_for_llm),
+                        },
+                        route=cache_route,
+                    )
 
                 def cached_validate(value):
                     if not isinstance(value, dict):
                         raise ValueError('cached title map is invalid')
                     return value
 
-                cached_titles = shard_cache.load(
-                    self.metadata_dir,
-                    logical_key,
-                    validate=cached_validate,
+                cached_titles = (
+                    shard_cache.load(metadata_dir, logical_key, validate=cached_validate)
+                    if logical_key is not None
+                    else None
                 )
                 raw_response = ''
                 if cached_titles is not None:
@@ -104,9 +117,9 @@ class TitleGenerator:
                         f.write(f"response_length={len(raw_response)}\n")
                     logger.info("  > LLM响应 length=%s", len(raw_response))
                     titles_map = self.llm_client.parse_json_response(raw_response)
-                    if isinstance(titles_map, dict):
+                    if isinstance(titles_map, dict) and logical_key is not None:
                         shard_cache.store(
-                            self.metadata_dir,
+                            metadata_dir,
                             logical_key,
                             titles_map,
                             validate=cached_validate,

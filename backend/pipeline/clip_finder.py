@@ -424,6 +424,7 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
     `window` defaults to `window_size()` (smaller windows for local models)."""
     from .concurrency import map_chunks
     from . import shard_cache
+    call, cache_route = shard_cache.pin_call_route(call)
     rows = [{'start': to_seconds(e['start_time']), 'end': to_seconds(e['end_time']), 'text': str(e.get('text') or '').strip()}
             for e in srt_entries if str(e.get('text') or '').strip()]
     if not rows:
@@ -435,7 +436,6 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
     window = window or window_size()
     spans = windows(rows, window)
     span_index = {span: index for index, span in enumerate(spans)}
-    cache_route = shard_cache.route_identity()
     stopped = threading.Event()
     failures: list[Exception] = []
     failure_lock = threading.Lock()

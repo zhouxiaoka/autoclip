@@ -23,11 +23,12 @@ PROVIDER_SAFE_LOCAL = 1
 PROVIDER_SAFE_GEMINI = 1
 PROVIDER_SAFE_CLOUD = MAX_CONCURRENCY
 RATE_LIMIT_RECOVERY_SEC = 30.0
-RATE_LIMIT_WAVE_COALESCE_SEC = 1.0
 
 _condition = threading.Condition()
 _buckets: dict[tuple[str, str, str], "_Bucket"] = {}
 _runtime_user_limit: int | None = None
+_runtime_revision: int | None = None
+_wave_sequence = 0
 _bypass = contextvars.ContextVar("autoclip_llm_concurrency_bypass", default=False)
 _monotonic = time.perf_counter
 
@@ -46,6 +47,12 @@ class Lease:
     """Identity of the admission wave that issued one in-flight request."""
 
     epoch: int
+
+
+def _allocate_wave_locked() -> int:
+    global _wave_sequence
+    _wave_sequence += 1
+    return _wave_sequence
 
 
 def _valid_limit(value: object) -> int | None:
@@ -120,9 +127,9 @@ def requested_limit() -> int:
         return DEFAULT_CONCURRENCY
 
 
-def set_user_limit(value: int | None) -> int:
+def set_user_limit(value: int | None, *, revision: int | None = None) -> int:
     """Apply a newly saved user ceiling without interrupting existing leases."""
-    global _runtime_user_limit
+    global _runtime_revision, _runtime_user_limit
     if value is None:
         normalized = DEFAULT_CONCURRENCY
     else:
@@ -130,6 +137,11 @@ def set_user_limit(value: int | None) -> int:
         if normalized is None:
             raise ValueError("llm_max_concurrency must be between 1 and 8")
     with _condition:
+        if revision is not None:
+            revision = max(0, int(revision))
+            if _runtime_revision is not None and revision < _runtime_revision:
+                return _runtime_user_limit or normalized
+            _runtime_revision = revision
         _runtime_user_limit = normalized
         _condition.notify_all()
     return normalized
@@ -137,10 +149,12 @@ def set_user_limit(value: int | None) -> int:
 
 def reset_state() -> None:
     """Test/process reset helper. Production project starts must not call this."""
-    global _runtime_user_limit
+    global _runtime_revision, _runtime_user_limit, _wave_sequence
     with _condition:
         _buckets.clear()
         _runtime_user_limit = None
+        _runtime_revision = None
+        _wave_sequence = 0
         _condition.notify_all()
 
 
@@ -161,7 +175,7 @@ def _bucket_key(
 def _bucket(key: tuple[str, str, str]) -> _Bucket:
     state = _buckets.get(key)
     if state is None:
-        state = _Bucket()
+        state = _Bucket(epoch=_allocate_wave_locked())
         _buckets[key] = state
     return state
 
@@ -219,21 +233,34 @@ def llm_slot(
         return
     key = _bucket_key(provider, model, base_url, credential)
     safe = provider_safe_limit(provider, model, base_url)
-    with _condition:
-        state = _bucket(key)
-        while True:
+    while True:
+        # Settings and LLMManager may acquire their own file locks. Resolve them
+        # before taking the gate lock to avoid the settings-save AB-BA cycle.
+        requested = requested_limit()
+        acquired = False
+        with _condition:
+            state = _bucket(key)
             _recover_if_due(state)
-            allowed = min(requested_limit(), safe)
+            allowed = min(requested, safe)
             if state.degraded_limit is not None:
                 allowed = min(allowed, state.degraded_limit)
             allowed = max(1, allowed)
             if state.in_use < allowed:
                 state.in_use += 1
                 lease = Lease(state.epoch)
-                break
-            # A bounded wait lets a setting-file change in another process wake
-            # the gate without requiring a cross-process notification channel.
-            _condition.wait(timeout=0.5)
+                acquired = True
+            else:
+                # The timeout only bounds cross-process settings refresh. The
+                # condition releases the lock while waiting.
+                _condition.wait(timeout=0.5)
+        if acquired:
+            break
+        # Cancellation and budget checks happen outside the gate lock.
+        from backend.core.job_budget import ensure_clip_job_budget
+        from backend.core.project_cancellation import checkpoint
+
+        checkpoint()
+        ensure_clip_job_budget()
     try:
         yield lease
     finally:
@@ -258,28 +285,38 @@ def note_rate_limited(
     429 responses therefore reduce capacity once; only a later wave may halve
     the bucket again.
     """
+    if _bypass.get():
+        return effective_limit(
+            provider,
+            model,
+            base_url,
+            credential=credential,
+        )
     key = _bucket_key(provider, model, base_url, credential)
     safe = provider_safe_limit(provider, model, base_url)
+    requested = requested_limit()
     with _condition:
         state = _bucket(key)
         now = _monotonic()
-        same_wave = (
-            wave_epoch is not None
-            and state.last_rate_limit_wave == wave_epoch
-        )
-        if wave_epoch is None and state.last_rate_limit_at:
-            same_wave = now - state.last_rate_limit_at < RATE_LIMIT_WAVE_COALESCE_SEC
-        if same_wave:
-            state.last_rate_limit_at = now
-            _condition.notify_all()
-            return state.degraded_limit or max(1, min(requested_limit(), safe))
+        trigger_wave = state.epoch if wave_epoch is None else int(wave_epoch)
+        if state.last_rate_limit_wave is not None and trigger_wave < state.last_rate_limit_wave:
+            # A delayed 429 from an older admission wave must not reduce a
+            # bucket that already processed a newer wave, nor extend its cooldown.
+            return state.degraded_limit or max(1, min(requested, safe))
+        if state.last_rate_limit_wave == trigger_wave:
+            # Sibling requests admitted in the same wave carry the same lease
+            # epoch. Only the first 429 starts the cooldown.
+            return state.degraded_limit or max(1, min(requested, safe))
         _recover_if_due(state)
-        allowed = min(requested_limit(), safe)
+        allowed = min(requested, safe)
         if state.degraded_limit is not None:
             allowed = min(allowed, state.degraded_limit)
         state.degraded_limit = max(1, allowed // 2)
         state.last_rate_limit_at = now
-        state.last_rate_limit_wave = wave_epoch
+        state.last_rate_limit_wave = trigger_wave
+        # Advance this and every future admission beyond the wave that caused
+        # the reduction; leases already in flight retain their old epoch.
+        state.epoch = _allocate_wave_locked()
         _condition.notify_all()
         return state.degraded_limit
 

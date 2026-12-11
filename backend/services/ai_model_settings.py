@@ -650,16 +650,19 @@ def public(settings: ModelSettings) -> dict:
         provider = 'other'
         base_url = ''
         model = ''
+        credential = ''
         if settings.analysis:
             connection = connection_for(settings, settings.analysis)
             endpoint = chat_endpoint(connection, settings.analysis.model)
             provider = connection.provider
             base_url = endpoint['base_url']
             model = settings.analysis.model
+            credential = endpoint['api_key']
         value['llm_max_concurrency_effective'] = effective_limit(
             provider,
             model,
             base_url,
+            credential=credential,
             requested=settings.llm_max_concurrency,
         )
     except Exception:  # noqa: BLE001 - display fallback must not break settings GET
@@ -746,6 +749,15 @@ def save(settings: ModelSettings, *, edited_fields: set[str] | None = None) -> d
             if getattr(previous, field) != getattr(resolved, field):
                 resolved.field_revisions[field] = resolved.revision
         _atomic_write_json(target, resolved.model_dump())
+        try:
+            from backend.core.llm_concurrency import set_user_limit
+
+            set_user_limit(
+                resolved.llm_max_concurrency,
+                revision=resolved.revision,
+            )
+        except Exception:  # noqa: BLE001 - persistence remains authoritative if gate is unavailable
+            pass
         return public(resolved)
 
 

@@ -24,9 +24,10 @@ from __future__ import annotations
 import bisect
 import json
 import logging
+import math
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, replace
+from dataclasses import asdict, fields, replace
 from pathlib import Path
 from typing import Any
 
@@ -1155,12 +1156,51 @@ def _run_batched_llm_verification(
         def verdicts_from_cache(value):
             if not isinstance(value, list) or len(value) != len(batch):
                 raise ValueError("cached verifier batch size mismatch")
+            required = {field.name for field in fields(VerificationVerdict)}
+            valid_actions = {
+                "keep_or_polish",
+                "shift_to_answer",
+                "rollback_trailing_leak",
+                "reject",
+            }
             out: list[VerificationVerdict] = []
             for raw_verdict in value:
-                if not isinstance(raw_verdict, dict):
+                if not isinstance(raw_verdict, dict) or set(raw_verdict) != required:
                     raise ValueError("cached verifier item is not an object")
                 item = dict(raw_verdict)
                 item["ops"] = tuple(item.get("ops") or ())
+                if (
+                    item['action'] not in valid_actions
+                    or type(item['start_row']) is not int
+                    or type(item['end_row']) is not int
+                    or type(item['start_char_offset']) is not int
+                    or (
+                        item['end_char_offset'] is not None
+                        and type(item['end_char_offset']) is not int
+                    )
+                    or not isinstance(item['start_sec'], (int, float))
+                    or isinstance(item['start_sec'], bool)
+                    or not math.isfinite(float(item['start_sec']))
+                    or not isinstance(item['end_sec'], (int, float))
+                    or isinstance(item['end_sec'], bool)
+                    or not math.isfinite(float(item['end_sec']))
+                    or item['end_sec'] < item['start_sec']
+                    or item['end_row'] < item['start_row']
+                    or item['start_row'] < 0
+                    or item['end_row'] >= len(doc.rows)
+                    or not isinstance(item['standalone_score'], (int, float))
+                    or isinstance(item['standalone_score'], bool)
+                    or not math.isfinite(float(item['standalone_score']))
+                    or type(item['has_substantive_answer']) is not bool
+                    or item['verified_by'] not in {'llm', 'deterministic'}
+                    or not all(
+                        isinstance(item[name], str)
+                        for name in ('thesis', 'payoff_quote', 'start_quote', 'end_quote', 'reason')
+                    )
+                    or not isinstance(item['ops'], tuple)
+                    or not all(isinstance(op, str) for op in item['ops'])
+                ):
+                    raise ValueError("cached verifier fields are invalid")
                 verdict = VerificationVerdict(**item)
                 if verdict.end_row < verdict.start_row:
                     raise ValueError("cached verifier row range is reversed")

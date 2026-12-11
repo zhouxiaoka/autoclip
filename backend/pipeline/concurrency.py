@@ -76,7 +76,12 @@ def map_chunks(fn: Callable[[Any], T], items: Iterable[Any], *, stop_on_error: b
     limit, so increasing settings can wake already queued callbacks immediately.
     """
     items = list(items)
-    count = min(MAX_SCHEDULER_WORKERS, len(items))
+    scheduler_limit = (
+        max(1, min(workers(), effective_workers()))
+        if stop_on_error
+        else MAX_SCHEDULER_WORKERS
+    )
+    count = min(scheduler_limit, MAX_SCHEDULER_WORKERS, len(items))
     if count <= 1:
         return [fn(item) for item in items]
     from backend.core.llm_usage import run_in_context

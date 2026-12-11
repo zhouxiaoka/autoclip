@@ -85,6 +85,47 @@ def test_llm_manager_invocation_runs_at_provider_bucket_limit():
     reset_state()
 
 
+def test_openai_empty_base_url_uses_the_official_endpoint_bucket(monkeypatch):
+    from contextlib import contextmanager
+
+    from backend.core import llm_concurrency
+    from backend.core.llm_concurrency import Lease
+    from backend.core.llm_providers import OPENAI_OFFICIAL_BASE_URL
+
+    reset_state()
+    route = _route(provider="openai", model="gpt-test", base_url="")
+    route.info["base_url"] = ""
+    route.settings.pop("openai_base_url", None)
+    route.provider.base_url = ""
+    route.provider.call = lambda *_args, **_kwargs: SimpleNamespace(
+        content='{"ok":true}',
+        usage={},
+        model="gpt-test",
+        finish_reason="stop",
+    )
+    captured = {}
+
+    @contextmanager
+    def fake_slot(**kwargs):
+        captured.update(kwargs)
+        yield Lease(1)
+
+    monkeypatch.setattr(llm_concurrency, "llm_slot", fake_slot)
+    manager = LLMManager.__new__(LLMManager)
+    response, chosen = manager._invoke_text(
+        route,
+        "prompt",
+        None,
+        None,
+        {},
+        retry_managed=True,
+    )
+    assert response.content == '{"ok":true}'
+    assert chosen == "gpt-test"
+    assert captured["base_url"] == OPENAI_OFFICIAL_BASE_URL
+    reset_state()
+
+
 def test_increasing_limit_wakes_waiters_without_finishing_inflight():
     reset_state()
     set_user_limit(1)
@@ -201,7 +242,8 @@ def test_same_wave_rate_limits_coalesce_then_new_wave_and_cooldown_recover(monke
             stack.enter_context(llm_slot(**route))
             for _ in range(4)
         ]
-        assert {lease.epoch for lease in leases} == {0}
+        assert len({lease.epoch for lease in leases}) == 1
+        first_wave = leases[0].epoch
         results = [
             gate.note_rate_limited(**route, wave_epoch=lease.epoch)
             for lease in leases
@@ -211,16 +253,163 @@ def test_same_wave_rate_limits_coalesce_then_new_wave_and_cooldown_recover(monke
 
     clock['now'] = 101.0
     with llm_slot(**route) as next_wave:
-        assert next_wave.epoch == 1
+        assert next_wave.epoch > first_wave
         assert gate.note_rate_limited(**route, wave_epoch=next_wave.epoch) == 1
+    assert gate.note_rate_limited(**route, wave_epoch=next_wave.epoch) == 1
     assert gate.effective_limit(**route) == 1
 
-    clock['now'] += gate.RATE_LIMIT_RECOVERY_SEC
+    clock['now'] += gate.RATE_LIMIT_RECOVERY_SEC - 1
+    assert gate.note_rate_limited(**route, wave_epoch=next_wave.epoch) == 1
+    assert gate.note_rate_limited(**route, wave_epoch=first_wave) == 1
+    assert gate.effective_limit(**route) == 1
+    clock['now'] += 1
     assert gate.effective_limit(**route) == 2
     clock['now'] += gate.RATE_LIMIT_RECOVERY_SEC
     assert gate.effective_limit(**route) == 3
     clock['now'] += gate.RATE_LIMIT_RECOVERY_SEC
     assert gate.effective_limit(**route) == 4
+    reset_state()
+
+
+def test_settings_update_does_not_wait_for_gate_while_policy_reads(monkeypatch):
+    import backend.core.llm_concurrency as gate
+
+    reset_state()
+    reading = threading.Event()
+    release_read = threading.Event()
+    real_requested = gate.requested_limit
+
+    def slow_requested():
+        reading.set()
+        release_read.wait(2)
+        return real_requested()
+
+    monkeypatch.setattr(gate, 'requested_limit', slow_requested)
+    slot_done = threading.Event()
+
+    def acquire_slot():
+        with llm_slot(provider='dashscope', model='qwen-plus', base_url='https://cloud.test/v1'):
+            slot_done.set()
+
+    slot = threading.Thread(target=acquire_slot)
+    slot.start()
+    assert reading.wait(1)
+    update_done = threading.Event()
+
+    def update_limit():
+        gate.set_user_limit(3, revision=2)
+        update_done.set()
+
+    update = threading.Thread(target=update_limit)
+    update.start()
+    assert update_done.wait(1)
+    release_read.set()
+    assert slot_done.wait(1)
+    slot.join(2)
+    update.join(2)
+    reset_state()
+
+
+def test_stale_revision_cannot_roll_back_concurrency():
+    reset_state()
+    set_user_limit(2, revision=5)
+    set_user_limit(4, revision=4)
+    assert effective_limit('dashscope', 'qwen-plus', 'https://cloud.test/v1') == 2
+    set_user_limit(4, revision=6)
+    assert effective_limit('dashscope', 'qwen-plus', 'https://cloud.test/v1') == 4
+    reset_state()
+
+
+def test_waiter_observes_cancellation_between_poll_intervals(monkeypatch):
+    from backend.core.project_cancellation import JobStopped
+    import backend.core.project_cancellation as cancellation
+
+    reset_state()
+    set_user_limit(1)
+    entered = threading.Event()
+    release = threading.Event()
+    route = {'provider': 'dashscope', 'model': 'qwen-plus', 'base_url': 'https://cloud.test/v1'}
+
+    def holder():
+        with llm_slot(**route):
+            entered.set()
+            release.wait(2)
+
+    stop = {'error': None}
+
+    def waiter():
+        try:
+            with llm_slot(**route):
+                pass
+        except Exception as error:
+            stop['error'] = error
+
+    first = threading.Thread(target=holder)
+    first.start()
+    assert entered.wait(1)
+    monkeypatch.setattr(cancellation, 'checkpoint', lambda: (_ for _ in ()).throw(JobStopped('cancelled')))
+    second = threading.Thread(target=waiter)
+    second.start()
+    second.join(2)
+    assert isinstance(stop['error'], JobStopped)
+    release.set()
+    first.join(2)
+    reset_state()
+
+
+def test_waiter_observes_expired_job_budget_between_poll_intervals(monkeypatch):
+    from backend.core.job_budget import JobDurationExceeded
+    import backend.core.job_budget as job_budget
+
+    reset_state()
+    set_user_limit(1)
+    entered = threading.Event()
+    release = threading.Event()
+    budget_checked = threading.Event()
+    route = {'provider': 'dashscope', 'model': 'qwen-plus', 'base_url': 'https://cloud.test/v1'}
+
+    def holder():
+        with llm_slot(**route):
+            entered.set()
+            release.wait(2)
+
+    stop = {'error': None}
+
+    def waiter():
+        try:
+            with llm_slot(**route):
+                pass
+        except Exception as error:
+            stop['error'] = error
+
+    first = threading.Thread(target=holder)
+    first.start()
+    assert entered.wait(1)
+
+    def expired_budget():
+        budget_checked.set()
+        raise JobDurationExceeded()
+
+    monkeypatch.setattr(job_budget, 'ensure_clip_job_budget', expired_budget)
+    second = threading.Thread(target=waiter)
+    second.start()
+    assert budget_checked.wait(2)
+    second.join(2)
+    assert isinstance(stop['error'], JobDurationExceeded)
+    assert not release.is_set()
+    release.set()
+    first.join(2)
+    reset_state()
+
+
+def test_bypassed_429_does_not_mutate_production_bucket():
+    reset_state()
+    set_user_limit(4)
+    route = {'provider': 'dashscope', 'model': 'qwen-plus', 'base_url': 'https://cloud.test/v1'}
+    with bypass_llm_concurrency():
+        assert note_rate_limited(**route, wave_epoch=1) == 4
+    assert effective_limit(**route) == 4
+    assert note_rate_limited(**route, wave_epoch=1) == 2
     reset_state()
 
 

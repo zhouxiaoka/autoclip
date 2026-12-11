@@ -44,7 +44,13 @@ class TimelineExtractor:
         self.timeline_chunks_dir = self.metadata_dir / "step2_timeline_chunks"
         self.llm_raw_output_dir = self.metadata_dir / "step2_llm_raw_output"
 
-    def extract_timeline(self, outlines: List[Dict], *, chunk_budgets: Optional[Dict] = None) -> List[Dict]:
+    def extract_timeline(
+        self,
+        outlines: List[Dict],
+        *,
+        chunk_budgets: Optional[Dict] = None,
+        use_shard_cache: bool = True,
+    ) -> List[Dict]:
         """
         提取话题时间区间。
         新版特性：
@@ -102,7 +108,6 @@ class TimelineExtractor:
         if chunk_budgets is None:
             chunk_budgets = {}
         cache_route = shard_cache.route_identity()
-        pending_root_writes: dict[int, tuple[dict, list[dict]]] = {}
 
         @chunk_failure_context("step2_timeline")
         def timeline_chunk(item):
@@ -178,6 +183,11 @@ class TimelineExtractor:
                         return None
                     return left, right
 
+                def cached_validate(value):
+                    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+                        raise ValueError('cached timeline is invalid')
+                    return value
+
                 def _run_srt_slice(
                     entries: List[Dict[str, Any]],
                     *,
@@ -204,15 +214,14 @@ class TimelineExtractor:
                         route=cache_route,
                     )
 
-                    def cached_validate(value):
-                        if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
-                            raise ValueError('cached timeline is invalid')
-                        return value
-
-                    shard_cached = shard_cache.load(
-                        self.metadata_dir,
-                        shard_key,
-                        validate=cached_validate,
+                    shard_cached = (
+                        shard_cache.load(
+                            self.metadata_dir,
+                            shard_key,
+                            validate=cached_validate,
+                        )
+                        if use_shard_cache
+                        else None
                     )
                     if shard_cached is not None:
                         chunk_report["source"] = "cache"
@@ -371,7 +380,13 @@ class TimelineExtractor:
                     touch_clip_job_progress()
                     chunk_report["outcome"] = "parsed"
                     parsed = parsed_items
-                    pending_root_writes[chunk_index] = (root_shard_key, parsed_items)
+                    if use_shard_cache:
+                        shard_cache.store(
+                            self.metadata_dir,
+                            root_shard_key,
+                            parsed_items,
+                            validate=cached_validate,
+                        )
                     try:
                         chunk_output_path.write_text(
                             json.dumps(parsed_items, ensure_ascii=False, indent=2), encoding='utf-8'
@@ -442,19 +457,6 @@ class TimelineExtractor:
                     f"吸附偏移 p90={report.get('snap_offset_p90', 0)}s"
                 )
                 all_timeline_data = refined
-                refined_by_chunk: dict[int, list[dict]] = defaultdict(list)
-                for item in refined:
-                    if item.get('chunk_index') is not None:
-                        refined_by_chunk[int(item['chunk_index'])].append(item)
-                for chunk_index, (pending_key, _pending_items) in pending_root_writes.items():
-                    final_items = refined_by_chunk.get(chunk_index, [])
-                    if not final_items:
-                        continue
-                    shard_cache.store(
-                        self.metadata_dir,
-                        pending_key,
-                        final_items,
-                    )
             except Exception as e:  # noqa: BLE001
                 logger.error("时间线校正失败: %s", sanitize_exception_text(e))
                 self.extraction_report["refinement_failed"] = True
@@ -694,7 +696,11 @@ def run_step2_timeline(outline_path: Path, metadata_dir: Path = None, output_pat
     last_failure = None
     chunk_budgets = {}
     for attempt in range(MAX_ATTEMPTS):
-        timeline_data = extractor.extract_timeline(outlines, chunk_budgets=chunk_budgets)
+        timeline_data = extractor.extract_timeline(
+            outlines,
+            chunk_budgets=chunk_budgets,
+            use_shard_cache=attempt == 0,
+        )
         extractor.save_timeline(timeline_data, output_path)
         if timeline_data:
             return timeline_data

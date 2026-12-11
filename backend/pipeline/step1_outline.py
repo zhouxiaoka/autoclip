@@ -212,6 +212,16 @@ class OutlineExtractor:
                 def cached_validate(value):
                     if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
                         raise ValueError('cached outline is invalid')
+                    for item in value:
+                        if (
+                            set(item) != {'title', 'subtopics', 'chunk_index'}
+                            or not isinstance(item['title'], str)
+                            or not item['title'].strip()
+                            or type(item['chunk_index']) is not int
+                            or not isinstance(item['subtopics'], list)
+                            or not all(isinstance(topic, str) for topic in item['subtopics'])
+                        ):
+                            raise ValueError('cached outline fields are invalid')
                     return value
 
                 cached_outline = shard_cache.load(

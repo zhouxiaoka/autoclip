@@ -285,6 +285,15 @@ class LLMManager:
                 max_clips_per_collection=configured.max_clips_per_collection,
                 llm_max_concurrency=configured.llm_max_concurrency,
             )
+            try:
+                from backend.core.llm_concurrency import set_user_limit
+
+                set_user_limit(
+                    configured.llm_max_concurrency,
+                    revision=configured.revision,
+                )
+            except Exception:  # noqa: BLE001 - gate policy must not block provider loading
+                pass
         self._route_identity = route_identity  # kept off settings: settings.json is saved verbatim
         self._custom_request_options = custom_request_options  # header secrets must stay out of legacy settings
         # Failed loads must remain retryable; never mark a broken assignment as loaded.
@@ -606,6 +615,10 @@ class LLMManager:
             or getattr(provider, "base_url", "")
             or ""
         )
+        if not base_url and provider_key.strip().lower() == "openai":
+            from backend.core.llm_providers import OPENAI_OFFICIAL_BASE_URL
+
+            base_url = OPENAI_OFFICIAL_BASE_URL
         credential = str(
             getattr(provider, "_configured_api_key", "")
             or getattr(provider, "api_key", "")
@@ -632,10 +645,15 @@ class LLMManager:
                     ) as lease:
                         response = provider.call(prompt, input_data, **kwargs)
                 except Exception as error:
-                    if not retry_managed:
-                        from backend.core.upstream_errors import UpstreamErrorType, classify_exception
+                    from backend.core.upstream_errors import UpstreamErrorType, classify_exception
 
-                        if classify_exception(error).error_type is UpstreamErrorType.RATE_LIMITED:
+                    is_rate_limited = (
+                        classify_exception(error).error_type is UpstreamErrorType.RATE_LIMITED
+                    )
+                    if is_rate_limited and lease is not None:
+                        setattr(error, "_llm_wave_epoch", lease.epoch)
+                    if not retry_managed:
+                        if is_rate_limited:
                             note_rate_limited(
                                 provider_key,
                                 chosen,
@@ -841,7 +859,7 @@ class LLMManager:
         from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
 
         response_validator = kwargs.pop("response_validator", None)
-        route = self._snapshot_call_route()
+        route = kwargs.pop("_route", None) or self._snapshot_call_route()
         settings = route.settings
         source = resolve_model_source(settings)
         candidates = candidates_for_call(settings)
@@ -930,6 +948,7 @@ class LLMManager:
                                     or getattr(route_provider, "api_key", "")
                                     or ""
                                 ),
+                                wave_epoch=getattr(error, "_llm_wave_epoch", None),
                             )
                         retryable = bool(info.retryable or result_retryable)
                         kind = result_kind if result_retryable else info.error_type.value
@@ -1060,6 +1079,8 @@ class LLMManager:
                                     from backend.core.upstream_errors import UpstreamErrorType, classify_exception
 
                                     if classify_exception(backup_error).error_type is UpstreamErrorType.RATE_LIMITED:
+                                        if backup_lease is not None:
+                                            setattr(backup_error, "_llm_wave_epoch", backup_lease.epoch)
                                         note_rate_limited(
                                             backup.provider_slug,
                                             backup.model,

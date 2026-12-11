@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import pytest
+from types import SimpleNamespace
 
 from backend.pipeline import shard_cache
 
@@ -149,9 +150,33 @@ def test_clip_windows_resume_after_failure_without_replaying_completed_windows(t
     assert len(calls) == 2
 
 
-def test_step2_success_is_cached_only_after_final_validation(tmp_path):
+def test_step2_shard_cache_reuses_validated_pre_refinement_result(tmp_path):
     import json
 
+    from backend.tests.test_recent_feedback import prepared_extractor, topic
+
+    extractor = prepared_extractor(tmp_path)
+    calls = []
+
+    def call(_prompt, input_data, **_kwargs):
+        calls.append(1)
+        if "00:00:30,000 -->" in input_data["srt_text"]:
+            return json.dumps([topic(start=30, end=60)])
+        return json.dumps([topic()])
+
+    extractor.llm_client.call_with_retry = call
+    outline = [dict(title='current', chunk_index=0)]
+    first = extractor.extract_timeline(outline)
+    second = extractor.extract_timeline(outline)
+    assert first and second == first
+    assert len(calls) == 1
+
+
+def test_step2_persists_before_global_refinement_failure(tmp_path, monkeypatch):
+    import json
+
+    from backend.pipeline import quality
+    from backend.pipeline.failures import PipelineFailure
     from backend.tests.test_recent_feedback import prepared_extractor, topic
 
     extractor = prepared_extractor(tmp_path)
@@ -161,9 +186,322 @@ def test_step2_success_is_cached_only_after_final_validation(tmp_path):
         calls.append(1)
         return json.dumps([topic()])
 
+    def fail_refinement(*_args, **_kwargs):
+        raise RuntimeError("refinement fixture failure")
+
     extractor.llm_client.call_with_retry = call
+    monkeypatch.setattr(quality, "refine_timeline", fail_refinement)
     outline = [dict(title='current', chunk_index=0)]
-    first = extractor.extract_timeline(outline)
-    second = extractor.extract_timeline(outline)
-    assert first and second == first
+    with pytest.raises(PipelineFailure):
+        extractor.extract_timeline(outline)
+
+    for cached in extractor.llm_raw_output_dir.glob("chunk_*.txt"):
+        cached.unlink()
+    with pytest.raises(PipelineFailure):
+        extractor.extract_timeline(outline)
     assert len(calls) == 1
+
+
+def test_step2_refines_the_mixed_cache_and_model_chunks_once(tmp_path, monkeypatch):
+    import json
+
+    from backend.pipeline import quality
+    from backend.tests.test_recent_feedback import cue, prepared_extractor, topic
+
+    extractor = prepared_extractor(tmp_path)
+    (extractor.srt_chunks_dir / "chunk_1.json").write_text(
+        json.dumps([dict(cue(30, 60), index=2)]),
+        encoding="utf-8",
+    )
+    calls = []
+
+    def call(_prompt, input_data, **_kwargs):
+        calls.append(1)
+        if "00:00:30,000 -->" in input_data["srt_text"]:
+            return json.dumps([topic(start=30, end=60)])
+        return json.dumps([topic()])
+
+    extractor.llm_client.call_with_retry = call
+    real_refinement = quality.refine_timeline
+    refinements = []
+
+    def counted_refinement(*args, **kwargs):
+        refinements.append(1)
+        return real_refinement(*args, **kwargs)
+
+    monkeypatch.setattr(quality, "refine_timeline", counted_refinement)
+    outlines = [
+        dict(title='first', chunk_index=0),
+        dict(title='second', chunk_index=1),
+    ]
+    first = extractor.extract_timeline(outlines)
+    assert first
+    assert len(calls) == 2
+    assert len(refinements) == 1
+
+    second = extractor.extract_timeline(outlines)
+    assert second == first
+    assert len(calls) == 2
+    assert len(refinements) == 2
+
+
+def _timeline_item():
+    return {
+        "id": "1",
+        "chunk_index": 0,
+        "outline": "fixture topic",
+        "content": "fixture content",
+        "start_time": "00:00:00,000",
+        "end_time": "00:00:30,000",
+    }
+
+
+def test_step3_fallback_scores_are_retried_and_only_valid_scores_are_cached(tmp_path):
+    from backend.pipeline.scoring_backend import LLMScoringBackend
+    from backend.pipeline.step3_scoring import ClipScorer
+
+    backend = LLMScoringBackend(SimpleNamespace(), "fixture scoring")
+    calls = []
+
+    def fail(_clips):
+        calls.append("failed")
+        raise RuntimeError("fixture backend failure")
+
+    backend.score = fail
+    scorer = ClipScorer(metadata_dir=tmp_path, scoring_backend=backend)
+    first = scorer.score_clips([_timeline_item()])
+    assert first[0]["score_source"] == "fallback"
+
+    def recovered(clips):
+        calls.append("recovered")
+        return [{
+            "id": clips[0]["id"],
+            "outline": clips[0]["outline"],
+            "final_score": 0.93,
+            "recommend_reason": "complete",
+        }]
+
+    backend.score = recovered
+    second = scorer.score_clips([_timeline_item()])
+    assert second[0]["final_score"] == 0.93
+    assert second[0]["score_source"] == "llm"
+    assert calls == ["failed", "recovered"]
+
+    third = scorer.score_clips([_timeline_item()])
+    assert third == second
+    assert calls == ["failed", "recovered"]
+
+
+def test_step3_skips_identityless_or_unstable_custom_backends(tmp_path):
+    from backend.pipeline.step3_scoring import ClipScorer
+
+    class CustomBackend:
+        def __init__(self):
+            self.calls = 0
+
+        def score(self, clips):
+            self.calls += 1
+            return [{
+                "id": clips[0]["id"],
+                "outline": clips[0]["outline"],
+                "final_score": 0.8,
+                "recommend_reason": "backend",
+            }]
+
+    class BrokenIdentity(CustomBackend):
+        def shard_cache_identity(self):
+            raise RuntimeError("unstable identity")
+
+    identityless = CustomBackend()
+    scorer = ClipScorer(metadata_dir=tmp_path, scoring_backend=identityless)
+    scorer.score_clips([_timeline_item()])
+    scorer.score_clips([_timeline_item()])
+    assert identityless.calls == 2
+
+    broken = BrokenIdentity()
+    scorer = ClipScorer(metadata_dir=tmp_path, scoring_backend=broken)
+    assert scorer.score_clips([_timeline_item()])[0]["final_score"] == 0.8
+    assert scorer.score_clips([_timeline_item()])[0]["final_score"] == 0.8
+    assert broken.calls == 2
+
+
+def test_step3_without_metadata_still_scores_chunks(tmp_path):
+    from backend.pipeline.step3_scoring import ClipScorer
+
+    class CustomBackend:
+        def __init__(self):
+            self.calls = 0
+
+        def score(self, clips):
+            self.calls += 1
+            return [{
+                "id": clips[0]["id"],
+                "outline": clips[0]["outline"],
+                "final_score": 0.7,
+                "recommend_reason": "metadata is optional",
+            }]
+
+    backend = CustomBackend()
+    scorer = ClipScorer(metadata_dir=None, scoring_backend=backend)
+    result = scorer.score_clips([_timeline_item()])
+    assert result[0]["final_score"] == 0.7
+    assert backend.calls == 1
+    assert not list(tmp_path.rglob(shard_cache.CACHE_DIR_NAME))
+
+
+def test_step4_cache_key_ignores_worker_mutated_generated_title(tmp_path):
+    import json
+
+    from backend.pipeline.step4_title import TitleGenerator
+
+    calls = []
+
+    class FakeClient:
+        def call_with_retry(self, _prompt, _clips):
+            calls.append(1)
+            return json.dumps({"1": "generated"})
+
+        @staticmethod
+        def parse_json_response(value):
+            return json.loads(value)
+
+    generator = object.__new__(TitleGenerator)
+    generator.metadata_dir = tmp_path
+    generator.llm_raw_output_dir = tmp_path / "step4_llm_raw_output"
+    generator.title_prompt = "fixture title prompt"
+    generator.llm_client = FakeClient()
+
+    first_input = [{
+        "id": "1",
+        "chunk_index": 0,
+        "outline": "outline",
+        "content": "content",
+        "recommend_reason": "reason",
+        "generated_title": "old mutated value",
+    }]
+    first = generator.generate_titles(first_input)
+    assert first[0]["generated_title"] == "generated"
+
+    second_input = [{
+        "id": "1",
+        "chunk_index": 0,
+        "outline": "outline",
+        "content": "content",
+        "recommend_reason": "reason",
+        "generated_title": "different retry value",
+    }]
+    second = generator.generate_titles(second_input)
+    assert second[0]["generated_title"] == "generated"
+    assert len(calls) == 1
+
+
+def test_store_failures_never_escape_or_publish_partial_results(tmp_path, monkeypatch):
+    key = _key()
+    metadata_file = tmp_path / "metadata-file"
+    metadata_file.write_text("keep", encoding="utf-8")
+    assert shard_cache.store(metadata_file, key, {"ok": True}, validate=_validate) is False
+    assert metadata_file.read_text(encoding="utf-8") == "keep"
+
+    real_dumps = shard_cache.json.dumps
+
+    def fail_envelope(value, *args, **kwargs):
+        if isinstance(value, dict) and "generation" in value:
+            raise TypeError("unserializable result")
+        return real_dumps(value, *args, **kwargs)
+
+    monkeypatch.setattr(shard_cache.json, "dumps", fail_envelope)
+    assert shard_cache.store(tmp_path, key, {"ok": True}, validate=_validate) is False
+
+
+def test_fresh_generation_ignores_surviving_shards_after_delete_failure(tmp_path, monkeypatch):
+    metadata = tmp_path / "metadata"
+    metadata.mkdir()
+    key = _key()
+    assert shard_cache.store(metadata, key, {"ok": True}, validate=_validate)
+    old_path = shard_cache.cache_path(metadata, key)
+    assert old_path.is_file()
+
+    real_unlink = shard_cache.Path.unlink
+
+    def locked_unlink(path, *args, **kwargs):
+        if shard_cache.CACHE_DIR_NAME in path.parts:
+            raise PermissionError("temporary Windows shard lock")
+        return real_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(shard_cache.Path, "unlink", locked_unlink)
+    shard_cache.clear_analysis_shards(metadata)
+    assert old_path.is_file()
+    assert shard_cache.load(metadata, key, validate=_validate) is None
+
+
+def test_pin_call_route_uses_one_snapshot_for_identity_and_request(monkeypatch):
+    from backend.core import llm_manager
+
+    route_a = SimpleNamespace(
+        info={
+            "provider": "dashscope",
+            "model": "qwen-a",
+            "base_url": "https://a.example/v1",
+        },
+        settings={},
+    )
+    route_b = SimpleNamespace(
+        info={
+            "provider": "openai",
+            "model": "gpt-b",
+            "base_url": "https://b.example/v1",
+        },
+        settings={},
+    )
+    manager = SimpleNamespace(current=route_a)
+    manager._snapshot_call_route = lambda: manager.current
+    monkeypatch.setattr(llm_manager, "get_llm_manager", lambda: manager)
+    seen = []
+
+    def call(_prompt, _payload, *, _route=None):
+        seen.append(_route)
+        return {}
+
+    pinned, identity = shard_cache.pin_call_route(call)
+    manager.current = route_b
+    pinned("prompt", {})
+
+    assert seen == [route_a]
+    assert identity == {
+        "provider": "dashscope",
+        "model": "qwen-a",
+        "endpoint_hash": shard_cache.digest("https://a.example/v1"),
+    }
+
+
+def test_text_json_forwards_the_pinned_route(monkeypatch):
+    from backend.services.studio import intelligence
+    from backend.utils import llm_client
+
+    route = SimpleNamespace(info={"available": True})
+    seen = {}
+
+    class FakeClient:
+        def __init__(self):
+            self.llm_manager = SimpleNamespace(
+                get_current_provider_info=lambda: {"available": False}
+            )
+
+        def call_with_retry(
+            self,
+            prompt,
+            data,
+            response_validator=None,
+            *,
+            _route=None,
+            **_kwargs,
+        ):
+            seen.update(prompt=prompt, data=data, route=_route)
+            response = '{"ok":true}'
+            if response_validator is not None:
+                response_validator(response)
+            return response
+
+    monkeypatch.setattr(llm_client, "LLMClient", FakeClient)
+    assert intelligence.text_json("fixture", {"rows": 1}, _route=route) == {"ok": True}
+    assert seen == {"prompt": seen["prompt"], "data": {"rows": 1}, "route": route}

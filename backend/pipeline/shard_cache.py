@@ -7,7 +7,9 @@ subtitle window, API key, request headers, or host filesystem path.
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
+import logging
 import os
 import time
 import uuid
@@ -15,9 +17,13 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+logger = logging.getLogger(__name__)
+
 SCHEMA_VERSION = 1
 CACHE_DIR_NAME = "analysis_shards"
+GENERATION_FILE = ".analysis_shards_generation"
 MAX_CACHE_BYTES = 16 * 1024 * 1024
+_FRESH_BYPASS_ROOTS: set[str] = set()
 _FORBIDDEN_KEY_FIELDS = frozenset({
     "api_key",
     "authorization",
@@ -46,9 +52,31 @@ def source_fingerprint(value: Any) -> str:
     return digest(value)
 
 
-def route_identity() -> dict[str, str]:
+def route_identity(route: Any = None) -> dict[str, str]:
     """Public provider/model identity plus an endpoint digest, never the endpoint."""
     try:
+        if route is not None:
+            info = getattr(route, "info", None)
+            settings = getattr(route, "settings", None)
+            info = info if isinstance(info, Mapping) else {}
+            settings = settings if isinstance(settings, Mapping) else {}
+            endpoint = str(
+                info.get("base_url")
+                or settings.get("openai_base_url")
+                or settings.get("dashscope_base_url")
+                or ""
+            )
+            return {
+                "provider": str(
+                    info.get("provider")
+                    or settings.get("connection_provider")
+                    or settings.get("llm_provider_preset")
+                    or settings.get("llm_provider")
+                    or "other"
+                ),
+                "model": str(info.get("model") or settings.get("model_name") or ""),
+                "endpoint_hash": digest(endpoint.rstrip("/")) if endpoint else "",
+            }
         from backend.core.llm_manager import get_llm_manager
 
         manager = get_llm_manager()
@@ -67,6 +95,38 @@ def route_identity() -> dict[str, str]:
         }
     except Exception:  # noqa: BLE001 - caching remains usable with a conservative identity
         return {"provider": "other", "model": "", "endpoint_hash": ""}
+
+
+def pin_call_route(call: Callable[[str, Any], Any]) -> tuple[Callable[[str, Any], Any], dict[str, str]]:
+    """Freeze the LLM manager route and use that same route for cache identity and calls."""
+    client = getattr(call, "__self__", None)
+    manager = getattr(client, "llm_manager", None)
+    if manager is None:
+        try:
+            from backend.core.llm_manager import get_llm_manager
+
+            manager = get_llm_manager()
+        except Exception:  # noqa: BLE001 - custom callables keep their original route
+            manager = None
+    snapshot = getattr(manager, "_snapshot_call_route", None)
+    try:
+        signature = inspect.signature(call)
+        accepts_route = "_route" in signature.parameters or any(
+            parameter.kind is inspect.Parameter.VAR_KEYWORD
+            for parameter in signature.parameters.values()
+        )
+    except (TypeError, ValueError):
+        accepts_route = False
+    if callable(snapshot) and accepts_route:
+        try:
+            route = snapshot()
+            return (
+                lambda prompt, payload: call(prompt, payload, _route=route),
+                route_identity(route),
+            )
+        except Exception:  # noqa: BLE001 - custom callables keep their original route
+            pass
+    return call, route_identity()
 
 
 def make_key(
@@ -98,15 +158,55 @@ def cache_path(metadata_dir: Path, key: Mapping[str, Any]) -> Path:
     key_hash = digest(key)
     engine = str(key.get("engine") or "unknown").replace(os.sep, "_").replace("/", "_")
     version = int(key.get("engine_version") or 1)
+    generation = _read_generation(Path(metadata_dir))
     return (
         Path(metadata_dir)
         / CACHE_DIR_NAME
+        / f"generation-{generation}"
         / f"v{SCHEMA_VERSION}"
         / engine
         / f"engine-v{version}"
         / key_hash[:2]
         / f"{key_hash}.json"
     )
+
+
+def _generation_path(metadata_dir: Path) -> Path:
+    return Path(metadata_dir) / GENERATION_FILE
+
+
+def _read_generation(metadata_dir: Path) -> int:
+    try:
+        return max(0, int(_generation_path(metadata_dir).read_text(encoding="utf-8").strip()))
+    except (OSError, ValueError, TypeError):
+        return 0
+
+
+def _write_generation(metadata_dir: Path) -> int:
+    target = _generation_path(metadata_dir)
+    generation = _read_generation(metadata_dir) + 1
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
+    fd: int | None = None
+    try:
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+            fd = None
+            stream.write(str(generation))
+            stream.flush()
+            os.fsync(stream.fileno())
+        _replace_with_retry(temp, target)
+        return generation
+    finally:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _assert_cache_safe(key: Mapping[str, Any]) -> None:
@@ -122,6 +222,8 @@ def load(
     validate: Callable[[Any], Any] | None = None,
 ) -> Any | None:
     _assert_cache_safe(key)
+    if str(Path(metadata_dir).resolve()).casefold() in _FRESH_BYPASS_ROOTS:
+        return None
     target = cache_path(metadata_dir, key)
     try:
         if not target.is_file() or target.stat().st_size > MAX_CACHE_BYTES:
@@ -132,6 +234,8 @@ def load(
     if not isinstance(envelope, dict) or envelope.get("key") != dict(key):
         return None
     if envelope.get("schema_version") != SCHEMA_VERSION:
+        return None
+    if envelope.get("generation") != _read_generation(Path(metadata_dir)):
         return None
     result = envelope.get("result")
     if validate is None:
@@ -165,25 +269,27 @@ def store(
     validate: Callable[[Any], Any] | None = None,
 ) -> bool:
     """Validate the result, then durably publish it with temp + fsync + replace."""
-    _assert_cache_safe(key)
     if validate is not None:
         try:
             result = validate(result)
         except Exception:  # noqa: BLE001 - invalid model output must never be published
             return False
-    target = cache_path(metadata_dir, key)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    envelope = {
-        "schema_version": SCHEMA_VERSION,
-        "key": dict(key),
-        "result": result,
-    }
-    payload = json.dumps(envelope, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    if len(payload.encode("utf-8")) > MAX_CACHE_BYTES:
-        return False
-    temp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
+    temp: Path | None = None
     fd: int | None = None
     try:
+        _assert_cache_safe(key)
+        target = cache_path(metadata_dir, key)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        envelope = {
+            "schema_version": SCHEMA_VERSION,
+            "generation": _read_generation(Path(metadata_dir)),
+            "key": dict(key),
+            "result": result,
+        }
+        payload = json.dumps(envelope, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        if len(payload.encode("utf-8")) > MAX_CACHE_BYTES:
+            return False
+        temp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
         fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
             fd = None
@@ -192,7 +298,8 @@ def store(
             os.fsync(stream.fileno())
         _replace_with_retry(temp, target)
         return True
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError) as error:
+        logger.warning("Shard cache write skipped: %s", type(error).__name__)
         return False
     finally:
         if fd is not None:
@@ -200,15 +307,23 @@ def store(
                 os.close(fd)
             except OSError:
                 pass
-        try:
-            temp.unlink(missing_ok=True)
-        except OSError:
-            pass
+        if temp is not None:
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def clear_analysis_shards(metadata_dir: Path) -> None:
     """Remove only ``metadata/analysis_shards``; sibling subtitle/stamp files stay."""
-    root = Path(metadata_dir) / CACHE_DIR_NAME
+    metadata_dir = Path(metadata_dir)
+    try:
+        _write_generation(metadata_dir)
+    except (OSError, ValueError, TypeError):
+        # If the generation marker cannot be written, force cache misses for
+        # this process rather than reusing residue from the pre-fresh run.
+        _FRESH_BYPASS_ROOTS.add(str(metadata_dir.resolve()).casefold())
+    root = metadata_dir / CACHE_DIR_NAME
     if not root.exists():
         return
     for path in sorted(root.rglob("*"), key=lambda item: len(item.parts), reverse=True):

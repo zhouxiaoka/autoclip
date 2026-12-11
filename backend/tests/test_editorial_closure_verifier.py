@@ -1,6 +1,7 @@
 """Unit tests for Layer 3 closure_verifier and top-level editorial_v2 engine."""
 from __future__ import annotations
 
+import dataclasses
 import json
 import subprocess
 from pathlib import Path
@@ -9,6 +10,7 @@ from typing import Any
 import pytest
 
 from backend.pipeline.editorial_v2.closure_verifier import (
+    _run_batched_llm_verification,
     resolve_non_overlapping_spans,
     rollback_trailing_leak,
     snap_to_voice_valleys,
@@ -22,6 +24,7 @@ from backend.pipeline.editorial_v2.contracts import (
     EditorialClip,
     GenreKind,
     NarrativeCandidate,
+    VerificationVerdict,
     VoiceValley,
     envelope_for_genre,
 )
@@ -567,3 +570,59 @@ def test_engine_find_editorial_clips_serialization_and_artifacts(
     saved_report = json.loads((meta_dir / "quality_report.json").read_text(encoding="utf-8"))
     assert saved_report["editorial_v2"]["version"] == 2
     assert saved_report["editorial_v2"]["run_report"]["final_clip_count"] == 1
+
+
+def test_malformed_closure_verifier_shard_is_a_cache_miss(tmp_path, monkeypatch) -> None:
+    from backend.pipeline import shard_cache
+
+    doc = _make_doc(
+        [
+            (0.0, 10.0, "Question?", 0, "S1", "Q-SETUP"),
+            (10.0, 30.0, "A complete answer closes the question.", 1, "S2", "ANS"),
+        ],
+        [
+            (0, 0, 0, "S1", "question_turn", 0),
+            (1, 1, 1, "S2", "substantive_speech_turn", None),
+        ],
+        total_sec=30.0,
+    )
+    aligned = _make_aligned(doc, 1, 1, payoff_quote="A complete answer")
+    verdict = VerificationVerdict(
+        action="keep_or_polish",
+        start_row=1,
+        end_row=1,
+        start_sec=10.0,
+        end_sec=30.0,
+        thesis="A complete answer",
+        payoff_quote="A complete answer",
+        start_quote="A complete answer",
+        end_quote="closes the question.",
+        standalone_score=0.9,
+        has_substantive_answer=True,
+        reason="Deterministic fixture verdict.",
+    )
+    malformed = dataclasses.asdict(verdict)
+    malformed["start_row"] = -1
+
+    def fake_load(_metadata_dir, _key, *, validate=None):
+        with pytest.raises(ValueError):
+            validate([malformed])
+        return None
+
+    monkeypatch.setattr(shard_cache, "load", fake_load)
+    monkeypatch.setattr(shard_cache, "store", lambda *_args, **_kwargs: True)
+    calls = []
+
+    def fake_call(_prompt, _payload):
+        calls.append(1)
+        return json.dumps([])
+
+    updated, batches_run = _run_batched_llm_verification(
+        doc,
+        [(aligned, verdict)],
+        fake_call,
+        metadata_dir=tmp_path,
+    )
+    assert calls == [1]
+    assert batches_run == 1
+    assert updated == [verdict]

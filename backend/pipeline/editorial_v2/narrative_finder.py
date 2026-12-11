@@ -12,6 +12,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import math
 import re
 import threading
 import time
@@ -579,6 +580,7 @@ def discover_narrative_candidates(
     """
     from backend.pipeline.concurrency import map_chunks
     from backend.pipeline import shard_cache
+    call, cache_route = shard_cache.pin_call_route(call)
 
     if not doc.rows:
         raise ClipFinderError("字幕为空")
@@ -595,7 +597,6 @@ def discover_narrative_candidates(
 
     spans = turn_aware_windows(doc, win)
     span_index = {span: index for index, span in enumerate(spans)}
-    cache_route = shard_cache.route_identity()
     multi_window = len(spans) > 1
 
     stopped = threading.Event()
@@ -669,10 +670,30 @@ def discover_narrative_candidates(
         def cached_validate(value):
             if not isinstance(value, list):
                 raise ValueError('cached narrative result is not a list')
+            required = {field.name for field in dataclasses.fields(NarrativeCandidate)}
             out: list[NarrativeCandidate] = []
             for item in value:
-                if not isinstance(item, dict):
+                if not isinstance(item, dict) or set(item) != required:
                     raise ValueError('cached narrative item is not an object')
+                if (
+                    type(item['start_row']) is not int
+                    or type(item['end_row']) is not int
+                    or type(item['window_index']) is not int
+                    or type(item['has_substantive_answer']) is not bool
+                    or type(item['is_long_only']) is not bool
+                    or item['arc_type'] not in _VALID_ARC_TYPES
+                    or not all(
+                        isinstance(item[name], str)
+                        for name in (
+                            'start_quote', 'end_quote', 'thesis', 'payoff_quote',
+                            'title', 'reason',
+                        )
+                    )
+                    or isinstance(item['standalone_score'], bool)
+                    or not isinstance(item['standalone_score'], (int, float))
+                    or not math.isfinite(float(item['standalone_score']))
+                ):
+                    raise ValueError('cached narrative fields are invalid')
                 candidate = NarrativeCandidate(**item)
                 if (
                     candidate.window_index != win_idx

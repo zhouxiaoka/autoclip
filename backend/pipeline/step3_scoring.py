@@ -78,43 +78,70 @@ class ClipScorer:
         from . import shard_cache
 
         cache_route = shard_cache.route_identity()
+        metadata_dir = getattr(self, 'metadata_dir', None)
+        scoring_backend = getattr(self, 'scoring_backend', None)
+        backend_identity = getattr(scoring_backend, 'shard_cache_identity', None)
+        cache_enabled = metadata_dir is not None and (
+            isinstance(scoring_backend, LLMScoringBackend)
+            or callable(backend_identity)
+        )
+        backend_key = None
+        if cache_enabled and callable(backend_identity):
+            try:
+                backend_key = backend_identity()
+            except Exception as error:  # noqa: BLE001 - unstable identity disables only shard caching
+                logger.warning(
+                    "评分后端缓存身份不可用，跳过分片缓存: %s",
+                    type(error).__name__,
+                )
+                cache_enabled = False
         # 2. 每个块独立评分（并行，结果按块顺序）
         @chunk_failure_context("step3_scoring")
         def score_chunk(item):
             chunk_index, chunk_items = item
             logger.info(f"处理块 {chunk_index}，其中包含 {len(chunk_items)} 个话题...")
             try:
-                logical_key = shard_cache.make_key(
-                    engine='legacy_step3',
-                    engine_version=1,
-                    source={'timeline': timeline_data, 'srt': self._srt_entries},
-                    prompt=self.recommendation_prompt,
-                    payload=chunk_items,
-                    window={
-                        'chunk_index': chunk_index,
-                        'content_hash': shard_cache.digest(chunk_items),
-                    },
-                    route=cache_route,
-                )
+                logical_key = None
+                if cache_enabled:
+                    logical_key = shard_cache.make_key(
+                        engine='legacy_step3',
+                        engine_version=1,
+                        source={
+                            'timeline': timeline_data,
+                            'srt': self._srt_entries,
+                            'backend': backend_key,
+                        },
+                        prompt=self.recommendation_prompt,
+                        payload=chunk_items,
+                        window={
+                            'chunk_index': chunk_index,
+                            'content_hash': shard_cache.digest(chunk_items),
+                        },
+                        route=cache_route,
+                    )
 
                 def cached_validate(value):
                     if not isinstance(value, list) or not all(isinstance(row, dict) for row in value):
                         raise ValueError('cached scoring batch is invalid')
+                    if any(row.get('score_source') == 'fallback' for row in value):
+                        raise ValueError('fallback scoring is not cacheable')
                     return value
 
-                cached = shard_cache.load(
-                    self.metadata_dir,
-                    logical_key,
-                    validate=cached_validate,
+                cached = (
+                    shard_cache.load(metadata_dir, logical_key, validate=cached_validate)
+                    if logical_key is not None
+                    else None
                 )
                 if cached is not None:
                     return cached
                 scored_chunk_items = self._get_llm_evaluation(chunk_items)
                 if not scored_chunk_items:
                     logger.warning(f"块 {chunk_index} 的LLM评估返回为空，跳过。")
-                if scored_chunk_items:
+                if scored_chunk_items and logical_key is not None and not any(
+                    row.get('score_source') == 'fallback' for row in scored_chunk_items
+                ):
                     shard_cache.store(
-                        self.metadata_dir,
+                        metadata_dir,
                         logical_key,
                         scored_chunk_items,
                         validate=cached_validate,
