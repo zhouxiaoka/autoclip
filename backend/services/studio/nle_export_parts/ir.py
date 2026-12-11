@@ -277,11 +277,10 @@ def build_nle_ir(
             if cleaned and e > s:
                 raw_cues.append((float(s), float(e), cleaned))
 
-    clip_cues: list[NleCueItem] = []
+    clip_cue_spans: list[tuple[float, float, str]] = []
     if subtitles_enabled and raw_cues:
         from backend.services.studio.caption_text import without_ending_punctuation
 
-        cue_idx = 1
         for src_s, src_e, txt in raw_cues:
             if draft.strip_caption_punctuation:
                 txt = '\n'.join(without_ending_punctuation(line) for line in txt.split('\n'))
@@ -289,15 +288,17 @@ def build_nle_ir(
                 ov_s = max(src_s, sc.source_start)
                 ov_e = min(src_e, sc.source_end)
                 if ov_e - ov_s > 0.04:
-                    clip_cues.append(
-                        NleCueItem(
-                            index=cue_idx,
-                            clip_start=sc.clip_start + (ov_s - sc.source_start),
-                            clip_end=sc.clip_start + (ov_e - sc.source_start),
-                            text=txt,
-                        )
-                    )
-                    cue_idx += 1
+                    clip_cue_spans.append((
+                        sc.clip_start + (ov_s - sc.source_start),
+                        sc.clip_start + (ov_e - sc.source_start),
+                        txt,
+                    ))
+
+    clip_cue_spans.sort(key=lambda span: span[0])
+    clip_cues = tuple(
+        NleCueItem(index=index, clip_start=start, clip_end=end, text=text)
+        for index, (start, end, text) in enumerate(clip_cue_spans, start=1)
+    )
 
     title_lines: list[str] = []
     if draft.packaging and draft.packaging.title_enabled is not False:
@@ -323,7 +324,7 @@ def build_nle_ir(
         subtitles_enabled=subtitles_enabled,
         title_lines=tuple(title_lines),
         scenes=tuple(scenes),
-        cues=tuple(clip_cues),
+        cues=clip_cues,
     )
 
 

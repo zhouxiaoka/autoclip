@@ -103,6 +103,21 @@ def test_build_nle_ir_retimes_subtitles_and_respects_rotation(tmp_path):
     assert ir.cues[1].clip_end == pytest.approx(9.5)
 
 
+def test_nle_export_orders_subtitles_by_clip_time_for_a_later_source_hook(tmp_path):
+    draft = _sample_draft(scenes=[
+        Scene(id='hook', label='Hook', role='hook', start=10.0, end=18.0),
+        Scene(id='main', label='Main', start=0.0, end=5.0),
+    ])
+    ir = nle_export.build_nle_ir('proj-1', draft, tmp_path / 'source.mp4')
+
+    _, payload = nle_export.package_nle_archive(ir, 'premiere_xml')
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        assert archive.read('subtitles.srt').decode('utf-8') == (
+            '1\n00:00:01,000 --> 00:00:04,500\n第二段核心结论\n\n'
+            '2\n00:00:09,000 --> 00:00:11,500\n第一句已校对字幕\n'
+        )
+
+
 def test_build_nle_ir_suppresses_cues_when_subtitles_disabled(tmp_path):
     source = tmp_path / 'video.mp4'
     source.write_bytes(b'fake')
