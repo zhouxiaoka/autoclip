@@ -161,7 +161,9 @@ def _is_eligible_analysis(model_id: str, entry: dict[str, Any] | None = None) ->
     return True
 
 
-def _is_eligible_vision(model_id: str, entry: dict[str, Any] | None = None, explicit_capability: str | None = None) -> bool:
+def _is_eligible_vision(
+    connection: Any, model_id: str, entry: dict[str, Any] | None = None, explicit_capability: str | None = None,
+) -> bool:
     mid = (model_id or "").strip()
     if not mid or is_non_chat_model(mid) or known_text_only(mid):
         return False
@@ -176,7 +178,14 @@ def _is_eligible_vision(model_id: str, entry: dict[str, Any] | None = None, expl
         return True
     if explicit_capability == "text":
         return False
-    return supports_vision(mid)
+    if connection.provider == "compatible":
+        # A bare ID on a relay does not establish image support. Bindings have
+        # already consulted the registry; a bare discovery record has not.
+        if entry is None:
+            return False
+        from backend.core.model_registry import lookup_capability
+        return lookup_capability(connection, mid) == "multimodal"
+    return supports_vision(mid, getattr(connection, "base_url", ""))
 
 
 def _is_eligible_cover_image(model_id: str, entry: dict[str, Any] | None = None) -> bool:
@@ -252,7 +261,7 @@ def resolve_capability_chain(
         if vision and getattr(vision, "model", None):
             conn = connections.get(getattr(vision, "connection_id", ""))
             if conn and _connection_ready(conn) and _is_eligible_vision(
-                vision.model, explicit_capability=_resolved_binding_capability(settings, vision)
+                conn, vision.model, explicit_capability=_resolved_binding_capability(settings, vision)
             ):
                 reason = "explicit_user" if getattr(vision, "model_source", None) == "user" else "configured_preset"
                 candidates.append(RouteCandidate(conn.id, conn.provider, vision.model.strip(), reason))
@@ -260,14 +269,14 @@ def resolve_capability_chain(
         if analysis and getattr(analysis, "model", None):
             conn = connections.get(getattr(analysis, "connection_id", ""))
             if conn and _connection_ready(conn) and _is_eligible_vision(
-                analysis.model, explicit_capability=_resolved_binding_capability(settings, analysis)
+                conn, analysis.model, explicit_capability=_resolved_binding_capability(settings, analysis)
             ):
                 candidates.append(
                     RouteCandidate(conn.id, conn.provider, analysis.model.strip(), "analysis_multimodal_reuse")
                 )
         if primary is not None:
             for entry in _normalize_discovered(discovered_models, primary.id):
-                if _is_eligible_vision(entry["id"], entry):
+                if _is_eligible_vision(primary, entry["id"], entry):
                     candidates.append(RouteCandidate(primary.id, primary.provider, entry["id"], "discovered_fallback"))
         return _dedupe(candidates)
 
