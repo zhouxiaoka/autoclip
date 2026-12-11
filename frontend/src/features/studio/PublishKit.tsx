@@ -255,6 +255,13 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
         )}
       <Btn size="sm" variant="text" onClick={edit}>{t('编辑文案')}</Btn>
       {!combined && job.status === 'completed' && <a className="studio-link" href={studioApi.kitUrl(kitPath)} download onClick={event => void exportKit(event)}>{t('导出发布包')}</a>}
+      <span
+        role="status"
+        aria-live="polite"
+        style={{ position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap', border: 0 }}
+      >
+        {copied ? t('发布文案已复制') : ''}
+      </span>
     </div>
     {launcherUrl && (
       <p className="studio-muted" style={{ marginTop: 8, fontSize: 12 }}>{t('publish.launcher.hint')}</p>

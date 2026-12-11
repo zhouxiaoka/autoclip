@@ -214,6 +214,7 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
     setSaving(true); setError('')
     try {
       let next = current
+      let warned = ''
       const noticed: Array<{ id: string; status?: string; errorType?: string }> = []
       const targets = validateConnections ? logic.validationTargets(next) : []
       for (const { role, connection, model } of targets) {
@@ -245,7 +246,8 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
         if (row) noticed.push({ id: row.id, status: row.validation_status, errorType: row.validation_error_type })
         if (passed(result)) {
           setSuggestedModelFix(cur => (cur?.connectionId === connection.id ? null : cur))
-          connectionActions.acceptWarning(connection.id, result)
+          const text = connectionActions.acceptWarning(connection.id, result)
+          if (text) warned = text
           const normalized = { ...connection, base_url: result.normalized_base_url || connection.base_url }
           if (role === 'analysis' || role === 'vision') connectionActions.backfillModels(normalized, result)
           else void discover(normalized, true, 'manual')
@@ -287,6 +289,9 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
       const visionFailed = logic.visionFollowLacksCapability(next, currentLists) || logic.visionFollowLacksCapability(value, currentLists)
       if (visionFailed && !failed) setError(t(VISION_HINT_KEY))
       const returned = !pendingEdits && Boolean(value.analysis?.model) && !failed && !visionFailed
+      if (warned && (placement !== 'settings_model' || returned)) {
+        acToast.warning({ key: 'model-settings-save-warn', content: warned })
+      }
       if (returned) notifySettingsSaved()
       return { ok: true, validationFailed: failed || visionFailed, returned }
     } catch (e) {

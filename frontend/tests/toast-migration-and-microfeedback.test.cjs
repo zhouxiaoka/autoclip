@@ -236,6 +236,9 @@ test('PublishKit copy button uses tactile in-button confirmation with zero toast
     assert.equal(copyBtn.getAttribute('data-copied'), 'true')
     assert.ok(copyBtn.classList.contains('ac-btn--copied'))
     assert.ok(copyBtn.textContent.includes('已复制'))
+    const liveStatus = dom.container.querySelector('[role="status"][aria-live="polite"]')
+    assert.ok(liveStatus, 'expected polite live status region for assistive technology')
+    assert.equal(liveStatus.textContent, '发布文案已复制')
 
     // Failure path still reports via acToast.error
     copyShouldSucceed = false
@@ -254,11 +257,15 @@ test('useModelSettings and modelSettingsCatalogActions use keyed acToast and avo
   const hookSrc = fs.readFileSync(path.join(SRC_DIR, 'features/settings/useModelSettings.ts'), 'utf8')
   const catalogSrc = fs.readFileSync(path.join(SRC_DIR, 'features/settings/modelSettingsCatalogActions.ts'), 'utf8')
 
+  const uiIndexSrc = fs.readFileSync(UI_INDEX, 'utf8')
+  assert.match(uiIndexSrc, /!element\.closest\('\[inert\]'\)/, 'Dialog focus trap must exclude inert descendants')
+  assert.match(hookSrc, /if\s*\(warned\s*&&\s*\(placement\s*!==\s*'settings_model'\s*\|\|\s*returned\)\)/, 'useModelSettings must only emit save warning toast when no persistent inline banner remains visible')
+
   for (const [name, src] of [['useModelSettings.ts', hookSrc], ['modelSettingsCatalogActions.ts', catalogSrc]]) {
     assert.doesNotMatch(src, /from\s+['"]antd['"]/, `${name} must not import message from antd`)
     assert.match(src, /MODEL_SETTINGS_SAVE_TOAST_KEY\s*=\s*['"]model-settings-save['"]/)
     assert.match(src, /MODEL_SETTINGS_TEST_TOAST_KEY\s*=\s*['"]model-settings-test['"]/)
-    assert.doesNotMatch(src, /if\s*\(warn(?:ed)?\)\s*(?:message|acToast)\.warning/, `${name} must not emit duplicate warning toast when acceptWarning renders inline status`)
+    assert.doesNotMatch(src, /if\s*\(warn(?:ed)?\)\s*(?:message|acToast)\.warning/, `${name} must not emit unconditional duplicate warning toast when acceptWarning renders inline status`)
   }
 })
 
