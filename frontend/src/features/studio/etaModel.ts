@@ -5,6 +5,18 @@ import qualityRaw from '@provider-quality'
 export const ETA_HISTORY_KEY = 'autoclip.eta.history.v1'
 export const ETA_INITIAL_KEY = 'autoclip.eta.initial.v1'
 const HISTORY_KEEP = 20
+/** Reject poisoned/stale samples (e.g. reopening a 7-day-old completed project). */
+export const MAX_SEC_PER_SOURCE_MIN = 300
+export const MAX_ELAPSED_SEC = 6 * 3600
+export const MAX_INITIAL_ETA_MIN = 180
+
+function isPlausibleTiming(sourceMin: number, elapsedSec: number): boolean {
+  if (!(sourceMin > 0) || !(elapsedSec > 0)) return false
+  if (!Number.isFinite(sourceMin) || !Number.isFinite(elapsedSec)) return false
+  if (elapsedSec > MAX_ELAPSED_SEC) return false
+  const rate = elapsedSec / sourceMin
+  return Number.isFinite(rate) && rate > 0 && rate <= MAX_SEC_PER_SOURCE_MIN
+}
 
 export type EtaSample = { provider: string; source_min: number; elapsed_sec: number }
 
@@ -58,8 +70,8 @@ export function readHistory(storage: StorageLike = defaultStorage()): EtaSample[
       && typeof (item as EtaSample).provider === 'string'
       && typeof (item as EtaSample).source_min === 'number'
       && typeof (item as EtaSample).elapsed_sec === 'number'
-      && (item as EtaSample).source_min > 0
-      && (item as EtaSample).elapsed_sec > 0
+      && Boolean((item as EtaSample).provider)
+      && isPlausibleTiming((item as EtaSample).source_min, (item as EtaSample).elapsed_sec)
     )).slice(-HISTORY_KEEP)
   } catch {
     return []
@@ -67,7 +79,7 @@ export function readHistory(storage: StorageLike = defaultStorage()): EtaSample[
 }
 
 export function recordSuccess(sample: EtaSample, storage: StorageLike = defaultStorage()): void {
-  if (!sample.provider || !(sample.source_min > 0) || !(sample.elapsed_sec > 0)) return
+  if (!sample.provider || !isPlausibleTiming(sample.source_min, sample.elapsed_sec)) return
   const next = [...readHistory(storage), sample].slice(-HISTORY_KEEP)
   try { storage.setItem(ETA_HISTORY_KEY, JSON.stringify(next)) } catch { /* quota */ }
 }
@@ -76,15 +88,15 @@ export function recordSuccess(sample: EtaSample, storage: StorageLike = defaultS
 export function medianSecPerSourceMin(provider: string, history: EtaSample[] = readHistory()): number | null {
   if (!provider) return null
   const rates = history
-    .filter(item => item.provider === provider && item.source_min > 0)
+    .filter(item => item.provider === provider && isPlausibleTiming(item.source_min, item.elapsed_sec))
     .slice(-5)
     .map(item => item.elapsed_sec / item.source_min)
-    .filter(rate => Number.isFinite(rate) && rate > 0)
+    .filter(rate => Number.isFinite(rate) && rate > 0 && rate <= MAX_SEC_PER_SOURCE_MIN)
   return median(rates)
 }
 
 export function rememberInitialEta(runKey: string, initialMin: number, storage: StorageLike = defaultStorage()): void {
-  if (!runKey || !(initialMin > 0)) return
+  if (!runKey || !(initialMin > 0) || initialMin > MAX_INITIAL_ETA_MIN) return
   let all: Record<string, number> = {}
   try { all = JSON.parse(storage.getItem(ETA_INITIAL_KEY) || '{}') as Record<string, number> } catch { all = {} }
   if (!all || typeof all !== 'object') all = {}
@@ -101,7 +113,7 @@ export function readInitialEta(runKey: string, storage: StorageLike = defaultSto
   try {
     const all = JSON.parse(storage.getItem(ETA_INITIAL_KEY) || '{}') as Record<string, unknown>
     const value = all?.[runKey]
-    return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
+    return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= MAX_INITIAL_ETA_MIN ? value : null
   } catch {
     return null
   }
@@ -136,9 +148,9 @@ export function estimate(
   const rate = medianSecPerSourceMin(provider, history)
     ?? (options?.builtin !== undefined ? options.builtin : builtinSecPerSourceMin(provider))
   if (!(typeof rate === 'number') || !(rate > 0)) return empty
-  const totalSec = (rate * sourceMin) / workers
+  const totalSec = (Math.min(rate, MAX_SEC_PER_SOURCE_MIN) * sourceMin) / workers
   if (!(totalSec > 0)) return empty
-  const initialMin = Math.max(1, Math.round(totalSec / 60))
+  const initialMin = Math.min(MAX_INITIAL_ETA_MIN, Math.max(1, Math.round(totalSec / 60)))
   if (options?.runKey) {
     const prior = readInitialEta(options.runKey, storage)
     if (prior == null) rememberInitialEta(options.runKey, initialMin, storage)
