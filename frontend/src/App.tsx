@@ -1,6 +1,8 @@
 import { Suspense, lazy, useEffect } from 'react'
 import { Routes, Route, useLocation } from 'react-router-dom'
-import { Layout, Spin } from 'antd'
+import { Layout } from 'antd'
+import { SkeletonGrid } from './ui'
+import './styles/motion-pages.css'
 import HomePage from './pages/HomePage'
 import SettingsReturnListener from './features/studio/SettingsReturnListener'
 import KeyGuidePrompt from './features/settings/KeyGuidePrompt'
@@ -27,8 +29,8 @@ const { Content } = Layout
 
 function RouteFallback() {
   return (
-    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '40vh' }}>
-      <Spin />
+    <div className="ac-page" style={{ paddingTop: 40 }}>
+      <SkeletonGrid count={3} variant="project" />
     </div>
   )
 }
@@ -71,17 +73,19 @@ function App() {
         <ToastHost />
         <Content>
           <Suspense fallback={<RouteFallback />}>
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/import/:id" element={<ImportReview />} />
-              <Route path="/project/:id/studio" element={<StudioEditor />} />
-              <Route path="/project/:id/studio/:draftId" element={<StudioEditor />} />
-              <Route path="/project/:id/publish/week" element={<PublishWeekPage />} />
-              <Route path="/project/:id/publish/:clipId" element={<PublishClipPage />} />
-              <Route path="/project/:id/publish" element={<PublishListPage />} />
-              <Route path="/project/:id" element={<ProjectDetailPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-            </Routes>
+            <div key={location.pathname} className="ac-route-stage">
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/import/:id" element={<ImportReview />} />
+                <Route path="/project/:id/studio" element={<StudioEditor />} />
+                <Route path="/project/:id/studio/:draftId" element={<StudioEditor />} />
+                <Route path="/project/:id/publish/week" element={<PublishWeekPage />} />
+                <Route path="/project/:id/publish/:clipId" element={<PublishClipPage />} />
+                <Route path="/project/:id/publish" element={<PublishListPage />} />
+                <Route path="/project/:id" element={<ProjectDetailPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+              </Routes>
+            </div>
           </Suspense>
         </Content>
       </Layout>

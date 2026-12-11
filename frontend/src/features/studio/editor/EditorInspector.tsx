@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Modal, Switch, message } from 'antd'
+import { Switch } from 'antd'
 import { getLocale, t } from '../../../i18n'
 import { pipInstallErrorText } from '../../../utils/pipInstallError'
-import { Btn, ProgressLine, Row, Segmented, StatusDot, fmtDuration } from '../../../ui'
+import { Btn, Dialog, ProgressLine, Row, Segmented, StatusDot, acToast, fmtDuration } from '../../../ui'
 import { useFlag } from '../../../analytics/flags'
 import {
   CropPoint,
@@ -189,13 +189,13 @@ export default function EditorInspector({
     try {
       const updated = await onApplyCaptionStyleToProject()
       setCaptionStyleTouched(false)
-      message.success(
+      acToast.success(
         updated > 0
           ? t('studio.caption_appearance.batch_sync_done', { count: updated })
           : t('studio.caption_appearance.batch_sync_noop'),
       )
     } catch {
-      message.error(t('studio.caption_appearance.batch_sync_failed'))
+      acToast.error(t('studio.caption_appearance.batch_sync_failed'))
     } finally {
       setBatchSyncing(false)
     }
@@ -253,9 +253,9 @@ export default function EditorInspector({
         setCopiedSubtitles(false)
         copiedTimerRef.current = null
       }, 2000)
-      message.success(t('已复制完整字幕'))
+      acToast.success(t('已复制完整字幕'))
     } else {
-      message.error(t('复制失败，请稍后重试'))
+      acToast.error(t('复制失败，请稍后重试'))
     }
   }
 
@@ -797,12 +797,11 @@ export default function EditorInspector({
         )}
       </div>
 
-      <Modal
+      <Dialog
         open={galleryOpen}
-        onCancel={() => setGalleryOpen(false)}
-        footer={null}
-        centered
-        width={880}
+        onClose={() => setGalleryOpen(false)}
+        closable
+        closeLabel={t('关闭')}
         title={t('editing_style.gallery_title')}
         className="studio-style-gallery-modal"
       >
@@ -844,7 +843,7 @@ export default function EditorInspector({
             )
           })}
         </div>
-      </Modal>
+      </Dialog>
 
       {clonerEnabled && (
         <TemplateCloneModal

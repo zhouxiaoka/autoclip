@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { t } from '../../i18n'
-import { Btn, Icon, Row, Section, StatusDot } from '../../ui'
+import { Btn, Icon, Row, Section, SkeletonGrid, StatusDot } from '../../ui'
 import api, { speechApi } from '../../services/api'
 import { useModelSettings, type ModelSettingsStore } from './useModelSettings'
 import { connectionReady, mainConnection, failedSelection, visionFollowLacksCapability, VISION_HINT_KEY, type SaveIssue } from './modelSettingsLogic'
@@ -285,7 +285,20 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
     }
   }, [selectedId])
 
-  if (!settings) return <Section title={t('settings.providers.title')}><p className="ac-note">{m.error || t('加载中…')}</p>{m.error && <Btn onClick={() => void m.load()}>{t('重试')}</Btn>}</Section>
+  if (!settings) {
+    return (
+      <Section title={t('settings.providers.title')}>
+        {m.error ? (
+          <>
+            <p className="ac-note">{m.error}</p>
+            <Btn onClick={() => void m.load()}>{t('重试')}</Btn>
+          </>
+        ) : (
+          <SkeletonGrid count={4} variant="row" ariaLabel={t('加载中…')} />
+        )}
+      </Section>
+    )
+  }
   const save = async () => {
     const patch = cloudTranscriptionSavePatch(cloudPending.current, settings, m.lists)
     if (returnToImport && requestedProvider === 'cloud' && !patch?.transcription && settings.transcription?.provider !== 'cloud') return false
@@ -475,8 +488,16 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
     {settings.migration_warnings?.includes('preset_catalog_updated') && <p role="alert" className="ac-note">{t('服务商推荐列表已更新。已保存的连接不会改动，新连接会使用新的推荐。')}</p>}
     {settings.migration_warnings?.some(code => ['settings_configuration_invalid', 'analysis_configuration_invalid', 'vision_configuration_invalid', 'transcription_configuration_invalid'].includes(code)) && <p role="alert" className="ac-note">{t('部分 AI 配置无法读取，请重新选择服务并填写密钥。原配置已保留，保存修正时会备份损坏的文件。')}</p>}
     <fieldset className="ac-model-fields" disabled={m.saving || m.testing}>
-      {customSelected ? <CustomGatewayRepair connection={customSelected} m={m} onBack={closeProvider} />
-        : selected ? <ProviderDetail key={selected.id} preset={selected} m={m} asrReady={asrReady} active={active} chatgptSubscriptionEnabled={chatgptSubscriptionEnabled} onBack={closeProvider} onSwitchProvider={setSelectedId} /> : <>
+      {customSelected ? (
+        <div key={`custom-${customSelected.id}`} className="ac-shared-axis--detail">
+          <CustomGatewayRepair connection={customSelected} m={m} onBack={closeProvider} />
+        </div>
+      ) : selected ? (
+        <div key={`detail-${selected.id}`} className="ac-shared-axis--detail">
+          <ProviderDetail key={selected.id} preset={selected} m={m} asrReady={asrReady} active={active} chatgptSubscriptionEnabled={chatgptSubscriptionEnabled} onBack={closeProvider} onSwitchProvider={setSelectedId} />
+        </div>
+      ) : (
+        <div key="provider-grid" className="ac-shared-axis--grid">
         <header className="ac-settings-ai-head">
           <p className="ac-note">{t('settings.providers.subtitle')}</p>
           <Btn variant="text" size="sm" onClick={() => requestClipboardScan()}>{t('settings.key_guide.detect')}</Btn>
@@ -499,7 +520,8 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
           <Row label={t('最低评分阈值')}><input aria-label={t('最低评分阈值')} className="ac-input" type="number" min={.1} max={1} step={.05} value={settings.min_score_threshold} onChange={e => m.update({ min_score_threshold: Number(e.target.value) })} /></Row>
           <Row label={t('每个合集最多切片')}><input aria-label={t('每个合集最多切片')} className="ac-input" type="number" min={1} max={20} value={settings.max_clips_per_collection} onChange={e => m.update({ max_clips_per_collection: Number(e.target.value) })} /></Row>
         </details>
-      </>}
+        </div>
+      )}
     </fieldset>
     {settings.model_substitutions?.map(item => {
       const role = item.purpose === 'vision' ? 'vision' : 'analysis'
