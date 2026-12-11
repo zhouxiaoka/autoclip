@@ -332,3 +332,14 @@ test('acToast + ToastHost enforces max stack of 3, supports keyed upsert, hover-
     dom.cleanup()
   }
 })
+
+test('Calm Toast host is anchored top-right below navbar and slides gently from above', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'ac.css'), 'utf8')
+  const hostMatch = css.match(/\.ac-toast-host\s*\{[^}]+\}/)
+  assert.ok(hostMatch, '.ac-toast-host rule exists')
+  assert.match(hostMatch[0], /top:\s*68px/)
+  assert.match(hostMatch[0], /right:\s*20px/)
+  assert.match(hostMatch[0], /flex-direction:\s*column/)
+  assert.doesNotMatch(hostMatch[0], /bottom:/)
+  assert.match(css, /@keyframes ac-toast-in[\s\S]*?translateY\(-8px\)\s*scale\(0\.97\)/)
+})
