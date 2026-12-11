@@ -3025,5 +3025,11 @@
   "settings.providers.switch_to_use": "Usar",
   "settings.providers.set_as_default_provider": "Establecer como proveedor predeterminado tras pasar la prueba",
   "obs.connection_details": "Parámetros de conexión (puerto y contraseña)",
-  "obs.auto_uses_connected_provider": "Usa el proveedor conectado en Proveedores y modelos para crear clips automáticamente al terminar el directo."
+  "obs.auto_uses_connected_provider": "Usa el proveedor conectado en Proveedores y modelos para crear clips automáticamente al terminar el directo.",
+  "约还需 {{minutes}} 分钟": "Unos {{minutes}} min restantes",
+  "正在收尾中…": "Finalizando…",
+  "已运行 {{minutes}} 分钟": "En curso: {{minutes}} min",
+  "停止": "Detener",
+  "已请求停止制作": "Deteniendo la generación…",
+  "准备中…": "Preparando…"
 }

@@ -3025,5 +3025,11 @@
   "settings.providers.switch_to_use": "Utiliser",
   "settings.providers.set_as_default_provider": "Définir comme fournisseur par défaut après réussite du test",
   "obs.connection_details": "Paramètres de connexion (port et mot de passe)",
-  "obs.auto_uses_connected_provider": "Utilise le fournisseur connecté dans Fournisseurs et modèles pour monter automatiquement après le live."
+  "obs.auto_uses_connected_provider": "Utilise le fournisseur connecté dans Fournisseurs et modèles pour monter automatiquement après le live.",
+  "约还需 {{minutes}} 分钟": "Environ {{minutes}} min restantes",
+  "正在收尾中…": "Finalisation…",
+  "已运行 {{minutes}} 分钟": "En cours depuis {{minutes}} min",
+  "停止": "Arrêter",
+  "已请求停止制作": "Arrêt de la génération demandé",
+  "准备中…": "Préparation…"
 }

@@ -3025,5 +3025,11 @@
   "settings.providers.switch_to_use": "Use",
   "settings.providers.set_as_default_provider": "Set as current default provider after test passes",
   "obs.connection_details": "Connection settings (port & password)",
-  "obs.auto_uses_connected_provider": "Uses the currently connected provider from Providers & Models to clip automatically after streaming."
+  "obs.auto_uses_connected_provider": "Uses the currently connected provider from Providers & Models to clip automatically after streaming.",
+  "约还需 {{minutes}} 分钟": "About {{minutes}} min left",
+  "正在收尾中…": "Wrapping up…",
+  "已运行 {{minutes}} 分钟": "Running {{minutes}} min",
+  "停止": "Stop",
+  "已请求停止制作": "Stopping generation…",
+  "准备中…": "Preparing…"
 }

@@ -3025,5 +3025,11 @@
   "settings.providers.switch_to_use": "Kullan",
   "settings.providers.set_as_default_provider": "Test geçtikten sonra varsayılan sağlayıcı olarak ayarla",
   "obs.connection_details": "Bağlantı ayarları (port ve parola)",
-  "obs.auto_uses_connected_provider": "Yayın sonrası otomatik klip için Sağlayıcılar ve Modeller bölümündeki bağlı sağlayıcıyı kullanır."
+  "obs.auto_uses_connected_provider": "Yayın sonrası otomatik klip için Sağlayıcılar ve Modeller bölümündeki bağlı sağlayıcıyı kullanır.",
+  "约还需 {{minutes}} 分钟": "Yaklaşık {{minutes}} dk kaldı",
+  "正在收尾中…": "Tamamlanıyor…",
+  "已运行 {{minutes}} 分钟": "{{minutes}} dk sürüyor",
+  "停止": "Durdur",
+  "已请求停止制作": "Durdurma istendi",
+  "准备中…": "Hazırlanıyor…"
 }

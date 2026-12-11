@@ -3025,5 +3025,11 @@
   "settings.providers.switch_to_use": "切換使用",
   "settings.providers.set_as_default_provider": "測試通過後設為目前預設服務商",
   "obs.connection_details": "連線參數（連接埠與密碼）",
-  "obs.auto_uses_connected_provider": "沿用「服務商與模型」中目前已連線的服務商，下播後自動剪輯成片。"
+  "obs.auto_uses_connected_provider": "沿用「服務商與模型」中目前已連線的服務商，下播後自動剪輯成片。",
+  "约还需 {{minutes}} 分钟": "約還需 {{minutes}} 分鐘",
+  "正在收尾中…": "正在收尾中…",
+  "已运行 {{minutes}} 分钟": "已執行 {{minutes}} 分鐘",
+  "停止": "停止",
+  "已请求停止制作": "已請求停止製作",
+  "准备中…": "準備中…"
 }
