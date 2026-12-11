@@ -369,7 +369,9 @@ class MacOSWheelSigningTests(unittest.TestCase):
 
     def test_notarization_and_macos_job_timeouts_cover_cold_start_queue(self):
         helper_text = SIGN_HELPER_PATH.read_text(encoding="utf-8")
-        self.assertIn('--timeout "${APPLE_NOTARIZE_TIMEOUT:-60m}"', helper_text)
+        self.assertIn("--no-wait", helper_text)
+        self.assertIn("xcrun notarytool info", helper_text)
+        self.assertIn("${APPLE_NOTARIZE_TIMEOUT_SEC:-3600}", helper_text)
         self.assertNotIn("--timeout 20m", helper_text)
 
         wf_text = WORKFLOW_PATH.read_text(encoding="utf-8")

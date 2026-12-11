@@ -191,28 +191,26 @@ notarize_macos_artifact() {
         fi
     fi
 
-    echo "==> Submitting $(basename "$artifact_path") to Apple notarization service"
+    echo "==> Submitting $(basename "$artifact_path") to Apple notarization service (--no-wait + resilient polling)"
     local submit_output=""
     local submit_rc=0
-    set +e
-    submit_output="$(xcrun notarytool submit "$submit_path" \
-        --key "$APPLE_API_KEY_P8_PATH" \
-        --key-id "$APPLE_API_KEY_ID" \
-        --issuer "$APPLE_API_ISSUER_ID" \
-        --wait \
-        --timeout "${APPLE_NOTARIZE_TIMEOUT:-60m}" \
-        --output-format json 2>&1)"
-    submit_rc=$?
-    set -e
-
-    if [ -n "$tmp_dir" ]; then
-        rm -rf "$tmp_dir"
-    fi
-
     local parsed_id=""
     local parsed_status=""
-    local parsed_fields=""
-    parsed_fields="$(python3 -c '
+    local submit_attempt=1
+    local max_submit_attempts="${APPLE_NOTARIZE_SUBMIT_RETRIES:-3}"
+    while [ "$submit_attempt" -le "$max_submit_attempts" ]; do
+        set +e
+        submit_output="$(xcrun notarytool submit "$submit_path" \
+            --key "$APPLE_API_KEY_P8_PATH" \
+            --key-id "$APPLE_API_KEY_ID" \
+            --issuer "$APPLE_API_ISSUER_ID" \
+            --no-wait \
+            --output-format json 2>&1)"
+        submit_rc=$?
+        set -e
+
+        local parsed_fields=""
+        parsed_fields="$(python3 -c '
 import json, sys
 raw = sys.stdin.read()
 start = raw.find("{")
@@ -226,20 +224,85 @@ except Exception:
 print(data.get("id", ""))
 print(data.get("status", ""))
 ' <<< "$submit_output" || true)"
+        parsed_id="$(printf '%s\n' "$parsed_fields" | sed -n '1p')"
+        parsed_status="$(printf '%s\n' "$parsed_fields" | sed -n '2p')"
 
-    parsed_id="$(printf '%s\n' "$parsed_fields" | sed -n '1p')"
-    parsed_status="$(printf '%s\n' "$parsed_fields" | sed -n '2p')"
-
-    if [ "$submit_rc" -ne 0 ] || [ "$parsed_status" != "Accepted" ]; then
-        echo "ERROR: Apple notarization failed for $(basename "$artifact_path") (rc=$submit_rc, status=${parsed_status:-unknown})" >&2
-        echo "$submit_output" >&2
-        if [ -n "$parsed_id" ]; then
-            echo "==> Fetching Apple notarization log for submission $parsed_id" >&2
-            xcrun notarytool log "$parsed_id" \
-                --key "$APPLE_API_KEY_P8_PATH" \
-                --key-id "$APPLE_API_KEY_ID" \
-                --issuer "$APPLE_API_ISSUER_ID" >&2 || true
+        if [ "$submit_rc" -eq 0 ] && [ -n "$parsed_id" ]; then
+            break
         fi
+        if [ "$submit_attempt" -lt "$max_submit_attempts" ]; then
+            echo "WARN: notarytool submit attempt $submit_attempt/$max_submit_attempts failed (rc=$submit_rc); retrying in 15s..." >&2
+            sleep 15
+        fi
+        submit_attempt=$((submit_attempt + 1))
+    done
+
+    if [ -n "$tmp_dir" ]; then
+        rm -rf "$tmp_dir"
+    fi
+
+    if [ "$submit_rc" -ne 0 ] || [ -z "$parsed_id" ]; then
+        echo "ERROR: Apple notarization submit failed for $(basename "$artifact_path") (rc=$submit_rc)" >&2
+        echo "$submit_output" >&2
+        return 1
+    fi
+
+    echo "==> Submission $parsed_id accepted for processing; polling Apple notary status"
+    local timeout_sec="${APPLE_NOTARIZE_TIMEOUT_SEC:-3600}"
+    local poll_interval="${APPLE_NOTARIZE_POLL_INTERVAL_SEC:-20}"
+    local deadline=$(( $(date +%s) + timeout_sec ))
+    local info_output=""
+    local info_rc=0
+
+    while [ "$parsed_status" != "Accepted" ]; do
+        if [ "$parsed_status" = "Invalid" ] || [ "$parsed_status" = "Rejected" ]; then
+            break
+        fi
+        if [ "$(date +%s)" -ge "$deadline" ]; then
+            echo "ERROR: Apple notarization timed out after ${timeout_sec}s for $(basename "$artifact_path") (submission $parsed_id, last status=${parsed_status:-unknown})" >&2
+            break
+        fi
+        sleep "$poll_interval"
+        set +e
+        info_output="$(xcrun notarytool info "$parsed_id" \
+            --key "$APPLE_API_KEY_P8_PATH" \
+            --key-id "$APPLE_API_KEY_ID" \
+            --issuer "$APPLE_API_ISSUER_ID" \
+            --output-format json 2>&1)"
+        info_rc=$?
+        set -e
+        if [ "$info_rc" -ne 0 ]; then
+            echo "WARN: Transient notarytool info error for $parsed_id (rc=$info_rc); continuing poll..." >&2
+            continue
+        fi
+        local next_status=""
+        next_status="$(python3 -c '
+import json, sys
+raw = sys.stdin.read()
+start = raw.find("{")
+end = raw.rfind("}")
+if start == -1 or end == -1 or end < start:
+    sys.exit(0)
+try:
+    data = json.loads(raw[start:end + 1])
+except Exception:
+    sys.exit(0)
+print(data.get("status", ""))
+' <<< "$info_output" || true)"
+        if [ -n "$next_status" ]; then
+            parsed_status="$next_status"
+            echo "    [$(date +%H:%M:%S)] submission $parsed_id status: $parsed_status"
+        fi
+    done
+
+    if [ "$parsed_status" != "Accepted" ]; then
+        echo "ERROR: Apple notarization failed for $(basename "$artifact_path") (status=${parsed_status:-unknown}, submission $parsed_id)" >&2
+        [ -n "$info_output" ] && echo "$info_output" >&2
+        echo "==> Fetching Apple notarization log for submission $parsed_id" >&2
+        xcrun notarytool log "$parsed_id" \
+            --key "$APPLE_API_KEY_P8_PATH" \
+            --key-id "$APPLE_API_KEY_ID" \
+            --issuer "$APPLE_API_ISSUER_ID" >&2 || true
         return 1
     fi
 
