@@ -284,7 +284,30 @@ class ModelDownloadFailed(RuntimeError):
 def _is_network_error(error: BaseException) -> bool:
     if isinstance(error, (TimeoutError, ConnectionError)):
         return True
-    return type(error).__module__.startswith(_NETWORK_MODULES) and type(error).__name__ in _NETWORK_NAMES
+    mod = type(error).__module__
+    name = type(error).__name__
+    if mod.startswith(_NETWORK_MODULES) and name in _NETWORK_NAMES:
+        return True
+    if mod.startswith("urllib.error"):
+        if name == "HTTPError":
+            code = getattr(error, "code", None)
+            return code in (408, 429, 500, 502, 503, 504)
+        return name == "URLError"
+    if mod.startswith(("ssl", "http.client", "aiohttp")) and any(
+        tok in name.lower() for tok in ("ssl", "timeout", "connect", "remote", "incomplete", "client", "http")
+    ):
+        return True
+    if isinstance(error, OSError) and getattr(error, "errno", None) in {
+        errno.ECONNRESET,
+        errno.ECONNREFUSED,
+        errno.ECONNABORTED,
+        errno.ETIMEDOUT,
+        errno.EHOSTUNREACH,
+        errno.ENETUNREACH,
+        errno.EPIPE,
+    }:
+        return True
+    return False
 
 
 def download_failure_code(error: BaseException) -> str:
