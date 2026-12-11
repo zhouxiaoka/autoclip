@@ -179,7 +179,7 @@ test('StudioDownloadLink reveal button uses dedicated full-row class so card act
   assert.match(dlSrc, /className="studio-link studio-reveal-link"/)
   assert.match(dlSrc, /data-testid="reveal-in-folder-btn"/)
 
-  const css = read('src/features/studio/quick-output.css')
+  const css = read('src/features/studio/styles/quick-output-results.css')
   assert.match(css, /\.studio-output-card \.ac-card-actions > \.studio-reveal-link\s*\{[\s\S]*grid-column:\s*1 \/ -1/)
 })
 

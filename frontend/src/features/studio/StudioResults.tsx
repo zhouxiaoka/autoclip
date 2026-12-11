@@ -252,8 +252,14 @@ export default function StudioResults({ project, onReload }: { project: Project;
     etaPosted.current = attempt
     void studioApi.reportEta(project.id, initial).catch(() => undefined)
   }, [progress?.etaInitialMin, workspace.generation?.attempt_id, workspace.analysis?.run_id, project.id])
+  const observedActiveRun = useRef(false)
   useEffect(() => {
     const status = workspace.generation?.status
+    if (status === 'screening' || status === 'production' || status === 'rendering' || workspace.analysis?.status === 'running') {
+      observedActiveRun.current = true
+      return
+    }
+    if (!observedActiveRun.current) return
     if (status !== 'completed' && status !== 'partial') return
     const provider = workspace.generation?.provider || workspace.analysis?.provider
     const sourceMin = typeof sourceDuration === 'number' && sourceDuration > 0 ? sourceDuration / 60 : 0
@@ -266,7 +272,7 @@ export default function StudioResults({ project, onReload }: { project: Project;
     if (!(elapsed > 0)) return
     try { sessionStorage.setItem(storageKey, stamp) } catch { /* ignore */ }
     recordSuccess({ provider, source_min: sourceMin, elapsed_sec: elapsed })
-  }, [workspace.generation?.status, workspace.generation?.attempt_id, workspace.generation?.provider, workspace.generation?.created_at, workspace.analysis?.provider, workspace.analysis?.created_at, sourceDuration, project.id])
+  }, [workspace.generation?.status, workspace.generation?.attempt_id, workspace.generation?.provider, workspace.generation?.created_at, workspace.analysis?.status, workspace.analysis?.provider, workspace.analysis?.created_at, sourceDuration, project.id])
 
   const billable = Math.max(workspace.analysis?.billable_calls_before_failure || 0, workspace.generation?.billable_calls_before_failure || 0)
   const switchOptions = listSwitchModelOptions(aiSettings, {
@@ -350,8 +356,8 @@ export default function StudioResults({ project, onReload }: { project: Project;
     && (automatic ? genDone : (managed && (!hideLegacy || variants.length > 0)))
   return <div className="studio-results">
     <FailureHint active={liveFailure} project={project} />
-    {doneNote && <p className="studio-done-note" role="status">{t(noticeCopy(doneNote))}</p>}
-    {showFullImportTip && genDone && usedFirstWindow && <div className="studio-more-platform" role="status" data-testid="t2-full-import-tip">
+    {doneNote && <p className="studio-done-note ac-results-mist" role="status">{t(noticeCopy(doneNote))}</p>}
+    {showFullImportTip && genDone && usedFirstWindow && <div className="studio-more-platform ac-results-mist" role="status" data-testid="t2-full-import-tip">
       <p className="studio-muted">{t('配置没问题，可以重新导入全片')}</p>
       <div className="studio-actions">
         <Btn size="sm" variant="cta" onClick={() => { setShowFullImportTip(false); navigate('/') }}>{t('重新导入全片')}</Btn>
@@ -370,7 +376,7 @@ export default function StudioResults({ project, onReload }: { project: Project;
         {automatic && workspace.plan?.content_type === 'gameplay' && <GameplayReview key={project.id} projectId={project.id} variants={variants} drafts={workspace.drafts} />}
         {canRemake && <Btn size="sm" disabled={loading || workspace.analysis?.status === 'running'} onClick={() => openRemake(alreadyPlatforms.length ? alreadyPlatforms : [morePlatformId])}>{t('重做')}</Btn>}
         {!automatic && completedExportCount > 0 && <Btn size="sm" onClick={()=>setHistory(true)}>{t("导出记录")} <span className="ac-mono">{completedExportCount}</span></Btn>}</div>}>
-      {progress && <div className="ac-empty studio-processing">
+      {progress && <div className="ac-empty studio-processing ac-results-mist">
         <div className="studio-progress" role="progressbar" aria-busy={progress.indeterminate || undefined} aria-valuenow={progress.indeterminate ? undefined : progress.percent} aria-valuemin={progress.indeterminate ? undefined : 0} aria-valuemax={progress.indeterminate ? undefined : 100} aria-valuetext={t(progress.label)}>
           <div className="studio-progress-track"><div className={`studio-progress-fill${progress.indeterminate ? ' studio-progress-fill--busy' : ''}`} style={progress.indeterminate ? undefined : { width: `${progress.percent}%` }} /></div>
           <div className="studio-progress-meta"><span>{t(progress.label)}</span>{!progress.indeterminate && <span className="ac-mono">{progress.percent}%</span>}</div>

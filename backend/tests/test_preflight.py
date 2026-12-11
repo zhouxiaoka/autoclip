@@ -338,15 +338,24 @@ def test_i3b_planning_recommend_missing_duration_one_ffprobe_then_decode(tmp_pat
 @pytest.mark.real_media_probe
 @pytest.mark.own_whisper_status
 def test_i8_projects_process_endpoint_refuses_a_broken_project_source(tmp_path, monkeypatch):
-    """POST /projects/{id}/process (the for_project preflight): an unreadable on-disk source is a coded 422 and
+    """POST /projects/{id}/process (the preflight gate): an unreadable on-disk source is a coded 422 and
     processing is never started."""
     settings('subtitle'); asr(monkeypatch, 'ready')
-    from backend.api.v1 import processing
+    from backend.api.v1 import projects
     from backend.core.path_utils import get_project_raw_directory
+    from backend.pipeline import runner
     started = []
-    app = FastAPI(); app.include_router(processing.router)
-    app.dependency_overrides[processing.get_processing_service] = lambda: SimpleNamespace(process_project=lambda pid: started.append(pid) or {})
-    broken(get_project_raw_directory('p418') / 'input.mp4')
+    source = get_project_raw_directory('p418') / 'input.mp4'
+    broken(source)
+    fake_project = SimpleNamespace(
+        id='p418',
+        status=SimpleNamespace(value='pending'),
+        video_path=str(source),
+        processing_config={},
+    )
+    app = FastAPI(); app.include_router(projects.router, prefix='/projects')
+    app.dependency_overrides[projects.get_project_service] = lambda: SimpleNamespace(get=lambda pid: fake_project if pid == 'p418' else None)
+    monkeypatch.setattr(runner, 'submit_video_pipeline_task', lambda **kw: started.append(kw) or {'success': True})
     with TestClient(app, raise_server_exceptions=False) as client:
         r = client.post('/projects/p418/process')
     assert r.status_code == 422 and r.json()['detail']['code'] == 'source_unreadable', r.text

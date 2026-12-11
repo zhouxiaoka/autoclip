@@ -61,7 +61,8 @@ def test_draft_saved_with_caption_correction_fields_loads_without_keeping_them()
         assert key not in packaging
     cue = packaging['cues'][0]
     assert cue['text'] == '保留的字幕'
-    assert 'source_id' not in cue and 'source_text' not in cue and 'manually_edited' not in cue
+    assert cue['source_text'] == 'source line'
+    assert 'source_id' not in cue and 'manually_edited' not in cue
     with pytest.raises(ValidationError):
         Draft.model_validate({**payload, 'not_from_598': True})
 

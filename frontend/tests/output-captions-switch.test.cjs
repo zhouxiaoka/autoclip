@@ -56,7 +56,8 @@ const settingsMocks = {
   '../../services/api': { settingsApi },
   '../../i18n': { t: value => value },
   '../../ui': { Row, Btn: ({ children, onClick }) => h('button', { type: 'button', onClick }, children) },
-  antd: { Switch, message },
+  '../../ui/toast': { acToast: message },
+  antd: { Switch },
 }
 
 function loadModule(abs, mocks) {
@@ -112,6 +113,7 @@ function studioMocks(templates) {
   return {
     'react-i18next': { useTranslation() {} },
     '../../i18n': { t: (value, vars) => vars ? value.replace(/\{\{(\w+)\}\}/g, (_, key) => vars[key]) : value, getLocale: () => 'zh-CN' },
+    '../../ui/toast': { acToast: message },
     antd: { Select: () => null, Switch, message },
     'react-router-dom': { useNavigate: () => () => {} },
     '../../ui': {
@@ -142,6 +144,8 @@ function studioMocks(templates) {
     './pasteStart': { claimBackgroundWhisperInstall: () => false, importUrlKind: text => { try { const u = new URL(String(text||'').trim()); if (u.protocol!=='https:') return null; const h=u.hostname.toLowerCase(); if (h==='youtu.be'||h==='youtube.com'||h.endsWith('.youtube.com')) return 'youtube'; if (h==='b23.tv'||h==='bilibili.com'||h.endsWith('.bilibili.com')) return 'bilibili'; return null } catch { return null } }, isVideoFile: () => true, shouldArmAutostart: () => false, shouldAutoStart: () => false, shouldBackgroundInstallWhisper: () => false, UNDO_MS: 3000 },
     './importPreferencesStore': { readImportPreferences: () => null },
     './UrlPreview': { default: 'url-preview', shouldSuggestFirstWindow: () => false },
+    './SmartRangePicker': { default: () => null },
+    './smartRange': { defaultTimestampRange: () => ({ start: 0, end: 1800 }), extractUrlTimestampSec: () => null, formatRangeClock: () => '00:00' },
     './studio.css': {}, './quick-output.css': {},
     '../settings/OutputCaptionsSetting': captionsModule, '../settings/OutputBrandingSetting': { OutputBrandingSwitch: () => null },
   }

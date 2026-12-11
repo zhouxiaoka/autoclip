@@ -44,12 +44,14 @@ export default function EditorTopbar({
   busy,
   exportBusy,
   nleEnabled,
+  sourcePreviewMode = false,
   onBackOverview,
   onRenameTitle,
   onUndo,
   onRedo,
   onSaveNow,
   onExportMp4,
+  onExportCleanSource,
   onExportNle,
 }: {
   draft: Draft
@@ -59,12 +61,14 @@ export default function EditorTopbar({
   busy: string
   exportBusy: boolean
   nleEnabled: boolean
+  sourcePreviewMode?: boolean
   onBackOverview: () => void
   onRenameTitle: (nextTitle: string) => void
   onUndo: () => void
   onRedo: () => void
   onSaveNow: () => void
   onExportMp4: () => void
+  onExportCleanSource?: () => void
   onExportNle: () => void
 }) {
   const { theme, toggleTheme } = useTheme()
@@ -192,13 +196,21 @@ export default function EditorTopbar({
         <div className="studio-wb-export-split" ref={menuRef}>
           <button
             type="button"
-            className={`ac-btn ac-btn--sm ac-btn--cta studio-wb-export-main${nleEnabled ? ' has-caret' : ''}`}
+            className={`ac-btn ac-btn--sm ac-btn--cta studio-wb-export-main${(nleEnabled || onExportCleanSource) ? ' has-caret' : ''}`}
             disabled={!!busy || exportBusy}
-            onClick={() => { setMenuOpen(false); onExportMp4() }}
+            onClick={() => {
+              setMenuOpen(false)
+              if (sourcePreviewMode && onExportCleanSource) onExportCleanSource()
+              else onExportMp4()
+            }}
           >
-            {exportBusy ? t('正在导出…') : t('导出 MP4')}
+            {exportBusy
+              ? t('正在导出…')
+              : sourcePreviewMode && onExportCleanSource
+                ? t('studio.clean_export.editor_cta')
+                : t('导出 MP4')}
           </button>
-          {nleEnabled && (
+          {(nleEnabled || onExportCleanSource) && (
             <button
               type="button"
               className="ac-btn ac-btn--sm ac-btn--cta studio-wb-export-caret"
@@ -210,7 +222,7 @@ export default function EditorTopbar({
               <CaretIcon />
             </button>
           )}
-          {menuOpen && nleEnabled && (
+          {menuOpen && (nleEnabled || onExportCleanSource) && (
             <div className="studio-wb-export-menu" role="menu">
               <button
                 type="button"
@@ -221,16 +233,34 @@ export default function EditorTopbar({
                 <b>{t('导出并保存 MP4')}</b>
                 <span>{t('渲染最新修改并直接保存到本地')}</span>
               </button>
-              <div className="studio-wb-export-sep" />
-              <button
-                type="button"
-                role="menuitem"
-                className="studio-wb-export-item"
-                onClick={() => { setMenuOpen(false); onExportNle() }}
-              >
-                <b>{t('studio.nle.modeNle')}</b>
-                <span>{t('剪映 / CapCut / Final Cut / Premiere / DaVinci')}</span>
-              </button>
+              {onExportCleanSource && (
+                <>
+                  <div className="studio-wb-export-sep" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="studio-wb-export-item"
+                    onClick={() => { setMenuOpen(false); onExportCleanSource() }}
+                  >
+                    <b>{t('studio.clean_export.editor_cta')}</b>
+                    <span>{t('studio.clean_export.menu_desc')}</span>
+                  </button>
+                </>
+              )}
+              {nleEnabled && (
+                <>
+                  <div className="studio-wb-export-sep" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="studio-wb-export-item"
+                    onClick={() => { setMenuOpen(false); onExportNle() }}
+                  >
+                    <b>{t('studio.nle.modeNle')}</b>
+                    <span>{t('剪映 / CapCut / Final Cut / Premiere / DaVinci')}</span>
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>

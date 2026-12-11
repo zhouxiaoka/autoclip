@@ -1,0 +1,372 @@
+/* AutoClip Studio Workbench — Transport, Trim Dock & Scene Timeline */
+
+.studio-wb-transport {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.studio-wb-transport-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.studio-wb-play-btn {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--ac-cta-bg);
+  color: var(--ac-cta-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+}
+
+.studio-wb-play-btn:hover { opacity: 0.88; }
+
+.studio-wb-timecode {
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--ac-ink);
+}
+
+.studio-wb-timecode span {
+  color: var(--ac-muted);
+}
+
+.studio-wb-scene-track {
+  position: relative;
+  height: 48px;
+  display: flex;
+  gap: 3px;
+  align-items: stretch;
+  cursor: pointer;
+}
+
+.studio-wb-scene-block {
+  position: relative;
+  min-width: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--ac-line);
+  background: var(--ac-bg);
+  padding: 5px 9px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.studio-wb-scene-block:hover {
+  border-color: var(--ac-muted);
+}
+
+.studio-wb-scene-block.is-selected {
+  border-color: var(--ac-accent);
+  background: color-mix(in srgb, var(--ac-accent) 10%, var(--ac-bg));
+}
+
+.studio-wb-scene-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ac-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.studio-wb-trim-handle {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  width: 6px;
+  border-radius: 3px;
+  background: var(--ac-muted);
+  opacity: 0;
+  cursor: ew-resize;
+  z-index: 4;
+  transition: opacity 120ms ease, background 120ms ease;
+}
+
+.studio-wb-trim-handle--left { left: 2px; }
+.studio-wb-trim-handle--right { right: 2px; }
+
+.studio-wb-scene-block:hover .studio-wb-trim-handle,
+.studio-wb-scene-block.is-selected .studio-wb-trim-handle {
+  opacity: 0.65;
+}
+
+.studio-wb-trim-handle:hover {
+  opacity: 1 !important;
+  background: var(--ac-accent);
+}
+
+.studio-wb-playhead {
+  position: absolute;
+  top: 15px;
+  bottom: -2px;
+  width: 1.5px;
+  background: var(--ac-accent);
+  pointer-events: none;
+  z-index: 12;
+}
+
+.studio-wb-playhead::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -3.5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ac-accent);
+}
+
+/* QuickTime-grade Single-Track Trim & Split Dock */
+.studio-wb-trim-dock {
+  flex: none;
+  margin: 0 20px 16px;
+  padding: 12px 16px 14px;
+  border-radius: 16px;
+  background: var(--ac-card);
+  border: 1px solid var(--ac-line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.studio-wb-nudge-btn {
+  appearance: none;
+  border: 1px solid var(--ac-line);
+  background: var(--ac-bg);
+  color: var(--ac-sub);
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+
+.studio-wb-nudge-btn:hover {
+  border-color: var(--ac-muted);
+  color: var(--ac-ink);
+}
+
+.studio-wb-trim-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  height: 40px;
+}
+
+.studio-wb-export-track {
+  appearance: none;
+  width: 100%;
+  height: 34px;
+  margin: 0;
+  border: 1px solid var(--ac-line);
+  border-radius: 8px;
+  direction: ltr;
+  background: linear-gradient(to right,
+    color-mix(in srgb, var(--ac-accent) 30%, var(--ac-bg)) var(--studio-export-progress),
+    var(--ac-bg) var(--studio-export-progress));
+  cursor: ew-resize;
+}
+
+.studio-wb-export-track::-webkit-slider-thumb {
+  appearance: none;
+  width: 8px;
+  height: 28px;
+  border-radius: 3px;
+  background: var(--ac-ink);
+}
+
+.studio-wb-export-track::-moz-range-thumb {
+  width: 8px;
+  height: 28px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--ac-ink);
+}
+
+.studio-wb-export-track:focus-visible {
+  outline: 1px solid var(--ac-accent);
+  outline-offset: 1px;
+}
+
+.studio-wb-source-buf {
+  appearance: none;
+  flex: none;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px dashed var(--ac-line);
+  background: color-mix(in srgb, var(--ac-ink) 3%, transparent);
+  color: var(--ac-sub);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+
+.studio-wb-source-buf:hover {
+  border-color: #f59e0b;
+  color: var(--ac-ink);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.studio-wb-trim-dock .studio-wb-scene-track {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px;
+  display: flex;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--ac-bg);
+  border: 1px solid var(--ac-line);
+  user-select: none;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+.studio-wb-trim-dock .studio-wb-scene-block {
+  position: relative;
+  height: 100%;
+  min-width: 24px;
+  border-radius: 7px;
+  border: 1.5px solid color-mix(in srgb, var(--ac-accent) 45%, var(--ac-line));
+  background: color-mix(in srgb, var(--ac-accent) 12%, var(--ac-card));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  overflow: hidden;
+}
+
+.studio-wb-trim-dock .studio-wb-scene-block.is-selected {
+  border-color: var(--ac-accent);
+  background: color-mix(in srgb, var(--ac-accent) 18%, var(--ac-card));
+}
+
+.studio-wb-trim-dock .studio-wb-scene-label {
+  font-size: 11px;
+  color: var(--ac-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.studio-wb-trim-dock .studio-wb-trim-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  cursor: ew-resize;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.studio-wb-trim-dock .studio-wb-trim-handle--left { left: 0; }
+.studio-wb-trim-dock .studio-wb-trim-handle--right { right: 0; }
+
+.studio-wb-trim-dock .studio-wb-trim-handle.is-outer {
+  background: #f59e0b;
+  width: 11px;
+}
+
+.studio-wb-trim-dock .studio-wb-trim-handle.is-outer::after {
+  content: "";
+  width: 2px;
+  height: 14px;
+  border-radius: 2px;
+  background: #18181a;
+}
+
+.studio-wb-trim-dock .studio-wb-trim-handle--left.is-outer { border-radius: 6px 0 0 6px; }
+.studio-wb-trim-dock .studio-wb-trim-handle--right.is-outer { border-radius: 0 6px 6px 0; }
+
+.studio-wb-trim-tip {
+  position: absolute;
+  top: -28px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #f59e0b;
+  color: #111;
+  font-size: 11px;
+  font-weight: 700;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.studio-wb-trim-tip--start { left: 4px; }
+.studio-wb-trim-tip--end { right: 4px; }
+
+.studio-wb-trim-dock .studio-wb-playhead {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ac-ink);
+  z-index: 8;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.45);
+}
+
+.studio-wb-trim-dock .studio-wb-playhead:active {
+  cursor: grabbing;
+}
+
+.studio-wb-trim-dock .studio-wb-playhead::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ac-ink);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+/* Translucent trimmed-out mask while dragging gold handles */
+.studio-wb-trim-mask {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--ac-ink) 22%, transparent);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.studio-wb-trim-mask--left {
+  left: 0;
+  border-radius: 7px 0 0 7px;
+}
+
+.studio-wb-trim-mask--right {
+  right: 0;
+  border-radius: 0 7px 7px 0;
+}
+
+.studio-wb-scene-block.is-trimming .studio-wb-trim-handle {
+  z-index: 3;
+}

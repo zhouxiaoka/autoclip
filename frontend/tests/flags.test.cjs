@@ -51,6 +51,7 @@ const DEFAULT_ON = [
   'mcp_v2_tools',
   'chatgpt_subscription_v1',
   'studio_nle_export_v1',
+  'studio_one_click_launcher_v1',
 ]
 
 test('build defaults: off except the 1.5.7 default-on features', () => {

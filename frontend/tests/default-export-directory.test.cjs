@@ -28,7 +28,9 @@ function mocks() {
     '@tauri-apps/api/core': { invoke },
     '../../i18n': { t: key => key }, '../i18n': { t: key => key },
     '../../ui': { Row, Btn }, '../ui': { Row, Btn, Section: ({ children }) => h('div', null, children), Segmented: () => null, Icon: {} },
-    antd: { Switch: () => null, message: { info() {}, warning() {}, error() {}, success() {} } },
+    '../ui/toast': { acToast: { info() {}, warning() {}, error() {}, success() {} } },
+    '../../ui/toast': { acToast: { info() {}, warning() {}, error() {}, success() {} } },
+    antd: { Switch: () => null },
   }
 }
 function setting() { return loadTs('ExportDirectorySetting.tsx', mocks()).default }
@@ -46,11 +48,18 @@ function settingsPage() {
     '../ui': { ...baseMocks['../ui'], Icon: { Back: () => null } },
     '../analytics/experience': { trackExperience() {} },
     'react-router-dom': { useLocation: () => dom.location, useNavigate: () => () => {} },
-    '../services/api': { settingsApi: { getPrivacy: async () => ({ crash_reports: false }) }, diagnosticsApi: { consent: async () => ({ diagnostics: false, media: false, full_original: false }) } },
+    '../services/api': {
+      settingsApi: {
+        getPrivacy: async () => ({ crash_reports: false }),
+        getLabs: async () => ({ automotion_enabled: false, style_clone_enabled: false, labs_ui_forced: false }),
+      },
+      diagnosticsApi: { consent: async () => ({ diagnostics: false, media: false, full_original: false }) },
+    },
     '../features/settings/AIModelSettings': nil, '../features/settings/OutputBrandingSetting': branding,
     '../features/settings/OutputCaptionsSetting': nil, '../components/FeedbackDialog': nil,
     '../components/PublishSettings': nil, '../utils/desktopMode': { isDesktopMode: async () => true },
     '../utils/externalLinks': { openExternalLink() {} }, '../analytics/posthog': { isAnalyticsEnabled: () => false, setAnalyticsEnabled() {} },
+    '../analytics/flags': { useFlag: () => false },
     '../analytics/lifecycle': { getRuntimeInfo: () => ({ version: '1.6.0' }) },
     '../desktop/sentry': { isCrashReportsEnabled: () => false, setCrashReportsEnabled() {} },
     '../features/studio/keepAwake': { isKeepAwakeEnabled: () => false, getKeepAwakeController: () => ({ onEnabledChange() {} }) },
@@ -60,6 +69,7 @@ function settingsPage() {
     '../context/ThemeContext': { useTheme: () => ({ theme: 'light', setTheme() {} }) },
     '../features/settings/FlagOverrides': { ...nil, flagOverridesVisible: () => false },
     '../features/settings/ObsSettings': nil, '../features/settings/ImportPreferenceSettings': nil,
+    '../features/settings/LabsSettings': nil,
     '../features/settings/ExportDirectorySetting': { default: setting() },
   }
   const file = path.resolve(__dirname, '../src/pages/SettingsPage.tsx')

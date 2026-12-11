@@ -343,11 +343,18 @@ test('#403 after an offline failure the slow polls continue the wait by themselv
   assert.ok(reads > before)
 })
 
-test('#404 prompt: background installing stays hidden, background failed / timeout / offline are shown with retry', async () => {
+test('prompt: silent background warmup stays hidden even on failure; user-triggered failure / timeout / offline are shown with retry', async () => {
   const host = document.createElement('div'); const root = dom.createRoot(host)
   const show = async state => { await act(async () => { root.render(React.createElement(Prompt, { state, busy: false, onInstall() {}, onRetry() {}, onContinue() {}, navigate() {} })) }); return host }
-  assert.equal((await show({ phase: 'installing', percent: 10, background: true })).querySelector('[role=alertdialog]'), null)
-  for (const state of [{ phase: 'failed', percent: null, background: true }, { phase: 'timeout', percent: null, background: true }, { phase: 'failed', percent: null, background: true, offline: true }]) {
+  for (const state of [
+    { phase: 'installing', percent: 10, background: true },
+    { phase: 'failed', percent: null, background: true },
+    { phase: 'timeout', percent: null, background: true },
+    { phase: 'failed', percent: null, background: true, offline: true },
+  ]) {
+    assert.equal((await show(state)).querySelector('[role=alertdialog]'), null, JSON.stringify(state))
+  }
+  for (const state of [{ phase: 'failed', percent: null }, { phase: 'timeout', percent: null }, { phase: 'failed', percent: null, offline: true }]) {
     const view = await show(state)
     assert.ok(view.querySelector('[role=alertdialog]'), JSON.stringify(state))
     assert.ok([...view.querySelectorAll('button')].some(b => b.textContent === '重试'), JSON.stringify(state))
@@ -1500,6 +1507,8 @@ function mount({ readiness, importImpl, dropZone = false, autostart = false, spe
     './pasteStart': { claimBackgroundWhisperInstall: () => false, importUrlKind: text => /^https:/.test(text || '') ? 'youtube' : null, isVideoFile: () => true, shouldArmAutostart: () => false, shouldAutoStart: () => false, shouldBackgroundInstallWhisper: () => false, UNDO_MS: 3000, ...pasteStart },
     './importPreferencesStore': { readImportPreferences: () => null },
     './UrlPreview': { default: 'url-preview', shouldSuggestFirstWindow: () => false },
+    './SmartRangePicker': { default: () => null },
+    './smartRange': { defaultTimestampRange: () => ({ start: 0, end: 1800 }), extractUrlTimestampSec: () => null, formatRangeClock: () => '00:00' },
     './studio.css': {}, './quick-output.css': {},
     '../settings/OutputCaptionsSetting': { OutputCaptionsSwitch: () => null }, '../settings/OutputBrandingSetting': { OutputBrandingSwitch: () => null },
   }
@@ -1793,11 +1802,12 @@ test('#353: the readiness list install button runs through the one recovery cont
   const clock = fakeClock()
   const installs = []
   let report = check('whisper_not_installed', { repair: 'install_whisper' })
-  const view = await render({ clock, readiness: async () => report,
+  const view = await render({ clock, dropZone: true, readiness: async () => report,
     speech: { installRuntime: async () => { installs.push('runtime'); report = check('whisper_installing'); return {} }, getRuntimeStatus: async () => ({ status: 'installing', progress: 30 }) },
     importImpl: async () => ({ project_id: 'p' }) })
-  const listButton = [...view.host.querySelectorAll('button')].find(b => b.textContent === '安装 Whisper')
-  assert.ok(listButton, 'readiness list offers install')
+  await dropFile(view.host, 'talk.mp4')
+  const listButton = view.host.querySelector('[data-testid="calm-asr-local-btn"]') || [...view.host.querySelectorAll('button')].find(b => b.textContent === '一键安装' || b.textContent === '安装 Whisper')
+  assert.ok(listButton, 'on-demand ASR choice card offers local install')
   await act(async () => { listButton.click() }); await act(async () => {}); await act(async () => {})
   assert.deepEqual(installs, ['runtime'])
   await clock.advance(2000)
@@ -1814,7 +1824,7 @@ test('#370: 下载转写模型 from the list without 生成成片 does not send 
     speech: { getModels: async () => [{ name: 'small', status: 'downloading', downloadProgress: 50 }], downloadModel: async model => { report = check('whisper_model_downloading', { model }); return {} } },
     importImpl: async body => { imports.push(body); return { project_id: 'p' } } })
   await dropFile(view.host, 'talk.mp4')
-  const listButton = [...view.host.querySelectorAll('button')].find(b => b.textContent === '下载转写模型')
+  const listButton = view.host.querySelector('[data-testid="calm-asr-local-btn"]') || [...view.host.querySelectorAll('button')].find(b => b.textContent === '一键安装' || b.textContent === '下载转写模型')
   assert.ok(listButton)
   await act(async () => { listButton.click() }); await act(async () => {}); await act(async () => {})
   await clock.advance(2000)
@@ -1847,7 +1857,7 @@ test('#371: link_import_without_whisper background install runs through the cont
   act(() => view.root.unmount())
 })
 
-test('#404: a background install that fails is shown (no longer hidden) with a retry that installs again', async () => {
+test('silent background warmup failure does not pop up premature Whisper error card before user clicks Install', async () => {
   const clock = fakeClock()
   let report = check('whisper_not_installed', { repair: 'install_whisper' })
   const installs = []
@@ -1860,13 +1870,7 @@ test('#404: a background install that fails is shown (no longer hidden) with a r
   assert.equal(view.host.querySelector('[role=alertdialog]'), null, 'running: inline')
   runtime = { status: 'error' }
   await clock.advance(2000); await act(async () => {}); await act(async () => {})
-  const dialog = view.host.querySelector('[role=alertdialog]')
-  assert.ok(dialog, 'failed background install is shown')
-  assert.match(dialog.textContent, /安装或模型下载失败/)
-  const retry = [...dialog.querySelectorAll('button')].find(b => b.textContent === '重试')
-  assert.ok(retry, 'retry entry')
-  await act(async () => { retry.click() }); await act(async () => {}); await act(async () => {})
-  assert.deepEqual(installs, ['runtime', 'runtime'], 'retry installs again')
+  assert.equal(view.host.querySelector('[role=alertdialog]'), null, 'background warmup failure stays suppressed')
   act(() => view.root.unmount())
 })
 

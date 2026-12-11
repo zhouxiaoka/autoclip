@@ -131,7 +131,7 @@ export const studioApi = {
   /* the install-recovery probe (probeConfig: one attempt, READINESS_TIMEOUT_MS, the round's
 signal); every HTTP answer (even a 500) is seen. */
   readinessProbe: (signal: AbortSignal): Promise<ImportReadiness> => api.get('/studio/readiness', probeConfig(signal)),
-  capabilities: (): Promise<{ visual_analysis: boolean; visual_model: string }> => api.get('/studio/capabilities'),
+  capabilities: (): Promise<{ visual_analysis: boolean; visual_model: string; languages?: string[]; output_languages?: import('./types').OutputLanguageSpec[] }> => api.get('/studio/capabilities'),
   platformStrategies: (): Promise<{ strategies: PlatformStrategySummary[] }> => api.get('/studio/platform-strategies'),
   retryOutputVariant: (pid: string, variantId: string): Promise<OutputVariant> =>
     // #419: the one retry command. The backend validates the parent and returns the attempt receipt;
@@ -154,6 +154,7 @@ signal); every HTTP answer (even a 500) is seen. */
   updateExportPost: (pid: string, jobId: string, post: PostCopy): Promise<PostCopy> => observeStudioOperation('studio_post_save', () => api.put(`/studio/${pid}/jobs/${jobId}/post`, post), undefined, workflow.context(pid)),
   variantKit: (pid: string, variantId: string) => `${api.defaults.baseURL}/studio/${pid}/output-variants/${variantId}/kit`,
   updateVariantPost: (pid: string, variantId: string, post: PostCopy): Promise<PostCopy> => observeStudioOperation('studio_post_save', () => api.put(`/studio/${pid}/output-variants/${variantId}/post`, post), undefined, workflow.context(pid)),
+  regenerateVariantPost: (pid: string, variantId: string, body: { language?: string; target_languages?: string[]; ui_locale?: string }): Promise<PostCopy> => observeStudioOperation('studio_post_save', () => api.post(`/studio/${pid}/output-variants/${variantId}/post/regenerate`, body), undefined, workflow.context(pid)),
   variantCoverDesign: (pid: string, variantId: string): Promise<CoverView> => api.get(`/studio/${pid}/output-variants/${variantId}/cover/design`),
   redesignVariantCover: (pid: string, variantId: string, body?: { title?: string; design: CoverDesign; allow_reference_once?: boolean }): Promise<NonNullable<OutputVariant['cover_job']>> => observeStudioOperation('studio_cover_redesign', () => api.post(`/studio/${pid}/output-variants/${variantId}/cover/regenerate`, body), (job: NonNullable<OutputVariant['cover_job']>, props) => {
     workflow.watch('studio-cover', job.job_id, pid, undefined, props)
@@ -209,6 +210,18 @@ signal); every HTTP answer (even a 500) is seen. */
   create: (pid: string, clip_ids: string[], title: string, reuse_existing = false): Promise<Draft> => observeStudioOperation('studio_draft_create', () => api.post(`/studio/${pid}/drafts`, { clip_ids, title, reuse_existing }), undefined, {...workflow.context(pid), source_type: 'content_clip'}),
   eventDraft: (pid: string, id: string): Promise<Draft> => observeStudioOperation('studio_draft_create', () => api.post(`/studio/${pid}/events/${id}/draft`), undefined, {...workflow.context(pid), source_type: 'visual_event'}),
   save: (pid: string, draft: Draft): Promise<Draft> => observeStudioOperation('studio_draft_save', () => api.put(`/studio/${pid}/drafts/${draft.id}`, draft), undefined, { ...workflow.context(pid), ...draftProperties(draft) }),
+  applyCaptionStyle: (
+    pid: string,
+    body: {
+      source_draft_id?: string
+      caption_appearance?: Draft['caption_appearance']
+      subtitle_mode?: Draft['subtitle_mode']
+      subtitles?: boolean
+      strip_caption_punctuation?: boolean
+      draft_ids?: string[]
+    },
+  ): Promise<{ updated_count: number; updated_draft_ids: string[]; drafts: Draft[] }> =>
+    api.post(`/studio/${pid}/apply-caption-style`, body),
   duplicate: (pid: string, draft: Draft, title: string, language: Language): Promise<Draft> => observeStudioOperation('studio_draft_duplicate', () => api.post(`/studio/${pid}/drafts/${draft.id}/duplicate`, { draft, title, language }), undefined, { ...workflow.context(pid), ...draftProperties(draft) }),
   rewrite: (pid: string, draft: Draft, instruction: string): Promise<Draft> => observeStudioOperation('studio_rewrite', () => api.post(`/studio/${pid}/rewrite`, { draft, instruction }, { timeout: 310000 }), undefined, { ...workflow.context(pid), ...draftProperties(draft) }),
   hookVariants: (pid: string, draft: Draft): Promise<HookPackage> => api.post(`/studio/${pid}/hook-variants`, draft, { timeout: 120000 }),
@@ -218,10 +231,12 @@ signal); every HTTP answer (even a 500) is seen. */
     api.post(`/studio/${pid}/drafts/${draftId}/export-nle`, body, { timeout: 60000 }),
   nleDownloadPath: (pid: string, artifactId: string) => `/studio/${encodeURIComponent(pid)}/nle/${encodeURIComponent(artifactId)}`,
   nleDownloadUrl: (pid: string, artifactId: string) => `${api.defaults.baseURL}/studio/${encodeURIComponent(pid)}/nle/${encodeURIComponent(artifactId)}`,
-  export: (pid: string, draft: string, revision: number, settings?: Partial<Draft>, variantId?: string): Promise<RenderJob> => observeStudioOperation('studio_export', () => api.post(`/studio/${pid}/drafts/${draft}/export`, { revision, ...(variantId ? { variant_id: variantId } : {}) }), (job: RenderJob, props) => workflow.watch('studio-export', job.job_id, pid, undefined, { ...props, ...workflow.context(pid, job.job_id) }), { ...workflow.context(pid), ...draftProperties(settings) }),
+  export: (pid: string, draft: string, revision: number, settings?: Partial<Draft>, variantId?: string, opts?: { cleanSource?: boolean }): Promise<RenderJob> => observeStudioOperation('studio_export', () => api.post(`/studio/${pid}/drafts/${draft}/export`, { revision, ...(variantId ? { variant_id: variantId } : {}), ...(opts?.cleanSource ? { clean_source: true } : {}) }), (job: RenderJob, props) => workflow.watch('studio-export', job.job_id, pid, undefined, { ...props, ...workflow.context(pid, job.job_id) }), { ...workflow.context(pid), ...draftProperties(settings) }),
   cancel: (pid: string): Promise<{ cancelled: boolean; stopped_active: boolean }> => api.post(`/studio/${pid}/cancel`),
   thumbnail: (pid: string, draft: string, revision: number, job?: string) => `${api.defaults.baseURL}/studio/${pid}/drafts/${draft}/thumbnail?revision=${revision}${job ? `&job_id=${job}` : ''}`,
   frame: (pid: string, at: number) => `${api.defaults.baseURL}/studio/${pid}/frame?t=${Math.max(0, Math.round(at * 10) / 10)}`,
   video: (pid: string, jid: string, download = false) => `${api.defaults.baseURL}/studio/${pid}/exports/${jid}/video${download ? '?download=true' : ''}`,
+  cleanVideo: (pid: string, draftId: string, download = true) => `${api.defaults.baseURL}/studio/${encodeURIComponent(pid)}/drafts/${encodeURIComponent(draftId)}/clean-video${download ? '?download=true' : ''}`,
+  draftSrt: (pid: string, draftId: string) => `${api.defaults.baseURL}/studio/${encodeURIComponent(pid)}/drafts/${encodeURIComponent(draftId)}/subtitles.srt`,
 }
 export { errorText, errorCode } from './errorText'

@@ -1,15 +1,14 @@
 import { t } from '../i18n'
 import { useTranslation } from 'react-i18next'
 import { useState, useEffect, useRef } from 'react'
-import { 
-  Layout, 
-  Typography, 
-  Select, 
-  Spin, 
-  message 
+import {
+  Layout,
+  Typography,
+  Select,
 } from 'antd'
 import { useNavigate } from 'react-router-dom'
 import ProjectCard from '../components/ProjectCard'
+import '../components/ProjectCardProgress.css'
 import CreativeImport from '../features/studio/CreativeImport'
 import { needsImportConfirmation } from '../features/studio/importRouting'
 import FirstRunSetup from '../features/settings/FirstRunSetup'
@@ -23,7 +22,7 @@ import { syncFollowingCover } from '../features/settings/modelDefaults'
 import { recommendTimelineReplacement } from '../features/settings/timelineReplacement'
 import { analysisProviderId, listSwitchModelOptions, usableConnectionCount } from '../features/studio/switchModelOptions'
 import { studioApi } from '../features/studio/api'
-import { Btn } from '../ui'
+import { Btn, Icon, SkeletonGrid, acToast } from '../ui'
 import { useSimpleProgressStore } from '../stores/useSimpleProgressStore'
 import { Project, useProjectStore } from '../store/useProjectStore'
 import { useProjectPolling } from '../hooks/useProjectPolling'
@@ -104,7 +103,7 @@ export default function HomePage() {
       const safeProjects = Array.isArray(projects) ? projects : []
       setProjects(safeProjects)
     } catch (error) {
-      message.error(t("加载项目失败"))
+      acToast.error(t("加载项目失败"))
       console.error('Load projects error:', error)
       // 如果API调用失败，设置空数组
       setProjects([])
@@ -117,9 +116,9 @@ export default function HomePage() {
     try {
       await projectApi.deleteProject(id)
       deleteProject(id)
-      message.success(t("项目删除成功"))
+      acToast.success(t("项目删除成功"))
     } catch (error) {
-      message.error(t("删除项目失败"))
+      acToast.error(t("删除项目失败"))
       console.error('Delete project error:', error)
     }
   }
@@ -149,7 +148,7 @@ export default function HomePage() {
     const nextModel = choice || recommendTimelineReplacement(aiSettings)
     const project = projects.find(item => item.id === projectId)
     if (!aiSettings || !nextModel || !project) {
-      message.error(t("重试失败，请稍后再试"))
+      acToast.error(t("重试失败，请稍后再试"))
       return
     }
     const managed = !!(project.settings?.smart_import || project.processing_config?.smart_import)
@@ -169,13 +168,13 @@ export default function HomePage() {
       else await projectApi.retryProcessing(projectId)
       await handleRetryProject()
     } catch (error) {
-      message.error(t("重试失败，请稍后再试"))
+      acToast.error(t("重试失败，请稍后再试"))
       console.error('Switch model and retry error:', error)
     }
   }
 
   const handleRetryProject = async () => {
-    message.success(t("已开始重试处理项目"))
+    acToast.success(t("已开始重试处理项目"))
     try {
       await refreshNow()
     } catch (error) {
@@ -189,7 +188,7 @@ export default function HomePage() {
       await startExampleProject(navigate)
       void loadProjects().catch(() => undefined)
     } catch (error) {
-      message.error(t("示例项目暂时不可用"))
+      acToast.error(t("示例项目暂时不可用"))
       console.error('Example project error:', error)
     } finally {
       setExampleBusy(false)
@@ -199,7 +198,7 @@ export default function HomePage() {
   const handleProjectCardClick = (project: Project) => {
     // 导入中状态的项目不能点击进入详情页
     if (project.status === 'pending' && !project.settings?.smart_import && !project.processing_config?.smart_import) {
-      message.warning(t("项目正在导入中，请稍后再查看详情"))
+      acToast.warning(t("项目正在导入中，请稍后再查看详情"))
       return
     }
     
@@ -233,7 +232,7 @@ export default function HomePage() {
       else await projectApi.retryProcessing(project.id)
       await handleRetryProject()
     } catch {
-      message.error(t('重试失败，请稍后再试'))
+      acToast.error(t('重试失败，请稍后再试'))
     } finally {
       setResumingId('')
     }
@@ -244,7 +243,7 @@ export default function HomePage() {
       minHeight: '100vh',
       background: 'var(--ac-bg)'
     }}>
-      <Content className="ac-home-content" style={{ padding: '40px 56px 56px', position: 'relative' }}>
+      <Content className="ac-home-content" style={{ padding: '28px 56px 56px', position: 'relative' }}>
         <div style={{ maxWidth: '1200px', margin: '0 auto', position: 'relative' }}>
           {liveFailure && <FailureHint active project={liveFailure} />}
           <FirstRunSetup onStatus={setSetupNeeded} openRequest={setupRequest} />
@@ -264,8 +263,8 @@ export default function HomePage() {
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'baseline',
-              marginTop: '56px',
-              marginBottom: '22px'
+              marginTop: '32px',
+              marginBottom: '20px'
             }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: '12px' }}>
                 <Title
@@ -283,12 +282,17 @@ export default function HomePage() {
                 alignItems: 'center'
               }}>
                 <Select
+                  className="ac-status-filter-select"
                   placeholder={t("全部状态")}
                   value={statusFilter}
                   onChange={setStatusFilter}
                   variant="borderless"
                   style={{ minWidth: '120px', fontSize: '13px' }}
-                  suffixIcon={<span style={{ color: 'var(--ac-muted)', fontSize: '10px' }}>⌄</span>}
+                  suffixIcon={
+                    <span className="ac-status-filter-caret" aria-hidden="true">
+                      <Icon.ChevronDown size={14} />
+                    </span>
+                  }
                   allowClear
                 >
                   <Option value="all">{t("全部状态")}</Option>
@@ -302,16 +306,7 @@ export default function HomePage() {
             {/* 项目列表内容 */}
              <div aria-busy={loading || undefined}>
                {showProjectListLoading ? (
-                 <div style={{
-                   textAlign: 'center',
-                   padding: '72px 0',
-                   background: 'var(--ac-card)',
-                   borderRadius: '16px',
-                   border: '1px solid var(--ac-line)'
-                 }}>
-                   <Spin size="large" />
-                   <div style={{ marginTop: '18px', color: 'var(--ac-muted)', fontSize: '14px' }}>{t("正在加载项目列表…")}</div>
-                 </div>
+                 <SkeletonGrid count={3} variant="project" ariaLabel={t("正在加载项目列表…")} />
                ) : filteredProjects.length === 0 ? (
                  projects.length === 0 ? (
                    /* 空态按 DESIGN.md：一句话 + 一件可做的事。示例项目不需要 Key，先看效果再导入自己的视频。 */

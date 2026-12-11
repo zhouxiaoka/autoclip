@@ -1,0 +1,192 @@
+/* Export Dialog — MP4 vs. Native NLE Project Export */
+
+.wb-export-dialog {
+  width: min(540px, calc(100vw - 32px));
+}
+
+.wb-nle {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wb-nle__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--ac-surface, var(--ac-bg));
+  border: 1px solid var(--ac-line-2);
+  font-size: 12px;
+  color: var(--ac-sub);
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-nle__dot {
+  opacity: 0.45;
+}
+
+.wb-nle__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wb-nle__card {
+  appearance: none;
+  font: inherit;
+  text-align: left;
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ac-line);
+  background: var(--ac-card);
+  color: var(--ac-ink);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.wb-nle__card:hover:not(:disabled) {
+  border-color: var(--ac-sub);
+}
+
+.wb-nle__card.is-active {
+  border-color: var(--ac-accent);
+  background: color-mix(in srgb, var(--ac-accent) 6%, var(--ac-card));
+}
+
+.wb-nle__card:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.wb-nle__radio {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ac-line);
+  background: var(--ac-bg);
+  position: relative;
+  transition: border-color 140ms ease;
+}
+
+.wb-nle__card.is-active .wb-nle__radio {
+  border-color: var(--ac-accent);
+}
+
+.wb-nle__card.is-active .wb-nle__radio::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--ac-accent);
+}
+
+.wb-nle__body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wb-nle__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wb-nle__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ac-ink);
+}
+
+.wb-nle__tag {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--ac-line-2);
+  background: var(--ac-bg);
+  color: var(--ac-sub);
+}
+
+.wb-nle__detected {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ac-accent) 35%, transparent);
+  background: color-mix(in srgb, var(--ac-accent) 10%, transparent);
+  color: var(--ac-accent);
+}
+
+.wb-nle__desc {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ac-sub);
+}
+
+.wb-nle__note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ac-sub);
+}
+
+.wb-nle__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--ac-line);
+  background: var(--ac-surface, var(--ac-bg));
+  font-size: 12px;
+  color: var(--ac-ink);
+}
+
+.wb-nle__status-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  color: var(--ac-accent);
+}
+
+.wb-nle__status-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.wb-nle__reveal {
+  appearance: none;
+  flex: 0 0 auto;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ac-line);
+  background: var(--ac-card);
+  color: var(--ac-ink);
+  cursor: pointer;
+}
+
+.wb-nle__reveal:hover {
+  border-color: var(--ac-accent);
+  color: var(--ac-accent);
+}
+
+.wb-nle__foot {
+  margin-top: 8px;
+  justify-content: flex-end;
+}

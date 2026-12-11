@@ -305,7 +305,7 @@
 
 > **第一次上手？** 直接看 **[2 分钟桌面版图文动图指南 →](../QUICKSTART.md)**（含安装防拦截、复制 Key 自动填入与出片操作动图，无需付费代配置）。
 
-> 安装包均在公开 GitHub Actions（`Desktop Build`）构建，支持通过 `build-provenance.json` 校验 SHA-256；代码签名与公证进展跟踪见 [#119](https://github.com/zhouxiaoka/autoclip/issues/119)。
+> 安装包均在公开 GitHub Actions（`Desktop Build`）构建，支持通过 `build-provenance.json` 校验 SHA-256。**macOS（Apple Silicon）**已通过 Apple Developer ID 签名与 Apple 公证，拖入「应用程序」后可直接双击打开；**Windows x64** 目前尚未签名，若弹出 SmartScreen 请点**更多信息 → 仍要运行**。详见 **[代码签名与校验说明](../../CODE_SIGNING.md)**（Windows 签名进度见 [#119](https://github.com/zhouxiaoka/autoclip/issues/119)）。
 
 ### 2. CLI 与 MCP（Claude Code、Codex、OpenCode 与脚本）
 
@@ -375,6 +375,27 @@ docker compose up -d --build
 <p>🎁 通过<a href="https://modelgo.ai/?utm_source=autoclip&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=autoclip&amp;ad_group_id=readme"><strong>专属链接注册</strong></a>即享 <strong>6 折 DeepSeek V4.1 Flash</strong>，首次充值最高可享 <strong>25 美元奖励</strong> · <a href="../MODELGO_SETUP.md">接入教程</a></p>
 
 <table>
+  <tr>
+    <td align="center" width="140">
+      <a href="https://metaso.cn/minimax-h3/?s=autoclip"><img src="../sponsors/metaso.png" alt="秘塔科技 MetaSota" width="96"></a><br>
+      <a href="https://metaso.cn/minimax-h3/?s=autoclip"><strong>秘塔科技</strong></a>
+    </td>
+    <td>
+      <strong>MiniMax H3 视频生成 API｜秘塔科技</strong><br>
+      秘塔科技提供高性价比的 MiniMax H3 视频生成服务：视频生成1分钱一秒，我们准备了8000张GPU支撑服务：<strong>768P 低至0.01元/秒</strong>，<strong>1080P 低至0.016元/秒</strong>。支持直出30秒视频、API 兼容 OpenAI 协议、ComfyUI，比本地部署还便宜。<br>
+      🎁 通过 <a href="https://metaso.cn/minimax-h3/?s=autoclip"><strong>autoclip专属链接注册</strong></a>，即可领取赠送额度及专属优惠。
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="140">
+      <a href="https://cogfoundry.ai/?from=autoclip"><img src="../sponsors/cogfoundry.png" alt="CogFoundry" width="84"></a><br>
+      <a href="https://cogfoundry.ai/?from=autoclip"><strong>CogFoundry</strong></a>
+    </td>
+    <td>
+      <strong>CogFoundry</strong> 是一家位于新加坡的生产级 AI 执行平台，支持开发者与团队通过单一密钥，一站式接入主流文本、图像、视频与音频模型，并内置队列与限流调度能力，致力于将 AI 能力转化为可复用、可预期的稳定产出。<br>
+      🎁 <strong>AutoClip 用户专属福利：</strong>点击<a href="https://cogfoundry.ai/?from=autoclip"><strong>专属链接注册</strong></a>即可获赠 <strong>$1 新人体验金</strong>；叠加限时首发优惠（Launch Offer），还可享<strong>首充加赠 5%</strong>、<strong>0% 平台费</strong>、<strong>无最低充值门槛</strong>。
+    </td>
+  </tr>
   <tr>
     <td align="center" width="140">
       <a href="https://go.apimart.ai/tw-autoclip"><img src="../sponsors/apimart.png" alt="APIMart" width="88"></a><br>

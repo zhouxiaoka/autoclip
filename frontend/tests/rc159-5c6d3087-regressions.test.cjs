@@ -28,8 +28,8 @@ test('ExportCover maps frame_sending_disabled to opt-out notice instead of image
 })
 
 test('StudioEditor uses one-step Export MP4 auto-save without duplicating legacy already-rendered descriptions', () => {
-  const editorSrc = read('src/features/studio/StudioEditor.tsx')
-  assert.match(editorSrc, /const exportAndSaveMp4 = async/)
+  const editorSrc = read('src/features/studio/StudioEditor.tsx') + '\n' + read('src/features/studio/editor/useEditorExport.ts')
+  assert.match(editorSrc, /const exportAndSaveMp4 = useCallback\(async/)
   assert.doesNotMatch(editorSrc, /当前版本已渲染完成，可以直接下载。/)
 })
 

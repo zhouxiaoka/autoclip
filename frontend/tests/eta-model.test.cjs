@@ -51,3 +51,36 @@ test('history keeps at most 20 samples', () => {
   }
   assert.equal(eta.readHistory(storage).length, 20)
 })
+
+test('poisoned multi-day stale samples (10498-min bug) are rejected and auto-healed from storage', () => {
+  const storage = memory()
+  // Simulate poisoned localStorage written by reopening a 7-day-old completed project
+  storage.setItem(eta.ETA_HISTORY_KEY, JSON.stringify([
+    { provider: 'dashscope', source_min: 1, elapsed_sec: 604800 },
+    { provider: 'dashscope', source_min: 10, elapsed_sec: 120 },
+  ]))
+  storage.setItem(eta.ETA_INITIAL_KEY, JSON.stringify({ 'stale-run': 10498 }))
+
+  // Poisoned sample is filtered out; only plausible sample survives
+  const history = eta.readHistory(storage)
+  assert.equal(history.length, 1)
+  assert.equal(history[0].elapsed_sec, 120)
+
+  // recordSuccess also refuses new multi-day poisoned samples
+  eta.recordSuccess({ provider: 'dashscope', source_min: 1, elapsed_sec: 629880 }, storage)
+  assert.equal(eta.readHistory(storage).length, 1)
+
+  // Poisoned locked initial ETA (10498 min) is ignored and replaced with a bounded estimate
+  assert.equal(eta.readInitialEta('stale-run', storage), null)
+  const view = eta.estimate('dashscope', 10, 1, 0, { storage, runKey: 'stale-run' })
+  assert.ok(view.etaMin >= 1 && view.etaMin <= eta.MAX_INITIAL_ETA_MIN)
+  assert.equal(view.initialMin, 2)
+})
+
+test('StudioResults only records ETA completion after observing an active run', () => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const src = fs.readFileSync(path.join(__dirname, '../src/features/studio/StudioResults.tsx'), 'utf8')
+  assert.match(src, /observedActiveRun/)
+  assert.match(src, /if \(!observedActiveRun\.current\) return/)
+})

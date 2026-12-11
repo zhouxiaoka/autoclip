@@ -173,24 +173,27 @@ test('UnifiedStatusBar does not put progress in polling useEffect deps and check
 // ---------------------------------------------------------------------------
 
 test('StudioEditor avoids render-time JSON.stringify, removes clipTime from keydown deps, cleans up pointercancel/unmount, and flushes debounced localStorage backup on exit/quit', () => {
-  const src = readSrc('features/studio/StudioEditor.tsx')
+  const editorSrc = readSrc('features/studio/StudioEditor.tsx')
+  const persistenceSrc = readSrc('features/studio/editor/useDraftPersistence.ts')
+  const playbackSrc = readSrc('features/studio/editor/useEditorPlayback.ts')
+  const stageSrc = readSrc('features/studio/editor/EditorStage.tsx')
   // 1. No render-time isDraftDirty(state) JSON.stringify on every timeupdate
-  assert.doesNotMatch(src, /\bisDraftDirty\(state\)/)
-  assert.match(src, /saveStatus\s*!==\s*'saved'/)
+  assert.doesNotMatch(editorSrc + '\n' + persistenceSrc, /\bisDraftDirty\(state\)/)
+  assert.match(persistenceSrc, /saveStatus\s*!==\s*'saved'/)
   // 2. clipTimeRef used in keydown & splitAtPlayhead, clipTime NOT in keydown effect deps
-  assert.match(src, /clipTimeRef/)
-  const keydownBlock = src.slice(src.indexOf("window.addEventListener('keydown'"), src.indexOf("window.addEventListener('keydown'") + 400)
+  assert.match(playbackSrc, /clipTimeRef/)
+  const keydownBlock = playbackSrc.slice(playbackSrc.indexOf("window.addEventListener('keydown'"), playbackSrc.indexOf("window.addEventListener('keydown'") + 400)
   assert.doesNotMatch(keydownBlock, /\bclipTime\b/)
   // 3. pointercancel + unmount cleanup for stage drag listeners
-  assert.match(src, /pointercancel/)
-  assert.match(src, /dragCleanupRef/)
+  assert.match(stageSrc, /pointercancel/)
+  assert.match(stageSrc, /dragCleanupRef/)
   // 4. Debounced localStorage mirror (400ms) with synchronous flush on beforeunload, pagehide, unmount, and desktop QuitGuard
-  assert.match(src, /const\s+LOCAL_BACKUP_DEBOUNCE_MS\s*=\s*400/)
-  assert.match(src, /localBackupTimerRef/)
-  assert.match(src, /flushPendingLocalBackup/)
-  assert.match(src, /window\.addEventListener\('pagehide',\s*flushOnPageHide\)/)
-  assert.match(src, /const\s+warn\s*=\s*\(e:\s*BeforeUnloadEvent\)\s*=>\s*\{\s*flushPendingLocalBackup\(\)/)
-  assert.match(src, /setQuitGuardSource\(guardKey,\s*dirty,\s*dirty\s*\?\s*flushPendingLocalBackup\s*:\s*undefined\)/)
+  assert.match(persistenceSrc, /const\s+LOCAL_BACKUP_DEBOUNCE_MS\s*=\s*400/)
+  assert.match(persistenceSrc, /localBackupTimerRef/)
+  assert.match(persistenceSrc, /flushPendingLocalBackup/)
+  assert.match(persistenceSrc, /window\.addEventListener\('pagehide',\s*flushOnPageHide\)/)
+  assert.match(persistenceSrc, /const\s+warn\s*=\s*\(e:\s*BeforeUnloadEvent\)\s*=>\s*\{\s*flushPendingLocalBackup\(\)/)
+  assert.match(persistenceSrc, /setQuitGuardSource\(guardKey,\s*dirty,\s*dirty\s*\?\s*flushPendingLocalBackup\s*:\s*undefined\)/)
   // 5. QuitGuard flushes registered sources synchronously before desktop quit confirmation invoke
   const quitGuardSrc = readSrc('features/studio/quitGuard.tsx')
   assert.match(quitGuardSrc, /if\s*\(choice\s*===\s*'quit'\)\s*\{\s*flushQuitGuardSources\(\)/)
@@ -250,7 +253,7 @@ test('socialPublishErrorCode classifies publish failures to allowlisted error_co
   assert.equal(captured[0].name, 'social_publish_finished')
   assert.equal(captured[0].props.error_code, 'authentication')
 
-  const publishPageSrc = readSrc('pages/PublishClipPage.tsx')
+  const publishPageSrc = readSrc('features/publish/usePublishExecution.ts')
   assert.match(publishPageSrc, /socialPublishErrorCode/)
   assert.match(publishPageSrc, /error_code/)
 })
@@ -335,7 +338,10 @@ test('SettingsPage keeps AIModelSettings mounted in hidden div across tab switch
       '../i18n': { t: (k) => k },
       '../analytics/experience': { trackExperience() {} },
       '../services/api': {
-        settingsApi: { getPrivacy: async () => ({ crash_reports: false }) },
+        settingsApi: {
+          getPrivacy: async () => ({ crash_reports: false }),
+          getLabs: async () => ({ automotion_enabled: false, style_clone_enabled: false, labs_ui_forced: false }),
+        },
         diagnosticsApi: { consent: async () => ({ diagnostics: false, media: false, full_original: false }) },
       },
       '../features/settings/AIModelSettings': { default: StatefulAIStub },
@@ -347,6 +353,7 @@ test('SettingsPage keeps AIModelSettings mounted in hidden div across tab switch
       '../utils/desktopMode': { isDesktopMode: async () => false },
       '../utils/externalLinks': { openExternalLink() {} },
       '../analytics/posthog': { isAnalyticsEnabled: () => false, setAnalyticsEnabled() {} },
+      '../analytics/flags': { useFlag: () => false },
       '../analytics/lifecycle': { getRuntimeInfo: () => ({ version: '1.7.1', os: 'macos', arch: 'aarch64' }) },
       '../desktop/sentry': { isCrashReportsEnabled: () => false, setCrashReportsEnabled() {} },
       '../features/studio/keepAwake': { isKeepAwakeEnabled: () => false, getKeepAwakeController: () => ({ onEnabledChange() {} }) },
@@ -364,6 +371,7 @@ test('SettingsPage keeps AIModelSettings mounted in hidden div across tab switch
       '../features/settings/FlagOverrides': { ...nil, flagOverridesVisible: () => false },
       '../features/settings/ObsSettings': nil,
       '../features/settings/ImportPreferenceSettings': nil,
+      '../features/settings/LabsSettings': nil,
       __globals: { window: win, document: win.document, HTMLElement: win.HTMLElement },
     })
 

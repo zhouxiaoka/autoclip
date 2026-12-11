@@ -243,15 +243,21 @@ def test_i419_receipt_appended_during_a_read_survives_its_clear(monkeypatch):
 def test_i419_every_receipt_access_holds_the_mutex():
     """Static guard: no direct _read_failures access outside the three mutex helpers."""
     import re
-    src = (ROOT / 'backend/services/studio/store.py').read_text(encoding='utf-8')
-    body = re.sub(r'def _(append_receipt|receipts|drop_receipts)\(.*?(?=\ndef |\n@)', '', src, flags=re.S)
-    uses = [ln for ln in body.splitlines() if '_read_failures' in ln and not ln.startswith('_read_failures = ')]
+    files = [ROOT / 'backend/services/studio/store.py', *sorted((ROOT / 'backend/services/studio/store_parts').glob('*.py'))]
+    uses = []
+    for path in files:
+        src = path.read_text(encoding='utf-8')
+        body = re.sub(r'def _(append_receipt|receipts|drop_receipts)\(.*?(?=\ndef |\n@|\Z)', '', src, flags=re.S)
+        for ln in body.splitlines():
+            if '_read_failures' in ln and not re.match(r'^_read_failures(?:\s*:[^=]+)?\s*=\s*', ln):
+                uses.append(f'{path.name}: {ln}')
     assert uses == [], uses
 
 
 def test_i419_receipt_carries_no_unread_lock_timeout_flag():
-    src = (ROOT / 'backend/services/studio/store.py').read_text(encoding='utf-8')
-    assert "'lock_timeout'" not in src
+    files = [ROOT / 'backend/services/studio/store.py', *sorted((ROOT / 'backend/services/studio/store_parts').glob('*.py'))]
+    for path in files:
+        assert "'lock_timeout'" not in path.read_text(encoding='utf-8'), path
 
 
 def test_r27_phase_frozen_is_gone():

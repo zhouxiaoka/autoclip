@@ -1,17 +1,19 @@
 import { t } from '../i18n'
 import { useTranslation } from 'react-i18next'
 import React, { useState, useEffect, useRef } from 'react'
-import { Dropdown, message } from 'antd'
+import { Dropdown } from 'antd'
 import { useNavigate } from 'react-router-dom'
 import { Project } from '../store/useProjectStore'
 import { projectApi } from '../services/api'
 import { studioApi } from '../features/studio/api'
 import { errorText } from '../features/studio/errorText'
 import { UnifiedStatusBar } from './UnifiedStatusBar'
+import ProjectCardProgress from './ProjectCardProgress'
+import type { StudioProgressView } from '../features/studio/studioProgress'
 import FeedbackDialog from './FeedbackDialog'
 import DiagnosticsDialog from '../features/diagnostics/DiagnosticsDialog'
 import { useSimpleProgressStore } from '../stores/useSimpleProgressStore'
-import { Btn, Dialog, Icon, StatusDot } from '../ui'
+import { Btn, Dialog, Icon, StatusDot, acToast } from '../ui'
 import { llmFailureText } from '../utils/llmFailure'
 import { countPreservedResults, presentFailure, type PrimaryAction } from '../features/studio/failurePresentation'
 import DiagnosePanel from '../features/studio/DiagnosePanel'
@@ -83,6 +85,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
   const [retryError, setRetryError] = useState('')
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [switchOpen, setSwitchOpen] = useState(false)
+  const [liveProgress, setLiveProgress] = useState<StudioProgressView | null>(null)
 
   // 获取分类信息
   const isExample = !!(project.settings?.example || project.processing_config?.example)
@@ -395,11 +398,11 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
       return
     }
     if (!isManaged && project.status === 'pending') {
-      message.warning(t("项目正在导入中，请稍后再查看详情"))
+      acToast.warning(t("项目正在导入中，请稍后再查看详情"))
       return
     }
     if (!isManaged && project.status === 'processing') {
-      message.warning(t("项目处理中，请完成后再查看"))
+      acToast.warning(t("项目处理中，请完成后再查看"))
       return
     }
     if (onClick) onClick()
@@ -407,19 +410,28 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
   }
 
   const failed = normalizedStatus === 'failed'
+  const isManagedRunning = isManaged && project.status === 'processing' && !awaitingConfirmation && !failed
   const primary = weakLocalTimeline && switchOptions?.length && !preservedCount
     ? { id: 'switch_model', label: '切换并重试' } as const
     : failureView.primary
 
   return (
     <>
-      <article className={`ac-card ac-project-card${failed ? ' ac-project-card--failed' : ''}`}>
+      <article className={`ac-card ac-project-card${failed ? ' ac-project-card--failed' : ''}${isManagedRunning ? ' ac-project-card--running' : ''}`}>
         <div className="ac-card-thumb" style={{ backgroundImage: videoThumbnail ? `url(${videoThumbnail})` : undefined }}>
           {(!failed || !weakLocalTimeline) && (
             <button type="button" className="ac-project-open" aria-label={project.name} onClick={openProject}>
-              {!videoThumbnail && <Icon.Play size={30} />}
-              {thumbnailLoading && <span className="ac-project-thumbnail-loading">{t("生成封面中…")}</span>}
+              {!videoThumbnail && !isManagedRunning && !thumbnailLoading && <Icon.Play size={30} />}
+              {thumbnailLoading && <span className="ac-project-thumb-shimmer" aria-label={t("生成封面中…")} />}
             </button>
+          )}
+          {isManagedRunning && (
+            <div className="ac-project-thumb-veil" aria-hidden="true">
+              <span className="ac-project-thumb-pill ac-mono">
+                {liveProgress && !liveProgress.indeterminate ? `${Math.max(0, Math.min(99, Math.round(liveProgress.percent)))}% · ` : ''}
+                {liveProgress?.label ? t(liveProgress.label) : t('素材准备')}
+              </span>
+            </div>
           )}
           <div className="ac-project-tags">
             {isExample && <span className="ac-tag ac-tag--sans">{t("示例")}</span>}
@@ -440,15 +452,25 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
           {normalizedStatus !== 'failed' && (awaitingConfirmation ? (
             <div className="ac-project-status"><StatusDot tone="muted" label={t("待确认制作类型")} /><Btn size="sm" onClick={openProject}>{t("查看建议")}</Btn></div>
           ) : isManaged && project.status === 'processing' ? (
-            <StatusDot tone="accent" label={t("制作中 · 查看进度")} />
+            <ProjectCardProgress
+              projectId={project.id}
+              active={isManagedRunning}
+              onProgressView={setLiveProgress}
+              onStopped={() => { void onRetry?.(project.id) }}
+            />
           ) : (
             <UnifiedStatusBar projectId={project.id} status={normalizedStatus} downloadProgress={progressPercent} />
           ))}
-          {normalizedStatus === 'completed' && (
-            <div className="ac-project-counts ac-mono">
-              {isVisual ? t('成片草稿数量', { count: project.settings?.studio_draft_count || project.processing_config?.studio_draft_count || 0 }) : <>{t("切片数量", { count: project.total_clips || 0 })}<span> · </span>{t("合集数量", { count: project.total_collections || 0 })}</>}
-            </div>
-          )}
+          {normalizedStatus === 'completed' && (() => {
+            const draftCount = project.settings?.studio_draft_count || project.processing_config?.studio_draft_count || 0
+            const outputCount = isVisual ? draftCount : (draftCount || project.total_clips || 0)
+            if (!isVisual && outputCount <= 0) return null
+            return (
+              <div className="ac-project-counts ac-mono">
+                {isVisual ? t('成片草稿数量', { count: draftCount }) : t('成片数量', { count: outputCount })}
+              </div>
+            )
+          })()}
           {failed && (
             <div className="ac-failure-summary" role="alert">
               <p className="ac-failure-reason">{t(failureView.brief, failureView.briefValues)}</p>

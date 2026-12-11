@@ -280,7 +280,7 @@
 2. افتح **الإعدادات**، واختر مزوّدًا سحابيًا (أو شغّل Ollama / LM Studio)، واختبر الاتصال، واحفظ — أو انقر **جرّب المثال المدمج** دون مفتاح API.
 3. الصق رابط فيديو، أو أسقط ملفًا، أو بدّل إلى **إعادة البث المباشر** لربط OBS أو استيراد تسجيل بث. اختر منصاتك وانقر **إنشاء**.
 
-> تُبنى المثبّتات علنًا على GitHub Actions (`Desktop Build`) مع التحقق عبر `build-provenance.json` بصمة SHA-256. عند التشغيل الأول على بناء غير موقّع: على **macOS** نفّذ `xattr -dr com.apple.quarantine "/Applications/AutoClip Desktop.app"` (أو *إعدادات النظام ← الخصوصية والأمان ← الفتح على أي حال*)؛ وعلى **Windows** انقر **معلومات إضافية ← التشغيل على أي حال** في SmartScreen. راجع **[سياسة توقيع الشيفرة والتحقق](../../CODE_SIGNING.md)** (توثيق Apple متابَع في [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
+> تُبنى المثبّتات علنًا على GitHub Actions (`Desktop Build`) مع التحقق عبر `build-provenance.json` بصمة SHA-256. إصدار **macOS (Apple Silicon)** موقّع بشهادة Apple Developer ID وموثّق من Apple — اسحب التطبيق إلى Applications وانقر مرتين لفتحه مباشرةً. إصدار **Windows x64** غير موقّع حاليًا: انقر **معلومات إضافية ← التشغيل على أي حال** في SmartScreen. راجع **[سياسة توقيع الشيفرة والتحقق](../../CODE_SIGNING.md)** (توقيع Windows متابَع في [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
 
 ### 2. CLI وMCP (Claude Code وCursor وCodex وOpenCode والسكربتات)
 

@@ -171,13 +171,17 @@ import time
 _COVER_VISION_CIRCUIT_LOCK = threading.Lock()
 _COVER_VISION_CIRCUIT: dict[str, float] = {}
 _COVER_VISION_CIRCUIT_TTL_SEC = 600.0
-_COVER_VISION_TRIP_STATUSES = frozenset({400, 401, 402, 403, 404, 429})
+_COVER_VISION_TRIP_STATUSES = frozenset({400, 401, 402, 403, 404, 429, 500, 502, 503, 504})
 _COVER_VISION_TRIP_CODES = frozenset({
     'vision_unsupported',
     'authentication',
     'insufficient_quota',
     'rate_limited',
     'model_not_found',
+    'upstream_unavailable',
+    'timeout',
+    'invalid_response',
+    'provider_error',
 })
 _LOCAL_VISION_CANDIDATES = 3
 _LOCAL_THUMB_WIDTH = 256

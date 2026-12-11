@@ -18,6 +18,11 @@ export default function FullTranscriptEditor({ value, cues, getSubtitlePosition,
   const gutter = useRef<HTMLDivElement>(null)
   const [textWidth, setTextWidth] = useState(0)
   const rows = useMemo(() => transcriptRows(value, cues), [value, cues])
+  const rowsWithPosition = useMemo(
+    () => rows.map(row => ({ ...row, target: row.cue ? getSubtitlePosition(row.cue) : null })),
+    [rows, getSubtitlePosition],
+  )
+  const hasTimestamps = rowsWithPosition.some(row => Boolean(row.cue && row.target))
 
   useLayoutEffect(() => {
     const textarea = input.current
@@ -32,7 +37,7 @@ export default function FullTranscriptEditor({ value, cues, getSubtitlePosition,
     return () => observer.disconnect()
   }, [])
 
-  return <div className="studio-wb-transcript-field" onBlur={event => {
+  return <div className={`studio-wb-transcript-field${hasTimestamps ? '' : ' is-no-gutter'}`} onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) onCommit()
   }}>
     <textarea
@@ -45,13 +50,12 @@ export default function FullTranscriptEditor({ value, cues, getSubtitlePosition,
       onChange={event => onChange(event.target.value)}
       onScroll={event => { if (gutter.current) gutter.current.scrollTop = event.currentTarget.scrollTop }}
     />
-    <div className="studio-wb-transcript-gutter" ref={gutter}
+    {hasTimestamps && <div className="studio-wb-transcript-gutter" ref={gutter}
       onScroll={event => { if (input.current) input.current.scrollTop = event.currentTarget.scrollTop }}
     >
       <div className="studio-wb-transcript-grid" style={{ gridTemplateColumns: `100% ${textWidth}px` }}>
-        {rows.map(({ text, cue }, index) => {
+        {rowsWithPosition.map(({ text, cue, target }, index) => {
           const row = index + 1
-          const target = cue ? getSubtitlePosition(cue) : null
           const clipTime = target ? fmtDuration(target.clipTime).padStart(5, '0') : ''
           const sourceTime = target ? fmtDuration(target.sourceTime) : ''
           return <Fragment key={index}>
@@ -72,6 +76,6 @@ export default function FullTranscriptEditor({ value, cues, getSubtitlePosition,
           </Fragment>
         })}
       </div>
-    </div>
+    </div>}
   </div>
 }

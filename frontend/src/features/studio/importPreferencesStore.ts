@@ -5,6 +5,7 @@ const GOALS = ['auto', 'content', 'highlight', 'promo']
 const LANGUAGES = ['source', 'zh', 'en', 'ja', 'fa']
 const ASPECTS = ['original', 'portrait', 'landscape']
 const STYLES = ['auto', 'interview', 'podcast']
+const SUBTITLE_MODES = ['single', 'bilingual']
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
@@ -33,6 +34,7 @@ export function sanitizeImportPreferences(raw: unknown): ImportOptions {
   return {
     goal: typeof value.goal === 'string' && GOALS.includes(value.goal) ? value.goal as ImportOptions['goal'] : defaultImportOptions.goal,
     language: typeof value.language === 'string' && LANGUAGES.includes(value.language) ? value.language as ImportOptions['language'] : defaultImportOptions.language,
+    subtitle_mode: typeof value.subtitle_mode === 'string' && SUBTITLE_MODES.includes(value.subtitle_mode) ? value.subtitle_mode as ImportOptions['subtitle_mode'] : 'single',
     aspect: typeof value.aspect === 'string' && ASPECTS.includes(value.aspect) ? value.aspect as ImportOptions['aspect'] : null,
     duration,
     instruction: typeof value.instruction === 'string' ? value.instruction.slice(0, 1000) : '',

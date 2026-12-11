@@ -465,3 +465,158 @@ def test_silent_or_short_source_fails_before_transcription_and_is_not_a_crash(
     assert (
         mod.classify_import_failure("x", "source_too_short") is mod.ImportSourceUnusable
     )
+
+
+def test_import_handoff_closes_session_before_submit_and_passes_from_import(
+    tmp_path, monkeypatch
+):
+    """Regression for PYTHON-FASTAPI-B2: handoff must not hold a nested session_scope and must pass from_import=True."""
+    service = _ProjectService()
+    active_sessions = 0
+    observed: dict[str, Any] = {}
+
+    @contextmanager
+    def _tracking_scope():
+        nonlocal active_sessions
+        active_sessions += 1
+        db = _DB()
+        try:
+            yield db
+        finally:
+            db.close()
+            active_sessions -= 1
+
+    monkeypatch.setattr(mod, "session_scope", _tracking_scope)
+    monkeypatch.setattr(mod, "ProjectService", lambda db: service)
+
+    def _capture_submit(**kwargs):
+        observed["active_sessions"] = active_sessions
+        observed["kwargs"] = kwargs
+        return {"success": True, "task_id": "pipe-handoff"}
+
+    monkeypatch.setattr(mod, "submit_video_pipeline_task", _capture_submit)
+
+    video = tmp_path / "input.mp4"
+    video.write_bytes(b"not-a-real-video")
+    srt = tmp_path / "input.srt"
+    srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nhello\n", encoding="utf-8")
+
+    raised, meta = _run_import("proj-handoff", str(video), str(srt))
+    assert raised is None
+    assert meta["status"] == "SUCCESS"
+    assert observed["active_sessions"] == 0
+    assert observed["kwargs"]["from_import"] is True
+    assert observed["kwargs"]["mark_project_processing"] is True
+    assert service.project.status == "processing"
+
+
+def test_import_handoff_treats_skipped_duplicate_as_idempotent(
+    project_service, tmp_path, monkeypatch
+):
+    """If the project already has a pipeline queued/running, import handoff must not mark it failed."""
+    video = tmp_path / "input.mp4"
+    video.write_bytes(b"not-a-real-video")
+    srt = tmp_path / "input.srt"
+    srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nhello\n", encoding="utf-8")
+    monkeypatch.setattr(
+        mod,
+        "submit_video_pipeline_task",
+        lambda **kwargs: {
+            "success": False,
+            "skipped": True,
+            "error": "项目已有流水线在运行或排队中",
+            "reason_code": "pipeline_already_active",
+        },
+    )
+
+    raised, meta = _run_import("proj-dup", str(video), str(srt))
+    assert raised is None
+    assert meta["status"] == "SUCCESS"
+    assert project_service.project.status == "processing"
+    assert "last_error" not in project_service.project.project_metadata
+
+
+@pytest.mark.parametrize(
+    "submit_result,expected_reason",
+    [
+        (
+            {"success": False, "busy": True, "error": "服务正在关闭，请稍后重试", "reason_code": "queue_shutting_down"},
+            "import_queue_shutting_down",
+        ),
+        (
+            {"success": False, "busy": True, "error": "队列已满，请稍后重试", "reason_code": "queue_full"},
+            "import_queue_full",
+        ),
+        (
+            {"success": False, "error": "database is locked", "reason_code": "task_persist_failed"},
+            "import_task_persist_failed",
+        ),
+    ],
+)
+def test_import_handoff_records_structured_error_codes(
+    project_service, tmp_path, monkeypatch, submit_result, expected_reason
+):
+    video = tmp_path / "input.mp4"
+    video.write_bytes(b"not-a-real-video")
+    srt = tmp_path / "input.srt"
+    srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nhello\n", encoding="utf-8")
+    monkeypatch.setattr(mod, "submit_video_pipeline_task", lambda **kwargs: submit_result)
+
+    raised, meta = _run_import("proj-code", str(video), str(srt))
+    assert type(raised) is ImportProcessingError
+    assert meta["status"] == "FAILURE"
+    assert project_service.project.status == "failed"
+    assert project_service.project.project_metadata["last_error_code"] == "unexpected"
+    assert project_service.project.project_metadata["last_submit_reason"] == expected_reason
+    assert getattr(raised, "submit_reason", None) == expected_reason
+
+
+def test_import_handoff_exception_preserves_cause_and_error_code(
+    project_service, tmp_path, monkeypatch
+):
+    video = tmp_path / "input.mp4"
+    video.write_bytes(b"not-a-real-video")
+    srt = tmp_path / "input.srt"
+    srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nhello\n", encoding="utf-8")
+
+    def boom(**kwargs):
+        raise RuntimeError("sqlite busy")
+
+    monkeypatch.setattr(mod, "submit_video_pipeline_task", boom)
+
+    raised, _ = _run_import("proj-cause", str(video), str(srt))
+    assert type(raised) is ImportProcessingError
+    assert isinstance(raised.__cause__, RuntimeError)
+    assert str(raised.__cause__) == "sqlite busy"
+    assert project_service.project.project_metadata["last_error_code"] == "unexpected"
+    assert (
+        project_service.project.project_metadata["last_submit_reason"]
+        == "import_queue_submit_exception"
+    )
+
+
+def test_real_import_submit_wrapper_forwards_from_import_and_mark_processing(
+    project_service, tmp_path, monkeypatch
+):
+    """Un-mocked wrapper test: process_import_task -> import_errors.submit_video_pipeline_task -> runner."""
+    from backend.pipeline import runner
+
+    forwarded: dict[str, Any] = {}
+
+    def _capture_runner_submit(**kwargs):
+        forwarded.update(kwargs)
+        return {"success": True, "task_id": "pipe-real-wrapper"}
+
+    monkeypatch.setattr(runner, "submit_video_pipeline_task", _capture_runner_submit)
+
+    video = tmp_path / "input.mp4"
+    video.write_bytes(b"not-a-real-video")
+    srt = tmp_path / "input.srt"
+    srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nhello\n", encoding="utf-8")
+
+    raised, meta = _run_import("proj-wrapper", str(video), str(srt))
+    assert raised is None
+    assert meta["status"] == "SUCCESS"
+    assert forwarded["project_id"] == "proj-wrapper"
+    assert forwarded["from_import"] is True
+    assert forwarded["mark_project_processing"] is True

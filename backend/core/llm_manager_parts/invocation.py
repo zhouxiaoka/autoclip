@@ -1,0 +1,255 @@
+"""Single-call LLM invocation, route snapshot, cache replay, and missing-model recovery."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Dict, Optional
+
+from ..failure_logging import failure_logger
+from ..llm_providers import LLMProvider, LLMResponse
+from ..llm_telemetry import sanitize_exception_text
+
+logger = failure_logger("backend.core.llm_manager")
+
+
+def _mgr():
+    from backend.core import llm_manager
+
+    return llm_manager
+
+
+@dataclass(frozen=True, repr=False)
+class _CallRoute:
+    provider: Optional[LLMProvider]
+    settings: Dict[str, Any]
+    info: Dict[str, Any]
+    # provider + config_source of the connection this route was resolved from
+    # (failure_identity.connection_identity), frozen with the route; never re-read from settings.
+    identity: Dict[str, Any] = field(default_factory=dict)
+
+
+def snapshot_call_route(mgr: Any) -> _CallRoute:
+    """Refresh before candidate selection, then pin this run's connection."""
+    with _mgr()._settings_lock:
+        mgr._reload_if_settings_changed()
+        try:
+            info = mgr.get_current_provider_info() or {}
+        except Exception:  # identity is optional; a configured provider can still run
+            info = {}
+        settings = mgr.settings if isinstance(getattr(mgr, "settings", None), dict) else {}
+        identity = dict(getattr(mgr, "_route_identity", None) or {})
+        return _CallRoute(getattr(mgr, "current_provider", None), dict(settings), dict(info), identity)
+
+
+def analysis_endpoint(route: _CallRoute) -> tuple[str, str, str]:
+    """Catalog slug, base URL, and key for one text-model substitution. The key is not logged."""
+    from backend.core.model_recovery import analysis_catalog
+
+    provider = route.provider
+    info = route.info if isinstance(route.info, dict) else {}
+    settings = route.settings if isinstance(route.settings, dict) else {}
+    base = str(
+        info.get("base_url")
+        or settings.get("openai_base_url")
+        or settings.get("dashscope_base_url")
+        or getattr(provider, "base_url", "")
+        or ""
+    )
+    key = str(getattr(provider, "api_key", "") or "")
+    if getattr(provider, "kwargs", {}).get("http_headers"):
+        key = str(getattr(provider, "_configured_api_key", key) or "")
+    catalog = analysis_catalog(
+        identity=route.identity if isinstance(route.identity, dict) else {},
+        base_url=base,
+        named=(
+            settings.get("connection_provider"),
+            settings.get("cloud_preset"),
+            settings.get("llm_provider_preset"),
+            info.get("provider"),
+        ),
+    )
+    return catalog, base, key
+
+
+def invoke_text(
+    route: _CallRoute, prompt: str, input_data: Any, model_override: Any, kwargs: Dict[str, Any]
+) -> tuple[LLMResponse, str]:
+    from backend.core import llm_telemetry
+    from backend.core.llm_degrade import bind_request_model, bound_request_model
+
+    provider, settings, info = route.provider, route.settings, route.info
+    with bind_request_model(model_override):
+        chosen = bound_request_model(str(info.get("model") or getattr(provider, "model_name", "") or ""))
+        with llm_telemetry.bind_context(
+            provider=str(info.get("provider") or ""),
+            model=chosen,
+            base_url=str(
+                info.get("base_url")
+                or settings.get("openai_base_url")
+                or settings.get("dashscope_base_url")
+                or ""
+            ),
+            kind="text",
+            identity=route.identity,
+        ):
+            response = provider.call(prompt, input_data, **kwargs)
+    return response, chosen
+
+
+def retry_missing_text_model(
+    mgr: Any,
+    error: Exception,
+    route: _CallRoute,
+    prompt: str,
+    input_data: Any,
+    kwargs: Dict[str, Any],
+    *,
+    asked: str,
+    sent: str,
+) -> tuple[LLMResponse, str]:
+    """One substitute when the text model is gone. Does not write settings."""
+    from backend.core import llm_telemetry
+    from backend.core.llm_degrade import consume_chunk_call
+    from backend.core.model_recovery import remember_model, resolve_available_analysis_model
+    from backend.core.upstream_errors import UpstreamErrorType, classify_exception
+
+    if classify_exception(error).error_type is not UpstreamErrorType.MODEL_NOT_FOUND:
+        raise error
+    if not consume_chunk_call():
+        raise error
+    catalog, base, key = mgr._analysis_endpoint(route)
+    headers = getattr(route.provider, "kwargs", {}).get("http_headers")
+    auth_options = {"extra_headers": headers} if headers else {}
+    failed = sent or asked
+    alt = resolve_available_analysis_model(
+        base_url=base,
+        api_key=key,
+        provider=catalog,
+        failed_model=failed,
+        exclude=(asked, sent),
+        **auth_options,
+    )
+    if not alt or alt == failed:
+        try:
+            from backend.core.model_router import resolve_capability_chain
+            from backend.services import ai_model_settings as ai
+
+            saved_settings = ai.load()
+            if saved_settings:
+                matching_conn_ids = {
+                    c.id
+                    for c in saved_settings.connections
+                    if (c.base_url or "").rstrip("/") == (base or "").rstrip("/")
+                    and (c.api_key or "") == (key or "")
+                }
+                excluded = {m.lower() for m in (asked, sent, failed) if m}
+                for cand in resolve_capability_chain(saved_settings, "analysis"):
+                    if cand.connection_id in matching_conn_ids and cand.model_id.lower() not in excluded:
+                        alt = cand.model_id
+                        break
+        except Exception:  # noqa: BLE001 - router fallback is best-effort
+            pass
+    if not alt or alt == failed:
+        raise error
+    token = llm_telemetry.set_retry_count(llm_telemetry.current_retry_count() + 1)
+    try:
+        response, chosen = mgr._invoke_text(route, prompt, input_data, alt, kwargs)
+    except Exception as sub_err:
+        try:
+            setattr(sub_err, "_model_recovery_attempted", True)
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+    else:
+        remember_model(catalog, base, key, asked, alt, purpose="analysis", **auth_options)
+        logger.info(
+            "router_fallback_used=true capability=analysis from_model=%s to_model=%s router_fallback_reason=model_not_found",
+            failed,
+            alt,
+        )
+        return response, chosen
+    finally:
+        llm_telemetry.reset_retry_count(token)
+
+
+def call_text(mgr: Any, prompt: str, input_data: Any = None, **kwargs: Any) -> str:
+    """调用LLM。设了 AUTOCLIP_LLM_CACHE_DIR 时按 sha1(prompt+input) 录制 / 回放，给回归集用。"""
+    from backend.core.model_recovery import remembered_model
+    from backend.core.project_cancellation import checkpoint
+
+    override = kwargs.pop("model", None)
+    route = kwargs.pop("_route", None)
+    checkpoint()
+    route = route or mgr._snapshot_call_route()
+    provider, info = route.provider, route.info
+    cache_path = _mgr()._llm_cache_path(prompt, input_data)
+    if cache_path is not None and cache_path.exists():
+        logger.info("LLM 缓存命中")
+        return cache_path.read_text(encoding="utf-8")
+    if not provider:
+        init_error = (info.get("init_error_type") if isinstance(info, dict) else None) or getattr(
+            mgr, "_init_error_type", None
+        )
+        if init_error:
+            raise RuntimeError(f"LLM提供商初始化失败 ({init_error})，请检查服务商配置或重启应用")
+        raise ValueError("未配置LLM提供商，请自备 API Key 并到「设置 → 服务商与模型」填写")
+
+    saved = str(info.get("model") or getattr(provider, "model_name", "") or "").strip()
+    asked = str(override).strip() if isinstance(override, str) and str(override).strip() else saved
+    catalog, base, key = mgr._analysis_endpoint(route)
+    from backend.core.failure_codes import UserFacingError
+    from backend.services.model_settings_source import provider_model_mismatch_message
+
+    configured_provider = (
+        str(
+            route.settings.get("connection_provider")
+            or route.settings.get("cloud_preset")
+            or route.settings.get("llm_provider_preset")
+            or (info.get("provider") if isinstance(info, dict) else "")
+            or ""
+        )
+        .strip()
+        .lower()
+    )
+    mismatch_msg = provider_model_mismatch_message(configured_provider, asked, base)
+    if mismatch_msg:
+        raise UserFacingError(mismatch_msg, code="invalid_input")
+    headers = getattr(provider, "kwargs", {}).get("http_headers")
+    auth_options = {"extra_headers": headers} if headers else {}
+    allow_substitute = route.settings.get("model_source") != "user"
+    cached = (
+        remembered_model(catalog, base, key, asked, purpose="analysis", **auth_options)
+        if asked and allow_substitute
+        else None
+    )
+    if cached:
+        override = cached
+    sent = cached or asked
+    try:
+        try:
+            response, chosen = mgr._invoke_text(route, prompt, input_data, override, kwargs)
+        except Exception as error:
+            if not allow_substitute:
+                raise
+            response, chosen = mgr._retry_missing_text_model(
+                error, route, prompt, input_data, kwargs, asked=asked, sent=sent
+            )
+        content = response.content
+        from backend.core import llm_usage
+
+        llm_usage.set_last_finish_reason(getattr(response, "finish_reason", None))
+        llm_usage.record(
+            response.model or chosen,
+            response.usage,
+            prompt_chars=len(provider._build_full_input(prompt, input_data)),
+            completion_chars=len(content or ""),
+        )
+        if cache_path is not None:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(content, encoding="utf-8")
+        return content
+    except Exception as e:
+        from backend.core.job_budget import promote_if_budget_spent
+
+        promote_if_budget_spent(e)
+        logger.error("LLM调用失败: %s", sanitize_exception_text(e))
+        raise _mgr().log_safe_exception(e) from None

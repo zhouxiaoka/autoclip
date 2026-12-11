@@ -123,5 +123,5 @@ def test_single_writer_only_backend_api_writes_privacy_json():
         text = path.read_text(encoding='utf-8', errors='ignore')
         if re.search(r'\bwrite_privacy\(', text) and path.name != 'sentry_setup.py':
             callers.append(path.relative_to(ROOT).as_posix())
-    assert callers == ['backend/api/v1/settings.py']
+    assert callers == ['backend/api/v1/settings_privacy.py']
     assert 'Single writer: only the backend API process writes privacy.json' in (ROOT / 'backend/core/sentry_setup.py').read_text(encoding='utf-8')

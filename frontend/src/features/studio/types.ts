@@ -1,10 +1,34 @@
 import type { HtmlTemplateChoice } from './editingStyle'
 import type { AttemptReceipt } from '../../analytics/workflow'
+import type { CaptionAppearance } from './captionAppearance'
+export type {
+  CaptionAppearance,
+  CaptionColorPreset,
+  CaptionFontPreset,
+  CaptionPositionPreset,
+  CaptionSizePreset,
+} from './captionAppearance'
+
 export type Goal = 'content' | 'highlight' | 'promo'
-export type Language = 'source' | 'zh' | 'en' | 'ja' | 'fa'
+export type AudienceLanguage =
+  | 'zh' | 'zh-Hant' | 'en' | 'ru' | 'ja' | 'ko'
+  | 'es' | 'pt' | 'fr' | 'de' | 'ar' | 'fa'
+  | 'hi' | 'th' | 'uk' | 'vi' | 'id' | 'tr' | 'it' | 'nl' | 'pl'
+export type Language = 'source' | AudienceLanguage
+export interface OutputLanguageSpec {
+  code: AudienceLanguage | string
+  native_name: string
+  prompt_name?: string
+  script?: string
+  rtl?: boolean
+  wrap_mode?: string
+  supports_captions?: boolean
+  supports_post_copy?: boolean
+}
 export type SubtitleStyle = 'clean' | 'bold' | 'box' | 'accent'
+export type SubtitleMode = 'single' | 'bilingual'
 export const subtitleStyles: { value: SubtitleStyle; label: string }[] = [{ value: 'clean', label: '简洁描边' }, { value: 'bold', label: '粗体大字' }, { value: 'box', label: '底色字幕条' }, { value: 'accent', label: '醒目黄字' }]
-export interface SubtitleCue { start: number; end: number; text: string; source_page_id?: string }
+export interface SubtitleCue { start: number; end: number; text: string; source_text?: string | null; original?: string; source_page_id?: string }
 export interface FramingStatus { status: 'installed' | 'not_installed' | 'installing' | 'error'; progress: number; message: string; size_mb: number; cooldown_seconds?: number }
 export interface AutoFrameResult { window_fraction: number; scenes: { id: string; crop_x: number | null; crop_track: CropPoint[] | null; faces: number; samples: number; shots: number; fit_shots: number; switches: number }[] }
 export type FrameMode = 'crop' | 'fit'
@@ -54,7 +78,7 @@ export function patchShot(scene: Scene, time: number, changes: Partial<CropPoint
 export interface Candidate extends Scene { kind: 'visual' | 'legacy' }
 export interface CandidateList { duration: number; candidates: Candidate[]; warnings: string[] }
 export interface Packaging {
-  version: 1; template: 'interview_zh' | 'podcast_en'; audience_language: 'zh' | 'en' | 'ja' | 'fa'; source_language: 'zh' | 'en' | 'ja' | 'fa' | 'other'
+  version: 1; template: 'interview_zh' | 'podcast_en'; audience_language: AudienceLanguage; source_language: AudienceLanguage | 'other'
   title_lines: string[]; title_accent_line: number
   cues: (SubtitleCue & { original: string })[]
   source_cue_line_limit?: number | null
@@ -104,7 +128,7 @@ export interface Draft {
   aspect: 'original' | 'portrait' | 'landscape'; layout: 'fit' | 'crop' | 'blur' | 'window'
   crop_x?: number; title_style?: 'plain' | 'impact' | 'card' | 'comic' | 'neon' | 'arena' | 'editorial' | 'pixel' | 'frosted'
   title_template_version?: 1 | 2 | 3 | 4 | 5 | 6; title_motion?: boolean; title_scale?: number; title_y?: number; title_accent?: string | null
-  subtitles: boolean; subtitle_style?: SubtitleStyle; original_audio: boolean; revision: number; updated_at: string; origin: string; fallback_origin?: 'local_quick_cut' | null
+  subtitles: boolean; subtitle_mode?: SubtitleMode; subtitle_style?: SubtitleStyle; caption_appearance?: CaptionAppearance | null; original_audio: boolean; revision: number; updated_at: string; origin: string; fallback_origin?: 'local_quick_cut' | null
   parent_draft_id?: string | null; parent_revision?: number | null
   /** Automatic template packaging; kept as-is on save so edits never drop it. */
   html_template?: HtmlTemplateChoice | null
@@ -125,6 +149,7 @@ export interface RenderJob {
   cover_revision?: string
   cover_pending?: boolean
   brand_outro?: boolean
+  clean_source?: boolean
   requested_template?: HtmlTemplateChoice
   html_template?: HtmlTemplateChoice
   result?: { width: number; height: number; duration: number; warnings: string[]; outro_applied?: boolean; template_render?: { template?: string } }
@@ -140,11 +165,13 @@ export interface OutputVariant {
   html_template?: HtmlTemplateChoice
   /** Publish kit: copy written for this platform, and a cover designed (or AI-made) after the render. */
   post?: PostCopy | null
+  language?: AudienceLanguage | null
+  posts_by_language?: Record<string, PostCopy> | null
   cover?: 'design' | 'ai' | null
   cover_job?: { job_id: string; status: 'queued' | 'running' | 'completed' | 'failed'; error?: string } | null
   qa?: QaReport | null
 }
-export interface PostCopy { title: string; description: string; tags: string[] }
+export interface PostCopy { title: string; description: string; tags: string[]; language?: AudienceLanguage | null }
 export interface GenerationState {
   requested_platforms: string[]; branding: { outro_enabled: boolean; outro_version: string }
   auto_start: boolean; status: 'screening' | 'awaiting_confirmation' | 'production' | 'rendering' | 'completed' | 'partial' | 'failed'; not_redone_failed_count?: number; attempt_id?: string
@@ -220,13 +247,14 @@ export interface SourceWindow { start: number; end: number }
 export interface ImportOptions {
   auto_start?: boolean
   platforms?: string[]
-  goal: 'auto' | Goal; language: Language; aspect: Draft['aspect'] | null
+  goal: 'auto' | Goal; language: Language; subtitle_mode?: SubtitleMode; target_languages?: Language[]; ui_locale?: string; aspect: Draft['aspect'] | null
   duration: number | null; instruction: string
   portrait_style?: 'auto' | 'interview' | 'podcast'
   html_template?: string
   workflow_mode?: 'clip' | 'auto_edit'
   motion_skin?: 'kinetic_frameless' | 'warm_paper_collage' | 'swiss_editorial'
   source_window?: SourceWindow | null
+  skip_transcription?: boolean
 }
 
 /** T2: first-success devices are nudged to process only the first 30 minutes. */
@@ -240,10 +268,10 @@ export interface ImportPlan {
 
   id: string; source_duration?:number; suggested_goals: Goal[]; selected_goals?: Goal[]
   mode: 'ai' | 'manual' | 'fallback' | 'local'; content_type: string; reason: string; confidence: number
-  preferences: {goal: Goal; language: Language; aspect: Draft['aspect']; duration: number}
+  preferences: {goal: Goal; language: Language; subtitle_mode?: SubtitleMode; aspect: Draft['aspect']; duration: number}
   confirmed_preferences?: ImportPlan['preferences']
   goal_preferences?: Partial<Record<Goal, ImportPlan['preferences']>>
   overrides: ImportOptions
 }
-export const defaultImportOptions: ImportOptions = {goal:'auto', language:'source', aspect:null, duration:null, instruction:'', portrait_style:'auto'}
+export const defaultImportOptions: ImportOptions = {goal:'auto', language:'source', subtitle_mode:'single', aspect:null, duration:null, instruction:'', portrait_style:'auto'}
 export const goalLabels = {auto:'AI 自动匹配', content:'内容切片', highlight:'精彩高光', promo:'推广成片'} as const

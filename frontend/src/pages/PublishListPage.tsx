@@ -126,7 +126,7 @@ const PublishListPage: React.FC = () => {
       {!loading && view === 'list' && !records.length && !error && (
         <div className="ac-empty" style={{ marginTop: 28 }}>
           <b>{t("还没有发布记录。")}</b>
-          <span>{t("从切片上打开发布。")}</span>
+          <span>{t("从成片上打开发布。")}</span>
         </div>
       )}
       {!loading && view === 'list' && records.length > 0 && (
@@ -134,7 +134,7 @@ const PublishListPage: React.FC = () => {
           {records.map((record) => (
             <div className="ac-row" key={record.request_id}>
               <div className="ac-row-label">
-                <b>{record.title || t("切片")}</b>
+                <b>{record.title || t("成片")}</b>
                 <small>
                   <StatusDot tone={recordTone(record.status)} label={t(recordStatusKey(record.status))} />
                   {formatWhen(record) ? <span className="ac-mono"> · {formatWhen(record)}</span> : null}
@@ -173,7 +173,7 @@ const PublishListPage: React.FC = () => {
                   {items.map((record) => (
                     <div className="ac-cal-item" key={record.request_id} title={record.title || t("切片")}>
                       <i className={`ac-dot ac-dot--${recordTone(record.status)}`} aria-hidden />
-                      <b>{record.title || t("切片")}</b>
+                      <b>{record.title || t("成片")}</b>
                     </div>
                   ))}
                 </div>

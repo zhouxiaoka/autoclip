@@ -107,8 +107,8 @@ const saveWithSystemDownload = async (
       captureBusinessEvent('media_download_saved', { ...props, download_mode: 'native', size_bytes: result.size, legacy: true })
     },
   )
-  const { message } = await import('antd')
-  message.success(t('文件已保存'))
+  const { acToast } = await import('../ui/toast')
+  acToast.success(t('文件已保存'))
   return saved
 }
 
@@ -226,11 +226,22 @@ export interface BilibiliDownloadTask {
   updated_at: string
 }
 
+export interface LabsSettings {
+  automotion_enabled: boolean
+  style_clone_enabled: boolean
+}
+
+export interface LabsSettingsResponse extends LabsSettings {
+  labs_ui_forced?: boolean
+}
+
 export const settingsApi = {
   getOutputBranding: (): Promise<{ enabled: boolean }> => api.get('/settings/output-branding'),
   setOutputBranding: (enabled: boolean): Promise<{ enabled: boolean }> => api.put('/settings/output-branding', { enabled }),
   getOutputCaptions: (): Promise<{ enabled: boolean }> => api.get('/settings/output-captions'),
   setOutputCaptions: (enabled: boolean): Promise<{ enabled: boolean }> => api.put('/settings/output-captions', { enabled }),
+  getLabs: (): Promise<LabsSettingsResponse> => api.get('/settings/labs'),
+  setLabs: (body: LabsSettings): Promise<LabsSettings> => api.put('/settings/labs', body),
 
   testApiKey: (
     provider: string,
@@ -625,7 +636,21 @@ export interface WhisperModel {
   errorMessage?: string | null
   /** stable code; UI translates by code (8 locales). */
   errorCode?: 'whisper_download_failed' | string | null
-  source?: 'huggingface' | 'hf-mirror' | 'custom' | null
+  source?: 'huggingface' | 'hf-mirror' | 'modelscope' | 'custom' | null
+  engine?: string
+  minRamGb?: number
+  languages?: string[]
+  supportsWordTimestamps?: boolean
+  tier?: string
+  recommended?: boolean
+}
+
+export interface AsrCatalogResponse {
+  source: 'bundled' | 'remote' | string
+  sequence: number
+  recommended_whisper_model: string
+  local_models: Array<Record<string, unknown>>
+  cloud_providers: Record<string, unknown>
 }
 
 /** 200 installed: already on disk. 202 downloading: started in the background; poll the model status. */
@@ -643,6 +668,7 @@ export const speechApi = {
   cancelInstall: (): Promise<{ cancelled: boolean; message: string }> => api.post('/whisper/cancel-install'),
   uninstallRuntime: (): Promise<{ success: boolean; message: string }> => api.post('/whisper/uninstall'),
   getModels: (config?: AxiosRequestConfig): Promise<WhisperModel[]> => api.get('/whisper-models', config),
+  getAsrCatalog: (config?: AxiosRequestConfig): Promise<AsrCatalogResponse> => api.get('/asr-catalog', config),
   downloadModel: (model: string, config?: AxiosRequestConfig): Promise<WhisperModelDownload> =>
     api.post('/whisper-models/download', { model }, config),
   cancelDownload: (model: string): Promise<{ success: boolean; message: string }> =>

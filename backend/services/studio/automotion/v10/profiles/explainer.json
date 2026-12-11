@@ -1,0 +1,27 @@
+{
+  "id": "explainer",
+  "display_name": "知识 / 商业 / 新闻口播 (Explainer)",
+  "description": "信息密度高、停顿踩点利落、OTS肩上卡 + 原文高亮 + 数据动效 + 自适应B-Roll",
+  "asl_range_sec": [2.5, 4.8],
+  "max_continuous_talking_head_sec": [5.5, 8.0],
+  "cut_timing_mode": "pause_snap",
+  "j_cut_lead_range_ms": [0.0, 90.0],
+  "hard_cut_min_ratio": 0.92,
+  "face_first_sacred_enabled": true,
+  "broll_max_share": 0.35,
+  "single_camera_broll_cap": 0.16,
+  "max_interventions_per_45s": 7,
+  "adaptive_luma_enabled": true,
+  "broll_darken_when_source_luma_above": 100.0,
+  "broll_target_luma_delta": -20.0,
+  "sfx_style": "micro_foley",
+  "max_sfx_per_45s": 4,
+  "block_weights": {
+    "inframe_card": 0.30,
+    "doc_highlight": 0.22,
+    "data_motion": 0.22,
+    "dynamic_broll": 0.18,
+    "clean_face_cut": 0.08
+  },
+  "signal_triggers": ["asr_cues", "audio_peaks"]
+}

@@ -5,7 +5,7 @@ const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8')
 const kit=read('src/features/studio/PublishKit.tsx')
 const card=read('src/features/studio/OutputVariantCard.tsx')
 const api=read('src/features/studio/api.ts')
-const publish=read('src/pages/PublishClipPage.tsx')
+const publish=read('src/pages/PublishClipPage.tsx')+'\n'+read('src/features/publish/StudioPublishLink.tsx')
 
 const preview=read('src/features/studio/StudioPublishPreview.tsx')
 const cover=read('src/features/studio/ExportCover.tsx')

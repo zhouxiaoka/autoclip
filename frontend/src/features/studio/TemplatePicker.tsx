@@ -18,7 +18,7 @@ const COPY: Record<BuiltinTemplateChoice, { name: string; hint: string }> = {
 }
 
 export default function TemplatePicker({
-  value, disabled, onChange, visual = false, sourceKey = null, url, file, sourceKind = 'none',
+  value, disabled, onChange, visual = false, sourceKey = null, url, file, sourceKind = 'none', hideLegend = false,
 }: {
   value: string | undefined
   disabled?: boolean
@@ -28,6 +28,7 @@ export default function TemplatePicker({
   url?: string
   file?: File | null
   sourceKind?: 'link' | 'file' | 'none'
+  hideLegend?: boolean
 }) {
   const shown = useRef(false)
   const { installed } = useTemplateCatalog()
@@ -37,7 +38,7 @@ export default function TemplatePicker({
     trackTemplatePickerShown({ recommended: 'editorial', reason_code: 'default', flag_variant: 'text', source_kind: sourceKind, latency_ms: 0 })
   }, [visual, sourceKind])
   if (visual) {
-    return <EditingStylePicker value={value} disabled={disabled} onChange={onChange} sourceKey={sourceKey} url={url} file={file} />
+    return <EditingStylePicker value={value} disabled={disabled} onChange={onChange} sourceKey={sourceKey} url={url} file={file} hideLegend={hideLegend} />
   }
   const current = chosenTemplate(value)
   const locale = getLocale()
@@ -47,7 +48,7 @@ export default function TemplatePicker({
     onChange(next)
   }
   return <fieldset className="studio-template-picker">
-    <legend>{t('editing_style.title')}</legend>
+    <legend className={hideLegend ? 'studio-sr' : undefined}>{t('editing_style.title')}</legend>
     <p className="studio-muted">{t('editing_style.text_hint')}</p>
     <div className="studio-template-options">
       {installed.map(item => {

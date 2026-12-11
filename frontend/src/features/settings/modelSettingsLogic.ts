@@ -12,7 +12,7 @@ import { applyModelDefaults, coverFollowsAnalysis, defaultModel, syncFollowingCo
 import { normalizeCompatibleUrl, passed, VISION_HINT_KEY, type ValidationResult } from './providerAccess'
 import { collapseSpaces, normalizeProviderBaseUrl } from './providerUrl'
 import { isRetryableUpstreamError } from '../../analytics/successRateContract'
-import { isImageModel } from './modelKind'
+import { isEligibleAnalysisModel, isImageModel, isNonChatModel } from './modelKind'
 
 export type Role = 'analysis' | 'vision' | 'cover' | 'transcription'
 export type SaveIssue = { role: Role; reason: 'provider' | 'model' | 'key' | 'image_model' }
@@ -286,6 +286,46 @@ export function visionFollowLacksCapability(s: ModelSettings, lists: Record<stri
 
 export { VISION_HINT_KEY }
 
+/** Auto-bind a ready/validated connection to the default analysis slot if unbound before save. */
+export function autoBindReadyAnalysis(s: ModelSettings, lists: Record<string, ModelList>): ModelSettings {
+  const bound = s.connections.find(c => c.id === s.analysis?.connection_id)
+  if (bound && s.analysis?.model.trim() && isEligibleAnalysisModel(s.analysis.model)) return s
+  const ready = s.connections.filter(c => connectionReady(c))
+  const candidate =
+    (bound && connectionReady(bound) ? bound : null)
+    || ready.find(c => c.validation_status === 'ok')
+    || ready[0]
+  if (!candidate) return s
+  const list = lists[candidate.id]
+  const eligibleModels = (list?.models || []).filter(entry => isEligibleAnalysisModel(entry.id, entry))
+  const firstEligibleCustom = (candidate.custom_models || [])
+    .map(item => (typeof item === 'string' ? item : (item?.id || '')))
+    .find(id => isEligibleAnalysisModel(id)) || ''
+  const presetDefault = getProvider(presetKey(candidate))?.default_model || ''
+  const preferredFromList = eligibleModels.length
+    ? defaultModel(candidate.provider, eligibleModels, false)
+    : ''
+  const fallbackModel =
+    (isEligibleAnalysisModel(preferredFromList) ? preferredFromList : '')
+    || eligibleModels[0]?.id
+    || (isEligibleAnalysisModel(presetDefault) ? presetDefault : '')
+    || firstEligibleCustom
+    || ''
+  if (!fallbackModel) return s
+  let next: ModelSettings = {
+    ...s,
+    analysis: {
+      connection_id: candidate.id,
+      model: fallbackModel,
+      capability: 'auto',
+      model_source: 'preset',
+    },
+  }
+  next = syncFollowingCover(s, next)
+  if (list && !list.preview && list.models.length) next = applyModelDefaults(next, candidate, list.models, false)
+  return next
+}
+
 /** First blocking problem before save, in page order. */
 export function saveIssue(s: ModelSettings, allowAccountOnly = false): SaveIssue | null {
   for (const role of ['analysis', 'vision', 'transcription', 'cover'] as const) {
@@ -300,6 +340,9 @@ export function saveIssue(s: ModelSettings, allowAccountOnly = false): SaveIssue
     if (!binding?.model) return { role, reason: 'model' }
     if ((role === 'analysis' || role === 'vision') && isImageModel(binding.model)) {
       return { role, reason: 'image_model' }
+    }
+    if ((role === 'analysis' || role === 'vision') && isNonChatModel(binding.model)) {
+      return { role, reason: 'model' }
     }
     if (connection && !connectionReady(connection)) return { role, reason: 'key' }
   }

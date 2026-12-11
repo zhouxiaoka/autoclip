@@ -97,7 +97,7 @@ def _with_text_model(stored):
     from backend.core.model_catalog import supports_vision
     endpoint = text_model_endpoint() or {'base_url': '', 'api_key': '', 'model': ''}
     text_model = endpoint.get('model', '')
-    if not supports_vision(text_model):
+    if not supports_vision(text_model, endpoint.get('base_url', '')):
         # 仅文字模型：不当成视觉端点，避免把图片发给不支持的模型
         endpoint = {'base_url': '', 'api_key': '', 'model': ''}
     return {**endpoint, 'mode': 'text_model', 'text_model': text_model, 'timeout': stored.get('timeout', 180),

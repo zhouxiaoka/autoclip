@@ -31,6 +31,7 @@ export default function PlatformPicker({
   legend,
   hint,
   showConnectors = true,
+  hideLegend = false,
 }: {
   value: string[]
   onChange: (next: string[]) => void
@@ -40,6 +41,7 @@ export default function PlatformPicker({
   legend?: string
   hint?: string
   showConnectors?: boolean
+  hideLegend?: boolean
 }) {
   useTranslation()
   const legendId = useId()
@@ -97,8 +99,9 @@ export default function PlatformPicker({
   return (
     <>
       <fieldset className="studio-platform-picker" aria-labelledby={legendId}>
-        <div className="studio-platform-head">
-          <span id={legendId} className="studio-platform-legend">{legend || t('准备发布到哪里？')}</span>
+        <div className={`studio-platform-head${hideLegend ? ' is-no-legend' : ''}`}>
+          <span id={legendId} className={hideLegend ? 'studio-sr' : 'studio-platform-legend'}>{legend || t('准备发布到哪里？')}</span>
+          {hideLegend && <p className="studio-muted" style={{ margin: 0 }}>{hint || t('默认选一个平台；多选时会复用同一次内容分析。')}</p>}
           {showConnectors && (
             <button
               type="button"
@@ -114,7 +117,7 @@ export default function PlatformPicker({
             </button>
           )}
         </div>
-        <p className="studio-muted">{hint || t('默认选一个平台；多选时会复用同一次内容分析。')}</p>
+        {!hideLegend && <p className="studio-muted">{hint || t('默认选一个平台；多选时会复用同一次内容分析。')}</p>}
         <div className="studio-platform-options">
           {visibleStrategies.map(strategy => {
             const selected = value.includes(strategy.id)

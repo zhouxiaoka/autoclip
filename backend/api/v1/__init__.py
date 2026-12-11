@@ -8,7 +8,6 @@ from .diagnostics import router as diagnostics_router
 from .example_project import router as example_project_router
 from .files import router as files_router
 from .health import router as health_router
-from .processing import router as processing_router
 from .projects import router as projects_router
 from .publish import router as publish_router
 from .settings import router as settings_router
@@ -24,7 +23,6 @@ api_router.include_router(health_router, prefix="/health", tags=["health"])
 api_router.include_router(projects_router, prefix="/projects", tags=["projects"])
 api_router.include_router(clips_router, prefix="/clips", tags=["clips"])
 api_router.include_router(tasks_router, prefix="/tasks", tags=["tasks"])
-api_router.include_router(processing_router, tags=["processing"])
 api_router.include_router(files_router, tags=["files"])
 api_router.include_router(bilibili_router, prefix="/bilibili", tags=["bilibili"])
 api_router.include_router(youtube_router, prefix="/youtube", tags=["youtube"])

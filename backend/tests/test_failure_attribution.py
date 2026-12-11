@@ -2130,6 +2130,8 @@ NOT_SNAPSHOT_READERS = {
     ('backend/core/sentry_setup.py', 'before_send'): 'Sentry tag sanitizer on outgoing tags',
     ('backend/services/studio/intelligence.py', 'vision_call'): 'vision settings model',
     ('backend/services/studio/intelligence.py', 'visual_config'): 'vision settings model',
+    ('backend/services/studio/intelligence_parts/vision_transport.py', 'vision_call'): 'vision settings model',
+    ('backend/services/studio/intelligence_parts/json_and_text.py', 'visual_config'): 'vision settings model',
     ('backend/services/studio/jobs.py', 'run_content'): "the adapter result's HTTP status -> PipelineFailure",
     ('backend/services/studio/jobs.py', '_produce_selected'): 'ranks multi-goal causes; does not assemble a snapshot',
     ('backend/services/studio/attempts.py', '_cause'): 'copies a settled cause onto the attempt receipt',
@@ -2138,8 +2140,12 @@ NOT_SNAPSHOT_READERS = {
     ('backend/services/studio/store.py', 'settle_attempt'): 'writes the caller failure_stage onto the one terminal record',
     ('backend/services/studio/store.py', 'settle_generation'): 'ranks variant failures for the generation cause',
     ('backend/services/studio/store.py', '_ensure_failure_identity'): "normalizes the job's own error_code/stage",
+    ('backend/services/studio/store_parts/recovery.py', 'settle_attempt'): 'writes the caller failure_stage onto the one terminal record',
+    ('backend/services/studio/store_parts/recovery.py', 'settle_generation'): 'ranks variant failures for the generation cause',
+    ('backend/services/studio/store_parts/persistence.py', '_ensure_failure_identity'): "normalizes the job's own error_code/stage",
     ('backend/services/studio/project_completion.py', '_failure'): 'copies the chosen attempt cause onto the project index',
     ('backend/services/studio/store.py', 'fill'): "normalizes the job's own error_code/stage",
+    ('backend/services/studio/store_parts/persistence.py', 'fill'): "normalizes the job's own error_code/stage",
     ('backend/services/studio/vision_settings.py', '*'): 'vision settings',
     ('backend/api/v1/settings.py', 'get_settings'): 'model settings page',
     ('backend/api/v1/settings.py', 'get_current_provider'): 'model settings page',
@@ -2234,7 +2240,9 @@ def _ts_reads(path):
 @pytest.mark.usefixtures('isolated__r22_415')
 def test_grep_no_attribution_reads_outside_the_one_reader():
     offenders = []
-    for path in [*(ROOT / 'backend/services/studio').glob('*.py'), ROOT / 'backend/core/llm_emit.py',
+    for path in [*(ROOT / 'backend/services/studio').glob('*.py'),
+                 *(ROOT / 'backend/services/studio/store_parts').glob('*.py'),
+                 ROOT / 'backend/core/llm_emit.py',
                  ROOT / 'backend/core/sentry_setup.py', *(ROOT / 'backend/api').rglob('*.py')]:
         offenders += _py_reads(path)
     for path in [ROOT / 'frontend/src/analytics/workflow.ts', *(ROOT / 'frontend/src/features/studio').rglob('*.ts*')]:
@@ -2508,12 +2516,20 @@ def test_i458_release_validation_comment_says_local_is_not_responsibility():
 
 @pytest.mark.usefixtures('isolated__r22_415')
 def test_one_snapshot_factory():
-    for path in ('backend/core/llm_emit.py', 'backend/core/sentry_setup.py', 'backend/services/studio/store.py'):
-        text = (ROOT / path).read_text(encoding='utf-8')
+    targets = [
+        ROOT / 'backend/core/llm_emit.py',
+        *sorted((ROOT / 'backend/core/llm_emit_parts').glob('*.py')),
+        ROOT / 'backend/core/sentry_setup.py',
+        *sorted((ROOT / 'backend/core/sentry_parts').glob('*.py')),
+        ROOT / 'backend/services/studio/store.py',
+        *sorted((ROOT / 'backend/services/studio/store_parts').glob('*.py')),
+    ]
+    for path in targets:
+        text = path.read_text(encoding='utf-8')
         assert 'FailureAttribution(' not in text and 'FailureAttribution._make' not in text and '.build(' not in text, path
-    assert 'build_attribution' in (ROOT / 'backend/core/sentry_setup.py').read_text(encoding='utf-8')
-    assert 'build_attribution' in (ROOT / 'backend/core/llm_emit.py').read_text(encoding='utf-8')
-    assert 'build_attribution' in (ROOT / 'backend/services/studio/store.py').read_text(encoding='utf-8')
+    assert 'build_attribution(' in (ROOT / 'backend/core/sentry_parts/error_codes.py').read_text(encoding='utf-8')
+    assert 'build_attribution(' in (ROOT / 'backend/core/llm_emit_parts/run_state.py').read_text(encoding='utf-8')
+    assert 'build_attribution(' in (ROOT / 'backend/services/studio/store_parts/receipts.py').read_text(encoding='utf-8')
 
 
 @pytest.mark.usefixtures('isolated__r22_415')
@@ -2706,9 +2722,10 @@ def test_i503_a_new_local_error_in_the_same_run_with_the_same_code_replaces_the_
 
 @pytest.mark.usefixtures('isolated__r22_415')
 def test_i503_store_has_no_same_failure_rule():
-    text = (ROOT / 'backend/services/studio/store.py').read_text(encoding='utf-8')
-    assert "prior.get('error_code') == record.get('error_code')" not in text
-    assert 'same_failure' not in text and 'prior_snapshot' not in text
+    for path in [ROOT / 'backend/services/studio/store.py', *sorted((ROOT / 'backend/services/studio/store_parts').glob('*.py'))]:
+        text = path.read_text(encoding='utf-8')
+        assert "prior.get('error_code') == record.get('error_code')" not in text, path
+        assert 'same_failure' not in text and 'prior_snapshot' not in text, path
 
 
 # --- redaction boundaries: the snapshot is built before ``from None`` and rides on the safe error ------
@@ -2805,8 +2822,14 @@ def test_cloud_transcription_connection_failure_is_model_without_status(cloud_ad
 # --- ModelResponseInvalid: 200 + content failed our validation is MODEL (invalid_response) ---------------
 
 _INVALID_SITES = {
-    'backend/services/studio/intelligence.py': ('文字模型返回的内容不是有效 JSON', '视觉模型返回的候选格式无效', '模型返回重复候选标识',
-                                               '模型选段超出期望时长', '模型复核边界超出采样区间', '模型未返回成片方案'),
+    'backend/services/studio/intelligence_parts/json_and_text.py': ('文字模型返回的内容不是有效 JSON',),
+    'backend/services/studio/intelligence_parts/sampling_and_analysis.py': (
+        '视觉模型返回的候选格式无效',
+        '模型返回重复候选标识',
+        '模型选段超出期望时长',
+        '模型复核边界超出采样区间',
+        '模型未返回成片方案',
+    ),
     'backend/services/studio/subtitle_promo.py': ('推广方案格式无效', '推广方案引用了无效片段', '推广文案为空'),
     'backend/utils/llm_client.py': ('无法从响应中解析出有效的JSON',),
 }
@@ -2867,7 +2890,7 @@ def test_model_response_invalid_from_text_json(monkeypatch):
 # payload tests (test_r31_415_payload.py, frontend failure-attribution.test.cjs) are the guarantee now. What
 # stays here is the cheap structural part: one factory, one restore point.
 FACTORY_NAMES = {'FailureAttribution', '_make', 'from_fields'}
-RESTORE_ALLOWED = {('backend/services/studio/jobs.py', 'run_content')}
+RESTORE_ALLOWED = {('backend/services/studio/jobs_parts/content_analysis.py', 'run_content')}
 
 
 def py_offences(source, rel='<memory>'):

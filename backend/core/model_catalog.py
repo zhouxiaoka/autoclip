@@ -107,11 +107,36 @@ _CATALOG_VISION_IDS = {
 }
 
 
-def catalog_vision_model(model: str) -> bool:
-    return (_model_leaf(model) in _EXPLICIT_VISION_IDS or model.lower() in _CATALOG_VISION_IDS) and not known_text_only(model)
+# The catalog UI saves many named presets as compatible connections with an
+# official base URL. Keep their shipped vision choices scoped to that URL.
+_PRESET_VISION_MODELS = {
+    (preset.base_url.rstrip('/'), model)
+    for preset in iter_providers() if preset.base_url
+    for model in preset.candidates['vision']
+}
 
 
-def supports_vision(model: str) -> bool:
+def preset_supports_vision(base_url: str, model: str) -> bool:
+    from backend.core.provider_url import normalize_provider_base_url
+    url = normalize_provider_base_url(base_url)
+    return (url.rstrip('/'), model) in _PRESET_VISION_MODELS
+
+
+def _catalog_vision_id(model: str, base_url: str | None) -> bool:
+    name = model.lower()
+    if name not in _CATALOG_VISION_IDS:
+        return False
+    if base_url is None or _openai_vision(name) or any(marker in name for marker in _VISION_MARKERS):
+        return True
+    # A model known only from an endpoint's preset needs that endpoint.
+    return preset_supports_vision(base_url, model)
+
+
+def catalog_vision_model(model: str, base_url: str | None = None) -> bool:
+    return (_model_leaf(model) in _EXPLICIT_VISION_IDS or _catalog_vision_id(model, base_url)) and not known_text_only(model)
+
+
+def supports_vision(model: str, base_url: str | None = None) -> bool:
     name = (model or "").strip().lower()
     # Explicitly verified official model IDs; these no longer carry a -vl suffix.
     if _model_leaf(name) in _EXPLICIT_VISION_IDS:
@@ -123,7 +148,7 @@ def supports_vision(model: str) -> bool:
         return openai
     # Marker rules apply only to IDs in the shipped catalog. A gateway alias
     # containing "vision" or "-vl" alone is not evidence of image input.
-    return name in _CATALOG_VISION_IDS
+    return _catalog_vision_id((model or '').strip(), base_url)
 
 
 # ---- 封面生图：跟着文本模型的服务商走，同一个 key ----
@@ -140,6 +165,30 @@ IMAGE_MARKERS = _IMAGE_MARKERS  # public alias; keep in sync with frontend model
 def is_image_model(model: str) -> bool:
     name = (model or "").lower()
     return any(m in name for m in _IMAGE_MARKERS)
+
+
+_NON_CHAT_MARKERS = (
+    "whisper",
+    "sensevoice",
+    "paraformer",
+    "fun-asr",
+    "qwen-audio",
+    "qwen3-asr",
+    "transcribe",
+    "embed",
+    "rerank",
+    "bge-",
+    "tts-",
+    "-tts",
+)
+
+
+def is_non_chat_model(model: str) -> bool:
+    """True for image-generation, ASR, TTS, or embedding/rerank models that cannot serve chat/vision."""
+    name = (model or "").strip().lower()
+    if not name:
+        return False
+    return is_image_model(name) or any(m in name for m in _NON_CHAT_MARKERS)
 
 # 切片分析只要对话模型；嵌入 / 语音 / 图像 / 视频会把下拉撑得没法用
 _SKIP_SUBSTR = (

@@ -2,6 +2,7 @@
 桌面模式主启动文件
 使用统一的 app_factory 创建应用，支持端口自动分配
 """
+import asyncio
 import os
 import sys
 import logging
@@ -10,7 +11,6 @@ import socket
 import threading
 import time
 import uvicorn
-import subprocess
 from pathlib import Path
 from typing import Optional, Dict, Any
 from fastapi import FastAPI
@@ -33,6 +33,54 @@ from backend.core.desktop_config import (
     is_desktop_mode, 
     ensure_desktop_directories
 )
+
+_SELF_PIPE_ERRNOS = frozenset({10013, 10054, 10061})
+
+
+def _is_loopback_self_pipe_error(exc: BaseException) -> bool:
+    """True when asyncio ProactorEventLoop._make_self_pipe fails under Windows VPN/firewall loopback blocks."""
+    if isinstance(exc, ConnectionError):
+        return True
+    if isinstance(exc, OSError):
+        winerr = getattr(exc, "winerror", None)
+        if winerr in _SELF_PIPE_ERRNOS or getattr(exc, "errno", None) in _SELF_PIPE_ERRNOS:
+            return True
+        msg = str(exc or "").lower()
+        return any(tok in msg for tok in ("socketpair", "self_pipe", "10061", "10013", "10054", "actively refused"))
+    return False
+
+
+def _run_uvicorn_with_loop_fallback(server, sockets, logger) -> None:
+    """Run uvicorn.Server with Windows self-pipe loopback retry and SelectorEventLoopPolicy fallback (PYTHON-FASTAPI-97)."""
+    backoffs = (0.35, 0.8)
+    for attempt in range(len(backoffs) + 1):
+        try:
+            server.run(sockets=sockets)
+            return
+        except (ConnectionError, OSError) as exc:
+            if attempt >= len(backoffs) or not _is_loopback_self_pipe_error(exc):
+                raise
+            if hasattr(asyncio, "WindowsSelectorEventLoopPolicy"):
+                try:
+                    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+                except Exception:  # noqa: BLE001
+                    pass
+            # Uvicorn 0.34+/0.52 passes config.get_loop_factory() directly to asyncio.run(),
+            # bypassing the global event loop policy; override the factory so retries truly use SelectorEventLoop.
+            selector_cls = getattr(asyncio, "SelectorEventLoop", None)
+            cfg = getattr(server, "config", None)
+            if selector_cls is not None and cfg is not None and hasattr(cfg, "get_loop_factory"):
+                cfg.get_loop_factory = lambda _cls=selector_cls: _cls
+            delay = backoffs[attempt]
+            logger.warning(
+                "Uvicorn event-loop self-pipe startup error (%s); retrying in %.2fs (attempt %d/%d)",
+                type(exc).__name__,
+                delay,
+                attempt + 1,
+                len(backoffs),
+            )
+            time.sleep(delay)
+
 
 class DesktopServiceManager:
     """桌面服务管理器。Studio 在本进程线程池执行，不再拉起 Celery。"""
@@ -114,15 +162,18 @@ class DesktopServiceManager:
             print(f"PORT={self.actual_port}", flush=True)
             print(f"BACKEND_URL=http://{self.config.host}:{self.actual_port}", flush=True)
             
-            # 将端口写入文件（备用方案）
+            # 将端口写入文件（备用方案；Windows 数据盘瞬时锁死或满盘时绝不阻断已监听的服务）
             port_file = self.config.paths.data_dir / "backend.port"
-            with open(port_file, 'w') as f:
-                f.write(str(self.actual_port))
+            try:
+                port_file.parent.mkdir(parents=True, exist_ok=True)
+                port_file.write_text(str(self.actual_port), encoding="utf-8")
+            except OSError as port_err:
+                self.logger.warning(f"写入备用端口文件失败（不影响主服务启动）: {port_err}")
             
             self.logger.info(f"🚀 后端服务启动在端口: {self.actual_port}")
             
-            # 运行服务器
-            server.run(sockets=[server_socket])
+            # 运行服务器（Windows 本机 VPN/防火墙拦截 loopback self-pipe 时自动回退重试）
+            _run_uvicorn_with_loop_fallback(server, [server_socket], self.logger)
             
         except Exception as e:
             self.logger.error(f"❌ FastAPI 服务器启动失败: {e}")

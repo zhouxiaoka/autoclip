@@ -102,10 +102,11 @@ test('#824: flushDraftSave waits for in-flight autosave and persists newer trimm
 })
 
 test('#824: StudioEditor wires flushDraftSave and rebases crop_track on sentence boundary trims', () => {
-  const src = fs.readFileSync(path.join(__dirname, '../src/features/studio/StudioEditor.tsx'), 'utf8')
-  assert.match(src, /flushDraftSave/)
-  assert.match(src, /trimSceneEdge/)
+  const persistenceSrc = fs.readFileSync(path.join(__dirname, '../src/features/studio/editor/useDraftPersistence.ts'), 'utf8')
+  const subtitlesSrc = fs.readFileSync(path.join(__dirname, '../src/features/studio/editor/useEditorSubtitles.ts'), 'utf8')
+  assert.match(persistenceSrc, /flushDraftSave/)
+  assert.match(subtitlesSrc, /trimSceneEdge/)
   // extendStartToCue / extendEndToCue / trimFirstCue / trimLastCue should all use trimSceneEdge so crop_track stays aligned
-  const trimMatches = src.match(/trimSceneEdge\(/g) || []
-  assert.ok(trimMatches.length >= 4, `Expected >=4 trimSceneEdge calls in StudioEditor, got ${trimMatches.length}`)
+  const trimMatches = subtitlesSrc.match(/trimSceneEdge\(/g) || []
+  assert.ok(trimMatches.length >= 4, `Expected >=4 trimSceneEdge calls in useEditorSubtitles, got ${trimMatches.length}`)
 })

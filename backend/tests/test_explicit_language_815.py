@@ -160,11 +160,11 @@ def test_packaging_cache_separates_explicit_language_from_source(monkeypatch):
 
     cache = {'entries': [{'start_time': '00:00:00,000', 'end_time': '00:00:03,000', 'text': ZH_LINES[0]['text']}], 'names': ''}
     d_default = {**ZH_DRAFT_EXPLICIT, 'language': 'source'}
-    d_zh = {**ZH_DRAFT_EXPLICIT, 'language': 'zh'}
+    d_en = {**ZH_DRAFT_EXPLICIT, 'language': 'en'}
 
     out_default = jobs._apply_packaging('p1', d_default, 'youtube_shorts', False, cache)
-    out_zh = jobs._apply_packaging('p1', d_zh, 'youtube_shorts', False, cache)
+    out_en = jobs._apply_packaging('p1', d_en, 'youtube_shorts', False, cache)
 
-    assert out_default['packaging']['audience_language'] == 'en'
-    assert out_zh['packaging']['audience_language'] == 'zh'
+    assert out_default['packaging']['audience_language'] == 'zh'
+    assert out_en['packaging']['audience_language'] == 'en'
     assert len(seen) == 2

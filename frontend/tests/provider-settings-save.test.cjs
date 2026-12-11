@@ -24,6 +24,7 @@ function settingsHook(initial, transport, requireCloudTranscription = false, gui
     react,
     ...(guideBus && { './keyGuideBus': guideBus }),
     antd: { message: { success() {}, error() {} } },
+    '../../ui/toast': { acToast: { success() {}, error() {}, warning() {}, info() {}, loading() {}, destroy() {} } },
     '../../i18n': { t: text => text },
     '../studio/api': { errorText: () => 'redacted' },
     '../studio/settingsReturn': { notifySettingsSaved },

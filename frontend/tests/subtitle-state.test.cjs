@@ -26,9 +26,12 @@ test('subtitle_enabled telemetry follows the template captions switch', () => {
 
 test('StudioEditor preview overlay uses the effective subtitle state', () => {
   const editor = read('StudioEditor.tsx')
+  const stage = read('editor/EditorStage.tsx')
   assert.match(editor, /const subtitlesOn = effectiveSubtitles\(draft\)/)
-  assert.match(editor, /subtitlesOn && activeCaption/)
-  assert.doesNotMatch(editor, /draft\.subtitles/)
+  assert.match(editor, /subtitlesOn=\{subtitlesOn\}/)
+  assert.doesNotMatch(editor, /subtitlesOn=\{(?!subtitlesOn\})/)
+  assert.match(stage, /subtitlesOn && activeCaption/)
+  assert.doesNotMatch(editor + '\n' + stage, /draft\.subtitles/)
 })
 
 test('fallback hints use the effective state too', () => {

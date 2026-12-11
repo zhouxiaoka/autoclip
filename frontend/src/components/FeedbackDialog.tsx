@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { useTranslation } from 'react-i18next'
 import React, { useEffect, useMemo, useState } from 'react'
-import { message } from 'antd'
+import { acToast } from '../ui/toast'
 import { Btn, Dialog, Icon, Segmented } from '../ui'
 import {
   FEEDBACK_DISCUSSIONS_URL,
@@ -56,17 +56,17 @@ const FeedbackDialog: React.FC<FeedbackDialogProps> = ({ open, onClose, context 
 
   const handleSend = async () => {
     if (text.trim().length < 4) {
-      message.warning(t("再多写几个字，我们才好定位问题"))
+      acToast.warning(t("再多写几个字，我们才好定位问题"))
       return
     }
     setSending(true)
     try {
       const result = await submitFeedback({ category, text: text.trim(), contact: contact.trim() || undefined, context: fullContext })
       if (result.ok) {
-        message.success(t("已收到。这句话会先到 PostHog，再公开出现在 GitHub。"))
+        acToast.success(t("已收到。这句话会先到 PostHog，再公开出现在 GitHub。"))
         onClose()
       } else {
-        message.info(t("没有直接送达，请在打开的 GitHub 页面再提交一次。"))
+        acToast.info(t("没有直接送达，请在打开的 GitHub 页面再提交一次。"))
         void openExternal(result.fallbackUrl)
       }
     } finally {

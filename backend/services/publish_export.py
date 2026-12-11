@@ -150,10 +150,15 @@ def _escape_filter_path(p: Path) -> str:
     return "'" + option.replace("'", r"'\''") + "'"
 
 
-def slice_srt(entries: Sequence[Dict[str, Any]], start: float, end: float, line_limit: Optional[float] = None, *, strip_caption_punctuation: bool = False) -> str:
-    """SRT for [start, end); with `line_limit`, long rows become consecutive screens of ≤ 2 lines."""
+def slice_srt(entries: Sequence[Dict[str, Any]], start: float, end: float, line_limit: Optional[float] = None, *, strip_caption_punctuation: bool = False, subtitle_mode: str = "single") -> str:
+    """SRT for [start, end); with `line_limit`, long rows become consecutive screens of ≤ 2 lines.
+
+    When ``subtitle_mode == 'bilingual'`` and an entry carries a distinct ``source_text``
+    (or ``original``), each emitted SRT block stacks ``primary\\nsecondary`` cleanly.
+    """
     from backend.services.studio.caption_text import without_ending_punctuation
 
+    bilingual = subtitle_mode == "bilingual"
     lines: List[str] = []
     idx = 1
     for e in entries:
@@ -168,20 +173,31 @@ def slice_srt(entries: Sequence[Dict[str, Any]], start: float, end: float, line_
         text = str(e.get("text") or "").replace("\n", " ").strip()
         if not text:
             continue
+        secondary = ""
+        if bilingual:
+            raw_sec = str(e.get("source_text") or e.get("original") or "").replace("\n", " ").strip()
+            if raw_sec and raw_sec != text:
+                secondary = raw_sec
         if line_limit:
             from backend.services.studio.caption_layout import timed_screens
             # Paginate on the source clock BEFORE clipping. A scene starting halfway through
             # a paragraph must not replay all of its earlier words in the remaining time.
-            screens = [(a, b, screen.replace('\\N', '\n')) for a, b, screen, _ in timed_screens(text, s, t, line_limit)]
+            screens = [
+                (a, b, screen.replace('\\N', '\n'), orig.replace('\\N', '\n'))
+                for a, b, screen, orig in timed_screens(text, s, t, line_limit, secondary, line_limit * 1.25 if secondary else None)
+            ]
         else:
-            screens = [(s, t, text)]
-        for a, b, screen in screens:
+            screens = [(s, t, text, secondary)]
+        for a, b, screen, orig in screens:
             a, b = max(a, start) - start, min(b, end) - start
             if b <= a or round(b * 1000) <= round(a * 1000):
                 continue
             if strip_caption_punctuation:
                 screen = without_ending_punctuation(screen)
-            lines.append(f"{idx}\n{to_srt_time(a)} --> {to_srt_time(b)}\n{screen}\n")
+                if orig:
+                    orig = without_ending_punctuation(orig)
+            block_text = f"{screen}\n{orig}" if (bilingual and orig and orig != screen) else screen
+            lines.append(f"{idx}\n{to_srt_time(a)} --> {to_srt_time(b)}\n{block_text}\n")
             idx += 1
     return "\n".join(lines)
 

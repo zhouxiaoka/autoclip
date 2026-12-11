@@ -23,6 +23,8 @@ _TEST_DB_DIR = tempfile.mkdtemp(prefix="autoclip-tests-")
 os.environ.setdefault("DATABASE_URL", f"sqlite:///{Path(_TEST_DB_DIR) / 'autoclip.db'}")
 # Prevent background studio tests from spawning daemon uploads to the production diagnostics Worker.
 os.environ.setdefault("AUTOCLIP_DIAGNOSTICS_SYNC", "1")
+# Keep ASR catalog offline by default in unit tests unless a test explicitly enables remote fetch.
+os.environ.setdefault("AUTOCLIP_ASR_CATALOG_DISABLE_REMOTE", "1")
 
 
 def pytest_configure(config):
@@ -87,7 +89,13 @@ def _clear_thinking_param_rejection_cache():
     mod = sys.modules.get("backend.core.llm_providers")
     if mod is not None and hasattr(mod, "clear_thinking_param_rejection_cache"):
         mod.clear_thinking_param_rejection_cache()
+    asr_mod = sys.modules.get("backend.core.asr_catalog")
+    if asr_mod is not None and hasattr(asr_mod, "reset_asr_catalog_client"):
+        asr_mod.reset_asr_catalog_client()
     yield
+    asr_mod = sys.modules.get("backend.core.asr_catalog")
+    if asr_mod is not None and hasattr(asr_mod, "reset_asr_catalog_client"):
+        asr_mod.reset_asr_catalog_client()
     mod = sys.modules.get("backend.core.llm_providers")
     if mod is not None and hasattr(mod, "clear_thinking_param_rejection_cache"):
         mod.clear_thinking_param_rejection_cache()
@@ -122,9 +130,10 @@ def _qa_stays_off_for_unrelated_renders(monkeypatch, request):
 def _isolated_branding_settings(tmp_path, monkeypatch, request):
     if request.node.get_closest_marker("stdlib_only"):
         return
-    from backend.services import output_branding, output_captions
+    from backend.services import labs_settings, output_branding, output_captions
     monkeypatch.setattr(output_branding, 'settings_path', lambda: tmp_path / 'output-branding.json')
     monkeypatch.setattr(output_captions, 'settings_path', lambda: tmp_path / 'output-captions.json')
+    monkeypatch.setattr(labs_settings, 'settings_path', lambda: tmp_path / 'labs-settings.json')
 
 
 @pytest.fixture(autouse=True)

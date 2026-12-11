@@ -47,7 +47,7 @@ def test_without_a_measurement_the_mix_is_the_old_filter():
 
 def test_render_normalises_the_final_mix():
     from pathlib import Path
-    source = (Path(__file__).resolve().parents[1] / 'services' / 'studio' / 'render.py').read_text(encoding='utf-8')
+    source = (Path(__file__).resolve().parents[1] / 'services' / 'studio' / 'render_parts' / 'encoder.py').read_text(encoding='utf-8')
     start = source.index('Preview and QA both expect -14 LUFS')
     block = source[start:source.index("'-c:a', 'aac', '-b:a', '160k']", start)]
     assert 'measure_loudnorm' in block and 'loudnorm_filter' in block

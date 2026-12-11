@@ -88,6 +88,20 @@ def width(text: str) -> float:
     )
 
 
+def wrap_mode_for_language(language: str | None) -> str:
+    """Delegate caption wrapping strategy to the single-source language registry."""
+    from backend.services.studio.languages import wrap_mode_for
+
+    return wrap_mode_for(language)
+
+
+def is_rtl_language(language: str | None) -> bool:
+    """Delegate RTL layout detection to the single-source language registry."""
+    from backend.services.studio.languages import is_rtl
+
+    return is_rtl(language)
+
+
 def _out_of_number(text: str, cut: int, limit: float) -> int:
     """`cut`, moved out of a number it lands in: to an end of the number when that fits a line, else after a separator."""
     for number in NUMBER.finditer(text):

@@ -1,0 +1,42 @@
+/* AutoClip Studio Workbench — Responsive Breakpoints */
+
+@media (max-width: 1180px) {
+  .studio-wb-body {
+    grid-template-columns: 0px minmax(0, 1fr) 320px;
+  }
+}
+
+@media (max-width: 960px) {
+  .studio-wb-body--2col {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .studio-wb-panel-divider {
+    display: none;
+  }
+  .studio-wb-body--2col > .studio-wb-inspector {
+    border-top: 1px solid var(--ac-line);
+  }
+}
+
+@media (max-width: 900px) {
+  .studio-wb {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+  .studio-wb-body {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: visible;
+  }
+  .studio-wb-inspector {
+    border-left: 0;
+    border-top: 1px solid var(--ac-line);
+    overflow: visible;
+  }
+  .studio-wb-inspector-body {
+    overflow: visible;
+  }
+  .studio-wb-project-title {
+    display: none;
+  }
+}

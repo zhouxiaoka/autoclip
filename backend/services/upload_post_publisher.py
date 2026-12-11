@@ -30,6 +30,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import httpx
 import requests
 
 from backend.services.platform_strategy import default_strategy_for_transport
@@ -57,7 +58,21 @@ PLATFORMS: list[str] = [
 _RESERVED_FORM_FIELDS = {"user", "platform[]", "platform", "video", "async_upload", "request_id", "external_id"}
 FINAL_STATUSES = {"completed", "failed", "not_found"}
 STATUS_REQUEST_TIMEOUT = 30.0
+UPLOAD_CONNECT_TIMEOUT = 30.0
+UPLOAD_WRITE_TIMEOUT = 900.0
+UPLOAD_READ_TIMEOUT = 900.0
+UPLOAD_POOL_TIMEOUT = 30.0
 _ACCOUNT_NAME_FIELDS = ("display_name", "username", "handle")
+
+
+def _upload_timeout() -> httpx.Timeout:
+    """Use independent connect/write/read/pool budgets so slow uploads never hit connect timeout (#977)."""
+    return httpx.Timeout(
+        connect=UPLOAD_CONNECT_TIMEOUT,
+        write=UPLOAD_WRITE_TIMEOUT,
+        read=UPLOAD_READ_TIMEOUT,
+        pool=UPLOAD_POOL_TIMEOUT,
+    )
 
 
 class UploadPostError(RuntimeError):
@@ -152,12 +167,12 @@ def _payload_message(payload: Any) -> str | None:
     return str(msg) if msg else None
 
 
-def _raise_for_response(resp: requests.Response, what: str) -> dict[str, Any]:
+def _raise_for_response(resp: Any, what: str) -> dict[str, Any]:
     try:
         payload = resp.json()
     except ValueError:
         payload = {"raw": (resp.text or "")[:500]}
-    if resp.status_code >= 400:
+    if resp.status_code < 200 or resp.status_code >= 300:
         msg = _payload_message(payload)
         if resp.status_code == 401:
             msg = msg or "API Key 无效或已过期"
@@ -439,14 +454,34 @@ def publish_clip(req: PublishRequest, config: UploadPostConfig | None = None,
 
     logger.info("Upload-Post 提交: clip=%s platforms=%s user=%s preset=%s file=%s",
                 req.clip_id, platforms, user, preset, video_path.name)
+    upload_url = f"{cfg.base_url}/api/upload"
     with video_path.open("rb") as handle:
-        resp = (session or requests.Session()).post(
-            f"{cfg.base_url}/api/upload",
-            headers=headers,
-            data=form,
-            files={"video": (video_path.name, handle, "video/mp4")},
-            timeout=(30, 900),
-        )
+        files = {"video": (video_path.name, handle, "video/mp4")}
+        if session is not None:
+            resp = session.post(
+                upload_url,
+                headers=headers,
+                data=form,
+                files=files,
+                timeout=(UPLOAD_CONNECT_TIMEOUT, UPLOAD_READ_TIMEOUT),
+            )
+        else:
+            # requests/urllib3 reuses connect_timeout for the entire sendall() upload body (#977).
+            # httpx streams the file handle in chunks and applies write_timeout per socket write.
+            try:
+                with httpx.Client(timeout=_upload_timeout(), follow_redirects=False) as client:
+                    resp = client.post(
+                        upload_url,
+                        headers=headers,
+                        data=form,
+                        files=files,
+                    )
+            except httpx.ReadTimeout as error:
+                raise UploadPostError("等待 Upload-Post 响应超时，视频可能已提交，请先查看发布记录再决定是否重试") from error
+            except httpx.TimeoutException as error:
+                raise UploadPostError("上传成片超时，请检查网络连接后重试") from error
+            except httpx.RequestError as error:
+                raise UploadPostError(f"上传成片失败（{type(error).__name__}）") from error
     data = _raise_for_response(resp, "提交发布")
     record = {
         "request_id": data.get("request_id") or request_id,

@@ -1,0 +1,348 @@
+/* AutoClip Studio Workbench — Desktop Shell, Topbar, Split Export & Resizable Layout */
+
+.studio-wb {
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ac-bg);
+  color: var(--ac-ink);
+  overflow: hidden;
+}
+
+/* 52px Single-Row Immersive EditorTopbar */
+.studio-wb-topbar {
+  height: 52px;
+  flex: none;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--ac-card);
+  border-bottom: 1px solid var(--ac-line);
+  z-index: 30;
+}
+
+.studio-wb-topbar-left,
+.studio-wb-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.studio-wb-back {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ac-sub);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.studio-wb-back:hover {
+  background: var(--ac-line-2);
+  color: var(--ac-ink);
+}
+
+.studio-wb-project-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ac-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+
+.studio-wb-save-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ac-sub);
+  white-space: nowrap;
+}
+
+.studio-wb-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--ac-muted);
+}
+
+.studio-wb-dot--ok { background: var(--ac-ok); }
+.studio-wb-dot--accent { background: var(--ac-accent); }
+.studio-wb-dot--warn { background: var(--ac-warn); }
+.studio-wb-dot--error { background: var(--ac-error); }
+
+.studio-wb-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--ac-line);
+  flex: none;
+}
+
+.studio-wb-icon-btn {
+  appearance: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ac-sub);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.studio-wb-icon-btn:hover:not(:disabled) {
+  background: var(--ac-line-2);
+  color: var(--ac-ink);
+}
+
+.studio-wb-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.studio-wb-icon-btn--danger:hover:not(:disabled) {
+  color: var(--ac-error);
+  border-color: color-mix(in srgb, var(--ac-error) 45%, var(--ac-line));
+  background: color-mix(in srgb, var(--ac-error) 10%, var(--ac-card));
+}
+
+.studio-wb-title-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ac-ink);
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  min-width: 0;
+  max-width: 300px;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.studio-wb-title-btn:hover {
+  border-color: var(--ac-line);
+  background: var(--ac-line-2);
+}
+
+.studio-wb-title-btn svg {
+  color: var(--ac-muted);
+  flex: none;
+}
+
+.studio-wb-title-input {
+  height: 30px;
+  min-width: 180px;
+  max-width: 320px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ac-accent);
+  background: var(--ac-bg);
+  color: var(--ac-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+}
+
+.studio-wb-save-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+/* Split Export MP4 ▾ button & dropdown */
+.studio-wb-export-split {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.studio-wb-export-main.has-caret {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  padding-right: 10px;
+}
+
+.studio-wb-export-caret {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid color-mix(in srgb, var(--ac-cta-fg) 22%, transparent);
+  padding: 0 8px;
+  min-width: 28px;
+}
+
+.studio-wb-export-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 260px;
+  z-index: 60;
+  background: var(--ac-card);
+  border: 1px solid var(--ac-line);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.38);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.studio-wb-export-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: background 120ms ease;
+}
+
+.studio-wb-export-item:hover {
+  background: color-mix(in srgb, var(--ac-accent) 14%, transparent);
+}
+
+.studio-wb-export-item b {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ac-ink);
+}
+
+.studio-wb-export-item span {
+  font-size: 11px;
+  color: var(--ac-sub);
+  line-height: 1.35;
+}
+
+.studio-wb-export-sep {
+  height: 1px;
+  background: var(--ac-line);
+  margin: 4px 6px;
+}
+
+/* Workbench Body & Resizable 2-Column Split */
+.studio-wb-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr) 348px;
+  overflow: hidden;
+}
+
+.studio-wb-body--2col {
+  grid-template-columns: minmax(0, 1fr) 1px min(var(--studio-inspector-width, 372px), clamp(290px, calc(100% - 321px), 760px)) !important;
+}
+
+.studio-wb-body--2col > .studio-wb-inspector {
+  min-width: 0;
+  border-left: 0;
+}
+
+.studio-wb-panel-divider {
+  position: relative;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+
+.studio-wb-panel-divider::before,
+.studio-wb-panel-divider::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+}
+
+.studio-wb-panel-divider::before {
+  inset-inline: 0;
+  background: var(--ac-line);
+  pointer-events: none;
+}
+
+.studio-wb-panel-divider::after {
+  /* Keep the line thin without making the pointer target hard to grab. */
+  inset-inline: -5px;
+}
+
+.studio-wb-panel-divider:hover::before,
+.studio-wb-panel-divider:focus-visible::before,
+.studio-wb-panel-divider[data-dragging]::before {
+  background: var(--ac-accent);
+}
+
+.studio-wb-panel-divider-grip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 5px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--ac-line);
+  border: 1px solid var(--ac-card);
+  opacity: 0.72;
+  pointer-events: none;
+  transition: opacity 150ms ease, background 150ms ease, height 150ms ease;
+}
+
+.studio-wb-panel-divider:hover .studio-wb-panel-divider-grip,
+.studio-wb-panel-divider:focus-visible .studio-wb-panel-divider-grip,
+.studio-wb-panel-divider[data-dragging] .studio-wb-panel-divider-grip {
+  background: var(--ac-accent);
+  opacity: 1;
+  height: 44px;
+}
+
+/* Center Column & Inline Status Banner */
+.studio-wb-center {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ac-bg);
+}
+
+.studio-wb-banner {
+  padding: 6px 16px;
+  background: var(--ac-card);
+  border-top: 1px solid var(--ac-line-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}

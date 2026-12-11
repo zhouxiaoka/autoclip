@@ -214,6 +214,11 @@ def test_publish_clip_maps_http_errors(data_dir, monkeypatch):
     session = _Session([_Resp(200, {"success": False, "error": "tiktok_privacy_unavailable"})])
     with pytest.raises(up.UploadPostError, match="tiktok_privacy_unavailable"):
         up.publish_clip(up.PublishRequest("p1", "2", ["tiktok"]), config=cfg, session=session)
+    for redirect_status in (307, 308):
+        session = _Session([_Resp(redirect_status, None, text="")])
+        with pytest.raises(up.UploadPostError, match=f"HTTP {redirect_status}") as redir_exc:
+            up.publish_clip(up.PublishRequest("p1", "2", ["tiktok"]), config=cfg, session=session)
+        assert redir_exc.value.status_code == redirect_status
     assert up.list_records("p1") == []  # 失败不落记录
 
 
@@ -699,3 +704,143 @@ def test_output_variant_meta_requires_completed_variant(data_dir):
         publishing.output_variant_meta("p1", "v1")
     with pytest.raises(FileNotFoundError):
         publishing.output_variant_meta("p1", "missing")
+
+
+def test_publish_clip_uses_independent_write_timeout_for_slow_upload(data_dir, monkeypatch):
+    """Regression for #977 / PYTHON-FASTAPI-37: slow video upload exceeding connect timeout must succeed."""
+    import socket
+    import threading
+    import time
+    import httpx
+    from backend.services import upload_post_publisher as up
+
+    # Verify default production timeout contract: independent connect/write/read/pool budgets.
+    default_timeout = up._upload_timeout()
+    assert isinstance(default_timeout, httpx.Timeout)
+    assert default_timeout.connect == 30.0
+    assert default_timeout.write == 900.0
+    assert default_timeout.read == 900.0
+    assert default_timeout.pool == 30.0
+
+    # Create a 4 MiB video so the kernel TCP send buffer fills and blocks write() when server reads slowly.
+    exported = _fake_clip(data_dir, clip_id="slow1")
+    exported.write_bytes(b"\x55" * (4 * 1024 * 1024))
+    monkeypatch.setattr("backend.services.publish_export.export_clip", lambda req: {"ok": True, "path": str(exported)})
+
+    # Clear proxy env vars so loopback 127.0.0.1 traffic never routes through a developer proxy.
+    for proxy_var in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.delenv(proxy_var, raising=False)
+    # Shrink connect timeout to 0.2s while keeping write/read timeout generous (10s).
+    monkeypatch.setattr(up, "UPLOAD_CONNECT_TIMEOUT", 0.2)
+    monkeypatch.setattr(up, "UPLOAD_WRITE_TIMEOUT", 10.0)
+    monkeypatch.setattr(up, "UPLOAD_READ_TIMEOUT", 10.0)
+    monkeypatch.setattr(up, "UPLOAD_POOL_TIMEOUT", 5.0)
+
+    received: dict[str, object] = {}
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 16384)
+    srv.bind(("127.0.0.1", 0))
+    port = srv.getsockname()[1]
+    srv.listen(1)
+
+    def _slow_receiver() -> None:
+        conn, _ = srv.accept()
+        try:
+            conn.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 16384)
+            conn.settimeout(10.0)
+            buf = b""
+            while b"\r\n\r\n" not in buf:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    break
+                buf += chunk
+            head, rest = buf.split(b"\r\n\r\n", 1)
+            cl = 0
+            for line in head.decode("latin-1").split("\r\n"):
+                if line.lower().startswith("content-length:"):
+                    cl = int(line.split(":", 1)[1].strip())
+            # Sleep longer than connect_timeout (0.2s) before draining body to simulate slow uplink.
+            time.sleep(0.45)
+            total = len(rest)
+            sample = rest[:4096]
+            while total < cl:
+                chunk = conn.recv(65536)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if len(sample) < 4096:
+                    sample += chunk[: 4096 - len(sample)]
+            received["head"] = head.decode("latin-1")
+            received["body_bytes"] = total
+            received["sample"] = sample
+            payload = json.dumps({"success": True, "request_id": "slow-upload-ok"}).encode("utf-8")
+            resp = (
+                b"HTTP/1.1 200 OK\r\n"
+                b"Content-Type: application/json\r\n"
+                + f"Content-Length: {len(payload)}\r\nConnection: close\r\n\r\n".encode("ascii")
+                + payload
+            )
+            conn.sendall(resp)
+        finally:
+            conn.close()
+            srv.close()
+
+    t = threading.Thread(target=_slow_receiver, daemon=True)
+    t.start()
+
+    cfg = up.UploadPostConfig(api_key="k-1234567890", user="me", base_url=f"http://127.0.0.1:{port}")
+    res = up.publish_clip(up.PublishRequest("p1", "slow1", ["tiktok", "youtube"]), config=cfg)
+    t.join(timeout=5.0)
+
+    assert res["ok"] is True
+    assert res["request_id"] == "slow-upload-ok"
+    assert received["body_bytes"] >= 4 * 1024 * 1024
+    assert b'name="platform[]"' in received["sample"]
+    assert b'filename="slow1_shorts.mp4"' in received["sample"]
+
+
+def test_publish_clip_wraps_httpx_transport_errors(data_dir, monkeypatch):
+    """httpx timeout and transport failures surface as UploadPostError with original cause."""
+    import httpx
+    from backend.services import upload_post_publisher as up
+
+    exported = _fake_clip(data_dir, clip_id="err1")
+    monkeypatch.setattr("backend.services.publish_export.export_clip", lambda req: {"ok": True, "path": str(exported)})
+    cfg = up.UploadPostConfig(api_key="k-1234567890", user="me", base_url="https://api.example.test")
+
+    class _TimeoutClient:
+        def __init__(self, *a, **kw):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def post(self, *a, **kw):
+            raise httpx.WriteTimeout("write timed out")
+
+    monkeypatch.setattr(up.httpx, "Client", _TimeoutClient)
+    with pytest.raises(up.UploadPostError, match="上传成片超时") as exc_info:
+        up.publish_clip(up.PublishRequest("p1", "err1", ["tiktok"]), config=cfg)
+    assert isinstance(exc_info.value.__cause__, httpx.WriteTimeout)
+
+    class _ReadTimeoutClient(_TimeoutClient):
+        def post(self, *a, **kw):
+            raise httpx.ReadTimeout("read timed out")
+
+    monkeypatch.setattr(up.httpx, "Client", _ReadTimeoutClient)
+    with pytest.raises(up.UploadPostError, match="可能已提交") as exc_read:
+        up.publish_clip(up.PublishRequest("p1", "err1", ["tiktok"]), config=cfg)
+    assert isinstance(exc_read.value.__cause__, httpx.ReadTimeout)
+
+    class _ConnErrClient(_TimeoutClient):
+        def post(self, *a, **kw):
+            raise httpx.ConnectError("network down")
+
+    monkeypatch.setattr(up.httpx, "Client", _ConnErrClient)
+    with pytest.raises(up.UploadPostError, match="ConnectError") as exc_info2:
+        up.publish_clip(up.PublishRequest("p1", "err1", ["tiktok"]), config=cfg)
+    assert isinstance(exc_info2.value.__cause__, httpx.ConnectError)

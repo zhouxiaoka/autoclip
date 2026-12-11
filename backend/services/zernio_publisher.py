@@ -427,7 +427,7 @@ def _upload_presigned_video(
             f"{cfg.base_url}/media/presign",
             headers={**_headers(cfg), "Content-Type": "application/json"},
             json={"filename": video_path.name, "contentType": "video/mp4"},
-            timeout=30,
+            timeout=(15, 30),
         )
     except requests.exceptions.RequestException as exc:
         raise ZernioError(f"申请 Zernio 上传地址网络超时或连接失败，请检查网络后重试: {exc}") from None
@@ -616,7 +616,7 @@ def publish_clip(
         f"{cfg.base_url}/posts",
         headers={**_headers(cfg), "Content-Type": "application/json"},
         json=payload,
-        timeout=60,
+        timeout=(15, 60),
     )
     data = _raise_for_response(resp, "Zernio 提交发布")
     if not isinstance(data, dict):

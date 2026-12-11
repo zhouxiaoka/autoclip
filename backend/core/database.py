@@ -121,13 +121,36 @@ def is_transient_sqlite_operational_error(exc: BaseException) -> bool:
 
 
 class RetryingSQLiteSession(Session):
-    """Session that retries standalone SELECT execute() and commit() on brief SQLite lock/IO contention."""
+    """Session that retries read-only SELECT execute() and commit() on brief SQLite lock/IO contention."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._has_uncommitted_writes = False
+
+    def flush(self, objects=None):
+        if self.new or self.dirty or self.deleted:
+            self._has_uncommitted_writes = True
+        return super().flush(objects=objects)
+
+    def rollback(self) -> None:
+        self._has_uncommitted_writes = False
+        return super().rollback()
 
     def execute(self, statement, params=None, *, execution_options=None, bind_arguments=None, _parent_execute_state=None, _add_event=None):
-        # Only retry pure SELECT statements executed outside an existing transaction so a
-        # rollback can never discard earlier writes inside a multi-statement transaction.
+        # Retry pure SELECT statements whenever no uncommitted writes exist in this session
+        # (including subsequent SELECTs inside a read-only autobegin transaction), so a rollback
+        # can never discard earlier writes inside a multi-statement write transaction.
         is_select = bool(getattr(statement, 'is_select', False))
-        can_retry = is_select and not self.in_transaction() and not (self.new or self.dirty or self.deleted)
+        if not is_select and type(statement).__name__ == 'TextClause':
+            sql_head = str(statement).lstrip().upper()
+            is_select = sql_head.startswith('SELECT ') or sql_head.startswith('WITH ')
+        if not is_select:
+            self._has_uncommitted_writes = True
+        can_retry = (
+            is_select
+            and not self._has_uncommitted_writes
+            and not (self.new or self.dirty or self.deleted)
+        )
         for attempt, delay in enumerate((*_SQLITE_RETRY_DELAYS, None)):
             try:
                 return super().execute(
@@ -158,6 +181,7 @@ class RetryingSQLiteSession(Session):
         for attempt, delay in enumerate((*_SQLITE_RETRY_DELAYS, None)):
             try:
                 super().commit()
+                self._has_uncommitted_writes = False
                 return
             except (SAOperationalError, sqlite3.OperationalError) as exc:
                 if delay is None or not is_transient_sqlite_operational_error(exc):

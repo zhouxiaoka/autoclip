@@ -41,14 +41,17 @@ class BilibiliConfigBody(BaseModel):
     cookie: str = Field(..., description="浏览器请求头里的 Cookie，需含 SESSDATA、bili_jct、DedeUserID")
 
 
-class BilibiliPublishBody(BaseModel):
-    output_variant_id: str | None = Field(None, pattern=r'^[a-zA-Z0-9_-]{1,100}$', description="已完成的 B站自动成片版本；传入时不重新导出")
-    title: str | None = None
-    description: str | None = None
+class BasePublishBody(BaseModel):
+    output_variant_id: str | None = Field(None, pattern=r'^[a-zA-Z0-9_-]{1,100}$', description="已完成的自动平台成片版本；传入时不重新导出")
+    title: str | None = Field(None, description="标题；不填用切片标题")
+    description: str | None = Field(None, description="平台视频描述")
     subtitles: bool = True
     title_card: bool = True
-    scheduled_date: str | None = None
-    timezone: str | None = None
+    scheduled_date: str | None = Field(None, description="ISO-8601 定时发布")
+    timezone: str | None = Field(None, description="IANA 时区，配合 scheduled_date")
+
+
+class BilibiliPublishBody(BasePublishBody):
     visibility: str = Field("private", description="private 仅自己 / public 公开")
     tid: int = Field(bili.DEFAULT_TID, ge=1, le=99999, description="B 站投稿分区 ID，默认 21（生活·日常）")
 
@@ -57,16 +60,9 @@ class ZernioConfigBody(BaseModel):
     api_key: str = Field(..., description="Zernio (getlate.dev) API Key")
 
 
-class ZernioPublishBody(BaseModel):
+class ZernioPublishBody(BasePublishBody):
     platforms: list[str] = Field(..., description="youtube / tiktok / instagram / x / linkedin / threads / bluesky …")
     preset: str | None = None
-    output_variant_id: str | None = Field(None, pattern=r'^[a-zA-Z0-9_-]{1,100}$')
-    title: str | None = None
-    description: str | None = None
-    subtitles: bool = True
-    title_card: bool = True
-    scheduled_date: str | None = None
-    timezone: str | None = None
     visibility: str = Field("private", description="private 仅自己 / public 公开")
     tiktok_consent: bool = Field(False, description="发布到 TikTok 前需确认视频预览并同意发布条款")
 
@@ -77,29 +73,15 @@ class BlueskyConfigBody(BaseModel):
     pds_url: str | None = Field(None, description="可选自定义 PDS 地址，默认 https://bsky.social")
 
 
-class BlueskyPublishBody(BaseModel):
+class BlueskyPublishBody(BasePublishBody):
     preset: str | None = None
-    output_variant_id: str | None = Field(None, pattern=r'^[a-zA-Z0-9_-]{1,100}$')
-    title: str | None = None
-    description: str | None = None
-    subtitles: bool = True
-    title_card: bool = True
-    scheduled_date: str | None = None
-    timezone: str | None = None
     visibility: str = Field("public", description="Bluesky 仅支持 public 公开帖子")
 
 
-class PublishBody(BaseModel):
+class PublishBody(BasePublishBody):
     platforms: list[str] = Field(..., description="tiktok / instagram / youtube / facebook / linkedin / x / threads / pinterest / bluesky …")
     user: str | None = Field(None, description="Upload-Post profile；不填用配置里的默认值")
     preset: str | None = Field(None, description="发布导出预设；不填按平台自动选（竖屏平台 shorts，否则 original）")
-    output_variant_id: str | None = Field(None, pattern=r'^[a-zA-Z0-9_-]{1,100}$', description="已完成的自动平台成片版本；传入时不重新导出")
-    title: str | None = Field(None, description="标题；不填用切片标题")
-    description: str | None = Field(None, description="YouTube / LinkedIn / Facebook / Pinterest 的描述")
-    subtitles: bool = True
-    title_card: bool = True
-    scheduled_date: str | None = Field(None, description="ISO-8601 定时发布")
-    timezone: str | None = Field(None, description="IANA 时区，配合 scheduled_date")
     extra: dict[str, Any] = Field(default_factory=dict, description="平台专属字段透传，如 privacy_level、privacyStatus、facebook_page_id、pinterest_board_id")
 
 
@@ -126,44 +108,65 @@ class CoverGenerateBody(BaseModel):
     sync: bool = Field(False, description="True 时同步生成（测试用）；默认后台任务")
 
 
-def _bili_error(exc: Exception) -> HTTPException:
-    if isinstance(exc, bili.BilibiliError):
-        code = exc.status_code if exc.status_code in (400, 401, 403, 404, 429) else 400
-        return HTTPException(status_code=code, detail=str(exc))
+_PUBLISHER_STATUS_ALLOWLIST: tuple[tuple[type[Exception], tuple[int, ...]], ...] = (
+    (bili.BilibiliError, (400, 401, 403, 404, 429)),
+    (zernio.ZernioError, (400, 401, 402, 403, 404, 409, 422, 429)),
+    (bsky.BlueskyError, (400, 401, 403, 404, 429)),
+    (up.UploadPostError, (401, 402, 403, 404, 409, 422, 429)),
+)
+
+
+def _publisher_error(exc: Exception, *, file_not_found_status: int = 400) -> HTTPException:
+    for err_cls, allowed in _PUBLISHER_STATUS_ALLOWLIST:
+        if isinstance(exc, err_cls):
+            raw_code = getattr(exc, "status_code", None)
+            code = raw_code if raw_code in allowed else 400
+            return HTTPException(status_code=code, detail=str(exc))
     if isinstance(exc, FileNotFoundError):
-        return HTTPException(status_code=404, detail=str(exc))
+        return HTTPException(status_code=file_not_found_status, detail=str(exc))
+    if isinstance(exc, ValueError):
+        return HTTPException(status_code=400, detail=str(exc))
     return HTTPException(status_code=500, detail=str(exc))
+
+
+def _bili_error(exc: Exception) -> HTTPException:
+    return _publisher_error(exc, file_not_found_status=404)
 
 
 def _zernio_error(exc: Exception) -> HTTPException:
-    if isinstance(exc, zernio.ZernioError):
-        code = exc.status_code if exc.status_code in (400, 401, 402, 403, 404, 409, 422, 429) else 400
-        return HTTPException(status_code=code, detail=str(exc))
-    if isinstance(exc, (ValueError, FileNotFoundError)):
-        return HTTPException(status_code=400, detail=str(exc))
-    return HTTPException(status_code=500, detail=str(exc))
+    return _publisher_error(exc)
 
 
 def _bsky_error(exc: Exception) -> HTTPException:
-    if isinstance(exc, bsky.BlueskyError):
-        code = exc.status_code if exc.status_code in (400, 401, 403, 404, 429) else 400
-        return HTTPException(status_code=code, detail=str(exc))
-    if isinstance(exc, (ValueError, FileNotFoundError)):
-        return HTTPException(status_code=400, detail=str(exc))
-    return HTTPException(status_code=500, detail=str(exc))
+    return _publisher_error(exc)
 
 
 def _http_error(e: Exception) -> HTTPException:
-    if isinstance(e, up.UploadPostError):
-        code = e.status_code if e.status_code in (401, 402, 403, 404, 409, 422, 429) else 400
-        return HTTPException(status_code=code, detail=str(e))
-    if isinstance(e, zernio.ZernioError):
-        return _zernio_error(e)
-    if isinstance(e, bsky.BlueskyError):
-        return _bsky_error(e)
-    if isinstance(e, (ValueError, FileNotFoundError)):
-        return HTTPException(status_code=400, detail=str(e))
-    return HTTPException(status_code=500, detail=str(e))
+    return _publisher_error(e)
+
+
+def _require_clip_meta(project_id: str, clip_id: str) -> None:
+    from backend.services.publish_export import load_clip_meta
+
+    try:
+        load_clip_meta(project_id, clip_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+def _validate_preset(preset: str | None) -> None:
+    if not preset:
+        return
+    from backend.services.publish_export import PRESETS
+
+    if preset not in PRESETS:
+        raise HTTPException(status_code=400, detail=f"未知预设: {preset}（可选 {', '.join(PRESETS)}）")
+
+
+def _require_job(job: dict[str, Any] | None, detail: str = "没有这个发布任务") -> dict[str, Any]:
+    if not job:
+        raise HTTPException(status_code=404, detail=detail)
+    return job
 
 
 @router.get("/connectors")
@@ -224,17 +227,12 @@ async def get_upload_post_profiles():
 
 @router.post("/upload-post/{project_id}/clips/{clip_id}")
 async def start_upload_post_publish(project_id: str, clip_id: str, body: PublishBody):
-    from backend.services.publish_export import PRESETS, load_clip_meta
-    try:
-        load_clip_meta(project_id, clip_id)
-    except FileNotFoundError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    _require_clip_meta(project_id, clip_id)
     try:
         platforms = up.normalize_platforms(body.platforms)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    if body.preset and body.preset not in PRESETS:
-        raise HTTPException(status_code=400, detail=f"未知预设: {body.preset}（可选 {', '.join(PRESETS)}）")
+    _validate_preset(body.preset)
     cfg = up.load_config()
     if not cfg.configured:
         raise HTTPException(status_code=400, detail="没有配置 Upload-Post API Key（PUT /publish/upload-post/config 或环境变量 UPLOAD_POST_API_KEY）")
@@ -249,10 +247,7 @@ async def start_upload_post_publish(project_id: str, clip_id: str, body: Publish
 
 @router.get("/upload-post/jobs/{job_id}")
 async def get_upload_post_job(job_id: str):
-    job = up.get_publish_job(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="没有这个发布任务")
-    return job
+    return _require_job(up.get_publish_job(job_id))
 
 
 @router.get("/upload-post/requests/{request_id}")
@@ -335,11 +330,7 @@ async def delete_bilibili_config():
 
 @router.post("/bilibili/{project_id}/clips/{clip_id}")
 async def start_bilibili_publish(project_id: str, clip_id: str, body: BilibiliPublishBody):
-    from backend.services.publish_export import load_clip_meta
-    try:
-        load_clip_meta(project_id, clip_id)
-    except FileNotFoundError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    _require_clip_meta(project_id, clip_id)
     if body.visibility not in ("private", "public"):
         raise HTTPException(status_code=400, detail="可见范围只能是 private 或 public")
     if not bili.load_config().configured:
@@ -361,10 +352,7 @@ async def start_bilibili_publish(project_id: str, clip_id: str, body: BilibiliPu
 
 @router.get("/bilibili/jobs/{job_id}")
 async def get_bilibili_job(job_id: str):
-    job = bili.get_publish_job(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="没有这个发布任务")
-    return job
+    return _require_job(bili.get_publish_job(job_id))
 
 
 @router.get("/zernio/config")
@@ -417,17 +405,12 @@ async def get_zernio_accounts():
 
 @router.post("/zernio/{project_id}/clips/{clip_id}")
 async def start_zernio_publish(project_id: str, clip_id: str, body: ZernioPublishBody):
-    from backend.services.publish_export import PRESETS, load_clip_meta
-    try:
-        load_clip_meta(project_id, clip_id)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    _require_clip_meta(project_id, clip_id)
     try:
         platforms = zernio.normalize_platforms(body.platforms)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    if body.preset and body.preset not in PRESETS:
-        raise HTTPException(status_code=400, detail=f"未知预设: {body.preset}（可选 {', '.join(PRESETS)}）")
+    _validate_preset(body.preset)
     if body.visibility not in ("private", "public"):
         raise HTTPException(status_code=400, detail="可见范围只能是 private 或 public")
     if body.visibility == "private":
@@ -463,10 +446,7 @@ async def start_zernio_publish(project_id: str, clip_id: str, body: ZernioPublis
 
 @router.get("/zernio/jobs/{job_id}")
 async def get_zernio_job(job_id: str):
-    job = await asyncio.to_thread(zernio.get_publish_job, job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="没有这个发布任务")
-    return job
+    return _require_job(await asyncio.to_thread(zernio.get_publish_job, job_id))
 
 
 @router.get("/bluesky/config")
@@ -505,13 +485,8 @@ async def delete_bluesky_config():
 
 @router.post("/bluesky/{project_id}/clips/{clip_id}")
 async def start_bluesky_publish(project_id: str, clip_id: str, body: BlueskyPublishBody):
-    from backend.services.publish_export import PRESETS, load_clip_meta
-    try:
-        load_clip_meta(project_id, clip_id)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    if body.preset and body.preset not in PRESETS:
-        raise HTTPException(status_code=400, detail=f"未知预设: {body.preset}（可选 {', '.join(PRESETS)}）")
+    _require_clip_meta(project_id, clip_id)
+    _validate_preset(body.preset)
     if body.visibility != "public":
         raise HTTPException(status_code=400, detail="Bluesky 帖子固定公开，无法设为「仅自己可见」。请将可见范围切为「公开」后再发布。")
     if body.scheduled_date:
@@ -535,10 +510,7 @@ async def start_bluesky_publish(project_id: str, clip_id: str, body: BlueskyPubl
 
 @router.get("/bluesky/jobs/{job_id}")
 async def get_bluesky_job(job_id: str):
-    job = bsky.get_publish_job(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="没有这个发布任务")
-    return job
+    return _require_job(bsky.get_publish_job(job_id))
 
 
 def _cover_error(exc: Exception) -> HTTPException:
@@ -584,11 +556,7 @@ async def delete_cover_config():
 
 @router.get("/covers/{project_id}/clips/{clip_id}")
 async def get_clip_cover(project_id: str, clip_id: str, platform: str = "bilibili"):
-    from backend.services.publish_export import load_clip_meta
-    try:
-        load_clip_meta(project_id, clip_id)
-    except FileNotFoundError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    _require_clip_meta(project_id, clip_id)
     found = cover_svc.get_cover(project_id, clip_id, platform)
     if not found:
         return {"ok": False, "platform": cover_svc.normalize_platform(platform), "url": None}
@@ -606,49 +574,33 @@ async def get_clip_cover_file(project_id: str, clip_id: str, platform: str = "bi
 
 @router.post("/covers/{project_id}/clips/{clip_id}")
 async def start_cover_generate(project_id: str, clip_id: str, body: CoverGenerateBody):
-    from backend.services.publish_export import load_clip_meta
-
-    try:
-        load_clip_meta(project_id, clip_id)
-    except FileNotFoundError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    _require_clip_meta(project_id, clip_id)
     platform = cover_svc.normalize_platform(body.platform)
+    cover_kwargs: dict[str, Any] = {
+        "project_id": project_id,
+        "clip_id": clip_id,
+        "platform": platform,
+        "title": body.title,
+        "subtitle": body.subtitle,
+        "badge": body.badge,
+        "content_type": body.content_type,
+        "force_local": body.force_local,
+    }
+    if body.design:
+        cover_kwargs["design_options"] = body.design.model_dump_json()
+    if body.allow_reference_once:
+        cover_kwargs["allow_reference_once"] = True
     if body.sync:
         try:
-            return cover_svc.generate_cover(
-                project_id=project_id,
-                clip_id=clip_id,
-                platform=platform,
-                title=body.title,
-                subtitle=body.subtitle,
-                badge=body.badge,
-                content_type=body.content_type,
-                force_local=body.force_local,
-                **({"design_options": body.design.model_dump_json()} if body.design else {}),
-                **({"allow_reference_once": True} if body.allow_reference_once else {}),
-            )
+            return cover_svc.generate_cover(**cover_kwargs)
         except Exception as e:  # noqa: BLE001
             raise _cover_error(e)
-    return cover_svc.start_generate(
-        project_id=project_id,
-        clip_id=clip_id,
-        platform=platform,
-        title=body.title,
-        subtitle=body.subtitle,
-        badge=body.badge,
-        content_type=body.content_type,
-        force_local=body.force_local,
-        **({"design_options": body.design.model_dump_json()} if body.design else {}),
-        **({"allow_reference_once": True} if body.allow_reference_once else {}),
-    )
+    return cover_svc.start_generate(**cover_kwargs)
 
 
 @router.get("/covers/jobs/{job_id}")
 async def get_cover_job(job_id: str):
-    job = cover_svc.get_job(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="没有这个封面任务")
-    return job
+    return _require_job(cover_svc.get_job(job_id), detail="没有这个封面任务")
 
 
 @router.post("/covers/jobs/{job_id}/cancel")
