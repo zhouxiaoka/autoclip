@@ -138,7 +138,14 @@ def normalize_segments(items, offset=0.0, milliseconds=False, duration=None, ide
         try:
             start = float(item['begin_time' if milliseconds else 'start']) / scale
             end = float(item['end_time' if milliseconds else 'end']) / scale
-            if not math.isfinite(start) or not math.isfinite(end) or start < 0 or end <= start:
+            if not math.isfinite(start) or not math.isfinite(end) or start < 0:
+                raise ValueError()
+            if end <= start:
+                # whisper.cpp backends can emit zero-length cues (start == end) for
+                # non-speech frames; they carry no interval, so skip them instead of
+                # failing the whole chunk (and with it the whole transcription).
+                if end == start:
+                    continue
                 raise ValueError()
             if duration is not None and end > duration + 1:
                 raise ValueError()
