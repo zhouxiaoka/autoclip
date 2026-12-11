@@ -40,11 +40,13 @@ def test_w5_4_sensevoice_runtime_error_falls_back_to_installed_whisper(tmp_path:
 
 
 def test_w5_4_whisper_model_download_classifies_ssl_urllib_and_hub_errors_as_network() -> None:
+    import errno
     import ssl
     import urllib.error
     from backend.services.whisper_model_manager import download_failure_code
 
     assert download_failure_code(ssl.SSLError("EOF occurred in violation of protocol")) == "network"
     assert download_failure_code(urllib.error.URLError("nodename nor servname provided")) == "network"
-    assert download_failure_code(RuntimeError("Max retries exceeded with url: /resolve/main/model.bin")) == "network"
-    assert download_failure_code(RuntimeError("503 Service Unavailable from mirror")) == "network"
+    assert download_failure_code(urllib.error.HTTPError("https://m", 503, "Unavailable", {}, None)) == "network"
+    assert download_failure_code(urllib.error.HTTPError("https://m", 404, "Not Found", {}, None)) == "unexpected"
+    assert download_failure_code(OSError(errno.ECONNRESET, "Connection reset by peer")) == "network"

@@ -148,6 +148,9 @@ def generate_subtitle_for_video(
         try:
             return _run_sensevoice_local(video_path, output_path, language, timeout, reason="selected")
         except (SpeechRecognitionError, RuntimeError) as sv_err:
+            from backend.core import project_cancellation
+            if isinstance(sv_err, (project_cancellation.JobStopped, project_cancellation.ProjectDeleted, project_cancellation.ServiceRestarted)):
+                raise
             eligible = isinstance(sv_err, RuntimeError) or _is_fallback_eligible_speech_error(sv_err)
             fallback_model = (
                 _local_whisper_ready_model(model)
