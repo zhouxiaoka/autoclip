@@ -1507,6 +1507,8 @@ function mount({ readiness, importImpl, dropZone = false, autostart = false, spe
     './pasteStart': { claimBackgroundWhisperInstall: () => false, importUrlKind: text => /^https:/.test(text || '') ? 'youtube' : null, isVideoFile: () => true, shouldArmAutostart: () => false, shouldAutoStart: () => false, shouldBackgroundInstallWhisper: () => false, UNDO_MS: 3000, ...pasteStart },
     './importPreferencesStore': { readImportPreferences: () => null },
     './UrlPreview': { default: 'url-preview', shouldSuggestFirstWindow: () => false },
+    './SmartRangePicker': { default: () => null },
+    './smartRange': { defaultTimestampRange: () => ({ start: 0, end: 1800 }), extractUrlTimestampSec: () => null, formatRangeClock: () => '00:00' },
     './studio.css': {}, './quick-output.css': {},
     '../settings/OutputCaptionsSetting': { OutputCaptionsSwitch: () => null }, '../settings/OutputBrandingSetting': { OutputBrandingSwitch: () => null },
   }
