@@ -286,6 +286,119 @@ _SUBTITLE_VISUAL_FALLBACK_CODES = frozenset({
 
 _SUBTITLE_STAGE_TRANSIENT_CODES = frozenset({'provider_error', 'timeout', 'connection', 'rate_limited'})
 
+_RESCUABLE_SUBTITLE_ANALYZE_CODES = frozenset({
+    'provider_error',
+    'rate_limited',
+    'timeout',
+    'connection',
+    'invalid_response',
+    'upstream_unavailable',
+})
+
+_NON_RESCUABLE_SUBTITLE_ANALYZE_CODES = frozenset({
+    'authentication',
+    'auth_failed',
+    'invalid_key',
+    'forbidden',
+    'permission_denied',
+    'insufficient_quota',
+    'quota_exceeded',
+    'billing_required',
+    'insufficient_balance',
+    'bad_endpoint',
+    'model_not_found',
+    'llm_not_configured',
+    'cancelled',
+    'service_restarted',
+    'job_budget',
+})
+
+
+def _should_rescue_subtitle_analyze_with_local_quick_cut(error: BaseException) -> bool:
+    """W5-1: True when a subtitle-route ANALYZE failure is a transient/upstream LLM fault
+    that can cleanly salvage deterministic local_quick_cut drafts from an existing input.srt,
+    while preserving auth (401/403), billing/quota (402), config, cancellation, and budget contracts."""
+    if not isinstance(error, ContentPipelineFailure):
+        return False
+    stage = str(getattr(error, 'stage', '') or '').strip().upper()
+    if stage and stage != 'ANALYZE':
+        return False
+    direct_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
+    upstream_code = str(getattr(error, 'upstream_error_type', None) or '').strip().lower()
+    http_status = getattr(error, 'http_status', None)
+    if http_status is None:
+        attr = getattr(error, 'attribution', None)
+        if isinstance(attr, dict):
+            http_status = attr.get('http_status')
+        elif attr is not None:
+            http_status = getattr(attr, 'http_status', None)
+    if http_status in (401, 402, 403):
+        return False
+    if direct_code in _NON_RESCUABLE_SUBTITLE_ANALYZE_CODES or upstream_code in _NON_RESCUABLE_SUBTITLE_ANALYZE_CODES:
+        return False
+    try:
+        from backend.core.upstream_errors import UpstreamErrorType, classify_exception
+        classified = classify_exception(error)
+        if classified.error_type in {
+            UpstreamErrorType.INVALID_KEY,
+            UpstreamErrorType.PERMISSION_DENIED,
+            UpstreamErrorType.INSUFFICIENT_QUOTA,
+            UpstreamErrorType.BAD_ENDPOINT,
+        }:
+            return False
+    except Exception:  # noqa: BLE001
+        pass
+    return direct_code in _RESCUABLE_SUBTITLE_ANALYZE_CODES or http_status in (429, 500, 502, 503, 504)
+
+
+def _salvage_srt_local_quick_cut_drafts(
+    project_id: str,
+    video,
+    prefs,
+    plan: dict,
+    source_duration: float,
+    *,
+    reason: str = 'empty_drafts',
+) -> list[dict]:
+    """Build deterministic local_quick_cut drafts when usable input.srt exists on disk."""
+    _j = jobs_facade()
+    srt_candidate = Path(video).parent / 'input.srt'
+    if not srt_candidate.is_file():
+        return []
+    try:
+        from backend.pipeline import local_fallback_slicer
+        from backend.utils.text_processor import TextProcessor
+        rows = TextProcessor.parse_srt(srt_candidate)
+        if not rows:
+            return []
+        fallback_clips = local_fallback_slicer.slice_locally(rows, video_path=Path(video))
+        if not fallback_clips:
+            return []
+        drafts = _j._drafts_from_content_clips(
+            project_id,
+            fallback_clips,
+            prefs,
+            source_duration,
+            window=(plan.get('overrides') or {}).get('source_window'),
+            origin='auto-content',
+            include_score=True,
+        )
+        if drafts:
+            logger.warning(
+                'Subtitle route salvaged %d local_quick_cut draft(s) on %s (reason=%s)',
+                len(drafts),
+                project_id,
+                reason,
+            )
+        return drafts
+    except Exception as fb_exc:  # noqa: BLE001
+        from backend.core.job_budget import JobDurationExceeded
+        from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
+        if isinstance(fb_exc, (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted)):
+            raise
+        logger.debug('local_quick_cut rescue skipped on %s (%s): %s', project_id, reason, fb_exc)
+        return []
+
 
 SUBTITLE_VISUAL_FALLBACK_MESSAGE = '字幕识别暂不可用，已自动切换为画面分析继续制作。'
 
@@ -586,6 +699,18 @@ def _content_drafts(project_id, plan, video, platforms=()):
           try:
             clips = _j.run_content(project_id, video, min_sec, label) if min_sec else _j.run_content(project_id, video)
           except ContentPipelineFailure as error:
+            if _should_rescue_subtitle_analyze_with_local_quick_cut(error):
+                source_duration = float(_j.intelligence._probe(video).get('duration') or 0)
+                rescued = _salvage_srt_local_quick_cut_drafts(
+                    project_id,
+                    video,
+                    prefs,
+                    plan,
+                    source_duration,
+                    reason=f'analyze_{getattr(error, "code", None) or "provider_error"}',
+                )
+                if rescued:
+                    return rescued
             if not _j._can_fallback_subtitle_to_visual(error, plan, video):
                 raise
             logger.info(
@@ -608,31 +733,14 @@ def _content_drafts(project_id, plan, video, platforms=()):
             if not drafts:
                 # Wave 2 (99% SR): when usable subtitles exist on disk, salvage deterministic
                 # local_quick_cut drafts before failing with timeline_empty.
-                srt_candidate = Path(video).parent / 'input.srt'
-                if srt_candidate.is_file():
-                    try:
-                        from backend.pipeline import local_fallback_slicer
-                        from backend.utils.text_processor import TextProcessor
-                        rows = TextProcessor.parse_srt(srt_candidate)
-                        if rows:
-                            fallback_clips = local_fallback_slicer.slice_locally(rows, video_path=Path(video))
-                            if fallback_clips:
-                                drafts = _j._drafts_from_content_clips(
-                                    project_id,
-                                    fallback_clips,
-                                    prefs,
-                                    source_duration,
-                                    window=(plan.get('overrides') or {}).get('source_window'),
-                                    origin='auto-content',
-                                    include_score=True,
-                                )
-                                logger.warning(
-                                    'Content drafts empty on %s with usable SRT; salvaged %d local_quick_cut draft(s)',
-                                    project_id,
-                                    len(drafts),
-                                )
-                    except Exception as fb_exc:  # noqa: BLE001
-                        logger.debug('local_quick_cut rescue skipped on %s: %s', project_id, fb_exc)
+                drafts = _salvage_srt_local_quick_cut_drafts(
+                    project_id,
+                    video,
+                    prefs,
+                    plan,
+                    source_duration,
+                    reason='empty_drafts',
+                )
             if not drafts:
                 raise UserFacingError('没有提取到可渲染的内容片段，请检查字幕或重新导入', code='timeline_empty')
             return drafts
