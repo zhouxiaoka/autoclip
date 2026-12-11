@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Switch, message } from 'antd'
+import { Switch } from 'antd'
+import { acToast } from '../../ui/toast'
 import { t } from '../../i18n'
 import { Btn, Row } from '../../ui'
 
@@ -34,7 +35,7 @@ export default function AppSwitchRow({
     try {
       const saved = await writeRef.current(value)
       if (mounted.current) setEnabled(saved)
-    } catch { if (mounted.current) message.error(t('保存失败，请稍后重试')) }
+    } catch { if (mounted.current) acToast.error(t('保存失败，请稍后重试')) }
     finally { if (mounted.current) setSaving(false) }
   }
   return <Row label={label} hint={hint}>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject } from 'react'
-import { message } from 'antd'
+import { acToast } from '../../../ui/toast'
 import { t } from '../../../i18n'
 import { errorText } from '../api'
 import { Draft, RenderJob, Scene, SubtitleCue } from '../types'
@@ -166,7 +166,7 @@ export function useEditorPlayback({
     if (showingExport) {
       const target = getSubtitlePosition(cue)
       if (target) seekExport(target.clipTime, play)
-      else message.info(t('studio.workbench.subtitle_outside_export'))
+      else acToast.info(t('studio.workbench.subtitle_outside_export'))
       return
     }
     const target = subtitlePlaybackLocation(timeline, cue)

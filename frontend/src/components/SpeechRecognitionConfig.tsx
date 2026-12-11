@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { pipInstallErrorText } from '../utils/pipInstallError'
 import { whisperModelErrorText } from '../utils/whisperModelError'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Popconfirm, Select, message } from 'antd'
+import { Popconfirm, Select } from 'antd'
+import { acToast } from '../ui/toast'
 import { speechApi, WhisperRuntimeStatus, WhisperModel, WhisperModelSource } from '../services/api'
 import { Btn, Row } from '../ui'
 import LocalModelPrepare from '../features/settings/LocalModelPrepare'
@@ -31,7 +32,7 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
   const changeModelSource = async (source: WhisperModelSource) => {
     const previous = modelSource
     setModelSource(source)
-    try { await speechApi.setModelSource(source) } catch { setModelSource(previous); message.error(t('保存失败，请重试')) }
+    try { await speechApi.setModelSource(source) } catch { setModelSource(previous); acToast.error(t('保存失败，请重试')) }
   }
 
   const refresh = useCallback(async () => {
@@ -85,23 +86,23 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
         await refresh()
         return
       }
-      message.info(t("已开始安装"))
+      acToast.info(t("已开始安装"))
       setRuntime((p) => (p ? { ...p, status: 'installing', progress: 5 } : p))
       refresh()
     } catch (e: any) {
       pendingModel.current = null
       setPreparing(false)
-      message.error(e?.response?.data?.detail || t("安装失败"))
+      acToast.error(e?.response?.data?.detail || t("安装失败"))
     }
   }
 
   const handleUninstall = async () => {
     try {
       await speechApi.uninstallRuntime()
-      message.success(t("已卸载"))
+      acToast.success(t("已卸载"))
       refresh()
     } catch {
-      message.error(t("卸载失败"))
+      acToast.error(t("卸载失败"))
     }
   }
 
@@ -115,22 +116,22 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
         return
       }
       if (result?.status !== 'installed') {
-        message.info(t("开始下载 {{value1}}", { value1: model }))
+        acToast.info(t("开始下载 {{value1}}", { value1: model }))
         setModels((prev) => prev.map((m) => (m.name === model ? { ...m, status: 'downloading' } : m)))
       }
       refresh()
     } catch (e: any) {
-      message.error(e?.response?.data?.detail || t("下载失败"))
+      acToast.error(e?.response?.data?.detail || t("下载失败"))
     }
   }
 
   const handleDelete = async (model: string) => {
     try {
       await speechApi.deleteModel(model)
-      message.success(t("已删除 {{value1}}", { value1: model }))
+      acToast.success(t("已删除 {{value1}}", { value1: model }))
       refresh()
     } catch {
-      message.error(t("删除失败"))
+      acToast.error(t("删除失败"))
     }
   }
 

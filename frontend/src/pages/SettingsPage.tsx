@@ -2,7 +2,8 @@ import { trackExperience } from '../analytics/experience'
 import { t } from '../i18n'
 import { useTranslation } from 'react-i18next'
 import React, { useState, useEffect, useMemo, useRef } from 'react'
-import { Switch, message } from 'antd'
+import { Switch } from 'antd'
+import { acToast } from '../ui/toast'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { diagnosticsApi, settingsApi } from '../services/api'
 import AIModelSettings from '../features/settings/AIModelSettings'
@@ -231,7 +232,7 @@ const AppSection: React.FC<{ analyticsOn: boolean; onAnalyticsChange: (on: boole
   }, [])
 
   const toggleAutostart = async (enabled: boolean) => {
-    if (!desktop) { message.error(t("此功能仅在桌面应用中可用")); return }
+    if (!desktop) { acToast.error(t("此功能仅在桌面应用中可用")); return }
     setBusy(true)
     try {
       const { invoke } = await import('@tauri-apps/api/core')
@@ -239,7 +240,7 @@ const AppSection: React.FC<{ analyticsOn: boolean; onAnalyticsChange: (on: boole
       setAutostart(enabled)
     } catch (err) {
       console.error('切换自动启动状态失败:', err)
-      message.error(t("操作失败: {{value1}}", { value1: err }))
+      acToast.error(t("操作失败: {{value1}}", { value1: err }))
     } finally {
       setBusy(false)
     }
@@ -263,9 +264,9 @@ const AppSection: React.FC<{ analyticsOn: boolean; onAnalyticsChange: (on: boole
       setHelpDiagnostics(saved.diagnostics)
       setHelpMedia(saved.media)
       setHelpOriginal(saved.full_original)
-      if (!saved.diagnostics) message.info(t('settings.diagnostics.disabled'))
+      if (!saved.diagnostics) acToast.info(t('settings.diagnostics.disabled'))
     } catch {
-      message.warning(t('诊断设置没有保存，请重试。'))
+      acToast.warning(t('诊断设置没有保存，请重试。'))
     }
   }
 
@@ -276,22 +277,22 @@ const AppSection: React.FC<{ analyticsOn: boolean; onAnalyticsChange: (on: boole
     try {
       await settingsApi.updatePrivacy({ crash_reports: enabled })
     } catch {
-      message.warning(t("前端开关已生效，但后端隐私设置保存失败，请重试。"))
+      acToast.warning(t("前端开关已生效，但后端隐私设置保存失败，请重试。"))
     }
   }
 
   const handleCheckUpdate = async () => {
-    if (!desktop && !appUpdate.preview) { message.info(t('检查更新仅在桌面应用中可用')); return }
+    if (!desktop && !appUpdate.preview) { acToast.info(t('检查更新仅在桌面应用中可用')); return }
     try {
       const result = await appUpdate.checkNow()
       if (result === 'current') {
         const current = appUpdate.currentVersion || version
-        message.success(current ? t('已是最新版本（{{version}}）', { version: current }) : t('已是最新版本'))
+        acToast.success(current ? t('已是最新版本（{{version}}）', { version: current }) : t('已是最新版本'))
       }
     } catch (err) {
       const text = err instanceof Error ? err.message : String(err)
-      if (text === 'desktop-only') message.info(t('检查更新仅在桌面应用中可用'))
-      else message.error(t('检查更新失败: {{error}}', { error: text.split('{{').join('{') }))
+      if (text === 'desktop-only') acToast.info(t('检查更新仅在桌面应用中可用'))
+      else acToast.error(t('检查更新失败: {{error}}', { error: text.split('{{').join('{') }))
     }
   }
 

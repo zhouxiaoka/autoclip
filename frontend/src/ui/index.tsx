@@ -41,7 +41,7 @@ export function Segmented<T extends string>({
 
   useLayoutEffect(() => {
     measure()
-  }, [measure, options.length, size])
+  }, [measure, options, size])
 
   useEffect(() => {
     const el = groupRef.current
@@ -275,6 +275,7 @@ export const Dialog: React.FC<{
           aria-modal={isExiting ? undefined : 'true'}
           aria-labelledby={titleId}
           tabIndex={-1}
+          {...(isExiting ? ({ inert: '' } as React.HTMLAttributes<HTMLDivElement>) : {})}
         >
           {closable ? (
             <div className="ac-dialog-head">

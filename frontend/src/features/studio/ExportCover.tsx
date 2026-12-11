@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { message } from 'antd'
+import { acToast } from '../../ui/toast'
 import { t } from '../../i18n'
 import { coverApi, type CoverDesign } from '../../publish/coverApi'
 import api from '../../services/api'
@@ -184,7 +184,7 @@ export default function ExportCover({ projectId, job, variant, coverStamp = 0, c
   const handleDownloadClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (!isDesktopDownload()) return
     event.preventDefault()
-    void saveLocalFile(path).then(() => message.success(t('封面已保存')), () => message.error(t('下载失败，请稍后重试')))
+    void saveLocalFile(path).then(() => acToast.success(t('封面已保存')), () => acToast.error(t('下载失败，请稍后重试')))
   }
   const roundedCurrent = typeof currentTime === 'number' && Number.isFinite(currentTime) && currentTime >= 0
     ? Math.round(currentTime * 10) / 10

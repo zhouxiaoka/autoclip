@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { message } from 'antd'
+import { acToast } from '../ui/toast'
 import { t } from '../i18n'
 import { Btn, StatusDot } from '../ui'
 import { bilibiliApi } from './bilibiliApi'
@@ -82,7 +82,7 @@ export const BilibiliAuthPanel: React.FC<{
           setQrSessionId(null)
           setQrImage(null)
           setQrStatus('idle')
-          message.success(t('publish.bili.qr_success', { name: res.nickname || t('B站') }))
+          acToast.success(t('publish.bili.qr_success', { name: res.nickname || t('B站') }))
           notifyConnectorsChanged()
           const next = await refreshOverview()
           onAuthorized?.('bilibili', next ?? undefined)
@@ -120,7 +120,7 @@ export const BilibiliAuthPanel: React.FC<{
       const saved = await bilibiliApi.saveConfig({ cookie: val })
       setBiliCookie('')
       stopQr()
-      message.success(saved.nickname ? `${t('Cookie 已校验并保存')} · ${saved.nickname}` : t('Cookie 已校验并保存'))
+      acToast.success(saved.nickname ? `${t('Cookie 已校验并保存')} · ${saved.nickname}` : t('Cookie 已校验并保存'))
       notifyConnectorsChanged()
       const next = await refreshOverview()
       onAuthorized?.('bilibili', next ?? undefined)
@@ -138,7 +138,7 @@ export const BilibiliAuthPanel: React.FC<{
     try {
       stopQr()
       await bilibiliApi.clearConfig()
-      message.success(t('已清除本机保存的 B 站账号'))
+      acToast.success(t('已清除本机保存的 B 站账号'))
       notifyConnectorsChanged()
       await refreshOverview()
     } catch (err) {
