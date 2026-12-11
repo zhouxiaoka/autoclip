@@ -10,7 +10,6 @@ import {
   type TimeRange,
   type VideoChapter,
 } from './smartRange'
-import './styles/smart-range.css'
 
 interface SmartRangePickerProps {
   /** Total duration of the source video in seconds (null if not yet known). */
