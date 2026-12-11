@@ -138,11 +138,19 @@ def _evaluate_direction(reply, candidates, ctx):
 def inspect(candidates, ctx, rows, *, speaker_hints=()):
     from backend.core import llm_telemetry, llm_usage
     from backend.core.project_cancellation import ProjectDeleted
+    from backend.services.studio import vision_settings
     from backend.services.studio.vision_settings import effective
 
     audit = {"context_key": key(ctx, rows)}
     if ctx.get("local_only") or not intelligence.source_frame_analysis_allowed():
         return dict(audit, status="local_only")
+    try:
+        cfg = effective()
+    except Exception:  # noqa: BLE001
+        return dict(audit, status="vision_unavailable", error_code="llm_not_configured")
+    circuit_key = vision_settings._fingerprint(cfg)
+    if cd._cover_circuit_open(circuit_key):
+        return dict(audit, status="vision_unavailable", reason="circuit_open")
     payload = dict(
         **ctx, transcript=cues(rows, ctx["title"]), speaker_hints=list(speaker_hints)
     )
@@ -191,7 +199,7 @@ def inspect(candidates, ctx, rows, *, speaker_hints=()):
             # Do not reuse the 1000-token quick_screening cap: 6 candidate frames plus
             # a 13-field editorial direction easily exceeds 1000 tokens (especially on
             # models that allocate reasoning tokens), causing output_truncated.
-            reply = intelligence.vision_call(content, effective())
+            reply = intelligence.vision_call(content, cfg)
     except ProjectDeleted:
         raise
     except (
@@ -201,6 +209,9 @@ def inspect(candidates, ctx, rows, *, speaker_hints=()):
         ValueError,
     ) as exc:
         error_code = getattr(exc, "code", "") or ""
+        http_status = getattr(exc, "http_status", None)
+        if http_status in cd._COVER_VISION_TRIP_STATUSES or error_code in cd._COVER_VISION_TRIP_CODES or isinstance(exc, ValueError):
+            cd._trip_cover_circuit(circuit_key)
         _record_degrade_once()
         logger.warning(
             "Cover planner vision failed: error_type=%s error_code=%s http_status=%s",
