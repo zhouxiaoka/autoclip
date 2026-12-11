@@ -5,8 +5,12 @@ Facade module: core implementation is split by responsibility into
 """
 from __future__ import annotations
 
+import errno
 import logging
+import math
+import os
 import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -179,8 +183,11 @@ __all__ = [
     'audio',
     'clamp_scenes_to_video_stream',
     'directory',
+    'errno',
     'get_ffmpeg_path',
     'logger',
+    'math',
+    'os',
     'project_cancellation',
     'recover_empty_packaging',
     'render_draft',
@@ -188,6 +195,7 @@ __all__ = [
     'resolve_cjk_font',
     'shutil',
     'slice_srt',
+    'subprocess',
     'subtitle_line_limit',
     'tempfile',
     'template_filters',
