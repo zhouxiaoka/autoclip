@@ -280,7 +280,7 @@ Przeglądaj ponad 16 klipów, okładek i gotowych opisów postów w **[Galerii p
 2. Otwórz **Ustawienia**, wybierz dostawcę w chmurze (lub uruchom Ollama / LM Studio), przetestuj połączenie i zapisz — albo kliknij **Otwórz przykładowy projekt** bez klucza API.
 3. Wklej link do wideo, upuść plik albo przejdź do **Powtórka na żywo**, aby połączyć OBS lub zaimportować nagranie transmisji. Wybierz platformy i kliknij **Generuj**.
 
-> Instalatory są budowane publicznie w GitHub Actions (`Desktop Build`) z weryfikacją sum SHA-256 `build-provenance.json`. Pierwsze uruchomienie niepodpisanej kompilacji: w **macOS** uruchom `xattr -dr com.apple.quarantine "/Applications/AutoClip Desktop.app"` (lub *Ustawienia systemowe → Prywatność i ochrona → Otwórz mimo to*); w **Windows** kliknij **Więcej informacji → Uruchom mimo to** w oknie SmartScreen. Zobacz **[Politykę podpisywania kodu i weryfikacji](../../CODE_SIGNING.md)** (notaryzacja śledzona w [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
+> Instalatory są budowane publicznie w GitHub Actions (`Desktop Build`) z weryfikacją sum SHA-256 `build-provenance.json`. **macOS (Apple Silicon)** jest podpisany certyfikatem Apple Developer ID i notoryzowany przez Apple — przeciągnij do Aplikacji i kliknij dwukrotnie, aby uruchomić bezpośrednio. **Windows x64** pozostaje niepodpisany: kliknij **Więcej informacji → Uruchom mimo to** w oknie SmartScreen. Zobacz **[Politykę podpisywania kodu i weryfikacji](../../CODE_SIGNING.md)** (podpisywanie dla Windows śledzone w [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
 
 ### 2. CLI i MCP (Claude Code, Cursor, Codex, OpenCode oraz skrypty)
 

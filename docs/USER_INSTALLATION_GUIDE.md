@@ -18,15 +18,15 @@
 
 ### macOS
 
-打开 `.dmg`，将 AutoClip Desktop 拖到“应用程序”，再从“应用程序”打开。macOS 15 及以上：双击一次；若系统拦截，打开「系统设置 → 隐私与安全性 → 仍要打开」（[Apple 说明](https://developer.apple.com/news/?id=saqachfa)）。较旧的系统仍可右键应用 →「打开」。先确认安装包来自本仓库的 Releases。不要为此关闭系统全局安全检查。
+打开 `.dmg`，将 AutoClip Desktop 拖到“应用程序”，直接双击即可打开。自 **v1.7.3** 起，macOS（Apple Silicon）安装包已通过 Apple Developer ID 签名与 Apple 公证，无需绕过 Gatekeeper。请确认安装包来自本仓库的 Releases。
 
 ### Windows
 
 运行 `x64-setup.exe` 并按向导安装。安装包按用户安装，无需常规使用管理员权限；缺少 WebView2 时，安装器可能需要联网下载。若 SmartScreen 拦截，点「更多信息 → 仍要运行」。先确认安装包来自本仓库的 Releases。
 
-### 未签名提示与 SHA-256 校验
+### 代码签名与 SHA-256 校验
 
-桌面安装包目前尚未购置 Windows 代码签名证书与 Apple 公证（计划见 [#119](https://github.com/zhouxiaoka/autoclip/issues/119)），且内置了便携 Python 与 FFmpeg，因此新版本可能触发 Windows SmartScreen、杀毒软件启发式误报或 macOS Gatekeeper 拦截。所有正式安装包均由公开 GitHub Actions（`Desktop Build`）从对应 tag 自动构建，可在对应 Release 的附件 `build-provenance.json` 中核对源码 commit 与安装包 SHA-256：
+自 **v1.7.3** 起，macOS（Apple Silicon）安装包已通过 Apple Developer ID 签名与 Apple 公证。Windows x64 安装包目前尚未购置代码签名证书（进度见 [#119](https://github.com/zhouxiaoka/autoclip/issues/119)），且内置了便携 Python 与 FFmpeg，因此 Windows 新版本仍可能触发 SmartScreen 或杀毒软件启发式误报。所有正式安装包均由公开 GitHub Actions（`Desktop Build`）从对应 tag 自动构建，可在对应 Release 的附件 `build-provenance.json` 中核对源码 commit 与安装包 SHA-256：
 
 - Windows PowerShell：`Get-FileHash AutoClip.Desktop_<version>_x64-setup.exe -Algorithm SHA256`
 - macOS 终端：`shasum -a 256 AutoClip.Desktop_<version>_aarch64.dmg`

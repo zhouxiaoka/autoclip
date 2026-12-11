@@ -18,15 +18,15 @@ Large files and local models need additional memory and disk space. Allow space 
 
 ### macOS
 
-Open the `.dmg`, drag AutoClip Desktop into Applications, and launch it from there. On macOS 15 and later, double-click once; if macOS blocks the app, open System Settings → Privacy & Security → Open Anyway ([Apple’s note](https://developer.apple.com/news/?id=saqachfa)). On older macOS, right-click the app and choose Open. Confirm the installer came from this repository’s Releases. Do not disable system-wide security checks.
+Open the `.dmg`, drag AutoClip Desktop into Applications, and double-click to launch it directly. Starting in **v1.7.3**, macOS (Apple Silicon) builds are signed with an Apple Developer ID certificate and notarized by Apple, so no Gatekeeper workaround is needed. Confirm the installer came from this repository’s Releases.
 
 ### Windows
 
 Run `x64-setup.exe` and follow the installer. Installation is per user; routine use does not require administrator privileges. If WebView2 is missing, the installer may need internet access to download it. If SmartScreen appears, choose More info → Run anyway. Confirm the installer came from this repository’s Releases.
 
-### Unsigned installers & SHA-256 verification
+### Code signing & SHA-256 verification
 
-Desktop installers do not yet carry a Windows code-signing certificate or Apple notarization (tracked in [#119](https://github.com/zhouxiaoka/autoclip/issues/119)) and bundle portable Python + FFmpeg, so fresh releases can trigger Windows SmartScreen, antivirus false positives, or macOS Gatekeeper warnings. Every release installer is built publicly on GitHub Actions (`Desktop Build`) from the tagged source commit and ships with `build-provenance.json` listing the exact commit SHA and installer SHA-256 hashes:
+Starting in **v1.7.3**, macOS (Apple Silicon) builds are signed with an Apple Developer ID certificate and notarized by Apple. Windows x64 installers do not yet carry a code-signing certificate (tracked in [#119](https://github.com/zhouxiaoka/autoclip/issues/119)) and bundle portable Python + FFmpeg, so fresh Windows releases can trigger Windows SmartScreen or antivirus false positives. Every release installer is built publicly on GitHub Actions (`Desktop Build`) from the tagged source commit and ships with `build-provenance.json` listing the exact commit SHA and installer SHA-256 hashes:
 
 - Windows PowerShell: `Get-FileHash AutoClip.Desktop_<version>_x64-setup.exe -Algorithm SHA256`
 - macOS Terminal: `shasum -a 256 AutoClip.Desktop_<version>_aarch64.dmg`

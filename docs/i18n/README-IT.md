@@ -280,7 +280,7 @@ Esplora oltre 16 clip, copertine e testi dei post nella **[galleria di esempi �
 2. Apri **Impostazioni**, scegli un provider cloud (o avvia Ollama / LM Studio), testa la connessione e salva — oppure fai clic su **Prova l'esempio integrato** senza alcuna API key.
 3. Incolla un link video, trascina un file o passa a **Replay diretta** per collegare OBS o importare la registrazione di una diretta. Scegli le piattaforme e fai clic su **Genera**.
 
-> I pacchetti di installazione sono compilati pubblicamente su GitHub Actions (`Desktop Build`) con verifica SHA-256 tramite `build-provenance.json`. Primo avvio su una build non firmata: su **macOS** esegui `xattr -dr com.apple.quarantine "/Applications/AutoClip Desktop.app"` (oppure *Impostazioni di Sistema → Privacy e sicurezza → Apri comunque*); su **Windows** fai clic su **Ulteriori informazioni → Esegui comunque** in SmartScreen. Vedi **[Politica di firma e verifica del codice](../../CODE_SIGNING.md)** (notarizzazione monitorata in [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
+> I pacchetti di installazione sono compilati pubblicamente su GitHub Actions (`Desktop Build`) con verifica SHA-256 tramite `build-provenance.json`. **macOS (Apple Silicon)** è firmato con Apple Developer ID e notarizzato da Apple — trascina l'app in Applicazioni e fai doppio clic per aprirla direttamente. **Windows x64** non è ancora firmato: fai clic su **Ulteriori informazioni → Esegui comunque** in SmartScreen. Vedi **[Politica di firma e verifica del codice](../../CODE_SIGNING.md)** (firma Windows monitorata in [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
 
 ### 2. CLI &amp; MCP (Claude Code, Cursor, Codex, OpenCode e script)
 

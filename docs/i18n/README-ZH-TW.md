@@ -224,12 +224,12 @@
 
 ### 桌面版
 
-1. **下載安裝**：至 [Releases](https://github.com/zhouxiaoka/autoclip/releases/latest) 下載。macOS Apple Silicon 請選 `.dmg`，Windows 10 / 11 x64 請選 `-setup.exe`。安裝包內建 Python 與 FFmpeg。macOS 15 及以上首次開啟：雙擊一次，若遭系統阻擋請前往「系統設定 → 隱私權與安全性 → 仍要打開」（[Apple 說明](https://developer.apple.com/news/?id=saqachfa)）。較舊的 macOS 可對應用程式按右鍵 →「打開」。Windows 若出現 SmartScreen，請點擊「更多資訊 → 仍要執行」。
+1. **下載安裝**：至 [Releases](https://github.com/zhouxiaoka/autoclip/releases/latest) 下載。macOS Apple Silicon 請選 `.dmg`（已通過 Apple Developer ID 簽章與 Apple 公證，拖入「應用程式」後直接雙擊開啟即可）；Windows 10 / 11 x64 請選 `-setup.exe`（若出現 SmartScreen，請點擊「**更多資訊 → 仍要執行**」）。安裝包內建 Python 與 FFmpeg。
 2. **設定模型**：在設定中選擇服務商、填寫 API Key，選擇可用的分析模型，測試連線並儲存；本機模型請先在 Ollama / LM Studio 啟動服務並載入模型。
 3. **先看範例，再貼自己的影片**：首頁尚未建立專案時，點擊「用範例專案看看效果」，不需要 API Key，範例已內建於安裝包中。之後使用自己的訪談或 Podcast 影片時，可選擇直式版面。若沒有字幕、本機 Whisper 裝不上或速度太慢，請打開「設定 → 預設模型 → 語音轉字幕」，改用百煉雲端轉錄（`qwen-audio-3.1-asr-flash`，約 0.1 元人民幣/小時音訊，實際以阿里雲帳單為準）。音訊會上傳至雲端。匯入被阻擋時，點擊「改用雲端轉錄」。若安裝本機轉錄，首次需下載約 220 MB，中國大陸網路環境約 15 分鐘。
 4. **檢查並下載**：預覽自動成片，檢查字幕、取景與內容完整性，再下載發佈包或連結帳號投稿；需要更多片段時可生成備選。
 
-Intel Mac 目前沒有桌面安裝包，與 Linux 一樣請使用 Docker 或 CLI。桌面安裝包目前未購買程式碼簽章 / Apple 公證（計畫見 [#119](https://github.com/zhouxiaoka/autoclip/issues/119)），新版本可能觸發 SmartScreen 或防毒軟體誤報；所有安裝包均由公開 GitHub Actions `Desktop Build` 建置，可在 Release 附件 `build-provenance.json` 核對 SHA-256，或改用 Docker / 原始碼執行。安裝需求請見 [安裝指南](../USER_INSTALLATION_GUIDE.md) 與 [最新 Release](https://github.com/zhouxiaoka/autoclip/releases/latest)。
+Intel Mac 目前沒有桌面安裝包，與 Linux 一樣請使用 Docker 或 CLI。macOS（Apple Silicon）安裝包已通過 Apple Developer ID 簽章與 Apple 公證；Windows x64 安裝包目前尚未簽章（Windows 程式碼簽章進度見 [#119](https://github.com/zhouxiaoka/autoclip/issues/119)），新版本可能觸發 SmartScreen 或防毒軟體誤報。所有安裝包均由公開 GitHub Actions `Desktop Build` 建置，可在 Release 附件 `build-provenance.json` 核對 SHA-256（詳見 [程式碼簽章與驗證說明](../../CODE_SIGNING.md)）。安裝需求請見 [安裝指南](../USER_INSTALLATION_GUIDE.md) 與 [最新 Release](https://github.com/zhouxiaoka/autoclip/releases/latest)。
 
 [完整安裝與首次使用指南](../USER_INSTALLATION_GUIDE.md) · [遇到問題？](../FAQ.md)
 

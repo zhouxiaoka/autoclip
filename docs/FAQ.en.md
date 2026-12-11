@@ -32,7 +32,7 @@ Setup steps are in the [installation guide](USER_INSTALLATION_GUIDE.en.md#see-th
 
 In [Releases](https://github.com/zhouxiaoka/autoclip/releases/latest), choose `aarch64.dmg` for Apple Silicon Mac or `x64-setup.exe` for Windows x64. There is no Intel Mac desktop build; use Docker or the CLI, the same as Linux. Check the actual release assets; `Source code` is not a desktop installer. For a first look, use “用示例项目看看效果” in the app. The example is inside the installer.
 
-On macOS 15 and later, double-click once. If macOS blocks the app, open System Settings → Privacy & Security → Open Anyway ([Apple’s note](https://developer.apple.com/news/?id=saqachfa)). On older macOS, right-click the app and choose Open. If Windows SmartScreen appears, choose More info → Run anyway. Routine use does not require administrator privileges. Details are in the [installation guide](USER_INSTALLATION_GUIDE.en.md).
+Starting in v1.7.3, macOS (Apple Silicon) builds are Apple Developer ID signed & notarized — drag AutoClip Desktop into Applications and double-click to open directly. Windows x64 builds remain unsigned: if Windows SmartScreen appears, choose More info → Run anyway. Routine use does not require administrator privileges. Details are in the [installation guide](USER_INSTALLATION_GUIDE.en.md).
 
 ### What if the app is blank or cannot connect to the backend?
 

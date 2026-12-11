@@ -14,9 +14,8 @@ Go to **[GitHub Releases (Latest)](https://github.com/zhouxiaoka/autoclip/releas
 | **macOS (Apple Silicon M1–M4)** | `AutoClip_*_aarch64.dmg` | Open `.dmg` and drag to **Applications** |
 
 ### Seeing an OS security prompt on first launch?
-Because AutoClip is community-built open-source software, your OS may show a standard unsigned-app prompt on first launch:
-- **Windows (SmartScreen)**: Click **More info** → **Run anyway**.
-- **macOS (Gatekeeper)**: Click **Done**, then open **System Settings → Privacy & Security**, scroll to the bottom, and click **Open Anyway**.
+- **macOS (Apple Silicon, v1.7.3+)**: Officially Apple Developer ID signed & notarized — drag to **Applications** and double-click to open directly.
+- **Windows (SmartScreen)**: Windows installers are still unsigned while OSS code signing is pending ([#119](https://github.com/zhouxiaoka/autoclip/issues/119)). Click **More info** → **Run anyway**.
 
 ---
 

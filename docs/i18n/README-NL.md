@@ -280,7 +280,7 @@ Bekijk 16+ clips, omslagen en berichtteksten in de **[Voorbeelden →](https://a
 2. Open **Instellingen**, kies een cloudaanbieder (of start Ollama / LM Studio), test de verbinding en sla op — of klik op **Voorbeeldproject openen** zonder API-sleutel.
 3. Plak een videolink, zet een bestand neer of schakel over naar **Live-opname** om OBS te koppelen of een streamopname te importeren. Kies je platforms en klik op **Genereren**.
 
-> Installatiebestanden worden openbaar gebouwd op GitHub Actions (`Desktop Build`) met SHA-256-verificatie via `build-provenance.json`. Eerste keer starten op een niet-ondertekende build: voer op **macOS** `xattr -dr com.apple.quarantine "/Applications/AutoClip Desktop.app"` uit (of *Systeeminstellingen → Privacy en beveiliging → Open toch*); klik op **Windows** op **Meer informatie → Toch uitvoeren** bij SmartScreen. Zie **[Beleid voor codeondertekening en verificatie](../../CODE_SIGNING.md)** (notarisatie wordt gevolgd in [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
+> Installatiebestanden worden openbaar gebouwd op GitHub Actions (`Desktop Build`) met SHA-256-verificatie via `build-provenance.json`. **macOS (Apple Silicon)** is ondertekend met Apple Developer ID en genotariseerd door Apple — sleep naar Programma's en dubbelklik om direct te openen. **Windows x64** is nog niet ondertekend: klik op **Meer informatie → Toch uitvoeren** bij SmartScreen. Zie **[Beleid voor codeondertekening en verificatie](../../CODE_SIGNING.md)** (Windows-ondertekening wordt gevolgd in [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
 
 ### 2. CLI &amp; MCP (Claude Code, Cursor, Codex, OpenCode &amp; scripts)
 
