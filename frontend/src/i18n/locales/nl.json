@@ -3025,5 +3025,11 @@
   "settings.providers.switch_to_use": "Gebruiken",
   "settings.providers.set_as_default_provider": "Als standaardprovider instellen na geslaagde test",
   "obs.connection_details": "Verbindingsinstellingen (poort & wachtwoord)",
-  "obs.auto_uses_connected_provider": "Gebruikt de verbonden provider uit Providers & modellen om automatisch te knippen na de stream."
+  "obs.auto_uses_connected_provider": "Gebruikt de verbonden provider uit Providers & modellen om automatisch te knippen na de stream.",
+  "约还需 {{minutes}} 分钟": "Nog ca. {{minutes}} min.",
+  "正在收尾中…": "Afronden…",
+  "已运行 {{minutes}} 分钟": "Actief sinds {{minutes}} min.",
+  "停止": "Stoppen",
+  "已请求停止制作": "Stoppen aangevraagd",
+  "准备中…": "Voorbereiden…"
 }

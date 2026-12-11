@@ -3025,5 +3025,11 @@
   "settings.providers.switch_to_use": "Dùng",
   "settings.providers.set_as_default_provider": "Đặt làm nhà cung cấp mặc định sau khi kiểm tra đạt",
   "obs.connection_details": "Thiết lập kết nối (cổng & mật khẩu)",
-  "obs.auto_uses_connected_provider": "Dùng nhà cung cấp đang kết nối trong Nhà cung cấp & Mô hình để tự động cắt clip sau khi phát sóng."
+  "obs.auto_uses_connected_provider": "Dùng nhà cung cấp đang kết nối trong Nhà cung cấp & Mô hình để tự động cắt clip sau khi phát sóng.",
+  "约还需 {{minutes}} 分钟": "Còn khoảng {{minutes}} phút",
+  "正在收尾中…": "Đang hoàn tất…",
+  "已运行 {{minutes}} 分钟": "Đã chạy {{minutes}} phút",
+  "停止": "Dừng",
+  "已请求停止制作": "Đã yêu cầu dừng tạo",
+  "准备中…": "Đang chuẩn bị…"
 }

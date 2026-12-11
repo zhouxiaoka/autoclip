@@ -3025,5 +3025,11 @@
   "settings.providers.switch_to_use": "Użyj",
   "settings.providers.set_as_default_provider": "Ustaw jako domyślnego dostawcę po udanym teście",
   "obs.connection_details": "Ustawienia połączenia (port i hasło)",
-  "obs.auto_uses_connected_provider": "Używa dostawcy połączonego w sekcji Dostawcy i modele do automatycznego tworzenia klipów po transmisji."
+  "obs.auto_uses_connected_provider": "Używa dostawcy połączonego w sekcji Dostawcy i modele do automatycznego tworzenia klipów po transmisji.",
+  "约还需 {{minutes}} 分钟": "Pozostało ok. {{minutes}} min",
+  "正在收尾中…": "Kończenie…",
+  "已运行 {{minutes}} 分钟": "Trwa {{minutes}} min",
+  "停止": "Zatrzymaj",
+  "已请求停止制作": "Wysłano żądanie zatrzymania",
+  "准备中…": "Przygotowywanie…"
 }

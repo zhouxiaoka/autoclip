@@ -3025,5 +3025,11 @@
   "settings.providers.switch_to_use": "切换使用",
   "settings.providers.set_as_default_provider": "测试通过后设为当前默认服务商",
   "obs.connection_details": "连接参数（端口与密码）",
-  "obs.auto_uses_connected_provider": "沿用「服务商与模型」中当前已连接的服务商，下播后自动剪辑成片。"
+  "obs.auto_uses_connected_provider": "沿用「服务商与模型」中当前已连接的服务商，下播后自动剪辑成片。",
+  "约还需 {{minutes}} 分钟": "约还需 {{minutes}} 分钟",
+  "正在收尾中…": "正在收尾中…",
+  "已运行 {{minutes}} 分钟": "已运行 {{minutes}} 分钟",
+  "停止": "停止",
+  "已请求停止制作": "已请求停止制作",
+  "准备中…": "准备中…"
 }

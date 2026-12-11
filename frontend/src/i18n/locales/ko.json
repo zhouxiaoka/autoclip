@@ -3025,5 +3025,11 @@
   "settings.providers.switch_to_use": "전환",
   "settings.providers.set_as_default_provider": "테스트 통과 후 현재 기본 제공자로 설정",
   "obs.connection_details": "연결 설정(포트 및 비밀번호)",
-  "obs.auto_uses_connected_provider": "「제공자 및 모델」에 현재 연결된 제공자를 사용하여 방송 종료 후 자동으로 클립을 생성합니다."
+  "obs.auto_uses_connected_provider": "「제공자 및 모델」에 현재 연결된 제공자를 사용하여 방송 종료 후 자동으로 클립을 생성합니다.",
+  "约还需 {{minutes}} 分钟": "약 {{minutes}}분 남음",
+  "正在收尾中…": "마무리 중…",
+  "已运行 {{minutes}} 分钟": "{{minutes}}분 진행 중",
+  "停止": "중지",
+  "已请求停止制作": "제작 중지를 요청했습니다",
+  "准备中…": "준비 중…"
 }

@@ -3025,5 +3025,11 @@
   "settings.providers.switch_to_use": "Gunakan",
   "settings.providers.set_as_default_provider": "Jadikan penyedia default setelah tes berhasil",
   "obs.connection_details": "Pengaturan koneksi (port & kata sandi)",
-  "obs.auto_uses_connected_provider": "Menggunakan penyedia yang terhubung di Penyedia & Model untuk membuat klip otomatis setelah siaran."
+  "obs.auto_uses_connected_provider": "Menggunakan penyedia yang terhubung di Penyedia & Model untuk membuat klip otomatis setelah siaran.",
+  "约还需 {{minutes}} 分钟": "Sekitar {{minutes}} mnt tersisa",
+  "正在收尾中…": "Menyelesaikan…",
+  "已运行 {{minutes}} 分钟": "Berjalan {{minutes}} mnt",
+  "停止": "Hentikan",
+  "已请求停止制作": "Meminta penghentian…",
+  "准备中…": "Menyiapkan…"
 }
