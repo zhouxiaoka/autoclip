@@ -320,6 +320,9 @@ def _should_rescue_subtitle_analyze_with_local_quick_cut(error: BaseException) -
     while preserving auth (401/403), billing/quota (402), config, cancellation, and budget contracts."""
     if not isinstance(error, ContentPipelineFailure):
         return False
+    stage = str(getattr(error, 'stage', '') or '').strip().upper()
+    if stage and stage != 'ANALYZE':
+        return False
     direct_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
     upstream_code = str(getattr(error, 'upstream_error_type', None) or '').strip().lower()
     http_status = getattr(error, 'http_status', None)
@@ -334,7 +337,7 @@ def _should_rescue_subtitle_analyze_with_local_quick_cut(error: BaseException) -
     if direct_code in _NON_RESCUABLE_SUBTITLE_ANALYZE_CODES or upstream_code in _NON_RESCUABLE_SUBTITLE_ANALYZE_CODES:
         return False
     try:
-        from backend.core.error_classifier import UpstreamErrorType, classify_exception
+        from backend.core.upstream_errors import UpstreamErrorType, classify_exception
         classified = classify_exception(error)
         if classified.error_type in {
             UpstreamErrorType.INVALID_KEY,
@@ -389,6 +392,10 @@ def _salvage_srt_local_quick_cut_drafts(
             )
         return drafts
     except Exception as fb_exc:  # noqa: BLE001
+        from backend.core.job_budget import JobDurationExceeded
+        from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
+        if isinstance(fb_exc, (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted)):
+            raise
         logger.debug('local_quick_cut rescue skipped on %s (%s): %s', project_id, reason, fb_exc)
         return []
 
