@@ -178,7 +178,7 @@ def _convert(project_id: str, source: Path, output: Path, token: str, automatic:
                     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '25', '-pix_fmt', 'yuv420p',
                     *render_limits.output_args(), '-c:a', 'aac', '-b:a', '128k', *muxer,
                 ])
-                project_cancellation.run(cmd, capture_output=True, check=True, timeout=900, **priority)
+                project_cancellation.run(cmd, capture_output=True, check=True, timeout=900, progress_path=temporary, **priority)
             project_cancellation.checkpoint(project_id)
             if not temporary.is_file() or not temporary.stat().st_size:
                 raise ValueError('empty preview')

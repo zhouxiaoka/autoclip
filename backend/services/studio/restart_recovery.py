@@ -282,9 +282,17 @@ def auto_resume_interrupted_projects(
                 resumed.append(project_id)
                 continue
 
-            if analysis.get('phase') in ('production', 'screening', 'subtitle', 'analyze'):
+            has_saved_drafts = bool(state.get('drafts')) or bool(
+                (store.directory(project_id) / 'metadata' / 'production_checkpoint.json').is_file()
+            )
+            resumable_phases = (
+                'production', 'screening', 'subtitle', 'analyze',
+                'render', 'preparing', 'packaging', 'ready',
+            )
+            if analysis.get('phase') in resumable_phases or has_saved_drafts:
                 prefs = ImportOptions.model_validate(cfg['smart_import'])
-                readiness.ensure_analysis_usable()
+                if not has_saved_drafts:
+                    readiness.ensure_analysis_usable()
                 preflight.check(
                     preflight.ResolvedInputs(video, video.parent / 'input.srt', entry='studio', goal=prefs.goal)
                 )

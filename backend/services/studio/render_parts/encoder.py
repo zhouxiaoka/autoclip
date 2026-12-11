@@ -351,9 +351,18 @@ def _encode_draft(
                                 w, h, visual=visual, packaging=pack_name, name=name, fps=fps,
                             ), '-r', str(fps), *r.render_limits.output_args(), '-y', str(clip_path)]
 
-                        def run(full, length=scene.end - scene.start):
+                        def run(full, length=scene.end - scene.start, clip_path=clip_path):
                             full, priority = r.render_limits.low_priority(full)
-                            return r.project_cancellation.run(full, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=max(180, length * 20), **priority)
+                            return r.project_cancellation.run(
+                                full,
+                                capture_output=True,
+                                text=True,
+                                encoding='utf-8',
+                                errors='replace',
+                                timeout=max(300, length * 25),
+                                progress_path=clip_path,
+                                **priority,
+                            )
 
                         proc = video_encoder.run_with_fallback(build, run)
                         if proc.returncode and r._stderr_indicates_disk_full(proc.stderr):
@@ -529,9 +538,9 @@ def _encode_draft(
                     built_cmd += ['-an']
                 built_cmd += ['-t', str(sum(durations)), '-movflags', '+faststart', '-y', str(partial)]
                 return built_cmd
-            concat_timeout = max(180, sum(durations) * 2)
+            concat_timeout = max(240, sum(durations) * 3)
             try:
-                r.project_cancellation.run(_concat_cmd(audio_filter), check=True, capture_output=True, timeout=concat_timeout)
+                r.project_cancellation.run(_concat_cmd(audio_filter), check=True, capture_output=True, timeout=concat_timeout, progress_path=partial)
             except subprocess.CalledProcessError:
                 if not keep_audio or not audio_filter or audio_filter == plain_audio_filter:
                     raise
@@ -540,7 +549,7 @@ def _encode_draft(
                     partial.unlink(missing_ok=True)
                 except OSError:
                     pass
-                r.project_cancellation.run(_concat_cmd(plain_audio_filter), check=True, capture_output=True, timeout=concat_timeout)
+                r.project_cancellation.run(_concat_cmd(plain_audio_filter), check=True, capture_output=True, timeout=concat_timeout, progress_path=partial)
             from backend.services.output_branding import append_outro
             body_seconds = None
             if brand_outro:
