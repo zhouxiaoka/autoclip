@@ -298,6 +298,36 @@ def _info_thumbnail(info) -> str:
 INSPECT_SOCKET_TIMEOUT = 8
 
 
+def _extract_chapters(info, duration=None):
+    """Normalize yt-dlp chapter metadata into bounded ``{title, start_sec, end_sec}`` dicts."""
+    raw = info.get('chapters') if isinstance(info, dict) else None
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        try:
+            start = float(item.get('start_time'))
+            end = float(item.get('end_time'))
+        except (TypeError, ValueError):
+            continue
+        if start < 0 or end <= start:
+            continue
+        if isinstance(duration, (int, float)) and duration > 0:
+            end = min(end, float(duration))
+            if end <= start:
+                continue
+        title = str(item.get('title') or '').strip()[:120]
+        if not title:
+            continue
+        out.append({'title': title, 'start_sec': round(start, 2), 'end_sec': round(end, 2)})
+        if len(out) >= 60:
+            break
+    out.sort(key=lambda ch: ch['start_sec'])
+    return out
+
+
 def inspect_url(url, browser=None):
     """yt-dlp info-only probe before download (F4). Returns metadata for the import preview card."""
     _j = jobs_facade()
@@ -327,9 +357,12 @@ def inspect_url(url, browser=None):
         duration = float(duration) if duration is not None else None
     except (TypeError, ValueError):
         duration = None
+    chapters = _extract_chapters(info, duration)
     return {
         'title': str(info.get('title') or '')[:200],
         'duration': duration,
+        'duration_sec': duration,
+        'chapters': chapters,
         'has_manual_subtitle': bool(code),
         'has_auto_subtitle': bool(auto_code),
         'language': str(info.get('language') or '')[:32] or None,

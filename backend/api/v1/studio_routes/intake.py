@@ -377,10 +377,14 @@ async def import_visual(
     obs_capture_id: str | None = Form(None, max_length=64),
     source_window_start: float | None = Form(None, ge=0),
     source_window_end: float | None = Form(None, gt=0),
+    start_sec: float | None = Form(None, ge=0),
+    end_sec: float | None = Form(None, gt=0),
     features: str = Form(""),
     import_operation_id: str | None = Form(None, max_length=128, pattern=r"^[A-Za-z0-9_-]+$"),
     db: Session = Depends(get_db),
 ):
+    eff_window_start = source_window_start if source_window_start is not None else start_sec
+    eff_window_end = source_window_end if source_window_end is not None else end_sec
     s = _studio()
     if obs_capture_id:
         if (
@@ -427,8 +431,8 @@ async def import_visual(
     s.call(readiness.ensure_disk_space_usable)
     if obs_capture_id:
         prefs = _build_import_options(
-            source_window_start=source_window_start,
-            source_window_end=source_window_end,
+            source_window_start=eff_window_start,
+            source_window_end=eff_window_end,
             goal=goal,
             replay_source="obs",
             language=language,
@@ -525,8 +529,8 @@ async def import_visual(
             raise
     try:
         prefs = _build_import_options(
-            source_window_start=source_window_start,
-            source_window_end=source_window_end,
+            source_window_start=eff_window_start,
+            source_window_end=eff_window_end,
             goal=goal,
             replay_source="twitch_archive" if twitch_video_id else replay_source,
             language=language,

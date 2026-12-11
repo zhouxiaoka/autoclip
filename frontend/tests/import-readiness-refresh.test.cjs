@@ -129,6 +129,8 @@ test('saving the first-run dialog makes the import page ready without a reload',
     '../../ui': { Btn: 'button', Segmented: 'segmented', Dialog: 'dialog', StatusDot: 'status' },
     './LiveReplayPicker': { default: () => null }, './PlatformPicker': { default: 'platform-picker' },
     './UrlPreview': { default: 'url-preview', shouldSuggestFirstWindow: () => false },
+    './SmartRangePicker': { default: () => null },
+    './smartRange': { defaultTimestampRange: () => ({ start: 0, end: 1800 }), extractUrlTimestampSec: () => null, formatRangeClock: () => '00:00' },
     './api': {
       studioApi: {
         inspectUrl: async () => ({ title: 't', duration: 60, preview_route: 'platform_subtitle', has_manual_subtitle: true }),
