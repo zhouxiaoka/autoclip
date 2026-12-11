@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Modal } from 'antd'
+import { Dialog } from '../../ui'
 import { t } from '../../i18n'
 import {
   trackTemplateCloneCompleted,
@@ -184,30 +184,27 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
   const activeVideoUrl = resolveTemplateAssetUrl(previewLang === 'en' ? (job?.preview_en_url || job?.preview_zh_url) : job?.preview_zh_url)
   const refFrameUrl = job?.frames?.[0] ? resolveTemplateAssetUrl(job.frames[0]) : null
 
+  const stepTitle = stepNum === 1
+    ? t('editing_style.clone.title')
+    : stepNum === 2
+      ? t('editing_style.clone.generating')
+      : t('editing_style.clone.preview_title')
+
   return (
-    <Modal
+    <Dialog
       open={open}
-      onCancel={handleClose}
-      footer={null}
-      closable={false}
-      width={820}
+      onClose={handleClose}
+      title={stepTitle}
       className="ac-clone-modal"
-      destroyOnClose
     >
       <div className="ac-clone-head">
         <div className="ac-clone-head-l">
-          <h3>
-            {stepNum === 1
-              ? t('editing_style.clone.title')
-              : stepNum === 2
-                ? t('editing_style.clone.generating')
-                : t('editing_style.clone.preview_title')}
-          </h3>
           <span className="ac-clone-step">{stepNum} / 3</span>
         </div>
         <button type="button" className="ac-clone-close" aria-label="Close" onClick={handleClose}>×</button>
       </div>
 
+      <div key={`clone-step-${stepNum}`} className="ac-clone-step-stage">
       {stepNum === 1 ? (
         <>
           <div className="ac-clone-body">
@@ -453,6 +450,7 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
           </div>
         </div>
       ) : null}
-    </Modal>
+      </div>
+    </Dialog>
   )
 }

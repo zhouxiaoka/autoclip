@@ -4,7 +4,6 @@ import { t } from '../i18n'
 import { useTranslation } from 'react-i18next'
 import React, { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Navigate } from 'react-router-dom'
-import { message } from 'antd'
 import dayjs from 'dayjs'
 import { useProjectStore } from '../store/useProjectStore'
 import api, { projectApi, speechApi } from '../services/api'
@@ -21,7 +20,7 @@ import FeedbackDialog from '../components/FeedbackDialog'
 import DiagnosticsDialog from '../features/diagnostics/DiagnosticsDialog'
 import FailureHint from '../features/diagnostics/FailureHint'
 import { nextLiveFailure } from '../features/diagnostics/failureHintPolicy'
-import { Btn, Icon, Segmented } from '../ui'
+import { Btn, Icon, Segmented, Skeleton, SkeletonGrid, acToast } from '../ui'
 import { openExternalLink } from '../utils/externalLinks'
 import { flagAssigned, useFlag } from '../analytics/flags'
 import { trackLegacyEntry } from '../analytics/studio'
@@ -142,11 +141,11 @@ const ProjectDetailPage: React.FC = () => {
     setStatusLoading(true)
     try {
       await projectApi.startProcessing(id)
-      message.success(t("开始处理"))
+      acToast.success(t("开始处理"))
       await loadProject()
     } catch (err) {
       console.error('Failed to start processing:', err)
-      message.error(t("启动处理失败"))
+      acToast.error(t("启动处理失败"))
     } finally {
       setStatusLoading(false)
     }
@@ -157,11 +156,11 @@ const ProjectDetailPage: React.FC = () => {
     setStatusLoading(true)
     try {
       await projectApi.retryProcessing(id)
-      message.success(t("已重新开始处理"))
+      acToast.success(t("已重新开始处理"))
       await loadProject()
     } catch (err) {
       console.error('Failed to retry processing:', err)
-      message.error(t("重试失败，请稍后再试"))
+      acToast.error(t("重试失败，请稍后再试"))
     } finally {
       setStatusLoading(false)
     }
@@ -169,8 +168,13 @@ const ProjectDetailPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="ac-page" style={{ display: 'flex', justifyContent: 'center', paddingTop: 120 }}>
-        <span className="ac-btn ac-btn--text" style={{ color: 'var(--ac-muted)' }}><span className="spin" />{t("加载中")}</span>
+      <div className="ac-page" aria-busy="true" aria-label={t("加载中")}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 28 }}>
+          <Skeleton variant="text" width={88} height={14} />
+          <Skeleton variant="text" width="42%" height={28} />
+          <Skeleton variant="text" width="28%" height={14} />
+        </div>
+        <SkeletonGrid count={3} variant="project" ariaLabel={t("加载中")} />
       </div>
     )
   }

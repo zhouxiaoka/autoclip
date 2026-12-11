@@ -98,6 +98,8 @@ async function mountCreativeImport({ launcherEnabled, templatesEnabled = true })
           )
         : null,
       StatusDot: ({ label }) => h('span', null, label),
+      Skeleton: () => h('span', null),
+      SkeletonGrid: () => h('div', null),
       Icon: {
         ChevronDown: () => h('svg', { width: 14, height: 14 }),
         Settings: () => h('svg', { width: 14, height: 14 }),

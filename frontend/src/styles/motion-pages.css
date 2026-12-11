@@ -1,0 +1,194 @@
+/* Page-level motion, route cross-fade, shared-axis & studio loading polish (v1.7.4) */
+
+@keyframes ac-route-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ac-route-stage {
+  animation: ac-route-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ac-shared-axis-fwd {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ac-shared-axis-back {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.ac-shared-axis--detail {
+  animation: ac-shared-axis-fwd 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ac-shared-axis--grid {
+  animation: ac-shared-axis-back 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ac-mist-reveal {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+
+.ac-results-mist,
+.ac-clone-step-stage {
+  animation: ac-mist-reveal 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ac-variant-crossfade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.studio-variant-video {
+  animation: ac-variant-crossfade 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* OutputVariantCard warm-dark 9:16 shimmer placeholder */
+.ac-variant-skel-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(160deg, #252422 0%, #1a1918 100%);
+  overflow: hidden;
+}
+.ac-variant-skel-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(247, 245, 240, 0.08) 50%,
+    transparent 80%
+  );
+  transform: translateX(-100%);
+  animation: ac-variant-shimmer 1.8s ease-in-out infinite;
+}
+@keyframes ac-variant-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* ImportReview gentle breathing progress bar */
+.ac-import-review-running {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--ac-card, #ffffff);
+  border: 1px solid var(--ac-line, #e7e5de);
+  animation: ac-mist-reveal 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.ac-import-review-bar {
+  position: relative;
+  height: 4px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--ac-line, #e7e5de);
+  overflow: hidden;
+}
+.ac-import-review-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38%;
+  border-radius: 999px;
+  background: var(--ac-ink, #18181b);
+  animation: ac-import-bar-slide 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes ac-import-bar-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(290%); }
+}
+
+/* ProjectCard thumbnail shimmer while extracting cover */
+.ac-project-thumb-shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, rgba(234, 232, 225, 0.28) 25%, rgba(247, 245, 240, 0.52) 50%, rgba(234, 232, 225, 0.28) 75%);
+  background-size: 200% 100%;
+  animation: ac-thumb-shimmer 1.8s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes ac-thumb-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* StudioEditor floating non-shifting export banner */
+@keyframes ac-float-banner-in {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate(-50%, -4px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate(-50%, 0);
+  }
+}
+.studio-wb-banner--float {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  max-width: min(560px, calc(100vw - 32px));
+  box-shadow: 0 12px 32px rgba(24, 24, 27, 0.14);
+  backdrop-filter: blur(12px);
+  animation: ac-float-banner-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-route-stage,
+  .ac-shared-axis--detail,
+  .ac-shared-axis--grid,
+  .ac-results-mist,
+  .ac-clone-step-stage,
+  .studio-variant-video,
+  .ac-import-review-running,
+  .studio-wb-banner--float {
+    animation: none !important;
+  }
+  .ac-variant-skel-wrap::after,
+  .ac-import-review-bar::after,
+  .ac-project-thumb-shimmer {
+    animation: none !important;
+  }
+}

@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { t } from '../../i18n'
 import { useCallback, useMemo, useReducer, useState, type CSSProperties } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Btn, Dialog, ProgressLine } from '../../ui'
+import { Btn, Dialog, ProgressLine, Skeleton } from '../../ui'
 import { useWorkspace } from './useWorkspace'
 import { studioApi } from './api'
 import StudioPublishPreview from './StudioPublishPreview'
@@ -175,11 +175,22 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     return (
       <div className="ac-page">
         <button className="ac-back" onClick={() => navigate(`/project/${projectId}`)}>{t('‹ 返回项目')}</button>
-        <div className="ac-empty">
-          <b>{loading ? t('加载成片草稿…') : t('无法打开草稿')}</b>
-          {loadError || (!loading && t('草稿不存在或已移除'))}
-          <Btn onClick={refresh}>{t('重试')}</Btn>
-        </div>
+        {loading ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 320px', gap: 24, marginTop: 20 }} role="status" aria-busy="true" aria-label={t('加载成片草稿…')}>
+            <Skeleton height={440} radius={16} />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <Skeleton variant="text" width="60%" height={20} />
+              <Skeleton height={110} radius={12} />
+              <Skeleton height={180} radius={12} />
+            </div>
+          </div>
+        ) : (
+          <div className="ac-empty">
+            <b>{t('无法打开草稿')}</b>
+            {loadError || t('草稿不存在或已移除')}
+            <Btn onClick={refresh}>{t('重试')}</Btn>
+          </div>
+        )}
       </div>
     )
   }
@@ -271,7 +282,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
             />
 
             {(active || loadError || error || currentJob?.status === 'failed') && (
-              <div className="studio-wb-banner">
+              <div className="studio-wb-banner studio-wb-banner--float">
                 <div style={{ flex: 1, minWidth: 0 }}>
                   {active && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

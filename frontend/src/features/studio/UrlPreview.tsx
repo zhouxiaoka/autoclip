@@ -1,5 +1,5 @@
 import { t } from '../../i18n'
-import { Btn } from '../../ui'
+import { Btn, Skeleton } from '../../ui'
 import { estimate } from './etaModel'
 import {
   transcriptionEtaMinutes,
@@ -115,9 +115,15 @@ export default function UrlPreview({
 }) {
   if (loading) {
     return (
-      <div className="studio-url-preview ac-launcher-preview is-loading" data-testid="url-preview-loading" role="status">
-        <span className="ac-launcher-preview-spinner" aria-hidden />
-        <span className="studio-muted">{t('正在读取视频信息…')}</span>
+      <div className="studio-url-preview ac-launcher-preview is-loading" data-testid="url-preview-loading" role="status" aria-busy="true" aria-label={t('正在读取视频信息…')}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%' }}>
+          <Skeleton width={76} height={44} radius={8} />
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <Skeleton variant="text" width="64%" height={14} />
+            <Skeleton variant="text" width="38%" height={12} />
+          </div>
+          <span className="studio-muted" style={{ fontSize: 12, flex: 'none' }}>{t('正在读取视频信息…')}</span>
+        </div>
       </div>
     )
   }
