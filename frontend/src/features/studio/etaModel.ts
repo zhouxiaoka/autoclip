@@ -10,11 +10,11 @@ export const MAX_SEC_PER_SOURCE_MIN = 300
 export const MAX_ELAPSED_SEC = 6 * 3600
 export const MAX_INITIAL_ETA_MIN = 180
 
-function isPlausibleSample(sample: EtaSample): boolean {
-  if (!sample.provider || !(sample.source_min > 0) || !(sample.elapsed_sec > 0)) return false
-  if (!Number.isFinite(sample.source_min) || !Number.isFinite(sample.elapsed_sec)) return false
-  if (sample.elapsed_sec > MAX_ELAPSED_SEC) return false
-  const rate = sample.elapsed_sec / sample.source_min
+function isPlausibleTiming(sourceMin: number, elapsedSec: number): boolean {
+  if (!(sourceMin > 0) || !(elapsedSec > 0)) return false
+  if (!Number.isFinite(sourceMin) || !Number.isFinite(elapsedSec)) return false
+  if (elapsedSec > MAX_ELAPSED_SEC) return false
+  const rate = elapsedSec / sourceMin
   return Number.isFinite(rate) && rate > 0 && rate <= MAX_SEC_PER_SOURCE_MIN
 }
 
@@ -70,7 +70,8 @@ export function readHistory(storage: StorageLike = defaultStorage()): EtaSample[
       && typeof (item as EtaSample).provider === 'string'
       && typeof (item as EtaSample).source_min === 'number'
       && typeof (item as EtaSample).elapsed_sec === 'number'
-      && isPlausibleSample(item as EtaSample)
+      && Boolean((item as EtaSample).provider)
+      && isPlausibleTiming((item as EtaSample).source_min, (item as EtaSample).elapsed_sec)
     )).slice(-HISTORY_KEEP)
   } catch {
     return []
@@ -78,7 +79,7 @@ export function readHistory(storage: StorageLike = defaultStorage()): EtaSample[
 }
 
 export function recordSuccess(sample: EtaSample, storage: StorageLike = defaultStorage()): void {
-  if (!isPlausibleSample(sample)) return
+  if (!sample.provider || !isPlausibleTiming(sample.source_min, sample.elapsed_sec)) return
   const next = [...readHistory(storage), sample].slice(-HISTORY_KEEP)
   try { storage.setItem(ETA_HISTORY_KEY, JSON.stringify(next)) } catch { /* quota */ }
 }
@@ -87,7 +88,7 @@ export function recordSuccess(sample: EtaSample, storage: StorageLike = defaultS
 export function medianSecPerSourceMin(provider: string, history: EtaSample[] = readHistory()): number | null {
   if (!provider) return null
   const rates = history
-    .filter(item => item.provider === provider && isPlausibleSample(item))
+    .filter(item => item.provider === provider && isPlausibleTiming(item.source_min, item.elapsed_sec))
     .slice(-5)
     .map(item => item.elapsed_sec / item.source_min)
     .filter(rate => Number.isFinite(rate) && rate > 0 && rate <= MAX_SEC_PER_SOURCE_MIN)
