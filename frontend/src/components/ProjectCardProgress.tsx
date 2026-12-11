@@ -5,6 +5,7 @@ import { t } from '../i18n'
 import { studioApi } from '../features/studio/api'
 import { displayedProgress, studioRunProgress, type StudioProgressView } from '../features/studio/studioProgress'
 import type { Workspace } from '../features/studio/types'
+import './ProjectCardProgress.css'
 
 export interface CardProgressMeta {
   kind: 'eta' | 'overrun' | 'elapsed' | 'preparing'
