@@ -2,20 +2,90 @@
  * Calm Premium app primitives — see DESIGN.md → App Layer.
  * Small building blocks used by the redone screens.
  */
-import React from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ConfigProvider } from 'antd'
 import './ac.css'
 
 /* ---------- Segmented ---------- */
 export interface SegmentedOption<T extends string> { value: T; label: React.ReactNode; disabled?: boolean }
+
 export function Segmented<T extends string>({
   value, onChange, options, size, ariaLabel, className, disabled,
 }: { value: T; onChange: (v: T) => void; options: SegmentedOption<T>[]; size?: 'sm'; ariaLabel?: string; className?: string; disabled?: boolean }) {
+  const groupRef = useRef<HTMLDivElement>(null)
+  const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const [thumb, setThumb] = useState<{ left: number; top: number; width: number; height: number; animate: boolean } | null>(null)
+  const hasMeasuredRef = useRef(false)
+
+  const measure = useCallback(() => {
+    const btn = btnRefs.current[value]
+    if (!btn || btn.offsetWidth <= 0 || btn.offsetHeight <= 0) {
+      setThumb(null)
+      return
+    }
+    const next = {
+      left: btn.offsetLeft,
+      top: btn.offsetTop,
+      width: btn.offsetWidth,
+      height: btn.offsetHeight,
+      animate: hasMeasuredRef.current,
+    }
+    hasMeasuredRef.current = true
+    setThumb((prev) =>
+      prev && prev.left === next.left && prev.top === next.top && prev.width === next.width && prev.height === next.height && prev.animate === next.animate
+        ? prev
+        : next,
+    )
+  }, [value])
+
+  useLayoutEffect(() => {
+    measure()
+  }, [measure, options.length, size])
+
+  useEffect(() => {
+    const el = groupRef.current
+    if (!el || typeof window === 'undefined') return
+    const onResize = () => measure()
+    window.addEventListener('resize', onResize)
+    let ro: ResizeObserver | undefined
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(onResize)
+      ro.observe(el)
+    }
+    return () => {
+      window.removeEventListener('resize', onResize)
+      ro?.disconnect()
+    }
+  }, [measure])
+
+  const cls = ['ac-seg']
+  if (size === 'sm') cls.push('ac-seg--sm')
+  if (thumb) cls.push('ac-seg--measured')
+  if (className) cls.push(className)
+
   return (
-    <div className={`ac-seg${size === 'sm' ? ' ac-seg--sm' : ''}${className ? ` ${className}` : ''}`} role="group" aria-label={ariaLabel}>
+    <div ref={groupRef} className={cls.join(' ')} role="group" aria-label={ariaLabel}>
+      {thumb && (
+        <span
+          className={`ac-seg-thumb${thumb.animate ? ' ac-seg-thumb--animated' : ''}`}
+          aria-hidden="true"
+          style={{
+            width: thumb.width,
+            height: thumb.height,
+            transform: `translate3d(${thumb.left}px, ${thumb.top}px, 0)`,
+          }}
+        />
+      )}
       {options.map((o) => (
-        <button key={o.value} type="button" disabled={disabled || o.disabled} aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
+        <button
+          key={o.value}
+          ref={(node) => { btnRefs.current[o.value] = node }}
+          type="button"
+          disabled={disabled || o.disabled}
+          aria-pressed={o.value === value}
+          onClick={() => onChange(o.value)}
+        >
           {o.label}
         </button>
       ))}
@@ -33,11 +103,16 @@ export const Btn: React.FC<
   if (variant === 'text') cls.push('ac-btn--text')
   if (variant === 'danger') cls.push('ac-btn--text', 'ac-btn--danger')
   if (size === 'sm') cls.push('ac-btn--sm')
+  if (loading) cls.push('ac-btn--loading')
   if (className) cls.push(className)
   return (
-    <button type="button" className={cls.join(' ')} disabled={disabled || loading} {...rest}>
-      {loading && <span className="spin" aria-hidden />}
-      {children}
+    <button type="button" className={cls.join(' ')} disabled={disabled || loading} aria-busy={loading || undefined} {...rest}>
+      <span className="ac-btn-label">{children}</span>
+      {loading && (
+        <span className="ac-btn-spinner" aria-hidden="true">
+          <span className="spin" />
+        </span>
+      )}
     </button>
   )
 }
@@ -100,6 +175,10 @@ export const ProgressLine: React.FC<{ percent?: number; busy?: boolean }> = ({ p
 )
 
 /* ---------- Dialog ---------- */
+export const DIALOG_ENTER_MS = 240
+export const DIALOG_EXIT_MS = 160
+type DialogPhase = 'closed' | 'entering' | 'open' | 'exiting'
+
 export const Dialog: React.FC<{
   open: boolean
   onClose: () => void
@@ -115,6 +194,31 @@ export const Dialog: React.FC<{
   const titleId = React.useId()
   const closeRef = React.useRef(onClose)
   closeRef.current = onClose
+
+  // Support both full React runtime (enter -> open -> exiting lifecycle) and
+  // lightweight unit-test hook stubs that only provide useId/useRef/useEffect.
+  const hasStateHook = typeof React.useState === 'function'
+  const [phase, setPhase]: [DialogPhase, React.Dispatch<React.SetStateAction<DialogPhase>>] = hasStateHook
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    ? React.useState<DialogPhase>(() => (open ? 'entering' : 'closed'))
+    : [open ? 'open' : 'closed', () => {}]
+
+  React.useEffect(() => {
+    if (!hasStateHook) return
+    if (open) {
+      setPhase((prev) => (prev === 'open' ? 'open' : 'entering'))
+      const timer = setTimeout(() => {
+        setPhase((prev) => (prev === 'entering' ? 'open' : prev))
+      }, DIALOG_ENTER_MS)
+      return () => clearTimeout(timer)
+    }
+    setPhase((prev) => (prev === 'closed' ? 'closed' : 'exiting'))
+    const timer = setTimeout(() => {
+      setPhase((prev) => (prev === 'exiting' ? 'closed' : prev))
+    }, DIALOG_EXIT_MS)
+    return () => clearTimeout(timer)
+  }, [open, hasStateHook])
+
   React.useEffect(() => {
     if (!open) return
     const previousFocus = document.activeElement as HTMLElement | null
@@ -145,14 +249,33 @@ export const Dialog: React.FC<{
       if (previousFocus?.isConnected) previousFocus.focus()
     }
   }, [open])
-  if (!open || typeof document === 'undefined') return null
+
+  const effectivePhase: DialogPhase = open
+    ? (phase === 'closed' || phase === 'exiting' ? 'entering' : phase)
+    : (phase === 'closed' ? 'closed' : 'exiting')
+
+  if (effectivePhase === 'closed' || typeof document === 'undefined') return null
+  const isExiting = effectivePhase === 'exiting'
   // Portal to <body>: callers often live inside transformed / hover-lifted cards,
   // which would otherwise trap the fixed backdrop in their stacking context.
   // AntD popups also portal to body; keep this dialog's menus above its 1200 backdrop.
   return createPortal(
     <ConfigProvider theme={{ token: { zIndexPopupBase: 1300 } }}>
-      <div className="ac-dialog-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-        <div ref={dialogRef} className={`ac-dialog${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+      <div
+        className="ac-dialog-backdrop"
+        data-state={effectivePhase}
+        aria-hidden={isExiting || undefined}
+        onMouseDown={(e) => { if (!isExiting && e.target === e.currentTarget) onClose() }}
+      >
+        <div
+          ref={dialogRef}
+          className={`ac-dialog${className ? ` ${className}` : ''}`}
+          data-state={effectivePhase}
+          role="dialog"
+          aria-modal={isExiting ? undefined : 'true'}
+          aria-labelledby={titleId}
+          tabIndex={-1}
+        >
           {closable ? (
             <div className="ac-dialog-head">
               <h3 id={titleId}>{title}</h3>
@@ -217,3 +340,11 @@ export const fmtDuration = (sec: number): string => {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 export const fmtClock = (t?: string): string => (t ? t.replace(',', '.').substring(0, 8).replace(/^00:/, '') : '')
+
+export { Skeleton, SkeletonCard, SkeletonGrid } from './Skeleton'
+export type { SkeletonProps, SkeletonVariant, SkeletonCardVariant } from './Skeleton'
+export { Disclosure } from './Disclosure'
+export type { DisclosureProps } from './Disclosure'
+export { acToast, dismissToast, destroyToasts, pauseToasts, resumeToasts, MAX_VISIBLE_TOASTS } from './toast'
+export type { ToastTone, ToastOptions, ToastArg, ToastRecord, ToastHandle } from './toast'
+export { ToastHost } from './ToastHost'
