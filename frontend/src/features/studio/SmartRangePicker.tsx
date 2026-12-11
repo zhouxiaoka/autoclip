@@ -179,14 +179,19 @@ export const SmartRangePicker: React.FC<SmartRangePickerProps> = ({
         setVideoDims({ width: video.videoWidth, height: video.videoHeight })
       }
       const timestamps = computeFilmstripTimestamps(dur, FILMSTRIP_FRAME_COUNT)
-      const thumbH = 88
-      const thumbW = Math.max(40, Math.min(180, Math.round(thumbH * (vw / vh))))
+      const thumbScale = Math.min(180 / vw, 88 / vh)
+      const thumbW = Math.max(1, Math.round(vw * thumbScale))
+      const thumbH = Math.max(1, Math.round(vh * thumbScale))
       const canvas = document.createElement('canvas')
       canvas.width = thumbW
       canvas.height = thumbH
       const ctx = canvas.getContext('2d')
-      if (!ctx) return
+      if (!ctx) {
+        if (!cancelled) setFilmstripFrames([])
+        return
+      }
 
+      let capturedCount = 0
       for (let i = 0; i < timestamps.length; i += 1) {
         if (cancelled) break
         const ok = await seekTo(timestamps[i]!)
@@ -194,6 +199,7 @@ export const SmartRangePicker: React.FC<SmartRangePickerProps> = ({
         try {
           ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
           const dataUrl = canvas.toDataURL('image/jpeg', 0.62)
+          capturedCount += 1
           setFilmstripFrames(prev => {
             if (prev.length !== timestamps.length) return prev
             const next = prev.slice()
@@ -204,8 +210,9 @@ export const SmartRangePicker: React.FC<SmartRangePickerProps> = ({
           // Ignore codec/frame capture errors on individual frames
         }
       }
-      // Release decoder memory once filmstrip extraction completes
+      // Release decoder memory once filmstrip extraction completes; clear shimmer if all seeks failed
       if (!cancelled) {
+        if (capturedCount === 0) setFilmstripFrames([])
         video.src = ''
         try { video.load() } catch { /* ignore */ }
       }

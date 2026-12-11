@@ -202,31 +202,21 @@ export function computeBubbleDimensions(videoWidth: number, videoHeight: number)
     return { width: 104, height: 104, orientation: 'square' }
   }
   if (videoHeight > videoWidth) {
-    // Portrait (e.g. 9:16 -> 81x144, 3:4 -> 84x112)
-    const maxW = 84
-    const maxH = 144
-    let height = maxH
-    let width = Math.round(height * ratio)
-    if (width > maxW) {
-      width = maxW
-      height = Math.round(width / ratio)
+    // Portrait (e.g. 9:16 -> 81x144, 3:4 -> 84x112), preserving exact aspect ratio
+    const scale = Math.min(84 / videoWidth, 144 / videoHeight)
+    return {
+      width: Math.max(1, Math.round(videoWidth * scale)),
+      height: Math.max(1, Math.round(videoHeight * scale)),
+      orientation: 'portrait',
     }
-    width = Math.max(60, Math.min(maxW, width))
-    height = Math.max(96, Math.min(maxH, height))
-    return { width, height, orientation: 'portrait' }
   }
-  // Landscape (e.g. 16:9 -> 148x83)
-  const maxW = 148
-  const maxH = 88
-  let width = maxW
-  let height = Math.round(width / ratio)
-  if (height > maxH) {
-    height = maxH
-    width = Math.round(height * ratio)
+  // Landscape (e.g. 16:9 -> 148x83), preserving exact aspect ratio
+  const scale = Math.min(148 / videoWidth, 88 / videoHeight)
+  return {
+    width: Math.max(1, Math.round(videoWidth * scale)),
+    height: Math.max(1, Math.round(videoHeight * scale)),
+    orientation: 'landscape',
   }
-  width = Math.max(112, Math.min(maxW, width))
-  height = Math.max(64, Math.min(maxH, height))
-  return { width, height, orientation: 'landscape' }
 }
 
 /** Evenly spaced keyframe timestamps for local filmstrip thumbnail extraction. */
