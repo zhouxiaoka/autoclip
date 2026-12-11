@@ -129,7 +129,7 @@ def _daily_would_send(event: dict) -> bool:
         _day, _path, _state, sent = _daily_state()
     if sent >= s.DAILY_HARD_CAP:
         return False
-    if sent >= s.DAILY_FULL_FIDELITY and not _sampled_in(event):
+    if sent >= s.DAILY_FULL_FIDELITY and not s._sampled_in(event):
         return False
     return True
 
@@ -140,7 +140,7 @@ def _daily_record(event: dict) -> None:
         day, path, state, sent = _daily_state()
         if sent >= s.DAILY_HARD_CAP:
             return
-        if sent >= s.DAILY_FULL_FIDELITY and not _sampled_in(event):
+        if sent >= s.DAILY_FULL_FIDELITY and not s._sampled_in(event):
             return
         sent += 1
         state["sent"] = sent

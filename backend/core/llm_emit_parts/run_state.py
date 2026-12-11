@@ -306,7 +306,7 @@ def attribution(error: BaseException | None = None) -> dict[str, Any]:
     """The snapshot as fields ({} when there is none), via THE serializer."""
     from backend.core.failure_attribution import export_attribution
 
-    return export_attribution(attribution_snapshot(error))
+    return export_attribution(_emit().attribution_snapshot(error))
 
 
 def is_model_error(error: BaseException | None) -> bool:
@@ -327,7 +327,7 @@ def run_snapshot(
 
     e = _emit()
     acc = e._run_acc.get()
-    fields = export_attribution(attribution_snapshot(error))
+    fields = export_attribution(e.attribution_snapshot(error))
     raw: dict[str, Any] = {
         "provider": fields.get("provider"),
         "model": e._safe_model(fields.get("model")),
@@ -424,7 +424,7 @@ def sentry_tags_for_error(error: BaseException | None, phase: str) -> dict[str, 
     from backend.core.failure_attribution import export_attribution
 
     tags: dict[str, str] = {}
-    fields = export_attribution(attribution_snapshot(error))
+    fields = export_attribution(_emit().attribution_snapshot(error))
     stage = normalize_failure_stage(fields.get("failure_stage") or phase)
     if fields.get("attribution_source"):
         tags["attribution_source"] = fields["attribution_source"]
