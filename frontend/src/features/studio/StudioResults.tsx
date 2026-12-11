@@ -252,8 +252,14 @@ export default function StudioResults({ project, onReload }: { project: Project;
     etaPosted.current = attempt
     void studioApi.reportEta(project.id, initial).catch(() => undefined)
   }, [progress?.etaInitialMin, workspace.generation?.attempt_id, workspace.analysis?.run_id, project.id])
+  const observedActiveRun = useRef(false)
   useEffect(() => {
     const status = workspace.generation?.status
+    if (status === 'screening' || status === 'production' || status === 'rendering' || workspace.analysis?.status === 'running') {
+      observedActiveRun.current = true
+      return
+    }
+    if (!observedActiveRun.current) return
     if (status !== 'completed' && status !== 'partial') return
     const provider = workspace.generation?.provider || workspace.analysis?.provider
     const sourceMin = typeof sourceDuration === 'number' && sourceDuration > 0 ? sourceDuration / 60 : 0
@@ -266,7 +272,7 @@ export default function StudioResults({ project, onReload }: { project: Project;
     if (!(elapsed > 0)) return
     try { sessionStorage.setItem(storageKey, stamp) } catch { /* ignore */ }
     recordSuccess({ provider, source_min: sourceMin, elapsed_sec: elapsed })
-  }, [workspace.generation?.status, workspace.generation?.attempt_id, workspace.generation?.provider, workspace.generation?.created_at, workspace.analysis?.provider, workspace.analysis?.created_at, sourceDuration, project.id])
+  }, [workspace.generation?.status, workspace.generation?.attempt_id, workspace.generation?.provider, workspace.generation?.created_at, workspace.analysis?.status, workspace.analysis?.provider, workspace.analysis?.created_at, sourceDuration, project.id])
 
   const billable = Math.max(workspace.analysis?.billable_calls_before_failure || 0, workspace.generation?.billable_calls_before_failure || 0)
   const switchOptions = listSwitchModelOptions(aiSettings, {

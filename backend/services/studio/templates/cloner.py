@@ -11,6 +11,7 @@ Pipeline:
 from __future__ import annotations
 
 import base64
+import errno
 import hashlib
 import io
 import json
@@ -147,13 +148,18 @@ def extract_reference_frames(video_path: Path, out_dir: Path, *, count: int = 6)
     for i in range(count):
         ts = max(0.1, round((i + 1) * step, 2))
         dest = out_dir / f'frame_{i + 1:02d}.jpg'
-        proc = subprocess.run(
-            [ff, '-y', '-hide_banner', '-loglevel', 'error', '-ss', str(ts), '-i', str(video_path),
-             '-vframes', '1', '-vf', 'scale=360:-2', '-q:v', '4', str(dest)],
-            capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=20,
-        )
-        if proc.returncode == 0 and dest.is_file() and dest.stat().st_size > 0:
-            frames.append(dest)
+        try:
+            proc = subprocess.run(
+                [ff, '-y', '-hide_banner', '-loglevel', 'error', '-ss', str(ts), '-i', str(video_path),
+                 '-vframes', '1', '-vf', 'scale=360:-2', '-q:v', '4', str(dest)],
+                capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=20,
+            )
+            if proc.returncode == 0 and dest.is_file() and dest.stat().st_size > 0:
+                frames.append(dest)
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            if isinstance(exc, OSError) and getattr(exc, 'errno', None) in {errno.ENOSPC, errno.EDQUOT, errno.EROFS}:
+                raise UserFacingError('磁盘空间不足，请清理硬盘空间后重试') from None
+            logger.warning('Reference frame extraction skipped at %.2fs (%s)', ts, type(exc).__name__)
     return frames
 
 
@@ -968,6 +974,22 @@ def start_clone_job(
             with _jobs_lock:
                 state['status'] = 'failed'
                 state['error'] = str(exc)
+        except subprocess.TimeoutExpired:
+            logger.warning('Template clone job %s timed out', job_id)
+            with _jobs_lock:
+                state['status'] = 'failed'
+                state['error'] = '模板克隆渲染超时，请换一条较短的参考视频重试'
+        except OSError as exc:
+            if getattr(exc, 'errno', None) in {errno.ENOSPC, errno.EDQUOT, errno.EROFS} or getattr(exc, 'winerror', None) in {112, 39}:
+                logger.warning('Template clone job %s failed (disk full): %s', job_id, exc)
+                with _jobs_lock:
+                    state['status'] = 'failed'
+                    state['error'] = '磁盘空间不足，请清理硬盘空间后重试'
+            else:
+                logger.exception('Template clone job %s failed (oserror)', job_id)
+                with _jobs_lock:
+                    state['status'] = 'failed'
+                    state['error'] = str(exc)
         except Exception as exc:
             logger.exception('Template clone job %s failed', job_id)
             with _jobs_lock:
