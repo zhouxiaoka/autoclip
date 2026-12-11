@@ -459,3 +459,26 @@ test('first-run modal surfaces zero-key shortcuts for detected local Ollama and 
   assert.equal(navigations[0], '/settings?section=ai&return_import=1&provider=chatgpt_subscription')
   assert.equal(events.some(e => e.event === 'setup_action' && e.props.action === 'open_settings' && e.props.provider === 'chatgpt_subscription'), true)
 })
+
+test('choice card descriptions clamp to 2 lines with ellipsis and expose full text via title tooltip', () => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const css = fs.readFileSync(path.join(__dirname, '..', 'src/ui/ac.css'), 'utf8')
+  const match = css.match(/\.ac-choice-text\s*>\s*span\s*\{([^}]+)\}/)
+  assert.ok(match, 'Expected .ac-choice-text > span rule in ac.css')
+  const body = match[1]
+  assert.match(body, /-webkit-line-clamp:\s*2\b/)
+  assert.match(body, /overflow:\s*hidden\b/)
+  assert.match(body, /text-overflow:\s*ellipsis\b/)
+
+  const { render } = renderFirstRun()
+  const nodes = flatten(render())
+  const choiceTexts = nodes.filter(n => n?.type === 'span' && n.props?.className === 'ac-choice-text')
+  assert.ok(choiceTexts.length > 0, 'Expected at least one .ac-choice-text block')
+  for (const block of choiceTexts) {
+    const children = Array.isArray(block.props.children) ? block.props.children : [block.props.children]
+    const desc = children.find(c => c?.type === 'span')
+    assert.ok(desc, 'Expected description <span> inside .ac-choice-text')
+    assert.equal(desc.props.title, desc.props.children, 'Description <span> should expose full copy in title tooltip')
+  }
+})

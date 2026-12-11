@@ -187,7 +187,7 @@ export default function ImportSetupCard({ onExample, exampleBusy = false, keptMa
         return <button key={id} type="button" role="radio" className="ac-choice" aria-checked={provider === id} onClick={() => { touched.current = true; setProvider(id) }}>
           <span className="ac-choice-text">
             <b>{row.short}{promotionRecommends(id) && <span className="ac-badge">{t('推荐')}</span>}{row.hasSponsor && row.offer && !promotionRecommends(id) && promotionAllowsUpsell(id) && <span className="ac-badge">{row.offer}</span>}</b>
-            <span>{row.description}</span>
+            <span title={row.description}>{row.description}</span>
           </span>
           {provider === id && <Icon.Check />}
         </button>
