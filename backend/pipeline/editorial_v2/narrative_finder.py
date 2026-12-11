@@ -73,6 +73,7 @@ _CONTEXT_TOKENS = (
     "context_length_exceeded",
     "prompt is too long",
     "request entity too large",
+    "request too large",
     "payload too large",
     "token limit",
     "too many tokens",
@@ -602,6 +603,7 @@ def discover_narrative_candidates(
     max_format_attempts = 2
     max_transport_retries = 3
     max_split_depth = 2
+    max_context_split_depth = 4
 
     def _split_and_run(first: int, last: int, win_idx: int, depth: int) -> list[NarrativeCandidate] | None:
         mid = _choose_split_point(doc, first, last)
@@ -700,7 +702,7 @@ def discover_narrative_candidates(
             except Exception as error:
                 promote_if_budget_spent(error)
                 info, status, retry_after = classify_for_retry(error)
-                if _is_context_too_long(error, status) and depth < max_split_depth and last - first >= 4:
+                if _is_context_too_long(error, status) and depth < max_context_split_depth and last - first >= 4:
                     return _split_and_run(first, last, win_idx, depth)
                 if info.error_type.value == "timeout" and depth < max_split_depth and last - first >= 4:
                     logger.warning(

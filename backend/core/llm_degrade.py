@@ -70,6 +70,7 @@ _NON_DEGRADABLE_400_HINTS = (
     "too many tokens",
     "payload too large",
     "request entity too large",
+    "request too large",
     "exceeds the maximum",
     "data_inspection_failed",
     "inappropriate content",
@@ -295,6 +296,10 @@ def should_degrade_to_next(error: BaseException) -> bool:
     if tokens & QUOTA_CODES:
         return False
 
+    status, body = http_error_parts(error)
+    if status == 413:
+        return False
+
     if isinstance(error, ModelResponseInvalid):
         return True
     for attr in ("code", "error_code"):
@@ -322,7 +327,6 @@ def should_degrade_to_next(error: BaseException) -> bool:
     }:
         return True
 
-    status, body = http_error_parts(error)
     if status in _GATEWAY_TRANSIENT_STATUSES:
         return True
     if status == 400 and not _is_non_degradable_400(body, error):

@@ -441,10 +441,11 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
     max_format_attempts = 2
     max_transport_retries = 3
     max_split_depth = 2
+    max_context_split_depth = 4
     _TRUNCATED_REASONS = frozenset({'length', 'max_tokens', 'max_output_tokens'})
     _CONTEXT_TOKENS = (
         'context length', 'maximum context', 'context_length_exceeded',
-        'prompt is too long', 'request entity too large', 'payload too large',
+        'prompt is too long', 'request entity too large', 'request too large', 'payload too large',
         'token limit', 'too many tokens', 'exceeds the maximum', 'input is too long',
     )
     _MODERATION_TOKENS = (
@@ -537,7 +538,7 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
                 # Keep the same error object so redacted request attribution survives.
                 promote_if_budget_spent(error)
                 info, status, retry_after = classify_for_retry(error)
-                if _is_context_too_long(error, status) and depth < max_split_depth and last - first >= 4:
+                if _is_context_too_long(error, status) and depth < max_context_split_depth and last - first >= 4:
                     return _split_and_run(first, last, depth)
                 if info.error_type.value == 'timeout' and depth < max_split_depth and last - first >= 4:
                     logger.warning('Clip finder window %s-%s timed out; splitting into smaller halves', first, last)
