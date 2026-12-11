@@ -159,6 +159,7 @@ class AutoMotionV8Engine:
         composer_llm_call: Callable[[str, str], str] | None = None,
         vlm_critic_fn: Callable[[Path, RenderedCueArtifact], dict[str, float]] | None = None,
     ) -> PipelineRunResult:
+        """Execute full AutoMotion v8 pipeline with `StudioAutoMotionOptions` support."""
         return _run_clip(
             self,
             video_path,
@@ -210,6 +211,7 @@ class AutoMotionV8Engine:
         composer_llm_call: Callable[[str, str], str] | None = None,
         vlm_critic_fn: Callable[[Path, RenderedCueArtifact], dict[str, float]] | None = None,
     ) -> PipelineRunResult:
+        """1-Click Style Reroll: skips Stages 0–2 and re-synthesizes Stages 3–5 in seconds."""
         return _reroll_art_style(
             self,
             previous_result,
