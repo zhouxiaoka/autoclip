@@ -311,9 +311,10 @@ def classify_pip_screencast_samples(
         return None
 
     cxs = sorted(b[0] + b[2] * 0.5 for b in valid)
-    q1 = cxs[len(cxs) // 4]
-    q3 = cxs[(3 * len(cxs)) // 4]
-    if (q3 - q1) > 0.16:
+    cys = sorted(b[1] + b[3] * 0.5 for b in valid)
+    q1_x, q3_x = cxs[len(cxs) // 4], cxs[(3 * len(cxs)) // 4]
+    q1_y, q3_y = cys[len(cys) // 4], cys[(3 * len(cys)) // 4]
+    if (q3_x - q1_x) > 0.16 or (q3_y - q1_y) > 0.16:
         return None
 
     horiz = "left" if cx < 0.5 else "right"

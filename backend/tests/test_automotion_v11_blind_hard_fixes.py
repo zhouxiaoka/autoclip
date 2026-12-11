@@ -148,3 +148,21 @@ def test_sprint1_fix3_silence_over_slop_and_strict_dwell_floor() -> None:
     assert compute_min_dwell_sec(short_quote) >= 2.2
     kept = enforce_beat_dwell_guardrails((short_badge, short_quote, valid_badge))
     assert [b.beat_id for b in kept] == ["b2"]
+
+    # Security regression (CWE-79): inline BEATS/CUES JSON must escape `<` so </script> cannot break out
+    xss_beat = OverlayBeat("xss", "kinetic_quote", 1.0, 5.0, "", "</script><svg onload=alert(1)>", {"quote": "</script><svg>"})
+    xss_html = render_overlay_html(
+        HtmlOverlayScene(
+            chapter_label="",
+            duration_sec=10.0,
+            beats=(xss_beat,),
+            subtitles=(SubtitleCue(0.5, 4.0, "</script><img src=x onerror=alert(1)>"),),
+            aspect="16:9",
+            width=1280,
+            height=720,
+        ),
+        kit,
+        gsap_src="./gsap.min.js",
+    )
+    assert "</script><svg" not in xss_html
+    assert "\\u003c/script>" in xss_html

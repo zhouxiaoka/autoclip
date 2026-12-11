@@ -210,6 +210,11 @@ def enforce_beat_dwell_guardrails(
     return tuple(kept)
 
 
+def _script_json(value: Any) -> str:
+    """Serialize JSON for an inline <script> element without allowing </script> breakout (CWE-79)."""
+    return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
+
+
 def _highlight_text(text: str, highlights: tuple[str, ...]) -> str:
     escaped = html_lib.escape(text)
     for term in highlights:
@@ -746,12 +751,14 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
 <script>
 const DEFAULT_SIDE = {json.dumps(scene.default_side)};
 const IS_VERTICAL = {json.dumps(is_vertical)};
-const PLACEMENTS = {json.dumps(placements_js, ensure_ascii=False)};
+const SUB_BOTTOM_PX = {sub_bottom_px};
+const SUB_COLLISION_MODE = {json.dumps(sub_guard["mode"])};
+const PLACEMENTS = {_script_json(placements_js)};
 const BROLL_WINDOWS = {json.dumps(broll_js)};
 const NATIVE_GRAPHIC_WINDOWS = {json.dumps(native_graphic_js)};
 const SPLIT_WINDOWS = {json.dumps(split_js)};
 const SPLIT_SUB_TOP = {json.dumps(split_sub_top)};
-const BEATS = {json.dumps(beats_meta, ensure_ascii=False)};
+const BEATS = {_script_json(beats_meta)};
 const CUES = {json.dumps(cues_js, ensure_ascii=False)};
 
 const tl = gsap.timeline({{ paused: true }});
@@ -905,7 +912,9 @@ window.seekTo = function(t) {{
     subWrap.style.top = `${{SPLIT_SUB_TOP}}px`;
   }} else {{
     subWrap.style.top = "auto";
-    subWrap.style.bottom = IS_VERTICAL ? "112px" : "24px";
+    subWrap.style.bottom = SUB_COLLISION_MODE === "elevate"
+      ? `${{SUB_BOTTOM_PX}}px`
+      : (IS_VERTICAL ? "112px" : "24px");
   }}
 
   let activeCue = null;
