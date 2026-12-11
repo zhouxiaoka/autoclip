@@ -10,6 +10,7 @@ import {
 } from 'antd'
 import { useNavigate } from 'react-router-dom'
 import ProjectCard from '../components/ProjectCard'
+import '../components/ProjectCardProgress.css'
 import CreativeImport from '../features/studio/CreativeImport'
 import { needsImportConfirmation } from '../features/studio/importRouting'
 import FirstRunSetup from '../features/settings/FirstRunSetup'

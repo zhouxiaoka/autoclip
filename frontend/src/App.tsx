@@ -11,6 +11,7 @@ import { startKeyGuideWatch } from './features/settings/keyGuideWatch'
 import { refreshSponsorPromo, startSponsorPromoWatch } from './features/settings/sponsorPromoWatch'
 import Header from './components/Header'
 import { UpdateProvider } from './desktop/UpdatePrompt'
+import { ToastHost } from './ui/ToastHost'
 import { trackPageview } from './analytics/posthog'
 import { startWorkflowObserver } from './analytics/observer'
 
@@ -67,6 +68,7 @@ function App() {
         <QuitGuard />
         <KeepAwakeGuard />
         <BackendCrashBanner />
+        <ToastHost />
         <Content>
           <Suspense fallback={<RouteFallback />}>
             <Routes>
