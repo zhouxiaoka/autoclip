@@ -26,7 +26,7 @@ You can optionally verify the signature and notarization locally:
 spctl -a -vvv -t exec "/Applications/AutoClip Desktop.app"
 ```
 
-> **Older releases (`v1.7.2` and earlier)** were unsigned; if you are running a legacy build, upgrade to `v1.7.3+` or open **System Settings → Privacy & Security → Open Anyway**.
+> **Older releases (`v1.7.2` and earlier) or unsigned development builds:** if macOS Gatekeeper blocks an unsigned build, upgrade to an official notarized `v1.7.3+` release or open **System Settings → Privacy & Security → Open Anyway**.
 
 ### Windows (x64)
 
