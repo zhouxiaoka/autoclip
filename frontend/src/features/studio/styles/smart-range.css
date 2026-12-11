@@ -75,6 +75,9 @@
 .ac-range-drawer-clip {
   overflow: hidden;
 }
+.ac-range-drawer.is-open.is-settled .ac-range-drawer-clip {
+  overflow: visible;
+}
 .ac-range-panel {
   margin-top: 12px;
   padding: 16px 18px 14px;
@@ -240,23 +243,32 @@
   user-select: none;
   touch-action: none;
 }
+@keyframes ac-range-bubble-in {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate(-50%, 4px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate(-50%, 0);
+  }
+}
 .ac-range-bubble {
   position: absolute;
-  bottom: calc(100% + 4px);
+  bottom: calc(100% + 10px);
   transform: translateX(-50%);
-  width: 132px;
   border-radius: 10px;
   overflow: hidden;
   background: #1c1d22;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 10px 26px rgba(24, 24, 27, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 30px rgba(24, 24, 27, 0.28);
   pointer-events: none;
-  z-index: 4;
-  animation: ac-range-mist-in 160ms ease both;
+  z-index: 30;
+  animation: ac-range-bubble-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .ac-range-bubble-frame {
-  width: 100%;
-  height: 74px;
   object-fit: cover;
   display: block;
   background: linear-gradient(135deg, #27272a 0%, #3f3f46 100%);
@@ -274,7 +286,7 @@
 }
 .ac-range-filmstrip {
   position: relative;
-  height: 44px;
+  height: 48px;
   border-radius: 10px;
   background:
     repeating-linear-gradient(
@@ -289,6 +301,66 @@
   overflow: visible;
   cursor: pointer;
 }
+.ac-range-filmstrip.has-thumbs {
+  background: #dedcd4;
+  border-color: rgba(24, 24, 27, 0.14);
+}
+.ac-range-filmstrip-frames {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  border-radius: 9px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ac-range-filmstrip-cell {
+  flex: 1 1 0;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+  background: #e3e1d9;
+}
+.ac-range-filmstrip-cell + .ac-range-filmstrip-cell {
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+}
+.ac-range-filmstrip-cell.is-loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.36) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: ac-range-cell-shimmer 1.6s ease-in-out infinite;
+}
+@keyframes ac-range-cell-shimmer {
+  100% { transform: translateX(100%); }
+}
+@keyframes ac-range-frame-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.ac-range-filmstrip-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  animation: ac-range-frame-fade 180ms ease both;
+}
+.ac-range-filmstrip-mask {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(24, 24, 27, 0.56);
+  pointer-events: none;
+  z-index: 1;
+}
+.ac-range-filmstrip-mask--left {
+  left: 0;
+  border-radius: 9px 0 0 9px;
+}
+.ac-range-filmstrip-mask--right {
+  right: 0;
+  border-radius: 0 9px 9px 0;
+}
 .ac-range-filmstrip-active {
   position: absolute;
   top: -1px;
@@ -297,13 +369,22 @@
   background: linear-gradient(180deg, rgba(39, 39, 42, 0.84) 0%, rgba(24, 24, 27, 0.92) 100%);
   box-shadow: 0 2px 10px rgba(24, 24, 27, 0.16);
   pointer-events: none;
+  z-index: 2;
+}
+.ac-range-filmstrip.has-thumbs .ac-range-filmstrip-active {
+  background: transparent;
+  border-top: 2.5px solid #18181b;
+  border-bottom: 2.5px solid #18181b;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.24),
+    0 2px 10px rgba(24, 24, 27, 0.16);
 }
 .ac-range-handle {
   position: absolute;
   top: 50%;
   transform: translate(-50%, -50%);
   width: 16px;
-  height: 36px;
+  height: 40px;
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.25);
   background: #3f3f46;
@@ -312,7 +393,7 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  z-index: 2;
+  z-index: 3;
   transition: background 140ms ease, transform 140ms ease;
 }
 .ac-range-handle::after {
@@ -386,4 +467,11 @@
   background: #3f3f46;
   border-color: #52525b;
   color: #fafafa;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-range-bubble,
+  .ac-range-filmstrip-img,
+  .ac-range-filmstrip-cell.is-loading::after {
+    animation: none !important;
+  }
 }

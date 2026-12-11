@@ -177,3 +177,57 @@ export function buildRangePresets(totalSec: number): RangePreset[] {
   }
   return list
 }
+
+export interface BubbleDimensions {
+  width: number
+  height: number
+  orientation: 'portrait' | 'landscape' | 'square'
+}
+
+/**
+ * Compute hover preview bubble dimensions matching the source video's real aspect ratio
+ * so portrait (9:16), square (1:1), and landscape (16:9) frames never distort.
+ */
+export function computeBubbleDimensions(videoWidth: number, videoHeight: number): BubbleDimensions {
+  if (
+    !Number.isFinite(videoWidth)
+    || !Number.isFinite(videoHeight)
+    || videoWidth <= 0
+    || videoHeight <= 0
+  ) {
+    return { width: 148, height: 84, orientation: 'landscape' }
+  }
+  const ratio = videoWidth / videoHeight
+  if (Math.abs(ratio - 1) <= 0.1) {
+    return { width: 104, height: 104, orientation: 'square' }
+  }
+  if (videoHeight > videoWidth) {
+    // Portrait (e.g. 9:16 -> 81x144, 3:4 -> 84x112), preserving exact aspect ratio
+    const scale = Math.min(84 / videoWidth, 144 / videoHeight)
+    return {
+      width: Math.max(1, Math.round(videoWidth * scale)),
+      height: Math.max(1, Math.round(videoHeight * scale)),
+      orientation: 'portrait',
+    }
+  }
+  // Landscape (e.g. 16:9 -> 148x83), preserving exact aspect ratio
+  const scale = Math.min(148 / videoWidth, 88 / videoHeight)
+  return {
+    width: Math.max(1, Math.round(videoWidth * scale)),
+    height: Math.max(1, Math.round(videoHeight * scale)),
+    orientation: 'landscape',
+  }
+}
+
+/** Evenly spaced keyframe timestamps for local filmstrip thumbnail extraction. */
+export function computeFilmstripTimestamps(durationSec: number, count = 12): number[] {
+  if (!Number.isFinite(durationSec) || durationSec <= 0) return []
+  const n = Math.max(1, Math.min(16, Math.round(count)))
+  const safeMax = Math.max(0, durationSec - 0.08)
+  const out: number[] = []
+  for (let i = 0; i < n; i += 1) {
+    const t = ((i + 0.5) / n) * durationSec
+    out.push(Math.max(0, Math.min(safeMax, Number(t.toFixed(2)))))
+  }
+  return out
+}

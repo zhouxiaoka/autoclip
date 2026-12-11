@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { t } from '../../i18n'
 import {
   buildRangePresets,
+  computeBubbleDimensions,
+  computeFilmstripTimestamps,
   computeSavingsMeta,
   formatRangeClock,
   parseRangeInput,
@@ -32,6 +34,7 @@ interface SmartRangePickerProps {
 }
 
 const MIN_SPAN_SEC = 15
+const FILMSTRIP_FRAME_COUNT = 12
 
 export const SmartRangePicker: React.FC<SmartRangePickerProps> = ({
   durationSec,
@@ -59,6 +62,9 @@ export const SmartRangePicker: React.FC<SmartRangePickerProps> = ({
   const [scrubHandle, setScrubHandle] = useState<'start' | 'end' | null>(null)
   const [hoverSec, setHoverSec] = useState<number | null>(null)
   const [bubbleThumb, setBubbleThumb] = useState<string | null>(null)
+  const [filmstripFrames, setFilmstripFrames] = useState<Array<string | null>>([])
+  const [videoDims, setVideoDims] = useState<{ width: number; height: number } | null>(null)
+  const [drawerSettled, setDrawerSettled] = useState(false)
 
   const filmstripRef = useRef<HTMLDivElement | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -68,6 +74,21 @@ export const SmartRangePicker: React.FC<SmartRangePickerProps> = ({
     setStartText(formatRangeClock(effectiveStart))
     setEndText(formatRangeClock(effectiveEnd))
   }, [effectiveStart, effectiveEnd])
+
+  // Allow overflow: visible once the expand transition settles so the floating preview bubble is never clipped
+  useEffect(() => {
+    if (!open) {
+      setDrawerSettled(false)
+      return
+    }
+    const timer = window.setTimeout(() => setDrawerSettled(true), 400)
+    return () => window.clearTimeout(timer)
+  }, [open])
+
+  // Reset aspect-ratio dims when source changes
+  useEffect(() => {
+    setVideoDims(null)
+  }, [localFile, thumbnailUrl])
 
   // Prepare hidden local <video> for instant keyframe canvas preview while scrubbing
   useEffect(() => {
@@ -87,16 +108,129 @@ export const SmartRangePicker: React.FC<SmartRangePickerProps> = ({
     video.muted = true
     video.preload = 'metadata'
     video.playsInline = true
+    const onMeta = () => {
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        setVideoDims({ width: video.videoWidth, height: video.videoHeight })
+      }
+    }
+    video.addEventListener('loadedmetadata', onMeta)
     videoRef.current = video
     return () => {
+      video.removeEventListener('loadedmetadata', onMeta)
       video.src = ''
+      try { video.load() } catch { /* ignore */ }
       URL.revokeObjectURL(objUrl)
       objectUrlRef.current = null
       videoRef.current = null
     }
   }, [localFile, open, chapters.length])
 
-  // Capture local video keyframe on scrub time change (throttled naturally by seeked)
+  // Asynchronously extract 12 real keyframes for the Apple Preview / QuickTime style filmstrip
+  useEffect(() => {
+    if (!localFile || !open || chapters.length > 0) {
+      setFilmstripFrames([])
+      return
+    }
+    let cancelled = false
+    const objUrl = URL.createObjectURL(localFile)
+    const video = document.createElement('video')
+    video.src = objUrl
+    video.muted = true
+    video.preload = 'auto'
+    video.playsInline = true
+    setFilmstripFrames(Array<string | null>(FILMSTRIP_FRAME_COUNT).fill(null))
+
+    const seekTo = (sec: number) => new Promise<boolean>((resolve) => {
+      if (cancelled) { resolve(false); return }
+      const onSeeked = () => {
+        cleanup()
+        resolve(!cancelled)
+      }
+      const onErr = () => {
+        cleanup()
+        resolve(false)
+      }
+      const timer = window.setTimeout(() => {
+        cleanup()
+        resolve(false)
+      }, 2500)
+      const cleanup = () => {
+        window.clearTimeout(timer)
+        video.removeEventListener('seeked', onSeeked)
+        video.removeEventListener('error', onErr)
+      }
+      video.addEventListener('seeked', onSeeked, { once: true })
+      video.addEventListener('error', onErr, { once: true })
+      try {
+        video.currentTime = sec
+      } catch {
+        cleanup()
+        resolve(false)
+      }
+    })
+
+    const extractAll = async () => {
+      if (cancelled) return
+      const dur = video.duration
+      if (!Number.isFinite(dur) || dur <= 0) return
+      const vw = video.videoWidth || 16
+      const vh = video.videoHeight || 9
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        setVideoDims({ width: video.videoWidth, height: video.videoHeight })
+      }
+      const timestamps = computeFilmstripTimestamps(dur, FILMSTRIP_FRAME_COUNT)
+      const thumbScale = Math.min(180 / vw, 88 / vh)
+      const thumbW = Math.max(1, Math.round(vw * thumbScale))
+      const thumbH = Math.max(1, Math.round(vh * thumbScale))
+      const canvas = document.createElement('canvas')
+      canvas.width = thumbW
+      canvas.height = thumbH
+      const ctx = canvas.getContext('2d')
+      if (!ctx) {
+        if (!cancelled) setFilmstripFrames([])
+        return
+      }
+
+      let capturedCount = 0
+      for (let i = 0; i < timestamps.length; i += 1) {
+        if (cancelled) break
+        const ok = await seekTo(timestamps[i]!)
+        if (!ok || cancelled) continue
+        try {
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.62)
+          capturedCount += 1
+          setFilmstripFrames(prev => {
+            if (prev.length !== timestamps.length) return prev
+            const next = prev.slice()
+            next[i] = dataUrl
+            return next
+          })
+        } catch {
+          // Ignore codec/frame capture errors on individual frames
+        }
+      }
+      // Release decoder memory once filmstrip extraction completes; clear shimmer if all seeks failed
+      if (!cancelled) {
+        if (capturedCount === 0) setFilmstripFrames([])
+        video.src = ''
+        try { video.load() } catch { /* ignore */ }
+      }
+    }
+
+    const onLoadedMetadata = () => { void extractAll() }
+    video.addEventListener('loadedmetadata', onLoadedMetadata, { once: true })
+
+    return () => {
+      cancelled = true
+      video.removeEventListener('loadedmetadata', onLoadedMetadata)
+      video.src = ''
+      try { video.load() } catch { /* ignore */ }
+      URL.revokeObjectURL(objUrl)
+    }
+  }, [localFile, open, chapters.length])
+
+  // Capture local video keyframe on scrub time change using real aspect ratio (never stretched)
   useEffect(() => {
     const targetSec = scrubHandle === 'start' ? effectiveStart : scrubHandle === 'end' ? effectiveEnd : hoverSec
     const video = videoRef.current
@@ -105,13 +239,19 @@ export const SmartRangePicker: React.FC<SmartRangePickerProps> = ({
     const onSeeked = () => {
       if (cancelled) return
       try {
+        const vw = video.videoWidth || videoDims?.width || 0
+        const vh = video.videoHeight || videoDims?.height || 0
+        if (vw > 0 && vh > 0 && (!videoDims || videoDims.width !== vw || videoDims.height !== vh)) {
+          setVideoDims({ width: vw, height: vh })
+        }
+        const dims = computeBubbleDimensions(vw, vh)
         const canvas = document.createElement('canvas')
-        canvas.width = 264
-        canvas.height = 148
+        canvas.width = dims.width * 2
+        canvas.height = dims.height * 2
         const ctx = canvas.getContext('2d')
         if (ctx) {
           ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-          setBubbleThumb(canvas.toDataURL('image/jpeg', 0.72))
+          setBubbleThumb(canvas.toDataURL('image/jpeg', 0.76))
         }
       } catch {
         // Ignore cross-origin / codec errors
@@ -127,7 +267,7 @@ export const SmartRangePicker: React.FC<SmartRangePickerProps> = ({
       cancelled = true
       video.removeEventListener('seeked', onSeeked)
     }
-  }, [scrubHandle, effectiveStart, effectiveEnd, hoverSec])
+  }, [scrubHandle, effectiveStart, effectiveEnd, hoverSec, videoDims])
 
   const savings = useMemo(
     () => (totalSec > 0 ? computeSavingsMeta(effectiveStart, effectiveEnd, totalSec) : null),
@@ -205,6 +345,17 @@ export const SmartRangePicker: React.FC<SmartRangePickerProps> = ({
   const endPct = totalSec > 0 ? (effectiveEnd / totalSec) * 100 : 100
   const bubbleSec = scrubHandle === 'start' ? effectiveStart : scrubHandle === 'end' ? effectiveEnd : hoverSec
   const bubblePct = bubbleSec !== null && totalSec > 0 ? Math.max(8, Math.min(92, (bubbleSec / totalSec) * 100)) : null
+  const bubbleDims = useMemo(
+    () => computeBubbleDimensions(videoDims?.width ?? 0, videoDims?.height ?? 0),
+    [videoDims],
+  )
+  const nearestFilmstripFrame = useMemo(() => {
+    if (bubbleSec === null || totalSec <= 0 || filmstripFrames.length === 0) return null
+    const idx = Math.max(0, Math.min(filmstripFrames.length - 1, Math.floor((bubbleSec / totalSec) * filmstripFrames.length)))
+    return filmstripFrames[idx] ?? null
+  }, [bubbleSec, totalSec, filmstripFrames])
+  const resolvedBubbleSrc = bubbleThumb || nearestFilmstripFrame || thumbnailUrl || null
+  const hasLocalFilmstrip = filmstripFrames.length > 0
 
   return (
     <>
@@ -245,7 +396,15 @@ export const SmartRangePicker: React.FC<SmartRangePickerProps> = ({
         </div>
       )}
 
-      <div className={`ac-range-drawer${open ? ' is-open' : ''}`} aria-hidden={!open}>
+      <div
+        className={`ac-range-drawer${open ? ' is-open' : ''}${open && drawerSettled ? ' is-settled' : ''}`}
+        aria-hidden={!open}
+        onTransitionEnd={e => {
+          if (open && e.target === e.currentTarget && e.propertyName === 'grid-template-rows') {
+            setDrawerSettled(true)
+          }
+        }}
+      >
         <div className="ac-range-drawer-clip">
           {open && totalSec > 0 && (
             <div className="ac-range-panel" data-testid="smart-range-panel">
@@ -343,18 +502,36 @@ export const SmartRangePicker: React.FC<SmartRangePickerProps> = ({
                 <>
                   <div className="ac-range-filmstrip-wrap">
                     {bubblePct !== null && bubbleSec !== null && (
-                      <div className="ac-range-bubble" style={{ left: `${bubblePct}%` }} aria-hidden="true">
-                        {(bubbleThumb || thumbnailUrl) ? (
-                          <img className="ac-range-bubble-frame" src={bubbleThumb || thumbnailUrl || ''} alt="" />
+                      <div
+                        className="ac-range-bubble"
+                        data-orientation={bubbleDims.orientation}
+                        style={{ left: `${bubblePct}%`, width: `${bubbleDims.width}px` }}
+                        aria-hidden="true"
+                      >
+                        {resolvedBubbleSrc ? (
+                          <img
+                            className="ac-range-bubble-frame"
+                            src={resolvedBubbleSrc}
+                            style={{ width: `${bubbleDims.width}px`, height: `${bubbleDims.height}px` }}
+                            alt=""
+                            onLoad={e => {
+                              if (!localFile && e.currentTarget.naturalWidth > 0 && e.currentTarget.naturalHeight > 0) {
+                                setVideoDims({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })
+                              }
+                            }}
+                          />
                         ) : (
-                          <div className="ac-range-bubble-frame" />
+                          <div
+                            className="ac-range-bubble-frame"
+                            style={{ width: `${bubbleDims.width}px`, height: `${bubbleDims.height}px` }}
+                          />
                         )}
                         <span className="ac-range-bubble-time ac-mono">{formatRangeClock(bubbleSec)}</span>
                       </div>
                     )}
                     <div
                       ref={filmstripRef}
-                      className="ac-range-filmstrip"
+                      className={`ac-range-filmstrip${hasLocalFilmstrip ? ' has-thumbs' : ''}`}
                       data-testid="smart-range-filmstrip"
                       onPointerMove={e => { if (!scrubHandle) setHoverSec(secFromClientX(e.clientX)) }}
                       onPointerLeave={() => { if (!scrubHandle) setHoverSec(null) }}
@@ -372,6 +549,29 @@ export const SmartRangePicker: React.FC<SmartRangePickerProps> = ({
                         }
                       }}
                     >
+                      {hasLocalFilmstrip && (
+                        <div className="ac-range-filmstrip-frames" data-testid="smart-range-filmstrip-frames" aria-hidden="true">
+                          {filmstripFrames.map((src, idx) => (
+                            <div key={idx} className={`ac-range-filmstrip-cell${src ? '' : ' is-loading'}`}>
+                              {src && <img src={src} alt="" className="ac-range-filmstrip-img" />}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {hasLocalFilmstrip && startPct > 0 && (
+                        <div
+                          className="ac-range-filmstrip-mask ac-range-filmstrip-mask--left"
+                          style={{ width: `${startPct}%` }}
+                          aria-hidden="true"
+                        />
+                      )}
+                      {hasLocalFilmstrip && endPct < 100 && (
+                        <div
+                          className="ac-range-filmstrip-mask ac-range-filmstrip-mask--right"
+                          style={{ left: `${endPct}%` }}
+                          aria-hidden="true"
+                        />
+                      )}
                       <div
                         className="ac-range-filmstrip-active"
                         style={{ left: `${startPct}%`, width: `${Math.max(2, endPct - startPct)}%` }}
