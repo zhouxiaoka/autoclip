@@ -742,10 +742,17 @@ _NON_RESCUABLE_VISUAL_CODES = frozenset({
 })
 
 
+_RESCUABLE_VISUAL_CODES = frozenset({
+    'invalid_response',
+    'upstream_unavailable',
+    'provider_error',
+})
+
+
 def _should_rescue_visual_with_local_quick_cut(error: Exception) -> bool:
-    """Rescue transient/invalid-response vision errors (e.g. Ollama qwen3.5/gemma4) with deterministic cuts,
-    while never swallowing auth, quota, cancellation, or explicit vision_unsupported errors."""
-    if isinstance(error, (UserFacingError,)):
+    """Rescue malformed/5xx vision model failures (e.g. Ollama qwen3.5 invalid_response or gemma4 500)
+    with deterministic cuts, while preserving ValueError, timeout, auth, quota, and vision_unsupported contracts."""
+    if not isinstance(error, VisionRequestError):
         return False
     direct_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
     upstream_code = str(getattr(error, 'upstream_error_type', None) or '').strip().lower()
@@ -754,7 +761,7 @@ def _should_rescue_visual_with_local_quick_cut(error: Exception) -> bool:
         return False
     if direct_code in _NON_RESCUABLE_VISUAL_CODES or upstream_code in _NON_RESCUABLE_VISUAL_CODES:
         return False
-    return isinstance(error, (VisionRequestError, ValueError, TimeoutError, OSError))
+    return direct_code in _RESCUABLE_VISUAL_CODES or http_status in (500, 502, 503, 504)
 
 
 def _build_visual_local_quick_cut_drafts(project_id: str, video, prefs, plan: dict) -> list[dict]:
