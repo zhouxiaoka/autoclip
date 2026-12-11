@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Switch, message } from 'antd'
+import { Switch } from 'antd'
+import { acToast } from '../../ui/toast'
 import { useTranslation } from 'react-i18next'
 import { flagEnabled, setFlagOverride } from '../../analytics/flags'
 import { t } from '../../i18n'
@@ -74,7 +75,7 @@ export default function LabsSettings() {
         if (key === 'style_clone_enabled') {
           setFlagOverride('studio_template_cloner_v1', prev.style_clone_enabled)
         }
-        message.error(t('保存失败，请稍后重试'))
+        acToast.error(t('保存失败，请稍后重试'))
       }
     } finally {
       if (mounted.current) setSavingKey(null)

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { message } from 'antd'
+import { acToast } from '../../../ui/toast'
 import type { SetURLSearchParams } from 'react-router-dom'
 import { t } from '../../../i18n'
 import { observeStudioDownload, studioDownloadRequested } from '../../../analytics/studio'
@@ -98,7 +98,7 @@ export function useEditorExport({
       if (isDesktopDownload()) {
         await observeStudioDownload(() => saveStudioExport(projectId, jobId), projectId, jobId)
         markOutputTaken(projectId)
-        message.success(t('已保存到下载文件夹'))
+        acToast.success(t('已保存到下载文件夹'))
       } else {
         markOutputTaken(projectId)
         studioDownloadRequested(projectId, jobId)

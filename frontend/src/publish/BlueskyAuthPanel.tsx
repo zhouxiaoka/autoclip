@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { message } from 'antd'
+import { acToast } from '../ui/toast'
 import { t } from '../i18n'
 import { Btn, StatusDot } from '../ui'
 import { openExternalLink } from '../utils/externalLinks'
@@ -47,7 +47,7 @@ export const BlueskyAuthPanel: React.FC<{
         ...(bskyPds.trim() ? { pds_url: bskyPds.trim() } : {}),
       })
       setBskyPass('')
-      message.success(t('publish.connectors.bsky_connected', { handle: saved.handle }))
+      acToast.success(t('publish.connectors.bsky_connected', { handle: saved.handle }))
       notifyConnectorsChanged()
       const next = await refreshOverview()
       onAuthorized?.('bluesky', next ?? undefined)
@@ -65,7 +65,7 @@ export const BlueskyAuthPanel: React.FC<{
     try {
       await connectorsApi.clearBlueskyConfig()
       setBskyPass('')
-      message.success(t('publish.connectors.disconnected'))
+      acToast.success(t('publish.connectors.disconnected'))
       notifyConnectorsChanged()
       await refreshOverview()
     } catch (err) {

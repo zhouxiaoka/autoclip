@@ -39,7 +39,7 @@ function link({ desktop = true, save } = {}) {
    jsxs: (_type,props)=>Array.isArray(props?.children) ? props.children[0] : props,
   },
   'react-i18next': { useTranslation: ()=>({t:key=>key}) },
-  antd: { message: { success:()=>calls.push('success'),error:()=>calls.push('error') } },
+  '../../ui/toast': { acToast: { success:()=>calls.push('success'),error:()=>calls.push('error') } },
   '../../analytics/studio': { studioDownloadRequested:()=>calls.push('intent'), observeStudioDownload:async action=>{calls.push('intent');return action()} },
   '../../desktop/sentry': {
     captureStudioException:(_err, phase, code)=>calls.push(['sentry', phase, code]),

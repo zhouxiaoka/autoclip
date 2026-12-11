@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { message } from 'antd'
+import { acToast } from '../../ui/toast'
 import { t } from '../../i18n'
 import { useTranslation } from 'react-i18next'
 import { Btn, Dialog } from '../../ui'
@@ -47,13 +47,13 @@ export default function DiagnosticsDialog({ open, onClose, projectId, attemptId 
         if (item.status === 'saved_local') {
           setResult(item)
           setLocalSaveId('')
-          message.success(t('已保存到本机。'))
+          acToast.success(t('已保存到本机。'))
           return
         }
         if (!['queued', 'uploading', 'needs_endpoint', 'offline'].includes(item.status)) {
           setLocalSaveId('')
           setResult(null)
-          message.error(t('保存失败，请重试'))
+          acToast.error(t('保存失败，请重试'))
           return
         }
       } catch (error) {
@@ -61,7 +61,7 @@ export default function DiagnosticsDialog({ open, onClose, projectId, attemptId 
         if ((error as { response?: { status?: number } }).response?.status === 404) {
           setResult(null)
           setLocalSaveId('')
-          message.error(t('保存失败，请重试'))
+          acToast.error(t('保存失败，请重试'))
           return
         }
       }
@@ -94,13 +94,13 @@ export default function DiagnosticsDialog({ open, onClose, projectId, attemptId 
       })
       if (session.current !== currentSession) return
       setResult(value)
-      if (value.status === 'saved_local') message.success(t('已保存到本机。'))
+      if (value.status === 'saved_local') acToast.success(t('已保存到本机。'))
       else if (saveLocal) setLocalSaveId(value.id)
-      else message.success(t('诊断已排队'))
+      else acToast.success(t('诊断已排队'))
     } catch (error) {
       if (session.current !== currentSession) return
       const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail
-      message.error(detail === 'notice_required' ? t('请先在启动说明里确认是否自动发送。') : t('诊断没有提交'))
+      acToast.error(detail === 'notice_required' ? t('请先在启动说明里确认是否自动发送。') : t('诊断没有提交'))
     } finally {
       if (session.current === currentSession) setBusy(false)
     }
@@ -120,7 +120,7 @@ export default function DiagnosticsDialog({ open, onClose, projectId, attemptId 
           <Btn size="sm" onClick={onClose}>{t('关闭')}</Btn>
           {!result && <Btn size="sm" disabled={busy || !resolvedAttemptId} onClick={() => void send(true)}>{t('保存到本机')}</Btn>}
           {!result && <Btn size="sm" variant="cta" loading={busy} disabled={!resolvedAttemptId} onClick={() => void send(false)}>{t('我将对照清单再提交')}</Btn>}
-          {result?.id && <Btn size="sm" onClick={() => void diagnosticsApi.remove(result.id).then(onClose).catch(() => message.error(t('删除失败')))}>{localSaveId || result.status === 'saved_local' ? t('删除') : t('删除已上传的诊断')}</Btn>}
+          {result?.id && <Btn size="sm" onClick={() => void diagnosticsApi.remove(result.id).then(onClose).catch(() => acToast.error(t('删除失败')))}>{localSaveId || result.status === 'saved_local' ? t('删除') : t('删除已上传的诊断')}</Btn>}
         </div>
       }
     >

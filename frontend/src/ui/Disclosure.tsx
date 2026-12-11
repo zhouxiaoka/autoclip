@@ -56,6 +56,7 @@ export const Disclosure: React.FC<DisclosureProps> = ({
         className="ac-expand-body"
         data-open={isOpen ? 'true' : 'false'}
         aria-hidden={!isOpen || undefined}
+        {...(!isOpen ? ({ inert: '' } as React.HTMLAttributes<HTMLDivElement>) : {})}
       >
         <div className={`ac-expand-inner${contentClassName ? ` ${contentClassName}` : ''}`}>
           {children}

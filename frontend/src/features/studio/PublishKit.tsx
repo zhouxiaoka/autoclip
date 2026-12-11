@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { message } from 'antd'
+import { useEffect, useRef, useState } from 'react'
+import { acToast } from '../../ui/toast'
 import i18n, { t } from '../../i18n'
 import { Btn, Dialog, Icon } from '../../ui'
 import { openExternalLink } from '../../utils/externalLinks'
@@ -35,7 +35,13 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
   const outputLanguages = useOutputLanguages(uiLocale)
   const [copyLanguage, setCopyLanguage] = useState<string>(() => variant?.language || post.language || outputLanguages[0]?.code || 'en')
   const [regeneratingCopy, setRegeneratingCopy] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [copySeq, setCopySeq] = useState(0)
+  const copiedTimerRef = useRef<number | null>(null)
   const savedVideoPathRef = useRef<{ jobId: string; path: string } | null>(null)
+  useEffect(() => () => {
+    if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current)
+  }, [])
   const combined = useFlag('publish_pack_v2') === 'combined' && !!variant
   const jobId = job.job_id
   const coverUrl = variant ? studioApi.variantCover(projectId, variant.id, coverStamp) : undefined
@@ -58,14 +64,25 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
         : await studioApi.updateExportPost(projectId, job.job_id, updated))
       if (draft.title !== post.title) trackAutoChoiceOverridden({ field: 'title', stage: 'results_chip' }, flagAssigned('track_overrides'))
       setEditing(false)
-      message.success(t('文案已保存'))
+      acToast.success({ key: 'publish-kit-save', content: t('文案已保存') })
     } catch {
       setSaveError(true)
     } finally { setSaving(false) }
   }
   const copy = async () => {
-    if (await copyText(postCaption(post))) { markOutputTaken(projectId); onCopied(); message.success(t('发布文案已复制')) }
-    else message.error(t('复制失败，请稍后重试'))
+    if (await copyText(postCaption(post))) {
+      markOutputTaken(projectId)
+      onCopied()
+      setCopied(true)
+      setCopySeq(n => n + 1)
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current)
+      copiedTimerRef.current = window.setTimeout(() => {
+        copiedTimerRef.current = null
+        setCopied(false)
+      }, 1600)
+    } else {
+      acToast.error({ key: 'publish-kit-copy', content: t('复制失败，请稍后重试') })
+    }
   }
   const regenerateCopy = async () => {
     if (!variant || regeneratingCopy || !copyLanguage) return
@@ -76,9 +93,9 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
         ...(uiLocale ? { ui_locale: uiLocale } : {}),
       })
       onPostChange(next)
-      message.success(t('已按所选语言重新生成文案'))
+      acToast.success({ key: 'publish-kit-regen', content: t('已按所选语言重新生成文案') })
     } catch {
-      message.error(t('文案生成失败，请稍后重试'))
+      acToast.error({ key: 'publish-kit-regen', content: t('文案生成失败，请稍后重试') })
     } finally {
       setRegeneratingCopy(false)
     }
@@ -86,7 +103,7 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
   const kitPath = variant ? `/studio/${projectId}/output-variants/${variant.id}/kit` : `/studio/${projectId}/jobs/${jobId}/kit`
   const saveCombined = async () => {
     if (!variant?.render_job_id || packing) return
-    if (!(await copyText(captionWithCredit(postCaption(post), variant.strategy_id)))) { message.error(t('复制失败，请稍后重试')); return }
+    if (!(await copyText(captionWithCredit(postCaption(post), variant.strategy_id)))) { acToast.error({ key: 'publish-kit-copy', content: t('复制失败，请稍后重试') }); return }
     markOutputTaken(projectId)
     onCombined?.()
     setPacking(true)
@@ -109,9 +126,9 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
           link.remove()
         },
       })
-      message.success(t(mode === 'native' ? '文案已复制，视频和封面已保存' : '发布文案已复制'))
+      acToast.success({ key: 'publish-kit-pack', content: t(mode === 'native' ? '文案已复制，视频和封面已保存' : '发布文案已复制') })
     } catch {
-      message.error(t('下载失败，请稍后重试'))
+      acToast.error({ key: 'publish-kit-pack', content: t('下载失败，请稍后重试') })
     } finally { setPacking(false) }
   }
   const exportKit = async (event: React.MouseEvent) => {
@@ -119,7 +136,7 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
     const props = { ...analytics, strategy_id: variant?.strategy_id, artifact_type: 'publish_kit' as const }
     if (!isDesktopDownload()) { studioDownloadRequested(projectId, jobId, props); return }
     event.preventDefault()
-    try { await observeStudioDownload(() => saveLocalFile(kitPath), projectId, jobId, props); message.success(t('发布包已保存到下载文件夹')) } catch { message.error(t('下载失败，请稍后重试')) }
+    try { await observeStudioDownload(() => saveLocalFile(kitPath), projectId, jobId, props); acToast.success({ key: 'publish-kit-export', content: t('发布包已保存到下载文件夹') }) } catch { acToast.error({ key: 'publish-kit-export', content: t('下载失败，请稍后重试') }) }
   }
   const launchCreator = async () => {
     if (!variant?.render_job_id || !launcherUrl || launching) return
@@ -165,16 +182,17 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
       onLaunched?.()
       const name = platformLabel(variant.strategy_id)
       if (result.copied) {
-        message.success(
-          result.mode === 'native'
+        acToast.success({
+          key: 'publish-kit-launch',
+          content: result.mode === 'native'
             ? t('publish.launcher.done_native', { platform: name })
             : t('publish.launcher.done_browser', { platform: name }),
-        )
+        })
       } else {
-        message.warning(t('publish.launcher.copy_failed', { platform: name }))
+        acToast.warning({ key: 'publish-kit-launch', content: t('publish.launcher.copy_failed', { platform: name }) })
       }
     } catch {
-      message.error(t('publish.launcher.failed'))
+      acToast.error({ key: 'publish-kit-launch', content: t('publish.launcher.failed') })
     } finally {
       setLaunching(false)
     }
@@ -227,9 +245,25 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
       )}
       {combined && variant.status === 'completed' && variant.render_job_id
         ? <Btn className="studio-pack-action" loading={packing} onClick={() => saveCombined()}>{t('复制文案并保存视频和封面')}</Btn>
-        : <Btn size="sm" onClick={() => void copy()}>{t('复制发布文案')}</Btn>}
+        : (
+          <Btn
+            size="sm"
+            className={copied ? 'ac-btn--copied' : undefined}
+            data-copied={copied ? 'true' : undefined}
+            onClick={() => void copy()}
+          >
+            {copied ? <><Icon.Check size={13} />{t('studio.workbench.transcript_copied')}</> : t('复制发布文案')}
+          </Btn>
+        )}
       <Btn size="sm" variant="text" onClick={edit}>{t('编辑文案')}</Btn>
       {!combined && job.status === 'completed' && <a className="studio-link" href={studioApi.kitUrl(kitPath)} download onClick={event => void exportKit(event)}>{t('导出发布包')}</a>}
+      <span
+        role="status"
+        aria-live="polite"
+        style={{ position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap', border: 0 }}
+      >
+        {copied ? `${t('发布文案已复制')}${copySeq % 2 === 0 ? '\u200B' : ''}` : ''}
+      </span>
     </div>
     {launcherUrl && (
       <p className="studio-muted" style={{ marginTop: 8, fontSize: 12 }}>{t('publish.launcher.hint')}</p>

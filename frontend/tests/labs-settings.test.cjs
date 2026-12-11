@@ -93,7 +93,8 @@ function loadLabsModule() {
   const req = (id) => {
     if (id === 'react' || id === 'react/jsx-runtime') return require(id)
     if (id === 'react-i18next') return { useTranslation() {} }
-    if (id === 'antd') return { Switch, message }
+    if (id === 'antd') return { Switch }
+    if (id === '../../ui/toast') return { acToast: message }
     if (id === '../../i18n') return { t: value => value }
     if (id === '../../ui') return { Btn, Row, Section }
     if (id === '../../services/api') return { settingsApi }

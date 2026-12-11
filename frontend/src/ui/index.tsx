@@ -41,7 +41,7 @@ export function Segmented<T extends string>({
 
   useLayoutEffect(() => {
     measure()
-  }, [measure, options.length, size])
+  }, [measure, options, size])
 
   useEffect(() => {
     const el = groupRef.current
@@ -224,7 +224,7 @@ export const Dialog: React.FC<{
     const previousFocus = document.activeElement as HTMLElement | null
     const focusable = () => Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(
       'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-    ) || []).filter(element => element.getClientRects().length > 0)
+    ) || []).filter(element => !(typeof element.closest === 'function' && element.closest('[inert]')) && element.getClientRects().length > 0)
     ;(focusable()[0] || dialogRef.current)?.focus()
     const onKey = (e: KeyboardEvent) => {
       // A nested settings dialog owns Escape/Tab; its parent must stay open.
@@ -275,6 +275,7 @@ export const Dialog: React.FC<{
           aria-modal={isExiting ? undefined : 'true'}
           aria-labelledby={titleId}
           tabIndex={-1}
+          {...(isExiting ? ({ inert: '' } as React.HTMLAttributes<HTMLDivElement>) : {})}
         >
           {closable ? (
             <div className="ac-dialog-head">

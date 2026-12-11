@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { message } from 'antd'
+import { acToast } from '../ui/toast'
 import { t } from '../i18n'
 import { Btn, Icon, Segmented, StatusDot } from '../ui'
 import { openExternalLink } from '../utils/externalLinks'
@@ -124,7 +124,7 @@ export const OverseasGatewayPanel: React.FC<{
       const saved = await connectorsApi.saveZernioConfig(key)
       setZernioKey('')
       const count = saved.connected_platforms?.length || 0
-      message.success(
+      acToast.success(
         count > 0
           ? t('publish.connectors.zernio_connected_count', { count })
           : t('密钥已校验并保存'),
@@ -146,7 +146,7 @@ export const OverseasGatewayPanel: React.FC<{
     try {
       await connectorsApi.clearZernioConfig()
       setZernioKey('')
-      message.success(t('已清除本机保存的密钥'))
+      acToast.success(t('已清除本机保存的密钥'))
       notifyConnectorsChanged()
       await refreshOverview()
     } catch (err) {
@@ -172,7 +172,7 @@ export const OverseasGatewayPanel: React.FC<{
       })
       setUpKey('')
       const who = key ? saved.account?.email : ''
-      message.success(key ? (who ? `${t('密钥已校验并保存')} · ${who}` : t('密钥已校验并保存')) : t('已保存'))
+      acToast.success(key ? (who ? `${t('密钥已校验并保存')} · ${who}` : t('密钥已校验并保存')) : t('已保存'))
       notifyConnectorsChanged()
       const next = await refreshOverview()
       onAuthorized?.(platform, next ?? undefined)
@@ -190,7 +190,7 @@ export const OverseasGatewayPanel: React.FC<{
     try {
       await uploadPostApi.clearConfig()
       setUpKey('')
-      message.success(t('已清除本机保存的密钥'))
+      acToast.success(t('已清除本机保存的密钥'))
       notifyConnectorsChanged()
       await refreshOverview()
     } catch (err) {

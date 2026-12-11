@@ -28,7 +28,9 @@ function mocks() {
     '@tauri-apps/api/core': { invoke },
     '../../i18n': { t: key => key }, '../i18n': { t: key => key },
     '../../ui': { Row, Btn }, '../ui': { Row, Btn, Section: ({ children }) => h('div', null, children), Segmented: () => null, Icon: {} },
-    antd: { Switch: () => null, message: { info() {}, warning() {}, error() {}, success() {} } },
+    '../ui/toast': { acToast: { info() {}, warning() {}, error() {}, success() {} } },
+    '../../ui/toast': { acToast: { info() {}, warning() {}, error() {}, success() {} } },
+    antd: { Switch: () => null },
   }
 }
 function setting() { return loadTs('ExportDirectorySetting.tsx', mocks()).default }

@@ -87,6 +87,7 @@
 .ac-btn--text:hover { color: var(--ac-ink); border-color: transparent; background: var(--ac-line-2); }
 .ac-btn--danger { color: var(--ac-error); }
 .ac-btn--danger:hover { color: var(--ac-error); }
+.ac-btn--copied { color: var(--ac-ok); border-color: color-mix(in srgb, var(--ac-ok) 45%, var(--ac-line)); }
 .ac-btn .spin {
   width: 14px; height: 14px; border-radius: 50%;
   border: 1.75px solid color-mix(in srgb, currentColor 24%, transparent);
