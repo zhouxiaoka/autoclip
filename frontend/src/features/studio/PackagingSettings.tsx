@@ -45,7 +45,15 @@ export default function PackagingSettings({ draft, patch }: { draft: Draft; patc
         value={line} placeholder={index === 0 ? t('第一行') : t('第二行（可选）')} onChange={e => setLine(index, e.target.value)} />)}
     </Row>
     <Row label={t('字幕')} hint={t('关闭后成片不压字幕，标题和名牌保留。')}>
-      <Switch size="small" checked={packaging.captions_enabled !== false} onChange={checked => update({ captions_enabled: checked })} aria-label={t('字幕')} />
+      <Switch
+        size="small"
+        checked={packaging.captions_enabled !== false}
+        onChange={checked => patch({
+          subtitles: checked,
+          packaging: { ...packaging, captions_enabled: checked, ...(checked ? { burned_captions: false } : {}) },
+        })}
+        aria-label={t('字幕')}
+      />
     </Row>
     <Row label={t('画面标题/片头')} hint={t('关闭后隐藏画面中的片头标题卡与顶部大标题。')}>
       <Switch size="small" checked={packaging.title_enabled !== false} onChange={checked => update({ title_enabled: checked })} aria-label={t('画面标题/片头')} />
