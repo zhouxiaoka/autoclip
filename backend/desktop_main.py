@@ -65,6 +65,12 @@ def _run_uvicorn_with_loop_fallback(server, sockets, logger) -> None:
                     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
                 except Exception:  # noqa: BLE001
                     pass
+            # Uvicorn 0.34+/0.52 passes config.get_loop_factory() directly to asyncio.run(),
+            # bypassing the global event loop policy; override the factory so retries truly use SelectorEventLoop.
+            selector_cls = getattr(asyncio, "SelectorEventLoop", None)
+            cfg = getattr(server, "config", None)
+            if selector_cls is not None and cfg is not None and hasattr(cfg, "get_loop_factory"):
+                cfg.get_loop_factory = lambda _cls=selector_cls: _cls
             delay = backoffs[attempt]
             logger.warning(
                 "Uvicorn event-loop self-pipe startup error (%s); retrying in %.2fs (attempt %d/%d)",
