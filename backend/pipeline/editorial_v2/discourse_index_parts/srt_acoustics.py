@@ -71,13 +71,14 @@ def _parse_entry_time(entry: dict[str, Any], ts_key: str, num_key: str) -> float
 
 def normalize_srt_rows(srt_entries: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     """Deduplicate rolling platform captions and restore real speech spans."""
+    parse_time = _di()._parse_entry_time
     kept: list[dict[str, Any]] = []
 
     for raw_idx, entry in enumerate(srt_entries):
         if not isinstance(entry, dict):
             continue
-        start = _parse_entry_time(entry, "start_time", "start")
-        end = _parse_entry_time(entry, "end_time", "end")
+        start = parse_time(entry, "start_time", "start")
+        end = parse_time(entry, "end_time", "end")
         if start is None or end is None:
             continue
         if end < start:
@@ -184,7 +185,8 @@ def build_voice_valley_index(
     frame_ms: float = _FRAME_MS,
 ) -> tuple[list[VoiceValley], float, Any]:
     """Single-pass 16kHz mono 280-3400Hz voice-band RMS valley detector."""
-    if media_path is None or np is None:
+    np_mod = _di().np
+    if media_path is None or np_mod is None:
         return [], 0.0, None
     path = Path(media_path)
     if not path.is_file():
@@ -334,7 +336,7 @@ def _inject_pauses(
 
 def _extract_6d_acoustic_features(pcm: np.ndarray, start_sec: float, end_sec: float) -> np.ndarray | None:
     """Extract a 6D zero-download acoustic vector from 16kHz mono PCM (vectorized NumPy)."""
-    if np is None or _F0_WINDOW is None:
+    if _di().np is None or _F0_WINDOW is None:
         return None
     s_idx = max(0, int(start_sec * _SAMPLE_RATE))
     e_idx = min(len(pcm), int(end_sec * _SAMPLE_RATE))
@@ -403,7 +405,7 @@ def _extract_6d_acoustic_features(pcm: np.ndarray, start_sec: float, end_sec: fl
 def _cluster_acoustic_speakers(features: np.ndarray) -> tuple[list[str], float]:
     """Deterministic 2-cluster NumPy k-means with silhouette separation check."""
     n = len(features)
-    if np is None or n < 4:
+    if _di().np is None or n < 4:
         return [""] * n, 0.0
 
     mean = np.mean(features, axis=0)

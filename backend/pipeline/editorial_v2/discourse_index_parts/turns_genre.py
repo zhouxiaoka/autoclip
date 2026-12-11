@@ -5,11 +5,6 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-try:
-    import numpy as np
-except ImportError:  # pragma: no cover - optional in minimal portable runtimes
-    np = None  # type: ignore[assignment]
-
 from ..contracts import (
     DiscourseDocument,
     DiscourseRow,
@@ -144,7 +139,8 @@ def _build_turns(
     blocks.append((b_start, n - 1))
 
     block_feats: list[Any] = []
-    if np is not None and pcm is not None and len(pcm) > 0:
+    np_mod = d.np
+    if np_mod is not None and pcm is not None and len(pcm) > 0:
         for bs, be in blocks:
             feat = d._extract_6d_acoustic_features(pcm, norm_rows[bs]["start"], norm_rows[be]["end"])
             block_feats.append(feat)
@@ -153,8 +149,8 @@ def _build_turns(
 
     valid_indices = [idx for idx, f in enumerate(block_feats) if f is not None]
     block_speakers = [""] * len(blocks)
-    if np is not None and len(valid_indices) >= 4:
-        feat_matrix = np.stack([block_feats[idx] for idx in valid_indices], axis=0)
+    if np_mod is not None and len(valid_indices) >= 4:
+        feat_matrix = np_mod.stack([block_feats[idx] for idx in valid_indices], axis=0)
         clustered_tags, _sil = d._cluster_acoustic_speakers(feat_matrix)
         for idx, tag in zip(valid_indices, clustered_tags):
             block_speakers[idx] = tag
@@ -192,10 +188,10 @@ def _build_turns(
         is_new_turn = False
         if b_spk and prev_speaker and b_spk != prev_speaker and b_dur >= 2.0:
             is_new_turn = True
-        elif np is not None and b_feat is not None and prev_feat is not None and b_dur >= 2.0:
+        elif np_mod is not None and b_feat is not None and prev_feat is not None and b_dur >= 2.0:
             cos_sim = float(
-                np.dot(b_feat, prev_feat)
-                / (np.linalg.norm(b_feat) * np.linalg.norm(prev_feat) + 1e-8)
+                np_mod.dot(b_feat, prev_feat)
+                / (np_mod.linalg.norm(b_feat) * np_mod.linalg.norm(prev_feat) + 1e-8)
             )
             f0_ratio = abs(float(b_feat[0]) - float(prev_feat[0])) / max(float(prev_feat[0]), 80.0)
             if (1.0 - cos_sim) > 0.08 or f0_ratio > 0.25:
@@ -502,10 +498,11 @@ def format_discourse_rows(
     n = len(doc.rows)
     lo = max(0, int(start_idx))
     hi = n if end_idx is None else min(n, int(end_idx))
+    format_clock = _di()._format_clock
     lines: list[str] = []
 
     for row in doc.rows[lo:hi]:
-        clock = _format_clock(row.start)
+        clock = format_clock(row.start)
         pause_suffix = f" [p{row.pause_after_sec:.1f}s]" if row.pause_after_sec >= _PAUSE_TAG_MIN_SEC else ""
         if row.is_turn_start:
             header_parts = [f"T{row.turn_id}"]
