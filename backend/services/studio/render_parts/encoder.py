@@ -478,6 +478,26 @@ def _encode_draft(
                                 safe_proc = run([*safe_base, '-map', '0:v:0', '-an', '-y', str(clip_path)])
                                 if safe_proc.returncode and r._stderr_indicates_disk_full(safe_proc.stderr):
                                     raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
+                            if safe_proc.returncode:
+                                # Final corrupt-GOP / broken-keyframe recovery: pure software decode with output-side accurate seek
+                                r.logger.warning('Input-side seek failed on scene %d; retrying with output-side accurate seek and corrupt-packet tolerance', i)
+                                accurate_base = [
+                                    r.get_ffmpeg_path(), '-v', 'error',
+                                    '-fflags', '+genpts+discardcorrupt', '-err_detect', 'ignore_err',
+                                    '-i', str(video),
+                                    '-ss', str(scene.start), '-t', str(duration),
+                                    '-vf', safe_vf,
+                                    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
+                                    '-r', str(target_fps),
+                                    *r.render_limits.output_args(),
+                                ]
+                                safe_proc = run([*accurate_base, *safe_audio_args, '-y', str(clip_path)])
+                                if safe_proc.returncode and r._stderr_indicates_disk_full(safe_proc.stderr):
+                                    raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
+                                if safe_proc.returncode and keep_audio:
+                                    safe_proc = run([*accurate_base, '-map', '0:v:0', '-an', '-y', str(clip_path)])
+                                    if safe_proc.returncode and r._stderr_indicates_disk_full(safe_proc.stderr):
+                                        raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
                             if safe_proc.returncode == 0:
                                 proc = safe_proc
                                 degrade_note = '复杂渲染失败，已自动降级为兼容模式成片'

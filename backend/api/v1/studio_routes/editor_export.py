@@ -646,6 +646,7 @@ def _render_clean_source_mp4(source_video, scenes: list[Scene], dest) -> None:
     import os
     import tempfile
     from pathlib import Path
+    from backend.core import project_cancellation
     from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
     dest_path = Path(dest)
@@ -668,7 +669,7 @@ def _render_clean_source_mp4(source_video, scenes: list[Scene], dest) -> None:
                 "-movflags", "+faststart",
                 str(part_path),
             ]
-            subprocess.run(cmd, check=True, capture_output=True, timeout=180)
+            project_cancellation.run(cmd, check=True, capture_output=True, timeout=180, progress_path=part_path)
         else:
             with tempfile.TemporaryDirectory(prefix="ac-clean-cut-") as tmp:
                 tmp_dir = Path(tmp)
@@ -686,7 +687,7 @@ def _render_clean_source_mp4(source_video, scenes: list[Scene], dest) -> None:
                         "-c:a", "aac", "-b:a", "128k",
                         str(seg),
                     ]
-                    subprocess.run(cmd, check=True, capture_output=True, timeout=180)
+                    project_cancellation.run(cmd, check=True, capture_output=True, timeout=180, progress_path=seg)
                     escaped = seg.as_posix().replace("'", "'\\''")
                     listing_lines.append(f"file '{escaped}'\n")
                 listing = tmp_dir / "concat.txt"
@@ -697,7 +698,7 @@ def _render_clean_source_mp4(source_video, scenes: list[Scene], dest) -> None:
                     "-c", "copy", "-movflags", "+faststart",
                     str(part_path),
                 ]
-                subprocess.run(concat_cmd, check=True, capture_output=True, timeout=180)
+                project_cancellation.run(concat_cmd, check=True, capture_output=True, timeout=180, progress_path=part_path)
         os.replace(part_path, dest_path)
     finally:
         if part_path.exists():
