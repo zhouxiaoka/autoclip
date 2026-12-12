@@ -20,6 +20,14 @@ import shutil
 import subprocess
 from typing import Any, Literal
 
+from backend.services.studio.automotion.v11.editorial_fonts import (
+    build_editorial_font_face_css,
+)
+from backend.services.studio.automotion.v11.editorial_recipes import (
+    EDITORIAL_RECIPE_KINDS,
+    render_editorial_recipe_css,
+    render_editorial_recipe_node,
+)
 from backend.services.studio.automotion.v11.style_kits import StyleKit
 from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
@@ -38,6 +46,11 @@ BeatKind = Literal[
     "timeline_route",
     "era_comparison",
     "dual_line_crossover",
+    "behind_head_masthead",
+    "borderless_editorial_qa",
+    "hero_stat_tabular",
+    "negative_space_title",
+    "editorial_lower_third",
 ]
 
 
@@ -128,13 +141,13 @@ def resolve_burned_caption_guard(
 
 def compute_min_dwell_sec(beat: OverlayBeat) -> float:
     """Compute minimum readable dwell time (seconds) based on beat complexity & text (>= 2.2s floor)."""
-    if beat.kind == "broll_badge":
+    if beat.kind in ("broll_badge", "editorial_lower_third", "behind_head_masthead"):
         return MIN_DWELL_FLOOR_SEC
-    if beat.kind == "kinetic_quote":
-        q_len = len(str(beat.payload.get("quote", "") or beat.title))
+    if beat.kind in ("kinetic_quote", "borderless_editorial_qa", "negative_space_title"):
+        q_len = len(str(beat.payload.get("quote", "") or beat.payload.get("question", "") or beat.payload.get("headline", "") or beat.title))
         return round(max(MIN_DWELL_FLOOR_SEC, min(4.5, 2.2 + q_len * 0.05)), 2)
-    if beat.kind == "kpi_counter":
-        note_len = len(str(beat.payload.get("note", "")))
+    if beat.kind in ("kpi_counter", "hero_stat_tabular"):
+        note_len = len(str(beat.payload.get("note", "") or beat.payload.get("label", "")))
         extra = max(0, note_len - 30) * 0.03
         return round(max(MIN_DWELL_FLOOR_SEC, min(4.5, 3.0 + extra)), 2)
     # Multi-item cards / diagrams / charts need >= 4.5s for comfortable reading
@@ -498,6 +511,8 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
                 f'<div class="broll-label">{html_lib.escape(beat.title)}</div>'
                 f"</div>"
             )
+        elif beat.kind in EDITORIAL_RECIPE_KINDS:
+            beat_nodes.append(render_editorial_recipe_node(beat, dom_id=f"beat_{beat.beat_id}"))
         else:
             inner = _render_beat_inner_html(beat)
             kicker_html = (
@@ -631,15 +646,17 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
 <meta name="viewport" content="width={scene.width}, height={scene.height}, initial-scale=1.0" />
 <script src="{html_lib.escape(gsap_src)}"></script>
 <style>
+{build_editorial_font_face_css()}
 {root_css}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   html, body {{
     width: {scene.width}px; height: {scene.height}px; overflow: hidden;
     background: transparent !important;
-    font-family: var(--ac-font-body); color: var(--ac-ink-primary);
+    font-family: var(--font-editorial-sans), var(--ac-font-body); color: var(--ac-ink-primary);
     -webkit-font-smoothing: antialiased;
   }}
 {panel_css}
+{render_editorial_recipe_css(is_vertical=is_vertical)}
   .hud-panel.pos-left  {{ left: 36px; right: auto; }}
   .hud-panel.pos-right {{ right: 40px; left: auto; }}
   .hud-panel.pos-vertical {{ left: 30px; right: 30px; width: auto; top: auto; bottom: 232px; }}
@@ -779,7 +796,25 @@ for (const b of BEATS) {{
   tl.fromTo(el, {{ opacity: 0, y: 18, scale: 0.98 }}, {{ opacity: 1, y: 0, scale: 1, duration: 0.45, ease: "power3.out" }}, b.start);
   tl.to(el, {{ opacity: 0, y: -12, scale: 0.98, duration: 0.28, ease: "power2.in" }}, Math.max(b.start + 0.5, b.end - 0.28));
 
-  if (b.kind === "kpi_counter") {{
+  if (b.kind === "hero_stat_tabular") {{
+    const numEl = el.querySelector(".ed-stat-num");
+    if (numEl) {{
+      const target = parseFloat(numEl.dataset.counterTarget || "0");
+      const prefix = numEl.dataset.counterPrefix ?? "";
+      const suffix = numEl.dataset.counterSuffix ?? "";
+      const decimals = parseInt(numEl.dataset.counterDecimals || "0", 10) || 0;
+      const obj = {{ v: 0 }};
+      tl.to(obj, {{
+        v: target,
+        duration: 1.15,
+        ease: "power3.out",
+        onUpdate: () => {{
+          const val = decimals > 0 ? obj.v.toFixed(decimals) : String(Math.round(obj.v));
+          numEl.textContent = `${{prefix}}${{val}}${{suffix}}`;
+        }},
+      }}, b.start + 0.15);
+    }}
+  }} else if (b.kind === "kpi_counter") {{
     const numEl = el.querySelector(".hero-num");
     const fillEl = el.querySelector(".meter-fill");
     if (numEl) {{
@@ -868,14 +903,37 @@ window.seekTo = function(t) {{
   const inSplit = inAnyWindow(t, SPLIT_WINDOWS);
 
   // Per-shot face-side auto-flip + native-graphic auto-retreat + 9:16 vertical safe-zone
+  const EDITORIAL_SAFE_BAND = new Set(["borderless_editorial_qa", "behind_head_masthead", "editorial_lower_third"]);
+  const EDITORIAL_SIDE_GATED = new Set(["negative_space_title", "hero_stat_tabular"]);
   let activeBeat = null;
+  let activeClassicCard = false;
   for (const b of BEATS) {{
     if (b.kind === "broll_badge") continue;
     const el = document.getElementById(b.id);
     if (!el) continue;
     const inBeat = (t >= b.start && t <= b.end);
-    if (inBeat) activeBeat = b;
-    if (retreatNative || placement === "corner_micro") {{
+    const isEdSafe = EDITORIAL_SAFE_BAND.has(b.kind);
+    const isEdSide = EDITORIAL_SIDE_GATED.has(b.kind);
+    if (inBeat) {{
+      activeBeat = b;
+      if (!isEdSafe && !isEdSide) activeClassicCard = true;
+    }}
+    if (retreatNative) {{
+      el.style.visibility = "hidden";
+    }} else if (isEdSafe) {{
+      el.style.visibility = "visible";
+    }} else if (isEdSide) {{
+      if (!IS_VERTICAL && placement === "corner_micro") {{
+        // Silence > Slop: speaker centered -> hide side-anchored editorial element (clean_breathe)
+        el.style.visibility = "hidden";
+      }} else {{
+        el.style.visibility = "visible";
+        if (!IS_VERTICAL) {{
+          el.classList.toggle("pos-left", placement === "left");
+          el.classList.toggle("pos-right", placement === "right");
+        }}
+      }}
+    }} else if (placement === "corner_micro") {{
       el.style.visibility = "hidden";
     }} else if (IS_VERTICAL) {{
       el.style.visibility = "visible";
@@ -894,7 +952,7 @@ window.seekTo = function(t) {{
     microPill.style.opacity = "0";
     if (_chapterPillEl) _chapterPillEl.style.visibility = "hidden";
     edgeScrim.style.opacity = "0";
-  }} else if (placement === "corner_micro" && activeBeat) {{
+  }} else if (placement === "corner_micro" && activeClassicCard && activeBeat) {{
     microText.textContent = activeBeat.kicker ? `${{activeBeat.kicker}} · ${{activeBeat.title}}` : activeBeat.title;
     microPill.style.opacity = "1";
     if (_chapterPillEl) _chapterPillEl.style.visibility = "hidden";
@@ -904,7 +962,7 @@ window.seekTo = function(t) {{
     if (_chapterPillEl) _chapterPillEl.style.visibility = "visible";
     edgeScrim.classList.toggle("side-left", placement === "left");
     edgeScrim.classList.toggle("side-right", placement === "right");
-    edgeScrim.style.opacity = activeBeat ? "1" : "0";
+    edgeScrim.style.opacity = activeClassicCard ? "1" : "0";
   }}
 
   if (inSplit && SPLIT_SUB_TOP !== null) {{

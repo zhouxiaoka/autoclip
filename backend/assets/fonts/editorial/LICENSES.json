@@ -1,0 +1,62 @@
+[
+  {
+    "package": "@fontsource/instrument-serif",
+    "version": "5.3.1",
+    "archive": "https://registry.npmjs.org/@fontsource/instrument-serif/-/instrument-serif-5.3.1.tgz",
+    "integrity": "sha512-Z1xRLMeqGfl774ebhwMG7LeOjheQVb/y8vonL7stYirkT/tKA506JJr2Pa0gwHBaiYMMf6CN+cw9bpPhBKdhHQ==",
+    "spdx": "OFL-1.1",
+    "upstream_license": "https://raw.githubusercontent.com/google/fonts/main/ofl/instrumentserif/OFL.txt",
+    "family": "instrument-serif",
+    "local_license": "licenses/instrument-serif.txt",
+    "license_sha256": "b6106a757902d2d412e09d94dc4a226fe3da80485208a98003969f1b8b6b1d74",
+    "copyright": "Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif) InstrumentSerif-Italic.ttf: Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)\n\nThis Font Software is licensed under the SIL Open Font License, Version 1.1.\nThis license is copied below, and is also available with a FAQ at:\nhttp://scripts.sil.org/OFL\n\n\n-----------------------------------------------------------"
+  },
+  {
+    "package": "@fontsource-variable/inter",
+    "version": "5.3.1",
+    "archive": "https://registry.npmjs.org/@fontsource-variable/inter/-/inter-5.3.1.tgz",
+    "integrity": "sha512-McJ04rv2/XRd98ijTMKdCTKTDn3DLEiKQ3ZwZ2/DZ+SZPLDVyBkmECYEOV322SwIljiiUzis+IZ6NxZ7+bUPQQ==",
+    "spdx": "OFL-1.1",
+    "upstream_license": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt",
+    "family": "inter",
+    "local_license": "licenses/inter.txt",
+    "license_sha256": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
+    "copyright": "Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)\n\nThis Font Software is licensed under the SIL Open Font License, Version 1.1.\nThis license is copied below, and is also available with a FAQ at:\nhttp://scripts.sil.org/OFL\n\n\n-----------------------------------------------------------"
+  },
+  {
+    "package": "@fontsource-variable/jetbrains-mono",
+    "version": "5.3.1",
+    "archive": "https://registry.npmjs.org/@fontsource-variable/jetbrains-mono/-/jetbrains-mono-5.3.1.tgz",
+    "integrity": "sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg==",
+    "spdx": "OFL-1.1",
+    "upstream_license": "https://raw.githubusercontent.com/google/fonts/main/ofl/jetbrainsmono/OFL.txt",
+    "family": "jetbrains-mono",
+    "local_license": "licenses/jetbrains-mono.txt",
+    "license_sha256": "403581b69dac5cff4079205e01c6b467e56af449ecbd7247693ddb1baafa005b",
+    "copyright": "Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) JetBrainsMono-Italic[wght].ttf: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)\n\nThis Font Software is licensed under the SIL Open Font License, Version 1.1.\nThis license is copied below, and is also available with a FAQ at:\nhttp://scripts.sil.org/OFL\n\n\n-----------------------------------------------------------"
+  },
+  {
+    "package": "@fontsource-variable/noto-sans-sc",
+    "version": "5.3.2",
+    "archive": "https://registry.npmjs.org/@fontsource-variable/noto-sans-sc/-/noto-sans-sc-5.3.2.tgz",
+    "integrity": "sha512-mb8U97YKhpQdxfVJMRQr0jVWtP5yXObNSHzKTQ4NzwOd/A20pi0cOl1UFX1ZffqQ+HkBu/WplAZtMN/yjh4P8A==",
+    "spdx": "OFL-1.1",
+    "upstream_license": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/OFL.txt",
+    "family": "noto-sans-sc",
+    "local_license": "licenses/noto-sans-sc.txt",
+    "license_sha256": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
+    "copyright": "Google Inc.\n\nThis Font Software is licensed under the SIL Open Font License, Version 1.1.\nThis license is copied below, and is also available with a FAQ at:\nhttp://scripts.sil.org/OFL\n\n\n-----------------------------------------------------------"
+  },
+  {
+    "package": "@fontsource-variable/noto-serif-sc",
+    "version": "5.3.2",
+    "archive": "https://registry.npmjs.org/@fontsource-variable/noto-serif-sc/-/noto-serif-sc-5.3.2.tgz",
+    "integrity": "sha512-lyLl4QZBve6DaVWpw6kyynjzpZibuStPnBZ8ZTS7DzayI0gTChcFk9LTI3X+ptfELSfHaSd5LMeGUsLZ+kZGIA==",
+    "spdx": "OFL-1.1",
+    "upstream_license": "https://raw.githubusercontent.com/google/fonts/main/ofl/notoserifsc/OFL.txt",
+    "family": "noto-serif-sc",
+    "local_license": "licenses/noto-serif-sc.txt",
+    "license_sha256": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
+    "copyright": "Google Inc.\n\nThis Font Software is licensed under the SIL Open Font License, Version 1.1.\nThis license is copied below, and is also available with a FAQ at:\nhttp://scripts.sil.org/OFL\n\n\n-----------------------------------------------------------"
+  }
+]

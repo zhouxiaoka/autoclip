@@ -24,6 +24,17 @@ from typing import Any, Literal
 
 from backend.services.studio.automotion.v10.semantic_director import extract_spoken_metrics
 from backend.services.studio.automotion.v10.signals import AsrCue
+from backend.services.studio.automotion.v11.editorial_fonts import (
+    build_editorial_font_face_css,
+)
+from backend.services.studio.automotion.v11.editorial_recipes import (
+    RegionLuminance,
+    evaluate_behind_head_gate,
+    evaluate_negative_space_gate,
+    measure_region_luminance,
+    render_back_masthead_html,
+    resolve_contrast_mode,
+)
 from backend.services.studio.automotion.v11.face_layout import (
     PipScreencastProfile,
     build_pip_split_filter_complex,
@@ -62,6 +73,7 @@ class AutoMotionV11RunResult:
     duration_sec: float
     approved_artifacts: list[dict[str, Any]] = field(default_factory=list)
     placement_windows: list[dict[str, Any]] = field(default_factory=list)
+    clean_breathe_ratio: float = 1.0
     fallback_reason: str | None = None
 
 
@@ -321,6 +333,192 @@ def _detect_source_burned_subtitle_band(video_path: Path, duration_sec: float) -
     return None
 
 
+def plan_v12_editorial_beats(
+    cues: list[SubtitleCue],
+    *,
+    duration_sec: float,
+    title: str = "",
+    speaker_name: str = "",
+    speaker_role: str = "",
+    luminance: RegionLuminance | None = None,
+    median_face_cx: float | None = None,
+    matte_available: bool = False,
+    matte_fg_coverage: float | None = None,
+) -> tuple[OverlayBeat, ...]:
+    """Plan pure-editorial, zero-ClipArt beats grounded in real spoken cues & frame geometry.
+
+    Applies Silence > Slop throughout:
+    - `behind_head_masthead`: only when portrait matte & top-band contrast gate pass.
+    - `editorial_lower_third`: only when speaker/source identity is explicitly known.
+    - `hero_stat_tabular`: only when real spoken metrics exist (zero SVG clipart).
+    - `negative_space_title`: only when speaker face is clearly off-center & negative space readable.
+    - `borderless_editorial_qa`: only when a high-conviction question or punchline cue exists.
+    """
+    if duration_sec < 6.0:
+        return ()
+
+    lum = luminance or RegionLuminance()
+    top_contrast = resolve_contrast_mode(lum.top_band, allow_dark_ink=True)
+    beats: list[OverlayBeat] = []
+
+    # 1. Optional 3-layer `behind_head_masthead` opening (V3 老陳影像研究室)
+    short_title = (title or "").strip()[:16]
+    if short_title:
+        ok_bh, _ = evaluate_behind_head_gate(
+            matte_available=matte_available,
+            fg_coverage=matte_fg_coverage,
+            top_luminance=lum.top_band,
+        )
+        if ok_bh:
+            beats.append(
+                OverlayBeat(
+                    beat_id="ed_masthead",
+                    kind="behind_head_masthead",
+                    start=0.5,
+                    end=min(duration_sec - 1.0, 4.0),
+                    kicker="NO. 01 · FEATURE",
+                    title=short_title,
+                    payload={
+                        "masthead": short_title,
+                        "issue": "NO. 01 · FEATURE",
+                        "contrast_mode": top_contrast,
+                    },
+                )
+            )
+
+    # 2. Minimalist documentary lower-third identity plate (H4 Johnny Harris)
+    if speaker_name.strip() and duration_sec >= 10.0:
+        lt_start = 1.4 if not beats else min(duration_sec - 4.0, 4.6)
+        lt_end = min(duration_sec - 1.0, lt_start + 3.6)
+        if lt_end - lt_start >= 2.2:
+            beats.append(
+                OverlayBeat(
+                    beat_id="ed_lower_third",
+                    kind="editorial_lower_third",
+                    start=round(lt_start, 2),
+                    end=round(lt_end, 2),
+                    kicker=speaker_role.strip()[:36],
+                    title=speaker_name.strip()[:28],
+                    payload={
+                        "name": speaker_name.strip()[:28],
+                        "role": speaker_role.strip()[:36],
+                        "contrast_mode": resolve_contrast_mode(lum.bottom_band, allow_dark_ink=True),
+                    },
+                )
+            )
+
+    # 3. `hero_stat_tabular` when real spoken metrics exist (H5 何同学 / Apple — zero SVG!)
+    asr_cues = [AsrCue(start=c.start, end=c.end, text=f"{c.text} {c.secondary_text}".strip()) for c in cues]
+    metrics = extract_spoken_metrics(asr_cues)
+    non_year = [m for m in metrics if not (1900 <= abs(m.numeric_value) <= 2099 and "%" not in m.display_value)]
+    chosen_metric = non_year[0] if non_year else (metrics[0] if metrics else None)
+
+    occupied_windows = [(b.start, b.end) for b in beats]
+
+    def _free_window(s: float, e: float) -> bool:
+        return all(e <= os_ - 0.6 or s >= oe + 0.6 for os_, oe in occupied_windows)
+
+    if chosen_metric is not None:
+        val, suffix = _kpi_value_and_suffix(chosen_metric.display_value, chosen_metric.numeric_value)
+        decimals = 1 if ("." in chosen_metric.display_value and val % 1 != 0) else 0
+        s_start = max(1.0, min(duration_sec - 4.0, chosen_metric.start))
+        if not _free_window(s_start, min(duration_sec - 0.8, s_start + 3.8)) and occupied_windows:
+            s_start = max(oe for _, oe in occupied_windows) + 0.8
+        s_end = min(duration_sec - 0.8, max(s_start + 3.8, chosen_metric.end + 2.0))
+        if s_end - s_start >= 3.0 and _free_window(s_start, s_end):
+            neg_side, _ = evaluate_negative_space_gate(face_cx=median_face_cx, luminance=lum)
+            stat_side = neg_side or "right"
+            stat_lum = lum.right_zone if stat_side == "right" else lum.left_zone
+            beats.append(
+                OverlayBeat(
+                    beat_id="ed_hero_stat",
+                    kind="hero_stat_tabular",
+                    start=round(s_start, 2),
+                    end=round(s_end, 2),
+                    kicker="",
+                    title=(chosen_metric.label or title or "核心数据")[:24],
+                    payload={
+                        "target_value": val,
+                        "suffix": suffix,
+                        "decimals": decimals,
+                        "label": (chosen_metric.label or title or "核心数据")[:24],
+                        "note": chosen_metric.cue_text[:36],
+                        "side": stat_side,
+                        "contrast_mode": resolve_contrast_mode(stat_lum, allow_dark_ink=True),
+                    },
+                )
+            )
+            occupied_windows.append((s_start, s_end))
+
+    # 4. `negative_space_title` ONLY when speaker is clearly off-center (H2 Linksphotograph)
+    neg_side, _ = evaluate_negative_space_gate(face_cx=median_face_cx, luminance=lum)
+    if neg_side is not None and short_title and duration_sec >= 14.0:
+        n_start = max(5.5, duration_sec * 0.25)
+        if not _free_window(n_start, min(duration_sec - 1.0, n_start + 3.8)) and occupied_windows:
+            n_start = max(oe for _, oe in occupied_windows) + 0.8
+        n_end = min(duration_sec - 1.0, n_start + 3.8)
+        if n_end - n_start >= 2.4 and _free_window(n_start, n_end):
+            zone_lum = lum.right_zone if neg_side == "right" else lum.left_zone
+            beats.append(
+                OverlayBeat(
+                    beat_id="ed_neg_title",
+                    kind="negative_space_title",
+                    start=round(n_start, 2),
+                    end=round(n_end, 2),
+                    kicker="EDITORIAL NOTE",
+                    title=short_title,
+                    payload={
+                        "headline": short_title,
+                        "sub": (speaker_role or "")[:32],
+                        "side": neg_side,
+                        "contrast_mode": resolve_contrast_mode(zone_lum, allow_dark_ink=True),
+                    },
+                )
+            )
+            occupied_windows.append((n_start, n_end))
+
+    # 5. `borderless_editorial_qa` when a strong question or punchline cue exists (V5 Salone / V1 Ali)
+    punchline = _pick_strongest_punchline_cue(cues, duration_sec)
+    if punchline is not None and duration_sec >= 10.0:
+        q_start = max(1.2, min(duration_sec - 3.6, punchline.start))
+        q_end = min(duration_sec - 0.8, max(q_start + 3.4, punchline.end + 1.2))
+        if q_end - q_start >= 2.2 and _free_window(q_start, q_end):
+            beats.append(
+                OverlayBeat(
+                    beat_id="ed_borderless_qa",
+                    kind="borderless_editorial_qa",
+                    start=round(q_start, 2),
+                    end=round(q_end, 2),
+                    kicker="",
+                    title=punchline.text[:36],
+                    payload={
+                        "question": punchline.text[:36],
+                        "sub": punchline.secondary_text[:48] if punchline.secondary_text else "",
+                        "contrast_mode": top_contrast,
+                    },
+                )
+            )
+
+    return tuple(sorted(beats, key=lambda b: b.start))
+
+
+def _compute_clean_breathe_ratio(beats: tuple[OverlayBeat, ...], duration_sec: float) -> float:
+    """Return fraction of clip duration with zero editorial graphic beats (Silence > Slop metric)."""
+    if duration_sec <= 0.0:
+        return 1.0
+    if not beats:
+        return 1.0
+    intervals = sorted((max(0.0, b.start), min(duration_sec, b.end)) for b in beats if b.end > b.start)
+    merged: list[tuple[float, float]] = []
+    for s, e in intervals:
+        if merged and s <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], e))
+        else:
+            merged.append((s, e))
+    covered = sum(e - s for s, e in merged)
+    return round(max(0.0, min(1.0, 1.0 - covered / duration_sec)), 4)
+
+
 def _find_bundled_gsap_path() -> Path | None:
     repo_root = Path(__file__).resolve().parents[5]
     cand = repo_root / "backend/assets/automotion_sdk/gsap.min.js"
@@ -353,6 +551,9 @@ class AutoMotionV11Engine:
         target_aspect: Literal["16:9", "9:16"] | None = None,
         pip_profile: PipScreencastProfile | None = None,
         burned_subtitle_band: tuple[float, float] | None = None,
+        speaker_name: str = "",
+        speaker_role: str = "",
+        use_editorial_recipes: bool = True,
         **_: Any,
     ) -> AutoMotionV11RunResult:
         del language, render_timeline_sheet
@@ -384,18 +585,45 @@ class AutoMotionV11Engine:
 
         kit = select_style_kit(kit_id=kit_id, genre=genre, title=title)
         cues = list(bilingual_cues) if bilingual_cues is not None else parse_bilingual_srt_cues(srt_path)
-        planned_beats = beats if beats is not None else plan_v11_beats_from_cues(cues, duration_sec=dur, title=title)
 
         placements: list[dict[str, Any]] = []
+        zones = detect_shot_face_zones(src, sample_interval_sec=0.5, max_sec=dur)
         if aspect == "16:9":
-            zones = detect_shot_face_zones(src, sample_interval_sec=0.5, max_sec=dur)
             placements = build_placement_timeline(zones, default_side="right", min_window_sec=1.5)
+        face_cxs = sorted(z.face_cx for z in zones if z.has_face and z.face_cx is not None)
+        median_face_cx = face_cxs[len(face_cxs) // 2] if face_cxs else None
+
+        luminance = measure_region_luminance(src) if use_editorial_recipes and beats is None else None
+        matte_ready = False
+        if use_editorial_recipes and beats is None:
+            try:
+                from backend.services.studio import subject_matte
+                matte_ready = bool(subject_matte.available())
+            except Exception:  # noqa: BLE001
+                matte_ready = False
+
+        if beats is not None:
+            planned_beats = beats
+        elif use_editorial_recipes:
+            planned_beats = plan_v12_editorial_beats(
+                cues,
+                duration_sec=dur,
+                title=title,
+                speaker_name=speaker_name,
+                speaker_role=speaker_role,
+                luminance=luminance,
+                median_face_cx=median_face_cx,
+                matte_available=matte_ready,
+            )
+        else:
+            planned_beats = plan_v11_beats_from_cues(cues, duration_sec=dur, title=title)
 
         safe_beats = enforce_beat_dwell_guardrails(
             planned_beats,
             placement_windows=tuple(placements),
             broll_windows=native_graphic_windows,
         )
+        breathe_ratio = _compute_clean_breathe_ratio(safe_beats, dur)
         if not safe_beats:
             return AutoMotionV11RunResult(
                 output_mp4_path="",
@@ -404,6 +632,7 @@ class AutoMotionV11Engine:
                 duration_sec=dur,
                 approved_artifacts=[],
                 placement_windows=placements,
+                clean_breathe_ratio=1.0,
                 fallback_reason="zero_approved_cues",
             )
 
@@ -455,7 +684,49 @@ class AutoMotionV11Engine:
                 fallback_reason="runtime_missing",
             )
 
+        # Optional 3-layer behind-head matte compositing for `behind_head_masthead` beats
+        has_behind_head = any(b.kind == "behind_head_masthead" for b in safe_beats)
+        back_mov: Path | None = None
+        matte_mp4: Path | None = None
+        if has_behind_head and active_pip is None:
+            try:
+                from backend.services.studio import subject_matte
+                if subject_matte.available():
+                    matte_dest = resolved_work / "v12_subject_matte.mp4"
+                    matte_mp4 = subject_matte.generate_scene_matte(
+                        src,
+                        picture_filter=f"scale={w}:{h}",
+                        picture_label="0:v",
+                        fps=render_fps,
+                        dest=matte_dest,
+                    )
+                    if matte_mp4 is not None and matte_mp4.is_file():
+                        back_html = resolved_work / "v12_back_masthead.html"
+                        back_html.write_text(
+                            render_back_masthead_html(
+                                safe_beats,
+                                width=overlay_w,
+                                height=overlay_h,
+                                gsap_src=gsap_path.resolve().as_uri(),
+                                font_face_css=build_editorial_font_face_css(),
+                            ),
+                            encoding="utf-8",
+                        )
+                        back_mov = render_html_to_alpha_mov(
+                            back_html,
+                            resolved_work / "v12_back_alpha.mov",
+                            dur,
+                            width=overlay_w,
+                            height=overlay_h,
+                            fps=render_fps,
+                        )
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("v12 behind-head matte skipped (%s); degrading cleanly", type(exc).__name__)
+                back_mov = None
+                matte_mp4 = None
+
         # Composite transparent HTML/GSAP overlay onto the source clip (or 9:16 PiP split base)
+        ffmpeg_inputs = ["-i", str(src), "-i", str(rendered_mov)]
         if active_pip is not None:
             out_w, out_h = 1080, 1920
             split_fc = build_pip_split_filter_complex(w, h, out_w, out_h, active_pip)
@@ -463,6 +734,17 @@ class AutoMotionV11Engine:
                 f"{split_fc};"
                 f"[1:v]scale={out_w}:{out_h}:flags=lanczos[ov];"
                 f"[base_split][ov]overlay=0:0:shortest=1[vout]"
+            )
+        elif back_mov is not None and matte_mp4 is not None:
+            ffmpeg_inputs += ["-i", str(back_mov), "-i", str(matte_mp4)]
+            fc = (
+                f"[0:v]split=2[bg0][fg0];"
+                f"[2:v]scale={w}:{h}:flags=lanczos[back_ov];"
+                f"[bg0][back_ov]overlay=0:0:shortest=1[bg_with_mast];"
+                f"[3:v]scale={w}:{h}:flags=bilinear,format=gray[m_gray];"
+                f"[bg_with_mast][fg0][m_gray]maskedmerge[mid];"
+                f"[1:v]scale={w}:{h}:flags=lanczos[front_ov];"
+                f"[mid][front_ov]overlay=0:0:shortest=1[vout]"
             )
         else:
             fc = (
@@ -472,8 +754,7 @@ class AutoMotionV11Engine:
         subprocess.run(
             [
                 get_ffmpeg_path(), "-v", "error", "-y",
-                "-i", str(src),
-                "-i", str(rendered_mov),
+                *ffmpeg_inputs,
                 "-filter_complex", fc,
                 "-map", "[vout]", "-map", "0:a?",
                 "-c:v", "libx264", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p",
@@ -501,5 +782,6 @@ class AutoMotionV11Engine:
             duration_sec=dur,
             approved_artifacts=approved,
             placement_windows=placements,
+            clean_breathe_ratio=breathe_ratio,
             fallback_reason=None,
         )
