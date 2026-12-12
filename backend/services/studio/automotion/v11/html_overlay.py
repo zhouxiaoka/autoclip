@@ -50,6 +50,7 @@ BeatKind = Literal[
     "timeline_route",
     "era_comparison",
     "dual_line_crossover",
+    "bespoke_broll",
     "behind_head_masthead",
     "borderless_editorial_qa",
     "hero_stat_tabular",
@@ -111,6 +112,9 @@ class HtmlOverlayScene:
     aspect: Literal["16:9", "9:16"] = "16:9"
     width: int = 1280
     height: int = 720
+    banner_top: float | None = None
+    native_captions: bool = False
+    bright_caption_windows: tuple[tuple[float, float], ...] = ()
 
 
 MIN_DWELL_FLOOR_SEC = 2.2
@@ -122,6 +126,7 @@ def resolve_burned_caption_guard(
     canvas_h: int,
     *,
     aspect: Literal["16:9", "9:16"] = "16:9",
+    banner_top: float | None = None,
 ) -> dict[str, Any]:
     """Compute collision-free subtitle placement when the source video carries burned hard subtitles.
 
@@ -130,6 +135,10 @@ def resolve_burned_caption_guard(
       so bilingual subtitles stay crisp without double-text ghosting or chin occlusion.
     """
     default_bottom = 30
+    if banner_top is not None:
+        existing = resolve_burned_caption_guard(burned_subtitle_band, canvas_h, aspect=aspect)
+        lift = round(canvas_h * (1 - banner_top + .065))
+        return {"mode": "elevate", "bottom_px": max(lift, existing["bottom_px"]), "frosted_band": None}
     if not burned_subtitle_band or len(burned_subtitle_band) != 2 or canvas_h <= 0:
         return {"mode": "none", "bottom_px": default_bottom, "frosted_band": None}
     y0, y1 = float(burned_subtitle_band[0]), float(burned_subtitle_band[1])
@@ -156,6 +165,8 @@ def resolve_burned_caption_guard(
 
 def compute_min_dwell_sec(beat: OverlayBeat) -> float:
     """Compute minimum readable dwell time (seconds) based on beat complexity & text (>= 2.2s floor)."""
+    if beat.kind == "bespoke_broll":
+        return 3.5
     if beat.kind in ("broll_badge", "editorial_lower_third", "behind_head_masthead", "evidence_spotlight"):
         return MIN_DWELL_FLOOR_SEC
     if beat.kind in ("kinetic_quote", "borderless_editorial_qa", "negative_space_title"):
@@ -213,7 +224,7 @@ def enforce_beat_dwell_guardrails(
     for beat in beats:
         dur = beat.end - beat.start
         min_dwell = compute_min_dwell_sec(beat)
-        if dur < min_dwell:
+        if dur + 1e-6 < min_dwell:
             logger.info(
                 "Dropping beat %s (%s): duration %.2fs < min_dwell %.2fs",
                 beat.beat_id,
@@ -222,7 +233,7 @@ def enforce_beat_dwell_guardrails(
                 min_dwell,
             )
             continue
-        if beat.kind != "broll_badge":
+        if beat.kind not in ("broll_badge", "bespoke_broll"):
             safe_band = beat.kind in {"behind_head_masthead", "borderless_editorial_qa", "editorial_lower_third", "evidence_spotlight"}
             blocked = list(broll_windows) if safe_band else (list(broll_windows) + micro_blocks)
             longest_span = _longest_unobstructed_span(beat.start, beat.end, blocked)
@@ -503,6 +514,23 @@ def _render_beat_inner_html(beat: OverlayBeat) -> str:
     return ""
 
 
+def _caption_words(cue: SubtitleCue) -> list[dict[str, Any]]:
+    """Preserve original punctuation and spaces. Decline mismatched word tracks."""
+    offset = 0
+    tokens = []
+    for w in cue.words:
+        word = w.word.strip()
+        start = cue.text.lower().find(word.lower(), offset)
+        if not word or start < 0:
+            return []
+        tokens.append(dict(s=w.start, e=w.end, before=html_lib.escape(cue.text[offset:start]),
+                           text=html_lib.escape(cue.text[start:start+len(word)])))
+        offset = start + len(word)
+    if tokens:
+        tokens[-1]["after"] = html_lib.escape(cue.text[offset:])
+    return tokens
+
+
 def render_overlay_html(
     scene: HtmlOverlayScene,
     kit: StyleKit,
@@ -526,6 +554,8 @@ def render_overlay_html(
     beat_nodes: list[str] = []
     beats_meta: list[dict[str, Any]] = []
     for beat in safe_beats:
+        if beat.kind == "bespoke_broll":
+            continue
         if beat.kind == "broll_badge":
             beat_nodes.append(
                 f'<div class="broll-badge" id="beat_{beat.beat_id}">'
@@ -570,9 +600,15 @@ def render_overlay_html(
             "s": c.start,
             "e": c.end,
             "html": _highlight_text(c.text, c.highlights),
+            "words": _caption_words(c) if master_style else [],
             "sub2": html_lib.escape(c.secondary_text) if c.secondary_text else "",
         }
         for c in scene.subtitles
+    ]
+    plates_js = [
+        dict(s=b.start, e=b.end, light=(b.payload.get("tone") == "light" or b.payload.get("theme") == "light"))
+        for b in safe_beats
+        if b.kind == "bespoke_broll"
     ]
     placements_js = list(scene.placement_windows)
     broll_js = [{"s": s, "e": e} for s, e in scene.broll_windows]
@@ -580,7 +616,9 @@ def render_overlay_html(
     split_js = [{"s": s, "e": e} for s, e in scene.split_windows]
     split_sub_top = scene.split_subtitle_top_px
     is_vertical = scene.aspect == "9:16"
-    sub_guard = resolve_burned_caption_guard(scene.burned_subtitle_band, scene.height, aspect=scene.aspect)
+    sub_guard = resolve_burned_caption_guard(
+        scene.burned_subtitle_band, scene.height, aspect=scene.aspect, banner_top=scene.banner_top,
+    )
     sub_bottom_px = int(sub_guard["bottom_px"])
     sub_wrap_cls = (
         "subtitle-wrap subtitle-wrap--frosted-cover"
@@ -670,6 +708,7 @@ def render_overlay_html(
 <style>
 {build_editorial_font_face_css()}
 {root_css}
+  :root {{ --ed-clearance: {sub_bottom_px + (106 if scene.subtitles else 18)}px; }}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   html, body {{
     width: {scene.width}px; height: {scene.height}px; overflow: hidden;
@@ -775,6 +814,8 @@ def render_overlay_html(
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
   }}
+  .ed-frameless .spoken {{ color: var(--ac-sub-hl); }}
+  .ed-frameless.dark-ink .spoken {{ color: var(--ac-accent-dark-ink, #804622); }}
   .hl {{ color: var(--ac-sub-hl); font-weight: 800; }}
 </style>
 </head>
@@ -798,8 +839,11 @@ const BROLL_WINDOWS = {json.dumps(broll_js)};
 const NATIVE_GRAPHIC_WINDOWS = {json.dumps(native_graphic_js)};
 const SPLIT_WINDOWS = {json.dumps(split_js)};
 const SPLIT_SUB_TOP = {json.dumps(split_sub_top)};
+const BRIGHT_CAPTIONS = {json.dumps([dict(s=s, e=e) for s, e in scene.bright_caption_windows])};
 const BEATS = {_script_json(beats_meta)};
 const CUES = {json.dumps(cues_js, ensure_ascii=False)};
+const PLATES = {_script_json(plates_js)};
+const NATIVE_CAPTIONS = {json.dumps(scene.native_captions)};
 
 const tl = gsap.timeline({{ paused: true }});
 
@@ -818,13 +862,8 @@ for (const b of BEATS) {{
   if (!el) continue;
   const maskLines = el.querySelectorAll(".ed-mask-line");
   if (maskLines.length) {{
-    tl.fromTo(el, {{ opacity: 0 }}, {{ opacity: 1, duration: 0.32, ease: "power2.out" }}, b.start);
-    tl.to(
-      maskLines,
-      {{ clipPath: "inset(0% 0% 0% 0%)", y: 0, duration: 0.62, stagger: 0.11, ease: "power3.out" }},
-      b.start + 0.04
-    );
-    tl.to(el, {{ opacity: 0, y: -14, duration: 0.34, ease: "power2.in" }}, Math.max(b.start + 0.6, b.end - 0.34));
+    cueEditorial(tl, el, b.start, "{master_style.gsap_ease if master_style else 'power3.out'}");
+    tl.to(el, {{ opacity: 0, y: -5, duration: .36, ease: "sine.inOut" }}, b.end - .36);
   }} else {{
     tl.fromTo(el, {{ opacity: 0, y: 18, scale: 0.98 }}, {{ opacity: 1, y: 0, scale: 1, duration: 0.45, ease: "power3.out" }}, b.start);
     tl.to(el, {{ opacity: 0, y: -12, scale: 0.98, duration: 0.28, ease: "power2.in" }}, Math.max(b.start + 0.5, b.end - 0.28));
@@ -834,17 +873,16 @@ for (const b of BEATS) {{
     const numEl = el.querySelector(".ed-stat-num");
     if (numEl) {{
       const target = parseFloat(numEl.dataset.counterTarget || "0");
-      const prefix = numEl.dataset.counterPrefix ?? "";
-      const suffix = numEl.dataset.counterSuffix ?? "";
+      const value = numEl.querySelector(".ed-value");
       const decimals = parseInt(numEl.dataset.counterDecimals || "0", 10) || 0;
       const obj = {{ v: 0 }};
       tl.to(obj, {{
         v: target,
-        duration: 1.15,
+        duration: .82,
         ease: "power3.out",
         onUpdate: () => {{
           const val = decimals > 0 ? obj.v.toFixed(decimals) : String(Math.round(obj.v));
-          numEl.textContent = `${{prefix}}${{val}}${{suffix}}`;
+          value.textContent = val;
         }},
       }}, b.start + 0.15);
     }}
@@ -962,7 +1000,7 @@ window.seekTo = function(t) {{
         el.style.visibility = "hidden";
       }} else {{
         el.style.visibility = "visible";
-        if (!IS_VERTICAL) {{
+        if (!IS_VERTICAL && !el.classList.contains("ed-fixed")) {{
           el.classList.toggle("pos-left", placement === "left");
           el.classList.toggle("pos-right", placement === "right");
         }}
@@ -999,12 +1037,13 @@ window.seekTo = function(t) {{
     edgeScrim.style.opacity = activeClassicCard ? "1" : "0";
   }}
 
-  if (inSplit && SPLIT_SUB_TOP !== null) {{
+  const plate = PLATES.find(p => t >= p.s + .125 && t < p.e - .125);
+  if (!plate && inSplit && SPLIT_SUB_TOP !== null) {{
     subWrap.style.bottom = "auto";
     subWrap.style.top = `${{SPLIT_SUB_TOP}}px`;
   }} else {{
     subWrap.style.top = "auto";
-    subWrap.style.bottom = SUB_COLLISION_MODE === "elevate"
+    subWrap.style.bottom = !plate && SUB_COLLISION_MODE === "elevate"
       ? `${{SUB_BOTTOM_PX}}px`
       : (IS_VERTICAL ? "112px" : "24px");
   }}
@@ -1013,13 +1052,18 @@ window.seekTo = function(t) {{
   for (const c of CUES) {{
     if (t >= c.s && t <= c.e) {{ activeCue = c; break; }}
   }}
-  if (activeCue) {{
+  if (activeCue && (!NATIVE_CAPTIONS || plate)) {{
+    subPill.classList.toggle("dark-ink", plate ? plate.light : BRIGHT_CAPTIONS.some(w => t >= w.s && t < w.e));
+    const caption = activeCue.words.length ? activeCue.words.map(w =>
+      w.before + (t >= w.s && t < w.e ? '<span class="spoken">' + w.text + '</span>' : w.text)
+      + (w.after || "")).join("") : activeCue.html;
     subPill.innerHTML = activeCue.sub2
-      ? `<div>${{activeCue.html}}</div><span class="sub-secondary">${{activeCue.sub2}}</span>`
-      : activeCue.html;
+      ? `<div>${{caption}}</div><span class="sub-secondary">${{activeCue.sub2}}</span>`
+      : caption;
     const fadeIn = Math.min(1, (t - activeCue.s) / 0.14);
     const fadeOut = Math.min(1, (activeCue.e - t) / 0.12);
-    subPill.style.opacity = Math.max(0, Math.min(fadeIn, fadeOut)).toFixed(3);
+    const phase = Math.max(0, Math.min(fadeIn, fadeOut));
+    subPill.style.opacity = (phase * phase * (3 - 2 * phase)).toFixed(3);
   }} else {{
     subPill.style.opacity = "0";
   }}
@@ -1116,7 +1160,7 @@ def render_html_to_alpha_mov(
     *,
     width: int = 1280,
     height: int = 720,
-    fps: int = 30,
+    fps: float = 30,
 ) -> Path | None:
     """Render deterministic HTML/GSAP overlay to RGBA MOV via headless Chromium.
 
@@ -1162,11 +1206,22 @@ def render_html_to_alpha_mov(
             browser = p.chromium.launch(**launch_kwargs)
             page = browser.new_page(viewport={"width": width, "height": height})
             page.goto(html_file.as_uri(), wait_until="load")
-            page.wait_for_timeout(120)
+            page.evaluate("async () => { await document.fonts.ready; window.fitEditorial?.(); }")
+            previous = None
             for i in range(n_frames):
                 t = i / fps
-                page.evaluate(f"window.seekTo({t:.4f})")
-                proc.stdin.write(page.screenshot(type="png", omit_background=True))
+                unchanged = page.evaluate("""t => {
+                    window.seekTo(t);
+                    if (!window.fitEditorial || document.querySelector(".hud-panel,.broll-badge")) return false;
+                    const state = Array.from(document.body.children)
+                        .filter(el => el.tagName !== "SCRIPT").map(el => el.outerHTML).join("");
+                    if (state === window.lastPose) return true;
+                    window.lastPose = state;
+                    return false;
+                }""", t)
+                if not unchanged or previous is None:
+                    previous = page.screenshot(type="png", omit_background=True)
+                proc.stdin.write(previous)
             browser.close()
     except Exception as exc:  # noqa: BLE001
         logger.warning("HTML/GSAP Chromium render failed gracefully: %s", exc)

@@ -20,6 +20,7 @@ REQUIRED_SFX_FILES: tuple[str, ...] = (
 )
 
 BEAT_KIND_TO_SFX: dict[str, tuple[str, float]] = {
+    "bespoke_broll": ("whoosh_soft.wav", -20.0),
     "behind_head_masthead": ("whoosh_soft.wav", -19.5),
     "borderless_editorial_qa": ("sub_drop_clean.wav", -20.5),
     "hero_stat_tabular": ("tick_crisp.wav", -19.0),
@@ -80,6 +81,28 @@ def plan_sfx_events(
                 beat_kind=str(getattr(beat, "kind", "")),
             )
         )
+        if getattr(beat, "kind", "") == "bespoke_broll":
+            if "sub_drop_clean.wav" in available:
+                events.append(
+                    SfxCueEvent(
+                        round(at + 0.25, 3),
+                        available["sub_drop_clean.wav"],
+                        max(-26.0, min(-16.0, -21.0 + base_gain_offset_db)),
+                        str(getattr(beat, "beat_id", "")),
+                        "bespoke_broll",
+                    )
+                )
+            beat_end = float(getattr(beat, "end", 0.0) or 0.0)
+            if beat_end > at + 1.2 and "whoosh_soft.wav" in available:
+                events.append(
+                    SfxCueEvent(
+                        round(max(at + 0.5, beat_end - 0.22), 3),
+                        available["whoosh_soft.wav"],
+                        max(-26.0, min(-16.0, -21.5 + base_gain_offset_db)),
+                        str(getattr(beat, "beat_id", "")),
+                        "bespoke_broll",
+                    )
+                )
     return events
 
 
@@ -115,6 +138,8 @@ def build_sfx_audio_mix_graph(
 
     n_inputs = len(mix_labels)
     chains.append(
-        f"{''.join(mix_labels)}amix=inputs={n_inputs}:duration=first:dropout_transition=0:normalize=0[aout]"
+        f"{''.join(mix_labels)}amix=inputs={n_inputs}:duration=first:dropout_transition=0:normalize=0,"
+        # Avoid automatic make-up gain and compensate the lookahead delay.
+        "alimiter=limit=0.79:attack=5:release=80:level=0:latency=1[aout]"
     )
     return extra_inputs, ";".join(chains), "[aout]"

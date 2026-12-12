@@ -36,6 +36,8 @@ class EditorialMasterStyle:
     sfx_gain_db: float
     subtitle_font_weight: int
     subtitle_letter_spacing: str
+    display_weight: int
+    display_tracking: str
 
 
 EDITORIAL_MASTER_STYLES: dict[EditorialMasterId, EditorialMasterStyle] = {
@@ -51,8 +53,10 @@ EDITORIAL_MASTER_STYLES: dict[EditorialMasterId, EditorialMasterStyle] = {
         mono_font="var(--font-editorial-mono)",
         gsap_ease="power3.out",
         sfx_gain_db=-20.5,
-        subtitle_font_weight=600,
-        subtitle_letter_spacing="0.02em",
+        subtitle_font_weight=580,
+        subtitle_letter_spacing=".004em",
+        display_weight=800,
+        display_tracking="-.025em",
     ),
     "keynote-minimal": EditorialMasterStyle(
         style_id="keynote-minimal",
@@ -61,13 +65,15 @@ EDITORIAL_MASTER_STYLES: dict[EditorialMasterId, EditorialMasterStyle] = {
         accent_dark_ink_hex="#1D5B9E",
         ink_light="#FAFAFC",
         ink_dark="#111318",
-        display_font="var(--font-editorial-serif)",
+        display_font="var(--font-editorial-sans)",
         body_font="var(--font-editorial-sans)",
         mono_font="var(--font-editorial-mono)",
-        gsap_ease="power3.out",
+        gsap_ease="expo.out",
         sfx_gain_db=-21.0,
-        subtitle_font_weight=500,
-        subtitle_letter_spacing="0.01em",
+        subtitle_font_weight=560,
+        subtitle_letter_spacing="-.012em",
+        display_weight=680,
+        display_tracking="-.052em",
     ),
     "finance-documentary": EditorialMasterStyle(
         style_id="finance-documentary",
@@ -82,7 +88,9 @@ EDITORIAL_MASTER_STYLES: dict[EditorialMasterId, EditorialMasterStyle] = {
         gsap_ease="power2.out",
         sfx_gain_db=-20.0,
         subtitle_font_weight=600,
-        subtitle_letter_spacing="0.015em",
+        subtitle_letter_spacing="0em",
+        display_weight=750,
+        display_tracking="-.035em",
     ),
     "creator-punch": EditorialMasterStyle(
         style_id="creator-punch",
@@ -91,13 +99,15 @@ EDITORIAL_MASTER_STYLES: dict[EditorialMasterId, EditorialMasterStyle] = {
         accent_dark_ink_hex="#B53726",
         ink_light="#FFFFFF",
         ink_dark="#141418",
-        display_font="var(--font-editorial-serif)",
+        display_font="var(--font-editorial-sans)",
         body_font="var(--font-editorial-sans)",
         mono_font="var(--font-editorial-mono)",
         gsap_ease="power4.out",
         sfx_gain_db=-19.5,
-        subtitle_font_weight=700,
-        subtitle_letter_spacing="0.02em",
+        subtitle_font_weight=650,
+        subtitle_letter_spacing=".008em",
+        display_weight=860,
+        display_tracking="-.023em",
     ),
 }
 
@@ -124,10 +134,13 @@ def resolve_editorial_master_style(
 
 def render_editorial_master_css(style: EditorialMasterStyle, *, is_vertical: bool) -> str:
     """Emit CSS token overrides and unified frameless editorial subtitle styling."""
-    sub_size = 24 if is_vertical else 28
-    sub_sec_size = 15 if is_vertical else 17
+    sub_size = 30 if is_vertical else 29
+    sub_sec_size = 19 if is_vertical else 18
     return f"""
   :root {{
+    --ed-display: {style.display_font};
+    --ed-weight: {style.display_weight};
+    --ed-tracking: {style.display_tracking};
     --ac-accent: {style.accent_hex};
     --ac-accent-dark-ink: {style.accent_dark_ink_hex};
     --ac-ed-ink-light: {style.ink_light};
@@ -137,7 +150,11 @@ def render_editorial_master_css(style: EditorialMasterStyle, *, is_vertical: boo
   /* Unified frameless editorial subtitle — ZERO neon border, ZERO opaque pill box */
   .subtitle-pill.ed-frameless {{
     max-width: {'90%' if is_vertical else '84%'};
-    padding: 6px 14px;
+    padding: 4px 10px;
+    text-wrap: balance;
+    font-kerning: normal;
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
@@ -146,16 +163,22 @@ def render_editorial_master_css(style: EditorialMasterStyle, *, is_vertical: boo
     font-size: {sub_size}px;
     font-weight: {style.subtitle_font_weight};
     letter-spacing: {style.subtitle_letter_spacing};
-    line-height: 1.32;
+    line-height: 1.25;
     color: {style.ink_light};
     text-align: center;
-    text-shadow:
-      0 2px 16px rgba(0, 0, 0, 0.92),
-      0 1px 4px rgba(0, 0, 0, 0.96),
-      0 0 28px rgba(0, 0, 0, 0.55);
+    text-shadow: 0 1px 2px #080d16fa, 0 2px 6px #080d16df, 0 1px 13px #080d1690;
+    -webkit-text-stroke: .065em #101318c9;
+    paint-order: stroke fill;
     opacity: 0;
   }}
+  .subtitle-pill.ed-frameless.dark-ink {{
+    color: {style.ink_dark};
+    text-shadow: 0 1px 3px #ffffffa6;
+    -webkit-text-stroke: 0;
+  }}
+  .subtitle-pill.ed-frameless.dark-ink .hl {{ color: {style.accent_dark_ink_hex}; }}
   .subtitle-pill.ed-frameless .sub-secondary {{
+    display: block;
     font-size: {sub_sec_size}px;
     font-weight: 400;
     opacity: 0.84;
