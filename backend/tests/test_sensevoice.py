@@ -369,7 +369,7 @@ def test_timeout_keeps_bounded_local_dependency_log_and_releases_state(tmp_path,
         kwargs["timeout"] = 3  # Allow interpreter startup on cold Windows CI.
         return real_run(child, **kwargs)
     monkeypatch.setattr(runtime.subprocess, "run", bounded_child)
-    caplog.set_level("ERROR", logger=runtime.__name__)
+    caplog.set_level("WARNING", logger=runtime.__name__)
     expected = RuntimeError if stage == "pip" else subprocess.TimeoutExpired
     with pytest.raises(expected):
         if stage == "pip": runtime.prepare()
@@ -461,7 +461,7 @@ def test_worker_silent_crash_records_exit_code_locally(monkeypatch, tmp_path, ca
     def failed(command, **kwargs):
         return SimpleNamespace(returncode=3221225477)
     monkeypatch.setattr(runtime.subprocess, "run", failed)
-    caplog.set_level("ERROR", logger=runtime.__name__)
+    caplog.set_level("WARNING", logger=runtime.__name__)
     with pytest.raises(RuntimeError, match="SenseVoice"):
         runtime.worker("prepare", tmp_path / "result.json", timeout=5)
     assert "exit=3221225477" in caplog.text

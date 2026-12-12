@@ -316,7 +316,7 @@ def _end_sentry(real_init):
     real_init(dsn="")
 
 
-def test_three_sources_that_fail_the_network_report_once(monkeypatch, tmp_path):
+def test_three_sources_that_fail_the_network_do_not_report_to_sentry(monkeypatch, tmp_path):
     events, real_init = _sentry(monkeypatch)
 
     def drop(**kwargs):
@@ -343,12 +343,7 @@ def test_three_sources_that_fail_the_network_report_once(monkeypatch, tmp_path):
         manager._download_blocking("base")
         sentry_sdk.flush()
         assert manager.get_model_info("base").status == ModelStatus.ERROR
-        assert len(events) == 1, f"one final report, got {len(events)}"
-        tags = events[0].get("tags", {})
-        assert tags.get("phase") == "model_download" and tags.get("error_code") == "network", tags
-        text = str(events[0])
-        for leaked in ("huggingface.co", "secret", "token", str(tmp_path)):
-            assert leaked not in text, leaked
+        assert len(events) == 0, f"expected network failure should not spam Sentry, got {len(events)}"
     finally:
         _end_sentry(real_init)
 

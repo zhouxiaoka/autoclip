@@ -393,11 +393,16 @@ def verify_cookie(raw: str, session: requests.Session | None = None) -> dict[str
     """向 B 站 nav 接口确认登录态，返回昵称。不把 cookie 写进日志。"""
     parsed = parse_cookie(raw)
     header = cookie_header(parsed)
-    resp = (session or requests.Session()).get(
-        "https://api.bilibili.com/x/web-interface/nav",
-        headers=_headers(header, {"Referer": "https://www.bilibili.com/"}),
-        timeout=15,
-    )
+    try:
+        resp = (session or requests.Session()).get(
+            "https://api.bilibili.com/x/web-interface/nav",
+            headers=_headers(header, {"Referer": "https://www.bilibili.com/"}),
+            timeout=15,
+        )
+    except requests.exceptions.SSLError:
+        raise BilibiliError("连接 B 站 TLS/SSL 证书校验失败，请检查系统代理或网络环境后重试", 502) from None
+    except requests.RequestException:
+        raise BilibiliError("无法连接 B 站接口，请检查网络或代理设置后重试", 502) from None
     data = _json_body(resp, "校验 Cookie")
     info = data.get("data") if isinstance(data.get("data"), dict) else {}
     if data.get("code") != 0 or not info.get("isLogin"):
