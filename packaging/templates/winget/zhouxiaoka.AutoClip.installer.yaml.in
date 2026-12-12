@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+
+PackageIdentifier: zhouxiaoka.AutoClip
+PackageVersion: '@VERSION@'
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+InstallerSwitches:
+  Silent: /S
+  SilentWithProgress: /S
+UpgradeBehavior: install
+AppsAndFeaturesEntries:
+  - DisplayName: AutoClip Desktop
+    Publisher: autoclip
+Installers:
+  - Architecture: x64
+    InstallerUrl: @EXE_URL@
+    InstallerSha256: '@EXE_SHA@'
+ManifestType: installer
+ManifestVersion: 1.6.0

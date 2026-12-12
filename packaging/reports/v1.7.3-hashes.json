@@ -1,0 +1,29 @@
+{
+  "tag": "v1.7.3",
+  "source_commit": "779fc7f513be414a678463d1be82961cf2bae68e",
+  "release_id": 477156011,
+  "published_at": "2026-12-10T19:00:28Z",
+  "build_run_id": 48616996201,
+  "provenance_sha256": "3ea2391015ebb0ccd21966efbed2465c52aa62d8880429d504e79d2e7d17e4a4",
+  "assets": {
+    "AutoClip.Desktop_1.7.3_aarch64.dmg": {
+      "url": "https://github.com/zhouxiaoka/autoclip/releases/download/v1.7.3/AutoClip.Desktop_1.7.3_aarch64.dmg",
+      "bytes": 204928201,
+      "sha256": "46b896240d04aa8599bbbfde94755163aabe38a060aca00c2a738ea3c3089118",
+      "file_sha256_verified": true
+    },
+    "AutoClip.Desktop_1.7.3_x64-setup.exe": {
+      "url": "https://github.com/zhouxiaoka/autoclip/releases/download/v1.7.3/AutoClip.Desktop_1.7.3_x64-setup.exe",
+      "bytes": 213366197,
+      "sha256": "2d68d780a89d74de09d946bfdc7bffc0baff8ba972ae860f55af57a01d3b5750",
+      "file_sha256_verified": true
+    }
+  },
+  "manifests": {
+    "homebrew/autoclip.rb": "4efd250832645f90e2dde3db6e61a81a247b9773d055a644bfcbe51abc120a86",
+    "winget/zhouxiaoka.AutoClip.yaml": "4c424305b7a910890353e0675cb41b194ac04ff3ad30e28a2e0f67e4169d2e86",
+    "winget/zhouxiaoka.AutoClip.installer.yaml": "82be40210686f1c85ab95cfd2877b91f216aa60f1584407ef2ff206360e90332",
+    "winget/zhouxiaoka.AutoClip.locale.en-US.yaml": "bbbd011ee1e9577e53eb2a70a3e44e619ee5a1db8fae9f11f60ab764538474d0",
+    "winget/zhouxiaoka.AutoClip.locale.zh-CN.yaml": "c0fb8cf2b620693db5df8a67a95349bcebc8eef6ae5c983692567d3ac8914caf"
+  }
+}
