@@ -29,9 +29,12 @@ from backend.services.studio.automotion.v11.editorial_fonts import (
 )
 from backend.services.studio.automotion.v11.editorial_recipes import (
     RegionLuminance,
+    build_beat_zoom_filter,
     evaluate_behind_head_gate,
     evaluate_negative_space_gate,
+    measure_matte_fg_coverage,
     measure_region_luminance,
+    plan_v12_beats_with_llm,
     render_back_masthead_html,
     resolve_contrast_mode,
 )
@@ -554,6 +557,10 @@ class AutoMotionV11Engine:
         speaker_name: str = "",
         speaker_role: str = "",
         use_editorial_recipes: bool = True,
+        enable_beat_zoom: bool = True,
+        openai_key: str = "",
+        openai_base: str = "https://api.openai.com/v1",
+        gemini_key: str = "",
         **_: Any,
     ) -> AutoMotionV11RunResult:
         del language, render_timeline_sheet
@@ -605,16 +612,144 @@ class AutoMotionV11Engine:
         if beats is not None:
             planned_beats = beats
         elif use_editorial_recipes:
-            planned_beats = plan_v12_editorial_beats(
-                cues,
-                duration_sec=dur,
-                title=title,
-                speaker_name=speaker_name,
-                speaker_role=speaker_role,
-                luminance=luminance,
-                median_face_cx=median_face_cx,
-                matte_available=matte_ready,
+            llm_raw = (
+                plan_v12_beats_with_llm(
+                    cues,
+                    duration_sec=dur,
+                    title=title,
+                    creator=speaker_name,
+                    scenario=speaker_role,
+                    aspect=aspect,
+                    luminance=luminance,
+                    median_face_cx=median_face_cx,
+                    matte_available=matte_ready,
+                    openai_key=openai_key,
+                    openai_base=openai_base,
+                    gemini_key=gemini_key,
+                )
+                if (openai_key or gemini_key) and cues
+                else None
             )
+            if llm_raw:
+                lum = luminance or RegionLuminance()
+                top_contrast = resolve_contrast_mode(lum.top_band, allow_dark_ink=True)
+                neg_side, _ = evaluate_negative_space_gate(face_cx=median_face_cx, luminance=lum)
+                converted: list[OverlayBeat] = []
+                for idx, item in enumerate(llm_raw[:5]):
+                    kind = str(item.get("kind") or "")
+                    bs = max(0.3, min(dur - 2.6, float(item.get("start", 0.5))))
+                    be = min(dur - 0.5, max(bs + 3.0, float(item.get("end", bs + 3.8))))
+                    if be - bs < 2.2:
+                        continue
+                    if kind == "negative_space_title" and neg_side is None:
+                        kind = "borderless_editorial_qa"
+                    if kind == "behind_head_masthead":
+                        mt = str(item.get("masthead") or title or "")[:12]
+                        converted.append(
+                            OverlayBeat(
+                                beat_id=f"llm_bh_{idx}",
+                                kind="behind_head_masthead",
+                                start=round(bs, 2),
+                                end=round(be, 2),
+                                kicker=str(item.get("issue") or "NO. 01 · EDITORIAL")[:28],
+                                title=mt,
+                                payload={
+                                    "masthead": mt,
+                                    "issue": str(item.get("issue") or "NO. 01 · EDITORIAL")[:28],
+                                    "contrast_mode": top_contrast,
+                                },
+                            )
+                        )
+                    elif kind == "editorial_lower_third":
+                        converted.append(
+                            OverlayBeat(
+                                beat_id=f"llm_lt_{idx}",
+                                kind="editorial_lower_third",
+                                start=round(bs, 2),
+                                end=round(be, 2),
+                                kicker=str(item.get("role") or speaker_role)[:36],
+                                title=str(item.get("name") or speaker_name)[:28],
+                                payload={
+                                    "name": str(item.get("name") or speaker_name)[:28],
+                                    "role": str(item.get("role") or speaker_role)[:36],
+                                    "contrast_mode": resolve_contrast_mode(lum.bottom_band, allow_dark_ink=True),
+                                },
+                            )
+                        )
+                    elif kind == "hero_stat_tabular":
+                        raw_tv = item.get("target_value", 0)
+                        m_num = re.search(r"-?\d+(?:\.\d+)?", str(raw_tv if raw_tv is not None else ""))
+                        tv_val = float(m_num.group(0)) if m_num else 0.0
+                        side = neg_side or "right"
+                        s_lum = lum.right_zone if side == "right" else lum.left_zone
+                        converted.append(
+                            OverlayBeat(
+                                beat_id=f"llm_stat_{idx}",
+                                kind="hero_stat_tabular",
+                                start=round(bs, 2),
+                                end=round(be, 2),
+                                kicker="",
+                                title=str(item.get("label") or title)[:24],
+                                payload={
+                                    "target_value": tv_val,
+                                    "prefix": str(item.get("prefix") or "")[:6],
+                                    "suffix": str(item.get("suffix") or "")[:8],
+                                    "decimals": int(item.get("decimals", 0) or 0),
+                                    "label": str(item.get("label") or title)[:24],
+                                    "note": str(item.get("note") or "")[:36],
+                                    "side": side,
+                                    "contrast_mode": resolve_contrast_mode(s_lum, allow_dark_ink=True),
+                                },
+                            )
+                        )
+                    elif kind == "negative_space_title" and neg_side is not None:
+                        z_lum = lum.right_zone if neg_side == "right" else lum.left_zone
+                        converted.append(
+                            OverlayBeat(
+                                beat_id=f"llm_neg_{idx}",
+                                kind="negative_space_title",
+                                start=round(bs, 2),
+                                end=round(be, 2),
+                                kicker=str(item.get("kicker") or "KEY IDEA")[:24],
+                                title=str(item.get("headline") or title)[:20],
+                                payload={
+                                    "kicker": str(item.get("kicker") or "KEY IDEA")[:24],
+                                    "headline": str(item.get("headline") or title)[:20],
+                                    "sub": str(item.get("sub") or "")[:36],
+                                    "side": neg_side,
+                                    "contrast_mode": resolve_contrast_mode(z_lum, allow_dark_ink=True),
+                                },
+                            )
+                        )
+                    else:
+                        converted.append(
+                            OverlayBeat(
+                                beat_id=f"llm_qa_{idx}",
+                                kind="borderless_editorial_qa",
+                                start=round(bs, 2),
+                                end=round(be, 2),
+                                kicker=str(item.get("kicker") or "")[:24],
+                                title=str(item.get("question") or item.get("headline") or title)[:36],
+                                payload={
+                                    "kicker": str(item.get("kicker") or "")[:24],
+                                    "question": str(item.get("question") or item.get("headline") or title)[:36],
+                                    "sub": str(item.get("sub") or "")[:44],
+                                    "contrast_mode": top_contrast,
+                                },
+                            )
+                        )
+                planned_beats = tuple(sorted(converted, key=lambda b: b.start))
+            else:
+                planned_beats = plan_v12_editorial_beats(
+                    cues,
+                    duration_sec=dur,
+                    title=title,
+                    speaker_name=speaker_name,
+                    speaker_role=speaker_role,
+                    luminance=luminance,
+                    median_face_cx=median_face_cx,
+                    matte_available=matte_ready,
+                )
         else:
             planned_beats = plan_v11_beats_from_cues(cues, duration_sec=dur, title=title)
 
@@ -647,6 +782,73 @@ class AutoMotionV11Engine:
                 placement_windows=placements,
                 fallback_reason="runtime_missing",
             )
+
+        # Optional 3-layer behind-head matte compositing for `behind_head_masthead` beats.
+        # Compute matte BEFORE rendering front HTML so if matte fails or has no person silhouette,
+        # we cleanly convert `behind_head_masthead` -> `borderless_editorial_qa` (zero orphan issue tags!).
+        behind_head_beats = [b for b in safe_beats if b.kind == "behind_head_masthead"]
+        back_mov: Path | None = None
+        matte_mp4: Path | None = None
+        matte_dur = 0.0
+        if behind_head_beats and active_pip is None:
+            try:
+                from backend.services.studio import subject_matte
+                if subject_matte.available():
+                    matte_dur = min(dur, max(b.end for b in behind_head_beats) + 0.5)
+                    mw, mh = (270, 480) if h > w else (480, 270)
+                    matte_dest = resolved_work / "v12_subject_matte.mp4"
+                    cand_matte = subject_matte.generate_scene_matte(
+                        src,
+                        start=0.0,
+                        duration=matte_dur,
+                        picture_filter=f"[0:v]scale={w}:{h}[pic]",
+                        picture_label="pic",
+                        fps=render_fps,
+                        dest=matte_dest,
+                        work_w=mw,
+                        work_h=mh,
+                    )
+                    if cand_matte is not None and cand_matte.is_file():
+                        fg_cov = measure_matte_fg_coverage(
+                            cand_matte,
+                            sample_sec=min(matte_dur * 0.5, behind_head_beats[0].start + 1.0),
+                        )
+                        ok_cov, _ = evaluate_behind_head_gate(
+                            matte_available=True,
+                            fg_coverage=fg_cov,
+                            top_luminance=(luminance.top_band if luminance else 0.28),
+                        )
+                        if ok_cov:
+                            matte_mp4 = cand_matte
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("v12 behind-head matte skipped (%s)", type(exc).__name__)
+                matte_mp4 = None
+
+        if behind_head_beats and matte_mp4 is None:
+            # Never leave an orphan NO. 01 tag without the masthead — upgrade to borderless_editorial_qa
+            downgraded: list[OverlayBeat] = []
+            for b in safe_beats:
+                if b.kind == "behind_head_masthead":
+                    p = dict(b.payload or {})
+                    downgraded.append(
+                        OverlayBeat(
+                            beat_id=b.beat_id,
+                            kind="borderless_editorial_qa",
+                            start=b.start,
+                            end=b.end,
+                            kicker=str(p.get("issue") or b.kicker or "EDITORIAL"),
+                            title=str(p.get("masthead") or b.title),
+                            payload={
+                                "kicker": str(p.get("issue") or b.kicker or "EDITORIAL"),
+                                "question": str(p.get("masthead") or b.title),
+                                "sub": "",
+                                "contrast_mode": p.get("contrast_mode", "light_on_dark"),
+                            },
+                        )
+                    )
+                else:
+                    downgraded.append(b)
+            safe_beats = tuple(downgraded)
 
         scene = HtmlOverlayScene(
             chapter_label="",
@@ -681,51 +883,37 @@ class AutoMotionV11Engine:
                 duration_sec=dur,
                 approved_artifacts=[],
                 placement_windows=placements,
+                clean_breathe_ratio=breathe_ratio,
                 fallback_reason="runtime_missing",
             )
 
-        # Optional 3-layer behind-head matte compositing for `behind_head_masthead` beats
-        has_behind_head = any(b.kind == "behind_head_masthead" for b in safe_beats)
-        back_mov: Path | None = None
-        matte_mp4: Path | None = None
-        if has_behind_head and active_pip is None:
-            try:
-                from backend.services.studio import subject_matte
-                if subject_matte.available():
-                    matte_dest = resolved_work / "v12_subject_matte.mp4"
-                    matte_mp4 = subject_matte.generate_scene_matte(
-                        src,
-                        picture_filter=f"scale={w}:{h}",
-                        picture_label="0:v",
-                        fps=render_fps,
-                        dest=matte_dest,
-                    )
-                    if matte_mp4 is not None and matte_mp4.is_file():
-                        back_html = resolved_work / "v12_back_masthead.html"
-                        back_html.write_text(
-                            render_back_masthead_html(
-                                safe_beats,
-                                width=overlay_w,
-                                height=overlay_h,
-                                gsap_src=gsap_path.resolve().as_uri(),
-                                font_face_css=build_editorial_font_face_css(),
-                            ),
-                            encoding="utf-8",
-                        )
-                        back_mov = render_html_to_alpha_mov(
-                            back_html,
-                            resolved_work / "v12_back_alpha.mov",
-                            dur,
-                            width=overlay_w,
-                            height=overlay_h,
-                            fps=render_fps,
-                        )
-            except Exception as exc:  # noqa: BLE001
-                logger.debug("v12 behind-head matte skipped (%s); degrading cleanly", type(exc).__name__)
-                back_mov = None
-                matte_mp4 = None
+        if matte_mp4 is not None and any(b.kind == "behind_head_masthead" for b in safe_beats):
+            back_html = resolved_work / "v12_back_masthead.html"
+            back_html.write_text(
+                render_back_masthead_html(
+                    safe_beats,
+                    width=overlay_w,
+                    height=overlay_h,
+                    gsap_src=gsap_path.resolve().as_uri(),
+                    font_face_css=build_editorial_font_face_css(),
+                ),
+                encoding="utf-8",
+            )
+            back_mov = render_html_to_alpha_mov(
+                back_html,
+                resolved_work / "v12_back_alpha.mov",
+                matte_dur,
+                width=overlay_w,
+                height=overlay_h,
+                fps=render_fps,
+            )
 
-        # Composite transparent HTML/GSAP overlay onto the source clip (or 9:16 PiP split base)
+        # Composite transparent HTML/GSAP overlay onto the source clip (with beat-synced zoom + 3-layer matte)
+        zoom_vf = (
+            build_beat_zoom_filter(w, h, safe_beats, max_zoom=0.06)
+            if (enable_beat_zoom and use_editorial_recipes and active_pip is None)
+            else None
+        )
         ffmpeg_inputs = ["-i", str(src), "-i", str(rendered_mov)]
         if active_pip is not None:
             out_w, out_h = 1080, 1920
@@ -737,19 +925,25 @@ class AutoMotionV11Engine:
             )
         elif back_mov is not None and matte_mp4 is not None:
             ffmpeg_inputs += ["-i", str(back_mov), "-i", str(matte_mp4)]
+            base_chain = f"[0:v]{zoom_vf}[vbase]" if zoom_vf else "[0:v]null[vbase]"
+            matte_zoom = f",{zoom_vf}" if zoom_vf else ""
             fc = (
-                f"[0:v]split=2[bg0][fg0];"
+                f"{base_chain};"
+                f"[vbase]split=2[bg0][fg0];"
                 f"[2:v]scale={w}:{h}:flags=lanczos[back_ov];"
-                f"[bg0][back_ov]overlay=0:0:shortest=1[bg_with_mast];"
-                f"[3:v]scale={w}:{h}:flags=bilinear,format=gray[m_gray];"
+                f"[bg0][back_ov]overlay=0:0:eof_action=pass[bg_with_mast];"
+                f"[3:v]scale={w}:{h}:flags=bilinear,format=gray{matte_zoom},"
+                f"tpad=stop_duration={max(1.0, dur - matte_dur + 1.0):.2f}:stop_mode=add:color=black[m_gray];"
                 f"[bg_with_mast][fg0][m_gray]maskedmerge[mid];"
                 f"[1:v]scale={w}:{h}:flags=lanczos[front_ov];"
                 f"[mid][front_ov]overlay=0:0:shortest=1[vout]"
             )
         else:
+            base_chain = f"[0:v]{zoom_vf}[vbase]" if zoom_vf else "[0:v]null[vbase]"
             fc = (
+                f"{base_chain};"
                 f"[1:v]scale={w}:{h}:flags=lanczos[ov];"
-                f"[0:v][ov]overlay=0:0:shortest=1[vout]"
+                f"[vbase][ov]overlay=0:0:shortest=1[vout]"
             )
         subprocess.run(
             [

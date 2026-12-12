@@ -1,19 +1,21 @@
 """AutoMotion v12 Pure-Editorial High-Taste Recipes (Zero ClipArt, Zero PPT Cards).
 
-Implements the 4 Visual-Radar-grounded editorial recipes + luminance/contrast
-and Silence > Slop gating:
+Implements the 4 Visual-Radar-grounded editorial recipes + luminance/contrast,
+3-layer ONNX portrait matte coverage check, smooth beat-synced camera zoom,
+and real cloud LLM Editorial Director:
 1. `behind_head_masthead` (V3 老陳影像研究室): 3-layer depth masthead behind
-   portrait matte + tiny JetBrains Mono issue/chapter index; degrades to
-   `clean_breathe` when matte confidence or top-band contrast fails.
-2. `borderless_editorial_qa` (V5 Salone & V1 Ali Abdaal): 100% borderless
-   Instrument Serif + Noto Serif SC headline/question + Inter/Noto Sans SC
-   subline with dynamic bright-background gradient vignette (zero solid boxes).
-3. `hero_stat_tabular` (H5 何同学 & Apple/Jitter): borderless JetBrains Mono
-   `tabular-nums` hero metric counter + 1 concise label (zero SVG clipart).
+   portrait matte (75–85% viewport width, intersecting head silhouette) + tiny
+   JetBrains Mono issue index; auto-downgrades to `borderless_editorial_qa`
+   when matte coverage fails (never leaves an orphan issue tag).
+2. `borderless_editorial_qa` (V5 Salone & V1 Ali Abdaal): bold borderless
+   Instrument Serif + Noto Serif SC display typography + soft cinematic focus
+   gradient + GSAP clip-path mask reveal (zero solid boxes).
+3. `hero_stat_tabular` (H5 何同学 & Apple/Jitter): centerpiece JetBrains Mono
+   `tabular-nums` hero metric (110–126px) + accent hairline + crisp label
+   (zero SVG clipart).
 4. `negative_space_title` + `editorial_lower_third` (H2 Linksphotograph &
-   H4 Johnny Harris): face-bbox-gated negative-space typography (actively
-   declines when speaker is centered -> `clean_breathe`) + minimalist
-   editorial identity plate.
+   H4 Johnny Harris): face-bbox-gated negative-space serif typography +
+   minimalist documentary identity plate.
 
 Strict portable-Python contract: pure stdlib + ffmpeg CLI only (zero top-level
 cv2/numpy/PIL/playwright imports).
@@ -22,10 +24,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import html as html_lib
+import json
 import logging
 from pathlib import Path
 import subprocess
 from typing import Any, Literal
+import urllib.request
 
 from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
@@ -37,6 +41,15 @@ EDITORIAL_RECIPE_KINDS: tuple[str, ...] = (
     "hero_stat_tabular",
     "negative_space_title",
     "editorial_lower_third",
+)
+
+ZOOM_ELIGIBLE_KINDS: frozenset[str] = frozenset(
+    {
+        "behind_head_masthead",
+        "borderless_editorial_qa",
+        "hero_stat_tabular",
+        "negative_space_title",
+    }
 )
 
 ContrastMode = Literal["light_on_dark", "dark_on_light", "light_with_scrim"]
@@ -57,12 +70,9 @@ class RegionLuminance:
 def measure_region_luminance(
     video_path: Path | str,
     *,
-    sample_times: tuple[float, ...] = (1.5, 4.5, 8.0),
+    sample_times: tuple[float, ...] = (1.5, 6.0, 14.0),
 ) -> RegionLuminance:
-    """Sample lightweight 32x18 RGB frames via ffmpeg to estimate zone luminance.
-
-    Returns safe dark-background defaults if ffmpeg fails so callers never crash.
-    """
+    """Sample lightweight 32x18 RGB frames via ffmpeg to estimate zone luminance."""
     src = Path(video_path)
     if not src.is_file():
         return RegionLuminance(sampled=False)
@@ -104,7 +114,6 @@ def measure_region_luminance(
             row_off = y * w * 3
             for x in range(w):
                 idx = row_off + x * 3
-                # ITU-R BT.709 relative luminance normalized to [0, 1]
                 lum = (0.2126 * buf[idx] + 0.7152 * buf[idx + 1] + 0.0722 * buf[idx + 2]) / 255.0
                 all_vals.append(lum)
                 if y < 6:
@@ -132,12 +141,44 @@ def measure_region_luminance(
     )
 
 
+def measure_matte_fg_coverage(matte_mp4: Path | str, *, sample_sec: float = 1.5) -> float | None:
+    """Measure mean foreground person mask ratio `in [0.0, 1.0]` from a grayscale matte MP4."""
+    src = Path(matte_mp4)
+    if not src.is_file():
+        return None
+    w, h = 32, 32
+    try:
+        proc = subprocess.run(
+            [
+                get_ffmpeg_path(),
+                "-v", "error",
+                "-ss", f"{max(0.0, float(sample_sec)):.2f}",
+                "-i", str(src),
+                "-frames:v", "1",
+                "-vf", f"scale={w}:{h}",
+                "-f", "rawvideo",
+                "-pix_fmt", "gray",
+                "-",
+            ],
+            capture_output=True,
+            check=False,
+            timeout=8,
+        )
+        buf = proc.stdout
+        if proc.returncode != 0 or len(buf) < w * h:
+            return None
+        fg = sum(1 for px in buf[: w * h] if px >= 128)
+        return round(fg / float(w * h), 4)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def resolve_contrast_mode(luminance: float, *, allow_dark_ink: bool = True) -> ContrastMode:
     """Choose adaptive typography contrast mode from measured zone luminance."""
     lum = max(0.0, min(1.0, float(luminance)))
     if lum < 0.50:
         return "light_on_dark"
-    if allow_dark_ink and lum >= 0.74:
+    if allow_dark_ink and lum >= 0.72:
         return "dark_on_light"
     return "light_with_scrim"
 
@@ -184,17 +225,180 @@ def evaluate_negative_space_gate(
     return side, "ok"
 
 
+def build_beat_zoom_filter(
+    width: int,
+    height: int,
+    beats: tuple[Any, ...],
+    *,
+    max_zoom: float = 0.06,
+) -> str | None:
+    """Build a smooth per-frame FFmpeg camera push-in (`1.00 -> 1.06`) synced to editorial beats.
+
+    Uses a raised-cosine/sine pulse `sin(PI * (t - s) / dur)` over each major beat so the
+    footage gently breathes in during key moments and settles back cleanly during `clean_breathe`.
+    """
+    pulses: list[str] = []
+    for b in beats:
+        if getattr(b, "kind", "") not in ZOOM_ELIGIBLE_KINDS:
+            continue
+        s = float(b.start)
+        e = float(b.end)
+        dur = e - s
+        if dur < 1.5:
+            continue
+        pulses.append(f"if(between(t\\,{s:.2f}\\,{e:.2f})\\,{max_zoom:.3f}*sin(PI*(t-{s:.2f})/{dur:.2f})\\,0)")
+    if not pulses:
+        return None
+    zoom_expr = "1+" + "+".join(pulses)
+    # Per-frame smooth scale + center crop (even dimensions guaranteed via trunc(.../2)*2)
+    return (
+        f"scale=w='trunc({width}*({zoom_expr})/2)*2':h='trunc({height}*({zoom_expr})/2)*2':eval=frame:flags=bilinear,"
+        f"crop={width}:{height}:(iw-{width})/2:(ih-{height})/2"
+    )
+
+
+def plan_v12_beats_with_llm(
+    cues: list[Any],
+    *,
+    duration_sec: float,
+    title: str = "",
+    creator: str = "",
+    scenario: str = "",
+    aspect: Literal["16:9", "9:16"] = "16:9",
+    luminance: RegionLuminance | None = None,
+    median_face_cx: float | None = None,
+    matte_available: bool = False,
+    openai_key: str = "",
+    openai_base: str = "https://api.openai.com/v1",
+    gemini_key: str = "",
+) -> list[dict[str, Any]] | None:
+    """Ask a top cloud LLM (OpenAI / Gemini) to direct 3–5 high-impact editorial beats.
+
+    Grounded 100% in the real ASR transcript so every quote, figure, and title is authentic
+    and timed to the spoken moment. Returns normalized beat dicts or None on failure.
+    """
+    if not cues or duration_sec < 8.0 or (not openai_key and not gemini_key):
+        return None
+
+    transcript_lines = "\n".join(
+        f"[{c.start:.1f}s - {c.end:.1f}s] {c.text}" for c in cues[:80]
+    )
+    lum = luminance or RegionLuminance()
+    face_hint = (
+        "centered (avoid left/right side text, prefer top/bottom or behind_head_masthead)"
+        if (median_face_cx is not None and 0.44 <= median_face_cx <= 0.56)
+        else (
+            "on LEFT (RIGHT side is open negative space)"
+            if (median_face_cx is not None and median_face_cx < 0.44)
+            else "on RIGHT (LEFT side is open negative space)"
+            if (median_face_cx is not None and median_face_cx > 0.56)
+            else "unknown"
+        )
+    )
+    prompt = f"""You are an award-winning editorial motion director (Apple Keynote, Johnny Harris, Salone del Mobile, 老陳影像研究室).
+Plan 3 to 5 bold, non-overlapping editorial visual beats for this {duration_sec:.1f}s ({aspect}) video clip so that 45%-65% of the runtime has unmistakable, high-taste editorial typography while preserving breathing room.
+
+VIDEO CONTEXT:
+- Title: {title}
+- Creator/Speaker: {creator} ({scenario})
+- Speaker face position: {face_hint}
+- Portrait matte available for behind_head_masthead: {matte_available}
+- Background luminance (0=dark, 1=bright): top={lum.top_band:.2f}, left={lum.left_zone:.2f}, right={lum.right_zone:.2f}
+
+REAL ASR TRANSCRIPT:
+{transcript_lines}
+
+ALLOWED RECIPE KINDS (strictly ZERO ClipArt, ZERO boxes):
+1. "behind_head_masthead": Giant 2-6 char/word bold editorial masthead behind the speaker's head (ONLY at opening 0.4s-4.2s, ONLY if portrait matte available). Fields: masthead (2-6 Chinese chars or 1-2 short English words, punchy!), issue (e.g. "NO. 01 · EDITORIAL").
+2. "editorial_lower_third": Minimalist documentary speaker/source plate (duration 3.2-4.2s, near opening). Fields: name, role.
+3. "hero_stat_tabular": Giant centerpiece tabular-nums number (ONLY when transcript actually mentions a real number/percentage/count/year/price!). Fields: target_value (number), prefix (e.g. "$" or ""), suffix (e.g. "%", "点", "x", "亿"), decimals (0 or 1), label (concise 4-14 chars), note (short 6-18 chars context, DIFFERENT from label).
+4. "borderless_editorial_qa": Bold borderless serif question or punchline statement (centered upper/mid editorial axis, 3.5-5.0s). Fields: kicker (optional short 2-3 word uppercase tag), question (punchy 6-22 chars verbatim or distilled from transcript), sub (optional 8-24 chars counterpoint/context).
+5. "negative_space_title": Bold serif keyword/thesis in open negative space (ONLY if speaker face is clearly left or right, NEVER if centered!). Fields: kicker, headline (4-12 chars), sub (6-18 chars).
+
+HARD RULES:
+- Return ONLY valid JSON: {{"beats": [...]}}
+- Every beat MUST have: kind, start (float), end (float), and its recipe fields.
+- Beats MUST NOT overlap in time (keep >= 0.6s gap between beats) and each beat duration MUST be 3.2s to 5.5s.
+- ALWAYS include a strong opening beat (0.4s-4.2s: behind_head_masthead if matte_available else borderless_editorial_qa) AND 2-3 distinct mid-clip visual peaks grounded in the transcript.
+- Match the language of the video (Chinese for Chinese videos, English for English videos).
+"""
+
+    raw_text = ""
+    if openai_key:
+        for model_name in ("gpt-4.1", "gpt-4o"):
+            try:
+                body = json.dumps(
+                    {
+                        "model": model_name,
+                        "temperature": 0.3,
+                        "response_format": {"type": "json_object"},
+                        "messages": [{"role": "user", "content": prompt}],
+                    }
+                ).encode("utf-8")
+                req = urllib.request.Request(
+                    f"{openai_base.rstrip('/')}/chat/completions",
+                    data=body,
+                    headers={
+                        "Authorization": f"Bearer {openai_key}",
+                        "Content-Type": "application/json",
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                raw_text = data["choices"][0]["message"]["content"]
+                if raw_text:
+                    break
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("LLM director OpenAI %s skipped (%s)", model_name, type(exc).__name__)
+
+    if not raw_text and gemini_key:
+        for model_name in ("gemini-2.5-pro", "gemini-2.5-flash"):
+            try:
+                body = json.dumps(
+                    {
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.3},
+                    }
+                ).encode("utf-8")
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
+                req = urllib.request.Request(
+                    url,
+                    data=body,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+                if raw_text:
+                    break
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("LLM director Gemini %s skipped (%s)", model_name, type(exc).__name__)
+
+    if not raw_text:
+        return None
+    try:
+        parsed = json.loads(raw_text)
+        beats_raw = parsed.get("beats") if isinstance(parsed, dict) else parsed
+        if isinstance(beats_raw, list) and beats_raw:
+            return [b for b in beats_raw if isinstance(b, dict) and b.get("kind") in EDITORIAL_RECIPE_KINDS]
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
 def render_editorial_recipe_css(*, is_vertical: bool) -> str:
-    """Pure editorial CSS for the 4 zero-ClipArt recipes (16:9 & 9:16 adaptive)."""
-    qa_title_sz = 36 if is_vertical else 44
-    qa_sub_sz = 16 if is_vertical else 18
-    stat_num_sz = 64 if is_vertical else 76
-    stat_label_sz = 17 if is_vertical else 19
-    neg_title_sz = 34 if is_vertical else 42
-    neg_sub_sz = 14 if is_vertical else 16
-    lt_name_sz = 22 if is_vertical else 24
-    lt_role_sz = 12 if is_vertical else 13
-    mast_sz = 92 if is_vertical else 118
+    """Bold, unmistakable pure-editorial CSS for the 4 zero-ClipArt recipes (16:9 & 9:16)."""
+    qa_title_sz = 46 if is_vertical else 56
+    qa_sub_sz = 19 if is_vertical else 22
+    stat_num_sz = 108 if is_vertical else 124
+    stat_label_sz = 23 if is_vertical else 26
+    neg_title_sz = 44 if is_vertical else 52
+    neg_sub_sz = 17 if is_vertical else 19
+    lt_name_sz = 26 if is_vertical else 28
+    lt_role_sz = 14 if is_vertical else 15
+    mast_sz = 136 if is_vertical else 164
 
     return f"""
   /* ===== AutoMotion v12 Editorial Recipes (Zero ClipArt, Zero PPT Boxes) ===== */
@@ -202,197 +406,213 @@ def render_editorial_recipe_css(*, is_vertical: bool) -> str:
     position: absolute;
     pointer-events: none;
     opacity: 0;
-    will-change: transform, opacity;
+    will-change: transform, opacity, clip-path;
+  }}
+  .ed-mask-line {{
+    display: block;
+    overflow: hidden;
+    clip-path: inset(100% 0% 0% 0%);
+    transform: translateY(24px);
+    will-change: clip-path, transform, opacity;
   }}
 
-  /* 1. borderless_editorial_qa (V5 Salone & V1 Ali Abdaal) */
+  /* 1. borderless_editorial_qa (V5 Salone & V1 Ali Abdaal — full-bleed seamless top vignette, ZERO box edges!) */
   .ed-qa {{
-    left: {'7%' if is_vertical else '12%'};
-    right: {'7%' if is_vertical else '12%'};
-    top: {'8%' if is_vertical else '6%'};
+    left: 0;
+    right: 0;
+    top: 0;
     text-align: center;
-    padding: 18px 20px 26px;
-    background: transparent;
+    padding: {'11% 8% 58px' if is_vertical else '7% 12% 52px'};
+    background: linear-gradient(180deg, rgba(8,10,14,0.62) 0%, rgba(8,10,14,0.34) 55%, rgba(8,10,14,0.0) 100%);
     border: none;
   }}
-  .ed-qa.contrast-light_with_scrim {{
-    background: linear-gradient(180deg, rgba(10,11,14,0.52) 0%, rgba(10,11,14,0.22) 68%, rgba(10,11,14,0.0) 100%);
-    border-radius: 0;
+  .ed-qa.contrast-dark_on_light {{
+    background: linear-gradient(180deg, rgba(250,248,244,0.72) 0%, rgba(250,248,244,0.34) 65%, rgba(250,248,244,0.0) 100%);
   }}
   .ed-qa-kicker {{
     font-family: var(--font-editorial-mono);
-    font-size: 11px;
-    font-weight: 500;
-    letter-spacing: 0.18em;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.22em;
     text-transform: uppercase;
-    margin-bottom: 10px;
-    opacity: 0.78;
+    color: var(--ac-accent, #E8C56B);
+    margin-bottom: 12px;
+    text-shadow: 0 2px 14px rgba(0,0,0,0.75);
   }}
   .ed-qa-title {{
     font-family: var(--font-editorial-serif);
     font-size: {qa_title_sz}px;
-    font-weight: 400;
-    line-height: 1.18;
+    font-weight: 900;
+    line-height: 1.16;
     letter-spacing: -0.01em;
-    color: #F6F2E9;
-    text-shadow: 0 2px 22px rgba(0,0,0,0.68), 0 1px 4px rgba(0,0,0,0.55);
+    color: #F7F4EC;
+    text-shadow: 0 4px 28px rgba(0,0,0,0.78), 0 1px 6px rgba(0,0,0,0.65);
   }}
   .ed-qa.contrast-dark_on_light .ed-qa-title,
-  .ed-qa.contrast-dark_on_light .ed-qa-kicker,
   .ed-qa.contrast-dark_on_light .ed-qa-sub {{
-    color: #141418;
-    text-shadow: 0 1px 16px rgba(255,255,255,0.72);
+    color: #14151A;
+    text-shadow: 0 2px 18px rgba(255,255,255,0.85);
+  }}
+  .ed-qa.contrast-dark_on_light .ed-qa-kicker {{
+    color: #9A6B16;
+    text-shadow: none;
   }}
   .ed-qa-rule {{
-    width: 32px;
-    height: 1.5px;
-    margin: 12px auto;
-    background: rgba(246,242,233,0.65);
+    width: 48px;
+    height: 2px;
+    margin: 14px auto;
+    background: var(--ac-accent, #E8C56B);
   }}
-  .ed-qa.contrast-dark_on_light .ed-qa-rule {{ background: rgba(20,20,24,0.55); }}
   .ed-qa-sub {{
     font-family: var(--font-editorial-sans);
     font-size: {qa_sub_sz}px;
-    font-weight: 400;
-    line-height: 1.4;
-    color: rgba(246,242,233,0.88);
-    text-shadow: 0 1px 14px rgba(0,0,0,0.72);
+    font-weight: 500;
+    line-height: 1.42;
+    color: rgba(247,244,236,0.92);
+    text-shadow: 0 2px 18px rgba(0,0,0,0.80);
   }}
 
-  /* 2. hero_stat_tabular (H5 何同学 & Apple/Jitter — Zero SVG Clipart) */
+  /* 2. hero_stat_tabular (H5 何同学 & Apple/Jitter — Centerpiece Numeric Impact) */
   .ed-stat {{
-    top: {'12%' if is_vertical else '16%'};
-    width: {'82%' if is_vertical else '34%'};
-    padding: 12px 16px;
-    background: transparent;
+    top: {'14%' if is_vertical else '16%'};
+    width: {'86%' if is_vertical else '42%'};
+    padding: 22px 26px;
+    background: radial-gradient(ellipse at center, rgba(8,10,14,0.56) 0%, rgba(8,10,14,0.18) 62%, rgba(8,10,14,0.0) 88%);
     border: none;
   }}
-  .ed-stat.pos-left {{ left: {'9%' if is_vertical else '5%'}; text-align: left; }}
-  .ed-stat.pos-right {{ right: {'9%' if is_vertical else '5%'}; text-align: right; }}
-  .ed-stat.contrast-light_with_scrim {{
-    background: radial-gradient(ellipse at center, rgba(10,11,14,0.44) 0%, rgba(10,11,14,0.0) 74%);
+  .ed-stat.contrast-dark_on_light {{
+    background: radial-gradient(ellipse at center, rgba(250,248,244,0.82) 0%, rgba(250,248,244,0.36) 62%, rgba(250,248,244,0.0) 88%);
   }}
+  .ed-stat.pos-left {{ left: {'7%' if is_vertical else '5%'}; text-align: left; }}
+  .ed-stat.pos-right {{ right: {'7%' if is_vertical else '5%'}; text-align: right; }}
   .ed-stat-num {{
     font-family: var(--font-editorial-mono);
     font-variant-numeric: tabular-nums;
     font-feature-settings: 'tnum' 1;
     font-size: {stat_num_sz}px;
-    font-weight: 700;
-    line-height: 1.02;
+    font-weight: 800;
+    line-height: 0.98;
     letter-spacing: -0.04em;
-    color: #F6F2E9;
-    text-shadow: 0 4px 28px rgba(0,0,0,0.72), 0 1px 4px rgba(0,0,0,0.55);
+    color: #F7F4EC;
+    text-shadow: 0 8px 36px rgba(0,0,0,0.78), 0 2px 8px rgba(0,0,0,0.65);
   }}
   .ed-stat-rule {{
-    width: 44px;
-    height: 2px;
-    margin: 10px 0 10px;
+    width: 64px;
+    height: 3px;
+    margin: 14px 0 12px;
     background: var(--ac-accent, #E8C56B);
   }}
   .ed-stat.pos-right .ed-stat-rule {{ margin-left: auto; }}
   .ed-stat-label {{
     font-family: var(--font-editorial-sans);
     font-size: {stat_label_sz}px;
-    font-weight: 600;
-    line-height: 1.32;
-    color: #F6F2E9;
-    text-shadow: 0 2px 16px rgba(0,0,0,0.75);
+    font-weight: 700;
+    line-height: 1.28;
+    color: #F7F4EC;
+    text-shadow: 0 2px 20px rgba(0,0,0,0.82);
   }}
   .ed-stat-note {{
-    margin-top: 4px;
+    margin-top: 6px;
     font-family: var(--font-editorial-sans);
-    font-size: 13px;
-    font-weight: 400;
-    color: rgba(246,242,233,0.78);
-    text-shadow: 0 1px 12px rgba(0,0,0,0.75);
+    font-size: 16px;
+    font-weight: 500;
+    color: rgba(247,244,236,0.85);
+    text-shadow: 0 2px 14px rgba(0,0,0,0.82);
   }}
   .ed-stat.contrast-dark_on_light .ed-stat-num,
   .ed-stat.contrast-dark_on_light .ed-stat-label,
   .ed-stat.contrast-dark_on_light .ed-stat-note {{
-    color: #141418;
-    text-shadow: 0 1px 16px rgba(255,255,255,0.75);
+    color: #14151A;
+    text-shadow: 0 2px 18px rgba(255,255,255,0.88);
   }}
 
   /* 3. negative_space_title (H2 Linksphotograph) */
   .ed-neg {{
-    top: {'24%' if is_vertical else '26%'};
-    width: {'44%' if is_vertical else '32%'};
-    background: transparent;
+    top: {'22%' if is_vertical else '24%'};
+    width: {'52%' if is_vertical else '36%'};
+    padding: 16px 18px;
+    background: radial-gradient(ellipse at center, rgba(8,10,14,0.44) 0%, rgba(8,10,14,0.0) 82%);
     border: none;
   }}
-  .ed-neg.pos-left {{ left: 5.5%; text-align: left; }}
-  .ed-neg.pos-right {{ right: 5.5%; text-align: right; }}
+  .ed-neg.contrast-dark_on_light {{
+    background: radial-gradient(ellipse at center, rgba(250,248,244,0.72) 0%, rgba(250,248,244,0.0) 82%);
+  }}
+  .ed-neg.pos-left {{ left: 5%; text-align: left; }}
+  .ed-neg.pos-right {{ right: 5%; text-align: right; }}
   .ed-neg-kicker {{
     font-family: var(--font-editorial-mono);
-    font-size: 11px;
-    letter-spacing: 0.16em;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
     text-transform: uppercase;
-    color: rgba(246,242,233,0.74);
-    margin-bottom: 8px;
-    text-shadow: 0 1px 10px rgba(0,0,0,0.68);
+    color: var(--ac-accent, #E8C56B);
+    margin-bottom: 10px;
+    text-shadow: 0 2px 12px rgba(0,0,0,0.75);
   }}
   .ed-neg-title {{
     font-family: var(--font-editorial-serif);
     font-size: {neg_title_sz}px;
-    font-weight: 400;
-    line-height: 1.16;
-    color: #F6F2E9;
-    text-shadow: 0 2px 20px rgba(0,0,0,0.72);
+    font-weight: 900;
+    line-height: 1.15;
+    color: #F7F4EC;
+    text-shadow: 0 4px 24px rgba(0,0,0,0.78);
   }}
   .ed-neg-sub {{
-    margin-top: 8px;
+    margin-top: 10px;
     font-family: var(--font-editorial-sans);
     font-size: {neg_sub_sz}px;
-    font-weight: 400;
+    font-weight: 500;
     line-height: 1.4;
-    color: rgba(246,242,233,0.82);
-    text-shadow: 0 1px 12px rgba(0,0,0,0.72);
+    color: rgba(247,244,236,0.88);
+    text-shadow: 0 2px 14px rgba(0,0,0,0.78);
   }}
-  .ed-neg.contrast-dark_on_light .ed-neg-kicker,
   .ed-neg.contrast-dark_on_light .ed-neg-title,
   .ed-neg.contrast-dark_on_light .ed-neg-sub {{
-    color: #141418;
-    text-shadow: 0 1px 14px rgba(255,255,255,0.72);
+    color: #14151A;
+    text-shadow: 0 2px 16px rgba(255,255,255,0.85);
   }}
 
   /* 4. editorial_lower_third (H4 Johnny Harris) */
   .ed-lt {{
     left: {'6%' if is_vertical else '4.5%'};
-    bottom: {'18%' if is_vertical else '16%'};
+    bottom: {'19%' if is_vertical else '17%'};
     display: flex;
     align-items: stretch;
-    gap: 12px;
-    max-width: {'78%' if is_vertical else '42%'};
-    background: transparent;
+    gap: 14px;
+    max-width: {'80%' if is_vertical else '46%'};
+    padding: 8px 14px 8px 0;
+    background: linear-gradient(90deg, rgba(8,10,14,0.48) 0%, rgba(8,10,14,0.0) 100%);
     border: none;
   }}
+  .ed-lt.contrast-dark_on_light {{
+    background: linear-gradient(90deg, rgba(250,248,244,0.78) 0%, rgba(250,248,244,0.0) 100%);
+  }}
   .ed-lt-bar {{
-    width: 2px;
+    width: 3px;
     background: var(--ac-accent, #E8C56B);
     flex: 0 0 auto;
   }}
   .ed-lt-name {{
     font-family: var(--font-editorial-serif);
     font-size: {lt_name_sz}px;
-    font-weight: 400;
+    font-weight: 900;
     line-height: 1.15;
-    color: #F6F2E9;
-    text-shadow: 0 2px 14px rgba(0,0,0,0.78);
+    color: #F7F4EC;
+    text-shadow: 0 2px 16px rgba(0,0,0,0.82);
   }}
   .ed-lt-role {{
-    margin-top: 3px;
+    margin-top: 4px;
     font-family: var(--font-editorial-sans);
     font-size: {lt_role_sz}px;
     font-weight: 500;
     letter-spacing: 0.06em;
-    color: rgba(246,242,233,0.80);
-    text-shadow: 0 1px 10px rgba(0,0,0,0.78);
+    color: rgba(247,244,236,0.86);
+    text-shadow: 0 1px 12px rgba(0,0,0,0.82);
   }}
-
   .ed-lt.contrast-dark_on_light .ed-lt-name,
   .ed-lt.contrast-dark_on_light .ed-lt-role {{
-    color: #141418;
-    text-shadow: 0 1px 14px rgba(255,255,255,0.78);
+    color: #14151A;
+    text-shadow: 0 1px 14px rgba(255,255,255,0.85);
   }}
 
   /* 5. behind_head_masthead front-layer index (V3 老陳影像研究室) */
@@ -401,37 +621,37 @@ def render_editorial_recipe_css(*, is_vertical: bool) -> str:
     left: {'5%' if is_vertical else '4%'};
     font-family: var(--font-editorial-mono);
     font-variant-numeric: tabular-nums;
-    font-size: 11px;
-    font-weight: 500;
-    letter-spacing: 0.18em;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.20em;
     text-transform: uppercase;
-    color: rgba(246,242,233,0.82);
-    text-shadow: 0 1px 10px rgba(0,0,0,0.72);
+    color: rgba(247,244,236,0.88);
+    text-shadow: 0 2px 12px rgba(0,0,0,0.78);
   }}
   .ed-issue.contrast-dark_on_light {{
-    color: rgba(20,20,24,0.82);
-    text-shadow: 0 1px 10px rgba(255,255,255,0.72);
+    color: rgba(20,21,26,0.88);
+    text-shadow: 0 1px 10px rgba(255,255,255,0.78);
   }}
 
-  /* 5b. behind_head_masthead BACK-LAYER huge editorial display title */
+  /* 5b. behind_head_masthead BACK-LAYER giant editorial masthead (75–88% screen width, behind head!) */
   .ed-masthead-back {{
     position: absolute;
     left: 4%;
     right: 4%;
-    top: {'7%' if is_vertical else '5%'};
+    top: {'16%' if is_vertical else '9%'};
     text-align: center;
     font-family: var(--font-editorial-serif);
     font-size: {mast_sz}px;
     font-weight: 900;
-    line-height: 1.02;
+    line-height: 0.98;
     letter-spacing: 0.04em;
-    color: rgba(246,242,233,0.92);
-    text-shadow: 0 6px 32px rgba(0,0,0,0.45);
+    color: rgba(247,244,236,0.95);
+    text-shadow: 0 10px 44px rgba(0,0,0,0.52);
     opacity: 0;
   }}
   .ed-masthead-back.contrast-dark_on_light {{
-    color: rgba(20,20,24,0.88);
-    text-shadow: 0 4px 24px rgba(255,255,255,0.42);
+    color: rgba(20,21,26,0.90);
+    text-shadow: 0 6px 28px rgba(255,255,255,0.48);
   }}
 """
 
@@ -446,11 +666,13 @@ def render_editorial_recipe_node(beat: Any, *, dom_id: str | None = None) -> str
         kicker = html_lib.escape(str(beat.kicker or p.get("kicker") or ""))
         title = html_lib.escape(str(p.get("question") or beat.title))
         sub = html_lib.escape(str(p.get("sub") or ""))
+        kicker_el = f'<div class="ed-qa-kicker ed-mask-line">{kicker}</div>' if kicker else ""
+        sub_el = f'<div class="ed-qa-rule"></div><div class="ed-qa-sub ed-mask-line">{sub}</div>' if sub else ""
         return (
             f'<div class="ed-recipe ed-qa contrast-{contrast}" id="{bid}" data-kind="borderless_editorial_qa">'
-            f'{f"<div class=ed-qa-kicker>{kicker}</div>" if kicker else ""}'
-            f'<div class="ed-qa-title">{title}</div>'
-            f'{f"<div class=ed-qa-rule></div><div class=ed-qa-sub>{sub}</div>" if sub else ""}'
+            f"{kicker_el}"
+            f'<div class="ed-qa-title ed-mask-line">{title}</div>'
+            f"{sub_el}"
             f"</div>"
         )
 
@@ -460,17 +682,19 @@ def render_editorial_recipe_node(beat: Any, *, dom_id: str | None = None) -> str
         suffix = html_lib.escape(str(p.get("suffix", "")))
         prefix = html_lib.escape(str(p.get("prefix", "")))
         decimals = int(p.get("decimals", 0))
-        label = html_lib.escape(str(p.get("label") or beat.title))
+        raw_label = str(p.get("label") or beat.title).strip()
+        label = html_lib.escape(raw_label)
         raw_note = str(p.get("note") or "").strip()
-        note = "" if raw_note == str(p.get("label") or beat.title).strip() else html_lib.escape(raw_note)
+        note = "" if raw_note == raw_label else html_lib.escape(raw_note)
+        note_el = f'<div class="ed-stat-note ed-mask-line">{note}</div>' if note else ""
         init_txt = f"{prefix}0{suffix}"
         return (
             f'<div class="ed-recipe ed-stat {side} contrast-{contrast}" id="{bid}" data-kind="hero_stat_tabular">'
-            f'<div class="ed-stat-num tabular-nums" data-counter-target="{target_val}" '
+            f'<div class="ed-stat-num tabular-nums ed-mask-line" data-counter-target="{target_val}" '
             f'data-counter-prefix="{prefix}" data-counter-suffix="{suffix}" data-counter-decimals="{decimals}">{init_txt}</div>'
             f'<div class="ed-stat-rule"></div>'
-            f'<div class="ed-stat-label">{label}</div>'
-            f'{f"<div class=ed-stat-note>{note}</div>" if note else ""}'
+            f'<div class="ed-stat-label ed-mask-line">{label}</div>'
+            f"{note_el}"
             f"</div>"
         )
 
@@ -479,23 +703,26 @@ def render_editorial_recipe_node(beat: Any, *, dom_id: str | None = None) -> str
         kicker = html_lib.escape(str(beat.kicker or p.get("kicker") or ""))
         title = html_lib.escape(str(p.get("headline") or beat.title))
         sub = html_lib.escape(str(p.get("sub") or ""))
+        kicker_el = f'<div class="ed-neg-kicker ed-mask-line">{kicker}</div>' if kicker else ""
+        sub_el = f'<div class="ed-neg-sub ed-mask-line">{sub}</div>' if sub else ""
         return (
             f'<div class="ed-recipe ed-neg {side} contrast-{contrast}" id="{bid}" data-kind="negative_space_title">'
-            f'{f"<div class=ed-neg-kicker>{kicker}</div>" if kicker else ""}'
-            f'<div class="ed-neg-title">{title}</div>'
-            f'{f"<div class=ed-neg-sub>{sub}</div>" if sub else ""}'
+            f"{kicker_el}"
+            f'<div class="ed-neg-title ed-mask-line">{title}</div>'
+            f"{sub_el}"
             f"</div>"
         )
 
     if beat.kind == "editorial_lower_third":
         name = html_lib.escape(str(p.get("name") or beat.title))
         role = html_lib.escape(str(p.get("role") or beat.kicker or ""))
+        role_el = f'<div class="ed-lt-role ed-mask-line">{role}</div>' if role else ""
         return (
             f'<div class="ed-recipe ed-lt contrast-{contrast}" id="{bid}" data-kind="editorial_lower_third">'
             f'<div class="ed-lt-bar"></div>'
             f'<div class="ed-lt-body">'
-            f'<div class="ed-lt-name">{name}</div>'
-            f'{f"<div class=ed-lt-role>{role}</div>" if role else ""}'
+            f'<div class="ed-lt-name ed-mask-line">{name}</div>'
+            f"{role_el}"
             f"</div></div>"
         )
 
@@ -503,7 +730,7 @@ def render_editorial_recipe_node(beat: Any, *, dom_id: str | None = None) -> str
         issue = html_lib.escape(str(p.get("issue") or beat.kicker or "NO. 01"))
         return (
             f'<div class="ed-recipe ed-issue contrast-{contrast}" id="{bid}" data-kind="behind_head_masthead">'
-            f"{issue}</div>"
+            f'<span class="ed-mask-line">{issue}</span></div>'
         )
 
     return ""
@@ -529,11 +756,10 @@ def render_back_masthead_html(
         contrast = html_lib.escape(str(p.get("contrast_mode") or "light_on_dark"))
         masthead = html_lib.escape(str(p.get("masthead") or b.title))
         nodes.append(
-            f'<div class="ed-masthead-back contrast-{contrast}" id="{bid}">{masthead}</div>'
+            f'<div class="ed-masthead-back contrast-{contrast}" id="{bid}">'
+            f'<span class="ed-mask-line">{masthead}</span></div>'
         )
         meta.append({"id": b.beat_id, "start": float(b.start), "end": float(b.end)})
-
-    import json
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -557,8 +783,12 @@ const tl = gsap.timeline({{ paused: true }});
 for (const b of BEATS) {{
   const el = document.getElementById(b.id);
   if (!el) continue;
-  tl.fromTo(el, {{ opacity: 0, y: 22 }}, {{ opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }}, b.start);
-  tl.to(el, {{ opacity: 0, y: -12, duration: 0.32, ease: "power2.in" }}, Math.max(b.start + 0.6, b.end - 0.32));
+  const lines = el.querySelectorAll(".ed-mask-line");
+  tl.fromTo(el, {{ opacity: 0, scale: 0.96 }}, {{ opacity: 1, scale: 1, duration: 0.55, ease: "power3.out" }}, b.start);
+  if (lines.length) {{
+    tl.to(lines, {{ clipPath: "inset(0% 0% 0% 0%)", y: 0, duration: 0.65, ease: "power3.out" }}, b.start + 0.05);
+  }}
+  tl.to(el, {{ opacity: 0, y: -18, duration: 0.36, ease: "power2.in" }}, Math.max(b.start + 0.7, b.end - 0.36));
 }}
 window.seekTo = function(sec) {{ tl.time(sec, false); }};
 window.seekTo(0);

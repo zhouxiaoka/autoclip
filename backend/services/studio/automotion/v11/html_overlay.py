@@ -208,7 +208,8 @@ def enforce_beat_dwell_guardrails(
             )
             continue
         if beat.kind != "broll_badge":
-            blocked = list(broll_windows) + micro_blocks
+            safe_band = beat.kind in {"behind_head_masthead", "borderless_editorial_qa", "editorial_lower_third"}
+            blocked = list(broll_windows) if safe_band else (list(broll_windows) + micro_blocks)
             longest_span = _longest_unobstructed_span(beat.start, beat.end, blocked)
             if longest_span < MIN_FRAGMENT_SEC:
                 logger.info(
@@ -793,8 +794,19 @@ if (_chapterPillEl) {{
 for (const b of BEATS) {{
   const el = document.getElementById(b.id);
   if (!el) continue;
-  tl.fromTo(el, {{ opacity: 0, y: 18, scale: 0.98 }}, {{ opacity: 1, y: 0, scale: 1, duration: 0.45, ease: "power3.out" }}, b.start);
-  tl.to(el, {{ opacity: 0, y: -12, scale: 0.98, duration: 0.28, ease: "power2.in" }}, Math.max(b.start + 0.5, b.end - 0.28));
+  const maskLines = el.querySelectorAll(".ed-mask-line");
+  if (maskLines.length) {{
+    tl.fromTo(el, {{ opacity: 0 }}, {{ opacity: 1, duration: 0.32, ease: "power2.out" }}, b.start);
+    tl.to(
+      maskLines,
+      {{ clipPath: "inset(0% 0% 0% 0%)", y: 0, duration: 0.62, stagger: 0.11, ease: "power3.out" }},
+      b.start + 0.04
+    );
+    tl.to(el, {{ opacity: 0, y: -14, duration: 0.34, ease: "power2.in" }}, Math.max(b.start + 0.6, b.end - 0.34));
+  }} else {{
+    tl.fromTo(el, {{ opacity: 0, y: 18, scale: 0.98 }}, {{ opacity: 1, y: 0, scale: 1, duration: 0.45, ease: "power3.out" }}, b.start);
+    tl.to(el, {{ opacity: 0, y: -12, scale: 0.98, duration: 0.28, ease: "power2.in" }}, Math.max(b.start + 0.5, b.end - 0.28));
+  }}
 
   if (b.kind === "hero_stat_tabular") {{
     const numEl = el.querySelector(".ed-stat-num");
