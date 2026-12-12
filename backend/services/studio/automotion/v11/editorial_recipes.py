@@ -295,8 +295,16 @@ def plan_v12_beats_with_llm(
             else "unknown"
         )
     )
+    has_cjk = any("\u4e00" <= ch <= "\u9fff" for c in cues for ch in str(getattr(c, "text", "")))
+    lang_rule = (
+        "STRICT LANGUAGE LOCK: This is an ENGLISH video. EVERY SINGLE output text field (masthead, issue, question, sub, label, note, headline, kicker, name, role) MUST be written in pure, crisp ENGLISH. ZERO Chinese characters allowed!"
+        if not has_cjk
+        else "STRICT LANGUAGE LOCK: This is a CHINESE video. Write editorial headlines, questions, labels, and notes in crisp Chinese."
+    )
     prompt = f"""You are an award-winning editorial motion director (Apple Keynote, Johnny Harris, Salone del Mobile, 老陳影像研究室).
 Plan 3 to 5 bold, non-overlapping editorial visual beats for this {duration_sec:.1f}s ({aspect}) video clip so that 45%-65% of the runtime has unmistakable, high-taste editorial typography while preserving breathing room.
+
+{lang_rule}
 
 VIDEO CONTEXT:
 - Title: {title}
@@ -416,15 +424,25 @@ def render_editorial_recipe_css(*, is_vertical: bool) -> str:
     will-change: clip-path, transform, opacity;
   }}
 
-  /* 1. borderless_editorial_qa (V5 Salone & V1 Ali Abdaal — full-bleed seamless top vignette, ZERO box edges!) */
+  /* 1. borderless_editorial_qa (V5 Salone & V1 Ali Abdaal — full-bleed seamless vignette, ZERO box edges!) */
   .ed-qa {{
     left: 0;
     right: 0;
+    width: 100%;
     top: 0;
     text-align: center;
     padding: {'11% 8% 58px' if is_vertical else '7% 12% 52px'};
     background: linear-gradient(180deg, rgba(8,10,14,0.62) 0%, rgba(8,10,14,0.34) 55%, rgba(8,10,14,0.0) 100%);
     border: none;
+  }}
+  .ed-qa.pos-lower {{
+    top: auto;
+    bottom: {'14%' if is_vertical else '12%'};
+    padding: {'46px 8% 24px' if is_vertical else '44px 12% 24px'};
+    background: linear-gradient(0deg, rgba(8,10,14,0.68) 0%, rgba(8,10,14,0.38) 58%, rgba(8,10,14,0.0) 100%);
+  }}
+  .ed-qa.pos-lower.contrast-dark_on_light {{
+    background: linear-gradient(0deg, rgba(250,248,244,0.78) 0%, rgba(250,248,244,0.40) 58%, rgba(250,248,244,0.0) 100%);
   }}
   .ed-qa.contrast-dark_on_light {{
     background: linear-gradient(180deg, rgba(250,248,244,0.72) 0%, rgba(250,248,244,0.34) 65%, rgba(250,248,244,0.0) 100%);
@@ -666,10 +684,11 @@ def render_editorial_recipe_node(beat: Any, *, dom_id: str | None = None) -> str
         kicker = html_lib.escape(str(beat.kicker or p.get("kicker") or ""))
         title = html_lib.escape(str(p.get("question") or beat.title))
         sub = html_lib.escape(str(p.get("sub") or ""))
+        pos_cls = " pos-lower" if str(p.get("position") or "top") == "lower" else ""
         kicker_el = f'<div class="ed-qa-kicker ed-mask-line">{kicker}</div>' if kicker else ""
         sub_el = f'<div class="ed-qa-rule"></div><div class="ed-qa-sub ed-mask-line">{sub}</div>' if sub else ""
         return (
-            f'<div class="ed-recipe ed-qa contrast-{contrast}" id="{bid}" data-kind="borderless_editorial_qa">'
+            f'<div class="ed-recipe ed-qa{pos_cls} contrast-{contrast}" id="{bid}" data-kind="borderless_editorial_qa">'
             f"{kicker_el}"
             f'<div class="ed-qa-title ed-mask-line">{title}</div>'
             f"{sub_el}"

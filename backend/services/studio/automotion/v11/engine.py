@@ -599,6 +599,9 @@ class AutoMotionV11Engine:
             placements = build_placement_timeline(zones, default_side="right", min_window_sec=1.5)
         face_cxs = sorted(z.face_cx for z in zones if z.has_face and z.face_cx is not None)
         median_face_cx = face_cxs[len(face_cxs) // 2] if face_cxs else None
+        face_cys = sorted(z.face_cy for z in zones if z.has_face and z.face_cy is not None)
+        median_face_cy = face_cys[len(face_cys) // 2] if face_cys else None
+        qa_position = "lower" if (median_face_cy is not None and median_face_cy < 0.44) else "top"
 
         luminance = measure_region_luminance(src) if use_editorial_recipes and beats is None else None
         matte_ready = False
@@ -734,7 +737,12 @@ class AutoMotionV11Engine:
                                     "kicker": str(item.get("kicker") or "")[:24],
                                     "question": str(item.get("question") or item.get("headline") or title)[:36],
                                     "sub": str(item.get("sub") or "")[:44],
-                                    "contrast_mode": top_contrast,
+                                    "position": qa_position,
+                                    "contrast_mode": (
+                                        resolve_contrast_mode(lum.bottom_band, allow_dark_ink=True)
+                                        if qa_position == "lower"
+                                        else top_contrast
+                                    ),
                                 },
                             )
                         )
@@ -932,7 +940,8 @@ class AutoMotionV11Engine:
                 f"[vbase]split=2[bg0][fg0];"
                 f"[2:v]scale={w}:{h}:flags=lanczos[back_ov];"
                 f"[bg0][back_ov]overlay=0:0:eof_action=pass[bg_with_mast];"
-                f"[3:v]scale={w}:{h}:flags=bilinear,format=gray{matte_zoom},"
+                f"[3:v]scale={w}:{h}:flags=bilinear,format=gray,"
+                f"lut=y='if(gt(val\\,96)\\,255\\,if(lt(val\\,40)\\,0\\,(val-40)*4.55))'{matte_zoom},"
                 f"tpad=stop_duration={max(1.0, dur - matte_dur + 1.0):.2f}:stop_mode=add:color=black[m_gray];"
                 f"[bg_with_mast][fg0][m_gray]maskedmerge[mid];"
                 f"[1:v]scale={w}:{h}:flags=lanczos[front_ov];"
