@@ -3,7 +3,13 @@ from __future__ import annotations
 
 import re
 
-from backend.services.studio.caption_layout import NO_LINE_START, display_text, width
+from backend.services.studio.caption_layout import (
+    _KANA_NO_LINE_START,
+    CJK,
+    NO_LINE_START,
+    display_text,
+    width,
+)
 
 _EN_SCREEN = 60
 _BLINK = 0.3
@@ -81,7 +87,7 @@ def _wrap_units(text: str, limit: float, emphasis: str = '') -> list[str]:
             penalty = (limit - size) ** 2 * 0.2
             if size < 3:
                 penalty += 40
-            if chunk[:1] in of._LEAD or chunk[:1] in NO_LINE_START:
+            if chunk[:1] in of._LEAD or chunk[:1] in NO_LINE_START or chunk[:1] in _KANA_NO_LINE_START:
                 penalty += 30
             if begin and crosses_word(''.join(units[:begin]), ''.join(units[begin:])):
                 penalty += 25
@@ -137,12 +143,13 @@ def _merge_isolated_emphasis(pieces: list[str], emphasis: str, limit: float) -> 
 
 
 def _no_leading_closer(pieces: list[str]) -> list[str]:
-    """Don't start a line with ，。！？. The mark stays on the previous line."""
+    """Don't start a line with ，。！？ or Japanese small/prolonged kana. The mark stays on the previous line."""
+    no_start = NO_LINE_START | _KANA_NO_LINE_START
     fixed: list[str] = []
     for piece in pieces:
-        if fixed and piece and piece[0] in NO_LINE_START:
+        if fixed and piece and piece[0] in no_start:
             take = 0
-            while take < len(piece) and piece[take] in NO_LINE_START:
+            while take < len(piece) and piece[take] in no_start:
                 take += 1
             fixed[-1] += piece[:take]
             rest = piece[take:]
@@ -227,6 +234,45 @@ def _map_time(t: float, scenes) -> float | None:
     return None
 
 
+def _tokenize_secondary(original: str) -> list[str]:
+    """Split secondary/original subtitle text into distributable tokens.
+
+    Space-separated languages (English, Spanish, etc.) keep one token per word.
+    Unspaced CJK/Japanese runs wider than 4 full-width units are broken into short
+    chunks (preserving every character & punctuation) so ``_en_for_groups`` can
+    spread them across editorial screens instead of dumping the whole sentence
+    onto the first screen.
+    """
+    normalized = ' '.join(str(original or '').split())
+    if not normalized:
+        return []
+    no_start = NO_LINE_START | _KANA_NO_LINE_START
+    out: list[str] = []
+    for raw in normalized.split(' '):
+        if not raw:
+            continue
+        if not CJK.search(raw) or width(raw) <= 4.0 + 1e-6:
+            out.append(raw)
+            continue
+        from backend.services.studio.cjk_segment import break_units
+        units = break_units(raw)
+        buf = ''
+        for unit in units:
+            if not unit:
+                continue
+            if buf and unit[0] in no_start:
+                buf += unit
+                continue
+            if buf and (buf[-1] in '，。、！？；：,.!?;:' or width(buf) + width(unit) > 5.0 + 1e-6):
+                out.append(buf)
+                buf = unit
+            else:
+                buf += unit
+        if buf:
+            out.append(buf)
+    return out
+
+
 def _en_words(original: str, t0: float, t1: float, emphasis: str, timed: list | None) -> list[dict]:
     of = _of()
     original = ' '.join(str(original or '').split())
@@ -246,8 +292,8 @@ def _en_words(original: str, t0: float, t1: float, emphasis: str, timed: list | 
                 rows.append((token, start, end))
         if rows:
             return [{'w': token, 't0': start, 't1': end, 'key': of._en_key(token, emphasis)} for token, start, end in rows]
-    tokens = original.split(' ')
-    weights = [max(len(token), 1) for token in tokens]
+    tokens = _tokenize_secondary(original)
+    weights = [max(width(token), 0.5) for token in tokens]
     total = sum(weights) or 1
     span = max(t1 - t0, 0.05)
     cursor = t0
@@ -267,8 +313,7 @@ def _en_on_lines(original: str, lines: list[tuple], emphasis: str) -> list[dict]
     the whole sentence over its first-to-last time put each word one clause late after a pause.
     """
     of = _of()
-    tokens = ' '.join(str(original or '').split()).split(' ')
-    tokens = [token for token in tokens if token]
+    tokens = _tokenize_secondary(original)
     if not tokens or not lines:
         return []
     weights = [max(1, len(' '.join(str(line[4] or '').split()))) for line in lines]

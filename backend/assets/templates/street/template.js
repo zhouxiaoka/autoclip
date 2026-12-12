@@ -196,13 +196,26 @@
     return list.slice(pick[0], pick[1]);
   }
 
+  function needsEnSpace(prevText, nextText) {
+    if (!prevText || !nextText) return false;
+    var left = prevText.charAt(prevText.length - 1);
+    var right = nextText.charAt(0);
+    if (/\s/.test(left) || /\s/.test(right)) return false;
+    var cjk = /[\u3000-\u30ff\u31f0-\u31ff\u3400-\u9fff\uff00-\uffef]/;
+    return !cjk.test(left) && !cjk.test(right);
+  }
+
   function enHtml(moment, t) {
     var list = enShown(moment, t);
     if (!list.length) return "";
     var html = "";
+    var prevText = "";
     for (var i = 0; i < list.length; i++) {
       var word = list[i];
-      html += (i ? " " : "") + '<span class="w' + (word.key ? " k" : "") + enState(t, word) + '">' + esc(word.w) + "</span>";
+      var text = String(word.w || "");
+      if (needsEnSpace(prevText, text)) html += " ";
+      prevText = text;
+      html += '<span class="w' + (word.key ? " k" : "") + enState(t, word) + '">' + esc(text) + "</span>";
     }
     return html;
   }
