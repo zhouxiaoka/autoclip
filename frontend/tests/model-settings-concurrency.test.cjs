@@ -21,11 +21,11 @@ test('model settings API persists concurrency for partial edits', () => {
   assert.match(api, /'llm_max_concurrency'/)
 })
 
-test('all 20 locales define concurrency copy with matching interpolation', () => {
+test('all 21 locales define concurrency copy with matching interpolation', () => {
   const locales = fs.readdirSync(path.join(root, 'src/i18n/locales'))
     .filter(name => name.endsWith('.json'))
     .sort()
-  assert.equal(locales.length, 20)
+  assert.equal(locales.length, 21)
   const keys = [
     'settings.providers.llm_max_concurrency',
     'settings.providers.llm_max_concurrency_effective',

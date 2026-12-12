@@ -230,8 +230,10 @@ def _read_log_tail(log, limit: int = 12000) -> str:
 
 def _log_subprocess_failure(stage, log) -> str:
     # Dependency/model logs stay in the local diagnostic log, including timeouts.
+    # Use warning (not error): handled SenseVoice failures degrade to whisper_local,
+    # and LoggingIntegration(event_level=ERROR) would otherwise spam Sentry.
     tail = _read_log_tail(log, limit=12000)
-    logger.error('SenseVoice %s failed: %s', stage, tail)
+    logger.warning('SenseVoice %s failed: %s', stage, tail)
     return tail
 
 
@@ -318,7 +320,7 @@ def worker(action, result, audio=None, language='auto', timeout=None, deny_netwo
             raise  # Preserve the transcription timeout classification.
         except OSError as exc:
             reason = 'missing_binary' if isinstance(exc, FileNotFoundError) else 'permission_denied' if isinstance(exc, PermissionError) else 'unknown'
-            logger.error('SenseVoice worker spawn failed (%s): %s', reason, type(exc).__name__)
+            logger.warning('SenseVoice worker spawn failed (%s): %s', reason, type(exc).__name__)
             raise RuntimeError(
                 'SenseVoice 模型运行失败，请到「设置 → 默认模型 → 语音转字幕」重新准备模型；仍失败时附上脱敏日志'
                 f' [action={action} exit=-1 reason={reason} detail={type(exc).__name__}]'
