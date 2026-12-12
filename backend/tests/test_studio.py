@@ -303,10 +303,15 @@ def test_remix_retry_after_lost_response_reopens_the_same_copy(client):
     assert len(ids) == 5 and len(store.read('p1')['drafts']) == 6
 
 
-def test_remix_retry_after_parent_autosave_keeps_copy_identity_but_new_selection_does_not(client):
+@pytest.mark.parametrize('omit_defaults', [False, True])
+def test_remix_retry_after_parent_autosave_keeps_copy_identity_but_new_selection_does_not(client, omit_defaults):
     original = client.post('/studio/p1/drafts', json={'clip_ids': ['c1', 'c2'], 'title': 'Original'}).json()
     url = f"/studio/p1/drafts/{original['id']}"
     body = {'title': 'Remix', 'language': 'source', 'copy_session': 'd' * 32}
+    if omit_defaults:
+        original.pop('crop_x')
+        original.pop('title_scale')
+        original['scenes'][0].pop('framing_adjusted')
 
     def copy(parent, index):
         snapshot = {**parent, 'scenes': [parent['scenes'][index]], 'remix_limit_seconds': 15}
@@ -317,10 +322,29 @@ def test_remix_retry_after_parent_autosave_keeps_copy_identity_but_new_selection
     first = copy(original, 0)
     saved = client.put(url, json=original).json()
     assert saved['revision'] == original['revision'] + 1 and saved['updated_at'] != original['updated_at']
+    assert saved['crop_x'] == .5 and saved['scenes'][0]['framing_adjusted'] is False
     assert copy(saved, 0) == first
     different = copy(saved, 1)
     assert different['id'] != first['id'] and different['parent_revision'] == saved['revision']
     assert len(store.read('p1')['drafts']) == 3
+
+
+def test_remix_retry_distinguishes_inherited_caption_settings_from_explicit_reset(client):
+    original = client.post('/studio/p1/drafts', json={'clip_ids': ['c1'], 'title': 'Original'}).json()
+    url = f"/studio/p1/drafts/{original['id']}"
+    saved = client.put(url, json={**original, 'subtitle_mode': 'bilingual'}).json()
+    body = {'title': 'Remix', 'language': 'source', 'copy_session': 'e' * 32}
+
+    def copy(snapshot):
+        response = client.post(url + '/duplicate', json={**body, 'draft': snapshot})
+        assert response.status_code == 200
+        return response.json()
+
+    inherited = copy({k: v for k, v in saved.items() if k != 'subtitle_mode'})
+    assert inherited['subtitle_mode'] == 'bilingual'
+    reset = copy({**saved, 'subtitle_mode': 'single'})
+    assert reset['id'] != inherited['id'] and reset.get('subtitle_mode', 'single') == 'single'
+    assert copy(saved) == inherited
 
 
 def test_duplicate_old_revision_can_be_recovered_without_overwriting_new_parent(client):

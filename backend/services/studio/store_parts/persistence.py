@@ -358,22 +358,7 @@ def duplicate_draft(project_id, request):
     s = _store()
     from backend.services.studio.models import Draft
 
-    # One dialog can retry an unacknowledged save. Bind its nonce to the
-    # submitted snapshot so a different edit still gets a fresh copy.
-    if request.copy_session:
-        # A pending autosave can update just the parent's revision and timestamp.
-        snapshot = request.model_dump_json(
-            exclude_unset=True, exclude={'draft': {'revision', 'updated_at'}},
-        ).encode()
-        copy_id = hashlib.sha256(snapshot).hexdigest()[:32]
-    else:
-        copy_id = uuid.uuid4().hex
-
     def mutate(data):
-        if request.copy_session:
-            existing = next((d for d in data['drafts'] if d['id'] == copy_id), None)
-            if existing is not None:
-                return existing
         parent = next((d for d in data['drafts'] if d['id'] == request.draft.id), None)
         if parent is None:
             raise FileNotFoundError('来源草稿不存在')
@@ -388,10 +373,22 @@ def duplicate_draft(project_id, request):
             value['subtitle_mode'] = parent.get('subtitle_mode', 'single')
         if 'caption_appearance' not in request.draft.model_fields_set and parent.get('caption_appearance'):
             value['caption_appearance'] = parent['caption_appearance']
-        value.update(id=copy_id, title=request.title, language=request.language,
-                     revision=1, updated_at=s.now(), origin=parent.get('origin', 'manual'),
-                     parent_draft_id=parent['id'], parent_revision=request.draft.revision)
-        result = Draft.model_validate(value).model_dump()
+        value.update(title=request.title, language=request.language, revision=1, updated_at=s.now(),
+                     origin=parent.get('origin', 'manual'), parent_draft_id=parent['id'],
+                     parent_revision=request.draft.revision)
+        copy = Draft.model_validate(value)
+        # Fingerprint the effective edit after inheritance. Autosave may fill in
+        # defaults, while explicitly resetting an inherited option changes the copy.
+        if request.copy_session:
+            edit = copy.model_dump(mode='json', exclude={'id', 'updated_at', 'parent_revision'})
+            snapshot = json.dumps([request.copy_session, edit], sort_keys=True).encode()
+            copy.id = hashlib.sha256(snapshot).hexdigest()[:32]
+            existing = next((d for d in data['drafts'] if d['id'] == copy.id), None)
+            if existing is not None:
+                return existing
+        else:
+            copy.id = uuid.uuid4().hex
+        result = copy.model_dump()
         data['drafts'].append(result)
         return result
 
