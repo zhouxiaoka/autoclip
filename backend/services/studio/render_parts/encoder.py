@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 from backend.core.failure_codes import UserFacingError
+from backend.services.studio.render_parts.preflight_and_probe import check_remix_duration
 
 
 def _r():
@@ -579,6 +580,8 @@ def _encode_draft(
                         html_template=html_template,
                         preferred_skin=_skin,
                     )
+            if draft.remix_limit_seconds is not None:
+                check_remix_duration(partial, draft.remix_limit_seconds)
             outro_report = {}
             outro_applied = append_outro(partial, ready, width=w, height=h, enabled=brand_outro, report=outro_report)
             if brand_outro and not outro_applied:

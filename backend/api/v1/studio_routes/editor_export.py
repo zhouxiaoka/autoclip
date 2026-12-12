@@ -5,7 +5,7 @@ import json
 import re
 import subprocess
 import uuid
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -15,9 +15,10 @@ from sqlalchemy.orm import Session
 
 from backend.core.database import get_db
 from backend.core.failure_attribution import ModelResponseInvalid
-from backend.core.failure_codes import sentence
+from backend.core.failure_codes import UserFacingError, sentence
 from backend.core.quota_precheck import QuotaExhausted
 from backend.models.clip import Clip
+from backend.services.studio import quote_remix
 from backend.services.studio.models import (
     ApplyCaptionStyleRequest,
     CreateDraft,
@@ -28,6 +29,7 @@ from backend.services.studio.models import (
     RewriteRequest,
     Scene,
 )
+from backend.services.studio.render_parts.preflight_and_probe import check_remix_duration
 
 router = APIRouter()
 
@@ -131,6 +133,23 @@ def duplicate(project_id: str, draft_id: str, body: DuplicateDraft, db: Session 
     }
     db.commit()
     return result
+
+
+@router.post("/{project_id}/drafts/{draft_id}/quote-remix/suggest")
+def suggest_quote_remix(
+    project_id: str, draft_id: str, body: quote_remix.QuoteRemixRequest, db: Annotated[Session, Depends(get_db)]
+) -> quote_remix.QuoteRemixSuggestion:
+    s = _studio()
+    s.project_or_404(project_id, db)
+    if not any(d["id"] == draft_id for d in s.store.read(project_id)["drafts"]):
+        raise HTTPException(404, "草稿不存在")
+    try:
+        return quote_remix.suggest(body)
+    except QuotaExhausted:
+        raise HTTPException(422, {"code": "insufficient_quota", "message": sentence("insufficient_quota")}) from None
+    except Exception as error:  # noqa: BLE001 - never echo raw provider errors or transcript text
+        s.capture_studio_exception(error, "quote_remix")
+        raise HTTPException(502, "原话选句失败，请检查模型设置后重试；原稿未改动") from None
 
 
 @router.post("/{project_id}/rewrite")
@@ -641,7 +660,12 @@ def _export_download_headers(title: str | None, job_id: str, *, clean_source: bo
     }
 
 
-def _render_clean_source_mp4(source_video, scenes: list[Scene], dest) -> None:
+def _clean_cut_times(scene: Scene) -> tuple[str, str]:
+    """Use exactly the same seek and duration for the cache key and FFmpeg."""
+    return f"{scene.start:.3f}", f"{max(0.1, scene.end - scene.start):.3f}"
+
+
+def _render_clean_source_mp4(source_video, scenes: list[Scene], dest, *, limit: int | None = None) -> None:
     """Fast direct-cut of source scenes without templates, overlays, or burned subtitles (#999)."""
     import os
     import tempfile
@@ -655,13 +679,12 @@ def _render_clean_source_mp4(source_video, scenes: list[Scene], dest) -> None:
 
     try:
         if len(scenes) == 1:
-            sc = scenes[0]
-            dur = max(0.1, float(sc.end) - float(sc.start))
+            start, duration = _clean_cut_times(scenes[0])
             cmd = [
                 ffmpeg, "-v", "error", "-y",
-                "-ss", f"{float(sc.start):.3f}",
+                "-ss", start,
                 "-i", str(source_video),
-                "-t", f"{dur:.3f}",
+                "-t", duration,
                 "-map", "0:v:0", "-map", "0:a?",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "128k",
@@ -675,12 +698,12 @@ def _render_clean_source_mp4(source_video, scenes: list[Scene], dest) -> None:
                 listing_lines: list[str] = []
                 for idx, sc in enumerate(scenes):
                     seg = tmp_dir / f"seg_{idx:03d}.mp4"
-                    dur = max(0.1, float(sc.end) - float(sc.start))
+                    start, duration = _clean_cut_times(sc)
                     cmd = [
                         ffmpeg, "-v", "error", "-y",
-                        "-ss", f"{float(sc.start):.3f}",
+                        "-ss", start,
                         "-i", str(source_video),
-                        "-t", f"{dur:.3f}",
+                        "-t", duration,
                         "-map", "0:v:0", "-map", "0:a?",
                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-b:a", "128k",
@@ -698,6 +721,8 @@ def _render_clean_source_mp4(source_video, scenes: list[Scene], dest) -> None:
                     str(part_path),
                 ]
                 subprocess.run(concat_cmd, check=True, capture_output=True, timeout=180)
+        if limit is not None:
+            check_remix_duration(part_path, limit)
         os.replace(part_path, dest_path)
     finally:
         if part_path.exists():
@@ -821,17 +846,23 @@ def clean_source_video(project_id: str, draft_id: str, download: bool = True, db
     draft = Draft.model_validate(raw)
     s.call(s.validate_draft, project_id, draft)
     source_video = s.call(s.jobs.source, project_id)
-    scene_sig = hashlib.sha256(
-        json.dumps([[round(sc.start, 3), round(sc.end, 3)] for sc in draft.scenes]).encode("utf-8")
-    ).hexdigest()[:12]
+    # FileResponse opens the path later. A concurrent miss with a looser cap
+    # must never publish into the path of an already checked, limited cut.
+    limit = draft.remix_limit_seconds
+    cuts = [_clean_cut_times(sc) for sc in draft.scenes]
+    scene_sig = hashlib.sha256(json.dumps([limit, cuts]).encode("utf-8")).hexdigest()[:12]
     safe_draft = re.sub(r"[^A-Za-z0-9_-]", "", draft.id)[:32] or "draft"
     dest = s.store.directory(project_id) / "output" / "studio" / "clean" / f"{safe_draft}_{scene_sig}.mp4"
-    if not (dest.is_file() and dest.stat().st_size > 0):
-        try:
-            _render_clean_source_mp4(source_video, draft.scenes, dest)
-        except Exception as error:  # noqa: BLE001 - report clean cut failure cleanly
-            s.capture_studio_exception(error, "clean_source_video")
-            raise HTTPException(502, "纯净原片直出失败，请稍后重试") from None
+    try:
+        if not (dest.is_file() and dest.stat().st_size > 0):
+            _render_clean_source_mp4(source_video, draft.scenes, dest, limit=limit)
+        elif limit is not None:
+            check_remix_duration(dest, limit)
+    except UserFacingError as error:
+        raise HTTPException(422, str(error)) from None
+    except Exception as error:  # noqa: BLE001 - report clean cut failure cleanly
+        s.capture_studio_exception(error, "clean_source_video")
+        raise HTTPException(502, "纯净原片直出失败，请稍后重试") from None
     headers = _export_download_headers(draft.title, draft.id, clean_source=True) if download else {}
     return FileResponse(dest, media_type="video/mp4", headers=headers)
 

@@ -279,6 +279,92 @@ def test_duplicate_copies_unsaved_edits_preserving_parent_and_exports(client):
     assert client.put('/studio/p1/drafts/' + copied['id'], json=copied).status_code == 200
     assert store.read('p1')['drafts'][0] == original
 
+def test_remix_retry_after_lost_response_reopens_the_same_copy(client):
+    original = client.post('/studio/p1/drafts', json={'clip_ids': ['c1', 'c2'], 'title': 'Original'}).json()
+    url = f"/studio/p1/drafts/{original['id']}/duplicate"
+    snapshot = {**original, 'remix_limit_seconds': 15}
+    body = {'draft': snapshot, 'title': 'Remix', 'language': 'source', 'copy_session': 'a' * 32}
+    # The server persisted the copy, but its response never reached the dialog.
+    first = client.post(url, json=body)
+    assert first.status_code == 200
+    saved = first.json()
+    retry = client.post(url, json=body)
+    assert retry.status_code == 200 and retry.json()['id'] == saved['id']
+    assert store.read('p1')['drafts'] == [original, saved]
+    assert 'copy_session' not in saved
+    updated = store.save_draft('p1', Draft.model_validate({**saved, 'title': 'Edited elsewhere'}))
+    assert client.post(url, json=body).json() == updated
+
+    changed = client.post(url, json={**body, 'draft': {**snapshot, 'remix_limit_seconds': 30}}).json()
+    reopened = client.post(url, json={**body, 'copy_session': 'b' * 32}).json()
+    legacy = {k: v for k, v in body.items() if k != 'copy_session'}
+    ids = {saved['id'], changed['id'], reopened['id']}
+    ids.update(client.post(url, json=legacy).json()['id'] for _ in range(2))
+    assert len(ids) == 5 and len(store.read('p1')['drafts']) == 6
+
+
+@pytest.mark.parametrize('omit_defaults', [False, True])
+def test_remix_retry_after_parent_autosave_keeps_copy_identity_but_new_selection_does_not(client, omit_defaults):
+    original = client.post('/studio/p1/drafts', json={'clip_ids': ['c1', 'c2'], 'title': 'Original'}).json()
+    url = f"/studio/p1/drafts/{original['id']}"
+    body = {'title': 'Remix', 'language': 'source', 'copy_session': 'd' * 32}
+    if omit_defaults:
+        original.pop('crop_x')
+        original.pop('title_scale')
+        original['scenes'][0].pop('framing_adjusted')
+
+    def copy(parent, index):
+        snapshot = {**parent, 'scenes': [parent['scenes'][index]], 'remix_limit_seconds': 15}
+        response = client.post(url + '/duplicate', json={**body, 'draft': snapshot})
+        assert response.status_code == 200
+        return response.json()
+
+    first = copy(original, 0)
+    saved = client.put(url, json=original).json()
+    assert saved['revision'] == original['revision'] + 1 and saved['updated_at'] != original['updated_at']
+    assert saved['crop_x'] == .5 and saved['scenes'][0]['framing_adjusted'] is False
+    assert copy(saved, 0) == first
+    different = copy(saved, 1)
+    assert different['id'] != first['id'] and different['parent_revision'] == saved['revision']
+    assert len(store.read('p1')['drafts']) == 3
+
+
+def test_remix_retry_survives_later_changes_to_inherited_settings(client):
+    original = client.post('/studio/p1/drafts', json={'clip_ids': ['c1'], 'title': 'Original'}).json()
+    url = f"/studio/p1/drafts/{original['id']}"
+    original.pop('subtitle_mode', None)
+    body = {'draft': original, 'title': 'Remix', 'language': 'source', 'copy_session': 'c' * 32}
+    first = client.post(url + '/duplicate', json=body).json()
+    assert first.get('subtitle_mode', 'single') == 'single'
+    changed = client.put(url, json={**original, 'subtitle_mode': 'bilingual'}).json()
+    assert changed['subtitle_mode'] == 'bilingual'
+
+    assert client.post(url + '/duplicate', json=body).json() == first
+    state = client.get('/studio/p1').json()
+    assert len(state['drafts']) == 2 and 'copy_retries' not in state
+    assert body['copy_session'] not in json.dumps(store.read('p1'))
+    other = client.post(url + '/duplicate', json={**body, 'draft': changed}).json()
+    assert other['id'] != first['id'] and other['subtitle_mode'] == 'bilingual'
+
+
+def test_remix_retry_distinguishes_inherited_caption_settings_from_explicit_reset(client):
+    original = client.post('/studio/p1/drafts', json={'clip_ids': ['c1'], 'title': 'Original'}).json()
+    url = f"/studio/p1/drafts/{original['id']}"
+    saved = client.put(url, json={**original, 'subtitle_mode': 'bilingual'}).json()
+    body = {'title': 'Remix', 'language': 'source', 'copy_session': 'e' * 32}
+
+    def copy(snapshot):
+        response = client.post(url + '/duplicate', json={**body, 'draft': snapshot})
+        assert response.status_code == 200
+        return response.json()
+
+    inherited = copy({k: v for k, v in saved.items() if k != 'subtitle_mode'})
+    assert inherited['subtitle_mode'] == 'bilingual'
+    reset = copy({**saved, 'subtitle_mode': 'single'})
+    assert reset['id'] != inherited['id'] and reset.get('subtitle_mode', 'single') == 'single'
+    assert copy(saved) == inherited
+
+
 def test_duplicate_old_revision_can_be_recovered_without_overwriting_new_parent(client):
     original = client.post('/studio/p1/drafts', json={'clip_ids': ['c1'], 'title': 'Original'}).json()
     saved = client.put('/studio/p1/drafts/' + original['id'], json={**original, 'hook': 'Other window edit'}).json()

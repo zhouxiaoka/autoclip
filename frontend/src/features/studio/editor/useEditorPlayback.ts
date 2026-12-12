@@ -25,6 +25,7 @@ interface UseEditorPlaybackOptions {
   selectedScene: number
   scene?: Scene
   previewJob?: RenderJob
+  remixOpen: boolean
   loaded: boolean
   publishJobId: string | null
   dispatch: Dispatch<EditorAction>
@@ -40,6 +41,7 @@ export function useEditorPlayback({
   selectedScene,
   scene,
   previewJob,
+  remixOpen,
   loaded,
   publishJobId,
   dispatch,
@@ -71,7 +73,7 @@ export function useEditorPlayback({
   clipTimeRef.current = clipTime
 
   const { preview: sourcePreview, prepare: preparePreview, onStall: onPreviewStall, clearStall: clearPreviewStall } =
-    useSourcePreview(projectId, video, pendingSeekRef, !!draft && !showingExport && !publishJobId)
+    useSourcePreview(projectId, video, pendingSeekRef, !!draft && !publishJobId && (!showingExport || remixOpen))
 
   useEffect(() => {
     if (loaded && previewMode === null) setPreviewMode(previewJob ? 'export' : 'source')
@@ -229,7 +231,7 @@ export function useEditorPlayback({
   useEffect(() => {
     if (publishJobId) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return
+      if (e.defaultPrevented || document.querySelector('.ac-dialog[aria-modal="true"]')) return
       const target = e.target as HTMLElement | null
       if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return
       if (e.code === 'Space') {

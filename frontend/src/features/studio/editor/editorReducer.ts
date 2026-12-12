@@ -47,6 +47,13 @@ function computeStatus(draft: Draft | null, savedSnapshot: string): SaveStatus {
   return JSON.stringify(draft) === savedSnapshot ? 'saved' : 'dirty'
 }
 
+// A limit belongs to the original montage. Subsequent timeline edits are free-form.
+function changedCuts(previous: Draft, next: Draft): boolean {
+  if (!previous.remix_limit_seconds || !next.remix_limit_seconds || previous.scenes === next.scenes) return false
+  return previous.scenes.length !== next.scenes.length || previous.scenes.some((s, i) =>
+    s.start !== next.scenes[i].start || s.end !== next.scenes[i].end)
+}
+
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
     case 'INIT': {
@@ -66,6 +73,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'PATCH': {
       if (!state.draft) return state
       const nextDraft: Draft = { ...state.draft, ...action.changes }
+      if (changedCuts(state.draft, nextDraft)) nextDraft.remix_limit_seconds = null
       const sameCoalesce = Boolean(action.coalesceKey && action.coalesceKey === state.lastCoalesceKey)
       const past = sameCoalesce
         ? state.past
@@ -92,15 +100,16 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
           saveError: '',
         }
       }
+      const replacement = changedCuts(state.draft, action.draft) ? { ...action.draft, remix_limit_seconds: null } : action.draft
       const past = [...state.past.slice(-(MAX_HISTORY - 1)), state.draft]
       return {
         ...state,
-        draft: action.draft,
+        draft: replacement,
         past,
         future: [],
         lastCoalesceKey: null,
-        selectedScene: clampSceneIndex(action.draft, action.selectedScene ?? state.selectedScene),
-        saveStatus: computeStatus(action.draft, state.savedSnapshot),
+        selectedScene: clampSceneIndex(replacement, action.selectedScene ?? state.selectedScene),
+        saveStatus: computeStatus(replacement, state.savedSnapshot),
         saveError: '',
       }
     }
