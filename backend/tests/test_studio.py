@@ -329,6 +329,24 @@ def test_remix_retry_after_parent_autosave_keeps_copy_identity_but_new_selection
     assert len(store.read('p1')['drafts']) == 3
 
 
+def test_remix_retry_survives_later_changes_to_inherited_settings(client):
+    original = client.post('/studio/p1/drafts', json={'clip_ids': ['c1'], 'title': 'Original'}).json()
+    url = f"/studio/p1/drafts/{original['id']}"
+    original.pop('subtitle_mode', None)
+    body = {'draft': original, 'title': 'Remix', 'language': 'source', 'copy_session': 'c' * 32}
+    first = client.post(url + '/duplicate', json=body).json()
+    assert first.get('subtitle_mode', 'single') == 'single'
+    changed = client.put(url, json={**original, 'subtitle_mode': 'bilingual'}).json()
+    assert changed['subtitle_mode'] == 'bilingual'
+
+    assert client.post(url + '/duplicate', json=body).json() == first
+    state = client.get('/studio/p1').json()
+    assert len(state['drafts']) == 2 and 'copy_retries' not in state
+    assert body['copy_session'] not in json.dumps(store.read('p1'))
+    other = client.post(url + '/duplicate', json={**body, 'draft': changed}).json()
+    assert other['id'] != first['id'] and other['subtitle_mode'] == 'bilingual'
+
+
 def test_remix_retry_distinguishes_inherited_caption_settings_from_explicit_reset(client):
     original = client.post('/studio/p1/drafts', json={'clip_ids': ['c1'], 'title': 'Original'}).json()
     url = f"/studio/p1/drafts/{original['id']}"

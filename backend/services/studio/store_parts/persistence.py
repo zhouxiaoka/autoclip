@@ -353,6 +353,15 @@ def save_draft(project_id, draft, *, create=False):
     return s.change(project_id, mutate)
 
 
+def _copy_request_key(request):
+    # Keep omission distinct from explicitly clearing an inherited option, even
+    # when the Draft serializer omits its default (e.g. single-language captions).
+    inherited = {'html_template', 'strip_caption_punctuation', 'subtitle_mode', 'caption_appearance'}
+    omitted = sorted(inherited - request.draft.model_fields_set)
+    submitted = request.model_dump(mode='json', exclude={'draft': {'revision', 'updated_at'}})
+    return hashlib.sha256(json.dumps([submitted, omitted], sort_keys=True).encode()).hexdigest()
+
+
 def duplicate_draft(project_id, request):
     """Fork the submitted editing snapshot without changing its saved parent or jobs."""
     s = _store()
@@ -382,7 +391,11 @@ def duplicate_draft(project_id, request):
         if request.copy_session:
             edit = copy.model_dump(mode='json', exclude={'id', 'updated_at', 'parent_revision'})
             snapshot = json.dumps([request.copy_session, edit], sort_keys=True).encode()
-            copy.id = hashlib.sha256(snapshot).hexdigest()[:32]
+            effective_id = hashlib.sha256(snapshot).hexdigest()[:32]
+            # Bind this request to its first result in the same locked write.
+            # Another editor can change what the parent would supply on retry.
+            retries = data.setdefault('copy_retries', {})
+            copy.id = retries.setdefault(_copy_request_key(request), effective_id)
             existing = next((d for d in data['drafts'] if d['id'] == copy.id), None)
             if existing is not None:
                 return existing
