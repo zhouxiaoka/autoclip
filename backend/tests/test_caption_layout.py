@@ -203,3 +203,16 @@ def test_korean_syllables_fit_in_caption_screens(text):
         lines = screen.split('\\N')
         assert 1 <= len(lines) <= 2
         assert all(cells(line) <= limit + 1e-6 for line in lines)
+
+
+@pytest.mark.parametrize('base, tail, limit', [
+    ('xxxxxxe\u0301\u0323', 'XYZ', 4),  # Two marks after the final Latin letter that fits.
+    ('か\u3099', 'x', 1),  # Both the kana and its combining mark match the CJK break rule.
+])
+def test_wrapping_keeps_combining_marks_with_their_base(base, tail, limit):
+    text = base + tail
+    assert cl._cut(text, limit) == len(base)
+    assert cl._hard_lines(text, limit) == [base, tail]
+    assert cl.page_lines(text, limit) == [base, tail]
+    assert cl.lines_for(text, limit) == [base, tail]
+    assert cl.split_screens(text, limit) == [base + '\\N' + tail]

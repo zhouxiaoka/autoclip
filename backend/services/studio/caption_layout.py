@@ -12,6 +12,7 @@ import re
 from collections import defaultdict
 from hashlib import sha256
 from itertools import pairwise
+from unicodedata import category
 
 # CJK punctuation, kana, Han and full-width forms: one full-width cell each, written without
 # spaces, so a line may break between any two of them and pieces join without a space.
@@ -80,9 +81,13 @@ def _word_before(text: str, index: int) -> str:
     return ARABIC_DIACRITICS.sub('', text[start:end]).lower()
 
 
+def _nonspacing_mark(ch: str) -> bool:
+    return category(ch) in ('Mn', 'Me')
+
+
 def width(text: str) -> float:
     return sum(
-        0.0 if ARABIC_DIACRITICS.match(ch) else
+        0.0 if _nonspacing_mark(ch) else
         1 if CJK.match(ch) or _HANGUL_SYLLABLE.match(ch) else 0.55
         for ch in text
     )
@@ -125,7 +130,8 @@ def _cut(text: str, limit: float) -> int:
         if acc > limit:
             break
         nxt = text[i + 1]
-        if nxt in NO_LINE_START or nxt in _KANA_NO_LINE_START or ch in NO_LINE_END:
+        # A kana and its combining voicing mark both match CJK, but form one unit.
+        if _nonspacing_mark(nxt) or nxt in NO_LINE_START or nxt in _KANA_NO_LINE_START or ch in NO_LINE_END:
             continue
         if ch == ' ':
             rank = 5 if _word_before(text, i) in _FUNCTION else 0

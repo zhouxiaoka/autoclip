@@ -37,3 +37,17 @@ def test_fcpxml_wraps_point_text_in_title_coordinates_only(tmp_path, canvas):
         assert caption.replace('\n', '') == text
         size = float(title.find('text-style-def/text-style').get('fontSize'))
         assert max(map(width, caption.splitlines())) * size <= 1080 * w / h * 0.9
+
+
+def test_fcpxml_keeps_decomposed_accent_on_the_same_line(tmp_path):
+    draft = Draft(id='accent', title='Accent', subtitles=True, scenes=[Scene(id='s', start=0, end=2)])
+    # At 16:9, the last of these 54 Latin letters lands at the right edge.
+    text = 'x' * 53 + 'e\u0301XYZ'
+    ir = nle_export.build_nle_ir('p', draft, tmp_path / 'input.mp4', {'width': 1920, 'height': 1080}, [(0, 1, text)])
+    _, payload = nle_export.package_nle_archive(ir, 'fcpxml')
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        xml = ET.fromstring(archive.read('timeline.fcpxml'))
+        assert text in archive.read('subtitles.srt').decode()
+    caption = xml.findtext('.//asset-clip/title/text/text-style')
+    assert '\n' in caption and caption.replace('\n', '') == text
+    assert 'e\u0301' in caption
