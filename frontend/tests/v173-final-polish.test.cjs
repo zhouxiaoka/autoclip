@@ -99,7 +99,7 @@ test('AIModelSettings hides global savebar in ProviderDetail/zero-config, priori
 
   const localesDir = path.join(__dirname, '../src/i18n/locales')
   const localeFiles = fs.readdirSync(localesDir).filter(f => f.endsWith('.json'))
-  assert.equal(localeFiles.length, 20)
+  assert.equal(localeFiles.length, 21)
   for (const file of localeFiles) {
     const data = JSON.parse(fs.readFileSync(path.join(localesDir, file), 'utf8'))
     assert.equal(typeof data['settings.savebar.no_analysis_provider'], 'string', `Missing key in ${file}`)

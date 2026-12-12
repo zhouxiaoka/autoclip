@@ -49,7 +49,7 @@ test('active sponsor cards always surface an explicit Sponsor badge across all 2
 
   const localesDir = path.join(__dirname, '../src/i18n/locales')
   const localeFiles = fs.readdirSync(localesDir).filter(f => f.endsWith('.json')).sort()
-  assert.equal(localeFiles.length, 20)
+  assert.equal(localeFiles.length, 21)
   for (const file of localeFiles) {
     const catalog = JSON.parse(fs.readFileSync(path.join(localesDir, file), 'utf8'))
     assert.ok(catalog['settings.providers.badge.sponsor'] && catalog['settings.providers.badge.sponsor'].trim(), `${file} missing sponsor badge`)
@@ -77,7 +77,7 @@ test('certified preset UI wiring and all 20 locale translations exist', () => {
 
   const localesDir = path.join(__dirname, '../src/i18n/locales')
   const localeFiles = fs.readdirSync(localesDir).filter(f => f.endsWith('.json')).sort()
-  assert.equal(localeFiles.length, 20)
+  assert.equal(localeFiles.length, 21)
   for (const file of localeFiles) {
     const catalog = JSON.parse(fs.readFileSync(path.join(localesDir, file), 'utf8'))
     assert.ok(catalog['settings.certified.badge'] && catalog['settings.certified.badge'].trim(), `${file} missing badge`)

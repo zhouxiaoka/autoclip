@@ -53,7 +53,7 @@ test('OutputVariantCard wires card dislike button and all 20 locales carry feedb
   ]
   const localesDir = path.join(ROOT, 'src/i18n/locales')
   const files = fs.readdirSync(localesDir).filter(f => f.endsWith('.json'))
-  assert.equal(files.length, 20)
+  assert.equal(files.length, 21)
   for (const file of files) {
     const data = JSON.parse(fs.readFileSync(path.join(localesDir, file), 'utf8'))
     for (const key of keys) {

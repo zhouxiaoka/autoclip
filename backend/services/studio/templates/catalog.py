@@ -59,6 +59,33 @@ class TemplateCatalogError(UserFacingError):
     """Raised when catalog sync, verification, or archive installation fails."""
 
 
+class TemplateCatalogLockedError(TemplateCatalogError):
+    """Raised when a template directory is locked by another process (e.g. Windows antivirus/preview)."""
+
+    def __init__(self, message: str = '模板目录正被其他程序占用，请稍后重试'):
+        super().__init__(message, code='file_locked')
+
+
+def _is_file_lock_error(exc: OSError) -> bool:
+    if isinstance(exc, PermissionError):
+        return True
+    return getattr(exc, 'winerror', None) in {5, 32, 33}
+
+
+def _retry_file_op(op: Callable[[], object], *, attempts: int = 4, base_delay: float = 0.15) -> None:
+    """Retry transient file-lock errors (Windows WinError 5/32/33) with short exponential backoff."""
+    for idx in range(max(1, attempts)):
+        try:
+            op()
+            return
+        except OSError as exc:
+            if not _is_file_lock_error(exc):
+                raise
+            if idx + 1 >= max(1, attempts):
+                raise TemplateCatalogLockedError('模板目录正被其他程序占用，请稍后重试') from exc
+            time.sleep(base_delay * (2 ** idx))
+
+
 def _allowed_url(url: str) -> bool:
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme == 'https' and bool(parsed.netloc):
@@ -445,12 +472,15 @@ def install_from_archive(
         backup: Path | None = None
         if target.exists():
             backup = base / f'.backup-{spec.id}-{uuid.uuid4().hex[:8]}'
-            target.rename(backup)
+            _retry_file_op(lambda: target.rename(backup))
         try:
-            shutil.move(str(named_dir), str(target))
+            _retry_file_op(lambda: shutil.move(str(named_dir), str(target)))
         except Exception:
             if backup and backup.exists() and not target.exists():
-                backup.rename(target)
+                try:
+                    _retry_file_op(lambda: backup.rename(target), attempts=2, base_delay=0.1)
+                except TemplateCatalogLockedError:
+                    logger.warning('Failed to restore template backup %s due to file lock', backup)
             raise
         else:
             if backup and backup.exists():

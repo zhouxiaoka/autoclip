@@ -5,10 +5,36 @@ from backend.utils.ffmpeg_utils import get_ffprobe_path
 
 
 def has_audio(video):
-    result = subprocess.run([get_ffprobe_path(), '-v', 'error', '-select_streams', 'a:0',
-        '-show_entries', 'stream=index', '-of', 'json', str(video)], capture_output=True,
-        text=True, encoding='utf-8', errors='replace', check=True, timeout=30)
-    return bool(json.loads(result.stdout).get('streams'))
+    try:
+        result = subprocess.run(
+            [
+                get_ffprobe_path(),
+                '-v',
+                'error',
+                '-select_streams',
+                'a:0',
+                '-show_entries',
+                'stream=index',
+                '-of',
+                'json',
+                str(video),
+            ],
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            check=False,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if result.returncode != 0:
+        return False
+    try:
+        payload = json.loads(result.stdout or '{}')
+    except (ValueError, TypeError):
+        return False
+    return bool(isinstance(payload, dict) and payload.get('streams'))
 
 
 def scene_duration(scene):

@@ -36,7 +36,7 @@ test('AIModelSettings renders calm connected overview card, collapses DefaultMod
 test('all 20 UI locales carry calm overview keys with zero routing jargon', () => {
   const localesDir = path.join(__dirname, '../src/i18n/locales')
   const localeFiles = fs.readdirSync(localesDir).filter(f => f.endsWith('.json'))
-  assert.equal(localeFiles.length, 20)
+  assert.equal(localeFiles.length, 21)
   for (const file of localeFiles) {
     const data = JSON.parse(fs.readFileSync(path.join(localesDir, file), 'utf8'))
     for (const key of OVERVIEW_KEYS) {

@@ -266,7 +266,7 @@ class TextProcessor:
             
             return subtitles
         except Exception as e:
-            logger.error(f"使用pysrt解析SRT文件'{srt_path}'时发生未知错误: {e}", exc_info=True)
+            logger.warning("使用pysrt解析SRT文件'%s'失败，返回空列表: %s", srt_path, type(e).__name__)
             return []
     
     @staticmethod

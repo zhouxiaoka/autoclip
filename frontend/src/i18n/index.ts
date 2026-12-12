@@ -26,6 +26,7 @@ const localeLoaders: Record<Language, () => Promise<LocaleModule>> = {
   uk: () => import('./locales/uk.json'),
   hi: () => import('./locales/hi.json'),
   ar: () => import('./locales/ar.json'),
+  fa: () => import('./locales/fa.json'),
 }
 
 export const languages = [
@@ -40,12 +41,13 @@ export const languages = [
   { value: 'th', label: 'ไทย' }, { value: 'nl', label: 'Nederlands' },
   { value: 'uk', label: 'Українська' }, { value: 'hi', label: 'हिन्दी' },
   { value: 'ar', label: 'العربية' },
+  { value: 'fa', label: 'فارسی' },
 ] as const
 
 export const localeTags = {
   zh: 'zh-CN', 'zh-TW': 'zh-TW', en: 'en', ja: 'ja', ko: 'ko', es: 'es', pt: 'pt-BR',
   ru: 'ru', fr: 'fr', id: 'id', tr: 'tr', vi: 'vi', de: 'de',
-  it: 'it', pl: 'pl', th: 'th', nl: 'nl', uk: 'uk', hi: 'hi', ar: 'ar',
+  it: 'it', pl: 'pl', th: 'th', nl: 'nl', uk: 'uk', hi: 'hi', ar: 'ar', fa: 'fa-IR',
 } as const
 export { readPreference } from './language'
 
@@ -95,10 +97,11 @@ export const i18nReady: Promise<void> = ensureLocaleLoaded(initialLanguage)
 
 export const t = (key: string, values?: Record<string, unknown>): string => i18n.t(key, values ?? {}) as string
 export const getLocale = () => localeTags[i18n.language as keyof typeof localeTags] ?? 'en'
+const rtlLanguages = new Set<string>(['ar', 'fa'])
 const updateDocument = () => {
   if (typeof document !== 'undefined' && document.documentElement) {
     document.documentElement.lang = getLocale()
-    document.documentElement.dir = i18n.language === 'ar' ? 'rtl' : 'ltr'
+    document.documentElement.dir = rtlLanguages.has(i18n.language) ? 'rtl' : 'ltr'
   }
   setPromoLocale(i18n.language)
 }

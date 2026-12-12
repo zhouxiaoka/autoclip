@@ -57,6 +57,7 @@ const antdLocaleLoaders: Record<string, () => Promise<{ default: AntdLocale }>> 
   uk: () => import('antd/locale/uk_UA'),
   hi: () => import('antd/locale/hi_IN'),
   ar: () => import('antd/locale/ar_EG'),
+  fa: () => import('antd/locale/fa_IR'),
 }
 
 const dayjsLocaleLoaders: Record<string, { code: string; load: () => Promise<unknown> }> = {
@@ -80,6 +81,7 @@ const dayjsLocaleLoaders: Record<string, { code: string; load: () => Promise<unk
   uk: { code: 'uk', load: () => import('dayjs/locale/uk') },
   hi: { code: 'hi', load: () => import('dayjs/locale/hi') },
   ar: { code: 'ar', load: () => import('dayjs/locale/ar') },
+  fa: { code: 'fa', load: () => import('dayjs/locale/fa') },
 }
 
 const loadedAntdLocales = new Map<string, AntdLocale>()
@@ -151,7 +153,7 @@ function ThemedApp() {
   return (
     <ConfigProvider
       locale={antdLocale}
-      direction={i18n.language === 'ar' ? 'rtl' : 'ltr'}
+      direction={i18n.language === 'ar' || i18n.language === 'fa' ? 'rtl' : 'ltr'}
       theme={{
       algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
       token: {
