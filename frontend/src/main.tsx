@@ -153,7 +153,7 @@ function ThemedApp() {
   return (
     <ConfigProvider
       locale={antdLocale}
-      direction={i18n.language === 'ar' ? 'rtl' : 'ltr'}
+      direction={i18n.language === 'ar' || i18n.language === 'fa' ? 'rtl' : 'ltr'}
       theme={{
       algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
       token: {

@@ -252,7 +252,7 @@ test('UX-7: legacy copy cleaned up, splitter grip added, and all 20 locales carr
 
   const localesDir = path.join(src, 'i18n/locales')
   const localeFiles = fs.readdirSync(localesDir).filter(f => f.endsWith('.json'))
-  assert.equal(localeFiles.length, 20)
+  assert.equal(localeFiles.length, 21)
   const requiredKeys = [
     'settings.providers.invalid_key_inline',
     '此服务商使用官方接口。',

@@ -118,7 +118,7 @@ test('all 20 UI locale files contain every new caption_appearance and clean_expo
     'studio.clean_export.download_srt',
   ]
   const files = fs.readdirSync(LOCALES_DIR).filter(f => f.endsWith('.json'))
-  assert.equal(files.length, 20)
+  assert.equal(files.length, 21)
   for (const file of files) {
     const dict = JSON.parse(fs.readFileSync(path.join(LOCALES_DIR, file), 'utf8'))
     for (const key of requiredKeys) {

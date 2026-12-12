@@ -145,7 +145,7 @@ test('ImportPreferences hides bilingual switch for default source language and r
 test('all 20 UI locales include bilingual subtitle keys', () => {
   const localesDir = path.resolve(__dirname, '../src/i18n/locales')
   const files = fs.readdirSync(localesDir).filter(f => f.endsWith('.json')).sort()
-  assert.equal(files.length, 20)
+  assert.equal(files.length, 21)
   for (const file of files) {
     const data = JSON.parse(fs.readFileSync(path.join(localesDir, file), 'utf8'))
     assert.ok(typeof data['studio.subtitle_mode.keep_original'] === 'string' && data['studio.subtitle_mode.keep_original'].length > 0, file)
