@@ -79,6 +79,8 @@ async def import_template_archive(archive: UploadFile = File(...)):
         raise HTTPException(422, "请上传有效的模板 ZIP 文件")
     try:
         installed = catalog.install_from_archive(blob, source_url="local-upload")
+    except catalog.TemplateCatalogLockedError as error:
+        raise HTTPException(409, {"detail": str(error), "error_code": "file_locked"}) from None
     except catalog.TemplateCatalogError as error:
         raise HTTPException(422, str(error)) from None
     return {
@@ -257,6 +259,8 @@ def install_template(template_id: str):
 
     try:
         installed = catalog.install_remote_template(template_id)
+    except catalog.TemplateCatalogLockedError as error:
+        raise HTTPException(409, {"detail": str(error), "error_code": "file_locked"}) from None
     except catalog.TemplateCatalogError as error:
         raise HTTPException(422, str(error)) from None
     return {

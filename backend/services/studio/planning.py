@@ -1,6 +1,7 @@
 """Recommend a workflow from bounded visual evidence; explicit preferences always win."""
 from backend.core.failure_codes import UserFacingError
 from pathlib import Path
+import math
 import subprocess
 import tempfile
 from typing import Literal
@@ -242,6 +243,84 @@ def _require_local_transcription(video: Path, analysis_mode: str) -> None:
     )
 
 
+_VALID_CONTENT_TYPES = frozenset({'gameplay', 'talk', 'sport', 'vlog', 'mixed', 'other'})
+_VALID_GOALS = frozenset({'content', 'highlight', 'promo'})
+_VALID_ASPECTS = frozenset({'original', 'portrait', 'landscape'})
+
+
+def _coerce_recommendation_payload(response: object) -> object:
+    """Normalize benign weak-model JSON drift before strict Pydantic validation (Sentry 6C).
+
+    Preserves strict rejection for non-dict or completely unrelated payloads (no schema keys).
+    """
+    if not isinstance(response, dict):
+        return response
+    if not any(k in response for k in ('content_type', 'goal', 'reason', 'suggested_goals')):
+        return response
+    data = dict(response)
+
+    raw_ct = str(data.get('content_type') or '').strip().lower()
+    if raw_ct in _VALID_CONTENT_TYPES:
+        data['content_type'] = raw_ct
+    elif 'content_type' in data or 'goal' in data:
+        data['content_type'] = 'other'
+
+    raw_goal = str(data.get('goal') or '').strip().lower()
+    if raw_goal in _VALID_GOALS:
+        data['goal'] = raw_goal
+    elif data.get('content_type') in _VALID_CONTENT_TYPES:
+        data['goal'] = 'highlight' if data['content_type'] in {'gameplay', 'sport'} else 'content'
+
+    raw_reason = str(data.get('reason') or '').strip()
+    if raw_reason:
+        data['reason'] = raw_reason[:500]
+    elif data.get('goal') in _VALID_GOALS and data.get('content_type') in _VALID_CONTENT_TYPES:
+        data['reason'] = '根据画面特征自动推荐'
+
+    raw_conf = data.get('confidence')
+    if raw_conf is None or isinstance(raw_conf, bool):
+        data['confidence'] = 0.5
+    else:
+        try:
+            conf = float(raw_conf)
+            if not math.isfinite(conf):
+                conf = 0.5
+            elif 1.0 < conf <= 100.0:
+                conf = conf / 100.0
+            data['confidence'] = max(0.0, min(1.0, conf))
+        except (TypeError, ValueError):
+            data['confidence'] = 0.5
+
+    raw_aspect = str(data.get('aspect') or '').strip().lower()
+    data['aspect'] = raw_aspect if raw_aspect in _VALID_ASPECTS else 'original'
+
+    raw_dur = data.get('duration')
+    if raw_dur is None or isinstance(raw_dur, bool):
+        data['duration'] = 30
+    else:
+        try:
+            dur_val = float(raw_dur)
+            data['duration'] = max(10, min(120, int(round(dur_val)))) if math.isfinite(dur_val) else 30
+        except (TypeError, ValueError):
+            data['duration'] = 30
+
+    if 'suggested_goals' in data and data['suggested_goals'] is not None:
+        raw_sg = data['suggested_goals']
+        if isinstance(raw_sg, str):
+            raw_sg = [raw_sg]
+        if isinstance(raw_sg, list):
+            cleaned: list[str] = []
+            for item in raw_sg:
+                g = str(item or '').strip().lower()
+                if g in _VALID_GOALS and g not in cleaned:
+                    cleaned.append(g)
+            data['suggested_goals'] = cleaned[:3] or None
+        else:
+            data['suggested_goals'] = None
+
+    return data
+
+
 def recommend(video: Path, options: ImportOptions):
     from backend.pipeline.concurrency import reset_limiter
     reset_limiter()
@@ -323,7 +402,7 @@ def recommend(video: Path, options: ImportOptions):
             with tempfile.TemporaryDirectory(prefix='ac-plan-') as tmp:
                 response = intelligence.vision_call([{'type':'text', 'text':prompt}] + intelligence.sample(video, times, Path(tmp), width=384), config=config)
             try:
-                result = Recommendation.model_validate(response)
+                result = Recommendation.model_validate(_coerce_recommendation_payload(response))
             except Exception as ve:
                 # pydantic.ValidationError is a ValueError subclass; promote to invalid_response.
                 try:
