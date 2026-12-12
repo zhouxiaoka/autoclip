@@ -25,7 +25,10 @@ from typing import Any, Literal
 from backend.services.studio.automotion.v10.semantic_director import extract_spoken_metrics
 from backend.services.studio.automotion.v10.signals import AsrCue
 from backend.services.studio.automotion.v11.face_layout import (
+    PipScreencastProfile,
+    build_pip_split_filter_complex,
     build_placement_timeline,
+    detect_pip_screencast_layout,
     detect_shot_face_zones,
 )
 from backend.services.studio.automotion.v11.html_overlay import (
@@ -242,29 +245,80 @@ def plan_v11_beats_from_cues(
                     },
                 )
             )
-    elif cues:
-        # Non-numeric editorial clip: 1 clean structured takeaway ladder
-        mid_cues = cues[:3]
-        b1_start = max(1.0, mid_cues[0].start)
-        b1_end = min(duration_sec - 1.0, max(b1_start + 6.5, duration_sec * 0.48))
-        if b1_end - b1_start >= 4.5:
-            beats.append(
-                OverlayBeat(
-                    beat_id="auto_ladder",
-                    kind="ladder_steps",
-                    start=round(b1_start, 2),
-                    end=round(b1_end, 2),
-                    kicker="",
-                    title=(title or "核心观点拆解")[:26],
-                    payload={
-                        "rows": [
-                            {"name": c.text[:18], "tag": f"{int(c.start)}s", "active": idx == len(mid_cues) - 1}
-                            for idx, c in enumerate(mid_cues)
-                        ]
-                    },
+    elif cues and duration_sec >= 12.0:
+        # Silence > Slop: NEVER force a generic checklist/ladder card onto pure story or
+        # data-free interviews. Emit at most 1 ultra-restrained frameless kinetic_quote
+        # ONLY if a strong standalone punchline exists; otherwise let the speaker breathe.
+        punchline = _pick_strongest_punchline_cue(cues, duration_sec)
+        if punchline is not None:
+            q_start = max(1.2, min(duration_sec - 3.6, punchline.start))
+            q_end = min(duration_sec - 0.8, max(q_start + 3.4, punchline.end + 1.2))
+            if q_end - q_start >= 2.2:
+                beats.append(
+                    OverlayBeat(
+                        beat_id="auto_quote",
+                        kind="kinetic_quote",
+                        start=round(q_start, 2),
+                        end=round(q_end, 2),
+                        kicker="",
+                        title=punchline.text[:36],
+                        payload={
+                            "quote": punchline.text[:36],
+                            "sub": punchline.secondary_text[:48] if punchline.secondary_text else "",
+                        },
+                    )
                 )
-            )
     return tuple(beats)
+
+
+_INSIGHT_MARKERS = (
+    "不是", "而是", "真正", "核心", "本质", "其实", "关键", "最重要", "换句话说", "因为", "所以",
+    "never", "always", "truth", "actually", "instead", "because", "most people", "the real", "matters",
+)
+_FILLER_ONLY_RE = re.compile(
+    r"^[\s,，.。!！?？~～]*(?:嗯+|啊+|哦+|哈+|对+|是的|好的|行|然后|就是|那个|yeah|yep|right|okay|ok|uh+|um+|hmm+)[\s,，.。!！?？~～]*$",
+    re.IGNORECASE,
+)
+
+
+def _pick_strongest_punchline_cue(cues: list[SubtitleCue], duration_sec: float) -> SubtitleCue | None:
+    """Select at most 1 high-conviction quote cue for pure-story clips, or None (Silence > Slop)."""
+    best_cue: SubtitleCue | None = None
+    best_score = 0.0
+    for cue in cues:
+        text = cue.text.strip()
+        if not text or _FILLER_ONLY_RE.match(text):
+            continue
+        # Too short = conversational fragment; too long = rambling run-on
+        if len(text) < 10 or len(text) > 42:
+            continue
+        if cue.start >= duration_sec - 3.0:
+            continue
+        low = text.lower()
+        score = 0.0
+        if any(m in low for m in _INSIGHT_MARKERS):
+            score += 3.0
+        if any(p in text for p in ("？", "！", "?", "!", "—", "：")):
+            score += 1.2
+        if 14 <= len(text) <= 32:
+            score += 1.0
+        if score >= 3.0 and score > best_score:
+            best_score = score
+            best_cue = cue
+    return best_cue
+
+
+def _detect_source_burned_subtitle_band(video_path: Path, duration_sec: float) -> tuple[float, float] | None:
+    """Reuse Studio's burned_subtitles detector lazily (portable-Python safe)."""
+    try:
+        from backend.services.studio.burned_subtitles import detect
+
+        found, band = detect(video_path, float(duration_sec or 0.0))
+        if found and isinstance(band, (tuple, list)) and len(band) == 2:
+            return (float(band[0]), float(band[1]))
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("v11 burned-subtitle probe skipped (%s)", type(exc).__name__)
+    return None
 
 
 def _find_bundled_gsap_path() -> Path | None:
@@ -296,6 +350,9 @@ class AutoMotionV11Engine:
         beats: tuple[OverlayBeat, ...] | None = None,
         bilingual_cues: tuple[SubtitleCue, ...] | None = None,
         native_graphic_windows: tuple[tuple[float, float], ...] = (),
+        target_aspect: Literal["16:9", "9:16"] | None = None,
+        pip_profile: PipScreencastProfile | None = None,
+        burned_subtitle_band: tuple[float, float] | None = None,
         **_: Any,
     ) -> AutoMotionV11RunResult:
         del language, render_timeline_sheet
@@ -312,9 +369,18 @@ class AutoMotionV11Engine:
         resolved_work.mkdir(parents=True, exist_ok=True)
 
         w, h, dur, fps = _probe_video_meta(src)
-        aspect: Literal["16:9", "9:16"] = "9:16" if h > w else "16:9"
+        src_is_landscape = w > h
+        aspect: Literal["16:9", "9:16"] = target_aspect or ("9:16" if h > w else "16:9")
         overlay_w, overlay_h = (720, 1280) if aspect == "9:16" else (1280, 720)
         render_fps = min(24, max(20, int(round(fps))))
+
+        active_pip: PipScreencastProfile | None = None
+        if aspect == "9:16" and src_is_landscape:
+            active_pip = pip_profile or detect_pip_screencast_layout(src, max_sec=min(dur, 20.0))
+
+        resolved_burned_band = burned_subtitle_band
+        if resolved_burned_band is None and burn_captions:
+            resolved_burned_band = _detect_source_burned_subtitle_band(src, dur)
 
         kit = select_style_kit(kit_id=kit_id, genre=genre, title=title)
         cues = list(bilingual_cues) if bilingual_cues is not None else parse_bilingual_srt_cues(srt_path)
@@ -361,6 +427,7 @@ class AutoMotionV11Engine:
             default_side="right" if aspect == "16:9" else "left",
             placement_windows=tuple(placements),
             native_graphic_windows=native_graphic_windows,
+            burned_subtitle_band=resolved_burned_band,
             aspect=aspect,
             width=overlay_w,
             height=overlay_h,
@@ -388,11 +455,20 @@ class AutoMotionV11Engine:
                 fallback_reason="runtime_missing",
             )
 
-        # Composite transparent HTML/GSAP overlay onto the already face-tracked source clip
-        fc = (
-            f"[1:v]scale={w}:{h}:flags=lanczos[ov];"
-            f"[0:v][ov]overlay=0:0:shortest=1[vout]"
-        )
+        # Composite transparent HTML/GSAP overlay onto the source clip (or 9:16 PiP split base)
+        if active_pip is not None:
+            out_w, out_h = 1080, 1920
+            split_fc = build_pip_split_filter_complex(w, h, out_w, out_h, active_pip)
+            fc = (
+                f"{split_fc};"
+                f"[1:v]scale={out_w}:{out_h}:flags=lanczos[ov];"
+                f"[base_split][ov]overlay=0:0:shortest=1[vout]"
+            )
+        else:
+            fc = (
+                f"[1:v]scale={w}:{h}:flags=lanczos[ov];"
+                f"[0:v][ov]overlay=0:0:shortest=1[vout]"
+            )
         subprocess.run(
             [
                 get_ffmpeg_path(), "-v", "error", "-y",
