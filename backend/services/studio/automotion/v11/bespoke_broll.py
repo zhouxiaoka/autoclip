@@ -631,8 +631,16 @@ def _capture_preview_frames_and_sanity(
     preview_paths: list[Path] = []
     reports: list[FrameSanityReport] = []
 
+    from backend.services.studio.automotion.v11.html_overlay import _chromium_launch_kwargs
+
+    launch_kwargs = _chromium_launch_kwargs()
+    launch_args = list(launch_kwargs.get("args") or [])
+    if "--allow-file-access-from-files" not in launch_args:
+        launch_args.append("--allow-file-access-from-files")
+    launch_kwargs["args"] = launch_args
+
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=["--allow-file-access-from-files"])
+        browser = p.chromium.launch(**launch_kwargs)
         try:
             page = browser.new_page(viewport={"width": width, "height": height})
 

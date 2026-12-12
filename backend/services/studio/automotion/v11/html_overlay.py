@@ -1140,17 +1140,49 @@ def render_taste_canvas_html(kit: StyleKit) -> str:
 
 
 def _find_chromium_executable() -> str | None:
-    candidates = [
+    import os
+
+    candidates: list[str | None] = [
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        str(Path.home() / "Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
         "/Applications/Chromium.app/Contents/MacOS/Chromium",
         shutil.which("google-chrome"),
         shutil.which("chromium"),
         shutil.which("chromium-browser"),
+        shutil.which("chrome"),
+        shutil.which("msedge"),
     ]
+    for env_key in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+        base = os.environ.get(env_key)
+        if base:
+            candidates.append(str(Path(base) / "Google" / "Chrome" / "Application" / "chrome.exe"))
+            candidates.append(str(Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe"))
     for cand in candidates:
         if cand and Path(cand).is_file():
             return str(cand)
     return None
+
+
+def _chromium_launch_kwargs() -> dict[str, Any]:
+    """Build Playwright chromium launch kwargs, preferring packaging_runtime's cross-platform discovery."""
+    try:
+        from backend.services import packaging_runtime
+
+        kwargs = dict(packaging_runtime.launch_kwargs())
+        args = list(kwargs.get("args") or [])
+        if "--force-device-scale-factor=1" not in args:
+            args.append("--force-device-scale-factor=1")
+        kwargs["args"] = args
+        return kwargs
+    except Exception:  # noqa: BLE001
+        exe = _find_chromium_executable()
+        kwargs = {
+            "headless": True,
+            "args": ["--disable-gpu-sandbox", "--no-sandbox", "--force-device-scale-factor=1"],
+        }
+        if exe:
+            kwargs["executable_path"] = exe
+        return kwargs
 
 
 def render_html_to_alpha_mov(
@@ -1187,13 +1219,7 @@ def render_html_to_alpha_mov(
     proc = subprocess.Popen(ffmpeg_cmd, stdin=subprocess.PIPE)
     assert proc.stdin is not None
 
-    exe = _find_chromium_executable()
-    launch_kwargs: dict[str, Any] = {
-        "headless": True,
-        "args": ["--disable-gpu-sandbox", "--no-sandbox", "--force-device-scale-factor=1"],
-    }
-    if exe:
-        launch_kwargs["executable_path"] = exe
+    launch_kwargs = _chromium_launch_kwargs()
 
     def _close_stdin_safely() -> None:
         try:
