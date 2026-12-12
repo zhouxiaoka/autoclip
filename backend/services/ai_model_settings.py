@@ -299,6 +299,7 @@ class ModelSettings(BaseModel):
     chunk_size: int = Field(default=5000, ge=1000, le=10000)
     min_score_threshold: float = Field(default=.7, ge=.1, le=1)
     max_clips_per_collection: int = Field(default=5, ge=1, le=20)
+    llm_max_concurrency: int = Field(default=4, ge=1, le=8)
 
     @field_validator('seen_notices')
     @classmethod
@@ -643,6 +644,32 @@ def public(settings: ModelSettings) -> dict:
         value['routing_summary'] = build_routing_summary(settings)
     except Exception:  # noqa: BLE001 - summary must never break settings GET
         pass
+    try:
+        from backend.core.llm_concurrency import credential_identity, effective_limit
+
+        provider = 'other'
+        base_url = ''
+        model = ''
+        credential = ''
+        if settings.analysis:
+            connection = connection_for(settings, settings.analysis)
+            endpoint = chat_endpoint(connection, settings.analysis.model)
+            provider = connection.provider
+            base_url = endpoint['base_url']
+            model = settings.analysis.model
+            credential = credential_identity(
+                endpoint['api_key'],
+                endpoint.get('http_headers'),
+            )
+        value['llm_max_concurrency_effective'] = effective_limit(
+            provider,
+            model,
+            base_url,
+            credential=credential,
+            requested=settings.llm_max_concurrency,
+        )
+    except Exception:  # noqa: BLE001 - display fallback must not break settings GET
+        value['llm_max_concurrency_effective'] = settings.llm_max_concurrency
     return value
 
 
@@ -725,6 +752,15 @@ def save(settings: ModelSettings, *, edited_fields: set[str] | None = None) -> d
             if getattr(previous, field) != getattr(resolved, field):
                 resolved.field_revisions[field] = resolved.revision
         _atomic_write_json(target, resolved.model_dump())
+        try:
+            from backend.core.llm_concurrency import set_user_limit
+
+            set_user_limit(
+                resolved.llm_max_concurrency,
+                revision=resolved.revision,
+            )
+        except Exception:  # noqa: BLE001 - persistence remains authoritative if gate is unavailable
+            pass
         return public(resolved)
 
 
@@ -868,6 +904,7 @@ def migrate_legacy() -> ModelSettings:
                          cover_ocr_model=cfg.ocr_model, vision_timeout=v.get('timeout', 180),
                          allow_visual_screening=prefs.allow_visual_screening,
                          chunk_size=s.get('chunk_size', 5000), min_score_threshold=s.get('min_score_threshold', .7),
-                         max_clips_per_collection=s.get('max_clips_per_collection', 5))
+                         max_clips_per_collection=s.get('max_clips_per_collection', 5),
+                         llm_max_concurrency=s.get('llm_max_concurrency', 4))
     settings._migration_warnings = list(dict.fromkeys([*migration_warnings, *settings._migration_warnings]))
     return settings

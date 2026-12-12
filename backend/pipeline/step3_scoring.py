@@ -2,6 +2,7 @@
 Step 3: 内容评分 - 对每个话题进行质量评分，筛选出高质量内容
 """
 import json
+import math
 import re
 from typing import List, Dict, Any, Optional
 from pathlib import Path
@@ -75,15 +76,126 @@ class ClipScorer:
                 logger.warning("  > 话题缺少 chunk_index，将被跳过 outline_length=%s", len(str(item.get('outline', ''))))
         
         all_scored_clips = []
+        from . import shard_cache
+
+        metadata_dir = getattr(self, 'metadata_dir', None)
+        scoring_backend = getattr(self, 'scoring_backend', None)
+        builtin_backend = type(scoring_backend) is LLMScoringBackend
+        cache_prompt = (
+            scoring_backend.prompt
+            if builtin_backend
+            else getattr(self, 'recommendation_prompt', '')
+        )
+        score_call = None
+        backend_client = getattr(scoring_backend, 'client', None)
+        backend_call = getattr(backend_client, 'call_with_retry', None)
+        if builtin_backend and callable(backend_call):
+            score_call, cache_route = shard_cache.pin_call_route(backend_call)
+        else:
+            cache_route = shard_cache.route_identity()
+        backend_identity = getattr(scoring_backend, 'shard_cache_identity', None)
+        cache_enabled = metadata_dir is not None and (
+            type(scoring_backend) is LLMScoringBackend
+            or callable(backend_identity)
+        )
+        backend_key = None
+        if cache_enabled and callable(backend_identity):
+            try:
+                backend_key = backend_identity()
+            except Exception as error:  # noqa: BLE001 - unstable identity disables only shard caching
+                logger.warning(
+                    "评分后端缓存身份不可用，跳过分片缓存: %s",
+                    type(error).__name__,
+                )
+                cache_enabled = False
         # 2. 每个块独立评分（并行，结果按块顺序）
         @chunk_failure_context("step3_scoring")
         def score_chunk(item):
             chunk_index, chunk_items = item
             logger.info(f"处理块 {chunk_index}，其中包含 {len(chunk_items)} 个话题...")
             try:
-                scored_chunk_items = self._get_llm_evaluation(chunk_items)
+                cache_generation = (
+                    shard_cache.generation(metadata_dir)
+                    if metadata_dir is not None
+                    else None
+                )
+                logical_key = None
+                if cache_enabled:
+                    logical_key = shard_cache.make_key(
+                        engine='legacy_step3',
+                        engine_version=1,
+                        source={
+                            'timeline': timeline_data,
+                            'srt': self._srt_entries,
+                            'backend': backend_key,
+                        },
+                        prompt=cache_prompt,
+                        payload=chunk_items,
+                        window={
+                            'chunk_index': chunk_index,
+                            'content_hash': shard_cache.digest(chunk_items),
+                        },
+                        route=cache_route,
+                        generation=cache_generation,
+                    )
+
+                def cached_validate(value):
+                    if (
+                        not isinstance(value, list)
+                        or len(value) != len(chunk_items)
+                        or not all(isinstance(row, dict) for row in value)
+                    ):
+                        raise ValueError('cached scoring batch is invalid')
+                    expected = {
+                        str(clip.get('id')): clip
+                        for clip in chunk_items
+                        if clip.get('id') is not None
+                    }
+                    if len(expected) != len(chunk_items):
+                        raise ValueError('cached scoring clip identity is missing')
+                    seen = set()
+                    for row in value:
+                        clip_id = str(row.get('id'))
+                        original = expected.get(clip_id)
+                        score = row.get('final_score')
+                        if (
+                            original is None
+                            or clip_id in seen
+                            or row.get('outline') != original.get('outline')
+                            or row.get('start_time') != original.get('start_time')
+                            or row.get('end_time') != original.get('end_time')
+                            or isinstance(score, bool)
+                            or not isinstance(score, (int, float))
+                            or not math.isfinite(float(score))
+                            or not 0.0 <= float(score) <= 1.0
+                            or not isinstance(row.get('recommend_reason'), str)
+                            or row.get('score_source') not in {'llm', 'backend'}
+                        ):
+                            raise ValueError('cached scoring fields are invalid')
+                        seen.add(clip_id)
+                    if seen != set(expected):
+                        raise ValueError('cached scoring batch is incomplete')
+                    return value
+
+                cached = (
+                    shard_cache.load(metadata_dir, logical_key, validate=cached_validate)
+                    if logical_key is not None
+                    else None
+                )
+                if cached is not None:
+                    return cached
+                scored_chunk_items = self._get_llm_evaluation(chunk_items, call=score_call)
                 if not scored_chunk_items:
                     logger.warning(f"块 {chunk_index} 的LLM评估返回为空，跳过。")
+                if scored_chunk_items and logical_key is not None and not any(
+                    row.get('score_source') == 'fallback' for row in scored_chunk_items
+                ):
+                    shard_cache.store(
+                        metadata_dir,
+                        logical_key,
+                        scored_chunk_items,
+                        validate=cached_validate,
+                    )
                 return scored_chunk_items or []
             except Exception as e:
                 logger.error("评分块处理失败: %s message_length=%s", type(e).__name__, len(str(e)))
@@ -115,7 +227,7 @@ class ClipScorer:
         except (KeyError, ValueError, TypeError):
             return ""
 
-    def _get_llm_evaluation(self, clips: List[Dict]) -> List[Dict]:
+    def _get_llm_evaluation(self, clips: List[Dict], *, call=None) -> List[Dict]:
         """
         使用LLM进行批量评估，为每个clip添加 final_score 和 recommend_reason。
         数量对不上时按 outline 对齐，不再整块丢弃（#11）。
@@ -134,7 +246,11 @@ class ClipScorer:
                 } for clip in clips
             ]
 
-            parsed_list = self.scoring_backend.score(input_for_llm)
+            if type(self.scoring_backend) is LLMScoringBackend and call is not None:
+                raw = call(self.scoring_backend.prompt, input_for_llm)
+                parsed_list = self.scoring_backend.client.parse_json_response(raw)
+            else:
+                parsed_list = self.scoring_backend.score(input_for_llm)
             source = "llm" if isinstance(self.scoring_backend, LLMScoringBackend) else "backend"
             scored, stats = align_scores(clips, parsed_list, score_source=source)
             logger.info(f"  > 评分对齐: 命中 {stats['matched']}，兜底 {stats['fallback']}")

@@ -54,6 +54,16 @@ def analysis_endpoint(route: _CallRoute) -> tuple[str, str, str]:
         or getattr(provider, "base_url", "")
         or ""
     )
+    base = normalize_provider_base_url(
+        str(
+            info.get("provider")
+            or settings.get("connection_provider")
+            or settings.get("llm_provider_preset")
+            or settings.get("llm_provider")
+            or ""
+        ),
+        base,
+    )
     key = str(getattr(provider, "api_key", "") or "")
     if getattr(provider, "kwargs", {}).get("http_headers"):
         key = str(getattr(provider, "_configured_api_key", key) or "")
@@ -70,28 +80,126 @@ def analysis_endpoint(route: _CallRoute) -> tuple[str, str, str]:
     return catalog, base, key
 
 
+def normalize_provider_base_url(provider: str | None, base_url: str | None) -> str:
+    """Use the actual official OpenAI endpoint when legacy settings omit it."""
+    normalized = str(base_url or "")
+    if not normalized and str(provider or "").strip().lower() == "openai":
+        from backend.core.llm_providers import OPENAI_OFFICIAL_BASE_URL
+
+        return OPENAI_OFFICIAL_BASE_URL
+    return normalized
+
+
+def rate_limit_bucket(
+    route: _CallRoute,
+    model: str | None,
+    *,
+    provider_override: str | None = None,
+) -> tuple[str, str, str, str]:
+    """Provider, model, endpoint, and credential identity for the admission gate."""
+    provider = getattr(route, "provider", None)
+    route_info = getattr(route, "info", None)
+    route_settings = getattr(route, "settings", None)
+    info = route_info if isinstance(route_info, dict) else {}
+    settings = route_settings if isinstance(route_settings, dict) else {}
+    provider_key = str(
+        provider_override
+        or info.get("provider")
+        or settings.get("connection_provider")
+        or settings.get("llm_provider_preset")
+        or settings.get("llm_provider")
+        or ""
+    )
+    backend_provider = str(
+        info.get("backend_provider")
+        or settings.get("llm_provider")
+        or provider_key
+    ).strip().lower()
+    info_base_url = str(info.get("base_url") or "")
+    provider_base_url = str(getattr(provider, "base_url", "") or "")
+    if info_base_url:
+        selected_base_url = info_base_url
+    elif provider_base_url:
+        selected_base_url = provider_base_url
+    elif backend_provider == "dashscope":
+        selected_base_url = str(settings.get("dashscope_base_url") or "")
+    else:
+        selected_base_url = str(settings.get("openai_base_url") or "")
+    base_url = normalize_provider_base_url(
+        provider_key,
+        selected_base_url,
+    )
+    configured_api_key = getattr(provider, "_configured_api_key", None)
+    credential_value = (
+        configured_api_key
+        if configured_api_key is not None
+        else getattr(provider, "api_key", "")
+    )
+    from backend.core.llm_concurrency import credential_identity
+
+    credential = credential_identity(
+        str(credential_value or ""),
+        getattr(provider, "kwargs", {}).get("http_headers") if provider is not None else None,
+    )
+    return provider_key, str(model or ""), base_url, credential
+
+
 def invoke_text(
-    route: _CallRoute, prompt: str, input_data: Any, model_override: Any, kwargs: Dict[str, Any]
+    route: _CallRoute,
+    prompt: str,
+    input_data: Any,
+    model_override: Any,
+    kwargs: Dict[str, Any],
+    *,
+    retry_managed: bool = False,
 ) -> tuple[LLMResponse, str]:
     from backend.core import llm_telemetry
+    from backend.core.llm_concurrency import llm_slot, note_rate_limited, note_success
     from backend.core.llm_degrade import bind_request_model, bound_request_model
+    from backend.core.upstream_errors import UpstreamErrorType, classify_exception
 
     provider, settings, info = route.provider, route.settings, route.info
     with bind_request_model(model_override):
         chosen = bound_request_model(str(info.get("model") or getattr(provider, "model_name", "") or ""))
+        provider_key, limit_model, base_url, credential = rate_limit_bucket(route, chosen)
         with llm_telemetry.bind_context(
-            provider=str(info.get("provider") or ""),
+            provider=provider_key,
             model=chosen,
-            base_url=str(
-                info.get("base_url")
-                or settings.get("openai_base_url")
-                or settings.get("dashscope_base_url")
-                or ""
-            ),
+            base_url=base_url,
             kind="text",
             identity=route.identity,
         ):
-            response = provider.call(prompt, input_data, **kwargs)
+            lease = None
+            with llm_slot(
+                provider=provider_key,
+                model=limit_model,
+                base_url=base_url,
+                credential=credential,
+            ) as lease:
+                try:
+                    response = provider.call(prompt, input_data, **kwargs)
+                except Exception as error:
+                    is_rate_limited = (
+                        classify_exception(error).error_type is UpstreamErrorType.RATE_LIMITED
+                    )
+                    if is_rate_limited:
+                        setattr(error, "_llm_wave_epoch", lease.epoch)
+                        note_rate_limited(
+                            provider_key,
+                            limit_model,
+                            base_url,
+                            credential=credential,
+                            wave_epoch=lease.epoch,
+                        )
+                        setattr(error, "_llm_rate_limit_recorded", True)
+                    raise
+                else:
+                    note_success(
+                        provider_key,
+                        limit_model,
+                        base_url,
+                        credential=credential,
+                    )
     return response, chosen
 
 
@@ -178,6 +286,7 @@ def call_text(mgr: Any, prompt: str, input_data: Any = None, **kwargs: Any) -> s
 
     override = kwargs.pop("model", None)
     route = kwargs.pop("_route", None)
+    retry_managed = bool(kwargs.pop("_retry_managed", False))
     checkpoint()
     route = route or mgr._snapshot_call_route()
     provider, info = route.provider, route.info
@@ -226,7 +335,14 @@ def call_text(mgr: Any, prompt: str, input_data: Any = None, **kwargs: Any) -> s
     sent = cached or asked
     try:
         try:
-            response, chosen = mgr._invoke_text(route, prompt, input_data, override, kwargs)
+            response, chosen = mgr._invoke_text(
+                route,
+                prompt,
+                input_data,
+                override,
+                kwargs,
+                retry_managed=retry_managed,
+            )
         except Exception as error:
             if not allow_substitute:
                 raise

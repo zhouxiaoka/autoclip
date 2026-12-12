@@ -17,7 +17,6 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 
 from backend.pipeline.editorial_v2.discourse_rules import (
     is_dangling_eof_clause,
@@ -733,7 +732,7 @@ def refine_clips(rows: list[Row], clips: list[tuple[float, float]], call: Callab
         return snapped
 
     from backend.core.job_budget import budget_expired
-    from backend.pipeline.concurrency import effective_workers
+    from backend.pipeline.concurrency import map_chunks
 
     def one(item):
         idx, (s, e), fallback, (lo, hi) = item
@@ -753,10 +752,5 @@ def refine_clips(rows: list[Row], clips: list[tuple[float, float]], call: Callab
             return fallback
         return refined
 
-    from backend.core.llm_usage import run_in_context
-    workers = max(1, min(4, int(effective_workers() or 1)))
     items = list(zip(range(len(clips)), clips, snapped, limits))
-    if workers <= 1:
-        return [one(item) for item in items]
-    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='studio-bounds') as pool:
-        return list(pool.map(run_in_context(one), items))
+    return map_chunks(one, items)

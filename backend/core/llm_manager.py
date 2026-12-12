@@ -128,9 +128,23 @@ class LLMManager:
         return _invocation.analysis_endpoint(route)
 
     def _invoke_text(
-        self, route: _CallRoute, prompt: str, input_data: Any, model_override, kwargs
+        self,
+        route: _CallRoute,
+        prompt: str,
+        input_data: Any,
+        model_override,
+        kwargs,
+        *,
+        retry_managed: bool = False,
     ) -> tuple[LLMResponse, str]:
-        return _invocation.invoke_text(route, prompt, input_data, model_override, kwargs)
+        return _invocation.invoke_text(
+            route,
+            prompt,
+            input_data,
+            model_override,
+            kwargs,
+            retry_managed=retry_managed,
+        )
 
     def _retry_missing_text_model(
         self,

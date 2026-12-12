@@ -269,6 +269,15 @@ def load_settings(mgr: Any) -> Dict[str, Any]:
             min_score_threshold=configured.min_score_threshold,
             max_clips_per_collection=configured.max_clips_per_collection,
         )
+        try:
+            from backend.core.llm_concurrency import set_user_limit
+
+            set_user_limit(
+                configured.llm_max_concurrency,
+                revision=configured.revision,
+            )
+        except Exception:  # noqa: BLE001 - provider loading remains authoritative on gate errors
+            pass
     mgr._route_identity = route_identity  # kept off settings: settings.json is saved verbatim
     mgr._custom_request_options = custom_request_options  # header secrets must stay out of legacy settings
     # Failed loads must remain retryable; never mark a broken assignment as loaded.

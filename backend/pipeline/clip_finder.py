@@ -423,6 +423,8 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
 
     `window` defaults to `window_size()` (smaller windows for local models)."""
     from .concurrency import map_chunks
+    from . import shard_cache
+    call, cache_route = shard_cache.pin_call_route(call)
     rows = [{'start': to_seconds(e['start_time']), 'end': to_seconds(e['end_time']), 'text': str(e.get('text') or '').strip()}
             for e in srt_entries if str(e.get('text') or '').strip()]
     if not rows:
@@ -433,6 +435,7 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
     adapt_clip_job_for_duration(total)
     window = window or window_size()
     spans = windows(rows, window)
+    span_index = {span: index for index, span in enumerate(spans)}
     stopped = threading.Event()
     failures: list[Exception] = []
     failure_lock = threading.Lock()
@@ -498,6 +501,43 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
         )
         active_prompt = prompt
         payload = {'rows': '\n'.join(f"{i}|{_clock(rows[i]['start'])}|{rows[i]['text']}" for i in range(first, last + 1))}
+        cache_generation = shard_cache.generation(metadata_dir) if metadata_dir is not None else None
+        logical_key = shard_cache.make_key(
+            engine='legacy_clip',
+            engine_version=1,
+            source=rows,
+            prompt=active_prompt,
+            payload=payload,
+            window={
+                'index': span_index.get(span, -1),
+                'first_row': first,
+                'last_row': last,
+                'content_hash': shard_cache.digest(rows[first:last + 1]),
+            },
+            route=cache_route,
+            generation=cache_generation,
+        )
+
+        def cached_validate(value):
+            if not isinstance(value, list):
+                raise ValueError('cached clip result is not a list')
+            return _parse(
+                json.dumps(value, ensure_ascii=False),
+                first,
+                last,
+                rows,
+                profile,
+            )
+
+        if metadata_dir is not None:
+            cached_window = shard_cache.load(
+                metadata_dir,
+                logical_key,
+                validate=cached_validate,
+            )
+            if cached_window is not None:
+                touch_clip_job_progress()
+                return cached_window
         format_attempts = 0
         transport_retries = 0
         while True:
@@ -512,6 +552,13 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
                     raw = call(active_prompt, payload)
                 try:
                     parsed_window = _parse(raw, first, last, rows, profile)
+                    if metadata_dir is not None:
+                        shard_cache.store(
+                            metadata_dir,
+                            logical_key,
+                            parsed_window,
+                            validate=cached_validate,
+                        )
                     touch_clip_job_progress()
                     return parsed_window
                 except ValueError as error:
@@ -548,9 +595,6 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
                     return None
                 if not info.retryable:
                     raise
-                if info.error_type.value == 'rate_limited':
-                    from .concurrency import note_rate_limited
-                    note_rate_limited()
                 if transport_retries >= max_transport_retries:
                     if multi_window or depth > 0:
                         logger.warning('Clip finder window %s-%s exhausted transient retries; dropping window only', first, last)

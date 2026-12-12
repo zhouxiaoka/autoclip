@@ -2156,7 +2156,7 @@ NOT_SNAPSHOT_READERS = {
 
 
 def _py_reads(path):
-    rel = str(path.relative_to(ROOT))
+    rel = path.relative_to(ROOT).as_posix()
     out = []
     for fn in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
         if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):

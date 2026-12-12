@@ -243,8 +243,6 @@ def _require_local_transcription(video: Path, analysis_mode: str) -> None:
 
 
 def recommend(video: Path, options: ImportOptions):
-    from backend.pipeline.concurrency import reset_limiter
-    reset_limiter()
     info = intelligence._probe(video)
     # #345: "unreadable" and "under 1 s" are different failures with their own codes;
     # an unreadable probe is retried with an ffmpeg decode before failing.

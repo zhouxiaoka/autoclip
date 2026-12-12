@@ -99,6 +99,7 @@ def test_title_logs_only_lengths_and_preserves_results(parsed, outline, tmp_path
     from backend.pipeline import concurrency
     from backend.pipeline.step4_title import TitleGenerator
     generator = object.__new__(TitleGenerator)
+    generator.metadata_dir = tmp_path
     generator.llm_raw_output_dir = tmp_path / "step4_llm_raw_output"
     generator.title_prompt = BODY
     generator.llm_client = SimpleNamespace(call_with_retry=lambda *args: json.dumps(parsed),
@@ -138,6 +139,7 @@ def test_pipeline_exception_logs_only_type_and_message_length(stage, tmp_path, m
             assert scorer.score_clips(clips)[0]["score_source"] == "fallback"
     elif stage == "title":
         generator = object.__new__(step4_title.TitleGenerator)
+        generator.metadata_dir = tmp_path
         generator.llm_raw_output_dir = tmp_path / "raw"
         generator.title_prompt = BODY
         generator.llm_client = SimpleNamespace(call_with_retry=fail)

@@ -123,7 +123,6 @@ def test_quote_remix_retries_locally_without_sending_captions_to_a_backup(api, m
     from backend.core.llm_manager import LLMManager
     from backend.services import ai_model_settings as ai
     from backend.services.studio.intelligence_parts.json_and_text import text_json
-    from backend.utils import llm_client
 
     client, model = api
     model.side_effect = text_json  # Exercise Studio's real JSON, retry and routing layers.
@@ -144,7 +143,8 @@ def test_quote_remix_retries_locally_without_sending_captions_to_a_backup(api, m
     manager._reload_if_settings_changed = lambda: None
     manager.get_current_provider_info = lambda: {"available": True, "provider": "ollama"}
     manager.call = Mock(side_effect=error)
-    monkeypatch.setattr(llm_client, "get_llm_manager", lambda: manager)
+    # Both the client and the concurrency gate consult the shared manager.
+    monkeypatch.setattr("backend.core.llm_manager._llm_manager", manager)
     cloud = Mock(return_value='{"order":[7,5]}')
     monkeypatch.setattr(provider_failover, "create_provider_for_backup", lambda _: SimpleNamespace(call=cloud))
 

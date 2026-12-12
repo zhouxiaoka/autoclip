@@ -43,6 +43,20 @@ class TitleGenerator:
         logger.info(f"开始为 {len(high_score_clips)} 个高分片段进行批量标题生成...")
         
         self.llm_raw_output_dir.mkdir(parents=True, exist_ok=True)
+        from . import shard_cache
+
+        call, cache_route = shard_cache.pin_call_route(self.llm_client.call_with_retry)
+        metadata_dir = self.metadata_dir
+        source_key = [
+            {
+                'id': clip.get('id'),
+                'chunk_index': clip.get('chunk_index', 0),
+                'outline': clip.get('outline'),
+                'content': clip.get('content'),
+                'recommend_reason': clip.get('recommend_reason'),
+            }
+            for clip in high_score_clips
+        ]
         
         clips_by_chunk = defaultdict(list)
         for clip in high_score_clips:
@@ -65,8 +79,54 @@ class TitleGenerator:
                         "recommend_reason": clip.get('recommend_reason')
                     } for clip in chunk_clips
                 ]
-                
-                raw_response = self.llm_client.call_with_retry(self.title_prompt, input_for_llm)
+                cache_generation = (
+                    shard_cache.generation(metadata_dir)
+                    if metadata_dir is not None
+                    else None
+                )
+                logical_key = None
+                if metadata_dir is not None:
+                    logical_key = shard_cache.make_key(
+                        engine='legacy_step4',
+                        engine_version=1,
+                        source=[item for item in source_key if item['chunk_index'] == chunk_index],
+                        prompt=self.title_prompt,
+                        payload=input_for_llm,
+                        window={
+                            'chunk_index': chunk_index,
+                            'content_hash': shard_cache.digest(input_for_llm),
+                        },
+                        route=cache_route,
+                        generation=cache_generation,
+                    )
+
+                expected_ids = [
+                    str(clip.get('id'))
+                    for clip in chunk_clips
+                    if clip.get('id') is not None
+                ]
+
+                def cached_validate(value):
+                    if not isinstance(value, dict):
+                        raise ValueError('cached title map is invalid')
+                    if any(
+                        not isinstance(value.get(clip_id), str)
+                        or not value[clip_id].strip()
+                        for clip_id in expected_ids
+                    ):
+                        raise ValueError('cached title map is incomplete')
+                    return value
+
+                cached_titles = (
+                    shard_cache.load(metadata_dir, logical_key, validate=cached_validate)
+                    if logical_key is not None
+                    else None
+                )
+                raw_response = ''
+                if cached_titles is not None:
+                    titles_map = cached_titles
+                else:
+                    raw_response = call(self.title_prompt, input_for_llm)
                 
                 if raw_response:
                     # 调试文件不作缓存，仅保留响应长度。
@@ -75,7 +135,14 @@ class TitleGenerator:
                         f.write(f"response_length={len(raw_response)}\n")
                     logger.info("  > LLM响应 length=%s", len(raw_response))
                     titles_map = self.llm_client.parse_json_response(raw_response)
-                else:
+                    if isinstance(titles_map, dict) and logical_key is not None:
+                        shard_cache.store(
+                            metadata_dir,
+                            logical_key,
+                            titles_map,
+                            validate=cached_validate,
+                        )
+                elif cached_titles is None:
                     titles_map = {}
                 
                 if not isinstance(titles_map, dict):

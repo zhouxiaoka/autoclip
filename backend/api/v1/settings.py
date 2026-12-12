@@ -121,6 +121,12 @@ def put_ai_models(body: ModelSettingsUpdate):
     try:
         saved = ai_models.save(body, edited_fields=body.edited_fields)
         from backend.core import quota_precheck
+        from backend.core.llm_concurrency import set_user_limit
+
+        set_user_limit(
+            saved.get('llm_max_concurrency', 4),
+            revision=saved.get('revision'),
+        )
         quota_precheck.clear_cache()
         return saved
     except ai_models.SettingsConflict as exc:
