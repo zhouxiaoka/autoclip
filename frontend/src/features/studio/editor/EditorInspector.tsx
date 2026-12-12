@@ -82,6 +82,7 @@ export default function EditorInspector({
   onExtendEndToCue,
   onTrimFirstCue,
   onTrimLastCue,
+  onRemix,
   otherDraftCount = 0,
   onApplyCaptionStyleToProject,
 }: {
@@ -111,6 +112,7 @@ export default function EditorInspector({
   onExtendEndToCue: (cue: SubtitleCue) => void
   onTrimFirstCue: () => void
   onTrimLastCue: () => void
+  onRemix?: () => void
   otherDraftCount?: number
   onApplyCaptionStyleToProject?: () => Promise<number>
 }) {
@@ -647,6 +649,11 @@ export default function EditorInspector({
                   />
                 </div>
               </div>
+              {onRemix && (
+                <Btn size="sm" onClick={onRemix} disabled={!!transcriptError || exportBusy}>
+                  {t('studio.remix.title')}
+                </Btn>
+              )}
               {editableTimeline && !fullTranscript && prevSourceCue && (
                 <div className="studio-wb-edge-nudge">
                   <span className="studio-wb-edge-preview" title={prevSourceCue.text}>
@@ -688,11 +695,13 @@ export default function EditorInspector({
                 </>
               ) : (
                 <div className="studio-wb-transcript">
-                  {displayCues.map((cue, idx) => {
+                  {orderedCues.map((cue, idx) => {
                     const cueKey = cue.source_page_id ?? `${captionKey(cue)}:${idx}`
                     const isActive = currentTime >= cue.start && currentTime <= cue.end
-                    const isFirst = editableTimeline && idx === 0 && displayCues.length > 1
-                    const isLast = editableTimeline && idx === displayCues.length - 1 && displayCues.length > 1
+                    const isFirst = editableTimeline && idx === 0 && orderedCues.length > 1
+                      && cuesInScenes(orderedCues, [draft.scenes[0]]).length > 1
+                    const isLast = editableTimeline && idx === orderedCues.length - 1 && idx > 0
+                      && cuesInScenes(orderedCues, [draft.scenes[draft.scenes.length - 1]]).length > 1
                     const shownText = stripPunctuation ? withoutEndingPunctuation(cue.text) : cue.text
                     const cueValue = editingCue?.key === cueKey ? editingCue.value : shownText
                     return (

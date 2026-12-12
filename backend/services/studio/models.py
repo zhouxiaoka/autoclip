@@ -274,6 +274,8 @@ class Draft(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     hook: str = Field(default='', max_length=120)
     scenes: list[Scene] = Field(min_length=1, max_length=30)
+    # Optional budget for the encoded quote remix, before a separately added brand outro.
+    remix_limit_seconds: Literal[15, 30, 60] | None = Field(default=None, exclude_if=lambda value: value is None)
     language: Language = 'source'
     aspect: Literal['original', 'portrait', 'landscape'] = 'original'
     layout: Literal['fit', 'crop', 'blur', 'window'] = 'fit'

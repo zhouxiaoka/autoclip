@@ -229,7 +229,7 @@ export function useEditorPlayback({
   useEffect(() => {
     if (publishJobId) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return
+      if (e.defaultPrevented || document.querySelector('.ac-dialog[aria-modal="true"]')) return
       const target = e.target as HTMLElement | null
       if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return
       if (e.code === 'Space') {

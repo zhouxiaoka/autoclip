@@ -5,7 +5,7 @@ import json
 import re
 import subprocess
 import uuid
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -18,6 +18,7 @@ from backend.core.failure_attribution import ModelResponseInvalid
 from backend.core.failure_codes import sentence
 from backend.core.quota_precheck import QuotaExhausted
 from backend.models.clip import Clip
+from backend.services.studio import quote_remix
 from backend.services.studio.models import (
     ApplyCaptionStyleRequest,
     CreateDraft,
@@ -131,6 +132,23 @@ def duplicate(project_id: str, draft_id: str, body: DuplicateDraft, db: Session 
     }
     db.commit()
     return result
+
+
+@router.post("/{project_id}/drafts/{draft_id}/quote-remix/suggest")
+def suggest_quote_remix(
+    project_id: str, draft_id: str, body: quote_remix.QuoteRemixRequest, db: Annotated[Session, Depends(get_db)]
+) -> quote_remix.QuoteRemixSuggestion:
+    s = _studio()
+    s.project_or_404(project_id, db)
+    if not any(d["id"] == draft_id for d in s.store.read(project_id)["drafts"]):
+        raise HTTPException(404, "草稿不存在")
+    try:
+        return quote_remix.suggest(body)
+    except QuotaExhausted:
+        raise HTTPException(422, {"code": "insufficient_quota", "message": sentence("insufficient_quota")}) from None
+    except Exception as error:  # noqa: BLE001 - never echo raw provider errors or transcript text
+        s.capture_studio_exception(error, "quote_remix")
+        raise HTTPException(502, "原话选句失败，请检查模型设置后重试；原稿未改动") from None
 
 
 @router.post("/{project_id}/rewrite")
