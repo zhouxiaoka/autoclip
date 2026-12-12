@@ -251,58 +251,47 @@ _VALID_ASPECTS = frozenset({'original', 'portrait', 'landscape'})
 def _coerce_recommendation_payload(response: object) -> object:
     """Normalize benign weak-model JSON drift before strict Pydantic validation (Sentry 6C).
 
-    Preserves strict rejection for non-dict or completely unrelated payloads (no schema keys).
+    Keeps required semantic fields (content_type, goal, reason) strict so invented or
+    missing model choices still trigger ModelResponseInvalid / fallback as required.
     """
     if not isinstance(response, dict):
         return response
-    if not any(k in response for k in ('content_type', 'goal', 'reason', 'suggested_goals')):
-        return response
     data = dict(response)
 
-    raw_ct = str(data.get('content_type') or '').strip().lower()
-    if raw_ct in _VALID_CONTENT_TYPES:
-        data['content_type'] = raw_ct
-    elif 'content_type' in data or 'goal' in data:
-        data['content_type'] = 'other'
+    if isinstance(data.get('content_type'), str):
+        data['content_type'] = data['content_type'].strip().lower()
 
-    raw_goal = str(data.get('goal') or '').strip().lower()
-    if raw_goal in _VALID_GOALS:
-        data['goal'] = raw_goal
-    elif data.get('content_type') in _VALID_CONTENT_TYPES:
-        data['goal'] = 'highlight' if data['content_type'] in {'gameplay', 'sport'} else 'content'
+    if isinstance(data.get('goal'), str):
+        data['goal'] = data['goal'].strip().lower()
 
-    raw_reason = str(data.get('reason') or '').strip()
-    if raw_reason:
-        data['reason'] = raw_reason[:500]
-    elif data.get('goal') in _VALID_GOALS and data.get('content_type') in _VALID_CONTENT_TYPES:
-        data['reason'] = '根据画面特征自动推荐'
+    if isinstance(data.get('reason'), str):
+        data['reason'] = data['reason'].strip()[:500]
 
-    raw_conf = data.get('confidence')
-    if raw_conf is None or isinstance(raw_conf, bool):
-        data['confidence'] = 0.5
-    else:
-        try:
-            conf = float(raw_conf)
-            if not math.isfinite(conf):
-                conf = 0.5
-            elif 1.0 < conf <= 100.0:
-                conf = conf / 100.0
-            data['confidence'] = max(0.0, min(1.0, conf))
-        except (TypeError, ValueError):
-            data['confidence'] = 0.5
+    if 'confidence' in data:
+        raw_conf = data.get('confidence')
+        if isinstance(raw_conf, (int, float, str)) and not isinstance(raw_conf, bool):
+            try:
+                conf = float(raw_conf)
+                if math.isfinite(conf):
+                    if 1.0 < conf <= 100.0:
+                        conf = conf / 100.0
+                    data['confidence'] = max(0.0, min(1.0, conf))
+            except ValueError:
+                pass
 
-    raw_aspect = str(data.get('aspect') or '').strip().lower()
-    data['aspect'] = raw_aspect if raw_aspect in _VALID_ASPECTS else 'original'
+    if 'aspect' in data and data['aspect'] is not None:
+        raw_aspect = str(data.get('aspect') or '').strip().lower()
+        data['aspect'] = raw_aspect if raw_aspect in _VALID_ASPECTS else 'original'
 
-    raw_dur = data.get('duration')
-    if raw_dur is None or isinstance(raw_dur, bool):
-        data['duration'] = 30
-    else:
-        try:
-            dur_val = float(raw_dur)
-            data['duration'] = max(10, min(120, int(round(dur_val)))) if math.isfinite(dur_val) else 30
-        except (TypeError, ValueError):
-            data['duration'] = 30
+    if 'duration' in data and data['duration'] is not None:
+        raw_dur = data.get('duration')
+        if isinstance(raw_dur, (int, float, str)) and not isinstance(raw_dur, bool):
+            try:
+                dur_val = float(raw_dur)
+                if math.isfinite(dur_val):
+                    data['duration'] = max(10, min(120, int(round(dur_val))))
+            except ValueError:
+                pass
 
     if 'suggested_goals' in data and data['suggested_goals'] is not None:
         raw_sg = data['suggested_goals']
