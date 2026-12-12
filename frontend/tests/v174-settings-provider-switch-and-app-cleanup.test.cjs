@@ -100,7 +100,7 @@ test('recommendProviderSetup with replaceExisting switches primary provider even
 test('all 20 UI locales define the 7 v1.7.4 provider-switch and OBS keys without routing jargon', () => {
   const localesDir = path.join(__dirname, '../src/i18n/locales')
   const files = fs.readdirSync(localesDir).filter(f => f.endsWith('.json'))
-  assert.equal(files.length, 20)
+  assert.equal(files.length, 21)
   for (const file of files) {
     const data = JSON.parse(fs.readFileSync(path.join(localesDir, file), 'utf8'))
     for (const key of V174_KEYS) {

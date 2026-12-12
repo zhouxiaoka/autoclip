@@ -64,7 +64,7 @@ test('every studio.nle.* key referenced in UI exists in all 20 locale files', ()
 
   const localesDir = path.join(ROOT, 'frontend/src/i18n/locales')
   const localeFiles = fs.readdirSync(localesDir).filter(f => f.endsWith('.json'))
-  assert.equal(localeFiles.length, 20)
+  assert.equal(localeFiles.length, 21)
   for (const file of localeFiles) {
     const dict = JSON.parse(fs.readFileSync(path.join(localesDir, file), 'utf8'))
     for (const key of usedKeys) {

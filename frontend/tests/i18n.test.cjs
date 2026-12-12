@@ -6,7 +6,7 @@ const { runInSandbox } = require('./vm-sandbox.cjs')
 const ts = require('typescript')
 const { createInstance } = require('i18next')
 const root = path.join(__dirname, '../src/i18n')
-const langs = ['zh','zh-TW','en','ja','ko','es','pt','ru','fr','id','tr','vi','de','it','pl','th','nl','uk','hi','ar']
+const langs = ['zh','zh-TW','en','ja','ko','es','pt','ru','fr','id','tr','vi','de','it','pl','th','nl','uk','hi','ar','fa']
 const catalogs = Object.fromEntries(langs.map(l => [l, JSON.parse(fs.readFileSync(path.join(root, 'locales', l + '.json'), 'utf8'))]))
 test('locale JSON objects have no duplicate keys', () => {
   for (const lang of langs) {
@@ -47,6 +47,7 @@ test('locale detection respects saved preference, regional variants and ordered 
   assert.equal(resolveLanguage(null, ['uk-UA']), 'uk')
   assert.equal(resolveLanguage(null, ['hi-IN']), 'hi')
   assert.equal(resolveLanguage(null, ['ar-SA']), 'ar')
+  assert.equal(resolveLanguage(null, ['fa-IR']), 'fa')
   assert.equal(resolveLanguage(null, ['sv-SE']), 'en')
 })
 test('unavailable or corrupt storage falls back to system language', () => {

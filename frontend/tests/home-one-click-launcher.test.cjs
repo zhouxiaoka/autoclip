@@ -360,7 +360,7 @@ test('1-Click Launcher: flag default is true and all 20 locales carry all launch
 
   const localesDir = path.join(src, 'i18n/locales')
   const files = fs.readdirSync(localesDir).filter(f => f.endsWith('.json'))
-  assert.equal(files.length, 20)
+  assert.equal(files.length, 21)
   const requiredKeys = [
     '自动匹配',
     '风格：{{name}}',

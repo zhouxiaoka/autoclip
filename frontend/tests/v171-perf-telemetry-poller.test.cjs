@@ -22,7 +22,7 @@ test('i18n/index.ts lazy-loads all 20 locale JSONs without statically bundling t
   const localeFiles = fs.readdirSync(path.join(ROOT, 'src/i18n/locales'))
     .filter((f) => f.endsWith('.json'))
     .map((f) => f.replace(/\.json$/, ''))
-  assert.equal(localeFiles.length, 20)
+  assert.equal(localeFiles.length, 21)
   for (const lang of localeFiles) {
     assert.ok(
       src.includes(`./locales/${lang}.json`),
