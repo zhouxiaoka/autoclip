@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../../../i18n'
 import { Btn, Dialog, fmtDuration, Icon, Segmented } from '../../../ui'
-import { studioApi } from '../api'
+import { studioApi, type SourcePreview } from '../api'
 import type { Draft, Scene, SubtitleCue } from '../types'
 import {
   addProjectQuotes, arrangeQuotes, planRemix, quoteRequest, remixDraft, suggestedRows,
@@ -11,6 +11,8 @@ import {
 interface Props {
   initial: QuoteRow[]
   source: string
+  sourcePreview: SourcePreview
+  onPreparePreview: () => Promise<void>
   draft: Draft
   projectId: string
   siblings: Draft[]
@@ -22,7 +24,9 @@ interface Props {
 
 const seconds = (value: number) => t('studio.remix.seconds', { seconds: Number(value.toFixed(3)) })
 
-export default function QuoteRemixDialog({ initial, source, onCreate, onClose, draft, siblings, projectId, transcript, sourcePages }: Props) {
+export default function QuoteRemixDialog({
+  initial, source, sourcePreview, onPreparePreview, onCreate, onClose, draft, siblings, projectId, transcript, sourcePages,
+}: Props) {
   const [rows, setRows] = useState(initial)
   const [limit, setLimit] = useState<RemixLimit>(draft.remix_limit_seconds ?? 0)
   const [topic, setTopic] = useState('')
@@ -34,6 +38,8 @@ export default function QuoteRemixDialog({ initial, source, onCreate, onClose, d
   const copySession = useRef<string>()
   const [error, setError] = useState('')
   const [playing, setPlaying] = useState<Scene>()
+  const [failedSource, setFailedSource] = useState<string>()
+  const preparing = sourcePreview.status === 'queued' || sourcePreview.status === 'running'
   const video = useRef<HTMLVideoElement>(null)
   const queue = useRef<Scene[]>([])
   const { scenes, over, skipped, picked } = planRemix(rows, limit)
@@ -64,7 +70,7 @@ export default function QuoteRemixDialog({ initial, source, onCreate, onClose, d
     void player.play().catch(() => {
       if (queue.current !== clips) return
       stop()
-      setError(t('studio.remix.preview_error'))
+      setFailedSource(source)
     })
   }
   const advance = () => {
@@ -155,7 +161,16 @@ export default function QuoteRemixDialog({ initial, source, onCreate, onClose, d
         <section className="wb-remix-preview">
           <video ref={video} src={source} playsInline preload="metadata" aria-label={t('studio.remix.source')}
             onLoadedMetadata={e => { e.currentTarget.currentTime = queue.current[0]?.start ?? initial[0].scene.start }}
+            onEmptied={stop} onPlaying={() => setFailedSource(undefined)}
+            onError={() => { stop(); setFailedSource(source) }}
             onEnded={advance} onTimeUpdate={advance} />
+          {sourcePreview.status !== 'completed' && (preparing || failedSource === source || sourcePreview.status === 'failed') && (
+            <Btn size="sm" disabled={preparing} onClick={() => void onPreparePreview()}>
+              {preparing ? t('正在生成兼容预览…') : t('原片无法播放 · 生成兼容预览')}
+            </Btn>
+          )}
+          {sourcePreview.status === 'completed' && failedSource === source && <p role="alert">{t('studio.remix.preview_error')}</p>}
+          {sourcePreview.status === 'failed' && sourcePreview.error && <p role="alert">{t(sourcePreview.error)}</p>}
           <div className="wb-remix-toolbar">
             <Btn size="sm" disabled={!playing && !!invalid} onClick={() => playing ? stop() : play(scenes)}>
               {playing ? t('studio.remix.stop') : t('studio.remix.play')}

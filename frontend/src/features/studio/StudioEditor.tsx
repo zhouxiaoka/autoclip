@@ -119,6 +119,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     selectedScene,
     scene,
     previewJob,
+    remixOpen: !!remix,
     loaded,
     publishJobId,
     dispatch,
@@ -382,6 +383,8 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
           transcript={effectiveCues}
           sourcePages={captionPages.cues}
           siblings={workspace.drafts.filter(d => d.id !== draft.id && d.language === draft.language)}
+          sourcePreview={playback.sourcePreview}
+          onPreparePreview={playback.preparePreview}
           source={playback.sourcePreview.status === 'completed' && playback.sourcePreview.version
             ? studioApi.compatibleSource(projectId, playback.sourcePreview.version) : studioApi.source(projectId)}
           onClose={() => setRemix(undefined)}

@@ -226,3 +226,19 @@ test('an incompatible donor reports skipped captions even when none can be added
   assert.equal(valid.rows[1].scene.evidence, text)
   assert.equal(remixDraft(base, valid.rows, 0).packaging.cues[1].text, text)
 })
+
+test('export mode checks the source preview only for an open remix without switching players', () => {
+  const { useEditorPlayback } = loadTs(path.join(__dirname, '../src/features/studio/editor/useEditorPlayback.ts'), {
+    react: { useState: value => [value], useEffect() {}, useCallback: fn => fn, useRef: current => ({ current }) },
+    '../../../ui/toast': {}, '../../../i18n': {}, '../api': {},
+    './useSourcePreview': { useSourcePreview: (_id, _video, _seek, enabled) => ({
+      preview: enabled ? { status: 'completed', version: 'cached' } : { status: 'idle' },
+    }) },
+  })
+  const options = { draft, previewJob: { job_id: 'done' }, loaded: true }
+  assert.equal(useEditorPlayback(options).sourcePreview.status, 'idle')
+  const open = useEditorPlayback({ ...options, remixOpen: true })
+  assert.equal(open.showingExport, true)
+  assert.equal(open.sourcePreview.version, 'cached')
+  assert.equal(useEditorPlayback({ ...options, remixOpen: true, publishJobId: 'done' }).sourcePreview.status, 'idle')
+})

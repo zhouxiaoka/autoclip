@@ -25,6 +25,7 @@ interface UseEditorPlaybackOptions {
   selectedScene: number
   scene?: Scene
   previewJob?: RenderJob
+  remixOpen: boolean
   loaded: boolean
   publishJobId: string | null
   dispatch: Dispatch<EditorAction>
@@ -40,6 +41,7 @@ export function useEditorPlayback({
   selectedScene,
   scene,
   previewJob,
+  remixOpen,
   loaded,
   publishJobId,
   dispatch,
@@ -71,7 +73,7 @@ export function useEditorPlayback({
   clipTimeRef.current = clipTime
 
   const { preview: sourcePreview, prepare: preparePreview, onStall: onPreviewStall, clearStall: clearPreviewStall } =
-    useSourcePreview(projectId, video, pendingSeekRef, !!draft && !showingExport && !publishJobId)
+    useSourcePreview(projectId, video, pendingSeekRef, !!draft && !publishJobId && (!showingExport || remixOpen))
 
   useEffect(() => {
     if (loaded && previewMode === null) setPreviewMode(previewJob ? 'export' : 'source')
