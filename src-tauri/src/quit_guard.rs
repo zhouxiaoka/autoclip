@@ -148,6 +148,7 @@ fn app_quit_label(language: &str) -> &'static str {
         "uk" => "Вийти з AutoClip",
         "hi" => "AutoClip बंद करें",
         "ar" => "إنهاء AutoClip",
+        "fa" => "خروج از AutoClip",
         _ => "Quit AutoClip",
     }
 }
@@ -269,7 +270,7 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn app_quit_label_covers_all_20_locales() {
+    fn app_quit_label_covers_all_21_locales() {
         let en = super::app_quit_label("en");
         assert_eq!(en, "Quit AutoClip");
         assert_eq!(super::app_quit_label("zh"), "退出 AutoClip");
@@ -281,12 +282,13 @@ mod tests {
         assert_eq!(super::app_quit_label("uk"), "Вийти з AutoClip");
         assert_eq!(super::app_quit_label("hi"), "AutoClip बंद करें");
         assert_eq!(super::app_quit_label("ar"), "إنهاء AutoClip");
+        assert_eq!(super::app_quit_label("fa"), "خروج از AutoClip");
 
         let non_english = [
             "zh", "zh-TW", "ja", "ko", "es", "pt", "ru", "fr", "id", "tr", "vi", "de", "it",
-            "pl", "th", "nl", "uk", "hi", "ar",
+            "pl", "th", "nl", "uk", "hi", "ar", "fa",
         ];
-        assert_eq!(non_english.len(), 19);
+        assert_eq!(non_english.len(), 20);
         for lang in non_english {
             let label = super::app_quit_label(lang);
             assert_ne!(label, en, "locale {lang} must not fall back to English quit label");
