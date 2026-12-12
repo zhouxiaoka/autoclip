@@ -468,7 +468,7 @@ def _en_for_groups(english: list[dict], groups: list[list], timed: bool) -> list
         return out
     zh = [sum(width(item[0]) for item in group) for group in groups]
     total_zh = sum(zh) or 1.0
-    sizes = [len(word['w']) + 1 for word in english]
+    sizes = [max(width(word['w']), 0.5) + 0.5 for word in english]
     total_en = float(sum(sizes)) or 1.0
     ends = []
     acc = 0.0
@@ -484,7 +484,7 @@ def _en_for_groups(english: list[dict], groups: list[list], timed: bool) -> list
         low = (cuts[-1] if cuts else 0) + 1
         high = (ideal[index + 1] if index + 1 < len(ideal) else len(english)) - 1
         # Prefer a clause end within two words, without emptying a neighbour.
-        near = [c for c in range(max(low, cut - 2), min(high, cut + 2) + 1) if english[c - 1]['w'][-1:] in ',.;:?!']
+        near = [c for c in range(max(low, cut - 2), min(high, cut + 2) + 1) if english[c - 1]['w'][-1:] in ',.;:?!，。、！？；：']
         if near:
             cut = min(near, key=lambda c: abs(c - cut))
         cuts.append(max(cuts[-1] if cuts else 0, min(cut, len(english))))

@@ -42,7 +42,7 @@ html, body {
   font-style: italic;
   font-weight: 400;
   font-size: 44px;
-  line-height: 1;
+  line-height: 1.18;
   color: #F2D98C;
   letter-spacing: .3px;
 }
@@ -110,7 +110,7 @@ html, body {
   font-family: "Noto Serif SC", serif;
   font-weight: 900;
   font-size: 1.2em;
-  line-height: 1;
+  line-height: 1.15;
   display: inline-block;
   max-width: 100%;
   white-space: normal;
@@ -121,7 +121,7 @@ html, body {
 }
 #en {
   margin-top: 14px;
-  font-family: "Instrument Serif", serif;
+  font-family: "Instrument Serif", "Noto Serif SC", "Noto Sans CJK SC", serif;
   font-style: italic;
   font-weight: 400;
   font-size: 36px;

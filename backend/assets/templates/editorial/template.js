@@ -195,11 +195,40 @@
   function enHtml(moment, t) {
     var html = "";
     var list = moment.en || [];
+    var prevText = "";
     for (var i = 0; i < list.length; i++) {
       var word = list[i];
-      html += (i ? " " : "") + '<span class="w' + stateName(t, word) + '">' + esc(word.w) + "</span>";
+      var text = String(word.w || "");
+      if (needsPhraseSpace(prevText, text)) html += " ";
+      prevText = text;
+      html += '<span class="w' + stateName(t, word) + '">' + esc(text) + "</span>";
     }
     return html;
+  }
+
+  // #cap starts at y=1560; #prog is at y=1826 and #folio is at y=1842.
+  // Keep #cap height <= 252px so wrapped Japanese/CJK lines never collide with #prog or #folio.
+  var CAP_MAX_HEIGHT = 252;
+
+  function fitCapHeight(cap, zh, en) {
+    if (!cap || typeof cap.offsetHeight !== "number") return;
+    if (en && en.style) en.style.marginTop = "";
+    if (cap.offsetHeight <= CAP_MAX_HEIGHT) return;
+    var zhSize = parseFloat(zh && zh.style && zh.style.fontSize) || 52;
+    var enSize = parseFloat(en && en.style && en.style.fontSize) || 36;
+    if (en && en.style && en.textContent) en.style.marginTop = "6px";
+    var guard = 0;
+    while (cap.offsetHeight > CAP_MAX_HEIGHT && (zhSize > 30 || enSize > 18) && guard < 24) {
+      if (zhSize > 30) {
+        zhSize = Math.max(30, zhSize - 2);
+        zh.style.fontSize = zhSize + "px";
+      }
+      if (cap.offsetHeight > CAP_MAX_HEIGHT && en && en.textContent && enSize > 18) {
+        enSize = Math.max(18, enSize - 2);
+        en.style.fontSize = enSize + "px";
+      }
+      guard += 1;
+    }
   }
 
   function folioText() {
@@ -276,6 +305,7 @@
       fit(zh, 52, 40, 2, limit, '500 52px "Noto Sans CJK SC"');
       pop = popAt(moment, t);
       fit(en, 36, 24, 2, limit, 'italic 36px "Instrument Serif"');
+      fitCapHeight(document.getElementById("cap"), zh, en);
     } else {
       zh.innerHTML = "";
       en.innerHTML = "";

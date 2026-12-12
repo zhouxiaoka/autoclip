@@ -46,7 +46,16 @@
   function enHtml(moment) {
     var list = (moment && moment.en) || [];
     var html = "";
-    for (var i = 0; i < list.length; i++) html += (i ? " " : "") + esc(list[i].w || "");
+    var prev = "";
+    var cjk = /[\u3000-\u30ff\u31f0-\u31ff\u3400-\u9fff\uff00-\uffef]/;
+    for (var i = 0; i < list.length; i++) {
+      var text = String(list[i].w || "");
+      if (prev && text && !/\s/.test(prev.charAt(prev.length - 1)) && !/\s/.test(text.charAt(0)) && !cjk.test(prev.charAt(prev.length - 1)) && !cjk.test(text.charAt(0))) {
+        html += " ";
+      }
+      prev = text;
+      html += esc(text);
+    }
     return html;
   }
 
