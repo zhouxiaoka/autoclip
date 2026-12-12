@@ -103,6 +103,8 @@ export interface ModelSettings {
   chunk_size: number
   min_score_threshold: number
   max_clips_per_collection: number
+  llm_max_concurrency?: number
+  llm_max_concurrency_effective?: number
 }
 export interface ModelEntry { id: string; capability: 'multimodal' | 'text' | null; capability_source?: string; manual_roles?: ('analysis' | 'vision' | 'cover')[]; analysis: boolean; image: boolean; asr?: boolean; asr_supported?: boolean; asr_preview?: boolean; asr_note?: string | null; kind?: 'language' | 'image' | 'asr' | 'audio' | 'video' | 'other'; /** T3: billions of params when known (Ollama show / name inference). */ params_b?: number | null; /** T3: context window tokens when known. */ context_tokens?: number | null }
 export interface ModelList { models: ModelEntry[]; source: 'live' | 'cache' | 'catalog'; preview?: boolean; updated_at: number | null; warning?: string }
@@ -121,7 +123,7 @@ export interface FetchListResult {
 const editableFields = [
   'connections', 'analysis', 'vision', 'transcription', 'cover', 'cover_enabled', 'cover_follows_analysis',
   'prefer_local_cover', 'allow_send_frame', 'analysis_mode', 'allow_visual_screening', 'chunk_size',
-  'min_score_threshold', 'max_clips_per_collection', 'seen_notices',
+  'min_score_threshold', 'max_clips_per_collection', 'llm_max_concurrency', 'seen_notices',
 ] as const
 
 export const modelSettingsApi = {

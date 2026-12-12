@@ -169,6 +169,11 @@ class OutlineExtractor:
         
         # 4. 每个文本块独立调用模型（并行，结果按块顺序）
         from backend.core.llm_degrade import chunk_call_budget
+        from . import shard_cache
+
+        call, cache_route = None, None
+        if chunk_files:
+            call, cache_route = shard_cache.pin_call_route(self.llm_client.call_with_retry)
 
         @chunk_call_budget()
         @chunk_failure_context("step1_outline")
@@ -192,6 +197,45 @@ class OutlineExtractor:
                 from backend.core import llm_usage
                 from backend.core.llm_degrade import fail_fast_on_timeout, single_attempt_cap
 
+                cache_generation = shard_cache.generation(self.metadata_dir)
+                logical_key = shard_cache.make_key(
+                    engine='legacy_step1',
+                    engine_version=1,
+                    source={'srt': srt_data},
+                    prompt=outline_prompt,
+                    payload={'text': text},
+                    window={
+                        'chunk_index': i,
+                        'depth': depth,
+                        'content_hash': shard_cache.digest(text),
+                    },
+                    route=cache_route,
+                    generation=cache_generation,
+                )
+
+                def cached_validate(value):
+                    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+                        raise ValueError('cached outline is invalid')
+                    for item in value:
+                        if (
+                            set(item) != {'title', 'subtopics', 'chunk_index'}
+                            or not isinstance(item['title'], str)
+                            or not item['title'].strip()
+                            or type(item['chunk_index']) is not int
+                            or not isinstance(item['subtopics'], list)
+                            or not all(isinstance(topic, str) for topic in item['subtopics'])
+                        ):
+                            raise ValueError('cached outline fields are invalid')
+                    return value
+
+                cached_outline = shard_cache.load(
+                    self.metadata_dir,
+                    logical_key,
+                    validate=cached_validate,
+                )
+                if cached_outline is not None:
+                    return cached_outline, None
+
                 halves = _split_chunk_text(text) if depth < _MAX_SPLIT_DEPTH else None
                 can_split = halves is not None
                 local_error: Exception | None = None
@@ -204,7 +248,7 @@ class OutlineExtractor:
                         # - depth == 0: fail fast on TIMEOUT only so halves can run while 429/5xx degrade normally.
                         # - depth > 0: cap each half to 1 attempt so a failing left half never starves the right half.
                         with fail_fast_on_timeout(can_split), single_attempt_cap(depth > 0):
-                            response = self.llm_client.call_with_retry(outline_prompt, {"text": text})
+                            response = call(outline_prompt, {"text": text})
                     except stop_errors:
                         raise
                     except Exception as raw_err:
@@ -247,6 +291,12 @@ class OutlineExtractor:
                         continue
                     parsed = self._parse_outline_response(response, i)
                     if parsed:
+                        shard_cache.store(
+                            self.metadata_dir,
+                            logical_key,
+                            parsed,
+                            validate=cached_validate,
+                        )
                         touch_clip_job_progress()
                         return parsed, None
                     if can_split and halves is not None and llm_usage.last_finish_reason() in _TRUNCATED_FINISH_REASONS:

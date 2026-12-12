@@ -29,6 +29,7 @@ def _discover_candidates(
     doc: DiscourseDocument,
     call: Callable[[str, dict[str, Any]], Any],
     *,
+    metadata_dir: Path | None = None,
     window: Any = None,
     platform_min_sec: float | None = None,
     platform_min_label: str = "",
@@ -39,6 +40,7 @@ def _discover_candidates(
     return discover_narrative_candidates(
         doc,
         call,
+        metadata_dir=metadata_dir,
         window=window,
         platform_min_sec=platform_min_sec,
         platform_min_label=platform_min_label,
@@ -74,6 +76,7 @@ def find_editorial_clips(
     aligned_candidates, discovery_report = _discover_candidates(
         doc,
         call,
+        metadata_dir=metadata_dir,
         window=window,
         platform_min_sec=platform_min_sec,
         platform_min_label=platform_min_label,
@@ -90,6 +93,7 @@ def find_editorial_clips(
         call=verify_call,
         max_clips=max_clips,
         threshold=threshold,
+        metadata_dir=metadata_dir,
     )
     verification_elapsed = round(time.monotonic() - t2, 3)
 

@@ -194,6 +194,10 @@ def log_safe_exception(error: Exception) -> Exception:
     from backend.core.llm_retry import retry_after_from_error
     from backend.core.upstream_errors import classify_exception, http_error_parts
     safe = _LogSafeLLMError(sanitize_exception_text(error))
+    if hasattr(error, "_llm_wave_epoch"):
+        safe._llm_wave_epoch = getattr(error, "_llm_wave_epoch")
+    if hasattr(error, "_llm_rate_limit_recorded"):
+        safe._llm_rate_limit_recorded = getattr(error, "_llm_rate_limit_recorded")
     safe.status_code, safe.body = http_error_parts(error)
     kind = classify_exception(error).error_type
     # These can be identified by the SDK class alone, which the wrapper replaces.

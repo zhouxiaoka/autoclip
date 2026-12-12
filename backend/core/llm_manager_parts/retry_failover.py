@@ -9,6 +9,17 @@ from ..failure_logging import failure_logger
 logger = failure_logger("backend.core.llm_manager")
 
 
+def backup_credential(backup: Any) -> str:
+    """Use the saved connection credential, not a provider factory sentinel."""
+    connection = getattr(backup, "connection", None)
+    from backend.core.llm_concurrency import credential_identity
+
+    return credential_identity(
+        str(getattr(connection, "api_key", "") or ""),
+        getattr(connection, "http_headers", None),
+    )
+
+
 def call_with_retry(
     mgr: Any, prompt: str, input_data: Any = None, max_retries: int = 3, **kwargs: Any
 ) -> str:
@@ -45,10 +56,10 @@ def call_with_retry(
         should_failover_across_providers,
     )
     from backend.core.result_retry import classify_for_retry as classify_result
-    from backend.core.upstream_errors import UpstreamErrorType
+    from backend.core.upstream_errors import UpstreamErrorType, classify_exception
 
     response_validator = kwargs.pop("response_validator", None)
-    route = mgr._snapshot_call_route()
+    route = kwargs.pop("_route", None) or mgr._snapshot_call_route()
     settings = route.settings
     source = resolve_model_source(settings)
     candidates = candidates_for_call(settings)
@@ -93,7 +104,14 @@ def call_with_retry(
                     raise last_error or chunk_last_error() or RuntimeError("llm chunk call budget exhausted")
                 token = llm_telemetry.set_retry_count(attempt)
                 try:
-                    raw_response = mgr.call(prompt, input_data, model=model, _route=route, **kwargs)
+                    raw_response = mgr.call(
+                        prompt,
+                        input_data,
+                        model=model,
+                        _route=route,
+                        _retry_managed=True,
+                        **kwargs,
+                    )
                     if callable(response_validator):
                         response_validator(raw_response)
                     if index > 0 and model and provider_slug:
@@ -109,10 +127,31 @@ def call_with_retry(
                     remember_chunk_error(error)
                     info, status, retry_after = classify_http(error)
                     result_kind, result_retryable = classify_result(error)
-                    if info.error_type is UpstreamErrorType.RATE_LIMITED:
-                        from backend.pipeline.concurrency import note_rate_limited
+                    if (
+                        info.error_type is UpstreamErrorType.RATE_LIMITED
+                        and not getattr(error, "_llm_rate_limit_recorded", False)
+                    ):
+                        from backend.core.llm_concurrency import current_route, note_rate_limited
 
-                        note_rate_limited()
+                        from .invocation import rate_limit_bucket
+
+                        limit_provider, limit_model, limit_base, limit_credential = rate_limit_bucket(
+                            route,
+                            str(model or settings.get("model_name") or ""),
+                            provider_override=provider_slug or None,
+                        )
+                        if not limit_provider or (not limit_model and not limit_base):
+                            fallback_route = current_route()
+                            limit_provider = fallback_route["provider"]
+                            limit_model = fallback_route["model"]
+                            limit_base = fallback_route["base_url"]
+                        note_rate_limited(
+                            limit_provider,
+                            limit_model,
+                            limit_base,
+                            credential=limit_credential,
+                            wave_epoch=getattr(error, "_llm_wave_epoch", None),
+                        )
                     retryable = bool(info.retryable or result_retryable)
                     kind = result_kind if result_retryable else info.error_type.value
                     if single_attempt_cap_active() or (
@@ -200,6 +239,7 @@ def call_with_retry(
         if last_error is not None:
             if should_failover_across_providers(last_error):
                 from backend.core import llm_usage
+                from backend.core.llm_concurrency import llm_slot, note_rate_limited
                 from backend.core.job_budget import (
                     JobDurationExceeded,
                     ensure_clip_job_budget,
@@ -207,6 +247,8 @@ def call_with_retry(
                 )
                 from backend.core.project_cancellation import checkpoint
                 from backend.services.studio.failure_identity import connection_identity
+
+                from .invocation import normalize_provider_base_url
 
                 for backup in _failover_backups():
                     checkpoint()
@@ -221,6 +263,11 @@ def call_with_retry(
                             or getattr(backup.connection, "base_url", "")
                             or ""
                         )
+                        backup_base_url = normalize_provider_base_url(
+                            backup.provider_slug,
+                            backup_base_url,
+                        )
+                        backup_key = backup_credential(backup)
                         try:
                             backup_identity = connection_identity(backup.connection, backup.model)
                         except Exception:  # noqa: BLE001
@@ -232,7 +279,41 @@ def call_with_retry(
                             kind="text",
                             identity=backup_identity,
                         ):
-                            backup_response = backup_provider.call(prompt, input_data, **kwargs)
+                            with llm_slot(
+                                provider=backup.provider_slug,
+                                model=backup.model,
+                                base_url=backup_base_url,
+                                credential=backup_key,
+                            ) as backup_lease:
+                                try:
+                                    backup_response = backup_provider.call(
+                                        prompt,
+                                        input_data,
+                                        **kwargs,
+                                    )
+                                except Exception as backup_error:
+                                    if (
+                                        classify_exception(backup_error).error_type
+                                        is UpstreamErrorType.RATE_LIMITED
+                                    ):
+                                        setattr(
+                                            backup_error,
+                                            "_llm_wave_epoch",
+                                            backup_lease.epoch,
+                                        )
+                                        note_rate_limited(
+                                            backup.provider_slug,
+                                            backup.model,
+                                            backup_base_url,
+                                            credential=backup_key,
+                                            wave_epoch=backup_lease.epoch,
+                                        )
+                                        setattr(
+                                            backup_error,
+                                            "_llm_rate_limit_recorded",
+                                            True,
+                                        )
+                                    raise
                         content = (
                             backup_response.content
                             if hasattr(backup_response, "content")

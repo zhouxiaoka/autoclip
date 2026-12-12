@@ -208,7 +208,8 @@ def test_secrets_are_masked_preserved_and_can_be_cleared():
     response['connections'][0]['api_key'] = ''
     ai.save(ai.ModelSettings.model_validate(response))
     assert ai.load().connections[0].api_key == ''
-    assert os.stat(ai.path()).st_mode & 0o777 == 0o600
+    if os.name != 'nt':
+        assert os.stat(ai.path()).st_mode & 0o777 == 0o600
 
 
 def test_changed_endpoint_cannot_reuse_hidden_key():
@@ -1393,3 +1394,125 @@ def test_failure_scope_preserves_model_specific_failure_after_unknown_account_pr
     )
     assert ai.failure_scope(conn, 'analysis', 'gpt-4o') == 'model_validation_failed'
     assert ai.failure_scope(conn, 'analysis', 'gpt-5-mini') is None
+
+
+def test_llm_max_concurrency_defaults_to_four_and_enforces_range():
+    assert ai.ModelSettings().llm_max_concurrency == 4
+    assert ai.ModelSettings(llm_max_concurrency=1).llm_max_concurrency == 1
+    assert ai.ModelSettings(llm_max_concurrency=8).llm_max_concurrency == 8
+    with pytest.raises(ValidationError):
+        ai.ModelSettings(llm_max_concurrency=0)
+    with pytest.raises(ValidationError):
+        ai.ModelSettings(llm_max_concurrency=9)
+    assert 'llm_max_concurrency' in ai._EDITABLE_FIELDS
+
+
+def test_public_reports_safe_effective_concurrency_for_local_model(monkeypatch):
+    from backend.core.llm_concurrency import reset_state, set_user_limit
+
+    reset_state()
+    monkeypatch.delenv('AUTOCLIP_LLM_CONCURRENCY', raising=False)
+    set_user_limit(8)
+    settings = ai.ModelSettings(
+        connections=[
+            ai.Connection(
+                id='local',
+                name='Local',
+                provider='compatible',
+                base_url='http://localhost:1234/v1',
+                api_key='',
+            )
+        ],
+        analysis=ai.Assignment(connection_id='local', model='local-model', capability='text'),
+        llm_max_concurrency=8,
+    )
+    public = ai.public(settings)
+    assert public['llm_max_concurrency'] == 8
+    assert public['llm_max_concurrency_effective'] == 1
+    reset_state()
+
+
+def test_public_reports_credential_scoped_degraded_concurrency_without_secret(monkeypatch):
+    import json
+
+    from backend.core.llm_concurrency import note_rate_limited, reset_state, set_user_limit
+
+    reset_state()
+    monkeypatch.delenv('AUTOCLIP_LLM_CONCURRENCY', raising=False)
+    set_user_limit(4)
+    settings = ai.ModelSettings(
+        connections=[
+            ai.Connection(
+                id='cloud',
+                name='Cloud',
+                provider='compatible',
+                base_url='https://cloud.example/v1',
+                api_key='fixture-secret-key',
+            )
+        ],
+        analysis=ai.Assignment(connection_id='cloud', model='fixture-model', capability='text'),
+        llm_max_concurrency=4,
+    )
+    connection = ai.connection_for(settings, settings.analysis)
+    endpoint = ai.chat_endpoint(connection, settings.analysis.model)
+    note_rate_limited(
+        connection.provider,
+        settings.analysis.model,
+        endpoint['base_url'],
+        credential=endpoint['api_key'],
+        wave_epoch=1,
+    )
+
+    public = ai.public(settings)
+    assert public['llm_max_concurrency_effective'] == 2
+    assert 'fixture-secret-key' not in json.dumps(public)
+    reset_state()
+
+
+def test_public_effective_bucket_includes_header_authenticated_account(monkeypatch):
+    from backend.core.llm_concurrency import (
+        credential_identity,
+        effective_limit,
+        note_rate_limited,
+        reset_state,
+        set_user_limit,
+    )
+
+    reset_state()
+    monkeypatch.delenv('AUTOCLIP_LLM_CONCURRENCY', raising=False)
+    set_user_limit(4)
+    headers = {'X-Account': 'fixture-account'}
+    settings = ai.ModelSettings(
+        connections=[
+            ai.Connection(
+                id='gateway',
+                name='Gateway',
+                provider='compatible',
+                base_url='https://gateway.example/v1',
+                api_key='',
+                http_headers=headers,
+            )
+        ],
+        analysis=ai.Assignment(connection_id='gateway', model='fixture-model', capability='text'),
+        llm_max_concurrency=4,
+    )
+    connection = ai.connection_for(settings, settings.analysis)
+    endpoint = ai.chat_endpoint(connection, settings.analysis.model)
+    credential = credential_identity(endpoint['api_key'], endpoint['http_headers'])
+    note_rate_limited(
+        connection.provider,
+        settings.analysis.model,
+        endpoint['base_url'],
+        credential=credential,
+        wave_epoch=1,
+    )
+
+    public = ai.public(settings)
+    assert public['llm_max_concurrency_effective'] == 2
+    assert effective_limit(
+        connection.provider,
+        settings.analysis.model,
+        endpoint['base_url'],
+        credential=credential_identity('', {'X-Account': 'different'}),
+    ) == 4
+    reset_state()

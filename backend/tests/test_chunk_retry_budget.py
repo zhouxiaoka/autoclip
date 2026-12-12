@@ -138,6 +138,9 @@ def test_timeline_can_recover_within_budget_and_new_run_resets_it(
     ]), encoding="utf-8")
 
     for _run in range(2):
+        from backend.pipeline.shard_cache import clear_analysis_shards
+
+        clear_analysis_shards(tmp_path)
         hits.clear()
         result = step2_timeline.run_step2_timeline(
             outlines, metadata_dir=tmp_path, prompt_files={"timeline": prompt},

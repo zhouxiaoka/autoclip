@@ -35,6 +35,7 @@ class TimelineExtractor:
         
         # 加载提示词
         prompt_files_to_use = prompt_files if prompt_files is not None else PROMPT_FILES
+        self.prompt_files = prompt_files_to_use
         with open(prompt_files_to_use['timeline'], 'r', encoding='utf-8') as f:
             self.timeline_prompt = f.read()
             
@@ -43,7 +44,13 @@ class TimelineExtractor:
         self.timeline_chunks_dir = self.metadata_dir / "step2_timeline_chunks"
         self.llm_raw_output_dir = self.metadata_dir / "step2_llm_raw_output"
 
-    def extract_timeline(self, outlines: List[Dict], *, chunk_budgets: Optional[Dict] = None) -> List[Dict]:
+    def extract_timeline(
+        self,
+        outlines: List[Dict],
+        *,
+        chunk_budgets: Optional[Dict] = None,
+        use_shard_cache: bool = True,
+    ) -> List[Dict]:
         """
         提取话题时间区间。
         新版特性：
@@ -96,9 +103,11 @@ class TimelineExtractor:
         # 3. 每个块独立调用模型（并行），结果按块顺序合并，并存为独立的JSON文件
         import threading
         from .concurrency import map_chunks
+        from . import shard_cache
         parse_lock = threading.Lock()
         if chunk_budgets is None:
             chunk_budgets = {}
+        call, cache_route = shard_cache.pin_call_route(self.llm_client.call_with_retry)
 
         @chunk_failure_context("step2_timeline")
         def timeline_chunk(item):
@@ -122,6 +131,7 @@ class TimelineExtractor:
             stop_errors = (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded)
 
             try:
+                cache_generation = shard_cache.generation(self.metadata_dir)
                 # 首先加载对应的SRT块文件，无论是否使用缓存都需要这些信息
                 srt_chunk_path = self.srt_chunks_dir / f"chunk_{chunk_index}.json"
                 if not srt_chunk_path.exists():
@@ -138,6 +148,12 @@ class TimelineExtractor:
                 srt_entries = srt_chunk_data
                 llm_cache_path = self.llm_raw_output_dir / f"chunk_{chunk_index}.txt"
                 cached = llm_cache_path.exists()
+                if cached:
+                    from backend.services.studio.pipeline_resume import model_matches, read_stamp
+
+                    stamp = read_stamp(self.metadata_dir)
+                    if stamp is not None and not model_matches(stamp, self.prompt_files):
+                        cached = False
                 chunk_report["source"] = "cache" if cached else "model"
 
                 from backend.core import llm_usage
@@ -168,28 +184,84 @@ class TimelineExtractor:
                         return None
                     return left, right
 
+                def cached_validate(value):
+                    if (
+                        not isinstance(value, list)
+                        or not value
+                        or not all(isinstance(item, dict) for item in value)
+                    ):
+                        raise ValueError('cached timeline is invalid')
+                    required = {'outline', 'start_time', 'end_time', 'chunk_index'}
+                    for item in value:
+                        if not required.issubset(item):
+                            raise ValueError('cached timeline fields are missing')
+                        if (
+                            not isinstance(item['outline'], str)
+                            or not item['outline'].strip()
+                            or type(item['chunk_index']) is not int
+                            or item['chunk_index'] != chunk_index
+                            or not isinstance(item['start_time'], str)
+                            or not isinstance(item['end_time'], str)
+                            or not self._validate_time_format(item['start_time'])
+                            or not self._validate_time_format(item['end_time'])
+                            or self._timeline_seconds(item['end_time'])
+                            <= self._timeline_seconds(item['start_time'])
+                        ):
+                            raise ValueError('cached timeline fields are invalid')
+                    return value
+
                 def _run_srt_slice(
                     entries: List[Dict[str, Any]],
                     *,
                     use_cache: bool,
                     depth: int,
                     slice_label: str,
-                ) -> tuple[List[Dict[str, Any]], Optional[dict]]:
+                ) -> tuple[List[Dict[str, Any]], Optional[dict], bool]:
                     slice_start = entries[0]['start_time']
                     slice_end = entries[-1]['end_time']
                     srt_text = _format_srt_entries(entries)
                     input_data = {"outline": outline_payload, "srt_text": srt_text}
+                    shard_key = shard_cache.make_key(
+                        engine='legacy_step2',
+                        engine_version=1,
+                        source=srt_chunk_data,
+                        prompt=timeline_prompt,
+                        payload=input_data,
+                        window={
+                            'chunk_index': chunk_index,
+                            'depth': depth,
+                            'slice_label': slice_label,
+                            'content_hash': shard_cache.digest(entries),
+                        },
+                        route=cache_route,
+                        generation=cache_generation,
+                    )
+
+                    shard_cached = (
+                        shard_cache.load(
+                            self.metadata_dir,
+                            shard_key,
+                            validate=cached_validate,
+                        )
+                        if use_shard_cache
+                        else None
+                    )
+                    if shard_cached is not None:
+                        chunk_report["source"] = "cache"
+                        chunk_report["outcome"] = "parsed"
+                        return shard_cached, None, True
+
                     halves = _split_srt_entries(entries) if (not use_cache and depth < 1 and len(srt_text) >= 800) else None
                     can_split = halves is not None
                     attempts = 1 if (use_cache or depth > 0) else MAX_ATTEMPTS
                     slice_failure: Optional[dict] = None
 
-                    def _split_and_merge() -> tuple[List[Dict[str, Any]], Optional[dict]]:
+                    def _split_and_merge() -> tuple[List[Dict[str, Any]], Optional[dict], bool]:
                         assert halves is not None
-                        left_items, left_fail = _run_srt_slice(
+                        left_items, left_fail, left_complete = _run_srt_slice(
                             halves[0], use_cache=False, depth=depth + 1, slice_label=f"{slice_label}_a"
                         )
-                        right_items, right_fail = _run_srt_slice(
+                        right_items, right_fail, right_complete = _run_srt_slice(
                             halves[1], use_cache=False, depth=depth + 1, slice_label=f"{slice_label}_b"
                         )
                         merged: List[Dict[str, Any]] = []
@@ -204,8 +276,8 @@ class TimelineExtractor:
                                 seen_keys.add(key)
                                 merged.append(entry)
                         if merged:
-                            return merged, None
-                        return [], (left_fail or right_fail)
+                            return merged, None, left_complete and right_complete
+                        return [], (left_fail or right_fail), False
 
                     for retry_count in range(attempts):
                         checkpoint()
@@ -218,7 +290,7 @@ class TimelineExtractor:
                                 llm_usage.set_last_finish_reason(None)
                                 try:
                                     with fail_fast_on_timeout(can_split), single_attempt_cap(depth > 0):
-                                        raw_response = self.llm_client.call_with_retry(timeline_prompt, input_data)
+                                        raw_response = call(timeline_prompt, input_data)
                                 except stop_errors:
                                     raise
                                 except Exception as call_error:
@@ -227,11 +299,11 @@ class TimelineExtractor:
                                             "块 %s 时间线提取触发超时或超长（%d条/%d字），拆分为两半重试",
                                             chunk_index, len(entries), len(srt_text),
                                         )
-                                        merged, split_fail = _split_and_merge()
+                                        merged, split_fail, complete = _split_and_merge()
                                         if merged:
-                                            return merged, None
+                                            return merged, None, complete
                                         if split_fail:
-                                            return [], split_fail
+                                            return [], split_fail, False
                                     # The client already retries transport failures. Do not
                                     # multiply its request budget by the JSON repair loop.
                                     from backend.core.llm_retry import studio_code_for
@@ -262,11 +334,11 @@ class TimelineExtractor:
                                         "块 %s 时间线返回空截断响应（%d条/%d字），拆分为两半重试",
                                         chunk_index, len(entries), len(srt_text),
                                     )
-                                    merged, split_fail = _split_and_merge()
+                                    merged, split_fail, complete = _split_and_merge()
                                     if merged:
-                                        return merged, None
+                                        return merged, None, complete
                                     if split_fail:
-                                        return [], split_fail
+                                        return [], split_fail, False
                                 chunk_report["outcome"] = "empty_response"
                                 logger.warning("块 %s 响应为空，跳过", chunk_index)
                                 break
@@ -276,7 +348,14 @@ class TimelineExtractor:
                                 )
                                 chunk_report.update(self._last_parse_diagnostics)
                             if parsed_items:
-                                return parsed_items, None
+                                if use_shard_cache:
+                                    shard_cache.store(
+                                        self.metadata_dir,
+                                        shard_key,
+                                        parsed_items,
+                                        validate=cached_validate,
+                                    )
+                                return parsed_items, None, True
                             if (
                                 not use_cache
                                 and can_split
@@ -286,11 +365,11 @@ class TimelineExtractor:
                                     "块 %s 时间线输出被截断（%d条/%d字），拆分为两半重试",
                                     chunk_index, len(entries), len(srt_text),
                                 )
-                                merged, split_fail = _split_and_merge()
+                                merged, split_fail, complete = _split_and_merge()
                                 if merged:
-                                    return merged, None
+                                    return merged, None, complete
                                 if split_fail:
-                                    return [], split_fail
+                                    return [], split_fail, False
                                 break
                             input_data['additional_instruction'] = (
                                 "仅返回有效 JSON 数组，使用英文双引号；起止时间必须引用当前字幕块，结束晚于开始。"
@@ -303,9 +382,28 @@ class TimelineExtractor:
                         if retry_count == attempts - 1:
                             self._save_debug_response(raw_response, chunk_index, "final_parse_failure")
                             logger.warning("块 %s 无有效时间线%s", chunk_index, "（缓存无效）" if use_cache else "")
-                    return [], slice_failure
+                    return [], slice_failure, False
 
-                parsed_items, failure_info = _run_srt_slice(
+                root_input = {
+                    "outline": outline_payload,
+                    "srt_text": _format_srt_entries(srt_chunk_data),
+                }
+                root_shard_key = shard_cache.make_key(
+                    engine='legacy_step2',
+                    engine_version=1,
+                    source=srt_chunk_data,
+                    prompt=timeline_prompt,
+                    payload=root_input,
+                    window={
+                        'chunk_index': chunk_index,
+                        'depth': 0,
+                        'slice_label': str(chunk_index),
+                        'content_hash': shard_cache.digest(srt_chunk_data),
+                    },
+                    route=cache_route,
+                    generation=cache_generation,
+                )
+                parsed_items, failure_info, complete = _run_srt_slice(
                     srt_chunk_data, use_cache=cached, depth=0, slice_label=str(chunk_index)
                 )
                 if parsed_items:
@@ -313,6 +411,13 @@ class TimelineExtractor:
                     touch_clip_job_progress()
                     chunk_report["outcome"] = "parsed"
                     parsed = parsed_items
+                    if use_shard_cache and complete:
+                        shard_cache.store(
+                            self.metadata_dir,
+                            root_shard_key,
+                            parsed_items,
+                            validate=cached_validate,
+                        )
                     try:
                         chunk_output_path.write_text(
                             json.dumps(parsed_items, ensure_ascii=False, indent=2), encoding='utf-8'
@@ -622,7 +727,11 @@ def run_step2_timeline(outline_path: Path, metadata_dir: Path = None, output_pat
     last_failure = None
     chunk_budgets = {}
     for attempt in range(MAX_ATTEMPTS):
-        timeline_data = extractor.extract_timeline(outlines, chunk_budgets=chunk_budgets)
+        timeline_data = extractor.extract_timeline(
+            outlines,
+            chunk_budgets=chunk_budgets,
+            use_shard_cache=attempt == 0,
+        )
         extractor.save_timeline(timeline_data, output_path)
         if timeline_data:
             return timeline_data

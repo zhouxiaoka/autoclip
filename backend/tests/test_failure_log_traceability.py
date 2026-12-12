@@ -88,6 +88,7 @@ def test_failing_chunk_logs_ids_without_content(stage, tmp_path, monkeypatch, ca
                 client = object.__new__(LLMClient)
                 client.llm_manager = manager
             generator = object.__new__(step4_title.TitleGenerator)
+            generator.metadata_dir = tmp_path
             generator.title_prompt = PRIVATE
             generator.llm_raw_output_dir = tmp_path / "raw"
             generator.llm_client = client
@@ -123,6 +124,7 @@ def test_parallel_chunk_failure_ids_are_isolated(tmp_path, monkeypatch, caplog):
 
     monkeypatch.setenv("AUTOCLIP_LLM_CONCURRENCY", "2")
     generator = object.__new__(TitleGenerator)
+    generator.metadata_dir = tmp_path
     generator.title_prompt = PRIVATE
     generator.llm_raw_output_dir = tmp_path / "raw"
     generator.llm_client = SimpleNamespace(call_with_retry=fail)
@@ -154,6 +156,7 @@ def test_failure_context_rejects_non_identifier_fields(bad_id, tmp_path, monkeyp
 
     monkeypatch.setenv("AUTOCLIP_LLM_CONCURRENCY", "1")
     generator = object.__new__(TitleGenerator)
+    generator.metadata_dir = tmp_path
     generator.title_prompt = PRIVATE
     generator.llm_raw_output_dir = tmp_path / "raw"
     generator.llm_client = SimpleNamespace(call_with_retry=fail)

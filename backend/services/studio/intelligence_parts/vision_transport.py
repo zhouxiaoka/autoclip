@@ -106,6 +106,8 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
     from backend.services.studio.vision_settings import effective
     config = config or effective()
     key, base, model = config.get('api_key', ''), config['base_url'], config['model']
+    from backend.core.llm_concurrency import credential_identity
+    credential = credential_identity(key, config.get('http_headers'))
     from backend.core.llm_emit import sent_vision_identity
     # the frozen identity, else the config actually being sent (never re-read settings).
     identity = config.get('identity') or sent_vision_identity(config)
@@ -194,11 +196,14 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
         except TypeError:
             return bool(consume_chunk_call())
 
+    vision_slot_epoch = {'value': None}
+
     def load(payload):
         from backend.core.job_budget import clip_job_read_timeout, ensure_clip_job_budget
+        from backend.core.llm_concurrency import llm_slot
         from backend.core.llm_stream import read_completion_response, stream_rejected
 
-        def once(body):
+        def _send_once(body):
             checkpoint()
             ensure_clip_job_budget()
             timeout = clip_job_read_timeout(float(config.get('timeout', 180)))
@@ -273,6 +278,16 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                 result = read_completion_response(response)
                 return intel.gemini_transport.completion(result) if native else result
 
+        def once(body):
+            with llm_slot(
+                provider=str(provider or ''),
+                model=model,
+                base_url=base,
+                credential=credential,
+            ) as lease:
+                vision_slot_epoch['value'] = lease.epoch
+                return _send_once(body)
+
         try:
             return once(payload)
         except intel.urllib.error.HTTPError as error:
@@ -296,6 +311,17 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
             elapsed_seconds=intel.time.monotonic() - started,
             http_status=status,
             upstream_error_type=upstream_error_type,
+        )
+
+    def note_vision_rate_limit():
+        from backend.core.llm_concurrency import note_rate_limited
+
+        note_rate_limited(
+            str(provider or ''),
+            model,
+            base,
+            credential=credential,
+            wave_epoch=vision_slot_epoch['value'],
         )
 
     class _SIWCRetryableVisionError(Exception):
@@ -389,6 +415,8 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                             raise
                 except _SIWCRetryableVisionError as error:
                     from backend.core.job_budget import JobDurationExceeded, budget_expired
+                    if error.code == 'rate_limited':
+                        note_vision_rate_limit()
                     if budget_expired():
                         raise JobDurationExceeded() from None
                     if allow_frame_stepdown and not tried_frame_stepdown and not single_attempt_cap_active():
@@ -432,6 +460,8 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                     raise failure('timeout', '视觉模型响应超时，请稍后重试；原素材已保留。', upstream_error_type='timeout') from None
                 except intel.urllib.error.HTTPError as error:
                     status = error.code
+                    if status == 429:
+                        note_vision_rate_limit()
                     if read_detail['text'] is not None:
                         detail = read_detail['text']
                     else:
@@ -579,6 +609,8 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                     from backend.core.llm_retry import studio_code_for
                     from backend.core.upstream_errors import UpstreamErrorType, classify_upstream_error
                     status = error.status_code
+                    if status == 429:
+                        note_vision_rate_limit()
                     detail = error.body if isinstance(error.body, (str, dict)) else str(error)
                     info = classify_upstream_error(status, detail)
                     from backend.core.llm_degrade import _is_non_degradable_400
@@ -693,6 +725,14 @@ def vision_call(content, config=None, *, allow_event_list=False, allow_frame_ste
                         from backend.core.job_budget import set_job_preferred_model
                         set_job_preferred_model('vision', provider, model)
                     _telem['parsed'] = value
+                    from backend.core.llm_concurrency import note_success
+
+                    note_success(
+                        str(provider or ''),
+                        model,
+                        base,
+                        credential=credential,
+                    )
                     return value
                 except (intel.VisionRequestError, UserFacingError):
                     raise

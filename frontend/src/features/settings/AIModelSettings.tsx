@@ -516,6 +516,30 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
           {providerCatalogBlock}
         </>}
         <details className="ac-disclosure ac-model-section"><summary>{t('高级')}</summary>
+          <Row label={t('settings.providers.llm_max_concurrency')} hint={t('settings.providers.llm_max_concurrency_hint')}>
+            <input
+              aria-label={t('settings.providers.llm_max_concurrency')}
+              className="ac-input"
+              type="number"
+              min={1}
+              max={8}
+              step={1}
+              value={settings.llm_max_concurrency ?? 4}
+              onChange={e => m.update({ llm_max_concurrency: Number(e.target.value) })}
+            />
+          </Row>
+          <p className="ac-note">{t('settings.providers.llm_max_concurrency_safe')}</p>
+          <p className="ac-note">
+            {t('settings.providers.llm_max_concurrency_effective', {
+              effective: settings.llm_max_concurrency_effective ?? settings.llm_max_concurrency ?? 4,
+              limit: settings.llm_max_concurrency ?? 4,
+            })}
+          </p>
+          {(!Number.isInteger(settings.llm_max_concurrency ?? 4)
+            || (settings.llm_max_concurrency ?? 4) < 1
+            || (settings.llm_max_concurrency ?? 4) > 8) && (
+            <p className="ac-note" role="alert">{t('settings.providers.llm_max_concurrency_range')}</p>
+          )}
           <Row label={t('文本分块大小')}><input aria-label={t('文本分块大小')} className="ac-input" type="number" min={1000} max={10000} step={500} value={settings.chunk_size} onChange={e => m.update({ chunk_size: Number(e.target.value) })} /></Row>
           <Row label={t('最低评分阈值')}><input aria-label={t('最低评分阈值')} className="ac-input" type="number" min={.1} max={1} step={.05} value={settings.min_score_threshold} onChange={e => m.update({ min_score_threshold: Number(e.target.value) })} /></Row>
           <Row label={t('每个合集最多切片')}><input aria-label={t('每个合集最多切片')} className="ac-input" type="number" min={1} max={20} value={settings.max_clips_per_collection} onChange={e => m.update({ max_clips_per_collection: Number(e.target.value) })} /></Row>

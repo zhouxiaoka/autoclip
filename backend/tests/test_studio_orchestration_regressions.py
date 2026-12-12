@@ -11,7 +11,7 @@ import pytest
 def test_boundary_refinement_caps_model_calls_respects_local_concurrency_and_degrades_on_step_budget(monkeypatch):
     """Boundary polish caps LLM calls to AUTO_RENDER_LIMIT, obeys local concurrency=1, and degrades on step timeout."""
     from backend.core.job_budget import JobDurationExceeded, bound_clip_job
-    from backend.pipeline import concurrency
+    from backend.core.llm_concurrency import llm_slot, reset_state, set_user_limit
     from backend.services.studio import boundaries, jobs
     from backend.services.studio.models import Preferences
 
@@ -27,22 +27,25 @@ def test_boundary_refinement_caps_model_calls_respects_local_concurrency_and_deg
     in_flight = 0
     peak_in_flight = 0
     guard = threading.Lock()
+    reset_state()
+    set_user_limit(1)
 
     def slow_call(_prompt, _payload):
         nonlocal in_flight, peak_in_flight
-        with guard:
-            in_flight += 1
-            peak_in_flight = max(peak_in_flight, in_flight)
-        time.sleep(0.04)
-        with guard:
-            in_flight -= 1
-        return {"start_index": 0, "end_index": 1}
+        with llm_slot(provider="dashscope", model="qwen-plus", base_url="https://cloud.test/v1"):
+            with guard:
+                in_flight += 1
+                peak_in_flight = max(peak_in_flight, in_flight)
+            time.sleep(0.04)
+            with guard:
+                in_flight -= 1
+            return {"start_index": 0, "end_index": 1}
 
-    monkeypatch.setattr(concurrency, "effective_workers", lambda: 1)
     monkeypatch.setattr(boundaries, "refine_with_model", lambda r, s, e, call, silences=None: (slow_call("", {}), (s, e))[1])
     clips_4 = [(0.0, 6.0), (8.0, 14.0), (16.0, 22.0), (24.0, 29.0)]
     boundaries.refine_clips(rows, clips_4, call=slow_call)
     assert peak_in_flight == 1
+    reset_state()
 
     # 2. _drafts_from_content_clips caps LLM boundary polish to AUTO_RENDER_LIMIT while keeping all clips.
     called_counts = {"n": 0}

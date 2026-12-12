@@ -1,17 +1,11 @@
-"""Run the pipeline's independent per-chunk model calls side by side.
+"""Chunk scheduling plus compatibility helpers for the LLM admission gate.
 
-Steps 1–4 call the text model once per transcript chunk. The calls do not depend on each other
-and mostly wait on the network, so a small pool cuts a 2 h video's analysis several-fold.
-Results keep chunk order. Local models (Ollama, LM Studio …) share this machine: sequential.
-`AUTOCLIP_LLM_CONCURRENCY` overrides the pool size (1–8).
-
-A process-wide limiter halves itself after a 429 so later chunks (and later steps) back off
-together. By default, every submitted item finishes before the first error is re-raised.
-With ``stop_on_error``, active calls drain but queued calls do not start after a failure.
+The executor is intentionally a small demand scheduler, not the API limiter.
+Each real outbound request is admitted by ``backend.core.llm_concurrency`` so
+retry sleeps and window splitting never hold a provider slot.
 """
 from __future__ import annotations
 
-import os
 import threading
 from collections.abc import Callable, Iterable
 from concurrent.futures import ALL_COMPLETED, ThreadPoolExecutor, wait
@@ -19,90 +13,75 @@ from typing import Any, TypeVar
 
 T = TypeVar('T')
 CLOUD_WORKERS = 4
-# Gemini free tier is about 5–10 requests/minute. Even 2 parallel workers trip
-# that limit across multi-chunk outline/scoring runs; keep Gemini sequential by
-# default while honoring AUTOCLIP_LLM_CONCURRENCY overrides.
-# Match both the native `gemini` provider and any OpenAI-compatible gateway
-# whose model id starts with `gemini-` (Charlie P2 #14: prefix cover, not
-# native-provider-only).
 GEMINI_WORKERS = 1
-
-_lock = threading.Condition()
-_limit: int | None = None
-_in_use = 0
+MAX_SCHEDULER_WORKERS = 8
 
 
-def workers() -> int:
-    configured = os.getenv('AUTOCLIP_LLM_CONCURRENCY', '').strip()
-    if configured:
-        try:
-            return max(1, min(8, int(configured)))
-        except ValueError:
-            pass
-    try:
-        from backend.core.llm_manager import get_llm_manager
-        from backend.core.local_presets import is_local_model
-        settings = get_llm_manager().settings
-        provider = str(settings.get('llm_provider') or '').strip().lower()
-        if is_local_model(settings):
-            return 1
-        model = str(settings.get('model_name') or '').strip().lower()
-        if provider == 'gemini' or model.startswith('gemini-'):
-            return GEMINI_WORKERS
-    except Exception:  # noqa: BLE001 - unknown provider: stay conservative but parallel
-        pass
-    return CLOUD_WORKERS
+def _route():
+    from backend.core.llm_concurrency import current_route
+
+    return current_route()
 
 
-def effective_workers() -> int:
-    configured = workers()
-    with _lock:
-        if _limit is None:
-            return configured
-        return max(1, min(configured, _limit))
+def workers(*, provider: str | None = None, model: str | None = None,
+            base_url: str | None = None) -> int:
+    """Base ceiling before provider-bucket degradation is applied."""
+    from backend.core.llm_concurrency import provider_safe_limit, requested_limit
+
+    route = _route() if provider is None or model is None or base_url is None else {}
+    provider = provider if provider is not None else route["provider"]
+    model = model if model is not None else route["model"]
+    base_url = base_url if base_url is not None else route["base_url"]
+    return max(1, min(requested_limit(), provider_safe_limit(provider, model, base_url)))
 
 
-def note_rate_limited() -> None:
-    """Halve in-flight concurrency after a 429, never below 1."""
-    configured = workers()
-    with _lock:
-        global _limit
-        current = _limit if _limit is not None else configured
-        _limit = max(1, current // 2)
-        _lock.notify_all()
+def effective_workers(*, provider: str | None = None, model: str | None = None,
+                      base_url: str | None = None) -> int:
+    from backend.core.llm_concurrency import effective_limit
+
+    route = _route() if provider is None or model is None or base_url is None else {}
+    return effective_limit(
+        provider if provider is not None else route["provider"],
+        model if model is not None else route["model"],
+        base_url if base_url is not None else route["base_url"],
+    )
+
+
+def note_rate_limited(*, provider: str | None = None, model: str | None = None,
+                      base_url: str | None = None, credential: str | None = None,
+                      wave_epoch: int | None = None) -> int:
+    from backend.core.llm_concurrency import note_rate_limited as note
+
+    route = _route() if provider is None or model is None or base_url is None else {}
+    return note(
+        provider if provider is not None else route["provider"],
+        model if model is not None else route["model"],
+        base_url if base_url is not None else route["base_url"],
+        credential=credential,
+        wave_epoch=wave_epoch,
+    )
 
 
 def reset_limiter() -> None:
-    """Call at the start of a project so a previous 429 does not starve the next run."""
-    global _limit
-    with _lock:
-        _limit = None
-        _lock.notify_all()
+    """Hard reset for tests/process teardown; production project starts do not call it."""
+    from backend.core.llm_concurrency import reset_state
 
-
-def _acquire() -> None:
-    global _in_use
-    configured = workers()
-    with _lock:
-        while True:
-            allowed = configured if _limit is None else max(1, min(configured, _limit))
-            if _in_use < allowed:
-                _in_use += 1
-                return
-            _lock.wait()
-
-
-def _release() -> None:
-    global _in_use
-    with _lock:
-        _in_use = max(0, _in_use - 1)
-        _lock.notify_all()
+    reset_state()
 
 
 def map_chunks(fn: Callable[[Any], T], items: Iterable[Any], *, stop_on_error: bool = False) -> list[T]:
-    """`[fn(item) for item in items]`, run on a small pool; usage tracking follows each call."""
+    """Run independent items in order while leaving API admission to the gate.
+
+    The pool is capped at the hard maximum rather than the current effective
+    limit, so increasing settings can wake already queued callbacks immediately.
+    """
     items = list(items)
-    count = min(effective_workers(), len(items))
+    scheduler_limit = (
+        max(1, min(workers(), effective_workers()))
+        if stop_on_error
+        else MAX_SCHEDULER_WORKERS
+    )
+    count = min(scheduler_limit, MAX_SCHEDULER_WORKERS, len(items))
     if count <= 1:
         return [fn(item) for item in items]
     from backend.core.llm_usage import run_in_context
@@ -116,7 +95,6 @@ def map_chunks(fn: Callable[[Any], T], items: Iterable[Any], *, stop_on_error: b
     def run(index: int, item: Any) -> None:
         if stop_on_error and stopped.is_set():
             return
-        _acquire()
         try:
             if stop_on_error and stopped.is_set():
                 return
@@ -128,8 +106,6 @@ def map_chunks(fn: Callable[[Any], T], items: Iterable[Any], *, stop_on_error: b
                     if not first_error:
                         first_error.append(error)
                     stopped.set()
-        finally:
-            _release()
 
     with ThreadPoolExecutor(max_workers=count, thread_name_prefix='llm-chunk') as pool:
         pending = [pool.submit(run, index, item) for index, item in enumerate(items)]

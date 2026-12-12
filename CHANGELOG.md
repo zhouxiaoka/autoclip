@@ -7,7 +7,8 @@
 
 ## [未发布]
 
-_（本周尚无改动）_
+- **Global LLM concurrency and resumable shard cache**: provider-scoped admission control now covers text and vision inference without blocking validation probes, applies safe caps for Gemini and local models, supports live 1–8 cloud settings, and resumes validated transcript windows after interruption.
+- **全局 LLM 并发与分片断点缓存**：新增按 provider 隔离的推理准入控制，覆盖文字与视觉请求且不阻塞验证探针；对 Gemini 和本地模型应用安全封顶，支持 1–8 云端并发热生效，并可在中断后续跑已验证字幕窗口。
 
 ## [1.7.4] - 2026-12-11
 

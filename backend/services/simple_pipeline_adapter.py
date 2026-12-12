@@ -573,8 +573,6 @@ class SimplePipelineAdapter:
                 from backend.services.studio import readiness
                 readiness.require_transcription(stage="SUBTITLE", srt_available=False)
                 raise checked.asr_failure or PipelineFailure("SUBTITLE", "转写不可用", code="subtitle_setup")
-            from backend.pipeline.concurrency import reset_limiter
-            reset_limiter()
             self._preflight_llm()
             checkpoint(self.project_id)
 
