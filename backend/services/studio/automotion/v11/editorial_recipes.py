@@ -41,6 +41,7 @@ EDITORIAL_RECIPE_KINDS: tuple[str, ...] = (
     "hero_stat_tabular",
     "negative_space_title",
     "editorial_lower_third",
+    "evidence_spotlight",
 )
 
 ZOOM_ELIGIBLE_KINDS: frozenset[str] = frozenset(
@@ -49,6 +50,7 @@ ZOOM_ELIGIBLE_KINDS: frozenset[str] = frozenset(
         "borderless_editorial_qa",
         "hero_stat_tabular",
         "negative_space_title",
+        "evidence_spotlight",
     }
 )
 
@@ -225,17 +227,78 @@ def evaluate_negative_space_gate(
     return side, "ok"
 
 
+def snap_beat_to_trigger_word(
+    trigger_word: str,
+    approx_start: float,
+    cues: list[Any],
+    *,
+    pre_roll_sec: float = 0.08,
+    max_shift_sec: float = 6.0,
+) -> float | None:
+    """Snap a beat start timestamp to the exact vocal onset (`word.start - pre_roll_sec`).
+
+    1. Searches exact/substring word match in `cue.words` (word-level ASR timestamps).
+    2. Falls back to character-offset linear interpolation inside `cue.text` when
+       word-level timestamps are unavailable.
+    Returns snapped start time, or `None` if no match within `max_shift_sec`.
+    """
+    needle = "".join(str(trigger_word or "").lower().split()).strip(".,!?;:\"'，。！？；：“”‘’()（）")
+    if not needle or not cues:
+        return None
+
+    candidates: list[float] = []
+    # Pass 1: exact/substring match against true word-level timestamps
+    for cue in cues:
+        words = getattr(cue, "words", ()) or ()
+        if words:
+            for idx, w in enumerate(words):
+                wt = "".join(str(getattr(w, "word", "")).lower().split()).strip(".,!?;:\"'，。！？；：“”‘’")
+                if not wt:
+                    continue
+                if needle in wt or wt in needle and len(wt) >= 2:
+                    candidates.append(float(w.start))
+                    continue
+                # Multi-word / multi-character Chinese trigger spanning 2-4 consecutive tokens
+                if len(needle) >= 2 and needle.startswith(wt) and idx + 1 < len(words):
+                    joined = wt
+                    for j in range(idx + 1, min(len(words), idx + 5)):
+                        joined += "".join(str(getattr(words[j], "word", "")).lower().split()).strip(".,!?;:\"'，。！？；：“”‘’")
+                        if needle in joined:
+                            candidates.append(float(w.start))
+                            break
+        else:
+            # Pass 2 fallback: linear character-offset interpolation inside cue text
+            txt = "".join(str(getattr(cue, "text", "")).lower().split())
+            pos = txt.find(needle)
+            if pos >= 0 and len(txt) > 0:
+                frac = pos / float(len(txt))
+                c_start = float(getattr(cue, "start", 0.0))
+                c_end = float(getattr(cue, "end", c_start))
+                candidates.append(c_start + frac * max(0.0, c_end - c_start))
+
+    if not candidates:
+        return None
+    best = min(candidates, key=lambda t: abs(t - approx_start))
+    if abs(best - approx_start) > max_shift_sec:
+        return None
+    return round(max(0.25, best - pre_roll_sec), 3)
+
+
 def build_beat_zoom_filter(
     width: int,
     height: int,
     beats: tuple[Any, ...],
     *,
-    max_zoom: float = 0.06,
+    max_zoom: float = 0.10,
+    focus_cx: float = 0.50,
+    focus_cy: float = 0.38,
+    ramp_sec: float = 0.30,
 ) -> str | None:
-    """Build a smooth per-frame FFmpeg camera push-in (`1.00 -> 1.06`) synced to editorial beats.
+    """Build an Eye-Line Locked Beat Punch-In FFmpeg filter (`1.00x -> 1.10x` hold -> `1.00x`).
 
-    Uses a raised-cosine/sine pulse `sin(PI * (t - s) / dur)` over each major beat so the
-    footage gently breathes in during key moments and settles back cleanly during `clean_breathe`.
+    Creates human-editor camera breathing: snappy 0.30s ease-in at each beat onset,
+    steady hold at `1 + max_zoom` during the beat, and crisp 0.30s settle back during
+    `clean_breathe` — anchored to `(focus_cx, focus_cy)` so the speaker's eye-line stays locked.
     """
     pulses: list[str] = []
     for b in beats:
@@ -246,14 +309,27 @@ def build_beat_zoom_filter(
         dur = e - s
         if dur < 1.5:
             continue
-        pulses.append(f"if(between(t\\,{s:.2f}\\,{e:.2f})\\,{max_zoom:.3f}*sin(PI*(t-{s:.2f})/{dur:.2f})\\,0)")
+        r = min(ramp_sec, dur * 0.25)
+        hold_start = s + r
+        hold_end = e - r
+        # Trapezoidal smooth-step punch-in: ramp up -> steady hold -> ramp down
+        pulse = (
+            f"if(between(t\\,{s:.2f}\\,{e:.2f})\\,"
+            f"{max_zoom:.3f}*if(lt(t\\,{hold_start:.2f})\\,(t-{s:.2f})/{r:.2f}\\,"
+            f"if(gt(t\\,{hold_end:.2f})\\,({e:.2f}-t)/{r:.2f}\\,1))\\,0)"
+        )
+        pulses.append(pulse)
     if not pulses:
         return None
     zoom_expr = "1+" + "+".join(pulses)
-    # Per-frame smooth scale + center crop (even dimensions guaranteed via trunc(.../2)*2)
+    fx = max(0.25, min(0.75, float(focus_cx)))
+    fy = max(0.20, min(0.65, float(focus_cy)))
+    # Eye-line locked center crop clamped within [0, iw-width] and [0, ih-height]
     return (
         f"scale=w='trunc({width}*({zoom_expr})/2)*2':h='trunc({height}*({zoom_expr})/2)*2':eval=frame:flags=bilinear,"
-        f"crop={width}:{height}:(iw-{width})/2:(ih-{height})/2"
+        f"crop={width}:{height}:"
+        f"x='max(0,min(iw-{width},iw*{fx:.3f}-{width}/2))':"
+        f"y='max(0,min(ih-{height},ih*{fy:.3f}-{height}/2))'"
     )
 
 
@@ -322,10 +398,11 @@ ALLOWED RECIPE KINDS (strictly ZERO ClipArt, ZERO boxes):
 3. "hero_stat_tabular": Giant centerpiece tabular-nums number (ONLY when transcript actually mentions a real number/percentage/count/year/price!). Fields: target_value (number), prefix (e.g. "$" or ""), suffix (e.g. "%", "点", "x", "亿"), decimals (0 or 1), label (concise 4-14 chars), note (short 6-18 chars context, DIFFERENT from label).
 4. "borderless_editorial_qa": Bold borderless serif question or punchline statement (centered upper/mid editorial axis, 3.5-5.0s). Fields: kicker (optional short 2-3 word uppercase tag), question (punchy 6-22 chars verbatim or distilled from transcript), sub (optional 8-24 chars counterpoint/context).
 5. "negative_space_title": Bold serif keyword/thesis in open negative space (ONLY if speaker face is clearly left or right, NEVER if centered!). Fields: kicker, headline (4-12 chars), sub (6-18 chars).
+6. "evidence_spotlight": Soft peripheral spotlight vignette + crisp frameless callout tag & editorial insight when the footage shows a webpage, chart, monitor, game screen, or product demo (e.g. financial article, keynote slide). Fields: tag (2-4 word mono callout), headline (6-18 chars key takeaway), focus_x (0.25-0.75), focus_y (0.25-0.65).
 
 HARD RULES:
 - Return ONLY valid JSON: {{"beats": [...]}}
-- Every beat MUST have: kind, start (float), end (float), and its recipe fields.
+- Every beat MUST have: kind, start (float), end (float), trigger_word (exact 1-4 char/word keyword spoken in the transcript at the exact moment this beat should fire, so we can millisecond-snap to vocal onset!), and its recipe fields.
 - Beats MUST NOT overlap in time (keep >= 0.6s gap between beats) and each beat duration MUST be 3.2s to 5.5s.
 - ALWAYS include a strong opening beat (0.4s-4.2s: behind_head_masthead if matte_available else borderless_editorial_qa) AND 2-3 distinct mid-clip visual peaks grounded in the transcript.
 - Match the language of the video (Chinese for Chinese videos, English for English videos).
@@ -671,6 +748,54 @@ def render_editorial_recipe_css(*, is_vertical: bool) -> str:
     color: rgba(20,21,26,0.90);
     text-shadow: 0 6px 28px rgba(255,255,255,0.48);
   }}
+
+  /* 6. evidence_spotlight (Screen/Webpage/Product Focal Dim + Frameless Callout) */
+  .ed-spot {{
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(
+      ellipse {'58% 36%' if is_vertical else '44% 46%'} at var(--spot-x, 52%) var(--spot-y, 44%),
+      rgba(8, 10, 14, 0.0) 0%,
+      rgba(8, 10, 14, 0.14) 55%,
+      rgba(8, 10, 14, 0.62) 100%
+    );
+  }}
+  .ed-spot-callout {{
+    position: absolute;
+    left: var(--spot-label-x, 54%);
+    top: var(--spot-label-y, 20%);
+    transform: translateX(-50%);
+    text-align: center;
+    max-width: {'82%' if is_vertical else '48%'};
+  }}
+  .ed-spot-tag {{
+    font-family: var(--font-editorial-mono);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.20em;
+    text-transform: uppercase;
+    color: var(--ac-accent, #E8C56B);
+    text-shadow: 0 2px 14px rgba(0,0,0,0.86);
+    margin-bottom: 6px;
+  }}
+  .ed-spot-title {{
+    font-family: var(--font-editorial-serif);
+    font-size: {34 if is_vertical else 40}px;
+    font-weight: 900;
+    line-height: 1.15;
+    color: #F7F4EC;
+    text-shadow: 0 3px 22px rgba(0,0,0,0.88), 0 1px 4px rgba(0,0,0,0.85);
+  }}
+  .ed-spot-line {{
+    width: 2px;
+    height: 26px;
+    margin: 10px auto 0;
+    background: linear-gradient(180deg, var(--ac-accent, #E8C56B) 0%, rgba(232,197,107,0.0) 100%);
+  }}
 """
 
 
@@ -750,6 +875,22 @@ def render_editorial_recipe_node(beat: Any, *, dom_id: str | None = None) -> str
         return (
             f'<div class="ed-recipe ed-issue contrast-{contrast}" id="{bid}" data-kind="behind_head_masthead">'
             f'<span class="ed-mask-line">{issue}</span></div>'
+        )
+
+    if beat.kind == "evidence_spotlight":
+        tag = html_lib.escape(str(p.get("tag") or beat.kicker or "EVIDENCE FOCUS"))
+        headline = html_lib.escape(str(p.get("headline") or beat.title))
+        fx = max(25.0, min(75.0, float(p.get("focus_x", 0.52)) * 100.0))
+        fy = max(25.0, min(68.0, float(p.get("focus_y", 0.44)) * 100.0))
+        label_y = max(8.0, fy - 24.0)
+        return (
+            f'<div class="ed-recipe ed-spot contrast-{contrast}" id="{bid}" data-kind="evidence_spotlight" '
+            f'style="--spot-x:{fx:.1f}%;--spot-y:{fy:.1f}%;--spot-label-x:{fx:.1f}%;--spot-label-y:{label_y:.1f}%;">'
+            f'<div class="ed-spot-callout">'
+            f'<div class="ed-spot-tag ed-mask-line">{tag}</div>'
+            f'<div class="ed-spot-title ed-mask-line">{headline}</div>'
+            f'<div class="ed-spot-line"></div>'
+            f"</div></div>"
         )
 
     return ""

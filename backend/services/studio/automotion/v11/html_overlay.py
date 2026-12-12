@@ -28,6 +28,10 @@ from backend.services.studio.automotion.v11.editorial_recipes import (
     render_editorial_recipe_css,
     render_editorial_recipe_node,
 )
+from backend.services.studio.automotion.v11.editorial_styles import (
+    EditorialMasterStyle,
+    render_editorial_master_css,
+)
 from backend.services.studio.automotion.v11.style_kits import StyleKit
 from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
@@ -51,18 +55,29 @@ BeatKind = Literal[
     "hero_stat_tabular",
     "negative_space_title",
     "editorial_lower_third",
+    "evidence_spotlight",
 ]
 
 
 @dataclass(frozen=True)
+class WordTiming:
+    """Single word-level ASR timestamp for millisecond beat trigger snapping."""
+
+    word: str
+    start: float
+    end: float
+
+
+@dataclass(frozen=True)
 class SubtitleCue:
-    """Single timed editorial subtitle line with optional highlights & bilingual secondary text."""
+    """Single timed editorial subtitle line with optional highlights, bilingual & word timestamps."""
 
     start: float
     end: float
     text: str
     highlights: tuple[str, ...] = ()
     secondary_text: str = ""
+    words: tuple[WordTiming, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -141,7 +156,7 @@ def resolve_burned_caption_guard(
 
 def compute_min_dwell_sec(beat: OverlayBeat) -> float:
     """Compute minimum readable dwell time (seconds) based on beat complexity & text (>= 2.2s floor)."""
-    if beat.kind in ("broll_badge", "editorial_lower_third", "behind_head_masthead"):
+    if beat.kind in ("broll_badge", "editorial_lower_third", "behind_head_masthead", "evidence_spotlight"):
         return MIN_DWELL_FLOOR_SEC
     if beat.kind in ("kinetic_quote", "borderless_editorial_qa", "negative_space_title"):
         q_len = len(str(beat.payload.get("quote", "") or beat.payload.get("question", "") or beat.payload.get("headline", "") or beat.title))
@@ -208,7 +223,7 @@ def enforce_beat_dwell_guardrails(
             )
             continue
         if beat.kind != "broll_badge":
-            safe_band = beat.kind in {"behind_head_masthead", "borderless_editorial_qa", "editorial_lower_third"}
+            safe_band = beat.kind in {"behind_head_masthead", "borderless_editorial_qa", "editorial_lower_third", "evidence_spotlight"}
             blocked = list(broll_windows) if safe_band else (list(broll_windows) + micro_blocks)
             longest_span = _longest_unobstructed_span(beat.start, beat.end, blocked)
             if longest_span < MIN_FRAGMENT_SEC:
@@ -488,7 +503,13 @@ def _render_beat_inner_html(beat: OverlayBeat) -> str:
     return ""
 
 
-def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str) -> str:
+def render_overlay_html(
+    scene: HtmlOverlayScene,
+    kit: StyleKit,
+    *,
+    gsap_src: str,
+    master_style: EditorialMasterStyle | None = None,
+) -> str:
     """Compile an `HtmlOverlayScene` + measured `StyleKit` into deterministic HTML/GSAP."""
     root_css = kit.to_css_root_block()
     is_frameless = kit.theme_polarity == "frameless_serif"
@@ -658,6 +679,7 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
   }}
 {panel_css}
 {render_editorial_recipe_css(is_vertical=is_vertical)}
+{render_editorial_master_css(master_style, is_vertical=is_vertical) if master_style is not None else ""}
   .hud-panel.pos-left  {{ left: 36px; right: auto; }}
   .hud-panel.pos-right {{ right: 40px; left: auto; }}
   .hud-panel.pos-vertical {{ left: 30px; right: 30px; width: auto; top: auto; bottom: 232px; }}
@@ -764,7 +786,7 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
     <span class="micro-text" id="microText"></span>
   </div>
   {''.join(beat_nodes)}
-  <div class="{sub_wrap_cls}" data-collision-mode="{sub_guard['mode']}"><div class="subtitle-pill" id="subPill"></div></div>
+  <div class="{sub_wrap_cls}" data-collision-mode="{sub_guard['mode']}"><div class="subtitle-pill{' ed-frameless' if master_style is not None else ''}" id="subPill"></div></div>
 
 <script>
 const DEFAULT_SIDE = {json.dumps(scene.default_side)};
@@ -915,7 +937,7 @@ window.seekTo = function(t) {{
   const inSplit = inAnyWindow(t, SPLIT_WINDOWS);
 
   // Per-shot face-side auto-flip + native-graphic auto-retreat + 9:16 vertical safe-zone
-  const EDITORIAL_SAFE_BAND = new Set(["borderless_editorial_qa", "behind_head_masthead", "editorial_lower_third"]);
+  const EDITORIAL_SAFE_BAND = new Set(["borderless_editorial_qa", "behind_head_masthead", "editorial_lower_third", "evidence_spotlight"]);
   const EDITORIAL_SIDE_GATED = new Set(["negative_space_title", "hero_stat_tabular"]);
   let activeBeat = null;
   let activeClassicCard = false;

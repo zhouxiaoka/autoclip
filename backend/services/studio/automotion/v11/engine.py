@@ -37,6 +37,14 @@ from backend.services.studio.automotion.v11.editorial_recipes import (
     plan_v12_beats_with_llm,
     render_back_masthead_html,
     resolve_contrast_mode,
+    snap_beat_to_trigger_word,
+)
+from backend.services.studio.automotion.v11.editorial_sfx import (
+    build_sfx_audio_mix_graph,
+    plan_sfx_events,
+)
+from backend.services.studio.automotion.v11.editorial_styles import (
+    resolve_editorial_master_style,
 )
 from backend.services.studio.automotion.v11.face_layout import (
     PipScreencastProfile,
@@ -77,6 +85,9 @@ class AutoMotionV11RunResult:
     approved_artifacts: list[dict[str, Any]] = field(default_factory=list)
     placement_windows: list[dict[str, Any]] = field(default_factory=list)
     clean_breathe_ratio: float = 1.0
+    master_style_id: str | None = None
+    sfx_events_count: int = 0
+    snapped_beats_count: int = 0
     fallback_reason: str | None = None
 
 
@@ -558,6 +569,8 @@ class AutoMotionV11Engine:
         speaker_role: str = "",
         use_editorial_recipes: bool = True,
         enable_beat_zoom: bool = True,
+        enable_sfx: bool = True,
+        master_style_id: str | None = None,
         openai_key: str = "",
         openai_base: str = "https://api.openai.com/v1",
         gemini_key: str = "",
@@ -591,7 +604,18 @@ class AutoMotionV11Engine:
             resolved_burned_band = _detect_source_burned_subtitle_band(src, dur)
 
         kit = select_style_kit(kit_id=kit_id, genre=genre, title=title)
+        master_style = (
+            resolve_editorial_master_style(
+                style_id=master_style_id,
+                genre=genre,
+                title=title,
+                scenario=speaker_role,
+            )
+            if use_editorial_recipes
+            else None
+        )
         cues = list(bilingual_cues) if bilingual_cues is not None else parse_bilingual_srt_cues(srt_path)
+        snapped_count = 0
 
         placements: list[dict[str, Any]] = []
         zones = detect_shot_face_zones(src, sample_interval_sec=0.5, max_sec=dur)
@@ -642,6 +666,17 @@ class AutoMotionV11Engine:
                     kind = str(item.get("kind") or "")
                     bs = max(0.3, min(dur - 2.6, float(item.get("start", 0.5))))
                     be = min(dur - 0.5, max(bs + 3.0, float(item.get("end", bs + 3.8))))
+                    # Word-level millisecond trigger snapping (Module A)
+                    trig = str(item.get("trigger_word") or "").strip()
+                    if trig and kind != "behind_head_masthead":
+                        snapped = snap_beat_to_trigger_word(trig, bs, cues, pre_roll_sec=0.08)
+                        if snapped is not None:
+                            span = max(3.0, be - bs)
+                            new_bs = max(0.3, min(dur - 2.8, snapped))
+                            if all(new_bs >= prev.end + 0.35 or (new_bs + span) <= prev.start - 0.35 for prev in converted):
+                                bs = new_bs
+                                be = min(dur - 0.5, bs + span)
+                                snapped_count += 1
                     if be - bs < 2.2:
                         continue
                     if kind == "negative_space_title" and neg_side is None:
@@ -721,6 +756,24 @@ class AutoMotionV11Engine:
                                     "sub": str(item.get("sub") or "")[:36],
                                     "side": neg_side,
                                     "contrast_mode": resolve_contrast_mode(z_lum, allow_dark_ink=True),
+                                },
+                            )
+                        )
+                    elif kind == "evidence_spotlight":
+                        converted.append(
+                            OverlayBeat(
+                                beat_id=f"llm_spot_{idx}",
+                                kind="evidence_spotlight",
+                                start=round(bs, 2),
+                                end=round(be, 2),
+                                kicker=str(item.get("tag") or "EVIDENCE FOCUS")[:24],
+                                title=str(item.get("headline") or title)[:28],
+                                payload={
+                                    "tag": str(item.get("tag") or "EVIDENCE FOCUS")[:24],
+                                    "headline": str(item.get("headline") or title)[:28],
+                                    "focus_x": float(item.get("focus_x", 0.52) or 0.52),
+                                    "focus_y": float(item.get("focus_y", 0.44) or 0.44),
+                                    "contrast_mode": "light_on_dark",
                                 },
                             )
                         )
@@ -872,7 +925,15 @@ class AutoMotionV11Engine:
             height=overlay_h,
         )
         html_file = resolved_work / "v11_overlay.html"
-        html_file.write_text(render_overlay_html(scene, kit, gsap_src=gsap_path.resolve().as_uri()), encoding="utf-8")
+        html_file.write_text(
+            render_overlay_html(
+                scene,
+                kit,
+                gsap_src=gsap_path.resolve().as_uri(),
+                master_style=master_style,
+            ),
+            encoding="utf-8",
+        )
 
         alpha_mov = resolved_work / "v11_alpha.mov"
         rendered_mov = render_html_to_alpha_mov(
@@ -916,9 +977,16 @@ class AutoMotionV11Engine:
                 fps=render_fps,
             )
 
-        # Composite transparent HTML/GSAP overlay onto the source clip (with beat-synced zoom + 3-layer matte)
+        # Composite transparent HTML/GSAP overlay onto the source clip (Eye-line punch-in + solid 3-layer matte + Micro-SFX)
         zoom_vf = (
-            build_beat_zoom_filter(w, h, safe_beats, max_zoom=0.06)
+            build_beat_zoom_filter(
+                w,
+                h,
+                safe_beats,
+                max_zoom=0.10,
+                focus_cx=median_face_cx if median_face_cx is not None else 0.50,
+                focus_cy=median_face_cy if median_face_cy is not None else 0.36,
+            )
             if (enable_beat_zoom and use_editorial_recipes and active_pip is None)
             else None
         )
@@ -935,13 +1003,15 @@ class AutoMotionV11Engine:
             ffmpeg_inputs += ["-i", str(back_mov), "-i", str(matte_mp4)]
             base_chain = f"[0:v]{zoom_vf}[vbase]" if zoom_vf else "[0:v]null[vbase]"
             matte_zoom = f",{zoom_vf}" if zoom_vf else ""
+            # Full-range temporal-smoothed solid foreground matte (zero forehead ghosting!)
             fc = (
                 f"{base_chain};"
                 f"[vbase]split=2[bg0][fg0];"
                 f"[2:v]scale={w}:{h}:flags=lanczos[back_ov];"
                 f"[bg0][back_ov]overlay=0:0:eof_action=pass[bg_with_mast];"
-                f"[3:v]scale={w}:{h}:flags=bilinear,format=gray,"
-                f"lut=y='if(gt(val\\,96)\\,255\\,if(lt(val\\,40)\\,0\\,(val-40)*4.55))'{matte_zoom},"
+                f"[3:v]scale={w}:{h}:flags=bilinear:out_range=full,format=gray,"
+                f"tmix=frames=3:weights='1 2 1',"
+                f"lut=y='if(gt(val\\,95)\\,255\\,if(lt(val\\,45)\\,0\\,(val-45)*5.1))'{matte_zoom},"
                 f"tpad=stop_duration={max(1.0, dur - matte_dur + 1.0):.2f}:stop_mode=add:color=black[m_gray];"
                 f"[bg_with_mast][fg0][m_gray]maskedmerge[mid];"
                 f"[1:v]scale={w}:{h}:flags=lanczos[front_ov];"
@@ -954,18 +1024,45 @@ class AutoMotionV11Engine:
                 f"[1:v]scale={w}:{h}:flags=lanczos[ov];"
                 f"[vbase][ov]overlay=0:0:shortest=1[vout]"
             )
+
+        # Module C: Micro-SFX auto-mix onto original audio track (-19 to -21 dB)
+        sfx_events = []
+        audio_map = "0:a?"
+        audio_codec_args = ["-c:a", "copy"]
+        if enable_sfx and use_editorial_recipes:
+            try:
+                from backend.services.studio import audio as studio_audio
+                if studio_audio.has_audio(src):
+                    gain_off = (master_style.sfx_gain_db + 20.0) if master_style is not None else 0.0
+                    sfx_events = plan_sfx_events(safe_beats, base_gain_offset_db=gain_off)
+                    if sfx_events:
+                        first_sfx_idx = len(ffmpeg_inputs) // 2
+                        sfx_in, sfx_fc, a_lbl = build_sfx_audio_mix_graph(
+                            sfx_events,
+                            first_sfx_input_idx=first_sfx_idx,
+                            base_audio_label="0:a",
+                        )
+                        if sfx_in and sfx_fc:
+                            ffmpeg_inputs += sfx_in
+                            fc = f"{fc};{sfx_fc}"
+                            audio_map = a_lbl
+                            audio_codec_args = ["-c:a", "aac", "-b:a", "192k"]
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("v12 Micro-SFX mix skipped (%s)", type(exc).__name__)
+                sfx_events = []
+
         subprocess.run(
             [
                 get_ffmpeg_path(), "-v", "error", "-y",
                 *ffmpeg_inputs,
                 "-filter_complex", fc,
-                "-map", "[vout]", "-map", "0:a?",
+                "-map", "[vout]", "-map", audio_map,
                 "-c:v", "libx264", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p",
-                "-c:a", "copy",
+                *audio_codec_args,
                 str(out_path),
             ],
             check=True,
-            timeout=180,
+            timeout=240,
         )
 
         approved = [
@@ -986,5 +1083,8 @@ class AutoMotionV11Engine:
             approved_artifacts=approved,
             placement_windows=placements,
             clean_breathe_ratio=breathe_ratio,
+            master_style_id=master_style.style_id if master_style is not None else None,
+            sfx_events_count=len(sfx_events),
+            snapped_beats_count=snapped_count,
             fallback_reason=None,
         )

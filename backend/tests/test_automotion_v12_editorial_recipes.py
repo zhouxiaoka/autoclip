@@ -182,3 +182,114 @@ def test_step2_plan_v12_editorial_beats_never_emits_svg_bar_curve_or_ladder_step
     assert "editorial_lower_third" in kinds
     assert "negative_space_title" in kinds
     assert AutoMotionV11Engine is not None
+
+
+def test_phase1_word_level_trigger_snapping_and_fallback():
+    from backend.services.studio.automotion.v11.editorial_recipes import snap_beat_to_trigger_word
+    from backend.services.studio.automotion.v11.html_overlay import WordTiming
+
+    cues_with_words = [
+        SubtitleCue(
+            start=10.0,
+            end=14.0,
+            text="We rebuilt the whole game in 50 days.",
+            words=(
+                WordTiming("We", 10.0, 10.3),
+                WordTiming("rebuilt", 10.3, 10.9),
+                WordTiming("the", 10.9, 11.1),
+                WordTiming("whole", 11.1, 11.5),
+                WordTiming("game", 11.5, 11.9),
+                WordTiming("in", 11.9, 12.1),
+                WordTiming("50", 12.1, 12.6),
+                WordTiming("days.", 12.6, 13.2),
+            ),
+        )
+    ]
+    snapped = snap_beat_to_trigger_word("50", 11.5, cues_with_words, pre_roll_sec=0.08)
+    assert snapped == 12.02
+
+    # Fallback interpolation when no word timestamps exist
+    cues_no_words = [SubtitleCue(start=5.0, end=9.0, text="核心CPI环比上涨0.2%创14个月新高")]
+    snapped_fb = snap_beat_to_trigger_word("0.2%", 6.0, cues_no_words, pre_roll_sec=0.08)
+    assert snapped_fb is not None and 5.5 <= snapped_fb <= 8.5
+
+
+def test_phase1_four_master_acstyle_profiles_and_frameless_subtitles():
+    from backend.services.studio.automotion.v11.editorial_styles import (
+        EDITORIAL_MASTER_STYLES,
+        resolve_editorial_master_style,
+    )
+
+    assert set(EDITORIAL_MASTER_STYLES.keys()) == {
+        "editorial-magazine",
+        "keynote-minimal",
+        "finance-documentary",
+        "creator-punch",
+    }
+    assert resolve_editorial_master_style(title="WWDC25 Platforms").style_id == "keynote-minimal"
+    assert resolve_editorial_master_style(title="黄金CPI行情分析").style_id == "finance-documentary"
+    assert resolve_editorial_master_style(scenario="快节奏辩论演讲").style_id == "creator-punch"
+    assert resolve_editorial_master_style(scenario="中文深度访谈").style_id == "editorial-magazine"
+
+    kit = GLOBAL_STYLE_KIT_REGISTRY.get("studio-dark-glass")
+    style = resolve_editorial_master_style(style_id="keynote-minimal")
+    scene = HtmlOverlayScene(
+        chapter_label="",
+        duration_sec=15.0,
+        beats=(
+            OverlayBeat(
+                beat_id="sp1",
+                kind="evidence_spotlight",
+                start=2.0,
+                end=6.0,
+                kicker="CPI DATA",
+                title="核心CPI创14个月新高",
+                payload={"tag": "CPI DATA", "headline": "核心CPI创14个月新高", "focus_x": 0.48, "focus_y": 0.42},
+            ),
+        ),
+        subtitles=(SubtitleCue(start=1.0, end=4.0, text="Built for joy and delight"),),
+        aspect="16:9",
+        width=1280,
+        height=720,
+    )
+    html_doc = render_overlay_html(scene, kit, gsap_src="file:///tmp/gsap.min.js", master_style=style)
+    assert "ed-frameless" in html_doc
+    assert 'data-kind="evidence_spotlight"' in html_doc
+    assert "<svg" not in html_doc
+
+
+def test_phase1_micro_sfx_assets_under_300kb_and_audio_mix_graph():
+    from backend.services.studio.automotion.v11.editorial_sfx import (
+        REQUIRED_SFX_FILES,
+        build_sfx_audio_mix_graph,
+        list_editorial_sfx_paths,
+        plan_sfx_events,
+    )
+
+    paths = list_editorial_sfx_paths()
+    assert set(paths.keys()) == set(REQUIRED_SFX_FILES)
+    total_bytes = sum(p.stat().st_size for p in paths.values())
+    assert 10_000 < total_bytes < 300_000, f"Unexpected SFX bundle size: {total_bytes}"
+
+    beats = (
+        OverlayBeat(beat_id="b1", kind="behind_head_masthead", start=0.5, end=4.0, kicker="", title="T", payload={}),
+        OverlayBeat(beat_id="b2", kind="hero_stat_tabular", start=8.2, end=12.0, kicker="", title="50", payload={}),
+    )
+    events = plan_sfx_events(beats)
+    assert len(events) == 2
+    extra_in, fc, out_lbl = build_sfx_audio_mix_graph(events, first_sfx_input_idx=2)
+    assert len(extra_in) == 4
+    assert "adelay=500|500" in fc and "adelay=8200|8200" in fc
+    assert "amix=inputs=3" in fc and out_lbl == "[aout]"
+
+
+def test_phase1_eyeline_locked_beat_punchin_zoom_filter():
+    from backend.services.studio.automotion.v11.editorial_recipes import build_beat_zoom_filter
+
+    beats = (
+        OverlayBeat(beat_id="b1", kind="borderless_editorial_qa", start=4.0, end=8.0, kicker="", title="Q", payload={}),
+    )
+    vf = build_beat_zoom_filter(1280, 720, beats, max_zoom=0.10, focus_cx=0.42, focus_cy=0.35)
+    assert vf is not None
+    assert "0.100" in vf and "iw*0.420" in vf and "ih*0.350" in vf
+
