@@ -10,9 +10,15 @@ logger = failure_logger("backend.core.llm_manager")
 
 
 def call_with_retry(
-    mgr: Any, prompt: str, input_data: Any = None, max_retries: int = 3, **kwargs: Any
+    mgr: Any,
+    prompt: str,
+    input_data: Any = None,
+    max_retries: int = 3,
+    *,
+    allow_backup_connections: bool = True,
+    **kwargs: Any,
 ) -> str:
-    """Retry, then fall back to the next same-provider preset candidate and verified backups."""
+    """Retry on the original connection, then use verified backups when allowed."""
     from backend.core import llm_telemetry
     from backend.core.job_budget import set_job_preferred_model
     from backend.core.llm_degrade import (
@@ -68,6 +74,8 @@ def call_with_retry(
 
     def _failover_backups() -> list[Any]:
         nonlocal cached_backups
+        if not allow_backup_connections:
+            return []
         if cached_backups is None:
             from backend.services import ai_model_settings as ai_mod
 

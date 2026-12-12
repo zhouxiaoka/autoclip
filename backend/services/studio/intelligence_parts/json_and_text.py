@@ -103,7 +103,7 @@ def decode_json(raw):
     raise ValueError('No valid JSON object or array found')
 
 
-def text_json(prompt, data):
+def text_json(prompt, data, *, allow_backup_connections: bool = True):
     intel = _intel()
     from backend.utils.llm_client import LLMClient
     client = LLMClient()
@@ -122,6 +122,7 @@ def text_json(prompt, data):
     call_with_retry = getattr(client, 'call_with_retry', None)
     with recover_json_from_reasoning(True):
         if callable(call_with_retry):
+            retry_options = {} if allow_backup_connections else {"allow_backup_connections": False}
             try:
                 sig = inspect.signature(call_with_retry)
                 accepts_validator = 'response_validator' in sig.parameters or any(
@@ -130,9 +131,9 @@ def text_json(prompt, data):
             except (TypeError, ValueError):
                 accepts_validator = False
             if accepts_validator:
-                call_with_retry(prompt, data, response_validator=_validate)
+                call_with_retry(prompt, data, response_validator=_validate, **retry_options)
                 return parsed_box['value']
-            response = call_with_retry(prompt, data)
+            response = call_with_retry(prompt, data, **retry_options)
         else:
             response = client.call(prompt, data)
     _validate(response)

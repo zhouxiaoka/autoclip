@@ -56,7 +56,8 @@ def suggest(body: QuoteRemixRequest) -> QuoteRemixSuggestion:
     payload["limit"] = floor(body.budget * 1000) / 1000
     for quote in payload["quotes"]:
         quote["duration"] = round(quote["duration"], 3)
-    reply = intelligence.text_json(_PROMPT, payload)
+    # The editor only discloses the configured text connection for these captions.
+    reply = intelligence.text_json(_PROMPT, payload, allow_backup_connections=False)
     try:
         suggestion = QuoteRemixSuggestion.model_validate(reply)
     except ValidationError:

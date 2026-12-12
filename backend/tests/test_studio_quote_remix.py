@@ -1,4 +1,5 @@
 """A model may choose existing quote IDs, never provide edit points or change the draft."""
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -115,3 +116,45 @@ def test_quota_and_provider_failures_are_recoverable(api):
     assert failure.status_code == 502 and "private model reply" not in failure.text
     assert client.post(URL, json=BODY).json()["order"] == [7, 5]
     assert model.call_count == 3
+
+
+def test_quote_remix_retries_locally_without_sending_captions_to_a_backup(api, monkeypatch):
+    from backend.core import provider_failover
+    from backend.core.llm_manager import LLMManager
+    from backend.services import ai_model_settings as ai
+    from backend.services.studio.intelligence_parts.json_and_text import text_json
+    from backend.utils import llm_client
+
+    client, model = api
+    model.side_effect = text_json  # Exercise Studio's real JSON, retry and routing layers.
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    monkeypatch.setattr("backend.core.llm_emit._submit_event", lambda *args, **kwargs: None)
+    settings = ai.ModelSettings(
+        connections=[
+            ai.Connection(id="local", name="Local", provider="ollama", base_url="http://127.0.0.1:11434/v1"),
+            ai.Connection(id="cloud", name="Cloud", provider="deepseek", api_key="fixture", validation_status="ok"),
+        ],
+        analysis=ai.Assignment(connection_id="local", model="qwen2.5:14b"),
+    )
+    monkeypatch.setattr(ai, "load", lambda: settings)
+    error = RuntimeError("HTTP 503")
+    error.status_code = 503
+    manager = LLMManager.__new__(LLMManager)
+    manager.settings = {"connection_id": "local", "llm_provider": "ollama", "model_name": "qwen2.5:14b"}
+    manager._reload_if_settings_changed = lambda: None
+    manager.get_current_provider_info = lambda: {"available": True, "provider": "ollama"}
+    manager.call = Mock(side_effect=error)
+    monkeypatch.setattr(llm_client, "get_llm_manager", lambda: manager)
+    cloud = Mock(return_value='{"order":[7,5]}')
+    monkeypatch.setattr(provider_failover, "create_provider_for_backup", lambda _: SimpleNamespace(call=cloud))
+
+    response = client.post(URL, json=BODY)
+    cloud.assert_not_called()
+    assert response.status_code == 502
+    assert manager.call.call_count > 1
+    assert all("allow_backup_connections" not in call.kwargs for call in manager.call.call_args_list)
+
+    # A subsequent ordinary Studio call still has its usual failover policy.
+    assert text_json("ordinary request", {}) == {"order": [7, 5]}
+    cloud.assert_called_once()
+    assert cloud.call_args.args[1] == {}
