@@ -361,7 +361,10 @@ def duplicate_draft(project_id, request):
     # One dialog can retry an unacknowledged save. Bind its nonce to the
     # submitted snapshot so a different edit still gets a fresh copy.
     if request.copy_session:
-        snapshot = request.model_dump_json(exclude_unset=True).encode()
+        # A pending autosave can update just the parent's revision and timestamp.
+        snapshot = request.model_dump_json(
+            exclude_unset=True, exclude={'draft': {'revision', 'updated_at'}},
+        ).encode()
         copy_id = hashlib.sha256(snapshot).hexdigest()[:32]
     else:
         copy_id = uuid.uuid4().hex

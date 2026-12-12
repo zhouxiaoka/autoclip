@@ -303,6 +303,26 @@ def test_remix_retry_after_lost_response_reopens_the_same_copy(client):
     assert len(ids) == 5 and len(store.read('p1')['drafts']) == 6
 
 
+def test_remix_retry_after_parent_autosave_keeps_copy_identity_but_new_selection_does_not(client):
+    original = client.post('/studio/p1/drafts', json={'clip_ids': ['c1', 'c2'], 'title': 'Original'}).json()
+    url = f"/studio/p1/drafts/{original['id']}"
+    body = {'title': 'Remix', 'language': 'source', 'copy_session': 'd' * 32}
+
+    def copy(parent, index):
+        snapshot = {**parent, 'scenes': [parent['scenes'][index]], 'remix_limit_seconds': 15}
+        response = client.post(url + '/duplicate', json={**body, 'draft': snapshot})
+        assert response.status_code == 200
+        return response.json()
+
+    first = copy(original, 0)
+    saved = client.put(url, json=original).json()
+    assert saved['revision'] == original['revision'] + 1 and saved['updated_at'] != original['updated_at']
+    assert copy(saved, 0) == first
+    different = copy(saved, 1)
+    assert different['id'] != first['id'] and different['parent_revision'] == saved['revision']
+    assert len(store.read('p1')['drafts']) == 3
+
+
 def test_duplicate_old_revision_can_be_recovered_without_overwriting_new_parent(client):
     original = client.post('/studio/p1/drafts', json={'clip_ids': ['c1'], 'title': 'Original'}).json()
     saved = client.put('/studio/p1/drafts/' + original['id'], json={**original, 'hook': 'Other window edit'}).json()
