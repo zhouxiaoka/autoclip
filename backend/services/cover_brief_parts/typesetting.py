@@ -40,7 +40,7 @@ def typeface(recipe, chinese):
 
 def _font(path, size, recipe):
     font = ImageFont.truetype(str(path), size)
-    if path == _cb().cd.FONT:
+    if path == _cb().cd.FONT or Path(path).name in _VARIABLE_FALLBACKS:
         try:
             font.set_variation_by_name("Bold" if recipe != "culture_editorial" else "Medium")
         except (ValueError, OSError, AttributeError):
@@ -84,16 +84,22 @@ def _wrap(text, font, width, emphasis):
     return lines
 
 
+# System fallback faces that are variable (default Thin) and need a named weight like the bundled one.
+_VARIABLE_FALLBACKS = frozenset({"NotoSansKR-VF.ttf"})
+
+
 def _missing_glyphs(candidate_font, content: str) -> bool:
-    notdef = bytes(candidate_font.getmask("\U0010ffff"))
-    return any(bytes(candidate_font.getmask(ch)) == notdef for ch in set(content) if not ch.isspace())
+    return _cb().cd.missing_glyphs(candidate_font, content)
 
 
 def _resolve_cover_font_path(recipe: str, chinese: bool, content: str) -> Path:
     cb = _cb()
     path = cb.typeface(recipe, chinese)
     if path != cb.cd.FONT and _missing_glyphs(_font(path, 32, recipe), content):
-        return cb.cd.FONT
+        path = cb.cd.FONT
+    if path == cb.cd.FONT:
+        # The bundled face has no Hangul or Kana: use a system face that can draw the title.
+        return cb.cd.font_for_text(content)
     return path
 
 

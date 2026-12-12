@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import uuid
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -71,6 +71,9 @@ class ExternalRenderPlan(BaseModel):
     template: Optional[str] = Field(default=None, max_length=80)
     subtitles: bool = True
     brand_outro: bool = False
+    # Portrait outputs: crop fills 9:16 (auto); blur keeps the whole frame over a blurred backdrop,
+    # for screen recordings, slides and charts whose edges a crop would cut off.
+    portrait_layout: Literal["auto", "crop", "blur"] = "auto"
 
 
 _SRT_TIME_RE = re.compile(
@@ -434,7 +437,7 @@ def render_from_plan(
                 scenes=scenes,
                 language="source",  # Never invoke LLM translation inside render_draft.
                 aspect=aspect,
-                layout="crop" if aspect == "portrait" else "fit",
+                layout=("blur" if plan.portrait_layout == "blur" else "crop") if aspect == "portrait" else "fit",
                 subtitles=plan.subtitles,
                 html_template=html_template,
             )

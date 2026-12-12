@@ -84,6 +84,11 @@ def build_parser() -> argparse.ArgumentParser:
     rnd.add_argument("--template", help="覆盖剪辑模板 ID（如 editorial、solo_magenta、depth_billboard）")
     rnd.add_argument("--no-subtitles", action="store_true", help="不烧录字幕")
     rnd.add_argument("--brand-outro", action="store_true", help="追加品牌片尾")
+    rnd.add_argument(
+        "--portrait-layout",
+        choices=["auto", "crop", "blur"],
+        help="竖屏成片排版：crop 裁满（auto 默认）；blur 保留完整画面并用模糊背景填充，适合录屏、PPT、图表",
+    )
     rnd.add_argument("--no-kits", action="store_true", help="不打包 ZIP 发布包")
     rnd.set_defaults(func=c.cmd_render)
 

@@ -205,3 +205,64 @@ def test_render_from_plan_exports_kit_when_tempdir_is_on_another_filesystem(tmp_
         assert zf.read("Docker Clip.mp4") == b"rendered-mp4"
     assert list(other_fs_tmp.iterdir()) == []
     assert [p.name for p in kit_path.parent.iterdir()] == [kit_path.name]
+
+
+@pytest.mark.parametrize(("portrait_layout", "expected"), [(None, "crop"), ("crop", "crop"), ("blur", "blur")])
+def test_render_from_plan_portrait_layout(tmp_path, monkeypatch, portrait_layout, expected):
+    from backend.services.studio import render as studio_render
+    from backend.services.studio import store
+
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("AUTOCLIP_APP_DIR", str(tmp_path / "data"))
+    video = tmp_path / "slides.mp4"
+    video.write_bytes(b"fake")
+    monkeypatch.setattr(studio_render, "_probe", lambda _p: {"duration": 60.0, "width": 1920, "height": 1080, "fps": 30})
+    prepared = zero_key_pipeline.prepare_media(str(video), transcribe=False)
+
+    layouts: dict[str, str] = {}
+
+    def _fake_render_draft(pid, vid, draft, job_id, progress, **kwargs):
+        layouts[draft.aspect] = draft.layout
+        out = store.directory(pid) / "output" / "studio" / f"{job_id}.mp4"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(b"rendered")
+        return {"job_id": job_id}
+
+    monkeypatch.setattr(studio_render, "render_draft", _fake_render_draft)
+    monkeypatch.setattr(zero_key_pipeline, "_render_local_cover", lambda *a, **kw: None)
+    plan = {"platforms": ["shorts", "youtube_long"], "clips": [{"title": "Chart", "start": 1.0, "end": 9.0}]}
+    if portrait_layout:
+        plan["portrait_layout"] = portrait_layout
+
+    zero_key_pipeline.render_from_plan(prepared["project_id"], plan, export_kits=False)
+
+    assert layouts["portrait"] == expected
+    assert layouts["landscape"] == "fit"
+
+
+def test_render_from_plan_rejects_unknown_portrait_layout(tmp_path, monkeypatch):
+    with pytest.raises(ValueError):
+        zero_key_pipeline.ExternalRenderPlan.model_validate(
+            {"clips": [{"title": "x", "start": 0.0, "end": 5.0}], "portrait_layout": "stretch"}
+        )
+
+
+def test_cli_render_forwards_portrait_layout(tmp_path, monkeypatch, capsys):
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({"clips": [{"title": "x", "start": 0.0, "end": 5.0}]}), encoding="utf-8")
+    seen = {}
+    monkeypatch.setattr(
+        zero_key_pipeline, "render_from_plan", lambda pid, data, export_kits=True: seen.update(data) or {"ok": True}
+    )
+    args = cli.build_parser().parse_args(["render", "proj-1", "--plan", str(plan), "--portrait-layout", "blur"])
+    assert args.func(args) == 0
+    assert seen["portrait_layout"] == "blur"
+
+
+def test_mcp_render_from_plan_forwards_portrait_layout(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(
+        zero_key_pipeline, "render_from_plan", lambda pid, data, export_kits=True: seen.update(data) or {"ok": True}
+    )
+    mcp_server.render_from_plan_tool("proj-1", [{"title": "x", "start": 0.0, "end": 5.0}], portrait_layout="blur")
+    assert seen["portrait_layout"] == "blur"
