@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from .native_graphics import FrameGraphics, inspect_frame
+
 OverlayPlacement = Literal["left", "right", "corner_micro"]
 
 LEFT_THRESHOLD = 0.47
@@ -29,6 +31,8 @@ class ShotFaceZone:
     face_cx: float | None  # normalized 0.0 (left edge) .. 1.0 (right edge)
     face_cy: float | None = None
     has_face: bool = True
+    graphics: FrameGraphics | None = None
+    caption_cut: float | None = None
 
 
 def resolve_overlay_placement(
@@ -207,6 +211,7 @@ def detect_shot_face_zones(
     *,
     sample_interval_sec: float = 0.5,
     max_sec: float | None = None,
+    inspect_graphics: bool = False,
 ) -> list[ShotFaceZone]:
     """Lazily sample video frames with OpenCV Haar cascade to locate speaker face X.
 
@@ -250,15 +255,33 @@ def detect_shot_face_zones(
             h, w = frame.shape[:2]
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
             faces = cascade.detectMultiScale(gray, scaleFactor=1.15, minNeighbors=5, minSize=(48, 48))
+            graphics = inspect_frame(frame, has_face=len(faces) > 0) if inspect_graphics else None
+            # Captions change ink on the cut frame. Refine only intervals where
+            # the sampled background switches, leaving face tracking at 2 Hz.
+            caption_cut = None
+            if (graphics and zones and zones[-1].graphics
+                    and graphics.bright_floor != zones[-1].graphics.bright_floor):
+                lo, hi = frame_idx - step_frames, frame_idx
+                while hi - lo > 1:
+                    mid = (lo + hi) // 2
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, mid)
+                    ok, probe = cap.read()
+                    if not ok or probe is None:
+                        break
+                    if inspect_frame(probe, has_face=True).bright_floor == graphics.bright_floor:
+                        hi = mid
+                    else:
+                        lo = mid
+                caption_cut = hi / fps
             t_end = min(limit_dur, t + sample_interval_sec)
             if len(faces) > 0:
                 # Pick largest face (active foreground speaker)
                 fx, fy, fw, fh = max(faces, key=lambda b: int(b[2]) * int(b[3]))
                 cx = float((fx + fw * 0.5) / max(1, w))
                 cy = float((fy + fh * 0.5) / max(1, h))
-                zones.append(ShotFaceZone(start=t, end=t_end, face_cx=round(cx, 3), face_cy=round(cy, 3), has_face=True))
+                zones.append(ShotFaceZone(start=t, end=t_end, face_cx=round(cx, 3), face_cy=round(cy, 3), has_face=True, graphics=graphics, caption_cut=caption_cut))
             else:
-                zones.append(ShotFaceZone(start=t, end=t_end, face_cx=None, face_cy=None, has_face=False))
+                zones.append(ShotFaceZone(start=t, end=t_end, face_cx=None, face_cy=None, has_face=False, graphics=graphics, caption_cut=caption_cut))
             frame_idx += step_frames
         return zones
     finally:
