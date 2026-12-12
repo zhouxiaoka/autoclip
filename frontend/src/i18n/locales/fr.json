@@ -2660,6 +2660,7 @@
   "studio.remix.intro": "Écoutez les extraits dans l’ordre et verrouillez ceux à garder. Vous pouvez en ajouter depuis d’autres brouillons du projet en conservant les sous-titres et le style actuels.",
   "studio.remix.add_draft": "Ajouter des extraits d’un autre brouillon",
   "studio.remix.no_new": "Aucun nouvel extrait à ajouter.",
+  "studio.remix.captions_too_long": "Les extraits dont les sous-titres sont trop longs ont été ignorés.",
   "studio.remix.ai": "Sélection par IA",
   "studio.remix.topic": "Quel sujet aborder ? Par exemple, définir ses objectifs de carrière",
   "studio.remix.ai_notice": "Le sujet et les sous-titres cochés ne sont envoyés au modèle de texte configuré que si vous cliquez sur « Générer une suggestion ». Des frais peuvent s’appliquer.",

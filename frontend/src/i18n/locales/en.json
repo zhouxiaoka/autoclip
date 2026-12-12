@@ -2660,6 +2660,7 @@
   "studio.remix.intro": "Listen in order and lock the quotes you want to keep. Add clips from other drafts in this project using the current captions and style.",
   "studio.remix.add_draft": "Add quotes from another draft",
   "studio.remix.no_new": "No new quotes to add.",
+  "studio.remix.captions_too_long": "Quotes with captions that are too long were skipped.",
   "studio.remix.ai": "AI quote selection",
   "studio.remix.topic": "What’s your topic? Try “How to set career goals”",
   "studio.remix.ai_notice": "Only when you click Generate suggestion will your topic and checked captions go to the configured text model. Charges may apply.",

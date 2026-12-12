@@ -2660,6 +2660,7 @@
   "studio.remix.intro": "Ouça as falas em ordem e bloqueie as que deseja manter. Você pode adicionar clipes de outros rascunhos do projeto com as legendas e o estilo atuais.",
   "studio.remix.add_draft": "Adicionar falas de outro rascunho",
   "studio.remix.no_new": "Não há falas novas para adicionar.",
+  "studio.remix.captions_too_long": "Os trechos com legendas muito longas foram ignorados.",
   "studio.remix.ai": "Seleção de falas com IA",
   "studio.remix.topic": "Qual é o tema? Por exemplo, como definir metas de carreira",
   "studio.remix.ai_notice": "O tema e as legendas marcadas só serão enviados ao modelo de texto configurado ao clicar em “Gerar sugestão”. Pode haver cobrança.",

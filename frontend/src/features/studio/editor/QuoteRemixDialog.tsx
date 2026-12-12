@@ -98,8 +98,10 @@ export default function QuoteRemixDialog({ initial, source, onCreate, onClose, d
     const donor = siblings.find(d => d.id === id)
     if (!donor) return
     invalidate()
-    const next = addProjectQuotes(rows, draft, donor, transcript, sourcePages)
-    if (next.length === rows.length) return setError(t('studio.remix.no_new'))
+    const { rows: next, skippedLongCaptions } = addProjectQuotes(rows, draft, donor, transcript, sourcePages)
+    if (skippedLongCaptions) setError(t('studio.remix.captions_too_long'))
+    else if (next.length === rows.length) setError(t('studio.remix.no_new'))
+    if (next.length === rows.length) return
     setRows(next)
     requestAnimationFrame(() => list.current?.children[rows.length]?.scrollIntoView({ block: 'nearest' }))
   }

@@ -2660,6 +2660,7 @@
   "studio.remix.intro": "依序試聽，鎖定必留的原話。可從本專案的其他草稿加入片段，沿用目前的字幕和樣式。",
   "studio.remix.add_draft": "從其他草稿加入原話",
   "studio.remix.no_new": "沒有可加入且不重複的原話。",
+  "studio.remix.captions_too_long": "已略過字幕過長的原話。",
   "studio.remix.ai": "AI 選句",
   "studio.remix.topic": "想談什麼？例如，如何設定職涯目標",
   "studio.remix.ai_notice": "只有按下「產生建議」時，才會將主題和勾選的字幕傳送給已設定的文字模型，可能產生費用。",

@@ -2660,6 +2660,7 @@
   "studio.remix.intro": "Ascolta le citazioni in ordine e blocca quelle da tenere. Puoi aggiungere clip da altre bozze del progetto mantenendo i sottotitoli e lo stile attuali.",
   "studio.remix.add_draft": "Aggiungi citazioni da un’altra bozza",
   "studio.remix.no_new": "Non ci sono nuove citazioni da aggiungere.",
+  "studio.remix.captions_too_long": "I passaggi con sottotitoli troppo lunghi sono stati saltati.",
   "studio.remix.ai": "Selezione con IA",
   "studio.remix.topic": "Di cosa vuoi parlare? Ad esempio, come fissare obiettivi di carriera",
   "studio.remix.ai_notice": "Solo quando fai clic su «Genera proposta», il tema e i sottotitoli selezionati vengono inviati al modello di testo configurato. Potrebbero esserci dei costi.",

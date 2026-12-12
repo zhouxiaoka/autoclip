@@ -2660,6 +2660,7 @@
   "studio.remix.intro": "순서대로 듣고 꼭 남길 발언을 잠그세요. 이 프로젝트의 다른 초안에서 클립을 추가해도 현재 자막과 스타일이 유지됩니다.",
   "studio.remix.add_draft": "다른 초안에서 발언 추가",
   "studio.remix.no_new": "중복 없이 추가할 발언이 없습니다.",
+  "studio.remix.captions_too_long": "자막이 너무 긴 발언은 건너뛰었습니다.",
   "studio.remix.ai": "AI 발언 선택",
   "studio.remix.topic": "어떤 주제를 다룰까요? 예를 들어 진로 목표 설정하기",
   "studio.remix.ai_notice": "‘제안 생성’을 누를 때만 주제와 선택한 자막이 설정된 텍스트 모델로 전송됩니다. 요금이 발생할 수 있습니다.",

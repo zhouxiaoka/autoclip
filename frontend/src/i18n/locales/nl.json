@@ -2660,6 +2660,7 @@
   "studio.remix.intro": "Beluister de citaten op volgorde en vergrendel wat je wilt houden. Je kunt clips uit andere concepten in dit project toevoegen met de huidige ondertitels en stijl.",
   "studio.remix.add_draft": "Citaten uit een ander concept toevoegen",
   "studio.remix.no_new": "Er zijn geen nieuwe citaten om toe te voegen.",
+  "studio.remix.captions_too_long": "Citaten met te lange ondertitels zijn overgeslagen.",
   "studio.remix.ai": "Citaten kiezen met AI",
   "studio.remix.topic": "Wat is je onderwerp? Bijvoorbeeld hoe je loopbaandoelen stelt",
   "studio.remix.ai_notice": "Pas als je op ‘Voorstel maken’ klikt, gaan het onderwerp en de aangevinkte ondertitels naar het ingestelde tekstmodel. Hieraan kunnen kosten verbonden zijn.",

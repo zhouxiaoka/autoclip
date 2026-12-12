@@ -2660,6 +2660,7 @@
   "studio.remix.intro": "順に試聴し、残したい発言をロックします。同じプロジェクトの他の下書きからも、現在の字幕とスタイルでクリップを追加できます。",
   "studio.remix.add_draft": "他の下書きから発言を追加",
   "studio.remix.no_new": "重複せずに追加できる発言はありません。",
+  "studio.remix.captions_too_long": "字幕が長すぎる発言はスキップしました。",
   "studio.remix.ai": "AI で発言を選ぶ",
   "studio.remix.topic": "テーマは何ですか？ 例「キャリア目標の決め方」",
   "studio.remix.ai_notice": "「提案を生成」を押したときだけ、テーマと選択した字幕が設定済みのテキストモデルに送信されます。料金がかかる場合があります。",

@@ -105,11 +105,11 @@ test('add a sibling without repeating overlapping dialogue or changing either dr
   const cues = [cue(10, 12, 'A'), cue(12, 15, 'B'), cue(15, 19, 'C')]
   const current = quoteRows([{ ...scene, end: 15 }], cues)
   const other = { ...draft, id: 'other', title: 'Guest', scenes: [{ ...scene, start: 12 }] }
-  const joined = addProjectQuotes(current, draft, other, cues)
+  const joined = addProjectQuotes(current, draft, other, cues).rows
   assert.equal(names(planRemix(joined, 0)), 'ABC')
   assert.equal(joined[2].fromDraft, 'Guest')
   assert.equal(joined[2].number, 3)
-  assert.equal(addProjectQuotes(joined, draft, other, cues).length, 3)
+  assert.equal(addProjectQuotes(joined, draft, other, cues).rows.length, 3)
   assert.equal(current.length, 2)
   assert.equal(other.scenes[0].start, 12)
 })
@@ -119,8 +119,8 @@ test('compatible packaged captions follow borrowed scenes only and preserve loca
   const current = quoteRows([scene], pack.cues)
   const base = { ...draft, packaging: pack }
   const other = { ...draft, id: 'sibling', packaging: { ...pack, style: 'boxed', cues: [cue(10, 12, 'A'), cue(12, 16, 'B'), cue(16, 20, 'C')] } }
-  assert.equal(addProjectQuotes(current, base, { ...other, language: 'fr' }, []).length, 1)
-  const joined = addProjectQuotes(current, base, other, [])
+  assert.equal(addProjectQuotes(current, base, { ...other, language: 'fr' }, []).rows.length, 1)
+  const joined = addProjectQuotes(current, base, other, []).rows
   const copy = remixDraft(base, [joined[2], joined[0]], 30)
   assert.equal(copy.scenes.map(s => s.evidence).join(), 'C,edited A')
   assert.equal(copy.packaging.cues.map(c => c.text).join(), 'edited A,C')
@@ -164,7 +164,7 @@ test('a saved remix retains source numbers across a second edit without reusing 
   const cues = [cue(10, 17, 'A'), cue(20, 25, 'B'), cue(30, 34, 'C')]
   const reopened = quoteRows(copy.scenes, cues)
   assert.equal(reopened.map(r => r.number).join(), '3,1')
-  const more = addProjectQuotes(reopened, copy, { ...draft, id: 'donor' }, cues)
+  const more = addProjectQuotes(reopened, copy, { ...draft, id: 'donor' }, cues).rows
   assert.equal(new Set(more.map(r => r.number)).size, 3)
   assert.equal(new Set(more.map(r => r.scene.id)).size, 3)
   assert.equal(names(planRemix(more, 0)), 'CAB')
@@ -176,10 +176,53 @@ test('source-only neighbors fill gaps in a packaged source draft without overrid
   const base = { ...draft, packaging: pack }
   const current = quoteRows([scene], pack.cues)
   const other = { ...draft, id: 'other', scenes: [{ ...scene, start: 12 }] }
-  const joined = addProjectQuotes(current, base, other, pack.cues, pages)
+  const joined = addProjectQuotes(current, base, other, pack.cues, pages).rows
   assert.equal(names(planRemix(joined, 0)), 'edited AB part two')
   assert.equal(remixDraft(base, joined, 15).packaging.cues.map(c => c.text).join(), 'edited A,B,part two')
   const partial = { ...other, scenes: [{ ...scene, start: 14 }] }
-  assert.equal(addProjectQuotes(current, base, partial, pack.cues, pages).length, 1)
-  assert.equal(addProjectQuotes(current, { ...base, language: 'en' }, { ...other, language: 'en' }, pack.cues, pages).length, 1)
+  assert.equal(addProjectQuotes(current, base, partial, pack.cues, pages).rows.length, 1)
+  assert.equal(addProjectQuotes(current, { ...base, language: 'en' }, { ...other, language: 'en' }, pack.cues, pages).rows.length, 1)
+})
+
+test('borrowing bilingual pages skips the whole incompatible quote and preserves valid secondary text', () => {
+  const pack = { audience_language: 'en', cues: [cue(10, 12, 'edited')] }
+  const base = { ...draft, packaging: pack }
+  const current = quoteRows([scene], pack.cues)
+  const donor = { ...draft, id: 'other', scenes: [{ ...scene, start: 12 }] }
+  const boundary = '𠮷'.repeat(900)
+  const pages = [
+    cue(12, 13, 'one', 'a:0:0'),
+    { ...cue(13, 14, 'two', 'a:0:1'), source_text: '字'.repeat(901) },
+    { ...cue(14, 16, 'valid'), source_text: boundary },
+    { ...cue(16, 18, 'single'), source_text: null },
+  ]
+  const { rows: joined, skippedLongCaptions } = addProjectQuotes(current, base, donor, pack.cues, pages)
+  const copy = remixDraft(base, joined, 0)
+  assert.equal(skippedLongCaptions, true)
+  assert.equal(copy.scenes.map(s => s.evidence).join(), 'edited,valid,single')
+  assert.equal(copy.packaging.cues.map(c => c.text).join(), 'edited,valid,single')
+  assert.equal(copy.packaging.cues[1].source_text, boundary)
+  assert.equal(copy.packaging.cues[2].source_text, null)
+  assert.equal(pages[1].source_text.length, 901)
+  assert.equal(pack.cues.length, 1)
+})
+
+test('an incompatible donor reports skipped captions even when none can be added', () => {
+  const pack = { audience_language: 'en', cues: [cue(10, 12, 'edited')] }
+  const base = { ...draft, packaging: pack }
+  const donor = { ...draft, id: 'other', scenes: [{ ...scene, start: 12 }] }
+  const current = quoteRows([scene], pack.cues)
+  for (const invalid of [{ text: 'x'.repeat(601) }, { original: 'y'.repeat(901) }, { source_text: '𠮷'.repeat(901) }]) {
+    const { rows, skippedLongCaptions } = addProjectQuotes(current, base, donor, pack.cues, [
+      { ...cue(12, 13, 'short'), ...invalid },
+    ])
+    assert.equal(rows.length, 1)
+    assert.equal(skippedLongCaptions, true)
+  }
+  const text = 'a' + '𠮷'.repeat(599)
+  const valid = addProjectQuotes(current, base, donor, pack.cues, [cue(12, 13, text)])
+  assert.equal(valid.skippedLongCaptions, false)
+  assert.equal(valid.rows[1].scene.label, 'a' + '𠮷'.repeat(119))
+  assert.equal(valid.rows[1].scene.evidence, text)
+  assert.equal(remixDraft(base, valid.rows, 0).packaging.cues[1].text, text)
 })

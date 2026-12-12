@@ -2660,6 +2660,7 @@
   "studio.remix.intro": "Escucha las citas en orden y bloquea las que quieras conservar. Puedes añadir clips de otros borradores del proyecto con los subtítulos y el estilo actuales.",
   "studio.remix.add_draft": "Añadir citas de otro borrador",
   "studio.remix.no_new": "No hay citas nuevas que añadir.",
+  "studio.remix.captions_too_long": "Se omitieron las citas con subtítulos demasiado largos.",
   "studio.remix.ai": "Selección de citas con IA",
   "studio.remix.topic": "¿Qué tema quieres tratar? Por ejemplo, cómo fijar metas profesionales",
   "studio.remix.ai_notice": "Solo al pulsar «Generar propuesta» se enviarán el tema y los subtítulos marcados al modelo de texto configurado. Puede haber cargos.",

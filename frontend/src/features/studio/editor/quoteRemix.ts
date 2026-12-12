@@ -59,10 +59,11 @@ export function quoteRows(scenes: Scene[], cues: SubtitleCue[]): QuoteRow[] {
     const original = ids[index]
     const number = original && !reused.has(original) ? original : fresh++
     reused.add(number)
+    const characters = Array.from(text)
     groups[index].push({
       number, included: true, locked: false,
       scene: {
-        ...parent, id: 'quote-' + number, label: text.slice(0, 120), evidence: text.slice(0, 1000),
+        ...parent, id: 'quote-' + number, label: characters.slice(0, 120).join(''), evidence: characters.slice(0, 1000).join(''),
         start, end, role: 'main',
         crop_track: rebaseCropTrack(parent.crop_track, parent.start, start, end, parent.crop_x ?? .5),
       },
@@ -114,12 +115,20 @@ export function planRemix(rows: QuoteRow[], limit: number) {
 const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }) =>
   a.start < b.end - 1e-6 && b.start < a.end - 1e-6
 
+// PackagingCue limits count Unicode code points, not UTF-16 code units.
+function fitsCaption(cue: Packaging['cues'][number]) {
+  return Array.from(cue.text).length <= 600
+    && Array.from(cue.original ?? '').length <= 900
+    && Array.from(cue.source_text ?? '').length <= 900
+}
+
 // Sibling drafts share the same source clock. Prefer the current transcript,
 // including edits, and only fill gaps with compatible timed package cues.
 export function addProjectQuotes(
   rows: QuoteRow[], base: Draft, donor: Draft, transcript: SubtitleCue[], sourcePages: SubtitleCue[] = [],
 ) {
-  if (base.id === donor.id || base.language !== donor.language) return rows
+  let skippedLongCaptions = false
+  if (base.id === donor.id || base.language !== donor.language) return { rows, skippedLongCaptions }
   const pack = base.packaging
   const incoming = donor.packaging
   const candidates = quoteRows(donor.scenes, transcript)
@@ -135,20 +144,24 @@ export function addProjectQuotes(
     for (const borrowed of quoteRows(donor.scenes, cues)) {
       if (pack.cues.some(c => overlaps(c, borrowed.scene))) continue
       const addedCues = cues.filter(c => overlaps(c, borrowed.scene))
-      if (addedCues.every(c => c.text.length <= 600)) candidates.push({ ...borrowed, addedCues })
+      candidates.push({ ...borrowed, addedCues })
     }
   }
   const result = [...rows]
   let next = rows.reduce((max, row) => Math.max(max, row.number), 0)
   for (const row of candidates) {
     if (result.some(existing => overlaps(existing.scene, row.scene))) continue
+    if (row.addedCues && !row.addedCues.every(fitsCaption)) {
+      skippedLongCaptions = true
+      continue
+    }
     const number = ++next
     result.push({
       ...row, number, fromDraft: donor.title,
       scene: { ...row.scene, id: 'quote-' + number },
     })
   }
-  return result
+  return { rows: result, skippedLongCaptions }
 }
 
 export function remixDraft(base: Draft, picked: QuoteRow[], limit: RemixLimit): Draft {
