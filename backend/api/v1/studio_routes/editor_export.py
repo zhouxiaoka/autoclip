@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from backend.core.database import get_db
 from backend.core.failure_attribution import ModelResponseInvalid
-from backend.core.failure_codes import sentence
+from backend.core.failure_codes import UserFacingError, sentence
 from backend.core.quota_precheck import QuotaExhausted
 from backend.models.clip import Clip
 from backend.services.studio import quote_remix
@@ -29,6 +29,7 @@ from backend.services.studio.models import (
     RewriteRequest,
     Scene,
 )
+from backend.services.studio.render_parts.preflight_and_probe import check_remix_duration
 
 router = APIRouter()
 
@@ -659,7 +660,7 @@ def _export_download_headers(title: str | None, job_id: str, *, clean_source: bo
     }
 
 
-def _render_clean_source_mp4(source_video, scenes: list[Scene], dest) -> None:
+def _render_clean_source_mp4(source_video, scenes: list[Scene], dest, *, limit: int | None = None) -> None:
     """Fast direct-cut of source scenes without templates, overlays, or burned subtitles (#999)."""
     import os
     import tempfile
@@ -716,6 +717,8 @@ def _render_clean_source_mp4(source_video, scenes: list[Scene], dest) -> None:
                     str(part_path),
                 ]
                 subprocess.run(concat_cmd, check=True, capture_output=True, timeout=180)
+        if limit is not None:
+            check_remix_duration(part_path, limit)
         os.replace(part_path, dest_path)
     finally:
         if part_path.exists():
@@ -844,12 +847,18 @@ def clean_source_video(project_id: str, draft_id: str, download: bool = True, db
     ).hexdigest()[:12]
     safe_draft = re.sub(r"[^A-Za-z0-9_-]", "", draft.id)[:32] or "draft"
     dest = s.store.directory(project_id) / "output" / "studio" / "clean" / f"{safe_draft}_{scene_sig}.mp4"
-    if not (dest.is_file() and dest.stat().st_size > 0):
-        try:
-            _render_clean_source_mp4(source_video, draft.scenes, dest)
-        except Exception as error:  # noqa: BLE001 - report clean cut failure cleanly
-            s.capture_studio_exception(error, "clean_source_video")
-            raise HTTPException(502, "纯净原片直出失败，请稍后重试") from None
+    limit = draft.remix_limit_seconds
+    try:
+        if not (dest.is_file() and dest.stat().st_size > 0):
+            _render_clean_source_mp4(source_video, draft.scenes, dest, limit=limit)
+        elif limit is not None:
+            # The same cached cut can be requested with a stricter limit.
+            check_remix_duration(dest, limit)
+    except UserFacingError as error:
+        raise HTTPException(422, str(error)) from None
+    except Exception as error:  # noqa: BLE001 - report clean cut failure cleanly
+        s.capture_studio_exception(error, "clean_source_video")
+        raise HTTPException(502, "纯净原片直出失败，请稍后重试") from None
     headers = _export_download_headers(draft.title, draft.id, clean_source=True) if download else {}
     return FileResponse(dest, media_type="video/mp4", headers=headers)
 
