@@ -288,6 +288,7 @@ export default function FirstRunSetup({ onStatus, openRequest = 0 }: { onStatus?
               const offerText = preset?.sponsor?.offer || (dynamic ? localizedDynamicText(dynamic.offer, language) : '')
               const promoted = id !== 'other' && promotionAllowsUpsell(id)
               const customBadge = id === 'other' ? undefined : promotionBadge(id, language)
+              const detail = choiceDetail(id, otherName, language)
               return <button key={id} type="button" role="radio" className="ac-choice" aria-checked={choice === id}
                 onClick={() => { touched.current = true; choiceRef.current = id; setChoice(id) }}>
                 <span className="ac-choice-text">
@@ -314,7 +315,7 @@ export default function FirstRunSetup({ onStatus, openRequest = 0 }: { onStatus?
                         </>
                       )}
                   </b>
-                  <span>{choiceDetail(id, otherName, language)}</span>
+                  <span title={detail}>{detail}</span>
                 </span>
                 {choice === id && <Icon.Check />}
               </button>

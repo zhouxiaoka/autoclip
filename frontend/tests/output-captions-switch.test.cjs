@@ -56,7 +56,8 @@ const settingsMocks = {
   '../../services/api': { settingsApi },
   '../../i18n': { t: value => value },
   '../../ui': { Row, Btn: ({ children, onClick }) => h('button', { type: 'button', onClick }, children) },
-  antd: { Switch, message },
+  '../../ui/toast': { acToast: message },
+  antd: { Switch },
 }
 
 function loadModule(abs, mocks) {
@@ -112,6 +113,7 @@ function studioMocks(templates) {
   return {
     'react-i18next': { useTranslation() {} },
     '../../i18n': { t: (value, vars) => vars ? value.replace(/\{\{(\w+)\}\}/g, (_, key) => vars[key]) : value, getLocale: () => 'zh-CN' },
+    '../../ui/toast': { acToast: message },
     antd: { Select: () => null, Switch, message },
     'react-router-dom': { useNavigate: () => () => {} },
     '../../ui': {

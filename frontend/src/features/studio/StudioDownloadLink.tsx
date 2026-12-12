@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { message } from 'antd'
+import { acToast } from '../../ui/toast'
 import { studioDownloadRequested, observeStudioDownload, type VariantProperties } from '../../analytics/studio'
 import { captureStudioException, classifyNativeDownloadError } from '../../desktop/sentry'
 import { Icon } from '../../ui'
@@ -43,11 +43,11 @@ export default function StudioDownloadLink({ projectId, jobId, draftId, classNam
       const localPath = await observeStudioDownload(() => saveStudioExport(projectId, jobId), projectId, jobId, variant)
       if (localPath) setSavedPath(localPath)
       markOutputTaken(projectId)
-      message.success(t('已保存到下载文件夹'))
+      acToast.success(t('已保存到下载文件夹'))
       onSaved?.()
     } catch (error) {
       captureStudioException(error, 'native_download', classifyNativeDownloadError(error))
-      message.error(t('下载失败，请稍后重试'))
+      acToast.error(t('下载失败，请稍后重试'))
     } finally {
       pending.current = false
       setBusy(false)
@@ -74,11 +74,11 @@ export default function StudioDownloadLink({ projectId, jobId, draftId, classNam
       const localPath = await saveLocalFile(apiPath)
       if (localPath) setSavedPath(localPath)
       markOutputTaken(projectId)
-      message.success(t('已保存到下载文件夹'))
+      acToast.success(t('已保存到下载文件夹'))
       onSaved?.()
     } catch (error) {
       captureStudioException(error, 'native_download', classifyNativeDownloadError(error))
-      message.error(t('下载失败，请稍后重试'))
+      acToast.error(t('下载失败，请稍后重试'))
     } finally {
       pending.current = false
       setBusy(false)
@@ -168,7 +168,7 @@ export default function StudioDownloadLink({ projectId, jobId, draftId, classNam
         type="button"
         className="studio-link studio-reveal-link"
         data-testid="reveal-in-folder-btn"
-        onClick={() => void revealInFolder(savedPath).catch(() => message.error(t('无法打开所在文件夹')))}
+        onClick={() => void revealInFolder(savedPath).catch(() => acToast.error(t('无法打开所在文件夹')))}
       >
         {t('打开所在文件夹')}
       </button>

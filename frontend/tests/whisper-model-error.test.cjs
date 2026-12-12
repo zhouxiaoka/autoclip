@@ -59,7 +59,8 @@ async function mount(lang, errorCode, source = fs.readFileSync(SOURCE, 'utf8')) 
   const mocks = {
     react: React, 'react/jsx-runtime': require('react/jsx-runtime'),
     '../i18n': { t }, '../../i18n': { t }, 'react-i18next': { useTranslation: () => ({ t }) },
-    antd: { Select: () => null, Popconfirm: ({ children }) => children, message: { error() {} } },
+    antd: { Select: () => null, Popconfirm: ({ children }) => children },
+    '../ui/toast': { acToast: { error() {}, info() {}, success() {} } },
     '../services/api': { speechApi }, '../ui': ui, '../../ui': ui,
     '../utils/pipInstallError': loadTs(path.join(__dirname, '../src/utils/pipInstallError.ts')),
     '../utils/whisperModelError': loadTs(path.join(__dirname, '../src/utils/whisperModelError.ts')),

@@ -871,6 +871,7 @@ function settingsHook(s, transport, initial, placement = 'home_setup') {
   const keyGuideBusMod=loadTs('keyGuideBus.ts')
   const modelKindMod=loadTs('modelKind.ts')
   const antdStub={message:{success(){},error(){},warning(){}}}
+  const toastStub={acToast:{success(){},error(){},warning(){},info(){},loading(){},destroy(){}}}
   const connActions=load('../features/settings/modelSettingsConnectionActions',{
     '../../i18n':{t:x=>x},
     './customProvider':custom,
@@ -885,6 +886,7 @@ function settingsHook(s, transport, initial, placement = 'home_setup') {
   })
   const catActions=load('../features/settings/modelSettingsCatalogActions',{
     antd:antdStub,
+    '../../ui/toast':toastStub,
     '../../analytics/experience':experience,
     '../../i18n':{t:x=>x},
     '../studio/api':{errorText:()=> 'redacted'},
@@ -909,7 +911,7 @@ function settingsHook(s, transport, initial, placement = 'home_setup') {
     './modelSettingsHelpers': helpers,
     './modelSettingsConnectionActions': connActions,
     './modelSettingsCatalogActions': catActions,
-    react,antd:antdStub,'../../i18n':{t:x=>x},'../studio/api':{errorText:()=> 'redacted'},'../studio/settingsReturn':{notifySettingsSaved(){}},
+    react,antd:antdStub,'../../ui/toast':toastStub,'../../i18n':{t:x=>x},'../studio/api':{errorText:()=> 'redacted'},'../studio/settingsReturn':{notifySettingsSaved(){}},
     '../../analytics/experience':experience,'./providers':providers,'./providerAccess':access,
     './modelSettingsApi':settingsApi,
     './modelDefaults':defaults,'./modelSettingsLogic':logic,'./defaultModelSlots':slotLogic,

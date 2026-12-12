@@ -281,7 +281,11 @@ async def process_youtube_download_task(
             return download_with_recovery(request.url, ydl_opts)
 
         await asyncio.get_running_loop().run_in_executor(None, download_sync)
-        videos = list(download_dir.glob("*.mp4"))
+        videos = [
+            p for ext in ("*.mp4", "*.mkv", "*.webm")
+            for p in sorted(download_dir.glob(ext), key=lambda f: f.stat().st_mtime, reverse=True)
+            if not p.name.endswith(".part") and ".f" not in p.stem.split(".")[-1:]
+        ]
         if not videos:
             raise RuntimeError("未找到下载的视频文件")
         video_path = str(videos[0])

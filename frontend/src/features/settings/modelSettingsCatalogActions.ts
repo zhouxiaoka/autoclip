@@ -1,4 +1,4 @@
-import { message } from 'antd'
+import { acToast } from '../../ui/toast'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { beginExperience, type Placement } from '../../analytics/experience'
 import { t } from '../../i18n'
@@ -25,6 +25,9 @@ import { syncFollowingCover } from './modelDefaults'
 import { getProvider } from './providerPresets'
 import { quickConnectPatch } from './quickConnect'
 import { hasRequestHeaderAuth } from './requestOptions'
+
+const MODEL_SETTINGS_SAVE_TOAST_KEY = 'model-settings-save'
+const MODEL_SETTINGS_TEST_TOAST_KEY = 'model-settings-test'
 
 export interface CatalogActionsContext {
   placement: Placement
@@ -173,9 +176,9 @@ export function createCatalogActions(ctx: CatalogActionsContext) {
       if (makePrimary) {
         const preset = getProvider(connection.catalog_provider_id || connection.provider)
         const providerLabel = preset ? displayNameOf(preset) : (connection.name || connection.provider)
-        message.success(t('settings.overview.switched_provider', { provider: t(providerLabel) }))
+        acToast.success({ key: MODEL_SETTINGS_SAVE_TOAST_KEY, content: t('settings.overview.switched_provider', { provider: t(providerLabel) }) })
       } else {
-        message.success(t('已配置：{{purposes}}', { purposes: labels.join(' · ') }))
+        acToast.success({ key: MODEL_SETTINGS_SAVE_TOAST_KEY, content: t('已配置：{{purposes}}', { purposes: labels.join(' · ') }) })
       }
       return { ok: true }
     } catch (e) {
@@ -199,8 +202,7 @@ export function createCatalogActions(ctx: CatalogActionsContext) {
       setSettings(old => old && logic.applyValidation(old, connection.id, result, model))
       setDirty(true)
       if (passed(result)) {
-        const warn = acceptWarning(connection.id, result)
-        if (warn) message.warning(warn)
+        acceptWarning(connection.id, result)
         backfillModels(connection, result)
         void discover(connection, true, 'manual')
       } else acceptWarning(connection.id, result)
@@ -246,7 +248,7 @@ export function createCatalogActions(ctx: CatalogActionsContext) {
     if (!effectiveBaseUrl && preset.protocol !== 'local') {
       const text = t('请先填写接口地址。')
       setError(text)
-      message.error(text)
+      acToast.error({ key: MODEL_SETTINGS_TEST_TOAST_KEY, content: text })
       replace(next)
       return
     }
@@ -254,7 +256,7 @@ export function createCatalogActions(ctx: CatalogActionsContext) {
         && !((connection.provider === 'compatible' || logic.presetKey(connection) === 'compatible') && hasRequestHeaderAuth(connection))) {
       const text = t('请先填写 API 密钥。')
       setError(text)
-      message.error(text)
+      acToast.error({ key: MODEL_SETTINGS_TEST_TOAST_KEY, content: text })
       replace(next)
       return
     }
@@ -284,7 +286,7 @@ export function createCatalogActions(ctx: CatalogActionsContext) {
         const text = t('请先选择模型')
         finish('blocked', { reason: 'model' })
         setError(text)
-        message.error(text)
+        acToast.error({ key: MODEL_SETTINGS_TEST_TOAST_KEY, content: text })
         return
       }
       const vision = active && probeVision(next, 'analysis', available)
@@ -317,24 +319,23 @@ export function createCatalogActions(ctx: CatalogActionsContext) {
         const normalized = { ...connection, base_url: value.normalized_base_url || connection.base_url }
         backfillModels(normalized, value)
         if (probeKind === 'trial' && value.trial_passed === false) {
-          message.warning(testedModel + ' · ' + t('未通过试跑'))
+          acToast.warning({ key: MODEL_SETTINGS_TEST_TOAST_KEY, content: testedModel + ' · ' + t('未通过试跑') })
         } else {
-          message.success(testedModel + ' · ' + t('连接正常'))
+          acToast.success({ key: MODEL_SETTINGS_TEST_TOAST_KEY, content: testedModel + ' · ' + t('连接正常') })
         }
-        const warn = acceptWarning(connection.id, value)
-        if (warn) message.warning(warn)
+        acceptWarning(connection.id, value)
         setError('')
       } else {
         setSuggestedModelFix(extractSuggestedFix(connection, 'analysis', model, value))
         acceptWarning(connection.id, value)
         const text = testedModel + ' · ' + failureCopy(value, model)
         setError(text)
-        message.error(text)
+        acToast.error({ key: MODEL_SETTINGS_TEST_TOAST_KEY, content: text })
       }
     } catch (e) {
       if ((e as { name?: string })?.name === 'AbortError' || controller.signal.aborted) return
       finish('failed', {}, e)
-      message.error(errorText(e))
+      acToast.error({ key: MODEL_SETTINGS_TEST_TOAST_KEY, content: errorText(e) })
     } finally {
       if (trialAbortRef.current === controller) trialAbortRef.current = null
       setTesting(false)
@@ -365,7 +366,7 @@ export function createCatalogActions(ctx: CatalogActionsContext) {
     })
     if (plan.action === 'blocked') {
       setError(t('settings.key_guide.keep'))
-      message.error(t('settings.key_guide.keep'))
+      acToast.error({ key: MODEL_SETTINGS_SAVE_TOAST_KEY, content: t('settings.key_guide.keep') })
       return { ok: false, blocked: true }
     }
     let next = current
@@ -451,7 +452,7 @@ export function createCatalogActions(ctx: CatalogActionsContext) {
       setSuggestedModelFix(nextFix)
       const text = failureCopy(result, fix.recommendedModel)
       setError(text)
-      message.error(text)
+      acToast.error({ key: MODEL_SETTINGS_TEST_TOAST_KEY, content: text })
       return { ok: false, validationFailed: true }
     }
     const effectiveModel = result.validated_model || fix.recommendedModel

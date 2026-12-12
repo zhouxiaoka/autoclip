@@ -79,7 +79,7 @@ def bundled_candidates(base: str, executable: str | None = None, platform_name: 
                     except OSError:
                         pass
             add(parent.parent / "ffmpeg" / filename)
-        if parent.name == "resources":
+        if parent.name.lower() == "resources":
             add(parent / "ffmpeg" / filename)
             break
     here = Path(__file__).resolve()

@@ -10,6 +10,19 @@ from backend.services import cloud_transcription as asr
 from backend.services.ai_model_settings import Connection, ModelSettings, Transcription
 
 
+def test_zero_length_cue_is_skipped_without_failing_the_chunk():
+    assert asr.normalize_segments([
+        {'start': 0.0, 'end': 1.2, 'text': '你好'},
+        {'start': 101.44, 'end': 101.44, 'text': '是我'},
+        {'start': 2.0, 'end': 3.0, 'text': '再见'},
+    ]) == [
+        {'start': 0.0, 'end': 1.2, 'text': '你好'},
+        {'start': 2.0, 'end': 3.0, 'text': '再见'},
+    ]
+    with pytest.raises(asr.CloudTranscriptionError):
+        asr.normalize_segments([{'start': 2.0, 'end': 1.0, 'text': '倒序'}])
+
+
 def test_timing_units_offsets_and_reject_fabricated_boundaries():
     assert asr.normalize_segments([{'begin_time': 500, 'end_time': 1700, 'text': '你好'}], 180, True) == [
         {'start': 180.5, 'end': 181.7, 'text': '你好'}]

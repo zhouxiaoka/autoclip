@@ -107,8 +107,8 @@ const saveWithSystemDownload = async (
       captureBusinessEvent('media_download_saved', { ...props, download_mode: 'native', size_bytes: result.size, legacy: true })
     },
   )
-  const { message } = await import('antd')
-  message.success(t('文件已保存'))
+  const { acToast } = await import('../ui/toast')
+  acToast.success(t('文件已保存'))
   return saved
 }
 

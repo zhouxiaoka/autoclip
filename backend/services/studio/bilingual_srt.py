@@ -63,6 +63,29 @@ _LATIN_STOPWORDS: dict[str, frozenset[str]] = {
     'id': frozenset({'dan', 'yang', 'di', 'ini', 'itu', 'untuk', 'dengan', 'tidak', 'dari', 'selamat', 'datang', 'halo', 'hari', 'kita', 'kami', 'tetapi', 'juga'}),
 }
 
+# Several words and letters above belong to more languages than the one that lists them: ``a`` and
+# ``do`` are English, ``un`` is French, ``ó`` is Spanish. These are the missing owners. Whole-file
+# evidence counts them for every owner, so a common word cannot point away from its own language.
+_LATIN_SHARED_WORDS: dict[str, str] = {
+    'en': 'a al as com come dan die do i met per plus pour son van',
+    'es': 'a come da di dos lo mas o os sur te van',
+    'pt': 'da do na por te todos',
+    'fr': 'a as de en il ne non os son te un',
+    'de': 'da des es na nie per plus um',
+    'it': 'a al da del i le ne o te un',
+    'nl': 'al dan is na of per we',
+    'pl': 'a o te',
+    'tr': 'o para son',
+}
+_LATIN_SHARED_LETTERS: dict[str, str] = {
+    'es': 'óü', 'pt': 'àâçêóô', 'fr': 'ôü', 'it': 'àóù', 'nl': 'ëïöü', 'tr': 'âçîöü', 'vi': 'àãóõù',
+}
+_LATIN_VOCABULARY = {
+    lang: vocab.union(_LATIN_SHARED_WORDS.get(lang, '').split()) for lang, vocab in _LATIN_STOPWORDS.items()
+}
+# One matching word can be a name or a loanword.
+_MIN_LATIN_EVIDENCE = 2
+
 
 def _latin_sublanguage(line: str) -> str | None:
     """Identify the likely Latin-script language for ``line`` when strong markers exist."""
@@ -183,6 +206,62 @@ def split_bilingual_srt_lines(raw_text: str) -> tuple[str, str | None]:
             return raw_lines[0], raw_lines[1]
 
     return stripped, None
+
+
+def _latin_evidence(lines: Sequence[str]) -> dict[str, int]:
+    """Count the words and letters in ``lines`` that each Latin-script language uses."""
+    text = _TAG_RE.sub('', '\n'.join(lines)).lower()
+    evidence = dict.fromkeys((*_LATIN_STOPWORDS, *_LATIN_DIACRITIC_MARKERS), 0)
+    for word in _LATIN_WORD_RE.findall(text.replace("'", ' ')):
+        for lang, vocab in _LATIN_VOCABULARY.items():
+            evidence[lang] += word in vocab
+    for lang, pattern in _LATIN_DIACRITIC_MARKERS.items():
+        evidence[lang] += len(pattern.findall(text))
+    for lang, letters in _LATIN_SHARED_LETTERS.items():
+        evidence[lang] += sum(text.count(letter) for letter in letters)
+    return evidence
+
+
+def _are_two_latin_languages(first_lines: Sequence[str], second_lines: Sequence[str]) -> bool:
+    """Whether each side clearly prefers its own language over the language of the other side."""
+    first, second = _latin_evidence(first_lines), _latin_evidence(second_lines)
+    lang0, lang1 = max(first, key=first.__getitem__), max(second, key=second.__getitem__)
+    return min(first[lang0] - first[lang1], second[lang1] - second[lang0]) >= _MIN_LATIN_EVIDENCE
+
+
+def split_bilingual_srt_cues(raw_texts: Sequence[str]) -> list[tuple[str, str | None]]:
+    """Split the cues of one SRT file into ``(primary, secondary)`` only when the file is bilingual.
+
+    One cue cannot tell a second language from a wrapped sentence: ``best way to do it.`` looks
+    Polish and ``GitHub Actions`` is Latin script in a Korean file. The callers drop ``secondary``
+    by default, so a wrong split loses speech. In a bilingual file the line break separates two
+    languages in most multi-line cues; in a monolingual file it is only layout.
+    """
+    texts = [raw.strip() for raw in raw_texts]
+    splits = [split_bilingual_srt_lines(text) for text in texts]
+    cue_lines = {
+        index: [line for line in text.splitlines() if line.strip()]
+        for index, text in enumerate(texts) if '\n' in text
+    }
+    latin_cues = {
+        index for index, lines in cue_lines.items()
+        if {dominant_script(line) for line in lines} == {'latin'}
+    }
+    two_line_latin = [cue_lines[index] for index in latin_cues if len(cue_lines[index]) == 2]
+    latin_is_bilingual = _are_two_latin_languages(
+        [lines[0] for lines in two_line_latin], [lines[1] for lines in two_line_latin],
+    )
+    # Short pairs such as ``Yes.`` / ``Sí.`` count although the per-cue rule misses them. Latin cues
+    # of three or more lines do not: that rule never splits them, so they show only wrapping.
+    bilingual_cues = {
+        index for index, lines in cue_lines.items()
+        if (latin_is_bilingual and len(lines) == 2 if index in latin_cues else splits[index][1])
+    }
+    # An exact quarter. has_bilingual_entries rounds down, which would let a single product name
+    # on its own line make a Korean or Chinese file of five to seven cues bilingual.
+    if len(bilingual_cues) * 4 < len(texts) or len(bilingual_cues) * 2 < len(cue_lines):
+        bilingual_cues = set()
+    return [split if index in bilingual_cues else (texts[index], None) for index, split in enumerate(splits)]
 
 
 def has_bilingual_entries(entries: Sequence[dict[str, Any]]) -> bool:

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { message } from 'antd'
+import { acToast } from '../ui/toast'
 import { useTranslation } from 'react-i18next'
 import { t } from '../i18n'
 import { studioApi } from '../features/studio/api'
@@ -111,7 +111,7 @@ export const ProjectCardProgress: React.FC<ProjectCardProgressProps> = ({
     setStopping(true)
     try {
       await studioApi.cancel(projectId)
-      message.info(t('已请求停止制作'))
+      acToast.info(t('已请求停止制作'))
       onStopped?.()
     } catch {
       // Allow user to retry stop if transient

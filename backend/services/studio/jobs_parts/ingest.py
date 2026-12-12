@@ -332,15 +332,14 @@ def inspect_url(url, browser=None):
     """yt-dlp info-only probe before download (F4). Returns metadata for the import preview card."""
     _j = jobs_facade()
     from backend.utils.download_recovery import extract_info_with_recovery
-    from backend.utils.ffmpeg_utils import get_ffmpeg_path, ytdlp_js_runtimes
+    from backend.utils.ffmpeg_utils import ytdlp_ffmpeg_options
     options = {
         'skip_download': True,
         'quiet': True,
         'noplaylist': True,
-        'ffmpeg_location': get_ffmpeg_path(),
         'writesubtitles': False,
         'writeautomaticsub': False,
-        **ytdlp_js_runtimes(),
+        **ytdlp_ffmpeg_options(),
         # Bound the worker so asyncio.wait_for(10) does not leave yt-dlp running for 30s+.
         'socket_timeout': _j.INSPECT_SOCKET_TIMEOUT,
         'retries': 0,
@@ -375,12 +374,12 @@ def inspect_url(url, browser=None):
 def download(project_id, url, browser, import_options=None):
     _j = jobs_facade()
     from backend.core.desktop_env_guard import check_heavy_job_disk_space
-    from backend.utils.ffmpeg_utils import get_ffmpeg_path, ytdlp_js_runtimes
+    from backend.utils.ffmpeg_utils import ytdlp_ffmpeg_options
     folder = _j.store.directory(project_id) / 'raw'
     folder.mkdir(exist_ok=True)
     check_heavy_job_disk_space((folder,))
     progress = _j.download_progress_hook(project_id)
-    options = {'format': 'bestvideo[height<=1080]+bestaudio/best[height<=1080]', 'outtmpl': str(folder / 'input.%(ext)s'), 'merge_output_format': 'mp4', 'noplaylist': True, 'quiet': True, 'ffmpeg_location': get_ffmpeg_path(), 'socket_timeout': 30, 'progress_hooks': [progress], 'postprocessor_hooks': [progress], **ytdlp_js_runtimes()}
+    options = {'format': 'bestvideo[height<=1080]+bestaudio/best[height<=1080]', 'outtmpl': str(folder / 'input.%(ext)s'), 'merge_output_format': 'mp4', 'noplaylist': True, 'quiet': True, 'socket_timeout': 30, 'progress_hooks': [progress], 'postprocessor_hooks': [progress], **ytdlp_ffmpeg_options()}
     if browser:
         options['cookiesfrombrowser'] = (browser,)
     from backend.utils.download_recovery import download_with_recovery

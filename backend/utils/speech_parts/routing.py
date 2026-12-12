@@ -147,15 +147,19 @@ def generate_subtitle_for_video(
         tried_sensevoice = True
         try:
             return _run_sensevoice_local(video_path, output_path, language, timeout, reason="selected")
-        except SpeechRecognitionError as sv_err:
+        except (SpeechRecognitionError, RuntimeError) as sv_err:
+            from backend.core import project_cancellation
+            if isinstance(sv_err, (project_cancellation.JobStopped, project_cancellation.ProjectDeleted, project_cancellation.ServiceRestarted)):
+                raise
+            eligible = isinstance(sv_err, RuntimeError) or _is_fallback_eligible_speech_error(sv_err)
             fallback_model = (
                 _local_whisper_ready_model(model)
-                if (method == "auto" and not caller_forbade_fallback and _is_fallback_eligible_speech_error(sv_err))
+                if (method == "auto" and not caller_forbade_fallback and eligible)
                 else None
             )
             if not fallback_model:
                 raise
-            logger.warning("SenseVoice local ASR failed; falling back to installed Whisper model=%s: %s", fallback_model, sv_err)
+            logger.warning("SenseVoice local ASR failed (%s); falling back to installed Whisper model=%s: %s", type(sv_err).__name__, fallback_model, sv_err)
             method = "whisper_local"
             model = fallback_model
             enable_fallback = False

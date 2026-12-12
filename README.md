@@ -392,6 +392,16 @@ Measured on an Apple Silicon Mac (LLM cost estimated with `qwen-plus`; excludes 
   </tr>
   <tr>
     <td align="center" width="140">
+      <a href="https://cogfoundry.ai/?from=autoclip"><img src="docs/sponsors/cogfoundry.png" alt="CogFoundry" width="84"></a><br>
+      <a href="https://cogfoundry.ai/?from=autoclip"><strong>CogFoundry</strong></a>
+    </td>
+    <td>
+      <strong>CogFoundry</strong> is a Singapore-based, production-grade AI execution platform that gives developers and teams single-key access to leading text, image, video, and audio models, with built-in queue and rate-limit scheduling. We are building the foundation to turn AI capabilities into repeatable, predictable outcomes.<br>
+      🎁 <strong>Exclusive perk for AutoClip users:</strong> Sign up via this <a href="https://cogfoundry.ai/?from=autoclip"><strong>exclusive link</strong></a> to claim a <strong>$1 welcome bonus</strong> and unlock our limited-time Launch Offer — <strong>5% bonus credit</strong> on your first top-up, <strong>0% platform fee</strong>, and <strong>no top-up minimum</strong>.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="140">
       <a href="https://go.apimart.ai/tw-autoclip"><img src="docs/sponsors/apimart.png" alt="APIMart" width="88"></a><br>
       <a href="https://go.apimart.ai/tw-autoclip"><strong>APIMart</strong></a>
     </td>

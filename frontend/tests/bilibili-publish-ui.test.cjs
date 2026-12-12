@@ -88,7 +88,7 @@ test('PublishSettings QR login via PlatformConnectors polls pending -> scanned -
     const { PlatformConnectors } = loadTs(src('publish/PlatformConnectors.tsx'), {
       '../i18n': { default: { language: 'zh' }, t: (key, vars) => vars?.name ? `${key}:${vars.name}` : key },
       'react-i18next': { useTranslation() {} },
-      antd: { message: { success: msg => successes.push(msg) } },
+      '../ui/toast': { acToast: { success: msg => successes.push(msg) } },
       '../ui': ui,
       '../utils/externalLinks': { openExternalLink: () => {} },
       './guide': { publishGuideHref: () => 'https://example.com' },
@@ -435,7 +435,7 @@ test('PlatformAuthDialog handles partial/missing channels in initialOverview wit
   const { PlatformAuthDialog } = loadTs(src('publish/PlatformConnectors.tsx'), {
     '../i18n': { default: { language: 'zh' }, t: key => key },
     'react-i18next': { useTranslation() {} },
-    antd: { message: { success: () => {} } },
+    '../ui/toast': { acToast: { success: () => {} } },
     '../ui': ui,
     '../utils/externalLinks': { openExternalLink: () => {} },
     './guide': { publishGuideHref: () => 'https://example.com' },

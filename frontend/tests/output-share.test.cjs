@@ -60,7 +60,7 @@ test('one copy action keeps platform post copy without adding a product credit',
 test('rating is asked after a successful download at most once per project and once a week',()=>{
  assert.match(share,/RATING_INTERVAL_MS = 7 \* 86400000/)
  assert.match(share,/state\.projects\?\.includes\(projectKey\)\) return false/)
- assert.match(download,/message\.success\(t\('已保存到下载文件夹'\)\)\n\s+onSaved\?\.\(\)/)
+ assert.match(download,/acToast\.success\(t\('已保存到下载文件夹'\)\)\n\s+onSaved\?\.\(\)/)
  assert.match(card,/onSaved=\{downloaded\}/)
  assert.match(card,/if \(!shouldAskRating\(projectId\)\) \{[\s\S]*?\}\n\s+markRatingAsked\(projectId\)/)
 })

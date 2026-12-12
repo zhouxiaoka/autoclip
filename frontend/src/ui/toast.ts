@@ -124,6 +124,7 @@ function removeToastNow(id: string) {
   const target = items.find((item) => item.id === id)
   if (!target) return
   items = items.filter((item) => item.id !== id)
+  if (items.length === 0) paused = false
   emit()
   target.onClose?.()
 }

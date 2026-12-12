@@ -32,6 +32,7 @@ BeatKind = Literal[
     "svg_architecture",
     "svg_cycle_loop",
     "broll_badge",
+    "kinetic_quote",
     "sankey_flow",
     "compounding_scale",
     "timeline_route",
@@ -78,22 +79,64 @@ class HtmlOverlayScene:
     native_graphic_windows: tuple[tuple[float, float], ...] = ()
     split_windows: tuple[tuple[float, float], ...] = ()
     split_subtitle_top_px: int | None = None
+    burned_subtitle_band: tuple[float, float] | None = None
     aspect: Literal["16:9", "9:16"] = "16:9"
     width: int = 1280
     height: int = 720
 
 
-MIN_FRAGMENT_SEC = 1.8
+MIN_DWELL_FLOOR_SEC = 2.2
+MIN_FRAGMENT_SEC = 2.2
+
+
+def resolve_burned_caption_guard(
+    burned_subtitle_band: tuple[float, float] | None,
+    canvas_h: int,
+    *,
+    aspect: Literal["16:9", "9:16"] = "16:9",
+) -> dict[str, Any]:
+    """Compute collision-free subtitle placement when the source video carries burned hard subtitles.
+
+    - Lower-strip burned subtitles (`y0 >= 0.80`): elevate our subtitle pill cleanly above the band.
+    - Higher/taller burned subtitles (`0.62 <= y0 < 0.80`): apply a soft frosted veil (`frosted_cover`)
+      so bilingual subtitles stay crisp without double-text ghosting or chin occlusion.
+    """
+    default_bottom = 30
+    if not burned_subtitle_band or len(burned_subtitle_band) != 2 or canvas_h <= 0:
+        return {"mode": "none", "bottom_px": default_bottom, "frosted_band": None}
+    y0, y1 = float(burned_subtitle_band[0]), float(burned_subtitle_band[1])
+    if y0 > 1.5 or y1 > 1.5:
+        y0 /= float(canvas_h)
+        y1 /= float(canvas_h)
+    y0 = max(0.0, min(1.0, y0))
+    y1 = max(y0, min(1.0, y1))
+    if y0 < 0.62 or (y1 - y0) < 0.02:
+        return {"mode": "none", "bottom_px": default_bottom, "frosted_band": None}
+
+    if y0 >= 0.80:
+        max_elevated = int(round(canvas_h * (0.28 if aspect == "9:16" else 0.30)))
+        elevated = int(round((1.0 - y0) * canvas_h)) + 24
+        bottom_px = max(default_bottom + 24, min(max_elevated, elevated))
+        return {"mode": "elevate", "bottom_px": bottom_px, "frosted_band": None}
+
+    return {
+        "mode": "frosted_cover",
+        "bottom_px": default_bottom,
+        "frosted_band": (round(y0, 4), round(y1, 4)),
+    }
 
 
 def compute_min_dwell_sec(beat: OverlayBeat) -> float:
-    """Compute minimum readable dwell time (seconds) based on beat complexity & text."""
+    """Compute minimum readable dwell time (seconds) based on beat complexity & text (>= 2.2s floor)."""
     if beat.kind == "broll_badge":
-        return 2.0
+        return MIN_DWELL_FLOOR_SEC
+    if beat.kind == "kinetic_quote":
+        q_len = len(str(beat.payload.get("quote", "") or beat.title))
+        return round(max(MIN_DWELL_FLOOR_SEC, min(4.5, 2.2 + q_len * 0.05)), 2)
     if beat.kind == "kpi_counter":
         note_len = len(str(beat.payload.get("note", "")))
         extra = max(0, note_len - 30) * 0.03
-        return round(min(4.5, 3.0 + extra), 2)
+        return round(max(MIN_DWELL_FLOOR_SEC, min(4.5, 3.0 + extra)), 2)
     # Multi-item cards / diagrams / charts need >= 4.5s for comfortable reading
     items = (
         beat.payload.get("rows")
@@ -167,6 +210,11 @@ def enforce_beat_dwell_guardrails(
     return tuple(kept)
 
 
+def _script_json(value: Any) -> str:
+    """Serialize JSON for an inline <script> element without allowing </script> breakout (CWE-79)."""
+    return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
+
+
 def _highlight_text(text: str, highlights: tuple[str, ...]) -> str:
     escaped = html_lib.escape(text)
     for term in highlights:
@@ -179,6 +227,16 @@ def _highlight_text(text: str, highlights: tuple[str, ...]) -> str:
 
 def _render_beat_inner_html(beat: OverlayBeat) -> str:
     p = beat.payload
+    if beat.kind == "kinetic_quote":
+        quote = html_lib.escape(str(p.get("quote") or beat.title))
+        sub = html_lib.escape(str(p.get("sub", "")))
+        sub_html = f'<div class="kq-sub">{sub}</div>' if sub else ""
+        return (
+            '<div class="kq-wrap">'
+            '<span class="kq-bar" aria-hidden="true"></span>'
+            f'<div class="kq-body"><div class="kq-text">{quote}</div>{sub_html}</div>'
+            "</div>"
+        )
     if beat.kind == "kpi_counter":
         target = float(p.get("target_value", 83))
         suffix = html_lib.escape(str(p.get("suffix", "%")))
@@ -447,10 +505,15 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
                 if beat.kicker.strip()
                 else ""
             )
+            title_html = (
+                ""
+                if beat.kind == "kinetic_quote"
+                else f'<div class="card-title">{html_lib.escape(beat.title)}</div>'
+            )
             beat_nodes.append(
                 f'<div class="hud-panel" id="beat_{beat.beat_id}" data-kind="{beat.kind}">'
                 f"{kicker_html}"
-                f'<div class="card-title">{html_lib.escape(beat.title)}</div>'
+                f"{title_html}"
                 f'<div class="card-body">{inner}</div>'
                 f"</div>"
             )
@@ -480,6 +543,13 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
     split_js = [{"s": s, "e": e} for s, e in scene.split_windows]
     split_sub_top = scene.split_subtitle_top_px
     is_vertical = scene.aspect == "9:16"
+    sub_guard = resolve_burned_caption_guard(scene.burned_subtitle_band, scene.height, aspect=scene.aspect)
+    sub_bottom_px = int(sub_guard["bottom_px"])
+    sub_wrap_cls = (
+        "subtitle-wrap subtitle-wrap--frosted-cover"
+        if sub_guard["mode"] == "frosted_cover"
+        else ("subtitle-wrap subtitle-wrap--elevated" if sub_guard["mode"] == "elevate" else "subtitle-wrap")
+    )
 
     # Polarity-specific visual framing rules (completely distinct across the 3 kits!)
     if is_frameless:
@@ -641,7 +711,30 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
   .bar-group, .arch-child, .loop-node {{ opacity: 0; }}
   .chart-foot {{ margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--ac-border); display: flex; justify-content: space-between; font-size: 12px; color: var(--ac-ink-secondary); }}
 
-  .subtitle-wrap {{ position: absolute; left: 0; right: 0; bottom: 30px; display: flex; justify-content: center; pointer-events: none; }}
+  .hud-panel[data-kind="kinetic_quote"] {{
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 10px 14px;
+  }}
+  .kq-wrap {{ display: flex; align-items: stretch; gap: 14px; }}
+  .kq-bar {{ width: 3px; border-radius: 999px; background: var(--ac-accent); flex: 0 0 auto; }}
+  .kq-text {{
+    font-family: var(--ac-font-display); font-size: 28px; font-weight: 700; line-height: 1.28;
+    color: #FAF7F0; text-shadow: 0 2px 18px rgba(0,0,0,0.88), 0 1px 4px rgba(0,0,0,0.75);
+  }}
+  .kq-sub {{
+    margin-top: 6px; font-size: 13px; font-weight: 500; letter-spacing: 0.04em;
+    color: rgba(250,247,240,0.78); text-shadow: 0 1px 10px rgba(0,0,0,0.85);
+  }}
+
+  .subtitle-wrap {{ position: absolute; left: 0; right: 0; bottom: {sub_bottom_px}px; display: flex; justify-content: center; pointer-events: none; }}
+  .subtitle-wrap--frosted-cover {{
+    padding: 14px 20px 18px;
+    background: linear-gradient(180deg, rgba(12, 13, 18, 0.0) 0%, rgba(12, 13, 18, 0.86) 28%, rgba(12, 13, 18, 0.94) 100%);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }}
   .hl {{ color: var(--ac-sub-hl); font-weight: 800; }}
 </style>
 </head>
@@ -653,17 +746,19 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
     <span class="micro-text" id="microText"></span>
   </div>
   {''.join(beat_nodes)}
-  <div class="subtitle-wrap"><div class="subtitle-pill" id="subPill"></div></div>
+  <div class="{sub_wrap_cls}" data-collision-mode="{sub_guard['mode']}"><div class="subtitle-pill" id="subPill"></div></div>
 
 <script>
 const DEFAULT_SIDE = {json.dumps(scene.default_side)};
 const IS_VERTICAL = {json.dumps(is_vertical)};
-const PLACEMENTS = {json.dumps(placements_js, ensure_ascii=False)};
+const SUB_BOTTOM_PX = {sub_bottom_px};
+const SUB_COLLISION_MODE = {json.dumps(sub_guard["mode"])};
+const PLACEMENTS = {_script_json(placements_js)};
 const BROLL_WINDOWS = {json.dumps(broll_js)};
 const NATIVE_GRAPHIC_WINDOWS = {json.dumps(native_graphic_js)};
 const SPLIT_WINDOWS = {json.dumps(split_js)};
 const SPLIT_SUB_TOP = {json.dumps(split_sub_top)};
-const BEATS = {json.dumps(beats_meta, ensure_ascii=False)};
+const BEATS = {_script_json(beats_meta)};
 const CUES = {json.dumps(cues_js, ensure_ascii=False)};
 
 const tl = gsap.timeline({{ paused: true }});
@@ -817,7 +912,9 @@ window.seekTo = function(t) {{
     subWrap.style.top = `${{SPLIT_SUB_TOP}}px`;
   }} else {{
     subWrap.style.top = "auto";
-    subWrap.style.bottom = IS_VERTICAL ? "112px" : "24px";
+    subWrap.style.bottom = SUB_COLLISION_MODE === "elevate"
+      ? `${{SUB_BOTTOM_PX}}px`
+      : (IS_VERTICAL ? "112px" : "24px");
   }}
 
   let activeCue = null;

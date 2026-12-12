@@ -937,9 +937,10 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     options.duration != null,
     options.aspect != null,
   ].filter(Boolean).length
+  const rangeManaged = Boolean((rangeDurationSec != null && rangeDurationSec > 0) || activeRange !== null)
   const hidePrimaryCta = source === 'link'
     && Boolean(urlPreview)
-    && (needsPreviewTranscriptionInstall || shouldSuggestFirstWindow(hasSuccessHistory(), urlPreview?.duration ?? null))
+    && (needsPreviewTranscriptionInstall || (!rangeManaged && shouldSuggestFirstWindow(hasSuccessHistory(), urlPreview?.duration ?? null)))
 
   if (!oneClickLauncher) {
     return <section className="ac-creative-import">
@@ -1116,6 +1117,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           settled={settled}
           needsTranscriptionInstall={needsPreviewTranscriptionInstall}
           installing={repairing}
+          rangeManaged={rangeManaged}
           suggestFirstWindow={shouldSuggestFirstWindow(hasSuccessHistory(), urlPreview?.duration ?? null)}
           onInstallTranscription={() => {
             const check = readiness?.checks?.transcription
@@ -1379,6 +1381,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
         settled={settled}
         needsTranscriptionInstall={needsPreviewTranscriptionInstall}
         installing={repairing}
+        rangeManaged={rangeManaged}
         suggestFirstWindow={shouldSuggestFirstWindow(hasSuccessHistory(), urlPreview?.duration ?? null)}
         onInstallTranscription={() => {
           const check = readiness?.checks?.transcription

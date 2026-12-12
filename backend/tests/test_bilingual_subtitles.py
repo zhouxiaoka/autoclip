@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import re
 
+import pytest
+
 from backend.services.publish_export import slice_srt
 from backend.services.studio import nle_export, overlay_fill, packaging, packaging_render, render
 from backend.services.studio.bilingual_srt import has_bilingual_entries, split_bilingual_srt_lines
@@ -385,3 +387,99 @@ def test_non_zh_en_bilingual_pairs_russian_and_spanish_end_to_end(tmp_path, monk
     ir_ru = nle_export.build_nle_ir('p1', updated, video, {'width': 1080, 'height': 1920, 'duration': 4.0, 'fps': 30.0})
     assert 'Добро пожаловать в наше шоу.\nWelcome to our show.' in nle_export.render_clip_srt(ir_ru)
 
+
+
+def _write_srt(path, cues, newline='\n', encoding='utf-8'):
+    blocks = [
+        f'{index}\n00:00:{index * 2:02d},000 --> 00:00:{index * 2 + 2:02d},000\n{text}\n'
+        for index, text in enumerate(cues)
+    ]
+    path.write_bytes('\n'.join(blocks).replace('\n', newline).encode(encoding))
+    return path
+
+
+def _burned_text(entries):
+    """What the default ``single`` mode puts on screen, one string per cue."""
+    return [block.split('\n', 2)[2] for block in slice_srt(entries, 0.0, 60.0).strip().split('\n\n')]
+
+
+_SINGLE_LANGUAGE_CUES = {
+    'english': [
+        'We tried this recipe last week.', 'I think this is the\nbest way to do it.', 'Heat the pan first.',
+        'Then add a little oil\nand wait for a minute.', 'Now the onions.', 'Serve it warm.',
+    ],
+    'english_one_cue': ['I think this is the\nbest way to do it.'],
+    'english_two_speakers': ['- Are you with me?\n- I do.', '- Is that a car?\n- No, a bus.'],
+    'french': ['Je crois que nous avons\nun ami de Paris.', "C'est pour vous\net il a dit non.", 'Merci beaucoup.'],
+    'spanish': ['No sé qué hacer con el\nvecino que canta una canción.', 'Los niños van\na jugar o a comer.'],
+    'german': ['Ich glaube, dass es nicht\num das alte Haus geht.', 'Wir sind heute\nan die See gefahren.'],
+    'portuguese': ['Você não sabe quem é\no avô português.', 'Hoje vamos com eles\npor todos os lados.'],
+    'italic_tags': ['<i>That is what you said\nso do I.</i>', '<i>We have to go to the</i>\n<i>old house to do it.</i>'],
+    'number_line': ['We opened this shop in\n1998.', 'This is the\n- 3, 2, 1 -'],
+    'three_lines': ['This is the\nbest way to do it\nif you ask me.', 'That is what\nI do.'],
+    'korean_product_name': [
+        '안녕하세요.', '오늘 살펴볼 도구는\nGitHub Actions', '설정 파일을 먼저 만들고\n저장소에 올립니다.',
+        '그다음 실행 결과를\n화면에서 확인합니다.', '감사합니다.',
+    ],
+    'chinese_product_name': [
+        '大家好。', '今天要介绍的是\nGitHub Actions', '先写好配置文件\n再提交到仓库', '然后在页面上\n查看运行结果', '谢谢观看。',
+    ],
+    'japanese_product_name': [
+        'こんにちは。', '今日紹介するのは\nGitHub Actions', 'まず設定ファイルを書いて\n保存します', '次に画面で\n結果を確認します', 'ありがとう。',
+    ],
+}
+
+
+@pytest.mark.parametrize('name', _SINGLE_LANGUAGE_CUES)
+@pytest.mark.parametrize(('newline', 'encoding'), [('\n', 'utf-8'), ('\r\n', 'utf-8-sig')])
+def test_wrapped_cues_of_a_single_language_srt_keep_every_line(tmp_path, name, newline, encoding):
+    cues = _SINGLE_LANGUAGE_CUES[name]
+
+    entries = TextProcessor.parse_srt(_write_srt(tmp_path / 'mono.srt', cues, newline, encoding))
+
+    assert [entry['text'] for entry in entries] == cues
+    assert not any('source_text' in entry for entry in entries)
+    assert has_bilingual_entries(entries) is False
+    assert _burned_text(entries) == [cue.replace('\n', ' ') for cue in cues]
+
+
+@pytest.mark.parametrize('pairs', [
+    [('Where is the station?', '车站在哪里？'), ('It is behind the park.', '就在公园后面。'), ('Thanks.', '谢谢。')],
+    [('역은 어디에 있나요?', 'Where is the station?'), ('공원 뒤에 있어요.', 'It is behind the park.')],
+    [('駅はどこですか。', 'Where is the station?'), ('公園の後ろです。', 'It is behind the park.')],
+    [('This is the house that we bought.', 'Esta es la casa que nosotros compramos ayer, ¿no?'),
+     ('But you have not seen the garden.', 'Pero no has visto el jardín con los árboles.')],
+    [('This is the house that we bought.', "C'est la maison que nous avons achetée pour les enfants."),
+     ('But you have not seen the garden.', 'Mais vous avez vu le jardin avec une amie.')],
+    [('Das ist nicht der Garten.', 'This is not the garden.'), ('Wir sind heute mit dir hier.', 'We are with you today.')],
+], ids=['en-zh', 'ko-en', 'ja-en', 'en-es', 'en-fr', 'de-en'])
+def test_two_language_srt_still_splits_around_single_line_cues(tmp_path, pairs):
+    cues = ['♪', *('\n'.join(pair) for pair in pairs), '[Applause]']
+
+    entries = TextProcessor.parse_srt(_write_srt(tmp_path / 'pair.srt', cues))
+
+    assert [(entry['text'], entry.get('source_text')) for entry in entries] == [('♪', None), *pairs, ('[Applause]', None)]
+    assert has_bilingual_entries(entries) is True
+
+
+def test_wrapped_latin_cue_inside_a_two_script_srt_keeps_both_lines(tmp_path):
+    cues = ['Where is the station?\n车站在哪里？', 'That is the\nway to do it.', 'It is behind the park.\n就在公园后面。']
+
+    entries = TextProcessor.parse_srt(_write_srt(tmp_path / 'mixed.srt', cues))
+
+    assert [entry.get('source_text') for entry in entries] == ['车站在哪里？', None, '就在公园后面。']
+    assert entries[1]['text'] == 'That is the\nway to do it.'
+
+
+def test_latin_share_counts_two_line_cues_even_when_the_cue_rule_misses_them(tmp_path):
+    # Three-line English cues cannot be split, so they must not vote for a second language.
+    english = ['We are visiting the town of\nPeña, España.', *['We are here\nwith our friends\ntoday.'] * 3, *['Hello.'] * 12]
+    entries = TextProcessor.parse_srt(_write_srt(tmp_path / 'name.srt', english))
+    assert [entry['text'] for entry in entries] == english
+    assert not any('source_text' in entry for entry in entries)
+
+    # The cue rule recognizes one of these five pairs. The other short lines still count as two languages.
+    pairs = ['This is the house that we bought.\nEsta es la casa que compramos, ¿no?',
+             'Yes.\nSí.', 'Maybe.\nQuizás.', 'Look!\n¡Mira!', 'Run!\n¡Corre!']
+    entries = TextProcessor.parse_srt(_write_srt(tmp_path / 'pairs.srt', pairs))
+    assert entries[0]['source_text'] == 'Esta es la casa que compramos, ¿no?'

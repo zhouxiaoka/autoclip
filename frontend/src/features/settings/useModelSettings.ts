@@ -1,6 +1,6 @@
 import { requestOptionsIssue } from './requestOptions'
 import { useEffect, useRef, useState } from 'react'
-import { message } from 'antd'
+import { acToast } from '../../ui/toast'
 import { t } from '../../i18n'
 import { errorText } from '../studio/api'
 import { beginDebouncedEditDiscovery, beginExperience, claimModelSettingsLoad, connectionSignature, shouldReportModelDiscovery, trackProviderValidation, type Placement } from '../../analytics/experience'
@@ -30,6 +30,9 @@ import { saveToast } from './keyGuide'
 import { registerKeyGuideApplier, takePendingRequest } from './keyGuideBus'
 
 export { issueText, roleLabel, type SuggestedModelFix }
+
+const MODEL_SETTINGS_SAVE_TOAST_KEY = 'model-settings-save'
+const MODEL_SETTINGS_TEST_TOAST_KEY = 'model-settings-test'
 
 export type ModelSettingsStore = ReturnType<typeof useModelSettings>
 
@@ -203,11 +206,11 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
     const finish = beginExperience('provider_configuration_save', summary(current))
     if (current.connections.some(c => requestOptionsIssue(c))) {
       const text = t('自定义请求设置无效，请检查 JSON 和保留字段。')
-      finish('blocked', { error_code: 'validation' }); setError(text); message.error(text)
+      finish('blocked', { error_code: 'validation' }); setError(text); acToast.error({ key: MODEL_SETTINGS_SAVE_TOAST_KEY, content: text })
       return { ok: false }
     }
     const issue = logic.saveIssue(current, allowAccountOnly)
-    if (issue) { finish('blocked', { reason: issue.reason, role: issue.role, error_code: 'validation' }); const text = issueText(issue); setError(text); message.error(text); return { ok: false, issue } }
+    if (issue) { finish('blocked', { reason: issue.reason, role: issue.role, error_code: 'validation' }); const text = issueText(issue); setError(text); acToast.error({ key: MODEL_SETTINGS_SAVE_TOAST_KEY, content: text }); return { ok: false, issue } }
     setSaving(true); setError('')
     try {
       let next = current
@@ -278,19 +281,17 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
       finish('completed')
       tested.current.clear()
       savedRef.current = value
-      if (toast.kind === 'invalid') message.error(`${t('settings.key_guide.invalid_saved')} ${validationCopy(toast.errorType)}`.trim())
-      else if (toast.kind === 'failed') message.error(validationCopy(toast.errorType) || t('settings.key_guide.invalid_saved'))
-      else if (toast.kind === 'unverified') {
-        const warn = (message as { warning?: (text: string) => void }).warning
-        const text = t('settings.key_guide.unverified')
-        if (typeof warn === 'function') warn(text)
-        else message.error(text)
-      } else if (!checked) message.success(t('已保存'))
-      if (warned) message.warning(warned)
+      if (toast.kind === 'invalid') acToast.error({ key: MODEL_SETTINGS_SAVE_TOAST_KEY, content: `${t('settings.key_guide.invalid_saved')} ${validationCopy(toast.errorType)}`.trim() })
+      else if (toast.kind === 'failed') acToast.error({ key: MODEL_SETTINGS_SAVE_TOAST_KEY, content: validationCopy(toast.errorType) || t('settings.key_guide.invalid_saved') })
+      else if (toast.kind === 'unverified') acToast.warning({ key: MODEL_SETTINGS_SAVE_TOAST_KEY, content: t('settings.key_guide.unverified') })
+      else if (!checked) acToast.success({ key: MODEL_SETTINGS_SAVE_TOAST_KEY, content: t('已保存') })
       const failed = logic.hasFailedSelection(value)
       const visionFailed = logic.visionFollowLacksCapability(next, currentLists) || logic.visionFollowLacksCapability(value, currentLists)
       if (visionFailed && !failed) setError(t(VISION_HINT_KEY))
       const returned = !pendingEdits && Boolean(value.analysis?.model) && !failed && !visionFailed
+      if (warned && (placement !== 'settings_model' || returned)) {
+        acToast.warning({ key: 'model-settings-save-warn', content: warned })
+      }
       if (returned) notifySettingsSaved()
       return { ok: true, validationFailed: failed || visionFailed, returned }
     } catch (e) {
@@ -347,21 +348,20 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
         const normalized = { ...connection, base_url: value.normalized_base_url || connection.base_url }
         if (role === 'analysis' || role === 'vision') connectionActions.backfillModels(normalized, value)
         else void discover(normalized, true, 'manual')
-        message.success(t('连接正常'))
-        const warn = connectionActions.acceptWarning(connection.id, value)
-        if (warn) message.warning(warn)
+        acToast.success({ key: MODEL_SETTINGS_TEST_TOAST_KEY, content: t('连接正常') })
+        connectionActions.acceptWarning(connection.id, value)
         setError('')
       } else {
         connectionActions.acceptWarning(connection.id, value)
         const text = failureCopy(value, binding.model)
         setError(text)
-        message.error(text)
+        acToast.error({ key: MODEL_SETTINGS_TEST_TOAST_KEY, content: text })
       }
     } catch (e) {
       if ((e as { name?: string })?.name === 'CanceledError' || (e as { code?: string })?.code === 'ERR_CANCELED') {
         finish('failed', { reason: 'cancelled' })
       } else {
-        finish('failed', {}, e); message.error(errorText(e))
+        finish('failed', {}, e); acToast.error({ key: MODEL_SETTINGS_TEST_TOAST_KEY, content: errorText(e) })
       }
     } finally {
       if (trialAbortRef.current === controller) trialAbortRef.current = null

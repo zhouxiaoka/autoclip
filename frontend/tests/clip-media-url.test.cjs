@@ -40,7 +40,7 @@ function loadApi({ baseUrl, tauri, invokes, get }) {
     '../analytics/posthog': { captureBusinessEvent() {} },
     '../analytics/events': { trackVideoImported() {}, trackClipsExported() {}, trackProcessingFailed() {} },
     '@tauri-apps/api/core': { invoke: async (_cmd, args) => { invokes.push(args); return { path: '/tmp/clip.mp4', sizeBytes: 5 } } },
-    antd: { message: { success() {} } },
+    '../ui/toast': { acToast: { success() {} } },
   }
   const module = { exports: {} }
   runInSandbox(js, {

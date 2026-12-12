@@ -512,23 +512,72 @@ def _stop_requested(project_id: Optional[str]) -> bool:
     return is_cancelled(project_id) or is_stopped(project_id) or _marker_requests_stop(project_id)
 
 
-def _wait_child(proc: subprocess.Popen, timeout: Optional[float], project_id: str):
-    """Poll the child so a cancel marker written by another process stops this render."""
-    deadline = None if timeout is None else time.monotonic() + float(timeout)
+def _file_size_safe(path: Optional[Path]) -> int:
+    if path is None:
+        return -1
+    try:
+        return path.stat().st_size
+    except OSError:
+        return -1
+
+
+def _wait_child(
+    proc: subprocess.Popen,
+    timeout: Optional[float],
+    project_id: str,
+    *,
+    progress_path: Optional[Path] = None,
+    stall_timeout: Optional[float] = None,
+):
+    """Poll the child so a cancel marker written by another process stops this render.
+
+    When ``progress_path`` is supplied (e.g. an ffmpeg output file), a process that is
+    actively writing bytes past ``timeout`` is granted bounded heartbeat extensions up to
+    ``max(timeout * 3, 3600)`` instead of being killed mid-encode on low-spec hardware.
+    """
+    now = time.monotonic()
+    soft_deadline = None if timeout is None else now + float(timeout)
+    stall_window = float(stall_timeout) if stall_timeout is not None else 180.0
+    hard_deadline = None if timeout is None else now + max(float(timeout) * 3.0, 3600.0)
+    last_size = _file_size_safe(progress_path)
+    last_progress = now
     while True:
+        now = time.monotonic()
+        if progress_path is not None:
+            cur_size = _file_size_safe(progress_path)
+            if cur_size >= 0 and cur_size != last_size:
+                last_size = cur_size
+                if cur_size > 0:
+                    last_progress = now
         slice_timeout = 0.5
-        if deadline is not None:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise subprocess.TimeoutExpired(proc.args, timeout)
-            slice_timeout = min(0.5, remaining)
+        if soft_deadline is not None:
+            if now >= soft_deadline:
+                actively_writing = (
+                    progress_path is not None
+                    and last_size > 0
+                    and (now - last_progress) < stall_window
+                    and (hard_deadline is None or now < hard_deadline)
+                )
+                if not actively_writing:
+                    raise subprocess.TimeoutExpired(proc.args, timeout)
+            else:
+                slice_timeout = min(0.5, max(0.05, soft_deadline - now))
         try:
             return proc.communicate(timeout=slice_timeout)
         except subprocess.TimeoutExpired:
             checkpoint(project_id)
 
 
-def run(cmd, *, check: bool = False, timeout: Optional[float] = None, capture_output: bool = False, **kwargs):
+def run(
+    cmd,
+    *,
+    check: bool = False,
+    timeout: Optional[float] = None,
+    capture_output: bool = False,
+    progress_path: Optional[Path] = None,
+    stall_timeout: Optional[float] = None,
+    **kwargs,
+):
     """subprocess.run for long children (ffmpeg) of the bound project: deleting the project kills them.
 
     Unbound callers (branding cache warm-up, etc.) still take ``_lock`` for check+Popen
@@ -571,7 +620,13 @@ def run(cmd, *, check: bool = False, timeout: Optional[float] = None, capture_ou
             if _stop_requested(project_id):
                 _kill(proc)  # cancelled between the checkpoint and the registration
             try:
-                stdout, stderr = _wait_child(proc, timeout, project_id)
+                stdout, stderr = _wait_child(
+                    proc,
+                    timeout,
+                    project_id,
+                    progress_path=progress_path,
+                    stall_timeout=stall_timeout,
+                )
             except subprocess.TimeoutExpired:
                 _kill(proc)
                 stdout, stderr = proc.communicate()

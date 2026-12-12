@@ -330,11 +330,15 @@ def lookup_capability(connection, model):
     entry = next((m for m in data.get(_scope(connection), {}).get('models', []) if m['id'] == model), None)
     if entry and entry.get('capability_source') == 'provider':
         return entry.get('capability')
-    return _catalog_capability(connection.provider, model, data) or _named_capability(connection.provider, model)
+    return _catalog_capability(connection.provider, model, data) or _named_capability(connection, model)
 
 
-def _named_capability(provider, model):
-    if provider != 'compatible' and model_catalog.catalog_vision_model(model):
+def _named_capability(connection, model):
+    if connection.provider == 'compatible':
+        if model_catalog.preset_supports_vision(getattr(connection, 'base_url', ''), model):
+            return 'multimodal'
+        return None
+    if model_catalog.catalog_vision_model(model, getattr(connection, 'base_url', '')):
         return 'multimodal'
     return None
 
@@ -442,7 +446,7 @@ def _records(connection, raw, data):
             capability, source = 'multimodal', 'catalog'
         if inputs is None and not capability:
             capability = _catalog_capability(connection.provider, name, data)
-        if inputs is None and not capability and _named_capability(connection.provider, name):
+        if inputs is None and not capability and _named_capability(connection, name):
             # Recognize known IDs only when the provider supplied no input restrictions.
             capability, source = 'multimodal', 'name'
         if getattr(connection, 'provider', None) == 'apimart':
