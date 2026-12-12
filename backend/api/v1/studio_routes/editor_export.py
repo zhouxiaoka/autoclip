@@ -660,6 +660,11 @@ def _export_download_headers(title: str | None, job_id: str, *, clean_source: bo
     }
 
 
+def _clean_cut_times(scene: Scene) -> tuple[str, str]:
+    """Use exactly the same seek and duration for the cache key and FFmpeg."""
+    return f"{scene.start:.3f}", f"{max(0.1, scene.end - scene.start):.3f}"
+
+
 def _render_clean_source_mp4(source_video, scenes: list[Scene], dest, *, limit: int | None = None) -> None:
     """Fast direct-cut of source scenes without templates, overlays, or burned subtitles (#999)."""
     import os
@@ -674,13 +679,12 @@ def _render_clean_source_mp4(source_video, scenes: list[Scene], dest, *, limit: 
 
     try:
         if len(scenes) == 1:
-            sc = scenes[0]
-            dur = max(0.1, float(sc.end) - float(sc.start))
+            start, duration = _clean_cut_times(scenes[0])
             cmd = [
                 ffmpeg, "-v", "error", "-y",
-                "-ss", f"{float(sc.start):.3f}",
+                "-ss", start,
                 "-i", str(source_video),
-                "-t", f"{dur:.3f}",
+                "-t", duration,
                 "-map", "0:v:0", "-map", "0:a?",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "128k",
@@ -694,12 +698,12 @@ def _render_clean_source_mp4(source_video, scenes: list[Scene], dest, *, limit: 
                 listing_lines: list[str] = []
                 for idx, sc in enumerate(scenes):
                     seg = tmp_dir / f"seg_{idx:03d}.mp4"
-                    dur = max(0.1, float(sc.end) - float(sc.start))
+                    start, duration = _clean_cut_times(sc)
                     cmd = [
                         ffmpeg, "-v", "error", "-y",
-                        "-ss", f"{float(sc.start):.3f}",
+                        "-ss", start,
                         "-i", str(source_video),
-                        "-t", f"{dur:.3f}",
+                        "-t", duration,
                         "-map", "0:v:0", "-map", "0:a?",
                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-b:a", "128k",
@@ -842,17 +846,17 @@ def clean_source_video(project_id: str, draft_id: str, download: bool = True, db
     draft = Draft.model_validate(raw)
     s.call(s.validate_draft, project_id, draft)
     source_video = s.call(s.jobs.source, project_id)
-    scene_sig = hashlib.sha256(
-        json.dumps([[round(sc.start, 3), round(sc.end, 3)] for sc in draft.scenes]).encode("utf-8")
-    ).hexdigest()[:12]
+    # FileResponse opens the path later. A concurrent miss with a looser cap
+    # must never publish into the path of an already checked, limited cut.
+    limit = draft.remix_limit_seconds
+    cuts = [_clean_cut_times(sc) for sc in draft.scenes]
+    scene_sig = hashlib.sha256(json.dumps([limit, cuts]).encode("utf-8")).hexdigest()[:12]
     safe_draft = re.sub(r"[^A-Za-z0-9_-]", "", draft.id)[:32] or "draft"
     dest = s.store.directory(project_id) / "output" / "studio" / "clean" / f"{safe_draft}_{scene_sig}.mp4"
-    limit = draft.remix_limit_seconds
     try:
         if not (dest.is_file() and dest.stat().st_size > 0):
             _render_clean_source_mp4(source_video, draft.scenes, dest, limit=limit)
         elif limit is not None:
-            # The same cached cut can be requested with a stricter limit.
             check_remix_duration(dest, limit)
     except UserFacingError as error:
         raise HTTPException(422, str(error)) from None
