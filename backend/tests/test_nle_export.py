@@ -103,6 +103,37 @@ def test_build_nle_ir_retimes_subtitles_and_respects_rotation(tmp_path):
     assert ir.cues[1].clip_end == pytest.approx(9.5)
 
 
+@pytest.mark.parametrize('packaged', [False, True])
+def test_nle_cues_follow_reordered_and_repeated_scenes(tmp_path, packaged):
+    # The cold open returns in the body. Simultaneous lines retain their input order.
+    cues = [(1, 2, 'Context'), (10.25, 11.5, 'Speaker'), (10.25, 10.75, 'Aside')]
+    draft = _sample_draft(
+        scenes=[
+            Scene(id='hook', role='hook', start=10, end=12),
+            Scene(id='context', start=0, end=3),
+            Scene(id='answer', start=10, end=12),
+        ],
+        packaging=Packaging(
+            template='interview_zh',
+            audience_language='zh',
+            cues=[PackagingCue(start=s, end=e, text=t) for s, e, t in cues],
+        ) if packaged else None,
+    )
+    ir = nle_export.build_nle_ir('p', draft, tmp_path / 'clip.mp4', fallback_cues=[] if packaged else cues)
+    assert [(c.index, c.clip_start, c.clip_end, c.text) for c in ir.cues] == [
+        (1, 0.25, 1.5, 'Speaker'),
+        (2, 0.25, 0.75, 'Aside'),
+        (3, 3, 4, 'Context'),
+        (4, 5.25, 6.5, 'Speaker'),
+        (5, 5.25, 5.75, 'Aside'),
+    ]
+    _, payload = nle_export.package_nle_archive(ir, 'fcpxml')
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        srt = archive.read('subtitles.srt').decode()
+    assert srt.startswith('1\n00:00:00,250 --> 00:00:01,500\nSpeaker\n')
+    assert srt.endswith('5\n00:00:05,250 --> 00:00:05,750\nAside\n')
+
+
 def test_build_nle_ir_suppresses_cues_when_subtitles_disabled(tmp_path):
     source = tmp_path / 'video.mp4'
     source.write_bytes(b'fake')

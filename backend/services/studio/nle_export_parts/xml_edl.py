@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 
+from ..caption_layout import page_lines
 from .ir import (
     NleTimelineIR,
     _crop_transform_metrics,
@@ -190,6 +191,10 @@ def render_premiere_xml(ir: NleTimelineIR) -> str:
 def render_fcpxml(ir: NleTimelineIR) -> str:
     """Render FCPXML v1.10 natively imported by Final Cut Pro & DaVinci Resolve."""
     spec = ir.fps_spec
+    # Basic Title is unwrapped point text in a 1080-high Motion template. Scale
+    # by aspect, not pixel resolution, and leave room for proportional glyphs.
+    font_size = 54
+    line_limit = max(1.0, 0.85 * 1080 * ir.canvas_width / ir.canvas_height / font_size)
 
     def rat(sec: float) -> str:
         frames = _sec_to_frames(sec, spec)
@@ -301,9 +306,11 @@ def render_fcpxml(ir: NleTimelineIR) -> str:
                     },
                 )
                 text_el = ET.SubElement(tnode, 'text')
-                ET.SubElement(text_el, 'text-style', ref=f'ts-{cue.index}').text = cue.text
+                # Preserve explicit (e.g. bilingual) breaks and the original SRT.
+                wrapped = '\n'.join('\n'.join(page_lines(line, line_limit)) for line in cue.text.split('\n'))
+                ET.SubElement(text_el, 'text-style', ref=f'ts-{cue.index}').text = wrapped
                 tsd = ET.SubElement(tnode, 'text-style-def', id=f'ts-{cue.index}')
-                ET.SubElement(tsd, 'text-style', {'font': 'PingFang SC', 'fontSize': '54', 'alignment': 'center'})
+                ET.SubElement(tsd, 'text-style', {'font': 'PingFang SC', 'fontSize': str(font_size), 'alignment': 'center'})
 
         ET.SubElement(
             clip,
