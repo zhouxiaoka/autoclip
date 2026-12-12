@@ -1,6 +1,7 @@
 """Recommend a workflow from bounded visual evidence; explicit preferences always win."""
 from backend.core.failure_codes import UserFacingError
 from pathlib import Path
+import math
 import subprocess
 import tempfile
 from typing import Literal
@@ -242,6 +243,73 @@ def _require_local_transcription(video: Path, analysis_mode: str) -> None:
     )
 
 
+_VALID_CONTENT_TYPES = frozenset({'gameplay', 'talk', 'sport', 'vlog', 'mixed', 'other'})
+_VALID_GOALS = frozenset({'content', 'highlight', 'promo'})
+_VALID_ASPECTS = frozenset({'original', 'portrait', 'landscape'})
+
+
+def _coerce_recommendation_payload(response: object) -> object:
+    """Normalize benign weak-model JSON drift before strict Pydantic validation (Sentry 6C).
+
+    Keeps required semantic fields (content_type, goal, reason) strict so invented or
+    missing model choices still trigger ModelResponseInvalid / fallback as required.
+    """
+    if not isinstance(response, dict):
+        return response
+    data = dict(response)
+
+    if isinstance(data.get('content_type'), str):
+        data['content_type'] = data['content_type'].strip().lower()
+
+    if isinstance(data.get('goal'), str):
+        data['goal'] = data['goal'].strip().lower()
+
+    if isinstance(data.get('reason'), str):
+        data['reason'] = data['reason'].strip()[:500]
+
+    if 'confidence' in data:
+        raw_conf = data.get('confidence')
+        if isinstance(raw_conf, (int, float, str)) and not isinstance(raw_conf, bool):
+            try:
+                conf = float(raw_conf)
+                if math.isfinite(conf):
+                    if 1.0 < conf <= 100.0:
+                        conf = conf / 100.0
+                    data['confidence'] = max(0.0, min(1.0, conf))
+            except ValueError:
+                pass
+
+    if 'aspect' in data and data['aspect'] is not None:
+        raw_aspect = str(data.get('aspect') or '').strip().lower()
+        data['aspect'] = raw_aspect if raw_aspect in _VALID_ASPECTS else 'original'
+
+    if 'duration' in data and data['duration'] is not None:
+        raw_dur = data.get('duration')
+        if isinstance(raw_dur, (int, float, str)) and not isinstance(raw_dur, bool):
+            try:
+                dur_val = float(raw_dur)
+                if math.isfinite(dur_val):
+                    data['duration'] = max(10, min(120, int(round(dur_val))))
+            except ValueError:
+                pass
+
+    if 'suggested_goals' in data and data['suggested_goals'] is not None:
+        raw_sg = data['suggested_goals']
+        if isinstance(raw_sg, str):
+            raw_sg = [raw_sg]
+        if isinstance(raw_sg, list):
+            cleaned: list[str] = []
+            for item in raw_sg:
+                g = str(item or '').strip().lower()
+                if g in _VALID_GOALS and g not in cleaned:
+                    cleaned.append(g)
+            data['suggested_goals'] = cleaned[:3] or None
+        else:
+            data['suggested_goals'] = None
+
+    return data
+
+
 def recommend(video: Path, options: ImportOptions):
     info = intelligence._probe(video)
     # #345: "unreadable" and "under 1 s" are different failures with their own codes;
@@ -321,7 +389,7 @@ def recommend(video: Path, options: ImportOptions):
             with tempfile.TemporaryDirectory(prefix='ac-plan-') as tmp:
                 response = intelligence.vision_call([{'type':'text', 'text':prompt}] + intelligence.sample(video, times, Path(tmp), width=384), config=config)
             try:
-                result = Recommendation.model_validate(response)
+                result = Recommendation.model_validate(_coerce_recommendation_payload(response))
             except Exception as ve:
                 # pydantic.ValidationError is a ValueError subclass; promote to invalid_response.
                 try:

@@ -233,8 +233,10 @@ def _inspect(project_id, options, url, browser):
     _j = jobs_facade()
     started = _j.monotonic()
     try:
+        from backend.core.desktop_env_guard import check_heavy_job_disk_space
         from backend.services.studio.planning import recommend
         _j.mark_project(project_id, 'processing', awaiting_confirmation=False)
+        check_heavy_job_disk_space((_j.store.directory(project_id),))
         if url:
             with llm_usage.timed('download'):
                 _j.download(project_id, url, browser, options)
