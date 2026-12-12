@@ -139,12 +139,20 @@
     opts = opts || {};
     if (opts.onlyTranslated && !(data && data.translated)) return '';
     var list = moment.en || [];
-    var out = [];
+    var cjk = /[\u3000-\u30ff\u31f0-\u31ff\u3400-\u9fff\uff00-\uffef]/;
+    var out = '';
+    var prev = '';
     for (var i = 0; i < list.length; i++) {
       var tok = list[i] && (list[i].w || list[i].s);
-      if (tok) out.push(tok);
+      if (!tok) continue;
+      var text = String(tok);
+      if (prev && !/\s/.test(prev.charAt(prev.length - 1)) && !/\s/.test(text.charAt(0)) && !cjk.test(prev.charAt(prev.length - 1)) && !cjk.test(text.charAt(0))) {
+        out += ' ';
+      }
+      prev = text;
+      out += text;
     }
-    return out.join(' ');
+    return out;
   }
 
   function activeGloss(data, t) {
