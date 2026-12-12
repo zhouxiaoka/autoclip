@@ -155,7 +155,7 @@ def test_sentry_drops_stdlib_socketpair_noise_but_keeps_backend_connection_error
 def test_subtitle_visual_fallback_key_present_in_all_20_locales():
     locales_dir = Path(__file__).resolve().parents[2] / 'frontend' / 'src' / 'i18n' / 'locales'
     files = sorted(locales_dir.glob('*.json'))
-    assert len(files) == 20
+    assert len(files) == 21
     key = jobs.SUBTITLE_VISUAL_FALLBACK_MESSAGE
     for path in files:
         data = json.loads(path.read_text(encoding='utf-8'))
