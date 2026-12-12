@@ -21,13 +21,12 @@ from urllib.parse import urlparse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from backend.core.failure_logging import failure_logger
-from backend.services.platform_strategy import platform_aliases
+from backend.services.platform_strategy import platform_strategy
 
 logger = failure_logger(__name__)
 
 ALLOWED_VIDEO_SUFFIXES = frozenset({".mp4", ".mov", ".mkv", ".webm", ".avi"})
 ALLOWED_URL_DOMAINS = ("youtube.com", "youtu.be", "bilibili.com", "b23.tv")
-PLATFORM_ALIASES = platform_aliases()
 
 
 class ExternalSceneSpec(BaseModel):
@@ -389,7 +388,6 @@ def render_from_plan(
     export_kits: bool = True,
 ) -> dict[str, Any]:
     """Step 2 (Zero LLM calls): Render clips, local covers, and publish kits from an external plan."""
-    from backend.services.platform_strategy import platform_strategy
     from backend.services.studio import publish_kit, render as studio_render, store
     from backend.services.studio.models import Draft, Scene
     from backend.services.studio.templates import registry as template_registry
@@ -403,12 +401,8 @@ def render_from_plan(
     if html_template and not template_registry.is_valid_style(html_template):
         raise ValueError(f"不支持或未安装的剪辑模板: {html_template}")
 
-    normalized_platforms = [PLATFORM_ALIASES.get(p.strip().lower(), p.strip().lower()) for p in plan.platforms]
-    root = store.directory(project_id)
-    out_dir = root / "output" / "studio"
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    outputs: list[dict[str, Any]] = []
+    # Check the whole request before any clip can write an output.
+    prepared_clips = []
     for idx, clip in enumerate(plan.clips, 1):
         clip_id = clip.id or f"clip_{idx}"
         scenes = [
@@ -421,10 +415,17 @@ def render_from_plan(
                     raise ValueError(f"切片 {clip_id} 起点 {sc.start}s 超出视频时长 {duration:.1f}s")
                 if sc.end > duration + 0.5:
                     raise ValueError(f"切片 {clip_id} 终点 {sc.end}s 超出视频时长 {duration:.1f}s")
+        prepared_clips.append((clip_id, clip, scenes))
 
+    strategies = [platform_strategy(platform.strip().lower()) for platform in plan.platforms]
+    out_dir = store.directory(project_id) / "output" / "studio"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    outputs: list[dict[str, Any]] = []
+    for clip_id, clip, scenes in prepared_clips:
         mid_sec = scenes[0].start + (scenes[0].end - scenes[0].start) * 0.35
-        for platform_id in normalized_platforms:
-            strategy = platform_strategy(platform_id)
+        for strategy in strategies:
+            platform_id = strategy.id
             aspect = "portrait" if strategy.aspect == "portrait" else ("landscape" if strategy.aspect == "landscape" else "original")
             job_id = f"zk_{clip_id}_{platform_id}_{uuid.uuid4().hex[:8]}"
             draft = Draft(

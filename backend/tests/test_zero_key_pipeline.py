@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import zipfile
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -130,6 +131,53 @@ def test_render_from_plan_rejects_out_of_bounds_clip(tmp_path, monkeypatch):
             prepared["project_id"],
             {"clips": [{"title": "Too late", "start": 20.0, "end": 25.0}]},
         )
+
+
+@pytest.mark.parametrize(
+    ("extra_clips", "platforms", "error"),
+    [
+        pytest.param(
+            [{"id": "late", "title": "Too late", "start": 20.0, "end": 25.0}],
+            ["douyin"],
+            "切片 late 起点.*超出视频时长",
+            id="later-clip-out-of-bounds",
+        ),
+        pytest.param(
+            [],
+            ["douyin", "unknown-platform"],
+            "未知平台策略: unknown-platform",
+            id="later-platform-unknown",
+        ),
+    ],
+)
+def test_render_from_plan_rejects_invalid_plan_before_rendering(
+    tmp_path, monkeypatch, extra_clips, platforms, error
+):
+    from backend.services.studio import render as studio_render, store
+
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("AUTOCLIP_APP_DIR", str(tmp_path / "data"))
+    project_id = "render-preflight"
+    project_dir = store.directory(project_id)
+    video = project_dir / "raw" / "input.mp4"
+    video.parent.mkdir(parents=True)
+    video.write_bytes(b"fake-mp4-bytes")
+    monkeypatch.setattr(studio_render, "_probe", lambda _p: {"duration": 15.0})
+    render_draft = Mock(return_value={})
+    monkeypatch.setattr(studio_render, "render_draft", render_draft)
+    monkeypatch.setattr(zero_key_pipeline, "_render_local_cover", Mock(return_value=None))
+
+    with pytest.raises(ValueError, match=error):
+        zero_key_pipeline.render_from_plan(
+            project_id,
+            {
+                "clips": [{"title": "First clip", "start": 1.0, "end": 5.0}, *extra_clips],
+                "platforms": platforms,
+            },
+        )
+
+    render_draft.assert_not_called()
+    assert not (project_dir / "output").exists()
 
 
 def test_mcp_and_cli_expose_zero_key_tools():
