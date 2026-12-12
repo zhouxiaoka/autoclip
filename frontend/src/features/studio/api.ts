@@ -222,7 +222,9 @@ signal); every HTTP answer (even a 500) is seen. */
     },
   ): Promise<{ updated_count: number; updated_draft_ids: string[]; drafts: Draft[] }> =>
     api.post(`/studio/${pid}/apply-caption-style`, body),
-  duplicate: (pid: string, draft: Draft, title: string, language: Language): Promise<Draft> => observeStudioOperation('studio_draft_duplicate', () => api.post(`/studio/${pid}/drafts/${draft.id}/duplicate`, { draft, title, language }), undefined, { ...workflow.context(pid), ...draftProperties(draft) }),
+  duplicate: (pid: string, draft: Draft, title: string, language: Language, copySession?: string): Promise<Draft> =>
+    observeStudioOperation('studio_draft_duplicate', () => api.post(`/studio/${pid}/drafts/${draft.id}/duplicate`,
+      { draft, title, language, copy_session: copySession }), undefined, { ...workflow.context(pid), ...draftProperties(draft) }),
   rewrite: (pid: string, draft: Draft, instruction: string): Promise<Draft> => observeStudioOperation('studio_rewrite', () => api.post(`/studio/${pid}/rewrite`, { draft, instruction }, { timeout: 310000 }), undefined, { ...workflow.context(pid), ...draftProperties(draft) }),
   suggestRemix: (pid: string, draftId: string, request: ReturnType<typeof import('./editor/quoteRemix').quoteRequest>,
     signal: AbortSignal): Promise<{ order: number[]; reason: string }> =>

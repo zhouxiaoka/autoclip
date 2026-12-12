@@ -350,6 +350,7 @@ class DuplicateDraft(BaseModel):
     draft: Draft
     title: str = Field(min_length=1, max_length=200)
     language: Language
+    copy_session: str | None = Field(default=None, pattern=r'^[0-9a-f]{32}$')
 
     @field_validator('language', mode='before')
     @classmethod

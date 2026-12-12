@@ -16,7 +16,7 @@ interface Props {
   siblings: Draft[]
   transcript: SubtitleCue[]
   sourcePages: SubtitleCue[]
-  onCreate: (snapshot: Draft) => Promise<void>
+  onCreate: (snapshot: Draft, copySession: string) => Promise<void>
   onClose: () => void
 }
 
@@ -31,6 +31,7 @@ export default function QuoteRemixDialog({ initial, source, onCreate, onClose, d
   const request = useRef<AbortController>()
   const list = useRef<HTMLOListElement>(null)
   const [saving, setSaving] = useState(false)
+  const copySession = useRef<string>()
   const [error, setError] = useState('')
   const [playing, setPlaying] = useState<Scene>()
   const video = useRef<HTMLVideoElement>(null)
@@ -127,8 +128,12 @@ export default function QuoteRemixDialog({ initial, source, onCreate, onClose, d
     stop()
     setSaving(true)
     setError('')
-    try { await onCreate(remixDraft(draft, picked, limit)) }
-    catch {
+    try {
+      // A retry in this dialog can recover a saved copy after a lost response.
+      copySession.current ??= Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        byte => byte.toString(16).padStart(2, '0')).join('')
+      await onCreate(remixDraft(draft, picked, limit), copySession.current)
+    } catch {
       setSaving(false)
       setError(t('studio.remix.save_error'))
     }

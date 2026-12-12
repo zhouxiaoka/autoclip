@@ -1,4 +1,5 @@
 """State read/write, telemetry/attribution attachment, and draft CRUD for Studio store."""
+import hashlib
 import json
 import logging
 import uuid
@@ -357,7 +358,19 @@ def duplicate_draft(project_id, request):
     s = _store()
     from backend.services.studio.models import Draft
 
+    # One dialog can retry an unacknowledged save. Bind its nonce to the
+    # submitted snapshot so a different edit still gets a fresh copy.
+    if request.copy_session:
+        snapshot = request.model_dump_json(exclude_unset=True).encode()
+        copy_id = hashlib.sha256(snapshot).hexdigest()[:32]
+    else:
+        copy_id = uuid.uuid4().hex
+
     def mutate(data):
+        if request.copy_session:
+            existing = next((d for d in data['drafts'] if d['id'] == copy_id), None)
+            if existing is not None:
+                return existing
         parent = next((d for d in data['drafts'] if d['id'] == request.draft.id), None)
         if parent is None:
             raise FileNotFoundError('来源草稿不存在')
@@ -372,7 +385,7 @@ def duplicate_draft(project_id, request):
             value['subtitle_mode'] = parent.get('subtitle_mode', 'single')
         if 'caption_appearance' not in request.draft.model_fields_set and parent.get('caption_appearance'):
             value['caption_appearance'] = parent['caption_appearance']
-        value.update(id=uuid.uuid4().hex, title=request.title, language=request.language,
+        value.update(id=copy_id, title=request.title, language=request.language,
                      revision=1, updated_at=s.now(), origin=parent.get('origin', 'manual'),
                      parent_draft_id=parent['id'], parent_revision=request.draft.revision)
         result = Draft.model_validate(value).model_dump()

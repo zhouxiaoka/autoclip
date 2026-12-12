@@ -279,6 +279,30 @@ def test_duplicate_copies_unsaved_edits_preserving_parent_and_exports(client):
     assert client.put('/studio/p1/drafts/' + copied['id'], json=copied).status_code == 200
     assert store.read('p1')['drafts'][0] == original
 
+def test_remix_retry_after_lost_response_reopens_the_same_copy(client):
+    original = client.post('/studio/p1/drafts', json={'clip_ids': ['c1', 'c2'], 'title': 'Original'}).json()
+    url = f"/studio/p1/drafts/{original['id']}/duplicate"
+    snapshot = {**original, 'remix_limit_seconds': 15}
+    body = {'draft': snapshot, 'title': 'Remix', 'language': 'source', 'copy_session': 'a' * 32}
+    # The server persisted the copy, but its response never reached the dialog.
+    first = client.post(url, json=body)
+    assert first.status_code == 200
+    saved = first.json()
+    retry = client.post(url, json=body)
+    assert retry.status_code == 200 and retry.json()['id'] == saved['id']
+    assert store.read('p1')['drafts'] == [original, saved]
+    assert 'copy_session' not in saved
+    updated = store.save_draft('p1', Draft.model_validate({**saved, 'title': 'Edited elsewhere'}))
+    assert client.post(url, json=body).json() == updated
+
+    changed = client.post(url, json={**body, 'draft': {**snapshot, 'remix_limit_seconds': 30}}).json()
+    reopened = client.post(url, json={**body, 'copy_session': 'b' * 32}).json()
+    legacy = {k: v for k, v in body.items() if k != 'copy_session'}
+    ids = {saved['id'], changed['id'], reopened['id']}
+    ids.update(client.post(url, json=legacy).json()['id'] for _ in range(2))
+    assert len(ids) == 5 and len(store.read('p1')['drafts']) == 6
+
+
 def test_duplicate_old_revision_can_be_recovered_without_overwriting_new_parent(client):
     original = client.post('/studio/p1/drafts', json={'clip_ids': ['c1'], 'title': 'Original'}).json()
     saved = client.put('/studio/p1/drafts/' + original['id'], json={**original, 'hook': 'Other window edit'}).json()

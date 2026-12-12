@@ -7,8 +7,8 @@
 
 ## [未发布]
 
-- Studio 支持从同一项目的草稿中挑选原话、调整顺序、锁定必留片段并设置时长、试听后另存。可按需请求文字模型建议选句，成片主体导出时核对限时，工程包字幕按成片顺序排列（#1079）。
-- Remix quotes from drafts in the same Studio project, preview optional AI picks and save a copy. Exports check the duration of the main edit and keep subtitles in playback order (#1079).
+- Studio 支持从同一项目的草稿中挑选原话、调整顺序、锁定必留片段并设置时长、试听后另存。超长字幕会在添加时提示，AI 选句仅使用当前文字模型连接。同一窗口重试另存相同内容会打开已有副本。成片主体导出时核对限时，工程包字幕按成片顺序排列（#1079）。
+- Remix quotes from drafts in the same Studio project, preview optional AI picks and save a copy. Studio flags overlong captions, keeps suggestions on the selected connection and reuses the saved copy when retrying the same edit in one dialog. Exports check the duration of the main edit and keep subtitles in playback order (#1079).
 
 ## [1.7.4] - 2026-12-11
 

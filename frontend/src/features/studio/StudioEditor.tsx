@@ -385,10 +385,10 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
           source={playback.sourcePreview.status === 'completed' && playback.sourcePreview.version
             ? studioApi.compatibleSource(projectId, playback.sourcePreview.version) : studioApi.source(projectId)}
           onClose={() => setRemix(undefined)}
-          onCreate={async snapshot => {
+          onCreate={async (snapshot, copySession) => {
             const length = t('studio.remix.seconds', { seconds: Number(draftDuration(snapshot).toFixed(3)) })
-            const title = [t('studio.remix.title'), length, draft.title].join(' · ').slice(0, 200)
-            const copy = await studioApi.duplicate(projectId, snapshot, title, draft.language)
+            const title = Array.from([t('studio.remix.title'), length, draft.title].join(' · ')).slice(0, 200).join('')
+            const copy = await studioApi.duplicate(projectId, snapshot, title, draft.language, copySession)
             navigate(`/project/${projectId}/studio/${copy.id}`)
           }}
         />
