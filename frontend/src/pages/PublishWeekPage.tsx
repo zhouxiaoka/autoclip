@@ -2,6 +2,7 @@ import i18n, { getLocale, t } from '../i18n'
 import { useTranslation } from 'react-i18next'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { Select } from 'antd'
 import { projectApi } from '../services/api'
 import { Btn, Icon, ProgressLine, Row, StatusDot } from '../ui'
 import { openExternalLink } from '../utils/externalLinks'
@@ -439,18 +440,18 @@ const PublishWeekPage: React.FC = () => {
             </Row>
             {platforms.includes('bilibili') && (
               <Row label={t("视频分区")} hint={t("publish.bili.partition_hint")}>
-                <select
-                  className="ac-input"
+                <Select
+                  className="ac-cal-select"
+                  popupClassName="ac-cal-select-popup"
+                  popupMatchSelectWidth={false}
                   style={{ width: 220 }}
                   aria-label={t("视频分区")}
                   value={biliTid}
                   disabled={running}
-                  onChange={(e) => setBiliTid(Number(e.target.value) || 21)}
-                >
-                  {biliPartitions.map((item) => (
-                    <option key={item.tid} value={item.tid}>{item.name}</option>
-                  ))}
-                </select>
+                  suffixIcon={<Icon.ChevronDown size={14} />}
+                  onChange={(val) => setBiliTid(Number(val) || 21)}
+                  options={biliPartitions.map((item) => ({ value: item.tid, label: item.name }))}
+                />
               </Row>
             )}
             {needsTiktokConsent && (

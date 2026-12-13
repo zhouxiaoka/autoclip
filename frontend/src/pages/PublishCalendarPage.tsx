@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Select } from 'antd'
+import { LeftOutlined, RightOutlined } from '@ant-design/icons'
+import { Icon } from '../ui'
 import PublishDetailDrawer from '../features/publish/PublishDetailDrawer'
 import { publishRecordsApi, type UnifiedPublishRecord } from '../publish/publishRecordsApi'
 import { platformLabel, readApiDetail } from '../publish/uploadPost'
@@ -236,49 +239,61 @@ export default function PublishCalendarPage() {
 
       <div className="ac-cal-toolbar">
         <div className="ac-cal-filters">
-          <select
+          <Select
             className="ac-cal-select"
+            popupClassName="ac-cal-select-popup"
+            popupMatchSelectWidth={false}
             aria-label={t('publish.calendar.filter_project')}
             value={projectFilter}
-            onChange={(e) => setProjectFilter(e.target.value)}
-          >
-            <option value="">{t('publish.calendar.all_projects')}</option>
-            {projects.map(([pid, name]) => (
-              <option key={pid} value={pid}>{name}</option>
-            ))}
-          </select>
-          <select
+            onChange={(val) => setProjectFilter(val ?? '')}
+            suffixIcon={<Icon.ChevronDown size={14} />}
+            options={[
+              { value: '', label: t('publish.calendar.all_projects') },
+              ...projects.map(([pid, name]) => ({ value: pid, label: name })),
+            ]}
+          />
+          <Select
             className="ac-cal-select"
+            popupClassName="ac-cal-select-popup"
+            popupMatchSelectWidth={false}
             aria-label={t('publish.calendar.filter_platform')}
             value={platformFilter}
-            onChange={(e) => setPlatformFilter(e.target.value)}
-          >
-            <option value="">{t('publish.calendar.all_platforms')}</option>
-            {Object.keys(PLATFORM_ABBR).map((plat) => (
-              <option key={plat} value={plat}>{platformLabel(plat)}</option>
-            ))}
-          </select>
-          <select
+            onChange={(val) => setPlatformFilter(val ?? '')}
+            suffixIcon={<Icon.ChevronDown size={14} />}
+            options={[
+              { value: '', label: t('publish.calendar.all_platforms') },
+              ...Object.keys(PLATFORM_ABBR).map((plat) => ({ value: plat, label: platformLabel(plat) })),
+            ]}
+          />
+          <Select
             className="ac-cal-select"
+            popupClassName="ac-cal-select-popup"
+            popupMatchSelectWidth={false}
             aria-label={t('publish.calendar.filter_status')}
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-          >
-            <option value="">{t('publish.calendar.all_statuses')}</option>
-            <option value="completed">{t('publish.calendar.status_completed')}</option>
-            <option value="scheduled">{t('publish.calendar.status_scheduled')}</option>
-            <option value="partial">{t('publish.calendar.status_partial')}</option>
-            <option value="failed">{t('publish.calendar.status_failed')}</option>
-            <option value="cancelled">{t('publish.calendar.status_cancelled')}</option>
-          </select>
+            onChange={(val) => setStatusFilter(val ?? '')}
+            suffixIcon={<Icon.ChevronDown size={14} />}
+            options={[
+              { value: '', label: t('publish.calendar.all_statuses') },
+              { value: 'completed', label: t('publish.calendar.status_completed') },
+              { value: 'scheduled', label: t('publish.calendar.status_scheduled') },
+              { value: 'partial', label: t('publish.calendar.status_partial') },
+              { value: 'failed', label: t('publish.calendar.status_failed') },
+              { value: 'cancelled', label: t('publish.calendar.status_cancelled') },
+            ]}
+          />
         </div>
 
         <div className="ac-cal-nav">
           {view !== 'list' && (
             <>
-              <button type="button" className="ac-cal-btn" onClick={() => stepPeriod(-1)} aria-label="prev">◀</button>
+              <button type="button" className="ac-cal-btn ac-cal-btn--icon" onClick={() => stepPeriod(-1)} aria-label="prev">
+                <LeftOutlined />
+              </button>
               <span className="ac-cal-month-label">{periodLabel}</span>
-              <button type="button" className="ac-cal-btn" onClick={() => stepPeriod(1)} aria-label="next">▶</button>
+              <button type="button" className="ac-cal-btn ac-cal-btn--icon" onClick={() => stepPeriod(1)} aria-label="next">
+                <RightOutlined />
+              </button>
               <button type="button" className="ac-cal-btn" onClick={() => setAnchor(new Date())}>
                 {t('publish.calendar.today')}
               </button>
