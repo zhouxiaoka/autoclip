@@ -18,8 +18,15 @@ logger = logging.getLogger(__name__)
 
 MAX_AUTO_RESUME_ATTEMPTS = 1
 MAX_AUTO_RESUME_PROJECTS = 2
+# Intentional user quits are never auto-resumed; app updates ARE auto-resumed cleanly.
 _AUTO_RESUME_SKIP_REASONS = frozenset({'user_quit'})
+NON_CRASH_RESTART_REASONS = frozenset({'user_quit', 'update'})
 _KEY_SAFE_RE = re.compile(r'[^A-Za-z0-9_.:-]+')
+
+
+def is_non_crash_restart(reason: str | None) -> bool:
+    """True when a restart was triggered by an explicit user quit or app update rather than a crash."""
+    return str(reason or '').strip().lower() in NON_CRASH_RESTART_REASONS
 
 
 def reconcile_interrupted_projects(session_factory=None) -> list[str]:

@@ -401,8 +401,8 @@ def start_prepare():
     def run():
         try:
             _prepare()
-        except Exception:
-            logger.exception('SenseVoice preparation failed')
+        except Exception as exc:
+            logger.warning('SenseVoice preparation failed: %s: %s', type(exc).__name__, exc)
         finally:
             lock.__exit__(None, None, None)
     try:

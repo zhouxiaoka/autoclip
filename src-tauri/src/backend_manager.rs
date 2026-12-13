@@ -1101,22 +1101,28 @@ impl BackendManager {
             MAX_CONSECUTIVE_HEALTH_FAILURES,
         );
         let mut last_wall_tick = SystemTime::now();
+        let mut last_mono_tick = std::time::Instant::now();
         loop {
             thread::sleep(HEALTH_CHECK_INTERVAL);
             if launch_replaced(&generation, launch_generation) {
                 break;
             }
-            if let Ok(wall_elapsed) = last_wall_tick.elapsed() {
-                if detect_wake_jump(wall_elapsed, HEALTH_CHECK_INTERVAL, HEALTH_WAKE_JUMP_THRESHOLD) {
-                    eprintln!(
-                        "检测到系统休眠唤醒（间隔 {}s），重置健康检查计数并进入 {}s 唤醒宽限期",
-                        wall_elapsed.as_secs(),
-                        HEALTH_WAKE_GRACE_PERIOD.as_secs()
-                    );
-                    health_state.note_system_wake(std::time::Instant::now(), HEALTH_WAKE_GRACE_PERIOD);
-                }
+            let wall_jump = last_wall_tick
+                .elapsed()
+                .ok()
+                .filter(|d| detect_wake_jump(*d, HEALTH_CHECK_INTERVAL, HEALTH_WAKE_JUMP_THRESHOLD));
+            let mono_jump = Some(last_mono_tick.elapsed())
+                .filter(|d| detect_wake_jump(*d, HEALTH_CHECK_INTERVAL, HEALTH_WAKE_JUMP_THRESHOLD));
+            if let Some(elapsed) = wall_jump.or(mono_jump) {
+                eprintln!(
+                    "检测到系统休眠唤醒（间隔 {}s），重置健康检查计数并进入 {}s 唤醒宽限期",
+                    elapsed.as_secs(),
+                    HEALTH_WAKE_GRACE_PERIOD.as_secs()
+                );
+                health_state.note_system_wake(std::time::Instant::now(), HEALTH_WAKE_GRACE_PERIOD);
             }
             last_wall_tick = SystemTime::now();
+            last_mono_tick = std::time::Instant::now();
 
             // 检查状态
             let (should_continue, port) = {
@@ -1164,28 +1170,31 @@ impl BackendManager {
                     health_state.record_success();
                     crash_restarts.store(0, Ordering::SeqCst);
                     last_wall_tick = SystemTime::now();
+                    last_mono_tick = std::time::Instant::now();
                     continue;
                 }
-                if let Ok(probe_wall_elapsed) = last_wall_tick.elapsed() {
-                    if detect_wake_jump(
-                        probe_wall_elapsed,
-                        HEALTH_CHECK_TIMEOUT,
-                        HEALTH_WAKE_JUMP_THRESHOLD,
-                    ) {
-                        eprintln!(
-                            "健康探测期间检测到系统休眠唤醒（间隔 {}s），重置计数并进入 {}s 唤醒宽限期",
-                            probe_wall_elapsed.as_secs(),
-                            HEALTH_WAKE_GRACE_PERIOD.as_secs()
-                        );
-                        health_state.note_system_wake(
-                            std::time::Instant::now(),
-                            HEALTH_WAKE_GRACE_PERIOD,
-                        );
-                        last_wall_tick = SystemTime::now();
-                        continue;
-                    }
+                let probe_wall_jump = last_wall_tick
+                    .elapsed()
+                    .ok()
+                    .filter(|d| detect_wake_jump(*d, HEALTH_CHECK_TIMEOUT, HEALTH_WAKE_JUMP_THRESHOLD));
+                let probe_mono_jump = Some(last_mono_tick.elapsed())
+                    .filter(|d| detect_wake_jump(*d, HEALTH_CHECK_TIMEOUT, HEALTH_WAKE_JUMP_THRESHOLD));
+                if let Some(elapsed) = probe_wall_jump.or(probe_mono_jump) {
+                    eprintln!(
+                        "健康探测期间检测到系统休眠唤醒（间隔 {}s），重置计数并进入 {}s 唤醒宽限期",
+                        elapsed.as_secs(),
+                        HEALTH_WAKE_GRACE_PERIOD.as_secs()
+                    );
+                    health_state.note_system_wake(
+                        std::time::Instant::now(),
+                        HEALTH_WAKE_GRACE_PERIOD,
+                    );
+                    last_wall_tick = SystemTime::now();
+                    last_mono_tick = std::time::Instant::now();
+                    continue;
                 }
                 last_wall_tick = SystemTime::now();
+                last_mono_tick = std::time::Instant::now();
                 match health_state.record_failure(std::time::Instant::now()) {
                     HealthFailureAction::WaitStartupGrace => {
                         eprintln!(
@@ -1244,6 +1253,8 @@ impl BackendManager {
                                 let _ = record_crash_exit(dir, &instance_id, WATCHDOG_TIMEOUT_MARKER);
                             } else if let Some(st) = exit_status.as_ref() {
                                 let _ = record_crash_exit(dir, &instance_id, &crash_marker_text(st));
+                            } else {
+                                let _ = record_crash_exit(dir, &instance_id, "exit:handle_lost");
                             }
                         }
                         let (reason, summary) = if unresponsive_failure {
@@ -1270,6 +1281,8 @@ impl BackendManager {
                             let _ = record_crash_exit(dir, &instance_id, WATCHDOG_TIMEOUT_MARKER);
                         } else if let Some(st) = exit_status.as_ref() {
                             let _ = record_crash_exit(dir, &instance_id, &crash_marker_text(st));
+                        } else {
+                            let _ = record_crash_exit(dir, &instance_id, "exit:handle_lost");
                         }
                     }
                 }
