@@ -37,6 +37,44 @@ export interface ListRecordsParams {
   to?: string
 }
 
+export interface BatchScheduleItemInput {
+  project_id: string
+  clip_id: string
+  output_variant_id?: string | null
+  channel: string
+  platforms: string[]
+  visibility: 'private' | 'public'
+  scheduled_date?: string | null
+  timezone?: string | null
+  title?: string | null
+  description?: string | null
+  preset?: string | null
+  user?: string | null
+  aspect?: string | null
+  tiktok_consent?: boolean
+  tid?: number | null
+}
+
+export interface BatchScheduleResponse {
+  ok: boolean
+  batch_id: string
+  status: string
+  total: number
+  completed?: number
+  failed?: number
+  items?: Array<{
+    index: number
+    project_id: string
+    clip_id: string
+    output_variant_id?: string | null
+    channel: string
+    platforms: string[]
+    scheduled_date?: string | null
+    status: string
+    error?: string | null
+  }>
+}
+
 export const publishRecordsApi = {
   list: (params?: ListRecordsParams) =>
     api.get('/publish/records', { params }) as Promise<{ records: UnifiedPublishRecord[]; total: number }>,
@@ -62,4 +100,10 @@ export const publishRecordsApi = {
     api.delete(`/publish/records/${encodeURIComponent(recordId)}`, {
       params: projectId ? { project_id: projectId } : undefined,
     }) as Promise<{ ok: boolean; record_id?: string; status: string }>,
+
+  batchSchedule: (items: BatchScheduleItemInput[]) =>
+    api.post('/publish/batch-schedule', { items }) as Promise<BatchScheduleResponse>,
+
+  batchScheduleStatus: (batchId: string) =>
+    api.get(`/publish/batch-schedule/${encodeURIComponent(batchId)}`) as Promise<BatchScheduleResponse>,
 }

@@ -14,6 +14,7 @@ import {
   type AuthDialogTarget,
 } from '../publish/PlatformConnectors'
 import { platformLabel, unsupportedPrivatePlatforms, type PublishVisibility } from '../publish/uploadPost'
+import { validatePublishDraft } from '../publish/publishCapabilities'
 import { PUBLISHABLE_CATALOG, defaultWhen } from '../features/publish/publishHelpers'
 import StudioPublishLink from '../features/publish/StudioPublishLink'
 import { usePublishConnectors } from '../features/publish/usePublishConnectors'
@@ -31,7 +32,7 @@ export default function PublishClipPage() {
   return <PublishClip key={`${projectId}/${clipId}${search}`} projectId={projectId} clipId={clipId} search={search} />
 }
 
-export function PublishClip({ projectId, clipId, search, preparedPost }: { projectId: string; clipId: string; search: string; preparedPost?: PostCopy }) {
+export function PublishClip({ projectId, clipId, search, preparedPost, aspect }: { projectId: string; clipId: string; search: string; preparedPost?: PostCopy; aspect?: string }) {
   const embedded = !!preparedPost
   useTranslation()
   const studioJobId = /^studio-[a-f0-9]{32}$/.test(clipId) ? clipId.slice(7) : null
@@ -102,8 +103,20 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
     setError,
   })
 
+  const preflight = validatePublishDraft({
+    platforms: connectors.selected,
+    visibility,
+    when,
+    scheduledAt: when === 'later' ? whenValue : null,
+    title,
+    aspect,
+    tiktokConsent,
+    bskyConfigured: connectors.bskyConfigured,
+    zernioPlatforms: connectors.zernioPlatforms,
+    capabilities: connectors.capabilities,
+  })
   const longYoutube = connectors.selected.includes('youtube') && title.trim().length > 100
-  const needsTiktokConsent = connectors.selected.includes('tiktok') && connectors.zernioPlatforms.includes('tiktok')
+  const needsTiktokConsent = preflight.needsTiktokConsent
   const hasPublicOnlySelected = connectors.selected.some((p) =>
     p === 'bluesky'
     || (connectors.zernioPlatforms.includes(p) && p !== 'youtube' && p !== 'tiktok'),
@@ -114,6 +127,11 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
   const privateBlocksUnsupported =
     visibility === 'private'
     && (connectors.selected.includes('x') || unsupportedPrivatePlatforms(upSelected).length > 0)
+  const hasPreflightAlert =
+    preflight.privacyBlockedPlatforms.length > 0
+    || preflight.scheduleUnsupportedPlatforms.length > 0
+    || preflight.scheduleTooSoonPlatforms.length > 0
+    || preflight.scheduleTooFarPlatforms.length > 0
   const showMedia = !connectors.loading && coverState.targetConfirmed && !!clipId
 
   const loadingState = (connectors.loading || (!embedded && coverState.target === 'checking')) && (
@@ -286,6 +304,63 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
           {t('成片跟着账号走：有竖屏账号就渲成 9:16，只发 B 站时按横屏，只有横屏海外账号时按原画。')}
         </p>
       )}
+      {connectors.ready && hasPreflightAlert && (
+        <div className="publish-preflight-alert" role="alert">
+          {preflight.privacyBlockedPlatforms.length > 0 && (
+            <div className="publish-preflight-item">
+              <p>
+                {t('publish.composer.private_blocked', {
+                  platforms: preflight.privacyBlockedPlatforms.map(platformLabel).join(' · '),
+                })}
+              </p>
+              <div className="publish-preflight-actions">
+                <Btn
+                  size="sm"
+                  disabled={execution.busy}
+                  onClick={() => connectors.removePlatforms(preflight.privacyBlockedPlatforms)}
+                >
+                  {t('publish.composer.remove_unsupported')}
+                </Btn>
+                <Btn
+                  size="sm"
+                  variant="cta"
+                  disabled={execution.busy}
+                  onClick={() => setVisibility('public')}
+                >
+                  {t('publish.composer.switch_public')}
+                </Btn>
+              </div>
+            </div>
+          )}
+          {preflight.scheduleUnsupportedPlatforms.length > 0 && (
+            <div className="publish-preflight-item">
+              <p>
+                {t('publish.composer.schedule_unsupported', {
+                  platforms: preflight.scheduleUnsupportedPlatforms.map(platformLabel).join(' · '),
+                })}
+              </p>
+            </div>
+          )}
+          {preflight.scheduleTooSoonPlatforms.length > 0 && (
+            <div className="publish-preflight-item">
+              <p>
+                {t('publish.composer.schedule_too_soon', {
+                  platforms: preflight.scheduleTooSoonPlatforms.map((item) => platformLabel(item.platform)).join(' · '),
+                })}
+              </p>
+            </div>
+          )}
+          {preflight.scheduleTooFarPlatforms.length > 0 && (
+            <div className="publish-preflight-item">
+              <p>
+                {t('publish.composer.schedule_too_far', {
+                  platforms: preflight.scheduleTooFarPlatforms.map((item) => platformLabel(item.platform)).join(' · '),
+                })}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
       <PublishStatusSection
         ready={connectors.ready}
         busy={execution.busy}
@@ -293,6 +368,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
         targetConfirmed={coverState.targetConfirmed}
         selectedCount={connectors.selected.length}
         submitBlocked={privateBlocksUnsupported}
+        preflightBlocked={!preflight.ok}
         when={when}
         phase={execution.phase}
         percent={execution.percent}
@@ -304,6 +380,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
         onPublish={() => void execution.publish()}
         onRetryPending={() => void execution.checkPendingStatus()}
         onViewHistory={() => navigate(`/project/${projectId}/publish`)}
+        onViewCalendar={() => navigate(`/calendar?project_id=${encodeURIComponent(projectId)}`)}
       />
       <PlatformAuthDialog
         open={authDialogTarget !== null}

@@ -1,5 +1,6 @@
 import api from '../services/api'
 import type { BilibiliPartition } from './bilibiliApi'
+import type { CapabilityRegistry } from './publishCapabilities'
 import type { PlatformResult, UploadPostProfile } from './uploadPostApi'
 
 export type ConnectorMode = 'direct' | 'overseas_gateway' | 'local_launcher'
@@ -30,6 +31,7 @@ export interface ConnectorsOverview {
   connected_strategy_ids: string[]
   overseas_preferred: 'zernio' | 'upload_post'
   platforms: PlatformConnectorCard[]
+  capabilities?: CapabilityRegistry
   channels: {
     bilibili: {
       configured: boolean
