@@ -47,9 +47,14 @@ def _setup_publish_env(monkeypatch, tmp_path: Path):
 
 
 @pytest.mark.parametrize("scheduled_date", [None, "2026-12-20T09:00:00"])
-@pytest.mark.parametrize("platforms", [["x"], ["twitter"], ["youtube", "x"]])
-def test_publish_clip_blocks_private_x_with_zero_outbound_requests(monkeypatch, tmp_path: Path, scheduled_date, platforms):
-    """private + [x] and private + [youtube, x] MUST be rejected (instant & scheduled) with 0 outbound HTTP calls."""
+@pytest.mark.parametrize(
+    "platforms",
+    [["x"], ["twitter"], ["youtube", "x"], ["instagram"], ["linkedin"], ["threads"], ["youtube", "instagram"]],
+)
+def test_publish_clip_blocks_private_unsupported_platforms_with_zero_outbound_requests(
+    monkeypatch, tmp_path: Path, scheduled_date, platforms
+):
+    """Fail-closed: ANY private submission containing non-private-capable platforms (X, Instagram, LinkedIn, Threads...) MUST be blocked with 0 outbound HTTP calls."""
     cfg = _setup_publish_env(monkeypatch, tmp_path)
     sess = _RecordingSession()
     req = up.PublishRequest(
@@ -93,14 +98,37 @@ def test_publish_clip_allows_private_youtube_and_sends_privacy_status(monkeypatc
 
 
 @pytest.mark.parametrize("scheduled_date", [None, "2026-12-20T09:00:00"])
-def test_publish_clip_allows_public_x_normally(monkeypatch, tmp_path: Path, scheduled_date):
-    """public + [x] MUST pass normally (instant & scheduled) with no privacyStatus leak."""
+def test_publish_clip_allows_private_youtube_and_tiktok_with_privacy_params(monkeypatch, tmp_path: Path, scheduled_date):
+    """private + [youtube, tiktok] MUST remain allowed (instant & scheduled) and send both privacy parameters."""
     cfg = _setup_publish_env(monkeypatch, tmp_path)
     sess = _RecordingSession()
     req = up.PublishRequest(
         project_id="proj-1",
         clip_id="clip-1",
-        platforms=["x"],
+        platforms=["youtube", "tiktok"],
+        user="testuser",
+        visibility="private",
+        scheduled_date=scheduled_date,
+        timezone="Asia/Shanghai" if scheduled_date else None,
+    )
+    res = up.publish_clip(req, config=cfg, session=sess)
+    assert res["ok"] is True
+    assert len(sess.calls) == 1
+    assert sess.calls[0]["data"]["platform[]"] == ["youtube", "tiktok"]
+    assert sess.calls[0]["data"]["privacyStatus"] == "private"
+    assert sess.calls[0]["data"]["privacy_level"] == "SELF_ONLY"
+
+
+@pytest.mark.parametrize("scheduled_date", [None, "2026-12-20T09:00:00"])
+@pytest.mark.parametrize("platforms", [["x"], ["instagram"]])
+def test_publish_clip_allows_public_platforms_normally(monkeypatch, tmp_path: Path, scheduled_date, platforms):
+    """public + [x] / [instagram] MUST pass normally (instant & scheduled) with no privacyStatus leak."""
+    cfg = _setup_publish_env(monkeypatch, tmp_path)
+    sess = _RecordingSession()
+    req = up.PublishRequest(
+        project_id="proj-1",
+        clip_id="clip-1",
+        platforms=platforms,
         user="testuser",
         visibility="public",
         scheduled_date=scheduled_date,
@@ -109,7 +137,7 @@ def test_publish_clip_allows_public_x_normally(monkeypatch, tmp_path: Path, sche
     res = up.publish_clip(req, config=cfg, session=sess)
     assert res["ok"] is True
     assert len(sess.calls) == 1
-    assert sess.calls[0]["data"]["platform[]"] == ["x"]
+    assert sess.calls[0]["data"]["platform[]"] == platforms
     assert "privacyStatus" not in sess.calls[0]["data"]
 
 

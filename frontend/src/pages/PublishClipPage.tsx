@@ -13,7 +13,7 @@ import {
   PlatformConnectorsDialog,
   type AuthDialogTarget,
 } from '../publish/PlatformConnectors'
-import { platformLabel, type PublishVisibility } from '../publish/uploadPost'
+import { platformLabel, unsupportedPrivatePlatforms, type PublishVisibility } from '../publish/uploadPost'
 import { PUBLISHABLE_CATALOG, defaultWhen } from '../features/publish/publishHelpers'
 import StudioPublishLink from '../features/publish/StudioPublishLink'
 import { usePublishConnectors } from '../features/publish/usePublishConnectors'
@@ -108,7 +108,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
     p === 'bluesky'
     || (connectors.zernioPlatforms.includes(p) && p !== 'youtube' && p !== 'tiktok'),
   )
-  const privateBlocksX = visibility === 'private' && connectors.selected.includes('x')
+  const privateBlocksUnsupported = visibility === 'private' && unsupportedPrivatePlatforms(connectors.selected).length > 0
   const showMedia = !connectors.loading && coverState.targetConfirmed && !!clipId
 
   const loadingState = (connectors.loading || (!embedded && coverState.target === 'checking')) && (
@@ -196,12 +196,12 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
             )}
             <Row
               label={t('可见范围')}
-              hint={privateBlocksX ? t('publish.private_x_blocked') : (hasPublicOnlySelected ? t('publish.connectors.public_only_hint') : t('默认先发到自己看得到的地方。公开会直接出现在账号上。'))}
+              hint={privateBlocksUnsupported ? t('publish.private_x_blocked') : (hasPublicOnlySelected ? t('publish.connectors.public_only_hint') : t('默认先发到自己看得到的地方。公开会直接出现在账号上。'))}
             >
               <Segmented size="sm" ariaLabel={t('可见范围')} value={visibility} onChange={setVisibility}
                 options={[{ value: 'private', label: t('仅自己') }, { value: 'public', label: t('公开') }]} />
             </Row>
-            {privateBlocksX && (
+            {privateBlocksUnsupported && (
               <p role="alert" style={{ marginTop: 8, color: 'var(--ac-error)', fontSize: 13 }}>
                 {t('publish.private_x_blocked')}
               </p>
@@ -287,7 +287,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
         savingFile={execution.savingFile}
         targetConfirmed={coverState.targetConfirmed}
         selectedCount={connectors.selected.length}
-        submitBlocked={privateBlocksX}
+        submitBlocked={privateBlocksUnsupported}
         when={when}
         phase={execution.phase}
         percent={execution.percent}

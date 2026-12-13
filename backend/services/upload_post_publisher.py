@@ -258,11 +258,15 @@ class PublishRequest:
 
 
 PRIVATE_CAPABLE_PLATFORMS = frozenset({"youtube", "tiktok"})
-PRIVATE_UNSUPPORTED_ERROR_CODE = "private_publish_unsupported_for_x"
-PRIVATE_X_BLOCKED_MESSAGE = (
-    "X（Twitter）不支持私密发布（仅自己可见）。为避免误将视频公开发布到 X，"
-    "已拦截本次提交：请先取消勾选 X，或明确改选「公开」后再发布。"
-)
+PRIVATE_UNSUPPORTED_ERROR_CODE = "private_publish_unsupported"
+
+
+def _private_unsupported_message(unsupported: list[str]) -> str:
+    names = ", ".join(unsupported)
+    return (
+        f"{names} 不支持私密发布（仅自己可见）。为避免误将视频公开发布，"
+        f"已拦截本次提交：请先取消勾选 {names}，或明确改选「公开」后再发布。"
+    )
 
 
 def is_private_request(visibility: str | None = None, extra: dict[str, Any] | None = None) -> bool:
@@ -286,18 +290,20 @@ def validate_privacy_targets(
     visibility: str | None = None,
     extra: dict[str, Any] | None = None,
 ) -> None:
-    """Fail-closed guard: block any private Upload-Post submission targeting X (Twitter)."""
+    """Fail-closed guard: block any private Upload-Post submission targeting platforms without private support."""
     if not is_private_request(visibility, extra):
         return
     normalized = normalize_platforms(platforms)
-    if "x" in normalized:
+    unsupported = [p for p in normalized if p not in PRIVATE_CAPABLE_PLATFORMS]
+    if unsupported:
+        msg = _private_unsupported_message(unsupported)
         raise UploadPostError(
-            PRIVATE_X_BLOCKED_MESSAGE,
+            msg,
             status_code=400,
             payload={
                 "code": PRIVATE_UNSUPPORTED_ERROR_CODE,
-                "message": PRIVATE_X_BLOCKED_MESSAGE,
-                "unsupported_platforms": ["x"],
+                "message": msg,
+                "unsupported_platforms": unsupported,
             },
         )
 

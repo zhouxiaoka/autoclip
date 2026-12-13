@@ -5,7 +5,7 @@ import { t } from '../../i18n'
 import { projectApi } from '../../services/api'
 import { bilibiliApi, type BilibiliJobView } from '../../publish/bilibiliApi'
 import { connectorsApi, type BlueskyPublishJobView, type ZernioPublishJobView } from '../../publish/connectorsApi'
-import { buildSchedule, privateExtra, readApiDetail, renderPreset, type PublishVisibility } from '../../publish/uploadPost'
+import { buildSchedule, privateExtra, readApiDetail, renderPreset, unsupportedPrivatePlatforms, type PublishVisibility } from '../../publish/uploadPost'
 import { uploadPostApi, type PlatformResult, type PublishJobView } from '../../publish/uploadPostApi'
 import { type PublishPhase, type SettledOutcome, type Track, settleJob, sleep } from './publishHelpers'
 
@@ -276,7 +276,7 @@ export function usePublishExecution({
       }
     }
     if (upTargets.length && runId.current === session) {
-      if (visibility === 'private' && upTargets.includes('x')) {
+      if (visibility === 'private' && unsupportedPrivatePlatforms(upTargets).length > 0) {
         setError(t('publish.private_x_blocked'))
         setPhase('failed')
         return

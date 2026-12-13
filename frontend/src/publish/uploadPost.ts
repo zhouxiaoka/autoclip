@@ -56,6 +56,13 @@ export function defaultPlatforms(connected: string[]): string[] {
   return vertical.length ? vertical : connected.slice()
 }
 
+export const PRIVATE_CAPABLE_PLATFORMS = new Set(['youtube', 'tiktok', 'bilibili'])
+
+/** 返回在「仅自己」模式下不支持私密发布的平台列表（Fail-Closed 白名单校验）。 */
+export function unsupportedPrivatePlatforms(platforms: string[]): string[] {
+  return platforms.filter((p) => !PRIVATE_CAPABLE_PLATFORMS.has(p))
+}
+
 /**
  * 「仅自己」只带文档里约定的字段：TikTok privacy_level=SELF_ONLY，YouTube privacyStatus=private。
  * 公开不附加字段，避免把无关平台的私密参数一并送出去。
