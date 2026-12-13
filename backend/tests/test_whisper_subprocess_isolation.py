@@ -304,3 +304,55 @@ def test_whisper_subprocess_model_load_outside_transcription_deadline_and_synthe
     assert res == out
     assert probe_paused_states == [True]
     assert adopted == [42.0]
+
+
+def test_whisper_subprocess_caps_openmp_threads_accepts_heartbeat_and_logs_stderr_tail(tmp_path, monkeypatch, caplog):
+    """Worker env bounds OMP/MKL/OPENBLAS/CT2 threads, handles heartbeat IPC, and logs stderr tail at WARNING."""
+    import logging
+
+    video, out = _setup_whisper_env(tmp_path, monkeypatch)
+    seen_env: dict[str, str] = {}
+
+    def fake_spawn(cmd, *, env, stderr_file=None):
+        seen_env.update(env)
+        if stderr_file is not None:
+            stderr_file.write(b"CTranslate2 native abort: 0xC0000005\n")
+            stderr_file.flush()
+        return _FakePopen(
+            stdout_lines=[json.dumps({"type": "heartbeat"}) + "\n"],
+            returncode=-11,
+        )
+
+    monkeypatch.setattr(speech_recognizer, "_spawn_whisper_worker", fake_spawn)
+    with caplog.at_level(logging.WARNING, logger="backend.utils.speech_recognizer"):
+        with pytest.raises(SpeechRecognitionError, match="意外退出"):
+            _recognizer()._generate_subtitle_whisper_local(video, out, SpeechRecognitionConfig())
+
+    for var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "CT2_NUM_THREADS"):
+        assert var in seen_env and int(seen_env[var]) >= 1
+    assert any("0xC0000005" in r.getMessage() and r.levelno == logging.WARNING for r in caplog.records)
+    assert not any(r.levelno >= logging.ERROR for r in caplog.records)
+
+
+def test_spawn_whisper_worker_sets_below_normal_priority_on_windows(monkeypatch):
+    """On Windows, whisper worker launches with BELOW_NORMAL_PRIORITY_CLASS so /health never starves."""
+    from backend.utils.speech_parts import whisper_clock
+
+    captured: dict = {}
+
+    class _DummyProc:
+        pid = 1234
+
+    def fake_popen(cmd, **kwargs):
+        captured.update(kwargs)
+        return _DummyProc()
+
+    monkeypatch.setattr(whisper_clock.os, "name", "nt")
+    monkeypatch.setattr(whisper_clock.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr("backend.services.child_guard.track", lambda p, _label: p)
+    monkeypatch.setattr("backend.services.child_guard.popen_kwargs", lambda: {})
+
+    whisper_clock._spawn_whisper_worker(["python", "whisper_worker.py"], env={"A": "1"})
+    flags = captured.get("creationflags", 0)
+    assert flags & 0x00004000, f"expected BELOW_NORMAL_PRIORITY_CLASS in {flags:#x}"
+

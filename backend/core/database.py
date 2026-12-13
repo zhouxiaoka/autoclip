@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from sqlalchemy import create_engine, event
 from sqlalchemy.exc import OperationalError as SAOperationalError
 from sqlalchemy.orm import sessionmaker, Session
-from sqlalchemy.pool import StaticPool, NullPool
+from sqlalchemy.pool import StaticPool, QueuePool
 from sqlalchemy.engine import make_url
 from typing import Generator
 from backend.models.base import Base
@@ -38,7 +38,17 @@ def is_memory_sqlite(database_url: str) -> bool:
 
 
 def sqlite_engine_kwargs(database_url: str) -> dict:
-    return {'poolclass': StaticPool if is_memory_sqlite(database_url) else NullPool}
+    if is_memory_sqlite(database_url):
+        return {'poolclass': StaticPool}
+    # Bounded short-lived QueuePool avoids per-query handle open/close churn under Windows
+    # Defender (disk i/o error / AM) while keeping connection count tightly capped.
+    return {
+        'poolclass': QueuePool,
+        'pool_size': 4,
+        'max_overflow': 8,
+        'pool_timeout': 15,
+        'pool_recycle': 300,
+    }
 
 
 # File-backed databases use separate connections; in-memory databases keep one.
@@ -58,37 +68,48 @@ def create_database_engine(database_url):
         wal_lock = threading.Lock()
         wal_initialized = {'done': False}
 
+        def _ensure_wal(dbapi_connection):
+            if wal_initialized['done']:
+                return
+            with wal_lock:
+                if wal_initialized['done']:
+                    return
+                cursor = dbapi_connection.cursor()
+                try:
+                    cursor.execute('PRAGMA busy_timeout=0')
+                    row = cursor.execute('PRAGMA journal_mode').fetchone()
+                    mode = row[0] if row else ''
+                    if str(mode).lower() != 'wal':
+                        wal_row = cursor.execute('PRAGMA journal_mode=WAL').fetchone()
+                        if wal_row and str(wal_row[0]).lower() == 'wal':
+                            wal_initialized['done'] = True
+                    else:
+                        wal_initialized['done'] = True
+                except sqlite3.OperationalError as error:
+                    # Windows transient lock / IO / sharing errors must not fail the request
+                    # when initializing optional WAL mode (PYTHON-FASTAPI-1C / -81).
+                    code = getattr(error, 'sqlite_errorcode', 0) & 0xff
+                    logging.getLogger(__name__).info('SQLite WAL initialization deferred (code=%s)', code)
+                finally:
+                    try:
+                        cursor.execute('PRAGMA busy_timeout=30000')
+                    except sqlite3.OperationalError:
+                        pass
+                    cursor.close()
+
         @event.listens_for(database_engine, 'connect')
         def sqlite_pragmas(dbapi_connection, _record):
             cursor = dbapi_connection.cursor()
             try:
-                # Apply busy_timeout first so normal queries never race on NullPool connects.
                 cursor.execute('PRAGMA busy_timeout=30000')
-                if not wal_initialized['done']:
-                    with wal_lock:
-                        if not wal_initialized['done']:
-                            try:
-                                cursor.execute('PRAGMA busy_timeout=0')
-                                row = cursor.execute('PRAGMA journal_mode').fetchone()
-                                mode = row[0] if row else ''
-                                if str(mode).lower() != 'wal':
-                                    wal_row = cursor.execute('PRAGMA journal_mode=WAL').fetchone()
-                                    if wal_row and str(wal_row[0]).lower() == 'wal':
-                                        wal_initialized['done'] = True
-                                else:
-                                    wal_initialized['done'] = True
-                            except sqlite3.OperationalError as error:
-                                # Windows transient lock / IO / sharing errors must not fail the request
-                                # when initializing optional WAL mode (PYTHON-FASTAPI-1C / -81).
-                                code = getattr(error, 'sqlite_errorcode', 0) & 0xff
-                                logging.getLogger(__name__).info('SQLite WAL initialization deferred (code=%s)', code)
-                            finally:
-                                try:
-                                    cursor.execute('PRAGMA busy_timeout=30000')
-                                except sqlite3.OperationalError:
-                                    pass
             finally:
                 cursor.close()
+            _ensure_wal(dbapi_connection)
+
+        @event.listens_for(database_engine, 'checkout')
+        def sqlite_checkout_wal(dbapi_connection, _record, _proxy):
+            if not wal_initialized['done']:
+                _ensure_wal(dbapi_connection)
     return database_engine
 
 

@@ -12,20 +12,22 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import TimeoutError as SATimeoutError
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import NullPool, QueuePool, StaticPool
+from sqlalchemy.pool import QueuePool, StaticPool
 
 from backend.core.database import is_memory_sqlite, sqlite_engine_kwargs
 
 
-def test_memory_sqlite_keeps_static_pool_file_sqlite_uses_null_pool():
+def test_memory_sqlite_keeps_static_pool_file_sqlite_uses_bounded_queue_pool():
     assert is_memory_sqlite("sqlite://")
     assert is_memory_sqlite("sqlite:///:memory:")
     assert not is_memory_sqlite("sqlite:///autoclip.db")
     assert sqlite_engine_kwargs("sqlite:///:memory:")["poolclass"] is StaticPool
     assert sqlite_engine_kwargs("sqlite://")["poolclass"] is StaticPool
     file_kwargs = sqlite_engine_kwargs("sqlite:///autoclip.db")
-    assert file_kwargs["poolclass"] is NullPool
+    assert file_kwargs["poolclass"] is QueuePool
     assert file_kwargs["poolclass"] is not StaticPool
+    assert 1 <= file_kwargs["pool_size"] <= 8
+    assert file_kwargs["pool_recycle"] > 0
 
 
 def test_configured_engine_matches_url():
@@ -37,7 +39,7 @@ def test_configured_engine_matches_url():
     if is_memory_sqlite(url):
         assert isinstance(db.engine.pool, StaticPool)
     else:
-        assert isinstance(db.engine.pool, NullPool)
+        assert isinstance(db.engine.pool, QueuePool)
         assert not isinstance(db.engine.pool, StaticPool)
 
 

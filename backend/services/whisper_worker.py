@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 import sys
+import threading
 from pathlib import Path
 
 
@@ -71,6 +72,15 @@ def main() -> int:
     rec.config = config
     rec.available_methods = {}
 
+    stop_hb = threading.Event()
+
+    def _heartbeat_loop() -> None:
+        while not stop_hb.wait(10.0):
+            _emit_event({'type': 'heartbeat'})
+
+    hb_thread = threading.Thread(target=_heartbeat_loop, name='whisper-worker-hb', daemon=True)
+    hb_thread.start()
+
     try:
         with whisper_worker_events(_emit_event), transcription_progress.reporting_raw(_emit_progress):
             rec._generate_subtitle_whisper_local(Path(args.video), Path(args.output), config)
@@ -81,6 +91,9 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001
         _write_error(error_file, describe_whisper_failure(exc))
         return 2
+    finally:
+        stop_hb.set()
+        hb_thread.join(timeout=1.0)
 
 
 if __name__ == '__main__':
