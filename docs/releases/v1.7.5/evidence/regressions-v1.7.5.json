@@ -1,0 +1,98 @@
+{
+  "version": "1.7.5",
+  "tag": "v1.7.5",
+  "commit": "37551f63f5d1f6fc879c32f0c4d005189c7bee81",
+  "build_run_id": 49132145163,
+  "verified_at": "2026-12-13T16:52:00Z",
+  "regressions": [
+    {
+      "id": "v175-macos-notarization-quarantine-spctl-stapler",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Official Pre-release DMG & APP passed codesign --deep --strict, spctl Notarized Developer ID, and xcrun stapler validate under real com.apple.quarantine without xattr -cr."
+    },
+    {
+      "id": "v175-wave6-whisper-subprocess-and-sqlite-queuepool-wal-1115",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified isolated Whisper worker hardening (Windows priority/OMP cap/heartbeat/stderr) and bounded SQLite QueuePool WAL on both installed official packages."
+    },
+    {
+      "id": "v175-wave6-p0-p1-reliability-1100-1105-1113-1114-1097",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified Wave 6 P0 4-shot, P1 live fixes, Douyin Japanese caption overlap fix, and Sentry hygiene on both installed official packages."
+    },
+    {
+      "id": "v175-gsap-offline-assets-and-automotion-v8v10-retired-1110-1117",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified legacy AutoMotion v8/v10 engines retired (-29,054 lines), gsap.min.js (72,214B) + ac-template-sdk.js packaged offline, and AutoMotionV11Engine lazy import works on both official packages."
+    },
+    {
+      "id": "v175-analysis-recovery-policy-and-shared-retry-1119",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified AnalysisRecoveryPolicy and shared LLM/vision retry helpers on both installed official packages."
+    },
+    {
+      "id": "v175-publish-unified-backend-calendar-batch-1118-1120-to-1129",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified PlatformCapabilityContract, PublishJobRunner, live HTTP 200 /api/v1/publish/records, segmented header nav, and equal-height processing/completed Home cards with cancel action on both platforms."
+    },
+    {
+      "id": "v175-x-private-publish-fail-closed-guard-1116",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified private Upload-Post submissions targeting X (Twitter) are blocked fail-closed in both unit contract and live HTTP 4xx check without touching live accounts."
+    },
+    {
+      "id": "v175-llm-concurrency-gate-shard-cache-and-persian-fa-1048-979",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified provider-scoped LLM concurrency gate, resumable ShardCache, 21-language registry, and Persian (fa) UI locale bundle."
+    },
+    {
+      "id": "v175-carryover-ts-1088-clean-video-999-labs-fail-closed-no-numpy",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified live .ts MPEG-TS import (#1088), clean-video export (#999), fail-closed Labs defaults, and zero preinstalled numpy on both official packages."
+    },
+    {
+      "id": "v175-pr976-cv2-isolation-and-zero-orphans",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified main-process cv2 isolation, PR #976 clean first-import audit (0 watchdog failures / 0 restarts / 0 ffprobe timeouts), and 0/0 orphaned processes after clean close on both platforms."
+    }
+  ]
+}
