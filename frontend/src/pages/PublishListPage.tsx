@@ -8,12 +8,13 @@ import { uploadPostApi, type PublishRecord } from '../publish/uploadPostApi'
 import BatchScheduleDrawer from '../features/publish/BatchScheduleDrawer'
 
 function formatWhen(record: PublishRecord): string {
-  const date = recordInstant(record)
-  if (!date) {
-    const raw = record.scheduled_date || record.submitted_at || ''
+  const raw = record.scheduled_date || record.submitted_at || (record as { created_at?: string }).created_at || ''
+  const date = recordInstant(record) || (raw ? new Date(raw) : null)
+  if (!date || Number.isNaN(date.getTime())) {
     return raw ? raw.replace('T', ' ').slice(0, 16) : ''
   }
-  return new Intl.DateTimeFormat(getLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(date)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 function monthTitle(year: number, month: number): string {

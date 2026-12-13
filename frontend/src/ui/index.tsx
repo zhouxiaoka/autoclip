@@ -232,8 +232,8 @@ export const Dialog: React.FC<{
       if (dialogs[dialogs.length - 1] !== dialogRef.current) return
       const dropdownOpen = !!document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
       if (e.key === 'Escape' && !dropdownOpen) {
-        e.stopImmediatePropagation()
-        e.stopPropagation()
+        e.stopImmediatePropagation?.()
+        e.stopPropagation?.()
         closeRef.current()
       }
       if (e.key !== 'Tab' || dropdownOpen) return

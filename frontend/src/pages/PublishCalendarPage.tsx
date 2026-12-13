@@ -264,7 +264,10 @@ export default function PublishCalendarPage() {
           <button
             type="button"
             className="ac-cal-btn"
-            onClick={() => setBatchOpen(true)}
+            onClick={() => {
+              selectRecord(null)
+              setBatchOpen(true)
+            }}
           >
             + {t('publish.batch.open_btn')}
           </button>

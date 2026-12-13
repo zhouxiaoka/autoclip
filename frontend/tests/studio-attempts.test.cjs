@@ -362,6 +362,15 @@ async function mount(server, override = {}) {
       setTimeout, clearTimeout, URL, URLSearchParams, AbortController, Event: window.Event, Date, Math, JSON,
       require: id => {
         if (id in external) return external[id]
+        if (id === 'antd') {
+          return {
+            Select: ({ value, onChange, options = [], ...rest }) => React.createElement(
+              'select',
+              { value, onChange: e => onChange?.(e.target.value), 'aria-label': rest['aria-label'] },
+              options.map(o => React.createElement('option', { key: o.value, value: o.value }, o.label)),
+            ),
+          }
+        }
         if (/\.css$/.test(id)) return {}
         if (id === '@event-catalog' || id === '@failure-messages' || id === '@provider-presets' || id === '@provider-quality') {
           const file = id === '@event-catalog' ? '../../backend/core/event_catalog.json'
