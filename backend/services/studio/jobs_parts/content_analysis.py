@@ -7,12 +7,29 @@ from pathlib import Path
 from backend.core import llm_usage
 from backend.core.failure_attribution import AttributedError
 from backend.core.failure_codes import UserFacingError
-from backend.core.sentry_setup import studio_error_code
 from backend.pipeline.failures import (
     AttributedPipelineFailure as ContentPipelineFailure,
 )
 from backend.services.studio.intelligence import VisionRequestError
 from backend.services.studio.jobs_parts._facade import jobs_facade
+from backend.services.studio.jobs_parts.recovery_policy import (  # noqa: F401
+    AnalysisRecoveryPolicy,
+    DEFAULT_RECOVERY_POLICY,
+    SUBTITLE_VISUAL_FALLBACK_MESSAGE,
+    _NON_RESCUABLE_SUBTITLE_ANALYZE_CODES,
+    _NON_RESCUABLE_VISUAL_CODES,
+    _RESCUABLE_SUBTITLE_ANALYZE_CODES,
+    _RESCUABLE_VISUAL_CODES,
+    _SUBTITLE_STAGE_TRANSIENT_CODES,
+    _SUBTITLE_VISUAL_FALLBACK_CODES,
+    _build_visual_local_quick_cut_drafts,
+    _can_fallback_subtitle_to_visual,
+    _can_fallback_visual_to_subtitle,
+    _filter_srt_rows_to_window,
+    _salvage_srt_local_quick_cut_drafts,
+    _should_rescue_subtitle_analyze_with_local_quick_cut,
+    _should_rescue_visual_with_local_quick_cut,
+)
 from backend.services.studio.models import Draft, Preferences, Scene
 
 logger = logging.getLogger("backend.services.studio.jobs")
@@ -274,190 +291,6 @@ def _distinct_ranges(picked, bounds):
     return [(picked[i][0], *kept[i]) for i in sorted(kept)]
 
 
-_SUBTITLE_VISUAL_FALLBACK_CODES = frozenset({
-    'transcription_empty',
-    'subtitle_setup',
-    'whisper_not_installed',
-    'whisper_install_failed',
-    'whisper_model_missing',
-    'whisper_model_failed',
-})
-
-
-_SUBTITLE_STAGE_TRANSIENT_CODES = frozenset({'provider_error', 'timeout', 'connection', 'rate_limited'})
-
-_RESCUABLE_SUBTITLE_ANALYZE_CODES = frozenset({
-    'provider_error',
-    'rate_limited',
-    'timeout',
-    'connection',
-    'invalid_response',
-    'upstream_unavailable',
-})
-
-_NON_RESCUABLE_SUBTITLE_ANALYZE_CODES = frozenset({
-    'authentication',
-    'auth_failed',
-    'invalid_key',
-    'forbidden',
-    'permission_denied',
-    'insufficient_quota',
-    'quota_exceeded',
-    'billing_required',
-    'insufficient_balance',
-    'bad_endpoint',
-    'model_not_found',
-    'llm_not_configured',
-    'cancelled',
-    'service_restarted',
-    'job_budget',
-})
-
-
-def _should_rescue_subtitle_analyze_with_local_quick_cut(error: BaseException) -> bool:
-    """W5-1: True when a subtitle-route ANALYZE failure is a transient/upstream LLM fault
-    that can cleanly salvage deterministic local_quick_cut drafts from an existing input.srt,
-    while preserving auth (401/403), billing/quota (402), config, cancellation, and budget contracts."""
-    if not isinstance(error, ContentPipelineFailure):
-        return False
-    stage = str(getattr(error, 'stage', '') or '').strip().upper()
-    if stage and stage not in ('ANALYZE', 'HIGHLIGHT', 'PRODUCTION'):
-        return False
-    direct_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
-    upstream_code = str(getattr(error, 'upstream_error_type', None) or '').strip().lower()
-    http_status = getattr(error, 'http_status', None)
-    if http_status is None:
-        attr = getattr(error, 'attribution', None)
-        if isinstance(attr, dict):
-            http_status = attr.get('http_status')
-        elif attr is not None:
-            http_status = getattr(attr, 'http_status', None)
-    if http_status in (401, 402, 403):
-        return False
-    if direct_code in _NON_RESCUABLE_SUBTITLE_ANALYZE_CODES or upstream_code in _NON_RESCUABLE_SUBTITLE_ANALYZE_CODES:
-        return False
-    try:
-        from backend.core.upstream_errors import UpstreamErrorType, classify_exception
-        classified = classify_exception(error)
-        if classified.error_type in {
-            UpstreamErrorType.INVALID_KEY,
-            UpstreamErrorType.PERMISSION_DENIED,
-            UpstreamErrorType.INSUFFICIENT_QUOTA,
-            UpstreamErrorType.BAD_ENDPOINT,
-        }:
-            return False
-    except Exception:  # noqa: BLE001
-        pass
-    return direct_code in _RESCUABLE_SUBTITLE_ANALYZE_CODES or http_status in (429, 500, 502, 503, 504)
-
-
-def _filter_srt_rows_to_window(rows: list[dict], window: dict | None) -> list[dict]:
-    """Filter parsed SRT rows to the user's selected source_window before local slicing."""
-    if not rows or not isinstance(window, dict) or window.get('end') is None:
-        return rows
-    try:
-        win_start = float(window.get('start', 0) or 0)
-        win_end = float(window['end'])
-    except (TypeError, ValueError):
-        return rows
-    if win_end <= win_start:
-        return rows
-    from backend.pipeline.quality import to_seconds
-    filtered: list[dict] = []
-    for row in rows:
-        try:
-            s = to_seconds(row.get('start_time', 0))
-            e = to_seconds(row.get('end_time', 0))
-        except Exception:  # noqa: BLE001
-            continue
-        if e <= win_start or s >= win_end:
-            continue
-        filtered.append(row)
-    return filtered
-
-
-def _salvage_srt_local_quick_cut_drafts(
-    project_id: str,
-    video,
-    prefs,
-    plan: dict,
-    source_duration: float,
-    *,
-    reason: str = 'empty_drafts',
-) -> list[dict]:
-    """Build deterministic local_quick_cut drafts from input.srt (window-aware),
-    falling back to duration-based visual local_quick_cut when SRT is absent or slices empty."""
-    _j = jobs_facade()
-    window = (plan.get('overrides') or {}).get('source_window')
-    srt_candidate = Path(video).parent / 'input.srt'
-    drafts: list[dict] = []
-    if srt_candidate.is_file():
-        try:
-            from backend.pipeline import local_fallback_slicer
-            from backend.utils.text_processor import TextProcessor
-            rows = _filter_srt_rows_to_window(TextProcessor.parse_srt(srt_candidate), window)
-            if rows:
-                fallback_clips = local_fallback_slicer.slice_locally(rows, video_path=Path(video))
-                if fallback_clips:
-                    drafts = _j._drafts_from_content_clips(
-                        project_id,
-                        fallback_clips,
-                        prefs,
-                        source_duration,
-                        window=window,
-                        origin='auto-content',
-                        include_score=True,
-                    )
-        except Exception as fb_exc:  # noqa: BLE001
-            from backend.core.job_budget import JobDurationExceeded
-            from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
-            if isinstance(fb_exc, (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted)):
-                raise
-            logger.debug('local_quick_cut SRT rescue skipped on %s (%s): %s', project_id, reason, fb_exc)
-
-    if not drafts and source_duration >= 6.0:
-        drafts = _build_visual_local_quick_cut_drafts(project_id, video, prefs, plan)
-
-    if drafts:
-        logger.warning(
-            'Subtitle route salvaged %d local_quick_cut draft(s) on %s (reason=%s)',
-            len(drafts),
-            project_id,
-            reason,
-        )
-    return drafts
-
-
-SUBTITLE_VISUAL_FALLBACK_MESSAGE = '字幕识别暂不可用，已自动切换为画面分析继续制作。'
-
-
-def _can_fallback_subtitle_to_visual(error: BaseException, plan: dict, video: Path, *, allow_content_goal: bool = False) -> bool:
-    """True when a subtitle/ASR failure can cleanly route to multimodal visual analysis instead of failing."""
-    _j = jobs_facade()
-    from backend.services.studio.planning import VISUAL_MAX_SOURCE_SEC
-    code = getattr(error, 'code', None)
-    stage = str(getattr(error, 'stage', '') or '').upper()
-    eligible_code = (
-        code in _j._SUBTITLE_VISUAL_FALLBACK_CODES
-        or (stage == 'SUBTITLE' and code in _j._SUBTITLE_STAGE_TRANSIENT_CODES)
-    )
-    if not eligible_code:
-        return False
-    analysis_mode = (plan.get('analysis_preferences') or {}).get('analysis_mode') or 'auto'
-    if analysis_mode == 'subtitle':
-        return False
-    source_duration = float(_j.intelligence._probe(video).get('duration') or 0)
-    if not (0 < source_duration <= VISUAL_MAX_SOURCE_SEC):
-        return False
-    if not _j.intelligence.source_frame_analysis_allowed():
-        return False
-    try:
-        return bool(_j.intelligence.ready())
-    except Exception as exc:  # noqa: BLE001
-        logger.debug('intelligence readiness probe failed (%s)', type(exc).__name__)
-        return False
-
-
 def _drafts_from_content_clips(
     project_id,
     clips,
@@ -557,99 +390,6 @@ def _drafts_from_content_clips(
             row[_j.SCORE_KEY] = _j._score(clip)
         drafts.append(row)
     return drafts
-
-
-def _can_fallback_visual_to_subtitle(error, video, plan) -> bool:
-    """True when a production visual failure can safely degrade to the subtitle analysis route.
-
-    Never masks cancellation, job budget exhaustion, auth/quota/bad-endpoint errors, or silent
-    videos lacking an SRT. Also requires either an existing input.srt or ready transcription.
-    """
-    _j = jobs_facade()
-    from backend.core.failure_attribution import ModelResponseInvalid
-    from backend.core.job_budget import JobDurationExceeded
-    from backend.core.project_cancellation import (
-        JobStopped,
-        ProjectDeleted,
-        ServiceRestarted,
-    )
-    from backend.core.upstream_errors import UpstreamErrorType, classify_exception
-    from backend.services.studio import readiness
-
-    if isinstance(error, (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded)):
-        return False
-    # Degrade on visual model / frame / response / truncation / rate-limit / 400 image-unsupported
-    # failures, while keeping valid empty visual results (`timeline_empty`) and bare
-    # ValueError("没有找到可用镜头") intact so silent-source diagnostics still propagate.
-    import json
-    from backend.pipeline.failures import PipelineFailure
-    _fallback_user_error_codes = {
-        'vision_unsupported',
-        'rate_limited',
-        'model_timeout',
-        'timeout',
-        'upstream_error',
-        'provider_error',
-        'model_unavailable',
-    }
-    direct_err_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
-    is_eligible_user_error = isinstance(error, UserFacingError) and direct_err_code in _fallback_user_error_codes
-    is_json_parse_value_error = isinstance(error, json.JSONDecodeError) or (
-        isinstance(error, ValueError)
-        and any(tok in str(error).lower() for tok in ('json', 'empty', 'response', 'parse'))
-    )
-    if not (
-        isinstance(
-            error,
-            (
-                VisionRequestError,
-                ModelResponseInvalid,
-                _j.intelligence.FrameExtractError,
-                TimeoutError,
-                PipelineFailure,
-            ),
-        )
-        or is_eligible_user_error
-        or is_json_parse_value_error
-    ):
-        return False
-    direct_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
-    upstream_code = str(getattr(error, 'upstream_error_type', None) or '').strip().lower()
-    code = (studio_error_code(error) or '').strip().lower()
-    non_fallback_codes = {
-        'authentication', 'invalid_key', 'forbidden', 'insufficient_quota',
-        'bad_endpoint', 'cancelled', 'service_restarted',
-    }
-    if code in non_fallback_codes or direct_code in non_fallback_codes or upstream_code in non_fallback_codes:
-        return False
-    analysis_mode = str(((plan or {}).get('analysis_preferences') or {}).get('analysis_mode') or '').strip().lower()
-    if analysis_mode == 'visual' and (upstream_code == 'provider_model_mismatch' or direct_code == 'invalid_input'):
-        return False
-    classified = classify_exception(error)
-    if classified.error_type in {
-        UpstreamErrorType.INVALID_KEY,
-        UpstreamErrorType.PERMISSION_DENIED,
-        UpstreamErrorType.INSUFFICIENT_QUOTA,
-        UpstreamErrorType.BAD_ENDPOINT,
-    }:
-        return False
-
-    has_srt = (Path(video).parent / 'input.srt').is_file()
-    if has_srt:
-        return True
-    try:
-        probed = _j.intelligence._probe(video) or {}
-    except Exception as exc:  # noqa: BLE001
-        logger.debug('audio stream probe failed (%s)', type(exc).__name__)
-        probed = {}
-    if not probed.get('audio'):
-        return False
-    try:
-        asr = readiness.transcription_check() or {}
-        return bool(asr.get('ok'))
-    except Exception as exc:  # noqa: BLE001
-        logger.debug('transcription readiness check failed (%s)', type(exc).__name__)
-        return False
 
 
 def _content_drafts(project_id, plan, video, platforms=()):
@@ -873,91 +613,6 @@ def _content_drafts(project_id, plan, video, platforms=()):
                 return rescued, [], {'rescued': True, 'fallback_origin': 'local_quick_cut'}
         raise
     return drafts, [event.model_dump() for event in events], coverage
-
-
-_NON_RESCUABLE_VISUAL_CODES = frozenset({
-    'authentication',
-    'insufficient_quota',
-    'vision_unsupported',
-    'provider_model_mismatch',
-    'invalid_input',
-    'llm_not_configured',
-    'budget_exceeded',
-})
-
-
-_RESCUABLE_VISUAL_CODES = frozenset({
-    'invalid_response',
-    'upstream_unavailable',
-    'provider_error',
-    'output_truncated',
-    'rate_limited',
-    'timeout',
-})
-
-
-def _should_rescue_visual_with_local_quick_cut(error: Exception) -> bool:
-    """Rescue transient/malformed/truncated/rate-limited/5xx vision failures with deterministic
-    local_quick_cut drafts, while preserving ValueError, auth, quota, cancellation, and vision_unsupported."""
-    from backend.core.job_budget import JobDurationExceeded
-    from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
-    if isinstance(error, (ValueError, JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted)):
-        return False
-    direct_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
-    upstream_code = str(getattr(error, 'upstream_error_type', None) or '').strip().lower()
-    http_status = getattr(error, 'http_status', None)
-    if http_status in (401, 402, 403):
-        return False
-    if direct_code in _NON_RESCUABLE_VISUAL_CODES or upstream_code in _NON_RESCUABLE_VISUAL_CODES:
-        return False
-    if isinstance(error, TimeoutError):
-        return True
-    if direct_code in _RESCUABLE_VISUAL_CODES or upstream_code in _RESCUABLE_VISUAL_CODES:
-        return True
-    return http_status in (429, 500, 502, 503, 504)
-
-
-def _build_visual_local_quick_cut_drafts(project_id: str, video, prefs, plan: dict) -> list[dict]:
-    """Build deterministic highlight drafts from source duration/window when vision model fails."""
-    try:
-        from backend.services.studio import intelligence as _intel
-        info = _intel._probe(video) or {}
-        total_dur = float(info.get('duration') or 0.0)
-    except Exception:  # noqa: BLE001
-        total_dur = 0.0
-    if total_dur < 6.0:
-        return []
-    window = (plan.get('overrides') or {}).get('source_window')
-    win_start = 0.0
-    win_end = total_dur
-    if isinstance(window, dict) and window.get('end') is not None:
-        try:
-            ws = max(0.0, float(window.get('start', 0.0) or 0.0))
-            we = min(total_dur, float(window['end']))
-            if we - ws >= 6.0:
-                win_start, win_end = ws, we
-        except (TypeError, ValueError):
-            pass
-    span = win_end - win_start
-    seg_len = min(45.0, max(15.0, span / 3.0))
-    count = 1 if span < 28.0 else min(3, max(2, int(span // seg_len)))
-    step = span / count
-    base_title = str((plan.get('overrides') or {}).get('title') or Path(video).stem or '精彩片段').strip()[:24]
-    drafts: list[dict] = []
-    for idx in range(count):
-        s = round(win_start + idx * step, 2)
-        e = round(min(win_end, s + min(seg_len, step)), 2)
-        if e - s < 5.0:
-            continue
-        drafts.append({
-            'id': f'visual_lqc_{idx + 1}',
-            'title': f'{base_title} #{idx + 1}' if count > 1 else base_title,
-            'aspect': getattr(prefs, 'aspect', 'portrait') or 'portrait',
-            'scenes': [{'id': f's{idx + 1}', 'start': s, 'end': e}],
-            'origin': 'local_quick_cut',
-            'fallback_origin': 'local_quick_cut',
-        })
-    return drafts
 
 
 def _source_has_burned_subtitles(project_id, video=None):
