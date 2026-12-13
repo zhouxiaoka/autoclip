@@ -22,8 +22,10 @@ import subprocess
 import tempfile
 from typing import Any, Literal
 
-from backend.services.studio.automotion.v10.semantic_director import extract_spoken_metrics
-from backend.services.studio.automotion.v10.signals import AsrCue
+from backend.services.studio.automotion.v11.spoken_metrics import (
+    AsrCue,
+    extract_spoken_metrics,
+)
 from backend.services.studio.automotion.v11.face_layout import (
     PipScreencastProfile,
     build_pip_split_filter_complex,
