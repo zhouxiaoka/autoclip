@@ -208,6 +208,47 @@ def test_original_game_post_keeps_reviewed_title(tmp_path, monkeypatch):
     }
 
 
+@pytest.mark.parametrize(
+    "quote, supported",
+    [
+        ("Final push! ... We made it!", True),
+        ("final PUSH!…we made it!", True),
+        ("Final push!……We made it!", True),
+        ("Final push! ... We made it! Game over. Great job!", True),
+        ("Final push! ... We made it! Game over. Great try!", False),
+        ("Final push! ... Game over. Great job! Next round.", False),
+        ("Final push! ... We lost it!", False),
+        ("We made it! ... Final push!", False),
+        ("Final push! ... Final push!", False),
+        ("Final push! ... Later recap", False),
+        ("Final push! ...", False),
+        ("... We made it!", False),
+        ("F ... it", False),
+        ("Final push! We made it!", False),
+    ],
+)
+def test_commentary_ellipsis_requires_ordered_local_evidence(
+    tmp_path, monkeypatch, quote, supported
+):
+    (tmp_path / "input.srt").write_text(
+        "1\n00:00:11,000 --> 00:00:13,000\nFinal push!\n\n"
+        "2\n00:00:13,000 --> 00:00:15,000\nHold on\n\n"
+        "3\n00:00:15,000 --> 00:00:17,000\nWe made it! Game over.\n\n"
+        "4\n00:00:16,500 --> 00:00:19,000\nGame over. Great job!\n\n"
+        "5\n00:00:20,000 --> 00:00:22,000\nGreat job! Next round.\n\n"
+        "6\n00:01:05,000 --> 00:01:09,000\nLater recap\n"
+    )
+    events = [
+        dict(action=12, reaction=16, label="Live", score=95, outcome="match_win", quote=quote),
+        dict(action=65, reaction=68, label="Recap", score=62, outcome="match_win", quote="Later recap"),
+    ]
+    monkeypatch.setattr(intelligence, "text_json", lambda *a: {"events": events})
+    drafts = games.subtitle_drafts(
+        tmp_path / "video.mp4", Preferences(goal="highlight", duration=18), 90
+    )
+    assert drafts[0]["title"] == ("Live" if supported else "Recap")
+
+
 def test_transcript_win_nomination_with_quote_beats_higher_placement_score(
     tmp_path, monkeypatch
 ):
