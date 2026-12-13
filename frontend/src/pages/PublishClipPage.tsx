@@ -108,7 +108,12 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
     p === 'bluesky'
     || (connectors.zernioPlatforms.includes(p) && p !== 'youtube' && p !== 'tiktok'),
   )
-  const privateBlocksUnsupported = visibility === 'private' && unsupportedPrivatePlatforms(connectors.selected).length > 0
+  const upSelected = connectors.selected.filter(
+    (p) => p !== 'bilibili' && !(p === 'bluesky' && connectors.bskyConfigured) && !connectors.zernioPlatforms.includes(p),
+  )
+  const privateBlocksUnsupported =
+    visibility === 'private'
+    && (connectors.selected.includes('x') || unsupportedPrivatePlatforms(upSelected).length > 0)
   const showMedia = !connectors.loading && coverState.targetConfirmed && !!clipId
 
   const loadingState = (connectors.loading || (!embedded && coverState.target === 'checking')) && (
