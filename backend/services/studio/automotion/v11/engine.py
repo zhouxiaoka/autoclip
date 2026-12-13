@@ -322,8 +322,8 @@ def _detect_source_burned_subtitle_band(video_path: Path, duration_sec: float) -
 
 
 def _find_bundled_gsap_path() -> Path | None:
-    repo_root = Path(__file__).resolve().parents[5]
-    cand = repo_root / "backend/assets/automotion_sdk/gsap.min.js"
+    backend_root = Path(__file__).resolve().parents[4]
+    cand = backend_root / "assets" / "automotion_sdk" / "gsap.min.js"
     if cand.is_file():
         return cand
     return None
