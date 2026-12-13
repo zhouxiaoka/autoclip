@@ -84,8 +84,9 @@ export function useEditorExport({
   })()
 
   const effectiveTemplate = draft?.html_template || fallbackVariant?.html_template || 'classic'
-  const editJobId = jobs.some(job => job.job_id === openedExportId) ? openedExportId : previewJob?.job_id || selectedVariant?.render_job_id
-  const versionJobs = editJobId ? jobs.filter(j => j.job_id === editJobId) : jobs
+  const packagedJobs = jobs.filter(j => !j.clean_source)
+  const editJobId = packagedJobs.some(job => job.job_id === openedExportId) ? openedExportId : previewJob?.job_id || selectedVariant?.render_job_id
+  const versionJobs = editJobId ? packagedJobs.filter(j => j.job_id === editJobId) : packagedJobs
   const standalone = !workspace.output_variants?.some(item => item.draft_id === draftId)
   const exportState = draft ? draftExportState(draft, versionJobs, standalone) : undefined
   const currentJob = !dirty ? exportState?.completed || exportState?.failure : undefined
@@ -133,7 +134,7 @@ export function useEditorExport({
   const exportAndSaveMp4 = useCallback(async (opts?: { cleanSource?: boolean }) => {
     const cleanSource = Boolean(opts?.cleanSource)
     if (!cleanSource) {
-      if (!dirty && currentJob?.status === 'completed') {
+      if (!dirty && currentJob?.status === 'completed' && !currentJob.clean_source) {
         await triggerDownloadJob(currentJob.job_id)
         return
       }

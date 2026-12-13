@@ -58,7 +58,8 @@ function nextMatchingSlots(startRaw: string, weekdays: number[], count: number):
   const start = Number.isNaN(base.getTime()) ? new Date(Date.now() + 3 * 3600 * 1000) : base
   const allowed = new Set(weekdays.length ? weekdays : [1, 3, 5])
   const cursor = new Date(start)
-  for (let guard = 0; guard < 60 && results.length < count; guard += 1) {
+  const maxDays = Math.max(365, count * 8)
+  for (let dayOffset = 0; dayOffset < maxDays && results.length < count; dayOffset += 1) {
     if (allowed.has(cursor.getDay())) {
       results.push(cursor.toISOString())
     }
@@ -131,7 +132,7 @@ export default function BatchScheduleDrawer({
     const isos = nextMatchingSlots(startAt, selectedWeekdays, selectedVariants.length)
     return selectedVariants.map((variant, idx) => ({
       variant,
-      scheduledIso: isos[idx] || new Date(Date.now() + (idx + 1) * 24 * 3600 * 1000).toISOString(),
+      scheduledIso: isos[idx],
     }))
   }, [selectedVariants, startAt, selectedWeekdays])
 
