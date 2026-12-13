@@ -439,6 +439,12 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
                 {liveProgress && !liveProgress.indeterminate ? `${Math.max(0, Math.min(99, Math.round(liveProgress.percent)))}% · ` : ''}
                 {liveProgress?.label ? t(liveProgress.label) : t('素材准备')}
               </span>
+              <div className={`ac-thumb-progress-track${(!liveProgress || liveProgress.indeterminate) ? ' is-indeterminate' : ''}`}>
+                <div
+                  className="ac-thumb-progress-fill"
+                  style={liveProgress && !liveProgress.indeterminate ? { width: `${Math.max(4, Math.min(99, Math.round(liveProgress.percent)))}%` } : undefined}
+                />
+              </div>
             </div>
           )}
           <div className="ac-project-tags">
@@ -464,18 +470,9 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
               <span className="ac-card-title">{project.name}</span>
             </button>
           )}
-          {normalizedStatus !== 'failed' && (awaitingConfirmation ? (
+          {normalizedStatus !== 'failed' && awaitingConfirmation && (
             <div className="ac-project-status" onClick={(e) => e.stopPropagation()}><StatusDot tone="muted" label={t("待确认制作类型")} /><Btn size="sm" onClick={openProject}>{t("查看建议")}</Btn></div>
-          ) : isManaged && project.status === 'processing' ? (
-            <div onClick={(e) => e.stopPropagation()}>
-              <ProjectCardProgress
-                projectId={project.id}
-                active={isManagedRunning}
-                onProgressView={setLiveProgress}
-                onStopped={() => { void onRetry?.(project.id) }}
-              />
-            </div>
-          ) : null)}
+          )}
           {failed && (
             <div className="ac-failure-summary" role="alert">
               <p className="ac-failure-reason">{t(failureView.brief, failureView.briefValues)}</p>
@@ -504,13 +501,24 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
                 </Dropdown>
               </div>
             </div>
+          ) : isManagedRunning ? (
+            <div onClick={(e) => e.stopPropagation()}>
+              <ProjectCardProgress
+                compact
+                projectId={project.id}
+                active={isManagedRunning}
+                createdAtLabel={dayjs(project.created_at).fromNow()}
+                onProgressView={setLiveProgress}
+                onStopped={() => { void onRetry?.(project.id) }}
+              />
+            </div>
           ) : (
             <div className="ac-project-meta-row" onClick={(e) => e.stopPropagation()}>
               <div className="ac-project-meta-left">
-                {!awaitingConfirmation && !(isManaged && project.status === 'processing') && (
+                {!awaitingConfirmation && (
                   <UnifiedStatusBar projectId={project.id} status={normalizedStatus} downloadProgress={progressPercent} />
                 )}
-                {!awaitingConfirmation && !(isManaged && project.status === 'processing') && <span className="ac-project-meta-sep" aria-hidden="true">·</span>}
+                {!awaitingConfirmation && <span className="ac-project-meta-sep" aria-hidden="true">·</span>}
                 <time className="ac-project-meta-time" dateTime={project.created_at}>{dayjs(project.created_at).fromNow()}</time>
               </div>
               <div className="ac-card-actions ac-project-card-actions">

@@ -242,7 +242,7 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
             options={outputLanguages.map((lang) => ({ value: lang.code, label: lang.native_name }))}
           />
           <Btn size="sm" variant="text" loading={regeneratingCopy} onClick={() => void regenerateCopy()}>
-            {t('按此语言重新生成文案')}
+            {t('publish.composer.regenerate_copy')}
           </Btn>
         </div>
       )}
@@ -262,11 +262,11 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
             data-copied={copied ? 'true' : undefined}
             onClick={() => void copy()}
           >
-            {copied ? <><Icon.Check size={13} />{t('studio.workbench.transcript_copied')}</> : t('复制发布文案')}
+            {copied ? <><Icon.Check size={13} />{t('studio.workbench.transcript_copied')}</> : t('publish.composer.copy_btn')}
           </Btn>
         )}
-      {!editing && <Btn size="sm" variant="text" onClick={edit}>{t('编辑文案')}</Btn>}
-      {!combined && job.status === 'completed' && <a className="ac-btn ac-btn--sm ac-btn--text" href={studioApi.kitUrl(kitPath)} download onClick={event => void exportKit(event)}>{t('导出发布包')}</a>}
+      {!editing && <Btn size="sm" variant="text" onClick={edit}>{t('publish.composer.edit_btn')}</Btn>}
+      {!combined && job.status === 'completed' && <a className="ac-btn ac-btn--sm ac-btn--text" href={studioApi.kitUrl(kitPath)} download onClick={event => void exportKit(event)}>{t('publish.composer.download_kit')}</a>}
       <span
         role="status"
         aria-live="polite"

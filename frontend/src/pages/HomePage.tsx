@@ -325,6 +325,7 @@ export default function HomePage() {
                    display: 'grid',
                    gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
                    gap: '18px',
+                   alignItems: 'start',
                    justifyContent: 'start'
                  }}>
                    {filteredProjects.map((project: Project) => (
