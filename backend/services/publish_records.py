@@ -278,11 +278,15 @@ def sync_records(
 
 
 def cancel_unified_record(record_id: str, *, project_id: str | None = None) -> dict[str, Any]:
-    """Cancel a scheduled publish record by routing cleanly on `record.channel`."""
+    """Cancel a scheduled publish record or delete a failed/partial/cancelled local record."""
     found = find_record_file(record_id, project_id=project_id)
     if found is None:
         raise PublishValidationError("record_not_found", "没有找到这条发布记录", status_code=404)
     path, pid, raw = found
+    status = str(raw.get("status") or "").lower()
+    if status in {"failed", "partial", "partial_failed", "interrupted", "cancelled"}:
+        path.unlink(missing_ok=True)
+        return {"ok": True, "record_id": record_id, "status": "deleted"}
     channel = _infer_channel(raw)
     if channel == "bilibili":
         from backend.services import bilibili_publisher as bili

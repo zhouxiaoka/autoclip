@@ -47,6 +47,12 @@ export default function PublishDetailDrawer({
   const canRetryAllFailed =
     failedPlatforms.length > 0 || record.status === 'failed' || record.status === 'interrupted'
   const canCancel = record.status === 'scheduled'
+  const canDelete =
+    record.status === 'failed'
+    || record.status === 'partial'
+    || record.status === 'partial_failed'
+    || record.status === 'interrupted'
+    || record.status === 'cancelled'
 
   const runAction = async (key: string, fn: () => Promise<void>) => {
     setBusyKey(key)
@@ -165,14 +171,18 @@ export default function PublishDetailDrawer({
             {busyKey === 'retry:failed' ? t('处理中') : t('publish.calendar.retry_failed')}
           </button>
         )}
-        {canCancel && (
+        {(canCancel || canDelete) && (
           <button
             type="button"
             className="ac-btn-danger-ghost"
             disabled={busyKey !== null}
             onClick={() => void runAction('cancel', () => onCancelRecord(record))}
           >
-            {busyKey === 'cancel' ? t('处理中') : t('publish.calendar.cancel_schedule')}
+            {busyKey === 'cancel'
+              ? t('处理中')
+              : canCancel
+                ? t('publish.calendar.cancel_schedule')
+                : t('publish.calendar.delete_record')}
           </button>
         )}
         <button

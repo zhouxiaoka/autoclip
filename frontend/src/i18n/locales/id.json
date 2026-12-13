@@ -3133,5 +3133,8 @@
   "publish.composer.domestic_title": "Creator Portals (Copy caption & open)",
   "publish.composer.domestic_sub": "Copy & open",
   "返回项目": "Back to project",
-  "publish.batch.persistent_note": "✓ Submitted to the persistent backend queue. Closing this page or switching projects will not interrupt execution; track live progress in Publish Calendar."
+  "publish.batch.persistent_note": "✓ Submitted to the persistent backend queue. Closing this page or switching projects will not interrupt execution; track live progress in Publish Calendar.",
+  "publish.batch.weekdays_label": "Publish days",
+  "publish.batch.select_platform_hint": "Select at least one platform above to schedule.",
+  "publish.calendar.delete_record": "Delete record"
 }

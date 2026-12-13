@@ -196,6 +196,29 @@ export function PublishClip({
           <Btn size="sm" variant="cta" onClick={() => setConnectorsOpen(true)}>{t('配置发布账号')}</Btn>
         </div>
       )}
+      {embedded && onDomesticLaunch && (
+        <div className="studio-composer-domestic" style={{ marginBottom: 14 }}>
+          <div className="studio-composer-sec-head">
+            <span className="studio-composer-sec-title">{t('publish.composer.domestic_title')}</span>
+          </div>
+          <div className="studio-composer-domestic-grid">
+            {DOMESTIC_CREATOR_PLATFORMS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="studio-composer-dom-btn"
+                disabled={!!domesticBusy}
+                onClick={() => void onDomesticLaunch(item.id)}
+              >
+                <span>{t(item.labelKey)}</span>
+                <span className="studio-composer-dom-sub">
+                  {domesticBusy === item.id ? t('处理中') : t('publish.composer.domestic_sub')}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="publish-fields">
         {connectors.ready && (
           <>
@@ -236,29 +259,6 @@ export function PublishClip({
                 })}
               </div>
             </Row>
-            {embedded && onDomesticLaunch && (
-              <div className="studio-composer-domestic">
-                <div className="studio-composer-sec-head">
-                  <span className="studio-composer-sec-title">{t('publish.composer.domestic_title')}</span>
-                </div>
-                <div className="studio-composer-domestic-grid">
-                  {DOMESTIC_CREATOR_PLATFORMS.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="studio-composer-dom-btn"
-                      disabled={!!domesticBusy}
-                      onClick={() => void onDomesticLaunch(item.id)}
-                    >
-                      <span>{t(item.labelKey)}</span>
-                      <span className="studio-composer-dom-sub">
-                        {domesticBusy === item.id ? t('处理中') : t('publish.composer.domestic_sub')}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
             {embedded && <div className="studio-composer-divider" aria-hidden="true" />}
             {connectors.configured && connectors.profiles.length > 0 && !connectors.upConnected.length && !connectors.zernioPlatforms.length && !connectors.biliConfigured && !connectors.bskyConfigured && !connectors.reconnect && (
               <p style={{ color: 'var(--ac-sub)', fontSize: 13 }}>{t('这个账号还没有连接平台。')}</p>

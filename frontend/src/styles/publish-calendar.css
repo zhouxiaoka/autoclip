@@ -792,6 +792,16 @@
   line-height: 1.5;
 }
 
+.ac-batch-warn-note {
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: rgba(181, 123, 20, 0.08);
+  border: 1px solid rgba(181, 123, 20, 0.26);
+  font-size: 12px;
+  color: #8a5c0d;
+  line-height: 1.5;
+}
+
 .ac-batch-actions {
   display: flex;
   flex-direction: column;

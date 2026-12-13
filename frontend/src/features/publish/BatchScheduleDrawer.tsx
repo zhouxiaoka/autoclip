@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Select } from 'antd'
 import { getLocale, t } from '../../i18n'
-import { Btn, ProgressLine, Segmented, fmtDuration } from '../../ui'
+import { Btn, Icon, ProgressLine, Segmented, fmtDuration } from '../../ui'
+import { projectApi } from '../../services/api'
 import { platformLabel, readApiDetail, type PublishVisibility } from '../../publish/uploadPost'
 import {
   PlatformAuthDialog,
@@ -24,10 +26,11 @@ import '../../styles/publish-calendar.css'
 interface BatchScheduleDrawerProps {
   open: boolean
   onClose: () => void
-  projectId: string
-  variants: OutputVariant[]
-  drafts: Draft[]
-  jobs: RenderJob[]
+  projectId?: string
+  variants?: OutputVariant[]
+  drafts?: Draft[]
+  jobs?: RenderJob[]
+  onScheduled?: () => void
 }
 
 const WEEKDAY_OPTIONS = [
@@ -71,13 +74,71 @@ function nextMatchingSlots(startRaw: string, weekdays: number[], count: number):
 export default function BatchScheduleDrawer({
   open,
   onClose,
-  projectId,
-  variants,
-  drafts,
-  jobs,
+  projectId: initialProjectId,
+  variants: providedVariants,
+  drafts: providedDrafts,
+  jobs: providedJobs,
+  onScheduled,
 }: BatchScheduleDrawerProps) {
   const navigate = useNavigate()
   const runId = useRef(0)
+  const selfManaged = providedVariants === undefined
+
+  const [projectsList, setProjectsList] = useState<Array<{ id: string; name: string }>>([])
+  const [activeProjectId, setActiveProjectId] = useState<string>(initialProjectId || '')
+  const [loadedVariants, setLoadedVariants] = useState<OutputVariant[]>([])
+  const [loadedDrafts, setLoadedDrafts] = useState<Draft[]>([])
+  const [loadedJobs, setLoadedJobs] = useState<RenderJob[]>([])
+  const [loadingWorkspace, setLoadingWorkspace] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    if (initialProjectId) setActiveProjectId(initialProjectId)
+  }, [open, initialProjectId])
+
+  useEffect(() => {
+    if (!open || !selfManaged) return
+    let cancelled = false
+    projectApi.getProjects()
+      .then((list) => {
+        if (cancelled) return
+        const items = (list || []).map((p) => ({ id: p.id, name: p.name || p.id }))
+        setProjectsList(items)
+        setActiveProjectId((cur) => cur || initialProjectId || items[0]?.id || '')
+      })
+      .catch(() => { /* ignore transient list load failure */ })
+    return () => { cancelled = true }
+  }, [open, selfManaged, initialProjectId])
+
+  useEffect(() => {
+    if (!open || !selfManaged || !activeProjectId) return
+    let cancelled = false
+    setLoadingWorkspace(true)
+    studioApi.get(activeProjectId)
+      .then((ws) => {
+        if (cancelled) return
+        setLoadedVariants(ws.output_variants || [])
+        setLoadedDrafts(ws.drafts || [])
+        setLoadedJobs(ws.jobs || [])
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadedVariants([])
+          setLoadedDrafts([])
+          setLoadedJobs([])
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingWorkspace(false)
+      })
+    return () => { cancelled = true }
+  }, [open, selfManaged, activeProjectId])
+
+  const projectId = activeProjectId || initialProjectId || ''
+  const variants = selfManaged ? loadedVariants : providedVariants
+  const drafts = selfManaged ? loadedDrafts : (providedDrafts || [])
+  const jobs = selfManaged ? loadedJobs : (providedJobs || [])
+
   const completedVariants = useMemo(
     () => variants.filter((v) => v.status === 'completed' && v.render_job_id),
     [variants],
@@ -104,11 +165,19 @@ export default function BatchScheduleDrawer({
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !submitting) onClose()
+      if (
+        e.key === 'Escape'
+        && !submitting
+        && !authDialogTarget
+        && !connectorsOpen
+        && !document.querySelector('.ac-dialog[aria-modal="true"]')
+      ) {
+        onClose()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, submitting, onClose])
+  }, [open, submitting, authDialogTarget, connectorsOpen, onClose])
 
   const handleLoadError = useCallback((msg: string) => setError(msg), [])
   const handleClearError = useCallback(() => setError(null), [])
@@ -189,7 +258,7 @@ export default function BatchScheduleDrawer({
   }
 
   const handleSubmit = async () => {
-    if (submitting || !selectedVariants.length || !connectors.selected.length || !preflight.ok) return
+    if (submitting || !projectId || !selectedVariants.length || !connectors.selected.length || !preflight.ok) return
     setSubmitting(true)
     setError(null)
     try {
@@ -238,6 +307,7 @@ export default function BatchScheduleDrawer({
 
       const started = await publishRecordsApi.batchSchedule(items)
       setBatchState(started)
+      onScheduled?.()
 
       let latest = started
       for (let i = 0; i < 20; i += 1) {
@@ -246,6 +316,7 @@ export default function BatchScheduleDrawer({
         latest = await publishRecordsApi.batchScheduleStatus(started.batch_id)
         setBatchState(latest)
       }
+      onScheduled?.()
     } catch (err) {
       setError(readApiDetail(err, t('publish.batch.submit_failed')))
     } finally {
@@ -260,271 +331,303 @@ export default function BatchScheduleDrawer({
   const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local'
 
   return (
-    <div className="ac-batch-backdrop" role="presentation" onClick={() => { if (!submitting) onClose() }}>
-      <aside
-        className="ac-batch-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('publish.batch.title')}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="ac-batch-head">
-          <div className="ac-batch-head-left">
-            <h2>{t('publish.batch.title')}</h2>
-            <span className="ac-batch-meta-pill">
-              {t('publish.batch.subtitle', { count: selectedVariants.length })}
-            </span>
+    <>
+      <div className="ac-batch-backdrop" role="presentation" onClick={() => { if (!submitting) onClose() }}>
+        <aside
+          className="ac-batch-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('publish.batch.title')}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="ac-batch-head">
+            <div className="ac-batch-head-left">
+              <h2>{t('publish.batch.title')}</h2>
+              <span className="ac-batch-meta-pill">
+                {t('publish.batch.subtitle', { count: selectedVariants.length })}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="ac-cal-btn ac-cal-btn--icon"
+              disabled={submitting}
+              onClick={onClose}
+              aria-label={t('关闭')}
+            >
+              ✕
+            </button>
           </div>
-          <button
-            type="button"
-            className="ac-cal-btn ac-cal-btn--icon"
-            disabled={submitting}
-            onClick={onClose}
-            aria-label={t('关闭')}
-          >
-            ✕
-          </button>
-        </div>
 
-        <div className="ac-batch-grid">
-          <section className="ac-batch-col">
-            <div className="ac-batch-sec-head">
-              <span className="ac-batch-sec-title">{t('publish.batch.select_variants')}</span>
-              <span className="ac-batch-sec-hint">{selectedVariants.length} / {completedVariants.length}</span>
-            </div>
-            <div className="ac-batch-var-list">
-              {completedVariants.map((v) => {
-                const draft = drafts.find((d) => d.id === v.draft_id)
-                const job = jobs.find((j) => j.job_id === v.render_job_id)
-                const checked = checkedIds.includes(v.id)
-                const slot = scheduleSlots.find((s) => s.variant.id === v.id)
-                const thumbUrl = v.cover ? studioApi.variantCover(projectId, v.id) : (job ? exportPoster(projectId, job) : '')
-                const dur = job?.result?.duration ? fmtDuration(job.result.duration) : ''
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    className={`ac-batch-var-item${checked ? ' is-checked' : ''}`}
+          <div className="ac-batch-grid">
+            <section className="ac-batch-col">
+              {selfManaged && projectsList.length > 0 && (
+                <div className="ac-batch-field">
+                  <div className="ac-batch-sec-head">
+                    <span className="ac-batch-sec-title">{t('publish.calendar.project')}</span>
+                  </div>
+                  <Select
+                    className="ac-cal-select"
+                    popupClassName="ac-cal-select-popup"
+                    popupMatchSelectWidth={false}
+                    style={{ width: '100%' }}
+                    aria-label={t('publish.calendar.project')}
+                    value={activeProjectId}
                     disabled={submitting}
-                    onClick={() => toggleVariant(v.id)}
-                  >
-                    <span className={`ac-batch-chk${checked ? ' is-checked' : ''}`} aria-hidden="true">
-                      {checked ? '✓' : ''}
-                    </span>
-                    <span className="ac-batch-thumb">
-                      {thumbUrl ? <img src={thumbUrl} alt="" onError={(e) => { e.currentTarget.style.display = 'none' }} /> : null}
-                    </span>
-                    <span className="ac-batch-var-info">
-                      <span className="ac-batch-var-name">
-                        {v.post?.title || draft?.title || strategyLabel(v.strategy_id)}
-                      </span>
-                      <span className="ac-batch-var-meta">
-                        {[strategyLabel(v.strategy_id), dur].filter(Boolean).join(' · ')}
-                      </span>
-                    </span>
-                    <span className="ac-batch-slot-pill">
-                      {slot ? formatSlot(slot.scheduledIso) : '—'}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          </section>
-
-          <section className="ac-batch-col ac-batch-cfg">
-            <div className="ac-batch-field">
-              <div className="ac-batch-sec-head">
-                <span className="ac-batch-sec-title">{t('publish.batch.cadence')}</span>
-                <span className="ac-batch-sec-hint">{localTz}</span>
-              </div>
-              <div className="ac-batch-days">
-                {WEEKDAY_OPTIONS.map((item) => {
-                  const active = selectedWeekdays.includes(item.day)
-                  return (
-                    <button
-                      key={item.day}
-                      type="button"
-                      className={`ac-batch-day-pill${active ? ' is-on' : ''}`}
-                      disabled={submitting}
-                      onClick={() => toggleWeekday(item.day)}
-                    >
-                      {t(item.key)}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
-            <div className="ac-batch-field">
-              <div className="ac-batch-sec-head">
-                <span className="ac-batch-sec-title">{t('publish.batch.start_time')}</span>
-              </div>
-              <input
-                className="ac-input ac-batch-datetime"
-                type="datetime-local"
-                aria-label={t('publish.batch.start_time')}
-                value={startAt}
-                disabled={submitting}
-                onChange={(e) => setStartAt(e.target.value)}
-              />
-            </div>
-
-            <div className="ac-batch-field">
-              <div className="ac-batch-seg-row">
-                <span className="ac-batch-sec-title">{t('可见范围')}</span>
-                <Segmented
-                  size="sm"
-                  ariaLabel={t('可见范围')}
-                  value={visibility}
-                  onChange={setVisibility}
-                  options={[{ value: 'private', label: t('仅自己') }, { value: 'public', label: t('公开') }]}
-                />
-              </div>
-            </div>
-
-            <div className="ac-batch-field">
-              <div className="ac-batch-sec-head">
-                <span className="ac-batch-sec-title">{t('选择要发布的平台')}</span>
-                <Btn size="sm" variant="text" onClick={() => setConnectorsOpen(true)}>
-                  {t('publish.connectors.manage_accounts')}
-                </Btn>
-              </div>
-              <div className="ac-dest-pills" role="group" aria-label={t('选择要发布的平台')}>
-                {connectors.allCatalogPlatforms.map((p) => {
-                  const isConnected = connectors.destinationSet.has(p)
-                  const isSelected = connectors.selected.includes(p)
-                  const isConflict = isSelected && preflight.privacyBlockedPlatforms.includes(p)
-                  return (
-                    <button
-                      key={p}
-                      type="button"
-                      className={`ac-dest-pill${isConnected ? '' : ' ac-dest-pill--unconnected'}${isConflict ? ' ac-dest-pill--conflict' : ''}`}
-                      aria-pressed={isConnected ? isSelected : undefined}
-                      onClick={() => connectors.toggle(p)}
-                      disabled={submitting}
-                    >
-                      {isConnected ? <i className="ac-dot ac-dot--ok" aria-hidden /> : <span aria-hidden>+</span>}
-                      <span>{platformLabel(p)}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
-            {preflight.needsTiktokConsent && (
-              <label className="studio-branding-option">
-                <input
-                  type="checkbox"
-                  checked={tiktokConsent}
-                  disabled={submitting}
-                  onChange={(e) => setTiktokConsent(e.target.checked)}
-                />
-                <span>{t('publish.connectors.tiktok_consent_label')}</span>
-              </label>
-            )}
-
-            {!preflight.ok && (
-              <div className="publish-preflight-alert" role="alert">
-                {preflight.privacyBlockedPlatforms.length > 0 && (
-                  <div className="publish-preflight-item">
-                    <p>
-                      {t('publish.composer.private_blocked', {
-                        platforms: preflight.privacyBlockedPlatforms.map(platformLabel).join(' · '),
-                      })}
-                    </p>
-                    <div className="publish-preflight-actions">
-                      <Btn size="sm" onClick={() => connectors.removePlatforms(preflight.privacyBlockedPlatforms)}>
-                        {t('publish.composer.remove_unsupported')}
-                      </Btn>
-                      <Btn size="sm" variant="cta" onClick={() => setVisibility('public')}>
-                        {t('publish.composer.switch_public')}
-                      </Btn>
-                    </div>
-                  </div>
-                )}
-                {preflight.scheduleUnsupportedPlatforms.length > 0 && (
-                  <div className="publish-preflight-item">
-                    <p>
-                      {t('publish.composer.schedule_unsupported', {
-                        platforms: preflight.scheduleUnsupportedPlatforms.map(platformLabel).join(' · '),
-                      })}
-                    </p>
-                  </div>
-                )}
-                {preflight.scheduleTooSoonPlatforms.length > 0 && (
-                  <div className="publish-preflight-item">
-                    <p>
-                      {t('publish.composer.schedule_too_soon', {
-                        platforms: preflight.scheduleTooSoonPlatforms.map((i) => platformLabel(i.platform)).join(' · '),
-                      })}
-                    </p>
-                  </div>
-                )}
-                {preflight.scheduleTooFarPlatforms.length > 0 && (
-                  <div className="publish-preflight-item">
-                    <p>
-                      {t('publish.composer.schedule_too_far', {
-                        platforms: preflight.scheduleTooFarPlatforms.map((i) => platformLabel(i.platform)).join(' · '),
-                      })}
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {batchState ? (
-              <div className="ac-batch-queue-note" role="status">
-                <ProgressLine percent={percent} />
-                <p style={{ margin: '8px 0 0' }}>
-                  {t('publish.batch.progress', { done: doneCount, total: batchState.total })}
-                </p>
-              </div>
-            ) : (
-              <div className="ac-batch-queue-note">
-                {t('publish.batch.persistent_note')}
-              </div>
-            )}
-
-            {error && <p role="alert" style={{ color: 'var(--ac-error)', fontSize: 13, margin: 0 }}>{error}</p>}
-
-            <div className="ac-batch-actions">
-              {batchState ? (
-                <Btn
-                  variant="cta"
-                  onClick={() => {
-                    onClose()
-                    navigate(`/calendar?project_id=${encodeURIComponent(projectId)}`)
-                  }}
-                >
-                  {t('publish.composer.view_calendar')}
-                </Btn>
-              ) : (
-                <Btn
-                  variant="cta"
-                  loading={submitting}
-                  disabled={!selectedVariants.length || !connectors.selected.length || !preflight.ok}
-                  onClick={() => void handleSubmit()}
-                >
-                  {t('publish.batch.submit', { count: selectedVariants.length })}
-                </Btn>
+                    suffixIcon={<Icon.ChevronDown size={14} />}
+                    onChange={(val) => setActiveProjectId(val)}
+                    options={projectsList.map((p) => ({ value: p.id, label: p.name }))}
+                  />
+                </div>
               )}
-            </div>
-          </section>
-        </div>
 
-        <PlatformAuthDialog
-          open={authDialogTarget !== null}
-          platform={authDialogTarget}
-          overview={connectors.overview}
-          onClose={() => setAuthDialogTarget(null)}
-          onAuthorized={connectors.handleAuthorized}
-        />
-        <PlatformConnectorsDialog
-          open={connectorsOpen}
-          onClose={() => setConnectorsOpen(false)}
-          onAuthorized={connectors.handleAuthorized}
-        />
-      </aside>
-    </div>
+              <div className="ac-batch-sec-head">
+                <span className="ac-batch-sec-title">{t('publish.batch.select_variants')}</span>
+                <span className="ac-batch-sec-hint">{selectedVariants.length} / {completedVariants.length}</span>
+              </div>
+              {loadingWorkspace ? (
+                <p className="ac-batch-sec-hint" style={{ margin: '12px 0' }}>{t('还在处理中')}</p>
+              ) : completedVariants.length === 0 ? (
+                <p className="ac-batch-sec-hint" style={{ margin: '12px 0' }}>{t('暂时没有可用成片')}</p>
+              ) : (
+                <div className="ac-batch-var-list">
+                  {completedVariants.map((v) => {
+                    const draft = drafts.find((d) => d.id === v.draft_id)
+                    const job = jobs.find((j) => j.job_id === v.render_job_id)
+                    const checked = checkedIds.includes(v.id)
+                    const slot = scheduleSlots.find((s) => s.variant.id === v.id)
+                    const thumbUrl = v.cover ? studioApi.variantCover(projectId, v.id) : (job ? exportPoster(projectId, job) : '')
+                    const dur = job?.result?.duration ? fmtDuration(job.result.duration) : ''
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        className={`ac-batch-var-item${checked ? ' is-checked' : ''}`}
+                        disabled={submitting}
+                        onClick={() => toggleVariant(v.id)}
+                      >
+                        <span className={`ac-batch-chk${checked ? ' is-checked' : ''}`} aria-hidden="true">
+                          {checked ? '✓' : ''}
+                        </span>
+                        <span className="ac-batch-thumb">
+                          {thumbUrl ? <img src={thumbUrl} alt="" onError={(e) => { e.currentTarget.style.display = 'none' }} /> : null}
+                        </span>
+                        <span className="ac-batch-var-info">
+                          <span className="ac-batch-var-name">
+                            {v.post?.title || draft?.title || strategyLabel(v.strategy_id)}
+                          </span>
+                          <span className="ac-batch-var-meta">
+                            {[strategyLabel(v.strategy_id), dur].filter(Boolean).join(' · ')}
+                          </span>
+                        </span>
+                        <span className="ac-batch-slot-pill">
+                          {slot ? formatSlot(slot.scheduledIso) : '—'}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section className="ac-batch-col ac-batch-cfg">
+              <div className="ac-batch-field">
+                <div className="ac-batch-sec-head">
+                  <span className="ac-batch-sec-title">{t('publish.batch.weekdays_label')}</span>
+                  <span className="ac-batch-sec-hint">{localTz}</span>
+                </div>
+                <div className="ac-batch-days">
+                  {WEEKDAY_OPTIONS.map((item) => {
+                    const active = selectedWeekdays.includes(item.day)
+                    return (
+                      <button
+                        key={item.day}
+                        type="button"
+                        className={`ac-batch-day-pill${active ? ' is-on' : ''}`}
+                        disabled={submitting}
+                        onClick={() => toggleWeekday(item.day)}
+                      >
+                        {t(item.key)}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="ac-batch-field">
+                <div className="ac-batch-sec-head">
+                  <span className="ac-batch-sec-title">{t('publish.batch.start_time')}</span>
+                </div>
+                <input
+                  className="ac-input ac-batch-datetime"
+                  type="datetime-local"
+                  aria-label={t('publish.batch.start_time')}
+                  value={startAt}
+                  disabled={submitting}
+                  onChange={(e) => setStartAt(e.target.value)}
+                />
+              </div>
+
+              <div className="ac-batch-field">
+                <div className="ac-batch-seg-row">
+                  <span className="ac-batch-sec-title">{t('可见范围')}</span>
+                  <Segmented
+                    size="sm"
+                    ariaLabel={t('可见范围')}
+                    value={visibility}
+                    onChange={setVisibility}
+                    options={[{ value: 'private', label: t('仅自己') }, { value: 'public', label: t('公开') }]}
+                  />
+                </div>
+              </div>
+
+              <div className="ac-batch-field">
+                <div className="ac-batch-sec-head">
+                  <span className="ac-batch-sec-title">{t('选择要发布的平台')}</span>
+                  <Btn size="sm" variant="text" onClick={() => setConnectorsOpen(true)}>
+                    {t('publish.connectors.manage_accounts')}
+                  </Btn>
+                </div>
+                <div className="ac-dest-pills" role="group" aria-label={t('选择要发布的平台')}>
+                  {connectors.allCatalogPlatforms.map((p) => {
+                    const isConnected = connectors.destinationSet.has(p)
+                    const isSelected = connectors.selected.includes(p)
+                    const isConflict = isSelected && preflight.privacyBlockedPlatforms.includes(p)
+                    return (
+                      <button
+                        key={p}
+                        type="button"
+                        className={`ac-dest-pill${isConnected ? '' : ' ac-dest-pill--unconnected'}${isConflict ? ' ac-dest-pill--conflict' : ''}`}
+                        aria-pressed={isConnected ? isSelected : undefined}
+                        onClick={() => connectors.toggle(p)}
+                        disabled={submitting}
+                      >
+                        {isConnected ? <i className="ac-dot ac-dot--ok" aria-hidden /> : <span aria-hidden>+</span>}
+                        <span>{platformLabel(p)}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {preflight.needsTiktokConsent && (
+                <label className="studio-branding-option">
+                  <input
+                    type="checkbox"
+                    checked={tiktokConsent}
+                    disabled={submitting}
+                    onChange={(e) => setTiktokConsent(e.target.checked)}
+                  />
+                  <span>{t('publish.connectors.tiktok_consent_label')}</span>
+                </label>
+              )}
+
+              {!preflight.ok && (
+                <div className="publish-preflight-alert" role="alert">
+                  {preflight.privacyBlockedPlatforms.length > 0 && (
+                    <div className="publish-preflight-item">
+                      <p>
+                        {t('publish.composer.private_blocked', {
+                          platforms: preflight.privacyBlockedPlatforms.map(platformLabel).join(' · '),
+                        })}
+                      </p>
+                      <div className="publish-preflight-actions">
+                        <Btn size="sm" onClick={() => connectors.removePlatforms(preflight.privacyBlockedPlatforms)}>
+                          {t('publish.composer.remove_unsupported')}
+                        </Btn>
+                        <Btn size="sm" variant="cta" onClick={() => setVisibility('public')}>
+                          {t('publish.composer.switch_public')}
+                        </Btn>
+                      </div>
+                    </div>
+                  )}
+                  {preflight.scheduleUnsupportedPlatforms.length > 0 && (
+                    <div className="publish-preflight-item">
+                      <p>
+                        {t('publish.composer.schedule_unsupported', {
+                          platforms: preflight.scheduleUnsupportedPlatforms.map(platformLabel).join(' · '),
+                        })}
+                      </p>
+                    </div>
+                  )}
+                  {preflight.scheduleTooSoonPlatforms.length > 0 && (
+                    <div className="publish-preflight-item">
+                      <p>
+                        {t('publish.composer.schedule_too_soon', {
+                          platforms: preflight.scheduleTooSoonPlatforms.map((i) => platformLabel(i.platform)).join(' · '),
+                        })}
+                      </p>
+                    </div>
+                  )}
+                  {preflight.scheduleTooFarPlatforms.length > 0 && (
+                    <div className="publish-preflight-item">
+                      <p>
+                        {t('publish.composer.schedule_too_far', {
+                          platforms: preflight.scheduleTooFarPlatforms.map((i) => platformLabel(i.platform)).join(' · '),
+                        })}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {batchState ? (
+                <div className="ac-batch-queue-note" role="status">
+                  <ProgressLine percent={percent} />
+                  <p style={{ margin: '8px 0 0' }}>
+                    {t('publish.batch.progress', { done: doneCount, total: batchState.total })}
+                  </p>
+                </div>
+              ) : connectors.selected.length === 0 ? (
+                <div className="ac-batch-warn-note" role="status">
+                  {t('publish.batch.select_platform_hint')}
+                </div>
+              ) : (
+                <div className="ac-batch-queue-note">
+                  {t('publish.batch.persistent_note')}
+                </div>
+              )}
+
+              {error && <p role="alert" style={{ color: 'var(--ac-error)', fontSize: 13, margin: 0 }}>{error}</p>}
+
+              <div className="ac-batch-actions">
+                {batchState ? (
+                  <Btn
+                    variant="cta"
+                    onClick={() => {
+                      onClose()
+                      navigate(`/calendar?project_id=${encodeURIComponent(projectId)}`)
+                    }}
+                  >
+                    {t('publish.composer.view_calendar')}
+                  </Btn>
+                ) : (
+                  <Btn
+                    variant="cta"
+                    loading={submitting}
+                    disabled={!projectId || !selectedVariants.length || !connectors.selected.length || !preflight.ok}
+                    onClick={() => void handleSubmit()}
+                  >
+                    {t('publish.batch.submit', { count: selectedVariants.length })}
+                  </Btn>
+                )}
+              </div>
+            </section>
+          </div>
+        </aside>
+      </div>
+
+      <PlatformAuthDialog
+        open={authDialogTarget !== null}
+        platform={authDialogTarget}
+        overview={connectors.overview}
+        onClose={() => setAuthDialogTarget(null)}
+        onAuthorized={connectors.handleAuthorized}
+      />
+      <PlatformConnectorsDialog
+        open={connectorsOpen}
+        onClose={() => setConnectorsOpen(false)}
+        onAuthorized={connectors.handleAuthorized}
+      />
+    </>
   )
 }

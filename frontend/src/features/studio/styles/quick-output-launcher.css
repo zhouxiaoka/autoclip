@@ -84,8 +84,10 @@
   .ac-welcome-sample { aspect-ratio: 1.78; }
 }
 
-.studio-composer-page { max-width: 1360px; }
+.studio-composer-page { max-width: 1360px; padding-top: 20px; }
 .studio-composer-head {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;

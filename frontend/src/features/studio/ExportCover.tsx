@@ -347,6 +347,8 @@ export default function ExportCover({ projectId, job, variant, coverStamp = 0, c
       <Dialog
         open
         onClose={() => setLightboxOpen(false)}
+        closable
+        closeLabel={t('关闭')}
         title={t('封面')}
         className="studio-cover-lightbox"
         footer={
@@ -387,7 +389,7 @@ export function ExportCoverButton(props: Props) {
       }} />}
       <span>{t(failedFile === src ? '生成封面' : '查看封面')}</span>
     </button>
-    {open && <Dialog open onClose={() => setOpen(false)} title={t('封面')}>
+    {open && <Dialog open onClose={() => setOpen(false)} closable closeLabel={t('关闭')} title={t('封面')} footer={<Btn size="sm" onClick={() => setOpen(false)}>{t('关闭')}</Btn>}>
       <ExportCover key={job.job_id} {...props} coverStamp={stamp} onCoverChanged={refresh} />
     </Dialog>}
   </>

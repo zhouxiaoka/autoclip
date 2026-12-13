@@ -53,6 +53,7 @@ export default function EditorTopbar({
   onExportMp4,
   onExportCleanSource,
   onExportNle,
+  onOpenPublish,
 }: {
   draft: Draft
   saveStatus: SaveStatus
@@ -70,6 +71,7 @@ export default function EditorTopbar({
   onExportMp4: () => void
   onExportCleanSource?: () => void
   onExportNle: () => void
+  onOpenPublish?: () => void
 }) {
   const { theme, toggleTheme } = useTheme()
   const [editingTitle, setEditingTitle] = useState(false)
@@ -192,6 +194,17 @@ export default function EditorTopbar({
         >
           {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
         </button>
+
+        {onOpenPublish && (
+          <button
+            type="button"
+            className="ac-btn ac-btn--sm"
+            disabled={!!busy || exportBusy}
+            onClick={onOpenPublish}
+          >
+            {t('发布')}
+          </button>
+        )}
 
         <div className="studio-wb-export-split" ref={menuRef}>
           <button
