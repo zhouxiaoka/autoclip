@@ -369,9 +369,17 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
     if titles_only:
         return _header(look, width=width, height=height, primary_font=primary_font, secondary_font=secondary_font, caption_appearance=caption_appearance) + '\n'.join(out.lines) + '\n'
 
-    for cue in (packaging.cues if packaging.captions_enabled else []):
+    active_cues = sorted(
+        (c for c in (packaging.cues if packaging.captions_enabled else []) if c.end > source_scene.start and c.start < source_scene.end),
+        key=lambda c: (c.start, c.end),
+    )
+    for cue_idx, cue in enumerate(active_cues):
         start, end = cue.start, cue.end
-        if end <= source_scene.start or start >= source_scene.end:
+        if cue_idx + 1 < len(active_cues):
+            next_start = active_cues[cue_idx + 1].start
+            if next_start > start and end > next_start:
+                end = next_start
+        if end <= start:
             continue
         spoken = display_text(cue.text)
         raw_secondary = display_text(cue_secondary_text(cue))
@@ -458,12 +466,15 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
             cine_y = _shift_y(round(height * 0.86) if non_portrait else 1320)
             for n, phrase in enumerate(phrases):
                 p0 = phrase[0][0]
-                p1 = phrases[n + 1][0][0] if n + 1 < len(phrases) else phrase[-1][1] + .1
+                next_p0 = phrases[n + 1][0][0] if n + 1 < len(phrases) else end
+                p1 = min(next_p0, max(phrase[-1][1], p0 + .4)) if next_p0 > p0 else phrase[-1][1]
+                if p1 <= p0:
+                    continue
                 text = ' '.join(token for _, _, token in phrase)
                 text = _esc(without_ending_punctuation(text) if strip_caption_punctuation else text)
                 size = min(cine_cap, int(usable_w / max(text_width(text), 1)))
-                add_caption(1, p0, max(p1, p0 + .4), 'CineGlow', f'{{\\an2\\fs{size}\\pos({cx},{cine_y})\\blur8\\alpha&H70&\\fad(160,120)}}{text}')
-                add_caption(2, p0, max(p1, p0 + .4), 'Cine', f'{{\\an2\\fs{size}\\pos({cx},{cine_y})\\fad(160,120)}}{text}')
+                add_caption(1, p0, p1, 'CineGlow', f'{{\\an2\\fs{size}\\pos({cx},{cine_y})\\blur8\\alpha&H70&\\fad(160,120)}}{text}')
+                add_caption(2, p0, p1, 'Cine', f'{{\\an2\\fs{size}\\pos({cx},{cine_y})\\fad(160,120)}}{text}')
             if bilingual_active and orig_fmt:
                 orig_size = max(12, round(cine_cap * 0.75))
                 orig_y = _shift_y(round(height * 0.88) if non_portrait else 1344)

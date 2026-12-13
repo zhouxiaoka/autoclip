@@ -94,11 +94,13 @@ def create_database_engine(database_url):
 
 _SQLITE_TRANSIENT_MARKERS = (
     'database is locked',
+    'database is busy',
     'database table is locked',
     'database schema is locked',
     'disk i/o error',
     'unable to open database file',
 )
+_SQLITE_TRANSIENT_ERRCODES = frozenset({5, 6, 10})  # SQLITE_BUSY, SQLITE_LOCKED, SQLITE_IOERR
 _SQLITE_CORRUPT_MARKERS = (
     'database disk image is malformed',
     'file is not a database',
@@ -107,7 +109,7 @@ _SQLITE_RETRY_DELAYS = (0.08, 0.2, 0.45)
 
 
 def is_transient_sqlite_operational_error(exc: BaseException) -> bool:
-    """True for transient SQLite lock/busy/I/O errors worth a short retry (8N/8P/92/8V)."""
+    """True for transient SQLite lock/busy/I/O errors worth a short retry (8N/8P/92/8V/AM)."""
     if not isinstance(exc, (SAOperationalError, sqlite3.OperationalError)):
         return False
     msg = str(exc).lower()
@@ -117,6 +119,10 @@ def is_transient_sqlite_operational_error(exc: BaseException) -> bool:
             msg[:120],
         )
         return False
+    orig = getattr(exc, 'orig', exc)
+    errcode = getattr(orig, 'sqlite_errorcode', None)
+    if isinstance(errcode, int) and (errcode & 0xff) in _SQLITE_TRANSIENT_ERRCODES:
+        return True
     return any(marker in msg for marker in _SQLITE_TRANSIENT_MARKERS)
 
 
