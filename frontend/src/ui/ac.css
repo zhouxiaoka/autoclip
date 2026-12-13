@@ -519,6 +519,48 @@
   padding: 3px 9px;
   pointer-events: none;
 }
+.ac-thumb-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+  pointer-events: none;
+}
+.ac-thumb-progress-fill {
+  height: 100%;
+  background: var(--ac-accent, #2D6BFF);
+  transition: width 0.35s ease;
+}
+.ac-thumb-progress-track.is-indeterminate .ac-thumb-progress-fill {
+  width: 38%;
+  animation: ac-thumb-indeterminate 1.4s ease-in-out infinite;
+}
+@keyframes ac-thumb-indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+.ac-card-progress-cancel {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--ac-line);
+  background: transparent;
+  color: var(--ac-sub);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+.ac-card-progress-cancel:hover:not(:disabled) {
+  color: var(--ac-error);
+  border-color: rgba(217, 83, 79, 0.35);
+  background: rgba(217, 83, 79, 0.06);
+}
+.ac-card-progress-cancel:disabled { opacity: 0.45; cursor: not-allowed; }
 .ac-project-open { position: absolute; inset: 0; width: 100%; border: 0; background: transparent; color: var(--ac-muted); cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .ac-project-open:focus-visible, .ac-project-title:focus-visible { outline: 2px solid var(--ac-accent); outline-offset: -3px; }
 .ac-project-thumbnail-loading { position: absolute; bottom: 12px; font-size: 12px; }

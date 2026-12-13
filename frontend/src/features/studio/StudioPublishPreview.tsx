@@ -36,7 +36,7 @@ export default function StudioPublishPreview({ projectId, job, draft, variant, a
   const metaSummary = [
     videoAspect,
     fmtDuration(job.result?.duration || 0),
-    variant ? platformLabel(variant.strategy_id) : undefined,
+    variant && variant.strategy_id && variant.strategy_id !== 'original' ? platformLabel(variant.strategy_id) : undefined,
     t('publish.composer.rendered_badge'),
   ].filter(Boolean).join(' · ')
 

@@ -230,7 +230,9 @@ test('PublishKit copy button uses tactile in-button confirmation with zero toast
       }))
     })
 
-    const copyBtn = Array.from(dom.container.querySelectorAll('button')).find((b) => b.textContent.includes('复制发布文案'))
+    const copyBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('publish.composer.copy_btn') || b.textContent.includes('复制发布文案'),
+    )
     assert.ok(copyBtn, 'expected copy button')
 
     await React.act(async () => {
