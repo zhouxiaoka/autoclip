@@ -358,8 +358,9 @@ export default function BatchScheduleDrawer({
             </button>
           </div>
 
-          <div className="ac-batch-grid">
-            <section className="ac-batch-col">
+          <div className="ac-batch-body">
+            <div className="ac-batch-grid">
+              <section className="ac-batch-col">
               {selfManaged && projectsList.length > 0 && (
                 <div className="ac-batch-field">
                   <div className="ac-batch-sec-head">
@@ -397,6 +398,10 @@ export default function BatchScheduleDrawer({
                     const slot = scheduleSlots.find((s) => s.variant.id === v.id)
                     const thumbUrl = v.cover ? studioApi.variantCover(projectId, v.id) : (job ? exportPoster(projectId, job) : '')
                     const dur = job?.result?.duration ? fmtDuration(job.result.duration) : ''
+                    const aspectTag = job?.result?.width && job?.result?.height
+                      ? (job.result.width > job.result.height ? '16:9' : job.result.width < job.result.height ? '9:16' : '1:1')
+                      : ''
+                    const variantLabel = (!v.strategy_id || v.strategy_id === 'original') ? aspectTag : strategyLabel(v.strategy_id)
                     return (
                       <button
                         key={v.id}
@@ -413,10 +418,10 @@ export default function BatchScheduleDrawer({
                         </span>
                         <span className="ac-batch-var-info">
                           <span className="ac-batch-var-name">
-                            {v.post?.title || draft?.title || strategyLabel(v.strategy_id)}
+                            {v.post?.title || draft?.title || variantLabel || t('成片')}
                           </span>
                           <span className="ac-batch-var-meta">
-                            {[strategyLabel(v.strategy_id), dur].filter(Boolean).join(' · ')}
+                            {[variantLabel, dur].filter(Boolean).join(' · ')}
                           </span>
                         </span>
                         <span className="ac-batch-slot-pill">
@@ -588,30 +593,37 @@ export default function BatchScheduleDrawer({
               )}
 
               {error && <p role="alert" style={{ color: 'var(--ac-error)', fontSize: 13, margin: 0 }}>{error}</p>}
-
-              <div className="ac-batch-actions">
-                {batchState ? (
-                  <Btn
-                    variant="cta"
-                    onClick={() => {
-                      onClose()
-                      navigate(`/calendar?project_id=${encodeURIComponent(projectId)}`)
-                    }}
-                  >
-                    {t('publish.composer.view_calendar')}
-                  </Btn>
-                ) : (
-                  <Btn
-                    variant="cta"
-                    loading={submitting}
-                    disabled={!projectId || !selectedVariants.length || !connectors.selected.length || !preflight.ok}
-                    onClick={() => void handleSubmit()}
-                  >
-                    {t('publish.batch.submit', { count: selectedVariants.length })}
-                  </Btn>
-                )}
-              </div>
             </section>
+          </div>
+          </div>
+
+          <div className="ac-batch-foot">
+            <span className="ac-batch-foot-summary">
+              {t('publish.batch.subtitle', { count: selectedVariants.length })}
+            </span>
+            <div className="ac-batch-foot-actions">
+              <Btn size="sm" disabled={submitting} onClick={onClose}>{t('关闭')}</Btn>
+              {batchState ? (
+                <Btn
+                  variant="cta"
+                  onClick={() => {
+                    onClose()
+                    navigate(`/calendar?project_id=${encodeURIComponent(projectId)}`)
+                  }}
+                >
+                  {t('publish.composer.view_calendar')}
+                </Btn>
+              ) : (
+                <Btn
+                  variant="cta"
+                  loading={submitting}
+                  disabled={!projectId || !selectedVariants.length || !connectors.selected.length || !preflight.ok}
+                  onClick={() => void handleSubmit()}
+                >
+                  {t('publish.batch.submit', { count: selectedVariants.length })}
+                </Btn>
+              )}
+            </div>
           </div>
         </aside>
       </div>

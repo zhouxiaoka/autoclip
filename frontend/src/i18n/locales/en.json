@@ -3136,5 +3136,8 @@
   "publish.batch.persistent_note": "✓ Submitted to the persistent backend queue. Closing this page or switching projects will not interrupt execution; track live progress in Publish Calendar.",
   "publish.batch.weekdays_label": "Publish days",
   "publish.batch.select_platform_hint": "Select at least one platform above to schedule.",
-  "publish.calendar.delete_record": "Delete record"
+  "publish.calendar.delete_record": "Delete record",
+  "publish.cover.change": "Change cover",
+  "publish.cover.customize": "Customize cover",
+  "publish.cover.auto_frame_hint": "Auto-captured on publish, or customize your own"
 }
