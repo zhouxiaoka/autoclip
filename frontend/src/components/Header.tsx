@@ -18,6 +18,7 @@ const Header: React.FC = () => {
   const navigate = useNavigate()
   const location = useLocation()
   const isSettings = location.pathname === '/settings'
+  const isCalendar = location.pathname === '/calendar'
   const { theme, toggleTheme } = useTheme()
   const appUpdate = useAppUpdate()
   const updatePending = appUpdate.phase === 'downloading' || appUpdate.phase === 'ready' || appUpdate.phase === 'failed' || appUpdate.phase === 'restarting'
@@ -41,21 +42,42 @@ const Header: React.FC = () => {
         borderBottom: '1px solid var(--ac-line-2)',
       }}
     >
-      {/* Wordmark — serif, italic "Clip" */}
-      <div
-        style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}
-        onClick={() => navigate('/')}
-      >
-        <span
-          style={{
-            fontFamily: 'var(--ac-font-serif)',
-            fontSize: '26px',
-            color: 'var(--ac-ink)',
-            letterSpacing: '0.3px',
-          }}
+      {/* Wordmark + calm top navigation */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+        <div
+          style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}
+          onClick={() => navigate('/')}
         >
-          Auto<em style={{ fontStyle: 'italic' }}>Clip</em>
-        </span>
+          <span
+            style={{
+              fontFamily: 'var(--ac-font-serif)',
+              fontSize: '26px',
+              color: 'var(--ac-ink)',
+              letterSpacing: '0.3px',
+            }}
+          >
+            Auto<em style={{ fontStyle: 'italic' }}>Clip</em>
+          </span>
+        </div>
+        <nav aria-label="Primary">
+          <button
+            type="button"
+            onClick={() => navigate('/calendar')}
+            aria-current={isCalendar ? 'page' : undefined}
+            style={{
+              border: '1px solid ' + (isCalendar ? 'var(--ac-line)' : 'transparent'),
+              background: isCalendar ? 'var(--ac-sel, #EFEDE9)' : 'transparent',
+              color: isCalendar ? 'var(--ac-ink)' : 'var(--ac-sub)',
+              fontSize: '13px',
+              fontWeight: 500,
+              padding: '6px 12px',
+              borderRadius: '9px',
+              cursor: 'pointer',
+            }}
+          >
+            {t('publish.calendar.title')}
+          </button>
+        </nav>
       </div>
 
       {/* Right side */}
