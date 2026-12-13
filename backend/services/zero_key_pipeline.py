@@ -402,6 +402,7 @@ def render_from_plan(
         raise ValueError(f"不支持或未安装的剪辑模板: {html_template}")
 
     # Check the whole request before any clip can write an output.
+    render_duration = studio_render._source_duration_for_render(video_path, info)
     prepared_clips = []
     for idx, clip in enumerate(plan.clips, 1):
         clip_id = clip.id or f"clip_{idx}"
@@ -415,6 +416,8 @@ def render_from_plan(
                     raise ValueError(f"切片 {clip_id} 起点 {sc.start}s 超出视频时长 {duration:.1f}s")
                 if sc.end > duration + 0.5:
                     raise ValueError(f"切片 {clip_id} 终点 {sc.end}s 超出视频时长 {duration:.1f}s")
+        render_scenes = studio_render.clamp_scenes_to_video_stream(scenes, info)
+        studio_render.validate_scenes(render_scenes, render_duration)
         prepared_clips.append((clip_id, clip, scenes))
 
     strategies = [platform_strategy(platform.strip().lower()) for platform in plan.platforms]
