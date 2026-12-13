@@ -17,7 +17,7 @@ import {
 } from '../publish/PlatformConnectors'
 import { nextSelectedPlatforms, resolveOverviewChannels } from '../publish/connectorMeta'
 import {
-  defaultPlatforms, platformLabel, planWeek, privateExtra, publishDestinations, readApiDetail, remainingClips, renderPreset,
+  defaultPlatforms, platformLabel, planWeek, privateExtra, publishDestinations, readApiDetail, remainingClips, renderPreset, unsupportedPrivatePlatforms,
   type WeekClip, type WeekRecord,
 } from '../publish/uploadPost'
 import { uploadPostApi } from '../publish/uploadPostApi'
@@ -273,6 +273,11 @@ const PublishWeekPage: React.FC = () => {
 
         const upStepKey = `up:${slot.stamp}:${slot.clipId}:${user}:${upKey}`
         if (upTargets.length && !completedStepsRef.current.has(upStepKey)) {
+          if (unsupportedPrivatePlatforms(upTargets).length > 0) {
+            setError(t('publish.private_x_blocked'))
+            setRunning(false)
+            return
+          }
           let jobId = activeJobsRef.current.get(upStepKey)
           if (!jobId) {
             const started = await uploadPostApi.start(projectId, slot.clipId!, {
@@ -283,6 +288,7 @@ const PublishWeekPage: React.FC = () => {
               title_card: true,
               scheduled_date: slot.stamp,
               timezone,
+              visibility: 'private',
               extra: privateExtra(upTargets, 'private'),
             })
             jobId = started.job_id
@@ -481,8 +487,13 @@ const PublishWeekPage: React.FC = () => {
             </>
           )}
           {!platforms.length && <p className="ac-sub">{t("这个账号还没有连接平台。")}</p>}
+          {unsupportedPrivatePlatforms(platforms).length > 0 && (
+            <p role="alert" style={{ marginTop: 12, color: 'var(--ac-error)', fontSize: 13 }}>
+              {t('publish.private_x_blocked')}
+            </p>
+          )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 28 }}>
-            <Btn variant="cta" loading={running} disabled={!fresh.length || !platforms.length} onClick={() => void confirm()}>{t("确认排期")}</Btn>
+            <Btn variant="cta" loading={running} disabled={!fresh.length || !platforms.length || unsupportedPrivatePlatforms(platforms).length > 0} onClick={() => void confirm()}>{t("确认排期")}</Btn>
           </div>
         </>
       )}

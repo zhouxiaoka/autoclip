@@ -11,6 +11,7 @@ interface PublishStatusSectionProps {
   savingFile: boolean
   targetConfirmed: boolean
   selectedCount: number
+  submitBlocked?: boolean
   when: 'now' | 'later'
   phase: PublishPhase
   percent: number
@@ -30,6 +31,7 @@ export default function PublishStatusSection({
   savingFile,
   targetConfirmed,
   selectedCount,
+  submitBlocked = false,
   when,
   phase,
   percent,
@@ -75,7 +77,7 @@ export default function PublishStatusSection({
               {t('重试')}
             </Btn>
           ) : ready && phase !== 'done' && phase !== 'partial' && phase !== 'scheduled' ? (
-            <Btn variant="cta" loading={phase === 'running' || phase === 'waiting'} disabled={!targetConfirmed || !selectedCount || savingFile} onClick={onPublish}>
+            <Btn variant="cta" loading={phase === 'running' || phase === 'waiting'} disabled={!targetConfirmed || !selectedCount || savingFile || submitBlocked} onClick={onPublish}>
               {when === 'later' ? t('排期发布') : t('开始发布')}
             </Btn>
           ) : null}

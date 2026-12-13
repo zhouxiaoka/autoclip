@@ -3058,5 +3058,6 @@
   "未选部分不消耗转写与模型费用 · 点击右上角时间可直接手填": "Unselected parts use zero ASR or model cost · edit times top-right",
   "支持自然输入：可直接粘贴 1:07:12 或 67m": "Natural input supported: e.g. 1:07:12 or 67m",
   "已选 {{minutes}} 分钟 · 提速约 {{speedup}}×": "{{minutes}} min selected · ~{{speedup}}× faster",
-  "已选 {{minutes}} 分钟 ({{pct}}%) · 预计提速约 {{speedup}}×": "{{minutes}} min ({{pct}}%) · ~{{speedup}}× faster"
+  "已选 {{minutes}} 分钟 ({{pct}}%) · 预计提速约 {{speedup}}×": "{{minutes}} min ({{pct}}%) · ~{{speedup}}× faster",
+  "publish.private_x_blocked": "لا يدعم X المنشورات الخاصة. أزِل X أو غيّر الخصوصية صراحةً إلى «عام» قبل النشر."
 }
