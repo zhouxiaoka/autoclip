@@ -7,8 +7,37 @@
 
 ## [未发布]
 
-- **Global LLM concurrency and resumable shard cache**: provider-scoped admission control now covers text and vision inference without blocking validation probes, applies safe caps for Gemini and local models, supports live 1–8 cloud settings, and resumes validated transcript windows after interruption.
-- **全局 LLM 并发与分片断点缓存**：新增按 provider 隔离的推理准入控制，覆盖文字与视觉请求且不阻塞验证探针；对 Gemini 和本地模型应用安全封顶，支持 1–8 云端并发热生效，并可在中断后续跑已验证字幕窗口。
+_（本周尚无改动）_
+
+## [1.7.5] - 2026-12-13
+
+### 要点
+
+#### English
+- **Unified Publish Studio, Global Calendar & Smart Batch Scheduler (`#1116`, `#1118`, `#1120`–`#1122`, `#1125`, `#1127`–`#1129`)**: launched the unified 55/45 Publish Composer, global interactive Publish Calendar with detail drawer, `PlatformCapabilityContract` / `PublishJobRunner`, smart batch scheduling (`/publish/records` & `/batch-schedule`), fail-closed private-publish guard blocking private Upload-Post submissions to X (`#1116`), segmented top header navigation, fixed Export MP4 CTA, Calm Premium AntD selects, reauth shortcut, and equal-height redesigned Home project cards with live cancel action
+- **Wave 6 Reliability Hardening & Live Bug Fixes (`#1097`, `#1100`, `#1105`, `#1110`, `#1113`–`#1115`)**: isolated Windows Whisper worker with priority/OMP thread cap, heartbeat, and stderr capture plus bounded SQLite `QueuePool` WAL (`#1115`); landed Wave 6 P0 4-shot fixes (Windows watchdog/exit marker, `timeline_empty`, vision/analyze rescue, ASR/SenseVoice, `#1113`) and P1 live fixes (`#1111` Latin cover glyphs, download 404 UX, SQLite AM retry, render disk guard, `#1103`/`#1098` captions, `#1114`); packaged `gsap.min.js` + Windows Chrome/Edge discovery (`#1110`), fixed Japanese caption overlap on Douyin (`#1091`/`#1097`), and cleaned up Sentry noise & screening disk preflight (`#1100`, `#1105`)
+- **Global LLM Concurrency, Resumable Shard Cache & Persian (`fa`) UI (`#979`, `#1048`)**: added provider-scoped admission control across text and vision inference without blocking validation probes, safe caps for Gemini and local models, live 1–8 cloud concurrency settings, resumable transcript window caching (`#1048`), and full Persian (`fa`) UI translation (`#979`)
+- **Architecture Slimming, Package Distribution & Labs Polish (`#1090`, `#1106`, `#1117`, `#1119`)**: retired legacy AutoMotion v8/v10 engines (net `-29,054` lines) with packaged offline asset integrity guard (`#1117`), converged `AnalysisRecoveryPolicy` & shared LLM/vision retry helpers (`#1119`), added Homebrew Cask & WinGet 1.6.0 distribution manifests (`#1106`), and landed Sprint 1 AutoMotion blind-test fixes behind Labs (`#1090`)
+
+#### 中文
+- **全新统一发布台、全局发布日历、智能批量排期与首页卡片重设计（`#1116`、`#1118`、`#1120`–`#1122`、`#1125`、`#1127`–`#1129`）**：上线 55/45 统一发布编排台、全局交互式发布日历与详情抽屉、统一平台能力契约（`PlatformCapabilityContract`）与 `PublishJobRunner`、批量排期接口（`/publish/records` & `/batch-schedule`）、针对 X 平台的私密发布 Fail-Closed 拦截（`#1116`）、顶部分段导航、固定「导出 MP4」主按钮、Calm Premium 下拉控件与重新授权快捷入口，并重设计首页等高处理中项目卡片与取消操作
+- **Wave 6 稳定性冲刺与线上 P0/P1 修复（`#1097`、`#1100`、`#1105`、`#1110`、`#1113`–`#1115`）**：落地 Windows Whisper 子进程隔离（优先级/OMP 线程封顶/心跳/stderr 采集）与有界 SQLite `QueuePool` WAL（`#1115`）；交付 Wave 6 P0 四连修（Windows 看门狗与退出标记、`timeline_empty`、视觉/分析救援、ASR/SenseVoice，`#1113`）及 5 项线上 P1 修复（`#1111` 封面拉丁字形、下载 404 引导、SQLite 重试、渲染磁盘预检、`#1103`/`#1098` 字幕，`#1114`）；打包 `gsap.min.js` 与 Windows Chrome/Edge 自动探测（`#1110`）、修复抖音日语字幕重叠（`#1091`/`#1097`）并完成 Sentry 降噪与筛选前磁盘预检（`#1100`、`#1105`）
+- **全局 LLM 并发闸门、分片断点缓存与波斯语（`fa`）界面（`#979`、`#1048`）**：新增按 provider 隔离的文字与视觉推理并发准入控制（不阻塞验证探针），对 Gemini 和本地模型实施安全封顶，支持 1–8 云端并发热生效与中断后已验证字幕窗口续跑（`#1048`），并新增完整波斯语（`fa`）界面翻译（`#979`）
+- **架构大瘦身、包管理器分发清单与 Labs 打磨（`#1090`、`#1106`、`#1117`、`#1119`）**：彻底退役废弃 AutoMotion v8/v10 引擎（净删 29,054 行）并新增打包离线资产完整性校验（`#1117`）；收敛 `AnalysisRecoveryPolicy` 与统一 LLM/视觉重试助手（`#1119`）；新增 Homebrew Cask 与 WinGet 1.6.0 分发清单及自动化测试（`#1106`），并在默认关闭的 Labs 下合入 AutoMotion 盲测修复（`#1090`）
+
+### Fixes & Improvements
+
+- **Unified Publish Studio, Calendar & Batch Scheduler (PR #1116, #1118, #1120–#1122, #1125, #1127–#1129)**: Added `PlatformCapabilityContract`, `PublishJobRunner`, `/publish/records`, and `/batch-schedule` (`#1118`); interactive global Publish Calendar & detail drawer (`#1120`); unified 55/45 Publish Composer & Studio batch scheduler (`#1121`); fail-closed private Upload-Post guard for X (`#1116`); Calm Premium AntD selects, segmented header nav, fixed Export MP4 CTA, responsive batch footer, 2×2 domestic grid, equal-height processing Home cards with cancel action, first-time-user copy polish, reauth shortcut, and `toFixed` crash guard (`#1122`, `#1125`, `#1127`–`#1129`).
+- **Wave 6 Reliability & Live Bug Fixes (PR #1097, #1100, #1105, #1110, #1113–#1115)**: Hardened isolated Windows Whisper worker (priority/OMP cap/heartbeat/stderr) & bounded SQLite `QueuePool` (`#1115`); fixed Windows watchdog/exit marker, `timeline_empty`, vision/analyze rescue, and ASR/SenseVoice fallback (`#1113`); fixed `#1111` Latin cover glyphs, download 404 UX, SQLite AM retry, render disk guard, and `#1103`/`#1098` captions (`#1114`); packaged `gsap.min.js` + Windows Chrome/Edge discovery (`#1110`); fixed Japanese caption overlap on Douyin (`#1091`/`#1097`); silenced expected Bilibili SSL, model download network, and SenseVoice fallback Sentry noise with screening disk preflight (`#1100`, `#1105`).
+- **Global LLM Concurrency, Shard Cache & Persian (`fa`) Locale (PR #979, #1048)**: Added provider-scoped admission control across text & vision inference with 1–8 live cloud concurrency and resumable transcript shard cache (`#1048`), plus Persian (`fa`) UI localization (`#979`).
+- **Slim Architecture, Package Managers & Labs AutoMotion (PR #1090, #1106, #1117, #1119)**: Retired legacy AutoMotion v8/v10 engines (`-29,054` lines) with packaged offline asset integrity guard (`#1117`); converged `AnalysisRecoveryPolicy` and shared LLM/vision retry helpers (`#1119`); added Homebrew Cask & WinGet 1.6.0 manifests (`#1106`); landed Sprint 1 PiP 9:16 split & burned-caption guard behind Labs (`#1090`).
+
+### 修复与改进
+
+- **统一发布台、全局发布日历与批量排期（PR #1116、#1118、#1120–#1122、#1125、#1127–#1129）**：新增统一平台能力契约、`PublishJobRunner`、`/publish/records` 与 `/batch-schedule`（`#1118`）、全局交互式发布日历与详情抽屉（`#1120`）、55/45 统一发布编排台与批量排期（`#1121`）、针对 X 的私密发布 Fail-Closed 拦截（`#1116`）；全面打磨 Calm Premium 选择器、顶部分段导航、固定导出 MP4 主按钮、国内 2×2 网格、首页等高处理中项目卡片与取消按钮、新手文案、重新授权快捷入口及 `toFixed` 防崩保护（`#1122`、`#1125`、`#1127`–`#1129`）。
+- **Wave 6 稳定性加固与线上修复（PR #1097、#1100、#1105、#1110、#1113–#1115）**：加固 Windows Whisper 隔离工作进程（优先级/OMP 封顶/心跳/stderr）与有界 SQLite `QueuePool`（`#1115`）；修复 Windows 看门狗与退出标记、`timeline_empty`、视觉/分析救援与 ASR/SenseVoice（`#1113`）；修复 `#1111` 封面拉丁字形、下载 404 引导、SQLite 重试、渲染磁盘守卫与 `#1103`/`#1098` 字幕（`#1114`）；打包 `gsap.min.js` 与 Windows Chrome/Edge 自动探测（`#1110`）；修复抖音日语字幕重叠（`#1091`/`#1097`）；清理 B 站 SSL、模型下载网络与 SenseVoice 回退 Sentry 噪音并新增筛选前磁盘预检（`#1100`、`#1105`）。
+- **全局 LLM 并发、分片断点缓存与波斯语界面（PR #979、#1048）**：落地按 provider 隔离的文字/视觉推理并发闸门、1–8 云端并发热生效与分片断点续跑缓存（`#1048`），新增波斯语（`fa`）UI 翻译（`#979`）。
+- **架构瘦身、包管理器清单与 Labs 优化（PR #1090、#1106、#1117、#1119）**：退役废弃 AutoMotion v8/v10 引擎（净减 29,054 行）并新增打包离线资产校验（`#1117`）；收敛 `AnalysisRecoveryPolicy` 与统一重试助手（`#1119`）；新增 Homebrew Cask 与 WinGet 1.6.0 分发清单（`#1106`）；在 Labs 下合入 AutoMotion PiP 9:16 分屏与防重烧字幕修复（`#1090`）。
 
 ## [1.7.4] - 2026-12-11
 
@@ -1208,7 +1237,8 @@
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.4...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.5...HEAD
+- [1.7.5]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.4...v1.7.5
 - [1.7.4]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.3...v1.7.4
 - [1.7.3]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.2...v1.7.3
 - [1.7.2]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.1...v1.7.2
