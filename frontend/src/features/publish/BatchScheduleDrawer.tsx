@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getLocale, t } from '../../i18n'
 import { Btn, ProgressLine, Row, Segmented } from '../../ui'
@@ -79,13 +79,16 @@ export default function BatchScheduleDrawer({
     setBatchState(null)
   }, [open, completedVariants])
 
+  const handleLoadError = useCallback((msg: string) => setError(msg), [])
+  const handleClearError = useCallback(() => setError(null), [])
+
   const connectors = usePublishConnectors({
     projectId,
     clipId: completedVariants[0]?.render_job_id ? `studio-${completedVariants[0].render_job_id}` : '',
     embedded: true,
     runId,
-    onLoadError: (msg) => setError(msg),
-    onClearError: () => setError(null),
+    onLoadError: handleLoadError,
+    onClearError: handleClearError,
     onOpenAuthDialog: setAuthDialogTarget,
   })
 
