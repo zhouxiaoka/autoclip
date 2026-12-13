@@ -54,10 +54,13 @@
   flex-wrap: wrap;
 }
 
-.ac-cal-select,
 .ac-cal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   height: 34px;
-  padding: 0 11px;
+  padding: 0 12px;
   border-radius: 9px;
   border: 1px solid var(--ac-line);
   background: var(--ac-card);
@@ -65,10 +68,19 @@
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.ac-cal-btn--icon {
+  width: 34px;
+  padding: 0;
+  color: var(--ac-sub);
+  font-size: 11.5px;
 }
 
 .ac-cal-btn:hover:not(:disabled) {
   border-color: var(--ac-muted);
+  color: var(--ac-ink);
 }
 
 .ac-cal-btn:disabled {
@@ -76,30 +88,87 @@
   cursor: not-allowed;
 }
 
+.ac-cal-select.ant-select {
+  height: 34px;
+  min-width: 126px;
+}
+
+.ac-cal-select.ant-select .ant-select-selector {
+  height: 34px !important;
+  padding: 0 11px !important;
+  border-radius: 9px !important;
+  border: 1px solid var(--ac-line) !important;
+  background: var(--ac-card) !important;
+  color: var(--ac-ink) !important;
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: none !important;
+  transition: border-color 140ms ease !important;
+}
+
+.ac-cal-select.ant-select:hover .ant-select-selector,
+.ac-cal-select.ant-select-focused .ant-select-selector {
+  border-color: var(--ac-muted) !important;
+}
+
+.ac-cal-select.ant-select .ant-select-selection-item {
+  line-height: 32px !important;
+  padding-inline-end: 20px !important;
+  color: var(--ac-ink) !important;
+}
+
+.ac-cal-select.ant-select .ant-select-arrow {
+  color: var(--ac-sub);
+  inset-inline-end: 10px;
+}
+
+.ac-cal-select-popup.ant-select-dropdown {
+  border-radius: 12px !important;
+  padding: 4px !important;
+  border: 1px solid var(--ac-line) !important;
+  background: var(--ac-card) !important;
+  box-shadow: 0 4px 18px rgba(26, 26, 25, 0.08), 0 1px 3px rgba(26, 26, 25, 0.04) !important;
+}
+
+.ac-cal-select-popup .ant-select-item {
+  border-radius: 8px !important;
+  font-size: 12.5px !important;
+  min-height: 32px !important;
+  padding: 5px 10px !important;
+}
+
 .ac-cal-month-label {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 600;
-  min-width: 116px;
+  font-variant-numeric: tabular-nums;
+  min-width: 92px;
   text-align: center;
   color: var(--ac-ink);
 }
 
 .ac-cal-seg {
   display: inline-flex;
+  align-items: center;
+  height: 34px;
   background: var(--ac-sel, #efede9);
   padding: 3px;
-  border-radius: 10px;
+  border-radius: 9px;
   gap: 2px;
+  box-sizing: border-box;
 }
 
 .ac-cal-seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
   border: 0;
   background: transparent;
   color: var(--ac-sub);
   font-size: 12.5px;
   font-weight: 500;
-  padding: 5px 12px;
-  border-radius: 7px;
+  padding: 0 12px;
+  border-radius: 6.5px;
   cursor: pointer;
 }
 

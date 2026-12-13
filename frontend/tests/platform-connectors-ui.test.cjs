@@ -179,6 +179,13 @@ test('PublishClipPage authorizes an unconnected platform in place without naviga
     '../i18n': { default: { language: 'zh' }, t: key => key },
     'react-i18next': { useTranslation() {} },
     'react-router-dom': { useNavigate: () => (to) => navigated.push(to) },
+    antd: {
+      Select: ({ value, onChange, options = [], ...rest }) => React.createElement(
+        'select',
+        { value, onChange: (e) => onChange?.(e.target.value), 'aria-label': rest['aria-label'] },
+        options.map(o => React.createElement('option', { key: o.value, value: o.value }, o.label)),
+      ),
+    },
     '../ui': ui,
     './publish-clip.css': {},
     '../features/studio/api': {},

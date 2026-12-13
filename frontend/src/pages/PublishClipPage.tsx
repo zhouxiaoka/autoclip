@@ -2,6 +2,7 @@ import i18n, { t } from '../i18n'
 import { useTranslation } from 'react-i18next'
 import { useCallback, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Select } from 'antd'
 import type { PostCopy } from '../features/studio/types'
 import './publish-clip.css'
 import { outputVariantPublishTarget } from '../features/studio/outputVariantPublish'
@@ -242,18 +243,18 @@ export function PublishClip({ projectId, clipId, search, preparedPost, aspect }:
             )}
             {connectors.selected.includes('bilibili') && (
               <Row label={t('视频分区')} hint={t('publish.bili.partition_hint')}>
-                <select
-                  className="ac-input"
+                <Select
+                  className="ac-cal-select"
+                  popupClassName="ac-cal-select-popup"
+                  popupMatchSelectWidth={false}
                   style={{ width: 220 }}
                   aria-label={t('视频分区')}
                   value={connectors.biliTid}
                   disabled={execution.busy}
-                  onChange={(e) => connectors.setBiliTid(Number(e.target.value) || 21)}
-                >
-                  {connectors.biliPartitions.map((item) => (
-                    <option key={item.tid} value={item.tid}>{item.name}</option>
-                  ))}
-                </select>
+                  suffixIcon={<Icon.ChevronDown size={14} />}
+                  onChange={(val) => connectors.setBiliTid(Number(val) || 21)}
+                  options={connectors.biliPartitions.map((item) => ({ value: item.tid, label: item.name }))}
+                />
               </Row>
             )}
             {!embedded && (
