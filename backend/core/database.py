@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from sqlalchemy import create_engine, event
 from sqlalchemy.exc import OperationalError as SAOperationalError
 from sqlalchemy.orm import sessionmaker, Session
-from sqlalchemy.pool import StaticPool, NullPool
+from sqlalchemy.pool import StaticPool, QueuePool
 from sqlalchemy.engine import make_url
 from typing import Generator
 from backend.models.base import Base
@@ -38,7 +38,17 @@ def is_memory_sqlite(database_url: str) -> bool:
 
 
 def sqlite_engine_kwargs(database_url: str) -> dict:
-    return {'poolclass': StaticPool if is_memory_sqlite(database_url) else NullPool}
+    if is_memory_sqlite(database_url):
+        return {'poolclass': StaticPool}
+    # Bounded short-lived QueuePool avoids per-query handle open/close churn under Windows
+    # Defender (disk i/o error / AM) while keeping connection count tightly capped.
+    return {
+        'poolclass': QueuePool,
+        'pool_size': 4,
+        'max_overflow': 8,
+        'pool_timeout': 15,
+        'pool_recycle': 300,
+    }
 
 
 # File-backed databases use separate connections; in-memory databases keep one.
