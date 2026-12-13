@@ -3061,7 +3061,7 @@
   "已选 {{minutes}} 分钟 ({{pct}}%) · 预计提速约 {{speedup}}×": "已選 {{minutes}} 分鐘 ({{pct}}%) · 預計提速約 {{speedup}}×",
   "publish.private_x_blocked": "X 不支援私密發佈（僅自己可見）。請先取消勾選 X，或明確改選「公開」後再發佈。",
   "publish.calendar.title": "發佈日曆",
-  "publish.calendar.sync_btn": "同步遠端狀態",
+  "publish.calendar.sync_btn": "重新整理狀態",
   "publish.calendar.sync_done": "已同步 {{count}} 筆發佈紀錄",
   "publish.calendar.sync_failed": "同步狀態失敗",
   "publish.calendar.load_failed": "載入發佈日曆失敗",
@@ -3096,7 +3096,7 @@
   "publish.calendar.retry_started": "已重新提交失敗平台",
   "publish.calendar.cancel_schedule": "取消排程",
   "publish.calendar.cancel_done": "排程已取消",
-  "publish.calendar.open_studio": "在 Studio 開啟",
+  "publish.calendar.open_studio": "去編輯",
   "publish.calendar.status_completed": "已發佈",
   "publish.calendar.status_scheduled": "已排程",
   "publish.calendar.status_submitted": "處理中",
@@ -3113,7 +3113,7 @@
   "publish.composer.schedule_too_far": "排期時間超出以下平台允許的最遠排期視窗：{{platforms}}",
   "publish.batch.open_btn": "批次排期",
   "publish.batch.title": "智慧批次排期",
-  "publish.batch.subtitle": "已選 {{count}} 支成片，交由後端持久佇列按節奏定時發布",
+  "publish.batch.subtitle": "已選 {{count}} 支成片，將按設定時間自動發布",
   "publish.batch.select_variants": "選擇要排期的成片",
   "publish.batch.start_time": "首支發出時間",
   "publish.batch.cadence": "發布間隔",
@@ -3131,7 +3131,7 @@
   "publish.composer.cap_private": "支援私密",
   "publish.composer.cap_public_only": "僅公開",
   "publish.composer.domestic_title": "國內平台（一鍵備料）",
-  "publish.composer.domestic_sub": "複製文案並開啟",
+  "publish.composer.domestic_sub": "下載並開啟",
   "返回项目": "返回專案",
   "publish.batch.persistent_note": "✓ 確認後將提交至後端持久化排期佇列自動執行，關閉頁面或切換專案均不會中斷，進度可在「發布日曆」即時查看。",
   "publish.batch.weekdays_label": "發布星期",
@@ -3143,5 +3143,6 @@
   "publish.composer.regenerate_copy": "重新產生",
   "publish.composer.copy_btn": "複製文案",
   "publish.composer.edit_btn": "編輯",
-  "publish.composer.download_kit": "打包下載"
+  "publish.composer.download_kit": "打包下載",
+  "publish.calendar.reauth_btn": "前往重新授權"
 }

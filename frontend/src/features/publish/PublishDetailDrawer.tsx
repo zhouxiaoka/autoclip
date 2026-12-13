@@ -11,6 +11,7 @@ interface PublishDetailDrawerProps {
   onRetryPlatforms: (record: UnifiedPublishRecord, platforms?: string[]) => Promise<void>
   onCancelRecord: (record: UnifiedPublishRecord) => Promise<void>
   onOpenProject: (projectId: string) => void
+  onOpenReauth?: () => void
 }
 
 function statusLabelKey(status: string): string {
@@ -37,6 +38,7 @@ export default function PublishDetailDrawer({
   onRetryPlatforms,
   onCancelRecord,
   onOpenProject,
+  onOpenReauth,
 }: PublishDetailDrawerProps) {
   const { t } = useTranslation()
   const [busyKey, setBusyKey] = useState<string | null>(null)
@@ -44,6 +46,10 @@ export default function PublishDetailDrawer({
   const failedPlatforms = record.results
     .filter((r) => r.status === 'failed')
     .map((r) => r.platform)
+  const needsReauth = record.results.some((r) =>
+    r.status === 'failed'
+    && /token|expired|unauthoriz|auth|reconnect|授权|过期|重新连接|失效/i.test(String(r.error || '')),
+  )
   const canRetryAllFailed =
     failedPlatforms.length > 0 || record.status === 'failed' || record.status === 'interrupted'
   const canCancel = record.status === 'scheduled'
@@ -157,6 +163,16 @@ export default function PublishDetailDrawer({
       </div>
 
       <div className="ac-drawer-foot">
+        {needsReauth && onOpenReauth && (
+          <button
+            type="button"
+            className="ac-pr-btn"
+            disabled={busyKey !== null}
+            onClick={onOpenReauth}
+          >
+            {t('publish.calendar.reauth_btn')}
+          </button>
+        )}
         {canRetryAllFailed && (
           <button
             type="button"
