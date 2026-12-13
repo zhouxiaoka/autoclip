@@ -119,12 +119,9 @@ class PublishJobStore:
         if self.provider:
             payload["provider"] = self.provider
         remember_fn(payload)
-        threading.Thread(
-            target=runner,
-            args=(job_id, req),
-            daemon=True,
-            name=f"{thread_prefix}-{job_id[:8]}",
-        ).start()
+        from backend.services.publish_runner import get_publish_runner
+
+        get_publish_runner().submit(job_id, lambda: runner(job_id, req))
         return {"ok": True, "job_id": job_id, "status": "queued"}
 
     def get_with_restart_guard(

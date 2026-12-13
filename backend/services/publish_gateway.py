@@ -323,10 +323,13 @@ def get_connectors_overview(*, fetch_remote: bool = True) -> dict[str, Any]:
         sid for p in connected_authorized for sid in p["strategy_ids"]
     })
 
+    from backend.services.publish_capabilities import capabilities_payload
+
     return {
         "connected_count": len(connected_authorized),
         "connected_strategy_ids": connected_strategy_ids,
         "overseas_preferred": overseas_preferred,
+        "capabilities": capabilities_payload(),
         "platforms": platforms,
         "channels": {
             "bilibili": {
