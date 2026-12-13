@@ -19,6 +19,7 @@ import { startWorkflowObserver } from './analytics/observer'
 
 const ProjectDetailPage = lazy(() => import('./pages/ProjectDetailPage'))
 const PublishClipPage = lazy(() => import('./pages/PublishClipPage'))
+const PublishCalendarPage = lazy(() => import('./pages/PublishCalendarPage'))
 const PublishListPage = lazy(() => import('./pages/PublishListPage'))
 const PublishWeekPage = lazy(() => import('./pages/PublishWeekPage'))
 const ImportReview = lazy(() => import('./features/studio/ImportReview'))
@@ -79,6 +80,7 @@ function App() {
                 <Route path="/import/:id" element={<ImportReview />} />
                 <Route path="/project/:id/studio" element={<StudioEditor />} />
                 <Route path="/project/:id/studio/:draftId" element={<StudioEditor />} />
+                <Route path="/calendar" element={<PublishCalendarPage />} />
                 <Route path="/project/:id/publish/week" element={<PublishWeekPage />} />
                 <Route path="/project/:id/publish/:clipId" element={<PublishClipPage />} />
                 <Route path="/project/:id/publish" element={<PublishListPage />} />
