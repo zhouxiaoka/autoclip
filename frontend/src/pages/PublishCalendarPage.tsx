@@ -5,12 +5,24 @@ import { Select } from 'antd'
 import { LeftOutlined, RightOutlined } from '@ant-design/icons'
 import { Icon } from '../ui'
 import PublishDetailDrawer from '../features/publish/PublishDetailDrawer'
+import BatchScheduleDrawer from '../features/publish/BatchScheduleDrawer'
 import { publishRecordsApi, type UnifiedPublishRecord } from '../publish/publishRecordsApi'
 import { platformLabel, readApiDetail } from '../publish/uploadPost'
 import { acToast } from '../ui/toast'
 import '../styles/publish-calendar.css'
 
 type CalendarView = 'month' | 'week' | 'list'
+
+const FILTERABLE_PLATFORMS = [
+  'youtube',
+  'tiktok',
+  'instagram',
+  'x',
+  'linkedin',
+  'threads',
+  'bilibili',
+  'bluesky',
+] as const
 
 const PLATFORM_ABBR: Record<string, string> = {
   youtube: 'YT',
@@ -19,10 +31,15 @@ const PLATFORM_ABBR: Record<string, string> = {
   x: 'X',
   linkedin: 'IN',
   threads: 'TH',
-  facebook: 'FB',
-  pinterest: 'PI',
   bluesky: 'BS',
   bilibili: 'B站',
+}
+
+function recordLocalDateTimeLabel(rec: UnifiedPublishRecord): string {
+  const dt = recordDate(rec)
+  if (!dt) return (rec.scheduled_at || rec.created_at || '').slice(0, 16).replace('T', ' ')
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`
 }
 
 function dayKey(dt: Date): string {
@@ -79,11 +96,17 @@ export default function PublishCalendarPage() {
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const [projectFilter, setProjectFilter] = useState('')
+  const [projectFilter, setProjectFilter] = useState(() => searchParams.get('project_id') || '')
   const [platformFilter, setPlatformFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [batchOpen, setBatchOpen] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get('record'))
   const autoSyncedRef = useRef(false)
+
+  useEffect(() => {
+    const pid = searchParams.get('project_id') || ''
+    if (pid) setProjectFilter(pid)
+  }, [searchParams])
 
   const loadRecords = useCallback(async () => {
     setLoading(true)
@@ -207,7 +230,19 @@ export default function PublishCalendarPage() {
     })
   }
 
-  const periodLabel = `${anchor.getFullYear()}-${String(anchor.getMonth() + 1).padStart(2, '0')}`
+  const periodLabel = useMemo(() => {
+    const pad = (n: number) => String(n).padStart(2, '0')
+    if (view === 'week' && days.length >= 7) {
+      const start = days[0]
+      const end = days[6]
+      const startStr = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`
+      const endStr = start.getFullYear() === end.getFullYear()
+        ? `${pad(end.getMonth() + 1)}-${pad(end.getDate())}`
+        : `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`
+      return `${startStr} ~ ${endStr}`
+    }
+    return `${anchor.getFullYear()}-${pad(anchor.getMonth() + 1)}`
+  }, [view, days, anchor])
   const weekdays = [
     t('publish.calendar.mon'),
     t('publish.calendar.tue'),
@@ -226,6 +261,16 @@ export default function PublishCalendarPage() {
           <span className="ac-cal-count">{records.length}</span>
         </div>
         <div className="ac-cal-nav">
+          <button
+            type="button"
+            className="ac-cal-btn"
+            onClick={() => {
+              selectRecord(null)
+              setBatchOpen(true)
+            }}
+          >
+            + {t('publish.batch.open_btn')}
+          </button>
           <button
             type="button"
             className="ac-cal-btn"
@@ -262,7 +307,7 @@ export default function PublishCalendarPage() {
             suffixIcon={<Icon.ChevronDown size={14} />}
             options={[
               { value: '', label: t('publish.calendar.all_platforms') },
-              ...Object.keys(PLATFORM_ABBR).map((plat) => ({ value: plat, label: platformLabel(plat) })),
+              ...FILTERABLE_PLATFORMS.map((plat) => ({ value: plat, label: platformLabel(plat) })),
             ]}
           />
           <Select
@@ -340,7 +385,7 @@ export default function PublishCalendarPage() {
                   >
                     <span className="ac-ev-time">
                       <i className={`ac-sdot ${rec.status}`} aria-hidden />
-                      {(rec.scheduled_at || rec.created_at || '').slice(0, 16).replace('T', ' ')}
+                      {recordLocalDateTimeLabel(rec)}
                     </span>
                     <span className="ac-ev-title">{rec.title || rec.clip_id}</span>
                     <span className="ac-ev-plats">
@@ -417,6 +462,14 @@ export default function PublishCalendarPage() {
         <span><i className="ac-sdot scheduled" aria-hidden />{t('publish.calendar.status_scheduled')}</span>
         <span><i className="ac-sdot partial" aria-hidden />{t('publish.calendar.status_partial')}</span>
       </div>
+      {batchOpen && (
+        <BatchScheduleDrawer
+          open={batchOpen}
+          onClose={() => setBatchOpen(false)}
+          projectId={projectFilter || undefined}
+          onScheduled={() => void loadRecords()}
+        />
+      )}
     </div>
   )
 }

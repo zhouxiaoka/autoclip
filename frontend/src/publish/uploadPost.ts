@@ -96,6 +96,7 @@ export function buildSchedule(when: 'now' | 'later', localValue: string, timeZon
 export function recordStatusKey(status: string | undefined): string {
   if (status === 'scheduled') return '已排期'
   if (status === 'cancelled') return '已取消'
+  if (status === 'partial' || status === 'partial_failed') return 'publish.calendar.status_partial'
   if (status === 'failed' || status === 'not_found') return '发布失败'
   if (status === 'completed') return '已发出'
   return '处理中'
@@ -226,7 +227,7 @@ export function planWeek(clips: WeekClip[], records: WeekRecord[], now: Date): W
 
 export function recordTone(status: string | undefined): 'ok' | 'error' | 'accent' | 'muted' {
   if (status === 'completed') return 'ok'
-  if (status === 'failed' || status === 'not_found') return 'error'
+  if (status === 'failed' || status === 'not_found' || status === 'partial' || status === 'partial_failed') return 'error'
   if (status === 'cancelled') return 'muted'
   return 'accent'
 }

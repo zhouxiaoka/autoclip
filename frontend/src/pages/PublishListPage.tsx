@@ -5,14 +5,16 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Btn, Icon, Segmented, StatusDot } from '../ui'
 import { dayKey, focusMonth, platformLabel, readApiDetail, recordInstant, recordStatusKey, recordTone, monthCells } from '../publish/uploadPost'
 import { uploadPostApi, type PublishRecord } from '../publish/uploadPostApi'
+import BatchScheduleDrawer from '../features/publish/BatchScheduleDrawer'
 
 function formatWhen(record: PublishRecord): string {
-  const date = recordInstant(record)
-  if (!date) {
-    const raw = record.scheduled_date || record.submitted_at || ''
+  const raw = record.scheduled_date || record.submitted_at || (record as { created_at?: string }).created_at || ''
+  const date = recordInstant(record) || (raw ? new Date(raw) : null)
+  if (!date || Number.isNaN(date.getTime())) {
     return raw ? raw.replace('T', ' ').slice(0, 16) : ''
   }
-  return new Intl.DateTimeFormat(getLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(date)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 function monthTitle(year: number, month: number): string {
@@ -44,6 +46,7 @@ const PublishListPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<string | null>(null)
   const [cursor, setCursor] = useState<{ year: number; month: number } | null>(null)
+  const [batchOpen, setBatchOpen] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -110,7 +113,8 @@ const PublishListPage: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginTop: 10, flexWrap: 'wrap' }}>
           <h1 className="ac-title" style={{ marginTop: 0 }}>{t("发布")}</h1>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <Btn size="sm" onClick={() => navigate(`/project/${projectId}/publish/week`)}>{t("排这一周")}</Btn>
+            <Btn size="sm" onClick={() => setBatchOpen(true)}>{t("排这一周")}</Btn>
+            <Btn size="sm" variant="text" onClick={() => navigate(`/calendar?project_id=${encodeURIComponent(projectId)}`)}>{t('publish.calendar.title')}</Btn>
             <Segmented
               size="sm"
               ariaLabel={t("发布")}
@@ -183,6 +187,14 @@ const PublishListPage: React.FC = () => {
         </div>
       )}
       {error && <p style={{ marginTop: 12, color: 'var(--ac-error)', fontSize: 13 }}>{error}</p>}
+      {batchOpen && (
+        <BatchScheduleDrawer
+          open={batchOpen}
+          onClose={() => setBatchOpen(false)}
+          projectId={projectId}
+          onScheduled={() => void load()}
+        />
+      )}
     </div>
   )
 }

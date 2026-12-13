@@ -15,7 +15,7 @@ import {
   type AuthDialogTarget,
 } from '../publish/PlatformConnectors'
 import { platformLabel, unsupportedPrivatePlatforms, type PublishVisibility } from '../publish/uploadPost'
-import { validatePublishDraft } from '../publish/publishCapabilities'
+import { lookupCapability, resolveChannelForPlatform, validatePublishDraft } from '../publish/publishCapabilities'
 import { PUBLISHABLE_CATALOG, defaultWhen } from '../features/publish/publishHelpers'
 import StudioPublishLink from '../features/publish/StudioPublishLink'
 import { usePublishConnectors } from '../features/publish/usePublishConnectors'
@@ -33,7 +33,30 @@ export default function PublishClipPage() {
   return <PublishClip key={`${projectId}/${clipId}${search}`} projectId={projectId} clipId={clipId} search={search} />
 }
 
-export function PublishClip({ projectId, clipId, search, preparedPost, aspect }: { projectId: string; clipId: string; search: string; preparedPost?: PostCopy; aspect?: string }) {
+const DOMESTIC_CREATOR_PLATFORMS = [
+  { id: 'douyin', labelKey: '抖音' },
+  { id: 'xiaohongshu', labelKey: '小红书' },
+  { id: 'wechat_channels', labelKey: '微信视频号' },
+  { id: 'kuaishou', labelKey: '快手' },
+] as const
+
+export function PublishClip({
+  projectId,
+  clipId,
+  search,
+  preparedPost,
+  aspect,
+  onDomesticLaunch,
+  domesticBusy,
+}: {
+  projectId: string
+  clipId: string
+  search: string
+  preparedPost?: PostCopy
+  aspect?: string
+  onDomesticLaunch?: (strategyId: 'douyin' | 'xiaohongshu' | 'wechat_channels' | 'kuaishou') => Promise<void>
+  domesticBusy?: string | null
+}) {
   const embedded = !!preparedPost
   useTranslation()
   const studioJobId = /^studio-[a-f0-9]{32}$/.test(clipId) ? clipId.slice(7) : null
@@ -142,7 +165,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost, aspect }:
   const controls = !connectors.loading && (
     <div className="publish-controls">
       <div className="publish-panel-head">
-        <h2>{t(connectors.ready ? '发布设置' : '发布账号')}</h2>
+        <h2>{embedded ? t('publish.composer.auto_publish_title') : t(connectors.ready ? '发布设置' : '发布账号')}</h2>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <Btn size="sm" variant="text" onClick={() => setConnectorsOpen(true)}>{t('publish.connectors.manage_accounts')}</Btn>
           <a href={publishGuideHref(i18n.language)} onClick={(e) => { e.preventDefault(); void openExternalLink(publishGuideHref(i18n.language)) }}>{t('操作教程')}<Icon.External size={12} /></a>
@@ -173,6 +196,29 @@ export function PublishClip({ projectId, clipId, search, preparedPost, aspect }:
           <Btn size="sm" variant="cta" onClick={() => setConnectorsOpen(true)}>{t('配置发布账号')}</Btn>
         </div>
       )}
+      {embedded && onDomesticLaunch && (
+        <div className="studio-composer-domestic" style={{ marginBottom: 14 }}>
+          <div className="studio-composer-sec-head">
+            <span className="studio-composer-sec-title">{t('publish.composer.domestic_title')}</span>
+          </div>
+          <div className="studio-composer-domestic-grid">
+            {DOMESTIC_CREATOR_PLATFORMS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="studio-composer-dom-btn"
+                disabled={!!domesticBusy}
+                onClick={() => void onDomesticLaunch(item.id)}
+              >
+                <span>{t(item.labelKey)}</span>
+                <span className="studio-composer-dom-sub">
+                  {domesticBusy === item.id ? t('处理中') : t('publish.composer.domestic_sub')}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="publish-fields">
         {connectors.ready && (
           <>
@@ -187,22 +233,33 @@ export function PublishClip({ projectId, clipId, search, preparedPost, aspect }:
                 {connectors.allCatalogPlatforms.map((p) => {
                   const isConnected = connectors.destinationSet.has(p)
                   const isSelected = connectors.selected.includes(p)
+                  const isConflict = isSelected && preflight.privacyBlockedPlatforms.includes(p)
+                  const channel = resolveChannelForPlatform(p, {
+                    bskyConfigured: connectors.bskyConfigured,
+                    zernioPlatforms: connectors.zernioPlatforms,
+                  })
+                  const cap = lookupCapability(connectors.capabilities, channel, p)
+                  const capTag = embedded && isConnected && cap
+                    ? (cap.supports_private ? t('publish.composer.cap_private') : t('publish.composer.cap_public_only'))
+                    : null
                   return (
                     <button
                       key={p}
                       type="button"
-                      className={`ac-dest-pill${isConnected ? '' : ' ac-dest-pill--unconnected'}`}
+                      className={`ac-dest-pill${isConnected ? '' : ' ac-dest-pill--unconnected'}${isConflict ? ' ac-dest-pill--conflict' : ''}`}
                       aria-pressed={isConnected ? isSelected : undefined}
                       onClick={() => connectors.toggle(p)}
                       disabled={execution.busy}
                     >
                       {isConnected ? <i className="ac-dot ac-dot--ok" aria-hidden /> : <span aria-hidden>+</span>}
                       <span>{platformLabel(p)}</span>
+                      {capTag && <span className="ac-dest-pill-tag">{capTag}</span>}
                     </button>
                   )
                 })}
               </div>
             </Row>
+            {embedded && <div className="studio-composer-divider" aria-hidden="true" />}
             {connectors.configured && connectors.profiles.length > 0 && !connectors.upConnected.length && !connectors.zernioPlatforms.length && !connectors.biliConfigured && !connectors.bskyConfigured && !connectors.reconnect && (
               <p style={{ color: 'var(--ac-sub)', fontSize: 13 }}>{t('这个账号还没有连接平台。')}</p>
             )}
@@ -286,7 +343,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost, aspect }:
             )}
           </>
         )}
-        {!studioJobId && (
+        {!studioJobId && !embedded && (
           <>
             <Row label={t('字幕')} hint={t('把这段的字幕压进画面')}>
               <Segmented size="sm" ariaLabel={t('字幕')} value={subtitles ? 'on' : 'off'} onChange={(v) => setSubtitles(v === 'on')}
@@ -300,7 +357,7 @@ export function PublishClip({ projectId, clipId, search, preparedPost, aspect }:
         )}
       </div>
 
-      {!studioJobId && (
+      {!studioJobId && !embedded && (
         <p className="ac-sub" style={{ marginTop: 16 }}>
           {t('成片跟着账号走：有竖屏账号就渲成 9:16，只发 B 站时按横屏，只有横屏海外账号时按原画。')}
         </p>

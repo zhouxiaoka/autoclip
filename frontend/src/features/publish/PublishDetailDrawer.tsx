@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { platformLabel } from '../../publish/uploadPost'
 import type { UnifiedPublishRecord } from '../../publish/publishRecordsApi'
+import { studioApi } from '../studio/api'
 import { openExternalLink } from '../../utils/externalLinks'
 
 interface PublishDetailDrawerProps {
@@ -46,6 +47,12 @@ export default function PublishDetailDrawer({
   const canRetryAllFailed =
     failedPlatforms.length > 0 || record.status === 'failed' || record.status === 'interrupted'
   const canCancel = record.status === 'scheduled'
+  const canDelete =
+    record.status === 'failed'
+    || record.status === 'partial'
+    || record.status === 'partial_failed'
+    || record.status === 'interrupted'
+    || record.status === 'cancelled'
 
   const runAction = async (key: string, fn: () => Promise<void>) => {
     setBusyKey(key)
@@ -72,6 +79,19 @@ export default function PublishDetailDrawer({
           {t('publish.calendar.close')}
         </button>
       </div>
+
+      {record.output_variant_id && (
+        <div className="ac-drawer-thumb">
+          <img
+            src={studioApi.variantCover(record.project_id, record.output_variant_id)}
+            alt=""
+            onError={(e) => {
+              const box = e.currentTarget.parentElement
+              if (box) box.style.display = 'none'
+            }}
+          />
+        </div>
+      )}
 
       <h2 className="ac-drawer-title">{record.title || record.clip_id}</h2>
 
@@ -151,14 +171,18 @@ export default function PublishDetailDrawer({
             {busyKey === 'retry:failed' ? t('处理中') : t('publish.calendar.retry_failed')}
           </button>
         )}
-        {canCancel && (
+        {(canCancel || canDelete) && (
           <button
             type="button"
             className="ac-btn-danger-ghost"
             disabled={busyKey !== null}
             onClick={() => void runAction('cancel', () => onCancelRecord(record))}
           >
-            {busyKey === 'cancel' ? t('处理中') : t('publish.calendar.cancel_schedule')}
+            {busyKey === 'cancel'
+              ? t('处理中')
+              : canCancel
+                ? t('publish.calendar.cancel_schedule')
+                : t('publish.calendar.delete_record')}
           </button>
         )}
         <button

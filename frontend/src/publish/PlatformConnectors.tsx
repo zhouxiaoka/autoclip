@@ -85,6 +85,8 @@ export const PlatformAuthDialog: React.FC<{
     <Dialog
       open={open}
       onClose={onClose}
+      closable
+      closeLabel={t('关闭')}
       className="ac-auth-dialog"
       title={dialogTitle}
       description={dialogDesc}
@@ -363,6 +365,8 @@ export const PlatformConnectorsDialog: React.FC<{
     <Dialog
       open={open}
       onClose={onClose}
+      closable
+      closeLabel={t('关闭')}
       className="ac-connectors-dialog"
       title={t('publish.connectors.dialog_title')}
       description={t('publish.connectors.dialog_desc')}
