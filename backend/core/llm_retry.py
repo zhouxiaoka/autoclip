@@ -26,6 +26,68 @@ BACKOFF_BASES = (2, 4, 8, 16, 32)
 # google.protobuf.Duration JSON form used by Gemini RetryInfo.retryDelay, e.g. "17s" / "17.234s".
 _GEMINI_DELAY = re.compile(r"^(\d+(?:\.\d+)?)s$", re.IGNORECASE)
 
+# Shared transport retry / failover / thinking-strip constants (used by both text LLM & vision stacks).
+THINKING_PARAM_KEYS: tuple[str, ...] = ("enable_thinking", "thinking", "think", "reasoning_effort")
+_GEMINI_THINKING_ERROR_TOKENS: tuple[str, ...] = (
+    "thinking",
+    "thinkingconfig",
+    "thinkinglevel",
+    "thinkingbudget",
+)
+NON_FAILOVER_UPSTREAM_TYPES: frozenset[UpstreamErrorType] = frozenset({
+    UpstreamErrorType.INVALID_KEY,
+    UpstreamErrorType.INSUFFICIENT_QUOTA,
+    UpstreamErrorType.PERMISSION_DENIED,
+    UpstreamErrorType.BAD_ENDPOINT,
+})
+TRANSIENT_FAILOVER_HTTP_STATUSES: frozenset[int] = frozenset({408, 429, 502, 503, 504, 524})
+
+
+def has_thinking_params(body: dict[str, Any]) -> bool:
+    """True when a chat payload carries any provider-specific thinking/reasoning toggle."""
+    return any(key in body for key in THINKING_PARAM_KEYS)
+
+
+def strip_thinking_params(body: dict[str, Any]) -> dict[str, Any]:
+    """Return a shallow copy of *body* with thinking/reasoning toggle keys removed."""
+    return {k: v for k, v in body.items() if k not in THINKING_PARAM_KEYS}
+
+
+def is_gemini_thinking_rejection(status: int, body: dict[str, Any], detail: str) -> bool:
+    """True when official Gemini rejects ``thinking_level`` / ``thinking_budget`` with HTTP 400."""
+    if status != 400:
+        return False
+    if "thinking_level" not in body and "thinking_budget" not in body:
+        return False
+    low = (detail or "").lower()
+    return any(tok in low for tok in _GEMINI_THINKING_ERROR_TOKENS)
+
+
+def should_failover_http_error(
+    error_type: UpstreamErrorType,
+    status: int | None,
+    detail: Any,
+    error: BaseException | None = None,
+    *,
+    exclude_model_not_found: bool = False,
+) -> bool:
+    """Shared same-provider preset failover predicate for HTTP / stream errors.
+
+    Never fails over on auth, billing/quota, permission, or bad-endpoint errors, nor on
+    non-degradable HTTP 400s (e.g. context-length or content-moderation rejections).
+    """
+    if error_type in NON_FAILOVER_UPSTREAM_TYPES:
+        return False
+    if exclude_model_not_found and error_type is UpstreamErrorType.MODEL_NOT_FOUND:
+        return False
+    if status in TRANSIENT_FAILOVER_HTTP_STATUSES:
+        return True
+    if status == 400:
+        from backend.core.llm_degrade import _is_non_degradable_400
+
+        return not _is_non_degradable_400(detail, error)
+    return False
+
 
 def parse_retry_after(value: object) -> float | None:
     if value is None or value == "":
