@@ -106,10 +106,14 @@ def create_app(mode: str = "web") -> FastAPI:
     async def startup_event():
         logger.info(f"启动 AutoClip API 服务 (模式: {mode})...")
         
-        # 导入所有模型以确保表被创建
-        from backend.models.bilibili import BilibiliAccount, UploadRecord
+        # 确保数据库表已创建
         Base.metadata.create_all(bind=engine)
         logger.info("数据库表创建完成")
+        try:
+            from backend.services.publish_runner import get_publish_runner
+            get_publish_runner().reconcile_interrupted_jobs()
+        except Exception:  # noqa: BLE001
+            logger.warning("发布任务启动恢复跳过")
         try:
             from backend.core.project_enum_migration import normalize_legacy_project_enums
             changed = normalize_legacy_project_enums(engine)
