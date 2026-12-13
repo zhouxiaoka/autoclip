@@ -321,7 +321,7 @@ def _should_rescue_subtitle_analyze_with_local_quick_cut(error: BaseException) -
     if not isinstance(error, ContentPipelineFailure):
         return False
     stage = str(getattr(error, 'stage', '') or '').strip().upper()
-    if stage and stage != 'ANALYZE':
+    if stage and stage not in ('ANALYZE', 'HIGHLIGHT', 'PRODUCTION'):
         return False
     direct_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
     upstream_code = str(getattr(error, 'upstream_error_type', None) or '').strip().lower()
@@ -351,6 +351,31 @@ def _should_rescue_subtitle_analyze_with_local_quick_cut(error: BaseException) -
     return direct_code in _RESCUABLE_SUBTITLE_ANALYZE_CODES or http_status in (429, 500, 502, 503, 504)
 
 
+def _filter_srt_rows_to_window(rows: list[dict], window: dict | None) -> list[dict]:
+    """Filter parsed SRT rows to the user's selected source_window before local slicing."""
+    if not rows or not isinstance(window, dict) or window.get('end') is None:
+        return rows
+    try:
+        win_start = float(window.get('start', 0) or 0)
+        win_end = float(window['end'])
+    except (TypeError, ValueError):
+        return rows
+    if win_end <= win_start:
+        return rows
+    from backend.pipeline.quality import to_seconds
+    filtered: list[dict] = []
+    for row in rows:
+        try:
+            s = to_seconds(row.get('start_time', 0))
+            e = to_seconds(row.get('end_time', 0))
+        except Exception:  # noqa: BLE001
+            continue
+        if e <= win_start or s >= win_end:
+            continue
+        filtered.append(row)
+    return filtered
+
+
 def _salvage_srt_local_quick_cut_drafts(
     project_id: str,
     video,
@@ -360,44 +385,47 @@ def _salvage_srt_local_quick_cut_drafts(
     *,
     reason: str = 'empty_drafts',
 ) -> list[dict]:
-    """Build deterministic local_quick_cut drafts when usable input.srt exists on disk."""
+    """Build deterministic local_quick_cut drafts from input.srt (window-aware),
+    falling back to duration-based visual local_quick_cut when SRT is absent or slices empty."""
     _j = jobs_facade()
+    window = (plan.get('overrides') or {}).get('source_window')
     srt_candidate = Path(video).parent / 'input.srt'
-    if not srt_candidate.is_file():
-        return []
-    try:
-        from backend.pipeline import local_fallback_slicer
-        from backend.utils.text_processor import TextProcessor
-        rows = TextProcessor.parse_srt(srt_candidate)
-        if not rows:
-            return []
-        fallback_clips = local_fallback_slicer.slice_locally(rows, video_path=Path(video))
-        if not fallback_clips:
-            return []
-        drafts = _j._drafts_from_content_clips(
+    drafts: list[dict] = []
+    if srt_candidate.is_file():
+        try:
+            from backend.pipeline import local_fallback_slicer
+            from backend.utils.text_processor import TextProcessor
+            rows = _filter_srt_rows_to_window(TextProcessor.parse_srt(srt_candidate), window)
+            if rows:
+                fallback_clips = local_fallback_slicer.slice_locally(rows, video_path=Path(video))
+                if fallback_clips:
+                    drafts = _j._drafts_from_content_clips(
+                        project_id,
+                        fallback_clips,
+                        prefs,
+                        source_duration,
+                        window=window,
+                        origin='auto-content',
+                        include_score=True,
+                    )
+        except Exception as fb_exc:  # noqa: BLE001
+            from backend.core.job_budget import JobDurationExceeded
+            from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
+            if isinstance(fb_exc, (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted)):
+                raise
+            logger.debug('local_quick_cut SRT rescue skipped on %s (%s): %s', project_id, reason, fb_exc)
+
+    if not drafts and source_duration >= 6.0:
+        drafts = _build_visual_local_quick_cut_drafts(project_id, video, prefs, plan)
+
+    if drafts:
+        logger.warning(
+            'Subtitle route salvaged %d local_quick_cut draft(s) on %s (reason=%s)',
+            len(drafts),
             project_id,
-            fallback_clips,
-            prefs,
-            source_duration,
-            window=(plan.get('overrides') or {}).get('source_window'),
-            origin='auto-content',
-            include_score=True,
+            reason,
         )
-        if drafts:
-            logger.warning(
-                'Subtitle route salvaged %d local_quick_cut draft(s) on %s (reason=%s)',
-                len(drafts),
-                project_id,
-                reason,
-            )
-        return drafts
-    except Exception as fb_exc:  # noqa: BLE001
-        from backend.core.job_budget import JobDurationExceeded
-        from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
-        if isinstance(fb_exc, (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted)):
-            raise
-        logger.debug('local_quick_cut rescue skipped on %s (%s): %s', project_id, reason, fb_exc)
-        return []
+    return drafts
 
 
 SUBTITLE_VISUAL_FALLBACK_MESSAGE = '字幕识别暂不可用，已自动切换为画面分析继续制作。'
@@ -417,9 +445,6 @@ def _can_fallback_subtitle_to_visual(error: BaseException, plan: dict, video: Pa
         return False
     analysis_mode = (plan.get('analysis_preferences') or {}).get('analysis_mode') or 'auto'
     if analysis_mode == 'subtitle':
-        return False
-    requested_goal = (plan.get('overrides') or {}).get('goal') or 'auto'
-    if not allow_content_goal and requested_goal == 'content' and code == 'transcription_empty':
         return False
     source_duration = float(_j.intelligence._probe(video).get('duration') or 0)
     if not (0 < source_duration <= VISUAL_MAX_SOURCE_SEC):
@@ -780,6 +805,17 @@ def _content_drafts(project_id, plan, video, platforms=()):
                     if scenes:
                         filtered.append({**draft, 'scenes': scenes})
                 drafts = filtered
+        if not drafts:
+            rescued = _build_visual_local_quick_cut_drafts(project_id, video, prefs, plan)
+            if rescued:
+                plan['degrade_reason'] = 'visual_empty_local_quick_cut_fallback'
+                plan['fallback_origin'] = 'local_quick_cut'
+                logger.warning(
+                    'Visual analysis produced 0 drafts on %s; rescued %d deterministic local_quick_cut draft(s)',
+                    project_id,
+                    len(rescued),
+                )
+                return rescued, [event.model_dump() for event in events], {**(coverage or {}), 'rescued': True, 'fallback_origin': 'local_quick_cut'}
     except Exception as error:
         if _j._can_fallback_visual_to_subtitle(error, video, plan):
             logger.warning(
@@ -854,13 +890,18 @@ _RESCUABLE_VISUAL_CODES = frozenset({
     'invalid_response',
     'upstream_unavailable',
     'provider_error',
+    'output_truncated',
+    'rate_limited',
+    'timeout',
 })
 
 
 def _should_rescue_visual_with_local_quick_cut(error: Exception) -> bool:
-    """Rescue malformed/5xx vision model failures (e.g. Ollama qwen3.5 invalid_response or gemma4 500)
-    with deterministic cuts, while preserving ValueError, timeout, auth, quota, and vision_unsupported contracts."""
-    if not isinstance(error, VisionRequestError):
+    """Rescue transient/malformed/truncated/rate-limited/5xx vision failures with deterministic
+    local_quick_cut drafts, while preserving ValueError, auth, quota, cancellation, and vision_unsupported."""
+    from backend.core.job_budget import JobDurationExceeded
+    from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted
+    if isinstance(error, (ValueError, JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted)):
         return False
     direct_code = str(getattr(error, 'code', None) or getattr(error, 'error_code', None) or '').strip().lower()
     upstream_code = str(getattr(error, 'upstream_error_type', None) or '').strip().lower()
@@ -869,7 +910,11 @@ def _should_rescue_visual_with_local_quick_cut(error: Exception) -> bool:
         return False
     if direct_code in _NON_RESCUABLE_VISUAL_CODES or upstream_code in _NON_RESCUABLE_VISUAL_CODES:
         return False
-    return direct_code in _RESCUABLE_VISUAL_CODES or http_status in (500, 502, 503, 504)
+    if isinstance(error, TimeoutError):
+        return True
+    if direct_code in _RESCUABLE_VISUAL_CODES or upstream_code in _RESCUABLE_VISUAL_CODES:
+        return True
+    return http_status in (429, 500, 502, 503, 504)
 
 
 def _build_visual_local_quick_cut_drafts(project_id: str, video, prefs, plan: dict) -> list[dict]:
