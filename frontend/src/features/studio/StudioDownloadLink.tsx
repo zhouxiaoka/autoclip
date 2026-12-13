@@ -46,8 +46,13 @@ export default function StudioDownloadLink({ projectId, jobId, draftId, classNam
       acToast.success(t('已保存到下载文件夹'))
       onSaved?.()
     } catch (error) {
-      captureStudioException(error, 'native_download', classifyNativeDownloadError(error))
-      acToast.error(t('下载失败，请稍后重试'))
+      const code = classifyNativeDownloadError(error)
+      if (code === 'http_404' || code === 'empty_media') {
+        acToast.error(t('成片尚未完成或不存在，请返回项目重新导出'))
+      } else {
+        captureStudioException(error, 'native_download', code)
+        acToast.error(t('下载失败，请稍后重试'))
+      }
     } finally {
       pending.current = false
       setBusy(false)
@@ -77,8 +82,13 @@ export default function StudioDownloadLink({ projectId, jobId, draftId, classNam
       acToast.success(t('已保存到下载文件夹'))
       onSaved?.()
     } catch (error) {
-      captureStudioException(error, 'native_download', classifyNativeDownloadError(error))
-      acToast.error(t('下载失败，请稍后重试'))
+      const code = classifyNativeDownloadError(error)
+      if (code === 'http_404' || code === 'empty_media') {
+        acToast.error(t('成片尚未完成或不存在，请返回项目重新导出'))
+      } else {
+        captureStudioException(error, 'native_download', code)
+        acToast.error(t('下载失败，请稍后重试'))
+      }
     } finally {
       pending.current = false
       setBusy(false)

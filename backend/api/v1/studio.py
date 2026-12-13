@@ -166,8 +166,25 @@ ALLOWED_VIDEO_EXTENSIONS = (
 
 
 def project_or_404(project_id: str, db: Session):
+    import sqlite3
+    import time
+    from sqlalchemy.exc import OperationalError as SAOperationalError
+    from backend.core.database import is_transient_sqlite_operational_error
+
     call(store.directory, project_id)
-    project = db.query(Project).filter(Project.id == project_id).first()
+    project = None
+    for attempt in range(3):
+        try:
+            project = db.query(Project).filter(Project.id == project_id).first()
+            break
+        except (SAOperationalError, sqlite3.OperationalError) as exc:
+            if attempt >= 2 or not is_transient_sqlite_operational_error(exc):
+                raise
+            try:
+                db.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(0.05)
     if not project:
         raise HTTPException(404, "项目不存在")
     return project

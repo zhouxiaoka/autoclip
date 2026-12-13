@@ -643,7 +643,9 @@ def _export_download_headers(title: str | None, job_id: str, *, clean_source: bo
 
 def _render_clean_source_mp4(source_video, scenes: list[Scene], dest) -> None:
     """Fast direct-cut of source scenes without templates, overlays, or burned subtitles (#999)."""
+    import errno
     import os
+    import shutil
     import tempfile
     from pathlib import Path
     from backend.core import project_cancellation
@@ -651,6 +653,17 @@ def _render_clean_source_mp4(source_video, scenes: list[Scene], dest) -> None:
 
     dest_path = Path(dest)
     dest_path.parent.mkdir(parents=True, exist_ok=True)
+    # Pre-render disk guard (Wave 6 P1-4): fail fast with ENOSPC before invoking FFmpeg.
+    total_dur = sum(max(0.1, float(sc.end) - float(sc.start)) for sc in scenes)
+    min_free = max(200 * 1024 * 1024, int(total_dur * 2 * 1024 * 1024))
+    try:
+        free_bytes = int(shutil.disk_usage(dest_path.parent).free)
+    except OSError:
+        free_bytes = min_free
+    if free_bytes < min_free:
+        free_mb = max(0, free_bytes // (1024 * 1024))
+        req_mb = max(1, min_free // (1024 * 1024))
+        raise OSError(errno.ENOSPC, f"磁盘可用空间不足（剩余约 {free_mb} MB，至少需要 {req_mb} MB），请清理磁盘空间后重试。")
     part_path = dest_path.with_name(f"{dest_path.stem}.{uuid.uuid4().hex}.part.mp4")
     ffmpeg = get_ffmpeg_path()
 

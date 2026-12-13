@@ -26,22 +26,37 @@ html, body {
 #hook { display: none; }
 #cap {
   position: absolute;
-  left: 80px;
-  right: 80px;
-  top: 1668px;
+  left: 72px;
+  right: 72px;
+  top: 1648px;
+  bottom: 68px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
   text-align: center;
 }
 #zh {
   font-weight: 500;
-  font-size: 40px;
-  line-height: 52px;
+  font-size: 38px;
+  line-height: 48px;
+  overflow-wrap: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 #en {
-  margin-top: 8px;
+  margin-top: 6px;
   font-weight: 400;
-  font-size: 24px;
-  line-height: 32px;
+  font-size: 23px;
+  line-height: 30px;
   color: #A6A29B;
+  overflow-wrap: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 #brand {
   position: absolute;
