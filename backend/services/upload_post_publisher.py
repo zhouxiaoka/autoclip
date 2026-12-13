@@ -21,7 +21,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import threading
 import time
 import uuid
 from collections.abc import Sequence
@@ -254,7 +253,53 @@ class PublishRequest:
     title_card: bool = True
     scheduled_date: str | None = None
     timezone: str | None = None
+    visibility: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
+
+
+PRIVATE_CAPABLE_PLATFORMS = frozenset({"youtube", "tiktok"})
+PRIVATE_UNSUPPORTED_ERROR_CODE = "private_publish_unsupported_for_x"
+PRIVATE_X_BLOCKED_MESSAGE = (
+    "X（Twitter）不支持私密发布（仅自己可见）。为避免误将视频公开发布到 X，"
+    "已拦截本次提交：请先取消勾选 X，或明确改选「公开」后再发布。"
+)
+
+
+def is_private_request(visibility: str | None = None, extra: dict[str, Any] | None = None) -> bool:
+    """True when the caller requested private ('仅自己') delivery via visibility or platform extra fields."""
+    if str(visibility or "").strip().lower() == "private":
+        return True
+    if not isinstance(extra, dict):
+        return False
+    if str(extra.get("privacy") or extra.get("visibility") or "").strip().lower() == "private":
+        return True
+    if str(extra.get("privacyStatus") or "").strip().lower() == "private":
+        return True
+    if str(extra.get("privacy_level") or "").strip().upper() == "SELF_ONLY":
+        return True
+    return False
+
+
+def validate_privacy_targets(
+    platforms: Sequence[str],
+    *,
+    visibility: str | None = None,
+    extra: dict[str, Any] | None = None,
+) -> None:
+    """Fail-closed guard: block any private Upload-Post submission targeting X (Twitter)."""
+    if not is_private_request(visibility, extra):
+        return
+    normalized = normalize_platforms(platforms)
+    if "x" in normalized:
+        raise UploadPostError(
+            PRIVATE_X_BLOCKED_MESSAGE,
+            status_code=400,
+            payload={
+                "code": PRIVATE_UNSUPPORTED_ERROR_CODE,
+                "message": PRIVATE_X_BLOCKED_MESSAGE,
+                "unsupported_platforms": ["x"],
+            },
+        )
 
 
 def normalize_platforms(platforms: Sequence[str]) -> list[str]:
@@ -391,6 +436,11 @@ def build_form(req: PublishRequest, platforms: list[str], user: str, title: str,
     # YouTube 标题上限 100。超长时只缩短 youtube_title，其它平台仍用完整标题。
     if "youtube" in platforms and len(title) > YOUTUBE_TITLE_LIMIT and "youtube_title" not in (req.extra or {}):
         form["youtube_title"] = title[:YOUTUBE_TITLE_LIMIT].rstrip()
+    if is_private_request(req.visibility, req.extra):
+        if "youtube" in platforms and "privacyStatus" not in (req.extra or {}):
+            form["privacyStatus"] = "private"
+        if "tiktok" in platforms and "privacy_level" not in (req.extra or {}):
+            form["privacy_level"] = "SELF_ONLY"
     for key, value in (req.extra or {}).items():
         if key in _RESERVED_FORM_FIELDS or value is None or key in form:
             continue
@@ -403,8 +453,9 @@ def publish_clip(req: PublishRequest, config: UploadPostConfig | None = None,
     """导出成片（命中缓存则不重渲）→ POST /api/upload（async_upload=true）→ 返回 request_id。"""
     from backend.services.publish_export import ExportRequest, export_clip, load_clip_meta
 
-    cfg = _require(config)
     platforms = normalize_platforms(req.platforms)
+    validate_privacy_targets(platforms, visibility=req.visibility, extra=req.extra)
+    cfg = _require(config)
     user = (req.user or cfg.user or "").strip()
     if not user:
         raise UploadPostError(
@@ -627,6 +678,8 @@ _read_job = _job_store.read
 
 
 def start_publish(req: PublishRequest) -> dict[str, Any]:
+    platforms = normalize_platforms(req.platforms)
+    validate_privacy_targets(platforms, visibility=req.visibility, extra=req.extra)
     return _job_store.start(req, _run_job, _remember_job, "publish")
 
 

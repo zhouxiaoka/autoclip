@@ -276,6 +276,11 @@ export function usePublishExecution({
       }
     }
     if (upTargets.length && runId.current === session) {
+      if (visibility === 'private' && upTargets.includes('x')) {
+        setError(t('publish.private_x_blocked'))
+        setPhase('failed')
+        return
+      }
       try {
         const started = await uploadPostApi.start(projectId, clipId, {
           platforms: upTargets,
@@ -288,6 +293,7 @@ export function usePublishExecution({
           title_card: titleCard,
           scheduled_date: schedule.scheduled_date,
           timezone: schedule.timezone,
+          visibility,
           extra: privateExtra(upTargets, visibility),
         })
         if (runId.current !== session) return

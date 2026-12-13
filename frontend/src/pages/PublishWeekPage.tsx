@@ -273,6 +273,11 @@ const PublishWeekPage: React.FC = () => {
 
         const upStepKey = `up:${slot.stamp}:${slot.clipId}:${user}:${upKey}`
         if (upTargets.length && !completedStepsRef.current.has(upStepKey)) {
+          if (upTargets.includes('x')) {
+            setError(t('publish.private_x_blocked'))
+            setRunning(false)
+            return
+          }
           let jobId = activeJobsRef.current.get(upStepKey)
           if (!jobId) {
             const started = await uploadPostApi.start(projectId, slot.clipId!, {
@@ -283,6 +288,7 @@ const PublishWeekPage: React.FC = () => {
               title_card: true,
               scheduled_date: slot.stamp,
               timezone,
+              visibility: 'private',
               extra: privateExtra(upTargets, 'private'),
             })
             jobId = started.job_id

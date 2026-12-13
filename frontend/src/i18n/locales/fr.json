@@ -3058,5 +3058,6 @@
   "未选部分不消耗转写与模型费用 · 点击右上角时间可直接手填": "Les segments non sélectionnés ne consomment rien · saisie directe en haut à droite",
   "支持自然输入：可直接粘贴 1:07:12 或 67m": "Saisie libre : 1:07:12 ou 67m",
   "已选 {{minutes}} 分钟 · 提速约 {{speedup}}×": "{{minutes}} min choisies · ~{{speedup}}× plus rapide",
-  "已选 {{minutes}} 分钟 ({{pct}}%) · 预计提速约 {{speedup}}×": "{{minutes}} min ({{pct}}%) · ~{{speedup}}× plus rapide"
+  "已选 {{minutes}} 分钟 ({{pct}}%) · 预计提速约 {{speedup}}×": "{{minutes}} min ({{pct}}%) · ~{{speedup}}× plus rapide",
+  "publish.private_x_blocked": "X ne prend pas en charge les publications privées. Retirez X ou passez explicitement la visibilité sur Public avant de publier."
 }
