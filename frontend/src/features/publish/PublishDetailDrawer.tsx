@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { platformLabel } from '../../publish/uploadPost'
 import type { UnifiedPublishRecord } from '../../publish/publishRecordsApi'
+import { studioApi } from '../studio/api'
 import { openExternalLink } from '../../utils/externalLinks'
 
 interface PublishDetailDrawerProps {
@@ -72,6 +73,19 @@ export default function PublishDetailDrawer({
           {t('publish.calendar.close')}
         </button>
       </div>
+
+      {record.output_variant_id && (
+        <div className="ac-drawer-thumb">
+          <img
+            src={studioApi.variantCover(record.project_id, record.output_variant_id)}
+            alt=""
+            onError={(e) => {
+              const box = e.currentTarget.parentElement
+              if (box) box.style.display = 'none'
+            }}
+          />
+        </div>
+      )}
 
       <h2 className="ac-drawer-title">{record.title || record.clip_id}</h2>
 

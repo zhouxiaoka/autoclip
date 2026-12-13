@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Select } from 'antd'
 import { acToast } from '../../ui/toast'
 import i18n, { t } from '../../i18n'
 import { Btn, Dialog, Icon } from '../../ui'
@@ -219,18 +220,18 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
       </div>
       {variant && variant.status === 'completed' && (
         <div className="studio-post-lang-switch" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0 10px', flexWrap: 'wrap' }}>
-          <select
-            className="ac-input"
-            style={{ width: 160, height: 30, fontSize: 13 }}
+          <Select
+            className="ac-cal-select"
+            popupClassName="ac-cal-select-popup"
+            popupMatchSelectWidth={false}
+            style={{ width: 160 }}
             aria-label={t('文案语言')}
             disabled={regeneratingCopy}
             value={copyLanguage}
-            onChange={(e) => setCopyLanguage(e.target.value)}
-          >
-            {outputLanguages.map((lang) => (
-              <option key={lang.code} value={lang.code}>{lang.native_name}</option>
-            ))}
-          </select>
+            suffixIcon={<Icon.ChevronDown size={14} />}
+            onChange={(val) => setCopyLanguage(val)}
+            options={outputLanguages.map((lang) => ({ value: lang.code, label: lang.native_name }))}
+          />
           <Btn size="sm" variant="text" loading={regeneratingCopy} onClick={() => void regenerateCopy()}>
             {t('按此语言重新生成文案')}
           </Btn>

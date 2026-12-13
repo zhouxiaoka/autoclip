@@ -3132,5 +3132,6 @@
   "publish.composer.cap_public_only": "僅公開",
   "publish.composer.domestic_title": "國內創作者後台（一鍵備料直達·零封號風險）",
   "publish.composer.domestic_sub": "複製文案並開啟",
-  "返回项目": "返回專案"
+  "返回项目": "返回專案",
+  "publish.batch.persistent_note": "✓ 確認後將提交至後端持久化排期佇列自動執行，關閉頁面或切換專案均不會中斷，進度可在「發布日曆」即時查看。"
 }

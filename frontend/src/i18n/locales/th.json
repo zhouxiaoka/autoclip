@@ -3132,5 +3132,6 @@
   "publish.composer.cap_public_only": "Public only",
   "publish.composer.domestic_title": "Creator Portals (Copy caption & open)",
   "publish.composer.domestic_sub": "Copy & open",
-  "返回项目": "Back to project"
+  "返回项目": "Back to project",
+  "publish.batch.persistent_note": "✓ Submitted to the persistent backend queue. Closing this page or switching projects will not interrupt execution; track live progress in Publish Calendar."
 }

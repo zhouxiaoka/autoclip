@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getLocale, t } from '../../i18n'
-import { Btn, ProgressLine, Row, Segmented } from '../../ui'
+import { Btn, ProgressLine, Segmented, fmtDuration } from '../../ui'
 import { platformLabel, readApiDetail, type PublishVisibility } from '../../publish/uploadPost'
 import {
   PlatformAuthDialog,
@@ -16,6 +16,7 @@ import {
 import { resolveChannelForPlatform, validatePublishDraft } from '../../publish/publishCapabilities'
 import { defaultWhen } from './publishHelpers'
 import { usePublishConnectors } from './usePublishConnectors'
+import { exportPoster, studioApi } from '../studio/api'
 import { platformLabel as strategyLabel } from '../studio/platformLabel'
 import type { Draft, OutputVariant, RenderJob } from '../studio/types'
 import '../../styles/publish-calendar.css'
@@ -29,21 +30,41 @@ interface BatchScheduleDrawerProps {
   jobs: RenderJob[]
 }
 
-const CADENCE_HOURS = [
-  { value: '12', labelKey: 'publish.batch.cadence_12h' },
-  { value: '24', labelKey: 'publish.batch.cadence_24h' },
-  { value: '48', labelKey: 'publish.batch.cadence_48h' },
+const WEEKDAY_OPTIONS = [
+  { day: 1, key: 'publish.calendar.mon' },
+  { day: 2, key: 'publish.calendar.tue' },
+  { day: 3, key: 'publish.calendar.wed' },
+  { day: 4, key: 'publish.calendar.thu' },
+  { day: 5, key: 'publish.calendar.fri' },
+  { day: 6, key: 'publish.calendar.sat' },
+  { day: 0, key: 'publish.calendar.sun' },
 ] as const
 
 function formatSlot(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return iso
   return new Intl.DateTimeFormat(getLocale(), {
-    month: 'short',
+    weekday: 'short',
+    month: 'numeric',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
   }).format(date)
+}
+
+function nextMatchingSlots(startRaw: string, weekdays: number[], count: number): string[] {
+  const results: string[] = []
+  const base = new Date(startRaw)
+  const start = Number.isNaN(base.getTime()) ? new Date(Date.now() + 3 * 3600 * 1000) : base
+  const allowed = new Set(weekdays.length ? weekdays : [1, 3, 5])
+  const cursor = new Date(start)
+  for (let guard = 0; guard < 60 && results.length < count; guard += 1) {
+    if (allowed.has(cursor.getDay())) {
+      results.push(cursor.toISOString())
+    }
+    cursor.setDate(cursor.getDate() + 1)
+  }
+  return results
 }
 
 export default function BatchScheduleDrawer({
@@ -64,7 +85,7 @@ export default function BatchScheduleDrawer({
   const [checkedIds, setCheckedIds] = useState<string[]>([])
   const [visibility, setVisibility] = useState<PublishVisibility>('private')
   const [startAt, setStartAt] = useState(defaultWhen)
-  const [cadenceHours, setCadenceHours] = useState<'12' | '24' | '48'>('24')
+  const [selectedWeekdays, setSelectedWeekdays] = useState<number[]>([1, 3, 5])
   const [tiktokConsent, setTiktokConsent] = useState(false)
   const [authDialogTarget, setAuthDialogTarget] = useState<AuthDialogTarget | null>(null)
   const [connectorsOpen, setConnectorsOpen] = useState(false)
@@ -78,6 +99,15 @@ export default function BatchScheduleDrawer({
     setError(null)
     setBatchState(null)
   }, [open, completedVariants])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting) onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, submitting, onClose])
 
   const handleLoadError = useCallback((msg: string) => setError(msg), [])
   const handleClearError = useCallback(() => setError(null), [])
@@ -98,19 +128,15 @@ export default function BatchScheduleDrawer({
   )
 
   const scheduleSlots = useMemo(() => {
-    const baseMs = Date.parse(startAt)
-    const stepMs = Number(cadenceHours) * 3600 * 1000
-    return selectedVariants.map((variant, idx) => {
-      const slotMs = Number.isFinite(baseMs) ? baseMs + idx * stepMs : Date.now() + (idx + 1) * stepMs
-      return {
-        variant,
-        scheduledIso: new Date(slotMs).toISOString(),
-      }
-    })
-  }, [selectedVariants, startAt, cadenceHours])
+    const isos = nextMatchingSlots(startAt, selectedWeekdays, selectedVariants.length)
+    return selectedVariants.map((variant, idx) => ({
+      variant,
+      scheduledIso: isos[idx] || new Date(Date.now() + (idx + 1) * 24 * 3600 * 1000).toISOString(),
+    }))
+  }, [selectedVariants, startAt, selectedWeekdays])
 
-  const lastSlotIso = scheduleSlots[scheduleSlots.length - 1]?.scheduledIso || startAt
   const firstSlotIso = scheduleSlots[0]?.scheduledIso || startAt
+  const lastSlotIso = scheduleSlots[scheduleSlots.length - 1]?.scheduledIso || startAt
 
   const preflight = useMemo(() => {
     const firstCheck = validatePublishDraft({
@@ -150,6 +176,15 @@ export default function BatchScheduleDrawer({
 
   const toggleVariant = (id: string) => {
     setCheckedIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
+  }
+
+  const toggleWeekday = (day: number) => {
+    setSelectedWeekdays((cur) => {
+      if (cur.includes(day)) {
+        return cur.length > 1 ? cur.filter((d) => d !== day) : cur
+      }
+      return [...cur, day]
+    })
   }
 
   const handleSubmit = async () => {
@@ -203,7 +238,6 @@ export default function BatchScheduleDrawer({
       const started = await publishRecordsApi.batchSchedule(items)
       setBatchState(started)
 
-      // Poll briefly until finished or backgrounded
       let latest = started
       for (let i = 0; i < 20; i += 1) {
         if (latest.status === 'completed' || latest.status === 'partial' || latest.status === 'failed') break
@@ -222,87 +256,148 @@ export default function BatchScheduleDrawer({
 
   const doneCount = (batchState?.completed || 0) + (batchState?.failed || 0)
   const percent = batchState?.total ? Math.round((doneCount / batchState.total) * 100) : 0
+  const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local'
 
   return (
-    <div className="pc-drawer-backdrop" role="presentation" onClick={onClose}>
+    <div className="ac-batch-backdrop" role="presentation" onClick={() => { if (!submitting) onClose() }}>
       <aside
-        className="pc-drawer"
+        className="ac-batch-modal"
         role="dialog"
         aria-modal="true"
         aria-label={t('publish.batch.title')}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="pc-drawer-head">
-          <div>
+        <div className="ac-batch-head">
+          <div className="ac-batch-head-left">
             <h2>{t('publish.batch.title')}</h2>
-            <p className="pc-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>
+            <span className="ac-batch-meta-pill">
               {t('publish.batch.subtitle', { count: selectedVariants.length })}
-            </p>
+            </span>
           </div>
-          <Btn size="sm" variant="text" onClick={onClose} aria-label={t('关闭')}>
+          <button
+            type="button"
+            className="ac-cal-btn ac-cal-btn--icon"
+            disabled={submitting}
+            onClick={onClose}
+            aria-label={t('关闭')}
+          >
             ✕
-          </Btn>
+          </button>
         </div>
 
-        <div className="pc-drawer-body">
-          <div className="pc-section">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <h3 className="pc-section-title" style={{ margin: 0 }}>{t('publish.batch.select_variants')}</h3>
-              <Btn size="sm" variant="text" onClick={() => setConnectorsOpen(true)}>
-                {t('publish.connectors.manage_accounts')}
-              </Btn>
+        <div className="ac-batch-grid">
+          <section className="ac-batch-col">
+            <div className="ac-batch-sec-head">
+              <span className="ac-batch-sec-title">{t('publish.batch.select_variants')}</span>
+              <span className="ac-batch-sec-hint">{selectedVariants.length} / {completedVariants.length}</span>
             </div>
-            <div style={{ display: 'grid', gap: 8 }}>
+            <div className="ac-batch-var-list">
               {completedVariants.map((v) => {
                 const draft = drafts.find((d) => d.id === v.draft_id)
+                const job = jobs.find((j) => j.job_id === v.render_job_id)
                 const checked = checkedIds.includes(v.id)
                 const slot = scheduleSlots.find((s) => s.variant.id === v.id)
+                const thumbUrl = v.cover ? studioApi.variantCover(projectId, v.id) : (job ? exportPoster(projectId, job) : '')
+                const dur = job?.result?.duration ? fmtDuration(job.result.duration) : ''
                 return (
-                  <label
+                  <button
                     key={v.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                      padding: '10px 12px',
-                      borderRadius: 10,
-                      border: '1px solid var(--ac-line)',
-                      background: checked ? 'var(--ac-surface-2, rgba(0,0,0,0.02))' : 'transparent',
-                      cursor: 'pointer',
-                    }}
+                    type="button"
+                    className={`ac-batch-var-item${checked ? ' is-checked' : ''}`}
+                    disabled={submitting}
+                    onClick={() => toggleVariant(v.id)}
                   >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={submitting}
-                        onChange={() => toggleVariant(v.id)}
-                      />
-                      <span style={{ fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <span className={`ac-batch-chk${checked ? ' is-checked' : ''}`} aria-hidden="true">
+                      {checked ? '✓' : ''}
+                    </span>
+                    <span className="ac-batch-thumb">
+                      {thumbUrl ? <img src={thumbUrl} alt="" onError={(e) => { e.currentTarget.style.display = 'none' }} /> : null}
+                    </span>
+                    <span className="ac-batch-var-info">
+                      <span className="ac-batch-var-name">
                         {v.post?.title || draft?.title || strategyLabel(v.strategy_id)}
                       </span>
+                      <span className="ac-batch-var-meta">
+                        {[strategyLabel(v.strategy_id), dur].filter(Boolean).join(' · ')}
+                      </span>
                     </span>
-                    <span className="pc-muted" style={{ fontSize: 12, flexShrink: 0 }}>
-                      {slot ? formatSlot(slot.scheduledIso) : strategyLabel(v.strategy_id)}
+                    <span className="ac-batch-slot-pill">
+                      {slot ? formatSlot(slot.scheduledIso) : '—'}
                     </span>
-                  </label>
+                  </button>
                 )
               })}
             </div>
-          </div>
+          </section>
 
-          <div className="pc-section">
-            <Row label={t('选择要发布的平台')} stack>
+          <section className="ac-batch-col ac-batch-cfg">
+            <div className="ac-batch-field">
+              <div className="ac-batch-sec-head">
+                <span className="ac-batch-sec-title">{t('publish.batch.cadence')}</span>
+                <span className="ac-batch-sec-hint">{localTz}</span>
+              </div>
+              <div className="ac-batch-days">
+                {WEEKDAY_OPTIONS.map((item) => {
+                  const active = selectedWeekdays.includes(item.day)
+                  return (
+                    <button
+                      key={item.day}
+                      type="button"
+                      className={`ac-batch-day-pill${active ? ' is-on' : ''}`}
+                      disabled={submitting}
+                      onClick={() => toggleWeekday(item.day)}
+                    >
+                      {t(item.key)}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="ac-batch-field">
+              <div className="ac-batch-sec-head">
+                <span className="ac-batch-sec-title">{t('publish.batch.start_time')}</span>
+              </div>
+              <input
+                className="ac-input ac-batch-datetime"
+                type="datetime-local"
+                aria-label={t('publish.batch.start_time')}
+                value={startAt}
+                disabled={submitting}
+                onChange={(e) => setStartAt(e.target.value)}
+              />
+            </div>
+
+            <div className="ac-batch-field">
+              <div className="ac-batch-seg-row">
+                <span className="ac-batch-sec-title">{t('可见范围')}</span>
+                <Segmented
+                  size="sm"
+                  ariaLabel={t('可见范围')}
+                  value={visibility}
+                  onChange={setVisibility}
+                  options={[{ value: 'private', label: t('仅自己') }, { value: 'public', label: t('公开') }]}
+                />
+              </div>
+            </div>
+
+            <div className="ac-batch-field">
+              <div className="ac-batch-sec-head">
+                <span className="ac-batch-sec-title">{t('选择要发布的平台')}</span>
+                <Btn size="sm" variant="text" onClick={() => setConnectorsOpen(true)}>
+                  {t('publish.connectors.manage_accounts')}
+                </Btn>
+              </div>
               <div className="ac-dest-pills" role="group" aria-label={t('选择要发布的平台')}>
                 {connectors.allCatalogPlatforms.map((p) => {
                   const isConnected = connectors.destinationSet.has(p)
                   const isSelected = connectors.selected.includes(p)
+                  const isConflict = isSelected && preflight.privacyBlockedPlatforms.includes(p)
                   return (
                     <button
                       key={p}
                       type="button"
-                      className={`ac-dest-pill${isConnected ? '' : ' ac-dest-pill--unconnected'}`}
+                      className={`ac-dest-pill${isConnected ? '' : ' ac-dest-pill--unconnected'}${isConflict ? ' ac-dest-pill--conflict' : ''}`}
                       aria-pressed={isConnected ? isSelected : undefined}
                       onClick={() => connectors.toggle(p)}
                       disabled={submitting}
@@ -313,41 +408,10 @@ export default function BatchScheduleDrawer({
                   )
                 })}
               </div>
-            </Row>
-
-            <Row label={t('publish.batch.start_time')}>
-              <input
-                className="ac-input"
-                type="datetime-local"
-                aria-label={t('publish.batch.start_time')}
-                value={startAt}
-                disabled={submitting}
-                onChange={(e) => setStartAt(e.target.value)}
-              />
-            </Row>
-
-            <Row label={t('publish.batch.cadence')}>
-              <Segmented
-                size="sm"
-                ariaLabel={t('publish.batch.cadence')}
-                value={cadenceHours}
-                onChange={(v) => setCadenceHours(v as '12' | '24' | '48')}
-                options={CADENCE_HOURS.map((c) => ({ value: c.value, label: t(c.labelKey) }))}
-              />
-            </Row>
-
-            <Row label={t('可见范围')}>
-              <Segmented
-                size="sm"
-                ariaLabel={t('可见范围')}
-                value={visibility}
-                onChange={setVisibility}
-                options={[{ value: 'private', label: t('仅自己') }, { value: 'public', label: t('公开') }]}
-              />
-            </Row>
+            </div>
 
             {preflight.needsTiktokConsent && (
-              <label className="studio-branding-option" style={{ marginTop: 8 }}>
+              <label className="studio-branding-option">
                 <input
                   type="checkbox"
                   checked={tiktokConsent}
@@ -357,91 +421,94 @@ export default function BatchScheduleDrawer({
                 <span>{t('publish.connectors.tiktok_consent_label')}</span>
               </label>
             )}
-          </div>
 
-          {!preflight.ok && (
-            <div className="publish-preflight-alert" role="alert">
-              {preflight.privacyBlockedPlatforms.length > 0 && (
-                <div className="publish-preflight-item">
-                  <p>
-                    {t('publish.composer.private_blocked', {
-                      platforms: preflight.privacyBlockedPlatforms.map(platformLabel).join(' · '),
-                    })}
-                  </p>
-                  <div className="publish-preflight-actions">
-                    <Btn size="sm" onClick={() => connectors.removePlatforms(preflight.privacyBlockedPlatforms)}>
-                      {t('publish.composer.remove_unsupported')}
-                    </Btn>
-                    <Btn size="sm" variant="cta" onClick={() => setVisibility('public')}>
-                      {t('publish.composer.switch_public')}
-                    </Btn>
+            {!preflight.ok && (
+              <div className="publish-preflight-alert" role="alert">
+                {preflight.privacyBlockedPlatforms.length > 0 && (
+                  <div className="publish-preflight-item">
+                    <p>
+                      {t('publish.composer.private_blocked', {
+                        platforms: preflight.privacyBlockedPlatforms.map(platformLabel).join(' · '),
+                      })}
+                    </p>
+                    <div className="publish-preflight-actions">
+                      <Btn size="sm" onClick={() => connectors.removePlatforms(preflight.privacyBlockedPlatforms)}>
+                        {t('publish.composer.remove_unsupported')}
+                      </Btn>
+                      <Btn size="sm" variant="cta" onClick={() => setVisibility('public')}>
+                        {t('publish.composer.switch_public')}
+                      </Btn>
+                    </div>
                   </div>
-                </div>
-              )}
-              {preflight.scheduleUnsupportedPlatforms.length > 0 && (
-                <div className="publish-preflight-item">
-                  <p>
-                    {t('publish.composer.schedule_unsupported', {
-                      platforms: preflight.scheduleUnsupportedPlatforms.map(platformLabel).join(' · '),
-                    })}
-                  </p>
-                </div>
-              )}
-              {preflight.scheduleTooSoonPlatforms.length > 0 && (
-                <div className="publish-preflight-item">
-                  <p>
-                    {t('publish.composer.schedule_too_soon', {
-                      platforms: preflight.scheduleTooSoonPlatforms.map((i) => platformLabel(i.platform)).join(' · '),
-                    })}
-                  </p>
-                </div>
-              )}
-              {preflight.scheduleTooFarPlatforms.length > 0 && (
-                <div className="publish-preflight-item">
-                  <p>
-                    {t('publish.composer.schedule_too_far', {
-                      platforms: preflight.scheduleTooFarPlatforms.map((i) => platformLabel(i.platform)).join(' · '),
-                    })}
-                  </p>
-                </div>
+                )}
+                {preflight.scheduleUnsupportedPlatforms.length > 0 && (
+                  <div className="publish-preflight-item">
+                    <p>
+                      {t('publish.composer.schedule_unsupported', {
+                        platforms: preflight.scheduleUnsupportedPlatforms.map(platformLabel).join(' · '),
+                      })}
+                    </p>
+                  </div>
+                )}
+                {preflight.scheduleTooSoonPlatforms.length > 0 && (
+                  <div className="publish-preflight-item">
+                    <p>
+                      {t('publish.composer.schedule_too_soon', {
+                        platforms: preflight.scheduleTooSoonPlatforms.map((i) => platformLabel(i.platform)).join(' · '),
+                      })}
+                    </p>
+                  </div>
+                )}
+                {preflight.scheduleTooFarPlatforms.length > 0 && (
+                  <div className="publish-preflight-item">
+                    <p>
+                      {t('publish.composer.schedule_too_far', {
+                        platforms: preflight.scheduleTooFarPlatforms.map((i) => platformLabel(i.platform)).join(' · '),
+                      })}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {batchState ? (
+              <div className="ac-batch-queue-note" role="status">
+                <ProgressLine percent={percent} />
+                <p style={{ margin: '8px 0 0' }}>
+                  {t('publish.batch.progress', { done: doneCount, total: batchState.total })}
+                </p>
+              </div>
+            ) : (
+              <div className="ac-batch-queue-note">
+                {t('publish.batch.persistent_note')}
+              </div>
+            )}
+
+            {error && <p role="alert" style={{ color: 'var(--ac-error)', fontSize: 13, margin: 0 }}>{error}</p>}
+
+            <div className="ac-batch-actions">
+              {batchState ? (
+                <Btn
+                  variant="cta"
+                  onClick={() => {
+                    onClose()
+                    navigate(`/calendar?project_id=${encodeURIComponent(projectId)}`)
+                  }}
+                >
+                  {t('publish.composer.view_calendar')}
+                </Btn>
+              ) : (
+                <Btn
+                  variant="cta"
+                  loading={submitting}
+                  disabled={!selectedVariants.length || !connectors.selected.length || !preflight.ok}
+                  onClick={() => void handleSubmit()}
+                >
+                  {t('publish.batch.submit', { count: selectedVariants.length })}
+                </Btn>
               )}
             </div>
-          )}
-
-          {batchState && (
-            <div className="pc-section" role="status">
-              <ProgressLine percent={percent} />
-              <p className="pc-muted" style={{ fontSize: 13, marginTop: 8 }}>
-                {t('publish.batch.progress', { done: doneCount, total: batchState.total })}
-              </p>
-            </div>
-          )}
-
-          {error && <p role="alert" style={{ color: 'var(--ac-error)', fontSize: 13 }}>{error}</p>}
-        </div>
-
-        <div className="pc-drawer-foot">
-          {batchState ? (
-            <Btn
-              variant="cta"
-              onClick={() => {
-                onClose()
-                navigate(`/calendar?project_id=${encodeURIComponent(projectId)}`)
-              }}
-            >
-              {t('publish.composer.view_calendar')}
-            </Btn>
-          ) : (
-            <Btn
-              variant="cta"
-              loading={submitting}
-              disabled={!selectedVariants.length || !connectors.selected.length || !preflight.ok}
-              onClick={() => void handleSubmit()}
-            >
-              {t('publish.batch.submit', { count: selectedVariants.length })}
-            </Btn>
-          )}
-          <Btn onClick={onClose}>{t('关闭')}</Btn>
+          </section>
         </div>
 
         <PlatformAuthDialog

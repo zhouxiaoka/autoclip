@@ -140,7 +140,14 @@ test('PublishKit renders domestic One-Click Publish Launcher for domestic platfo
   const calls = { copied: [], saved: 0, revealed: [], opened: [], launched: 0, toasts: [] }
   const { default: PublishKit } = loadTs(src('features/studio/PublishKit.tsx'), {
     '../../i18n': { t: (key, vars) => vars?.platform ? `${key}:${vars.platform}` : key },
-    antd: { message: { success: m => calls.toasts.push(m), warning: m => calls.toasts.push(m), error: m => calls.toasts.push(m) } },
+    antd: {
+      message: { success: m => calls.toasts.push(m), warning: m => calls.toasts.push(m), error: m => calls.toasts.push(m) },
+      Select: ({ value, onChange, options = [], ...rest }) => React.createElement(
+        'select',
+        { value, onChange: e => onChange?.(e.target.value), 'aria-label': rest['aria-label'] },
+        options.map(o => React.createElement('option', { key: o.value, value: o.value }, o.label)),
+      ),
+    },
     '../../ui': { ...ui, Dialog: () => null },
     '../../utils/externalLinks': { openExternalLink: async (url) => { calls.opened.push(url) } },
     './api': { studioApi: { variantCover: () => '/c.jpg', video: () => '/v.mp4', kitUrl: p => p } },

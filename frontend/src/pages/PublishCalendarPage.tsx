@@ -229,6 +229,16 @@ export default function PublishCalendarPage() {
           <button
             type="button"
             className="ac-cal-btn"
+            onClick={() => {
+              const targetPid = projectFilter || projects[0]?.[0]
+              navigate(targetPid ? `/project/${encodeURIComponent(targetPid)}` : '/')
+            }}
+          >
+            + {t('publish.batch.open_btn')}
+          </button>
+          <button
+            type="button"
+            className="ac-cal-btn"
             disabled={syncing}
             onClick={() => void handleManualSync()}
           >
