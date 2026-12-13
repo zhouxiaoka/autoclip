@@ -19,6 +19,7 @@ const Header: React.FC = () => {
   const location = useLocation()
   const isSettings = location.pathname === '/settings'
   const isCalendar = location.pathname === '/calendar'
+  const isProjects = !isSettings && !isCalendar
   const { theme, toggleTheme } = useTheme()
   const appUpdate = useAppUpdate()
   const updatePending = appUpdate.phase === 'downloading' || appUpdate.phase === 'ready' || appUpdate.phase === 'failed' || appUpdate.phase === 'restarting'
@@ -59,20 +60,51 @@ const Header: React.FC = () => {
             Auto<em style={{ fontStyle: 'italic' }}>Clip</em>
           </span>
         </div>
-        <nav aria-label="Primary">
+        <nav
+          aria-label="Primary"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+            background: 'var(--ac-sel, #EFEDE9)',
+            padding: '3px',
+            borderRadius: '10px',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            aria-current={isProjects ? 'page' : undefined}
+            style={{
+              border: 0,
+              background: isProjects ? 'var(--ac-card)' : 'transparent',
+              color: isProjects ? 'var(--ac-ink)' : 'var(--ac-sub)',
+              boxShadow: isProjects ? '0 1px 2px rgba(0, 0, 0, 0.06)' : 'none',
+              fontSize: '13px',
+              fontWeight: 500,
+              padding: '6px 14px',
+              borderRadius: '8px',
+              cursor: 'pointer',
+              transition: 'all 140ms ease',
+            }}
+          >
+            {t('项目')}
+          </button>
           <button
             type="button"
             onClick={() => navigate('/calendar')}
             aria-current={isCalendar ? 'page' : undefined}
             style={{
-              border: '1px solid ' + (isCalendar ? 'var(--ac-line)' : 'transparent'),
-              background: isCalendar ? 'var(--ac-sel, #EFEDE9)' : 'transparent',
+              border: 0,
+              background: isCalendar ? 'var(--ac-card)' : 'transparent',
               color: isCalendar ? 'var(--ac-ink)' : 'var(--ac-sub)',
+              boxShadow: isCalendar ? '0 1px 2px rgba(0, 0, 0, 0.06)' : 'none',
               fontSize: '13px',
               fontWeight: 500,
-              padding: '6px 12px',
-              borderRadius: '9px',
+              padding: '6px 14px',
+              borderRadius: '8px',
               cursor: 'pointer',
+              transition: 'all 140ms ease',
             }}
           >
             {t('publish.calendar.title')}

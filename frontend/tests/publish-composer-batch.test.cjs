@@ -95,13 +95,17 @@ test('StudioPublishPreview, PublishClipPage, and StudioResults wire unified 55/4
   const batchSrc = fs.readFileSync(src('features/publish/BatchScheduleDrawer.tsx'), 'utf8')
 
   assert.ok(previewSrc.includes('studio-publish-grid--split'))
+  assert.ok(previewSrc.includes('studio-composer-left-card'))
   assert.ok(previewSrc.includes('studio-publish-panel--sticky'))
-  assert.ok(previewSrc.includes('publish.composer.view_calendar'))
+  assert.ok(previewSrc.includes('publish.composer.page_title'))
+  assert.ok(previewSrc.includes('publish.composer.reuse_rendered_hint'))
+  assert.ok(previewSrc.includes('handleDomesticLaunch'))
 
   assert.ok(clipPageSrc.includes('validatePublishDraft'))
   assert.ok(clipPageSrc.includes('publish.composer.remove_unsupported'))
   assert.ok(clipPageSrc.includes('publish.composer.switch_public'))
   assert.ok(clipPageSrc.includes('connectors.removePlatforms'))
+  assert.ok(clipPageSrc.includes('studio-composer-domestic-grid'))
 
   assert.ok(resultsSrc.includes('BatchScheduleDrawer'))
   assert.ok(resultsSrc.includes('publish.batch.open_btn'))

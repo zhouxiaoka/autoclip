@@ -3018,7 +3018,7 @@
   "studio.caption_appearance.batch_sync_done": "已同步到其餘 {{count}} 條切片",
   "studio.caption_appearance.batch_sync_noop": "其餘切片已是相同樣式",
   "studio.caption_appearance.batch_sync_failed": "同步失敗，請稍後重試",
-  "studio.clean_export.editor_cta": "匯出純淨原片",
+  "studio.clean_export.editor_cta": "匯出無包裝原片",
   "studio.clean_export.menu_desc": "無範本包裝、無燒錄字幕，快速直出原畫質切片",
   "studio.clean_export.more_downloads": "更多下載選項",
   "studio.clean_export.download_packaged": "下載成片（含包裝與字幕）",
@@ -3122,5 +3122,15 @@
   "publish.batch.cadence_48h": "每 2 天 1 支",
   "publish.batch.submit": "提交批次排期（{{count}} 支）",
   "publish.batch.progress": "批次排期進度：{{done}} / {{total}}",
-  "publish.batch.submit_failed": "提交批次排期失敗，請檢查平台設定與排期時間"
+  "publish.batch.submit_failed": "提交批次排期失敗，請檢查平台設定與排期時間",
+  "publish.composer.page_title": "發布台",
+  "publish.composer.rendered_badge": "已渲染成片",
+  "publish.composer.download_mp4": "↓ 下載本地 MP4",
+  "publish.composer.reuse_rendered_hint": "直接複用已渲染成片（0 秒重渲）",
+  "publish.composer.auto_publish_title": "自動發布（API 直連 / 閘道）",
+  "publish.composer.cap_private": "支援私密",
+  "publish.composer.cap_public_only": "僅公開",
+  "publish.composer.domestic_title": "國內創作者後台（一鍵備料直達·零封號風險）",
+  "publish.composer.domestic_sub": "複製文案並開啟",
+  "返回项目": "返回專案"
 }

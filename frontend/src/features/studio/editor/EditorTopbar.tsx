@@ -44,7 +44,7 @@ export default function EditorTopbar({
   busy,
   exportBusy,
   nleEnabled,
-  sourcePreviewMode = false,
+  sourcePreviewMode: _sourcePreviewMode = false,
   onBackOverview,
   onRenameTitle,
   onUndo,
@@ -200,15 +200,10 @@ export default function EditorTopbar({
             disabled={!!busy || exportBusy}
             onClick={() => {
               setMenuOpen(false)
-              if (sourcePreviewMode && onExportCleanSource) onExportCleanSource()
-              else onExportMp4()
+              onExportMp4()
             }}
           >
-            {exportBusy
-              ? t('正在导出…')
-              : sourcePreviewMode && onExportCleanSource
-                ? t('studio.clean_export.editor_cta')
-                : t('导出 MP4')}
+            {exportBusy ? t('正在导出…') : t('导出 MP4')}
           </button>
           {(nleEnabled || onExportCleanSource) && (
             <button
