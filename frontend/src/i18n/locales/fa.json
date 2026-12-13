@@ -3061,7 +3061,7 @@
   "已选 {{minutes}} 分钟 ({{pct}}%) · 预计提速约 {{speedup}}×": "{{minutes}} دقیقه ({{pct}}٪) · حدود {{speedup}}× سریع‌تر",
   "publish.private_x_blocked": "ایکس (X) از انتشار خصوصی پشتیبانی نمی‌کند. پیش از انتشار، X را بردارید یا نمایش را صریحاً روی «عمومی» بگذارید.",
   "publish.calendar.title": "Publish Calendar",
-  "publish.calendar.sync_btn": "Sync status",
+  "publish.calendar.sync_btn": "Refresh status",
   "publish.calendar.sync_done": "Synced {{count}} publish record(s)",
   "publish.calendar.sync_failed": "Failed to sync status",
   "publish.calendar.load_failed": "Failed to load publish calendar",
@@ -3096,7 +3096,7 @@
   "publish.calendar.retry_started": "Retrying failed platform(s)",
   "publish.calendar.cancel_schedule": "Cancel schedule",
   "publish.calendar.cancel_done": "Schedule cancelled",
-  "publish.calendar.open_studio": "Open in Studio",
+  "publish.calendar.open_studio": "Edit",
   "publish.calendar.status_completed": "Published",
   "publish.calendar.status_scheduled": "Scheduled",
   "publish.calendar.status_submitted": "Processing",
@@ -3113,7 +3113,7 @@
   "publish.composer.schedule_too_far": "Scheduled time exceeds the allowed window for: {{platforms}}.",
   "publish.batch.open_btn": "Batch Schedule",
   "publish.batch.title": "Smart Batch Schedule",
-  "publish.batch.subtitle": "{{count}} clip(s) selected for persistent backend scheduling",
+  "publish.batch.subtitle": "{{count}} clips selected · auto-publishes on schedule",
   "publish.batch.select_variants": "Select ready clips",
   "publish.batch.start_time": "First publish time",
   "publish.batch.cadence": "Cadence",
@@ -3131,7 +3131,7 @@
   "publish.composer.cap_private": "Private OK",
   "publish.composer.cap_public_only": "Public only",
   "publish.composer.domestic_title": "Creator Portals",
-  "publish.composer.domestic_sub": "Copy & open",
+  "publish.composer.domestic_sub": "Download & open",
   "返回项目": "Back to project",
   "publish.batch.persistent_note": "✓ Submitted to the persistent backend queue. Closing this page or switching projects will not interrupt execution; track live progress in Publish Calendar.",
   "publish.batch.weekdays_label": "Publish days",
@@ -3143,5 +3143,6 @@
   "publish.composer.regenerate_copy": "Regenerate",
   "publish.composer.copy_btn": "Copy",
   "publish.composer.edit_btn": "Edit",
-  "publish.composer.download_kit": "Download kit"
+  "publish.composer.download_kit": "Download kit",
+  "publish.calendar.reauth_btn": "Reconnect"
 }

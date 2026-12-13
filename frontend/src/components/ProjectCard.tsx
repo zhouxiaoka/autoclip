@@ -424,11 +424,15 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
 
   return (
     <>
-      <article className={`ac-card ac-project-card${failed ? ' ac-project-card--failed' : ''}${isManagedRunning ? ' ac-project-card--running' : ''}`}>
+      <article
+        className={`ac-card ac-project-card${failed ? ' ac-project-card--failed' : ''}${isManagedRunning ? ' ac-project-card--running' : ''}`}
+        onClick={!failed ? openProject : undefined}
+        style={!failed ? { cursor: 'pointer' } : undefined}
+      >
         <div className="ac-card-thumb">
           <div className="ac-card-thumb-media" style={{ backgroundImage: videoThumbnail ? `url(${videoThumbnail})` : undefined }} />
           {(!failed || !weakLocalTimeline) && (
-            <button type="button" className="ac-project-open" aria-label={project.name} onClick={openProject}>
+            <button type="button" className="ac-project-open" aria-label={project.name} onClick={(e) => { e.stopPropagation(); openProject() }}>
               {!videoThumbnail && !isManagedRunning && !thumbnailLoading && <Icon.Play size={30} />}
               {thumbnailLoading && <span className="ac-project-thumb-shimmer" aria-label={t("生成封面中…")} />}
             </button>

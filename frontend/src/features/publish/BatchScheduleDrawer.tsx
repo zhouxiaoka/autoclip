@@ -102,9 +102,14 @@ export default function BatchScheduleDrawer({
     projectApi.getProjects()
       .then((list) => {
         if (cancelled) return
-        const items = (list || []).map((p) => ({ id: p.id, name: p.name || p.id }))
+        const raw = list || []
+        const items = raw.map((p) => ({ id: p.id, name: p.name || p.id }))
         setProjectsList(items)
-        setActiveProjectId((cur) => cur || initialProjectId || items[0]?.id || '')
+        const best =
+          raw.find((p) => p.status === 'completed' && ((p.total_clips || 0) > 0 || (p.settings?.studio_draft_count || 0) > 0 || (p.processing_config?.studio_draft_count || 0) > 0))
+          || raw.find((p) => p.status === 'completed')
+          || raw[0]
+        setActiveProjectId((cur) => cur || initialProjectId || best?.id || '')
       })
       .catch(() => { /* ignore transient list load failure */ })
     return () => { cancelled = true }
@@ -401,7 +406,8 @@ export default function BatchScheduleDrawer({
                     const aspectTag = job?.result?.width && job?.result?.height
                       ? (job.result.width > job.result.height ? '16:9' : job.result.width < job.result.height ? '9:16' : '1:1')
                       : ''
-                    const variantLabel = (!v.strategy_id || v.strategy_id === 'original') ? aspectTag : strategyLabel(v.strategy_id)
+                    const rawLabel = (!v.strategy_id || v.strategy_id === 'original') ? '' : strategyLabel(v.strategy_id)
+                    const variantLabel = (!rawLabel || rawLabel === t('所选平台')) ? aspectTag : rawLabel
                     return (
                       <button
                         key={v.id}

@@ -453,6 +453,7 @@ export default function PublishCalendarPage() {
             onRetryPlatforms={handleRetryPlatforms}
             onCancelRecord={handleCancelRecord}
             onOpenProject={(pid) => navigate(`/project/${pid}/studio`)}
+            onOpenReauth={() => navigate('/settings?section=publish')}
           />
         )}
       </div>

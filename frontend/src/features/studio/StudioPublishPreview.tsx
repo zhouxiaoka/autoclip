@@ -33,10 +33,12 @@ export default function StudioPublishPreview({ projectId, job, draft, variant, a
   const videoAspect = job.result?.width && job.result?.height
     ? (job.result.width > job.result.height ? '16:9' : job.result.width < job.result.height ? '9:16' : '1:1')
     : undefined
+  const rawStrategyLabel = variant && variant.strategy_id && variant.strategy_id !== 'original' ? platformLabel(variant.strategy_id) : undefined
+  const safeStrategyLabel = rawStrategyLabel && rawStrategyLabel !== t('所选平台') ? rawStrategyLabel : undefined
   const metaSummary = [
     videoAspect,
     fmtDuration(job.result?.duration || 0),
-    variant && variant.strategy_id && variant.strategy_id !== 'original' ? platformLabel(variant.strategy_id) : undefined,
+    safeStrategyLabel,
     t('publish.composer.rendered_badge'),
   ].filter(Boolean).join(' · ')
 

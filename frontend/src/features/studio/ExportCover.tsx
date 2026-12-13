@@ -412,7 +412,7 @@ export function ExportCoverButton(props: Props) {
         {!hasCover && <p className="studio-cover-row-hint">{t('publish.cover.auto_frame_hint')}</p>}
       </div>
     </div>
-    {open && <Dialog open onClose={() => setOpen(false)} closable closeLabel={t('关闭')} title={t('封面')} footer={<Btn size="sm" onClick={() => setOpen(false)}>{t('关闭')}</Btn>}>
+    {open && <Dialog open onClose={() => setOpen(false)} closable closeLabel={t('关闭')} title={t('封面')} footer={<div className="right"><Btn size="sm" onClick={(e) => { e.stopPropagation(); setOpen(false) }}>{t('关闭')}</Btn></div>}>
       <ExportCover key={job.job_id} {...props} coverStamp={stamp} onCoverChanged={refresh} />
     </Dialog>}
   </>
