@@ -159,6 +159,8 @@ def _is_plain_fallback_eligible(error: BaseException, draft: Draft, render_kwarg
         return False
     if studio_error_code(error) in {'disk', 'cancelled', 'missing_resource', 'server_restarted'}:
         return False
+    if isinstance(error, UserFacingError) and error.code == 'validation' and draft.remix_limit_seconds:
+        return False  # Dropping subtitles or branding cannot fix a quote selection over budget.
     return _j._has_render_complexity(draft, render_kwargs)
 
 

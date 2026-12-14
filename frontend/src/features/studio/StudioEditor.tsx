@@ -9,9 +9,11 @@ import StudioPublishPreview from './StudioPublishPreview'
 import { studioPublishPreviewPath } from './outputVariantPublish'
 import { outputAnalytics } from './outputVariantPublish'
 import ExportCover from './ExportCover'
-import { Draft } from './types'
+import { Draft, draftDuration } from './types'
 import { useFlag } from '../../analytics/flags'
 import { effectiveSubtitles } from './subtitleState'
+import QuoteRemixPanel from './editor/QuoteRemixPanel'
+import { quoteRows } from './editor/quoteRemix'
 import { buildTimeline } from './editor/virtualTimeline'
 import { editorReducer, initialEditorState } from './editor/editorReducer'
 import StudioDraftRedirect from './editor/StudioDraftRedirect'
@@ -50,6 +52,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const [state, dispatch] = useReducer(editorReducer, initialEditorState)
   const { draft, savedSnapshot, past, future, selectedScene, saveStatus } = state
 
+  const [remixActive, setRemixActive] = useState(false)
   const [inspectorWidth, setInspectorWidth] = useState(372)
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('frame')
   const [busy, setBusy] = useState('')
@@ -117,6 +120,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     selectedScene,
     scene,
     previewJob,
+    remixOpen: remixActive,
     loaded,
     publishJobId,
     dispatch,
@@ -141,6 +145,9 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     patch,
     seekSourceTime: playback.seekSourceTime,
   })
+
+  const quotes = useMemo(() => draft && inspectorTab === 'captions'
+    ? quoteRows(draft.scenes, effectiveCues) : [], [draft?.scenes, effectiveCues, inspectorTab])
 
   const { framing, cropping, autoFrame, installFraming, setShot } = useEditorFraming({
     projectId,
@@ -359,6 +366,31 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
             onExtendEndToCue={extendEndToCue}
             onTrimFirstCue={trimFirstCue}
             onTrimLastCue={trimLastCue}
+            canRemix={quotes.length >= 2 || (quotes.length === 1 && otherDraftCount > 0)}
+            onRemixModeChange={activeMode => {
+              setRemixActive(activeMode)
+              if (!activeMode) playback.stopSequence()
+            }}
+            remixPanel={
+              <QuoteRemixPanel
+                key={`${draft.id}:${draft.revision}`}
+                initial={quotes}
+                draft={draft}
+                projectId={projectId}
+                transcript={effectiveCues}
+                sourcePages={captionPages.cues}
+                siblings={workspace.drafts.filter(d => d.id !== draft.id && d.language === draft.language)}
+                auditionScene={playback.auditionScene}
+                onPlaySequence={playback.playSequence}
+                onStopAudition={playback.stopSequence}
+                onCreate={async (snapshot, copySession) => {
+                  const length = t('studio.remix.seconds', { seconds: Number(draftDuration(snapshot).toFixed(3)) })
+                  const title = Array.from([t('studio.remix.title'), length, draft.title].join(' · ')).slice(0, 200).join('')
+                  const copy = await studioApi.duplicate(projectId, snapshot, title, draft.language, copySession)
+                  navigate(`/project/${projectId}/studio/${copy.id}`)
+                }}
+              />
+            }
             otherDraftCount={otherDraftCount}
             onApplyCaptionStyleToProject={handleApplyCaptionStyleToProject}
           />

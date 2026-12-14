@@ -25,6 +25,7 @@ interface UseEditorPlaybackOptions {
   selectedScene: number
   scene?: Scene
   previewJob?: RenderJob
+  remixOpen: boolean
   loaded: boolean
   publishJobId: string | null
   dispatch: Dispatch<EditorAction>
@@ -40,6 +41,7 @@ export function useEditorPlayback({
   selectedScene,
   scene,
   previewJob,
+  remixOpen,
   loaded,
   publishJobId,
   dispatch,
@@ -55,6 +57,7 @@ export function useEditorPlayback({
   const [clipTime, setClipTime] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(false)
+  const [auditionScene, setAuditionScene] = useState<Scene | undefined>(undefined)
 
   const showingExport = Boolean(previewJob && previewMode !== 'source')
   const exportSpans = previewJob?.preview_timeline
@@ -65,13 +68,14 @@ export function useEditorPlayback({
   const exportPosition = useRef<{ jobId: string; time: number }>()
   const pendingExportSeek = useRef<{ jobId: string; time: number; play: boolean }>()
   const pendingSeekRef = useRef<{ sourceTime: number; autoPlay: boolean } | null>(null)
+  const auditionQueueRef = useRef<Scene[]>([])
   const currentTimeRef = useRef(currentTime)
   const clipTimeRef = useRef(clipTime)
   currentTimeRef.current = currentTime
   clipTimeRef.current = clipTime
 
   const { preview: sourcePreview, prepare: preparePreview, onStall: onPreviewStall, clearStall: clearPreviewStall } =
-    useSourcePreview(projectId, video, pendingSeekRef, !!draft && !showingExport && !publishJobId)
+    useSourcePreview(projectId, video, pendingSeekRef, !!draft && !publishJobId && (!showingExport || remixOpen))
 
   useEffect(() => {
     if (loaded && previewMode === null) setPreviewMode(previewJob ? 'export' : 'source')
@@ -83,6 +87,8 @@ export function useEditorPlayback({
 
   const showPreview = useCallback((next: EditorPreviewMode) => {
     if (next === 'export') {
+      auditionQueueRef.current = []
+      setAuditionScene(undefined)
       const v = video.current
       if (v?.readyState) pendingSeekRef.current = { sourceTime: v.currentTime, autoPlay: false }
       v?.pause()
@@ -96,7 +102,40 @@ export function useEditorPlayback({
     setPreviewMode(next)
   }, [clearPreviewStall, previewJob])
 
+  const stopSequence = useCallback(() => {
+    auditionQueueRef.current = []
+    setAuditionScene(undefined)
+    video.current?.pause()
+  }, [])
+
+  const playSequence = useCallback((scenes: Scene[]) => {
+    if (!scenes.length) {
+      stopSequence()
+      return
+    }
+    auditionQueueRef.current = [...scenes]
+    const first = scenes[0]
+    setAuditionScene(first)
+    setCurrentTime(first.start)
+    if (showingExport) showPreview('source')
+    const v = video.current
+    if (!v || v.readyState < 1) {
+      pendingSeekRef.current = { sourceTime: first.start, autoPlay: true }
+      return
+    }
+    v.currentTime = first.start
+    void v.play().catch(() => undefined)
+  }, [showingExport, showPreview, stopSequence])
+
+  useEffect(() => {
+    if (!remixOpen && auditionQueueRef.current.length > 0) {
+      stopSequence()
+    }
+  }, [remixOpen, stopSequence])
+
   const seekClipTime = useCallback((nextClipSec: number) => {
+    auditionQueueRef.current = []
+    setAuditionScene(undefined)
     const v = video.current
     const loc = clipToSource(timeline, nextClipSec)
     if (!loc) return
@@ -107,6 +146,8 @@ export function useEditorPlayback({
   }, [timeline, dispatch])
 
   const seekSourceTime = useCallback((sourceSec: number, sceneIndex?: number, autoPlay = false) => {
+    auditionQueueRef.current = []
+    setAuditionScene(undefined)
     const idx = sceneIndex ?? timeline.segments.findIndex(seg => sourceSec >= seg.scene.start - 0.05 && sourceSec <= seg.scene.end + 0.05)
     const targetIdx = idx >= 0 ? idx : selectedScene
     dispatch({ type: 'SELECT_SCENE', index: targetIdx })
@@ -174,6 +215,8 @@ export function useEditorPlayback({
   }, [getSubtitlePosition, seekExport, seekSourceTime, showingExport, timeline])
 
   const togglePlay = useCallback(() => {
+    auditionQueueRef.current = []
+    setAuditionScene(undefined)
     const v = video.current
     if (!v) return
     if (v.paused) {
@@ -199,6 +242,24 @@ export function useEditorPlayback({
     const currentDraft = draftRef.current
     if (!v) return
     setCurrentTime(v.currentTime)
+    if (auditionQueueRef.current.length > 0) {
+      if (v.paused || v.seeking) return
+      const activeAudition = auditionQueueRef.current[0]
+      if (v.currentTime >= activeAudition.end - 0.04) {
+        auditionQueueRef.current.shift()
+        const nextAudition = auditionQueueRef.current[0]
+        if (nextAudition) {
+          setAuditionScene(nextAudition)
+          v.currentTime = nextAudition.start
+          setCurrentTime(nextAudition.start)
+          void v.play().catch(() => undefined)
+        } else {
+          v.pause()
+          setAuditionScene(undefined)
+        }
+      }
+      return
+    }
     if (!scene || !currentDraft) return
     setClipTime(sourceToClip(timeline, selectedScene, v.currentTime))
     // Let the explicit seek finish before advancing scenes.
@@ -229,7 +290,7 @@ export function useEditorPlayback({
   useEffect(() => {
     if (publishJobId) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return
+      if (e.defaultPrevented || document.querySelector('.ac-dialog[aria-modal="true"]')) return
       const target = e.target as HTMLElement | null
       if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return
       if (e.code === 'Space') {
@@ -301,5 +362,8 @@ export function useEditorPlayback({
     togglePlay,
     splitAtPlayhead,
     handleTimeUpdate,
+    auditionScene,
+    playSequence,
+    stopSequence,
   }
 }
