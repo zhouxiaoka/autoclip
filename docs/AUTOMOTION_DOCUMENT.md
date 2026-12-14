@@ -68,3 +68,39 @@ inherited from the cloned style.
 
 Run `python -m pytest -q backend/tests/test_motion_document.py backend/tests/test_studio_motion.py`
 for timeline, evidence, revision, reservation and replay checks.
+
+## Graphic and camera experiment
+
+Run from the checkout root with a local, constant-frame-rate edit, its matching
+Studio draft, a validated StyleDocument and a new output directory.
+
+```sh
+python -m scripts.preview_direction plate.mp4 draft.json style-source.json review
+```
+
+The input video must already match the edit timeline and canvas. Apply this pass
+before the normal caption layer. It is an alternative to the HTML graphics pass.
+Do not apply both passes or use this path to override user-edited motion. The
+preview tool requires OpenCV, Pillow, NumPy, FFmpeg and the Studio detector assets.
+It writes a local direction.json and, only for nonempty plans, preview.mp4.
+Optional `--words words.json` maps clip cue indices to arrays of pairs containing
+the word onset in output seconds and its text, including punctuation. For example,
+`{"0": [[1.0,"We"],[1.15," saw"],[1.55," 25%"]]}`. Word times must reconstruct
+the complete cue and lie inside it. Recompile after changing plate, timing or draft.
+
+- `direct` rechecks the plan against current evidence. Its output is an in-memory
+  render description. The JSON is for inspection only and is never executed.
+- Explicit dates, durations, shares, numeric changes, counts and alternatives drive
+  different drawings. A count uses one mark per person, with independent layouts.
+  Do not compare the physical area of two different dot grids.
+- `scan_plate` uses frame differences and sampled YuNet detections. Stable single
+  faces can anchor a push during speech. Camera moves end at shot boundaries.
+  Declare existing burned captions in packaging to disable camera cropping.
+- `frame_at` is stateless. Both seeking and sequential rendering use the same
+  source frame and absolute time. Insets retain the complete source rectangle.
+
+This is a conservative rule-based prototype. There is no general visual reasoning,
+screen-content detection, speaker attribution or automatic verification of ASR.
+Scene detection is approximate. Embedded graphics can become too small and
+coarse or mistranscribed cues can suppress a drawing or change its meaning.
+Review source and output together. No new paid service or desktop switch is used.
