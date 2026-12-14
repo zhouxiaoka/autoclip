@@ -160,7 +160,9 @@ def refine_clone_job(
             new_mult = scale_map.get(patch['font_scale'], 1.0)
             patch['caption_px'] = max(32, min(120, round(updated.caption_px * (new_mult / old_mult))))
         if patch:
-            updated = updated.model_copy(update=patch).normalized()
+            from backend.services.studio.templates.cloner_parts.media_and_vision import _merge_blueprint_delta
+
+            updated = _merge_blueprint_delta(updated, patch)
     if instruction.strip():
         updated = cl.refine_blueprint_with_instruction(updated, instruction, vision_caller=vision_caller)
 

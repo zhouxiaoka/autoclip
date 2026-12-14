@@ -1,21 +1,54 @@
-"""Fit a short line of recognized Latin text against offline font rasters."""
+"""Fit recognized Latin or CJK subtitle lines against offline OFL font rasters.
+
+Supports both 9:16 portrait and 16:9 landscape reference frames and routes
+automatically between the Latin candidate pool and CJK candidate pool.
+"""
 
 from __future__ import annotations
 
 import math
-from statistics import median
+import re
 from pathlib import Path
+from statistics import median
+from typing import Literal
 
-from PIL import ImageFilter, Image, ImageChops, ImageDraw, ImageFont, ImageStat
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageStat
 
 ROOT = Path(__file__).resolve().parents[4] / "assets/fonts"
-FACES = {
+
+LATIN_FACES: dict[str, tuple[str, int]] = {
     **{f"montserrat{w}": ("Montserrat.ttf", w) for w in (500, 600, 700, 800, 900)},
     "poppins700": ("Poppins-Bold.ttf", 700),
     "poppins800": ("Poppins-ExtraBold.ttf", 800),
     "anton": ("Anton-Regular.ttf", 400),
     "barlow900": ("BarlowCondensed-Black.ttf", 900),
 }
+
+CJK_FACES: dict[str, tuple[str, int]] = {
+    "notosanssc500": ("NotoSansSC.ttf", 500),
+    "notosanssc700": ("NotoSansSC.ttf", 700),
+    "notosanssc900": ("NotoSansSC.ttf", 900),
+    "notoserifsc500": ("NotoSerifSC.ttf", 500),
+    "notoserifsc700": ("NotoSerifSC.ttf", 700),
+    "notoserifsc900": ("NotoSerifSC.ttf", 900),
+    "zcoolqingke400": ("ZCOOLQingKeHuangYou-Regular.ttf", 400),
+}
+
+FACES: dict[str, tuple[str, int]] = {**LATIN_FACES, **CJK_FACES}
+VARIABLE_FACES = frozenset({"Montserrat.ttf", "NotoSansSC.ttf", "NotoSerifSC.ttf"})
+_CJK_RE = re.compile(r"[\u3400-\u9fff]")
+
+
+def detect_script(texts: list[str]) -> Literal["latin", "cjk", "mixed"]:
+    """Classify sample subtitle text as latin, cjk, or mixed."""
+    joined = "".join(texts)
+    has_cjk = bool(_CJK_RE.search(joined))
+    has_latin = any("A" <= ch <= "Z" or "a" <= ch <= "z" for ch in joined)
+    if has_cjk and has_latin:
+        return "mixed"
+    if has_cjk:
+        return "cjk"
+    return "latin"
 
 
 def _runs(values, gap):
@@ -33,21 +66,45 @@ def _runs(values, gap):
         yield start, end
 
 
+def _canonical_work_size(width: int, height: int) -> tuple[int, int, float] | None:
+    """Map portrait (9:16) or landscape (16:9) frames to a canonical working grid."""
+    if height <= 0 or width <= 0:
+        return None
+    ratio = width / height
+    if 0.49 <= ratio <= 0.65:
+        return 360, 640, 3.0  # 1080x1920 canonical
+    if 1.45 <= ratio <= 2.10:
+        return 640, 360, 3.0  # 1920x1080 canonical
+    return None
+
+
 def _extract(frame, bp, entry):
     with Image.open(frame) as image:
-        if not 0.49 <= image.width / image.height <= 0.65:
+        grid = _canonical_work_size(image.width, image.height)
+        if grid is None:
             return None
-        image = image.convert("RGB").resize((360, 640))
-    l, t, r, b = entry["box"]
-    if not (0 <= l < r <= 1000 and 0 <= t < b <= 1000 and 8 <= b - t <= 120):
+        work_w, work_h, canvas_scale = grid
+        image = image.convert("RGB").resize((work_w, work_h))
+    raw_box = entry.get("box")
+    if not isinstance(raw_box, (list, tuple)) or len(raw_box) != 4:
         return None
-    x, y = round((l + r) * 0.18), round((t + b) * 0.32)
-    width = (r - l) * 0.36
-    if width < 30:
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in raw_box):
         return None
-    band = image.crop((0, y - 58, 360, y + 58))
+    l, t, r, b = (float(v) for v in raw_box)
+    if not (0 <= l < r <= 1000 and 0 <= t < b <= 1000 and 8 <= b - t <= 160):
+        return None
+    x = round((l + r) * 0.5 * work_w / 1000.0)
+    y = round((t + b) * 0.5 * work_h / 1000.0)
+    width = (r - l) * work_w / 1000.0
+    if width < 24:
+        return None
+    half_band = 58
+    top_crop = max(0, y - half_band)
+    bot_crop = min(work_h, y + half_band)
+    band = image.crop((0, top_crop, work_w, bot_crop))
+    cy = y - top_crop
     if entry["angle"]:
-        band = band.rotate(entry["angle"], Image.Resampling.BILINEAR, center=(x, 58))
+        band = band.rotate(entry["angle"], Image.Resampling.BILINEAR, center=(x, cy))
     mask = Image.new("L", band.size)
     for color in [bp.text_color] + (
         [bp.accent_color] if bp.caption_paint == "highlight" else []
@@ -72,7 +129,7 @@ def _extract(frame, bp, entry):
         )
         mask = ImageChops.multiply(mask, region)
     # Recover ink edges from row and column projections. The vision box is only a search hint.
-    left, right = max(0, int(x - width * 0.62)), min(360, int(x + width * 0.62))
+    left, right = max(0, int(x - width * 0.62)), min(work_w, int(x + width * 0.62))
     mask = mask.crop((left, 0, right, mask.height))
     vertical = mask.resize((mask.width, 1), Image.Resampling.BOX)
     keep = vertical.point(lambda v: 0 if v > 108 else 255)
@@ -81,7 +138,7 @@ def _extract(frame, bp, entry):
     choices = []
     for top, bottom in _runs((v > 15 for v in profile), 1):
         h = bottom - top
-        if not 7 <= h <= 48:
+        if not 7 <= h <= 54:
             continue
         row = mask.crop((0, top, mask.width, bottom))
         cols = row.resize((row.width, 1), Image.Resampling.BOX).tobytes()
@@ -89,16 +146,19 @@ def _extract(frame, bp, entry):
             if not 0.68 * width < z - a < 1.35 * width:
                 continue
             cost = (
-                abs((top + bottom) / 2 - 58) / 35
+                abs((top + bottom) / 2 - cy) / 35
                 + abs((a + z) / 2 + left - x) / 32
                 + abs(1 - (z - a) / width)
             )
             if cost < 1.6:
-                choices.append((cost, mask.crop((a, top - 6, z, bottom + 6))))
-    return min(choices, key=lambda x: x[0])[1] if choices else None
+                choices.append((cost, mask.crop((a, max(0, top - 6), z, min(mask.height, bottom + 6))), canvas_scale))
+    if not choices:
+        return None
+    _, crop_img, scale = min(choices, key=lambda item: item[0])
+    return crop_img, scale
 
 
-def _score(ink, text, font):
+def _score(ink, text, font, canvas_scale: float = 3.0):
     box = font.getbbox(text)
     glyphs = Image.new("L", (box[2] - box[0] + 2, box[3] - box[1] + 2))
     ImageDraw.Draw(glyphs).text((1 - box[0], 1 - box[1]), text, font=font, fill=255)
@@ -108,7 +168,7 @@ def _score(ink, text, font):
     glyphs = glyphs.crop(bounds)
     sx = ink.width / glyphs.width
     predicted = round(glyphs.height * sx)
-    height = ink.height - 12
+    height = max(1, ink.height - 12)
     if predicted < 5 or predicted > 75:
         return 1.0, 0
     # Search vertical alignment independently of x-height. Dots and descenders
@@ -125,13 +185,22 @@ def _score(ink, text, font):
                 + 0.12 * abs(y + h / 2 - ink.height / 2) / height
             )
             best = min(best, loss)
-    return best, font.size * 3 * sx
+    return best, font.size * canvas_scale * sx
+
+
+def _valid_sample_text(text: str) -> bool:
+    if not text or not text.isprintable():
+        return False
+    has_cjk = bool(_CJK_RE.search(text))
+    if has_cjk:
+        return 2 <= len(text) <= 28
+    return 4 <= len(text) <= 44 and text.isascii() and any(c.isalpha() for c in text)
 
 
 def match_letters(bp, frames, samples):
-    if not isinstance(samples, list) or bp.font_style == "serif":
+    if not isinstance(samples, list):
         return bp
-    lines = {}
+    lines: dict[int, tuple[str, Image.Image, float]] = {}
     for entry in samples[:6]:
         if not isinstance(entry, dict):
             continue
@@ -144,20 +213,15 @@ def match_letters(bp, frames, samples):
                 or index in lines
             ):
                 continue
-            if (
-                not 4 <= len(text) <= 44
-                or not text.isascii()
-                or not text.isprintable()
-                or not text.isalnum()
-                and not any(c.isalpha() for c in text)
-            ):
+            if not _valid_sample_text(text):
                 continue
             angle = round(float(entry.get("angle", 0)))
             if abs(angle) > 10:
                 continue
-            ink = _extract(frames[index - 1], bp, dict(entry, angle=angle))
-            if ink is not None:
-                lines[index] = text, ink
+            extracted = _extract(frames[index - 1], bp, dict(entry, angle=angle))
+            if extracted is not None:
+                ink, canvas_scale = extracted
+                lines[index] = (text, ink, canvas_scale)
         except (
             AttributeError,
             KeyError,
@@ -167,15 +231,24 @@ def match_letters(bp, frames, samples):
             OSError,
         ):
             continue
-    if len({t for t, _ in lines.values()}) < 2:
+    if len({t for t, _, _ in lines.values()}) < 2:
         return bp
+
+    script = detect_script([t for t, _, _ in lines.values()])
+    if script == "latin" and bp.font_style == "serif":
+        return bp
+    pool = CJK_FACES if script in ("cjk", "mixed") else LATIN_FACES
+
     matches = []
-    for face, (name, weight) in FACES.items():
+    for face, (name, weight) in pool.items():
+        font_path = ROOT / name
+        if not font_path.is_file():
+            continue
         try:
-            font = ImageFont.truetype(str(ROOT / name), 96)
-            if name == "Montserrat.ttf":
+            font = ImageFont.truetype(str(font_path), 96)
+            if name in VARIABLE_FACES:
                 font.set_variation_by_axes([weight])
-            results = [_score(ink, text, font) for text, ink in lines.values()]
+            results = [_score(ink, text, font, scale) for text, ink, scale in lines.values()]
         except (OSError, ValueError, AttributeError):
             continue
         valid = [(s, p) for s, p in results if 32 <= p <= 145] if all(results) else []
@@ -195,5 +268,6 @@ def match_letters(bp, frames, samples):
             "matched_face": face,
             "caption_px": min(120, round(size)),
             "matched_frames": len(lines),
+            "caption_script": script,
         }
     )

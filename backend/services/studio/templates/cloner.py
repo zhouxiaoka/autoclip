@@ -19,6 +19,16 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.core.path_utils import get_data_directory, get_project_root
 from backend.services.studio.templates import registry
+from backend.services.studio.templates.cloner_parts.caption_spec import (
+    CaptionBackdropSpec,
+    CaptionFillSpec,
+    CaptionFontSpec,
+    CaptionGeometrySpec,
+    CaptionGlowSpec,
+    CaptionMotionSpec,
+    CaptionStrokeSpec,
+    CaptionStyleSpec,
+)
 from backend.services.studio.templates.cloner_parts.jobs import (
     _job_dir,
     get_clone_job,
@@ -68,8 +78,8 @@ Analyze the reference frames (or user description) and return ONLY a compact JSO
   "desc_en": "1 concise English sentence describing the look",
   "accent_color": "#RRGGBB primary highlight hex",
   "text_color": "#FFFFFF or #RRGGBB caption text hex",
-  "caption_y": 0.55 (vertical CENTER of recurring dialogue block divided by frame height, 0.35-0.84),
-  "caption_px": 74 (integer font size on a 1080x1920 canvas, estimate from letter height x 1.3, 32-120),
+  "caption_y": 0.55 (vertical CENTER of recurring dialogue block divided by frame height, 0.35-0.88),
+  "caption_px": 74 (integer font size on a 1080x1920 portrait or 1920x1080 landscape canvas, 32-120),
   "caption_width": 0.78 (typical maximum line width divided by frame width, 0.45-0.9),
   "caption_rows": 1 or 2 (maximum simultaneous lines of dialogue),
   "caption_paint": "plain | highlight | word_box | line_box | white_box | black_box",
@@ -112,15 +122,16 @@ class StyleBlueprint(BaseModel):
     desc_en: str = Field(default='Custom style cloned from reference video', max_length=120)
     accent_color: str = '#FFE548'
     text_color: str = '#FFFFFF'
-    caption_y: float = Field(default=0.75, ge=0.35, le=0.84)
+    caption_y: float = Field(default=0.75, ge=0.35, le=0.90)
     caption_px: int = Field(default=50, ge=32, le=120)
-    caption_width: float = Field(default=0.84, ge=0.45, le=0.9)
+    caption_width: float = Field(default=0.84, ge=0.45, le=0.92)
     caption_rows: Literal[1, 2] = 2
     caption_paint: Literal['auto', 'plain', 'highlight', 'word_box', 'line_box', 'white_box', 'black_box'] = 'auto'
     uppercase: bool = False
     stroke_px: int = Field(default=5, ge=0, le=12)
-    matched_face: str = Field(default='', max_length=24)
+    matched_face: str = Field(default='', max_length=32)
     matched_frames: int = Field(default=0, ge=0, le=6)
+    caption_script: Literal['latin', 'cjk', 'mixed'] = 'mixed'
     glow_px: int = Field(default=0, ge=0, le=32)
     emoji_position: Literal['none', 'above', 'below'] = 'none'
     emphasis_scale: float = Field(default=1.0, ge=1.0, le=1.35)
@@ -134,6 +145,11 @@ class StyleBlueprint(BaseModel):
     grain_enabled: bool = False
     vignette_strength: float = Field(default=0.45, ge=0.0, le=0.85)
     category: Literal['general', 'knowledge', 'interview', 'gaming'] = 'general'
+    caption_spec: CaptionStyleSpec | None = None
+
+    def resolved_caption_spec(self) -> CaptionStyleSpec:
+        """Return the canonical 7-axis orthogonal CaptionStyleSpec for this blueprint."""
+        return CaptionStyleSpec.from_blueprint(self)
 
     def normalized(self) -> 'StyleBlueprint':
         acc = self.accent_color.strip() if isinstance(self.accent_color, str) else '#FFE548'
@@ -142,7 +158,10 @@ class StyleBlueprint(BaseModel):
         txt = self.text_color.strip() if isinstance(self.text_color, str) else '#FFFFFF'
         if not _HEX_RE.match(txt):
             txt = '#FFFFFF'
-        return self.model_copy(update={'accent_color': acc.upper(), 'text_color': txt.upper()})
+        spec = self.caption_spec.normalized() if isinstance(self.caption_spec, CaptionStyleSpec) else None
+        return self.model_copy(
+            update={'accent_color': acc.upper(), 'text_color': txt.upper(), 'caption_spec': spec}
+        )
 
 
 # In-memory async clone job registry (backed by <data_dir>/tmp/template_clone)
@@ -151,6 +170,14 @@ _jobs: dict[str, dict[str, Any]] = {}
 
 
 __all__ = [
+    'CaptionBackdropSpec',
+    'CaptionFillSpec',
+    'CaptionFontSpec',
+    'CaptionGeometrySpec',
+    'CaptionGlowSpec',
+    'CaptionMotionSpec',
+    'CaptionStrokeSpec',
+    'CaptionStyleSpec',
     'StyleBlueprint',
     '_BACKEND_ROOT',
     '_BLUEPRINT_PROMPT',
