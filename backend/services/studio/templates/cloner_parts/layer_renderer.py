@@ -7,8 +7,28 @@ LAYER_JS = r"""
     var baseY = CFG.spec.geometry.anchor_y;
     var anchorY = Math.max(isLandscape ? 0.50 : 0.56, Math.min(0.88, baseY));
     var band = CFG.spec.font.size_px * fScale * CFG.spec.geometry.max_rows * CFG.spec.geometry.line_height / 2 + 20;
+    // One layout per camera hold. No per-frame face jitter or text chasing.
+    var hold = !isLandscape && (state.composition || []).find(function(c){return c.t0 <= t && t < c.t1;});
+    var protectedY = null;
+    if (hold) {
+      // Reserve the central picture on a fitted 16:9 frame, and the face
+      // envelope plus a little headroom on a tracked close-up.
+      protectedY = hold.mode === 'fit' ? [0.325*H, 0.675*H] :
+        [Math.max(0,hold.band[0]-0.045)*H, Math.min(1,hold.band[1]+0.035)*H];
+      if (CFG.spec.font.size_px * fScale < 50) {
+        fScale *= Math.min(1.32, 50/(CFG.spec.font.size_px*fScale));
+        band = CFG.spec.font.size_px * fScale * CFG.spec.geometry.max_rows * CFG.spec.geometry.line_height / 2 + 20;
+      }
+      var below = (protectedY[1]+band)/H;
+      var above = (protectedY[0]-band)/H;
+      var floorY = 0.91-band/H;
+      if (below <= floorY) anchorY = Math.min(floorY,Math.max(anchorY,below));
+      else if (above >= 0.12+band/H) anchorY = Math.min(anchorY,above);
+    }
     var occupied = [[H * anchorY - band, H * anchorY + band]];
-    if (!hasTitle && CFG.headerStyle !== 'none' && topText) occupied.push([0, Math.max(218, H*0.18)]);
+    if (protectedY) occupied.push(protectedY, [0,H*0.065], [H*0.92,H]);
+    var headerBand = [0, Math.max(218,H*0.18)];
+    if (!hasTitle && CFG.headerStyle !== 'none' && topText) occupied.push(headerBand);
     // Keep upper corners clear for existing landscape nameplates and channel marks.
     layers.forEach(function(l) {
       var margin = isLandscape && l.y <= 0.25 ? 0.20 : 0.06;
@@ -35,18 +55,45 @@ LAYER_JS = r"""
       // The browser's fallback font can extend past the nominal em box.
       var edgePad = Math.max(pad, size*0.8 + leading*(rows.length-1)/2 + l.stroke_px);
       var y = Math.max(edgePad, Math.min(H-edgePad,l.y*H));
+      // Consider the open space above a face before moving a heading below it.
       var candidates = [y];
       occupied.forEach(function(b) { candidates.push(b[0]-pad,b[1]+pad); });
-      y = candidates.sort(function(a,b){return Math.abs(a-y)-Math.abs(b-y);}).find(function(v){
+      function distance(v) {
+        // Keep an editorial heading and its small label on the same side of a face.
+        var crosses = protectedY && l.y < 0.5 && v > protectedY[1];
+        return Math.abs(v-y) + (crosses ? H : 0);
+      }
+      y = candidates.sort(function(a,b){return distance(a)-distance(b);}).find(function(v){
         return v>=edgePad && v<=H-edgePad && occupied.every(function(b){return v+pad<=b[0] || v-pad>=b[1];});
       });
+      if (y == null && protectedY) {
+        // Retry within the largest free interval before dropping a secondary label.
+        var cursor = 0, room = 0, start = 0;
+        occupied.slice().sort(function(a,b){return a[0]-b[0];}).forEach(function(b){
+          if (b[0]-cursor > room) {room=b[0]-cursor;start=cursor;}
+          cursor=Math.max(cursor,b[1]);
+        });
+        var shrink = Math.min(1,(room-8)/(2*edgePad));
+        if (size*shrink >= 22) {
+          size*=shrink; leading*=shrink; pad=room/2; y=start+pad;
+        }
+      }
       if (y == null) return;
       occupied.push([y-pad,y+pad]);
       var x = W * (l.align === 'center' ? 0.5 : l.align === 'left' ? margin : 1-margin);
       var align = l.align === 'center' ? 'middle' : l.align === 'left' ? 'start' : 'end';
       rows.forEach(function(content,i) {
         var baseline = y + (i-(rows.length-1)/2)*leading;
-        parts.push('<text data-slot="'+l.role+'" x="'+x+'" y="'+baseline+'" dominant-baseline="central" text-anchor="'+align+
+        if (l.plate) {
+          var tw = (mctx.measureText(content).width*size/l.size +
+            Array.from(content).length*l.track_em*size)*l.width_scale;
+          var px = Math.min(W*0.04, size*0.24);
+          var left = x - (align === 'middle' ? tw/2 : align === 'end' ? tw : 0);
+          parts.push('<rect data-plate="'+l.role+'" x="'+(left-px)+'" y="'+(baseline-size*.59)+
+            '" width="'+(tw+2*px)+'" height="'+(size*1.18)+'" fill="'+l.plate+'"/>');
+        }
+        var shadow = hold && !l.stroke_px && !l.plate ? ' style="filter:drop-shadow(0 2px 5px rgba(0,0,0,.52))"' : '';
+        parts.push('<text'+shadow+' data-slot="'+l.role+'" x="'+x+'" y="'+baseline+'" dominant-baseline="central" text-anchor="'+align+
         '" stroke="#FFFFFF" stroke-width="'+(2*l.stroke_px*size/l.size)+'" paint-order="stroke" stroke-linejoin="round"'+
         ' transform="translate('+x+' 0) scale('+l.width_scale+' 1) translate('+(-x)+' 0)"'+
         ' font-style="'+slant+'" letter-spacing="'+(l.track_em*size)+'" font-size="'+size+'" font-weight="'+l.weight+'" font-family="'+family+'" fill="'+l.color+'">'+esc(content)+'</text>');

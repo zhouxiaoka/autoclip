@@ -190,10 +190,49 @@ def changes_row(sheet, frame, palette, anchor):
     return False
 
 
+def _heading_plate(layer, frames):
+    """A repeated flat swatch around dark type, bounded vertically by a different picture."""
+    hits = []
+    for frame in frames[:5]:
+        with Image.open(frame) as im:
+            im.thumbnail((540, 540))
+            w, h = im.size
+            y = round(layer.y*h)
+            half = max(3, round(layer.size*min(w,h)/1080))
+            width = round(w*min(layer.width, .62))
+            x = round(w*.5-width/2) if layer.align == "center" else (
+                round(w*.08) if layer.align == "left" else round(w*.92-width))
+            rgb = im.convert("RGB")
+            crop = rgb.crop((x, max(0,y-half), x+width, min(h,y+half)))
+            if crop.width < 2 or crop.height < 2:
+                continue
+            palette = crop.quantize(colors=6, dither=Image.Dither.NONE)
+            _, key = max(palette.getcolors())
+            color = tuple(palette.getpalette()[3*key:3*key+3])
+            if sum(a*b for a,b in zip(color, (.213,.715,.072))) < 160:
+                continue
+            def coverage(region, target):
+                pixels = region.getdata()
+                return sum(max(abs(c-t) for c,t in zip(px,target)) < 38 for px in pixels)/max(1,len(pixels))
+            if coverage(crop,color) < .39 or coverage(crop,ImageColor.getrgb(layer.color)) < .025:
+                continue
+            borders = [rgb.crop((x,k,x+width,k+2)) for k in (y-3*half,y+3*half) if 0 <= k < h-1]
+            if len(borders) == 2 and all(coverage(b,color) < .3 for b in borders):
+                hits.append(color)
+    for color in hits:
+        similar = [c for c in hits if max(abs(a-b) for a,b in zip(c,color)) < 30]
+        if len(similar) >= 2:
+            return "#" + "".join(f"{round(median(ch)):02X}" for ch in zip(*similar))
+    return None
+
+
 def heading_outline(layer, frames):
     """Detect repeated white rims on dark headings, excluding bright flat backgrounds."""
-    if max(ImageColor.getrgb(layer.color)) > 64 or layer.stroke_px:
+    if max(ImageColor.getrgb(layer.color)) > 64 or layer.stroke_px or layer.plate:
         return layer
+    plate = _heading_plate(layer, frames)
+    if plate:
+        return layer.model_copy(update={"plate": plate})
     hits = 0
     for frame in frames[:5]:
         with Image.open(frame) as im:

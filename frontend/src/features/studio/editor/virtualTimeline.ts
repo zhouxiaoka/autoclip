@@ -151,6 +151,7 @@ export function rebaseCropTrack(
 
   const out: CropPoint[] = [{
     start: 0,
+    ...(anchor.face_band ? { face_band: anchor.face_band } : {}),
     crop_x: anchor.crop_x ?? fallbackCrop,
     mode: anchor.mode || 'crop',
     ease: 0,

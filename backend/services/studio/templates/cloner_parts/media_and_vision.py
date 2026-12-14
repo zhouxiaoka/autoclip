@@ -350,6 +350,16 @@ schema only. Report an empty array unless actually observed."""
         if any(layer.role == 'title' for layer in bp.layers) and not any(layer.role == 'title' for layer in layers):
             bp = bp.model_copy(update={'layers': [], 'header_style': 'none'})
         else:
+            # Adjacent labels in a shared lower third can fall just outside
+            # the high-confidence part of the plate measurement.
+            title = next((l for l in layers if l.role == 'title' and l.plate), None)
+            if title:
+                layers = [
+                    l.model_copy(update={'plate': title.plate})
+                    if l.role == 'kicker' and not l.plate and l.color == title.color
+                    and abs(l.y-title.y) < .065 and l.align == title.align else l
+                    for l in layers
+                ]
             bp = bp.model_copy(update={'layers': layers})
     if reference_video and frames:
         from .reference_motion import analyze

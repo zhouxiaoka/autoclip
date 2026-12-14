@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html
+import itertools
 import re
 import statistics
 from typing import Any
@@ -533,6 +534,47 @@ def _shot_has_subject(samples: list[dict[str, Any]], dominant: float | None) -> 
     return False
 
 
+def _steady_pair(samples, votes, fraction):
+    """Only hold a well separated, continuously visible pair within this shot.
+
+    Require two consecutive mouth-motion wins to change sides. An ambiguous look
+    may borrow a nearby confirmed vote, but never across an occlusion or group.
+    """
+    side = previous = last = None
+    run_start = 0
+    for i, sample in enumerate(samples):
+        faces = sorted(sample.get("frontal") or [], key=lambda face: face["x"])
+        at = sample["offset"]
+        if (len(faces) != 2 or sample.get("turned") or sample.get("wide")
+                or _fits(faces, fraction)
+                or any(x.get("score", 1) < MIN_SCORE or x["w"] > fraction for x in faces)):
+            side = previous = last = None
+            run_start = i+1
+            continue
+        if i > run_start and (at - samples[i-1]["offset"] > 1.6 or
+                  any(abs(a["x"] - b["x"]) > CLUSTER_RADIUS
+                      for a, b in zip(faces, sorted(samples[i-1]["frontal"], key=lambda face: face["x"])))):
+            side = previous = last = None
+            run_start = i
+        x = _unique_talker(faces, fraction)
+        winner = None if x is None else int(x == faces[1]["x"])
+        if winner is not None and winner == previous:
+            if i == run_start + 2 and votes[run_start][1] is None:
+                intro = sorted(samples[run_start]["frontal"], key=lambda face: face["x"])
+                votes[run_start] = (votes[run_start][0], intro[winner])
+            side = winner
+            prior = sorted(samples[i-1]["frontal"], key=lambda face: face["x"])
+            votes[i-1] = (votes[i-1][0], prior[side])
+        if side is not None:
+            if winner == side:
+                last = at
+            if at - last <= 3.0:
+                votes[i] = (at, faces[side])
+            else:
+                side = last = None
+        previous = winner
+
+
 def frame_observed(samples: list[dict[str, Any]], shot_start: float, shot_length: float, fraction: float,
                    cues, binding: dict[str, float], dominant: float | None = None) -> list[dict[str, Any]]:
     """Track points for one shot from observed faces.
@@ -547,5 +589,12 @@ def frame_observed(samples: list[dict[str, Any]], shot_start: float, shot_length
     if not samples or not _shot_has_subject(samples, dominant):
         return [{"start": round(shot_start, 2), "crop_x": .5, "mode": "fit"}]
     votes = [(float(sample["offset"]), _track_face(sample, binding, cues, fraction, dominant)) for sample in samples]
+    if not binding and fraction < 0.5:
+        _steady_pair(samples, votes, fraction)
     points = _points_from_votes(votes, shot_start, shot_length, fraction)
-    return _with_ease(_steady(_absorb_short(points, shot_start, shot_length)))
+    track = _with_ease(_steady(_absorb_short(points, shot_start, shot_length)))
+    # A pan between disjoint windows briefly shows neither guest.
+    for prev, curr in itertools.pairwise(track):
+        if abs(prev["crop_x"] - curr["crop_x"]) * (1 - fraction) >= fraction:
+            curr.pop("ease", None)
+    return track

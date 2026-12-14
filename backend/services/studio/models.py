@@ -79,6 +79,14 @@ class CropPoint(BaseModel):
     mode: Literal['crop', 'fit'] = 'crop'
     # Seconds spent easing from the previous crop_x. 0 is a hard cut (a shot change, or the first point).
     ease: float = Field(default=0, ge=0, le=2)
+    face_band: tuple[float, float] | None = None
+
+    @field_validator("face_band")
+    @classmethod
+    def validate_face_band(cls, value):
+        if value is not None and not 0 <= value[0] < value[1] <= 1:
+            raise ValueError("Invalid face band")
+        return value
 
 
 class Scene(BaseModel):

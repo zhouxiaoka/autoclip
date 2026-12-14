@@ -448,6 +448,8 @@ def _observe_pair(pair: tuple[Path, Path]) -> dict[str, list[dict[str, float]]] 
         return {
             "x": float((float(face[0]) + box_w / 2) / width),
             "w": box_w / width,
+            "top": max(0.0, float(face[1]) / height),
+            "bottom": min(1.0, (float(face[1]) + float(face[3])) / height),
             "motion": motion,
             "area": box_w * float(face[3]),
             "score": _score_of(face),

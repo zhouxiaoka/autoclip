@@ -66,6 +66,27 @@ def _of():
     return m
 
 
+def _composition(scenes):
+    """Translate automatic crop holds from scene time to the concatenated edit clock."""
+    get = _of()._get
+    cursor = 0.0
+    holds = []
+    for scene in scenes or []:
+        length = max(0., float(get(scene, "end", 0)) - float(get(scene, "start", 0)))
+        track = get(scene, "crop_track", None) or []
+        if get(scene, "framing_source", None) == "auto" and not get(scene, "framing_adjusted", False):
+            for i, point in enumerate(track):
+                start = float(get(point, "start", 0))
+                end = min(length, float(get(track[i+1], "start", length))) if i+1 < len(track) else length
+                band = get(point, "face_band", None)
+                mode = get(point, "mode", "crop")
+                if start < end and (band or mode == "fit"):
+                    holds.append({'t0': round(cursor+start, 4), 't1': round(cursor+end, 4),
+                                      'mode': mode, 'band': list(band) if band else None})
+        cursor += length
+    return holds
+
+
 def build_fill(
     packaging,
     duration: float,
@@ -306,6 +327,7 @@ def build_fill(
         'topic': of._short_topic(lines, people),
         'words': words,
         'moments': moments,
+        **({'composition': holds} if (holds := _composition(scenes)) else {}),
         'gloss': cards,
         'number': number,
         'speakers': people,

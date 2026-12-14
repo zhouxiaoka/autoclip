@@ -171,7 +171,7 @@ CAPTION_JS = r"""
         var held = previous && previous.emoji === moment.emoji && Math.abs(previous.t1-mStart)<0.05;
         var delay = Math.min(spec.motion.emoji_delay_ms/1000, (mEnd-mStart)*0.55);
         var elapsed = age-delay;
-        if ((held || elapsed >= 0) && eCenter > iconSize*scale/2 && eCenter < H-iconSize*scale/2) {
+        if ((!hold || iconFits(eCenter)) && (held || elapsed >= 0) && eCenter > iconSize*scale/2 && eCenter < H-iconSize*scale/2) {
           var phase = held || !spec.motion.emoji_pop_ms ? 1 : M.clamp01(elapsed*1000/spec.motion.emoji_pop_ms);
           var zoom = 1 - 0.35*(1-phase) + 0.25*Math.sin(Math.PI*phase);
           parts.push('<g data-emoji="1" transform="translate(0 '+dy+') scale('+zoom.toFixed(3)+') translate(0 '+(-dy)+')">');

@@ -290,13 +290,27 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
     var isLandscape = W > H;
     var parts = ['<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">'];
     if (CFG.vignette > 0.02) parts.push(M.renderVignette(CFG.vignette));
-    if (grainOn) parts.push(M.renderGrain(0.06));
+    // Rendering a full-canvas turbulence filter on every frame can exhaust
+    // the overlay budget. Tile a small seamless patch on either canvas.
+    if (grainOn) parts.push('<defs><filter id="noise" x="0" y="0" width="100%" height="100%">' +
+      '<feTurbulence type="fractalNoise" baseFrequency=".82" numOctaves="2" stitchTiles="stitch"/></filter>' +
+      '<pattern id="grain" patternUnits="userSpaceOnUse" width="128" height="128">' +
+      '<rect width="128" height="128" filter="url(#noise)"/></pattern></defs>' +
+      '<rect width="'+W+'" height="'+H+'" fill="url(#grain)" opacity=".06"/>');
 
     // Optional top header in face-safe zone
     var lines = (state.title_lines || []).filter(Boolean);
     var topText = (lines[0] || state.kicker || '').trim();
     {LAYER_JS}
     if (!hasTitle && topText && CFG.headerStyle !== 'none') {{
+      var headerY = 0;
+      if (protectedY) {{
+        var headerRange = [[H*0.075,H*0.075+150],[protectedY[1]+8,protectedY[1]+158]].find(function(r){{
+          return occupied.every(function(b){{return b === headerBand || r[1]<=b[0] || r[0]>=b[1];}});
+        }});
+        if (headerRange) headerY = headerRange[0]-112;
+      }}
+      parts.push('<g transform="translate(0 '+headerY+')">');
       var hp = M.easeOutCubic(t / 0.25);
       var midX = Math.round(W / 2);
       if (CFG.headerStyle === 'serif_title' && lines.length) {{
@@ -323,6 +337,7 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
         parts.push('<text x="' + midX + '" y="186" text-anchor="middle" font-family="' + CFG.fontFamily + '" font-size="32" font-weight="800" fill="' + accent + '">' + esc(topText.slice(0, 24)) + '</text>');
         parts.push('</g>');
       }}
+      parts.push('</g>');
     }}
 
 {CAPTION_JS}  }};
