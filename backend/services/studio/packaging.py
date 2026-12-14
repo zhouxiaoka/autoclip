@@ -18,6 +18,7 @@ from backend.core.job_budget import (JobDurationExceeded, budget_expired, clip_j
                                      clip_job_read_timeout, clip_step_budget)
 from backend.core.llm_stream import buffered_completion
 from backend.core.project_cancellation import JobStopped, ProjectDeleted, ServiceRestarted, checkpoint
+from backend.services.studio.emoji_topics import TOPICS
 from backend.services.studio.languages import (
     LANGUAGE_NAMES,
     SUPPORTED_LANGUAGES,
@@ -193,6 +194,8 @@ PROMPT = (
     '文字使用 audience_language（英文平台不得写中文）；例如“七分钟干完三个月”“以退为进”；禁止“逻辑清晰”“直击核心”“干货满满”这类泛泛评价；line 指向被点评的行。'
     'highlights 仅当 template 为 podcast_en 时给出，每 3–4 行最多一个，word 必须是该行（翻译后）里出现的单个关键词。'
     '另外返回 "marks"：每一句一条 {"line":行id,"text":"关键词","speaker":"说话人"}。'
+    '可选 marks[].emoji_topic：结合上下文，仅在画面感明确时为少数关键句选择一个主题，'
+    f'取值为 {", ".join(TOPICS)}。没有合适主题时省略，不输出表情符号本身。'
     'line 是该句覆盖的某一行 id；text 是该句译文（或原文）里最该标出的一个短词或短语（中文 2–8 个字，英文一个词），'
     '必须是该句 text 的连续子串，不能是整句，不能编造。'
     'speaker 是这一句实际在说话的人，必须等于 speakers 里的 name，并且用 audience_language 的写法；'
@@ -887,6 +890,9 @@ def _validated(result, lines, base, translate, burned, known_names, draft, avoid
         lo, hi = cue.get('lines', (0, 0))
         mark = next((item for item in marks if isinstance(item.get('line'), int) and lo <= item['line'] <= hi), {})
         cue['emphasis'] = _accept_phrase(str(mark.get('text') or ''), cue['text'])
+        topic = mark.get('emoji_topic')
+        if isinstance(topic, str) and topic in TOPICS:
+            cue['emoji_topic'] = topic
         cue['speaker'] = str(mark.get('speaker') or '').strip()
         cue.pop('lines', None)
     deck = _clean(str(result.get('deck') or '')) if isinstance(result.get('deck'), str) else ''

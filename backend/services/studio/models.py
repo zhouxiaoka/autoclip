@@ -122,6 +122,7 @@ class PackagingCue(BaseModel):
     source_page_id: str | None = Field(default=None, max_length=64, exclude_if=lambda value: value is None)
     emphasis: str = Field(default='', max_length=30)
     speaker: str = Field(default='', max_length=40)
+    emoji_topic: str | None = Field(default=None, max_length=24, exclude_if=lambda value: value is None)
     emoji: str | None = Field(default=None, max_length=16, exclude_if=lambda value: value is None)
 
     @model_validator(mode='before')
