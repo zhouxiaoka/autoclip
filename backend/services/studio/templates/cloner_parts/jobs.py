@@ -4,10 +4,13 @@ from __future__ import annotations
 import errno
 import threading
 import uuid
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Any, Literal
 
 from backend.core.failure_codes import UserFacingError
+
+from .style_document import SOURCE_FILE, StyleDocument
 
 
 def _cl():
@@ -29,6 +32,7 @@ def start_clone_job(
     render_preview: bool = True,
     vision_caller: Callable[..., dict] | None = None,
     sync_run: bool = False,
+    source: StyleDocument | None = None,
 ) -> dict[str, Any]:
     cl = _cl()
     job_id = uuid.uuid4().hex[:12]
@@ -40,7 +44,6 @@ def start_clone_job(
         'step': 'extract',
         'error': None,
         'frames': [],
-        'blueprint': None,
         'revisions': [],
         'revision': 0,
         'template_id': None,
@@ -66,14 +69,16 @@ def start_clone_job(
 
             with cl._jobs_lock:
                 state['step'] = 'analyze'
-            bp = cl.infer_blueprint(frames=frames, prompt_hint=prompt_hint, depth_mode=depth_mode, vision_caller=vision_caller)
+            bp = source.blueprint() if source else cl.infer_blueprint(
+                frames=frames, reference_video=vid_path, prompt_hint=prompt_hint, depth_mode=depth_mode, vision_caller=vision_caller,
+            )
             tid = cl.make_unique_slug(bp.name_en)
 
             with cl._jobs_lock:
+                state['fit_error'] = bp.fit_error
                 state['step'] = 'render'
                 state['template_id'] = tid
-                state['blueprint'] = bp.model_dump(mode='json')
-                state['revisions'] = [bp.model_dump(mode='json')]
+                state['revisions'] = [StyleDocument.from_blueprint(bp)]
                 state['revision'] = 1
 
             tpl_dir = cl.synthesize_template_dir(tid, bp, jdir / 'tpl' / tid)
@@ -123,13 +128,34 @@ def start_clone_job(
     return cl.get_clone_job(job_id)
 
 
+def reopen_clone_job(template_id: str, *, render_preview: bool = True, sync_run: bool = False):
+    """Start a new editable copy from a local source, never evaluate installed JavaScript."""
+    from ..spec import is_valid_template_slug
+
+    root = _cl().registry.user_templates_root().resolve()
+    path = root / template_id / SOURCE_FILE
+    if not is_valid_template_slug(template_id) or path.parent.is_symlink() or path.is_symlink():
+        raise UserFacingError('模板标识无效')
+    try:
+        if not path.is_file() or path.stat().st_size > 65536:
+            raise ValueError
+        source = StyleDocument.model_validate_json(path.read_bytes())
+    except (ValueError, OSError) as exc:
+        raise UserFacingError('模板缺少可编辑源文件或版本不受支持') from exc
+    return start_clone_job(source=source, render_preview=render_preview, sync_run=sync_run)
+
+
 def get_clone_job(job_id: str) -> dict[str, Any]:
     cl = _cl()
     with cl._jobs_lock:
         st = cl._jobs.get(job_id)
         if not st:
             raise UserFacingError('未找到该克隆任务，可能已过期')
-        return {k: v for k, v in st.items() if k != 'revisions'} | {'can_undo': len(st.get('revisions') or []) > 1}
+        revisions = st['revisions']
+        result = {k: v for k, v in st.items() if k != 'revisions'}
+        result['blueprint'] = revisions[-1].blueprint().model_dump(mode='json') if revisions else None
+        result['can_undo'] = len(revisions) > 1
+        return result
 
 
 def refine_clone_job(
@@ -143,26 +169,22 @@ def refine_clone_job(
     cl = _cl()
     with cl._jobs_lock:
         st = cl._jobs.get(job_id)
-        if not st or not st.get('blueprint'):
+        if not st or not st.get('revisions'):
             raise UserFacingError('克隆任务尚未就绪')
-        current = cl.StyleBlueprint.model_validate(st['blueprint'])
+        current = st['revisions'][-1].blueprint()
         tid = st['template_id']
 
     updated = current
-    scale_map = {'S': 0.88, 'M': 1.0, 'L': 1.15}
     if variable_overrides:
         patch: dict[str, Any] = {}
-        for k in ('accent_color', 'font_scale', 'depth_enabled', 'grain_enabled', 'name_zh', 'name_en'):
+        for k in ('accent_color', 'font_scale', 'depth_enabled', 'grain_enabled', 'emoji_policy', 'name_zh', 'name_en'):
             if k in variable_overrides and variable_overrides[k] is not None:
                 patch[k] = variable_overrides[k]
-        if 'font_scale' in patch and patch['font_scale'] != updated.font_scale:
-            old_mult = scale_map.get(updated.font_scale, 1.0)
-            new_mult = scale_map.get(patch['font_scale'], 1.0)
-            patch['caption_px'] = max(32, min(120, round(updated.caption_px * (new_mult / old_mult))))
         if patch:
-            from backend.services.studio.templates.cloner_parts.media_and_vision import _merge_blueprint_delta
-
-            updated = _merge_blueprint_delta(updated, patch)
+            try:
+                updated = StyleDocument.from_blueprint(updated).apply(patch).blueprint()
+            except (ValueError, KeyError, TypeError) as exc:
+                raise UserFacingError('模板变量格式无效') from exc
     if instruction.strip():
         updated = cl.refine_blueprint_with_instruction(updated, instruction, vision_caller=vision_caller)
 
@@ -175,9 +197,8 @@ def refine_clone_job(
         cl.render_clone_preview(tpl_dir, tid, lang='en', source_video=src_vid)
 
     with cl._jobs_lock:
-        st['revisions'].append(updated.model_dump(mode='json'))
+        st['revisions'].append(StyleDocument.from_blueprint(updated))
         st['revision'] = len(st['revisions'])
-        st['blueprint'] = updated.model_dump(mode='json')
         rev = st['revision']
         st['preview_zh_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview.mp4?r={rev}'
         st['preview_en_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview_en.mp4?r={rev}'
@@ -191,8 +212,9 @@ def revert_clone_job(job_id: str, *, render_preview: bool = True) -> dict[str, A
         st = cl._jobs.get(job_id)
         if not st or len(st.get('revisions') or []) <= 1:
             raise UserFacingError('没有可撤销的上一版本')
-        st['revisions'].pop()
-        prev = cl.StyleBlueprint.model_validate(st['revisions'][-1])
+        expected_len = len(st['revisions'])
+        expected_doc = st['revisions'][-2]
+        prev = expected_doc.blueprint()
         tid = st['template_id']
 
     jdir = cl._job_dir(job_id)
@@ -203,12 +225,16 @@ def revert_clone_job(job_id: str, *, render_preview: bool = True) -> dict[str, A
         cl.render_clone_preview(tpl_dir, tid, lang='en')
 
     with cl._jobs_lock:
-        st['revision'] = len(st['revisions'])
-        st['blueprint'] = prev.model_dump(mode='json')
-        rev = st['revision']
-        st['preview_zh_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview.mp4?r={rev}'
-        st['preview_en_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview_en.mp4?r={rev}'
-        st['poster_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/poster.webp?r={rev}'
+        cur_st = cl._jobs.get(job_id)
+        revs = (cur_st or {}).get('revisions') or []
+        if len(revs) != expected_len or len(revs) <= 1 or revs[-2] is not expected_doc:
+            raise UserFacingError('版本历史已变更，请重试撤销')
+        revs.pop()
+        cur_st['revision'] = len(revs)
+        rev = cur_st['revision']
+        cur_st['preview_zh_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview.mp4?r={rev}'
+        cur_st['preview_en_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview_en.mp4?r={rev}'
+        cur_st['poster_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/poster.webp?r={rev}'
     return cl.get_clone_job(job_id)
 
 
@@ -222,9 +248,9 @@ def save_clone_job(
     cl = _cl()
     with cl._jobs_lock:
         st = cl._jobs.get(job_id)
-        if not st or st.get('status') != 'ready' or not st.get('blueprint'):
+        if not st or st.get('status') != 'ready' or not st.get('revisions'):
             raise UserFacingError('克隆任务尚未就绪，无法保存')
-        bp = cl.StyleBlueprint.model_validate(st['blueprint'])
+        bp = st['revisions'][-1].blueprint()
         tid = st['template_id']
 
     if name_zh and name_zh.strip():
@@ -242,11 +268,22 @@ def save_clone_job(
     target_root.mkdir(parents=True, exist_ok=True)
     final_dir = target_root / tid
     if final_dir.exists():
-        cl._safe_rmtree(final_dir, ignore_errors=True)
-    cl.shutil.copytree(src_tpl, final_dir, dirs_exist_ok=True)
-    # Remove secondary _en previews from final installed folder
-    for extra in ('preview_en.mp4', 'preview_en.webm', 'poster_en.webp'):
-        (final_dir / 'preview' / extra).unlink(missing_ok=True)
+        raise UserFacingError('模板已存在，请重新创建副本')
+    stage_dir = target_root / f'.{tid}.staging-{uuid.uuid4().hex[:8]}'
+    try:
+        cl.shutil.copytree(src_tpl, stage_dir)
+        # Remove secondary _en previews from final installed folder
+        for extra in ('preview_en.mp4', 'preview_en.webm', 'poster_en.webp'):
+            (stage_dir / 'preview' / extra).unlink(missing_ok=True)
+        if final_dir.exists():
+            raise FileExistsError(final_dir)
+        cl.os.rename(stage_dir, final_dir)
+    except FileExistsError as exc:
+        cl.shutil.rmtree(stage_dir, ignore_errors=True)
+        raise UserFacingError('模板已存在，请重新创建副本') from exc
+    except Exception:
+        cl.shutil.rmtree(stage_dir, ignore_errors=True)
+        raise
 
     cl.shutil.rmtree(jdir, ignore_errors=True)
     with cl._jobs_lock:

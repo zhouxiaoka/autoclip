@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
 from backend.core.path_utils import get_data_directory, get_project_root
 from backend.services.studio.templates import registry
@@ -33,6 +33,7 @@ from backend.services.studio.templates.cloner_parts.jobs import (
     _job_dir,
     get_clone_job,
     refine_clone_job,
+    reopen_clone_job,
     resolve_clone_asset,
     revert_clone_job,
     save_clone_job,
@@ -52,6 +53,7 @@ from backend.services.studio.templates.cloner_parts.media_and_vision import (
     refine_blueprint_with_instruction,
     vision_readiness,
 )
+from backend.services.studio.templates.cloner_parts.style_document import StyleSettings
 from backend.services.studio.templates.cloner_parts.synthesis_and_preview import (
     _probe_duration,
     _replace_with_retry,
@@ -78,6 +80,7 @@ Analyze the reference frames (or user description) and return ONLY a compact JSO
   "desc_en": "1 concise English sentence describing the look",
   "accent_color": "#RRGGBB primary highlight hex",
   "text_color": "#FFFFFF or #RRGGBB caption text hex",
+  "caption_align": "left | center | right",
   "caption_y": 0.55 (vertical CENTER of recurring dialogue block divided by frame height, 0.35-0.88),
   "caption_px": 74 (integer font size on a 1080x1920 portrait or 1920x1080 landscape canvas, 32-120),
   "caption_width": 0.78 (typical maximum line width divided by frame width, 0.45-0.9),
@@ -91,6 +94,7 @@ Analyze the reference frames (or user description) and return ONLY a compact JSO
   "emoji_position": "none | above | below" (only when actual emoji accompany speech),
   "emphasis_scale": 1.0 (1.0-1.35, ratio of accent word height to normal words),
   "caption_motion": "karaoke_pill | spring_pop | blur_in | kinetic_slam | serif_focus",
+  "layers": [{"role":"title | kicker","align":"left | center | right","y":0.12,"width":0.8,"size":72,"color":"#FFFFFF","family":"sans | serif | mono"}],
   "header_style": "none | pill_hook | issue_line | kpi_pill | serif_title",
   "font_style": "sans | serif | condensed",
   "font_scale": "S | M | L",
@@ -99,6 +103,9 @@ Analyze the reference frames (or user description) and return ONLY a compact JSO
   "vignette_strength": 0.0 to 0.75,
   "category": "general | knowledge | interview | gaming"
 }
+Layers are optional. Use at most one per role. Omit uncertain layers. Include title and kicker only for a
+separate recurring heading and its small label. Use caption_align for dialogue. y is the normalized
+vertical center, width is the fraction of the screen, size is in canonical pixels. Never copy reference wording into layers.
 For each image supply ONE letter_samples entry for its clearest single subtitle row, in frame order.
 Use 1-based frame numbers. Copy case, punctuation and spaces exactly. Exclude icons, headings and
 other rows. Box tightly bounds visible ink only, coordinates normalized 0..1000 on EACH axis.
@@ -113,15 +120,13 @@ a separate recurring top headline. For an oversized serif heading at the top use
 Return valid JSON only, no markdown fences."""
 
 
-class StyleBlueprint(BaseModel):
+class StyleBlueprint(StyleSettings):
     """Structured visual & motion DNA extracted from a reference clip or prompt."""
     model_config = ConfigDict(extra='ignore')
-    name_zh: str = Field(default='灵感风格', min_length=1, max_length=24)
-    name_en: str = Field(default='Custom Vibe', min_length=1, max_length=28)
-    desc_zh: str = Field(default='从参考视频克隆的自定义模板', max_length=120)
-    desc_en: str = Field(default='Custom style cloned from reference video', max_length=120)
+    fit_error: tuple[float, float] | None = None
     accent_color: str = '#FFE548'
     text_color: str = '#FFFFFF'
+    caption_align: Literal['left','center','right'] = 'center'
     caption_y: float = Field(default=0.75, ge=0.35, le=0.90)
     caption_px: int = Field(default=50, ge=32, le=120)
     caption_width: float = Field(default=0.84, ge=0.45, le=0.92)
@@ -130,28 +135,19 @@ class StyleBlueprint(BaseModel):
     uppercase: bool = False
     stroke_px: int = Field(default=5, ge=0, le=12)
     matched_face: str = Field(default='', max_length=32)
-    matched_frames: int = Field(default=0, ge=0, le=6)
     caption_script: Literal['latin', 'cjk', 'mixed'] = 'mixed'
     glow_px: int = Field(default=0, ge=0, le=32)
-    emoji_position: Literal['none', 'above', 'below'] = 'none'
     emphasis_scale: float = Field(default=1.0, ge=1.0, le=1.35)
     angle_pattern: list[int] = Field(default_factory=list, max_length=6)
     tilt_deg: int = Field(default=0, ge=-10, le=10)
     caption_motion: Literal['karaoke_pill', 'spring_pop', 'blur_in', 'kinetic_slam', 'serif_focus'] = 'karaoke_pill'
-    header_style: Literal['none', 'pill_hook', 'issue_line', 'kpi_pill', 'serif_title'] = 'none'
-    font_style: Literal['sans', 'serif', 'condensed'] = 'sans'
-    font_scale: Literal['S', 'M', 'L'] = 'M'
-    depth_enabled: bool = False
-    grain_enabled: bool = False
-    vignette_strength: float = Field(default=0.45, ge=0.0, le=0.85)
-    category: Literal['general', 'knowledge', 'interview', 'gaming'] = 'general'
     caption_spec: CaptionStyleSpec | None = None
 
     def resolved_caption_spec(self) -> CaptionStyleSpec:
         """Return the canonical 7-axis orthogonal CaptionStyleSpec for this blueprint."""
         return CaptionStyleSpec.from_blueprint(self)
 
-    def normalized(self) -> 'StyleBlueprint':
+    def normalized(self) -> StyleBlueprint:
         acc = self.accent_color.strip() if isinstance(self.accent_color, str) else '#FFE548'
         if not _HEX_RE.match(acc):
             acc = '#FFE548'
@@ -170,6 +166,10 @@ _jobs: dict[str, dict[str, Any]] = {}
 
 
 __all__ = [
+    '_BACKEND_ROOT',
+    '_BLUEPRINT_PROMPT',
+    '_HEX_RE',
+    '_SLUG_CLEAN_RE',
     'CaptionBackdropSpec',
     'CaptionFillSpec',
     'CaptionFontSpec',
@@ -179,10 +179,6 @@ __all__ = [
     'CaptionStrokeSpec',
     'CaptionStyleSpec',
     'StyleBlueprint',
-    '_BACKEND_ROOT',
-    '_BLUEPRINT_PROMPT',
-    '_HEX_RE',
-    '_SLUG_CLEAN_RE',
     '_example_source_video',
     '_ffmpeg_bin',
     '_ffprobe_bin',
@@ -211,6 +207,7 @@ __all__ = [
     'refine_clone_job',
     'registry',
     'render_clone_preview',
+    'reopen_clone_job',
     'resolve_clone_asset',
     'revert_clone_job',
     'save_clone_job',

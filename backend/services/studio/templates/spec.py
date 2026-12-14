@@ -95,6 +95,7 @@ class CaptionLayoutSpec(BaseModel):
     strip_speaker_prefix: bool = False
     en_key_propagates: bool = True
     burn_cover_title: bool = False
+    content_binding: Literal["legacy", "focus", "focus_emoji"] = "legacy"
     # Keep each clause's trailing punctuation (，。？) on the caption pieces instead of stripping it.
     keep_punctuation: bool = False
 

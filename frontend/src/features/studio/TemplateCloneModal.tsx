@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Dialog } from '../../ui'
-import { t } from '../../i18n'
+import { getLocale, t } from '../../i18n'
 import {
   trackTemplateCloneCompleted,
   trackTemplateCloneRefined,
@@ -8,6 +8,9 @@ import {
   trackTemplateCloneStarted,
 } from '../../analytics/studio'
 import {
+  editTemplateCopy,
+  resolveLocalizedCopy,
+  useTemplateCatalog,
   fetchCloneReadiness,
   getTemplateCloneJob,
   refineTemplateClone,
@@ -29,6 +32,11 @@ type Props = {
 }
 
 export default function TemplateCloneModal({ open, previewFile, onClose, onSaved }: Props) {
+  const editable = useTemplateCatalog().installed.filter(item => item.editable)
+  const [sourceId, setSourceId] = useState('')
+  const copyId = editable.some(item => item.id === sourceId) ? sourceId : editable[0]?.id
+  const copying = useRef(false)
+  const request = useRef(0)
   const [referenceUrl, setReferenceUrl] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [useOwnPreview, setUseOwnPreview] = useState(true)
@@ -54,32 +62,41 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
 
   useEffect(() => {
     if (!open || !job || job.status !== 'running') return
+    const epoch = request.current
+    let polling = false
     const timer = window.setInterval(async () => {
+      if (polling) return
+      polling = true
       try {
         const next = await getTemplateCloneJob(job.job_id)
+        if (epoch !== request.current) return
         setJob(next)
         if (next.status === 'ready' && next.blueprint) {
           setNameZh(next.blueprint.name_zh || '')
           setNameEn(next.blueprint.name_en || '')
-          trackTemplateCloneCompleted({
+          if (!copying.current) trackTemplateCloneCompleted({
             outcome: 'success',
             duration_ms: startedAtRef.current ? Math.max(0, Date.now() - startedAtRef.current) : undefined,
           })
         } else if (next.status === 'failed') {
           setError(next.error || t('editing_style.clone.failed'))
-          trackTemplateCloneCompleted({
+          if (!copying.current) trackTemplateCloneCompleted({
             outcome: 'error',
             duration_ms: startedAtRef.current ? Math.max(0, Date.now() - startedAtRef.current) : undefined,
           })
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : t('editing_style.clone.failed'))
+        if (epoch === request.current) setError(err instanceof Error ? err.message : t('editing_style.clone.failed'))
+      } finally {
+        polling = false
       }
     }, 1200)
     return () => window.clearInterval(timer)
   }, [open, job])
 
   const resetAll = () => {
+    request.current++
+    copying.current = false
     setJob(null)
     setError(null)
     setBusy(false)
@@ -92,13 +109,35 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
     onClose()
   }
 
+  const handleEditCopy = async () => {
+    if (!copyId) return
+    const epoch = ++request.current
+    copying.current = true
+    setBusy(true)
+    setError(null)
+    try {
+      const copy = await editTemplateCopy(copyId)
+      if (epoch !== request.current) return
+      setJob(copy)
+      setNameZh(copy.blueprint?.name_zh || '')
+      setNameEn(copy.blueprint?.name_en || '')
+      if (copy.status === 'failed') setError(copy.error || t('editing_style.clone.failed'))
+    } catch (err) {
+      if (epoch === request.current) setError(err instanceof Error ? err.message : t('editing_style.clone.failed'))
+    } finally {
+      if (epoch === request.current) setBusy(false)
+    }
+  }
+
   const handleStart = async () => {
+    copying.current = false
     if (!referenceUrl.trim() && !file && !promptHint.trim()) {
       setError(t('editing_style.clone.input_required'))
       return
     }
     setBusy(true)
     setError(null)
+    const epoch = ++request.current
     startedAtRef.current = Date.now()
     const sourceKind = file ? 'file' : referenceUrl.trim() ? 'link' : 'none'
     trackTemplateCloneStarted({ source_kind: sourceKind })
@@ -110,6 +149,7 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
         promptHint: promptHint.trim(),
         depthMode,
       })
+      if (request.current !== epoch) return
       setJob(started)
       if (started.status === 'ready' && started.blueprint) {
         setNameZh(started.blueprint.name_zh || '')
@@ -137,7 +177,7 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
     try {
       const updated = await refineTemplateClone(job.job_id, opts)
       setJob(updated)
-      trackTemplateCloneRefined({ trigger: opts.instruction ? 'manual' : 'select' })
+      if (!copying.current) trackTemplateCloneRefined({ trigger: opts.instruction ? 'manual' : 'select' })
       if (updated.blueprint) {
         setNameZh(updated.blueprint.name_zh || nameZh)
         setNameEn(updated.blueprint.name_en || nameEn)
@@ -170,7 +210,7 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
     setError(null)
     try {
       const saved = await saveTemplateClone(job.job_id, { nameZh: nameZh.trim(), nameEn: nameEn.trim() })
-      trackTemplateCloneSaved({ template: saved.installed })
+      if (!copying.current) trackTemplateCloneSaved({ template: saved.installed })
       resetAll()
       onSaved(saved.installed)
     } catch (err) {
@@ -208,6 +248,19 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
       {stepNum === 1 ? (
         <>
           <div className="ac-clone-body">
+            {copyId && (
+              <div className="ac-clone-url-row">
+                <select className="ac-clone-input" value={copyId} disabled={busy}
+                  aria-label={t('editing_style.clone.edit_copy')} onChange={event => setSourceId(event.target.value)}>
+                  {editable.map(item => (
+                    <option value={item.id} key={item.id}>{resolveLocalizedCopy(item.name, getLocale(), item.id)}</option>
+                  ))}
+                </select>
+                <button type="button" className="ac-clone-pill" disabled={busy} onClick={() => void handleEditCopy()}>
+                  {t('editing_style.clone.edit_copy')}
+                </button>
+              </div>
+            )}
             <div className="ac-clone-drop">
               <h4>{t('editing_style.clone.drop_title')}</h4>
               <div className="ac-clone-url-row">
@@ -355,6 +408,17 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
               <div>
                 <div className="ac-clone-sec-row"><span className="ac-clone-sec-lbl">{t('editing_style.clone.style_vars')}</span></div>
                 <div className="ac-clone-vars">
+                  {bp.emoji_position && bp.emoji_position !== 'none' && (
+                    <div className="ac-clone-var-cell">
+                      <span>{t('editing_style.clone.auto_emoji')}</span>
+                      <button type="button" role="switch" aria-label={t('editing_style.clone.auto_emoji')}
+                        aria-checked={bp.emoji_policy === 'auto'}
+                        className={`ac-clone-toggle${bp.emoji_policy === 'auto' ? ' is-on' : ''}`}
+                        disabled={busy} onClick={() => void handleRefine({
+                          variableOverrides: { emoji_policy: bp.emoji_policy === 'auto' ? 'explicit' : 'auto' },
+                        })} />
+                    </div>
+                  )}
                   <div className="ac-clone-var-cell">
                     <span>{t('editing_style.clone.accent')}</span>
                     <div className="ac-clone-swatches">

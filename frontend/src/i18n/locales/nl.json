@@ -2577,6 +2577,8 @@
   "提交反馈": "Feedback verzenden",
   "已收到反馈，将用于优化模板与剪辑策略": "Feedback ontvangen — we gebruiken dit om templates en montage te verbeteren.",
   "editing_style.category.mine": "Mine",
+  "editing_style.clone.edit_copy": "Kopie bewerken",
+  "editing_style.clone.auto_emoji": "Automatische emoji",
   "editing_style.clone.btn": "✦ Clone Style",
   "editing_style.clone.title": "Clone Style",
   "editing_style.clone.generating": "Generating Template",

@@ -2577,6 +2577,8 @@
   "提交反馈": "إرسال الملاحظات",
   "已收到反馈，将用于优化模板与剪辑策略": "تم استلام ملاحظاتك، وسنستخدمها لتحسين القوالب والمونتاج.",
   "editing_style.category.mine": "Mine",
+  "editing_style.clone.edit_copy": "تعديل نسخة",
+  "editing_style.clone.auto_emoji": "إضافة الرموز التعبيرية تلقائيًا",
   "editing_style.clone.btn": "✦ Clone Style",
   "editing_style.clone.title": "Clone Style",
   "editing_style.clone.generating": "Generating Template",

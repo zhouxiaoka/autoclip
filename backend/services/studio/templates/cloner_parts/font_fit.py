@@ -263,10 +263,17 @@ def match_letters(bp, frames, samples):
     score, face, size = min(matches)
     if score > 0.38:
         return bp
+    from .calibration import tune_size
+    name, weight = pool[face]
+    font = ImageFont.truetype(str(ROOT / name), 96)
+    if name in VARIABLE_FACES:
+        font.set_variation_by_axes([weight])
+    selected, before, after = tune_size(list(lines.values()), font, min(120, round(size)))
     return bp.model_copy(
         update={
+            "fit_error": (before, after),
             "matched_face": face,
-            "caption_px": min(120, round(size)),
+            "caption_px": selected,
             "matched_frames": len(lines),
             "caption_script": script,
         }

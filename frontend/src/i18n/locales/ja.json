@@ -2577,6 +2577,8 @@
   "提交反馈": "フィードバックを送信",
   "已收到反馈，将用于优化模板与剪辑策略": "ご意見を受け取りました。テンプレートと編集品質の改善に活かします。",
   "editing_style.category.mine": "Mine",
+  "editing_style.clone.edit_copy": "コピーを編集",
+  "editing_style.clone.auto_emoji": "絵文字を自動追加",
   "editing_style.clone.btn": "✦ Clone Style",
   "editing_style.clone.title": "Clone Style",
   "editing_style.clone.generating": "Generating Template",
