@@ -24,15 +24,21 @@ LAYER_JS = r"""
       var longest = Math.max.apply(null, rows.map(function(s){
         return (mctx.measureText(s).width + Array.from(s).length*l.track_em*l.size)*l.width_scale;
       }));
+      // A short reference badge may receive a longer translated label.
+      // Let it grow within its margin before shrinking below minimum type size.
+      var readableWidth = longest * 22 / l.size;
+      available = Math.min(W * (1 - 2*margin), Math.max(available,readableWidth));
       var size = Math.min(l.size, l.size * available / Math.max(1,longest));
       var leading = size * 1.18;
       var pad = size * (l.family === 'serif' && l.width_scale < 0.85 ? 0.49 : 0.61) +
         4 + l.stroke_px + leading*(rows.length-1)/2;
-      var y = Math.max(pad, Math.min(H-pad,l.y*H));
+      // The browser's fallback font can extend past the nominal em box.
+      var edgePad = Math.max(pad, size*0.8 + leading*(rows.length-1)/2 + l.stroke_px);
+      var y = Math.max(edgePad, Math.min(H-edgePad,l.y*H));
       var candidates = [y];
       occupied.forEach(function(b) { candidates.push(b[0]-pad,b[1]+pad); });
       y = candidates.sort(function(a,b){return Math.abs(a-y)-Math.abs(b-y);}).find(function(v){
-        return v>=pad && v<=H-pad && occupied.every(function(b){return v+pad<=b[0] || v-pad>=b[1];});
+        return v>=edgePad && v<=H-edgePad && occupied.every(function(b){return v+pad<=b[0] || v-pad>=b[1];});
       });
       if (y == null) return;
       occupied.push([y-pad,y+pad]);

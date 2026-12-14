@@ -20,7 +20,7 @@ class TextLayer(BaseModel):
     role: Literal["title", "kicker"]
     align: Literal["left", "center", "right"] = "center"
     y: float = Field(ge=0.04, le=0.94)
-    width: float = Field(default=0.84, ge=0.3, le=0.94)
+    width: float = Field(default=0.84, ge=0.06, le=0.94)
     size: int = Field(default=76, ge=22, le=180)
     color: str = Field(default="#FFFFFF", pattern=r"^#[0-9a-fA-F]{6}$")
     italic: bool = False

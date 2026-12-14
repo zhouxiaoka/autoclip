@@ -188,6 +188,40 @@ def vision_readiness() -> dict[str, Any]:
         return {'vision_capable': False, 'model': ''}
 
 
+def _recover_layers(rows):
+    """Keep independent valid roles when a model misestimates a display metric."""
+    from math import isfinite
+
+    from pydantic import ValidationError
+
+    from .style_document import TextLayer
+
+    result = {}
+    for row in rows[:2]:
+        if not isinstance(row, dict):
+            continue
+        try:
+            layer = TextLayer.model_validate(row)
+        except ValidationError as exc:
+            corrected = dict(row)
+            for error in exc.errors():
+                field = error['loc'][0]
+                value = row.get(field)
+                if field not in ('size', 'weight', 'width_scale', 'track_em', 'stroke_px'):
+                    continue
+                if type(value) not in (int, float) or (isinstance(value, float) and not isfinite(value)):
+                    continue
+                bound = {'greater_than_equal': 'ge', 'less_than_equal': 'le'}.get(error['type'])
+                if bound and (value > 0 or field == 'track_em'):
+                    corrected[field] = error['ctx'][bound]
+            try:
+                layer = TextLayer.model_validate(corrected)
+            except ValidationError:
+                continue
+        result.setdefault(layer.role, layer)
+    return list(result.values())
+
+
 def _safe_validate_blueprint(raw: dict[str, Any] | None):
     """Validate LLM blueprint dict; salvage valid fields and fall back to defaults on ValidationError."""
     cl = _cl()
@@ -200,6 +234,9 @@ def _safe_validate_blueprint(raw: dict[str, Any] | None):
         cl.logger.warning('StyleBlueprint validation failed, salvaging valid fields: %s', exc.error_count())
         salvaged: dict[str, Any] = {}
         for field in cl.StyleBlueprint.model_fields:
+            if field == 'layers' and isinstance(data.get(field), list):
+                salvaged[field] = _recover_layers(data[field])
+                continue
             if field not in data:
                 continue
             try:

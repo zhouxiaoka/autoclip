@@ -6,6 +6,22 @@ landscape canvases.
 """
 
 CAPTION_JS = r"""
+    function legibleInk(ink, plate) {
+      if (!plate) return ink;
+      function luminance(hex) {
+        var c = [1,3,5].map(function(i){
+          var v = parseInt(hex.slice(i,i+2),16)/255;
+          return v <= 0.04045 ? v/12.92 : Math.pow((v+0.055)/1.055,2.4);
+        });
+        return 0.2126*c[0] + 0.7152*c[1] + 0.0722*c[2];
+      }
+      // Avoid invisible ink on solid cards, without rewriting saved colors.
+      var a = luminance(ink), b = luminance(plate);
+      if ((Math.max(a,b)+0.05)/(Math.min(a,b)+0.05) < 1.5) {
+        return b > 0.18 ? '#14151A' : '#FFFFFF';
+      }
+      return ink;
+    }
     function pickEmphasisIndex(words, parts) {
       var marks = parts.map(function (p) { return (p.hl || (p.key ? p.s : '') || '').toLowerCase(); });
       var best = 0, chosen = -1;
@@ -108,7 +124,12 @@ CAPTION_JS = r"""
         var inset = Math.max(W*0.06 + widest*scale/2, guard*scale/2 + 24);
         centerX = alignCaption === 'left' ? inset : W-inset;
       }
-      var centerY = Math.max(span*scale/2+20,Math.min(H-span*scale/2-20,Math.round(H * anchorY)));
+      // Rotating a wide line projects part of its width onto the vertical axis.
+      // Keep the anchor stable through a pop by reserving its peak, not its current size.
+      var projected = widest * Math.abs(Math.sin(angle*Math.PI/180));
+      var peak = Math.max(Number(scale), ratio * (entry === 'slam' ? 1.32 : 1));
+      var extent = (span/2 + projected/2 + size*0.36 + spec.stroke.width_px) * peak + 12;
+      var centerY = Math.max(extent,Math.min(H-extent,Math.round(H * anchorY)));
 
       parts.push('<g opacity="' + opacity.toFixed(3) + '" transform="translate(' + centerX + ',' +
         centerY + ') rotate(' + angle + ') scale(' + scale + ')">');
@@ -135,7 +156,14 @@ CAPTION_JS = r"""
         var iconSize = spec.motion.emoji_height ? Math.max(56,Math.min(172,Math.round(H*spec.motion.emoji_height))) : 116;
         var dy = (side === 'above' ? -1 : 1) * (span/2 + iconSize/2 + 28);
         var eCenter = centerY + dy * Number(scale);
-        if (eCenter < H*0.12 || eCenter > H*0.90) {
+        // The first band belongs to the caption itself. Prefer the learned
+        // side, but keep the icon clear of independently placed headings.
+        function iconFits(y) {
+          var radius = iconSize * 0.72 * peak;
+          return y > Math.max(radius,H*0.1) && y < H-Math.max(radius,H*0.1) &&
+            occupied.slice(1).every(function(b){return y+radius<=b[0] || y-radius>=b[1];});
+        }
+        if (!iconFits(eCenter) && iconFits(centerY - dy * Number(scale))) {
           dy = -dy;
           eCenter = centerY + dy * Number(scale);
         }
@@ -143,7 +171,7 @@ CAPTION_JS = r"""
         var held = previous && previous.emoji === moment.emoji && Math.abs(previous.t1-mStart)<0.05;
         var delay = Math.min(spec.motion.emoji_delay_ms/1000, (mEnd-mStart)*0.55);
         var elapsed = age-delay;
-        if ((held || elapsed >= 0) && eCenter > H * 0.12 && eCenter < H * 0.90) {
+        if ((held || elapsed >= 0) && eCenter > iconSize*scale/2 && eCenter < H-iconSize*scale/2) {
           var phase = held || !spec.motion.emoji_pop_ms ? 1 : M.clamp01(elapsed*1000/spec.motion.emoji_pop_ms);
           var zoom = 1 - 0.35*(1-phase) + 0.25*Math.sin(Math.PI*phase);
           parts.push('<g data-emoji="1" transform="translate(0 '+dy+') scale('+zoom.toFixed(3)+') translate(0 '+(-dy)+')">');
@@ -167,6 +195,7 @@ CAPTION_JS = r"""
             var activeRow = active < split ? 0 : 1;
             ink = activeRow === r ? palette[(index+activeRow)%palette.length] : spec.fill.text_color;
           }
+          ink = legibleInk(ink, pill ? background : boxColor);
           var outline = pill || boxColor ? 0 : spec.stroke.width_px * 2;
           var glowAttr = '';
           if (spec.glow.enabled && spec.glow.radius_px > 0 && spec.glow.strength > 0) {
