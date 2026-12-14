@@ -68,8 +68,16 @@ Analyze the reference frames (or user description) and return ONLY a compact JSO
   "desc_en": "1 concise English sentence describing the look",
   "accent_color": "#RRGGBB primary highlight hex",
   "text_color": "#FFFFFF or #RRGGBB caption text hex",
+  "caption_y": 0.55 (vertical CENTER of recurring dialogue block divided by frame height, 0.35-0.84),
+  "caption_px": 74 (integer font size on a 1080x1920 canvas, estimate from letter height x 1.3, 32-116),
+  "caption_width": 0.78 (typical maximum line width divided by frame width, 0.45-0.9),
+  "caption_rows": 1 or 2 (maximum simultaneous lines of dialogue),
+  "caption_paint": "plain | highlight | word_box | line_box | white_box | black_box",
+  "uppercase": true or false,
+  "stroke_px": 5 (visible dark outline thickness on 1080 canvas, 0-12),
+  "tilt_deg": 0 (integer, clockwise positive, -10 to 10),
   "caption_motion": "karaoke_pill | spring_pop | blur_in | kinetic_slam | serif_focus",
-  "header_style": "none | pill_hook | issue_line | kpi_pill",
+  "header_style": "none | pill_hook | issue_line | kpi_pill | serif_title",
   "font_style": "sans | serif | condensed",
   "font_scale": "S | M | L",
   "depth_enabled": true or false (true if giant typography passes behind the speaker's head/shoulders),
@@ -77,6 +85,13 @@ Analyze the reference frames (or user description) and return ONLY a compact JSO
   "vignette_strength": 0.0 to 0.75,
   "category": "general | knowledge | interview | gaming"
 }
+Measure the recurring spoken subtitles across frames, ignoring logos, cutaways and stickers.
+Separate paint from movement. Use plain for uniform lettering (set text_color to the actual ink,
+even neon); highlight for differently colored WORDS without a box; word_box only if one word
+has a colored background; line_box for solid accent behind the WHOLE line (accent_color is
+background, text_color is ink); white_box or black_box for neutral strips independent of accent.
+For boxes set stroke_px=0. Never infer a header from dialogue. Use none unless there is
+a separate recurring top headline. For an oversized serif heading at the top use serif_title.
 Return valid JSON only, no markdown fences."""
 
 
@@ -89,8 +104,16 @@ class StyleBlueprint(BaseModel):
     desc_en: str = Field(default='Custom style cloned from reference video', max_length=120)
     accent_color: str = '#FFE548'
     text_color: str = '#FFFFFF'
+    caption_y: float = Field(default=0.75, ge=0.35, le=0.84)
+    caption_px: int = Field(default=50, ge=32, le=116)
+    caption_width: float = Field(default=0.84, ge=0.45, le=0.9)
+    caption_rows: Literal[1, 2] = 2
+    caption_paint: Literal['auto', 'plain', 'highlight', 'word_box', 'line_box', 'white_box', 'black_box'] = 'auto'
+    uppercase: bool = False
+    stroke_px: int = Field(default=5, ge=0, le=12)
+    tilt_deg: int = Field(default=0, ge=-10, le=10)
     caption_motion: Literal['karaoke_pill', 'spring_pop', 'blur_in', 'kinetic_slam', 'serif_focus'] = 'karaoke_pill'
-    header_style: Literal['none', 'pill_hook', 'issue_line', 'kpi_pill'] = 'pill_hook'
+    header_style: Literal['none', 'pill_hook', 'issue_line', 'kpi_pill', 'serif_title'] = 'none'
     font_style: Literal['sans', 'serif', 'condensed'] = 'sans'
     font_scale: Literal['S', 'M', 'L'] = 'M'
     depth_enabled: bool = False
