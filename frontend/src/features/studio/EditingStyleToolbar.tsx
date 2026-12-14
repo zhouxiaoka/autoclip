@@ -40,6 +40,7 @@ export default function EditingStyleToolbar({
           {clonerEnabled ? (
             <button type="button" className="studio-style-all-btn ac-clone-btn-wrap" disabled={disabled} onClick={onOpenClone}>
               {t('editing_style.clone.btn')}
+              <span className="ac-beta-pill">Beta</span>
               {!cloneSeen ? <span className="ac-clone-new-badge" aria-hidden="true">NEW</span> : null}
             </button>
           ) : null}

@@ -1173,3 +1173,23 @@ details.ac-provider-model-block[open] > summary.ac-provider-model-group::before 
   from { opacity: 1; transform: translateY(0) scale(1); }
   to { opacity: 0; transform: translateY(-6px) scale(0.97); }
 }
+
+.ac-beta-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ac-surface-2, rgba(0, 0, 0, 0.06));
+  color: var(--ac-sub, #6e6b66);
+  margin-left: 5px;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
+.ac-clone-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
