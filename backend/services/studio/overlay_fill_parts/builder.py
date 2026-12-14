@@ -31,8 +31,15 @@ def _attach_auto_emoji(moments: list[dict], packaging) -> None:
         if t0 - last_emoji_t < 1.5:
             continue
         text = ' '.join(str(p.get('s') or '') for p in (moment.get('zh') or []))
-        for pattern, glyph in _AUTO_EMOJI_RULES:
-            if pattern.search(text):
+        binding = moment.get('binding') or {}
+        start = binding.get('focus', -1)
+        focus = ''
+        if start >= 0:
+            end = binding.get('focus_end', start + 1)
+            focus = (' ' if binding.get('spaces') else '').join(binding['chunks'][start:end])
+        for candidate in (focus, text):
+            glyph = next((g for pattern, g in _AUTO_EMOJI_RULES if pattern.search(candidate)), None)
+            if glyph:
                 moment['emoji'] = glyph
                 last_emoji_t = t0
                 break
@@ -184,7 +191,7 @@ def build_fill(
                 moment['en_screens'] = of._en_screens(english)
             if binding != 'legacy':
                 from backend.services.studio.templates.cloner_parts.binding import bind
-                bind(moment, timed, _AUTO_EMOJI_RULES)
+                bind(moment, timed, _AUTO_EMOJI_RULES, emphasis=phrase)
             moments.append(moment)
     of._close_blinks(moments, words, fps)
     of._mark_accents(moments, words)

@@ -86,7 +86,7 @@ def _canonical_work_size(width: int, height: int) -> tuple[int, int, float] | No
     return None
 
 
-def _extract(frame, bp, entry):
+def _extract(frame, bp, entry, *, strict=False):
     with Image.open(frame) as image:
         grid = _canonical_work_size(image.width, image.height)
         if grid is None:
@@ -140,6 +140,23 @@ def _extract(frame, bp, entry):
                 ),
             )
         mask = ImageChops.lighter(mask, layer)
+    if strict:
+        # Dark outlines isolate bright lettering even when the reference
+        # alternates accent colors. Keep only pixels near a dark boundary.
+        gray = band.convert("L")
+        near_dark = gray.point(lambda v: 255 if v < 78 else 0).filter(
+            ImageFilter.MaxFilter(17)
+        )
+        r_channel, g_channel, b_channel = band.split()
+        peak = ImageChops.lighter(r_channel, ImageChops.lighter(g_channel, b_channel))
+        bright = ImageChops.multiply(
+            peak.point(lambda v: 255 if v > 200 else 0),
+            gray.point(lambda v: 255 if v > 135 else 0),
+        )
+        mask = ImageChops.multiply(bright, near_dark)
+        margin = max(4, round((b - t) * work_h / 1000 * 0.45))
+        mask.paste(0, (0, 0, work_w, max(0, cy - margin)))
+        mask.paste(0, (0, min(mask.height, cy + margin), work_w, mask.height))
     if bp.caption_paint in ("line_box", "white_box", "black_box"):
         bg = {
             "line_box": bp.accent_color,
@@ -233,7 +250,7 @@ def _valid_sample_text(text: str) -> bool:
     return 4 <= len(text) <= 44 and text.isascii() and any(c.isalpha() for c in text)
 
 
-def match_letters(bp, frames, samples):
+def match_letters(bp, frames, samples, *, strict=False):
     if not isinstance(samples, list):
         return bp
     patches = {}
@@ -255,7 +272,9 @@ def match_letters(bp, frames, samples):
             angle = round(float(entry.get("angle", 0)))
             if abs(angle) > 10:
                 continue
-            extracted = _extract(frames[index - 1], bp, dict(entry, angle=angle))
+            extracted = _extract(
+                frames[index - 1], bp, dict(entry, angle=angle), strict=strict
+            )
             if extracted is not None:
                 ink, canvas_scale, patch = extracted
                 patches[index] = patch
@@ -269,7 +288,11 @@ def match_letters(bp, frames, samples):
             OSError,
         ):
             continue
+    if strict and len({t for t, _, _ in lines.values()}) < 3:
+        return bp
     if len({t for t, _, _ in lines.values()}) < 2:
+        if not strict and bp.caption_paint == "highlight" and bp.stroke_px >= 2:
+            return match_letters(bp, frames, samples, strict=True)
         return bp
 
     script = detect_script([t for t, _, _ in lines.values()])
@@ -328,6 +351,8 @@ def match_letters(bp, frames, samples):
 
             face, font, size = original
             selected, before, after = tune_size(list(lines.values()), font, size)
+    if strict and after > 0.46:
+        return bp
     return bp.model_copy(
         update={
             "fit_error": (before, after),

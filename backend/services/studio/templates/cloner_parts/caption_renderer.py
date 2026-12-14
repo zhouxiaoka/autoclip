@@ -36,6 +36,8 @@ CAPTION_JS = r"""
       var size = Math.round(spec.font.size_px * fScale);
       var emphasisMode = spec.motion.emphasis_mode;
       var highlight = emphasisMode === 'word_color' ? (binding ? binding.focus : pickEmphasisIndex(chunks, moment.zh || [])) : -1;
+      var highlightEnd = binding && binding.focus_end || highlight + 1;
+      function emphasized(i) { return highlight >= 0 && i >= highlight && i < highlightEnd; }
       var index = Math.max(0, (state.moments || []).indexOf(moment));
       var angle = 0;
       if (spec.geometry.angle_pattern === 'alternating' && spec.geometry.angles.length) {
@@ -44,7 +46,7 @@ CAPTION_JS = r"""
         angle = spec.geometry.angles.length ? spec.geometry.angles[0] : spec.geometry.tilt_deg;
       }
       var sizes = chunks.map(function (_, i) {
-        return i === highlight ? size * spec.motion.emphasis_scale : size;
+        return emphasized(i) ? size * spec.motion.emphasis_scale : size;
       });
       var widths = chunks.map(function (s, i) { return measureW(s, sizes[i], spec.font.weight); });
       var gap = sep ? measureW(sep, size, spec.font.weight) : 0;
@@ -122,7 +124,7 @@ CAPTION_JS = r"""
             parts.push('<rect x="' + (x - 5) + '" y="' + (y - size * 0.52) + '" width="' +
               (widths[i] + 10) + '" height="' + (size * 1.04) + '" rx="' + (spec.backdrop.radius_px || 10) + '" fill="' + background + '"/>');
           }
-          var ink = pill ? '#14151A' : (emphasisMode === 'word_color' && i === highlight ? accent : spec.fill.text_color);
+          var ink = pill ? '#14151A' : (emphasisMode === 'word_color' && emphasized(i) ? accent : spec.fill.text_color);
           var outline = pill || boxColor ? 0 : spec.stroke.width_px * 2;
           var glowAttr = '';
           if (spec.glow.enabled && spec.glow.radius_px > 0 && spec.glow.strength > 0) {
