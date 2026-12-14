@@ -335,6 +335,17 @@ def match_letters(bp, frames, samples, *, strict=False):
         for loss, key, px in sorted(matches)[:4]
         if loss <= 0.38
     ]
+    if strict:
+        # Keep the same projection quality floor during calibration. A stray
+        # sticker or an OCR omission can otherwise veto a majority of good rows.
+        font = candidates[shortlist[0][0]]
+        trusted_lines = {
+            i: row for i, row in lines.items()
+            if _score(row[1], row[0], font, row[2])[0] <= 0.38
+        }
+        if (len(trusted_lines) > len(lines) / 2
+                and len({row[0] for row in trusted_lines.values()}) >= 3):
+            lines = trusted_lines
     face, selected, before, after = tune_candidates(list(lines.values()), shortlist)
     original = shortlist[0]
     if face != original[0]:

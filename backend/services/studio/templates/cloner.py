@@ -94,7 +94,7 @@ Analyze the reference frames (or user description) and return ONLY a compact JSO
   "emoji_position": "none | above | below" (only when actual emoji accompany speech),
   "emphasis_scale": 1.0 (1.0-1.35, ratio of accent word height to normal words),
   "caption_motion": "karaoke_pill | spring_pop | blur_in | kinetic_slam | serif_focus",
-  "layers": [{"role":"title | kicker","align":"left | center | right","y":0.12,"width":0.8,"size":72,"color":"#FFFFFF","family":"sans | serif | mono"}],
+  "layers": [{"role":"title | kicker","align":"left | center | right","y":0.12,"width":0.8,"size":72,"color":"#FFFFFF","family":"sans | serif | mono","weight":800}],
   "header_style": "none | pill_hook | issue_line | kpi_pill | serif_title",
   "font_style": "sans | serif | condensed",
   "font_scale": "S | M | L",
@@ -103,6 +103,8 @@ Analyze the reference frames (or user description) and return ONLY a compact JSO
   "vignette_strength": 0.0 to 0.75,
   "category": "general | knowledge | interview | gaming"
 }
+For Chinese subtitles include "caption_weight" (500 regular, 700 bold, 900 heavy).
+Identify Song/Ming as serif and Hei as sans. Estimate each heading weight independently (100-900).
 Layers are optional. Use at most one per role. Omit uncertain layers. Include title and kicker only for a
 separate recurring heading and its small label. Use caption_align for dialogue. y is the normalized
 vertical center, width is the fraction of the screen, size is in canonical pixels. Never copy reference wording into layers.

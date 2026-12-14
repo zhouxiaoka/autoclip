@@ -232,10 +232,26 @@ def infer_blueprint(
         content.append({'type': 'text', 'text': 'Set depth_enabled=true (3D text behind speaker).'})
     elif depth_mode == 'off':
         content.append({'type': 'text', 'text': 'Set depth_enabled=false.'})
-    for fp in frames[:6]:
+    from .reference_motion import timing_sheet
+
+    sheet = timing_sheet(reference_video) if reference_video and len(frames) >= 6 else None
+    if sheet:
+        content[0]['text'] += """
+IMPORTANT: Image 6 is ONLY a timing strip of 20 frames at 100 ms intervals from
+the start, read left to right in four rows of five. Do NOT include it in letter_samples.
+Add "rhythm":{"transitions":0,"word_pop_ms":0,"emoji_delay_ms":0,"emoji_pop_ms":0,
+"tilt_delta_deg":0}. Count visible subtitle transitions, ignore scene cuts. Estimate
+typical duration of a single word bouncing in (100-400 ms), delay of emoji relative
+to associated line onset (0-600 ms), duration of its pop (100-400 ms), and initial
+rotation relative to settled text (-8..8 clockwise degrees). Only report effects
+seen repeatedly. Do not infer bounce from changes in word length. Zero if uncertain."""
+    for fp in frames[:5 if sheet else 6]:
         b64 = base64.b64encode(fp.read_bytes()).decode('ascii')
         content.append({'type': 'image_url', 'image_url': {'url': f'data:image/jpeg;base64,{b64}'}})
 
+    if sheet:
+        b64 = base64.b64encode(sheet).decode('ascii')
+        content.append({'type': 'image_url', 'image_url': {'url': f'data:image/jpeg;base64,{b64}'}})
     raw: dict[str, Any] = {}
     try:
         res = caller(content)
@@ -250,7 +266,12 @@ def infer_blueprint(
     from .font_fit import match_letters
 
     raw = dict(raw)
+    rhythm = raw.pop('rhythm', None)
+    weight = raw.pop('caption_weight', None)
     samples = raw.pop('letter_samples', [])
+    if sheet and isinstance(samples, list):
+        samples = [item for item in samples if isinstance(item, dict)
+                   and type(item.get('frame')) is int and 1 <= item['frame'] <= 5]
     raw.pop('matched_face', None)
     raw.pop('matched_frames', None)
     raw.pop('angle_pattern', None)
@@ -269,7 +290,10 @@ def infer_blueprint(
         if 'caption_px' in raw:
             bp = calibrate_caption(bp, frames)
         bp = match_letters(bp, frames, samples)
-    spec = bp.resolved_caption_spec()
+    from .rhythm import enrich, heading_outline
+    spec = enrich(bp.resolved_caption_spec(), bp, frames, samples, weight, rhythm if sheet else None, sheet)
+    if bp.layers and frames:
+        bp = bp.model_copy(update={'layers': [heading_outline(layer, frames) for layer in bp.layers]})
     if reference_video and frames:
         from .reference_motion import analyze
         curve = analyze(reference_video, frames, samples, bp)

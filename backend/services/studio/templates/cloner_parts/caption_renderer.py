@@ -30,7 +30,7 @@ CAPTION_JS = r"""
       var mEnd = (moment.t1 != null ? moment.t1 : moment.end) || (mStart + 2.0);
       var age = Math.max(0, t - mStart);
       var prog = M.clamp01(age / Math.max(0.2, mEnd - mStart));
-      var active = binding && binding.starts ? Math.max(0,binding.starts.filter(function(at){return at<=t;}).length-1)
+      var active = binding && binding.starts && binding.starts.length === chunks.length ? Math.max(0,binding.starts.filter(function(at){return at<=t;}).length-1)
         : M.staggerIndex(chunks.length, prog);
       var sep = lang === 'en' || (binding && binding.spaces) ? ' ' : '';
       var size = Math.round(spec.font.size_px * fScale);
@@ -39,6 +39,11 @@ CAPTION_JS = r"""
       var highlightEnd = binding && binding.focus_end || highlight + 1;
       function emphasized(i) { return highlight >= 0 && i >= highlight && i < highlightEnd; }
       var index = Math.max(0, (state.moments || []).indexOf(moment));
+      var palette = spec.fill.accent_cycle || [];
+      var usePalette = palette.length && String(accent).toUpperCase() === spec.fill.accent_color.toUpperCase();
+      if (usePalette) {
+        accent = palette[index % palette.length];
+      }
       var angle = 0;
       if (spec.geometry.angle_pattern === 'alternating' && spec.geometry.angles.length) {
         angle = spec.geometry.angles[index % spec.geometry.angles.length];
@@ -62,6 +67,13 @@ CAPTION_JS = r"""
           if (longest < widest) { split = k; widest = longest; }
         }
       }
+      var trackRow = usePalette && spec.fill.follow_row && spec.geometry.max_rows === 2 &&
+        emphasisMode === 'word_color' && chunks.length >= 3;
+      if (trackRow && split === chunks.length) {
+        split = Math.ceil(chunks.length/2);
+        var firstWidth = widths.slice(0,split).reduce(function(a,b){return a+b;},0) + gap*(split-1);
+        widest = Math.max(firstWidth,total-firstWidth-gap);
+      }
       var ratio = Math.min(1, maxW / Math.max(1, widest));
       var entry = spec.motion.entry;
       var pop = entry === 'pop' ? (0.86 + 0.14 * M.springPop(age, 0.24))
@@ -75,6 +87,9 @@ CAPTION_JS = r"""
         var f = M.clamp01((ms-a.ms)/(b.ms-a.ms));
         pop = a.scale + (b.scale-a.scale)*f;
         angle += a.rotation + (b.rotation-a.rotation)*f;
+      }
+      else if (spec.motion.tilt_delta_deg) {
+        angle += spec.motion.tilt_delta_deg * Math.pow(1-M.clamp01(age/0.2),2);
       }
       var opacity = entry === 'blur_in' ? M.blurIn(age, 0.24).opacity
                   : entry === 'fade' ? M.clamp01(age / 0.18) : 1;
@@ -108,8 +123,15 @@ CAPTION_JS = r"""
       if (CFG.emoji !== 'none' && moment.emoji) {
         var dy = (CFG.emoji === 'above' ? -1 : 1) * (span / 2 + 86);
         var eCenter = centerY + dy * Number(scale);
-        if (eCenter > H * 0.12 && eCenter < H * 0.90) {
-          parts.push('<text x="0" y="' + (dy + 36) + '" text-anchor="middle" font-size="104" font-family="Apple Color Emoji,Segoe UI Emoji,Noto Color Emoji,sans-serif">' + esc(moment.emoji) + '</text>');
+        var previous = index && state.moments[index-1];
+        var held = previous && previous.emoji === moment.emoji && Math.abs(previous.t1-mStart)<0.05;
+        var delay = Math.min(spec.motion.emoji_delay_ms/1000, (mEnd-mStart)*0.55);
+        var elapsed = age-delay;
+        if ((held || elapsed >= 0) && eCenter > H * 0.12 && eCenter < H * 0.90) {
+          var phase = held || !spec.motion.emoji_pop_ms ? 1 : M.clamp01(elapsed*1000/spec.motion.emoji_pop_ms);
+          var zoom = 1 - 0.35*(1-phase) + 0.25*Math.sin(Math.PI*phase);
+          parts.push('<g data-emoji="1" transform="translate(0 '+dy+') scale('+zoom.toFixed(3)+') translate(0 '+(-dy)+')">');
+          parts.push('<text x="0" y="' + (dy + 36) + '" text-anchor="middle" font-size="116" style="filter:drop-shadow(0 0 2px white) drop-shadow(0 0 3px white) drop-shadow(0 3px 5px rgba(0,0,0,0.65))" font-family="Apple Color Emoji,Segoe UI Emoji,Noto Color Emoji,sans-serif">' + esc(moment.emoji) + '</text></g>');
         }
       }
       for (var r = 0; r < rows.length - 1; r++) {
@@ -125,6 +147,10 @@ CAPTION_JS = r"""
               (widths[i] + 10) + '" height="' + (size * 1.04) + '" rx="' + (spec.backdrop.radius_px || 10) + '" fill="' + background + '"/>');
           }
           var ink = pill ? '#14151A' : (emphasisMode === 'word_color' && emphasized(i) ? accent : spec.fill.text_color);
+          if (trackRow) {
+            var activeRow = active < split ? 0 : 1;
+            ink = activeRow === r ? palette[(index+activeRow)%palette.length] : spec.fill.text_color;
+          }
           var outline = pill || boxColor ? 0 : spec.stroke.width_px * 2;
           var glowAttr = '';
           if (spec.glow.enabled && spec.glow.radius_px > 0 && spec.glow.strength > 0) {
@@ -141,10 +167,20 @@ CAPTION_JS = r"""
             }
             glowAttr = ' style="filter:' + shadow + '"';
           }
+          var transform = '';
+          if (spec.motion.word_pop_ms && active === i) {
+            var onset = binding && binding.starts && binding.starts.length === chunks.length ? binding.starts[i] : mStart + i*(mEnd-mStart)/chunks.length;
+            var pulse = Math.sin(Math.PI*M.clamp01((t-onset)*1000/spec.motion.word_pop_ms));
+            if (pulse > 0.001) {
+              var cx = x + widths[i]/2;
+              var sx = 1 + Math.min(0.08, gap*0.8/Math.max(1,widths[i]))*pulse;
+              transform = ' transform="translate('+cx+' '+y+') scale('+sx.toFixed(3)+' '+(1+0.14*pulse).toFixed(3)+') translate('+(-cx)+' '+(-y)+')"';
+            }
+          }
           parts.push('<text x="' + x + '" y="' + (y + size * 0.35) + '" font-family="' + CFG.fontFamily +
             '" font-size="' + sizes[i] + '" font-weight="' + spec.font.weight + '" fill="' + ink +
             '" stroke="' + spec.stroke.color + '" stroke-width="' + outline +
-            '" paint-order="stroke" stroke-linejoin="round"' + glowAttr + '>' + esc(chunks[i]) + '</text>');
+            '" paint-order="stroke" stroke-linejoin="round"' + glowAttr + transform + '>' + esc(chunks[i]) + '</text>');
           x += widths[i] + gap;
         }
       }

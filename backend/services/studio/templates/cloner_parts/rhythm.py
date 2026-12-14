@@ -1,0 +1,215 @@
+"""Turn repeated subtitle observations into transferable caption properties."""
+
+from colorsys import rgb_to_hsv
+from statistics import median
+
+from PIL import Image, ImageColor, ImageFilter
+
+from .font_fit import detect_script
+
+
+def _hue(rgb):
+    return rgb_to_hsv(*rgb)[0] * 360
+
+
+def _distance(a, b):
+    return abs((a - b + 180) % 360 - 180)
+
+
+def _accent(path, box):
+    if (
+        not isinstance(box, list)
+        or len(box) != 4
+        or not all(type(x) in (int, float) and 0 <= x <= 1000 for x in box)
+    ):
+        return None
+    with Image.open(path) as frame:
+        frame.thumbnail((640, 640))
+        x, y, right, bottom = [round(n * d / 1000) for n, d in zip(box, frame.size * 2)]
+        if right - x < 12 or bottom - y < 5:
+            return None
+        crop = frame.crop((x, y, right, bottom)).convert("RGB")
+    # Only saturated ink next to a dark contour. Ignore small isolated stickers.
+    dark = crop.convert("L").filter(ImageFilter.MinFilter(5))
+    pixels = [
+        (i % crop.width, rgb)
+        for i, (rgb, low) in enumerate(zip(crop.getdata(), dark.getdata()))
+        if low < 85 and max(rgb) >= 205 and max(rgb) - min(rgb) >= 125
+    ]
+    if len(pixels) < max(16, crop.width * crop.height * 0.012):
+        return None
+    if len({x for x, _ in pixels}) < crop.width * 0.14:
+        return None
+    return tuple(round(median(channel)) for channel in zip(*(p for _, p in pixels)))
+
+
+def accent_cycle(frames, samples, primary):
+    groups, order, seen = [], [], set()
+    for item in samples:
+        index, text = item.get("frame"), item.get("line")
+        if type(index) is not int or not 1 <= index <= len(frames):
+            continue
+        if not isinstance(text, str) or not text.strip() or text in seen:
+            continue
+        seen.add(text)
+        rgb = _accent(frames[index - 1], item.get("box"))
+        if not rgb:
+            continue
+        group = next((g for g in groups if _distance(_hue(g[0]), _hue(rgb)) < 26), None)
+        if group is None:
+            group = []
+            groups.append(group)
+        group.append(rgb)
+        order.append(groups.index(group))
+    if (
+        len(groups) < 2
+        or _distance(_hue(groups[0][0]), _hue(ImageColor.getrgb(primary))) > 32
+    ):
+        return []
+    # Sparse stills establish change order, not precise hold lengths.
+    cycle = []
+    for i in order:
+        if len(groups[i]) >= 2 and (not cycle or cycle[-1] != i):
+            cycle.append(i)
+    if len(cycle) < 3 or cycle[0] != cycle[-1]:
+        return []
+    colors = ["#" + "".join(f"{round(median(c)):02X}" for c in zip(*g)) for g in groups]
+    colors[0] = primary
+    return [colors[i] for i in cycle[:-1]]
+
+
+def enrich(spec, bp, frames, samples, weight, rhythm, sheet):
+    samples = (
+        sorted(
+            [
+                s
+                for s in samples[:6]
+                if isinstance(s, dict)
+                and type(s.get("frame")) is int
+                and 1 <= s["frame"] <= len(frames)
+            ],
+            key=lambda s: s["frame"],
+        )
+        if isinstance(samples, list)
+        else []
+    )
+    data = spec.model_dump()
+    if spec.motion.emphasis_mode == "word_color":
+        data["fill"]["accent_cycle"] = accent_cycle(
+            frames, samples, spec.fill.accent_color
+        )
+        data["fill"]["follow_row"] = (
+            changes_row(sheet, frames[0], data["fill"]["accent_cycle"], bp.caption_y)
+            if frames
+            else False
+        )
+    lines = {
+        s["line"]
+        for s in samples
+        if isinstance(s.get("line"), str) and detect_script([s["line"]]) != "latin"
+    }
+    if lines:
+        data["font"]["script"] = detect_script(list(lines))
+    if len(lines) >= 2 and not spec.font.family:
+        w = weight if weight in (500, 700, 900) and type(weight) is int else 700
+        family = "serif" if bp.font_style == "serif" else "sans"
+        data["font"].update(family=f"noto{family}sc{w}", weight=w)
+    if (
+        isinstance(rhythm, dict)
+        and type(rhythm.get("transitions")) is int
+        and 2 <= rhythm["transitions"] <= 19
+    ):
+        for name, lo, hi in (
+            ("word_pop_ms", 100, 400),
+            ("emoji_delay_ms", 0, 600),
+            ("emoji_pop_ms", 100, 400),
+            ("tilt_delta_deg", -8, 8),
+        ):
+            value = rhythm.get(name)
+            if type(value) in (int, float) and lo <= value <= hi:
+                data["motion"][name] = round(value)
+    return type(spec).model_validate(data)
+
+
+def changes_row(sheet, frame, palette, anchor):
+    """Require two stable color runs AND unchanged letter positions across the switch."""
+    from io import BytesIO
+
+    if not sheet or len(palette) != 2:
+        return False
+    with Image.open(frame) as original:
+        ratio = 240 / max(original.size)
+        w, h = round(original.width * ratio), round(original.height * ratio)
+    colors = [ImageColor.getrgb(c) for c in palette]
+    if max(abs(a - b) for a, b in zip(*colors)) < 150:
+        return False
+    previous = None
+    with Image.open(BytesIO(sheet)) as image:
+        for i in range(20):
+            x = i % 5 * 240 + 120
+            y = i // 5 * 240 + 120 + round(h * (anchor - 0.5))
+            tile = image.crop(
+                (
+                    x - int(0.45 * w),
+                    y - int(0.10 * h),
+                    x + int(0.45 * w),
+                    y + int(0.10 * h),
+                )
+            )
+            groups = [[], []]
+            bright = set()
+            for j, pixel in enumerate(tile.getdata()):
+                if max(pixel) < 180:
+                    continue
+                for k, color in enumerate(colors):
+                    if max(abs(a - b) for a, b in zip(color, pixel)) < 75:
+                        groups[k].append(j // tile.width)
+                if sum(pixel) > 450 or max(pixel) > 235:
+                    bright.add(j)
+            key = int(len(groups[1]) > len(groups[0]))
+            if len(groups[key]) < max(24, 3 * len(groups[1 - key])):
+                previous = None
+                continue
+            row = median(groups[key])
+            if previous and previous[0] == key:
+                count = previous[1] + 1
+                if count == 2 and previous[4]:
+                    return True
+                swapped = False
+            else:
+                count = 1
+                swapped = (
+                    previous
+                    and previous[1] >= 2
+                    and row - previous[2] > h * 0.025
+                    and len(bright & previous[3]) > 0.5 * len(bright | previous[3])
+                )
+            previous = key, count, row, bright, bool(swapped)
+    return False
+
+
+def heading_outline(layer, frames):
+    """Detect repeated white rims on dark headings, excluding bright flat backgrounds."""
+    if max(ImageColor.getrgb(layer.color)) > 64 or layer.stroke_px:
+        return layer
+    hits = 0
+    for frame in frames[:5]:
+        with Image.open(frame) as im:
+            im.thumbnail((640, 640))
+            w, h = im.size
+            y = round(h * layer.y)
+            half = round(layer.size * min(w, h) / 1080)
+            crop = im.convert("L").crop((0, max(0, y - half), w, min(h, y + half)))
+        pixels = crop.tobytes()
+        if pixels.count(255) > len(pixels) * 0.6:
+            continue
+        nearby = crop.filter(ImageFilter.MaxFilter(5)).tobytes()
+        if sum(a < 60 and b > 220 for a, b in zip(pixels, nearby)) > 0.015 * len(
+            pixels
+        ):
+            hits += 1
+    return (
+        layer.model_copy(update={"stroke_px": min(10, round(layer.size * 0.06))})
+        if hits >= 3
+        else layer
+    )

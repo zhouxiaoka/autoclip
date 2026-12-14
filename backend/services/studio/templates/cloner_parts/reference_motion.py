@@ -217,3 +217,19 @@ def analyze(video, frames, samples, bp):
     except (subprocess.SubprocessError, OSError, ValueError, OverflowError):
         return []
     return consensus(tracks)
+
+
+def timing_sheet(video):
+    """One bounded contact sheet in place of the last still, never an extra request."""
+    from .media_and_vision import _ffmpeg_bin
+
+    try:
+        return subprocess.check_output(
+            [_ffmpeg_bin(), "-v", "error", "-i", str(video), "-an", "-t", "2",
+             "-vf", "fps=10,scale=240:240:force_original_aspect_ratio=decrease,"
+             "pad=240:240:(ow-iw)/2:(oh-ih)/2,tile=5x4",
+             "-frames:v", "1", "-c:v", "mjpeg", "-f", "image2pipe", "-"],
+            timeout=8, stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return b""

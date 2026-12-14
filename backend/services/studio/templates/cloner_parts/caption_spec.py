@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from itertools import pairwise
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -32,6 +32,8 @@ class CaptionFillSpec(BaseModel):
     model_config = ConfigDict(extra='ignore')
     text_color: str = '#FFFFFF'
     accent_color: str = '#FFE548'
+    follow_row: bool = False
+    accent_cycle: list[Annotated[str, Field(pattern=r'^#[0-9a-fA-F]{6}$')]] = Field(default_factory=list, max_length=6)
     uppercase: bool = False
 
 
@@ -78,6 +80,10 @@ class MotionPoint(BaseModel):
 
 
 class CaptionMotionSpec(BaseModel):
+    word_pop_ms: int = Field(default=0, ge=0, le=400)
+    emoji_delay_ms: int = Field(default=0, ge=0, le=600)
+    emoji_pop_ms: int = Field(default=0, ge=0, le=400)
+    tilt_delta_deg: int = Field(default=0, ge=-8, le=8)
     curve: list[MotionPoint] = Field(default_factory=list, max_length=25)
 
     @field_validator("curve")

@@ -13,12 +13,16 @@ LAYER_JS = r"""
     layers.forEach(function(l) {
       var margin = isLandscape && l.y <= 0.25 ? 0.20 : 0.06;
       var available = W * Math.min(l.width, 1 - 2*margin);
-      var content = (l.role === 'title' ? lines.join(' ') : state.kicker || '').trim();
-      if (!content) return;
-      var family = l.family === 'serif' ? 'Georgia,serif' : l.family === 'mono' ? 'monospace' : 'sans-serif';
-      mctx.font = '800 ' + l.size + 'px ' + family;
-      var size = Math.min(l.size, l.size * available / Math.max(1,mctx.measureText(content).width));
-      var pad = size * 0.65 + 8;
+      var rows = l.role === 'title' ? lines.slice(0,2) : [state.kicker || ''];
+      rows = rows.map(function(s){return s.trim();}).filter(Boolean);
+      if (!rows.length) return;
+      var family = l.family === 'serif' ? 'ACLayerserif,Songti SC,Georgia,serif'
+        : l.family === 'mono' ? 'monospace' : 'ACLayersans,PingFang SC,sans-serif';
+      mctx.font = l.weight + ' ' + l.size + 'px ' + family;
+      var longest = Math.max.apply(null, rows.map(function(s){return mctx.measureText(s).width;}));
+      var size = Math.min(l.size, l.size * available / Math.max(1,longest));
+      var leading = size * 1.18;
+      var pad = size * 0.65 + 8 + leading*(rows.length-1)/2;
       var y = Math.max(pad, Math.min(H-pad,l.y*H));
       var candidates = [y];
       occupied.forEach(function(b) { candidates.push(b[0]-pad,b[1]+pad); });
@@ -29,7 +33,11 @@ LAYER_JS = r"""
       occupied.push([y-pad,y+pad]);
       var x = W * (l.align === 'center' ? 0.5 : l.align === 'left' ? margin : 1-margin);
       var align = l.align === 'center' ? 'middle' : l.align === 'left' ? 'start' : 'end';
-      parts.push('<text data-slot="'+l.role+'" x="'+x+'" y="'+y+'" dominant-baseline="central" text-anchor="'+align+
-        '" font-size="'+size+'" font-weight="800" font-family="'+family+'" fill="'+l.color+'">'+esc(content)+'</text>');
+      rows.forEach(function(content,i) {
+        var baseline = y + (i-(rows.length-1)/2)*leading;
+        parts.push('<text data-slot="'+l.role+'" x="'+x+'" y="'+baseline+'" dominant-baseline="central" text-anchor="'+align+
+        '" stroke="#FFFFFF" stroke-width="'+(2*l.stroke_px*size/l.size)+'" paint-order="stroke" stroke-linejoin="round"'+
+        ' font-size="'+size+'" font-weight="'+l.weight+'" font-family="'+family+'" fill="'+l.color+'">'+esc(content)+'</text>');
+      });
     });
 """

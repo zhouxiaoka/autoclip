@@ -205,6 +205,20 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
         font_css = "'ACMatch', " + font_css
         preload = f'<span style="position:absolute;opacity:0;font:{weight} 32px ACMatch">Aa中</span>'
 
+    if spec.font.script == 'cjk' or (spec.font.script == 'mixed' and spec.font.family.startswith('noto')):
+        for family in sorted({l.family for l in bp.layers} & {'sans', 'serif'}):
+            alias = 'ACLayer' + family
+            stem = 'Noto' + family.title() + 'SC'
+            font_dir = dest_dir / 'fonts'
+            font_dir.mkdir(exist_ok=True)
+            for suffix in ('.ttf', '-OFL.txt'):
+                cl.shutil.copy2(ROOT / (stem + suffix), font_dir / (stem + suffix))
+            font_rule += (
+                f"@font-face{{font-family:{alias};font-weight:100 900;"
+                f"src:url('./fonts/{stem}.ttf') format('truetype');font-display:block}}"
+            )
+            preload += f'<span style="position:absolute;opacity:0;font:700 32px {alias}">中</span>'
+
     (dest_dir / 'style.css').write_text(
         '* { box-sizing: border-box; margin: 0; padding: 0; }\n'
         'html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }\n'
