@@ -428,6 +428,50 @@ def _commentary_rows(path, duration):
     return sorted(rows)
 
 
+def _without_rolling_overlap(cues: list[tuple[float, float, str]]) -> str:
+    """Remove only exact suffix/prefix repeats across overlapping subtitle cues."""
+    words = []
+    previous = []
+    previous_end = 0.0
+    for start, end, text in cues:
+        current = text.casefold().split()
+        skip = 0
+        if start < previous_end:
+            for size in range(min(len(previous), len(current)), 1, -1):
+                if previous[-size:] == current[:size]:
+                    skip = size
+                    break
+        words.extend(current[skip:])
+        previous, previous_end = current, end
+    return " ".join(words)
+
+
+def _supported_commentary_quote(quote: object, cues: list[tuple[float, float, str]]) -> bool:
+    if not isinstance(quote, str) or len(quote.strip()) < 3:
+        return False
+    text = " ".join(c[2] for c in cues).casefold()
+    folded = quote.casefold()
+    if folded in text:
+        return True
+
+    # Models may omit intervening cues. Require every excerpt in order within
+    # the original evidence window, without reusing the same occurrence.
+    parts = [part.strip() for part in re.split(r"\.{3,}|…+", folded)]
+    if len(parts) < 2 or any(sum(ch.isalnum() for ch in part) < 3 for part in parts):
+        return False
+    return _ordered_excerpts(parts, text) or _ordered_excerpts(parts, _without_rolling_overlap(cues))
+
+
+def _ordered_excerpts(parts: list[str], text: str) -> bool:
+    cursor = 0
+    for fragment in parts:
+        index = text.find(fragment, cursor)
+        if index < 0:
+            return False
+        cursor = index + len(fragment)
+    return True
+
+
 def subtitle_drafts(video, prefs, duration, instruction="", *, auto_frame_review=False, selection_log=None):
     gh = _gh()
     from backend.pipeline.failures import failure_from_speech_error
@@ -529,16 +573,11 @@ def subtitle_drafts(video, prefs, duration, instruction="", *, auto_frame_review
                     start = max(0, reaction - prefs.duration, min(action, onset - 0.60 * prefs.duration))
                     end = min(duration, start + prefs.duration)
             quote, outcome = item.get("quote"), item.get("outcome")
-            nearby = " ".join(
-                c[2]
-                for c in chunk
+            nearby = [
+                c for c in chunk
                 if c[1] >= start - 5 and c[0] <= max(reaction, end) + 5
-            )
-            supported = (
-                isinstance(quote, str)
-                and len(quote.strip()) >= 3
-                and quote.casefold() in nearby.casefold()
-            )
+            ]
+            supported = _supported_commentary_quote(quote, nearby)
             tier = (
                 gh._OUTCOME_TIER.get(outcome, 0)
                 if supported and isinstance(outcome, str)
