@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { studioApi } from '../api'
 import { Draft, SubtitleCue } from '../types'
-import { cuesInScenes, editableCaptionCues, trimSceneEdge } from './virtualTimeline'
+import { cuesInPlaybackOrder, cuesInScenes, editableCaptionCues, trimSceneEdge } from './virtualTimeline'
 
 interface UseEditorSubtitlesOptions {
   projectId: string
@@ -88,14 +88,14 @@ export function useEditorSubtitles({
 
   const trimFirstCue = useCallback(() => {
     if (!draft || !draft.scenes.length) return
-    const visible = cuesInScenes(effectiveCues, draft.scenes)
-    if (visible.length < 2) return
     const first = draft.scenes[0]
+    const visible = cuesInPlaybackOrder(effectiveCues, [first])
+    if (visible.length < 2) return
     const nextStart = Number(Math.max(first.start + 0.05, visible[1].start).toFixed(2))
     if (nextStart >= first.end - 0.5) return
     const nextScenes = trimSceneEdge(draft.scenes, 0, 'start', nextStart, sourceDuration)
     const nextPkg = draft.packaging?.cues?.length && !draft.packaging.source_cue_line_limit
-      ? { ...draft.packaging, cues: draft.packaging.cues.filter(c => c.end > nextStart + 0.05) }
+      ? { ...draft.packaging, cues: draft.packaging.cues.filter(c => c.end > nextStart + 0.05 || c.end <= first.start || cuesInScenes([c], nextScenes).length > 0) }
       : draft.packaging
     patch({ scenes: nextScenes, ...(nextPkg ? { packaging: nextPkg } : {}) })
     seekSourceTime(nextScenes[0]?.start ?? nextStart)
@@ -103,15 +103,15 @@ export function useEditorSubtitles({
 
   const trimLastCue = useCallback(() => {
     if (!draft || !draft.scenes.length) return
-    const visible = cuesInScenes(effectiveCues, draft.scenes)
-    if (visible.length < 2) return
     const lastIdx = draft.scenes.length - 1
     const last = draft.scenes[lastIdx]
+    const visible = cuesInPlaybackOrder(effectiveCues, [last])
+    if (visible.length < 2) return
     const nextEnd = Number(Math.min(last.end - 0.05, visible[visible.length - 2].end).toFixed(2))
     if (nextEnd <= last.start + 0.5) return
     const nextScenes = trimSceneEdge(draft.scenes, lastIdx, 'end', nextEnd, sourceDuration)
     const nextPkg = draft.packaging?.cues?.length && !draft.packaging.source_cue_line_limit
-      ? { ...draft.packaging, cues: draft.packaging.cues.filter(c => c.start < nextEnd - 0.05) }
+      ? { ...draft.packaging, cues: draft.packaging.cues.filter(c => c.start < nextEnd - 0.05 || c.start >= last.end || cuesInScenes([c], nextScenes).length > 0) }
       : draft.packaging
     patch({ scenes: nextScenes, ...(nextPkg ? { packaging: nextPkg } : {}) })
     seekSourceTime(Math.max(last.start, (nextScenes[lastIdx]?.end ?? nextEnd) - 1.5))
