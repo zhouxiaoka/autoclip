@@ -651,6 +651,20 @@ export default function EditorInspector({
               </div>
               {onRemix && (
                 <Btn size="sm" onClick={onRemix} disabled={!!transcriptError || exportBusy}>
+                  <svg
+                    width={14}
+                    height={14}
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.5}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 4h10M3 8h6M3 12h4" />
+                    <path d="M11.5 7.5 13 9l-3.5 3.5H8V11l3.5-3.5Z" />
+                  </svg>
                   {t('studio.remix.title')}
                 </Btn>
               )}
