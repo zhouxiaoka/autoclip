@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from itertools import pairwise
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -22,6 +22,7 @@ def _norm_hex(value: Any, default: str) -> str:
 
 class CaptionFontSpec(BaseModel):
     model_config = ConfigDict(extra='ignore')
+    italic: bool = False
     family: str = Field(default='', max_length=32)
     weight: int = Field(default=900, ge=100, le=900)
     script: Literal['latin', 'cjk', 'mixed'] = 'mixed'
@@ -32,6 +33,8 @@ class CaptionFillSpec(BaseModel):
     model_config = ConfigDict(extra='ignore')
     text_color: str = '#FFFFFF'
     accent_color: str = '#FFE548'
+    follow_row: bool = False
+    accent_cycle: list[Annotated[str, Field(pattern=r'^#[0-9a-fA-F]{6}$')]] = Field(default_factory=list, max_length=6)
     uppercase: bool = False
 
 
@@ -78,6 +81,27 @@ class MotionPoint(BaseModel):
 
 
 class CaptionMotionSpec(BaseModel):
+    heading_ms: tuple[int, int] | None = None
+    focus_font: Literal["serif", "sans", "mono"] | None = None
+
+    kicker_ms: tuple[int, int] | None = None
+    focus_weight: int | None = Field(default=None, ge=100, le=900)
+    focus_italic: bool | None = None
+    focus_pop_ms: int = Field(default=0, ge=0, le=400)
+
+    @field_validator("heading_ms", "kicker_ms")
+    @classmethod
+    def check_heading(cls, value):
+        if value is not None and not 0 <= value[0] < value[1] <= 6000:
+            raise ValueError("Invalid heading interval")
+        return value
+
+    word_pop_ms: int = Field(default=0, ge=0, le=400)
+    emoji_sides: list[Literal['above', 'below']] = Field(default_factory=list, max_length=4)
+    emoji_height: float = Field(default=0, ge=0, le=0.15)
+    emoji_delay_ms: int = Field(default=0, ge=0, le=600)
+    emoji_pop_ms: int = Field(default=0, ge=0, le=400)
+    tilt_delta_deg: int = Field(default=0, ge=-8, le=8)
     curve: list[MotionPoint] = Field(default_factory=list, max_length=25)
 
     @field_validator("curve")

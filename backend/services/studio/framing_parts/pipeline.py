@@ -75,6 +75,7 @@ def _scan_speakers_in_process(
                         "frontal": observed["frontal"],
                         "turned": observed["turned"],
                         "wide": observed.get("wide") or [],
+                        "regions": observed.get("regions", []),
                     })
                 shots.append((shot_start, shot_end, samples))
             scans.append({"shots": shots, "faces": faces, "samples": grabbed})
@@ -258,6 +259,35 @@ def export_framing_track(
     return points
 
 
+def _face_bands(track, shots, fraction):
+    """Keep a single conservative vertical envelope per crop, even after merging pans."""
+    from bisect import bisect_right
+
+    from .evidence import protected_edges
+
+    regions = [[] for _ in track]
+    starts = [point["start"] for point in track]
+    for start, _, samples in shots:
+        for sample in samples:
+            if not isinstance(sample, dict) or "offset" not in sample:
+                continue
+            index = bisect_right(starts, round(start + sample["offset"], 2)) - 1
+            if index < 0 or track[index]["mode"] != "crop":
+                continue
+            point = track[index]
+            regions[index].append(sample.get("regions", []))
+            left = (1 - fraction) * point["crop_x"]
+            for face in [*sample.get("frontal", []), *sample.get("turned", [])]:
+                if "top" not in face or "bottom" not in face or not left <= face["x"] <= left + fraction:
+                    continue
+                if not 0 <= round(face["top"], 4) < round(face["bottom"], 4) <= 1:
+                    continue
+                top, bottom = point.get("face_band", (1, 0))
+                point["face_band"] = [round(min(top, face["top"]), 4), round(max(bottom, face["bottom"]), 4)]
+    for point, observations in zip(track, regions):
+        protected_edges(point, observations, fraction)
+
+
 def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, window: tuple[int, int] | None = None,
                scans: list[dict[str, Any]] | None = None, cues=None,
                track_out_path: Path | None = None) -> dict[str, Any]:
@@ -296,6 +326,8 @@ def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, windo
             else:
                 points += frame_shot(samples, shot_start, shot_end - shot_start, fraction)
         track = merge_points(points)
+        if out_w < out_h and source_w > source_h:
+            _face_bands(track, scan["shots"], fraction)
         scenes.append({"id": scene.id, "crop_x": track[0]["crop_x"], "crop_track": track, "faces": scan["faces"], "samples": scan["samples"],
                        "shots": len(scan["shots"]), "fit_shots": sum(p["mode"] == "fit" for p in track), "switches": len(track) - 1})
     if not any(s["faces"] for s in scenes):
