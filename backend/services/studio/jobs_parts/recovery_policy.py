@@ -120,6 +120,7 @@ class AnalysisRecoveryPolicy:
         'connection',
         'invalid_response',
         'upstream_unavailable',
+        'timeline_empty',
     })
     subtitle_analyze_non_rescuable_codes: frozenset[str] = frozenset({
         'authentication',
@@ -172,10 +173,13 @@ class AnalysisRecoveryPolicy:
     visual_rescuable_codes: frozenset[str] = frozenset({
         'invalid_response',
         'upstream_unavailable',
+        'upstream_error',
         'provider_error',
         'output_truncated',
         'rate_limited',
         'timeout',
+        'model_timeout',
+        'connection',
     })
 
     def can_rescue_subtitle_analyze(self, error: BaseException) -> bool:
@@ -310,7 +314,13 @@ class AnalysisRecoveryPolicy:
     def can_rescue_visual_local_quick_cut(self, error: BaseException) -> bool:
         """Rescue transient/malformed/truncated/rate-limited/5xx vision failures with deterministic
         local_quick_cut drafts, while preserving ValueError, auth, quota, cancellation, and vision_unsupported."""
-        if isinstance(error, ValueError) or _is_control_flow_stop(error):
+        from pydantic import ValidationError
+
+        if _is_control_flow_stop(error):
+            return False
+        if isinstance(error, ValidationError):
+            return True
+        if isinstance(error, ValueError):
             return False
         sig = extract_error_signals(error)
         if sig.http_status in self.hard_stop_http_statuses:
@@ -318,13 +328,17 @@ class AnalysisRecoveryPolicy:
         if (
             sig.direct_code in self.visual_non_rescuable_codes
             or sig.upstream_code in self.visual_non_rescuable_codes
+            or sig.studio_code in self.visual_non_rescuable_codes
         ):
+            return False
+        if _is_hard_stop_upstream_error(error):
             return False
         if isinstance(error, TimeoutError):
             return True
         if (
             sig.direct_code in self.visual_rescuable_codes
             or sig.upstream_code in self.visual_rescuable_codes
+            or sig.studio_code in self.visual_rescuable_codes
         ):
             return True
         return sig.http_status in self.transient_http_statuses

@@ -735,6 +735,7 @@ def draft_subtitles_srt(project_id: str, draft_id: str, db: Session = Depends(ge
 
     s = _studio()
     s.project_or_404(project_id, db)
+    db.close()
     state = s.store.read(project_id)
     raw = next((d for d in state.get("drafts", []) if d.get("id") == draft_id), None)
     if not raw:
@@ -828,6 +829,7 @@ def clean_source_video(project_id: str, draft_id: str, download: bool = True, db
     """Direct clean-source clip download (no templates, no burned subtitles; #999)."""
     s = _studio()
     s.project_or_404(project_id, db)
+    db.close()
     state = s.store.read(project_id)
     raw = next((d for d in state.get("drafts", []) if d.get("id") == draft_id), None)
     if not raw:
@@ -854,6 +856,7 @@ def clean_source_video(project_id: str, draft_id: str, download: bool = True, db
 def rendered_video(project_id: str, job_id: str, download: bool = False, db: Session = Depends(get_db)):
     s = _studio()
     s.project_or_404(project_id, db)
+    db.close()
     state = s.store.read(project_id)
     job = next((j for j in state["jobs"] if j["job_id"] == job_id), None)
     if not job:

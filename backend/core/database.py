@@ -44,9 +44,9 @@ def sqlite_engine_kwargs(database_url: str) -> dict:
     # Defender (disk i/o error / AM) while keeping connection count tightly capped.
     return {
         'poolclass': QueuePool,
-        'pool_size': 4,
-        'max_overflow': 8,
-        'pool_timeout': 15,
+        'pool_size': 8,
+        'max_overflow': 24,
+        'pool_timeout': 30,
         'pool_recycle': 300,
     }
 
