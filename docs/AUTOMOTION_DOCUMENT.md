@@ -23,14 +23,48 @@ the editorial recipes in #1101 or require that branch.
    a transparent graphic layer. No approved events returns None. Studio owns dialogue captions.
    Do not run both the old automatic planner and this one on the same export.
 
+## Draft-bound Studio adapter
+
+Use the opt-in adapter for preview and export. The low-level API above only binds
+cues. This adapter also checks the source revision, the full Studio draft including
+crop tracks, the selected style and kit, and the effective schedule.
+
+```python
+from backend.services.studio.automotion.studio_motion import (
+    StudioMotionPlan, prepare_motion, compile_plan,
+)
+
+context = dict(source_revision=media_revision, style=style, kit=kit,
+               fill=resolved_fill, reserved=other_clip_windows, questions=True)
+saved = prepare_motion(draft, **context).model_dump_json()
+plan = StudioMotionPlan.model_validate_json(saved)
+layer = compile_plan(plan, draft, **context)
+```
+
+- The caller supplies a stable media revision and a resolved portrait or landscape
+  draft. Refresh context from current inputs before compiling a saved plan. Only
+  timing and enabled state are editable. Replan on a revision mismatch.
+- Supply the final HTML fill when available. The adapter can derive a default
+  v2 fill. It reserves glosses and number holds in output frames, and conservatively
+  reserves speaker plates and enabled tags using Studio's source-time mapping.
+  Other graphics still require explicit clip windows.
+- Pass the same layer HTML to preview and export. Seek via `window.seekTo(seconds)`
+  for preview and use `render_html_to_alpha_mov` with the layer's width, height
+  and duration in seconds for capture. Empty plans yield no HTML. Keep generated
+  HTML local since it references bundled GSAP. Persist the plan only.
+- Whole percentages and marked phrases take priority. The optional question pass
+  selects at most one short question only when those yielded no events. It groups
+  up to three adjacent subtitle pages within one scene and respects speaker labels
+  when present. Each page enters on its own timestamp. Approximation and comparison
+  guards are lexical and cannot resolve arbitrary context across pages.
+
 ## Limits
 
-Only a single unsigned whole percentage per line or a directly highlighted phrase is eligible.
-No general chart synthesis, semantic inference, speaker recognition, automatic reservation
-discovery or new timeline controls. The accent is the only cloned style token applied so far.
-The renderer still needs visual review over actual footage for contrast and face collisions.
-Before connecting to normal exports, bind revisions to the source draft, derive occupied
-intervals from the composition, and give preview and export one shared compiled plan.
+This remains a Python experiment. Studio UI, draft storage and the normal export
+route do not invoke it. Missing speaker labels, incomplete sentences, face clearance,
+caption collisions and arbitrary native graphics still require review. No general
+chart synthesis or speaker recognition is implemented here. Only the accent is
+inherited from the cloned style.
 
-Run `python -m pytest -q backend/tests/test_motion_document.py` to cover source binding, empty
-plans, edit validation, repeated scenes, cut boundaries, and both canvas sizes.
+Run `python -m pytest -q backend/tests/test_motion_document.py backend/tests/test_studio_motion.py`
+for timeline, evidence, revision, reservation and replay checks.

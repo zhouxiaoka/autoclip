@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
@@ -22,6 +23,11 @@ from .v11.html_overlay import (
     render_overlay_html,
 )
 from .v11.style_kits import StyleKit
+
+
+@dataclass(frozen=True)
+class QuestionCue(SubtitleCue):
+    pages: tuple[tuple[float, str], ...] = ()
 
 
 class _Record(BaseModel):
@@ -78,7 +84,11 @@ class MotionDocument(_Record):
 
 
 def _fingerprint(cues: tuple[SubtitleCue, ...]) -> str:
-    rows = [(c.start, c.end, c.text, c.secondary_text, c.highlights) for c in cues]
+    # Preserve the v1 digest for existing single-page drafts.
+    rows = []
+    for c in cues:
+        row = (c.start, c.end, c.text, c.secondary_text, c.highlights)
+        rows.append((*row, c.pages) if isinstance(c, QuestionCue) else row)
     return hashlib.sha256(json.dumps(rows, allow_nan=False).encode()).hexdigest()
 
 
@@ -86,10 +96,24 @@ def _percentage(text: str) -> int | None:
     # v11 rounds its counter. Avoid decimals, signs, ranges and comparisons
     # across unrelated quantities. A quote can still carry the original text.
     tokens = re.findall(r"[0-9]+", text)
-    if len(tokens) != 1:
+    if len(tokens) != 1 or re.search(r"[?？]", text):
         return None
     match = re.search(r"(?<![0-9.,+−–—-])(100|[1-9]?[0-9])[%％]", text)
     if not match or re.search(r"[+−–—-]\s*$", text[: match.start()]):
+        return None
+    # Never turn a bound, estimate or change of sign into a point estimate.
+    if re.search(
+        r"[<>≤≥≈~～±≃≳≲]|"
+        r"\b(over|under|above|below|about|around|roughly|nearly|almost|approximately|"
+        r"more than|less than|at least|at most|up to|plus|minus|circa|approx\.?)\s*$|"
+        r"(约|大约|将近|接近|超过|超|低于|高于|不足|至多|至少|不满|不到|大概|近|负)\s*$",
+        text[: match.start()].rstrip(),
+        re.IGNORECASE,
+    ) or re.match(
+        r"\s*(?:[+–—-]|以上|以下|左右|上下|多|or (?:more|less)\b)",
+        text[match.end() :],
+        re.IGNORECASE,
+    ):
         return None
     return int(match[1])
 
@@ -114,6 +138,8 @@ def _beat(event: Event, cue: SubtitleCue) -> OverlayBeat:
         }
     else:
         payload = {"quote": text}
+        if isinstance(cue, QuestionCue):
+            payload["quote_pages"] = cue.pages
     return OverlayBeat(
         beat_id=f"cue_{event.cue_index}",
         kind=event.kind,
@@ -123,6 +149,16 @@ def _beat(event: Event, cue: SubtitleCue) -> OverlayBeat:
         kicker="",
         payload=payload,
     )
+
+
+def _dwell(beat: OverlayBeat) -> float:
+    minimum = compute_min_dwell_sec(beat)
+    pages = beat.payload.get("quote_pages")
+    if pages:
+        # Allow time to read the last page after it is actually revealed.
+        start, text = pages[-1]
+        minimum = max(minimum, start - beat.start + 1.0 + len(text) * 0.04)
+    return minimum
 
 
 def plan_motion(
@@ -144,14 +180,14 @@ def plan_motion(
         text = cue.text.strip()
         if not text or len(text) > 48:
             continue
-        if _percentage(text) is not None:
+        if not isinstance(cue, QuestionCue) and _percentage(text) is not None:
             kind = "kpi_counter"
         elif any(h.strip() and h in text for h in cue.highlights):
             kind = "kinetic_quote"
         else:
             continue
         event = Event(cue_index=index, kind=kind, start_ms=start, end_ms=end)
-        dwell = round(1000 * compute_min_dwell_sec(_beat(event, cue)))
+        dwell = math.ceil(1000 * _dwell(_beat(event, cue)))
         # Leave 1 ms for float conversion at the v11 seconds boundary.
         stop = max(end, start + dwell)
         if stop / 1000 - start / 1000 < dwell / 1000:
@@ -188,7 +224,7 @@ def compile_motion(
         if not event.enabled:
             continue
         beat = _beat(event, cues[event.cue_index])
-        if beat.end - beat.start < compute_min_dwell_sec(beat):
+        if beat.end - beat.start < _dwell(beat):
             raise ValueError("Insufficient reading time")
         beats.append(beat)
     return tuple(beats)
