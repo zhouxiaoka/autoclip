@@ -135,3 +135,76 @@ def test_edit_copy_route(tmp_path, monkeypatch):
         assert response.status_code == 200
         assert response.json()["status"] == "ready"
         assert response.json()["template_id"] != original
+
+
+def test_concurrent_revert_cannot_pop_initial_revision(tmp_path, monkeypatch):
+    """Concurrent Undo calls on a 2-revision job must never pop the initial revision."""
+    from backend.core.failure_codes import UserFacingError
+
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
+    job = cloner.start_clone_job(
+        prompt_hint="base",
+        sync_run=True,
+        render_preview=False,
+        vision_caller=lambda _: {"caption_px": 60, "accent_color": "#FFE548"},
+    )
+    cloner.refine_clone_job(
+        job["job_id"],
+        variable_overrides={"accent_color": "#1122FF"},
+        render_preview=False,
+    )
+
+    real_synth = cloner.synthesize_template_dir
+    entered = {"done": False}
+
+    def racy_synth(tid, bp, dest):
+        res = real_synth(tid, bp, dest)
+        if not entered["done"]:
+            entered["done"] = True
+            # Simulate a concurrent Undo completing before this call reaches the commit lock.
+            cloner.revert_clone_job(job["job_id"], render_preview=False)
+        return res
+
+    monkeypatch.setattr(cloner, "synthesize_template_dir", racy_synth)
+    with pytest.raises(UserFacingError):
+        cloner.revert_clone_job(job["job_id"], render_preview=False)
+
+    after = cloner.get_clone_job(job["job_id"])
+    assert after["revision"] == 1
+    assert after["blueprint"]["accent_color"] == "#FFE548"
+
+
+def test_save_clone_job_uses_staging_and_cleans_up_on_copy_failure(tmp_path, monkeypatch):
+    """Mid-copy failure during save must clean up staging without leaving a partial final_dir, allowing retry."""
+    from pathlib import Path
+
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
+    user_root = tmp_path / "user_templates"
+    job = cloner.start_clone_job(
+        prompt_hint="atomic save",
+        sync_run=True,
+        render_preview=False,
+        vision_caller=lambda _: {"name_en": "Atomic Save"},
+    )
+
+    real_copytree = cloner.shutil.copytree
+    attempts = {"n": 0}
+
+    def flaky_copytree(src, dst, *args, **kwargs):
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            Path(dst).mkdir(parents=True, exist_ok=True)
+            (Path(dst) / "partial.tmp").write_text("partial", encoding="utf-8")
+            raise OSError("simulated disk full")
+        return real_copytree(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(cloner.shutil, "copytree", flaky_copytree)
+    with pytest.raises(OSError, match="simulated disk full"):
+        cloner.save_clone_job(job["job_id"], user_root=user_root)
+
+    # Neither final_dir nor staging dir should remain after failure
+    assert list(user_root.iterdir()) == []
+
+    # Retry succeeds cleanly once disk space is freed
+    saved = cloner.save_clone_job(job["job_id"], user_root=user_root)
+    assert (user_root / saved["installed"] / "template.yaml").is_file()
