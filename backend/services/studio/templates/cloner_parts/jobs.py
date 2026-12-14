@@ -212,7 +212,9 @@ def revert_clone_job(job_id: str, *, render_preview: bool = True) -> dict[str, A
         st = cl._jobs.get(job_id)
         if not st or len(st.get('revisions') or []) <= 1:
             raise UserFacingError('没有可撤销的上一版本')
-        prev = st['revisions'][-2].blueprint()
+        expected_len = len(st['revisions'])
+        expected_doc = st['revisions'][-2]
+        prev = expected_doc.blueprint()
         tid = st['template_id']
 
     jdir = cl._job_dir(job_id)
@@ -223,12 +225,16 @@ def revert_clone_job(job_id: str, *, render_preview: bool = True) -> dict[str, A
         cl.render_clone_preview(tpl_dir, tid, lang='en')
 
     with cl._jobs_lock:
-        st['revisions'].pop()
-        st['revision'] = len(st['revisions'])
-        rev = st['revision']
-        st['preview_zh_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview.mp4?r={rev}'
-        st['preview_en_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview_en.mp4?r={rev}'
-        st['poster_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/poster.webp?r={rev}'
+        cur_st = cl._jobs.get(job_id)
+        revs = (cur_st or {}).get('revisions') or []
+        if len(revs) != expected_len or len(revs) <= 1 or revs[-2] is not expected_doc:
+            raise UserFacingError('版本历史已变更，请重试撤销')
+        revs.pop()
+        cur_st['revision'] = len(revs)
+        rev = cur_st['revision']
+        cur_st['preview_zh_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview.mp4?r={rev}'
+        cur_st['preview_en_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview_en.mp4?r={rev}'
+        cur_st['poster_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/poster.webp?r={rev}'
     return cl.get_clone_job(job_id)
 
 
@@ -261,13 +267,23 @@ def save_clone_job(
     target_root = user_root if user_root is not None else cl.registry.user_templates_root()
     target_root.mkdir(parents=True, exist_ok=True)
     final_dir = target_root / tid
+    if final_dir.exists():
+        raise UserFacingError('模板已存在，请重新创建副本')
+    stage_dir = target_root / f'.{tid}.staging-{uuid.uuid4().hex[:8]}'
     try:
-        cl.shutil.copytree(src_tpl, final_dir)
+        cl.shutil.copytree(src_tpl, stage_dir)
+        # Remove secondary _en previews from final installed folder
+        for extra in ('preview_en.mp4', 'preview_en.webm', 'poster_en.webp'):
+            (stage_dir / 'preview' / extra).unlink(missing_ok=True)
+        if final_dir.exists():
+            raise FileExistsError(final_dir)
+        cl.os.rename(stage_dir, final_dir)
     except FileExistsError as exc:
+        cl.shutil.rmtree(stage_dir, ignore_errors=True)
         raise UserFacingError('模板已存在，请重新创建副本') from exc
-    # Remove secondary _en previews from final installed folder
-    for extra in ('preview_en.mp4', 'preview_en.webm', 'poster_en.webp'):
-        (final_dir / 'preview' / extra).unlink(missing_ok=True)
+    except Exception:
+        cl.shutil.rmtree(stage_dir, ignore_errors=True)
+        raise
 
     cl.shutil.rmtree(jdir, ignore_errors=True)
     with cl._jobs_lock:
