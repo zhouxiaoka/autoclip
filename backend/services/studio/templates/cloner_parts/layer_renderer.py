@@ -3,7 +3,14 @@
 LAYER_JS = r"""
     var heading = CFG.spec.motion.heading_ms;
     var visible = !heading || (t*1000 >= heading[0] && t*1000 < heading[1]);
-    var layers = visible ? (CFG.layers || []) : [];
+    var kicker = CFG.spec.motion.kicker_ms;
+    var showKicker = kicker ? t*1000 >= kicker[0] && t*1000 < kicker[1] : visible;
+    // Overlapping headings share a fixed layout even when their entrances
+    // are staggered. Reserve both boxes but paint only active layers.
+    var overlap = kicker && (!heading || (heading[0] < kicker[1] && kicker[0] < heading[1]));
+    function activeLayer(layer) { return layer.role === 'kicker' ? showKicker : visible; }
+    var layers = overlap && (visible || showKicker) ? (CFG.layers || []) :
+      (CFG.layers || []).filter(activeLayer);
     if (!visible) topText = '';
     var alignCaption = CFG.spec.geometry.align;
     var hasTitle = layers.some(function(l) { return l.role === 'title'; });
@@ -91,6 +98,7 @@ LAYER_JS = r"""
       }
       if (y == null) return;
       occupied.push([y-pad,y+pad]);
+      if (!activeLayer(l)) return;
       var x = W * (l.align === 'center' ? 0.5 : l.align === 'left' ? margin : 1-margin);
       var align = l.align === 'center' ? 'middle' : l.align === 'left' ? 'start' : 'end';
       rows.forEach(function(content,i) {

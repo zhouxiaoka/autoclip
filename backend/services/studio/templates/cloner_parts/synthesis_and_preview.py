@@ -270,8 +270,8 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
   var esc = window.ACTemplate.esc;
   var M = window.ACMotion;
 
-  function measureW(text, sz, weight, family) {{
-    mctx.font = (CFG.spec.font.italic ? 'italic ' : '') + (weight || 800) + ' ' + sz + 'px ' + (family || CFG.fontFamily);
+  function measureW(text, sz, weight, family, italic) {{
+    mctx.font = ((italic == null ? CFG.spec.font.italic : italic) ? 'italic ' : '') + (weight || 800) + ' ' + sz + 'px ' + (family || CFG.fontFamily);
     return Math.max(1, mctx.measureText(text).width);
   }}
 

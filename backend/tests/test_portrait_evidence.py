@@ -95,12 +95,13 @@ def test_focus_family_and_transient_title_render_independently(tmp_path):
 
     from backend.services.studio.templates import cloner
 
-    bp = cloner.StyleBlueprint(layers=[{"role": "title", "y": 0.2}])
+    bp = cloner.StyleBlueprint(layers=[{"role": "title", "y": 0.2}, {"role": "kicker", "y": 0.2}])
     spec = bp.resolved_caption_spec()
     spec = spec.model_copy(
         update={
             "motion": spec.motion.model_copy(
-                update={"heading_ms": (200, 900), "focus_font": "serif"}
+                update={"heading_ms": (200, 900), "kicker_ms": (0, 700), "focus_font": "serif",
+                        "focus_weight": 500, "focus_italic": True, "focus_pop_ms": 200}
             )
         }
     )
@@ -111,12 +112,72 @@ def test_focus_family_and_transient_title_render_independently(tmp_path):
     const ctx={document:{getElementById:()=>({}),createElement:()=>({getContext:()=>({measureText:s=>({width:20*s.length})})})}};
     ctx.window=ctx;
     for(const f of ['ac-template-sdk.js','template.js'])vm.runInNewContext(fs.readFileSync(f,'utf8'),ctx);
-    ctx.setData({audience_language:'en',title_lines:['Opening'],moments:[{t0:0,t1:2,zh:[{s:'Clear voice'}],
+    ctx.setData({audience_language:'en',title_lines:['Opening'],kicker:'Notes',moments:[{t0:0,t1:2,zh:[{s:'Clear voice'}],
        binding:{chunks:['Clear','voice'],starts:[0,1],spaces:true,focus:1,focus_end:2}}]});
     assert(!ctx.renderFrame(.1).includes('data-slot="title"'));
     assert(ctx.renderFrame(.4).includes('data-slot="title"'));
+    const label=t=>ctx.renderFrame(t).match(/data-slot="kicker"[^>]* y="([^"]+)"/)[1];
+    assert.equal(label(.1),label(.4));
+    assert(!ctx.renderFrame(.7).includes('data-slot="kicker"'));
+    assert(ctx.renderFrame(1.1).includes('1.140'));
     const end=ctx.renderFrame(1.3);
+    assert(end.match(/Georgia,Songti SC,serif" font-style="italic"[^>]*font-weight="500"/));
     assert(!end.includes('data-slot="title"'));
     assert.equal(end.split('Georgia,Songti SC,serif').length,2);
     """
     subprocess.run(["node", "-e", js], cwd=dest, check=True)
+
+
+def test_independent_kinetic_type():
+    events = type_events(dict(heading_window=[0, 19], kicker_window=[8, 28],
+                              focus_weight=800, focus_italic=True, focus_frames=[2, 4],
+                              focus_pops=[dict(start=3, settled=5), dict(start=20, settled=22)]))
+    assert events == dict(heading_ms=(0, 2000), kicker_ms=(800, 2900),
+                          focus_weight=800, focus_italic=True, focus_pop_ms=200)
+    assert not type_events(dict(kicker_window=[2, 59], focus_weight=900, focus_frames=[2, 2]))
+    assert not type_events(dict(focus_weight=True, focus_italic="false", focus_frames=[1, 3],
+                                focus_pops=[dict(start=1, settled=3)]))
+
+
+def test_confirmed_short_final_reply():
+    from backend.services.studio.framing_parts.speaker_tracking import frame_observed
+    samples = [dict(offset=i*.5, t=i*.5, turned=[], wide=[], frontal=[
+        dict(x=.25, w=.12, motion=30 if i < 6 else 0, score=1),
+        dict(x=.75, w=.12, motion=30 if i >= 6 else 0, score=1)]) for i in range(8)]
+    points = frame_observed(samples, 0, 4, .316, [], {})
+    assert points[0]['crop_x'] < .4 and points[-1]['crop_x'] > .6
+    assert points[-1]['start'] == 3
+
+
+def test_voiced_consensus_ignores_one_listener_burst():
+    from backend.services.studio.framing_parts.speaker_tracking import frame_observed
+    rows = [dict(offset=i*.5, t=i*.5, voice=.9, turned=[], wide=[], frontal=[
+        dict(x=.25, w=.1, motion=a, score=.95), dict(x=.75, w=.1, motion=b, score=.95)])
+        for i, (a, b) in enumerate([(4, 15), (5, 3), (6, 5), (9, 4), (8, 6)])]
+    track = frame_observed(rows, 0, 3, .316, [], {})
+    assert len(track) == 1 and track[0]["crop_x"] < .4
+
+
+def test_group_requires_repeated_isolated_speech():
+    from backend.services.studio.framing_parts.speaker_tracking import frame_observed
+    rows = [dict(offset=i, t=i, voice=.95, turned=[], wide=[], frontal=[
+        dict(x=x, w=.13, motion=motion, score=.95)
+        for x, motion in zip((.15, .5, .85), (0, 0, 7))]) for i in range(4)]
+    assert frame_observed(rows, 0, 4, .316, [], {})[0]["crop_x"] > .7
+    for row in rows:
+        row["frontal"][1]["motion"] = 6
+    assert frame_observed(rows, 0, 4, .316, [], {})[0]["mode"] == "fit"
+
+
+def test_background_mouth_motion_cannot_select_a_permanent_closeup():
+    from backend.services.studio.framing_parts.speaker_tracking import frame_observed
+    samples = [dict(offset=i*.5, t=i*.5, voice=voice, turned=[], wide=[], frontal=[
+        dict(x=.25, w=.12, motion=5, score=.94),
+        dict(x=.75, w=.12, motion=14, score=.94)])
+        for i, voice in enumerate([.9]*5 + [.15]*4 + [.95]*6)]
+    assert frame_observed(samples, 0, 8, .316, [], {}) == [
+        {"start": 0, "mode": "fit", "crop_x": .5}]
+    for s in samples:
+        if s["voice"] < .5:
+            s["frontal"][1]["motion"] = 0
+    assert frame_observed(samples, 0, 8, .316, [], {})[0]["crop_x"] > .6

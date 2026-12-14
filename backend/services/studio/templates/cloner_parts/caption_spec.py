@@ -84,7 +84,12 @@ class CaptionMotionSpec(BaseModel):
     heading_ms: tuple[int, int] | None = None
     focus_font: Literal["serif", "sans", "mono"] | None = None
 
-    @field_validator("heading_ms")
+    kicker_ms: tuple[int, int] | None = None
+    focus_weight: int | None = Field(default=None, ge=100, le=900)
+    focus_italic: bool | None = None
+    focus_pop_ms: int = Field(default=0, ge=0, le=400)
+
+    @field_validator("heading_ms", "kicker_ms")
     @classmethod
     def check_heading(cls, value):
         if value is not None and not 0 <= value[0] < value[1] <= 6000:

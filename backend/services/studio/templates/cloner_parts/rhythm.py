@@ -282,23 +282,27 @@ def type_events(rhythm):
     data = {}
     if not isinstance(rhythm, dict):
         return data
-    window = rhythm.get("heading_window")
-    if (
-        isinstance(window, list)
-        and len(window) == 2
-        and all(type(x) is int for x in window)
-    ):
-        first, last = window
-        if 0 <= first <= last - 5 and last <= 55:
-            data["heading_ms"] = (100 * first, 100 * (last + 1))
+    for role in ("heading", "kicker"):
+        window = rhythm.get(role + "_window")
+        if (isinstance(window, list) and len(window) == 2
+                and all(type(x) is int for x in window)):
+            first, last = window
+            if 0 <= first <= last - 5 and last <= 55:
+                data[role + "_ms"] = (100 * first, 100 * (last + 1))
     frames = rhythm.get("focus_frames")
-    family = rhythm.get("focus_font")
-    if (
-        family in ("sans", "mono", "serif")
-        and isinstance(frames, list)
-        and len({x for x in frames if type(x) is int and 1 <= x <= 5}) >= 2
-    ):
-        data["focus_font"] = family
+    if isinstance(frames, list) and len({x for x in frames if type(x) is int and 1 <= x <= 5}) >= 2:
+        family = rhythm.get("focus_font")
+        if family in ("sans", "mono", "serif"):
+            data["focus_font"] = family
+        weight = rhythm.get("focus_weight")
+        if type(weight) is int and 100 <= weight <= 900:
+            data["focus_weight"] = weight
+        if type(rhythm.get("focus_italic")) is bool:
+            data["focus_italic"] = rhythm["focus_italic"]
+        pops = _events(rhythm.get("focus_pops"), "start", "settled", 1, 4)
+        durations = [duration for duration, _ in pops]
+        if len(durations) >= 2 and max(durations) - min(durations) <= 1:
+            data["focus_pop_ms"] = round(100 * median(durations))
     return data
 
 

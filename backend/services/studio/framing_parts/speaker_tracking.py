@@ -324,6 +324,9 @@ def _stabilize(samples: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "offset": sample["offset"], "t": sample["t"], "frontal": [], "turned": [],
         "wide": [dict(face) for face in (sample.get("wide") or [])],
     } for sample in samples]
+    for row, sample in zip(rebuilt, samples):
+        if "voice" in sample:
+            row["voice"] = sample["voice"]
     for cluster in clusters:
         hits = {index for index, _kind, _face in cluster["members"]}
         if len(hits) < 2:
@@ -534,12 +537,98 @@ def _shot_has_subject(samples: list[dict[str, Any]], dominant: float | None) -> 
     return False
 
 
+def _unreliable_closeup(samples, point, fraction):
+    """Veto a whole-shot close-up when mouth movement is unrelated to speech.
+
+    Compare the same seat during speech and pauses. WebRTC suppresses motion
+    in silent windows, so use only partially voiced windows as controls. Never
+    infer that the other person must be speaking from this negative evidence.
+    """
+    center = point["crop_x"] * (1 - fraction) + fraction / 2
+    speech, pauses = [], []
+    for sample in samples:
+        voice = sample.get("voice")
+        faces = (sample.get("frontal") or []) + (sample.get("turned") or [])
+        if voice is None or len(faces) != 2 or sample.get("wide") or _fits(faces, fraction):
+            continue
+        subject, other = sorted(faces, key=lambda face: abs(face["x"] - center))
+        if abs(subject["x"] - center) > CLUSTER_RADIUS:
+            continue
+        if .08 <= voice < .4:
+            pauses.append(subject["motion"])
+        elif voice >= .6:
+            speech.append((subject["motion"], other["motion"]))
+    if len(pauses) < 4 or len(speech) < 4:
+        return False
+    baseline = statistics.median(pauses)
+    return (baseline >= MOTION_THRESHOLD
+            and baseline >= statistics.median(x for x, _ in speech)
+            and sum(y >= MOTION_THRESHOLD for _, y in speech) >= 2)
+
+
+def _voiced_consensus(samples, votes, fraction):
+    """Resolve a continuous voiced run by persistence, not peak lip movement.
+
+    Split on gaps, camera motion or a change in seating. A silent audience can
+    share a shot with a speaker, but multiple active faces require a wide view.
+    """
+    def resolve(rows):
+        if len(rows) < 3:
+            return
+        tracks = list(zip(*(faces for _, faces in rows)))
+        motion = [[f["motion"] for f in track] for track in tracks]
+        if len(tracks) == 2:
+            if samples[rows[-1][0]]["offset"] - samples[rows[0][0]]["offset"] > .65 * (len(rows)-1):
+                return
+            # Require a sustained advantage, or continuous articulation against
+            # isolated reactions. Two successive silent beats permit a handoff.
+            for side in (0, 1):
+                a, b = motion[side], motion[1-side]
+                wins = [x > y and x >= MOTION_THRESHOLD for x, y in zip(a, b)]
+                if any(x < 2 and y < 2 for x, y in itertools.pairwise(a)):
+                    continue
+                if (sum(wins) * 3 >= 2 * len(a) and max(b) < MOTION_THRESHOLD
+                        or sum(wins) >= .75 * len(a)
+                        or (min(a) >= 2 and max(a) >= MOTION_THRESHOLD and
+                            sum(x >= MOTION_THRESHOLD for x in b) <= len(a) / 2)):
+                    break
+            else:
+                return
+        else:
+            candidates = [i for i, values in enumerate(motion)
+                          if sum(x >= MOTION_THRESHOLD for x in values) >= max(3, len(rows)/2)]
+            if len(candidates) != 1:
+                return
+            side = candidates[0]
+            if any(max(m) >= MOTION_THRESHOLD for i, m in enumerate(motion) if i != side):
+                return
+        for i, faces in rows:
+            votes[i] = (samples[i]["offset"], faces[side])
+
+    rows = []
+    for i, sample in enumerate(samples):
+        faces = sorted(sample.get("frontal") or [], key=lambda face: face["x"])
+        valid = (sample.get("voice", 0) >= .6 and len(faces) in (2, 3)
+                 and not sample.get("turned") and not sample.get("wide") and not _fits(faces, fraction)
+                 and all(f.get("score", 1) >= MIN_SCORE and f["w"] <= fraction for f in faces))
+        if rows and (not valid or len(rows[-1][1]) != len(faces)
+                     or sample["offset"] - samples[i-1]["offset"] > 1.1
+                     or any(abs(a["x"] - b["x"]) > CLUSTER_RADIUS
+                            for a, b in zip(rows[-1][1], faces))):
+            resolve(rows)
+            rows = []
+        if valid:
+            rows.append((i, faces))
+    resolve(rows)
+
+
 def _steady_pair(samples, votes, fraction):
     """Only hold a well separated, continuously visible pair within this shot.
 
     Require two consecutive mouth-motion wins to change sides. An ambiguous look
     may borrow a nearby confirmed vote, but never across an occlusion or group.
     """
+    switches = set()
     side = previous = last = None
     run_start = 0
     for i, sample in enumerate(samples):
@@ -558,10 +647,21 @@ def _steady_pair(samples, votes, fraction):
             run_start = i
         x = _unique_talker(faces, fraction)
         winner = None if x is None else int(x == faces[1]["x"])
+        # A quiet onset counts only in retrospect: the other mouth must have
+        # stopped, and the next voiced sample must strongly confirm the reply.
+        if (side is not None and winner is not None and winner != side
+                and previous is None and i > run_start and at - samples[i-1]["offset"] <= .6
+                and min(sample.get("voice", 0), samples[i-1].get("voice", 0)) >= .6
+                and faces[winner]["motion"] >= 2*MOTION_THRESHOLD):
+            prior = sorted(samples[i-1]["frontal"], key=lambda face: face["x"])
+            if prior[side]["motion"] < 1 and prior[winner]["motion"] >= 1.5:
+                previous = winner
         if winner is not None and winner == previous:
             if i == run_start + 2 and votes[run_start][1] is None:
                 intro = sorted(samples[run_start]["frontal"], key=lambda face: face["x"])
                 votes[run_start] = (votes[run_start][0], intro[winner])
+            if side is not None and side != winner and at - samples[i-1]["offset"] <= .6:
+                switches.add(round(samples[i-1]["offset"], 2))
             side = winner
             prior = sorted(samples[i-1]["frontal"], key=lambda face: face["x"])
             votes[i-1] = (votes[i-1][0], prior[side])
@@ -573,6 +673,7 @@ def _steady_pair(samples, votes, fraction):
             else:
                 side = last = None
         previous = winner
+    return switches
 
 
 def frame_observed(samples: list[dict[str, Any]], shot_start: float, shot_length: float, fraction: float,
@@ -589,10 +690,26 @@ def frame_observed(samples: list[dict[str, Any]], shot_start: float, shot_length
     if not samples or not _shot_has_subject(samples, dominant):
         return [{"start": round(shot_start, 2), "crop_x": .5, "mode": "fit"}]
     votes = [(float(sample["offset"]), _track_face(sample, binding, cues, fraction, dominant)) for sample in samples]
+    switches = set()
     if not binding and fraction < 0.5:
-        _steady_pair(samples, votes, fraction)
+        switches = _steady_pair(samples, votes, fraction)
+        _voiced_consensus(samples, votes, fraction)
     points = _points_from_votes(votes, shot_start, shot_length, fraction)
-    track = _with_ease(_steady(_absorb_short(points, shot_start, shot_length)))
+    # A confirmed reply at a cut need not meet the minimum for an interior
+    # edit. Keep the minimum everywhere else to avoid camera ping-pong.
+    tail = None
+    if len(points) > 1:
+        offset = round(points[-1]["start"] - shot_start, 2)
+        if (offset in switches and .8 <= shot_length - offset < MIN_SEGMENT
+                and points[-1]["mode"] == points[-2]["mode"] == "crop"
+                and points[-1]["start"] - points[-2]["start"] >= MIN_SEGMENT):
+            tail = points.pop()
+            shot_length = offset
+    stable = _absorb_short(points, shot_start, shot_length)
+    track = _with_ease(_steady(stable + ([tail] if tail else [])))
+    if (not binding and fraction < .5 and len(track) == 1 and track[0]["mode"] == "crop"
+            and _unreliable_closeup(samples, track[0], fraction)):
+        return [{"start": round(shot_start, 2), "crop_x": .5, "mode": "fit"}]
     # A pan between disjoint windows briefly shows neither guest.
     for prev, curr in itertools.pairwise(track):
         if abs(prev["crop_x"] - curr["crop_x"]) * (1 - fraction) >= fraction:

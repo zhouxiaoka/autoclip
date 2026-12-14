@@ -296,7 +296,13 @@ cutoff from the strip ending. Exclude channel marks, scene text and dialogue.
 If the reference repeatedly changes type family WITHIN dialogue, also report
 "focus_font":"serif"|"sans"|"mono" and "focus_frames":[...] in rhythm, using
 distinct 1-based still numbers (1-5) showing that contrasting family on emphasis.
-Only for at least two different lines. Omit both fields if uncertain."""
+Also use focus_frames for a repeated weight or italic contrast without family change.
+Report only changed properties: focus_weight (100-900), focus_italic (boolean).
+For a bounce ONLY on emphasized words give focus_pops as start/settled pairs like
+pops, with two distinct observed pulses. Do not double count in pops.
+Only for at least two different lines. Omit if uncertain.
+For a separately timed kicker label use kicker_window under the same constraints
+as heading_window. Never infer it from a dialogue line or copy the source name."""
     for fp in frames[:5 if sheet else 6]:
         b64 = base64.b64encode(fp.read_bytes()).decode('ascii')
         content.append({'type': 'image_url', 'image_url': {'url': f'data:image/jpeg;base64,{b64}'}})
