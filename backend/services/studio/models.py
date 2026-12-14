@@ -122,6 +122,7 @@ class PackagingCue(BaseModel):
     source_page_id: str | None = Field(default=None, max_length=64, exclude_if=lambda value: value is None)
     emphasis: str = Field(default='', max_length=30)
     speaker: str = Field(default='', max_length=40)
+    emoji: str | None = Field(default=None, max_length=16, exclude_if=lambda value: value is None)
 
     @model_validator(mode='before')
     @classmethod
@@ -223,6 +224,7 @@ class Packaging(BaseModel):
     emphasis: list[PackagingMark] = Field(default_factory=list, max_length=12)
     numbers: list[PackagingNumber] = Field(default_factory=list, max_length=6)
     gloss: list[PackagingGloss] = Field(default_factory=list, max_length=6)
+    auto_emoji: bool = False
 
     @model_validator(mode='after')
     def short_title_lines(self):

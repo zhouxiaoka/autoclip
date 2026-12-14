@@ -276,44 +276,128 @@ def infer_blueprint(
 
 
 def _merge_blueprint_delta(current, delta: dict[str, Any]):
-    """Merge flat or nested caption_spec updates into current StyleBlueprint with one source of truth."""
+    """Field-level diff merge for flat and nested caption_spec deltas with one source of truth.
+
+    Prevents stale full-JSON echo of caption_spec from clobbering changed flat fields,
+    and preserves untouched IR axes (e.g. backdrop, glow.strength) across consecutive refines.
+    """
     cl = _cl()
-    base = current.model_dump()
+    old_bp = current.model_dump()
+    old_spec = current.resolved_caption_spec().model_dump()
+
+    # 1. Identify truly changed nested caption_spec sub-fields relative to old_spec.
+    changed_nested: dict[str, dict[str, Any]] = {}
     if isinstance(delta.get('caption_spec'), dict):
-        cur_spec = current.resolved_caption_spec().model_dump()
-        merged_spec_dict: dict[str, Any] = {}
-        for axis, cur_axis in cur_spec.items():
+        for axis, cur_axis in old_spec.items():
             patch_axis = delta['caption_spec'].get(axis)
             if isinstance(cur_axis, dict) and isinstance(patch_axis, dict):
-                merged_spec_dict[axis] = {**cur_axis, **patch_axis}
-            else:
-                merged_spec_dict[axis] = cur_axis
-        spec = cl.CaptionStyleSpec.model_validate(merged_spec_dict).normalized()
-        merged = {**base, **{k: v for k, v in delta.items() if k != 'caption_spec'}}
-        merged.update({
-            'caption_px': spec.font.size_px,
-            'matched_face': spec.font.family,
-            'caption_script': spec.font.script,
-            'text_color': spec.fill.text_color,
-            'accent_color': spec.fill.accent_color,
-            'uppercase': spec.fill.uppercase,
-            'stroke_px': spec.stroke.width_px,
-            'glow_px': spec.glow.radius_px if spec.glow.enabled else 0,
-            'caption_y': spec.geometry.anchor_y,
-            'caption_width': spec.geometry.max_width_ratio,
-            'caption_rows': spec.geometry.max_rows,
-            'tilt_deg': spec.geometry.tilt_deg,
-            'angle_pattern': list(spec.geometry.angles),
-            'emphasis_scale': spec.motion.emphasis_scale,
-            'caption_spec': spec,
-        })
-        return cl._safe_validate_blueprint(merged)
+                diff_axis = {k: v for k, v in patch_axis.items() if k in cur_axis and v != cur_axis.get(k)}
+                if diff_axis:
+                    changed_nested[axis] = diff_axis
 
-    base.pop('caption_spec', None)
-    merged = {**base, **delta}
-    merged.pop('caption_spec', None)
-    bp = cl._safe_validate_blueprint(merged)
-    return bp.model_copy(update={'caption_spec': bp.resolved_caption_spec()})
+    # 2. Identify truly changed flat fields relative to old_bp.
+    changed_flat = {
+        k: v for k, v in delta.items() if k != 'caption_spec' and v != old_bp.get(k)
+    }
+
+    # 3. Start from old_spec, overlay changed nested fields, then overlay changed flat fields.
+    new_spec: dict[str, dict[str, Any]] = {axis: dict(vals) for axis, vals in old_spec.items()}
+    for axis, diff_axis in changed_nested.items():
+        new_spec[axis].update(diff_axis)
+
+    if 'caption_px' in changed_flat:
+        new_spec['font']['size_px'] = changed_flat['caption_px']
+    if 'matched_face' in changed_flat:
+        new_spec['font']['family'] = changed_flat['matched_face']
+    if 'caption_script' in changed_flat:
+        new_spec['font']['script'] = changed_flat['caption_script']
+    if 'text_color' in changed_flat:
+        new_spec['fill']['text_color'] = changed_flat['text_color']
+    if 'accent_color' in changed_flat:
+        new_spec['fill']['accent_color'] = changed_flat['accent_color']
+        if new_spec['backdrop'].get('mode') in ('line', 'word') and 'color' not in changed_nested.get('backdrop', {}):
+            new_spec['backdrop']['color'] = changed_flat['accent_color']
+    if 'uppercase' in changed_flat:
+        new_spec['fill']['uppercase'] = changed_flat['uppercase']
+    if 'stroke_px' in changed_flat:
+        new_spec['stroke']['width_px'] = changed_flat['stroke_px']
+    if 'glow_px' in changed_flat:
+        gpx = int(changed_flat['glow_px'])
+        new_spec['glow']['radius_px'] = gpx
+        new_spec['glow']['enabled'] = gpx > 0
+        if gpx > 0 and new_spec['glow'].get('strength', 0.0) <= 0.0:
+            new_spec['glow']['strength'] = 1.0
+    if 'caption_y' in changed_flat:
+        new_spec['geometry']['anchor_y'] = changed_flat['caption_y']
+    if 'caption_width' in changed_flat:
+        new_spec['geometry']['max_width_ratio'] = changed_flat['caption_width']
+    if 'caption_rows' in changed_flat:
+        new_spec['geometry']['max_rows'] = changed_flat['caption_rows']
+    if 'tilt_deg' in changed_flat:
+        new_spec['geometry']['tilt_deg'] = changed_flat['tilt_deg']
+        if not new_spec['geometry'].get('angles'):
+            new_spec['geometry']['angle_pattern'] = 'fixed' if changed_flat['tilt_deg'] else 'none'
+    if 'angle_pattern' in changed_flat and isinstance(changed_flat['angle_pattern'], list):
+        angles = [max(-10, min(10, int(a))) for a in changed_flat['angle_pattern'][:6]]
+        new_spec['geometry']['angles'] = angles
+        if angles and any(a != 0 for a in angles):
+            new_spec['geometry']['angle_pattern'] = 'alternating' if len(set(angles)) > 1 else 'fixed'
+        else:
+            new_spec['geometry']['angle_pattern'] = 'none'
+    if 'emphasis_scale' in changed_flat:
+        new_spec['motion']['emphasis_scale'] = changed_flat['emphasis_scale']
+    if 'caption_motion' in changed_flat:
+        entry_map = {
+            'spring_pop': 'pop',
+            'kinetic_slam': 'slam',
+            'blur_in': 'blur_in',
+            'serif_focus': 'fade',
+            'karaoke_pill': 'none',
+        }
+        new_spec['motion']['entry'] = entry_map.get(changed_flat['caption_motion'], new_spec['motion']['entry'])
+    if 'caption_paint' in changed_flat:
+        paint = changed_flat['caption_paint']
+        acc = new_spec['fill']['accent_color']
+        sz = int(new_spec['font']['size_px'])
+        if paint == 'line_box':
+            new_spec['backdrop'].update({'mode': 'line', 'color': acc, 'radius_px': round(sz * 0.2), 'pad_x': 0.20, 'pad_y': 0.06})
+            new_spec['motion']['emphasis_mode'] = 'none'
+        elif paint == 'white_box':
+            new_spec['backdrop'].update({'mode': 'card', 'color': '#FFFFFF', 'radius_px': round(sz * 0.2), 'pad_x': 0.20, 'pad_y': 0.35})
+            new_spec['motion']['emphasis_mode'] = 'none'
+        elif paint == 'black_box':
+            new_spec['backdrop'].update({'mode': 'card', 'color': '#111111', 'radius_px': round(sz * 0.2), 'pad_x': 0.20, 'pad_y': 0.35})
+            new_spec['motion']['emphasis_mode'] = 'none'
+        elif paint == 'word_box':
+            new_spec['backdrop'].update({'mode': 'word', 'color': acc, 'radius_px': 10, 'pad_x': 0.08, 'pad_y': 0.04})
+            new_spec['motion']['emphasis_mode'] = 'word_box'
+        elif paint == 'highlight':
+            new_spec['backdrop'].update({'mode': 'none', 'color': '', 'radius_px': 0})
+            new_spec['motion']['emphasis_mode'] = 'word_color'
+        elif paint == 'plain':
+            new_spec['backdrop'].update({'mode': 'none', 'color': '', 'radius_px': 0})
+            new_spec['motion']['emphasis_mode'] = 'none'
+
+    spec = cl.CaptionStyleSpec.model_validate(new_spec).normalized()
+    merged = {**old_bp, **changed_flat}
+    merged.update({
+        'caption_px': spec.font.size_px,
+        'matched_face': spec.font.family,
+        'caption_script': spec.font.script,
+        'text_color': spec.fill.text_color,
+        'accent_color': spec.fill.accent_color,
+        'uppercase': spec.fill.uppercase,
+        'stroke_px': spec.stroke.width_px,
+        'glow_px': spec.glow.radius_px if spec.glow.enabled else 0,
+        'caption_y': spec.geometry.anchor_y,
+        'caption_width': spec.geometry.max_width_ratio,
+        'caption_rows': spec.geometry.max_rows,
+        'tilt_deg': spec.geometry.tilt_deg,
+        'angle_pattern': list(spec.geometry.angles),
+        'emphasis_scale': spec.motion.emphasis_scale,
+        'caption_spec': spec,
+    })
+    return cl._safe_validate_blueprint(merged)
 
 
 def refine_blueprint_with_instruction(

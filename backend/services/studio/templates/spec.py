@@ -258,8 +258,8 @@ class OverlaySpec(BaseModel):
         if 'subtitle' not in self.slots or 'hook' not in self.slots:
             raise UserFacingError('overlay.slots 必须包含 hook 和 subtitle')
         subtitle = self.slots['subtitle']
-        if isinstance(subtitle, list) or subtitle.max_rows != 2:
-            raise UserFacingError('字幕槽最多 2 行')
+        if isinstance(subtitle, list) or subtitle.max_rows not in (1, 2):
+            raise UserFacingError('字幕槽支持 1 到 2 行')
         for key, value in self.limits.items():
             if not key.isidentifier() or isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise UserFacingError('overlay.limits 只接受数字')

@@ -745,3 +745,133 @@ def test_v3_builder_emits_explicit_and_cooldown_gated_auto_emoji():
     assert emojis[0] == '🎯'
     assert emojis[1] is None
     assert emojis[2] == '💰'
+
+
+def test_v3_single_row_template_registers_saves_reloads_and_renders(tmp_path):
+    """P1-1 (Round 2): Single-row cloned templates (caption_rows=1 -> max_rows=1) must register cleanly."""
+    import subprocess
+
+    bp = cloner.StyleBlueprint(caption_rows=1, caption_px=80, caption_paint='plain', text_color='#00FF88')
+    dest = cloner.synthesize_template_dir('single_row_tpl', bp, tmp_path / 'single_row_tpl')
+    spec = registry.load_folder(dest)
+    assert spec.overlay.slots['subtitle'].max_rows == 1
+    assert spec.canvas.aspects == ['portrait', 'landscape']
+
+    script = """
+    const fs = require('fs'), vm = require('vm'), assert = require('assert');
+    const stage = {};
+    const ctx = {document:{getElementById:()=>stage, createElement:()=>({
+      getContext:()=>({measureText:s=>({width:s.length*24})})
+    })}};
+    ctx.window = ctx;
+    for (const f of ['ac-template-sdk.js', 'template.js'])
+      vm.runInNewContext(fs.readFileSync(f, 'utf8'), ctx);
+    ctx.setData({aspect:'portrait', audience_language:'en', moments:[{t0:0,t1:1,zh:[{s:'Single row only'}]}]});
+    ctx.renderFrame(0.5);
+    assert(stage.innerHTML.includes('Single'));
+    """
+    subprocess.run(['node', '-e', script], cwd=dest, check=True)
+
+
+def test_v3_full_json_refine_with_stale_caption_spec_applies_flat_changes(tmp_path, monkeypatch):
+    """P1-2a (Round 2): Full-JSON LLM echo carrying stale caption_spec must NOT clobber changed flat fields."""
+    monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(tmp_path))
+    user_root = tmp_path / 'templates'
+
+    job = cloner.start_clone_job(
+        prompt_hint='yellow highlight 60px',
+        depth_mode='off',
+        render_preview=False,
+        vision_caller=lambda _c: {'caption_px': 60, 'caption_paint': 'highlight', 'accent_color': '#FFE548'},
+        sync_run=True,
+    )
+    stale_full = dict(job['blueprint'])
+    stale_full.update({'caption_px': 90, 'caption_paint': 'line_box', 'accent_color': '#1122FF'})
+
+    r2 = cloner.refine_clone_job(
+        job['job_id'],
+        instruction='改为 90px 蓝色整行底框',
+        render_preview=False,
+        vision_caller=lambda _c: stale_full,
+    )
+    assert r2['blueprint']['caption_px'] == 90
+    assert r2['blueprint']['caption_spec']['font']['size_px'] == 90
+    assert r2['blueprint']['caption_spec']['backdrop']['mode'] == 'line'
+    assert r2['blueprint']['caption_spec']['backdrop']['color'] == '#1122FF'
+    assert r2['blueprint']['caption_spec']['fill']['accent_color'] == '#1122FF'
+
+    saved = cloner.save_clone_job(job['job_id'], user_root=user_root)
+    js = (user_root / saved['installed'] / 'template.js').read_text(encoding='utf-8')
+    assert '"size_px": 90' in js
+    assert '"mode": "line"' in js
+    assert '#1122FF' in js
+
+
+def test_v3_consecutive_refines_preserve_backdrop_and_glow_strength(tmp_path, monkeypatch):
+    """P1-2b (Round 2): Consecutive refines preserve untouched IR axes (backdrop.mode & glow.strength)."""
+    monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(tmp_path))
+
+    job = cloner.start_clone_job(
+        prompt_hint='base',
+        depth_mode='off',
+        render_preview=False,
+        vision_caller=lambda _c: {'caption_px': 70, 'caption_paint': 'plain', 'accent_color': '#FFE548'},
+        sync_run=True,
+    )
+    # Round 1: set backdrop + glow.strength=0.9 via nested caption_spec
+    r2 = cloner.refine_clone_job(
+        job['job_id'],
+        instruction='加蓝底和0.9强度发光',
+        render_preview=False,
+        vision_caller=lambda _c: {
+            'caption_spec': {
+                'backdrop': {'mode': 'line', 'color': '#1122FF'},
+                'glow': {'enabled': True, 'color': '#00FF88', 'radius_px': 8, 'strength': 0.9},
+            }
+        },
+    )
+    assert r2['blueprint']['caption_spec']['backdrop']['mode'] == 'line'
+    assert r2['blueprint']['caption_spec']['glow']['strength'] == 0.9
+
+    # Round 2: only change accent_color via flat delta -> backdrop.mode and glow.strength must survive
+    r3 = cloner.refine_clone_job(
+        job['job_id'],
+        instruction='强调色改为绿色',
+        render_preview=False,
+        vision_caller=lambda _c: {'accent_color': '#00CC66'},
+    )
+    assert r3['blueprint']['accent_color'] == '#00CC66'
+    assert r3['blueprint']['caption_spec']['backdrop']['mode'] == 'line'
+    assert r3['blueprint']['caption_spec']['glow']['enabled'] is True
+    assert r3['blueprint']['caption_spec']['glow']['strength'] == 0.9
+
+
+def test_v3_draft_model_validate_accepts_cue_emoji_and_packaging_auto_emoji():
+    """P2 (Round 2): Draft.model_validate accepts PackagingCue.emoji and Packaging.auto_emoji without extra_forbidden."""
+    from backend.services.studio import overlay_fill
+    from backend.services.studio.models import Draft
+
+    draft = Draft.model_validate({
+        'id': 'draft-emoji-1',
+        'title': 'Emoji contract test',
+        'aspect': 'portrait',
+        'scenes': [{'id': 's1', 'start': 0.0, 'end': 4.0}],
+        'packaging': {
+            'version': 2,
+            'template': 'editorial',
+            'audience_language': 'en',
+            'title_lines': ['Money talk'],
+            'auto_emoji': True,
+            'cues': [
+                {'start': 0.0, 'end': 1.0, 'text': 'Focus on craft', 'emoji': '🎯'},
+                {'start': 2.5, 'end': 3.5, 'text': 'Earn more money'},
+            ],
+        },
+    })
+    assert draft.packaging is not None
+    assert draft.packaging.auto_emoji is True
+    assert draft.packaging.cues[0].emoji == '🎯'
+
+    fill = overlay_fill.build_fill(draft.packaging, 4.0, fps=30)
+    emojis = [m.get('emoji') for m in fill['moments']]
+    assert emojis == ['🎯', '💰']
