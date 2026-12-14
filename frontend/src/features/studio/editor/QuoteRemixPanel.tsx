@@ -121,7 +121,7 @@ export default function QuoteRemixPanel({
     setError('')
     try {
       copySession.current ??= crypto.randomUUID().replace(/-/g, '')
-      await onCreate(remixDraft(draft, rows, limit), copySession.current)
+      await onCreate(remixDraft(draft, picked, limit), copySession.current)
     } catch {
       setSaving(false)
       setError(t('studio.remix.save_error'))

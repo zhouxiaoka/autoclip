@@ -242,3 +242,19 @@ test('export mode checks the source preview only for an open remix without switc
   assert.equal(open.sourcePreview.version, 'cached')
   assert.equal(useEditorPlayback({ ...options, remixOpen: true, publishJobId: 'done' }).sourcePreview.status, 'idle')
 })
+
+test('saving a remix only persists picked rows and drops unchecked or over-budget rows', () => {
+  const cues = [cue(0, 8, 'first'), cue(8, 16, 'second'), cue(16, 24, 'third')]
+  const initial = quoteRows([{ id: 's1', label: 'a', start: 0, end: 24, evidence: '' }], cues)
+  // Uncheck the first quote; under a 15s limit only the second quote fits and third is skipped.
+  const toggled = arrangeQuotes(initial, 0, 'include')
+  const { picked, skipped } = planRemix(toggled, 15)
+  assert.equal(skipped, 1)
+  const saved = remixDraft(draft, picked, 15)
+  assert.equal(saved.scenes.map(s => s.evidence).join(), 'second')
+  const panelSource = require('node:fs').readFileSync(
+    path.join(__dirname, '../src/features/studio/editor/QuoteRemixPanel.tsx'),
+    'utf8',
+  )
+  assert.match(panelSource, /remixDraft\(\s*draft\s*,\s*picked\s*,\s*limit\s*\)/)
+})
