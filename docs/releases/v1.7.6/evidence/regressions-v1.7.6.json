@@ -1,0 +1,89 @@
+{
+  "version": "1.7.6",
+  "tag": "v1.7.6",
+  "commit": "404646340c8c70f0ef3cbb2d32011d0291eb0c69",
+  "build_run_id": 49358251147,
+  "verified_at": "2026-12-14T19:13:21Z",
+  "regressions": [
+    {
+      "id": "v176-macos-notarization-quarantine-spctl-stapler",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Official Pre-release DMG and APP passed codesign --deep --strict, spctl Notarized Developer ID, and xcrun stapler validate under real com.apple.quarantine without xattr -cr."
+    },
+    {
+      "id": "v176-wave7-75-sqlite-queuepool-507-504-1135-1148",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified Wave 7 and 7.5 SQLite QueuePool hardening, intake HTTP 507 disk space guard, and clean-video export 504 timeout handling on both installed official packages."
+    },
+    {
+      "id": "v176-style-clone-beta-7axis-doc-v2-qwen4max-live-1138-to-1151",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified Style Clone Beta 7-axis CaptionStyleSpec, StyleDocument v2, readiness, and full live DashScope qwen4-max clone/refine/revert/save/edit-copy lifecycle on both official packages."
+    },
+    {
+      "id": "v176-bundled-19-ofl-fonts-sha256-integrity-1140-1141",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified all 19 bundled OFL font and license files match manifest.json SHA-256 checksums inside both installed packages."
+    },
+    {
+      "id": "v176-quote-remix-suggest-fcpxml-highlight-hangul-portrait-1079-1131-1136-1139",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified live HTTP 200 /quote-remix/suggest, FCPXML multi-clip ordering, highlight ordering, Hangul cover rendering, and portrait_layout on both official packages."
+    },
+    {
+      "id": "v176-labs-independent-toggles-and-safe-mode-fail-closed",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified Labs flags default off, safe_mode disables template cloner fail-closed, and independent toggles work cleanly on both platforms."
+    },
+    {
+      "id": "v176-x-private-publish-fail-closed-and-publish-records-carryover",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified HTTP 200 /api/v1/publish/records and fail-closed 4xx guard blocking private X submissions on both official packages."
+    },
+    {
+      "id": "v176-gsap-offline-retired-v8v10-21-languages-and-ts-clean-video",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified bundled gsap.min.js (72214 B), retired v8/v10 engines, 21 output languages, live .ts MPEG-TS import (#1088), and clean-video export (#999) on both platforms."
+    },
+    {
+      "id": "v176-pr976-cv2-isolation-zero-numpy-and-zero-orphans",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified main-process cv2 isolation, zero preinstalled numpy in portable Python 3.13.13, PR #976 clean first-import audit (0/0/0 anomalies), and 0/0 orphans after clean idle close on both platforms."
+    }
+  ]
+}

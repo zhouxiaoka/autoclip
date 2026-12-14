@@ -1,0 +1,20 @@
+{
+  "version": "1.7.6",
+  "tag": "v1.7.6",
+  "commit": "404646340c8c70f0ef3cbb2d32011d0291eb0c69",
+  "build_run_id": 49358251147,
+  "started_at": "2026-12-14T18:54:15Z",
+  "ended_at": "2026-12-14T19:13:21Z",
+  "devices": {
+    "windows-x64": 1,
+    "macos-arm64": 1
+  },
+  "completed_flows": {
+    "windows-x64": 3,
+    "macos-arm64": 4
+  },
+  "telemetry_opt_out_verified": true,
+  "crashes": 0,
+  "orphaned_processes": 0,
+  "summary": "Official Pre-release v1.7.6 packages (build_run_id 49358251147) verified end-to-end on real macOS arm64 (Apple Silicon, notarized & stapled under com.apple.quarantine, 4 real DashScope flows + Style Clone + Quote Remix + .ts + clean-video + 0 anomalies) and Windows x64 (Session 2 live WebView2 UI, 3 real DashScope flows + Style Clone + Quote Remix + .ts + clean-video + 0/0 clean close)."
+}
