@@ -85,7 +85,12 @@ def _extract(frame, bp, entry):
             return None
         work_w, work_h, canvas_scale = grid
         image = image.convert("RGB").resize((work_w, work_h))
-    l, t, r, b = entry["box"]
+    raw_box = entry.get("box")
+    if not isinstance(raw_box, (list, tuple)) or len(raw_box) != 4:
+        return None
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in raw_box):
+        return None
+    l, t, r, b = (float(v) for v in raw_box)
     if not (0 <= l < r <= 1000 and 0 <= t < b <= 1000 and 8 <= b - t <= 160):
         return None
     x = round((l + r) * 0.5 * work_w / 1000.0)

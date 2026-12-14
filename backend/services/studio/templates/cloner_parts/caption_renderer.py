@@ -72,7 +72,7 @@ CAPTION_JS = r"""
       var scale = Math.min(ratio * pop, safeW / Math.max(1, guard)).toFixed(3);
       var rows = split < chunks.length ? [0, split, chunks.length] : [0, chunks.length];
       var bgMode = spec.backdrop.mode;
-      var boxColor = bgMode === 'line' ? accent : (bgMode === 'card' ? spec.backdrop.color : '');
+      var boxColor = bgMode === 'line' ? (spec.backdrop.color || accent) : (bgMode === 'card' ? spec.backdrop.color : '');
       var anchorY = isLandscape ? Math.min(0.88, Math.max(0.50, spec.geometry.anchor_y))
                                 : Math.max(0.56, spec.geometry.anchor_y);
       var centerX = Math.round(W / 2);
@@ -107,10 +107,22 @@ CAPTION_JS = r"""
               (widths[i] + 10) + '" height="' + (size * 1.04) + '" rx="' + (spec.backdrop.radius_px || 10) + '" fill="' + accent + '"/>');
           }
           var ink = pill ? '#14151A' : (emphasisMode === 'word_color' && i === highlight ? accent : spec.fill.text_color);
-          var outline = pill || boxColor || spec.glow.enabled ? 0 : spec.stroke.width_px * 2;
-          var glowAttr = spec.glow.enabled
-            ? ' style="filter:drop-shadow(0 0 ' + spec.glow.radius_px + 'px ' + spec.glow.color + ')"'
-            : '';
+          var outline = pill || boxColor ? 0 : spec.stroke.width_px * 2;
+          var glowAttr = '';
+          if (spec.glow.enabled && spec.glow.radius_px > 0 && spec.glow.strength > 0) {
+            var gc = spec.glow.color || spec.fill.text_color;
+            var gr = parseInt(gc.slice(1, 3), 16); if (isNaN(gr)) gr = 255;
+            var gg = parseInt(gc.slice(3, 5), 16); if (isNaN(gg)) gg = 255;
+            var gb = parseInt(gc.slice(5, 7), 16); if (isNaN(gb)) gb = 255;
+            var alpha = Math.min(1, spec.glow.strength).toFixed(2);
+            var glowRgba = 'rgba(' + gr + ',' + gg + ',' + gb + ',' + alpha + ')';
+            var shadow = 'drop-shadow(0 0 ' + spec.glow.radius_px + 'px ' + glowRgba + ')';
+            if (spec.glow.strength > 1.0) {
+              var outerA = Math.min(1, spec.glow.strength - 1.0).toFixed(2);
+              shadow += ' drop-shadow(0 0 ' + Math.round(spec.glow.radius_px * 1.6) + 'px rgba(' + gr + ',' + gg + ',' + gb + ',' + outerA + '))';
+            }
+            glowAttr = ' style="filter:' + shadow + '"';
+          }
           parts.push('<text x="' + x + '" y="' + (y + size * 0.35) + '" font-family="' + CFG.fontFamily +
             '" font-size="' + sizes[i] + '" font-weight="' + spec.font.weight + '" fill="' + ink +
             '" stroke="' + spec.stroke.color + '" stroke-width="' + outline +

@@ -85,6 +85,7 @@ def _encode_draft(
                     strip_caption_punctuation=draft.strip_caption_punctuation,
                     subtitle_mode=draft.subtitle_mode,
                     caption_appearance=draft.caption_appearance,
+                    canvas_size=(w, h),
                 )
                 if (
                     overlay_job
@@ -104,6 +105,7 @@ def _encode_draft(
                             subtitle_mode=draft.subtitle_mode,
                             caption_appearance=draft.caption_appearance,
                             entry=overlay_spec.overlay.back_entry,
+                            canvas_size=(w, h),
                         )
                         if back_job and back_job.path:
                             back_overlay_path = back_job.path

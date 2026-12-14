@@ -6,6 +6,18 @@ from statistics import median
 from PIL import Image, ImageChops, ImageFilter
 
 
+def parse_normalized_box(raw_box) -> tuple[float, float, float, float] | None:
+    """Validate a 0..1000 normalized [l, t, r, b] box; returns None on malformed input."""
+    if not isinstance(raw_box, (list, tuple)) or len(raw_box) != 4:
+        return None
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in raw_box):
+        return None
+    l, t, r, b = (float(v) for v in raw_box)
+    if not (0.0 <= l < r <= 1000.0 and 0.0 <= t < b <= 1000.0):
+        return None
+    return (l / 1000.0, t / 1000.0, r / 1000.0, b / 1000.0)
+
+
 def _aspect_canvas_width(w: int, h: int) -> float | None:
     if w <= 0 or h <= 0:
         return None
@@ -150,8 +162,38 @@ def _plate_interior_mask(img: Image.Image, bg_hex: str) -> Image.Image:
     return bg_mask.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.MinFilter(15))
 
 
+def _foreground_stroke_mask(crop: Image.Image) -> Image.Image:
+    """Mask pixels near sharp local contrast edges (real letter strokes), excluding flat backgrounds."""
+    gray = crop.convert('L')
+    local_max = gray.filter(ImageFilter.MaxFilter(5))
+    local_min = gray.filter(ImageFilter.MinFilter(5))
+    contrast = ImageChops.subtract(local_max, local_min)
+    return contrast.point(lambda v: 255 if v >= 45 else 0)
+
+
+def _perimeter_bg_median(crop: Image.Image) -> tuple[int, int, int]:
+    w, h = crop.size
+    px = crop.load()
+    rim: list[tuple[int, int, int]] = []
+    for x in range(w):
+        rim.append(px[x, 0])
+        rim.append(px[x, h - 1])
+    for y in range(1, h - 1):
+        rim.append(px[0, y])
+        rim.append(px[w - 1, y])
+    return (
+        round(median(p[0] for p in rim)),
+        round(median(p[1] for p in rim)),
+        round(median(p[2] for p in rim)),
+    )
+
+
 def calibrate_colors(bp, frames, samples=None):
-    """Eyedropper-verify text_color (and line_box accent_color) against real frame pixels."""
+    """Eyedropper-verify text_color (and line_box accent_color) using foreground-isolated pixels.
+
+    Preserves the original color estimate whenever foreground confidence is low
+    (e.g. light text over a similar-tone flat background).
+    """
     text_rgb = _hex_to_rgb(bp.text_color)
     accent_rgb = _hex_to_rgb(bp.accent_color)
     if not text_rgb or not frames:
@@ -160,10 +202,10 @@ def calibrate_colors(bp, frames, samples=None):
     boxes_by_frame: dict[int, tuple[float, float, float, float]] = {}
     if isinstance(samples, list):
         for entry in samples[:6]:
-            if isinstance(entry, dict) and isinstance(entry.get('frame'), int) and isinstance(entry.get('box'), list) and len(entry['box']) == 4:
-                l, t, r, b = entry['box']
-                if 0 <= l < r <= 1000 and 0 <= t < b <= 1000:
-                    boxes_by_frame[entry['frame']] = (l / 1000.0, t / 1000.0, r / 1000.0, b / 1000.0)
+            if isinstance(entry, dict) and isinstance(entry.get('frame'), int):
+                parsed = parse_normalized_box(entry.get('box'))
+                if parsed is not None:
+                    boxes_by_frame[entry['frame']] = parsed
 
     text_hits: list[tuple[int, int, int]] = []
     accent_hits: list[tuple[int, int, int]] = []
@@ -187,18 +229,39 @@ def calibrate_colors(bp, frames, samples=None):
             center = round(bp.caption_y * h)
             region = (w // 10, max(0, center - h // 12), w - w // 10, min(h, center + h // 12))
 
-        plate_mask = None
+        if region[2] - region[0] < 8 or region[3] - region[1] < 8:
+            continue
+
         if bp.caption_paint in ('line_box', 'white_box', 'black_box'):
             bg_hex = {'line_box': bp.accent_color, 'white_box': '#FFFFFF', 'black_box': '#111111'}[bp.caption_paint]
+            bg_rgb = _hex_to_rgb(bg_hex)
             plate_mask = _plate_interior_mask(img, bg_hex)
-
-        sampled_text = _sample_region_colors(img, text_rgb, region, tol=70, mask=plate_mask)
-        if sampled_text is not None:
-            text_hits.append(sampled_text)
-        if bp.caption_paint == 'line_box' and accent_rgb is not None:
-            sampled_bg = _sample_region_colors(img, accent_rgb, region, tol=85)
-            if sampled_bg is not None:
-                accent_hits.append(sampled_bg)
+            sampled_text = _sample_region_colors(img, text_rgb, region, tol=70, mask=plate_mask)
+            if sampled_text is not None and (bg_rgb is None or _color_dist(sampled_text, bg_rgb) >= 35):
+                text_hits.append(sampled_text)
+            if bp.caption_paint == 'line_box' and accent_rgb is not None:
+                sampled_bg = _sample_region_colors(img, accent_rgb, region, tol=85)
+                if sampled_bg is not None:
+                    accent_hits.append(sampled_bg)
+        else:
+            crop = img.crop(region)
+            bg_med = _perimeter_bg_median(crop)
+            stroke_mask = _foreground_stroke_mask(crop)
+            fg_pixels = [
+                px
+                for px, mv in zip(crop.getdata(), stroke_mask.getdata())
+                if mv and _color_dist(px, text_rgb) <= 55 and _color_dist(px, bg_med) >= 28
+            ]
+            total_px = max(1, crop.width * crop.height)
+            # A real subtitle stroke foreground occupies a bounded fraction of the band.
+            if 16 <= len(fg_pixels) <= total_px * 0.45:
+                sampled_text = (
+                    round(median(p[0] for p in fg_pixels)),
+                    round(median(p[1] for p in fg_pixels)),
+                    round(median(p[2] for p in fg_pixels)),
+                )
+                if _color_dist(sampled_text, bg_med) >= 35:
+                    text_hits.append(sampled_text)
 
     updates: dict[str, str] = {}
     if len(text_hits) >= 2:
@@ -207,7 +270,8 @@ def calibrate_colors(bp, frames, samples=None):
             round(median(p[1] for p in text_hits)),
             round(median(p[2] for p in text_hits)),
         )
-        if _color_dist(med_t, text_rgb) >= 6:
+        spread = max(_color_dist(hit, med_t) for hit in text_hits)
+        if spread <= 25 and _color_dist(med_t, text_rgb) >= 6:
             updates['text_color'] = _rgb_to_hex(med_t)
     if len(accent_hits) >= 2 and accent_rgb is not None:
         med_a = (
@@ -215,7 +279,8 @@ def calibrate_colors(bp, frames, samples=None):
             round(median(p[1] for p in accent_hits)),
             round(median(p[2] for p in accent_hits)),
         )
-        if _color_dist(med_a, accent_rgb) >= 6:
+        spread = max(_color_dist(hit, med_a) for hit in accent_hits)
+        if spread <= 25 and _color_dist(med_a, accent_rgb) >= 6:
             updates['accent_color'] = _rgb_to_hex(med_a)
 
     return bp.model_copy(update=updates).normalized() if updates else bp

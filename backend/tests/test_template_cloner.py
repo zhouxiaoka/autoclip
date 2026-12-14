@@ -579,3 +579,169 @@ def test_v3_dual_aspect_landscape_16x9_and_portrait_9x16_rendering(tmp_path):
     assert(stage.innerHTML.includes('translate(540,1574)'));
     """
     subprocess.run(['node', '-e', script], cwd=dest, check=True)
+
+
+def test_v3_landscape_and_portrait_canvas_pass_preflight_and_prepare_overlay(tmp_path, monkeypatch):
+    """P1-1: Cloned template supports both 9:16 portrait and 16:9 landscape without aspect_mismatch downgrade."""
+    from backend.services.studio import packaging_html
+    from backend.services.studio.render_parts.preflight_and_probe import _canvas_matches_frame
+
+    monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(tmp_path))
+    bp = cloner.StyleBlueprint(caption_y=0.78, caption_px=72, caption_paint='line_box', accent_color='#FFCA00')
+    user_root = tmp_path / 'templates'
+    dest = cloner.synthesize_template_dir('dual_export_tpl', bp, user_root / 'dual_export_tpl')
+    spec = registry.load_folder(dest)
+
+    assert 'portrait' in spec.canvas.aspects
+    assert 'landscape' in spec.canvas.aspects
+    assert _canvas_matches_frame(spec, 1080, 1920) is True
+    assert _canvas_matches_frame(spec, 1920, 1080) is True
+
+    # Verify prepare_overlay accepts landscape canvas_size=(1920, 1080) and completes without aspect_mismatch.
+    monkeypatch.setattr(registry, 'user_templates_root', lambda: user_root)
+    monkeypatch.setattr(packaging_html, 'encode_ffv1', lambda holds, out, fps=30, timeout=60: out.write_bytes(b'ffv1'))
+    monkeypatch.setattr(packaging_html, '_cached_overlay_fits', lambda path, frames, fps: path.is_file() and path.stat().st_size > 0)
+
+    async def fake_capture(frame_count, fps):
+        return [{'index': 0, 'hash': 'h0', 'count': frame_count, 'png': b'png'}]
+
+    pkg = {'title_lines': ['Demo'], 'cues': [{'start': 0.0, 'end': 1.5, 'text': 'Landscape test'}]}
+    job = packaging_html.prepare_overlay(
+        'proj-land', 'dual_export_tpl', pkg, 1.5,
+        features={'pkg_templates_v1': True}, capture=fake_capture, canvas_size=(1920, 1080),
+    )
+    assert job.outcome == 'completed'
+    assert job.template == 'dual_export_tpl'
+    assert job.requested_template == 'dual_export_tpl'
+    assert job.downgrade_reason == 'none'
+
+
+def test_v3_refine_instruction_flat_and_nested_deltas_stay_single_source_of_truth(tmp_path, monkeypatch):
+    """P1-2: Natural-language flat deltas and nested caption_spec deltas both update saved template.js and support Undo."""
+    monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(tmp_path))
+    user_root = tmp_path / 'templates'
+
+    job = cloner.start_clone_job(
+        prompt_hint='yellow highlight 60px',
+        depth_mode='off',
+        render_preview=False,
+        vision_caller=lambda _c: {'caption_px': 60, 'caption_paint': 'highlight', 'accent_color': '#FFE548'},
+        sync_run=True,
+    )
+    assert job['blueprint']['caption_px'] == 60
+    assert job['blueprint']['caption_spec']['font']['size_px'] == 60
+
+    # Refine via natural-language instruction returning flat delta only (no caption_spec key)
+    r2 = cloner.refine_clone_job(
+        job['job_id'],
+        instruction='改为 90px 蓝色整行底框',
+        render_preview=False,
+        vision_caller=lambda _c: {'caption_px': 90, 'caption_paint': 'line_box', 'accent_color': '#1122FF'},
+    )
+    assert r2['blueprint']['caption_px'] == 90
+    assert r2['blueprint']['caption_spec']['font']['size_px'] == 90
+    assert r2['blueprint']['caption_spec']['backdrop']['mode'] == 'line'
+    assert r2['blueprint']['caption_spec']['fill']['accent_color'] == '#1122FF'
+
+    # Refine via nested caption_spec delta and verify flat fields sync too
+    r3 = cloner.refine_clone_job(
+        job['job_id'],
+        instruction='字号微调到 84',
+        render_preview=False,
+        vision_caller=lambda _c: {'caption_spec': {'font': {'size_px': 84}}},
+    )
+    assert r3['blueprint']['caption_px'] == 84
+    assert r3['blueprint']['caption_spec']['font']['size_px'] == 84
+
+    # Undo restores rev 2 (90px, line_box, #1122FF)
+    undone = cloner.revert_clone_job(job['job_id'], render_preview=False)
+    assert undone['blueprint']['caption_px'] == 90
+    assert undone['blueprint']['caption_spec']['font']['size_px'] == 90
+
+    # Save and verify persisted template.js matches the refined rev 2 state
+    saved = cloner.save_clone_job(job['job_id'], user_root=user_root)
+    js = (user_root / saved['installed'] / 'template.js').read_text(encoding='utf-8')
+    assert '"size_px": 90' in js
+    assert '"mode": "line"' in js
+    assert '#1122FF' in js
+
+
+def test_v3_color_calibration_ignores_light_gray_bg_and_malformed_boxes(tmp_path):
+    """P1-3 & P2: White text with black outline on #CCCCCC background must NOT calibrate to #CCCCCC;
+    malformed string box coordinates must be safely skipped without TypeError."""
+    from PIL import Image, ImageDraw
+    from backend.services.studio.templates.cloner_parts.geometry import calibrate_colors
+
+    frames = []
+    for i in range(3):
+        im = Image.new('RGB', (360, 640), '#CCCCCC')
+        draw = ImageDraw.Draw(im)
+        # Draw white text bars with black outline on a #CCCCCC gray background
+        for x in range(80, 280, 26):
+            draw.rectangle((x - 2, 468, x + 12, 492), fill='#000000')
+            draw.rectangle((x, 470, x + 10, 490), fill='#FFFFFF')
+        p = tmp_path / f'gray_bg_{i}.png'
+        im.save(p)
+        frames.append(p)
+
+    bp = cloner.StyleBlueprint(caption_paint='plain', caption_y=0.75, text_color='#FFFFFF')
+    calibrated = calibrate_colors(bp, frames, samples=None)
+    assert calibrated.text_color == '#FFFFFF'
+
+    # Malformed string coordinate in letter_samples must not raise TypeError
+    bad_raw = {
+        'caption_px': 64,
+        'caption_y': 0.75,
+        'text_color': '#FFFFFF',
+        'letter_samples': [{'frame': 1, 'line': 'Hello world', 'box': ['120', 300, 450, 600]}],
+    }
+    bp2 = cloner.infer_blueprint(frames=frames, vision_caller=lambda _: bad_raw)
+    assert bp2.text_color == '#FFFFFF'
+
+
+def test_v3_glow_and_stroke_are_orthogonal_with_strength(tmp_path):
+    """P2-1: Glow and stroke render independently, and glow.strength drives drop-shadow alpha/layering."""
+    import subprocess
+
+    spec = cloner.CaptionStyleSpec(
+        stroke=cloner.CaptionStrokeSpec(width_px=6, color='#090909'),
+        glow=cloner.CaptionGlowSpec(enabled=True, color='#00FF88', radius_px=8, strength=1.5),
+    )
+    bp = cloner.StyleBlueprint(vignette_strength=0, caption_paint='plain', stroke_px=6, glow_px=8, caption_spec=spec)
+    dest = cloner.synthesize_template_dir('ortho_glow_stroke', bp, tmp_path / 'ortho_glow_stroke')
+    script = """
+    const fs = require('fs'), vm = require('vm'), assert = require('assert');
+    const stage = {};
+    const ctx = {document:{getElementById:()=>stage, createElement:()=>({
+      getContext:()=>({measureText:s=>({width:s.length*24})})
+    })}};
+    ctx.window = ctx;
+    for (const f of ['ac-template-sdk.js', 'template.js'])
+      vm.runInNewContext(fs.readFileSync(f, 'utf8'), ctx);
+    ctx.setData({audience_language:'en', moments:[{t0:0,t1:1,zh:[{s:'Neon'}]}]});
+    ctx.renderFrame(0.5);
+    assert(stage.innerHTML.includes('stroke-width="12"'), 'stroke must stay orthogonal when glow is enabled');
+    assert(stage.innerHTML.includes('drop-shadow(0 0 8px rgba(0,255,136,1.00))'));
+    assert(stage.innerHTML.includes('drop-shadow(0 0 13px rgba(0,255,136,0.50))'));
+    """
+    subprocess.run(['node', '-e', script], cwd=dest, check=True)
+
+
+def test_v3_builder_emits_explicit_and_cooldown_gated_auto_emoji():
+    """P2-2: overlay_fill.build_fill forwards explicit cue.emoji and generates cooldown-gated semantic auto_emoji."""
+    from backend.services.studio import overlay_fill
+
+    pkg = {
+        'auto_emoji': True,
+        'title_lines': ['Money talk'],
+        'cues': [
+            {'start': 0.0, 'end': 1.0, 'text': 'Focus on craft', 'emoji': '🎯'},
+            {'start': 1.0, 'end': 2.0, 'text': 'Earn more money'},  # within 1.5s cooldown -> skipped
+            {'start': 3.0, 'end': 4.0, 'text': 'Earn more money'},  # after cooldown -> 💰
+        ],
+    }
+    fill = overlay_fill.build_fill(pkg, 4.0, fps=30)
+    emojis = [m.get('emoji') for m in fill['moments']]
+    assert emojis[0] == '🎯'
+    assert emojis[1] is None
+    assert emojis[2] == '💰'

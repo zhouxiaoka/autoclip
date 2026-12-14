@@ -275,6 +275,47 @@ def infer_blueprint(
     return bp
 
 
+def _merge_blueprint_delta(current, delta: dict[str, Any]):
+    """Merge flat or nested caption_spec updates into current StyleBlueprint with one source of truth."""
+    cl = _cl()
+    base = current.model_dump()
+    if isinstance(delta.get('caption_spec'), dict):
+        cur_spec = current.resolved_caption_spec().model_dump()
+        merged_spec_dict: dict[str, Any] = {}
+        for axis, cur_axis in cur_spec.items():
+            patch_axis = delta['caption_spec'].get(axis)
+            if isinstance(cur_axis, dict) and isinstance(patch_axis, dict):
+                merged_spec_dict[axis] = {**cur_axis, **patch_axis}
+            else:
+                merged_spec_dict[axis] = cur_axis
+        spec = cl.CaptionStyleSpec.model_validate(merged_spec_dict).normalized()
+        merged = {**base, **{k: v for k, v in delta.items() if k != 'caption_spec'}}
+        merged.update({
+            'caption_px': spec.font.size_px,
+            'matched_face': spec.font.family,
+            'caption_script': spec.font.script,
+            'text_color': spec.fill.text_color,
+            'accent_color': spec.fill.accent_color,
+            'uppercase': spec.fill.uppercase,
+            'stroke_px': spec.stroke.width_px,
+            'glow_px': spec.glow.radius_px if spec.glow.enabled else 0,
+            'caption_y': spec.geometry.anchor_y,
+            'caption_width': spec.geometry.max_width_ratio,
+            'caption_rows': spec.geometry.max_rows,
+            'tilt_deg': spec.geometry.tilt_deg,
+            'angle_pattern': list(spec.geometry.angles),
+            'emphasis_scale': spec.motion.emphasis_scale,
+            'caption_spec': spec,
+        })
+        return cl._safe_validate_blueprint(merged)
+
+    base.pop('caption_spec', None)
+    merged = {**base, **delta}
+    merged.pop('caption_spec', None)
+    bp = cl._safe_validate_blueprint(merged)
+    return bp.model_copy(update={'caption_spec': bp.resolved_caption_spec()})
+
+
 def refine_blueprint_with_instruction(
     current,
     instruction: str,
@@ -300,8 +341,7 @@ def refine_blueprint_with_instruction(
     try:
         res = caller([{'type': 'text', 'text': prompt}])
         if isinstance(res, dict) and res:
-            merged = {**current.model_dump(), **res}
-            return cl.StyleBlueprint.model_validate(merged).normalized()
+            return _merge_blueprint_delta(current, res)
     except Exception as exc:
         cl.logger.warning('Style refinement LLM failed, applying local heuristic fallback: %s', exc)
 
@@ -327,4 +367,4 @@ def refine_blueprint_with_instruction(
         upd['depth_enabled'] = not any(k in low for k in ('关', '取消', '不要', 'disable', 'off'))
     if any(k in low for k in ('颗粒', 'grain')):
         upd['grain_enabled'] = not any(k in low for k in ('关', '取消', '不要', 'disable', 'off'))
-    return current.model_copy(update=upd).normalized()
+    return _merge_blueprint_delta(current, upd) if upd else current

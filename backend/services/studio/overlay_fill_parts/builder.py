@@ -7,6 +7,37 @@ from backend.services.studio.caption_layout import display_text, strip_speaker_p
 from backend.services.studio.caption_text import strip_timed_ending, without_ending_punctuation
 
 
+_AUTO_EMOJI_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r'\b(?:dollars?|revenue|profit|price|money|cost|salary)\b|[\$¥€]\d+|赚钱|收入|盈利|成本|价格', re.I), '💰'),
+    (re.compile(r'\b(?:warning|danger|risk|mistake|fail|crash)\b|警告|风险|踩坑|错误|失败', re.I), '⚠️'),
+    (re.compile(r'\b(?:deadline|minutes?|hours?|seconds?|speed|fast)\b|时间|分钟|小时|倒计时|速度', re.I), '⏱️'),
+    (re.compile(r'\b(?:idea|insight|secret|tip|strategy|solution)\b|灵感|秘诀|技巧|策略|方法', re.I), '💡'),
+    (re.compile(r'\b(?:winner|victory|champion|record|award|succeed)\b|胜利|夺冠|冠军|纪录|成功', re.I), '🏆'),
+    (re.compile(r'\b(?:growth|surge|double|triple|scale)\b|\b\d+%|增长|翻倍|暴涨|突破', re.I), '📈'),
+)
+
+
+def _attach_auto_emoji(moments: list[dict], packaging) -> None:
+    """Attach cooldown-gated semantic emojis when packaging opts into auto_emoji."""
+    of = _of()
+    if not (of._get(packaging, 'auto_emoji', False) or of._get(packaging, 'emoji_enabled', False)):
+        return
+    last_emoji_t = -999.0
+    for moment in moments:
+        if moment.get('emoji'):
+            last_emoji_t = float(moment.get('t0') or 0.0)
+            continue
+        t0 = float(moment.get('t0') or 0.0)
+        if t0 - last_emoji_t < 1.5:
+            continue
+        text = ' '.join(str(p.get('s') or '') for p in (moment.get('zh') or []))
+        for pattern, glyph in _AUTO_EMOJI_RULES:
+            if pattern.search(text):
+                moment['emoji'] = glyph
+                last_emoji_t = t0
+                break
+
+
 def _of():
     from backend.services.studio import overlay_fill as m
     return m
@@ -143,6 +174,9 @@ def build_fill(
                 't0': group[0][1], 't1': group[-1][2], 'speaker': speaker,
                 'zh': zh, 'en': group_en,
             }
+            cue_emoji = str(of._get(cue, 'emoji', '') or '').strip()
+            if cue_emoji and group_index == 0:
+                moment['emoji'] = cue_emoji
             if layout and layout.bilingual_align == 'sentence_screens':
                 # The whole sentence stays up across its phrases, a line at a time.
                 moment['en'] = english
@@ -150,6 +184,7 @@ def build_fill(
             moments.append(moment)
     of._close_blinks(moments, words, fps)
     of._mark_accents(moments, words)
+    _attach_auto_emoji(moments, packaging)
     cards = []
     glosses = list(of._get(packaging, 'gloss', []) or [])
     for index, card in enumerate(glosses):

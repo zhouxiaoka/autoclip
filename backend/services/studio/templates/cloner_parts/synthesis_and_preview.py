@@ -114,15 +114,15 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
     # framed as a wide shot can otherwise put its chest-level captions over eyes.
     from .font_fit import FACES, ROOT
 
-    face = FACES.get(bp.matched_face)
     spec = bp.resolved_caption_spec()
+    face = FACES.get(spec.font.family or bp.matched_face)
     caption_y = max(0.56, spec.geometry.anchor_y)
     spec_dict: dict[str, Any] = {
         'id': template_id,
         'version': 2,
         'name': {'zh': bp.name_zh, 'en': bp.name_en},
         'fit': {'formats': {'vlog': 1.0, 'sit_down_interview': 0.95, 'podcast_studio': 0.9}, 'needs_face': True},
-        'canvas': {'aspects': ['portrait'], 'overlay_px': [1080, 1920], 'fps': 30},
+        'canvas': {'aspects': ['portrait', 'landscape'], 'overlay_px': [1080, 1920], 'fps': 30},
         'base': {
             'framing': 'full_face',
             'face_y': 0.38,
@@ -136,7 +136,7 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
         'overlay': {
             'entry': 'index.html',
             **({'back_entry': 'back.html'} if bp.depth_enabled else {}),
-            'slots': {'hook': {'top': 180, 'alt_top': 180}, 'subtitle': {'top': round(caption_y * 1920 - bp.caption_px / 2), 'max_rows': 2}},
+            'slots': {'hook': {'top': 180, 'alt_top': 180}, 'subtitle': {'top': round(caption_y * 1920 - spec.font.size_px / 2), 'max_rows': spec.geometry.max_rows}},
             'safe_area': 'tiktok',
             'limits': {'emphasis_gap_s': 2.0},
         },
@@ -144,7 +144,7 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
         'audio': {'bgm': 'none'},
         'cover': {'layout': 'street_9x16', 'from_overlay': True},
         'caption_layout': {
-            'font_px': round(bp.caption_px / (bp.caption_rows ** 0.5)) if face else bp.caption_px,
+            'font_px': round(spec.font.size_px / (spec.geometry.max_rows ** 0.5)) if face else spec.font.size_px,
             'inset_px': 84,
             'source_limit': 36,
             'paging_mode': 'phrase',
@@ -327,9 +327,11 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
   window.setData = function (fill) {{ state = fill || {{}}; }};
   window.renderFrame = function (tSeconds) {{
     var t = Number(tSeconds) || 0;
+    var W = (state.canvas && state.canvas.width) || (state.aspect === 'landscape' ? 1920 : 1080);
+    var H = (state.canvas && state.canvas.height) || (state.aspect === 'landscape' ? 1080 : 1920);
     if (!M.getVar(state, 'depth_enabled', true)) {{
-      root.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920"></svg>';
-      return 'BACK_OFF';
+      root.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '"></svg>';
+      return 'BACK_OFF_' + W + 'x' + H;
     }}
     var accent = M.getVar(state, 'accent_color', CFG.accentColor);
     var moment = window.ACTemplate.momentAt(state, t);
@@ -338,14 +340,14 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
     var word = (chunks[0] || (state.title_lines && state.title_lines[0]) || 'FOCUS').replace(/[，。！？.,!?]/g, '').slice(0, 9).toUpperCase();
     var mStart = (moment && (moment.t0 != null ? moment.t0 : moment.start)) || 0;
     var p = M.easeOutQuint(Math.max(0, t - mStart) / 0.36);
-    var y = 515 + (1 - p) * 28;
+    var y = Math.round(H * 0.27) + (1 - p) * 28;
     var fz = word.length <= 4 ? 196 : (word.length <= 7 ? 156 : 124);
     root.innerHTML =
-      '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">' +
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' +
       '<g opacity="' + (0.25 + 0.72 * p).toFixed(3) + '">' +
-      '<text x="540" y="' + y.toFixed(1) + '" text-anchor="middle" font-family="' + CFG.fontFamily + '" font-size="' + fz + '" font-weight="900" fill="' + accent + '" fill-opacity="0.92">' + esc(word) + '</text>' +
+      '<text x="' + Math.round(W / 2) + '" y="' + y.toFixed(1) + '" text-anchor="middle" font-family="' + CFG.fontFamily + '" font-size="' + fz + '" font-weight="900" fill="' + accent + '" fill-opacity="0.92">' + esc(word) + '</text>' +
       '</g></svg>';
-    return 'BACK_' + word + '_' + accent + '_' + Math.round(p * 10);
+    return 'BACK_' + W + 'x' + H + '_' + word + '_' + accent + '_' + Math.round(p * 10);
   }};
   window.occupiedRects = function () {{ return []; }};
 }})();

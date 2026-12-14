@@ -158,7 +158,7 @@ class FitSpec(BaseModel):
 
 class CanvasSpec(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    aspects: list[Literal['portrait']] = Field(min_length=1, max_length=1)
+    aspects: list[Literal['portrait', 'landscape']] = Field(min_length=1, max_length=2)
     overlay_px: tuple[int, int]
     fps: Literal[30]
 
@@ -168,8 +168,8 @@ class CanvasSpec(BaseModel):
         width, height = (int(value[0]), int(value[1]))
         if width < 2 or height < 2 or width % 2 or height % 2:
             raise UserFacingError('overlay_px 必须是偶数像素')
-        if (width, height) != (1080, 1920):
-            raise UserFacingError('HTML 叠加层是 1080×1920')
+        if (width, height) not in ((1080, 1920), (1920, 1080)):
+            raise UserFacingError('HTML 叠加层仅支持 1080×1920 或 1920×1080')
         return width, height
 
 

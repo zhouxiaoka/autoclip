@@ -195,7 +195,9 @@ class CaptionStyleSpec(BaseModel):
 
         matched_face = str(getattr(bp, 'matched_face', '') or '')
         script: Literal['latin', 'cjk', 'mixed'] = getattr(bp, 'caption_script', 'mixed')
-        if matched_face.startswith(('notosanssc', 'notoserifsc', 'zcool')):
+        if script != 'mixed':
+            pass
+        elif matched_face.startswith(('notosanssc', 'notoserifsc', 'zcool')):
             script = 'cjk'
         elif matched_face:
             script = 'latin'
@@ -221,7 +223,7 @@ class CaptionStyleSpec(BaseModel):
                 uppercase=bool(getattr(bp, 'uppercase', False)),
             ),
             stroke=CaptionStrokeSpec(
-                width_px=0 if (backdrop.mode in ('line', 'card', 'word') or glow_px > 0) else stroke_px,
+                width_px=0 if backdrop.mode in ('line', 'card', 'word') else stroke_px,
                 color='#090909',
             ),
             glow=CaptionGlowSpec(
