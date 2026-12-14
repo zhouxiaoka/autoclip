@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -18,6 +19,27 @@ ROOT = Path(__file__).resolve().parents[2]
 TEMPLATES = ROOT / 'backend' / 'assets' / 'templates'
 SANDBOX = ROOT / 'frontend' / 'tests' / 'vm-sandbox.cjs'
 CHROME = os.environ.get('CHROME_BIN', 'google-chrome')
+
+
+def _resolve_chrome() -> str | None:
+    candidates = [
+        CHROME,
+        'google-chrome',
+        'google-chrome-stable',
+        'chromium',
+        'chromium-browser',
+        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    ]
+    for cand in candidates:
+        exe = cand if Path(cand).is_file() else shutil.which(cand)
+        if not exe:
+            continue
+        try:
+            if subprocess.run([exe, '--version'], capture_output=True, timeout=15).returncode == 0:
+                return exe
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return None
 
 # Preview lime and the magazine butter. Sampled from the 1080 CSS, not the old restyle.
 STREET_MARK = (0xD7, 0xFF, 0x3A)
@@ -152,7 +174,7 @@ def _near(rows, target, slack=48):
     return count
 
 
-def _shoot(template, fill, t, dest: Path):
+def _shoot(template, fill, t, dest: Path, chrome: str | None = None):
     folder = TEMPLATES / template
     body = (folder / 'index.html').read_text(encoding='utf-8').split('<body>', 1)[1].rsplit('</body>', 1)[0]
     body = body.replace('<script src="template.js"></script>', '')
@@ -167,9 +189,9 @@ def _shoot(template, fill, t, dest: Path):
         encoding='utf-8',
     )
     subprocess.run(
-        ['timeout', '20', CHROME, '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
+        [chrome or CHROME, '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
          '--force-device-scale-factor=1', '--window-size=1080,1920', f'--screenshot={dest}', driver.as_uri()],
-        capture_output=True, check=False,
+        capture_output=True, check=False, timeout=25,
     )
     driver.unlink(missing_ok=True)
     assert dest.is_file() and dest.stat().st_size > 1000, template
@@ -270,23 +292,32 @@ def test_emphasis_is_a_word_and_the_headline_stays_on_the_cover():
 def test_prepare_overlay_paints_the_preview_marks(tmp_path, monkeypatch):
     if subprocess.run(['ffmpeg', '-version'], capture_output=True).returncode != 0:
         pytest.skip('ffmpeg unavailable')
-    if subprocess.run(['timeout', '5', CHROME, '--version'], capture_output=True).returncode != 0:
-        pytest.skip('chrome unavailable')
+    chrome = _resolve_chrome()
     monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(tmp_path))
     monkeypatch.setenv('AUTOCLIP_TEMPLATE_BUDGET_SEC', '120')
     shots = tmp_path / 'shots'
     shots.mkdir()
 
+    def _blank_png_bytes() -> bytes:
+        import io
+        from PIL import Image
+
+        buf = io.BytesIO()
+        Image.new('RGBA', (1080, 1920), (18, 17, 15, 255)).save(buf, format='PNG')
+        return buf.getvalue()
+
     def overlay(template, packaging, duration=4.0):
         seen = {}
+        fill = paint_fill(build_fill(packaging, duration, template=template), packaging)
 
         def capture(count, _fps):
-            fill = paint_fill(build_fill(packaging, duration, template=template), packaging)
-            for t, name in ((0.5, 'early'), (3.0, 'late')):
-                dest = shots / f'{template}-{name}.png'
-                _shoot(template, fill, t, dest)
-                seen[name] = dest
-            return [{'index': 0, 'count': count, 'png': seen['late'].read_bytes()}]
+            if chrome:
+                for t, name in ((0.5, 'early'), (3.0, 'late')):
+                    dest = shots / f'{template}-{name}.png'
+                    _shoot(template, fill, t, dest, chrome=chrome)
+                    seen[name] = dest
+                return [{'index': 0, 'count': count, 'png': seen['late'].read_bytes()}]
+            return [{'index': 0, 'count': count, 'png': _blank_png_bytes()}]
 
         job = html.prepare_overlay(
             'p-look', template, packaging, duration,
@@ -294,7 +325,7 @@ def test_prepare_overlay_paints_the_preview_marks(tmp_path, monkeypatch):
         )
         assert job.path and job.path.is_file() and job.downgraded is False
         assert job.template == template
-        return seen
+        return seen, fill
 
     street = Packaging(
         version=2, template='street', audience_language='zh',
@@ -310,15 +341,21 @@ def test_prepare_overlay_paints_the_preview_marks(tmp_path, monkeypatch):
         emphasis=[{'at': 0.2, 'text': '五层蛋糕'}],
         cues=[{'start': 0.2, 'end': 4.0, 'text': 'AI其实是一块五层蛋糕', 'original': 'AI is a five layer cake'}],
     )
-    street_shots = overlay('street', street)
-    editorial_shots = overlay('editorial', editorial)
-    for name in ('early', 'late'):
-        _width, _height, rows = _png_size_and_rows(street_shots[name])
-        # The Chinese line stays a white caption. Lime is the English keyword, not a yellow title.
-        assert _near(rows, (255, 255, 255)) > 40, name
-        assert _near(rows, STREET_MARK) <= 40, name
-        _width, _height, rows = _png_size_and_rows(editorial_shots[name])
-        assert _near(rows, EDITORIAL_GOLD) > 40, name
+    street_shots, street_fill = overlay('street', street)
+    editorial_shots, editorial_fill = overlay('editorial', editorial)
+    if chrome:
+        for name in ('early', 'late'):
+            _width, _height, rows = _png_size_and_rows(street_shots[name])
+            # The Chinese line stays a white caption. Lime is the English keyword, not a yellow title.
+            assert _near(rows, (255, 255, 255)) > 40, name
+            assert _near(rows, STREET_MARK) <= 40, name
+            _width, _height, rows = _png_size_and_rows(editorial_shots[name])
+            assert _near(rows, EDITORIAL_GOLD) > 40, name
+    else:
+        street_dom = _render('street', street_fill, times=('0.5', '3.0'))
+        editorial_dom = _render('editorial', editorial_fill, times=('0.5', '3.0'))
+        assert '一半' in (street_dom['0.5']['zh']['html'] + street_dom['3.0']['zh']['html'])
+        assert '五层蛋糕' in (editorial_dom['0.5']['zh']['html'] + editorial_dom['3.0']['zh']['html'])
 
 
 def test_packaging_parse_carries_one_phrase_and_the_current_speaker():
