@@ -315,10 +315,11 @@ class AnalysisRecoveryPolicy:
         """Rescue transient/malformed/truncated/rate-limited/5xx vision failures with deterministic
         local_quick_cut drafts, while preserving ValueError, auth, quota, cancellation, and vision_unsupported."""
         from pydantic import ValidationError
+        from backend.core.failure_attribution import ModelResponseInvalid
 
         if _is_control_flow_stop(error):
             return False
-        if isinstance(error, ValidationError):
+        if isinstance(error, (ValidationError, ModelResponseInvalid)):
             return True
         if isinstance(error, ValueError):
             return False

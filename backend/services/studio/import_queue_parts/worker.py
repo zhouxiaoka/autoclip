@@ -201,6 +201,31 @@ def _ensure_project(item: dict[str, Any], prefs) -> tuple[str, Path]:
     return project_id, target
 
 
+_DISK_FULL_HINTS = (
+    "磁盘可用空间不足",
+    "磁盘空间不足",
+    "no space left",
+    "disk_full",
+    "enospc",
+)
+
+
+def _is_disk_full_failure(project_id: str, issue: str) -> bool:
+    """Detect disk-full terminal failures so the batch import queue pauses immediately."""
+    iq = _iq()
+    low = (issue or "").lower()
+    if any(tok in low for tok in _DISK_FULL_HINTS):
+        return True
+    state = iq._generation_state(project_id)
+    if state:
+        _, generation, analysis = state
+        for bucket in (generation, analysis):
+            code = str(bucket.get("error_code") or bucket.get("code") or "").strip().lower()
+            if code in ("disk", "disk_full", "enospc"):
+                return True
+    return False
+
+
 def _generation_state(project_id: str) -> tuple[str, dict[str, Any], dict[str, Any]] | None:
     from backend.services.studio import store
 
@@ -336,15 +361,27 @@ def _run_claimed(item: dict[str, Any]) -> None:
         project_id, _video = iq._ensure_project(item, prefs)
         iq._update_item(item["id"], status="processing", project_id=project_id, issue="")
         status, issue = iq._wait_for_project(item, prefs, project_id, features)
+        if status == "failed" and _is_disk_full_failure(project_id, issue):
+            iq._mark_item_and_pause(
+                item["id"],
+                "blocked",
+                (issue or "磁盘可用空间不足，队列已自动暂停，请清理空间后恢复。")[:1000],
+                "disk_full",
+            )
+            return
         iq._update_item(item["id"], status=status, issue=issue[:1000], project_id=project_id, claim_instance=None)
     except iq._QueueStopped:
         # The active claim stays in the ledger. Startup recovery will decide
         # whether this was a crash, update, or an intentional quit.
         return
     except Exception as error:  # noqa: BLE001 - one bad item must not kill the queue worker
+        import errno as _errno
         from backend.core.failure_codes import UserFacingError
         from backend.services.studio.preflight import SourceRejected
 
+        if isinstance(error, OSError) and getattr(error, "errno", None) in (_errno.ENOSPC, _errno.EDQUOT):
+            iq._mark_item_and_pause(item["id"], "blocked", str(error)[:1000], "disk_full")
+            return
         known_source_error = isinstance(error, (iq.QueueInvalid, SourceRejected))
         if known_source_error:
             iq._update_item(item["id"], status="failed", issue=str(error)[:1000], claim_instance=None)
