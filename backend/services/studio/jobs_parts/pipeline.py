@@ -236,7 +236,19 @@ def _inspect(project_id, options, url, browser):
         from backend.core.desktop_env_guard import check_heavy_job_disk_space
         from backend.services.studio.planning import recommend
         _j.mark_project(project_id, 'processing', awaiting_confirmation=False)
-        check_heavy_job_disk_space((_j.store.directory(project_id),))
+        project_dir = _j.store.directory(project_id)
+        source_size_bytes: int | None = None
+        if not url:
+            try:
+                src_path = _j.source(project_id)
+                if src_path.is_file():
+                    source_size_bytes = src_path.stat().st_size
+            except Exception:
+                source_size_bytes = None
+        if source_size_bytes is not None:
+            check_heavy_job_disk_space((project_dir,), source_size_bytes=source_size_bytes)
+        else:
+            check_heavy_job_disk_space((project_dir,))
         if url:
             with llm_usage.timed('download'):
                 _j.download(project_id, url, browser, options)

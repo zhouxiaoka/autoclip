@@ -6,6 +6,7 @@ from pathlib import Path
 
 from backend.core import llm_usage
 from backend.core.failure_attribution import AttributedError
+from backend.core.failure_attribution import ModelResponseInvalid
 from backend.core.failure_codes import UserFacingError
 from backend.pipeline.failures import (
     AttributedPipelineFailure as ContentPipelineFailure,
@@ -451,15 +452,27 @@ def _content_drafts(project_id, plan, video, platforms=()):
                                          auto_frame_review=can_frame_review,
                                          selection_log=selection)
                 return (drafts, [], {'selection': selection}) if selection else drafts
-            except PipelineFailure as error:
-                if not _j._can_fallback_subtitle_to_visual(error, plan, video):
+            except (PipelineFailure, ModelResponseInvalid) as error:
+                if _j._can_fallback_subtitle_to_visual(error, plan, video):
+                    logger.info(
+                        'Gameplay commentary subtitle failure (%s) on %s; falling back to visual highlight analysis',
+                        getattr(error, 'code', None) or getattr(error, 'error_code', None) or type(error).__name__,
+                        project_id,
+                    )
+                    route = 'visual'
+                    prefs = prefs.model_copy(update={'goal': 'highlight'})
+                else:
+                    rescued = _salvage_srt_local_quick_cut_drafts(
+                        project_id,
+                        video,
+                        prefs,
+                        plan,
+                        float(plan.get('source_duration') or 0),
+                        reason=f'subtitle_drafts_{getattr(error, "code", None) or getattr(error, "error_code", None) or "invalid_response"}',
+                    )
+                    if rescued:
+                        return rescued
                     raise
-                logger.info(
-                    'Gameplay commentary subtitle failure (%s) on %s; falling back to visual highlight analysis',
-                    error.code, project_id,
-                )
-                route = 'visual'
-                prefs = prefs.model_copy(update={'goal': 'highlight'})
         if route == 'subtitle' or prefs.goal == 'content':
           try:
             clips = _j.run_content(project_id, video, min_sec, label) if min_sec else _j.run_content(project_id, video)
