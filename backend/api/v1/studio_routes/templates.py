@@ -142,6 +142,17 @@ async def start_template_clone(
         raise HTTPException(422, str(error)) from None
 
 
+@router.post("/templates/{template_id}/edit-copy")
+def edit_template_copy(template_id: str):
+    """Create an independent clone job from the saved source without model inference."""
+    from backend.services.studio.templates import cloner
+
+    try:
+        return cloner.reopen_clone_job(template_id)
+    except UserFacingError as error:
+        raise HTTPException(422, str(error)) from None
+
+
 @router.get("/templates/clone/{job_id}")
 def get_template_clone_status(job_id: str):
     """Poll status, extracted frames, blueprint, and 3s preview URLs for a style clone job."""

@@ -52,6 +52,7 @@ class CaptionBackdropSpec(BaseModel):
     model_config = ConfigDict(extra='ignore')
     mode: Literal['none', 'word', 'line', 'card'] = 'none'
     color: str = ''
+    follow_accent: bool = False
     radius_px: int = Field(default=0, ge=0, le=48)
     pad_x: float = Field(default=0.20, ge=0.0, le=1.0)
     pad_y: float = Field(default=0.12, ge=0.0, le=1.0)
@@ -139,6 +140,7 @@ class CaptionStyleSpec(BaseModel):
             backdrop = CaptionBackdropSpec(
                 mode='line',
                 color=accent_color,
+                follow_accent=True,
                 radius_px=round(caption_px * 0.2),
                 pad_x=0.20,
                 pad_y=0.06,
@@ -163,6 +165,7 @@ class CaptionStyleSpec(BaseModel):
             backdrop = CaptionBackdropSpec(
                 mode='word',
                 color=accent_color,
+                follow_accent=True,
                 radius_px=10,
                 pad_x=0.08,
                 pad_y=0.04,

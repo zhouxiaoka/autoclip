@@ -92,7 +92,10 @@ def _replace_with_retry(src: Path, dest: Path, *, retries: int = 5) -> None:
 def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
     """Deterministically generate a security-compliant, ACMotion-powered template directory."""
     cl = _cl()
-    bp = bp.normalized()
+    from .style_document import SCALES, SOURCE_FILE, StyleDocument
+
+    document = StyleDocument.from_blueprint(bp.normalized())
+    bp = document.blueprint()
     if dest_dir.exists():
         # Refresh in place so an open Windows <video> handle inside preview/ does not trigger
         # PermissionError during refine/revert/save; clean stale non-preview entries safely.
@@ -109,7 +112,8 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
     dest_dir.mkdir(parents=True, exist_ok=True)
     cl.shutil.copy2(cl._shared_sdk_path(), dest_dir / 'ac-template-sdk.js')
 
-    scale_map = {'S': 0.88, 'M': 1.0, 'L': 1.15}
+    (dest_dir / SOURCE_FILE).write_text(document.model_dump_json(indent=2), encoding='utf-8')
+    scale_map = SCALES
     # The target is a full-face crop with the eyes near 38% height. A reference
     # framed as a wide shot can otherwise put its chest-level captions over eyes.
     from .font_fit import FACES, ROOT

@@ -72,7 +72,8 @@ CAPTION_JS = r"""
       var scale = Math.min(ratio * pop, safeW / Math.max(1, guard)).toFixed(3);
       var rows = split < chunks.length ? [0, split, chunks.length] : [0, chunks.length];
       var bgMode = spec.backdrop.mode;
-      var boxColor = bgMode === 'line' ? (spec.backdrop.color || accent) : (bgMode === 'card' ? spec.backdrop.color : '');
+      var background = spec.backdrop.follow_accent ? accent : (spec.backdrop.color || accent);
+      var boxColor = bgMode === 'line' ? background : (bgMode === 'card' ? spec.backdrop.color : '');
       var anchorY = isLandscape ? Math.min(0.88, Math.max(0.50, spec.geometry.anchor_y))
                                 : Math.max(0.56, spec.geometry.anchor_y);
       var centerX = Math.round(W / 2);
@@ -104,7 +105,7 @@ CAPTION_JS = r"""
           var pill = (bgMode === 'word' || emphasisMode === 'word_box') && active === i;
           if (pill) {
             parts.push('<rect x="' + (x - 5) + '" y="' + (y - size * 0.52) + '" width="' +
-              (widths[i] + 10) + '" height="' + (size * 1.04) + '" rx="' + (spec.backdrop.radius_px || 10) + '" fill="' + accent + '"/>');
+              (widths[i] + 10) + '" height="' + (size * 1.04) + '" rx="' + (spec.backdrop.radius_px || 10) + '" fill="' + background + '"/>');
           }
           var ink = pill ? '#14151A' : (emphasisMode === 'word_color' && i === highlight ? accent : spec.fill.text_color);
           var outline = pill || boxColor ? 0 : spec.stroke.width_px * 2;
