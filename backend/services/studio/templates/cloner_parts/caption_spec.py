@@ -22,6 +22,7 @@ def _norm_hex(value: Any, default: str) -> str:
 
 class CaptionFontSpec(BaseModel):
     model_config = ConfigDict(extra='ignore')
+    italic: bool = False
     family: str = Field(default='', max_length=32)
     weight: int = Field(default=900, ge=100, le=900)
     script: Literal['latin', 'cjk', 'mixed'] = 'mixed'
@@ -81,6 +82,8 @@ class MotionPoint(BaseModel):
 
 class CaptionMotionSpec(BaseModel):
     word_pop_ms: int = Field(default=0, ge=0, le=400)
+    emoji_sides: list[Literal['above', 'below']] = Field(default_factory=list, max_length=4)
+    emoji_height: float = Field(default=0, ge=0, le=0.15)
     emoji_delay_ms: int = Field(default=0, ge=0, le=600)
     emoji_pop_ms: int = Field(default=0, ge=0, le=400)
     tilt_delta_deg: int = Field(default=0, ge=-8, le=8)

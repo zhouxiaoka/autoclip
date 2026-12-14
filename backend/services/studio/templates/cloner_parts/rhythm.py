@@ -117,7 +117,7 @@ def enrich(spec, bp, frames, samples, weight, rhythm, sheet):
     if (
         isinstance(rhythm, dict)
         and type(rhythm.get("transitions")) is int
-        and 2 <= rhythm["transitions"] <= 19
+        and 2 <= rhythm["transitions"] <= 59
     ):
         for name, lo, hi in (
             ("word_pop_ms", 100, 400),
@@ -128,6 +128,7 @@ def enrich(spec, bp, frames, samples, weight, rhythm, sheet):
             value = rhythm.get(name)
             if type(value) in (int, float) and lo <= value <= hi:
                 data["motion"][name] = round(value)
+        data["motion"].update(temporal_profile(rhythm))
     return type(spec).model_validate(data)
 
 
@@ -145,9 +146,10 @@ def changes_row(sheet, frame, palette, anchor):
         return False
     previous = None
     with Image.open(BytesIO(sheet)) as image:
-        for i in range(20):
-            x = i % 5 * 240 + 120
-            y = i // 5 * 240 + 120 + round(h * (anchor - 0.5))
+        cols = image.width // 240
+        for i in range(cols * (image.height // 240)):
+            x = i % cols * 240 + 120
+            y = i // cols * 240 + 120 + round(h * (anchor - 0.5))
             tile = image.crop(
                 (
                     x - int(0.45 * w),
@@ -213,3 +215,80 @@ def heading_outline(layer, frames):
         if hits >= 3
         else layer
     )
+
+
+def _events(items, first, last, minimum, maximum):
+    """Reject repeats, implausible durations and model-provided out-of-range indices."""
+    if not isinstance(items, list):
+        return []
+    result = []
+    end = -1
+    for item in items[:60]:
+        if not isinstance(item, dict):
+            continue
+        a, b = item.get(first), item.get(last)
+        if (
+            type(a) is int
+            and type(b) is int
+            and end < a <= b < 60
+            and minimum <= b - a <= maximum
+        ):
+            result.append((b - a, item))
+            end = b
+    return result
+
+
+def temporal_profile(rhythm):
+    """Summarize relative times, never transfer reference timestamps to target speech."""
+    profile = {}
+    if "pops" in rhythm:
+        pops = _events(rhythm["pops"], "start", "settled", 1, 4)
+        durations = [d for d, _ in pops]
+        profile["word_pop_ms"] = 0
+        if len(durations) >= 2 and max(durations) - min(durations) <= 1:
+            profile["word_pop_ms"] = round(median(durations) * 100)
+    if "icons" in rhythm:
+        icons = _events(rhythm["icons"], "line", "onset", 0, 6)
+        icons = [(d, i) for d, i in icons if i.get("side") in ("above", "below")]
+        profile.update(emoji_delay_ms=0)
+        if len(icons) < 2:
+            profile["emoji_pop_ms"] = 0
+            return profile
+        delays = [d for d, _ in icons]
+        if max(delays) - min(delays) <= 1:
+            profile["emoji_delay_ms"] = round(median(delays) * 100)
+        heights = [i.get("height") for _, i in icons]
+        heights = [h for h in heights if type(h) in (float, int) and 0.025 <= h <= 0.15]
+        if len(heights) >= 2 and max(heights) <= min(heights) * 1.6:
+            profile["emoji_height"] = round(median(heights), 3)
+        sides = [i["side"] for _, i in icons]
+        for period in range(1, min(4, len(sides) // 2) + 1):
+            if all(s == sides[i % period] for i, s in enumerate(sides)):
+                profile["emoji_sides"] = sides[:period]
+                break
+    return profile
+
+
+def recurring_heading(layer, frames):
+    """Vivid title ink must recur, even if a single inset looks like a nameplate."""
+    color = ImageColor.getrgb(layer.color)
+    if max(color) - min(color) < 95 or len(frames) < 3:
+        return True
+    hits = 0
+    for frame in frames[:5]:
+        with Image.open(frame) as source:
+            source.thumbnail((480, 480))
+            w, h = source.size
+            y = round(h * layer.y)
+            half = max(4, round(layer.size * min(w, h) / 1080))
+            pixels = source.convert("RGB").crop(
+                (0, max(0, y - half), w, min(h, y + half))
+            )
+        columns = {
+            j % w
+            for j, p in enumerate(pixels.getdata())
+            if max(abs(a - b) for a, b in zip(p, color)) < 65
+        }
+        if len(columns) >= w * layer.width * 0.1:
+            hits += 1
+    return hits >= 2

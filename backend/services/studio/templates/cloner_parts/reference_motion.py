@@ -225,9 +225,9 @@ def timing_sheet(video):
 
     try:
         return subprocess.check_output(
-            [_ffmpeg_bin(), "-v", "error", "-i", str(video), "-an", "-t", "2",
+            [_ffmpeg_bin(), "-v", "error", "-t", "6", "-i", str(video), "-an",
              "-vf", "fps=10,scale=240:240:force_original_aspect_ratio=decrease,"
-             "pad=240:240:(ow-iw)/2:(oh-ih)/2,tile=5x4",
+             "pad=240:240:(ow-iw)/2:(oh-ih)/2,tile=10x6",
              "-frames:v", "1", "-c:v", "mjpeg", "-f", "image2pipe", "-"],
             timeout=8, stderr=subprocess.DEVNULL,
         )

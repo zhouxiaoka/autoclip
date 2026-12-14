@@ -237,14 +237,21 @@ def infer_blueprint(
     sheet = timing_sheet(reference_video) if reference_video and len(frames) >= 6 else None
     if sheet:
         content[0]['text'] += """
-IMPORTANT: Image 6 is ONLY a timing strip of 20 frames at 100 ms intervals from
-the start, read left to right in four rows of five. Do NOT include it in letter_samples.
+IMPORTANT: Image 6 is ONLY a timing strip of 60 frames at 100 ms intervals from
+the start, read left to right in six rows of ten (0-based indices 0-59, ignore black padding). Do NOT include it in letter_samples.
 Add "rhythm":{"transitions":0,"word_pop_ms":0,"emoji_delay_ms":0,"emoji_pop_ms":0,
 "tilt_delta_deg":0}. Count visible subtitle transitions, ignore scene cuts. Estimate
 typical duration of a single word bouncing in (100-400 ms), delay of emoji relative
 to associated line onset (0-600 ms), duration of its pop (100-400 ms), and initial
 rotation relative to settled text (-8..8 clockwise degrees). Only report effects
-seen repeatedly. Do not infer bounce from changes in word length. Zero if uncertain."""
+seen repeatedly. Do not infer bounce from changes in word length. Zero if uncertain.
+Inside rhythm add "icons":[{"line":18,"onset":19,"side":"above","height":0.07}].
+Use actual frame indices for line start and first associated emoji. Height as a fraction
+of the video height (exclude padding). One per distinct subtitle change, in time order.
+Only caption-linked emoji, never props, watermarks or background. Omit if none.
+For rhythmic word reveals add "pops":[{"start":12,"settled":14}] to rhythm.
+Only track the SAME word changing size, never a cut or replacement. Examples describe
+schema only. Report an empty array unless actually observed."""
     for fp in frames[:5 if sheet else 6]:
         b64 = base64.b64encode(fp.read_bytes()).decode('ascii')
         content.append({'type': 'image_url', 'image_url': {'url': f'data:image/jpeg;base64,{b64}'}})
@@ -266,7 +273,13 @@ seen repeatedly. Do not infer bounce from changes in word length. Zero if uncert
     from .font_fit import match_letters
 
     raw = dict(raw)
+    depth_frames = raw.pop('depth_frames', [])
+    if depth_mode == 'auto' and sheet:
+        confirmed = {n for n in depth_frames if type(n) is int and 1 <= n <= 5} if isinstance(depth_frames, list) else set()
+        if len(confirmed) < 2:
+            raw['depth_enabled'] = False
     rhythm = raw.pop('rhythm', None)
+    italic = raw.pop('caption_italic', False)
     weight = raw.pop('caption_weight', None)
     samples = raw.pop('letter_samples', [])
     if sheet and isinstance(samples, list):
@@ -290,10 +303,17 @@ seen repeatedly. Do not infer bounce from changes in word length. Zero if uncert
         if 'caption_px' in raw:
             bp = calibrate_caption(bp, frames)
         bp = match_letters(bp, frames, samples)
-    from .rhythm import enrich, heading_outline
+    from .rhythm import enrich, heading_outline, recurring_heading
     spec = enrich(bp.resolved_caption_spec(), bp, frames, samples, weight, rhythm if sheet else None, sheet)
+    if italic is True:
+        spec = spec.model_copy(update={'font': spec.font.model_copy(update={'italic': True})})
     if bp.layers and frames:
-        bp = bp.model_copy(update={'layers': [heading_outline(layer, frames) for layer in bp.layers]})
+        observed = frames[:5] if sheet else frames
+        layers = [heading_outline(layer, observed) for layer in bp.layers if recurring_heading(layer, observed)]
+        if any(layer.role == 'title' for layer in bp.layers) and not any(layer.role == 'title' for layer in layers):
+            bp = bp.model_copy(update={'layers': [], 'header_style': 'none'})
+        else:
+            bp = bp.model_copy(update={'layers': layers})
     if reference_video and frames:
         from .reference_motion import analyze
         curve = analyze(reference_video, frames, samples, bp)

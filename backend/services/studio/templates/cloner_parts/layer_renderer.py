@@ -16,13 +16,18 @@ LAYER_JS = r"""
       var rows = l.role === 'title' ? lines.slice(0,2) : [state.kicker || ''];
       rows = rows.map(function(s){return s.trim();}).filter(Boolean);
       if (!rows.length) return;
+      if (l.uppercase) rows = rows.map(function(s){return s.toUpperCase();});
       var family = l.family === 'serif' ? 'ACLayerserif,Songti SC,Georgia,serif'
         : l.family === 'mono' ? 'monospace' : 'ACLayersans,PingFang SC,sans-serif';
-      mctx.font = l.weight + ' ' + l.size + 'px ' + family;
-      var longest = Math.max.apply(null, rows.map(function(s){return mctx.measureText(s).width;}));
+      var slant = l.italic ? 'italic' : 'normal';
+      mctx.font = slant + ' ' + l.weight + ' ' + l.size + 'px ' + family;
+      var longest = Math.max.apply(null, rows.map(function(s){
+        return (mctx.measureText(s).width + Array.from(s).length*l.track_em*l.size)*l.width_scale;
+      }));
       var size = Math.min(l.size, l.size * available / Math.max(1,longest));
       var leading = size * 1.18;
-      var pad = size * 0.65 + 8 + leading*(rows.length-1)/2;
+      var pad = size * (l.family === 'serif' && l.width_scale < 0.85 ? 0.49 : 0.61) +
+        4 + l.stroke_px + leading*(rows.length-1)/2;
       var y = Math.max(pad, Math.min(H-pad,l.y*H));
       var candidates = [y];
       occupied.forEach(function(b) { candidates.push(b[0]-pad,b[1]+pad); });
@@ -37,7 +42,8 @@ LAYER_JS = r"""
         var baseline = y + (i-(rows.length-1)/2)*leading;
         parts.push('<text data-slot="'+l.role+'" x="'+x+'" y="'+baseline+'" dominant-baseline="central" text-anchor="'+align+
         '" stroke="#FFFFFF" stroke-width="'+(2*l.stroke_px*size/l.size)+'" paint-order="stroke" stroke-linejoin="round"'+
-        ' font-size="'+size+'" font-weight="'+l.weight+'" font-family="'+family+'" fill="'+l.color+'">'+esc(content)+'</text>');
+        ' transform="translate('+x+' 0) scale('+l.width_scale+' 1) translate('+(-x)+' 0)"'+
+        ' font-style="'+slant+'" letter-spacing="'+(l.track_em*size)+'" font-size="'+size+'" font-weight="'+l.weight+'" font-family="'+family+'" fill="'+l.color+'">'+esc(content)+'</text>');
       });
     });
 """

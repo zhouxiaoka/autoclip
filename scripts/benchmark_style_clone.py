@@ -143,14 +143,40 @@ def replay(folder, page, out):
     }
 
 
+def verify_groups(cases, groups):
+    """Do not count familiar creators, reposts or reused edits as unseen cases."""
+    if set(groups) != set(cases):
+        raise ValueError("Every case needs a group record")
+    assigned = {}
+    for key, split in cases.items():
+        row = groups[key]
+        for field in ("creator", "source", "edit_family"):
+            value = row.get(field)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{key} lacks {field}")
+            group = field, value.strip().casefold()
+            if assigned.setdefault(group, split) != split:
+                raise ValueError(f"{key} shares {field} across splits")
+        if split == "holdout" and row.get("used_for_tuning") is not False:
+            raise ValueError(f"{key} is not an untouched holdout")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("corpus", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--channel", default="chrome")
+    parser.add_argument("--groups", type=Path, help="JSON keyed by case with creator, source, edit_family and used_for_tuning")
     args = parser.parse_args()
     cases = json.loads((args.corpus / "split.json").read_text())
+    if args.groups:
+        groups = json.loads(args.groups.read_text())
+        verify_groups(cases, groups)
+    elif "holdout" in cases.values():
+        print("WARNING: unverified creator overlap; treat as replay only", flush=True)
     args.output.mkdir(parents=True, exist_ok=False)
+    if args.groups:
+        (args.output / "groups.json").write_text(json.dumps(groups, sort_keys=True, indent=2))
     failed = 0
     with sync_playwright() as engine:
         browser = engine.chromium.launch(channel=args.channel)

@@ -121,8 +121,24 @@ CAPTION_JS = r"""
       }
       // Generic data-driven emoji only when explicitly provided by moment.emoji (no hardcoded word rules).
       if (CFG.emoji !== 'none' && moment.emoji) {
-        var dy = (CFG.emoji === 'above' ? -1 : 1) * (span / 2 + 86);
+        var sides = spec.motion.emoji_sides || [];
+        var side = CFG.emoji;
+        if (sides.length) {
+          var eventIndex = -1;
+          for (var j=0; j<=index; j++) {
+            var current = state.moments[j], prior = state.moments[j-1];
+            if (current.emoji && !(prior && prior.emoji === current.emoji &&
+                Math.abs(prior.t1-current.t0)<0.05)) eventIndex++;
+          }
+          side = sides[Math.max(0,eventIndex)%sides.length];
+        }
+        var iconSize = spec.motion.emoji_height ? Math.max(56,Math.min(172,Math.round(H*spec.motion.emoji_height))) : 116;
+        var dy = (side === 'above' ? -1 : 1) * (span/2 + iconSize/2 + 28);
         var eCenter = centerY + dy * Number(scale);
+        if (eCenter < H*0.12 || eCenter > H*0.90) {
+          dy = -dy;
+          eCenter = centerY + dy * Number(scale);
+        }
         var previous = index && state.moments[index-1];
         var held = previous && previous.emoji === moment.emoji && Math.abs(previous.t1-mStart)<0.05;
         var delay = Math.min(spec.motion.emoji_delay_ms/1000, (mEnd-mStart)*0.55);
@@ -131,7 +147,7 @@ CAPTION_JS = r"""
           var phase = held || !spec.motion.emoji_pop_ms ? 1 : M.clamp01(elapsed*1000/spec.motion.emoji_pop_ms);
           var zoom = 1 - 0.35*(1-phase) + 0.25*Math.sin(Math.PI*phase);
           parts.push('<g data-emoji="1" transform="translate(0 '+dy+') scale('+zoom.toFixed(3)+') translate(0 '+(-dy)+')">');
-          parts.push('<text x="0" y="' + (dy + 36) + '" text-anchor="middle" font-size="116" style="filter:drop-shadow(0 0 2px white) drop-shadow(0 0 3px white) drop-shadow(0 3px 5px rgba(0,0,0,0.65))" font-family="Apple Color Emoji,Segoe UI Emoji,Noto Color Emoji,sans-serif">' + esc(moment.emoji) + '</text></g>');
+          parts.push('<text x="0" y="' + (dy + Math.round(iconSize*0.31)) + '" text-anchor="middle" font-size="' + iconSize + '" style="filter:drop-shadow(0 0 2px white) drop-shadow(0 0 3px white) drop-shadow(0 3px 5px rgba(0,0,0,0.65))" font-family="Apple Color Emoji,Segoe UI Emoji,Noto Color Emoji,sans-serif">' + esc(moment.emoji) + '</text></g>');
         }
       }
       for (var r = 0; r < rows.length - 1; r++) {
@@ -178,7 +194,7 @@ CAPTION_JS = r"""
             }
           }
           parts.push('<text x="' + x + '" y="' + (y + size * 0.35) + '" font-family="' + CFG.fontFamily +
-            '" font-size="' + sizes[i] + '" font-weight="' + spec.font.weight + '" fill="' + ink +
+            '" font-style="' + (spec.font.italic ? 'italic' : 'normal') + '" font-size="' + sizes[i] + '" font-weight="' + spec.font.weight + '" fill="' + ink +
             '" stroke="' + spec.stroke.color + '" stroke-width="' + outline +
             '" paint-order="stroke" stroke-linejoin="round"' + glowAttr + transform + '>' + esc(chunks[i]) + '</text>');
           x += widths[i] + gap;
