@@ -63,6 +63,7 @@ def render_from_plan_tool(
     subtitles: bool = True,
     brand_outro: bool = False,
     export_kits: bool = True,
+    portrait_layout: str = "auto",
 ) -> Dict[str, Any]:
     from backend.services import zero_key_pipeline
 
@@ -75,6 +76,7 @@ def render_from_plan_tool(
                 "template": template,
                 "subtitles": subtitles,
                 "brand_outro": brand_outro,
+                "portrait_layout": portrait_layout,
             },
             export_kits=export_kits,
         )
@@ -473,7 +475,7 @@ def register_core_tools(server: Any) -> None:
     )(prepare_media_tool)
     server.tool(
         name="render_from_plan",
-        description="零 API Key 出片（不调用任何 LLM）：接收当前 Agent 生成的 clips 切片方案（每条含 title、start、end 或 scenes，以及可选 hook/cover_title/caption/tags），按 platforms 与 template 本地渲染成片、默认排版封面与 ZIP 发布包。",
+        description="零 API Key 出片（不调用任何 LLM）：接收当前 Agent 生成的 clips 切片方案（每条含 title、start、end 或 scenes，以及可选 hook/cover_title/caption/tags），按 platforms 与 template 本地渲染成片、默认排版封面与 ZIP 发布包。portrait_layout（auto/crop/blur）：blur 保留完整画面，适合录屏、PPT、图表。",
     )(render_from_plan_tool)
     server.tool(
         name="list_recordings",
