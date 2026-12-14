@@ -69,13 +69,17 @@ Analyze the reference frames (or user description) and return ONLY a compact JSO
   "accent_color": "#RRGGBB primary highlight hex",
   "text_color": "#FFFFFF or #RRGGBB caption text hex",
   "caption_y": 0.55 (vertical CENTER of recurring dialogue block divided by frame height, 0.35-0.84),
-  "caption_px": 74 (integer font size on a 1080x1920 canvas, estimate from letter height x 1.3, 32-116),
+  "caption_px": 74 (integer font size on a 1080x1920 canvas, estimate from letter height x 1.3, 32-120),
   "caption_width": 0.78 (typical maximum line width divided by frame width, 0.45-0.9),
   "caption_rows": 1 or 2 (maximum simultaneous lines of dialogue),
   "caption_paint": "plain | highlight | word_box | line_box | white_box | black_box",
   "uppercase": true or false,
   "stroke_px": 5 (visible dark outline thickness on 1080 canvas, 0-12),
   "tilt_deg": 0 (integer, clockwise positive, -10 to 10),
+  "letter_samples": [{"frame":1,"line":"exact visible text","box":[left,top,right,bottom],"angle":0}],
+  "glow_px": 0 (0-32, radius of colored outer glow, 0 for ordinary shadow or outline),
+  "emoji_position": "none | above | below" (only when actual emoji accompany speech),
+  "emphasis_scale": 1.0 (1.0-1.35, ratio of accent word height to normal words),
   "caption_motion": "karaoke_pill | spring_pop | blur_in | kinetic_slam | serif_focus",
   "header_style": "none | pill_hook | issue_line | kpi_pill | serif_title",
   "font_style": "sans | serif | condensed",
@@ -85,6 +89,10 @@ Analyze the reference frames (or user description) and return ONLY a compact JSO
   "vignette_strength": 0.0 to 0.75,
   "category": "general | knowledge | interview | gaming"
 }
+For each image supply ONE letter_samples entry for its clearest single subtitle row, in frame order.
+Use 1-based frame numbers. Copy case, punctuation and spaces exactly. Exclude icons, headings and
+other rows. Box tightly bounds visible ink only, coordinates normalized 0..1000 on EACH axis.
+Angle is clockwise degrees of this line, negative if rising to right. Omit unreadable samples.
 Measure the recurring spoken subtitles across frames, ignoring logos, cutaways and stickers.
 Separate paint from movement. Use plain for uniform lettering (set text_color to the actual ink,
 even neon); highlight for differently colored WORDS without a box; word_box only if one word
@@ -105,12 +113,18 @@ class StyleBlueprint(BaseModel):
     accent_color: str = '#FFE548'
     text_color: str = '#FFFFFF'
     caption_y: float = Field(default=0.75, ge=0.35, le=0.84)
-    caption_px: int = Field(default=50, ge=32, le=116)
+    caption_px: int = Field(default=50, ge=32, le=120)
     caption_width: float = Field(default=0.84, ge=0.45, le=0.9)
     caption_rows: Literal[1, 2] = 2
     caption_paint: Literal['auto', 'plain', 'highlight', 'word_box', 'line_box', 'white_box', 'black_box'] = 'auto'
     uppercase: bool = False
     stroke_px: int = Field(default=5, ge=0, le=12)
+    matched_face: str = Field(default='', max_length=24)
+    matched_frames: int = Field(default=0, ge=0, le=6)
+    glow_px: int = Field(default=0, ge=0, le=32)
+    emoji_position: Literal['none', 'above', 'below'] = 'none'
+    emphasis_scale: float = Field(default=1.0, ge=1.0, le=1.35)
+    angle_pattern: list[int] = Field(default_factory=list, max_length=6)
     tilt_deg: int = Field(default=0, ge=-10, le=10)
     caption_motion: Literal['karaoke_pill', 'spring_pop', 'blur_in', 'kinetic_slam', 'serif_focus'] = 'karaoke_pill'
     header_style: Literal['none', 'pill_hook', 'issue_line', 'kpi_pill', 'serif_title'] = 'none'

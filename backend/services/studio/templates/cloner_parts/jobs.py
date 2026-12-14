@@ -158,7 +158,7 @@ def refine_clone_job(
         if 'font_scale' in patch and patch['font_scale'] != updated.font_scale:
             old_mult = scale_map.get(updated.font_scale, 1.0)
             new_mult = scale_map.get(patch['font_scale'], 1.0)
-            patch['caption_px'] = max(32, min(116, round(updated.caption_px * (new_mult / old_mult))))
+            patch['caption_px'] = max(32, min(120, round(updated.caption_px * (new_mult / old_mult))))
         if patch:
             updated = updated.model_copy(update=patch).normalized()
     if instruction.strip():
