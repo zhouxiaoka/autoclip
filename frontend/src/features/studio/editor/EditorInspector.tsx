@@ -82,6 +82,9 @@ export default function EditorInspector({
   onExtendEndToCue,
   onTrimFirstCue,
   onTrimLastCue,
+  canRemix = false,
+  remixPanel,
+  onRemixModeChange,
   otherDraftCount = 0,
   onApplyCaptionStyleToProject,
 }: {
@@ -111,6 +114,9 @@ export default function EditorInspector({
   onExtendEndToCue: (cue: SubtitleCue) => void
   onTrimFirstCue: () => void
   onTrimLastCue: () => void
+  canRemix?: boolean
+  remixPanel?: React.ReactNode
+  onRemixModeChange?: (active: boolean) => void
   otherDraftCount?: number
   onApplyCaptionStyleToProject?: () => Promise<number>
 }) {
@@ -118,7 +124,7 @@ export default function EditorInspector({
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [cloneOpen, setCloneOpen] = useState(false)
   const [installingId, setInstallingId] = useState<string | null>(null)
-  const [transcriptMode, setTranscriptMode] = useState<'segments' | 'full'>('segments')
+  const [transcriptMode, setTranscriptMode] = useState<'segments' | 'full' | 'remix'>('segments')
   const [transcriptInput, setTranscriptInput] = useState<string | null>(null)
   const [transcriptError, setTranscriptError] = useState('')
   const [editingCue, setEditingCue] = useState<{ key: string; value: string } | null>(null)
@@ -134,9 +140,20 @@ export default function EditorInspector({
 
   const tab = activeTab ?? innerTab
   const setTab = (next: InspectorTab) => {
+    if (next !== 'captions' && transcriptMode === 'remix') {
+      setTranscriptMode('segments')
+      onRemixModeChange?.(false)
+    }
     setInnerTab(next)
     onTabChange?.(next)
   }
+
+  useEffect(() => {
+    if ((!canRemix || tab !== 'captions') && transcriptMode === 'remix') {
+      setTranscriptMode('segments')
+      onRemixModeChange?.(false)
+    }
+  }, [canRemix, tab, transcriptMode, onRemixModeChange])
 
   const clonerEnabled = useFlag('studio_template_cloner_v1') === true
   const { items: catalogItems, installed } = useTemplateCatalog()
@@ -165,6 +182,7 @@ export default function EditorInspector({
   const subtitlesOn = pkg ? pkg.captions_enabled !== false : draft.subtitles
   const displayCues = useMemo(() => cuesInScenes(cues, draft.scenes), [cues, draft.scenes])
   const fullTranscript = transcriptMode === 'full'
+  const remixTranscript = transcriptMode === 'remix' && canRemix && Boolean(remixPanel)
   const orderedCues = useMemo(() => cuesInPlaybackOrder(displayCues, draft.scenes), [displayCues, draft.scenes])
   const stripPunctuation = Boolean(draft.strip_caption_punctuation)
   const showBilingualToggle = hasBilingualCapability(draft, cues)
@@ -236,11 +254,13 @@ export default function EditorInspector({
     if (nextPkg) patch({ packaging: nextPkg }, `cue:${key}`)
   }
 
-  const changeTranscriptMode = (mode: 'segments' | 'full') => {
+  const changeTranscriptMode = (mode: 'segments' | 'full' | 'remix') => {
+    if (mode === 'remix' && (!canRemix || !!transcriptError || exportBusy)) return
     setEditingCue(null)
     setTranscriptInput(null)
     setTranscriptError('')
     setTranscriptMode(mode)
+    onRemixModeChange?.(mode === 'remix')
   }
 
   const handleCopyTranscript = async () => {
@@ -635,18 +655,23 @@ export default function EditorInspector({
                       {copiedSubtitles ? t('studio.workbench.transcript_copied') : t('studio.workbench.transcript_copy')}
                     </button>
                   )}
-                  <Segmented<'segments' | 'full'>
+                  <Segmented<'segments' | 'full' | 'remix'>
                     ariaLabel={t('字幕')}
                     size="sm"
-                    value={transcriptMode}
+                    value={remixTranscript ? 'remix' : fullTranscript ? 'full' : 'segments'}
                     options={[
                       { value: 'segments', label: t('studio.workbench.transcript_segmented') },
                       { value: 'full', label: t('studio.workbench.transcript_full') },
+                      ...(canRemix ? [{ value: 'remix' as const, label: t('studio.workbench.transcript_remix') }] : []),
                     ]}
                     onChange={changeTranscriptMode}
                   />
                 </div>
               </div>
+              {remixTranscript ? (
+                remixPanel
+              ) : (
+                <>
               {editableTimeline && !fullTranscript && prevSourceCue && (
                 <div className="studio-wb-edge-nudge">
                   <span className="studio-wb-edge-preview" title={prevSourceCue.text}>
@@ -688,11 +713,13 @@ export default function EditorInspector({
                 </>
               ) : (
                 <div className="studio-wb-transcript">
-                  {displayCues.map((cue, idx) => {
+                  {orderedCues.map((cue, idx) => {
                     const cueKey = cue.source_page_id ?? `${captionKey(cue)}:${idx}`
                     const isActive = currentTime >= cue.start && currentTime <= cue.end
-                    const isFirst = editableTimeline && idx === 0 && displayCues.length > 1
-                    const isLast = editableTimeline && idx === displayCues.length - 1 && displayCues.length > 1
+                    const isFirst = editableTimeline && idx === 0 && orderedCues.length > 1
+                      && cuesInScenes(orderedCues, [draft.scenes[0]]).length > 1
+                    const isLast = editableTimeline && idx === orderedCues.length - 1 && idx > 0
+                      && cuesInScenes(orderedCues, [draft.scenes[draft.scenes.length - 1]]).length > 1
                     const shownText = stripPunctuation ? withoutEndingPunctuation(cue.text) : cue.text
                     const cueValue = editingCue?.key === cueKey ? editingCue.value : shownText
                     return (
@@ -778,6 +805,8 @@ export default function EditorInspector({
                     {copiedSubtitles ? t('已复制完整字幕') : t('studio.workbench.transcript_copy')}
                   </button>
                 </div>
+              )}
+                </>
               )}
             </div>
           </div>

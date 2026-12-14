@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import errno
+import json
 import math
 import subprocess
 from pathlib import Path
 
 from backend.core.failure_codes import UserFacingError
 from backend.services.studio.models import Draft, Scene
+from backend.utils.ffmpeg_utils import get_ffprobe_path
 
 
 def _r():
@@ -53,6 +55,33 @@ def _decoded_extent(progress_output) -> tuple:
 
 def _tolerance(fps) -> float:
     return max(0.5, 2 / fps if fps and fps > 0 else 0.5)
+
+
+def check_remix_duration(body: Path, limit: int) -> None:
+    """Check the muxed body. The display probe rounds seconds and omits audio."""
+    try:
+        probe = _r().project_cancellation.run(
+            [get_ffprobe_path(), '-v', 'error', '-show_entries',
+             'stream=codec_type,start_time,duration:format=duration', '-of', 'json', str(body)],
+            check=True, capture_output=True, timeout=20,
+        )
+        data = json.loads(probe.stdout)
+        streams = [s for s in data['streams'] if s['codec_type'] in ('video', 'audio')]
+        durations = [float(data['format']['duration'])]
+        for stream in streams:
+            start = float(stream.get('start_time', 0))
+            duration = float(stream['duration'])
+            durations.extend((duration, duration + max(start, 0)))
+        if not any(s['codec_type'] == 'video' for s in streams) or not all(
+            math.isfinite(d) and d > 0 for d in durations
+        ):
+            raise ValueError
+    except (OSError, subprocess.CalledProcessError, KeyError, TypeError, ValueError):
+        raise UserFacingError('无法核对成片时长，请重新导出', code='frame_extract_failed') from None
+    if max(durations) > limit:
+        raise UserFacingError(
+            f'原话重剪的成片超过 {limit} 秒，请减少选句或放宽时长限制后重试', code='validation',
+        )
 
 
 def _decoded_video_seconds(path, fps, expected) -> float:

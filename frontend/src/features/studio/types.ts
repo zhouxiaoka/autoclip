@@ -124,6 +124,7 @@ export interface HookPackage {
   highlights: HookHighlight[]
 }
 export interface Draft {
+  remix_limit_seconds?: 15 | 30 | 60 | null
   id: string; title: string; hook: string; scenes: Scene[]; language: Language
   aspect: 'original' | 'portrait' | 'landscape'; layout: 'fit' | 'crop' | 'blur' | 'window'
   crop_x?: number; title_style?: 'plain' | 'impact' | 'card' | 'comic' | 'neon' | 'arena' | 'editorial' | 'pixel' | 'frosted'
