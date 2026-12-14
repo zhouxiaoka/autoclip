@@ -117,6 +117,8 @@ def test_layer_and_curve_round_trip_and_real_js(tmp_path):
       assert(!svg.includes('translate(540,'));
       const slots=[...svg.matchAll(/data-slot="(.*?)" x=".*?" y="(.*?)"/g)];
       assert.equal(slots.length,2);
+      const titleX = Number(svg.match(/data-slot="title" x="(.*?)"/)[1]);
+      assert.equal(titleX, aspect==='landscape' ? 1920*0.20 : 1080*0.06);
       assert(Math.abs(+slots[0][2]-slots[1][2])>=70);
     }
     """
