@@ -380,3 +380,71 @@ def test_refine_font_scale_rescales_caption_px_and_rendered_font_size(tmp_path, 
     reverted = cloner.revert_clone_job(job['job_id'], render_preview=False)
     assert reverted['blueprint']['font_scale'] == 'L'
     assert reverted['blueprint']['caption_px'] == larger['blueprint']['caption_px']
+
+
+def test_auto_match_embeds_font_and_rejects_one_frame(tmp_path):
+    from PIL import Image, ImageDraw, ImageFont
+
+    font = ImageFont.truetype(str(cloner._BACKEND_ROOT / 'assets/fonts/Poppins-Bold.ttf'), 24)
+    frames, samples = [], []
+    for i, text in enumerate(('Build better', 'Fresh ideas', 'Think again')):
+        im = Image.new('RGB', (360, 640), 'black')
+        ImageDraw.Draw(im).text((180, 320), text, fill='white', font=font, anchor='mm')
+        f = tmp_path / f'{i}.png'
+        im.save(f)
+        frames.append(f)
+        samples.append(dict(frame=i + 1, line=text, box=[round(v * 1000 / d) for v, d in zip(im.getbbox(), (360, 640, 360, 640))]))
+    raw = dict(letter_samples=samples, caption_px=50, caption_y=0.5, caption_paint='plain')
+    bp = cloner.infer_blueprint(frames=frames, vision_caller=lambda _: raw)
+    assert bp.matched_face == 'poppins700'
+    assert abs(bp.caption_px - 72) <= 5
+    dest = cloner.synthesize_template_dir('test_fit', bp, tmp_path / 'test_fit')
+    assert (dest / 'fonts/Poppins-Bold.ttf').is_file()
+    assert (dest / 'fonts/Poppins-OFL.txt').is_file()
+    assert 'font-weight:700' in (dest / 'style.css').read_text(encoding='utf-8')
+    assert not cloner.infer_blueprint(frames=frames[:1], vision_caller=lambda _: raw).matched_face
+
+
+def test_highlight_paging_preserves_spaces_for_latin_words():
+    from backend.services.studio.overlay_fill import _phrases
+
+    assert _phrases('Once you start', 6, 'start') == ['Once you', 'start']
+    assert _phrases('Once you start', 4, 'you') == ['Once', 'you', 'start']
+
+
+def test_clone_new_copy_drives_emoji_highlight_and_angle(tmp_path):
+    import subprocess
+
+    bp = cloner.StyleBlueprint(
+        emoji_position='below',
+        angle_pattern=[-4, 2],
+        caption_paint='highlight',
+        emphasis_scale=1.1,
+        glow_px=6,
+    )
+    dest = cloner.synthesize_template_dir('auto_fx', bp, tmp_path / 'auto_fx')
+    script = """
+    const fs = require('fs'), vm = require('vm'), assert = require('assert');
+    const stage = {};
+    const ctx = {document:{getElementById:()=>stage, createElement:()=>({
+       getContext:()=>({measureText:s=>({width:s.length*28})})
+    })}};
+    ctx.window=ctx;
+    for (const f of ['ac-template-sdk.js','template.js'])
+      vm.runInNewContext(fs.readFileSync(f,'utf8'),ctx);
+    ctx.setData({audience_language:'en', moments:[
+      {t0:0,t1:1,zh:[{s:'sell me this pen?',hl:'sell'}]},
+      {t0:1,t1:2,zh:[{s:'reading books'}]},
+      {t0:2,t1:3,zh:[{s:'books again'}]}]});
+    ctx.renderFrame(.2);
+    assert(stage.innerHTML.includes('rotate(-4)'));
+    assert(stage.innerHTML.includes('drop-shadow(0 0 6px'));
+    assert(/fill="#FFE548"[^>]+>sell<[/]text>/.test(stage.innerHTML));
+    assert(!stage.innerHTML.includes('📚'));
+    ctx.renderFrame(1.3);
+    assert(stage.innerHTML.includes('rotate(2)'));
+    assert(stage.innerHTML.includes('📚'));
+    ctx.renderFrame(2.2);
+    assert(!stage.innerHTML.includes('📚'));
+    """
+    subprocess.run(['node', '-e', script], cwd=dest, check=True)

@@ -246,10 +246,24 @@ def infer_blueprint(
         cl.logger.warning('Style cloner vision_call failed: %s', exc)
         raise UserFacingError('风格分析模型调用失败，请检查 AI 模型配置后重试') from exc
 
+    from .font_fit import match_letters
+
+    raw = dict(raw)
+    samples = raw.pop('letter_samples', [])
+    raw.pop('matched_face', None)
+    raw.pop('matched_frames', None)
+    raw.pop('angle_pattern', None)
+    if isinstance(samples, list):
+        raw['angle_pattern'] = [
+            round(e['angle'])
+            for e in samples[:6]
+            if isinstance(e, dict) and isinstance(e.get('angle'), (int, float)) and -10 <= e['angle'] <= 10
+        ]
     bp = cl._safe_validate_blueprint(raw)
     if frames and 'caption_px' in raw:
         from .geometry import calibrate_caption
         bp = calibrate_caption(bp, frames)
+        bp = match_letters(bp, frames, samples)
     if depth_mode == 'on':
         bp = bp.model_copy(update={'depth_enabled': True})
     elif depth_mode == 'off':

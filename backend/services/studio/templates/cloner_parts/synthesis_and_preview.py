@@ -112,6 +112,9 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
     scale_map = {'S': 0.88, 'M': 1.0, 'L': 1.15}
     # The target is a full-face crop with the eyes near 38% height. A reference
     # framed as a wide shot can otherwise put its chest-level captions over eyes.
+    from .font_fit import FACES, ROOT
+
+    face = FACES.get(bp.matched_face)
     caption_y = max(0.56, bp.caption_y)
     spec_dict: dict[str, Any] = {
         'id': template_id,
@@ -140,7 +143,7 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
         'audio': {'bgm': 'none'},
         'cover': {'layout': 'street_9x16', 'from_overlay': True},
         'caption_layout': {
-            'font_px': bp.caption_px,
+            'font_px': round(bp.caption_px / (bp.caption_rows ** 0.5)) if face else bp.caption_px,
             'inset_px': 84,
             'source_limit': 36,
             'paging_mode': 'phrase',
@@ -179,15 +182,31 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
         'condensed': "'Impact', 'PingFang SC', 'Noto Sans SC', sans-serif",
     }[bp.font_style]
 
+    font_rule = preload = ''
+    weight = 900
+    if face:
+        name, weight = face
+        license_name = name.split('-')[0].split('.')[0] + '-OFL.txt'
+        font_dir = dest_dir / 'fonts'
+        font_dir.mkdir(exist_ok=True)
+        for asset in (name, license_name):
+            cl.shutil.copy2(ROOT / asset, font_dir / asset)
+        font_rule = (
+            f"@font-face{{font-family:ACMatch;font-weight:{weight};"
+            f"src:url('./fonts/{name}') format('truetype');font-display:block}}"
+        )
+        font_css = "'ACMatch', " + font_css
+        preload = f'<span style="position:absolute;opacity:0;font:{weight} 32px ACMatch">Aa</span>'
+
     (dest_dir / 'style.css').write_text(
         '* { box-sizing: border-box; margin: 0; padding: 0; }\n'
         'html, body { width: 1080px; height: 1920px; overflow: hidden; background: transparent; }\n'
-        '#stage { width: 1080px; height: 1920px; position: relative; }\n',
+        '#stage { width: 1080px; height: 1920px; position: relative; }\n' + font_rule,
         encoding='utf-8',
     )
     (dest_dir / 'index.html').write_text(
         '<!doctype html><html lang="zh"><head><meta charset="utf-8"><link rel="stylesheet" href="./style.css"></head>\n'
-        '<body><div id="stage"></div><script src="./ac-template-sdk.js"></script><script src="./template.js"></script></body></html>\n',
+        '<body>' + preload + '<div id="stage"></div><script src="./ac-template-sdk.js"></script><script src="./template.js"></script></body></html>\n',
         encoding='utf-8',
     )
 
@@ -195,6 +214,11 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
     if paint == 'auto':
         paint = 'word_box' if bp.caption_motion == 'karaoke_pill' else 'highlight'
     cfg_json = json.dumps({
+        'weight': weight,
+        'glow': bp.glow_px,
+        'emoji': bp.emoji_position,
+        'angles': [max(-10, min(10, v)) for v in bp.angle_pattern],
+        'emphasisScale': bp.emphasis_scale,
         'captionPaint': paint,
         'captionY': caption_y,
         'captionPx': bp.caption_px,
@@ -282,7 +306,7 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
     if bp.depth_enabled:
         (dest_dir / 'back.html').write_text(
             '<!doctype html><html lang="zh"><head><meta charset="utf-8"><link rel="stylesheet" href="./style.css"></head>\n'
-            '<body><div id="stage"></div><script src="./ac-template-sdk.js"></script><script src="./back.js"></script></body></html>\n',
+            '<body>' + preload + '<div id="stage"></div><script src="./ac-template-sdk.js"></script><script src="./back.js"></script></body></html>\n',
             encoding='utf-8',
         )
         back_js = f'''(function () {{
