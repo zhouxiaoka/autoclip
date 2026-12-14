@@ -209,3 +209,147 @@ def test_pack_template_archive_bundles_shared_and_rejects_collision(tmp_path: Pa
     (tpl / 'ac-svg-kit.js').write_text('window.ACSvgKit = {conflict: true};', encoding='utf-8')
     with pytest.raises(ValueError, match='Shared asset collision'):
         cloner.pack_template_archive(tpl)
+
+
+def test_reference_caption_geometry_survives_clone(tmp_path):
+    raw = dict(caption_y=0.56, caption_px=91, caption_paint='line_box',
+               uppercase=True, text_color='#111111', accent_color='#ffca00',
+               caption_motion='kinetic_slam', caption_rows=2)
+    bp = cloner.infer_blueprint(frames=[], vision_caller=lambda _: raw)
+    assert bp.caption_paint == 'line_box'
+    assert bp.header_style == 'none'
+    dest = cloner.synthesize_template_dir('geometry', bp, tmp_path / 'geometry')
+    spec = registry.load_folder(dest)
+    assert spec.caption_layout.font_px == 91
+    js = (dest / 'template.js').read_text()
+    assert '"captionPaint": "line_box"' in js
+    assert '"captionY": 0.56' in js
+
+
+def test_clone_capture_key_tracks_motion_and_preserves_whole_line(tmp_path):
+    import subprocess
+
+    bp = cloner.StyleBlueprint(vignette_strength=0, caption_y=.41, caption_paint='line_box', caption_motion='kinetic_slam',
+                               uppercase=True, text_color='#111111', accent_color='#FFCC00')
+    dest = cloner.synthesize_template_dir('motion', bp, tmp_path / 'motion')
+    script = """
+    const fs = require('fs'), vm = require('vm'), assert = require('assert');
+    const stage = {};
+    const ctx = {document: {getElementById: () => stage, createElement: () => ({
+      getContext: () => ({measureText: s => ({width: s.length * 30})})
+    })}};
+    ctx.window = ctx;
+    for (const name of ['ac-template-sdk.js', 'template.js'])
+      vm.runInNewContext(fs.readFileSync(name, 'utf8'), ctx);
+    ctx.setData({audience_language:'en', kicker:'LIVE',
+      moments:[{t0:0,t1:1,zh:[{s:'Once you <start>'}]}]});
+    assert.notStrictEqual(ctx.renderFrame(0), ctx.renderFrame(.08));
+    assert.strictEqual(ctx.renderFrame(.7), ctx.renderFrame(.75));
+    const svg = stage.innerHTML;
+    assert(svg.includes('translate(540,1075)'));
+    assert(svg.includes('fill="#FFCC00"'));
+    assert.strictEqual((svg.match(/<rect /g)||[]).length, 1);
+    assert(svg.includes('&lt;START&gt;') && !svg.includes('LIVE'));
+    """
+    subprocess.run(['node', '-e', script], cwd=dest, check=True)
+
+
+def test_clone_calibration_needs_consistent_evidence(tmp_path):
+    from PIL import Image, ImageDraw
+    from backend.services.studio.templates.cloner_parts.geometry import calibrate_caption
+
+    bp = cloner.StyleBlueprint(caption_y=.5, caption_px=48, uppercase=True)
+    frames = []
+    for i in range(3):
+        image = Image.new('RGB', (360, 640), 'black')
+        draw = ImageDraw.Draw(image)
+        for x in range(70, 290, 24):
+            draw.rectangle((x, 312, x + 9, 329), fill='white')
+        path = tmp_path / f'{i}.png'
+        image.save(path)
+        frames.append(path)
+    assert calibrate_caption(bp, frames[:2]) == bp
+    assert calibrate_caption(bp, frames).caption_px == 75
+    salvaged = cloner._safe_validate_blueprint({'caption_y': -1, 'caption_px': 500, 'caption_paint': 'white_box'})
+    assert salvaged.caption_y == .75 and salvaged.caption_px == 50
+    assert salvaged.caption_paint == 'white_box'
+
+
+def test_pill_hook_ignores_stray_live_kicker_and_blur_in_digest_tracks_opacity(tmp_path):
+    """P0-3 & P1-2: pill_hook never invents LIVE from kicker; blur_in opacity changes bust capture_changed cache."""
+    import asyncio
+    import json
+    import subprocess
+    from backend.services.studio import packaging_html
+
+    bp = cloner.StyleBlueprint(
+        vignette_strength=0,
+        header_style='pill_hook',
+        caption_paint='white_box',
+        caption_motion='blur_in',
+        tilt_deg=-4,
+        text_color='#111111',
+        accent_color='#FFCC00',
+    )
+    dest = cloner.synthesize_template_dir('pill_and_blur', bp, tmp_path / 'pill_and_blur')
+    script = """
+    const fs = require('fs'), vm = require('vm'), assert = require('assert');
+    const stage = {};
+    const ctx = {document: {getElementById: () => stage, createElement: () => ({
+      getContext: () => ({measureText: s => ({width: s.length * 24})})
+    })}};
+    ctx.window = ctx;
+    for (const name of ['ac-template-sdk.js', 'template.js'])
+      vm.runInNewContext(fs.readFileSync(name, 'utf8'), ctx);
+
+    // 1. With kicker='LIVE' and no title_lines, pill_hook must not emit LIVE.
+    ctx.setData({audience_language:'en', kicker:'LIVE', title_lines:[],
+      moments:[{t0:0,t1:1,zh:[{s:'Hello world'}]}]});
+    const d0 = ctx.renderFrame(0.0);
+    const d1 = ctx.renderFrame(0.12);
+    const d2 = ctx.renderFrame(0.7);
+    const d3 = ctx.renderFrame(0.75);
+    assert(!stage.innerHTML.includes('LIVE'), 'pill_hook must not invent LIVE from kicker');
+    assert(stage.innerHTML.includes('rotate(-4)'), 'tilt_deg must be rendered');
+    assert(stage.innerHTML.includes('fill="#FFFFFF"'), 'white_box strip must be rendered');
+    assert.notStrictEqual(d0, d1, 'blur_in opacity transition must change frame digest');
+    assert.strictEqual(d2, d3, 'steady-state frames should share identical digest');
+
+    // 2. With title_lines=['Learning'] and kicker='LIVE', pill_hook renders Learning, not LIVE.
+    ctx.setData({audience_language:'en', kicker:'LIVE', title_lines:['Learning'],
+      moments:[{t0:0,t1:1,zh:[{s:'Hello world'}]}]});
+    ctx.renderFrame(0.5);
+    assert(stage.innerHTML.includes('Learning') && !stage.innerHTML.includes('LIVE'));
+    console.log(JSON.stringify([d0, d1, d2, d3]));
+    """
+    out = subprocess.check_output(['node', '-e', script], cwd=dest, text=True)
+    digests = json.loads(out)
+
+    # Verify packaging_html.capture_changed actually captures the opacity transition and deduplicates steady frames.
+    captured_indices: list[int] = []
+
+    async def fake_render(_ordinal, t_sec):
+        idx = min(len(digests) - 1, round(t_sec * 10))
+        return digests[idx]
+
+    async def fake_shoot(_ordinal, idx):
+        captured_indices.append(idx)
+        return b'png'
+
+    frames = asyncio.run(packaging_html.capture_changed(4, 10, fake_render, fake_shoot, pages=1))
+    assert captured_indices == [0, 1, 2]
+    assert [f['count'] for f in frames] == [1, 1, 2]
+
+
+def test_infer_blueprint_raises_on_vision_failure_instead_of_silent_default(tmp_path):
+    """P1-3: Vision LLM failures must raise UserFacingError rather than silently returning a default blueprint."""
+    from backend.core.failure_codes import UserFacingError
+
+    frame = tmp_path / 'f0.jpg'
+    frame.write_bytes(b'\xff\xd8\xff\xd9')
+
+    def boom(_content):
+        raise RuntimeError('upstream 500')
+
+    with pytest.raises(UserFacingError):
+        cloner.infer_blueprint(frames=[frame], prompt_hint='yellow box', vision_caller=boom)

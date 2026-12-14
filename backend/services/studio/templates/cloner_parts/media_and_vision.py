@@ -240,12 +240,16 @@ def infer_blueprint(
         res = caller(content)
         if isinstance(res, dict):
             raw = res
+    except UserFacingError:
+        raise
     except Exception as exc:
-        cl.logger.warning('Style cloner vision_call failed, falling back to heuristic blueprint: %s', exc)
-        if not frames and not prompt_hint.strip():
-            raise UserFacingError('模型调用失败，请检查 AI 模型配置后重试') from exc
+        cl.logger.warning('Style cloner vision_call failed: %s', exc)
+        raise UserFacingError('风格分析模型调用失败，请检查 AI 模型配置后重试') from exc
 
     bp = cl._safe_validate_blueprint(raw)
+    if frames and 'caption_px' in raw:
+        from .geometry import calibrate_caption
+        bp = calibrate_caption(bp, frames)
     if depth_mode == 'on':
         bp = bp.model_copy(update={'depth_enabled': True})
     elif depth_mode == 'off':
