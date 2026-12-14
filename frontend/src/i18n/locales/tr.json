@@ -2732,6 +2732,7 @@
   "studio.workbench.transcript_title": "Transcript",
   "studio.workbench.transcript_segmented": "Bölümler",
   "studio.workbench.transcript_full": "Tam metin",
+  "studio.workbench.transcript_remix": "Kurgu",
   "studio.workbench.transcript_copy": "Metni kopyala",
   "studio.workbench.transcript_play_at": "{{time}} konumundan oynat",
   "studio.workbench.resize_panels": "Düzenleyici paneli genişliğini ayarla",

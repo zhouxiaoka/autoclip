@@ -2732,6 +2732,7 @@
   "studio.workbench.transcript_title": "Transcription",
   "studio.workbench.transcript_segmented": "Segments",
   "studio.workbench.transcript_full": "Transcription complète",
+  "studio.workbench.transcript_remix": "Couper",
   "studio.workbench.transcript_copy": "Copier la transcription",
   "studio.workbench.transcript_play_at": "Lire à partir de {{time}}",
   "studio.workbench.resize_panels": "Ajuster la largeur des panneaux de montage",

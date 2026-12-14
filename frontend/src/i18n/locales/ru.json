@@ -2732,6 +2732,7 @@
   "studio.workbench.transcript_title": "Transcript",
   "studio.workbench.transcript_segmented": "Сегменты",
   "studio.workbench.transcript_full": "Полный текст",
+  "studio.workbench.transcript_remix": "Монтаж",
   "studio.workbench.transcript_copy": "Скопировать текст",
   "studio.workbench.transcript_play_at": "Воспроизвести с {{time}}",
   "studio.workbench.resize_panels": "Изменить ширину панелей редактора",

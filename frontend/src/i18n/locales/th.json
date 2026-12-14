@@ -2732,6 +2732,7 @@
   "studio.workbench.transcript_title": "Transcript",
   "studio.workbench.transcript_segmented": "แยกช่วง",
   "studio.workbench.transcript_full": "ข้อความทั้งหมด",
+  "studio.workbench.transcript_remix": "ตัดต่อ",
   "studio.workbench.transcript_copy": "คัดลอกข้อความทั้งหมด",
   "studio.workbench.transcript_play_at": "เล่นจาก {{time}}",
   "studio.workbench.resize_panels": "ปรับความกว้างของแผงแก้ไข",

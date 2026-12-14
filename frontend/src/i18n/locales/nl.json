@@ -2732,6 +2732,7 @@
   "studio.workbench.transcript_title": "Transcript",
   "studio.workbench.transcript_segmented": "Segmenten",
   "studio.workbench.transcript_full": "Volledig transcript",
+  "studio.workbench.transcript_remix": "Knippen",
   "studio.workbench.transcript_copy": "Transcript kopiëren",
   "studio.workbench.transcript_play_at": "Afspelen vanaf {{time}}",
   "studio.workbench.resize_panels": "Pas de breedte van de editorpanelen aan",

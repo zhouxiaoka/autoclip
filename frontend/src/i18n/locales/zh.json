@@ -2732,6 +2732,7 @@
   "studio.workbench.transcript_title": "字幕文稿",
   "studio.workbench.transcript_segmented": "分段",
   "studio.workbench.transcript_full": "全文",
+  "studio.workbench.transcript_remix": "剪辑",
   "studio.workbench.transcript_copy": "复制全文",
   "studio.workbench.transcript_play_at": "从 {{time}} 播放",
   "studio.workbench.resize_panels": "调整编辑面板宽度",

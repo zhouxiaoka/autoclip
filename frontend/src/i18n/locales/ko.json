@@ -2732,6 +2732,7 @@
   "studio.workbench.transcript_title": "자막 대본",
   "studio.workbench.transcript_segmented": "구간별",
   "studio.workbench.transcript_full": "전체 대본",
+  "studio.workbench.transcript_remix": "편집",
   "studio.workbench.transcript_copy": "전체 대본 복사",
   "studio.workbench.transcript_play_at": "{{time}}부터 재생",
   "studio.workbench.resize_panels": "편집 패널 너비 조절",

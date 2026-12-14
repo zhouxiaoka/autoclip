@@ -2737,6 +2737,7 @@
   "studio.workbench.transcript_title": "متن گفتار",
   "studio.workbench.transcript_segmented": "بخش‌بخش",
   "studio.workbench.transcript_full": "رونوشت کامل",
+  "studio.workbench.transcript_remix": "تدوین",
   "studio.workbench.transcript_copy": "کپی رونوشت",
   "studio.workbench.transcript_play_at": "پخش از {{time}}",
   "studio.workbench.resize_panels": "تغییر اندازهٔ بخش‌های ویرایشگر",

@@ -2732,6 +2732,7 @@
   "studio.workbench.transcript_title": "Transcript",
   "studio.workbench.transcript_segmented": "المقاطع",
   "studio.workbench.transcript_full": "النص الكامل",
+  "studio.workbench.transcript_remix": "قص",
   "studio.workbench.transcript_copy": "نسخ النص",
   "studio.workbench.transcript_play_at": "تشغيل من {{time}}",
   "studio.workbench.resize_panels": "تغيير عرض لوحات المحرر",

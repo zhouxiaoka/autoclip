@@ -2732,6 +2732,7 @@
   "studio.workbench.transcript_title": "Transcript",
   "studio.workbench.transcript_segmented": "Segments",
   "studio.workbench.transcript_full": "Full transcript",
+  "studio.workbench.transcript_remix": "Cut",
   "studio.workbench.transcript_copy": "Copy transcript",
   "studio.workbench.transcript_play_at": "Play from {{time}}",
   "studio.workbench.resize_panels": "Resize the editor panels",

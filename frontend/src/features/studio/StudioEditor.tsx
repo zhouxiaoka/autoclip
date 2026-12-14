@@ -12,8 +12,8 @@ import ExportCover from './ExportCover'
 import { Draft, draftDuration } from './types'
 import { useFlag } from '../../analytics/flags'
 import { effectiveSubtitles } from './subtitleState'
-import QuoteRemixDialog from './editor/QuoteRemixDialog'
-import { quoteRows, type QuoteRow } from './editor/quoteRemix'
+import QuoteRemixPanel from './editor/QuoteRemixPanel'
+import { quoteRows } from './editor/quoteRemix'
 import { buildTimeline } from './editor/virtualTimeline'
 import { editorReducer, initialEditorState } from './editor/editorReducer'
 import StudioDraftRedirect from './editor/StudioDraftRedirect'
@@ -52,7 +52,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
   const [state, dispatch] = useReducer(editorReducer, initialEditorState)
   const { draft, savedSnapshot, past, future, selectedScene, saveStatus } = state
 
-  const [remix, setRemix] = useState<QuoteRow[]>()
+  const [remixActive, setRemixActive] = useState(false)
   const [inspectorWidth, setInspectorWidth] = useState(372)
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('frame')
   const [busy, setBusy] = useState('')
@@ -120,7 +120,7 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
     selectedScene,
     scene,
     previewJob,
-    remixOpen: !!remix,
+    remixOpen: remixActive,
     loaded,
     publishJobId,
     dispatch,
@@ -366,38 +366,36 @@ function Editor({ projectId, draftId }: { projectId: string; draftId: string }) 
             onExtendEndToCue={extendEndToCue}
             onTrimFirstCue={trimFirstCue}
             onTrimLastCue={trimLastCue}
-            onRemix={quotes.length >= 2 || (quotes.length === 1 && otherDraftCount > 0) ? () => {
-              playback.video.current?.pause()
-              playback.exportVideo.current?.pause()
-              setRemix(quotes)
-            } : undefined}
+            canRemix={quotes.length >= 2 || (quotes.length === 1 && otherDraftCount > 0)}
+            onRemixModeChange={activeMode => {
+              setRemixActive(activeMode)
+              if (!activeMode) playback.stopSequence()
+            }}
+            remixPanel={
+              <QuoteRemixPanel
+                key={`${draft.id}:${draft.revision}`}
+                initial={quotes}
+                draft={draft}
+                projectId={projectId}
+                transcript={effectiveCues}
+                sourcePages={captionPages.cues}
+                siblings={workspace.drafts.filter(d => d.id !== draft.id && d.language === draft.language)}
+                auditionScene={playback.auditionScene}
+                onPlaySequence={playback.playSequence}
+                onStopAudition={playback.stopSequence}
+                onCreate={async (snapshot, copySession) => {
+                  const length = t('studio.remix.seconds', { seconds: Number(draftDuration(snapshot).toFixed(3)) })
+                  const title = Array.from([t('studio.remix.title'), length, draft.title].join(' · ')).slice(0, 200).join('')
+                  const copy = await studioApi.duplicate(projectId, snapshot, title, draft.language, copySession)
+                  navigate(`/project/${projectId}/studio/${copy.id}`)
+                }}
+              />
+            }
             otherDraftCount={otherDraftCount}
             onApplyCaptionStyleToProject={handleApplyCaptionStyleToProject}
           />
         </div>
       </fieldset>
-
-      {remix && (
-        <QuoteRemixDialog
-          initial={remix}
-          draft={draft}
-          projectId={projectId}
-          transcript={effectiveCues}
-          sourcePages={captionPages.cues}
-          siblings={workspace.drafts.filter(d => d.id !== draft.id && d.language === draft.language)}
-          sourcePreview={playback.sourcePreview}
-          onPreparePreview={playback.preparePreview}
-          source={playback.sourcePreview.status === 'completed' && playback.sourcePreview.version
-            ? studioApi.compatibleSource(projectId, playback.sourcePreview.version) : studioApi.source(projectId)}
-          onClose={() => setRemix(undefined)}
-          onCreate={async (snapshot, copySession) => {
-            const length = t('studio.remix.seconds', { seconds: Number(draftDuration(snapshot).toFixed(3)) })
-            const title = Array.from([t('studio.remix.title'), length, draft.title].join(' · ')).slice(0, 200).join('')
-            const copy = await studioApi.duplicate(projectId, snapshot, title, draft.language, copySession)
-            navigate(`/project/${projectId}/studio/${copy.id}`)
-          }}
-        />
-      )}
 
       {nleExportOn && (
         <Dialog

@@ -2732,6 +2732,7 @@
   "studio.workbench.transcript_title": "字幕テキスト",
   "studio.workbench.transcript_segmented": "区間別",
   "studio.workbench.transcript_full": "全文",
+  "studio.workbench.transcript_remix": "編集",
   "studio.workbench.transcript_copy": "全文をコピー",
   "studio.workbench.transcript_play_at": "{{time}} から再生",
   "studio.workbench.resize_panels": "編集パネルの幅を調整",

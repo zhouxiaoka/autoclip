@@ -2732,6 +2732,7 @@
   "studio.workbench.transcript_title": "Transcript",
   "studio.workbench.transcript_segmented": "Phân đoạn",
   "studio.workbench.transcript_full": "Toàn văn",
+  "studio.workbench.transcript_remix": "Cắt",
   "studio.workbench.transcript_copy": "Sao chép toàn văn",
   "studio.workbench.transcript_play_at": "Phát từ {{time}}",
   "studio.workbench.resize_panels": "Đổi chiều rộng bảng chỉnh sửa",

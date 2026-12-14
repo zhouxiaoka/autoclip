@@ -2732,6 +2732,7 @@
   "studio.workbench.transcript_title": "Transcript",
   "studio.workbench.transcript_segmented": "खंड",
   "studio.workbench.transcript_full": "पूरा प्रतिलेख",
+  "studio.workbench.transcript_remix": "कट",
   "studio.workbench.transcript_copy": "प्रतिलेख कॉपी करें",
   "studio.workbench.transcript_play_at": "{{time}} से चलाएँ",
   "studio.workbench.resize_panels": "संपादक पैनल की चौड़ाई बदलें",

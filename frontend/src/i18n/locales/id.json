@@ -2732,6 +2732,7 @@
   "studio.workbench.transcript_title": "Transcript",
   "studio.workbench.transcript_segmented": "Segmen",
   "studio.workbench.transcript_full": "Transkrip lengkap",
+  "studio.workbench.transcript_remix": "Potong",
   "studio.workbench.transcript_copy": "Salin transkrip",
   "studio.workbench.transcript_play_at": "Putar dari {{time}}",
   "studio.workbench.resize_panels": "Ubah lebar panel editor",
