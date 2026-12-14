@@ -1,0 +1,97 @@
+{
+  "version": "1.7.6",
+  "stage": "internal",
+  "commit": "404646340c8c70f0ef3cbb2d32011d0291eb0c69",
+  "build_run_id": 49338963165,
+  "verified_at": "2026-12-14T18:16:00Z",
+  "regressions": [
+    {
+      "id": "v176-macos-notarization-quarantine-spctl-stapler",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "DMG & APP passed codesign --deep --strict, spctl Notarized Developer ID, and xcrun stapler validate under real com.apple.quarantine without xattr -cr."
+    },
+    {
+      "id": "v176-wave7-75-sqlite-pool-disk-guard-507-504-1135-1148",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified SQLite QueuePool expansion, dynamic disk guard + HTTP 507 intake rejection + batch-queue pause, ModelResponseInvalid rescue, and clean-export dynamic 504 timeout on both installed bundles."
+    },
+    {
+      "id": "v176-style-clone-beta-7axis-spec-v2-live-vision-1138-to-1151",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified Style Clone Beta 7-axis CaptionStyleSpec IR, StyleDocument v2, and live DashScope qwen4-max clone -> refine -> revert -> save -> edit-copy end-to-end on both platforms."
+    },
+    {
+      "id": "v176-style-clone-19-bundled-ofl-fonts-integrity-1140-1141",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified all 19 bundled OFL font & license files against manifest.json SHA-256 inside both installed desktop bundles."
+    },
+    {
+      "id": "v176-labs-independent-toggles-and-safe-mode-handoff",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified Settings Labs toggles are independent (enabling style_clone_enabled keeps automotion_enabled=false) and safe mode forces studio_template_cloner_v1 off."
+    },
+    {
+      "id": "v176-zero-modal-quote-remix-fcpxml-order-1079-1139",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified Quote Remix backend contract and live HTTP 200 /drafts/{id}/quote-remix/suggest with real project drafts on both platforms."
+    },
+    {
+      "id": "v176-highlight-ordering-hangul-cover-portrait-layout-1131-1136",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified rolling-subtitle highlight quote ordering and Hangul + Latin-Extended cover fallback + zero-key portrait_layout on both installed bundles."
+    },
+    {
+      "id": "v176-homebrew-autoclip-tv-ventura-template-1137",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified packaging/homebrew/autoclip.rb & template updated to autoclip.tv and macOS Ventura with clean v1.7.5 hashes check."
+    },
+    {
+      "id": "v176-x-private-fail-closed-and-mpeg-ts-clean-video-carryover",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified X private fail-closed guard, live MPEG-TS (.ts) upload (#1088), clean-video export (#999), gsap.min.js (72,214B), and zero preinstalled numpy on both platforms."
+    },
+    {
+      "id": "v176-pr976-cv2-isolation-and-zero-orphans",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified main-process cv2 isolation, PR #976 clean first-import audit (0 anomalies), and 0/0 orphaned processes after clean close on both macOS arm64 and Windows x64."
+    }
+  ]
+}
