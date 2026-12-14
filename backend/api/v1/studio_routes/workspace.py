@@ -60,6 +60,7 @@ def workspace(project_id: str, db: Session = Depends(get_db)):
 def source_preview_status(project_id: str, db: Session = Depends(get_db)):
     s = _studio()
     s.project_or_404(project_id, db)
+    db.close()
     from backend.services.studio import preview
 
     return s.call(preview.status, project_id)
@@ -69,6 +70,7 @@ def source_preview_status(project_id: str, db: Session = Depends(get_db)):
 def prepare_source_preview(project_id: str, automatic: bool = False, db: Session = Depends(get_db)):
     s = _studio()
     s.project_or_404(project_id, db)
+    db.close()
     from backend.services.studio import preview
 
     return s.call(preview.start, project_id, automatic=automatic)
@@ -78,6 +80,7 @@ def prepare_source_preview(project_id: str, automatic: bool = False, db: Session
 def source_preview_video(project_id: str, db: Session = Depends(get_db)):
     s = _studio()
     s.project_or_404(project_id, db)
+    db.close()
     from backend.services.studio import preview
 
     return FileResponse(s.call(preview.ready_file, project_id), media_type="video/mp4")
@@ -87,6 +90,7 @@ def source_preview_video(project_id: str, db: Session = Depends(get_db)):
 def source_video(project_id: str, db: Session = Depends(get_db)):
     s = _studio()
     s.project_or_404(project_id, db)
+    db.close()
     path = s.call(s.jobs.source, project_id)
     return FileResponse(path)
 
@@ -97,6 +101,7 @@ def source_frame(project_id: str, t: float = Query(0.0, ge=0.0), db: Session = D
 
     s = _studio()
     s.project_or_404(project_id, db)
+    db.close()
     data = s.call(source_frame_at, project_id, t)
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
@@ -113,6 +118,7 @@ def draft_thumbnail(
 
     s = _studio()
     s.project_or_404(project_id, db)
+    db.close()
     data = s.call(draft_frame, project_id, draft_id, revision, job_id)
     # Server memory cache is keyed by actual source stats. Revalidate on navigation.
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, no-cache"})
@@ -414,6 +420,7 @@ def output_variant_cover(project_id: str, variant_id: str, db: Session = Depends
 
     s = _studio()
     s.project_or_404(project_id, db)
+    db.close()
     variant, job = _variant_job(project_id, variant_id)
     path, _ = publish_kit.cover_file(project_id, job["job_id"], variant["strategy_id"], variant_id)
     if path is None:
@@ -557,6 +564,7 @@ def output_variant_kit(project_id: str, variant_id: str, db: Session = Depends(g
 
     s = _studio()
     s.project_or_404(project_id, db)
+    db.close()
     variant, job = _variant_job(project_id, variant_id)
     cover, _ = publish_kit.cover_file(project_id, job["job_id"], variant["strategy_id"], variant_id)
     post = variant.get("post") or {"title": (job.get("result") or {}).get("title", "")}

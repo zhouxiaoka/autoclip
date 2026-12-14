@@ -296,9 +296,17 @@ def analyze_game_chapters(video, prefs, duration, instruction, on_stage, *, wind
             # miss the transition; the subsequent in-clip review must confirm it.
             pivot = (before + after) / 2
             clip_start = max(win_start, min(pivot - prefs.duration / 2, win_end - prefs.duration))
+            clip_end = min(win_end, clip_start + prefs.duration)
+            if clip_end <= clip_start:
+                gh.logger.warning("Game chapter %d skipped invalid clip bounds [%.2f, %.2f]", chapter + 1, clip_start, clip_end)
+                continue
             ident = f"chapter-{chapter + 1}-{n + 1}"
-            scenes.append(Scene(id=ident, start=clip_start, end=min(duration, clip_start + prefs.duration),
-                                evidence=proof[:500]))
+            try:
+                scene = Scene(id=ident, start=clip_start, end=clip_end, evidence=proof[:500])
+            except Exception as exc:  # noqa: BLE001 — guard pydantic ValidationError (PYTHON-FASTAPI-CJ)
+                gh.logger.warning("Game chapter %d skipped invalid scene %s: %s", chapter + 1, ident, exc)
+                continue
+            scenes.append(scene)
             anchors[ident] = (before, after)
             samples_by_scene[ident] = chapter_samples
             nominated_goals[ident] = row.get("objective")
