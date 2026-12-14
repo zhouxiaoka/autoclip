@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
 
 PackageIdentifier: zhouxiaoka.AutoClip
-PackageVersion: '1.7.3'
+PackageVersion: '1.7.5'
 InstallerType: nullsoft
 Scope: user
 InstallModes:
@@ -16,7 +16,7 @@ AppsAndFeaturesEntries:
     Publisher: autoclip
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/zhouxiaoka/autoclip/releases/download/v1.7.3/AutoClip.Desktop_1.7.3_x64-setup.exe
-    InstallerSha256: '2D68D780A89D74DE09D946BFDC7BFFC0BAFF8BA972AE860F55AF57A01D3B5750'
+    InstallerUrl: https://github.com/zhouxiaoka/autoclip/releases/download/v1.7.5/AutoClip.Desktop_1.7.5_x64-setup.exe
+    InstallerSha256: 'B2C36D54F2C6139618B3122F1860D481B75A7C86E1B624B836A2C55641405F3B'
 ManifestType: installer
 ManifestVersion: 1.6.0
