@@ -665,6 +665,11 @@ def _clean_cut_times(scene: Scene) -> tuple[str, str]:
     return f"{scene.start:.3f}", f"{max(0.1, scene.end - scene.start):.3f}"
 
 
+def _clean_export_timeout_seconds(total_dur: float) -> int:
+    """Scale clean-source FFmpeg timeout with total clip duration (180s..900s)."""
+    return max(180, min(900, int(max(0.0, float(total_dur)) * 2.5) + 120))
+
+
 def _render_clean_source_mp4(source_video, scenes: list[Scene], dest, *, limit: int | None = None) -> None:
     """Fast direct-cut of source scenes without templates, overlays, or burned subtitles (#999)."""
     import errno
@@ -690,6 +695,7 @@ def _render_clean_source_mp4(source_video, scenes: list[Scene], dest, *, limit: 
         raise OSError(errno.ENOSPC, f"磁盘可用空间不足（剩余约 {free_mb} MB，至少需要 {req_mb} MB），请清理磁盘空间后重试。")
     part_path = dest_path.with_name(f"{dest_path.stem}.{uuid.uuid4().hex}.part.mp4")
     ffmpeg = get_ffmpeg_path()
+    timeout_sec = _clean_export_timeout_seconds(total_dur)
 
     try:
         if len(scenes) == 1:
@@ -705,7 +711,7 @@ def _render_clean_source_mp4(source_video, scenes: list[Scene], dest, *, limit: 
                 "-movflags", "+faststart",
                 str(part_path),
             ]
-            project_cancellation.run(cmd, check=True, capture_output=True, timeout=180, progress_path=part_path)
+            project_cancellation.run(cmd, check=True, capture_output=True, timeout=timeout_sec, progress_path=part_path)
         else:
             with tempfile.TemporaryDirectory(prefix="ac-clean-cut-") as tmp:
                 tmp_dir = Path(tmp)
@@ -723,7 +729,7 @@ def _render_clean_source_mp4(source_video, scenes: list[Scene], dest, *, limit: 
                         "-c:a", "aac", "-b:a", "128k",
                         str(seg),
                     ]
-                    project_cancellation.run(cmd, check=True, capture_output=True, timeout=180, progress_path=seg)
+                    project_cancellation.run(cmd, check=True, capture_output=True, timeout=timeout_sec, progress_path=seg)
                     escaped = seg.as_posix().replace("'", "'\\''")
                     listing_lines.append(f"file '{escaped}'\n")
                 listing = tmp_dir / "concat.txt"
@@ -871,6 +877,9 @@ def clean_source_video(project_id: str, draft_id: str, download: bool = True, db
     scene_sig = hashlib.sha256(json.dumps([limit, cuts]).encode("utf-8")).hexdigest()[:12]
     safe_draft = re.sub(r"[^A-Za-z0-9_-]", "", draft.id)[:32] or "draft"
     dest = s.store.directory(project_id) / "output" / "studio" / "clean" / f"{safe_draft}_{scene_sig}.mp4"
+    import errno
+    import subprocess
+
     try:
         if not (dest.is_file() and dest.stat().st_size > 0):
             _render_clean_source_mp4(source_video, draft.scenes, dest, limit=limit)
@@ -878,6 +887,25 @@ def clean_source_video(project_id: str, draft_id: str, download: bool = True, db
             check_remix_duration(dest, limit)
     except UserFacingError as error:
         raise HTTPException(422, str(error)) from None
+    except subprocess.TimeoutExpired:
+        raise HTTPException(
+            504,
+            detail={
+                "code": "clean_export_timeout",
+                "message": "原片片段较长，直出处理超时，请缩短片段时长或稍后重试。",
+            },
+        ) from None
+    except OSError as error:
+        if getattr(error, "errno", None) in (errno.ENOSPC, errno.EDQUOT):
+            raise HTTPException(
+                507,
+                detail={
+                    "code": "disk_full",
+                    "message": str(error.strerror or "磁盘空间不足，请清理硬盘空间后重试。"),
+                },
+            ) from None
+        s.capture_studio_exception(error, "clean_source_video")
+        raise HTTPException(502, "纯净原片直出失败，请稍后重试") from None
     except Exception as error:  # noqa: BLE001 - report clean cut failure cleanly
         s.capture_studio_exception(error, "clean_source_video")
         raise HTTPException(502, "纯净原片直出失败，请稍后重试") from None

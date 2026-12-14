@@ -48,12 +48,12 @@ def _is_disk_full_oserror(exc: OSError) -> bool:
     )
 
 
-def _disk_full_http_error() -> HTTPException:
+def _disk_full_http_error(message: str | None = None) -> HTTPException:
     return HTTPException(
         status_code=507,
         detail={
             "code": "disk_full",
-            "message": "磁盘空间不足，请清理硬盘空间后重试。",
+            "message": message or "磁盘空间不足，请清理硬盘空间后重试。",
         },
     )
 
@@ -64,9 +64,12 @@ async def stage_upload(video: UploadFile, first_chunk: bytes, ext: str) -> Path:
     staging = s.store.get_projects_directory().parent / "import-staging"
     try:
         staging.mkdir(parents=True, exist_ok=True)
+        from backend.core.desktop_env_guard import check_heavy_job_disk_space
+
+        check_heavy_job_disk_space((staging,), source_size_bytes=getattr(video, "size", None) or None)
     except OSError as exc:
         if _is_disk_full_oserror(exc):
-            raise _disk_full_http_error() from None
+            raise _disk_full_http_error(str(exc.strerror or exc)) from None
         raise
     path = staging / (uuid.uuid4().hex + ext)
     try:
@@ -428,6 +431,15 @@ async def import_visual(
     from backend.services.studio import readiness
 
     s.call(readiness.ensure_analysis_usable)
+    try:
+        from backend.core.desktop_env_guard import check_heavy_job_disk_space
+
+        src_size = getattr(video, "size", None) if video is not None else None
+        check_heavy_job_disk_space((s.store.get_projects_directory(),), source_size_bytes=src_size or None)
+    except OSError as exc:
+        if _is_disk_full_oserror(exc):
+            raise _disk_full_http_error(str(exc.strerror or exc)) from None
+        raise
     s.call(readiness.ensure_disk_space_usable)
     if obs_capture_id:
         prefs = _build_import_options(

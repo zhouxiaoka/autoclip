@@ -35,6 +35,7 @@ ES_CONTINUOUS = 0x80000000
 ES_SYSTEM_REQUIRED = 0x00000001
 
 DEFAULT_MIN_FREE_DISK_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB
+MIN_DYNAMIC_FREE_DISK_BYTES = 512 * 1024 * 1024  # 512 MiB
 MAX_SAFE_PATH_LEN = 180
 
 _wake_lock = threading.Lock()
@@ -171,18 +172,32 @@ def _existing_ancestor(path: Path) -> Path:
     return cur
 
 
+def required_disk_bytes_for_source(source_size_bytes: int | None = None) -> int:
+    """Compute required free disk headroom: max(512 MiB, min(2 GiB, source_size * 3)).
+
+    Honors ``AUTOCLIP_MIN_FREE_DISK_BYTES`` override when set; falls back to
+    ``DEFAULT_MIN_FREE_DISK_BYTES`` when source size is unknown (e.g. remote URL).
+    """
+    env_override = (os.environ.get('AUTOCLIP_MIN_FREE_DISK_BYTES') or '').strip()
+    if env_override.isdigit():
+        return int(env_override)
+    if source_size_bytes is not None and source_size_bytes > 0:
+        return max(
+            MIN_DYNAMIC_FREE_DISK_BYTES,
+            min(DEFAULT_MIN_FREE_DISK_BYTES, int(source_size_bytes) * 3),
+        )
+    return DEFAULT_MIN_FREE_DISK_BYTES
+
+
 def check_heavy_job_disk_space(
     paths: tuple[Path, ...] | list[Path],
     *,
     min_free_bytes: int | None = None,
+    source_size_bytes: int | None = None,
 ) -> None:
-    """Block heavy download/transcription/production before work starts if free disk < 2 GiB."""
-    env_override = (os.environ.get('AUTOCLIP_MIN_FREE_DISK_BYTES') or '').strip()
+    """Block heavy download/transcription/production before work starts if free disk is below threshold."""
     if min_free_bytes is None:
-        if env_override.isdigit():
-            min_free_bytes = int(env_override)
-        else:
-            min_free_bytes = DEFAULT_MIN_FREE_DISK_BYTES
+        min_free_bytes = required_disk_bytes_for_source(source_size_bytes)
     if min_free_bytes <= 0:
         return
     checked: set[Path] = set()
@@ -200,7 +215,7 @@ def check_heavy_job_disk_space(
             continue
         if free_bytes < min_free_bytes:
             free_mb = max(0, free_bytes // (1024 * 1024))
-            req_gb = round(min_free_bytes / (1024 * 1024 * 1024), 1)
+            req_gb = round(min_free_bytes / (1024 * 1024 * 1024), 2)
             logger.warning(
                 'Heavy-job disk space precheck failed: path=%s free_mb=%d required_bytes=%d',
                 target,
