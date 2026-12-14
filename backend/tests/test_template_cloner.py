@@ -353,3 +353,30 @@ def test_infer_blueprint_raises_on_vision_failure_instead_of_silent_default(tmp_
 
     with pytest.raises(UserFacingError):
         cloner.infer_blueprint(frames=[frame], prompt_hint='yellow box', vision_caller=boom)
+
+
+def test_refine_font_scale_rescales_caption_px_and_rendered_font_size(tmp_path, monkeypatch):
+    """Refining font_scale (M -> L -> S) must rescale caption_px proportionally so preview/export actually changes."""
+    monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(tmp_path))
+
+    job = cloner.start_clone_job(
+        prompt_hint='bold yellow',
+        depth_mode='off',
+        render_preview=False,
+        vision_caller=lambda _c: {'caption_px': 70, 'font_scale': 'M'},
+        sync_run=True,
+    )
+    assert job['blueprint']['caption_px'] == 70
+    assert job['blueprint']['font_scale'] == 'M'
+
+    larger = cloner.refine_clone_job(job['job_id'], variable_overrides={'font_scale': 'L'}, render_preview=False)
+    assert larger['blueprint']['font_scale'] == 'L'
+    assert larger['blueprint']['caption_px'] == round(70 * 1.15)
+
+    smaller = cloner.refine_clone_job(job['job_id'], variable_overrides={'font_scale': 'S'}, render_preview=False)
+    assert smaller['blueprint']['font_scale'] == 'S'
+    assert smaller['blueprint']['caption_px'] == round(larger['blueprint']['caption_px'] * (0.88 / 1.15))
+
+    reverted = cloner.revert_clone_job(job['job_id'], render_preview=False)
+    assert reverted['blueprint']['font_scale'] == 'L'
+    assert reverted['blueprint']['caption_px'] == larger['blueprint']['caption_px']

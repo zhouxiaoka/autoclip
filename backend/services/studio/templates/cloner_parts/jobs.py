@@ -149,11 +149,16 @@ def refine_clone_job(
         tid = st['template_id']
 
     updated = current
+    scale_map = {'S': 0.88, 'M': 1.0, 'L': 1.15}
     if variable_overrides:
         patch: dict[str, Any] = {}
         for k in ('accent_color', 'font_scale', 'depth_enabled', 'grain_enabled', 'name_zh', 'name_en'):
             if k in variable_overrides and variable_overrides[k] is not None:
                 patch[k] = variable_overrides[k]
+        if 'font_scale' in patch and patch['font_scale'] != updated.font_scale:
+            old_mult = scale_map.get(updated.font_scale, 1.0)
+            new_mult = scale_map.get(patch['font_scale'], 1.0)
+            patch['caption_px'] = max(32, min(116, round(updated.caption_px * (new_mult / old_mult))))
         if patch:
             updated = updated.model_copy(update=patch).normalized()
     if instruction.strip():
