@@ -413,6 +413,7 @@ def test_highlight_paging_preserves_spaces_for_latin_words():
 
 
 def test_clone_new_copy_drives_emoji_highlight_and_angle(tmp_path):
+    """V3: angle_pattern, glow, hl highlight, and data-driven moment.emoji work; hardcoded word->emoji overfitting is gone."""
     import subprocess
 
     bp = cloner.StyleBlueprint(
@@ -435,16 +436,146 @@ def test_clone_new_copy_drives_emoji_highlight_and_angle(tmp_path):
     ctx.setData({audience_language:'en', moments:[
       {t0:0,t1:1,zh:[{s:'sell me this pen?',hl:'sell'}]},
       {t0:1,t1:2,zh:[{s:'reading books'}]},
-      {t0:2,t1:3,zh:[{s:'books again'}]}]});
+      {t0:2,t1:3,emoji:'🎯',zh:[{s:'focus on craft'}]}]});
     ctx.renderFrame(.2);
     assert(stage.innerHTML.includes('rotate(-4)'));
     assert(stage.innerHTML.includes('drop-shadow(0 0 6px'));
     assert(/fill="#FFE548"[^>]+>sell<[/]text>/.test(stage.innerHTML));
-    assert(!stage.innerHTML.includes('📚'));
     ctx.renderFrame(1.3);
     assert(stage.innerHTML.includes('rotate(2)'));
-    assert(stage.innerHTML.includes('📚'));
+    assert(!stage.innerHTML.includes('📚'), 'must not hardcode word->emoji overfitting');
     ctx.renderFrame(2.2);
-    assert(!stage.innerHTML.includes('📚'));
+    assert(stage.innerHTML.includes('🎯'), 'explicit data-driven moment.emoji renders cleanly');
+    """
+    subprocess.run(['node', '-e', script], cwd=dest, check=True)
+
+
+def test_v3_orthogonal_caption_spec_normalizes_legacy_blueprint():
+    """V3 L1: legacy flat StyleBlueprint JSON auto-normalizes into the 7-axis orthogonal CaptionStyleSpec."""
+    legacy_payload = {
+        'name_zh': '复古黄底',
+        'name_en': 'Retro Yellow',
+        'accent_color': '#ffca00',
+        'text_color': '#111111',
+        'caption_y': 0.62,
+        'caption_px': 86,
+        'caption_paint': 'line_box',
+        'uppercase': True,
+        'caption_motion': 'kinetic_slam',
+        'glow_px': 0,
+        'angle_pattern': [-3, 3],
+    }
+    bp = cloner.StyleBlueprint.model_validate(legacy_payload).normalized()
+    spec = bp.resolved_caption_spec()
+    assert isinstance(spec, cloner.CaptionStyleSpec)
+    assert spec.font.size_px == 86
+    assert spec.fill.text_color == '#111111'
+    assert spec.fill.accent_color == '#FFCA00'
+    assert spec.fill.uppercase is True
+    assert spec.stroke.width_px == 0  # box backdrop suppresses outline
+    assert spec.glow.enabled is False
+    assert spec.backdrop.mode == 'line'
+    assert spec.backdrop.color == '#FFCA00'
+    assert spec.geometry.anchor_y == 0.62
+    assert spec.geometry.angle_pattern == 'alternating'
+    assert spec.geometry.angles == [-3, 3]
+    assert spec.motion.entry == 'slam'
+    assert spec.motion.emphasis_mode == 'none'
+
+
+def test_v3_cjk_offline_font_fitting_routes_to_cjk_pool_and_embeds_font(tmp_path):
+    """V3 L2: CJK reference frames route to the OFL CJK candidate pool and embed the matched font + OFL."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    font = ImageFont.truetype(str(cloner._BACKEND_ROOT / 'assets/fonts/NotoSerifSC.ttf'), 26)
+    font.set_variation_by_axes([700])
+    frames, samples = [], []
+    for i, text in enumerate(('深度思考与成长', '复利改变未来', '认知决定格局')):
+        im = Image.new('RGB', (360, 640), 'black')
+        ImageDraw.Draw(im).text((180, 420), text, fill='white', font=font, anchor='mm')
+        f = tmp_path / f'cjk_{i}.png'
+        im.save(f)
+        frames.append(f)
+        samples.append(
+            dict(
+                frame=i + 1,
+                line=text,
+                box=[round(v * 1000 / d) for v, d in zip(im.getbbox(), (360, 640, 360, 640))],
+            )
+        )
+    raw = dict(letter_samples=samples, caption_px=64, caption_y=0.66, caption_paint='plain', font_style='serif')
+    bp = cloner.infer_blueprint(frames=frames, vision_caller=lambda _: raw)
+    assert bp.caption_script == 'cjk'
+    assert bp.matched_face.startswith('notoserifsc')
+    assert bp.matched_frames == 3
+    dest = cloner.synthesize_template_dir('cjk_serif_fit', bp, tmp_path / 'cjk_serif_fit')
+    assert (dest / 'fonts/NotoSerifSC.ttf').is_file()
+    assert (dest / 'fonts/NotoSerifSC-OFL.txt').is_file()
+    assert 'ACMatch' in (dest / 'style.css').read_text(encoding='utf-8')
+
+
+def test_v3_pixel_color_eyedropper_calibrates_drifted_text_and_backdrop_colors(tmp_path):
+    """V3 L2: calibrate_colors pulls drifted LLM hex guesses back to real sampled subtitle pixels."""
+    from PIL import Image, ImageDraw
+    from backend.services.studio.templates.cloner_parts.geometry import calibrate_colors
+
+    frames = []
+    samples = []
+    for i in range(2):
+        im = Image.new('RGB', (360, 640), '#1E2430')
+        draw = ImageDraw.Draw(im)
+        # Solid yellow plate (#FFCA00) with dark ink bars (#141414)
+        draw.rectangle((40, 360, 320, 420), fill='#FFCA00')
+        for x in range(60, 300, 22):
+            draw.rectangle((x, 376, x + 10, 404), fill='#141414')
+        p = tmp_path / f'color_{i}.png'
+        im.save(p)
+        frames.append(p)
+        samples.append({'frame': i + 1, 'box': [110, 560, 890, 656]})
+
+    bp = cloner.StyleBlueprint(
+        caption_paint='line_box',
+        caption_y=0.61,
+        accent_color='#FFE84A',  # drifted from #FFCA00
+        text_color='#2C2C2C',  # drifted from #141414
+    )
+    calibrated = calibrate_colors(bp, frames, samples)
+    assert calibrated.accent_color == '#FFCA00'
+    assert calibrated.text_color == '#141414'
+
+
+def test_v3_dual_aspect_landscape_16x9_and_portrait_9x16_rendering(tmp_path):
+    """V3 L2: synthesized template adapts cleanly to both 16:9 landscape and 9:16 portrait canvases."""
+    import subprocess
+
+    bp = cloner.StyleBlueprint(
+        vignette_strength=0,
+        caption_y=0.82,
+        caption_px=56,
+        caption_paint='plain',
+        caption_motion='spring_pop',
+    )
+    dest = cloner.synthesize_template_dir('dual_aspect', bp, tmp_path / 'dual_aspect')
+    script = """
+    const fs = require('fs'), vm = require('vm'), assert = require('assert');
+    const stage = {};
+    const ctx = {document:{getElementById:()=>stage, createElement:()=>({
+      getContext:()=>({measureText:s=>({width:s.length*24})})
+    })}};
+    ctx.window = ctx;
+    for (const f of ['ac-template-sdk.js', 'template.js'])
+      vm.runInNewContext(fs.readFileSync(f, 'utf8'), ctx);
+
+    // 1. Landscape 16:9 (1920x1080)
+    ctx.setData({aspect:'landscape', audience_language:'zh', moments:[{t0:0,t1:2,zh:[{s:'横屏知识访谈测试'}]}]});
+    ctx.renderFrame(0.5);
+    assert(stage.innerHTML.includes('width="1920" height="1080" viewBox="0 0 1920 1080"'));
+    assert(stage.innerHTML.includes('translate(960,886)'));
+
+    // 2. Portrait 9:16 (1080x1920)
+    ctx.setData({aspect:'portrait', audience_language:'zh', moments:[{t0:0,t1:2,zh:[{s:'竖屏短视频测试'}]}]});
+    ctx.renderFrame(0.5);
+    assert(stage.innerHTML.includes('width="1080" height="1920" viewBox="0 0 1080 1920"'));
+    assert(stage.innerHTML.includes('translate(540,1574)'));
     """
     subprocess.run(['node', '-e', script], cwd=dest, check=True)

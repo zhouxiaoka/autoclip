@@ -260,10 +260,14 @@ def infer_blueprint(
             if isinstance(e, dict) and isinstance(e.get('angle'), (int, float)) and -10 <= e['angle'] <= 10
         ]
     bp = cl._safe_validate_blueprint(raw)
-    if frames and 'caption_px' in raw:
-        from .geometry import calibrate_caption
-        bp = calibrate_caption(bp, frames)
-        bp = match_letters(bp, frames, samples)
+    if frames:
+        from .geometry import calibrate_caption, calibrate_colors
+
+        bp = calibrate_colors(bp, frames, samples)
+        if 'caption_px' in raw:
+            bp = calibrate_caption(bp, frames)
+            bp = match_letters(bp, frames, samples)
+    bp = bp.model_copy(update={'caption_spec': bp.resolved_caption_spec()})
     if depth_mode == 'on':
         bp = bp.model_copy(update={'depth_enabled': True})
     elif depth_mode == 'off':
