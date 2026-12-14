@@ -226,12 +226,11 @@ serial('toggling AutoMotion and Style Clone persists labs settings and syncs stu
   assert.equal(switchByLabel(view.host, 'settings.labs.style_clone.title').getAttribute('aria-checked'), 'true')
   assert.deepEqual(state.flagOverrides, [
     ['studio_template_cloner_v1', true],
-    ['studio_template_cloner_v1', true],
   ])
   await view.unmount()
 })
 
-serial('failed save rolls back optimistic state, reverts flag override, and shows error toast', async () => {
+serial('failed save rolls back optimistic state, preserves flag origin, and shows error toast', async () => {
   state.failWrites = true
   const view = await mountLabs()
   const cloneSwitch = switchByLabel(view.host, 'settings.labs.style_clone.title')
@@ -239,10 +238,7 @@ serial('failed save rolls back optimistic state, reverts flag override, and show
   await flush()
 
   assert.equal(switchByLabel(view.host, 'settings.labs.style_clone.title').getAttribute('aria-checked'), 'false')
-  assert.deepEqual(state.flagOverrides, [
-    ['studio_template_cloner_v1', true],
-    ['studio_template_cloner_v1', false],
-  ])
+  assert.deepEqual(state.flagOverrides, [])
   assert.deepEqual(state.errors, ['保存失败，请稍后重试'])
   await view.unmount()
 })
@@ -257,12 +253,13 @@ serial('failed initial read offers retry and recovers when backend responds', as
   state.failReads = false
   state.automotion_enabled = true
   state.style_clone_enabled = true
+  state.flagEnabledValue = true
   await act(async () => { retryButtons[0].click() })
   await flush()
 
   assert.equal(switchByLabel(view.host, 'settings.labs.automotion.title').getAttribute('aria-checked'), 'true')
   assert.equal(switchByLabel(view.host, 'settings.labs.style_clone.title').getAttribute('aria-checked'), 'true')
-  assert.deepEqual(state.flagOverrides, [['studio_template_cloner_v1', true]])
+  assert.deepEqual(state.flagOverrides, [])
   await view.unmount()
 })
 
@@ -336,4 +333,17 @@ test('all 20 locale files contain non-empty translations for all settings.labs k
       assert.ok(catalog[key].trim().length > 0, `${lang}: empty ${key}`)
     }
   }
+})
+
+serial('opening Labs cannot hide an enabled Studio clone entry or write an override', async () => {
+  state.flagEnabledValue = true
+  const view = await mountLabs()
+  assert.equal(switchByLabel(view.host, 'settings.labs.style_clone.title').getAttribute('aria-checked'), 'true')
+  assert.deepEqual(state.flagOverrides, [])
+  assert.deepEqual(state.writes, [])
+  await act(async () => { switchByLabel(view.host, 'settings.labs.automotion.title').click() })
+  await flush()
+  assert.equal(state.writes[0].style_clone_enabled, false)
+  assert.equal(state.flagEnabledValue, true)
+  await view.unmount()
 })

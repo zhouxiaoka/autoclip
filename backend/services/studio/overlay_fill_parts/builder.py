@@ -5,12 +5,13 @@ import re
 
 from backend.services.studio.caption_layout import display_text, strip_speaker_prefix
 from backend.services.studio.caption_text import strip_timed_ending, without_ending_punctuation
+from backend.services.studio.emoji_topics import OFFLINE_RULES, TOPICS
 
 
 _AUTO_EMOJI_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r'\b(?:dollars?|revenue|profit|price|money|cost|salary)\b|[\$¥€]\d+|赚钱|收入|盈利|成本|价格', re.I), '💰'),
     (re.compile(r'\b(?:warning|danger|risk|mistake|fail|crash)\b|警告|风险|踩坑|错误|失败', re.I), '⚠️'),
-    (re.compile(r'\b(?:deadline|minutes?|hours?|seconds?|speed|fast)\b|时间|分钟|小时|倒计时|速度', re.I), '⏱️'),
+    (re.compile(r'\b(?:deadline|minutes?|hours?|seconds|(?:\d+|one|every|per|each|in a|for a|just a)\s+second|speed|fast)\b|时间|分钟|小时|倒计时|速度', re.I), '⏱️'),
     (re.compile(r'\b(?:idea|insight|secret|tip|strategy|solution)\b|灵感|秘诀|技巧|策略|方法', re.I), '💡'),
     (re.compile(r'\b(?:winner|victory|champion|record|award|succeed)\b|胜利|夺冠|冠军|纪录|成功', re.I), '🏆'),
     (re.compile(r'\b(?:growth|surge|double|triple|scale)\b|\b\d+%|增长|翻倍|暴涨|突破', re.I), '📈'),
@@ -23,24 +24,69 @@ def _attach_auto_emoji(moments: list[dict], packaging) -> None:
     if not (of._get(packaging, 'auto_emoji', False) or of._get(packaging, 'emoji_enabled', False)):
         return
     last_emoji_t = -999.0
+    previous = None
     for moment in moments:
-        if moment.get('emoji'):
-            last_emoji_t = float(moment.get('t0') or 0.0)
-            continue
+        suggested = moment.pop('_suggested_emoji', None)
+        cue_index = moment.pop('_emoji_cue', None)
         t0 = float(moment.get('t0') or 0.0)
+        if moment.get('emoji'):
+            previous = None
+            last_emoji_t = t0
+            continue
+        # A layout split should not turn a short cue into a one-frame flash.
+        # Extend only within this cue, never across a pause or a speaker cut.
+        if previous and cue_index == previous[0] and abs(t0 - previous[1]) < 0.05 and moment['t1'] - last_emoji_t <= 1.5:
+            moment['emoji'] = previous[2]
+            previous = None
+            continue
+        previous = None
         if t0 - last_emoji_t < 1.5:
             continue
         text = ' '.join(str(p.get('s') or '') for p in (moment.get('zh') or []))
-        for pattern, glyph in _AUTO_EMOJI_RULES:
-            if pattern.search(text):
-                moment['emoji'] = glyph
-                last_emoji_t = t0
-                break
+        binding = moment.get('binding') or {}
+        start = binding.get('focus', -1)
+        focus = ''
+        if start >= 0:
+            end = binding.get('focus_end', start + 1)
+            focus = (' ' if binding.get('spaces') else '').join(binding['chunks'][start:end])
+        rules = _AUTO_EMOJI_RULES + OFFLINE_RULES if cue_index is not None else _AUTO_EMOJI_RULES
+        glyph = suggested or next((
+            glyph for candidate in (focus, text)
+            for pattern, glyph in rules if pattern.search(candidate)
+        ), None)
+        if glyph:
+            moment['emoji'] = glyph
+            last_emoji_t = t0
+            if cue_index is not None and moment['t1'] - t0 < 0.65:
+                previous = (cue_index, moment['t1'], glyph)
 
 
 def _of():
     from backend.services.studio import overlay_fill as m
     return m
+
+
+def _composition(scenes):
+    """Translate automatic crop holds from scene time to the concatenated edit clock."""
+    get = _of()._get
+    cursor = 0.0
+    holds = []
+    for scene in scenes or []:
+        length = max(0., float(get(scene, "end", 0)) - float(get(scene, "start", 0)))
+        track = get(scene, "crop_track", None) or []
+        if get(scene, "framing_source", None) == "auto" and not get(scene, "framing_adjusted", False):
+            for i, point in enumerate(track):
+                start = float(get(point, "start", 0))
+                end = min(length, float(get(track[i+1], "start", length))) if i+1 < len(track) else length
+                band = get(point, "face_band", None)
+                mode = get(point, "mode", "crop")
+                clear = get(point, "clear_y", None)
+                if start < end and (band or mode == "fit"):
+                    holds.append({'t0': round(cursor+start, 4), 't1': round(cursor+end, 4),
+                                      'mode': mode, 'band': list(band) if band else None,
+                                      **({'clear': list(clear)} if clear else {})})
+        cursor += length
+    return holds
 
 
 def build_fill(
@@ -91,7 +137,7 @@ def build_fill(
     hold_limit = phrase_limit + (layout.hold_slack if layout else 0)
     roster = [of._speaker_with_at(item) for item in (of._get(packaging, 'speakers', []) or [])]
     rows = of._transcript_rows(transcript)
-    for cue in cues:
+    for cue_index, cue in enumerate(cues):
         text = display_text(str(of._get(cue, 'text', '')).strip())
         if not text:
             continue
@@ -178,17 +224,23 @@ def build_fill(
             cue_emoji = str(of._get(cue, 'emoji', '') or '').strip()
             if cue_emoji and group_index == 0:
                 moment['emoji'] = cue_emoji
+            elif not cue_emoji and binding == 'focus_emoji':
+                moment['_emoji_cue'] = cue_index
+                topic = of._get(cue, 'emoji_topic', None)
+                if group_index == 0 and isinstance(topic, str) and topic in TOPICS:
+                    moment['_suggested_emoji'] = TOPICS[topic]
             if layout and layout.bilingual_align == 'sentence_screens':
                 # The whole sentence stays up across its phrases, a line at a time.
                 moment['en'] = english
                 moment['en_screens'] = of._en_screens(english)
             if binding != 'legacy':
                 from backend.services.studio.templates.cloner_parts.binding import bind
-                bind(moment, timed, _AUTO_EMOJI_RULES)
+                bind(moment, timed, _AUTO_EMOJI_RULES, emphasis=phrase)
             moments.append(moment)
     of._close_blinks(moments, words, fps)
     of._mark_accents(moments, words)
-    _attach_auto_emoji(moments, {'auto_emoji': True} if binding == 'focus_emoji' else packaging)
+    if binding != 'focus':
+        _attach_auto_emoji(moments, {'auto_emoji': True} if binding == 'focus_emoji' else packaging)
     cards = []
     glosses = list(of._get(packaging, 'gloss', []) or [])
     for index, card in enumerate(glosses):
@@ -234,7 +286,7 @@ def build_fill(
     audience_language = str(of._get(packaging, 'audience_language', '') or '')
     source_language = str(of._get(packaging, 'source_language', '') or '')
     guest_names = of._guest_names(people)
-    host_role = re.compile(r'主持|host|interviewer', re.IGNORECASE)
+    host_role = re.compile(r'主持|host|interviewer', re.I)
     hosts = [person['name'] for person in people if person['name'] not in guest_names or host_role.search(person.get('role') or '')]
     guests = [person for person in people if person['name'] not in hosts]
     guest = guests[0] if len(guests) == 1 else None
@@ -277,6 +329,7 @@ def build_fill(
         'topic': of._short_topic(lines, people),
         'words': words,
         'moments': moments,
+        **({'composition': holds} if (holds := _composition(scenes)) else {}),
         'gloss': cards,
         'number': number,
         'speakers': people,

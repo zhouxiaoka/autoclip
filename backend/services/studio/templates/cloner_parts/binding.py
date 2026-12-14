@@ -59,12 +59,31 @@ def _token(text):
     return re.sub(r"[^\w]+", "", text).casefold()
 
 
-def bind(moment, timing, rules):
+def _span(chunks, phrase):
+    """Return a complete, contiguous emphasis range without merging timed words."""
+    wanted = _token(phrase)
+    if not wanted:
+        return None
+    tokens = [_token(chunk) for chunk in chunks]
+    for start, token in enumerate(tokens):
+        if not token or not wanted.startswith(token):
+            continue
+        found = ""
+        for end in range(start, len(tokens)):
+            found += tokens[end]
+            if found == wanted:
+                return start, end + 1
+            if not wanted.startswith(found):
+                break
+    return None
+
+
+def bind(moment, timing, rules, *, emphasis=""):
     parts = moment["zh"]
     raw = [p["s"] for p in parts if p["s"]]
     if not raw:
         return
-    phrase = next(
+    phrase = emphasis or next(
         (p.get("hl") or p["s"] for p in parts if p.get("hl") or p.get("key")), ""
     )
     text = " ".join(raw)
@@ -83,16 +102,10 @@ def bind(moment, timing, rules):
         chunks = text.split()
     if not chunks:
         return
-    explicit = _token(phrase)
+    span = _span(chunks, phrase)
 
     def rank(word):
         token = _token(word)
-        if (
-            explicit
-            and token
-            and (token == explicit or token in {_token(p) for p in phrase.split()})
-        ):
-            return 10
         if not token or token in _STOP:
             return 0
         if any(c.isdigit() for c in word):
@@ -107,6 +120,8 @@ def bind(moment, timing, rules):
         "spaces": not cjk,
         "focus": best if rank(chunks[best]) else -1,
     }
+    if span:
+        moment["binding"]["focus"], moment["binding"]["focus_end"] = span
     rows = [
         w for w in timing or () if w["end"] > moment["t0"] and w["start"] < moment["t1"]
     ]

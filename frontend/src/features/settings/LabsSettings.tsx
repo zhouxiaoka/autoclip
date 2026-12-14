@@ -19,6 +19,7 @@ export default function LabsSettings() {
   const [failed, setFailed] = useState(false)
   const [savingKey, setSavingKey] = useState<'automotion_enabled' | 'style_clone_enabled' | null>(null)
   const mounted = useRef(false)
+  const persistedClone = useRef(false)
   const settingsRef = useRef<LabsSettingsState>(DEFAULT_LABS)
   settingsRef.current = settings
 
@@ -27,15 +28,15 @@ export default function LabsSettings() {
     try {
       const data = await settingsApi.getLabs()
       if (!mounted.current) return
+      // Studio reads the effective feature flag. Opening Labs must not turn
+      // its legacy default into a persistent override of a rollout.
+      persistedClone.current = Boolean(data?.style_clone_enabled)
       const next: LabsSettingsState = {
         automotion_enabled: Boolean(data?.automotion_enabled),
-        style_clone_enabled: Boolean(data?.style_clone_enabled),
+        style_clone_enabled: flagEnabled('studio_template_cloner_v1'),
       }
       setSettings(next)
       setLoaded(true)
-      if (next.style_clone_enabled !== flagEnabled('studio_template_cloner_v1')) {
-        setFlagOverride('studio_template_cloner_v1', next.style_clone_enabled)
-      }
     } catch {
       if (mounted.current) setFailed(true)
     }
@@ -55,26 +56,23 @@ export default function LabsSettings() {
     const next: LabsSettingsState = { ...prev, [key]: enabled }
     setSettings(next)
     setSavingKey(key)
-    if (key === 'style_clone_enabled') {
-      setFlagOverride('studio_template_cloner_v1', enabled)
-    }
     try {
-      const saved = await settingsApi.setLabs(next)
-      if (!mounted.current) return
-      const committed: LabsSettingsState = {
-        automotion_enabled: Boolean(saved?.automotion_enabled),
-        style_clone_enabled: Boolean(saved?.style_clone_enabled),
-      }
-      setSettings(committed)
+      const saved = await settingsApi.setLabs({
+        ...next,
+        style_clone_enabled: key === 'style_clone_enabled' ? enabled : persistedClone.current,
+      })
+      persistedClone.current = Boolean(saved?.style_clone_enabled)
       if (key === 'style_clone_enabled') {
-        setFlagOverride('studio_template_cloner_v1', committed.style_clone_enabled)
+        setFlagOverride('studio_template_cloner_v1', persistedClone.current)
       }
+      if (!mounted.current) return
+      setSettings({
+        automotion_enabled: Boolean(saved?.automotion_enabled),
+        style_clone_enabled: flagEnabled('studio_template_cloner_v1'),
+      })
     } catch {
       if (mounted.current) {
         setSettings(prev)
-        if (key === 'style_clone_enabled') {
-          setFlagOverride('studio_template_cloner_v1', prev.style_clone_enabled)
-        }
         acToast.error(t('保存失败，请稍后重试'))
       }
     } finally {
@@ -109,7 +107,7 @@ export default function LabsSettings() {
               aria-label={styleCloneLabel}
               checked={settings.style_clone_enabled}
               loading={savingKey === 'style_clone_enabled'}
-              disabled={savingKey !== null && savingKey !== 'style_clone_enabled'}
+              disabled={flagEnabled('autoclip_safe_mode') || savingKey !== null}
               onChange={(checked) => void updateField('style_clone_enabled', checked)}
             />
           )}

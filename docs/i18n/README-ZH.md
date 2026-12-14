@@ -29,39 +29,29 @@
 </p>
 <!-- hero-cta:end -->
 
-<br>
-
-<p>
-  <a href="https://autoclip.tv/"><strong>官网</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://docs.autoclip.tv/cn/introduction"><strong>文档</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://autoclip.tv/features/style-cloner/"><strong>AI 风格克隆 (新)</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://autoclip.tv/templates/"><strong>模板库 (36)</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://github.com/zhouxiaoka/autoclip/releases/latest"><strong>下载桌面版</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://autoclip.tv/features/game-streams/"><strong>直播回放 (v1.6)</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://autoclip.tv/cases/"><strong>案例库</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="#quick-start"><strong>快速开始</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="#documentation"><strong>文档</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://github.com/zhouxiaoka/autoclip/issues/new/choose"><strong>问题反馈</strong></a>
-</p>
+[看真实成片](#真实成片) · [快速开始](#快速开始) · [使用文档](https://docs.autoclip.tv/cn/introduction) · [官网下载](https://autoclip.tv/)
 
 <p>
   <a href="../../README.md">English</a> · <strong>简体中文</strong> · <a href="README-ZH-TW.md">繁體中文</a> · <a href="README-JA.md">日本語</a> · <a href="README-KO.md">한국어</a> · <a href="README-ES.md">Español</a> · <a href="README-PT.md">Português</a> · <a href="README-RU.md">Русский</a> · <a href="README-FR.md">Français</a> · <a href="README-ID.md">Bahasa Indonesia</a> · <a href="README-TR.md">Türkçe</a> · <a href="README-VI.md">Tiếng Việt</a> · <a href="README-DE.md">Deutsch</a> · <a href="README-IT.md">Italiano</a> · <a href="README-PL.md">Polski</a> · <a href="README-TH.md">ไทย</a> · <a href="README-NL.md">Nederlands</a> · <a href="README-UK.md">Українська</a> · <a href="README-HI.md">हिन्दी</a> · <a href="README-AR.md">العربية</a>
 </p>
 
-<br>
+</div>
 
-<p>
-  ⭐ <em>免费开源（MIT）、无月费订阅 —— 剪辑与渲染全部在你的电脑上完成。觉得好用欢迎点一个 Star！</em>
-</p>
+---
+
+## 产品概览
+
+贴入链接、拖入本地视频，或接入 **直播回放** —— AutoClip 自动挑选高光片段、跟随说话人取景、烧录字幕、生成封面，直接输出适配抖音、小红书、TikTok、Shorts、Reels、B 站与 YouTube 的可发布成片。
+
+**本机优先：** 剪辑与渲染全部在本机完成，无需上传原片排队，也没有订阅费。支持自带云端 API Key，或搭配 **Ollama / LM Studio + Whisper / SenseVoice** 实现 100% 离线运行。
+
+![AutoClip 从首页导入、创建任务到编辑成片与发布排期](../images/v1.7/overview.webp)
+
+<p align="center"><em>粘贴链接或拖入视频 → 选择平台并创建任务 → 回到首页查看卡片进度 → 完成后打开成片 → 在 Studio 调整字幕 → 批量排期。任务进度和排期为示例，处理过程已加速。</em></p>
+
+**[观看发布短片 · 0:52](https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/AutoClip.mp4)** · 先看直播回放里的高光，再看同一场访谈的三条竖屏短片。每条都与参考视频并排播放，最后展示一周的示例排期。
+
+首次打开点 **先看示例**，无需 API Key 就能体验内置项目。AutoClip 免费开源，云模型按服务商标准计费。
 
 <!-- top-sponsors:start -->
 <table width="100%">
@@ -74,92 +64,56 @@
 </table>
 <!-- top-sponsors:end -->
 
-</div>
+## 真实成片
 
----
+点击封面播放 AutoClip 导出的完整片段，或打开原片对照。竖屏版重新取景并添加英文字幕，横屏版保留节目原有的中文字幕。
 
-## 产品概览
-
-贴入链接、拖入本地视频，或接入 **直播回放** —— AutoClip 自动挑选高光片段、跟随说话人取景、烧录字幕、生成封面，直接输出适配抖音、小红书、TikTok、Shorts、Reels、B 站与 YouTube 的可发布成片。
-
-**本机优先：** 剪辑与渲染全部在本机完成，无需上传原片排队，也没有订阅费。支持自带云端 API Key，或搭配 **Ollama / LM Studio + Whisper / SenseVoice** 实现 100% 离线运行。
-
-![AutoClip v1.6 直播回放切片演示](../images/v1.6/autoclip-v1.6-demo.gif)
-
-<p align="center"><em>首页 → 6 路直播回放入口 → OBS WebSocket 配置 → Twitch 导入 → 成片卡与一键发布。</em></p>
-
----
-
-## v1.6 新特性
-
-| 能力 | 说明 |
-| :--- | :--- |
-| **✦ AI 风格克隆 (`v1.6`)** | **克隆一次，永远复用** —— 拖入任意爆款短视频参考，约 60 秒自动拆解字体排版、配色、动效与 3D 景深，生成可分享的 `.zip` 模板包。支持用你自己的视频实时预览、保存 **Brand Kit 品牌色**、一键导入/卸载模板。**[了解 AI 风格克隆 →](https://autoclip.tv/features/style-cloner/)** |
-| **36 款视觉模板 & GSAP 动效** | 5 款内置 + **31 款热更新爆款模板**（含 **14 款品牌变量旗舰模板**、**5 款本机 ONNX 3D 人像后置景深模板**，以及 **2 款 GSAP 重锤/流光动效旗舰** `重锤动效` 与 `流光卡片`）。在线浏览 **[模板库](https://autoclip.tv/templates/)**。 |
-| **6 路直播回放** | 首页独立 **直播回放** 入口，覆盖 **OBS Studio、Twitch、YouTube、Kick、Discord 与其他本地录像**。 |
-| **OBS 下播自动接管** | 页内配置 OBS WebSocket（`4455`），无损裁剪（`-c copy`）并自动衔接出片队列。 |
-| **游戏高光引擎** | 泛化游戏高光识别，支持 **8 秒+** 独立短高光片段，视觉/OCR 预算更紧凑。 |
-| **原位切换平台重做** | 统一可播放成片卡，一键切换目标平台重做且保留既有成片。 |
-| **20 国语言** | 桌面 UI、系统托盘与 README 全面支持 20 种语言，支持阿拉伯语 RTL 字幕。 |
-
-### ✦ AI 风格克隆与品牌变量模板
-
-> **克隆一次，永远复用。** 把你刷到的任何爆款 Shorts / 抖音 / 小红书风格变成自己的本机永久模板，一键套用品牌色与字号，从此每条切片都是你的专属视觉风格。**[查看专题介绍与实测案例 →](https://autoclip.tv/features/style-cloner/)**
+### 竖屏 · 直播、访谈与播客
 
 <table width="100%">
 <tr>
-<td align="center" valign="top" width="52%">
-<img src="../images/v1.6/style-cloner-bar.png" alt="AutoClip 风格选择栏：品牌变量调节、AI 克隆风格与模板包导入"><br>
-<em>36 款视觉模板 · 品牌色 / 字号 / 3D 景深实时微调 · ✦ 克隆风格 &amp; .zip 导入</em>
+<td align="center" valign="top" width="33%">
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/speed.mp4"><img src="../images/v1.7/speed.jpg" width="246" alt="最后一分钟"></a><br>
+<strong>最后一分钟</strong><br>
+游戏直播 · 分屏<br>
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/speed.mp4">▶ 播放 1:08</a> · <a href="https://www.youtube.com/watch?v=91c96JtcIFg&t=17195s">原片</a>
 </td>
-<td align="center" valign="top" width="48%">
-<img src="../images/v1.6/style-cloner-modal.png" alt="AutoClip AI 风格克隆弹窗"><br>
-<em>拖入参考视频 → 用当前视频实时预览 → 打包 .zip 永久复用与分享</em>
+<td align="center" valign="top" width="33%">
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/math.mp4"><img src="../images/v1.7/math.jpg" width="246" alt="AI 能破解加密吗？"></a><br>
+<strong>AI 能破解加密吗？</strong><br>
+访谈 · 动态字幕<br>
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/math.mp4">▶ 播放 0:46</a> · <a href="https://www.youtube.com/watch?v=oXqDllZfe5g&t=94s">原片</a>
+</td>
+<td align="center" valign="top" width="33%">
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/software.mp4"><img src="../images/v1.7/software.jpg" width="246" alt="什么是「软件工厂」？"></a><br>
+<strong>什么是「软件工厂」？</strong><br>
+播客 · 双人对话<br>
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/software.mp4">▶ 播放 0:52</a> · <a href="https://x.com/poteto/status/2130862011382947984">原片</a>
+</td>
+</tr>
+</table>
+
+### 横屏 · 保留原画幅
+
+<table width="100%">
+<tr>
+<td align="center" valign="top" width="50%">
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/age.mp4"><img src="../images/v1.7/age.jpg" width="380" alt="从二十岁到五十岁，什么最重要？"></a><br>
+<strong>从二十岁到五十岁，什么最重要？</strong><br>
+人物访谈 · 中文<br>
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/age.mp4">▶ 播放 0:41</a> · <a href="https://www.bilibili.com/video/BV1gZkqz7EPB/?t=440">原片</a>
+</td>
+<td align="center" valign="top" width="50%">
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/running.mp4"><img src="../images/v1.7/running.jpg" width="380" alt="不想跑步的那天，给自己一道选择题"></a><br>
+<strong>不想跑步的那天，给自己一道选择题</strong><br>
+播客 · 中文<br>
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/running.mp4">▶ 播放 1:02</a> · <a href="https://www.bilibili.com/video/BV1xBTp6cE9L/?t=650">原片</a>
 </td>
 </tr>
 </table>
 
 <details>
-<summary>📸 应用界面截图（5 张）</summary>
-
-<table width="100%">
-<tr>
-<td align="center" valign="top" width="50%">
-<img src="../images/v1.6/zh-01-home.jpg" alt="首页三大入口：链接导入、文件导入、直播回放"><br>
-<em>首页 —— 链接导入、文件导入与直播回放</em>
-</td>
-<td align="center" valign="top" width="50%">
-<img src="../images/v1.6/zh-02-replays-obs.jpg" alt="直播回放 6 路渠道选择"><br>
-<em>直播回放 —— 6 路渠道选择</em>
-</td>
-</tr>
-<tr>
-<td align="center" valign="top" width="50%">
-<img src="../images/v1.6/zh-03-replays-obs-settings.jpg" alt="OBS Studio WebSocket 页内连接设置"><br>
-<em>OBS Studio WebSocket 页内设置</em>
-</td>
-<td align="center" valign="top" width="50%">
-<img src="../images/v1.6/zh-04-replays-twitch.jpg" alt="Twitch 回放与本地录像导入"><br>
-<em>Twitch 回放快捷入口与本地录像导入</em>
-</td>
-</tr>
-<tr>
-<td align="center" valign="top" colspan="2">
-<img src="../images/v1.6/zh-05-result-card.jpg" width="75%" alt="统一成片卡与一键发布"><br>
-<em>成片卡 —— 保留渠道来源归属、竖屏取景、字幕与一键下载 / 发布 / 重做</em>
-</td>
-</tr>
-</table>
-
-</details>
-
----
-
-## 真实成片
-
-点击截图或 **▶ 播放** 直接观看 AutoClip 渲染的完整成片；下方语言指成片烧录字幕语言。
-
-### 竖版 · 访谈与播客
+<summary>查看更多 16 条成片</summary>
 
 <table width="100%">
 <tr>
@@ -190,7 +144,7 @@
 </tr>
 </table>
 
-### 横版 · 保留原画幅
+
 
 <table width="100%">
 <tr>
@@ -207,8 +161,7 @@
 </tr>
 </table>
 
-<details>
-<summary>查看更多 10 条真实成片</summary>
+
 
 <table width="100%">
 <tr>
@@ -283,24 +236,56 @@
 
 </details>
 
-更多 16+ 完整成片、封面与文案请见 **[官网案例库 →](https://autoclip.tv/cases/)**，欢迎[投稿你的成片](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell)。原片版权归原作者，仅作效果展示。
-
 ---
 
-<a id="quick-start"></a>
+## 从原片到发布日历
+
+| 步骤 | 可以怎么做 |
+| :--- | :--- |
+| **先圈定范围** | 粘贴带时间戳的链接，有章节时直接点选，也可以手动指定起止时间。第一次试剪，挑一段完整的问答即可。 |
+| **挑高光、调取景** | 导入已有 SRT，或先转写音频。预览 AI 选出的片段，微调切点，转成 9:16 竖屏或保留原画幅。 |
+| **让两种语言同屏** | 选择译文语言，开启「同时保留原文」。可以批量同步字幕样式，也可以导出无字幕版本继续精剪。 |
+| **沿用账号风格** | 用有权使用的参考片[提取风格](https://autoclip.tv/features/style-cloner/)，在自己的片段上预览字幕效果，保存后就能用在下一条短片里。也可以直接从[模板库](https://autoclip.tv/templates/)挑选。 |
+
+剪[直播高光](https://autoclip.tv/features/game-streams/)可以导入回放或连接 OBS。批处理和 AI Agent 工作流可用 [CLI 或 MCP](#快速开始)。
+
+**批量排期** · 选中多条成片，设定发布日和时间，在发布日历里查看每条进度。需连接账号，定时发布能力因平台而异。
+
+## 应用界面
+
+<table>
+<tr>
+<td align="center" width="50%"><a href="../images/v1.7/zh-home.webp"><img src="../images/v1.7/zh-home.webp" width="400" alt="首页 · 导入链接或本地文件"></a><br><em>首页 · 导入链接或本地文件</em></td>
+<td align="center" width="50%"><a href="../images/v1.7/zh-replay.webp"><img src="../images/v1.7/zh-replay.webp" width="400" alt="直播回放 · 选择来源"></a><br><em>直播回放 · 选择来源</em></td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="../images/v1.7/zh-card2.webp"><img src="../images/v1.7/zh-card2.webp" width="400" alt="项目卡片 · 查看制作进度"></a><br><em>项目卡片 · 查看制作进度</em></td>
+<td align="center" width="50%"><a href="../images/v1.7/zh-results.webp"><img src="../images/v1.7/zh-results.webp" width="400" alt="成片列表 · 预览竖屏视频"></a><br><em>成片列表 · 预览竖屏视频</em></td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="../images/v1.7/zh-studio.webp"><img src="../images/v1.7/zh-studio.webp" width="400" alt="Studio · 调整竖屏构图"></a><br><em>Studio · 调整竖屏构图</em></td>
+<td align="center" width="50%"><a href="../images/v1.7/zh-clone2.webp"><img src="../images/v1.7/zh-clone2.webp" width="400" alt="风格克隆 · 导入参考视频"></a><br><em>风格克隆 · 导入参考视频</em></td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="../images/v1.7/zh-publish.webp"><img src="../images/v1.7/zh-publish.webp" width="400" alt="发布台 · 检查封面与文案"></a><br><em>发布台 · 检查封面与文案</em></td>
+<td align="center" width="50%"><a href="../images/v1.7/zh-week.webp"><img src="../images/v1.7/zh-week.webp" width="400" alt="发布日历 · 查看一周排期"></a><br><em>发布日历 · 查看一周排期</em></td>
+</tr>
+</table>
+
+---
 
 ## 快速开始
 
 | 使用场景 | 推荐方式 | 环境要求 |
 | :--- | :--- | :--- |
-| **桌面端（最省心）** | 前往 [Releases](https://github.com/zhouxiaoka/autoclip/releases/latest) 下载 `.dmg` / `-setup.exe` | Apple Silicon macOS 或 Windows 10/11 x64（内置 Python 与 FFmpeg） |
+| **桌面端（最省心）** | [从官网下载 AutoClip](https://autoclip.tv/) | Apple Silicon macOS 或 Windows 10/11 x64（内置 Python 与 FFmpeg） |
 | **AI Agent / CLI / MCP** | `uvx autoclip-mcp` 或 `npx skills add zhouxiaoka/autoclip` | Python 3.10+（推荐 3.11）与 FFmpeg |
 | **自建 Web / Linux / Intel Mac** | `docker compose up -d --build` | Docker 与 Compose v2 |
 
 ### 1. 桌面端
 
-1. 前往 **[GitHub Releases](https://github.com/zhouxiaoka/autoclip/releases/latest)** 下载最新安装包（Apple Silicon macOS 选 `aarch64.dmg`，Windows 选 `x64-setup.exe`），已内置便携 Python 与 FFmpeg。
-2. 打开 **设置**，选择云端模型服务商（或启动 Ollama / LM Studio），测试连接后保存；也可以免 Key 直接点 **先看自带示例** 体验。
+1. 打开 **[AutoClip 官网](https://autoclip.tv/)**，选择 **macOS** 或 **Windows**，下载并安装。需要旧版本或校验文件？查看 [GitHub Releases](https://github.com/zhouxiaoka/autoclip/releases)。
+2. 打开 **设置**，选择云端模型服务商（或启动 Ollama / LM Studio），测试连接后保存；也可以免 Key 直接点 **先看示例** 体验。
 3. 贴入链接、拖入本地文件，或切到 **直播回放** 连接 OBS / 导入录像，选好发布平台点 **生成**。
 
 > **第一次上手？** 直接看 **[2 分钟桌面版图文动图指南 →](../QUICKSTART.md)**（含安装防拦截、复制 Key 自动填入与出片操作动图，无需付费代配置）。

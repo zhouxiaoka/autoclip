@@ -94,17 +94,26 @@ Analyze the reference frames (or user description) and return ONLY a compact JSO
   "emoji_position": "none | above | below" (only when actual emoji accompany speech),
   "emphasis_scale": 1.0 (1.0-1.35, ratio of accent word height to normal words),
   "caption_motion": "karaoke_pill | spring_pop | blur_in | kinetic_slam | serif_focus",
-  "layers": [{"role":"title | kicker","align":"left | center | right","y":0.12,"width":0.8,"size":72,"color":"#FFFFFF","family":"sans | serif | mono"}],
+  "layers": [{"role":"title | kicker","align":"left | center | right","y":0.12,"width":0.8,"size":72,"color":"#FFFFFF","family":"sans | serif | mono","weight":800}],
   "header_style": "none | pill_hook | issue_line | kpi_pill | serif_title",
   "font_style": "sans | serif | condensed",
   "font_scale": "S | M | L",
-  "depth_enabled": true or false (true if giant typography passes behind the speaker's head/shoulders),
+  "depth_enabled": true only for giant type occluded by the speaker, not decorative graphics,
+  "depth_frames": [1-based still indices showing letters occluded by the speaker in at least two frames],
   "grain_enabled": true or false,
   "vignette_strength": 0.0 to 0.75,
   "category": "general | knowledge | interview | gaming"
 }
+For Chinese subtitles include "caption_weight" (500 regular, 700 bold, 900 heavy).
+Identify Song/Ming as serif and Hei as sans. Estimate each heading weight independently (100-900).
 Layers are optional. Use at most one per role. Omit uncertain layers. Include title and kicker only for a
-separate recurring heading and its small label. Use caption_align for dialogue. y is the normalized
+separate recurring heading and its small label. A recurring editorial name/date pair
+also qualifies even in the lower half: use title for the name and kicker for the date.
+For each layer include width_scale (0.55..1.25, 1 normal, <1 for narrow glyphs),
+uppercase (boolean), and track_em (-0.05..0.25, letter spacing in em, 0 normal).
+For italic dialogue set caption_italic=true. For italic layers set italic=true. Use title for the dominant line and kicker for its smaller companion regardless of order.
+Do not treat editorial name cards as dialogue. When no dialogue exists omit letter_samples
+and use unobtrusive plain dialogue defaults well below the pair. Use caption_align for dialogue. y is the normalized
 vertical center, width is the fraction of the screen, size is in canonical pixels. Never copy reference wording into layers.
 For each image supply ONE letter_samples entry for its clearest single subtitle row, in frame order.
 Use 1-based frame numbers. Copy case, punctuation and spaces exactly. Exclude icons, headings and

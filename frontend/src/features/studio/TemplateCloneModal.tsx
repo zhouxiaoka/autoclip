@@ -234,7 +234,12 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
     <Dialog
       open={open}
       onClose={handleClose}
-      title={stepTitle}
+      title={(
+        <span className="ac-clone-title-row">
+          {stepTitle}
+          <span className="ac-beta-pill">Beta</span>
+        </span>
+      )}
       className="ac-clone-modal"
     >
       <div className="ac-clone-head">

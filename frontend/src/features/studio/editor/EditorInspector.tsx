@@ -354,6 +354,7 @@ export default function EditorInspector({
                     {clonerEnabled && (
                       <button type="button" className="studio-wb-pill-btn" onClick={() => setCloneOpen(true)}>
                         {t('editing_style.clone.btn')}
+                        <span className="ac-beta-pill">Beta</span>
                       </button>
                     )}
                     {catalogItems.length > 3 && (

@@ -20,9 +20,16 @@ class TextLayer(BaseModel):
     role: Literal["title", "kicker"]
     align: Literal["left", "center", "right"] = "center"
     y: float = Field(ge=0.04, le=0.94)
-    width: float = Field(default=0.84, ge=0.3, le=0.94)
+    width: float = Field(default=0.84, ge=0.06, le=0.94)
     size: int = Field(default=76, ge=22, le=180)
     color: str = Field(default="#FFFFFF", pattern=r"^#[0-9a-fA-F]{6}$")
+    plate: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    italic: bool = False
+    width_scale: float = Field(default=1, ge=0.55, le=1.25)
+    track_em: float = Field(default=0, ge=-0.05, le=0.25)
+    uppercase: bool = False
+    stroke_px: int = Field(default=0, ge=0, le=12)
+    weight: int = Field(default=800, ge=100, le=900)
     family: Literal["sans", "serif", "mono"] = "sans"
 
 
@@ -179,6 +186,12 @@ class StyleDocument(BaseModel):
                 glow["strength"] = 1.0
         if "entry" in patches.get("motion", {}):
             data["motion"]["curve"] = []
+        if "emoji_position" in delta:
+            data["motion"]["emoji_sides"] = []
+        if "accent_color" in delta or "accent_color" in patches.get("fill", {}):
+            data["fill"].update(accent_cycle=[], follow_row=False)
+        if "caption_motion" in delta or "entry" in patches.get("motion", {}):
+            data["motion"].update(word_pop_ms=0, tilt_delta_deg=0, emoji_delay_ms=0, emoji_pop_ms=0)
         for axis, patch in patches.items():
             data[axis].update(patch)
         bg = data["backdrop"]

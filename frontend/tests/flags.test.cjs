@@ -232,3 +232,13 @@ test('W157-N3: cache is stamped with the app version and a remote false still wi
   const upgraded = load({ analytics: true, now: () => t + 1000, version: '9.9.9', storage })
   assert.equal(upgraded.flags.flagEnabled('pkg_templates_v1'), true)
 })
+
+test('safe mode suspends an explicit Style Clone opt-in without erasing it', () => {
+  const { flags } = load({ analytics: false })
+  flags.setFlagOverride('studio_template_cloner_v1', true)
+  flags.setFlagOverride('autoclip_safe_mode', true)
+  assert.equal(flags.flagEnabled('studio_template_cloner_v1'), false)
+  assert.equal(flags.flagOrigin('studio_template_cloner_v1'), 'safe_mode')
+  flags.setFlagOverride('autoclip_safe_mode', false)
+  assert.equal(flags.flagEnabled('studio_template_cloner_v1'), true)
+})

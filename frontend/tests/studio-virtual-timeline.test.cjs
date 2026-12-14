@@ -404,3 +404,13 @@ test('fallback transcript seeding preserves source cues outside current scenes f
     ],
   )
 })
+
+test('trimming inside a shot preserves its protected face band', () => {
+  const track = [{ start: 0, crop_x: 0.3, mode: 'crop', face_band: [0.24, 0.48] }]
+  assert.deepEqual(vt.rebaseCropTrack(track, 10, 12, 16)[0].face_band, [0.24, 0.48])
+})
+
+test('trim retains protected source graphics for the new opening shot', () => {
+  const track = [{ start: 0, crop_x: 0.3, mode: 'crop', clear_y: [0.14, 0.83] }]
+  assert.deepEqual(vt.rebaseCropTrack(track, 10, 12, 16)[0].clear_y, [0.14, 0.83])
+})

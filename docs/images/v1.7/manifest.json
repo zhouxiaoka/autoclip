@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "website_batch": "readme-20261214-v7",
+  "entries": [
+    {
+      "id": "AutoClip",
+      "video_url": "https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/AutoClip.mp4",
+      "video_sha256": "c06547311a03227072087f98fd10acde82001f4a1d8f46fe0f7576a751d200d7",
+      "duration_seconds": 52.01,
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "id": "age",
+      "video_url": "https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/age.mp4",
+      "video_sha256": "17e12e20fa586e7ee332b50d5f0d29989a9bae5c22acd8e8fc5a73d8a4977ad5",
+      "duration_seconds": 40.92,
+      "width": 1280,
+      "height": 720,
+      "poster": "docs/images/v1.7/age.jpg",
+      "poster_sha256": "682860fc7c2b49efec041fe00212e3101f3fcd2ecfd7fc10e276b4b776daa708",
+      "source": "https://www.bilibili.com/video/BV1gZkqz7EPB/?t=440"
+    },
+    {
+      "id": "math",
+      "video_url": "https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/math.mp4",
+      "video_sha256": "a7574e7665dfe55fb8b5a05c10ce452c969ac16c5c27a92c591c37591f02b453",
+      "duration_seconds": 45.958,
+      "width": 720,
+      "height": 1280,
+      "poster": "docs/images/v1.7/math.jpg",
+      "poster_sha256": "3d435345dfd116cc18117f43b6c25455cf7d2c9dde7e69540ff17b21823538da",
+      "source": "https://www.youtube.com/watch?v=oXqDllZfe5g&t=94s"
+    },
+    {
+      "id": "running",
+      "video_url": "https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/running.mp4",
+      "video_sha256": "a6aa5d0fe8bbfab8d63bf788ad50f3e2d749fa27a5126f5e651e9f36ed2d4db3",
+      "duration_seconds": 62.016,
+      "width": 1280,
+      "height": 720,
+      "poster": "docs/images/v1.7/running.jpg",
+      "poster_sha256": "9dd1c548e800eaa6ae7a98310f298cfed716f4d26bc2bb7aaffd57262ddbff0d",
+      "source": "https://www.bilibili.com/video/BV1xBTp6cE9L/?t=650"
+    },
+    {
+      "id": "software",
+      "video_url": "https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/software.mp4",
+      "video_sha256": "ed9120d9df92eac1a5e1dae71160e2477a24135a5a8cd2469fa76ba3f5d23564",
+      "duration_seconds": 51.867,
+      "width": 720,
+      "height": 1280,
+      "poster": "docs/images/v1.7/software.jpg",
+      "poster_sha256": "34f117c98dcbac171102b2ce623a14facbf4a4667e8adc7f0f6e2e36954a366a",
+      "source": "https://x.com/poteto/status/2130862011382947984"
+    },
+    {
+      "id": "speed",
+      "video_url": "https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/speed.mp4",
+      "video_sha256": "de7ac7aff5df2ce303d3a9e79636a114b130ac07d23cf4d454f849c2c81fad54",
+      "duration_seconds": 68.167,
+      "width": 720,
+      "height": 1280,
+      "poster": "docs/images/v1.7/speed.jpg",
+      "poster_sha256": "1b534cf16b98fc2475b2e5df15ae66cde06ad56d2f40a98fca4e66ddb4d8ce84",
+      "source": "https://www.youtube.com/watch?v=91c96JtcIFg&t=17195s"
+    }
+  ]
+}

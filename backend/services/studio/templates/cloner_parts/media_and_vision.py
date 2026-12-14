@@ -188,6 +188,40 @@ def vision_readiness() -> dict[str, Any]:
         return {'vision_capable': False, 'model': ''}
 
 
+def _recover_layers(rows):
+    """Keep independent valid roles when a model misestimates a display metric."""
+    from math import isfinite
+
+    from pydantic import ValidationError
+
+    from .style_document import TextLayer
+
+    result = {}
+    for row in rows[:2]:
+        if not isinstance(row, dict):
+            continue
+        try:
+            layer = TextLayer.model_validate(row)
+        except ValidationError as exc:
+            corrected = dict(row)
+            for error in exc.errors():
+                field = error['loc'][0]
+                value = row.get(field)
+                if field not in ('size', 'weight', 'width_scale', 'track_em', 'stroke_px'):
+                    continue
+                if type(value) not in (int, float) or (isinstance(value, float) and not isfinite(value)):
+                    continue
+                bound = {'greater_than_equal': 'ge', 'less_than_equal': 'le'}.get(error['type'])
+                if bound and (value > 0 or field == 'track_em'):
+                    corrected[field] = error['ctx'][bound]
+            try:
+                layer = TextLayer.model_validate(corrected)
+            except ValidationError:
+                continue
+        result.setdefault(layer.role, layer)
+    return list(result.values())
+
+
 def _safe_validate_blueprint(raw: dict[str, Any] | None):
     """Validate LLM blueprint dict; salvage valid fields and fall back to defaults on ValidationError."""
     cl = _cl()
@@ -200,6 +234,9 @@ def _safe_validate_blueprint(raw: dict[str, Any] | None):
         cl.logger.warning('StyleBlueprint validation failed, salvaging valid fields: %s', exc.error_count())
         salvaged: dict[str, Any] = {}
         for field in cl.StyleBlueprint.model_fields:
+            if field == 'layers' and isinstance(data.get(field), list):
+                salvaged[field] = _recover_layers(data[field])
+                continue
             if field not in data:
                 continue
             try:
@@ -232,10 +269,47 @@ def infer_blueprint(
         content.append({'type': 'text', 'text': 'Set depth_enabled=true (3D text behind speaker).'})
     elif depth_mode == 'off':
         content.append({'type': 'text', 'text': 'Set depth_enabled=false.'})
-    for fp in frames[:6]:
+    from .reference_motion import timing_sheet
+
+    sheet = timing_sheet(reference_video) if reference_video and len(frames) >= 6 else None
+    if sheet:
+        content[0]['text'] += """
+IMPORTANT: Image 6 is ONLY a timing strip of 60 frames at 100 ms intervals from
+the start, read left to right in six rows of ten (0-based indices 0-59, ignore black padding). Do NOT include it in letter_samples.
+Add "rhythm":{"transitions":0,"word_pop_ms":0,"emoji_delay_ms":0,"emoji_pop_ms":0,
+"tilt_delta_deg":0}. Count visible subtitle transitions, ignore scene cuts. Estimate
+typical duration of a single word bouncing in (100-400 ms), delay of emoji relative
+to associated line onset (0-600 ms), duration of its pop (100-400 ms), and initial
+rotation relative to settled text (-8..8 clockwise degrees). Only report effects
+seen repeatedly. Do not infer bounce from changes in word length. Zero if uncertain.
+Inside rhythm add "icons":[{"line":18,"onset":19,"side":"above","height":0.07}].
+Use actual frame indices for line start and first associated emoji. Height as a fraction
+of the video height (exclude padding). One per distinct subtitle change, in time order.
+Only caption-linked emoji, never props, watermarks or background. Omit if none.
+For rhythmic word reveals add "pops":[{"start":12,"settled":14}] to rhythm.
+Only track the SAME word changing size, never a cut or replacement. Examples describe
+schema only. Report an empty array unless actually observed.
+Inside rhythm optionally add "heading_window":[first,last] with inclusive 0-based strip
+indices ONLY for an independent headline matching a title layer. Require a visible
+onset or a clear disappearance followed by at least 4 absent frames, never infer a
+cutoff from the strip ending. Exclude channel marks, scene text and dialogue.
+If the reference repeatedly changes type family WITHIN dialogue, also report
+"focus_font":"serif"|"sans"|"mono" and "focus_frames":[...] in rhythm, using
+distinct 1-based still numbers (1-5) showing that contrasting family on emphasis.
+Also use focus_frames for a repeated weight or italic contrast without family change.
+Report only changed properties: focus_weight (100-900), focus_italic (boolean).
+For a bounce ONLY on emphasized words give focus_pops as start/settled pairs like
+pops, with two distinct observed pulses. Do not double count in pops.
+Only for at least two different lines. Omit if uncertain.
+For a separately timed kicker label use kicker_window under the same constraints
+as heading_window. Never infer it from a dialogue line or copy the source name."""
+    for fp in frames[:5 if sheet else 6]:
         b64 = base64.b64encode(fp.read_bytes()).decode('ascii')
         content.append({'type': 'image_url', 'image_url': {'url': f'data:image/jpeg;base64,{b64}'}})
 
+    if sheet:
+        b64 = base64.b64encode(sheet).decode('ascii')
+        content.append({'type': 'image_url', 'image_url': {'url': f'data:image/jpeg;base64,{b64}'}})
     raw: dict[str, Any] = {}
     try:
         res = caller(content)
@@ -250,7 +324,18 @@ def infer_blueprint(
     from .font_fit import match_letters
 
     raw = dict(raw)
+    depth_frames = raw.pop('depth_frames', [])
+    if depth_mode == 'auto' and sheet:
+        confirmed = {n for n in depth_frames if type(n) is int and 1 <= n <= 5} if isinstance(depth_frames, list) else set()
+        if len(confirmed) < 2:
+            raw['depth_enabled'] = False
+    rhythm = raw.pop('rhythm', None)
+    italic = raw.pop('caption_italic', False)
+    weight = raw.pop('caption_weight', None)
     samples = raw.pop('letter_samples', [])
+    if sheet and isinstance(samples, list):
+        samples = [item for item in samples if isinstance(item, dict)
+                   and type(item.get('frame')) is int and 1 <= item['frame'] <= 5]
     raw.pop('matched_face', None)
     raw.pop('matched_frames', None)
     raw.pop('angle_pattern', None)
@@ -269,12 +354,60 @@ def infer_blueprint(
         if 'caption_px' in raw:
             bp = calibrate_caption(bp, frames)
         bp = match_letters(bp, frames, samples)
-    spec = bp.resolved_caption_spec()
+    from .rhythm import enrich, heading_outline, recurring_heading
+    spec = enrich(bp.resolved_caption_spec(), bp, frames, samples, weight, rhythm if sheet else None, sheet)
+    if italic is True:
+        spec = spec.model_copy(update={'font': spec.font.model_copy(update={'italic': True})})
+    if bp.layers and frames:
+        observed = frames[:5] if sheet else frames
+        layers = [heading_outline(layer, observed) for layer in bp.layers if recurring_heading(layer, observed)]
+        if any(layer.role == 'title' for layer in bp.layers) and not any(layer.role == 'title' for layer in layers):
+            bp = bp.model_copy(update={'layers': [], 'header_style': 'none'})
+        else:
+            # Adjacent labels in a shared lower third can fall just outside
+            # the high-confidence part of the plate measurement.
+            title = next((l for l in layers if l.role == 'title' and l.plate), None)
+            if title:
+                layers = [
+                    l.model_copy(update={'plate': title.plate})
+                    if l.role == 'kicker' and not l.plate and l.color == title.color
+                    and abs(l.y-title.y) < .065 and l.align == title.align else l
+                    for l in layers
+                ]
+            bp = bp.model_copy(update={'layers': layers})
     if reference_video and frames:
         from .reference_motion import analyze
         curve = analyze(reference_video, frames, samples, bp)
         if curve:
             spec = spec.model_copy(update={'motion': spec.motion.model_copy(update={'curve': curve})})
+    if sheet:
+        from .rhythm import type_events
+        events = type_events(rhythm)
+        title = next((l for l in bp.layers if l.role == "title"), None)
+        if title and frames:
+            from PIL import Image, ImageColor
+            from .rhythm import card_run
+
+            try:
+                with Image.open(frames[0]) as first:
+                    evidence = card_run(title, bp.accent_color, sheet, first.width / first.height)
+            except (OSError, ValueError):
+                # Timing is optional. A corrupt strip must not discard the still-frame style.
+                evidence = None
+            if evidence:
+                plate, window = evidence
+                if window:
+                    events["heading_ms"] = window
+                red, green, blue = ImageColor.getrgb(plate)
+                ink = "#14151A" if red*.213 + green*.715 + blue*.072 > 145 else "#FFFFFF"
+                layers = [
+                    layer.model_copy(update={"plate": plate, "color": ink, "stroke_px": 0})
+                    if layer.role == "title" or (layer.align == title.align and abs(layer.y-title.y)<.065)
+                    else layer for layer in bp.layers
+                ]
+                bp = bp.model_copy(update={"layers": layers})
+        if events:
+            spec = spec.model_copy(update={'motion': spec.motion.model_copy(update=events)})
     bp = bp.model_copy(update={'caption_spec': spec})
     if depth_mode == 'on':
         bp = bp.model_copy(update={'depth_enabled': True})

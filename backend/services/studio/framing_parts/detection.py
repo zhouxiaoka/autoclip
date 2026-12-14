@@ -448,6 +448,8 @@ def _observe_pair(pair: tuple[Path, Path]) -> dict[str, list[dict[str, float]]] 
         return {
             "x": float((float(face[0]) + box_w / 2) / width),
             "w": box_w / width,
+            "top": max(0.0, float(face[1]) / height),
+            "bottom": min(1.0, (float(face[1]) + float(face[3])) / height),
             "motion": motion,
             "area": box_w * float(face[3]),
             "score": _score_of(face),
@@ -477,6 +479,8 @@ def _observe_pair(pair: tuple[Path, Path]) -> dict[str, list[dict[str, float]]] 
         return {"frontal": frontal, "turned": turned, "wide": wide}
     grey_a = cv2.cvtColor(first, cv2.COLOR_BGR2GRAY)
     grey_b = cv2.cvtColor(second, cv2.COLOR_BGR2GRAY) if second is not None and second.shape == first.shape else None
+    from .evidence import text_regions
+    regions = text_regions(cv2, grey_a)
     for face in tracking:
         motion = _mouth_motion(cv2, face, grey_a, grey_b, width, height)
         # A head that is frontal in only one frame of the pair is mid-turn. Do not crop to it.
@@ -486,7 +490,7 @@ def _observe_pair(pair: tuple[Path, Path]) -> dict[str, list[dict[str, float]]] 
             if _score_of(face) >= TRACK_SCORE or not _person_box(face, width):
                 continue
             wide.append(_item(face, 0.0))
-    return {"frontal": frontal, "turned": turned, "wide": wide}
+    return {"frontal": frontal, "turned": turned, "wide": wide, **({"regions": regions} if regions else {})}
 
 
 def _speaker_center(pair: tuple[Path, Path]) -> float | None:
