@@ -381,8 +381,9 @@ docker compose up -d --build
       <a href="https://metaso.cn/minimax-h3/?s=autoclip"><strong>秘塔科技</strong></a>
     </td>
     <td>
-      <strong>MiniMax H3 视频生成 API｜秘塔科技</strong><br>
-      秘塔科技提供高性价比的 MiniMax H3 视频生成服务：视频生成1分钱一秒，我们准备了8000张GPU支撑服务：<strong>768P 低至0.01元/秒</strong>，<strong>1080P 低至0.016元/秒</strong>。支持直出30秒视频、API 兼容 OpenAI 协议、ComfyUI，比本地部署还便宜。<br>
+      <strong>视频生成 API｜秘塔科技</strong><br>
+      <strong>【MiniMax H3】</strong>视频生成1分钱一秒，我们准备了8000张GPU支撑服务：<strong>768P 低至 0.01 元/秒</strong>，<strong>1080P 低至 0.016 元/秒</strong>。支持直出 30 秒视频、API 兼容 OpenAI 协议、ComfyUI，比本地部署还便宜。<br>
+      <strong>【HappyWan】</strong>限时折扣：<strong>5.8折</strong>！<br>
       🎁 通过 <a href="https://metaso.cn/minimax-h3/?s=autoclip"><strong>autoclip专属链接注册</strong></a>，即可领取赠送额度及专属优惠。
     </td>
   </tr>
