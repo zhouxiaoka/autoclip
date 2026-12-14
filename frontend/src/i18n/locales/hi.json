@@ -2577,6 +2577,8 @@
   "提交反馈": "फ़ीडबैक भेजें",
   "已收到反馈，将用于优化模板与剪辑策略": "फ़ीडबैक मिल गया — हम इसे टेम्पलेट और क्लिपिंग बेहतर बनाने में उपयोग करेंगे।",
   "editing_style.category.mine": "Mine",
+  "editing_style.clone.edit_copy": "कॉपी संपादित करें",
+  "editing_style.clone.auto_emoji": "अपने आप इमोजी जोड़ें",
   "editing_style.clone.btn": "✦ Clone Style",
   "editing_style.clone.title": "Clone Style",
   "editing_style.clone.generating": "Generating Template",

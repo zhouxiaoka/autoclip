@@ -213,6 +213,7 @@ def _safe_validate_blueprint(raw: dict[str, Any] | None):
 def infer_blueprint(
     *,
     frames: list[Path],
+    reference_video: Path | None = None,
     prompt_hint: str = '',
     depth_mode: Literal['auto', 'on', 'off'] = 'auto',
     vision_caller: Callable[..., dict] | None = None,
@@ -259,6 +260,7 @@ def infer_blueprint(
             for e in samples[:6]
             if isinstance(e, dict) and isinstance(e.get('angle'), (int, float)) and -10 <= e['angle'] <= 10
         ]
+    raw.pop('fit_error', None)
     bp = cl._safe_validate_blueprint(raw)
     if frames:
         from .geometry import calibrate_caption, calibrate_colors
@@ -266,8 +268,14 @@ def infer_blueprint(
         bp = calibrate_colors(bp, frames, samples)
         if 'caption_px' in raw:
             bp = calibrate_caption(bp, frames)
-            bp = match_letters(bp, frames, samples)
-    bp = bp.model_copy(update={'caption_spec': bp.resolved_caption_spec()})
+        bp = match_letters(bp, frames, samples)
+    spec = bp.resolved_caption_spec()
+    if reference_video and frames:
+        from .reference_motion import analyze
+        curve = analyze(reference_video, frames, samples, bp)
+        if curve:
+            spec = spec.model_copy(update={'motion': spec.motion.model_copy(update={'curve': curve})})
+    bp = bp.model_copy(update={'caption_spec': spec})
     if depth_mode == 'on':
         bp = bp.model_copy(update={'depth_enabled': True})
     elif depth_mode == 'off':

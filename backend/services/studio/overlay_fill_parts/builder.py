@@ -73,6 +73,7 @@ def build_fill(
     area = safe_area if safe_area in of.SAFE_AREAS else 'xiaohongshu'
     layout = of._caption_layout(template)
     is_html = layout is not None
+    binding = getattr(layout, 'content_binding', 'legacy')
     limit = of.caption_line_limit(template or '', area)
     source_limit = layout.source_limit if layout else of._SOURCE_LIMIT
     people = of._speakers(packaging)
@@ -181,10 +182,13 @@ def build_fill(
                 # The whole sentence stays up across its phrases, a line at a time.
                 moment['en'] = english
                 moment['en_screens'] = of._en_screens(english)
+            if binding != 'legacy':
+                from backend.services.studio.templates.cloner_parts.binding import bind
+                bind(moment, timed, _AUTO_EMOJI_RULES)
             moments.append(moment)
     of._close_blinks(moments, words, fps)
     of._mark_accents(moments, words)
-    _attach_auto_emoji(moments, packaging)
+    _attach_auto_emoji(moments, {'auto_emoji': True} if binding == 'focus_emoji' else packaging)
     cards = []
     glosses = list(of._get(packaging, 'gloss', []) or [])
     for index, card in enumerate(glosses):

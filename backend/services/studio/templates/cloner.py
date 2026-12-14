@@ -80,6 +80,7 @@ Analyze the reference frames (or user description) and return ONLY a compact JSO
   "desc_en": "1 concise English sentence describing the look",
   "accent_color": "#RRGGBB primary highlight hex",
   "text_color": "#FFFFFF or #RRGGBB caption text hex",
+  "caption_align": "left | center | right",
   "caption_y": 0.55 (vertical CENTER of recurring dialogue block divided by frame height, 0.35-0.88),
   "caption_px": 74 (integer font size on a 1080x1920 portrait or 1920x1080 landscape canvas, 32-120),
   "caption_width": 0.78 (typical maximum line width divided by frame width, 0.45-0.9),
@@ -93,6 +94,7 @@ Analyze the reference frames (or user description) and return ONLY a compact JSO
   "emoji_position": "none | above | below" (only when actual emoji accompany speech),
   "emphasis_scale": 1.0 (1.0-1.35, ratio of accent word height to normal words),
   "caption_motion": "karaoke_pill | spring_pop | blur_in | kinetic_slam | serif_focus",
+  "layers": [{"role":"title | kicker","align":"left | center | right","y":0.12,"width":0.8,"size":72,"color":"#FFFFFF","family":"sans | serif | mono"}],
   "header_style": "none | pill_hook | issue_line | kpi_pill | serif_title",
   "font_style": "sans | serif | condensed",
   "font_scale": "S | M | L",
@@ -101,6 +103,9 @@ Analyze the reference frames (or user description) and return ONLY a compact JSO
   "vignette_strength": 0.0 to 0.75,
   "category": "general | knowledge | interview | gaming"
 }
+Layers are optional. Use at most one per role. Omit uncertain layers. Include title and kicker only for a
+separate recurring heading and its small label. Use caption_align for dialogue. y is the normalized
+vertical center, width is the fraction of the screen, size is in canonical pixels. Never copy reference wording into layers.
 For each image supply ONE letter_samples entry for its clearest single subtitle row, in frame order.
 Use 1-based frame numbers. Copy case, punctuation and spaces exactly. Exclude icons, headings and
 other rows. Box tightly bounds visible ink only, coordinates normalized 0..1000 on EACH axis.
@@ -118,8 +123,10 @@ Return valid JSON only, no markdown fences."""
 class StyleBlueprint(StyleSettings):
     """Structured visual & motion DNA extracted from a reference clip or prompt."""
     model_config = ConfigDict(extra='ignore')
+    fit_error: tuple[float, float] | None = None
     accent_color: str = '#FFE548'
     text_color: str = '#FFFFFF'
+    caption_align: Literal['left','center','right'] = 'center'
     caption_y: float = Field(default=0.75, ge=0.35, le=0.90)
     caption_px: int = Field(default=50, ge=32, le=120)
     caption_width: float = Field(default=0.84, ge=0.45, le=0.92)

@@ -706,6 +706,7 @@ def list_template_items(
             'source': loaded.source,
             'installed': True,
             'removable': loaded.source == 'installed',
+            'editable': loaded.source == 'installed' and (loaded.root / 'style-source.json').is_file(),
             'update_available': bool(remote and _version_gt(remote.version, m.package_version)),
             'latest_version': remote.version if remote else m.package_version,
             'badge': eff_badge,

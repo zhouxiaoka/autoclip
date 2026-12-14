@@ -7,9 +7,10 @@ flat StyleBlueprint JSON payloads.
 from __future__ import annotations
 
 import re
+from itertools import pairwise
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _HEX_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
 
@@ -59,6 +60,7 @@ class CaptionBackdropSpec(BaseModel):
 
 
 class CaptionGeometrySpec(BaseModel):
+    align: Literal['left', 'center', 'right'] = 'center'
     model_config = ConfigDict(extra='ignore')
     anchor_y: float = Field(default=0.75, ge=0.35, le=0.90)
     max_width_ratio: float = Field(default=0.84, ge=0.45, le=0.92)
@@ -69,7 +71,28 @@ class CaptionGeometrySpec(BaseModel):
     angles: list[int] = Field(default_factory=list, max_length=6)
 
 
+class MotionPoint(BaseModel):
+    ms: int = Field(ge=0, le=1000)
+    scale: float = Field(ge=0.5, le=1.5)
+    rotation: float = Field(ge=-10, le=10)
+
+
 class CaptionMotionSpec(BaseModel):
+    curve: list[MotionPoint] = Field(default_factory=list, max_length=25)
+
+    @field_validator("curve")
+    @classmethod
+    def ordered(cls, points):
+        if points and (
+            len(points) < 2
+            or points[0].ms != 0
+            or any(a.ms >= b.ms for a, b in pairwise(points))
+        ):
+            raise ValueError(
+                "An entrance curve must start at zero and increase in time"
+            )
+        return points
+
     model_config = ConfigDict(extra='ignore')
     entry: Literal['none', 'pop', 'slam', 'blur_in', 'fade'] = 'pop'
     emphasis_mode: Literal['none', 'word_color', 'word_box'] = 'none'
@@ -237,6 +260,7 @@ class CaptionStyleSpec(BaseModel):
             ),
             backdrop=backdrop,
             geometry=CaptionGeometrySpec(
+                align=getattr(bp, 'caption_align', 'center'),
                 anchor_y=float(getattr(bp, 'caption_y', 0.75)),
                 max_width_ratio=float(getattr(bp, 'caption_width', 0.84)),
                 max_rows=int(getattr(bp, 'caption_rows', 2)),

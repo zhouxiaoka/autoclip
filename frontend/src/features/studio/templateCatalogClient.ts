@@ -31,6 +31,7 @@ export type TemplateCatalogItem = {
   source: 'builtin' | 'installed' | 'remote'
   installed: boolean
   removable: boolean
+  editable?: boolean
   update_available: boolean
   latest_version: string
   badge?: string | null
@@ -187,6 +188,8 @@ export type CloneBlueprint = {
   desc_en: string
   accent_color: string
   text_color: string
+  emoji_position?: 'none' | 'above' | 'below'
+  emoji_policy?: 'auto' | 'explicit'
   caption_motion: string
   header_style: string
   font_style: string
@@ -240,6 +243,16 @@ export async function startTemplateClone(opts: {
   if (!res.ok) {
     const detail = await res.json().catch(() => ({}))
     throw new Error(detail?.detail || 'clone failed')
+  }
+  return await res.json()
+}
+
+export async function editTemplateCopy(id: string): Promise<CloneJobState> {
+  await ensureApi()
+  const res = await fetch(buildApiUrl(`/studio/templates/${encodeURIComponent(id)}/edit-copy`), { method: 'POST' })
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}))
+    throw new Error(detail?.detail || 'edit copy failed')
   }
   return await res.json()
 }

@@ -70,11 +70,12 @@ def start_clone_job(
             with cl._jobs_lock:
                 state['step'] = 'analyze'
             bp = source.blueprint() if source else cl.infer_blueprint(
-                frames=frames, prompt_hint=prompt_hint, depth_mode=depth_mode, vision_caller=vision_caller,
+                frames=frames, reference_video=vid_path, prompt_hint=prompt_hint, depth_mode=depth_mode, vision_caller=vision_caller,
             )
             tid = cl.make_unique_slug(bp.name_en)
 
             with cl._jobs_lock:
+                state['fit_error'] = bp.fit_error
                 state['step'] = 'render'
                 state['template_id'] = tid
                 state['revisions'] = [StyleDocument.from_blueprint(bp)]
@@ -176,7 +177,7 @@ def refine_clone_job(
     updated = current
     if variable_overrides:
         patch: dict[str, Any] = {}
-        for k in ('accent_color', 'font_scale', 'depth_enabled', 'grain_enabled', 'name_zh', 'name_en'):
+        for k in ('accent_color', 'font_scale', 'depth_enabled', 'grain_enabled', 'emoji_policy', 'name_zh', 'name_en'):
             if k in variable_overrides and variable_overrides[k] is not None:
                 patch[k] = variable_overrides[k]
         if patch:

@@ -16,6 +16,7 @@ from backend.core.failure_codes import UserFacingError
 from backend.services.studio.templates.spec import is_valid_template_slug
 
 from .caption_renderer import CAPTION_JS
+from .layer_renderer import LAYER_JS
 
 
 def _cl():
@@ -156,6 +157,7 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
             'strip_speaker_prefix': True,
             'en_key_propagates': False,
             'burn_cover_title': True,
+            'content_binding': 'focus_emoji' if bp.emoji_position != 'none' and bp.emoji_policy == 'auto' else 'focus',
             'keep_punctuation': True,
         },
         'meta': {
@@ -222,6 +224,7 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
         'spec': spec.model_dump(mode='json'),
         'weight': spec.font.weight,
         'glow': spec.glow.radius_px if spec.glow.enabled else 0,
+        'layers': [layer.model_dump() for layer in bp.layers],
         'emoji': bp.emoji_position,
         'angles': spec.geometry.angles,
         'emphasisScale': spec.motion.emphasis_scale,
@@ -278,7 +281,8 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
     // Optional top header in face-safe zone
     var lines = (state.title_lines || []).filter(Boolean);
     var topText = (lines[0] || state.kicker || '').trim();
-    if (topText && CFG.headerStyle !== 'none') {{
+    {LAYER_JS}
+    if (!hasTitle && topText && CFG.headerStyle !== 'none') {{
       var hp = M.easeOutCubic(t / 0.25);
       var midX = Math.round(W / 2);
       if (CFG.headerStyle === 'serif_title' && lines.length) {{
@@ -450,7 +454,9 @@ def render_clone_preview(
             original_audio=False,
             layout='crop',
             crop_x=0.34,
-            packaging=Packaging(version=2, template='editorial', audience_language=lang, source_language='en', cues=cues),
+            packaging=Packaging(version=2, template='editorial', audience_language=lang, source_language='en', cues=cues,
+                                title_lines=['好产品让复杂消失' if lang == 'zh' else 'Effortless Craft'],
+                                kicker='创作' if lang == 'zh' else 'STUDIO'),
         )
         res = render_draft(
             proj, vid_src, draft, f'{template_id}_{lang}', lambda _: None,

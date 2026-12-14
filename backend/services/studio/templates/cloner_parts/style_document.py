@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .caption_spec import CaptionStyleSpec
 from .font_fit import FACES
@@ -13,7 +13,30 @@ SOURCE_FILE = "style-source.json"
 SCALES = {"S": 0.88, "M": 1.0, "L": 1.15}
 
 
+class TextLayer(BaseModel):
+    """Target content slot, independent of reference text and clip duration."""
+
+    model_config = ConfigDict(extra="forbid")
+    role: Literal["title", "kicker"]
+    align: Literal["left", "center", "right"] = "center"
+    y: float = Field(ge=0.04, le=0.94)
+    width: float = Field(default=0.84, ge=0.3, le=0.94)
+    size: int = Field(default=76, ge=22, le=180)
+    color: str = Field(default="#FFFFFF", pattern=r"^#[0-9a-fA-F]{6}$")
+    family: Literal["sans", "serif", "mono"] = "sans"
+
+
 class StyleSettings(BaseModel):
+    layers: list[TextLayer] = Field(default_factory=list, max_length=2)
+    emoji_policy: Literal["auto", "explicit"] = "auto"
+
+    @field_validator("layers")
+    @classmethod
+    def unique_roles(cls, layers):
+        if len({layer.role for layer in layers}) != len(layers):
+            raise ValueError("Each content slot can only appear once")
+        return layers
+
     model_config = ConfigDict(extra="forbid")
     name_zh: str = Field(default="灵感风格", min_length=1, max_length=24)
     name_en: str = Field(default="Custom Vibe", min_length=1, max_length=28)
@@ -43,6 +66,7 @@ _FIELDS = {
     "accent_color": ("fill", "accent_color"),
     "uppercase": ("fill", "uppercase"),
     "stroke_px": ("stroke", "width_px"),
+    "caption_align": ("geometry", "align"),
     "caption_y": ("geometry", "anchor_y"),
     "caption_width": ("geometry", "max_width_ratio"),
     "caption_rows": ("geometry", "max_rows"),
@@ -63,6 +87,8 @@ def _paint(spec: CaptionStyleSpec) -> str:
     bg = spec.backdrop
     if bg.mode == "card":
         return "white_box" if bg.color == "#FFFFFF" else "black_box"
+    if bg.mode == "none" and spec.motion.emphasis_mode == "word_box":
+        return "word_box"
     if bg.mode in ("line", "word"):
         return bg.mode + "_box"
     return "highlight" if spec.motion.emphasis_mode == "word_color" else "plain"
@@ -72,7 +98,14 @@ class StyleDocument(BaseModel):
     """Revision and disk format. The old blueprint is only an input/output projection."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
-    schema_version: Literal[1]
+    schema_version: Literal[2]
+
+    @field_validator("schema_version", mode="before")
+    @classmethod
+    def upgrade_source(cls, version):
+        # v1 has no layers or measured curve. Their empty defaults are lossless.
+        return 2 if type(version) is int and version == 1 else version
+
     settings: StyleSettings
     caption: CaptionStyleSpec
 
@@ -80,7 +113,7 @@ class StyleDocument(BaseModel):
     def from_blueprint(cls, bp):
         fields = bp.model_dump(include=set(StyleSettings.model_fields))
         spec = bp.resolved_caption_spec()
-        return cls(schema_version=1, settings=StyleSettings(**fields), caption=spec)
+        return cls(schema_version=2, settings=StyleSettings(**fields), caption=spec)
 
     def blueprint(self):
         from ..cloner import StyleBlueprint
@@ -136,6 +169,7 @@ class StyleDocument(BaseModel):
             data["motion"]["emphasis_mode"] = preset.motion.emphasis_mode
         if "caption_motion" in delta:
             data["motion"]["entry"] = preset.motion.entry
+            data["motion"]["curve"] = []
         if "angle_pattern" in delta or "tilt_deg" in delta:
             data["geometry"]["angle_pattern"] = preset.geometry.angle_pattern
         if "glow_px" in delta:
@@ -143,6 +177,8 @@ class StyleDocument(BaseModel):
             glow.update(radius_px=legacy.glow_px, enabled=legacy.glow_px > 0)
             if legacy.glow_px and not glow["strength"]:
                 glow["strength"] = 1.0
+        if "entry" in patches.get("motion", {}):
+            data["motion"]["curve"] = []
         for axis, patch in patches.items():
             data[axis].update(patch)
         bg = data["backdrop"]
