@@ -275,6 +275,20 @@ def infer_blueprint(
     return bp
 
 
+def _paint_from_spec(spec) -> str:
+    """Derive canonical flat caption_paint from the 7-axis CaptionStyleSpec."""
+    bg_mode = spec.backdrop.mode
+    if bg_mode == 'line':
+        return 'line_box'
+    if bg_mode == 'card':
+        return 'white_box' if spec.backdrop.color == '#FFFFFF' else 'black_box'
+    if bg_mode == 'word' or spec.motion.emphasis_mode == 'word_box':
+        return 'word_box'
+    if spec.motion.emphasis_mode == 'word_color':
+        return 'highlight'
+    return 'plain'
+
+
 def _merge_blueprint_delta(current, delta: dict[str, Any]):
     """Field-level diff merge for flat and nested caption_spec deltas with one source of truth.
 
@@ -305,6 +319,10 @@ def _merge_blueprint_delta(current, delta: dict[str, Any]):
     for axis, diff_axis in changed_nested.items():
         new_spec[axis].update(diff_axis)
 
+    old_accent = str(old_spec['fill'].get('accent_color') or '').upper()
+    old_bg = str(old_spec['backdrop'].get('color') or '').upper()
+    accent_updated = 'accent_color' in changed_nested.get('fill', {})
+
     if 'caption_px' in changed_flat:
         new_spec['font']['size_px'] = changed_flat['caption_px']
     if 'matched_face' in changed_flat:
@@ -315,8 +333,14 @@ def _merge_blueprint_delta(current, delta: dict[str, Any]):
         new_spec['fill']['text_color'] = changed_flat['text_color']
     if 'accent_color' in changed_flat:
         new_spec['fill']['accent_color'] = changed_flat['accent_color']
-        if new_spec['backdrop'].get('mode') in ('line', 'word') and 'color' not in changed_nested.get('backdrop', {}):
-            new_spec['backdrop']['color'] = changed_flat['accent_color']
+        accent_updated = True
+    if (
+        accent_updated
+        and new_spec['backdrop'].get('mode') in ('line', 'word')
+        and 'color' not in changed_nested.get('backdrop', {})
+        and (not old_bg or old_bg == old_accent)
+    ):
+        new_spec['backdrop']['color'] = new_spec['fill']['accent_color']
     if 'uppercase' in changed_flat:
         new_spec['fill']['uppercase'] = changed_flat['uppercase']
     if 'stroke_px' in changed_flat:
@@ -392,6 +416,7 @@ def _merge_blueprint_delta(current, delta: dict[str, Any]):
         'caption_y': spec.geometry.anchor_y,
         'caption_width': spec.geometry.max_width_ratio,
         'caption_rows': spec.geometry.max_rows,
+        'caption_paint': _paint_from_spec(spec),
         'tilt_deg': spec.geometry.tilt_deg,
         'angle_pattern': list(spec.geometry.angles),
         'emphasis_scale': spec.motion.emphasis_scale,

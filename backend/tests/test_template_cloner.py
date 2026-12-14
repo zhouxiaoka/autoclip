@@ -833,7 +833,7 @@ def test_v3_consecutive_refines_preserve_backdrop_and_glow_strength(tmp_path, mo
     assert r2['blueprint']['caption_spec']['backdrop']['mode'] == 'line'
     assert r2['blueprint']['caption_spec']['glow']['strength'] == 0.9
 
-    # Round 2: only change accent_color via flat delta -> backdrop.mode and glow.strength must survive
+    # Round 2: only change accent_color via flat delta -> backdrop.mode, independent backdrop.color, and glow.strength must survive
     r3 = cloner.refine_clone_job(
         job['job_id'],
         instruction='强调色改为绿色',
@@ -841,9 +841,60 @@ def test_v3_consecutive_refines_preserve_backdrop_and_glow_strength(tmp_path, mo
         vision_caller=lambda _c: {'accent_color': '#00CC66'},
     )
     assert r3['blueprint']['accent_color'] == '#00CC66'
+    assert r3['blueprint']['caption_paint'] == 'line_box'
     assert r3['blueprint']['caption_spec']['backdrop']['mode'] == 'line'
+    assert r3['blueprint']['caption_spec']['backdrop']['color'] == '#1122FF'
     assert r3['blueprint']['caption_spec']['glow']['enabled'] is True
     assert r3['blueprint']['caption_spec']['glow']['strength'] == 0.9
+
+
+def test_v3_nested_backdrop_can_be_cleared_by_flat_highlight_and_accent_color_is_equivalent(tmp_path, monkeypatch):
+    """Round 3 P1 & P2:
+    1) Nested backdrop.mode='line' back-syncs flat caption_paint='line_box', so flat caption_paint='highlight' clears backdrop.
+    2) Flat accent_color and nested fill.accent_color produce identical caption_spec and preserve independent backdrop.color."""
+    from backend.services.studio.templates.cloner_parts.media_and_vision import _merge_blueprint_delta
+
+    monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(tmp_path))
+    job = cloner.start_clone_job(
+        prompt_hint='highlight base',
+        depth_mode='off',
+        render_preview=False,
+        vision_caller=lambda _c: {'caption_px': 70, 'caption_paint': 'highlight', 'accent_color': '#FFE548'},
+        sync_run=True,
+    )
+    # Round 1: nested sets independent blue line backdrop + glow strength 1.6
+    r2 = cloner.refine_clone_job(
+        job['job_id'],
+        instruction='加蓝底和1.6发光',
+        render_preview=False,
+        vision_caller=lambda _c: {
+            'caption_spec': {
+                'backdrop': {'mode': 'line', 'color': '#1122FF'},
+                'glow': {'enabled': True, 'color': '#FFFFFF', 'radius_px': 8, 'strength': 1.6},
+            }
+        },
+    )
+    assert r2['blueprint']['caption_paint'] == 'line_box'
+    assert r2['blueprint']['caption_spec']['backdrop']['mode'] == 'line'
+    assert r2['blueprint']['caption_spec']['backdrop']['color'] == '#1122FF'
+
+    # P2 equivalence check: flat accent_color vs nested fill.accent_color must produce identical caption_spec
+    bp_r2 = cloner.StyleBlueprint.model_validate(r2['blueprint'])
+    via_flat = _merge_blueprint_delta(bp_r2, {'accent_color': '#112233'})
+    via_nested = _merge_blueprint_delta(bp_r2, {'caption_spec': {'fill': {'accent_color': '#112233'}}})
+    assert via_flat.resolved_caption_spec().model_dump() == via_nested.resolved_caption_spec().model_dump()
+    assert via_flat.resolved_caption_spec().backdrop.color == '#1122FF'
+
+    # P1 check: flat caption_paint='highlight' clears the backdrop set via nested caption_spec
+    r3 = cloner.refine_clone_job(
+        job['job_id'],
+        instruction='取消底板回到高亮',
+        render_preview=False,
+        vision_caller=lambda _c: {'caption_paint': 'highlight'},
+    )
+    assert r3['blueprint']['caption_paint'] == 'highlight'
+    assert r3['blueprint']['caption_spec']['backdrop']['mode'] == 'none'
+    assert r3['blueprint']['caption_spec']['motion']['emphasis_mode'] == 'word_color'
 
 
 def test_v3_draft_model_validate_accepts_cue_emoji_and_packaging_auto_emoji():
