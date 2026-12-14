@@ -102,6 +102,8 @@ def cmd_render(args: argparse.Namespace) -> int:
             plan_data["subtitles"] = False
         if args.brand_outro:
             plan_data["brand_outro"] = True
+        if getattr(args, "portrait_layout", None):
+            plan_data["portrait_layout"] = args.portrait_layout
         with contextlib.redirect_stdout(sys.stderr):
             result = zero_key_pipeline.render_from_plan(
                 args.project_id,

@@ -17,15 +17,19 @@ from backend.services.platform_strategy import cover_sizes
 
 FONT = Path(__file__).resolve().parents[2] / 'assets' / 'fonts' / 'NotoSansSC.ttf'
 SIZES = cover_sizes()
-
-
-def size_for(strategy_id: str, source_w: int = 1920, source_h: int = 1080) -> tuple[int, int]:
-    if strategy_id in SIZES:
-        return SIZES[strategy_id]
-    return (1280, 720) if source_w >= source_h else (1080, 1920)
-
-
-_LATIN_FALLBACK_FONTS = (
+# The bundled Noto Sans SC lacks Hangul, Kana, and Latin Extended-A/B glyphs (e.g. Lithuanian/Polish).
+# Titles in those scripts fall back to the first system face that can draw every visible character.
+FALLBACK_FONTS = (
+    'C:/Windows/Fonts/NotoSansKR-VF.ttf',
+    'C:/Windows/Fonts/malgunbd.ttf',
+    'C:/Windows/Fonts/malgun.ttf',
+    'C:/Windows/Fonts/YuGothB.ttc',
+    '/System/Library/Fonts/AppleSDGothicNeo.ttc',
+    '/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc',
+    '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc',
+    '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+    '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc',
+    '/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf',
     '/System/Library/Fonts/Supplemental/Arial Bold.ttf',
     '/System/Library/Fonts/Supplemental/Arial.ttf',
     '/System/Library/Fonts/Helvetica.ttc',
@@ -41,34 +45,55 @@ _LATIN_FALLBACK_FONTS = (
 )
 
 
-def _missing_glyphs(candidate_font, content: str) -> bool:
-    """True when any non-whitespace character in `content` renders as .notdef (tofu box)."""
-    if not content:
+def missing_glyphs(font, text: str) -> bool:
+    """True when `font` draws any visible character of `text` as its .notdef box."""
+    if not text:
         return False
     try:
-        notdef = bytes(candidate_font.getmask('\U0010ffff'))
-        return any(bytes(candidate_font.getmask(ch)) == notdef for ch in set(content) if not ch.isspace())
+        notdef = bytes(font.getmask('\U0010ffff'))
+        return any(bytes(font.getmask(ch)) == notdef for ch in set(text) if not ch.isspace())
     except Exception:  # noqa: BLE001
         return False
 
 
-def _font(size: int, weight: str, text: str = ''):
+_missing_glyphs = missing_glyphs
+
+
+def font_for_text(text: str, preferred: Path | None = None) -> Path:
+    """`preferred` (the bundled face by default) unless it lacks glyphs for `text`; then the first system face that has them."""
     from PIL import ImageFont
-    font = ImageFont.truetype(str(FONT), size=size)
+    preferred = preferred or FONT
+    if not text or not missing_glyphs(ImageFont.truetype(str(preferred), 32), text):
+        return preferred
+    for candidate in FALLBACK_FONTS:
+        path = Path(candidate)
+        if not path.is_file():
+            continue
+        try:
+            if not missing_glyphs(ImageFont.truetype(str(path), 32), text):
+                return path
+        except OSError:
+            continue
+    return preferred
+
+
+def size_for(strategy_id: str, source_w: int = 1920, source_h: int = 1080) -> tuple[int, int]:
+    if strategy_id in SIZES:
+        return SIZES[strategy_id]
+    return (1280, 720) if source_w >= source_h else (1080, 1920)
+
+
+def _font(size: int, weight: str, path: Path | str | None = None):
+    from PIL import ImageFont
+    if isinstance(path, str):
+        resolved = font_for_text(path) if path else FONT
+    else:
+        resolved = path or FONT
+    font = ImageFont.truetype(str(resolved), size=size)
     try:
-        font.set_variation_by_name(weight)  # the bundled file is variable and defaults to Thin
+        font.set_variation_by_name(weight)  # variable faces (bundled, Noto Sans KR) default to Thin
     except (OSError, ValueError, AttributeError):
         pass
-    if text and _missing_glyphs(font, text):
-        for cand_path in _LATIN_FALLBACK_FONTS:
-            if not Path(cand_path).is_file():
-                continue
-            try:
-                cand = ImageFont.truetype(cand_path, size=size)
-                if not _missing_glyphs(cand, text):
-                    return cand
-            except (OSError, ValueError):
-                continue
     return font
 
 
@@ -458,20 +483,20 @@ def _crop(image, width: int, height: int, centre: float | None):
     return scaled.filter(ImageFilter.UnsharpMask(radius=2, percent=70, threshold=2)) if upscale > 1.05 else scaled
 
 
-def _fit_size(draw, lines: list[str], max_width: int, start: int, weight: str) -> int:
+def _fit_size(draw, lines: list[str], max_width: int, start: int, weight: str, face: Path | None = None) -> int:
     size = start
-    sample = ''.join(lines)
-    while size > 28 and any(draw.textlength(line, font=_font(size, weight, sample)) > max_width for line in lines):
+    resolved = face or font_for_text(''.join(lines))
+    while size > 28 and any(draw.textlength(line, font=_font(size, weight, resolved)) > max_width for line in lines):
         size -= 4
     return size
 
 
-def _rewrap(draw, words: list[tuple[str, bool]], max_width: int, start: int, max_lines: int = 4):
+def _rewrap(draw, words: list[tuple[str, bool]], max_width: int, start: int, max_lines: int = 4, face: Path | None = None):
     """Greedy word wrap at the largest size that fits in `max_lines` lines."""
     size = start
-    sample = ' '.join(w for w, _ in words)
+    resolved = face or font_for_text(' '.join(w for w, _ in words))
     while size > 28:
-        font = _font(size, 'Black', sample)
+        font = _font(size, 'Black', resolved)
         rows, current = [], []
         for word in words:
             trial = ' '.join(w for w, _ in current + [word])
@@ -512,6 +537,7 @@ def design(frame_jpeg: bytes, *, width: int, height: int, title_lines: list[str]
     title_right = not portrait and crop_centre is not None and crop_centre < 0.45
     source = Image.open(io.BytesIO(frame_jpeg)).convert('RGB')
     lines = [line for line in title_lines if line.strip()][:2]
+    face = font_for_text(' '.join(lines))
     # Lay out the title first: a portrait cover's photo starts below it.
     draw = ImageDraw.Draw(Image.new('RGB', (width, height)))
     margin = round(width * (0.07 if portrait else 0.06))
@@ -519,10 +545,10 @@ def design(frame_jpeg: bytes, *, width: int, height: int, title_lines: list[str]
     start = round(width * (0.115 if portrait else 0.075))
     # Words carry their colour (the accent line keeps its accent when rewrapped).
     rows = [[(word, i == accent_line and len(lines) > 1) for word in line.split(' ')] for i, line in enumerate(lines)]
-    size = _fit_size(draw, lines, max_width, start, 'Black')
+    size = _fit_size(draw, lines, max_width, start, 'Black', face)
     if size < start * 0.7 and all(line.isascii() for line in lines):
         # Long English titles shrink to unreadable in two lines: rewrap into up to four, larger.
-        rows, size = _rewrap(draw, [word for row in rows for word in row], max_width, start)
+        rows, size = _rewrap(draw, [word for row in rows for word in row], max_width, start, face=face)
     if portrait:
         # Faces sit in the upper third of a 16:9 frame: keep the title in its own band above them.
         title_end = round(height * 0.07) + len(rows) * round(size * 1.22) + round(size * 0.6)
@@ -538,7 +564,7 @@ def design(frame_jpeg: bytes, *, width: int, height: int, title_lines: list[str]
         shade = _shade(width, height, canvas, vertical=False, reach=0.68, strength=240)
         image = Image.alpha_composite(image, shade.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if title_right else shade)
     draw = ImageDraw.Draw(image)
-    font = _font(size, 'Black', ''.join(lines))
+    font = _font(size, 'Black', face)
     gap = round(size * 0.22)
     block = len(rows) * size + max(0, len(rows) - 1) * gap
     y = round(height * 0.07) if portrait else round((height - block) / 2)
@@ -557,8 +583,10 @@ def design(frame_jpeg: bytes, *, width: int, height: int, title_lines: list[str]
     bar_y = bottom + round(size * 0.35)
     draw.rectangle([bar_x, bar_y, bar_x + bar_w, bar_y + max(6, size // 12)], fill=accent)
     if speaker and speaker[0]:
-        name_font = _font(round(width * (0.045 if portrait else 0.028)), 'Bold', speaker[0])
-        role_font = _font(round(width * (0.03 if portrait else 0.019)), 'Regular', speaker[1] or '')
+        name_face = font_for_text(speaker[0])
+        role_face = font_for_text(speaker[1] or '')
+        name_font = _font(round(width * (0.045 if portrait else 0.028)), 'Bold', name_face)
+        role_font = _font(round(width * (0.03 if portrait else 0.019)), 'Regular', role_face)
         base = height - round(height * (0.09 if portrait else 0.12))
         draw.rectangle([margin, base - name_font.size, margin + 8, base + (role_font.size + 10 if speaker[1] else 0)], fill=accent)
         draw.text((margin + 24, base - name_font.size), speaker[0], font=name_font, fill=white)
