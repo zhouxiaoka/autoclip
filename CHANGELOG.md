@@ -7,8 +7,37 @@
 
 ## [未发布]
 
-- Studio 支持从同一项目的草稿中挑选原话、调整顺序、锁定必留片段并设置时长、试听后另存。超长字幕会在添加时提示，AI 选句仅使用当前文字模型连接。同一窗口重试另存相同内容会打开已有副本。成片主体导出时核对限时，工程包字幕按成片顺序排列（#1079）。
-- Remix quotes from drafts in the same Studio project, preview optional AI picks and save a copy. Studio flags overlong captions, keeps suggestions on the selected connection and reuses the saved copy when retrying the same edit in one dialog. Exports check the duration of the main edit and keep subtitles in playback order (#1079).
+_（本周尚无改动）_
+
+## [1.7.6] - 2026-12-14
+
+### 要点
+
+#### English
+- **Wave 7 & 7.5 Reliability Hardening (`#1135`, `#1148`)**: expanded SQLite `QueuePool` capacity and released media streaming connections early to eliminate pool starvation; tightened chapter bounds and rescue paths for `timeline_empty` and `vision`/`provider_error` (`#1135`); added dynamic disk headroom thresholds with HTTP 507 intake guard and automatic batch-queue pause on low disk, `ModelResponseInvalid` rescue, and dynamic HTTP 504 timeout handling for clean source exports (`#1148`)
+- **Style Clone Beta (`#1138`, `#1140`, `#1141`, `#1143`, `#1147`, `#1151`)**: upgraded Style Clone (Beta) with the 7-axis orthogonal `CaptionStyleSpec` IR & `StyleDocument v2` source, offline glyph font fitting with bundled OFL CJK/Latin fonts, pixel color calibration, dual-aspect (landscape/portrait) rendering, face & source-text avoidance cues for portrait layouts, natural-language refinement with undo & editable copy workflow, independent Labs toggle handling, and a subtle `Beta` badge pill
+- **Zero-Modal Text-Based Quote Remix (`#1079`, `#1139`)**: remix quotes across drafts in the same Studio project inline (`Segments | Transcript | Remix`) reusing the main player, with audition preview, optional AI quote picks on the selected text connection, duration-capped copy saving, and FCPXML line-break & playback-order subtitle fixes (integrated from `#1099`, thanks `@Deeeeex`)
+- **Highlight Ordering, Multilingual Covers & Packaging (`#1131`, `#1136`, `#1137`, `#1145`)**: validated ordered highlight quotes across rolling subtitles (`#1131`); unified Hangul + Latin-Extended cover font fallback and added `portrait_layout` option for zero-key flows (`#1136`, integrated from `#1109`, thanks `@neeunbox`); synced Homebrew Cask (`autoclip.tv` homepage, macOS Ventura+) & WinGet 1.6.0 manifests (`#1137`), and updated MetaSota sponsor copy (`#1145`)
+
+#### 中文
+- **Wave 7 & 7.5 稳定性冲刺（`#1135`、`#1148`）**：扩容 SQLite `QueuePool` 并提前释放流媒体查询连接以根治连接池耗尽，修复章节边界、`timeline_empty` 与 `vision`/`provider_error` 救援绕过（`#1135`）；上线动态磁盘余量阈值、导入满盘 HTTP 507 拦截与批量队列自动暂停、`ModelResponseInvalid` 兜底挽救，以及无包装纯净原片导出的动态超时 504 保护（`#1148`）
+- **Style Clone Beta 风格克隆体系（`#1138`、`#1140`、`#1141`、`#1143`、`#1147`、`#1151`）**：升级 Style Clone（Beta）至 7 维正交 `CaptionStyleSpec` 与 `StyleDocument v2` 样式源，内置离线字形拟合与打包 OFL 中英文字体、像素级配色校准、横竖屏双画幅渲染、竖屏人脸与原片文字避让输入、自然语言微调/撤销/副本编辑、独立 Labs 开关修复以及 `Beta` 标签徽章
+- **Studio 零弹窗「文本剪辑」跨草稿混剪（`#1079`、`#1139`）**：原地支持 `分段 | 全文 | 剪辑` 并复用主播放器，可跨草稿挑选原话、调整顺序、锁定必留片段、试听、调用当前文字模型可选 AI 选句并另存限时副本，同时修复工程包字幕按成片顺序排列与 FCPXML 换行问题（集成自 `#1099`，感谢 `@Deeeeex`）
+- **高光排序、多语种封面与分发同步（`#1131`、`#1136`、`#1137`、`#1145`）**：修复省略引文与滚动字幕下的高光顺序校验与决胜排序（`#1131`）；统一韩文与拉丁扩展封面字体回退并新增零密钥 `portrait_layout` 选项（`#1136`，集成自 `#1109`，感谢 `@neeunbox`）；同步 Homebrew Cask（`autoclip.tv` 主页与 macOS Ventura 最低版本）与 WinGet 1.6.0 分发清单（`#1137`），并更新秘塔科技赞助文案（`#1145`）
+
+### Fixes & Improvements
+
+- **Wave 7 & 7.5 Reliability (PR #1135, #1148)**: Fixed chapter boundary edge cases, expanded SQLite `QueuePool` & released streaming DB sessions early, closed `timeline_empty` & `vision`/`provider_error` rescue bypasses (`#1135`); introduced dynamic disk-headroom guard with HTTP 507 intake rejection and batch-queue auto-pause, `ModelResponseInvalid` rescue, and clean-export dynamic 504 timeout (`#1148`).
+- **Style Clone Beta (PR #1138, #1140, #1141, #1143, #1147, #1151)**: Expanded blueprint geometry/paint schema, fixed animation cache digest, and failed fast on vision errors (`#1138`); added offline glyph font fitting, bundled OFL fonts, glow/angles/emoji, and Latin word-wrap fix (`#1140`); shipped 7-axis orthogonal `CaptionStyleSpec` IR, bilingual CJK fitting, pixel color calibration, and dual-aspect rendering (`#1141`); added `StyleDocument v2`, dynamic measurement, semantic bindings, multi-layer layout, and edit-copy workflow (`#1143`); improved fidelity and portrait face/source-text avoidance (`#1147`); added subtle `Beta` badge pill (`#1151`).
+- **Cross-Draft Text Quote Remix (PR #1139, #1079)**: Added zero-modal quote remix across drafts in the same Studio project with audition, optional AI picks on the active text connection, duration-capped copy saving, and playback-ordered subtitles / FCPXML line breaks (thanks `@Deeeeex`).
+- **Highlights, Multilingual Covers & Packaging (PR #1131, #1136, #1137, #1145)**: Validated ordered highlight quotes across rolling subtitles (`#1131`); unified Hangul + Latin-Extended cover font fallback and `portrait_layout` option (`#1136`, thanks `@neeunbox`); synced Homebrew Cask (`autoclip.tv` / `macos: :ventura`) & WinGet 1.6.0 manifests (`#1137`); updated MetaSota sponsor copy (`#1145`).
+
+### 修复与改进
+
+- **Wave 7 & 7.5 稳定性修复（PR #1135、#1148）**：修复章节边界、扩容 SQLite `QueuePool` 并提前释放流媒体会话、补齐 `timeline_empty` 与 `vision`/`provider_error` 救援路径（`#1135`）；落地动态磁盘阈值 + 507 导入拦截 + 批量队列满盘暂停、`ModelResponseInvalid` 兜底及纯净原片导出动态超时 504（`#1148`）。
+- **Style Clone Beta（PR #1138、#1140、#1141、#1143、#1147、#1151）**：扩展蓝图几何/绘制 schema 并修复动画缓存摘要与视觉快速失败（`#1138`）；新增离线字形拟合、打包 OFL 字体、发光/角度/Emoji 与拉丁换行修复（`#1140`）；落地 7 维正交 `CaptionStyleSpec`、双语 CJK 拟合、像素配色校准与横竖屏双画幅渲染（`#1141`）；上线 `StyleDocument v2`、动态测量、语义绑定、多层布局与副本编辑（`#1143`）；优化克隆还原度与竖屏人脸/原片文字避让（`#1147`）；新增轻量 `Beta` 徽章（`#1151`）。
+- **Studio 跨草稿文本剪辑（PR #1139、#1079）**：支持同项目跨草稿原地选句混剪、试听、可选当前文字模型 AI 选句、限时副本保存及按成片顺序排列字幕与 FCPXML 换行修复（感谢 `@Deeeeex`）。
+- **高光排序、多语种封面与分发清单（PR #1131、#1136、#1137、#1145）**：修复省略引文与滚动字幕决胜排序（`#1131`）；统一韩文与拉丁扩展封面字体回退并新增 `portrait_layout`（`#1136`，感谢 `@neeunbox`）；同步 Homebrew Cask 与 WinGet 1.6.0 清单（`#1137`）；更新秘塔科技赞助文案（`#1145`）。
 
 ## [1.7.5] - 2026-12-13
 
@@ -1238,7 +1267,8 @@
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.5...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.6...HEAD
+- [1.7.6]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.5...v1.7.6
 - [1.7.5]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.4...v1.7.5
 - [1.7.4]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.3...v1.7.4
 - [1.7.3]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.2...v1.7.3
