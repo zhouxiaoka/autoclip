@@ -1,7 +1,10 @@
 """Layout text slots in canvas coordinates. Dialogue owns its safe band."""
 
 LAYER_JS = r"""
-    var layers = CFG.layers || [];
+    var heading = CFG.spec.motion.heading_ms;
+    var visible = !heading || (t*1000 >= heading[0] && t*1000 < heading[1]);
+    var layers = visible ? (CFG.layers || []) : [];
+    if (!visible) topText = '';
     var alignCaption = CFG.spec.geometry.align;
     var hasTitle = layers.some(function(l) { return l.role === 'title'; });
     var baseY = CFG.spec.geometry.anchor_y;
@@ -10,6 +13,8 @@ LAYER_JS = r"""
     // One layout per camera hold. No per-frame face jitter or text chasing.
     var hold = !isLandscape && (state.composition || []).find(function(c){return c.t0 <= t && t < c.t1;});
     var protectedY = null;
+    var safeTop = hold && hold.clear ? Math.max(.065,hold.clear[0]+.015) : .065;
+    var safeBottom = hold && hold.clear ? Math.min(.92,hold.clear[1]-.015) : .92;
     if (hold) {
       // Reserve the central picture on a fitted 16:9 frame, and the face
       // envelope plus a little headroom on a tracked close-up.
@@ -21,18 +26,20 @@ LAYER_JS = r"""
       }
       var below = (protectedY[1]+band)/H;
       var above = (protectedY[0]-band)/H;
-      var floorY = 0.91-band/H;
+      var floorY = safeBottom-.01-band/H;
       if (below <= floorY) anchorY = Math.min(floorY,Math.max(anchorY,below));
-      else if (above >= 0.12+band/H) anchorY = Math.min(anchorY,above);
+      else if (above >= safeTop+band/H) anchorY = Math.min(anchorY,above);
+      else anchorY = Math.max(below, Math.min(anchorY, .91-band/H));
     }
     var occupied = [[H * anchorY - band, H * anchorY + band]];
-    if (protectedY) occupied.push(protectedY, [0,H*0.065], [H*0.92,H]);
+    if (protectedY) occupied.push(protectedY, [0,H*safeTop], [H*safeBottom,H]);
     var headerBand = [0, Math.max(218,H*0.18)];
     if (!hasTitle && CFG.headerStyle !== 'none' && topText) occupied.push(headerBand);
     // Keep upper corners clear for existing landscape nameplates and channel marks.
     layers.forEach(function(l) {
       var margin = isLandscape && l.y <= 0.25 ? 0.20 : 0.06;
       var available = W * Math.min(l.width, 1 - 2*margin);
+      if (hold && l.role === 'title') available = Math.max(available,W*.53);
       var rows = l.role === 'title' ? lines.slice(0,2) : [state.kicker || ''];
       rows = rows.map(function(s){return s.trim();}).filter(Boolean);
       if (!rows.length) return;
@@ -56,11 +63,15 @@ LAYER_JS = r"""
       var edgePad = Math.max(pad, size*0.8 + leading*(rows.length-1)/2 + l.stroke_px);
       var y = Math.max(edgePad, Math.min(H-edgePad,l.y*H));
       // Consider the open space above a face before moving a heading below it.
+      if (hold && hold.mode === 'fit' && l.role === 'title') {
+        // Keep the headline above the picture and speech below it.
+        y = H * .205;
+      }
       var candidates = [y];
       occupied.forEach(function(b) { candidates.push(b[0]-pad,b[1]+pad); });
       function distance(v) {
         // Keep an editorial heading and its small label on the same side of a face.
-        var crosses = protectedY && l.y < 0.5 && v > protectedY[1];
+        var crosses = protectedY && (l.y < 0.5 || hold.mode === 'fit') && v > protectedY[1];
         return Math.abs(v-y) + (crosses ? H : 0);
       }
       y = candidates.sort(function(a,b){return distance(a)-distance(b);}).find(function(v){

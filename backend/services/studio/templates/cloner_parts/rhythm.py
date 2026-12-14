@@ -277,6 +277,31 @@ def _events(items, first, last, minimum, maximum):
     return result
 
 
+def type_events(rhythm):
+    """Accept bounded events only. A title still present at the end is censored."""
+    data = {}
+    if not isinstance(rhythm, dict):
+        return data
+    window = rhythm.get("heading_window")
+    if (
+        isinstance(window, list)
+        and len(window) == 2
+        and all(type(x) is int for x in window)
+    ):
+        first, last = window
+        if 0 <= first <= last - 5 and last <= 55:
+            data["heading_ms"] = (100 * first, 100 * (last + 1))
+    frames = rhythm.get("focus_frames")
+    family = rhythm.get("focus_font")
+    if (
+        family in ("sans", "mono", "serif")
+        and isinstance(frames, list)
+        and len({x for x in frames if type(x) is int and 1 <= x <= 5}) >= 2
+    ):
+        data["focus_font"] = family
+    return data
+
+
 def temporal_profile(rhythm):
     """Summarize relative times, never transfer reference timestamps to target speech."""
     profile = {}
@@ -331,3 +356,74 @@ def recurring_heading(layer, frames):
         if len(columns) >= w * layer.width * 0.1:
             hits += 1
     return hits >= 2
+
+
+def card_run(layer, accent, sheet, aspect):
+    """Verify the accent as a flat title card on the existing 10 Hz timing sheet.
+
+    Reject dark scenery and blank backgrounds. Require a contrasting foreground,
+    a bounded strip, and multiple adjacent samples. Do not invent an end at 6 s.
+    """
+    import io
+
+    try:
+        import numpy as np
+    except ImportError:
+        return None
+
+    if not sheet or aspect >= 1 or aspect < 0.3:
+        return None
+    with Image.open(io.BytesIO(sheet)) as image:
+        if image.size != (2400, 1440):
+            return None
+        w = round(240 * aspect)
+        mid = round(240 * layer.y)
+        half = max(8, round(layer.size * w / 1080 * 1.45))
+        if mid < half + 6 or mid + half + 6 >= 240:
+            return None
+        tiles = np.asarray(image.convert("RGB")).reshape(6, 240, 10, 240, 3)
+        x = (240 - w) // 2
+        pad = round(0.10 * w)
+        region = tiles[
+            :, mid - half - 6 : mid + half + 6, :, x + pad : x + w - pad
+        ].transpose(0, 2, 1, 3, 4)
+        area = region.reshape(60, 2 * half + 12, w - 2 * pad, 3).astype("int16")
+    color = layer.plate or accent
+    rgb = np.array(ImageColor.getrgb(color))
+    vivid = int(rgb.max() - rgb.min()) > 90
+    if not vivid and 32 < rgb.mean() < 224:
+        return None
+    similar = np.max(np.abs(area - rgb), axis=3) < (64 if vivid else 34)
+    stripes = similar.mean(axis=2)
+    inside = stripes[:, 6:-6]
+    coverage = inside.mean(axis=1)
+    edge = np.minimum(stripes[:, :4].mean(axis=1), stripes[:, -4:].mean(axis=1))
+    light = area[:, 6:-6].mean(axis=3)
+    ink = (light < 115 if rgb.mean() > 145 else light > 175).mean(axis=(1, 2))
+    bounded = (coverage - edge > 0.13) | (
+        vivid & (inside.max(axis=1) - inside.min(axis=1) > 0.48)
+    )
+    support = (
+        (coverage > (0.2 if vivid else 0.28))
+        & (ink > 0.01)
+        & (inside.max(axis=1) > 0.48)
+        & bounded
+    )
+    runs = []
+    for i, hit in enumerate(support):
+        if hit:
+            if runs and i - runs[-1][1] <= 2:
+                runs[-1][1] = i
+            else:
+                runs.append([i, i])
+    if not runs:
+        return None
+    a, b = max(runs, key=lambda pair: pair[1] - pair[0])
+    if b - a < 7 or support[a : b + 1].mean() < 0.8:
+        return None
+    window = (
+        (a * 100, (b + 1) * 100)
+        if b <= 55 and not support[b + 1 :].any() and not support[:a].any()
+        else None
+    )
+    return color, window

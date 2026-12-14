@@ -80,9 +80,11 @@ def _composition(scenes):
                 end = min(length, float(get(track[i+1], "start", length))) if i+1 < len(track) else length
                 band = get(point, "face_band", None)
                 mode = get(point, "mode", "crop")
+                clear = get(point, "clear_y", None)
                 if start < end and (band or mode == "fit"):
                     holds.append({'t0': round(cursor+start, 4), 't1': round(cursor+end, 4),
-                                      'mode': mode, 'band': list(band) if band else None})
+                                      'mode': mode, 'band': list(band) if band else None,
+                                      **({'clear': list(clear)} if clear else {})})
         cursor += length
     return holds
 

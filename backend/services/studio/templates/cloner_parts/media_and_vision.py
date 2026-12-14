@@ -288,7 +288,15 @@ of the video height (exclude padding). One per distinct subtitle change, in time
 Only caption-linked emoji, never props, watermarks or background. Omit if none.
 For rhythmic word reveals add "pops":[{"start":12,"settled":14}] to rhythm.
 Only track the SAME word changing size, never a cut or replacement. Examples describe
-schema only. Report an empty array unless actually observed."""
+schema only. Report an empty array unless actually observed.
+Inside rhythm optionally add "heading_window":[first,last] with inclusive 0-based strip
+indices ONLY for an independent headline matching a title layer. Require a visible
+onset or a clear disappearance followed by at least 4 absent frames, never infer a
+cutoff from the strip ending. Exclude channel marks, scene text and dialogue.
+If the reference repeatedly changes type family WITHIN dialogue, also report
+"focus_font":"serif"|"sans"|"mono" and "focus_frames":[...] in rhythm, using
+distinct 1-based still numbers (1-5) showing that contrasting family on emphasis.
+Only for at least two different lines. Omit both fields if uncertain."""
     for fp in frames[:5 if sheet else 6]:
         b64 = base64.b64encode(fp.read_bytes()).decode('ascii')
         content.append({'type': 'image_url', 'image_url': {'url': f'data:image/jpeg;base64,{b64}'}})
@@ -366,6 +374,34 @@ schema only. Report an empty array unless actually observed."""
         curve = analyze(reference_video, frames, samples, bp)
         if curve:
             spec = spec.model_copy(update={'motion': spec.motion.model_copy(update={'curve': curve})})
+    if sheet:
+        from .rhythm import type_events
+        events = type_events(rhythm)
+        title = next((l for l in bp.layers if l.role == "title"), None)
+        if title and frames:
+            from PIL import Image, ImageColor
+            from .rhythm import card_run
+
+            try:
+                with Image.open(frames[0]) as first:
+                    evidence = card_run(title, bp.accent_color, sheet, first.width / first.height)
+            except (OSError, ValueError):
+                # Timing is optional. A corrupt strip must not discard the still-frame style.
+                evidence = None
+            if evidence:
+                plate, window = evidence
+                if window:
+                    events["heading_ms"] = window
+                red, green, blue = ImageColor.getrgb(plate)
+                ink = "#14151A" if red*.213 + green*.715 + blue*.072 > 145 else "#FFFFFF"
+                layers = [
+                    layer.model_copy(update={"plate": plate, "color": ink, "stroke_px": 0})
+                    if layer.role == "title" or (layer.align == title.align and abs(layer.y-title.y)<.065)
+                    else layer for layer in bp.layers
+                ]
+                bp = bp.model_copy(update={"layers": layers})
+        if events:
+            spec = spec.model_copy(update={'motion': spec.motion.model_copy(update=events)})
     bp = bp.model_copy(update={'caption_spec': spec})
     if depth_mode == 'on':
         bp = bp.model_copy(update={'depth_enabled': True})

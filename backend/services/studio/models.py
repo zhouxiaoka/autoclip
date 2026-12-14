@@ -81,7 +81,9 @@ class CropPoint(BaseModel):
     ease: float = Field(default=0, ge=0, le=2)
     face_band: tuple[float, float] | None = None
 
-    @field_validator("face_band")
+    clear_y: tuple[float, float] | None = None
+
+    @field_validator("face_band", "clear_y")
     @classmethod
     def validate_face_band(cls, value):
         if value is not None and not 0 <= value[0] < value[1] <= 1:

@@ -270,8 +270,8 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
   var esc = window.ACTemplate.esc;
   var M = window.ACMotion;
 
-  function measureW(text, sz, weight) {{
-    mctx.font = (CFG.spec.font.italic ? 'italic ' : '') + (weight || 800) + ' ' + sz + 'px ' + CFG.fontFamily;
+  function measureW(text, sz, weight, family) {{
+    mctx.font = (CFG.spec.font.italic ? 'italic ' : '') + (weight || 800) + ' ' + sz + 'px ' + (family || CFG.fontFamily);
     return Math.max(1, mctx.measureText(text).width);
   }}
 
@@ -305,7 +305,7 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
     if (!hasTitle && topText && CFG.headerStyle !== 'none') {{
       var headerY = 0;
       if (protectedY) {{
-        var headerRange = [[H*0.075,H*0.075+150],[protectedY[1]+8,protectedY[1]+158]].find(function(r){{
+        var headerRange = [[H*safeTop+12,H*safeTop+162],[protectedY[1]+8,protectedY[1]+158]].find(function(r){{
           return occupied.every(function(b){{return b === headerBand || r[1]<=b[0] || r[0]>=b[1];}});
         }});
         if (headerRange) headerY = headerRange[0]-112;

@@ -51,7 +51,7 @@ CAPTION_JS = r"""
       var sep = lang === 'en' || (binding && binding.spaces) ? ' ' : '';
       var size = Math.round(spec.font.size_px * fScale);
       var emphasisMode = spec.motion.emphasis_mode;
-      var highlight = emphasisMode === 'word_color' ? (binding ? binding.focus : pickEmphasisIndex(chunks, moment.zh || [])) : -1;
+      var highlight = (emphasisMode === 'word_color' || spec.motion.focus_font) ? (binding ? binding.focus : pickEmphasisIndex(chunks, moment.zh || [])) : -1;
       var highlightEnd = binding && binding.focus_end || highlight + 1;
       function emphasized(i) { return highlight >= 0 && i >= highlight && i < highlightEnd; }
       var index = Math.max(0, (state.moments || []).indexOf(moment));
@@ -69,7 +69,12 @@ CAPTION_JS = r"""
       var sizes = chunks.map(function (_, i) {
         return emphasized(i) ? size * spec.motion.emphasis_scale : size;
       });
-      var widths = chunks.map(function (s, i) { return measureW(s, sizes[i], spec.font.weight); });
+      function familyAt(i) {
+        var alt = spec.motion.focus_font;
+        if (!alt || !emphasized(i)) return CFG.fontFamily;
+        return alt === 'serif' ? 'Georgia,Songti SC,serif' : alt === 'mono' ? 'monospace' : 'Arial,PingFang SC,sans-serif';
+      }
+      var widths = chunks.map(function (s, i) { return measureW(s, sizes[i], spec.font.weight, familyAt(i)); });
       var gap = sep ? measureW(sep, size, spec.font.weight) : 0;
       var total = widths.reduce(function (a, b) { return a + b; }, 0) + gap * (chunks.length - 1);
       var maxW = W * spec.geometry.max_width_ratio;
@@ -222,7 +227,7 @@ CAPTION_JS = r"""
               transform = ' transform="translate('+cx+' '+y+') scale('+sx.toFixed(3)+' '+(1+0.14*pulse).toFixed(3)+') translate('+(-cx)+' '+(-y)+')"';
             }
           }
-          parts.push('<text x="' + x + '" y="' + (y + size * 0.35) + '" font-family="' + CFG.fontFamily +
+          parts.push('<text x="' + x + '" y="' + (y + size * 0.35) + '" font-family="' + familyAt(i) +
             '" font-style="' + (spec.font.italic ? 'italic' : 'normal') + '" font-size="' + sizes[i] + '" font-weight="' + spec.font.weight + '" fill="' + ink +
             '" stroke="' + spec.stroke.color + '" stroke-width="' + outline +
             '" paint-order="stroke" stroke-linejoin="round"' + glowAttr + transform + '>' + esc(chunks[i]) + '</text>');

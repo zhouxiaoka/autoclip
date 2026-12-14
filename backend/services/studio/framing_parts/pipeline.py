@@ -47,6 +47,8 @@ def _scan_speakers_in_process(
     if not f.is_installed():
         raise RuntimeError("人物识别组件未安装")
 
+    from .evidence import gate_motion, speech_windows
+
     def _run_in(folder: Path) -> list[dict[str, Any]]:
         scans = []
         for scene in scenes:
@@ -75,8 +77,15 @@ def _scan_speakers_in_process(
                         "frontal": observed["frontal"],
                         "turned": observed["turned"],
                         "wide": observed.get("wide") or [],
+                        "regions": observed.get("regions", []),
                     })
                 shots.append((shot_start, shot_end, samples))
+            offsets = [s["t"] - scene.start for _, _, samples in shots for s in samples
+                       if len(s["frontal"])+len(s["turned"]) >= 2]
+            audio = speech_windows(video, scene.start, length, offsets)
+            for _, _, samples in shots:
+                for i, sample in enumerate(samples):
+                    samples[i] = gate_motion(sample, audio.get(sample["t"] - scene.start))
             scans.append({"shots": shots, "faces": faces, "samples": grabbed})
         return scans
 
@@ -262,6 +271,9 @@ def _face_bands(track, shots, fraction):
     """Keep a single conservative vertical envelope per crop, even after merging pans."""
     from bisect import bisect_right
 
+    from .evidence import protected_edges
+
+    regions = [[] for _ in track]
     starts = [point["start"] for point in track]
     for start, _, samples in shots:
         for sample in samples:
@@ -271,6 +283,7 @@ def _face_bands(track, shots, fraction):
             if index < 0 or track[index]["mode"] != "crop":
                 continue
             point = track[index]
+            regions[index].append(sample.get("regions", []))
             left = (1 - fraction) * point["crop_x"]
             for face in [*sample.get("frontal", []), *sample.get("turned", [])]:
                 if "top" not in face or "bottom" not in face or not left <= face["x"] <= left + fraction:
@@ -279,6 +292,8 @@ def _face_bands(track, shots, fraction):
                     continue
                 top, bottom = point.get("face_band", (1, 0))
                 point["face_band"] = [round(min(top, face["top"]), 4), round(max(bottom, face["bottom"]), 4)]
+    for point, observations in zip(track, regions):
+        protected_edges(point, observations, fraction)
 
 
 def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, window: tuple[int, int] | None = None,
@@ -302,6 +317,8 @@ def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, windo
     out_w, out_h = window or {"portrait": (1080, 1920), "landscape": (1920, 1080)}.get(draft.aspect, (source_w, source_h))
     fraction = window_fraction(source_w, source_h, out_w, out_h)
     observed = [sample for scan in scans for _start, _end, samples in scan["shots"] for sample in samples if isinstance(sample, dict)]
+    from .evidence import refine_pair
+
     binding = bind_speakers(observed, cues or [])
     scenes = []
     for scene, scan in zip(draft.scenes, scans):
@@ -313,6 +330,8 @@ def auto_frame(video: Path, draft: Draft, source_w: int, source_h: int, *, windo
         dominant = None if binding else _dominant_talker(scene_samples, fraction)
         for shot_start, shot_end, samples in scan["shots"]:
             if samples and isinstance(samples[0], dict):
+                if fraction < .5 and not binding:
+                    samples = refine_pair(samples)
                 points += frame_observed(
                     samples, shot_start, shot_end - shot_start, fraction, cues or [], binding, dominant,
                 )
