@@ -138,6 +138,8 @@ function parseDynamicProviders(raw: unknown): DynamicProviderSpec[] | null {
     const baseUrl = isPublicHttpsUrl(row.base_url, false)
     const registerUrl = isPublicHttpsUrl(row.register_url, true)
     const docsUrl = isPublicHttpsUrl(row.docs_url, true)
+    const topupUrl = row.topup_url !== undefined && row.topup_url !== null ? isPublicHttpsUrl(row.topup_url, true) : undefined
+    if (row.topup_url !== undefined && row.topup_url !== null && !topupUrl) return null
     if (!name || !baseUrl || !registerUrl || !docsUrl || baseUrl.replace(/\/+$/, '').toLowerCase().endsWith('/chat/completions')) return null
     if (!Array.isArray(row.capabilities) || !row.capabilities.length) return null
     const capabilities: string[] = []
@@ -182,6 +184,7 @@ function parseDynamicProviders(raw: unknown): DynamicProviderSpec[] | null {
       name,
       baseUrl: baseUrl.replace(/\/+$/, ''),
       registerUrl,
+      ...(topupUrl ? { topupUrl } : {}),
       docsUrl,
       placeholder,
       capabilities,
