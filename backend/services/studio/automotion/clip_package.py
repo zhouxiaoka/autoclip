@@ -6,7 +6,8 @@ import subprocess
 
 import cv2
 
-from backend.services.studio.automotion.clip_design import Cue, brief, validate_design
+from backend.services.studio.automotion.clip_camera import brief
+from backend.services.studio.automotion.clip_design import Cue, validate_design
 from backend.services.studio.automotion.clip_render import render
 
 
@@ -55,8 +56,14 @@ def package(
         )
     else:
         raw = json.loads(replay.read_text(encoding="utf-8"))
+    if send_to_model and not (isinstance(raw, dict) and raw.get("shots")):
+        raise ValueError("Missing camera direction")
     plan = validate_design(raw, cues, duration)
     (output / "plan.json").write_text(plan.model_dump_json(indent=2), encoding="utf-8")
+    if plan.shots:
+        result = output / "clip.mp4"
+        render(source, result, plan, cues, ffmpeg)
+        return result
     plate = output / "plate.mp4"
     if plan.framing == "wide":
         filters = "[0:v]split[b][v];[b]scale=16:28,boxblur=3:2,scale=720:1280,setsar=1,eq=brightness=-0.345:contrast=0.18:saturation=0.48[bg];[v]scale=720:406,setsar=1[fg];[bg][fg]overlay=0:414,format=yuv420p"

@@ -14,7 +14,7 @@ if __name__ == "__main__":
     mode.add_argument(
         "--send-to-model",
         action="store_true",
-        help="Send 12 sampled frames and caption text to configured vision provider",
+        help="Send up to 36 sampled frames and caption text to configured vision provider",
     )
     mode.add_argument("--replay", type=Path)
     print(package(**vars(parser.parse_args())))

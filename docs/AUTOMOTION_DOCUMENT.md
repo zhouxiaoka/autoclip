@@ -259,21 +259,36 @@ python -m scripts.automotion_clip source.mp4 cues.json first --send-to-model
 python -m scripts.automotion_clip source.mp4 cues.json repeat --replay first/plan.json
 ```
 
-The first command sends twelve sampled frames in one contact sheet and all cue
+The first command sends up to 36 sampled frames in one contact sheet and all cue
 text to the configured vision provider. Charges may apply. The second uses a
 saved plan locally. Keep the original inputs paired with their plan. The schema
 checks timing and numeric tokens against overlapping speech, but cannot verify
 meaning or establish that a replay belongs to the same clip. Review before use.
 
 The backend entry point is `automotion.clip_package.package`. It saves the
-validated plan, a clean vertical plate and the finished 720×1280 clip. A failed
-job may leave partial working files in its new directory. The source is read
-only. The design can abstain or place up to five timed compositions using
-positioned text and strokes. Framing is currently a single choice per clip.
+validated plan and the finished 720×1280 clip. A failed job may leave partial
+working files in its new directory. The source is read only.
+
+The director receives 24 evenly spaced samples plus up to 12 potential cut
+frames with timestamps. It designs up to 48 shots. Each starts at a time in
+clip seconds and ends at the next start or clip end. Path keys specify relative
+time, source-space center x and y, and visible height in source-height units.
+Interpolation eases into each key. Shot boundaries cut immediately. A second
+path places two simultaneous views of the same frame in a vertical stack.
+The renderer bounds crops, preserves aspect and uses soft background extension
+for views taller than the source. The model positions dialogue captions per shot.
+The current camera experiment asks for no additional headline compositions.
+Legacy designs without shots still replay through the static plate renderer.
+
+Inspect embedded text, slides, faces and fast action before sharing. The paths
+are open-loop edits from sampled images, with no per-frame subject tracking
+or OCR protection. Use fixed-frame-rate input. Variable frame rates are not
+detected and may drift against the audio.
+
 Do not layer this pass over existing Studio captions or the v11 overlay.
 
-For a paired comparison, use the same plate, speech, language, title, deck and
-audio. Resolve the baseline with the current media recommendation and template
+For a paired comparison, use the same input, speech, language, title, deck and
+audio. Use Studio speaker framing on the template side for a camera comparison. Resolve the baseline with the current media recommendation and template
 choice, render with prepare_overlay, and reject fallback. Record missing word
 timing and the resolved template. Randomize playback order before looking at
 results. Score publication preference separately from exceptional visual quality.

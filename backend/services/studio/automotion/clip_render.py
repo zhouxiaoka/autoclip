@@ -9,6 +9,7 @@ from pathlib import Path
 import cv2
 from PIL import Image, ImageDraw
 
+from backend.services.studio.automotion.clip_camera import compose
 from backend.services.studio.automotion.graphics import font
 
 
@@ -55,7 +56,7 @@ def caption_pages(cues):
     return pages
 
 
-def paint(frame, t, plan, pages):
+def paint(frame, t, plan, pages, caption_y=1090):
     im = Image.fromarray(frame)
     for s in plan.scenes:
         if not s.start <= t < s.end:
@@ -102,7 +103,7 @@ def paint(frame, t, plan, pages):
                     img,
                     (
                         (720 - img.width) // 2,
-                        1090 + 56 * j - 28 * (len(lines) - 1) - img.height // 2,
+                        caption_y + 56 * j - 28 * (len(lines) - 1) - img.height // 2,
                     ),
                     img,
                 )
@@ -120,7 +121,7 @@ def render(plate, output, plan, cues, ffmpeg="ffmpeg"):
             not cap.isOpened()
             or count < 1
             or not 1 <= fps <= 120
-            or (cap.get(3), cap.get(4)) != (720, 1280)
+            or (not plan.shots and (cap.get(3), cap.get(4)) != (720, 1280))
         ):
             raise ValueError("Expected 720x1280 CFR video")
         with tempfile.TemporaryDirectory(dir=Path(output).parent) as root:
@@ -166,9 +167,18 @@ def render(plate, output, plan, cues, ffmpeg="ffmpeg"):
                     ok, frame = cap.read()
                     if not ok:
                         raise ValueError("Incomplete clip")
+                    caption_y = 1090
+                    if plan.shots:
+                        frame, caption_y = compose(
+                            frame, plan.shots, i / fps, count / fps
+                        )
                     proc.stdin.write(
                         paint(
-                            cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), i / fps, plan, pages
+                            cv2.cvtColor(frame, cv2.COLOR_BGR2RGB),
+                            i / fps,
+                            plan,
+                            pages,
+                            caption_y,
                         )
                     )
             if proc.returncode:
