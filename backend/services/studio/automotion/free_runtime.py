@@ -72,7 +72,7 @@ def overlay(film):
                 if e is None:
                     return None
                 if current is not e:
-                    tree, _ = checked_tree(e.svg)
+                    tree, _ = checked_tree(e.svg, takeover=e.takeover)
                     page.evaluate(
                         BUILD,
                         {
@@ -83,9 +83,19 @@ def overlay(film):
                     current = e
                 data = page.evaluate(
                     FRAME,
-                    [t - e.start, min(1, (t - e.start) / 0.18, (e.end - t) / 0.18)],
+                    [
+                        t - e.start,
+                        1
+                        if e.macro
+                        else min(1, (t - e.start) / 0.18, (e.end - t) / 0.18),
+                    ],
                 )
-                return Image.open(io.BytesIO(base64.b64decode(data))).convert("RGBA")
+                image = Image.open(io.BytesIO(base64.b64decode(data))).convert("RGBA")
+                if e.macro:
+                    from .texture import finish
+
+                    return finish(image, t - e.start, e.end - e.start)
+                return image
 
             yield draw
         finally:

@@ -67,7 +67,7 @@ NUMBER = r"[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][+-]?\d+)?"
 COLOR = rf"#[a-fA-F0-9]{{6}}|none|url\(#{IDENT}\)"
 
 
-def checked_tree(svg):
+def checked_tree(svg, *, takeover=False):
     # No document declarations, entities, inline styles, scripts or external links.
     if "<!" in svg or "<?" in svg:
         raise ValueError("No XML declarations")
@@ -82,7 +82,7 @@ def checked_tree(svg):
     def visit(node, depth):
         nonlocal count
         count += 1
-        if node.tag not in TAGS or depth > 12 or count > 151:
+        if node.tag not in TAGS or depth > 12 or count > (241 if takeover else 151):
             raise ValueError("Unsupported SVG structure")
         text = (node.text or "").strip()
         if (node.tail or "").strip() or (text and node.tag != "text") or len(text) > 96:
@@ -149,6 +149,7 @@ class Move(Schema):
 
 
 class Event(Schema):
+    macro: bool = Field(default=False, strict=True)
     takeover: bool = Field(default=False, strict=True)
     start: Time
     end: Time
@@ -158,7 +159,9 @@ class Event(Schema):
 
     @model_validator(mode="after")
     def valid(self):
-        _, ids = checked_tree(self.svg)
+        if self.macro and not self.takeover:
+            raise ValueError("Lens finish requires full-screen art")
+        _, ids = checked_tree(self.svg, takeover=self.takeover)
         length = self.end - self.start
         if not 1.1999 <= length <= 9.0001:
             raise ValueError("Invalid graphic duration")

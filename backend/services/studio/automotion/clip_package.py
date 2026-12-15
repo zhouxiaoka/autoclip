@@ -24,12 +24,15 @@ def package(
     boost_free=False,
     free_design=False,
     explain=False,
+    redesign_cutaways=False,
     retain_art=None,
     free_replay=None,
     ffmpeg="ffmpeg",
 ):
     if bool(send_to_model) == bool(replay):
         raise ValueError("Select exactly one of cloud analysis or local replay")
+    if redesign_cutaways and not (explain or free_replay is not None):
+        raise ValueError("Provide an explainer or a saved film")
     if retain_art is not None and not (explain or free_replay is not None):
         raise ValueError("Retain requires explainer or local free replay")
     if explain and (free_design or free_replay is not None or boost_free):
@@ -133,6 +136,17 @@ def package(
                 message = supplement(direct(source, plan, cues), film, windows)
                 extra = intelligence.vision_call(message, allow_frame_stepdown=False)
                 film = combine(film, extra, windows, cues, duration)
+        if redesign_cutaways and any(e.takeover for e in film.events):
+            from backend.services.studio import intelligence
+
+            from .cutaway_direction import apply_direction, redesign
+
+            (output / "before_art.json").write_text(
+                film.model_dump_json(indent=2), encoding="utf8"
+            )
+            msg = redesign(source, plan, cues, film.model_dump())
+            response = intelligence.vision_call(msg, allow_frame_stepdown=False)
+            film = apply_direction(film, response, cues, duration)
         (output / "free.json").write_text(
             film.model_dump_json(indent=2), encoding="utf8"
         )

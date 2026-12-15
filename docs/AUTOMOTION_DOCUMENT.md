@@ -384,3 +384,17 @@ An optional `--retain-art approved.json` loads trusted local artwork from
 the same cut and camera plan. Conflicting or over-budget events are skipped.
 For a fully local replay use `--replay camera.json --free-replay free.json`
 without any cloud flags. The feature is not enabled by default in Studio.
+
+### Optional macro illustration pass
+
+Use `--redesign-cutaways` with `--explain` or a saved `--free-replay`
+film to replace only full-screen illustrations. When there are cutaways
+this flag sends 24 portrait samples, captions, cutaway timings and
+rationales to the configured vision model, including on local replay.
+This is an additional potentially billable request. The original film is
+saved as `before_art.json`. The pass preserves timing and other overlays,
+disallows text in replacement drawings, and adds a time-based lens push,
+paper grain and shading behind dialogue. Full-screen artwork allows 240
+nodes. Ordinary overlays keep their 150-node limit. Replay the resulting
+`free.json` without this flag to avoid requesting another design.
+Review the physical explanation and caption contrast at phone size.

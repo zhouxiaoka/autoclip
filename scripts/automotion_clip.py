@@ -12,6 +12,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Send 24 camera samples, captions and design context once more to animate long gaps, even with replay",
     )
+    parser.add_argument(
+        "--redesign-cutaways",
+        action="store_true",
+        help="Send 24 portrait frames, cues and cutaway reasons for one extra art pass, even on replay with cutaways",
+    )
     parser.add_argument("source", type=Path)
     parser.add_argument("captions", type=Path)
     parser.add_argument("output", type=Path, help="New directory")
