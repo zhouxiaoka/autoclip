@@ -44,7 +44,7 @@ test('sponsor selection, offer, registration link and attribution follow the cho
       assert.equal(buttons.length, 1)
       buttons[0].props.onClick()
       assert.equal(links.at(-1), preset.sponsor.registerUrl)
-      assert.deepEqual(events.at(-1), { sponsor: provider, target: 'register', placement })
+      assert.deepEqual(events.at(-1), { sponsor: provider, target: 'register', placement, has_tracking_param: true })
     }
   }
   assert.equal(providers.PROVIDERS.api88.cloud.baseUrl, 'https://api.88api.ai/v1')

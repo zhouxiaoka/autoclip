@@ -1,5 +1,6 @@
 import { trackExperience } from '../../analytics/experience'
 import { trackSponsorLinkOpened } from '../../analytics/events'
+import { hasTrackingParam } from '../../analytics/trackingUrl'
 import { telemetryProvider } from '../../analytics/successRateContract'
 import { telemetryId } from '../../analytics/workflow'
 import { useEffect, useRef, useState } from 'react'
@@ -168,7 +169,7 @@ export default function ImportSetupCard({ onExample, exampleBusy = false, keptMa
     const sponsor = promoId(identity)
     const href = sponsor ? promotionRegisterUrl(sponsor, preset?.registerUrl || '') : null
     if (!sponsor || !href) return
-    trackSponsorLinkOpened({ sponsor, target: 'register', placement: 'import_card' })
+    trackSponsorLinkOpened({ sponsor, target: 'register', placement: 'import_card', has_tracking_param: hasTrackingParam(href) })
     openExternalLink(href)
   }
 

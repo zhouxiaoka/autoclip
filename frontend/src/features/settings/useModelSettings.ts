@@ -4,7 +4,10 @@ import { acToast } from '../../ui/toast'
 import { t } from '../../i18n'
 import { errorText } from '../studio/api'
 import { beginDebouncedEditDiscovery, beginExperience, claimModelSettingsLoad, connectionSignature, shouldReportModelDiscovery, trackProviderValidation, type Placement } from '../../analytics/experience'
+import { hasOpenedSponsorOutlink, trackProviderConnectionSaved, type ProviderSavePlacement } from '../../analytics/events'
 import { telemetryProvider } from '../../analytics/successRateContract'
+import { isTrustedSponsorId } from './sponsorPromoState'
+import { PROVIDERS, type ProviderKey } from './providers'
 import { bindingCapability, modelSettingsApi, type Connection, type ModelList, type ModelSettings } from './modelSettingsApi'
 import { applyModelDefaults } from './modelDefaults'
 import { slotTelemetry } from './defaultModelSlots'
@@ -273,7 +276,28 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
         }
       }
       const toast = saveToast(noticed)
+      const previousConnections = savedRef.current?.connections || []
       const value = await modelSettingsApi.save(logic.forSave(next), savedRef.current ? logic.forSave(savedRef.current) : undefined)
+      const savePlacement: ProviderSavePlacement =
+        placement === 'home_setup' ? 'home_setup' : placement === 'import_card' ? 'import_card' : 'settings'
+      for (const connection of next.connections) {
+        const prev = previousConnections.find(item => item.id === connection.id)
+        const changed = !prev
+          || (connection.api_key || '') !== (prev.api_key || '')
+          || connection.provider !== prev.provider
+          || (connection.base_url || '') !== (prev.base_url || '')
+        if (!changed) continue
+        const rawProvider = (connection.provider || '').trim().toLowerCase()
+        const catalogProvider = telemetryProvider(connection.provider)
+        const preset = rawProvider in PROVIDERS ? PROVIDERS[rawProvider as ProviderKey] : undefined
+        const isSponsor = Boolean(isTrustedSponsorId(rawProvider) || preset?.sponsor)
+        trackProviderConnectionSaved({
+          provider: catalogProvider,
+          is_sponsor: isSponsor,
+          came_from_outlink: hasOpenedSponsorOutlink(rawProvider) || hasOpenedSponsorOutlink(catalogProvider),
+          placement: savePlacement,
+        })
+      }
       const pendingEdits = editVersion.current !== savedEditVersion
       setSettings(latest => pendingEdits && latest ? logic.mergeSavedSettings(next, latest, value) : value)
       setDirty(pendingEdits); setConflicted(false); autoCover.current = false
