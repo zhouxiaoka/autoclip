@@ -259,6 +259,7 @@ export default function ProviderDetail({
             {(kind === 'legacy' || kind === 'compatible') && connection && (
               <ProviderFields
                 connection={connection}
+                catalogPreset={preset}
                 hideProvider
                 placement="settings_model"
                 keyHint={persisted ? m.keyHints[persisted.id] : undefined}
@@ -274,6 +275,7 @@ export default function ProviderDetail({
             {needsEndpoint && connection && (
               <ProviderFields
                 connection={connection}
+                catalogPreset={preset}
                 hideProvider
                 placement="settings_model"
                 keyHint={persisted ? m.keyHints[persisted.id] : undefined}
