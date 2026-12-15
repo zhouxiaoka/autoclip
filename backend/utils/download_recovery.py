@@ -1,6 +1,10 @@
 """Bounded media retries shared by legacy imports and Studio."""
 import urllib.request
+import logging
+from pathlib import Path
 from urllib.parse import urlparse
+
+logger = logging.getLogger(__name__)
 import yt_dlp
 from yt_dlp.cookies import CookieLoadError
 
@@ -228,6 +232,12 @@ def download_with_recovery(url: str, options: dict):
     while True:
         attempt_logger = _AttemptWarningLogger(opts.get('logger'))
         attempt_opts = {**opts, 'logger': attempt_logger}
+        outtmpl = attempt_opts.get('outtmpl')
+        if isinstance(outtmpl, str) and outtmpl.strip() and '%' not in str(Path(outtmpl).parent):
+            try:
+                Path(outtmpl).parent.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                pass
         try:
             with yt_dlp.YoutubeDL(attempt_opts) as downloader:
                 result = downloader.download([url])
@@ -238,6 +248,19 @@ def download_with_recovery(url: str, options: dict):
                     code='connection',
                 )
             return result
+        except FileNotFoundError as fnf_err:
+            if public_site and (opts.get('cookiesfrombrowser') or opts.get('cookiefile')) and not retried_cookies:
+                logger.warning('yt-dlp FileNotFoundError with cookies (%s); retrying without cookies', fnf_err)
+                retried_cookies = True
+                opts.pop('cookiesfrombrowser', None)
+                opts.pop('cookiefile', None)
+                continue
+            logger.warning('yt-dlp FileNotFoundError during download: %s', fnf_err)
+            raise PipelineFailure(
+                'INGEST',
+                '下载所需的临时文件或运行组件丢失，请重试一次。',
+                code='missing_resource',
+            ) from fnf_err
         except (yt_dlp.utils.DownloadError, CookieLoadError) as error:
             if opts.get('cookiesfrombrowser') and _browser_cookie_permission_failure(error):
                 # Browser cookies are optional for public media. Do not touch the

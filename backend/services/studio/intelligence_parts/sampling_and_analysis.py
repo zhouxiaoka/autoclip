@@ -58,11 +58,14 @@ def sample(video, times, folder, width=640):
     intel = _intel()
     last_seek, retry_step = intel._sampling_bounds(video)
     content = []
+    skipped_frames = 0
+    timed_out_frames = 0
     for index, timestamp in enumerate(times):
         if not math.isfinite(timestamp) or timestamp < 0:
             raise UserFacingError('画面采样时间必须在原素材范围内')
         timestamp = min(timestamp, last_seek)
         frame = folder / f'{index}.jpg'
+        image = None
         # VFR, OBS recordings, or sparse keyframes can make fast input seek (-ss before -i)
         # output an empty frame. Keep recovery bounded to 2 attempts: fast seek first, then
         # accurate seek (-ss after -i) — stepping back once when near EOF.
@@ -89,17 +92,27 @@ def sample(video, times, folder, width=640):
                 timestamp = seek
                 break
             except intel.subprocess.TimeoutExpired:
-                raise intel.FrameExtractError('读取素材画面超时，请检查视频后重试；原素材已保留') from None
+                timed_out_frames += 1
+                try:
+                    frame.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                break
             except (OSError, intel.subprocess.SubprocessError):
                 try:
                     frame.unlink(missing_ok=True)
                 except OSError:
                     pass  # A denied output directory must still produce a safe diagnostic.
-        else:
-            raise intel.FrameExtractError('无法读取素材画面，请检查视频后重试；原素材已保留') from None
+        if not image:
+            skipped_frames += 1
+            continue
         content.extend([{'type': 'text', 'text': f'原片时间 {timestamp:.2f} 秒'}, {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(image).decode()}}])
+    if skipped_frames and content:
+        intel.logger.warning('Sampled frames with %d/%d corrupt/unreadable frame(s) skipped', skipped_frames, len(times))
     if not content:
-        raise intel.VisionRequestError('missing_resource', '没有可用素材画面，请检查视频后重试；原素材已保留')
+        if timed_out_frames and timed_out_frames >= len(times):
+            raise intel.FrameExtractError('读取素材画面超时，请检查视频后重试；原素材已保留')
+        raise intel.FrameExtractError('无法读取素材画面，请检查视频后重试；原素材已保留')
     return content
 
 

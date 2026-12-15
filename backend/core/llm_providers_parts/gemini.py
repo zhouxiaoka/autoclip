@@ -223,11 +223,13 @@ class GeminiProvider(LLMProvider):
                     if is_official
                     else ()
                 )
-                if not fallbacks:
-                    raise
                 last_err: requests.HTTPError = err
                 result = None
+                tried: list[str] = [model]
+                if original_model not in tried:
+                    tried.append(original_model)
                 for candidate in fallbacks:
+                    tried.append(candidate)
                     logger.info(
                         "Gemini 模型 %s 返回 HTTP %s，自动回退至 %s 重试",
                         sanitize_model(model),
@@ -247,6 +249,29 @@ class GeminiProvider(LLMProvider):
                         fb_status = getattr(getattr(fb_err, "response", None), "status_code", None)
                         if fb_status not in (404, 503) and not (fb_status == 429 and clip_job_active()):
                             raise
+                if result is None and status == 404 and is_official:
+                    from backend.core.model_recovery import remember_model, resolve_available_analysis_model
+
+                    live_alt = resolve_available_analysis_model(
+                        base_url=self.base_url,
+                        api_key=self.api_key,
+                        provider="gemini",
+                        failed_model=model,
+                        exclude=tuple(tried),
+                    )
+                    if live_alt and live_alt not in tried:
+                        logger.info(
+                            "Gemini 模型 %s 返回 404，已从账号实时 /models 发现可用模型 %s 并自动重试",
+                            sanitize_model(model),
+                            sanitize_model(live_alt),
+                        )
+                        try:
+                            result = _send(live_alt)
+                            model = live_alt
+                            if live_alt != original_model:
+                                remember_model("gemini", self.base_url, self.api_key, original_model, live_alt, purpose="analysis")
+                        except requests.HTTPError as live_err:
+                            last_err = live_err
                 if result is None:
                     raise last_err
             choice = result["choices"][0]
