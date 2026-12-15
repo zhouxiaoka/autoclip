@@ -364,3 +364,23 @@ the audio before packaging, since caption end times can be inaccurate.
 On a replay that already has five or more events, another explicit boost
 targets only gaps longer than 11 seconds, centered on the middle of the gap.
 No second request is triggered automatically.
+
+### Explainer direction (experimental CLI)
+
+Use `--replay camera.json --explain` for an additional vision request
+(24 projected frames, 16 lower source strips, speech and scene context).
+Only use this with permission to share the media with the configured provider.
+This mode is separate from free design and boost. It can leave a clip quiet,
+add an explanatory cutaway, or reserve intervals for existing dialogue.
+Native intervals are half-open in clip seconds. The renderer suppresses
+generated captions in those intervals, including during short silences.
+Inspect for missed lines, cropping and language mismatch before publication.
+The decision is sampled and model-dependent, not per-frame OCR.
+
+Existing camera shots that stack a speaker above an infographic can use
+a stable vertical separator and flat right-hand panel to fit the chart.
+This heuristic does not handle arbitrary layouts. Inspect the result.
+An optional `--retain-art approved.json` loads trusted local artwork from
+the same cut and camera plan. Conflicting or over-budget events are skipped.
+For a fully local replay use `--replay camera.json --free-replay free.json`
+without any cloud flags. The feature is not enabled by default in Studio.

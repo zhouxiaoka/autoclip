@@ -159,9 +159,13 @@ def paint(frame, t, plan, pages, caption_y=1090, projection=None, layer=None):
     return im.tobytes()
 
 
-def render(plate, output, plan, cues, ffmpeg="ffmpeg", *, free_layer=None):
+def render(
+    plate, output, plan, cues, ffmpeg="ffmpeg", *, free_layer=None, editorial=None
+):
     pages = caption_pages(cues)
     shots = continuous_shots(plan.shots)
+    from . import panels
+
     cap = cv2.VideoCapture(str(plate))
     try:
         fps = cap.get(5)
@@ -173,6 +177,11 @@ def render(plate, output, plan, cues, ffmpeg="ffmpeg", *, free_layer=None):
             or (not plan.shots and (cap.get(3), cap.get(4)) != (720, 1280))
         ):
             raise ValueError("Expected 720x1280 CFR video")
+        cuts = (
+            panels.scan(plate, shots, count / fps)
+            if shots and editorial and editorial.source_panels
+            else {}
+        )
         with tempfile.TemporaryDirectory(dir=Path(output).parent) as root:
             tmp = Path(root) / "result.mp4"
             args = [
@@ -218,7 +227,18 @@ def render(plate, output, plan, cues, ffmpeg="ffmpeg", *, free_layer=None):
                         raise ValueError("Incomplete clip")
                     caption_y = 1090
                     projection = None
-                    if plan.shots:
+                    current = (
+                        next(
+                            (s.start for s in reversed(shots) if s.start <= i / fps),
+                            None,
+                        )
+                        if cuts
+                        else None
+                    )
+                    if current in cuts and not editorial.uses_native(i / fps):
+                        frame = panels.stack(frame, cuts[current])
+                        caption_y = 640
+                    elif plan.shots:
                         frame, caption_y, projection = projected_frame(
                             frame,
                             shots,
@@ -226,12 +246,16 @@ def render(plate, output, plan, cues, ffmpeg="ffmpeg", *, free_layer=None):
                             count / fps,
                             extend=plan.art is not None or free_layer is not None,
                         )
+                    t = i / fps
+                    native = editorial is not None and editorial.uses_native(t)
+                    if editorial is not None and editorial.takes_over(t):
+                        caption_y = 1100
                     proc.stdin.write(
                         paint(
                             cv2.cvtColor(frame, cv2.COLOR_BGR2RGB),
                             i / fps,
                             plan,
-                            pages,
+                            [] if native else pages,
                             caption_y,
                             projection,
                             free_layer(i / fps) if free_layer else None,

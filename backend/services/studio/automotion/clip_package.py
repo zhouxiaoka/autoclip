@@ -23,12 +23,18 @@ def package(
     review_free=False,
     boost_free=False,
     free_design=False,
+    explain=False,
+    retain_art=None,
     free_replay=None,
     ffmpeg="ffmpeg",
 ):
     if bool(send_to_model) == bool(replay):
         raise ValueError("Select exactly one of cloud analysis or local replay")
-    free = free_design or free_replay is not None
+    if retain_art is not None and not (explain or free_replay is not None):
+        raise ValueError("Retain requires explainer or local free replay")
+    if explain and (free_design or free_replay is not None or boost_free):
+        raise ValueError("Choose one art direction")
+    free = explain or free_design or free_replay is not None
     if (review_free or boost_free) and not free:
         raise ValueError("Review or boost requires free animation mode")
     if (free_design and free_replay is not None) or (free and finish_with_model):
@@ -83,7 +89,18 @@ def package(
 
         if not plan.shots:
             raise ValueError("Free design requires camera shots")
-        if free_design:
+        if explain:
+            from backend.services.studio import intelligence
+
+            from .explain import brief as explain_brief
+
+            data = intelligence.vision_call(
+                explain_brief(source, plan, cues), allow_frame_stepdown=False
+            )
+            if not isinstance(data, dict) or "native" not in data:
+                raise ValueError("Missing dialogue assessment")
+            data = {**data, "source_panels": True}
+        elif free_design:
             from backend.services.studio import intelligence
 
             from .free_director import direct
@@ -94,6 +111,13 @@ def package(
         else:
             data = json.loads(free_replay.read_text(encoding="utf8"))
         film = Film.model_validate(data).check(cues, duration)
+        if retain_art is not None:
+            previous = Film.model_validate_json(
+                retain_art.read_text(encoding="utf8")
+            ).check(cues, duration)
+            film = film.retain(previous, cues, duration)
+        if film.native and boost_free:
+            raise ValueError("Cannot add secondary graphics over native dialogue")
         if boost_free:
             from backend.services.studio import intelligence
 
@@ -123,6 +147,7 @@ def package(
                     cues,
                     ffmpeg,
                     free_layer=draw,
+                    editorial=design,
                 )
 
         if review_free and film.events:

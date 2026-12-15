@@ -149,6 +149,7 @@ class Move(Schema):
 
 
 class Event(Schema):
+    takeover: bool = Field(default=False, strict=True)
     start: Time
     end: Time
     reason: str = Field(max_length=900)
@@ -177,10 +178,44 @@ class Event(Schema):
 
 
 class Film(Schema):
+    source_panels: bool = Field(default=False, strict=True)
+
+    def retain(self, previous, cues, duration):
+        events = list(self.events)
+        for event in previous.events:
+            if any(a < event.end and b > event.start for a, b in self.native):
+                continue
+            if any(e.start < event.end and e.end > event.start for e in events):
+                continue
+            if (
+                len(events) >= 8
+                or sum(e.end - e.start for e in events) + event.end - event.start > 24
+            ):
+                continue
+            events.append(event)
+        return self.model_copy(
+            update={"events": sorted(events, key=lambda e: e.start)}
+        ).check(cues, duration)
+
+    native: list[tuple[Time, Time]] = Field(default_factory=list, max_length=40)
+
+    def uses_native(self, t):
+        return any(a <= t < b for a, b in self.native)
+
+    def takes_over(self, t):
+        return any(e.takeover and e.start <= t < e.end for e in self.events)
+
     intent: str = Field(max_length=1600)
     events: list[Event] = Field(max_length=8)
 
     def check(self, cues, duration):
+        previous = 0
+        for a, b in self.native:
+            if a < previous or b <= a or b > duration + 0.001:
+                raise ValueError("Invalid native dialogue interval")
+            if any(e.start < b and e.end > a for e in self.events):
+                raise ValueError("Artwork cannot cover native dialogue")
+            previous = b
         last = 0
         if sum(e.end - e.start for e in self.events) > 24.001:
             raise ValueError("Graphic duration budget exceeded")

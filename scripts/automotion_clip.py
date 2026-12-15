@@ -20,7 +20,17 @@ if __name__ == "__main__":
         action="store_true",
         help="Send 24 finished frames, speech and reasons for a model pass that can remove events",
     )
+    parser.add_argument(
+        "--retain-art",
+        type=Path,
+        help="Keep compatible, previously approved events from this same clip and camera plan",
+    )
     art = parser.add_mutually_exclusive_group()
+    art.add_argument(
+        "--explain",
+        action="store_true",
+        help="Send 24 camera frames, 16 source strips, speech and design context to plan explanatory artwork and native dialogue intervals",
+    )
     art.add_argument(
         "--free-design",
         action="store_true",
