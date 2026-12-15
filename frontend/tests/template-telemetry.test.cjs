@@ -74,7 +74,16 @@ test('override event helper keeps enums and drops free text', () => {
   // Clone lifecycle helpers emit enums/counts only and strip URLs, paths, and free-text instructions.
   events.length = 0
   exports.trackTemplateCloneStarted({ source_kind: 'link', url: 'https://example.com/secret/clip.mp4', instruction: '换成霓虹紫' })
-  exports.trackTemplateCloneCompleted({ outcome: 'success', duration_ms: 4200, path: '/Users/a/ref.mp4' })
+  exports.trackTemplateCloneCompleted({
+    outcome: 'error',
+    source_kind: 'file',
+    step: 'render',
+    failure_stage: 'render',
+    error_code: 'missing_resource',
+    clone_error_code: 'preview_missing_runtime',
+    duration_ms: 4200,
+    path: '/Users/a/ref.mp4',
+  })
   exports.trackTemplateCloneRefined({ trigger: 'manual', instruction: '字幕大一点' })
   exports.trackTemplateCloneSaved({ template: 'my_clone_style', title: '私密名称' })
   assert.deepEqual(events.map(e => e.name), [
@@ -84,7 +93,12 @@ test('override event helper keeps enums and drops free text', () => {
     'studio_template_clone_saved',
   ])
   assert.equal(events[0].props.source_kind, 'link')
-  assert.equal(events[1].props.outcome, 'success')
+  assert.equal(events[1].props.outcome, 'error')
+  assert.equal(events[1].props.source_kind, 'file')
+  assert.equal(events[1].props.step, 'render')
+  assert.equal(events[1].props.failure_stage, 'render')
+  assert.equal(events[1].props.error_code, 'missing_resource')
+  assert.equal(events[1].props.clone_error_code, 'preview_missing_runtime')
   assert.equal(events[1].props.duration_ms, 4200)
   assert.equal(events[2].props.trigger, 'manual')
   assert.equal(events[3].props.template, 'my_clone_style')
