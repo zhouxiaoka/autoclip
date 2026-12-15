@@ -23,10 +23,18 @@ pub(crate) struct HealthMonitorState {
     wake_grace_until: Option<std::time::Instant>,
 }
 
+/// Maximum consecutive `/health` failures allowed when the backend's heartbeat sidecar
+/// proves it is actively rendering (`stage == "render"` or `ffmpeg_children > 0`).
+/// 18 × (5s interval + 5s timeout) = ~180s bounded cap prevents false watchdog kills during
+/// heavy Windows rendering while still recovering genuinely deadlocked processes.
+pub(crate) const MAX_ACTIVE_RENDER_HEALTH_FAILURES: u8 = 18;
+pub(crate) const ACTIVE_HEARTBEAT_FRESHNESS: Duration = Duration::from_secs(45);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HealthFailureAction {
     WaitStartupGrace,
     WaitWakeGrace,
+    WaitActiveWork,
     Retry,
     TerminateAndRecover,
 }
@@ -62,7 +70,16 @@ impl HealthMonitorState {
         self.wake_grace_until = Some(now + grace);
     }
 
+    #[cfg(test)]
     pub(crate) fn record_failure(&mut self, now: std::time::Instant) -> HealthFailureAction {
+        self.record_failure_with_activity(now, false)
+    }
+
+    pub(crate) fn record_failure_with_activity(
+        &mut self,
+        now: std::time::Instant,
+        active_render_heartbeat: bool,
+    ) -> HealthFailureAction {
         if self.wake_grace_until.is_some_and(|until| now < until) {
             return HealthFailureAction::WaitWakeGrace;
         }
@@ -74,10 +91,13 @@ impl HealthMonitorState {
             return HealthFailureAction::WaitStartupGrace;
         }
         if self.consecutive_failures < self.max_consecutive_failures {
-            HealthFailureAction::Retry
-        } else {
-            HealthFailureAction::TerminateAndRecover
+            return HealthFailureAction::Retry;
         }
+        if active_render_heartbeat && self.consecutive_failures < MAX_ACTIVE_RENDER_HEALTH_FAILURES
+        {
+            return HealthFailureAction::WaitActiveWork;
+        }
+        HealthFailureAction::TerminateAndRecover
     }
 
     pub(crate) fn consecutive_failures(&self) -> u8 {
@@ -181,6 +201,47 @@ pub(crate) fn probe_backend_health(port: u16, timeout: Duration) -> bool {
         }
     }
     head.len() >= 12 && head.starts_with(b"HTTP/1.") && head[9] == b'2'
+}
+
+/// Check whether `<marker_dir>/<instance>.hb` was updated within `max_age` and reports
+/// active heavy media work (`stage == "render"` or `ffmpeg_children > 0`).
+pub(crate) fn has_fresh_active_heartbeat(
+    marker_dir: &std::path::Path,
+    instance: &str,
+    max_age: Duration,
+) -> bool {
+    if instance.len() != 32
+        || !instance
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return false;
+    }
+    let path = marker_dir.join(format!("{instance}.hb"));
+    let Ok(meta) = std::fs::metadata(&path) else {
+        return false;
+    };
+    let Ok(modified) = meta.modified() else {
+        return false;
+    };
+    let Ok(age) = std::time::SystemTime::now().duration_since(modified) else {
+        return false;
+    };
+    if age > max_age {
+        return false;
+    }
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return false;
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return false;
+    };
+    let stage = val.get("stage").and_then(|v| v.as_str()).unwrap_or("");
+    let ffmpeg_children = val
+        .get("ffmpeg_children")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    stage == "render" || ffmpeg_children > 0
 }
 
 /// 1s, 2s, then 4s. `restarts_already` is how many relaunches already happened.
