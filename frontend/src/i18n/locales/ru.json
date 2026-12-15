@@ -3186,5 +3186,8 @@
   "publish.composer.copy_btn": "Copy",
   "publish.composer.edit_btn": "Edit",
   "publish.composer.download_kit": "Download kit",
-  "publish.calendar.reauth_btn": "Reconnect"
+  "publish.calendar.reauth_btn": "Reconnect",
+  "settings.quota_valid_key_recharge": "API-ключ действителен, но на счёте недостаточно средств. Пополните баланс, чтобы начать нарезку.",
+  "quota.recharge_resume_hint": "С ключом всё в порядке — просто закончился баланс. Выполненные шаги сохранены: пополните счёт и нажмите «Повторить».",
+  "quota.recharge_provider": "Пополнить в {{name}}"
 }

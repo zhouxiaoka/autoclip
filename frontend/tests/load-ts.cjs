@@ -44,6 +44,9 @@ function loadTs(file, mocks = {}, fromDir = SETTINGS, resolvedMocks = null) {
     if (id.startsWith('.')) {
       const resolved = path.resolve(path.dirname(abs), id)
       if (mockByAbs.has(resolved)) return mockByAbs.get(resolved)
+      if (resolved === path.resolve(__dirname, '../src/analytics/posthog')) {
+        return { captureBusinessEvent() {}, isAnalyticsEnabled: () => false }
+      }
       // Static assets (OhMyGame-style provider icons): expose a string URL for <img src>.
       if (/\.(svg|png|jpe?g|webp|gif)(\?.*)?$/i.test(id)) {
         const asset = resolved.split('?')[0]

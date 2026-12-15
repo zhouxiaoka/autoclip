@@ -16,6 +16,7 @@ export interface DynamicProviderSpec {
   name: Record<string, string>
   baseUrl: string
   registerUrl: string
+  topupUrl?: string
   docsUrl: string
   placeholder: string
   capabilities: string[]

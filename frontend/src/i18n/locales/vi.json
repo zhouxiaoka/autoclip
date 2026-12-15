@@ -3186,5 +3186,8 @@
   "publish.composer.copy_btn": "Copy",
   "publish.composer.edit_btn": "Edit",
   "publish.composer.download_kit": "Download kit",
-  "publish.calendar.reauth_btn": "Reconnect"
+  "publish.calendar.reauth_btn": "Reconnect",
+  "settings.quota_valid_key_recharge": "API Key hợp lệ nhưng số dư tài khoản không đủ. Nạp thêm để bắt đầu cắt video.",
+  "quota.recharge_resume_hint": "API Key hoàn toàn ổn, chỉ là hết số dư. Các bước đã xong đã được lưu; nạp thêm rồi bấm Thử lại để tiếp tục.",
+  "quota.recharge_provider": "Nạp tiền trên {{name}}"
 }

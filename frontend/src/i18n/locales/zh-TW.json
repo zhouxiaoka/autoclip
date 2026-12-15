@@ -3186,5 +3186,8 @@
   "publish.composer.copy_btn": "複製文案",
   "publish.composer.edit_btn": "編輯",
   "publish.composer.download_kit": "打包下載",
-  "publish.calendar.reauth_btn": "前往重新授權"
+  "publish.calendar.reauth_btn": "前往重新授權",
+  "settings.quota_valid_key_recharge": "API Key 驗證有效，目前帳號餘額不足。儲值後即可開始剪輯。",
+  "quota.recharge_resume_hint": "金鑰沒問題，是餘額不足。已完成步驟已儲存，儲值後點重試即可繼續。",
+  "quota.recharge_provider": "前往 {{name}} 儲值"
 }

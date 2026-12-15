@@ -3186,5 +3186,8 @@
   "publish.composer.copy_btn": "Copy",
   "publish.composer.edit_btn": "Edit",
   "publish.composer.download_kit": "Download kit",
-  "publish.calendar.reauth_btn": "Reconnect"
+  "publish.calendar.reauth_btn": "Reconnect",
+  "settings.quota_valid_key_recharge": "Sua chave de API é válida, mas o saldo da conta é insuficiente. Recarregue para começar a editar.",
+  "quota.recharge_resume_hint": "Sua chave está correta — apenas o saldo acabou. As etapas concluídas foram salvas; recarregue e clique em Tentar novamente.",
+  "quota.recharge_provider": "Recarregar em {{name}}"
 }

@@ -3186,5 +3186,8 @@
   "publish.composer.copy_btn": "Copy",
   "publish.composer.edit_btn": "Edit",
   "publish.composer.download_kit": "Download kit",
-  "publish.calendar.reauth_btn": "Reconnect"
+  "publish.calendar.reauth_btn": "Reconnect",
+  "settings.quota_valid_key_recharge": "Je API-sleutel is geldig, maar je tegoed is onvoldoende. Waardeer op om te beginnen met knippen.",
+  "quota.recharge_resume_hint": "Je sleutel werkt — alleen het tegoed is op. Voltooide stappen zijn opgeslagen; waardeer op en klik op Opnieuw proberen.",
+  "quota.recharge_provider": "Opwaarderen bij {{name}}"
 }

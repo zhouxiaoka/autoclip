@@ -135,13 +135,37 @@ export default function ProviderFields({ connection, ariaPrefix = '', hideProvid
         <> <button type="button" className="ac-link-button" data-testid="switch-hinted-provider" onClick={() => onChoose(liveHint)}>{t('切换到 {{name}}', { name: PROVIDERS[liveHint].short })}</button></>
       )}
     </p>}
-    {shownError && <p className={transient ? 'ac-note' : 'ac-note ac-note--error'} role={transient ? 'status' : 'alert'}>{validationCopy(shownError)}</p>}
+    {shownError && (
+      <p
+        className={transient ? 'ac-note' : (failed && errorType === 'insufficient_quota' ? 'ac-note ac-note--warn' : 'ac-note ac-note--error')}
+        role={(transient || (failed && errorType === 'insufficient_quota')) ? 'status' : 'alert'}
+      >
+        {failed && errorType === 'insufficient_quota' ? t('settings.quota_valid_key_recharge') : validationCopy(shownError)}
+      </p>
+    )}
     {failed && errorType === 'insufficient_quota' && placement === 'home_setup' && (() => {
-      const target = rechargeTarget(key)
+      const target = rechargeTarget(key, connection.base_url)
       if (!target) return null
+      const label = target.displayName ? t('quota.recharge_provider', { name: target.displayName }) : t('去充值')
       return (
         <p className="ac-note">
-          <a className="ac-link" data-testid="provider-fields-quota-recharge" href={target.url} onClick={e => { e.preventDefault(); openExternalLink(target.url) }}>{t('去充值')} ↗</a>
+          <a
+            className="ac-link"
+            data-testid="provider-fields-quota-recharge"
+            href={target.url}
+            onClick={e => {
+              e.preventDefault()
+              trackSponsorLinkOpened({
+                sponsor: target.provider,
+                target: 'register',
+                placement,
+                has_tracking_param: hasTrackingParam(target.url),
+              })
+              openExternalLink(target.url)
+            }}
+          >
+            {label} ↗
+          </a>
         </p>
       )
     })()}

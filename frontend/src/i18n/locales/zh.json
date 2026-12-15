@@ -3186,5 +3186,8 @@
   "publish.composer.copy_btn": "复制文案",
   "publish.composer.edit_btn": "编辑",
   "publish.composer.download_kit": "打包下载",
-  "publish.calendar.reauth_btn": "去重新授权"
+  "publish.calendar.reauth_btn": "去重新授权",
+  "settings.quota_valid_key_recharge": "API Key 验证有效，当前账号余额不足。充值后即可开始剪辑。",
+  "quota.recharge_resume_hint": "密钥没问题，是余额不足。已完成步骤已保存，充值后点重试即可继续。",
+  "quota.recharge_provider": "去 {{name}} 充值"
 }
