@@ -96,7 +96,7 @@ def retrieve(rows, draft, duration):
     return found
 
 
-def sheets(src, starts):
+def sheets(src, starts, *, durations=None):
     import cv2
     import numpy as np
 
@@ -105,7 +105,8 @@ def sheets(src, starts):
     try:
         for i, start in enumerate(starts):
             tiles = []
-            for dt in (0.15, 1.2, 2.2):
+            for offset in (0.15, 1.2, 2.2):
+                dt = offset if durations is None else offset * durations[i] / 2.4
                 cap.set(cv2.CAP_PROP_POS_MSEC, 1000 * (start + dt))
                 ok, f = cap.read()
                 if not ok:
@@ -138,13 +139,29 @@ Return JSON only {"panels":[{"scene":"beat-0","reason":"what diagram explains","
 """
 
 
-def request_art(src, rows, draft, duration, call):
+def request_art(src, rows, draft, duration, call, *, visual=False):
     found = retrieve(rows, draft, duration)
+    prompt = ART
+    if visual:
+        from .visual_search import diversify
+
+        found = diversify(src, draft, duration, found)
+        prompt = (
+            ART.replace(
+                "White, mint, amber.",
+                "Choose a distinctive light-on-dark palette derived from the craft or environment.",
+            )
+            .replace("white|amber|mint|muted", "#RRGGBB")
+            .replace('"marks":[', '"lettering":"serif|sans|condensed","marks":[')
+        )
+        prompt += """
+Create a consistent editorial identity specific to this subject. Define the visual language through silhouette, negative space, strong hierarchy and local materials. Pick lettering, illustrative geometry and custom high-contrast hex colors yourself. Prefer one clear visual relationship over many labels. A candidate with empty text comes from pure visual search. Assess the actual image; it may show silent close-ups, detail or a different stage of the process. Propose an insert only when it adds new, verifiable evidence.
+"""
     scenes = [[s.id, s.label, s.evidence] for s in draft.scenes]
     data = [scenes, [[i, f["text"]] for i, f in enumerate(found)]]
     obj = call(
         [
-            {"type": "text", "text": ART + json.dumps(data, ensure_ascii=False)},
+            {"type": "text", "text": prompt + json.dumps(data, ensure_ascii=False)},
             *sheets(src, [f["start"] for f in found]),
         ]
     )
@@ -154,7 +171,7 @@ def request_art(src, rows, draft, duration, call):
 class Mark(Schema):
     kind: Literal["line", "fill", "dot", "text"]
     points: list[tuple[float, float]] = Field(min_length=1, max_length=24)
-    color: Literal["white", "amber", "mint", "muted"]
+    color: str = Field(pattern=r"^(?:white|amber|mint|muted|#[a-fA-F0-9]{6})$")
     size: float = Field(gt=0, le=48)
     at: float = Field(ge=0, le=0.85)
     text: str = Field(default="", max_length=42)
@@ -162,6 +179,7 @@ class Mark(Schema):
 
 
 class Panel(Schema):
+    lettering: Literal["serif", "sans", "condensed"] = "sans"
     scene: str
     reason: str = Field(min_length=1, max_length=600)
     insert: int | None = Field(default=None, ge=0, strict=True)
@@ -270,14 +288,16 @@ def align(src, rows, draft, track, inserts, call):
         row = allowed[sync.row]
         a = max(scene.start + 0.15, row["start"])
         z = min(scene.end - 0.15, row["end"])
-        if z - a < item["duration"]:
+        length = min(item["duration"], math.floor((z - a) * 25 + 1e-7) / 25)
+        if length < 1.2:
+            event["rejected"] = "short_window"
             continue
         keep.append(
             dict(
                 item,
-                output=round(
-                    t["start"] + (a + z - item["duration"]) / 2 - scene.start, 3
-                ),
+                source=round(item["source"] + (item["duration"] - length) / 2, 3),
+                duration=length,
+                output=round(t["start"] + (a + z - length) / 2 - scene.start, 3),
                 row=sync.row,
             )
         )

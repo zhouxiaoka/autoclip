@@ -83,3 +83,25 @@ def test_repeated_source():
     f[0]["start"] = d.scenes[0].start
     with pytest.raises(ValueError):
         ev.compile_art(d, t, f, a)
+
+
+@pytest.mark.parametrize("span,expected", [(1.94, True), (0.7, False)])
+def test_short_verified_row(monkeypatch, span, expected):
+    rows, d, t, f, a = fixture()
+    _, ins = ev.compile_art(d, t, f, a)
+    row = next(r for r in rows if r["index"] == 2)
+    row["end"] = row["start"] + span
+    monkeypatch.setattr(ev, "sheets", lambda *_: [])
+    keep, _ = ev.align(
+        None, rows, d, t, ins, lambda _: {"row": 2, "reason": "closer view"}
+    )
+    assert bool(keep) == expected
+    if keep:
+        e = keep[0]
+        assert e["duration"] <= span
+        assert e["output"] + e["duration"] <= row["end"] - d.scenes[0].start + 0.001
+        assert (
+            ins[0]["source"]
+            <= e["source"]
+            <= ins[0]["source"] + 2.4 - e["duration"] + 0.001
+        )

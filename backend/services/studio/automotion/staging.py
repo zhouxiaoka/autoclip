@@ -30,7 +30,17 @@ class Decision(Schema):
     side: Literal["above", "below"] = "below"
 
 
+class Landmark(Schema):
+    shot: int = Field(ge=0, strict=True)
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    label: str = Field(min_length=1, max_length=30)
+    reason: str = Field(min_length=1, max_length=420)
+    confidence: float = Field(ge=0, le=1)
+
+
 class Direction(Schema):
+    landmarks: list[Landmark] = Field(default_factory=list, max_length=4)
     framing: list[Framing] = Field(max_length=36)
     decisions: list[Decision] = Field(max_length=5)
 
@@ -89,7 +99,7 @@ def shots_of(path, track):
     return shots, strips
 
 
-def request(path, draft, track, rows, art, approved, call):
+def request(path, draft, track, rows, art, approved, call, *, source=None):
     import cv2
     import numpy as np
 
@@ -111,6 +121,9 @@ def request(path, draft, track, rows, art, approved, call):
         {
             "type": "text",
             "text": BRIEF
+            + """
+Additionally return top-level landmarks: [{shot:integer shot ID,x:number,y:number,label:string,reason:string,confidence:0..1}]. This is a separate option for otherwise untouched shots. Identify up to 3 insightful details where a precise tracked pointer would tell viewers WHERE to look. Anchor ONLY on real physical objects with distinctive texture visible throughout a continuous shot of at least 2 seconds. Use normalized coordinates 0..1 within the MIDDLE tile of the row, excluding adjacent tiles. Give a short accurate noun label (1-3 words in the transcript language) grounded in speech, never a person or face, subtitle or logo. Avoid labeling the obvious. Do not add decorative pointers. If uncertain use []. Any additional image after diagrams shows already verified cutaways in verified order. Compare them against the original before choosing insert.
+"""
             + json.dumps(
                 {"shots": shots, "scenes": beats, "verified": approved},
                 ensure_ascii=False,
@@ -131,6 +144,16 @@ def request(path, draft, track, rows, art, approved, call):
                     "url": "data:image/jpeg;base64," + base64.b64encode(buf).decode()
                 },
             }
+        )
+    if approved and source is not None:
+        from .evidence import sheets
+
+        content.extend(
+            sheets(
+                source,
+                [x["source"] for x in approved],
+                durations=[x["duration"] for x in approved],
+            )
         )
     return shots, Direction.model_validate(call(content))
 
@@ -224,7 +247,7 @@ def composite(video, stage, art, t, lines, clips):
                 if 0 <= pos <= len(data) - stride:
                     video = Image.frombytes("RGB", (720, 404), data[pos : pos + stride])
                     frame = {"left": 0, "right": 1, "baked": False}
-        else:
+        elif event["use"] == "diagram":
             amount = smooth(min(t - a, b - t) / 0.38)
             above = event["side"] == "above"
     x, z, top, h = geometry(frame, amount, above)
@@ -259,11 +282,17 @@ def composite(video, stage, art, t, lines, clips):
         y = round((top - 300) / 2) if above else top + h + 14
         y = max(0, min(980, y))
         tint = tuple(int(v) for v in soft.mean(axis=(0, 1)))
-        layer = diagram(panel, u, transparent=True, tint=tint)
+        layer = diagram(
+            panel, u, transparent=True, tint=tint, palette=event.get("palette")
+        )
         layer.putalpha(
             layer.getchannel("A").point(lambda v: v * smooth((amount - 0.8) / 0.2))
         )
         im.paste(layer, (40, y), layer)
+    if event and event["use"] == "detail":
+        from .tracking import annotate
+
+        annotate(im, event, t, x, z, top, h)
     if not frame["baked"] and lines:
         g = ImageDraw.Draw(im, "RGBA")
         base = min(1000, top + h + 65)

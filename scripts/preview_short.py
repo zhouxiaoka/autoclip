@@ -36,7 +36,7 @@ def split(text, length):
     return lines
 
 
-def render(src, rows, d, track, art, keep, out, *, director=None):
+def render(src, rows, d, track, art, keep, out, *, director=None, details=False):
     with TemporaryDirectory(dir=out) as tmp, ExitStack() as stack:
         n = str(Path(tmp) / "preview")
         args = []
@@ -84,9 +84,22 @@ def render(src, rows, d, track, art, keep, out, *, director=None):
             )
 
             shots, decision = request(
-                n + "cut.mp4", d, track, rows, art, keep, director
+                n + "cut.mp4", d, track, rows, art, keep, director, source=src
             )
             stage = compile_stage(shots, decision, track, keep)
+            from backend.services.studio.automotion.tracking import bind
+
+            if details:
+                from backend.services.studio.automotion.detail import (
+                    propose_details,
+                    refine,
+                )
+
+                extra = propose_details(
+                    n + "cut.mp4", src, d, track, stage, keep, director
+                )
+                decision = refine(stage, decision, keep, extra)
+            bind(n + "cut.mp4", stage, decision, director if details else None)
             (out / "staging.json").write_text(
                 json.dumps(
                     {"proposal": decision.model_dump(), "compiled": stage},
@@ -105,7 +118,7 @@ def render(src, rows, d, track, art, keep, out, *, director=None):
                     "-i",
                     src,
                     "-t",
-                    "2.4",
+                    str(item["duration"]),
                     "-vf",
                     "scale=720:404:force_original_aspect_ratio=decrease,pad=720:404:(ow-iw)/2:(oh-ih)/2,fps=25",
                     "-pix_fmt",
@@ -235,7 +248,7 @@ def render(src, rows, d, track, art, keep, out, *, director=None):
             Path(n + str(i) + ".mp4").replace(out / (name + ".mp4"))
 
 
-def preview(src, rows, out, call, *, adaptive=False):
+def preview(src, rows, out, call, *, adaptive=False, details=False):
     out.mkdir(parents=True, exist_ok=False)
     cap = cv2.VideoCapture(str(src))
     try:
@@ -247,7 +260,7 @@ def preview(src, rows, out, call, *, adaptive=False):
     draft, track = discover(rows, call=call, draft_id="short")
     if draft.scenes[-1].end > duration + 0.1:
         raise ValueError("Source too short")
-    found, obj = request_art(src, rows, draft, duration, call)
+    found, obj = request_art(src, rows, draft, duration, call, visual=adaptive)
     art, proposed = compile_art(draft, track, found, obj)
     keep, review = align(src, rows, draft, track, proposed, call)
     report = {
@@ -262,7 +275,17 @@ def preview(src, rows, out, call, *, adaptive=False):
     (out / "evidence.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf8"
     )
-    render(src, rows, draft, track, art, keep, out, director=call if adaptive else None)
+    render(
+        src,
+        rows,
+        draft,
+        track,
+        art,
+        keep,
+        out,
+        director=call if adaptive else None,
+        details=details,
+    )
 
 
 if __name__ == "__main__":
@@ -280,6 +303,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Send extra shot and diagram contact sheets for selective staging. Control is the fixed diagram version.",
     )
+    parser.add_argument(
+        "--details",
+        action="store_true",
+        help="Enable adaptive staging plus a review of free shots and verified inserts and up to four feature checks.",
+    )
     args = parser.parse_args()
     from backend.services.studio.intelligence import vision_call
 
@@ -288,5 +316,6 @@ if __name__ == "__main__":
         json.loads(args.rows.read_text(encoding="utf8")),
         args.output,
         lambda content: vision_call(content, allow_frame_stepdown=False),
-        adaptive=args.adaptive,
+        adaptive=args.adaptive or args.details,
+        details=args.details,
     )
