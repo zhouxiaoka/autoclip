@@ -178,6 +178,124 @@ def _draw(canvas, graphic: Graphic, accent: str, cx, cy, size, t):
                 text(0.208, y, label.upper(), 0.12, 0.465)
 
 
+def _field(frame, move, dt, left):
+    """Time-parametric filaments and travelling highlights in an isolated side band."""
+    from PIL import Image, ImageColor, ImageDraw, ImageFilter
+
+    w, h = frame.size
+    fade = _ease(dt / 0.55) * _ease(left / 0.6)
+    if not fade:
+        return frame
+    side = move.side == "right"
+    width = round(w * 0.37)
+    scale = 2
+    size = width * scale, round(min(0.64 * h, 0.98 * w)) * scale
+    sw, sh = size
+    layer = Image.new("L", size)
+    g = ImageDraw.Draw(layer)
+
+    def point(x, y):
+        return round(sw * (1 - x if side else x)), round(sh * y)
+
+    def dot(x, y, r, v):
+        x, y = point(x, y)
+        r = max(1, round(sw * r))
+        g.ellipse((x - r, y - r, x + r, y + r), fill=v)
+
+    if move.action == "pulse":
+        for j in range(5):
+            t = (dt * 0.55 - j * 0.20) % 1
+            x, y = point(0.49, 0.5)
+            r = round(min(sw, sh) * 0.44 * t)
+            g.ellipse(
+                (x - r, y - r, x + r, y + r),
+                outline=int(245 * (1 - t) ** 1.4),
+                width=max(1, sw // 200),
+            )
+        dot(0.49, 0.5, 0.015, 250)
+    elif move.action == "diverge":
+        # Each generation sprouts only after its parent reaches the junction.
+        def branch(x, y, theta, length, level, seed):
+            u = _ease((dt - 0.18 - 0.47 * level - 0.12 * sin(seed) ** 2) / 0.59)
+            if u <= 0:
+                return
+            angle = theta + 0.045 * sin(dt * 1.4 + seed)
+            dx, dy = length * cos(angle), length * sin(angle)
+            path = []
+            for j in range(25):
+                a = u * j / 24
+                bend = 0.082 * sin(math.pi * a) * sin(seed)
+                path.append(point(x + dx * a - dy * bend, y + dy * a + dx * bend))
+            g.line(
+                path,
+                fill=230 - level * 19,
+                width=max(2, round(sw * (0.009 - 0.0016 * level))),
+            )
+            r = (0.019 - 0.002 * level) * u
+            dot(x + dx * u, y + dy * u, r * (1 + 0.22 * cos(seed + dt * 4)), 255)
+            if level < 4 and u > 0.98:
+                for sign in (-1, 1):
+                    branch(
+                        x + dx,
+                        y + dy,
+                        angle + sign * (0.6 - 0.06 * level),
+                        length * 0.77,
+                        level + 1,
+                        seed * 2 + sign * 0.7,
+                    )
+
+        dot(0.09, 0.52, 0.024, 255)
+        branch(0.09, 0.52, -0.05, 0.24, 0, 2.0)
+    else:
+        phase = _ease(dt / 3)
+        for j in range(29):
+            k = (j - 14) / 14
+
+            def curve(u, k=k):
+                braid = sin(math.pi * u)
+                y = (
+                    0.5
+                    + k * 0.44 * (1 - u) ** 1.7
+                    + braid
+                    * (
+                        0.13 * sin(5 * u + dt * 0.85 + k * 1.3)
+                        + 0.045 * cos(k * 5 + dt)
+                    )
+                )
+                x = 0.04 + 0.78 * u
+                return x, y
+
+            pts = [point(*curve(i / 90)) for i in range(91)]
+            g.line(pts, fill=90 if j % 4 else 157, width=max(1, sw // 550))
+            u = (j * 0.618 + dt * (0.31 + 0.04 * cos(j)) + 0.24 * phase) % 1
+            for i in range(10):
+                v = u + (-0.008 * i)
+                if 0 < v < 1:
+                    dot(*curve(v), 0.0035, 240 - 15 * i)
+            dot(*curve(u), 0.007 if j % 4 else 0.011, 255)
+        x = 0.82
+        dot(x, 0.5, 0.023 + 0.005 * sin(dt * 5), 255)
+    small = layer.resize((width, size[1] // scale), Image.Resampling.LANCZOS)
+    from PIL import ImageChops
+
+    glow = ImageChops.add(
+        small, small.filter(ImageFilter.GaussianBlur(max(1, width * 0.016)))
+    )
+    glow = ImageChops.add(
+        glow, small.filter(ImageFilter.GaussianBlur(max(1, width * 0.06)))
+    )
+    box = (w - width if side else 0, round(h * 0.45 - small.height / 2))
+    rect = (*box, box[0] + width, box[1] + small.height)
+    base = frame.crop(rect)
+    light = Image.new("RGB", base.size, ImageColor.getrgb(move.color))
+    halo = ImageChops.screen(
+        base, Image.composite(light, Image.new("RGB", base.size), glow)
+    )
+    result = frame.copy()
+    result.paste(Image.blend(base, halo, fade), box)
+    return result
+
+
 def frame_at(direction: Direction, frame, t: float):
     """Map an RGB Pillow frame at clip time to its directed frame at the same time."""
     from PIL import Image
@@ -190,6 +308,8 @@ def frame_at(direction: Direction, frame, t: float):
         return frame
     dt = t - move.start
     left = move.end - t
+    if move.action in ("converge", "diverge", "pulse"):
+        return _field(frame, move, dt, left)
     if move.graphic is None:
         if not move.focus:
             return frame
@@ -199,6 +319,12 @@ def frame_at(direction: Direction, frame, t: float):
             * _ease(dt / ((move.end - move.start) * 0.61))
             * _ease(left / ((move.end - move.start) * 0.39))
         )
+        if move.action in ("push", "pull"):
+            length = move.end - move.start
+            peak = 0.72 if move.action == "push" else 0.28
+            zoom = (
+                0.14 * _ease(dt / (length * peak)) * _ease(left / (length * (1 - peak)))
+            )
         return frame.resize(
             (w, h),
             Image.Resampling.BICUBIC,
@@ -220,7 +346,7 @@ def frame_at(direction: Direction, frame, t: float):
     _draw(
         out,
         move.graphic,
-        direction.accent,
+        move.color or direction.accent,
         w * gx,
         h * gy,
         size * (0.86 + 0.14 * mix),

@@ -19,7 +19,15 @@ from backend.services.studio.templates.cloner_parts.style_document import StyleD
 from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
 
-def render(src: Path, draft: Draft, style: StyleDocument, output: Path, words=None):
+def render(
+    src: Path,
+    draft: Draft,
+    style: StyleDocument,
+    output: Path,
+    words=None,
+    *,
+    vision=False,
+):
     import cv2
     from PIL import Image
 
@@ -36,7 +44,23 @@ def render(src: Path, draft: Draft, style: StyleDocument, output: Path, words=No
     plan = prepare_motion(**context)
     duration = plan.document.duration_ms / 1000
     shots = scan_plate(src, duration)
-    direction = direct(plan, shots=shots, word_times=words, **context)
+    if vision:
+        from backend.services.studio.automotion.visual_director import (
+            sample_frames,
+            visual_direction,
+        )
+        from backend.services.studio.intelligence import vision_call
+
+        direction = visual_direction(
+            plan,
+            shots=shots,
+            word_times=words,
+            frames=sample_frames(src, duration),
+            call=lambda content: vision_call(content, allow_frame_stepdown=False),
+            **context,
+        )
+    else:
+        direction = direct(plan, shots=shots, word_times=words, **context)
     output.mkdir(parents=True, exist_ok=False)
     (output / "direction.json").write_text(
         json.dumps(asdict(direction), ensure_ascii=False, indent=2), encoding="utf-8"
@@ -120,6 +144,11 @@ if __name__ == "__main__":
     for arg in ("plate", "draft", "style", "output"):
         parser.add_argument(arg, type=Path)
     parser.add_argument("--words", type=Path)
+    parser.add_argument(
+        "--vision",
+        action="store_true",
+        help="Send six JPEG frames and transcript to configured vision service. May incur charges.",
+    )
     args = parser.parse_args()
     timings = None
     if args.words:
@@ -133,4 +162,5 @@ if __name__ == "__main__":
         StyleDocument.model_validate_json(args.style.read_bytes()),
         args.output,
         timings,
+        vision=args.vision,
     )

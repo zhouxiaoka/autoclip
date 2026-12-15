@@ -104,3 +104,17 @@ screen-content detection, speaker attribution or automatic verification of ASR.
 Scene detection is approximate. Embedded graphics can become too small and
 coarse or mistranscribed cues can suppress a drawing or change its meaning.
 Review source and output together. No new paid service or desktop switch is used.
+
+### Opt-in multimodal direction experiment
+
+Run `python -m scripts.preview_direction plate.mp4 draft.json style.json new_output_dir --vision`
+on a clean constant-frame-rate edit aligned to the draft. Use only material approved for
+the configured vision provider. This flag sends six sampled JPEGs and timed cue text
+to that provider and may incur charges. Omit it for local direction. Desktop export
+does not enable this experiment. A failed request or invalid response fails the preview.
+
+The model can abstain or propose up to two cue-bound moves. Local code renders
+convergence, branching, pulses, camera moves or an existing evidence-backed diagram.
+It checks shot boundaries and reserved intervals and can discard suggestions, e.g.
+a push without a stable focus. Face position alone cannot guarantee clearance of
+hands or props. Review the rendered frames before using a result.

@@ -34,6 +34,9 @@ class Move:
     cue_index: int
     graphic: Graphic | None
     focus: tuple[float, float] | None
+    action: str = "auto"
+    side: str = "inset"
+    color: str | None = None
 
 
 @dataclass(frozen=True)
