@@ -8,11 +8,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from ingest_app_feedback import (  # noqa: E402
+    current_app_version,
     fetch_events,
+    is_meaningful_feedback_text,
+    is_stale_version,
     known_ids_in,
     plan_posts,
     public_body,
 )
+
+
+def _current_version_str() -> str:
+    ver = current_app_version()
+    return ".".join(str(part) for part in ver) if ver else "1.7.6"
 
 
 def event(**overrides):
@@ -23,7 +31,7 @@ def event(**overrides):
         "text": "进度停在分析中",
         "source": "failure",
         "stage": "ANALYZE",
-        "app_version": "1.3.1",
+        "app_version": _current_version_str(),
         "os": "windows",
         "arch": "x64",
         "llm_provider": "ollama",
@@ -177,6 +185,131 @@ def test_posthog_query_retries_503_and_429_but_not_other_client_errors() -> None
     assert "nope" in failed["note"]
 
 
+def test_stale_versions_are_skipped_and_counted() -> None:
+    cur = (1, 7, 6)
+    assert is_stale_version("1.6.9", cur) is True
+    assert is_stale_version("1.6.0", cur) is True
+    assert is_stale_version("1.7.3", cur) is True
+    assert is_stale_version("1.7.4", cur) is False
+    assert is_stale_version("1.7.6", cur) is False
+    assert is_stale_version("v1.7.7", cur) is False
+    assert is_stale_version("1.8.0", cur) is False
+    assert is_stale_version("", cur) is False
+
+    stats: dict[str, int] = {}
+    posts = plan_posts(
+        [
+            event(feedback_id="11111111-1111-4111-8111-000000000001", app_version="1.6.8", text="旧版本报错记录"),
+            event(feedback_id="11111111-1111-4111-8111-000000000002", app_version="1.7.3", text="落后三个补丁版本"),
+            event(feedback_id="11111111-1111-4111-8111-000000000003", app_version="1.7.4", text="落后两个补丁版本应保留"),
+            event(feedback_id="11111111-1111-4111-8111-000000000004", app_version="1.7.6", text="当前版本真实故障"),
+            event(feedback_id="11111111-1111-4111-8111-000000000005", app_version="", text="未带版本号的故障"),
+        ],
+        set(),
+        current_version=cur,
+        stats=stats,
+    )
+    assert [p["feedback_id"] for p in posts] == [
+        "11111111-1111-4111-8111-000000000003",
+        "11111111-1111-4111-8111-000000000004",
+        "11111111-1111-4111-8111-000000000005",
+    ]
+    assert stats["skipped_stale_version"] == 2
+
+
+def test_output_card_feedback_routes_to_discussions_not_bug_issues() -> None:
+    posts = plan_posts(
+        [
+            event(
+                timestamp="2026-09-21T00:00:01Z",
+                feedback_id="22222222-2222-4222-8222-000000000001",
+                category="bug",
+                source="output_card",
+                stage="output_card",
+                text="[template=clean] tags=bad_selection 片段选得不好",
+            ),
+            event(
+                timestamp="2026-09-21T00:00:02Z",
+                feedback_id="22222222-2222-4222-8222-000000000002",
+                category="idea",
+                source="output_card",
+                stage="output_card",
+                text="[template=clean] 希望字幕颜色可以自定义",
+            ),
+            event(
+                timestamp="2026-09-21T00:00:03Z",
+                feedback_id="22222222-2222-4222-8222-000000000003",
+                category="bug",
+                source="failure",
+                stage="RENDER",
+                text="渲染导出时直接报错退出",
+            ),
+            event(
+                timestamp="2026-09-21T00:00:04Z",
+                feedback_id="22222222-2222-4222-8222-000000000004",
+                category="bug",
+                source="settings",
+                stage="",
+                text="设置页面保存密钥没有反应",
+            ),
+        ],
+        set(),
+    )
+    assert [(p["kind"], p.get("category")) for p in posts] == [
+        ("discussion", "Q&A"),
+        ("discussion", "Ideas"),
+        ("issue", None),
+        ("issue", None),
+    ]
+
+
+def test_meaningless_or_gibberish_short_text_is_filtered() -> None:
+    for noisy in [
+        "test",
+        "hello",
+        "12345",
+        "12345678",
+        "aaaaaa",
+        "ababab",
+        "asdfghjkl",
+        "qwerty",
+        "test123",
+        "!!!!????",
+        "啊啊啊啊",
+    ]:
+        assert is_meaningful_feedback_text(noisy) is False, f"expected noise to be filtered: {noisy!r}"
+
+    for valid in [
+        "生成不出",
+        "字幕修改",
+        "Mac 闪退",
+        "[template=clean] tags=bad_selection",
+        "export failed with error 500",
+        "Не работает экспорт",
+        "자막 수정",
+        "لا يعمل التصدير",
+        "ส่งออกวิดีโอไม่ได้",
+    ]:
+        assert is_meaningful_feedback_text(valid) is True, f"expected valid feedback to pass: {valid!r}"
+
+    stats: dict[str, int] = {}
+    posts = plan_posts(
+        [
+            event(feedback_id="33333333-3333-4333-8333-000000000001", text="asdfghjkl"),
+            event(feedback_id="33333333-3333-4333-8333-000000000002", text="12345"),
+            event(feedback_id="33333333-3333-4333-8333-000000000003", text="生成不出"),
+            event(feedback_id="33333333-3333-4333-8333-000000000004", text="字幕修改"),
+        ],
+        set(),
+        stats=stats,
+    )
+    assert [p["feedback_id"] for p in posts] == [
+        "33333333-3333-4333-8333-000000000003",
+        "33333333-3333-4333-8333-000000000004",
+    ]
+    assert stats["skipped_invalid_or_noise"] == 2
+
+
 if __name__ == "__main__":
     test_bug_becomes_issue_without_email_or_secret()
     test_ideas_and_questions_go_to_discussions()
@@ -185,4 +318,7 @@ if __name__ == "__main__":
     test_public_body_has_no_contact_field()
     test_error_code_and_transcription_context_survive_ingest()
     test_posthog_query_retries_503_and_429_but_not_other_client_errors()
+    test_stale_versions_are_skipped_and_counted()
+    test_output_card_feedback_routes_to_discussions_not_bug_issues()
+    test_meaningless_or_gibberish_short_text_is_filtered()
     print("ok")

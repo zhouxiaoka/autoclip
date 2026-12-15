@@ -21,6 +21,7 @@ import re
 import sys
 import tempfile
 import time
+import tomllib
 import urllib.error
 import urllib.request
 from typing import Any
@@ -29,11 +30,22 @@ REPO = os.environ.get("AUTOCLIP_REPO", "zhouxiaoka/autoclip")
 POSTHOG_HOST = os.environ.get("POSTHOG_HOST", "https://us.posthog.com").rstrip("/")
 DEFAULT_PROJECT_ID = "450605"
 MAX_PER_RUN = 20
+MAX_PATCH_LAG = 2
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 from backend.core.failure_codes import error_code_pattern
 ERROR_CODE_RE = error_code_pattern()
+SEMVER_RE = re.compile(r"^\s*v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$")
+CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]")
+_NOISE_PLACEHOLDERS = frozenset({
+    "test", "testing", "testtest", "test123", "test1234",
+    "asdf", "asdfg", "asdfgh", "asdfghj", "asdfghjk", "asdfghjkl",
+    "qwerty", "qwertyu", "qwertyui", "qwertyuiop",
+    "zxcvbn", "zxcvbnm", "qazwsx", "qazwsxedc",
+    "abcdef", "abcdefg", "abcdefgh",
+    "nothing", "nobody", "nullnull", "none",
+})
 UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
     re.I,
@@ -55,6 +67,68 @@ def scrub(value: Any, limit: int) -> str:
     return text[:limit]
 
 
+def parse_semver(value: str | None) -> tuple[int, int, int] | None:
+    if not value:
+        return None
+    match = SEMVER_RE.match(str(value).strip())
+    if not match:
+        return None
+    return (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+
+
+def current_app_version() -> tuple[int, int, int] | None:
+    pyproject = os.path.join(_ROOT, "pyproject.toml")
+    try:
+        with open(pyproject, "rb") as handle:
+            data = tomllib.load(handle)
+        return parse_semver((data.get("project") or {}).get("version"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def is_stale_version(
+    version: str | None,
+    current: tuple[int, int, int] | None = None,
+    *,
+    max_patch_lag: int = MAX_PATCH_LAG,
+) -> bool:
+    """Return True when feedback version is older than current minor or > max_patch_lag patches behind."""
+    cur = current if current is not None else current_app_version()
+    if cur is None:
+        return False
+    parsed = parse_semver(version)
+    if parsed is None:
+        return False
+    cur_major, cur_minor, cur_patch = cur
+    major, minor, patch = parsed
+    if (major, minor) < (cur_major, cur_minor):
+        return True
+    return (major, minor) == (cur_major, cur_minor) and patch < cur_patch - max_patch_lag
+
+
+def is_meaningful_feedback_text(text: str) -> bool:
+    """Filter out obvious gibberish, short placeholders, and single-char spam across all supported scripts."""
+    cleaned = (text or "").strip()
+    if len(cleaned) < 4:
+        return False
+    cjk_chars = CJK_RE.findall(cleaned)
+    alnum_chars = [ch for ch in cleaned if ch.isalnum()]
+    non_cjk_alnum = [ch for ch in alnum_chars if not CJK_RE.match(ch)]
+    if len(cjk_chars) >= 4:
+        return not (len(set(cjk_chars)) == 1 and not non_cjk_alnum)
+    if len(cjk_chars) >= 2 and len(cjk_chars) + len(non_cjk_alnum) >= 5:
+        return not (len(set(cjk_chars)) == 1 and len({c.lower() for c in non_cjk_alnum}) <= 1)
+    if len(alnum_chars) < 6:
+        return False
+    alnum_only = "".join(alnum_chars)
+    if alnum_only.isdigit():
+        return False
+    lowered = alnum_only.lower()
+    if len(set(lowered)) <= 2:
+        return False
+    return lowered not in _NOISE_PLACEHOLDERS
+
+
 def normalize_event(raw: dict[str, Any]) -> dict[str, str] | None:
     feedback_id = scrub(raw.get("feedback_id"), 80).lower()
     if not UUID_RE.match(feedback_id):
@@ -63,7 +137,7 @@ def normalize_event(raw: dict[str, Any]) -> dict[str, str] | None:
     if category not in {"bug", "idea", "other"}:
         return None
     text = scrub(raw.get("text"), 2000)
-    if len(text) < 4:
+    if not is_meaningful_feedback_text(text):
         return None
     error_code = scrub(raw.get("error_code"), 80)
     transcription_provider = scrub(raw.get("transcription_provider"), 40)
@@ -122,7 +196,9 @@ def public_body(item: dict[str, str]) -> str:
     return "\n".join(lines)
 
 
-def route(category: str) -> dict[str, Any]:
+def route(category: str, *, stage: str = "") -> dict[str, Any]:
+    if stage.strip().lower() == "output_card":
+        return {"kind": "discussion", "category": "Ideas" if category == "idea" else "Q&A"}
     if category == "bug":
         return {"kind": "issue", "labels": ["bug", "needs-triage", "from-app"]}
     if category == "idea":
@@ -130,16 +206,35 @@ def route(category: str) -> dict[str, Any]:
     return {"kind": "discussion", "category": "Q&A"}
 
 
-def plan_posts(events: list[dict[str, Any]], known_ids: set[str], *, limit: int = MAX_PER_RUN) -> list[dict[str, Any]]:
+def plan_posts(
+    events: list[dict[str, Any]],
+    known_ids: set[str],
+    *,
+    limit: int = MAX_PER_RUN,
+    current_version: tuple[int, int, int] | None = None,
+    stats: dict[str, int] | None = None,
+) -> list[dict[str, Any]]:
     ordered = sorted(events, key=lambda row: str(row.get("timestamp") or row.get("time") or ""))
     seen = {item.lower() for item in known_ids}
+    cur_ver = current_version if current_version is not None else current_app_version()
+    counters = stats if stats is not None else {}
+    counters.setdefault("skipped_invalid_or_noise", 0)
+    counters.setdefault("skipped_duplicate", 0)
+    counters.setdefault("skipped_stale_version", 0)
     posts: list[dict[str, Any]] = []
     for raw in ordered:
         item = normalize_event(raw)
-        if item is None or item["feedback_id"] in seen:
+        if item is None:
+            counters["skipped_invalid_or_noise"] += 1
+            continue
+        if item["feedback_id"] in seen:
+            counters["skipped_duplicate"] += 1
+            continue
+        if is_stale_version(item["version"], cur_ver):
+            counters["skipped_stale_version"] += 1
             continue
         seen.add(item["feedback_id"])
-        dest = route(item["category"])
+        dest = route(item["category"], stage=item["stage"])
         posts.append({
             **dest,
             "feedback_id": item["feedback_id"],
@@ -376,7 +471,15 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # noqa: BLE001
         print(f"读取已有反馈编号失败：{exc}", file=sys.stderr)
         return 1
-    posts = plan_posts(loaded["items"], known)
+    stats: dict[str, int] = {}
+    posts = plan_posts(loaded["items"], known, stats=stats)
+    if any(stats.values()):
+        print(
+            f"过滤统计：陈旧版本跳过 {stats['skipped_stale_version']} 条，"
+            f"无效/乱码跳过 {stats['skipped_invalid_or_noise']} 条，"
+            f"重复跳过 {stats['skipped_duplicate']} 条。",
+            file=sys.stderr,
+        )
     if args.dry_run:
         preview = [{"kind": p["kind"], "title": p["title"], "feedback_id": p["feedback_id"]} for p in posts]
         print(json.dumps(preview, ensure_ascii=False, indent=2))
