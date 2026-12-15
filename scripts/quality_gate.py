@@ -130,8 +130,8 @@ def checks(
         ],
         'backend': backend_checks,
         'diagnostics': [
-            ('diagnostics_types', [npm, 'run', 'typecheck'], ROOT / 'services/diagnostics-api'),
-            ('diagnostics_tests', [npm, 'test'], ROOT / 'services/diagnostics-api'),
+            ('diagnostics_types', [npm, 'run', 'typecheck'], ROOT / 'packaging/services/diagnostics-api'),
+            ('diagnostics_tests', [npm, 'test'], ROOT / 'packaging/services/diagnostics-api'),
         ],
         'frontend': [
             (f'frontend_{name}', [npm, 'run', name], ROOT / 'frontend')

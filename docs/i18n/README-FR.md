@@ -43,7 +43,7 @@ L’app est gratuite ; les modèles cloud sont facturés à l’usage. Ajustez d
 
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
-**[La dernière version](https://github.com/zhouxiaoka/autoclip/releases/latest)** est celle qu’affiche `autoclip --version`, pour bureau, CLI et MCP. Le [journal des changements](../../CHANGELOG.md) couvre production automatique, pagination des sous-titres, cadrage et file des vidéos longues. Mettez les anciennes versions à jour.
+**[La dernière version](https://github.com/zhouxiaoka/autoclip/releases/latest)** est celle qu’affiche `autoclip --version`, pour bureau, CLI et MCP. Le [journal des changements](../CHANGELOG.md) couvre production automatique, pagination des sous-titres, cadrage et file des vidéos longues. Mettez les anciennes versions à jour.
 
 ## Vrais clips
 
@@ -229,7 +229,7 @@ Coupe et rendu restent sur votre ordinateur. L’analyse cloud envoie les sous-t
 3. **Lien et plateforme.** Essayez une interview ou un podcast sous-titré et choisissez le format vertical. Sinon, préparez Whisper / SenseVoice ou configurez la transcription cloud dans Réglages.
 4. **Vérifiez et enregistrez.** Contrôlez sous-titres, cadrage et contenu, puis téléchargez le kit ou liez un compte pour publier. Générez les alternatives au besoin.
 
-Intel Mac / Linux peuvent utiliser Docker ou CLI. **macOS (Apple Silicon)** est signé avec Apple Developer ID et notarisé par Apple — glissez l’application dans Applications et double-cliquez pour l’ouvrir directement. L’installateur **Windows x64** n’est pas encore signé ([#119](https://github.com/zhouxiaoka/autoclip/issues/119)), ce qui peut déclencher Windows SmartScreen (**Informations complémentaires → Exécuter quand même**) ou un avertissement antivirus ; chaque paquet est compilé publiquement via GitHub Actions (`Desktop Build`) et inclut `build-provenance.json` pour vérifier le SHA-256 (voir la [politique de signature](../../CODE_SIGNING.md)). Voir le [guide d’installation](../USER_INSTALLATION_GUIDE.en.md) et la [dernière Release](https://github.com/zhouxiaoka/autoclip/releases/latest) pour les prérequis, le premier lancement et le périmètre validé.
+Intel Mac / Linux peuvent utiliser Docker ou CLI. **macOS (Apple Silicon)** est signé avec Apple Developer ID et notarisé par Apple — glissez l’application dans Applications et double-cliquez pour l’ouvrir directement. L’installateur **Windows x64** n’est pas encore signé ([#119](https://github.com/zhouxiaoka/autoclip/issues/119)), ce qui peut déclencher Windows SmartScreen (**Informations complémentaires → Exécuter quand même**) ou un avertissement antivirus ; chaque paquet est compilé publiquement via GitHub Actions (`Desktop Build`) et inclut `build-provenance.json` pour vérifier le SHA-256 (voir la [politique de signature](../CODE_SIGNING.md)). Voir le [guide d’installation](../USER_INSTALLATION_GUIDE.en.md) et la [dernière Release](https://github.com/zhouxiaoka/autoclip/releases/latest) pour les prérequis, le premier lancement et le périmètre validé.
 
 [Guide d’installation](../USER_INSTALLATION_GUIDE.en.md) · [Dépannage](../FAQ.en.md)
 
@@ -421,9 +421,9 @@ Vérifiez transcription, modèle, FFmpeg, disque et règles de plateforme. YouTu
 | Installer et premiers clips | [Installation](../USER_INSTALLATION_GUIDE.en.md) |
 | Héberger et automatiser | [Docker](../DOCKER.en.md) · [CLI / MCP](../CLI_AND_MCP.md) (chinois) · [Agent skill](../../skills/autoclip/SKILL.md) (chinois) · [OpenCode](../OPENCODE.en.md) |
 | Modèles et pannes | [Modèles](../MULTI_LLM_PROVIDER_GUIDE.md) (chinois) · [FAQ](../FAQ.en.md) |
-| Versions, feuille de route, confidentialité | [Journal](../../CHANGELOG.md) · [Feuille de route](../ROADMAP.md) (chinois) · [Tableau](../COMMUNITY_BOARD.md) (chinois) · [Confidentialité](../PRIVACY.en.md) |
+| Versions, feuille de route, confidentialité | [Journal](../CHANGELOG.md) · [Feuille de route](../ROADMAP.md) (chinois) · [Tableau](../COMMUNITY_BOARD.md) (chinois) · [Confidentialité](../PRIVACY.en.md) |
 | Recherche | [Note de recherche n° 1](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |
-| Contribuer et traduire | [Contribuer](../../CONTRIBUTING.md) (chinois) · [Traductions](../i18n.md) (chinois) |
+| Contribuer et traduire | [Contribuer](../../.github/CONTRIBUTING.md) (chinois) · [Traductions](../i18n.md) (chinois) |
 
 ## Contribuer
 

@@ -1,4 +1,4 @@
-import allowlist from '../../../backend/services/diagnostics/allowlist.json' with { type: 'json' }
+import allowlist from '../../../../backend/services/diagnostics/allowlist.json' with { type: 'json' }
 
 const SECRET = /sk-|bearer\s|api[_-]?key\s*[:=]|authorization\s*[:=]|password\s*[:=]|\/Users\/|\\Users\\|https?:\/\/\S+\?/i
 const SECRET_PARTS = new Set([

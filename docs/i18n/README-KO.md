@@ -43,7 +43,7 @@
 
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
-**[최신 정식 릴리스](https://github.com/zhouxiaoka/autoclip/releases/latest)**. 버전은 `autoclip --version`이 보여 주는 값입니다. 데스크톱·CLI·MCP를 함께 업데이트했습니다. 자동 제작, 자막 페이지 분할, 인물 구도, 긴 영상 대기열 수정은 [변경 기록](../../CHANGELOG.md)을 확인하고 이전 버전에서 업그레이드하세요.
+**[최신 정식 릴리스](https://github.com/zhouxiaoka/autoclip/releases/latest)**. 버전은 `autoclip --version`이 보여 주는 값입니다. 데스크톱·CLI·MCP를 함께 업데이트했습니다. 자동 제작, 자막 페이지 분할, 인물 구도, 긴 영상 대기열 수정은 [변경 기록](../CHANGELOG.md)을 확인하고 이전 버전에서 업그레이드하세요.
 
 ## 실제 완성 클립
 
@@ -229,7 +229,7 @@
 3. **링크와 플랫폼 선택.** 자막이 있는 인터뷰나 팟캐스트로 시작하고 세로 레이아웃을 고르세요. 자막이 없으면 설정에서 Whisper / SenseVoice를 준비하거나 클라우드 전사를 설정하세요.
 4. **확인 후 저장.** 자막·구도·내용의 완결성을 확인하고 게시 패키지를 저장하거나 계정을 연결해 게시하세요. 더 필요하면 대체 후보를 제작하세요.
 
-Intel Mac / Linux는 Docker 또는 CLI를 이용할 수 있습니다. **macOS(Apple Silicon)** 빌드는 Apple Developer ID 서명 및 Apple 공증을 완료하여 응용 프로그램 폴더로 드래그한 뒤 바로 더블클릭으로 실행할 수 있습니다. **Windows x64** 설치 파일은 현재 미서명 상태여서([#119](https://github.com/zhouxiaoka/autoclip/issues/119)) Windows SmartScreen(**추가 정보 → 실행**)이나 백신 경고가 뜰 수 있습니다. 모든 패키지는 공개 GitHub Actions(`Desktop Build`)로 빌드되며 Release의 `build-provenance.json`에서 SHA-256을 검증할 수 있습니다([코드 서명 정책](../../CODE_SIGNING.md)). 요구 사항, 첫 실행 안내, 검증 범위는 [설치 가이드](../USER_INSTALLATION_GUIDE.en.md)와 [최신 Release](https://github.com/zhouxiaoka/autoclip/releases/latest)를 참고하세요.
+Intel Mac / Linux는 Docker 또는 CLI를 이용할 수 있습니다. **macOS(Apple Silicon)** 빌드는 Apple Developer ID 서명 및 Apple 공증을 완료하여 응용 프로그램 폴더로 드래그한 뒤 바로 더블클릭으로 실행할 수 있습니다. **Windows x64** 설치 파일은 현재 미서명 상태여서([#119](https://github.com/zhouxiaoka/autoclip/issues/119)) Windows SmartScreen(**추가 정보 → 실행**)이나 백신 경고가 뜰 수 있습니다. 모든 패키지는 공개 GitHub Actions(`Desktop Build`)로 빌드되며 Release의 `build-provenance.json`에서 SHA-256을 검증할 수 있습니다([코드 서명 정책](../CODE_SIGNING.md)). 요구 사항, 첫 실행 안내, 검증 범위는 [설치 가이드](../USER_INSTALLATION_GUIDE.en.md)와 [최신 Release](https://github.com/zhouxiaoka/autoclip/releases/latest)를 참고하세요.
 
 [설치 가이드](../USER_INSTALLATION_GUIDE.en.md) · [문제 해결](../FAQ.en.md)
 
@@ -421,9 +421,9 @@ AutoClip의 엔지니어링, CI 보안, 문서화 및 다국어 현지화를 지
 | 설치와 첫 클립 | [설치](../USER_INSTALLATION_GUIDE.en.md) |
 | 자체 운영과 자동화 | [Docker](../DOCKER.en.md) · [CLI / MCP](../CLI_AND_MCP.md)(중국어) · [Agent skill](../../skills/autoclip/SKILL.md)(중국어) · [OpenCode](../OPENCODE.en.md) |
 | 모델과 장애 | [모델 설정](../MULTI_LLM_PROVIDER_GUIDE.md)(중국어) · [FAQ](../FAQ.en.md) |
-| 버전·로드맵·개인정보 | [변경 기록](../../CHANGELOG.md) · [로드맵](../ROADMAP.md)(중국어) · [커뮤니티 보드](../COMMUNITY_BOARD.md)(중국어) · [개인정보](../PRIVACY.en.md) |
+| 버전·로드맵·개인정보 | [변경 기록](../CHANGELOG.md) · [로드맵](../ROADMAP.md)(중국어) · [커뮤니티 보드](../COMMUNITY_BOARD.md)(중국어) · [개인정보](../PRIVACY.en.md) |
 | 연구 | [연구 노트 #1](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |
-| 개발과 번역 | [기여](../../CONTRIBUTING.md)(중국어) · [번역 관리](../i18n.md)(중국어) |
+| 개발과 번역 | [기여](../../.github/CONTRIBUTING.md)(중국어) · [번역 관리](../i18n.md)(중국어) |
 
 ## 참여
 

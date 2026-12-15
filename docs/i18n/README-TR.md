@@ -43,7 +43,7 @@ Uygulama ücretsizdir; bulut modeller kullanıma göre ücretlendirilir. Ayarlam
 
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
-**[En son sürüm](https://github.com/zhouxiaoka/autoclip/releases/latest)**, `autoclip --version` çıktısında görünen sürümdür; masaüstü, CLI ve MCP birlikte güncellenir. Hızlı çıktı, altyazı sayfalama, konuşmacı kadrajı ve uzun video kuyruğu düzeltmeleri için [değişiklik günlüğüne](../../CHANGELOG.md) bakın. Eski kurulumları lütfen güncelleyin.
+**[En son sürüm](https://github.com/zhouxiaoka/autoclip/releases/latest)**, `autoclip --version` çıktısında görünen sürümdür; masaüstü, CLI ve MCP birlikte güncellenir. Hızlı çıktı, altyazı sayfalama, konuşmacı kadrajı ve uzun video kuyruğu düzeltmeleri için [değişiklik günlüğüne](../CHANGELOG.md) bakın. Eski kurulumları lütfen güncelleyin.
 
 ## Gerçek örnekler
 
@@ -226,7 +226,7 @@ Kesme ve render işlemleri bilgisayarınızda çalışır. Bulut analizi ilgili 
 
 ### Masaüstü
 
-1. **Kurun.** [Releases](https://github.com/zhouxiaoka/autoclip/releases/latest) sayfasından indirin. macOS Apple Silicon: `.dmg` (Apple Developer ID ile imzalı ve Apple onaylıdır — Uygulamalar klasörüne sürükleyip çift tıklayarak doğrudan açın). Windows 10 / 11 x64: `-setup.exe` (Windows x64 henüz imzasızdır; Windows SmartScreen uyarısı çıkarsa **Daha fazla bilgi → Yine de çalıştır** seçeneğini seçin — [Code Signing](../../CODE_SIGNING.md), [#119](https://github.com/zhouxiaoka/autoclip/issues/119)). Python ve FFmpeg pakete dahildir.
+1. **Kurun.** [Releases](https://github.com/zhouxiaoka/autoclip/releases/latest) sayfasından indirin. macOS Apple Silicon: `.dmg` (Apple Developer ID ile imzalı ve Apple onaylıdır — Uygulamalar klasörüne sürükleyip çift tıklayarak doğrudan açın). Windows 10 / 11 x64: `-setup.exe` (Windows x64 henüz imzasızdır; Windows SmartScreen uyarısı çıkarsa **Daha fazla bilgi → Yine de çalıştır** seçeneğini seçin — [Code Signing](../CODE_SIGNING.md), [#119](https://github.com/zhouxiaoka/autoclip/issues/119)). Python ve FFmpeg pakete dahildir.
 2. **Bir model yapılandırın.** Bir sağlayıcı seçip API anahtarınızı girin, kullanılabilir bir analiz modeli seçin, bağlantıyı test edin ve kaydedin. Yerel modeller için önce Ollama / LM Studio'yu başlatıp bir model yükleyin.
 3. **Önce örneğe bakın, sonra kendi videonuzu deneyin.** Ana ekranda hiç proje yokken “用示例项目看看效果” (Örnek projeyi görün) düğmesine tıklayın. API anahtarı gerekmez; örnek yükleyicinin içindedir. Ardından kendi röportajınızı veya podcast'inizi kullanıp bir dikey düzen seçin. Kaynakta altyazı yoksa ya da yerel Whisper kurulmuyor veya çok yavaş kalıyorsa Ayarlar → Varsayılan modeller → “Speech to subtitles” (sesten altyazıya) yolunu açıp Bailian bulut transkripsiyonuna geçin (`qwen-audio-3.1-asr-flash`; saat başına yaklaşık 0,1 yuan, gerçek tutar Alibaba Cloud faturasındadır). Ses buluta yüklenir. İçe aktarma engellenirse “Use cloud transcription instead” (Bunun yerine bulut transkripsiyonu kullan) düğmesine tıklayın. İlk yerel kurulumda yaklaşık 220 MB indirilir; yavaş bir ağda yaklaşık 15 dakika sürer.
 4. **İnceleyin ve indirin.** Altyazıları, kadrajı ve içerik bütünlüğünü kontrol edin; ardından yayın paketini kaydedin veya yayınlamak için bir hesap bağlayın. Daha fazla klip gerekirse isteğe bağlı alternatifleri üretin.
@@ -425,9 +425,9 @@ Başarısız olan aşamayı kontrol edin: altyazı/transkripsiyon, model bağlan
 | Kurulum ve ilk klipler | [Kurulum](../USER_INSTALLATION_GUIDE.en.md) |
 | Kendi sunucunuz ve otomasyon | [Docker](../DOCKER.en.md) · [CLI / MCP](../CLI_AND_MCP.md) (Çince) · [Ajan becerisi](../../skills/autoclip/SKILL.md) (Çince) · [OpenCode](../OPENCODE.en.md) |
 | Modeller ve sorun giderme | [Model kurulumu](../MULTI_LLM_PROVIDER_GUIDE.md) (Çince) · [SSS](../FAQ.en.md) |
-| Sürümler, yol haritası, gizlilik | [Değişiklik günlüğü](../../CHANGELOG.md) · [Yol haritası](../ROADMAP.md) (Çince) · [Topluluk panosu](../COMMUNITY_BOARD.md) (Çince) · [Gizlilik](../PRIVACY.en.md) |
+| Sürümler, yol haritası, gizlilik | [Değişiklik günlüğü](../CHANGELOG.md) · [Yol haritası](../ROADMAP.md) (Çince) · [Topluluk panosu](../COMMUNITY_BOARD.md) (Çince) · [Gizlilik](../PRIVACY.en.md) |
 | Araştırma | [Araştırma notu #1: Etkiyi değil, anı seçin](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |
-| Katkı ve çeviri | [Katkıda bulunma](../../CONTRIBUTING.md) (Çince) · [Çeviri bakımı](../i18n.md) (Çince) |
+| Katkı ve çeviri | [Katkıda bulunma](../../.github/CONTRIBUTING.md) (Çince) · [Çeviri bakımı](../i18n.md) (Çince) |
 
 ## Katkıda bulunun
 
