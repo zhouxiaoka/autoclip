@@ -11,6 +11,20 @@ if __name__ == "__main__":
     parser.add_argument("captions", type=Path)
     parser.add_argument("output", type=Path, help="New directory")
     parser.add_argument(
+        "--review-free",
+        action="store_true",
+        help="Send 24 finished frames, speech and reasons for a model pass that can remove events",
+    )
+    art = parser.add_mutually_exclusive_group()
+    art.add_argument(
+        "--free-design",
+        action="store_true",
+        help="Send 24 camera frames, captions and scene ideas for additional model-designed SVG animation",
+    )
+    art.add_argument(
+        "--free-replay", type=Path, help="Render saved local animation JSON"
+    )
+    art.add_argument(
         "--finish-with-model",
         action="store_true",
         help="Send five rendered frames per scene, nearby speech and design intent for one additional visual review",

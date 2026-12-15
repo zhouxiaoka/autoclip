@@ -322,3 +322,31 @@ scene intervals fixed. It also blends the crop edges into the vertical matte.
 Parts share translation, rotation, scale and opacity keys. Labels remain
 upright. The review sees sampled frames and cannot verify continuous movement
 or detect every conflict with source text.
+
+### Experimental free animation (CLI only)
+
+For a selected 16:9 CFR clip with timed captions, use a camera plan with shots.
+The new path replaces the graphics pass and keeps the camera and dialogue.
+It needs Playwright and locally installed Google Chrome with sandbox support
+for animated events. No remote assets or model-authored scripts run.
+
+```sh
+python -m scripts.automotion_clip input.mp4 cues.json draft --replay camera.json --free-design
+python -m scripts.automotion_clip input.mp4 cues.json repeat --replay draft/plan.json --free-replay draft/free.json
+```
+
+Only the second command is fully offline. Instead of replaying camera JSON,
+`--send-to-model` requests camera direction separately. Even with a local camera
+plan, `--free-design` sends a sheet of 24 portrait frames, captions, shot timing
+and scene ideas to the configured vision model. Allow sufficient output tokens
+for SVG. Optional `--review-free` sends 24 rendered samples, captions and event
+reasons for a second decision when graphics exist. These calls may incur fees.
+The review may remove whole events, including all of them. Replay the reviewed
+version with `approved.json` instead of `free.json`. Inspect the final video for
+timing, semantics and occlusion. Failed validation stops export without silently
+switching templates. Use a new output directory per attempt.
+
+The model supplies SVG geometry and tween values for up to four events (24 s
+combined). Local code reconstructs allowed nodes, drives vendored GSAP with
+the clip clock and composites beneath captions. No object tracking or depth
+masking is implied. Rendering depends on local browser and font versions.

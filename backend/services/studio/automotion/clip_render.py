@@ -71,8 +71,10 @@ def animated_points(path, elapsed, span):
     ]
 
 
-def paint(frame, t, plan, pages, caption_y=1090, projection=None):
+def paint(frame, t, plan, pages, caption_y=1090, projection=None, layer=None):
     im = Image.fromarray(frame)
+    if layer is not None:
+        im.paste(layer, (0, 0), layer)
     for index, s in enumerate(plan.scenes):
         if not s.start <= t < s.end:
             continue
@@ -157,7 +159,7 @@ def paint(frame, t, plan, pages, caption_y=1090, projection=None):
     return im.tobytes()
 
 
-def render(plate, output, plan, cues, ffmpeg="ffmpeg"):
+def render(plate, output, plan, cues, ffmpeg="ffmpeg", *, free_layer=None):
     pages = caption_pages(cues)
     shots = continuous_shots(plan.shots)
     cap = cv2.VideoCapture(str(plate))
@@ -222,7 +224,7 @@ def render(plate, output, plan, cues, ffmpeg="ffmpeg"):
                             shots,
                             i / fps,
                             count / fps,
-                            extend=plan.art is not None,
+                            extend=plan.art is not None or free_layer is not None,
                         )
                     proc.stdin.write(
                         paint(
@@ -232,6 +234,7 @@ def render(plate, output, plan, cues, ffmpeg="ffmpeg"):
                             pages,
                             caption_y,
                             projection,
+                            free_layer(i / fps) if free_layer else None,
                         )
                     )
             if proc.returncode:

@@ -20,10 +20,18 @@ def package(
     send_to_model=False,
     finish_with_model=False,
     replay=None,
+    review_free=False,
+    free_design=False,
+    free_replay=None,
     ffmpeg="ffmpeg",
 ):
     if bool(send_to_model) == bool(replay):
         raise ValueError("Select exactly one of cloud analysis or local replay")
+    free = free_design or free_replay is not None
+    if review_free and not free:
+        raise ValueError("Review requires free animation mode")
+    if (free_design and free_replay is not None) or (free and finish_with_model):
+        raise ValueError("Choose a single animation mode")
     source = source.resolve(strict=True)
     cap = cv2.VideoCapture(str(source))
     try:
@@ -68,6 +76,64 @@ def package(
         raise ValueError("Missing camera direction")
     plan = validate_design(raw, cues, duration)
     (output / "plan.json").write_text(plan.model_dump_json(indent=2), encoding="utf-8")
+    if free:
+        from .free_runtime import overlay
+        from .free_scene import Film
+
+        if not plan.shots:
+            raise ValueError("Free design requires camera shots")
+        if free_design:
+            from backend.services.studio import intelligence
+
+            from .free_director import direct
+
+            data = intelligence.vision_call(
+                direct(source, plan, cues), allow_frame_stepdown=False
+            )
+        else:
+            data = json.loads(free_replay.read_text(encoding="utf8"))
+        film = Film.model_validate(data).check(cues, duration)
+        (output / "free.json").write_text(
+            film.model_dump_json(indent=2), encoding="utf8"
+        )
+        result = output / "clip.mp4"
+
+        def compose(target, design):
+            with overlay(design) as draw:
+                render(
+                    source,
+                    target,
+                    plan.model_copy(update={"scenes": [], "art": None}),
+                    cues,
+                    ffmpeg,
+                    free_layer=draw,
+                )
+
+        if review_free and film.events:
+            from backend.services.studio import intelligence
+
+            from .free_director import review
+            from .free_scene import Review
+
+            first = output / "first.mp4"
+            compose(first, film)
+            decision = Review.model_validate(
+                intelligence.vision_call(
+                    review(first, film, cues), allow_frame_stepdown=False
+                )
+            )
+            film = decision.apply(film)
+            (output / "review.json").write_text(
+                decision.model_dump_json(indent=2), encoding="utf8"
+            )
+            (output / "approved.json").write_text(
+                film.model_dump_json(indent=2), encoding="utf8"
+            )
+            if not decision.drop:
+                first.replace(result)
+                return result
+        compose(result, film)
+        return result
     if plan.shots:
         result = output / "clip.mp4"
         if finish_with_model and plan.scenes:
