@@ -191,63 +191,41 @@ def plan_v11_beats_from_cues(
     if duration_sec < 6.0:
         return ()
 
-    asr_cues = [AsrCue(start=c.start, end=c.end, text=f"{c.text} {c.secondary_text}".strip()) for c in cues]
-    metrics = extract_spoken_metrics(asr_cues)
-
+    # The translation is not another observation. Each explicit figure owns
+    # its spoken interval. Comparable series require an authored chart.
+    metrics = extract_spoken_metrics([
+        AsrCue(start=c.start, end=c.end, text=c.text.strip() or c.secondary_text.strip())
+        for c in cues
+    ])
     beats: list[OverlayBeat] = []
-    if len(metrics) >= 2:
-        # Beat 1: KPI / Spoken Figure highlight (prefer non-calendar-year figures)
-        non_year = [m for m in metrics if not (1900 <= abs(m.numeric_value) <= 2099 and "%" not in m.display_value)]
-        m0 = non_year[0] if non_year else metrics[0]
-        kpi_val, kpi_suffix = _kpi_value_and_suffix(m0.display_value, m0.numeric_value)
-        b1_start = max(0.8, min(duration_sec - 5.0, m0.start))
-        b1_end = min(duration_sec - 0.8, max(b1_start + 5.5, m0.end + 3.5))
+    for metric in sorted(metrics, key=lambda m: m.start):
+        display = metric.display_value
+        if len(display) > 12 or not re.search(r"[%$€£¥a-zA-Z万亿倍元块]", display):
+            continue
+        start = max(0.0, metric.start)
+        end = min(duration_sec - 0.25, start + 5.5, max(start + 3.5, metric.end))
+        if end - start < 3 or (beats and start < beats[-1].end + 1.2):
+            continue
+        value, suffix = _kpi_value_and_suffix(display, metric.numeric_value)
         beats.append(
             OverlayBeat(
-                beat_id="auto_kpi",
+                beat_id="auto_kpi" if not beats else "auto_kpi_2",
                 kind="kpi_counter",
-                start=round(b1_start, 2),
-                end=round(b1_end, 2),
+                start=round(start, 3),
+                end=round(end, 3),
                 kicker="",
-                title=(title or m0.label)[:26],
+                title=(title or metric.label)[:26],
                 payload={
-                    "target_value": kpi_val,
-                    "suffix": kpi_suffix,
-                    "mark_pct": min(100.0, max(18.0, kpi_val if kpi_suffix == "%" else 78.0)),
-                    "note": m0.cue_text[:48],
+                    "target_value": value,
+                    "suffix": suffix,
+                    "spoken_display": display,
+                    "note": metric.cue_text[:48],
                 },
             )
         )
-        # Beat 2: Grounded bar comparison in the second half
-        b2_start = max(b1_end + 1.2, duration_sec * 0.45)
-        b2_end = min(duration_sec - 0.6, max(b2_start + 7.0, duration_sec * 0.88))
-        if b2_end - b2_start >= 4.8:
-            bars = [
-                {
-                    "label": m.display_value[:10],
-                    "value": max(1e-3, abs(m.numeric_value)),
-                    "display": m.display_value,
-                    "highlight": idx == len(metrics[:3]) - 1,
-                    "reveal_at": round(b2_start + 0.6 + idx * 1.4, 2),
-                }
-                for idx, m in enumerate(metrics[:3])
-            ]
-            beats.append(
-                OverlayBeat(
-                    beat_id="auto_bars",
-                    kind="svg_bar_curve",
-                    start=round(b2_start, 2),
-                    end=round(b2_end, 2),
-                    kicker="",
-                    title=(title or "核心数据脉络")[:26],
-                    payload={
-                        "foot_left": "",
-                        "foot_right": " · ".join(m.display_value for m in metrics[:3]),
-                        "bars": bars,
-                    },
-                )
-            )
-    elif cues and duration_sec >= 12.0:
+        if len(beats) == 2:
+            break
+    if not beats and cues and duration_sec >= 12.0:
         # Silence > Slop: NEVER force a generic checklist/ladder card onto pure story or
         # data-free interviews. Emit at most 1 ultra-restrained frameless kinetic_quote
         # ONLY if a strong standalone punchline exists; otherwise let the speaker breathe.

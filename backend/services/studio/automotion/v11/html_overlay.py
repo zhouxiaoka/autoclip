@@ -246,6 +246,12 @@ def _render_beat_inner_html(beat: OverlayBeat) -> str:
         target = float(p.get("target_value", 83))
         suffix = html_lib.escape(str(p.get("suffix", "%")))
         note = html_lib.escape(str(p.get("note", "")))
+        if p.get("spoken_display"):
+            display = html_lib.escape(str(p["spoken_display"]))
+            return (
+                f'<div class="hero-num">{display}</div>'
+                f'<div class="card-note">{note}</div>'
+            )
         mark_pct = float(p.get("mark_pct", min(100.0, max(0.0, target))))
         return (
             f'<div class="hero-num" data-counter-target="{target}" data-counter-suffix="{suffix}">0{suffix}</div>'
@@ -797,7 +803,7 @@ for (const b of BEATS) {{
   if (b.kind === "kpi_counter") {{
     const numEl = el.querySelector(".hero-num");
     const fillEl = el.querySelector(".meter-fill");
-    if (numEl) {{
+    if (numEl && numEl.hasAttribute("data-counter-target")) {{
       const target = parseFloat(numEl.dataset.counterTarget || "83");
       const suffix = numEl.dataset.counterSuffix ?? "";
       const obj = {{ v: 0 }};
