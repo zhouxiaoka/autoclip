@@ -246,10 +246,20 @@ def composite(video, stage, art, t, lines, clips):
                 pos = int((t - start) * 25) * stride
                 if 0 <= pos <= len(data) - stride:
                     video = Image.frombytes("RGB", (720, 404), data[pos : pos + stride])
-                    frame = {"left": 0, "right": 1, "baked": False}
+                    frame = {
+                        "left": 0,
+                        "right": 1,
+                        "baked": False,
+                        "start": a,
+                        "end": b,
+                    }
         elif event["use"] == "diagram":
             amount = smooth(min(t - a, b - t) / 0.38)
             above = event["side"] == "above"
+    if stage.get("photographic") and not frame["baked"]:
+        from .photo import compose
+
+        return compose(video, frame, event, t, lines)
     x, z, top, h = geometry(frame, amount, above)
     src = np.asarray(video)
     # Extend the source's low frequencies beyond the clean plate.
