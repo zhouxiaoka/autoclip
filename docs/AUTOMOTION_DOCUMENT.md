@@ -141,3 +141,20 @@ assess semantic accuracy, fine gestures or overlap with arbitrary screen UI.
 Review the local direction.json and preview.mp4. Empty plans produce only the
 report. Scores include provider-written descriptions and should stay local.
 This CLI experiment does not modify Studio defaults or desktop exports.
+
+### Scene integration and proofing
+
+Add `--proof` to `--compose` to allow one additional vision review. For each retained
+passage (up to eight), the configured provider receives the intent, timing, material,
+peak zoom and one JPEG showing original and composited frames at three times.
+This may incur charges. No review request is sent for empty scores. Use authorized
+footage only. Keep direction.json local. It contains the pre-review score,
+provider comments and final score. Network and invalid-response errors fail the run.
+
+The score supports opaque flat artwork, projected light with spill, surface pigment
+and refractive glass. Depth offsets camera motion relative to the person. Stable
+windows permit zoom up to 1.23. Hard subtitles still veto camera travel. A reviewer
+may replace geometry within the existing passage, adjust gain, placement and travel
+or remove a graphic independently of the camera. Revised passages go through the
+local cut, reservation, focus and visibility checks again. Sparse proofs cannot
+establish temporal smoothness or guarantee that cropping preserves logos.

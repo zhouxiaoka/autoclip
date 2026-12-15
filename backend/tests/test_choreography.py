@@ -158,3 +158,64 @@ def test_lens_pass_is_text_only_and_rechecks_reservations():
     assert result.concept == "keep" and result.passages == [proposal]
     assert not compiled(result, reserved=[(2, 3)]).passages
     assert request_lenses(s, cues, windows, call=None) == s
+
+
+@pytest.mark.parametrize("material", ["pigment", "glass", "light"])
+def test_materials_preserve_foreground_and_respond_to_lighting(material):
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    s = compiled(score(), burned=True)
+    layer = Layer(
+        path=[[-0.4, -0.4], [0.4, -0.4], [0.4, 0.4], [-0.4, 0.4]],
+        width=0,
+        ink="#ac7032",
+        keys=[[1, 0.5, 0.5, 1, 0, 1, 1], [3, 0.5, 0.5, 1, 0, 1, 1]],
+    )
+    p = s.passages[0].model_copy(update={"layers": [layer], "material": material})
+    mask = np.zeros((100, 100), np.float32)
+    mask[:, 65:] = 1
+    renderer = Painter(
+        Score(concept="", passages=[p]), burned=True, segment=lambda _: mask
+    )
+    rgb = np.full((100, 100, 3), 80, dtype=np.uint8)
+    rgb[50:] = 160
+    result = renderer.paint(rgb, 2)[0]
+    assert not np.array_equal(result[30, 40], result[60, 40])
+    assert not np.array_equal(result[30, 40], rgb[30, 40])
+    assert np.array_equal(result[:, 70:], rgb[:, 70:])
+    assert np.array_equal(result[80:], rgb[80:])
+
+
+def test_proof_can_redraw_without_retiming_or_removing_the_lens():
+    from backend.services.studio.automotion.proof import Critique, Revision, revise
+
+    s = score()
+
+    def change(**kw):
+        return revise(s, Critique(edits=[Revision(index=0, reason="clutter", **kw)]))
+
+    assert change(remove=True).passages[0].camera == s.passages[0].camera
+    assert not change(remove=True).passages[0].layers
+    assert not change(remove=True, travel=0).passages
+    layer = s.passages[0].layers[0].model_copy(update={"ink": "#001122"})
+    assert change(replacement=[layer]).passages[0].layers[0].ink == "#001122"
+    assert change(replacement=[layer.model_copy(update={"delay": 1})]) == s
+    assert not compiled(change(travel=1.5), burned=True).passages[0].camera
+    with pytest.raises(ValidationError):
+        change(replacement=[{"script": "external"}])
+    with pytest.raises(ValueError):
+        revise(s, Critique(edits=[Revision(index=4, reason="unknown")]))
+
+
+def test_background_layer_travels_less_than_subject():
+    pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    from backend.services.studio.automotion.choreography import draw
+
+    layer = score().passages[0].layers[0]
+
+    def extent(depth):
+        roi, mask, _ = next(draw(layer, 2.5, 200, 200, parallax=depth))
+        return roi[1].start + np.nonzero(mask)[1].min()
+
+    assert extent(0.15) > extent(0)

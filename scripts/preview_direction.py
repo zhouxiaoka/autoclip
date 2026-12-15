@@ -29,6 +29,7 @@ def render(
     vision=False,
     compose=False,
     lens_pass=False,
+    proof=False,
 ):
     import cv2
     from PIL import Image
@@ -63,14 +64,6 @@ def render(
         _, cues = _resolve(**context)
         burned = draft.packaging.burned_captions
         doc = plan.document
-        score = request_score(
-            cues,
-            sample_frames(src, duration),
-            shots,
-            portrait=draft.aspect == "portrait",
-            burned=burned,
-            call=lambda content: vision_call(content, allow_frame_stepdown=False),
-        )
         windows = None
         if not burned:
             windows = [
@@ -78,31 +71,51 @@ def render(
                 for w in scan_plate(src, duration, focus_window=10)
                 if w.focus and w.end - w.start >= 2.5
             ]
-            if lens_pass:
-                score = request_lenses(
-                    score,
-                    cues,
-                    windows,
-                    call=lambda content: vision_call(
-                        content, allow_frame_stepdown=False
-                    ),
-                )
-        compiled = compile_score(
-            score,
+        score = request_score(
             cues,
+            sample_frames(src, duration),
             shots,
+            portrait=draft.aspect == "portrait",
             burned=burned,
-            windows=windows,
-            cuts=[c / 1000 for c in doc.cuts_ms],
-            reserved=[(w.start_ms / 1000, w.end_ms / 1000) for w in doc.reserved],
+            windows=windows or (),
+            call=lambda content: vision_call(content, allow_frame_stepdown=False),
         )
+        if not burned and lens_pass:
+            score = request_lenses(
+                score,
+                cues,
+                windows,
+                call=lambda content: vision_call(content, allow_frame_stepdown=False),
+            )
+        constraints = {
+            "cues": cues,
+            "shots": shots,
+            "burned": burned,
+            "windows": windows,
+            "cuts": [c / 1000 for c in doc.cuts_ms],
+            "reserved": [(w.start_ms / 1000, w.end_ms / 1000) for w in doc.reserved],
+        }
+        compiled = compile_score(score, **constraints)
         painter = Painter(compiled, burned=burned)
-        final = painter.review(src)
+        initial = painter.review(src)
+        review = None
+        if proof:
+            from backend.services.studio.automotion.proof import refine
+
+            review = refine(
+                src,
+                painter,
+                call=lambda content: vision_call(content, allow_frame_stepdown=False),
+                **constraints,
+            )
+        final = painter.score
         report = {
             "revision": revision,
             "requested": len(score.passages),
             "compiled": len(compiled.passages),
             "score": final.model_dump(),
+            "before_proof": initial.model_dump() if proof else None,
+            "review": review.model_dump() if review else None,
         }
         active = bool(final.passages)
     else:
@@ -228,7 +241,14 @@ if __name__ == "__main__":
         action="store_true",
         help="Allow an additional text-only call with cue text and face anchors if --compose does not propose camera travel.",
     )
+    parser.add_argument(
+        "--proof",
+        action="store_true",
+        help="Allow an extra cloud review of source/composite contact sheets and one revision.",
+    )
     args = parser.parse_args()
+    if args.proof and not args.compose:
+        parser.error("--proof requires --compose")
     if args.lens_pass and not args.compose:
         parser.error("--lens-pass requires --compose")
     timings = None
@@ -246,4 +266,5 @@ if __name__ == "__main__":
         vision=args.vision,
         compose=args.compose,
         lens_pass=args.lens_pass,
+        proof=args.proof,
     )
