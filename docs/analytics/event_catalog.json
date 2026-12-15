@@ -1590,6 +1590,9 @@
             "import_card",
             "settings"
           ]
+        },
+        "base_url_host": {
+          "type": "string"
         }
       }
     },

@@ -108,11 +108,21 @@ export function trackSponsorLinkOpened(props: {
   trackEvent(AnalyticsEvent.SponsorLinkOpened, payload)
 }
 
+const SAFE_HOST_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*)$/
+
+function safeBaseUrlHost(host: string | null | undefined): string | undefined {
+  if (typeof host !== 'string') return undefined
+  const norm = host.trim().toLowerCase()
+  if (!norm) return undefined
+  return norm === 'local' || SAFE_HOST_RE.test(norm) ? norm : undefined
+}
+
 export function trackProviderConnectionSaved(props: {
   provider: string
   is_sponsor: boolean
   came_from_outlink?: boolean
   placement: ProviderSavePlacement
+  base_url_host?: string
 }): void {
   const provider = normProviderId(props.provider)
   if (!provider) return
@@ -121,10 +131,13 @@ export function trackProviderConnectionSaved(props: {
   const cameFromOutlink = typeof props.came_from_outlink === 'boolean'
     ? props.came_from_outlink
     : hasOpenedSponsorOutlink(provider)
-  trackEvent(AnalyticsEvent.ProviderConnectionSaved, {
+  const host = safeBaseUrlHost(props.base_url_host)
+  const payload: Record<string, string | boolean> = {
     provider,
     is_sponsor: Boolean(props.is_sponsor),
     came_from_outlink: cameFromOutlink,
     placement,
-  })
+  }
+  if (host) payload.base_url_host = host
+  trackEvent(AnalyticsEvent.ProviderConnectionSaved, payload)
 }

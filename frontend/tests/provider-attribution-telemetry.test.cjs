@@ -61,14 +61,32 @@ test('provider_connection_saved tracks session outlink attribution and strips se
     has_tracking_param: true,
   })
 
-  // Saving that provider in the same session automatically reports came_from_outlink=true.
+  // Saving that provider in the same session automatically reports came_from_outlink=true,
+  // and keeps safe base_url_host for dynamic/compatible sponsor attribution while dropping raw URLs.
+  events.trackProviderConnectionSaved({
+    provider: 'compatible',
+    is_sponsor: true,
+    came_from_outlink: true,
+    placement: 'home_setup',
+    base_url_host: 'api.aimlapi.com',
+  })
+  assert.equal(captured[2].name, 'provider_connection_saved')
+  assert.deepEqual(captured[2].props, {
+    provider: 'compatible',
+    is_sponsor: true,
+    came_from_outlink: true,
+    placement: 'home_setup',
+    base_url_host: 'api.aimlapi.com',
+  })
+
   events.trackProviderConnectionSaved({
     provider: 'apimart',
     is_sponsor: true,
     placement: 'home_setup',
+    base_url_host: 'https://go.apimart.ai/tw-autoclip?key=sk-secret',
   })
-  assert.equal(captured[2].name, 'provider_connection_saved')
-  assert.deepEqual(captured[2].props, {
+  assert.equal(captured[3].name, 'provider_connection_saved')
+  assert.deepEqual(captured[3].props, {
     provider: 'apimart',
     is_sponsor: true,
     came_from_outlink: true,

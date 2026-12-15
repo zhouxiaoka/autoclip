@@ -42,6 +42,7 @@ export function safeExperience(value: Record<string, unknown>): Properties {
     if (typeof value[key] === 'string' && /^t-[a-z0-9-]{10,100}$/.test(value[key] as string)) out[key] = value[key] as string
   }
   if (typeof value.error_code === 'string' && (/^(http_[45][0-9]{2}|network|timeout|unknown|validation)$/.test(value.error_code) || isConnectionTestErrorCode(value.error_code))) out.error_code = value.error_code
+  if (typeof value.base_url_host === 'string' && (value.base_url_host === 'local' || /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*)$/.test(value.base_url_host))) out.base_url_host = value.base_url_host
   const status = safeHttpStatus(value.http_status)
   if (status) out.http_status = status
   return out

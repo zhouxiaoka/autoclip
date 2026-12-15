@@ -296,6 +296,7 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
           is_sponsor: isSponsor,
           came_from_outlink: hasOpenedSponsorOutlink(rawProvider) || hasOpenedSponsorOutlink(catalogProvider),
           placement: savePlacement,
+          base_url_host: telemetryHost(connection.base_url),
         })
       }
       const pendingEdits = editVersion.current !== savedEditVersion
@@ -335,7 +336,10 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
 
   const beginCatalogTest = (connection: Connection) =>
     beginExperience('provider_connection_test', {
-      placement, provider: telemetryProvider(connection.provider), capability: 'auto',
+      placement,
+      provider: telemetryProvider(connection.provider),
+      base_url_host: telemetryHost(connection.base_url),
+      capability: 'auto',
     })
 
   const catalogActions = createCatalogActions({
@@ -356,7 +360,12 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
     const binding = settings?.[role]
     if (!settings || !binding?.model || !connection || (role === 'transcription' && settings.transcription?.provider !== 'cloud')) return
     const capability = role === 'analysis' || role === 'vision' ? bindingCapability(settings[role], lists) : 'auto'
-    const finish = beginExperience('provider_connection_test', { placement, provider: telemetryProvider(connection.provider), capability })
+    const finish = beginExperience('provider_connection_test', {
+      placement,
+      provider: telemetryProvider(connection.provider),
+      base_url_host: telemetryHost(connection.base_url),
+      capability,
+    })
     trialAbortRef.current?.abort()
     const controller = new AbortController()
     trialAbortRef.current = controller
