@@ -118,3 +118,26 @@ convergence, branching, pulses, camera moves or an existing evidence-backed diag
 It checks shot boundaries and reserved intervals and can discard suggestions, e.g.
 a push without a stable focus. Face position alone cannot guarantee clearance of
 hands or props. Review the rendered frames before using a result.
+
+### Full-edit choreography
+
+Use `--compose` in place of `--vision` to request a single score for a cut up to
+600 seconds with 1–240 cues. It sends up to six JPEGs, timed cue text, shot times,
+face anchor coordinates and orientation to the configured vision provider. The
+optional `--lens-pass` permits another paid text-only request with the proposed
+concept, occupied intervals, speech and stable anchors when the first score
+contains no camera travel. Avoid it for burned captions. Use a model with enough
+output capacity for the full JSON score. No cloud requests are enabled by default.
+
+Each passage binds to a cue and contains polylines or filled polygons with
+time-varying origin, scale, angle, opacity and stroke reveal. Points use short-edge
+units around a normalized origin. The camera interpolates normalized anchors and
+bounded zoom. The renderer accepts no scripts, external assets or custom text.
+A local cut, reservation or unsafe lens move can veto the proposal. The person
+mask is evaluated on active frames. Seven sample frames per graphic passage
+check visible ink before rendering. This is a legibility heuristic and cannot
+assess semantic accuracy, fine gestures or overlap with arbitrary screen UI.
+
+Review the local direction.json and preview.mp4. Empty plans produce only the
+report. Scores include provider-written descriptions and should stay local.
+This CLI experiment does not modify Studio defaults or desktop exports.

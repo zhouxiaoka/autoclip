@@ -27,6 +27,8 @@ def render(
     words=None,
     *,
     vision=False,
+    compose=False,
+    lens_pass=False,
 ):
     import cv2
     from PIL import Image
@@ -43,29 +45,91 @@ def render(
     }
     plan = prepare_motion(**context)
     duration = plan.document.duration_ms / 1000
+    if compose and not 0 < duration <= 600:
+        raise ValueError("Composition requires a cut up to 600 seconds")
     shots = scan_plate(src, duration)
-    if vision:
-        from backend.services.studio.automotion.visual_director import (
-            sample_frames,
-            visual_direction,
+    painter = None
+    if compose:
+        from backend.services.studio.automotion.choreography import (
+            Painter,
+            compile_score,
+            request_lenses,
+            request_score,
         )
+        from backend.services.studio.automotion.studio_motion import _resolve
+        from backend.services.studio.automotion.visual_director import sample_frames
         from backend.services.studio.intelligence import vision_call
 
-        direction = visual_direction(
-            plan,
-            shots=shots,
-            word_times=words,
-            frames=sample_frames(src, duration),
+        _, cues = _resolve(**context)
+        burned = draft.packaging.burned_captions
+        doc = plan.document
+        score = request_score(
+            cues,
+            sample_frames(src, duration),
+            shots,
+            portrait=draft.aspect == "portrait",
+            burned=burned,
             call=lambda content: vision_call(content, allow_frame_stepdown=False),
-            **context,
         )
+        windows = None
+        if not burned:
+            windows = [
+                w
+                for w in scan_plate(src, duration, focus_window=10)
+                if w.focus and w.end - w.start >= 2.5
+            ]
+            if lens_pass:
+                score = request_lenses(
+                    score,
+                    cues,
+                    windows,
+                    call=lambda content: vision_call(
+                        content, allow_frame_stepdown=False
+                    ),
+                )
+        compiled = compile_score(
+            score,
+            cues,
+            shots,
+            burned=burned,
+            windows=windows,
+            cuts=[c / 1000 for c in doc.cuts_ms],
+            reserved=[(w.start_ms / 1000, w.end_ms / 1000) for w in doc.reserved],
+        )
+        painter = Painter(compiled, burned=burned)
+        final = painter.review(src)
+        report = {
+            "revision": revision,
+            "requested": len(score.passages),
+            "compiled": len(compiled.passages),
+            "score": final.model_dump(),
+        }
+        active = bool(final.passages)
     else:
-        direction = direct(plan, shots=shots, word_times=words, **context)
+        if vision:
+            from backend.services.studio.automotion.visual_director import (
+                sample_frames,
+                visual_direction,
+            )
+            from backend.services.studio.intelligence import vision_call
+
+            direction = visual_direction(
+                plan,
+                shots=shots,
+                word_times=words,
+                frames=sample_frames(src, duration),
+                call=lambda content: vision_call(content, allow_frame_stepdown=False),
+                **context,
+            )
+        else:
+            direction = direct(plan, shots=shots, word_times=words, **context)
+        report = asdict(direction)
+        active = bool(direction.moves)
     output.mkdir(parents=True, exist_ok=False)
     (output / "direction.json").write_text(
-        json.dumps(asdict(direction), ensure_ascii=False, indent=2), encoding="utf-8"
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    if not direction.moves:
+    if not active:
         return
     cap = cv2.VideoCapture(str(src))
     try:
@@ -128,8 +192,12 @@ def render(
                     ok, image = cap.read()
                     if not ok:
                         break
-                    frame = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
-                    proc.stdin.write(frame_at(direction, frame, idx / fps).tobytes())
+                    rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+                    if painter:
+                        rendered = painter.paint(rgb, idx / fps)[0]
+                    else:
+                        rendered = frame_at(direction, Image.fromarray(rgb), idx / fps)
+                    proc.stdin.write(rendered.tobytes())
                     idx += 1
                 proc.stdin.close()
                 if proc.wait() != 0 or abs(idx / fps - duration) > 0.1:
@@ -144,12 +212,25 @@ if __name__ == "__main__":
     for arg in ("plate", "draft", "style", "output"):
         parser.add_argument(arg, type=Path)
     parser.add_argument("--words", type=Path)
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--compose",
+        action="store_true",
+        help="Send six frames and timed text for full-edit vector and camera design. May incur charges.",
+    )
+    modes.add_argument(
         "--vision",
         action="store_true",
         help="Send six JPEG frames and transcript to configured vision service. May incur charges.",
     )
+    parser.add_argument(
+        "--lens-pass",
+        action="store_true",
+        help="Allow an additional text-only call with cue text and face anchors if --compose does not propose camera travel.",
+    )
     args = parser.parse_args()
+    if args.lens_pass and not args.compose:
+        parser.error("--lens-pass requires --compose")
     timings = None
     if args.words:
         timings = {
@@ -163,4 +244,6 @@ if __name__ == "__main__":
         args.output,
         timings,
         vision=args.vision,
+        compose=args.compose,
+        lens_pass=args.lens_pass,
     )

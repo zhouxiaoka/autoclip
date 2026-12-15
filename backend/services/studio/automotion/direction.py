@@ -329,7 +329,9 @@ def direct(
     )
 
 
-def scan_plate(path, duration: float) -> tuple[Shot, ...]:
+def scan_plate(
+    path, duration: float, *, focus_window: float | None = None
+) -> tuple[Shot, ...]:
     """Detect cuts on the conformed plate. Reject unstable, clipped and group shots."""
     import cv2
     import numpy as np
@@ -369,7 +371,9 @@ def scan_plate(path, duration: float) -> tuple[Shot, ...]:
             if not ok:
                 break
             thumb = cv2.resize(frame, (48, 27), interpolation=cv2.INTER_AREA)
-            if prev is not None and cv2.absdiff(prev, thumb).mean() > 24:
+            if (prev is not None and cv2.absdiff(prev, thumb).mean() > 24) or (
+                focus_window and idx / fps - start >= focus_window
+            ):
                 finish(idx / fps)
                 start = idx / fps
                 points = []
