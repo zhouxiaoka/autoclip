@@ -494,7 +494,8 @@ person_id NOT IN COHORT {internal_cohort_id}
 | `mcp_tool_called` / `mcp_job_finished` | MCP | 保留，独立域；须叠信封 |
 | `feedback_opened` / `feedback_dismissed` / `feedback_submitted` | 反馈 | 保留。`feedback_submitted` 是用户主动提交：允许 `text` / 可选 `contact`，可走 `/capture/`；须有 PostHog 告知文案 |
 | `example_project_open_*` / `example_project_viewed` | 示例 | 保留；`material_origin=sample` 不进真实出片率 |
-| `sponsor_link_opened` | 增长 | 保留，不进成功率 |
+| `sponsor_link_opened` | 增长 | 保留，不进成功率；附白名单布尔 `has_tracking_param` 自检外链是否携带渠道归因参数 |
+| `provider_connection_saved` | 增长 / 供应商 | 保留，不进成功率；新增或保存供应商连接时触发，仅报 `provider`、`is_sponsor`、`came_from_outlink`、`placement`（`home_setup` / `import_card` / `settings`），绝不含 API Key / BaseURL / 个人路径 |
 
 ### 8.2 重复或命名不一（迁移 / merge）
 

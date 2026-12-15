@@ -4,7 +4,10 @@ import { acToast } from '../../ui/toast'
 import { t } from '../../i18n'
 import { errorText } from '../studio/api'
 import { beginDebouncedEditDiscovery, beginExperience, claimModelSettingsLoad, connectionSignature, shouldReportModelDiscovery, trackProviderValidation, type Placement } from '../../analytics/experience'
+import { trackProviderConnectionSaved, type ProviderSavePlacement } from '../../analytics/events'
 import { telemetryProvider } from '../../analytics/successRateContract'
+import { isTrustedSponsorId } from './sponsorPromoState'
+import { PROVIDERS, type ProviderKey } from './providers'
 import { bindingCapability, modelSettingsApi, type Connection, type ModelList, type ModelSettings } from './modelSettingsApi'
 import { applyModelDefaults } from './modelDefaults'
 import { slotTelemetry } from './defaultModelSlots'
@@ -273,7 +276,27 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
         }
       }
       const toast = saveToast(noticed)
+      const previousConnections = savedRef.current?.connections || []
       const value = await modelSettingsApi.save(logic.forSave(next), savedRef.current ? logic.forSave(savedRef.current) : undefined)
+      const savePlacement: ProviderSavePlacement =
+        placement === 'home_setup' ? 'home_setup' : placement === 'import_card' ? 'import_card' : 'settings'
+      for (const connection of next.connections) {
+        const prev = previousConnections.find(item => item.id === connection.id)
+        const changed = !prev
+          || (connection.api_key || '') !== (prev.api_key || '')
+          || connection.provider !== prev.provider
+          || (connection.base_url || '') !== (prev.base_url || '')
+        if (!changed) continue
+        const rawProvider = (connection.provider || '').trim().toLowerCase()
+        const preset = rawProvider in PROVIDERS ? PROVIDERS[rawProvider as ProviderKey] : undefined
+        const isSponsor = Boolean(isTrustedSponsorId(rawProvider) || preset?.sponsor)
+        trackProviderConnectionSaved({
+          provider: connection.provider,
+          is_sponsor: isSponsor,
+          placement: savePlacement,
+          base_url_host: telemetryHost(connection.base_url),
+        })
+      }
       const pendingEdits = editVersion.current !== savedEditVersion
       setSettings(latest => pendingEdits && latest ? logic.mergeSavedSettings(next, latest, value) : value)
       setDirty(pendingEdits); setConflicted(false); autoCover.current = false
@@ -311,7 +334,10 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
 
   const beginCatalogTest = (connection: Connection) =>
     beginExperience('provider_connection_test', {
-      placement, provider: telemetryProvider(connection.provider), capability: 'auto',
+      placement,
+      provider: telemetryProvider(connection.provider),
+      base_url_host: telemetryHost(connection.base_url),
+      capability: 'auto',
     })
 
   const catalogActions = createCatalogActions({
@@ -332,7 +358,12 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
     const binding = settings?.[role]
     if (!settings || !binding?.model || !connection || (role === 'transcription' && settings.transcription?.provider !== 'cloud')) return
     const capability = role === 'analysis' || role === 'vision' ? bindingCapability(settings[role], lists) : 'auto'
-    const finish = beginExperience('provider_connection_test', { placement, provider: telemetryProvider(connection.provider), capability })
+    const finish = beginExperience('provider_connection_test', {
+      placement,
+      provider: telemetryProvider(connection.provider),
+      base_url_host: telemetryHost(connection.base_url),
+      capability,
+    })
     trialAbortRef.current?.abort()
     const controller = new AbortController()
     trialAbortRef.current = controller

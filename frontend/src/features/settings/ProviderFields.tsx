@@ -4,6 +4,7 @@ import { t } from '../../i18n'
 import { Btn, Row } from '../../ui'
 import { openExternalLink } from '../../utils/externalLinks'
 import { trackSponsorLinkOpened } from '../../analytics/events'
+import { hasTrackingParam } from '../../analytics/trackingUrl'
 import { PROVIDERS, contextHintFor, providerPickerOptions, type ProviderKey } from './providers'
 import type { Connection } from './modelSettingsApi'
 import { presetKey } from './modelSettingsLogic'
@@ -71,7 +72,7 @@ export default function ProviderFields({ connection, ariaPrefix = '', hideProvid
             : preset?.keyUrl
               ? <>{t('在官网创建后粘贴到这里。')} <a className="ac-link" href={preset.keyUrl} onClick={e => { e.preventDefault(); openExternalLink(preset.keyUrl) }}>{t('获取 API Key')} ↗</a>
                 {keyLink && keyLink.href !== preset.keyUrl && <> · <a className="ac-link" href={keyLink.href} onClick={e => { e.preventDefault(); openExternalLink(keyLink.href) }}>{keyLink.label} ↗</a></>}
-                {preset.referralUrl && <> · <a className="ac-link" data-author-referral="1" href={preset.referralUrl} onClick={e => { e.preventDefault(); trackSponsorLinkOpened({ sponsor: key || connection.provider, target: 'referral', placement }); openExternalLink(preset.referralUrl!) }}>{t('作者推荐链接')} ↗</a></>}</>
+                {preset.referralUrl && <> · <a className="ac-link" data-author-referral="1" href={preset.referralUrl} onClick={e => { e.preventDefault(); trackSponsorLinkOpened({ sponsor: key || connection.provider, target: 'referral', placement, has_tracking_param: hasTrackingParam(preset.referralUrl) }); openExternalLink(preset.referralUrl!) }}>{t('作者推荐链接')} ↗</a></>}</>
               : t('自建服务可留空')
         }>
           <Input.Password aria-label={label(t('API 密钥'))} autoComplete="new-password" value={connection.api_key ?? ''}
@@ -98,7 +99,7 @@ export default function ProviderFields({ connection, ariaPrefix = '', hideProvid
                 onClick={() => {
                   const next = promotionRegisterUrl(promo, preset?.sponsor?.registerUrl || '')
                   if (!next) return
-                  trackSponsorLinkOpened({ sponsor: promo, target: 'register', placement })
+                  trackSponsorLinkOpened({ sponsor: promo, target: 'register', placement, has_tracking_param: hasTrackingParam(next) })
                   openExternalLink(next)
                 }}
               >
