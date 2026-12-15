@@ -287,7 +287,7 @@ def test_gemini_free_tier_sequential_and_429_fallback_to_lite_in_clip_job(monkey
     assert resp.content == "ok-from-lite"
     assert len(called_urls) == 2
     assert "gemini-2.5-flash:" in called_urls[0]
-    assert "gemini-2.5-flash-lite:" in called_urls[1]
+    assert "gemini-3.5-flash-lite:" in called_urls[1]
 
 
 def test_hardware_profile_and_low_spec_ollama_guard(monkeypatch):
