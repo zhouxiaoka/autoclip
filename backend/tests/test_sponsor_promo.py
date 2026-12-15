@@ -1101,7 +1101,7 @@ def test_cometapi_is_trusted_for_overseas_promo_and_rejects_foreign_host(tmp_pat
 def test_novita_and_poyo_are_trusted_for_overseas_promo(tmp_path, profiles):
     hosts = sponsor_promo.builtin_sponsor_hosts()
     assert hosts["novita"] == "novita.ai"
-    assert hosts["poyo"] == "poyo.ai"
+    assert "poyo" not in hosts
     private, public = _keys()
     overseas = ["en", "ja", "ko", "es", "fr", "pt", "ru", "id", "tr", "vi", "de", "it", "pl", "th", "nl", "uk", "hi", "ar"]
     good = _payload(sequence=32, sponsors=[
@@ -1114,21 +1114,13 @@ def test_novita_and_poyo_are_trusted_for_overseas_promo(tmp_path, profiles):
             "locales": overseas,
             "register_url": "https://novita.ai/?ref=nzvindf&utm_source=affiliate",
         },
-        {
-            "id": "poyo",
-            "order": 3,
-            "status": "healthy",
-            "locales": overseas,
-            "register_url": "https://poyo.ai/?affiliate_code=christ520482&open_signup=1",
-        },
     ])
     client = _client(tmp_path, private, public, lambda url, timeout, max_bytes: _envelope(private, good))
     assert client.refresh_sync() == "ok"
     en = client.view(locale="en")
-    assert en["choices"] == ["novita", "poyo", "other"]
+    assert en["choices"] == ["novita", "other"]
     assert en["default"] == "novita"
     assert en["register_urls"]["novita"] == "https://novita.ai/?ref=nzvindf&utm_source=affiliate"
-    assert en["register_urls"]["poyo"] == "https://poyo.ai/?affiliate_code=christ520482&open_signup=1"
 
 
 def _dynamic_provider(**overrides):
