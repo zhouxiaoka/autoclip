@@ -275,6 +275,10 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
     return Math.max(1, mctx.measureText(text).width);
   }}
 
+{LAYER_JS}
+
+{CAPTION_JS}
+
   window.setData = function (fill) {{ state = fill || {{}}; }};
 
   window.renderFrame = function (tSeconds) {{
@@ -301,7 +305,30 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
     // Optional top header in face-safe zone
     var lines = (state.title_lines || []).filter(Boolean);
     var topText = (lines[0] || state.kicker || '').trim();
-    {LAYER_JS}
+    var layerLayout = renderStyleLayers({{
+      CFG: CFG,
+      state: state,
+      t: t,
+      W: W,
+      H: H,
+      isLandscape: isLandscape,
+      fScale: fScale,
+      lines: lines,
+      topText: topText,
+      parts: parts,
+      mctx: mctx,
+      esc: esc,
+    }});
+    var hasTitle = layerLayout.hasTitle;
+    var alignCaption = layerLayout.alignCaption;
+    var anchorY = layerLayout.anchorY;
+    fScale = layerLayout.fScale;
+    var hold = layerLayout.hold;
+    var protectedY = layerLayout.protectedY;
+    var safeTop = layerLayout.safeTop;
+    var occupied = layerLayout.occupied;
+    var headerBand = layerLayout.headerBand;
+    topText = layerLayout.topText;
     if (!hasTitle && topText && CFG.headerStyle !== 'none') {{
       var headerY = 0;
       if (protectedY) {{
@@ -340,7 +367,26 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
       parts.push('</g>');
     }}
 
-{CAPTION_JS}  }};
+    return renderStyleCaption({{
+      CFG: CFG,
+      state: state,
+      root: root,
+      t: t,
+      lang: lang,
+      accent: accent,
+      fScale: fScale,
+      W: W,
+      H: H,
+      parts: parts,
+      esc: esc,
+      M: M,
+      measureW: measureW,
+      alignCaption: alignCaption,
+      anchorY: anchorY,
+      hold: hold,
+      occupied: occupied,
+    }});
+  }};
 
   window.occupiedRects = function () {{ return []; }};
 }})();
@@ -404,7 +450,8 @@ def _probe_duration(video_path: Path) -> float:
         ).strip()
         val = float(out)
         return val if val > 0 else 10.0
-    except Exception:
+    except Exception as exc:
+        cl.logger.debug('Probe duration fallback to 10.0s for %s (%s: %s)', video_path, type(exc).__name__, exc)
         return 10.0
 
 

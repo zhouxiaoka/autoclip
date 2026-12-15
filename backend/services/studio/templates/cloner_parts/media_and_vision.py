@@ -90,8 +90,8 @@ def extract_reference_frames(video_path: Path, out_dir: Path, *, count: int = 6)
             val = float(raw)
             if val > 0.4:
                 dur = min(val, 15.0)
-        except Exception:
-            pass
+        except Exception as exc:
+            cl.logger.debug('ffprobe duration fallback in extract_reference_frames (%s: %s)', type(exc).__name__, exc)
     frames: list[Path] = []
     step = dur / max(1, count + 1)
     for i in range(count):
@@ -184,7 +184,8 @@ def vision_readiness() -> dict[str, Any]:
         model = (eff.get('model') or '').strip()
         ready = bool(pub.get('available') or (eff.get('base_url') and model))
         return {'vision_capable': ready, 'model': model}
-    except Exception:
+    except Exception as exc:
+        _cl().logger.debug('vision_readiness probe failed (%s: %s)', type(exc).__name__, exc)
         return {'vision_capable': False, 'model': ''}
 
 
