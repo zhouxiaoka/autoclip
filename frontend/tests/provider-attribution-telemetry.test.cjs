@@ -23,8 +23,10 @@ test('hasTrackingParam detects attribution parameters and redirect links safely'
 test('provider_connection_saved tracks session outlink attribution and strips sensitive fields', () => {
   const captured = []
   const trackingUrl = loadTs('../../analytics/trackingUrl.ts', {})
+  const contract = loadTs('../../analytics/successRateContract.ts', {})
   const events = loadTs('../../analytics/events.ts', {
     './posthog': { captureBusinessEvent: (name, props) => captured.push({ name, props: JSON.parse(JSON.stringify(props)) }) },
+    './successRateContract': contract,
     './trackingUrl': trackingUrl,
   })
   events.resetOpenedSponsorOutlinksForTests()

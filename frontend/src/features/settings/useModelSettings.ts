@@ -4,7 +4,7 @@ import { acToast } from '../../ui/toast'
 import { t } from '../../i18n'
 import { errorText } from '../studio/api'
 import { beginDebouncedEditDiscovery, beginExperience, claimModelSettingsLoad, connectionSignature, shouldReportModelDiscovery, trackProviderValidation, type Placement } from '../../analytics/experience'
-import { hasOpenedSponsorOutlink, trackProviderConnectionSaved, type ProviderSavePlacement } from '../../analytics/events'
+import { trackProviderConnectionSaved, type ProviderSavePlacement } from '../../analytics/events'
 import { telemetryProvider } from '../../analytics/successRateContract'
 import { isTrustedSponsorId } from './sponsorPromoState'
 import { PROVIDERS, type ProviderKey } from './providers'
@@ -288,13 +288,11 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
           || (connection.base_url || '') !== (prev.base_url || '')
         if (!changed) continue
         const rawProvider = (connection.provider || '').trim().toLowerCase()
-        const catalogProvider = telemetryProvider(connection.provider)
         const preset = rawProvider in PROVIDERS ? PROVIDERS[rawProvider as ProviderKey] : undefined
         const isSponsor = Boolean(isTrustedSponsorId(rawProvider) || preset?.sponsor)
         trackProviderConnectionSaved({
-          provider: catalogProvider,
+          provider: connection.provider,
           is_sponsor: isSponsor,
-          came_from_outlink: hasOpenedSponsorOutlink(rawProvider) || hasOpenedSponsorOutlink(catalogProvider),
           placement: savePlacement,
           base_url_host: telemetryHost(connection.base_url),
         })

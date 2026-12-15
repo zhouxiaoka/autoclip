@@ -5,6 +5,7 @@
  * 所有 capture 都通过 trackEvent，未初始化 / 已关闭时自动 no-op。
  */
 import { captureBusinessEvent } from './posthog'
+import { telemetryProvider } from './successRateContract'
 import { hasTrackingParam } from './trackingUrl'
 
 export { hasTrackingParam }
@@ -124,13 +125,14 @@ export function trackProviderConnectionSaved(props: {
   placement: ProviderSavePlacement
   base_url_host?: string
 }): void {
-  const provider = normProviderId(props.provider)
-  if (!provider) return
+  const raw = normProviderId(props.provider)
+  if (!raw) return
+  const provider = telemetryProvider(raw)
   const placement: ProviderSavePlacement =
     props.placement === 'home_setup' || props.placement === 'import_card' ? props.placement : 'settings'
   const cameFromOutlink = typeof props.came_from_outlink === 'boolean'
     ? props.came_from_outlink
-    : hasOpenedSponsorOutlink(provider)
+    : (hasOpenedSponsorOutlink(raw) || hasOpenedSponsorOutlink(provider))
   const host = safeBaseUrlHost(props.base_url_host)
   const payload: Record<string, string | boolean> = {
     provider,
