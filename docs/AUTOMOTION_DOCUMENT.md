@@ -240,3 +240,41 @@ Look for camera instructions in compiled frames and fractions in staging events.
 Add `--depth` to enable spatial mode and local person segmentation on macOS 12+ with Clang and a matching macOS SDK. This compiles the bundled Objective-C helper in the preview temporary directory. The additional segmentation step sends no frames over the network. The underlying spatial preview still requires provider consent. Use `--details` as well for a focal accent during verified macro moves.
 
 Only eligible title intervals are sampled. A contiguous usable run must cover at least 80% of the interval and last at least 38 frames at 25 fps. Otherwise the previous layout remains. Inspect compiled frame depth ranges and event focus flags in staging.json. Masks are transient. Check the face and hair boundary, moving props and crop at the bottom. The mask represents people, not scene depth. A missing compiler or failed segmentation helper stops this opt-in preview. Omit the flag to use the previous path.
+
+## Selected clip packaging pilot
+
+Run from the repository root with the backend dependencies, OpenCV, bundled
+fonts and FFmpeg installed. This opt-in service takes a selected clip before
+packaging. It leaves the current template matcher and desktop defaults intact.
+Use a local 16:9 constant-frame-rate MP4 up to ten minutes with MP4-compatible
+audio, a UTF-8 JSON array of caption cues in clip seconds and a fresh output
+directory. Each cue contains only start, end and text.
+
+```json
+[{"start":0,"end":2.4,"text":"What changed?"}]
+```
+
+```sh
+python -m scripts.automotion_clip source.mp4 cues.json first --send-to-model
+python -m scripts.automotion_clip source.mp4 cues.json repeat --replay first/plan.json
+```
+
+The first command sends twelve sampled frames in one contact sheet and all cue
+text to the configured vision provider. Charges may apply. The second uses a
+saved plan locally. Keep the original inputs paired with their plan. The schema
+checks timing and numeric tokens against overlapping speech, but cannot verify
+meaning or establish that a replay belongs to the same clip. Review before use.
+
+The backend entry point is `automotion.clip_package.package`. It saves the
+validated plan, a clean vertical plate and the finished 720×1280 clip. A failed
+job may leave partial working files in its new directory. The source is read
+only. The design can abstain or place up to five timed compositions using
+positioned text and strokes. Framing is currently a single choice per clip.
+Do not layer this pass over existing Studio captions or the v11 overlay.
+
+For a paired comparison, use the same plate, speech, language, title, deck and
+audio. Resolve the baseline with the current media recommendation and template
+choice, render with prepare_overlay, and reject fallback. Record missing word
+timing and the resolved template. Randomize playback order before looking at
+results. Score publication preference separately from exceptional visual quality.
+Frame sampling alone cannot establish the quality of motion or rhythm.

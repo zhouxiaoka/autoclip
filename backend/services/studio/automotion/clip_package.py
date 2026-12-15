@@ -1,0 +1,95 @@
+"""Package one selected 16:9 clip. Explicit cloud opt-in or offline design replay."""
+
+import itertools
+import json
+import subprocess
+
+import cv2
+
+from backend.services.studio.automotion.clip_design import Cue, brief, validate_design
+from backend.services.studio.automotion.clip_render import render
+
+
+def package(
+    source, captions, output, *, send_to_model=False, replay=None, ffmpeg="ffmpeg"
+):
+    if bool(send_to_model) == bool(replay):
+        raise ValueError("Select exactly one of cloud analysis or local replay")
+    source = source.resolve(strict=True)
+    cap = cv2.VideoCapture(str(source))
+    try:
+        fps, width, height, count = (cap.get(i) for i in (5, 3, 4, 7))
+        if (
+            not cap.isOpened()
+            or not 1 <= fps <= 120
+            or not 0 < count <= 600 * fps
+            or height < 2
+            or abs(width / height - 16 / 9) > 0.01
+        ):
+            raise ValueError("Expected a 16:9 CFR clip up to 10 minutes")
+        duration = count / fps
+    finally:
+        cap.release()
+    cues = [
+        Cue.model_validate(x) for x in json.loads(captions.read_text(encoding="utf-8"))
+    ]
+    if (
+        not 1 <= len(cues) <= 500
+        or any(
+            not c.text.strip() or c.start >= c.end or c.end > duration + 1 / fps + 1e-6
+            for c in cues
+        )
+        or any(
+            a.start >= b.start or a.end > b.start + 0.15
+            for a, b in itertools.pairwise(cues)
+        )
+    ):
+        raise ValueError("Expected ordered captions in clip time")
+    output.mkdir(parents=True, exist_ok=False)
+    if send_to_model:
+        from backend.services.studio import intelligence
+
+        raw = intelligence.vision_call(
+            brief(source, [c.model_dump() for c in cues], duration),
+            allow_frame_stepdown=False,
+        )
+    else:
+        raw = json.loads(replay.read_text(encoding="utf-8"))
+    plan = validate_design(raw, cues, duration)
+    (output / "plan.json").write_text(plan.model_dump_json(indent=2), encoding="utf-8")
+    plate = output / "plate.mp4"
+    if plan.framing == "wide":
+        filters = "[0:v]split[b][v];[b]scale=16:28,boxblur=3:2,scale=720:1280,setsar=1,eq=brightness=-0.345:contrast=0.18:saturation=0.48[bg];[v]scale=720:406,setsar=1[fg];[bg][fg]overlay=0:414,format=yuv420p"
+    else:
+        filters = f"[0:v]scale=-2:1280,crop=720:1280:iw*{plan.center}-360:0,setsar=1,format=yuv420p"
+    subprocess.run(
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-nostdin",
+            "-i",
+            str(source),
+            "-filter_complex",
+            filters,
+            "-map",
+            "0:a:0?",
+            "-threads",
+            "3",
+            "-preset",
+            "veryfast",
+            "-c:v",
+            "libx264",
+            "-crf",
+            "17",
+            "-c:a",
+            "copy",
+            "-movflags",
+            "+faststart",
+            str(plate),
+        ],
+        check=True,
+    )
+    result = output / "clip.mp4"
+    render(plate, result, plan, cues, ffmpeg)
+    return result

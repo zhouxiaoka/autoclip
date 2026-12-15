@@ -1,0 +1,178 @@
+"""Render a validated plan over a 720x1280 CFR plate, retaining the audio stream."""
+
+import re
+import subprocess
+import tempfile
+from functools import lru_cache
+from pathlib import Path
+
+import cv2
+from PIL import Image, ImageDraw
+
+from backend.services.studio.automotion.graphics import font
+
+
+@lru_cache(maxsize=128)
+def sprite(text, size, face, color, width, height):
+    for scale in range(size, 11, -1):
+        f = font(any(ord(x) > 255 for x in text), scale, face)
+        a, b, r, d = f.getbbox(text)
+        if r - a <= width and d - b <= height:
+            break
+    im = Image.new("RGBA", (r - a + 6, d - b + 6))
+    ImageDraw.Draw(im).text(
+        (3 - a, 3 - b),
+        text,
+        font=f,
+        fill=color,
+        stroke_width=2,
+        stroke_fill="#09090899",
+    )
+    return im
+
+
+def caption_pages(cues):
+    pages = []
+    for i, c in enumerate(cues):
+        lines = []
+        line = ""
+        for word in re.findall(r"[a-zA-Z0-9.,$’\x27-]+\s*|\S\s*", c.text):
+            if line and font(True, 40).getlength(line + word) > 568:
+                lines.append(line.strip())
+                line = ""
+            line += word
+        if line.strip():
+            lines.append(line.strip())
+        end = min(c.end, cues[i + 1].start) if i + 1 < len(cues) else c.end
+        for j in range(0, len(lines), 2):
+            pages.append(
+                (
+                    c.start + (end - c.start) * (j // 2) / ((len(lines) + 1) // 2),
+                    end,
+                    lines[j : j + 2],
+                )
+            )
+    return pages
+
+
+def paint(frame, t, plan, pages):
+    im = Image.fromarray(frame)
+    for s in plan.scenes:
+        if not s.start <= t < s.end:
+            continue
+        y0, h = (62, 328) if s.zone == "top" else (826, 174)
+        alpha = min(1, (s.end - t) / 0.22)
+        for p in s.paths:
+            u = min(1, (t - s.start - p.delay) / 0.65)
+            if u <= 0:
+                continue
+            pts = [(x * 720, y0 + y * h) for x, y in p.points]
+            q = u * (len(pts) - 1)
+            j = min(int(q), len(pts) - 2)
+            tip = tuple(a + (b - a) * (q - j) for a, b in zip(pts[j], pts[j + 1]))
+            ImageDraw.Draw(im, "RGBA").line(
+                pts[: j + 1] + [tip],
+                p.color + f"{int(alpha * 255):02x}",
+                width=p.width,
+                joint="curve",
+            )
+        for l in s.layers:
+            age = t - s.start - l.delay
+            if age <= 0:
+                continue
+            drift = max(0, 1 - age / 0.55) ** 3
+            img = sprite(
+                l.text,
+                l.size,
+                l.font,
+                l.color,
+                int(max(240, min(l.x, 1 - l.x) * 1440 - 64)),
+                h - 8,
+            )
+            x = max(24, min(696 - img.width, 720 * l.x - img.width / 2))
+            y = max(y0, min(y0 + h - img.height, y0 + h * l.y - img.height / 2))
+            opacity = min(alpha, age / 0.19)
+            mask = img.getchannel("A").point(lambda a, factor=opacity: a * factor)
+            im.paste(img, (round(x + drift * l.dx), round(y + drift * l.dy)), mask)
+    for start, end, lines in reversed(pages):
+        if start <= t < end:
+            for j, line in enumerate(lines):
+                img = sprite(line, 40, plan.caption_font, plan.ink, 634, 48)
+                im.paste(
+                    img,
+                    (
+                        (720 - img.width) // 2,
+                        1090 + 56 * j - 28 * (len(lines) - 1) - img.height // 2,
+                    ),
+                    img,
+                )
+            break
+    return im.tobytes()
+
+
+def render(plate, output, plan, cues, ffmpeg="ffmpeg"):
+    pages = caption_pages(cues)
+    cap = cv2.VideoCapture(str(plate))
+    try:
+        fps = cap.get(5)
+        count = int(cap.get(7))
+        if (
+            not cap.isOpened()
+            or count < 1
+            or not 1 <= fps <= 120
+            or (cap.get(3), cap.get(4)) != (720, 1280)
+        ):
+            raise ValueError("Expected 720x1280 CFR video")
+        with tempfile.TemporaryDirectory(dir=Path(output).parent) as root:
+            tmp = Path(root) / "result.mp4"
+            args = [
+                ffmpeg,
+                "-loglevel",
+                "error",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-s",
+                "720x1280",
+                "-r",
+                str(fps),
+                "-i",
+                "pipe:0",
+                "-i",
+                str(plate),
+                "-map",
+                "0:v",
+                "-map",
+                "1:a:0?",
+                "-c:a",
+                "copy",
+                "-c:v",
+                "libx264",
+                "-threads",
+                "3",
+                "-pix_fmt",
+                "yuv420p",
+                "-crf",
+                "17",
+                "-preset",
+                "veryfast",
+                "-movflags",
+                "+faststart",
+                str(tmp),
+            ]
+            with subprocess.Popen(args, stdin=subprocess.PIPE) as proc:
+                for i in range(count):
+                    ok, frame = cap.read()
+                    if not ok:
+                        raise ValueError("Incomplete clip")
+                    proc.stdin.write(
+                        paint(
+                            cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), i / fps, plan, pages
+                        )
+                    )
+            if proc.returncode:
+                raise RuntimeError("AutoMotion encode failed")
+            tmp.replace(output)
+    finally:
+        cap.release()
