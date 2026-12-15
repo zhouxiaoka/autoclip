@@ -78,9 +78,9 @@ def _fallback_nominated_scenes(
 
 def _voiced_frames(video, start, length):
     gh = _gh()
-    try:
-        import webrtcvad
-    except ImportError:
+    from backend.core.optional_deps import safe_import_optional
+    webrtcvad = safe_import_optional("webrtcvad", reason="game_highlights_vad")
+    if webrtcvad is None:
         return []
 
     try:

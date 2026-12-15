@@ -1063,10 +1063,12 @@ def render_html_to_alpha_mov(
     Gracefully returns `None` when Playwright or Chrome/Chromium is unavailable
     so portable Python builds never crash.
     """
-    try:
-        from playwright.sync_api import sync_playwright
-    except ImportError:
-        logger.warning("Playwright not installed; skipping HTML/GSAP alpha overlay render.")
+    from backend.core.optional_deps import safe_import_optional
+    sync_playwright = safe_import_optional(
+        "playwright.sync_api", attr="sync_playwright", reason="automotion_html_overlay"
+    )
+    if sync_playwright is None:
+        logger.warning("Playwright not installed or unavailable; skipping HTML/GSAP alpha overlay render.")
         return None
 
     html_file = Path(html_path).resolve()

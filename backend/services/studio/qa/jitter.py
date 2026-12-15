@@ -112,14 +112,14 @@ def estimate_shift(prev: bytes, curr: bytes, width: int, height: int) -> tuple[f
     A pure Python search cannot be killed mid-loop. This returns as soon as
     the FFT finishes. Missing numpy or OpenCV is a skip, not a slow fallback.
     """
-    try:
-        from backend.services.studio import framing
-        import numpy as np
-        cv2 = framing.load_cv2()
-        if cv2 is None:
-            raise ProbeError('unreadable')
-    except ImportError:
-        raise ProbeError('unreadable') from None
+    from backend.core.optional_deps import safe_import_optional
+    from backend.services.studio import framing
+    np = safe_import_optional('numpy', reason='qa_jitter_probe')
+    if np is None:
+        raise ProbeError('unreadable')
+    cv2 = framing.load_cv2()
+    if cv2 is None:
+        raise ProbeError('unreadable')
     if len(prev) != width * height or len(curr) != width * height or width < 8 or height < 8:
         raise ProbeError('unreadable')
     previous = np.frombuffer(prev, dtype=np.uint8).reshape(height, width).astype(np.float32)

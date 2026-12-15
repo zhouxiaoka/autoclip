@@ -370,9 +370,9 @@ def card_run(layer, accent, sheet, aspect):
     """
     import io
 
-    try:
-        import numpy as np
-    except ImportError:
+    from backend.core.optional_deps import safe_import_optional
+    np = safe_import_optional("numpy", reason="cloner_rhythm_heading_window")
+    if np is None:
         return None
 
     if not sheet or aspect >= 1 or aspect < 0.3:

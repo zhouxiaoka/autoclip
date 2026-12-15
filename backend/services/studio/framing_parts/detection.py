@@ -115,9 +115,9 @@ def _dissolve_cuts(video: Path, start: float, length: float) -> list[float]:
     """Crossfades the hard-cut detector misses, as seconds relative to `start`."""
     if length < 0.8:
         return []
-    try:
-        import numpy as np
-    except ImportError:
+    from backend.core.optional_deps import safe_import_optional
+    np = safe_import_optional("numpy", reason="framing_dissolve_cuts")
+    if np is None:
         return []
     f = _framing()
     width, height = 96, 54
