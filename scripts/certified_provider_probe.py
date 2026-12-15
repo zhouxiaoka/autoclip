@@ -46,7 +46,6 @@ TARGETS: tuple[ProbeTarget, ...] = (
     ProbeTarget('api88', 'sponsor', 'API88_API_KEY', 'API88_MODEL', 'deepseek-v4-flash'),
     ProbeTarget('infistar', 'sponsor', 'INFISTAR_API_KEY', 'INFISTAR_MODEL', 'qwen3.8-flash'),
     ProbeTarget('cometapi', 'sponsor', 'COMETAPI_API_KEY', 'COMETAPI_MODEL', 'deepseek-chat'),
-    ProbeTarget('poyo', 'sponsor', 'POYO_API_KEY', 'POYO_MODEL', 'deepseek-chat'),
 )
 
 

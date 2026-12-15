@@ -461,7 +461,6 @@ def list_providers() -> Dict[str, Any]:
             "apimart",
             "cometapi",
             "novita",
-            "poyo",
         ],
         "local_presets": presets_as_dicts(),
     }

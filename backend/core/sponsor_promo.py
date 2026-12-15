@@ -102,7 +102,6 @@ _TRUSTED_REGISTER_HOSTS = {
     "infistar": "www.infistar.cc",
     "cometapi": "www.cometapi.com",
     "novita": "novita.ai",
-    "poyo": "poyo.ai",
 }
 
 

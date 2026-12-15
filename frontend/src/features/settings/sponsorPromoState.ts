@@ -56,9 +56,10 @@ export const TRUSTED_REGISTER_HOSTS: Record<string, string> = {
   infistar: 'www.infistar.cc',
   cometapi: 'www.cometapi.com',
   novita: 'novita.ai',
-  poyo: 'poyo.ai',
 }
 const TRUSTED_PROMO_IDS = new Set(Object.keys(TRUSTED_REGISTER_HOSTS))
+/** Permanently delisted built-in providers: hidden from new-user catalog/pickers/promos, kept only for legacy saved configs. */
+export const DELISTED_PROVIDERS = new Set(['poyo'])
 /** Chooser contents before any signed view is accepted. */
 const PACKAGED_ACTIVE = new Set(['apimart'])
 let current: PromoSnapshot | null = null
@@ -158,11 +159,11 @@ function trustedHostFor(id: string): string {
 }
 
 export function promotionDelisted(id?: string | null): boolean {
-  return !!id && current?.statuses?.[id] === 'out_of_service'
+  return !!id && (DELISTED_PROVIDERS.has(id) || current?.statuses?.[id] === 'out_of_service')
 }
 
 export function promotionEligible(id: string, locale?: string | null): boolean {
-  if (current?.statuses?.[id] === 'out_of_service') return false
+  if (promotionDelisted(id)) return false
   const slice = resolvePromoSlice(current, locale)
   if (!slice) return true
   if (isTrustedSponsorId(id) && !slice.choices.includes(id)) return false
@@ -171,8 +172,7 @@ export function promotionEligible(id: string, locale?: string | null): boolean {
 
 /** Whether this id is in the promotion the user should see right now. */
 export function promotionCurrentlyPromoted(id: string, locale?: string | null): boolean {
-  if (!isTrustedSponsorId(id)) return false
-  if (current?.statuses?.[id] === 'out_of_service') return false
+  if (promotionDelisted(id) || !isTrustedSponsorId(id)) return false
   const slice = resolvePromoSlice(current, locale)
   if (!slice) return PACKAGED_ACTIVE.has(id)
   return slice.choices.includes(id)
@@ -230,7 +230,7 @@ export function promotionSetupChoice(candidates: readonly string[], locale?: str
   const listed = candidates.filter(id =>
     !!id
     && id !== 'other'
-    && current?.statuses?.[id] !== 'out_of_service'
+    && !promotionDelisted(id)
     && promotionEligible(id, locale)
   )
   const slice = resolvePromoSlice(current, locale)
@@ -241,8 +241,8 @@ export function promotionSetupChoice(candidates: readonly string[], locale?: str
 
 /** Remote order among promoted sponsors when a view is accepted. Null keeps quality-first ordering. */
 export function promotionRank(id: string, locale?: string | null): number | null {
+  if (promotionDelisted(id)) return 1000
   if (!current) return null
-  if (current.statuses[id] === 'out_of_service') return 1000
   const slice = resolvePromoSlice(current, locale)
   if (!slice) return null
   const index = slice.choices.indexOf(id)
