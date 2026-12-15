@@ -28,6 +28,8 @@ def render(
     *,
     vision=False,
     compose=False,
+    scenes=False,
+    pair_pass=False,
     lens_pass=False,
     proof=False,
 ):
@@ -46,11 +48,49 @@ def render(
     }
     plan = prepare_motion(**context)
     duration = plan.document.duration_ms / 1000
-    if compose and not 0 < duration <= 600:
+    if (compose or scenes) and not 0 < duration <= 600:
         raise ValueError("Composition requires a cut up to 600 seconds")
     shots = scan_plate(src, duration)
     painter = None
-    if compose:
+    if scenes:
+        from backend.services.studio.automotion.scene_edit import (
+            Reel,
+            ScenePainter,
+            compile_reel,
+            request_reel,
+        )
+        from backend.services.studio.automotion.studio_motion import _resolve
+        from backend.services.studio.intelligence import vision_call
+
+        if draft.aspect != "portrait":
+            raise ValueError("Scene direction requires a portrait edit")
+        _, cues = _resolve(**context)
+        doc = plan.document
+        if draft.packaging.burned_captions:
+            reel = Reel(logic="Preserve burned captions", edits=[])
+        else:
+            reel = request_reel(
+                src,
+                shots,
+                cues,
+                pair_pass=pair_pass,
+                call=lambda content: vision_call(content, allow_frame_stepdown=False),
+            )
+        safe = compile_reel(
+            reel,
+            shots,
+            cuts=[x / 1000 for x in doc.cuts_ms],
+            reserved=[(w.start_ms / 1000, w.end_ms / 1000) for w in doc.reserved],
+        )
+        report = {
+            "revision": revision,
+            "requested": len(reel.edits),
+            "reel": safe.model_dump(),
+            "starts": [s.start for s in shots],
+        }
+        painter = ScenePainter(src, shots, safe)
+        active = bool(safe.edits or safe.pairs)
+    elif compose:
         from backend.services.studio.automotion.choreography import (
             Painter,
             compile_score,
@@ -227,6 +267,11 @@ if __name__ == "__main__":
     parser.add_argument("--words", type=Path)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument(
+        "--scenes",
+        action="store_true",
+        help="Send up to six shot sheets and timed text to the configured vision model for portrait scene editing. May incur charges.",
+    )
+    modes.add_argument(
         "--compose",
         action="store_true",
         help="Send six frames and timed text for full-edit vector and camera design. May incur charges.",
@@ -246,7 +291,14 @@ if __name__ == "__main__":
         action="store_true",
         help="Allow an extra cloud review of source/composite contact sheets and one revision.",
     )
+    parser.add_argument(
+        "--pair-pass",
+        action="store_true",
+        help="Allow another vision call using the same shot sheets to link earlier and later actions.",
+    )
     args = parser.parse_args()
+    if args.pair_pass and not args.scenes:
+        parser.error("--pair-pass requires --scenes")
     if args.proof and not args.compose:
         parser.error("--proof requires --compose")
     if args.lens_pass and not args.compose:
@@ -265,6 +317,8 @@ if __name__ == "__main__":
         timings,
         vision=args.vision,
         compose=args.compose,
+        scenes=args.scenes,
+        pair_pass=args.pair_pass,
         lens_pass=args.lens_pass,
         proof=args.proof,
     )

@@ -158,3 +158,25 @@ may replace geometry within the existing passage, adjust gain, placement and tra
 or remove a graphic independently of the camera. Revised passages go through the
 local cut, reservation, focus and visibility checks again. Sparse proofs cannot
 establish temporal smoothness or guarantee that cropping preserves logos.
+
+### Portrait scene direction
+
+Use `--scenes` instead of `--compose` for a clean 9:16 CFR plate, aligned draft
+and style. This experimental CLI mode edits the existing picture. No vector
+overlays are generated. It can work without spoken cues.
+
+* With approved public or consented footage, one vision request sends up to six
+  contact sheets showing three moments in each of up to 18 sampled shots, plus
+  overlapping cue text. Optional `--pair-pass` permits a second billable request
+  with the same evidence to select earlier/current visual comparisons.
+* The plan binds evidence and editorial purpose to shot indices. Reframing moves
+  between estimated subject positions. It does not track objects frame by frame.
+  Directional joins use live frames around the cut with a short local time warp.
+  Paired views replay a silent earlier detail above the current action. The
+  audio timeline is unchanged. Paired views take precedence over competing
+  joins or crops on the same shot.
+* Burned-caption drafts skip the model. Reserved times, explicit cut boundaries
+  and detected stable face anchors constrain edits. Face and text detection
+  are incomplete. Review each result for clipped graphics or hands. Empty plans
+  produce direction.json only. Use a smaller preview plate if transition
+  handles exceed the cache budget. Keep reports and media local.
