@@ -228,3 +228,9 @@ Use `--details` to enable adaptive staging plus a second pass over free interval
 Use `--photographic` with the opt-in short preview to compare the fixed diagrams with a portrait cut driven by real footage. It enables adaptive staging and sends the configured provider one more request with three frames per shot (up to 36 shots), speech evidence and eligible title windows. With `--details`, accepted feature tracks drive a short camera push instead of an arrow. No external artwork is fetched.
 
 The second framing pass can narrow the initial crop. Burned-text shots retain the adaptive framing. An approved diagram window may carry a short title or stay quiet. Titles with new numeric tokens are dropped. Review paraphrases and crops manually, especially moving subjects, unmarked baked captions and wide scenes. Enlarging the 720 × 404 preview cannot recover fine texture. The preview is experimental and does not change Studio exports.
+
+### Spatial preview
+
+The optional `--spatial` flag enables photographic mode plus another provider request with sampled shot triptychs and speech. With consent, use it to explore slow portrait pans, simultaneous crops of distinct subjects and a rotating metal ring for a confirmed part of a whole. The percentage must also match the approved headline and spoken evidence. The model determines the semantics, so check the denominator and do not rely on numeric matching alone.
+
+Look for camera instructions in compiled frames and fractions in staging events. Existing tracked shots and burned text are excluded from the camera pass. Closely spaced pairs, short splits and fast pans fall back to photographic framing. Motion between sampled frames can still clip subjects. The split uses two crops of live footage, with no depth estimation or reconstructed background.

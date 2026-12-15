@@ -48,6 +48,7 @@ def render(
     director=None,
     details=False,
     photographic=False,
+    spatial=False,
 ):
     with TemporaryDirectory(dir=out) as tmp, ExitStack() as stack:
         n = str(Path(tmp) / "preview")
@@ -112,10 +113,18 @@ def render(
                 )
                 decision = refine(stage, decision, keep, extra)
             bind(n + "cut.mp4", stage, decision, director if details else None)
-            if photographic:
+            if photographic or spatial:
                 from backend.services.studio.automotion.photo import apply_plan, direct
 
                 apply_plan(stage, d, direct(n + "cut.mp4", stage, d, track, director))
+                if spatial:
+                    from backend.services.studio.automotion.spatial import block
+
+                    block(
+                        stage,
+                        d,
+                        direct(n + "cut.mp4", stage, d, track, director, spatial=True),
+                    )
             (out / "staging.json").write_text(
                 json.dumps(
                     {"proposal": decision.model_dump(), "compiled": stage},
@@ -264,7 +273,17 @@ def render(
             Path(n + str(i) + ".mp4").replace(out / (name + ".mp4"))
 
 
-def preview(src, rows, out, call, *, adaptive=False, details=False, photographic=False):
+def preview(
+    src,
+    rows,
+    out,
+    call,
+    *,
+    adaptive=False,
+    details=False,
+    photographic=False,
+    spatial=False,
+):
     out.mkdir(parents=True, exist_ok=False)
     cap = cv2.VideoCapture(str(src))
     try:
@@ -299,9 +318,10 @@ def preview(src, rows, out, call, *, adaptive=False, details=False, photographic
         art,
         keep,
         out,
-        director=call if adaptive or photographic else None,
+        director=call if adaptive or photographic or spatial else None,
         details=details,
         photographic=photographic,
+        spatial=spatial,
     )
 
 
@@ -330,6 +350,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Enable adaptive staging and send an extra triptych per shot and spoken evidence for portrait framing and editorial typography.",
     )
+    parser.add_argument(
+        "--spatial",
+        action="store_true",
+        help="Enable photographic mode and send a second shot and transcript review for moving crops, paired subjects and proportions.",
+    )
     args = parser.parse_args()
     from backend.services.studio.intelligence import vision_call
 
@@ -341,4 +366,5 @@ if __name__ == "__main__":
         adaptive=args.adaptive or args.details,
         details=args.details,
         photographic=args.photographic,
+        spatial=args.spatial,
     )
