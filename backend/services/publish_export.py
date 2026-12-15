@@ -402,7 +402,6 @@ def export_clip(req: ExportRequest) -> Dict[str, Any]:
     from backend.core.path_utils import get_project_directory
     out_dir = get_project_directory(req.project_id) / "output" / "exports"
     out_dir.mkdir(parents=True, exist_ok=True)
-    _check_export_disk_space(out_dir, duration)
     slug = f"{req.clip_id}_{req.preset}"
     if not req.subtitles:
         slug += "_nosub"
@@ -425,6 +424,7 @@ def export_clip(req: ExportRequest) -> Dict[str, Any]:
                   "fps": info.get('fps'), "video_codec": info.get('video_codec'), "warnings": warnings}
         return result
 
+    _check_export_disk_space(out_dir, duration)
     font = resolve_cjk_font()
     if req.title_card and not studio and not font:
         warnings.append("没找到中文字体，已跳过标题卡")

@@ -4,7 +4,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 import requests
@@ -84,9 +84,15 @@ def test_sampling_skips_single_corrupt_frame_instead_of_crashing_task(tmp_path, 
     monkeypatch.setattr(intel.subprocess, 'run', _fake_run)
     frames_dir = tmp_path / 'frames'
     frames_dir.mkdir()
-    content = intel.sample(video, [1.0, 5.0, 8.0], frames_dir)
-    # 2 of 3 frames succeeded (2 entries per frame: text + image_url)
-    assert len(content) == 4
+    content = intel.sample(video, [1.0, 3.0, 5.0, 7.0, 9.0], frames_dir)
+    # 5 text markers (1-to-1 with `times`) + 4 image_url parts for the 4 readable frames
+    text_parts = [p for p in content if p.get('type') == 'text']
+    image_parts = [p for p in content if p.get('type') == 'image_url']
+    assert len(text_parts) == 5
+    assert len(image_parts) == 4
+    assert '1.00' in text_parts[0]['text']
+    assert '3.00' in text_parts[1]['text'] and '已跳过' in text_parts[1]['text']
+    assert '5.00' in text_parts[2]['text']
 
 
 def test_sampling_raises_frame_extract_error_when_all_frames_fail(tmp_path, monkeypatch):
@@ -162,3 +168,161 @@ def test_publish_export_disk_space_precheck_fails_fast(tmp_path, monkeypatch):
             publish_export._check_export_disk_space(tmp_path, duration_sec=60.0)
     assert exc_info.value.code == 'disk'
     assert '磁盘可用空间不足' in str(exc_info.value)
+
+
+def test_gemini_404_respects_user_locked_model_source(monkeypatch):
+    """model_source='user' must not silently substitute a 404 model via live /models or static fallback."""
+    from backend.core.llm_degrade import bind_model_substitution
+
+    model_recovery.clear_remembered_models()
+    live_called = []
+
+    class _Resp404:
+        status_code = 404
+        content = b'{"error":{"code":404,"message":"not found"}}'
+        text = '{"error":{"code":404,"message":"not found"}}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+        def raise_for_status(self):
+            raise requests.HTTPError('404 Client Error', response=self)
+
+    posted: list[str] = []
+
+    def _fake_post(url, **_kw):
+        posted.append(url)
+        return _Resp404()
+
+    monkeypatch.setattr(requests, 'post', _fake_post)
+    monkeypatch.setattr(
+        model_recovery,
+        'resolve_available_analysis_model',
+        lambda **_kw: (live_called.append(True), 'gemini-3.8-flash')[1],
+    )
+
+    # Case A: explicit provider model_source='user'
+    provider = GeminiProvider(api_key='AIza-test-key', model_name='gemini-2.0-flash', model_source='user')
+    with pytest.raises(RuntimeError):
+        provider.call('hello')
+    assert len(posted) == 1
+    assert not live_called
+
+    # Case B: invocation context binds allow_substitute=False (model_source='user' in route settings)
+    posted.clear()
+    provider_default = GeminiProvider(api_key='AIza-test-key', model_name='gemini-2.5-flash')
+    with bind_model_substitution(False), pytest.raises(RuntimeError):
+        provider_default.call('hello')
+    assert len(posted) == 1
+    assert not live_called
+
+
+def test_sampling_aborts_after_consecutive_timeouts_and_checks_cancellation(tmp_path, monkeypatch):
+    """Avoid 60x30s hang on stuck media; respect cancellation checkpoints immediately."""
+    video = tmp_path / 'stuck.mp4'
+    video.write_bytes(b'fake')
+    monkeypatch.setattr(intel, '_sampling_bounds', lambda _v: (60.0, 0.5))
+    monkeypatch.setattr(intel, 'get_ffmpeg_path', lambda: 'ffmpeg')
+
+    calls = 0
+
+    def _timeout_run(cmd, **_kw):
+        nonlocal calls
+        calls += 1
+        raise subprocess.TimeoutExpired(cmd, 30)
+
+    monkeypatch.setattr(intel.subprocess, 'run', _timeout_run)
+    with pytest.raises(intel.FrameExtractError, match='超时'):
+        intel.sample(video, [float(i) for i in range(20)], tmp_path / 'frames')
+    assert calls == 3
+
+    # Cancellation checkpoint aborts before running ffmpeg
+    class _Cancelled(RuntimeError):
+        pass
+
+    from backend.core import project_cancellation
+
+    monkeypatch.setattr(project_cancellation, 'checkpoint', lambda: (_ for _ in ()).throw(_Cancelled('cancelled')))
+    calls_before = calls
+    with pytest.raises(_Cancelled):
+        intel.sample(video, [1.0, 2.0], tmp_path / 'frames')
+    assert calls == calls_before
+
+
+def test_download_recovery_handles_wrapped_cookie_load_and_download_error_fnf(tmp_path, monkeypatch):
+    """yt-dlp wraps missing cookie DB FileNotFoundError inside CookieLoadError -> DownloadError."""
+    calls: list[dict] = []
+
+    class _WrappedYDL:
+        def __init__(self, opts):
+            self.opts = dict(opts)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+        def download(self, _urls):
+            calls.append(dict(self.opts))
+            if self.opts.get('cookiesfrombrowser'):
+                try:
+                    raise FileNotFoundError('No such file or directory: Cookies')
+                except FileNotFoundError as fnf:
+                    try:
+                        raise download_recovery.CookieLoadError('could not find chrome cookies database in profile') from fnf
+                    except download_recovery.CookieLoadError as cle:
+                        raise download_recovery.yt_dlp.utils.DownloadError('ERROR: could not find chrome cookies database') from cle
+            return 0
+
+    monkeypatch.setattr(download_recovery.yt_dlp, 'YoutubeDL', _WrappedYDL)
+    res = download_recovery.download_with_recovery(
+        'https://www.youtube.com/watch?v=wrapped123',
+        {'cookiesfrombrowser': ('chrome',)},
+    )
+    assert res == 0
+    assert len(calls) == 2
+    assert 'cookiesfrombrowser' not in calls[1]
+
+
+def test_publish_export_cached_hit_skips_disk_space_check(tmp_path, monkeypatch):
+    """Cached export must still return early even when free disk space is below the render threshold."""
+    project_dir = tmp_path / 'proj1'
+    exports_dir = project_dir / 'output' / 'exports'
+    exports_dir.mkdir(parents=True)
+    cached_mp4 = exports_dir / 'clip1_1080p60_nosub_notitle.mp4'
+    cached_mp4.write_bytes(b'fake-mp4-data')
+
+    monkeypatch.setattr(
+        publish_export,
+        'load_clip_meta',
+        lambda _pid, _cid: {'start_time': '00:00:00', 'end_time': '00:00:10', 'title': 'Demo'},
+    )
+    monkeypatch.setattr(publish_export, 'find_source_video', lambda _pid: tmp_path / 'src.mp4')
+    monkeypatch.setattr(
+        publish_export,
+        '_probe',
+        lambda _p: {'duration': 10.0, 'width': 1920, 'height': 1080, 'fps': 60, 'video_codec': 'h264'},
+    )
+    from backend.core import path_utils
+
+    monkeypatch.setattr(path_utils, 'get_project_directory', lambda _pid: project_dir)
+
+    fake_usage = shutil._ntuple_diskusage(total=10**9, used=10**9 - 1024, free=1024)
+    with patch('shutil.disk_usage', return_value=fake_usage):
+        res = publish_export.export_clip(
+            publish_export.ExportRequest(
+                project_id='proj1',
+                clip_id='clip1',
+                preset='1080p60',
+                subtitles=False,
+                title_card=False,
+                brand_outro=False,
+            )
+        )
+    assert res['ok'] is True
+    assert res['cached'] is True
+    assert res['path'] == str(cached_mp4)

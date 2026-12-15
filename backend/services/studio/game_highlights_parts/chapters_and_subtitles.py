@@ -86,16 +86,18 @@ def _read_counter_grid(folder, count, goal):
     grid = Image.new("RGB", (6 * 146, math.ceil(count / 6) * 78), "#262626")
     draw = ImageDraw.Draw(grid)
     for i in range(count):
-        with Image.open(folder / f"{i}.jpg") as frame:
-            x0, y0, x1, y1 = goal["box"]
-            # Tolerate small localization errors without losing adjacent labels.
-            crop = frame.crop((max(0, x0 - 18) * frame.width // 1000, max(0, y0 - 24) * frame.height // 1000,
-                               math.ceil(min(1000, x1 + 18) * frame.width / 1000),
-                               math.ceil(min(1000, y1 + 24) * frame.height / 1000)))
-            tile = ImageOps.contain(crop, (144, 60), Image.Resampling.NEAREST)
-            x, y = (i % 6) * 146, (i // 6) * 78
-            grid.paste(tile, (x, y + 16))
-            draw.text((x + 2, y), str(i + 1), fill="white")
+        x, y = (i % 6) * 146, (i // 6) * 78
+        frame_path = folder / f"{i}.jpg"
+        if frame_path.exists():
+            with Image.open(frame_path) as frame:
+                x0, y0, x1, y1 = goal["box"]
+                # Tolerate small localization errors without losing adjacent labels.
+                crop = frame.crop((max(0, x0 - 18) * frame.width // 1000, max(0, y0 - 24) * frame.height // 1000,
+                                   math.ceil(min(1000, x1 + 18) * frame.width / 1000),
+                                   math.ceil(min(1000, y1 + 24) * frame.height / 1000)))
+                tile = ImageOps.contain(crop, (144, 60), Image.Resampling.NEAREST)
+                grid.paste(tile, (x, y + 16))
+        draw.text((x + 2, y), str(i + 1), fill="white")
     buf = io.BytesIO()
     grid.save(buf, format="PNG")
     content = [

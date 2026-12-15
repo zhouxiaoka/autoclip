@@ -145,7 +145,11 @@ class GeminiProvider(LLMProvider):
             model = self.request_model()
             original_model = model
             is_official = gemini_transport.is_official_gemini("gemini", self.base_url)
-            if is_official:
+            from backend.core.llm_degrade import model_substitution_allowed
+
+            provider_source = str(self.kwargs.get("model_source") or "").strip().lower()
+            allow_substitute = provider_source != "user" and model_substitution_allowed(default=True)
+            if is_official and allow_substitute:
                 from backend.core.model_recovery import remembered_model
 
                 cached = remembered_model("gemini", self.base_url, self.api_key, original_model, purpose="analysis")
@@ -220,7 +224,7 @@ class GeminiProvider(LLMProvider):
                 is_official = gemini_transport.is_official_gemini("gemini", self.base_url)
                 fallbacks = (
                     gemini_fallback_candidates(model, status, active_clip_job=clip_job_active())
-                    if is_official
+                    if is_official and (status != 404 or allow_substitute)
                     else ()
                 )
                 last_err: requests.HTTPError = err
@@ -249,7 +253,7 @@ class GeminiProvider(LLMProvider):
                         fb_status = getattr(getattr(fb_err, "response", None), "status_code", None)
                         if fb_status not in (404, 503) and not (fb_status == 429 and clip_job_active()):
                             raise
-                if result is None and status == 404 and is_official:
+                if result is None and status == 404 and is_official and allow_substitute:
                     from backend.core.model_recovery import remember_model, resolve_available_analysis_model
 
                     live_alt = resolve_available_analysis_model(
