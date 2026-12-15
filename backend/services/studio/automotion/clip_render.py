@@ -9,7 +9,10 @@ from pathlib import Path
 import cv2
 from PIL import Image, ImageDraw
 
-from backend.services.studio.automotion.clip_camera import compose
+from backend.services.studio.automotion.clip_camera import (
+    continuous_shots,
+    projected_frame,
+)
 from backend.services.studio.automotion.graphics import font
 
 
@@ -56,21 +59,52 @@ def caption_pages(cues):
     return pages
 
 
-def paint(frame, t, plan, pages, caption_y=1090):
+def animated_points(path, elapsed, span):
+    progress = min(1, max(0, (elapsed - 0.35) / max(0.1, span - 0.6)))
+    weight = progress**2 * (3 - 2 * progress)
+    if path.target is None:
+        return path.points
+    return [
+        (x + (tx - x) * weight, y + (ty - y) * weight)
+        for (x, y), (tx, ty) in zip(path.points, path.target)
+    ]
+
+
+def paint(frame, t, plan, pages, caption_y=1090, projection=None):
     im = Image.fromarray(frame)
     for s in plan.scenes:
         if not s.start <= t < s.end:
             continue
         y0, h = (62, 328) if s.zone == "top" else (826, 174)
+        if s.zone in ("frame", "source"):
+            y0, h = 0, 1280
+        if s.zone == "source" and projection is None:
+            raise ValueError("No source transform")
         alpha = min(1, (s.end - t) / 0.22)
         for p in s.paths:
             u = min(1, (t - s.start - p.delay) / 0.65)
             if u <= 0:
                 continue
-            pts = [(x * 720, y0 + y * h) for x, y in p.points]
+            elapsed = t - s.start - p.delay
+            pts = [
+                projection(x, y) if s.zone == "source" else (x * 720, y0 + y * h)
+                for x, y in animated_points(p, elapsed, s.end - s.start - p.delay)
+            ]
+            if p.fill:
+                ImageDraw.Draw(im, "RGBA").polygon(
+                    pts, p.color + f"{int(min(alpha, u * 3) * 216):02x}"
+                )
+                continue
             q = u * (len(pts) - 1)
             j = min(int(q), len(pts) - 2)
             tip = tuple(a + (b - a) * (q - j) for a, b in zip(pts[j], pts[j + 1]))
+            if s.zone in ("frame", "source"):
+                ImageDraw.Draw(im, "RGBA").line(
+                    pts[: j + 1] + [tip],
+                    "#090908" + f"{int(alpha * 125):02x}",
+                    width=p.width + 4,
+                    joint="curve",
+                )
             ImageDraw.Draw(im, "RGBA").line(
                 pts[: j + 1] + [tip],
                 p.color + f"{int(alpha * 255):02x}",
@@ -82,16 +116,23 @@ def paint(frame, t, plan, pages, caption_y=1090):
             if age <= 0:
                 continue
             drift = max(0, 1 - age / 0.55) ** 3
+            cx, cy = (
+                projection(l.x, l.y)
+                if s.zone == "source"
+                else (720 * l.x, y0 + h * l.y)
+            )
+            if not 0 <= cx <= 720 or not 0 <= cy <= 1280:
+                continue
             img = sprite(
                 l.text,
                 l.size,
                 l.font,
                 l.color,
-                int(max(240, min(l.x, 1 - l.x) * 1440 - 64)),
+                int(max(240, min(cx, 720 - cx) * 2 - 64)),
                 h - 8,
             )
-            x = max(24, min(696 - img.width, 720 * l.x - img.width / 2))
-            y = max(y0, min(y0 + h - img.height, y0 + h * l.y - img.height / 2))
+            x = max(24, min(696 - img.width, cx - img.width / 2))
+            y = max(y0, min(y0 + h - img.height, cy - img.height / 2))
             opacity = min(alpha, age / 0.19)
             mask = img.getchannel("A").point(lambda a, factor=opacity: a * factor)
             im.paste(img, (round(x + drift * l.dx), round(y + drift * l.dy)), mask)
@@ -113,6 +154,7 @@ def paint(frame, t, plan, pages, caption_y=1090):
 
 def render(plate, output, plan, cues, ffmpeg="ffmpeg"):
     pages = caption_pages(cues)
+    shots = continuous_shots(plan.shots)
     cap = cv2.VideoCapture(str(plate))
     try:
         fps = cap.get(5)
@@ -168,9 +210,10 @@ def render(plate, output, plan, cues, ffmpeg="ffmpeg"):
                     if not ok:
                         raise ValueError("Incomplete clip")
                     caption_y = 1090
+                    projection = None
                     if plan.shots:
-                        frame, caption_y = compose(
-                            frame, plan.shots, i / fps, count / fps
+                        frame, caption_y, projection = projected_frame(
+                            frame, shots, i / fps, count / fps
                         )
                     proc.stdin.write(
                         paint(
@@ -179,6 +222,7 @@ def render(plate, output, plan, cues, ffmpeg="ffmpeg"):
                             plan,
                             pages,
                             caption_y,
+                            projection,
                         )
                     )
             if proc.returncode:

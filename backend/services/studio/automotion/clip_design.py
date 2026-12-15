@@ -3,7 +3,7 @@
 import re
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from backend.services.studio.automotion.choreography import Schema, Time, Unit
 from backend.services.studio.automotion.clip_camera import Shot, validate_shots
@@ -33,19 +33,31 @@ class TypeLayer(Schema):
 
 
 class Stroke(Schema):
-    points: list[tuple[Unit, Unit]] = Field(min_length=2, max_length=16)
+    points: list[tuple[Unit, Unit]] = Field(min_length=2, max_length=18)
+    target: list[tuple[Unit, Unit]] | None = Field(
+        default=None, min_length=2, max_length=18
+    )
+    fill: bool = False
     width: int = Field(ge=1, le=12)
     color: Color
     delay: Delay
+
+    @model_validator(mode="after")
+    def valid_shape(self):
+        if self.target and len(self.target) != len(self.points):
+            raise ValueError("Motion paths need matching vertices")
+        if self.fill and len(self.points) < 3:
+            raise ValueError("A filled shape requires a polygon")
+        return self
 
 
 class Scene(Schema):
     start: Time
     end: Time
     reason: str = Field(max_length=800)
-    zone: Literal["top", "bottom"]
+    zone: Literal["top", "bottom", "frame", "source"]
     layers: list[TypeLayer] = Field(min_length=1, max_length=6)
-    paths: list[Stroke] = Field(default_factory=list, max_length=6)
+    paths: list[Stroke] = Field(default_factory=list, max_length=10)
 
 
 class Design(Schema):
@@ -82,6 +94,16 @@ def validate_design(raw, cues, duration):
     for scene in plan.scenes:
         if not 2.499 <= scene.end - scene.start <= 7.001:
             raise ValueError("Invalid scene length")
+        if scene.zone == "source":
+            active = [
+                shot
+                for shot, end in zip(
+                    plan.shots, [s.start for s in plan.shots[1:]] + [duration]
+                )
+                if shot.start <= scene.start and scene.end <= end
+            ]
+            if not active or active[0].secondary:
+                raise ValueError("Source graphics need one continuous single-view shot")
         speech = " ".join(
             c.text for c in cues if c.end > scene.start and c.start < scene.end
         )

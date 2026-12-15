@@ -277,18 +277,24 @@ Interpolation eases into each key. Shot boundaries cut immediately. A second
 path places two simultaneous views of the same frame in a vertical stack.
 The renderer bounds crops, preserves aspect and uses soft background extension
 for views taller than the source. The model positions dialogue captions per shot.
-The current camera experiment asks for no additional headline compositions.
-Legacy designs without shots still replay through the static plate renderer.
+The same request designs up to five timed graphic sequences. An empty list
+is valid. Paths can trace, fill and interpolate between matching sets of vertices.
+The frame coordinate space places marks on the final canvas. The source space
+projects labels and geometry through the same crop, pan and background extension
+as the video. Source graphics must remain inside one single-view shot. Existing
+top and bottom designs and static plates remain replayable.
 
-Inspect embedded text, slides, faces and fast action before sharing. The paths
-are open-loop edits from sampled images, with no per-frame subject tracking
-or OCR protection. Use fixed-frame-rate input. Variable frame rates are not
+A single-view shot can request a protected source rectangle. The crop widens
+and shifts to keep that area visible. The renderer joins small jumps between
+adjacent paths and stabilizes nearby caption baselines. This does not detect
+text, remove burned-in captions or track independently moving objects. Check
+legibility and graphics against the actual video before sharing. Use fixed-frame-rate input. Variable frame rates are not
 detected and may drift against the audio.
 
 Do not layer this pass over existing Studio captions or the v11 overlay.
 
-For a paired comparison, use the same input, speech, language, title, deck and
-audio. Use Studio speaker framing on the template side for a camera comparison. Resolve the baseline with the current media recommendation and template
+For a controlled comparison, use the same input, speech, language, title, deck and
+audio. Use Studio speaker framing on the template side for a camera comparison. To measure graphic value, replay a copy of the same design with only the scenes list emptied. Keep the original plan frozen. Resolve the baseline with the current media recommendation and template
 choice, render with prepare_overlay, and reject fallback. Record missing word
 timing and the resolved template. Randomize playback order before looking at
 results. Score publication preference separately from exceptional visual quality.
