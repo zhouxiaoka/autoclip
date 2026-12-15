@@ -147,7 +147,7 @@ class GeminiProvider(LLMProvider):
             is_official = gemini_transport.is_official_gemini("gemini", self.base_url)
             from backend.core.llm_degrade import model_substitution_allowed
 
-            provider_source = str(self.kwargs.get("model_source") or "").strip().lower()
+            provider_source = str((getattr(self, "kwargs", None) or {}).get("model_source") or "").strip().lower()
             allow_substitute = provider_source != "user" and model_substitution_allowed(default=True)
             if is_official and allow_substitute:
                 from backend.core.model_recovery import remembered_model
