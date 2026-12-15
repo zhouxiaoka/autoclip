@@ -229,12 +229,15 @@ class OpenAIProvider(LLMProvider):
             allow_substitute = model_substitution_permitted(provider_source)
             extra_headers = provider_kwargs.get("http_headers")
             auth_options = {"extra_headers": extra_headers} if extra_headers else {}
-            effective_base = self.base_url or OPENAI_OFFICIAL_BASE_URL
+            base_url = getattr(self, "base_url", None)
+            is_custom = getattr(self, "is_custom_endpoint", bool(base_url) and base_url != OPENAI_OFFICIAL_BASE_URL)
+            configured_key = getattr(self, "_configured_api_key", getattr(self, "api_key", "") or "")
+            effective_base = base_url or OPENAI_OFFICIAL_BASE_URL
             recovery_catalog = analysis_catalog(
-                identity={"provider": provider_kwargs.get("provider") or ("openai" if not self.is_custom_endpoint else "")},
+                identity={"provider": provider_kwargs.get("provider") or ("openai" if not is_custom else "")},
                 base_url=effective_base,
             )
-            installed_ollama = _ollama_installed_models(self.base_url)
+            installed_ollama = _ollama_installed_models(base_url)
             if installed_ollama:
                 resolved_local = _match_ollama_installed_model(model, installed_ollama)
                 if resolved_local and resolved_local.lower() != model.lower():
@@ -244,11 +247,11 @@ class OpenAIProvider(LLMProvider):
                         sanitize_model(resolved_local),
                     )
                     model = resolved_local
-            elif allow_substitute and not is_local_url(self.base_url):
+            elif allow_substitute and not is_local_url(base_url):
                 cached = remembered_model(
                     recovery_catalog,
                     effective_base,
-                    self._configured_api_key,
+                    configured_key,
                     original_model,
                     purpose="analysis",
                     **auth_options,
@@ -360,11 +363,11 @@ class OpenAIProvider(LLMProvider):
                             fallback_model = resolve_404_substitute(
                                 provider=recovery_catalog,
                                 base_url=effective_base,
-                                api_key=self._configured_api_key,
+                                api_key=configured_key,
                                 failed_model=model,
                                 exclude=(original_model, model),
                                 model_source=provider_source,
-                                allow_preset_hint=(not self.is_custom_endpoint),
+                                allow_preset_hint=(not is_custom),
                                 **auth_options,
                             )
                         if fallback_model:
@@ -417,7 +420,7 @@ class OpenAIProvider(LLMProvider):
                             remember_model(
                                 recovery_catalog,
                                 effective_base,
-                                self._configured_api_key,
+                                configured_key,
                                 original_model,
                                 substituted_model,
                                 purpose="analysis",
