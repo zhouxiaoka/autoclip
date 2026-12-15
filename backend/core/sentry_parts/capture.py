@@ -206,7 +206,7 @@ def capture_crash_recovery(instance: str, fields: dict | None = None) -> str | N
         return None
     try:
         import sentry_sdk
-        from backend.services.studio import run_heartbeat
+        from backend.services.studio import run_heartbeat, shutdown_marker
         from backend.services.studio.shutdown_marker import CRASH_EXITS, CRASH_STAGES, _root
 
         crash_exit = fields.get("crash_exit") if fields.get("crash_exit") in CRASH_EXITS else "unknown"
@@ -238,10 +238,21 @@ def capture_crash_recovery(instance: str, fields: dict | None = None) -> str | N
                 tags["crash_has_fault"] = "true"
         except Exception:  # noqa: BLE001
             frames = []
+        crash_diag: dict[str, str] = {}
+        try:
+            exit_hex = shutdown_marker.read_raw_exit_hex(instance)
+            if exit_hex:
+                crash_diag["exit_hex"] = exit_hex
+            stderr_tail = shutdown_marker.read_crash_stderr_tail(instance)
+            if stderr_tail:
+                crash_diag["stderr_tail"] = stderr_tail
+        except Exception:  # noqa: BLE001
+            crash_diag = {}
         payload = {
             "level": "error",
             "fingerprint": ["studio", "service_restarted", crash_exit, crash_stage],
             "tags": tags,
+            **({"contexts": {"crash_diag": crash_diag}} if crash_diag else {}),
             "exception": {
                 "values": [
                     {

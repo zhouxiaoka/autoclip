@@ -56,9 +56,10 @@ _crash_scene_cached: dict[tuple[str, str], dict] = {}
 
 # Windows NTSTATUS / Unix signal → enum. Raw numbers never leave the box.
 _EXIT_ENUM = {
-    0xC0000005: 'access_violation',  # 3221225477
-    0xC00000FD: 'stack_overflow',    # 3221225725
-    0xC0000374: 'heap_corruption',   # 3221226356
+    0xC0000005: 'access_violation',  # 3221225477 / signed -1073741819
+    0xC00000FD: 'stack_overflow',    # 3221225725 / signed -1073741571
+    0xC0000374: 'heap_corruption',   # 3221226356 / signed -1073740940
+    0xC0000409: 'abort',             # STATUS_STACK_BUFFER_OVERRUN (CRT fast-fail) / signed -1073740791
     # N5: bare exit:3 is not SIGABRT (that is signal:6 / exit:134). Keep 3 → nonzero_other.
     137: 'oom',  # 128 + SIGKILL on Linux OOM-kill convention
 }
@@ -152,6 +153,7 @@ def prune(root: Path | None = None) -> int:
             if not p.name.startswith('.')
             and not p.name.endswith('.hb')
             and not p.name.endswith('.fault')
+            and not p.name.endswith('.stderr')
         ),
         key=lambda item: item[1],
     )
@@ -243,8 +245,11 @@ def crash_exit_from_text(content: str | None) -> str:
             code = int(raw, 10)
         except ValueError:
             return 'unknown'
+        u32_code = code & 0xFFFFFFFF
         if code in _EXIT_ENUM:
             return _EXIT_ENUM[code]
+        if u32_code in _EXIT_ENUM:
+            return _EXIT_ENUM[u32_code]
         if code == 0:
             return 'zero'
         # SIGABRT often surfaces as exit status 134 (128+6) on Unix without signal().
@@ -368,8 +373,54 @@ def crash_fields(instance: str | None) -> dict:
     return fields
 
 
+_REDACT_PATTERNS = (
+    (re.compile(r'https?://\S+', re.I), '<url>'),
+    (re.compile(r'\b(?:sk|xai|AIza)[A-Za-z0-9_-]{8,}'), '<redacted>'),
+    (re.compile(r'[A-Za-z]:\\[^\s"\'<>|]+'), '<win_path>'),
+    (re.compile(r'/(?:Users|home|var|tmp|opt|Library|Volumes)/[^\s"\'<>|]+'), '<path>'),
+)
+
+
+def read_raw_exit_hex(instance: str | None) -> str | None:
+    """Return hex-formatted exit code (e.g. `0xC0000005` or `exit:1`) for crash diagnostics."""
+    located = _instance_key(instance)
+    if located is None:
+        return None
+    _, path = located
+    content = _marker_text(path)
+    if not content or not content.startswith('exit:'):
+        return None
+    raw = content[5:].strip()
+    try:
+        code = int(raw, 10)
+    except ValueError:
+        return None
+    u32 = code & 0xFFFFFFFF
+    return f'0x{u32:08X}' if u32 >= 0x80000000 else f'exit:{code}'
+
+
+def read_crash_stderr_tail(instance: str | None, *, max_chars: int = 600) -> str:
+    """Read and redact `<marker_dir>/<instance>.stderr` for Sentry crash diagnostics."""
+    located = _instance_key(instance)
+    if located is None:
+        return ''
+    _, path = located
+    stderr_path = path.parent / f'{path.name}.stderr'
+    try:
+        if not stderr_path.is_file():
+            return ''
+        text = stderr_path.read_text(encoding='utf-8', errors='replace').strip()
+    except OSError:
+        return ''
+    if not text:
+        return ''
+    for pattern, repl in _REDACT_PATTERNS:
+        text = pattern.sub(repl, text)
+    return text[-max_chars:]
+
+
 def _sidecar_paths(root: Path, instance: str) -> list[Path]:
-    return [root / f'{instance}.hb', root / f'{instance}.fault']
+    return [root / f'{instance}.hb', root / f'{instance}.fault', root / f'{instance}.stderr']
 
 
 def release(instance: str | None) -> None:
