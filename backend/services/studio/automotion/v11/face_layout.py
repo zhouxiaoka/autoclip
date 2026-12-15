@@ -212,9 +212,9 @@ def detect_shot_face_zones(
 
     Returns an empty list cleanly if OpenCV is unavailable in portable Python.
     """
-    try:
-        import cv2
-    except ImportError:
+    from backend.core.optional_deps import safe_import_optional
+    cv2 = safe_import_optional("cv2", reason="automotion_face_layout")
+    if cv2 is None:
         return []
 
     path = Path(video_path)
@@ -345,9 +345,9 @@ def detect_pip_screencast_layout(
     max_sec: float = 20.0,
 ) -> PipScreencastProfile | None:
     """Lazily sample a landscape video to detect corner talking-head PiP + screen demo layout."""
-    try:
-        import cv2
-    except ImportError:
+    from backend.core.optional_deps import safe_import_optional
+    cv2 = safe_import_optional("cv2", reason="automotion_pip_layout")
+    if cv2 is None:
         return None
 
     path = Path(video_path)
