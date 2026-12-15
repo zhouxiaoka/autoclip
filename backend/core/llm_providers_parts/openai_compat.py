@@ -112,10 +112,10 @@ def _match_ollama_installed_model(requested: str, installed: tuple[str, ...]) ->
 
 
 def _fallback_model_for_404(base_url: Optional[str], current_model: str) -> Optional[str]:
-    """Resolve one safe fallback model after a 404 model_not_found (Ollama tags or official OpenAI).
+    """Resolve one safe fallback model after a 404 model_not_found (Ollama tags or official OpenAI hint).
 
-    Third-party OpenAI-compatible aggregators (e.g. apimart) are intentionally left to
-    LLMManager's live ``/models`` discovery + ``remember_model`` cache.
+    For live ``/models`` discovery across OpenAI and OpenAI-compatible gateways, callers use
+    ``backend.core.model_recovery.resolve_404_substitute``.
     """
     installed = _ollama_installed_models(base_url)
     if installed:
@@ -125,13 +125,13 @@ def _fallback_model_for_404(base_url: Optional[str], current_model: str) -> Opti
     try:
         from urllib.parse import urlparse
 
-        from backend.core import provider_presets
+        from backend.core.model_recovery import preset_analysis_hints
 
         host = (urlparse(str(base_url or "")).hostname or "").lower()
         if not base_url or host == "api.openai.com":
-            for cand in provider_presets.candidates_for("openai", "analysis"):
-                if cand and cand.lower() != (current_model or "").strip().lower():
-                    return cand
+            hints = preset_analysis_hints("openai", exclude=(current_model,), limit=1)
+            if hints:
+                return hints[0]
     except Exception:  # noqa: BLE001
         return None
     return None
@@ -212,8 +212,28 @@ class OpenAIProvider(LLMProvider):
         """调用OpenAI API"""
         lp = _lp()
         ephemeral_closables: List[Any] = []
+        recovery_managed = bool(kwargs.pop("_recovery_managed", False))
         try:
             model = self.request_model()
+            original_model = model
+            from backend.core.model_recovery import (
+                analysis_catalog,
+                model_substitution_permitted,
+                remember_model,
+                remembered_model,
+                resolve_404_substitute,
+            )
+
+            provider_kwargs = getattr(self, "kwargs", None) or {}
+            provider_source = str(provider_kwargs.get("model_source") or "").strip().lower()
+            allow_substitute = model_substitution_permitted(provider_source)
+            extra_headers = provider_kwargs.get("http_headers")
+            auth_options = {"extra_headers": extra_headers} if extra_headers else {}
+            effective_base = self.base_url or OPENAI_OFFICIAL_BASE_URL
+            recovery_catalog = analysis_catalog(
+                identity={"provider": provider_kwargs.get("provider") or ("openai" if not self.is_custom_endpoint else "")},
+                base_url=effective_base,
+            )
             installed_ollama = _ollama_installed_models(self.base_url)
             if installed_ollama:
                 resolved_local = _match_ollama_installed_model(model, installed_ollama)
@@ -224,6 +244,17 @@ class OpenAIProvider(LLMProvider):
                         sanitize_model(resolved_local),
                     )
                     model = resolved_local
+            elif allow_substitute and not is_local_url(self.base_url):
+                cached = remembered_model(
+                    recovery_catalog,
+                    effective_base,
+                    self._configured_api_key,
+                    original_model,
+                    purpose="analysis",
+                    **auth_options,
+                )
+                if cached:
+                    model = cached
             full_input = self._build_full_input(prompt, input_data)
             from backend.core.custom_request_options import apply_chat_options
 
@@ -259,6 +290,7 @@ class OpenAIProvider(LLMProvider):
                 client = client.with_options(max_retries=0)
             effective_payload = payload
             stripped_thinking = False
+            substituted_model: Optional[str] = None
             try:
                 response = create_openai_chat(
                     client, payload, request_timeout, lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC)
@@ -320,12 +352,26 @@ class OpenAIProvider(LLMProvider):
                         elif is_local_url(self.base_url) and "response_format" in payload:
                             retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
                             logger.info("本地接口返回 400，移除 response_format 后重试一次 (%s)", sanitize_model(model))
-                    elif _is_model_not_found_error(error):
-                        fallback_model = _fallback_model_for_404(self.base_url, model)
+                    elif _is_model_not_found_error(error) and allow_substitute and not recovery_managed:
+                        fallback_model: Optional[str] = None
+                        if is_local_url(self.base_url):
+                            fallback_model = _fallback_model_for_404(self.base_url, model)
+                        else:
+                            fallback_model = resolve_404_substitute(
+                                provider=recovery_catalog,
+                                base_url=effective_base,
+                                api_key=self._configured_api_key,
+                                failed_model=model,
+                                exclude=(original_model, model),
+                                model_source=provider_source,
+                                allow_preset_hint=(not self.is_custom_endpoint),
+                                **auth_options,
+                            )
                         if fallback_model:
                             retry_payload = {**payload, "model": fallback_model}
+                            substituted_model = fallback_model
                             logger.warning(
-                                "模型 %s 返回 model_not_found，自动回退主力模型 %s 重试一次",
+                                "模型 %s 返回 model_not_found，自动回退模型 %s 重试一次",
                                 sanitize_model(model),
                                 sanitize_model(fallback_model),
                             )
@@ -365,6 +411,18 @@ class OpenAIProvider(LLMProvider):
                             raise
                     if stripped_thinking:
                         record_thinking_param_rejection(self.base_url, model)
+                    if substituted_model:
+                        model = substituted_model
+                        if not is_local_url(self.base_url) and substituted_model != original_model:
+                            remember_model(
+                                recovery_catalog,
+                                effective_base,
+                                self._configured_api_key,
+                                original_model,
+                                substituted_model,
+                                purpose="analysis",
+                                **auth_options,
+                            )
             collected = collect_sdk(response)
             # Some OpenAI-compatible gateways (e.g. PoYo) accept stream=true with HTTP 200
             # but immediately close an empty SSE stream in <500ms. Retry once non-streaming

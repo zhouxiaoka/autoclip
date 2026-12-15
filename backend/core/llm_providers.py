@@ -11,12 +11,7 @@ from backend.core.llm_providers_parts.base import (  # noqa: F401
     _catalog_model_infos,
 )
 from backend.core.llm_providers_parts.gemini import (  # noqa: F401
-    _GEMINI_3X_LITE_FALLBACK,
-    _GEMINI_3X_PRIMARY_FALLBACK,
-    _GEMINI_3X_SECONDARY_FALLBACK,
-    _GEMINI_FALLBACK_MODEL,
-    _GEMINI_LITE_FALLBACK_MODEL,
-    _GEMINI_RETIRED_PRESET_MODELS,
+    _GEMINI_DEFAULT_MODEL,
     GeminiProvider,
     _attach_gemini_error_body,
     _is_gemini_thinking_400,

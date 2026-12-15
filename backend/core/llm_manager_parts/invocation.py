@@ -182,7 +182,10 @@ def invoke_text(
                 credential=credential,
             ) as lease:
                 try:
-                    response = provider.call(prompt, input_data, **kwargs)
+                    from backend.core.llm_providers_parts.openai_compat import OpenAIProvider
+
+                    call_kwargs = {**kwargs, "_recovery_managed": True} if isinstance(provider, OpenAIProvider) else kwargs
+                    response = provider.call(prompt, input_data, **call_kwargs)
                 except Exception as error:
                     is_rate_limited = (
                         classify_exception(error).error_type is UpstreamErrorType.RATE_LIMITED
