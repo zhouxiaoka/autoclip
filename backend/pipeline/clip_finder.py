@@ -655,7 +655,15 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
 
 CLIP_ENGINE_ENV = 'AUTOCLIP_CLIP_ENGINE'
 _V1_ENGINE_ALIASES = frozenset({'v1', '1', 'legacy'})
-_NON_TRANSPORT_V2_FALLBACK_ERRORS = (ClipFinderError, ValueError, KeyError, TypeError, IndexError)
+_NON_TRANSPORT_V2_FALLBACK_ERRORS = (
+    ClipFinderError,
+    ValueError,
+    KeyError,
+    TypeError,
+    IndexError,
+    AttributeError,
+    ImportError,
+)
 
 
 def resolve_clip_engine() -> str:
