@@ -6,13 +6,21 @@ import subprocess
 
 import cv2
 
+from backend.services.studio.automotion.clip_art import review_brief
 from backend.services.studio.automotion.clip_camera import brief
 from backend.services.studio.automotion.clip_design import Cue, validate_design
 from backend.services.studio.automotion.clip_render import render
 
 
 def package(
-    source, captions, output, *, send_to_model=False, replay=None, ffmpeg="ffmpeg"
+    source,
+    captions,
+    output,
+    *,
+    send_to_model=False,
+    finish_with_model=False,
+    replay=None,
+    ffmpeg="ffmpeg",
 ):
     if bool(send_to_model) == bool(replay):
         raise ValueError("Select exactly one of cloud analysis or local replay")
@@ -62,8 +70,26 @@ def package(
     (output / "plan.json").write_text(plan.model_dump_json(indent=2), encoding="utf-8")
     if plan.shots:
         result = output / "clip.mp4"
+        if finish_with_model and plan.scenes:
+            from backend.services.studio import intelligence
+
+            first = output / "first.mp4"
+            render(source, first, plan, cues, ffmpeg)
+            response = intelligence.vision_call(
+                review_brief(first, plan, cues), allow_frame_stepdown=False
+            )
+            if not isinstance(response, dict):
+                raise ValueError("Missing art response")
+            plan = validate_design(
+                {**plan.model_dump(), "art": response}, cues, duration
+            )
+            (output / "finished.json").write_text(
+                plan.model_dump_json(indent=2), encoding="utf-8"
+            )
         render(source, result, plan, cues, ffmpeg)
         return result
+    if finish_with_model:
+        raise ValueError("Visual review requires a shot plan")
     plate = output / "plate.mp4"
     if plan.framing == "wide":
         filters = "[0:v]split[b][v];[b]scale=16:28,boxblur=3:2,scale=720:1280,setsar=1,eq=brightness=-0.345:contrast=0.18:saturation=0.48[bg];[v]scale=720:406,setsar=1[fg];[bg][fg]overlay=0:414,format=yuv420p"

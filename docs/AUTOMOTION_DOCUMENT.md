@@ -299,3 +299,26 @@ choice, render with prepare_overlay, and reject fallback. Record missing word
 timing and the resolved template. Randomize playback order before looking at
 results. Score publication preference separately from exceptional visual quality.
 Frame sampling alone cannot establish the quality of motion or rhythm.
+
+### Optional visual review
+
+Add `--finish-with-model` to either mode to request a paid visual pass on
+the actual first render. For example, to finish an existing shot plan and
+replay that result offline, run these commands in sequence.
+
+```sh
+python -m scripts.automotion_clip source.mp4 cues.json refined --replay first/plan.json --finish-with-model
+python -m scripts.automotion_clip source.mp4 cues.json local --replay refined/finished.json
+```
+
+When there are graphic sequences, the extra request sends five frames per
+sequence, overlapping speech and editorial intent to the configured vision
+provider. A shot plan with no sequences skips that request and produces only
+the regular output. Static legacy plans do not support visual review.
+The initial render remains in `first.mp4` if review fails. A successful pass
+stores `finished.json` and renders `clip.mp4` from the original source. Review
+can replace or omit the illustrations. It keeps the camera, dialogue and
+scene intervals fixed. It also blends the crop edges into the vertical matte.
+Parts share translation, rotation, scale and opacity keys. Labels remain
+upright. The review sees sampled frames and cannot verify continuous movement
+or detect every conflict with source text.

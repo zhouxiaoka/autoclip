@@ -164,7 +164,23 @@ def viewport(frame, key, height):
     return step, dx, dy, dh
 
 
-def view(frame, key, height):
+def edge_extension(fg, height):
+    """Extend edge light across the matte without mirroring faces or covering the crop."""
+    dh, w = fg.shape[:2]
+    top = (height - dh) // 2
+    out = np.empty((height, w, 3), dtype=np.uint8)
+    out[top : top + dh] = fg
+    for pad, row in ((out[:top][::-1], fg[:8]), (out[top + dh :], fg[-8:])):
+        if not len(pad):
+            continue
+        strip = cv2.resize(row, (26, 1), interpolation=cv2.INTER_AREA)
+        color = cv2.resize(cv2.GaussianBlur(strip, (5, 1), 1.1), (w, 1))
+        strength = 0.28 + 0.72 * np.exp(-np.arange(len(pad), dtype=np.float32) / 46)
+        pad[:] = color * strength[:, None, None]
+    return out
+
+
+def view(frame, key, height, *, extend=False):
     step, dx, dy, dh = viewport(frame, key, height)
     matrix = np.array([[step, 0, dx], [0, step, dy]], dtype=np.float32)
     fg = cv2.warpAffine(
@@ -176,6 +192,8 @@ def view(frame, key, height):
     )
     if dh == height:
         return fg
+    if extend:
+        return edge_extension(fg, height)
     # Diffuse the same crop into the unused space, keeping the subject centered.
     low = cv2.resize(fg, (18, 18), interpolation=cv2.INTER_AREA)
     bg = cv2.resize(
@@ -205,7 +223,7 @@ def continuous_shots(shots):
     return result
 
 
-def projected_frame(frame, shots, t, duration):
+def projected_frame(frame, shots, t, duration, *, extend=False):
     """Return the crop and its exact inverse transform for vector annotations."""
     projection = None
     index = next(i for i in reversed(range(len(shots))) if shots[i].start <= t)
@@ -214,7 +232,10 @@ def projected_frame(frame, shots, t, duration):
     u = (t - shot.start) / (end - shot.start)
     if shot.secondary:
         out = np.vstack(
-            [view(frame, pose(path, u), 640) for path in (shot.path, shot.secondary)]
+            [
+                view(frame, pose(path, u), 640, extend=extend)
+                for path in (shot.path, shot.secondary)
+            ]
         )
     else:
         key = pose(shot.path, u)
@@ -226,7 +247,7 @@ def projected_frame(frame, shots, t, duration):
         def projection(x, y):
             return (x * width - dx) / step, (y * height - dy) / step + (1280 - dh) // 2
 
-        out = view(frame, key, 1280)
+        out = view(frame, key, 1280, extend=extend)
     return out, round(1280 * shot.caption_y), projection
 
 

@@ -120,3 +120,113 @@ def test_replay(tmp_path, design, framing, monkeypatch):
         assert ok and frame.shape == (1280, 720, 3) and frame[:390].max() > 160
     finally:
         video.release()
+
+
+def test_art_rejects_bad_indices_times_and_claims(design):
+    from backend.services.studio.automotion.clip_art import ArtPass
+
+    obj = {"keys": [[0, 100, 200, 1, 0, 1], [1, 500, 200, 1, 0, 1]], "label": "20"}
+    edit = {"index": 0, "reason": "test", "objects": [obj]}
+    design["art"] = {"review": "test", "edits": [edit]}
+    cues = [Cue(start=0, end=3, text="10 people")]
+    with pytest.raises(ValueError, match="Unsupported illustration number"):
+        validate_design(design, cues, 3)
+    obj["label"] = "10"
+    validate_design(design, cues, 3)
+    design["art"]["edits"].append(edit)
+    with pytest.raises(ValueError, match="exactly one"):
+        validate_design(design, cues, 3)
+    obj["keys"][1][0] = 0
+    with pytest.raises(ValueError, match="advance"):
+        ArtPass.model_validate(design["art"])
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg required")
+def test_finish_and_offline_replay(tmp_path, design, monkeypatch):
+    import cv2
+
+    from backend.services.studio import intelligence
+
+    src = tmp_path / "src.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=black:s=320x180:r=5:d=3",
+            "-c:v",
+            "libx264",
+            str(src),
+        ],
+        check=True,
+    )
+    design["shots"] = [
+        {
+            "start": 0,
+            "reason": "still",
+            "caption_y": 0.8,
+            "path": [[0, 0.5, 0.5, 1.4], [1, 0.5, 0.5, 1.4]],
+        }
+    ]
+    plan = tmp_path / "initial.json"
+    plan.write_text(json.dumps(design))
+    cues = tmp_path / "captions.json"
+    cues.write_text(json.dumps([{"start": 0, "end": 3, "text": "10 people"}]))
+    calls = []
+
+    def review(content, *, allow_frame_stepdown):
+        assert not allow_frame_stepdown and "10 people" in content[0]["text"]
+        assert content[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+        calls.append(1)
+        return {
+            "review": "test",
+            "edits": [
+                {
+                    "index": 0,
+                    "reason": "group",
+                    "objects": [
+                        {
+                            "keys": [[0, 200, 500, 1, 0, 1], [1, 520, 500, 1, 35, 1]],
+                            "parts": [
+                                {
+                                    "points": [
+                                        [-50, -50],
+                                        [50, -50],
+                                        [50, 50],
+                                        [-50, 50],
+                                    ],
+                                    "color": "#F0F000",
+                                    "relief": True,
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ],
+        }
+
+    monkeypatch.setattr(intelligence, "vision_call", review)
+    out = tmp_path / "art"
+    result = package(src, cues, out, replay=plan, finish_with_model=True)
+    again = package(src, cues, tmp_path / "offline", replay=out / "finished.json")
+    assert calls == [1]
+
+    def frame(path):
+        cap = cv2.VideoCapture(str(path))
+        try:
+            cap.set(1, 7)
+            return cap.read()[1]
+        finally:
+            cap.release()
+
+    assert frame(out / "first.mp4")[500, 360].max() < 20
+    assert frame(result)[500, 360].max() > 150
+    assert (frame(result) == frame(again)).all()
+    monkeypatch.setattr(intelligence, "vision_call", lambda *a, **kw: None)
+    with pytest.raises(ValueError, match="Missing art"):
+        package(src, cues, tmp_path / "failed", replay=plan, finish_with_model=True)
+    assert (tmp_path / "failed/first.mp4").exists()
+    assert not (tmp_path / "failed/clip.mp4").exists()

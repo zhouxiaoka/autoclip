@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 
 from backend.services.studio.automotion.choreography import Schema, Time, Unit
+from backend.services.studio.automotion.clip_art import ArtPass
 from backend.services.studio.automotion.clip_camera import Shot, validate_shots
 
 Color = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
@@ -61,6 +62,7 @@ class Scene(Schema):
 
 
 class Design(Schema):
+    art: ArtPass | None = None
     title: list[Annotated[str, Field(max_length=28)]] = Field(
         min_length=1, max_length=2
     )
@@ -109,4 +111,6 @@ def validate_design(raw, cues, duration):
         )
         if any(numbers(layer.text) - numbers(speech) for layer in scene.layers):
             raise ValueError("Unsupported scene number")
+    if plan.art is not None:
+        plan.art.check(plan.scenes, cues)
     return plan

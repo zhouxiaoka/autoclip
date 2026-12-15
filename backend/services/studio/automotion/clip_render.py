@@ -9,6 +9,7 @@ from pathlib import Path
 import cv2
 from PIL import Image, ImageDraw
 
+from backend.services.studio.automotion.clip_art import artwork
 from backend.services.studio.automotion.clip_camera import (
     continuous_shots,
     projected_frame,
@@ -72,8 +73,12 @@ def animated_points(path, elapsed, span):
 
 def paint(frame, t, plan, pages, caption_y=1090, projection=None):
     im = Image.fromarray(frame)
-    for s in plan.scenes:
+    for index, s in enumerate(plan.scenes):
         if not s.start <= t < s.end:
+            continue
+        if plan.art is not None:
+            edit = next(e for e in plan.art.edits if e.index == index)
+            artwork(im, edit, (t - s.start) / (s.end - s.start), s.end - s.start)
             continue
         y0, h = (62, 328) if s.zone == "top" else (826, 174)
         if s.zone in ("frame", "source"):
@@ -213,7 +218,11 @@ def render(plate, output, plan, cues, ffmpeg="ffmpeg"):
                     projection = None
                     if plan.shots:
                         frame, caption_y, projection = projected_frame(
-                            frame, shots, i / fps, count / fps
+                            frame,
+                            shots,
+                            i / fps,
+                            count / fps,
+                            extend=plan.art is not None,
                         )
                     proc.stdin.write(
                         paint(
