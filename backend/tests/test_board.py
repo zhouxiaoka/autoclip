@@ -113,3 +113,53 @@ def test_review_can_only_remove_existing_edits(monkeypatch):
     assert report["before"] == [1, 2] and director.active == {1}
     with pytest.raises(ValueError, match="unknown edit"):
         run(0)
+
+
+def test_director_preserves_travel_over_time():
+    import pytest
+
+    from backend.services.studio.automotion.scene_edit import camera_pose
+
+    long = [Shot(0, 4)]
+
+    def compile_move(**kwargs):
+        move = Edit(
+            shot=0,
+            **why,
+            start=(0.1, 0.8),
+            end=(0.9, 0.3),
+            scale=1.2,
+            landing=(0.5, 0.5),
+            **kwargs,
+        )
+        proposal = Board(story="follow", beats=[Beat(shot=0, **why, camera=move)])
+        return compile_board(proposal, long, {0})[0].edits[0]
+
+    e = compile_move()
+    assert camera_pose(e, 0) == (1, 0, 0)
+    assert camera_pose(e, 0.5)[0] == pytest.approx(1.1)
+    assert camera_pose(e, 1)[0] == 1.2
+    hold = compile_move(travel={"start_scale": 1.4, "depart": 0.15, "arrive": 0.85})
+    assert camera_pose(hold, 0.14) == camera_pose(hold, 0)
+    assert camera_pose(hold, 0.9) == camera_pose(hold, 1)
+    assert camera_pose(hold, 0)[0] > camera_pose(hold, 1)[0]
+    for i in range(101):
+        z, x, y = camera_pose(hold, i / 100)
+        assert 1 - z - 1e-8 <= x <= 0 and 1 - z - 1e-8 <= y <= 0
+
+
+def test_director_constraints():
+    import pytest
+    from pydantic import ValidationError
+
+    from backend.services.studio.automotion.scene_edit import Travel, camera_pose
+
+    with pytest.raises(ValidationError):
+        Travel(start_scale=1, depart=0.49, arrive=0.51)
+    move = camera.model_copy(update={"scale": 1, "travel": Travel(start_scale=1.6)})
+    result = compile_board(
+        Board(story="pull", beats=[Beat(shot=1, **why, camera=move)]), shots, {1}
+    )[0]
+    e = result.edits[0]
+    assert camera_pose(e, 1) == (1, 0, 0)
+    assert 1 < camera_pose(e, 0)[0] < 1.6

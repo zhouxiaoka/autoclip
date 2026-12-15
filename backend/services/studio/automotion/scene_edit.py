@@ -6,14 +6,27 @@ import base64
 import json
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from backend.services.studio.automotion.choreography import Schema
 
 Coord = Annotated[float, Field(ge=0, le=1)]
 
 
+class Travel(Schema):
+    start_scale: float = Field(ge=1, le=1.62)
+    depart: Coord = 0
+    arrive: Coord = 1
+
+    @model_validator(mode="after")
+    def interval(self):
+        if self.arrive - self.depart < 0.35:
+            raise ValueError("Camera travel needs at least 35% of the shot")
+        return self
+
+
 class Edit(Schema):
+    travel: Travel | None = None
     shot: int = Field(ge=0)
     evidence: str = Field(min_length=1, max_length=200)
     purpose: str = Field(min_length=1, max_length=200)
@@ -160,7 +173,20 @@ def compile_reel(reel, shots, *, burned=False, cuts=(), reserved=()):
                 else:
                     last = s.start
                     joins += 1
-            if e.scale > 1 or e.join != "cut":
+            if e.travel:
+                # Peak derivative of quintic smoothstep is 1.875. Limit zoom
+                # speed by adjusting the starting crop, preserving the landing.
+                tr = e.travel
+                limit = 0.24 * (s.end - s.start) * (tr.arrive - tr.depart) / 1.875
+                z = max(e.scale - limit, min(e.scale + limit, tr.start_scale))
+                e = e.model_copy(
+                    update={"travel": tr.model_copy(update={"start_scale": z})}
+                )
+            if (
+                e.scale > 1
+                or (e.travel and e.travel.start_scale > 1)
+                or e.join != "cut"
+            ):
                 accepted[i] = e
     pairs = []
     used = set()
@@ -191,22 +217,41 @@ def ease(t):
     return u * u * u * (10 + u * (-15 + 6 * u))
 
 
+def camera_pose(edit, u):
+    """Normalized affine pose. Interpolating two valid crops keeps all edges covered."""
+
+    def pose(scale, point):
+        return (
+            scale,
+            *(
+                min(0, max(1 - scale, target - a * scale))
+                for a, target in zip(point, edit.landing)
+            ),
+        )
+
+    if edit.travel:
+        tr = edit.travel
+        t = ease((u - tr.depart) / (tr.arrive - tr.depart))
+        first = pose(tr.start_scale, edit.start)
+        last = pose(edit.scale, edit.end)
+        return tuple((1 - t) * a + t * b for a, b in zip(first, last))
+    # Preserve existing --scenes plans.
+    progress = ease(u)
+    scale = 1 + (edit.scale - 1) * (0.82 + 0.18 * progress)
+    return pose(scale, [a + (b - a) * progress for a, b in zip(edit.start, edit.end)])
+
+
 def reframe(rgb, edit, u):
-    """Cut to the new scale, then travel from the observed start to end detail."""
-    if not edit or edit.scale == 1:
+    if not edit:
         return rgb
     import cv2
     import numpy as np
 
     h, w = rgb.shape[:2]
-    progress = ease(u)
-    scale = 1 + (edit.scale - 1) * (0.82 + 0.18 * progress)
-    dx, dy = [
-        min(
-            0, max(dim * (1 - scale), dim * (target - (a + (b - a) * progress) * scale))
-        )
-        for dim, a, b, target in zip((w, h), edit.start, edit.end, edit.landing)
-    ]
+    scale, x, y = camera_pose(edit, u)
+    if scale == 1:
+        return rgb
+    dx, dy = x * w, y * h
     return cv2.warpAffine(
         rgb,
         np.float32([[scale, 0, dx], [0, scale, dy]]),
