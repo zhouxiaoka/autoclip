@@ -77,7 +77,7 @@
         "guide_url": "https://docs.apimart.ai/en/quickstart",
         "offer": "获取 API Key",
         "description": "在 APIMart 创建密钥后粘贴到这里即可，接口地址已预设。",
-        "topup_url": "https://www.apimart.ai/"
+        "topup_url": "https://go.apimart.ai/tw-autoclip"
       },
       "kind": "preset",
       "candidates": {

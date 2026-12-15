@@ -24,6 +24,8 @@ import { certifiedBadgeText, isCertifiedProvider } from './certifiedPresets'
 import { enabledModelIds } from './modelVisibility'
 import { NEUTRAL_PROVIDER_COPY, promotionAllowsUpsell, promotionBadge, promotionRegisterUrl } from './sponsorPromoState'
 import { rechargeTarget } from '../studio/failureAction'
+import { trackSponsorLinkOpened } from '../../analytics/events'
+import { hasTrackingParam } from '../../analytics/trackingUrl'
 
 const CAP_KEY: Record<string, string> = {
   language: 'settings.providers.filter.language',
@@ -358,13 +360,40 @@ export default function ProviderDetail({
                   </div>
                 </details>
                 {status === 'failed' && (() => {
-                  const quotaTarget = connection.validation_error_type === 'insufficient_quota' ? rechargeTarget(preset.id) : null
+                  const isQuota = connection.validation_error_type === 'insufficient_quota'
+                  const quotaTarget = isQuota ? rechargeTarget(preset.id, connection.base_url) : null
+                  const quotaLabel = quotaTarget?.displayName
+                    ? t('quota.recharge_provider', { name: quotaTarget.displayName })
+                    : t('去充值')
                   return (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                      <p className="ac-note ac-note--error" role="alert" style={{ margin: 0 }}>{validationCopy(connection.validation_error_type)}</p>
+                    <div
+                      className={isQuota ? 'ac-quota-warn' : undefined}
+                      data-testid={isQuota ? 'provider-quota-warning' : undefined}
+                      style={isQuota ? undefined : { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}
+                    >
+                      <p
+                        className={isQuota ? 'ac-note ac-note--warn' : 'ac-note ac-note--error'}
+                        role={isQuota ? 'status' : 'alert'}
+                        style={{ margin: 0 }}
+                      >
+                        {isQuota ? t('settings.quota_valid_key_recharge') : validationCopy(connection.validation_error_type)}
+                      </p>
                       {quotaTarget && (
-                        <Btn size="sm" className="ac-btn--pill" data-testid="provider-quota-recharge" onClick={() => openExternalLink(quotaTarget.url)}>
-                          {t('去充值')} <Icon.External size={12} />
+                        <Btn
+                          size="sm"
+                          className="ac-btn--pill"
+                          data-testid="provider-quota-recharge"
+                          onClick={() => {
+                            trackSponsorLinkOpened({
+                              sponsor: quotaTarget.provider,
+                              target: 'register',
+                              placement: 'settings_model',
+                              has_tracking_param: hasTrackingParam(quotaTarget.url),
+                            })
+                            openExternalLink(quotaTarget.url)
+                          }}
+                        >
+                          {quotaLabel} <Icon.External size={12} />
                         </Btn>
                       )}
                       {m.suggestedModelFix?.connectionId === connection.id && (

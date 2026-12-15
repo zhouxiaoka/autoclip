@@ -97,7 +97,7 @@ def test_provider_presets_sponsor_and_referral_links_carry_attribution_params():
         candidates: list[tuple[str, str]] = []
         sponsor = row.get('sponsor')
         if isinstance(sponsor, dict):
-            for field in ('register_url', 'referral_url', 'signup_url'):
+            for field in ('register_url', 'referral_url', 'signup_url', 'topup_url'):
                 val = sponsor.get(field)
                 if isinstance(val, str) and val.strip():
                     candidates.append((f'sponsor.{field}', val.strip()))

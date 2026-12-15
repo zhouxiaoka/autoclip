@@ -374,6 +374,9 @@
 /* ---- unified AI settings page ---- */
 .ac-note { margin: 10px 0 4px; font-size: 12.5px; line-height: 1.6; color: var(--ac-sub); }
 .ac-note--error { color: var(--ac-error); }
+.ac-note--warn { color: #b45309; }
+.ac-quota-warn { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 10px; background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.35); color: #b45309; }
+[data-theme="dark"] .ac-note--warn, [data-theme="dark"] .ac-quota-warn { color: #fbbf24; }
 .ac-disclosure { margin-top: 18px; }
 .ac-disclosure > summary { cursor: pointer; padding: 8px 0; font-size: 13px; color: var(--ac-sub); list-style: none; }
 .ac-disclosure > summary::before { content: '›'; display: inline-block; width: 14px; transition: transform var(--ac-t-short, 200ms) ease-out; }

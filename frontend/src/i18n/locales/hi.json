@@ -3186,5 +3186,8 @@
   "publish.composer.copy_btn": "Copy",
   "publish.composer.edit_btn": "Edit",
   "publish.composer.download_kit": "Download kit",
-  "publish.calendar.reauth_btn": "Reconnect"
+  "publish.calendar.reauth_btn": "Reconnect",
+  "settings.quota_valid_key_recharge": "आपकी API कुंजी मान्य है, लेकिन खाते में बैलेंस कम है। क्लिपिंग शुरू करने के लिए रिचार्ज करें।",
+  "quota.recharge_resume_hint": "कुंजी ठीक है — केवल बैलेंस समाप्त हो गया है। पूरे हुए चरण सहेजे गए हैं; रिचार्ज करके पुनः प्रयास पर क्लिक करें।",
+  "quota.recharge_provider": "{{name}} पर रिचार्ज करें"
 }

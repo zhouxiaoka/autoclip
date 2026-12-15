@@ -3186,5 +3186,8 @@
   "publish.composer.copy_btn": "Copy",
   "publish.composer.edit_btn": "Edit",
   "publish.composer.download_kit": "Download kit",
-  "publish.calendar.reauth_btn": "Reconnect"
+  "publish.calendar.reauth_btn": "Reconnect",
+  "settings.quota_valid_key_recharge": "Votre clé API est valide, mais le solde du compte est insuffisant. Rechargez pour commencer le montage.",
+  "quota.recharge_resume_hint": "Votre clé fonctionne, il manque seulement du crédit. Les étapes terminées sont enregistrées : rechargez puis cliquez sur Réessayer.",
+  "quota.recharge_provider": "Recharger sur {{name}}"
 }

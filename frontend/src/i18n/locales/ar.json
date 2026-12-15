@@ -3186,5 +3186,8 @@
   "publish.composer.copy_btn": "Copy",
   "publish.composer.edit_btn": "Edit",
   "publish.composer.download_kit": "Download kit",
-  "publish.calendar.reauth_btn": "Reconnect"
+  "publish.calendar.reauth_btn": "Reconnect",
+  "settings.quota_valid_key_recharge": "مفتاح API صالح، لكن رصيد الحساب غير كافٍ. اشحن الرصيد لبدء القص.",
+  "quota.recharge_resume_hint": "المفتاح يعمل بشكل سليم، فقط الرصيد غير كافٍ. تم حفظ الخطوات المكتملة؛ اشحن الرصيد واضغط إعادة المحاولة للمتابعة.",
+  "quota.recharge_provider": "الشحن عبر {{name}}"
 }

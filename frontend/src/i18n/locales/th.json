@@ -3186,5 +3186,8 @@
   "publish.composer.copy_btn": "Copy",
   "publish.composer.edit_btn": "Edit",
   "publish.composer.download_kit": "Download kit",
-  "publish.calendar.reauth_btn": "Reconnect"
+  "publish.calendar.reauth_btn": "Reconnect",
+  "settings.quota_valid_key_recharge": "API Key ใช้งานได้ แต่ยอดเงินในบัญชีไม่เพียงพอ เติมเงินแล้วเริ่มตัดต่อได้ทันที",
+  "quota.recharge_resume_hint": "คีย์ใช้งานได้ปกติ เพียงแค่ยอดเงินไม่พอ ระบบบันทึกขั้นตอนที่เสร็จแล้วไว้ให้ เติมเงินแล้วกดลองใหม่เพื่อทำต่อได้ทันที",
+  "quota.recharge_provider": "เติมเงินที่ {{name}}"
 }
