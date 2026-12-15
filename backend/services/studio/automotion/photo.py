@@ -138,7 +138,7 @@ def apply_plan(stage, draft, data):
     stage["photographic"] = True
 
 
-def compose(video, frame, event, t, lines):
+def compose(video, frame, event, t, lines, *, matte=None):
     from PIL import Image, ImageDraw
 
     from .graphics import label
@@ -152,7 +152,29 @@ def compose(video, frame, event, t, lines):
         im = camera(video, frame, t)
     else:
         im = backing(video, frame, event, t)
-    if title:
+    if event and event.get("focus"):
+        from .depth import focus
+
+        im = focus(im, event, t)
+    if title and event.get("portrait"):
+        if matte is not None:
+            from .depth import portrait
+
+            depth = frame["depth"]
+            a, b = depth["first"] / 25, depth["last"] / 25
+            edge = min(t - a, b - t)
+            offset = round(
+                depth["offsets"][round(t * 25) - depth["first"]] * smooth(edge / 0.48)
+            )
+            im = portrait(
+                im,
+                matte,
+                title,
+                offset,
+                (t - a) / (b - a),
+                smooth((edge - 0.12) / 0.28),
+            )
+    elif title:
         a, b = event["start"], event["end"]
         b = min(b, a + event.get("hold", b - a))
         fade = smooth(min(t - a, b - t) / 0.36)

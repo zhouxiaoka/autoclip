@@ -223,7 +223,7 @@ def smooth(x):
     return v * v * (3 - 2 * v)
 
 
-def composite(video, stage, art, t, lines, clips):
+def composite(video, stage, art, t, lines, clips, *, masks=None):
     import cv2
     import numpy as np
     from PIL import Image, ImageDraw
@@ -259,7 +259,9 @@ def composite(video, stage, art, t, lines, clips):
     if stage.get("photographic") and not frame["baked"]:
         from .photo import compose
 
-        return compose(video, frame, event, t, lines)
+        return compose(
+            video, frame, event, t, lines, matte=(masks or {}).get(round(t * 25))
+        )
     x, z, top, h = geometry(frame, amount, above)
     src = np.asarray(video)
     # Extend the source's low frequencies beyond the clean plate.

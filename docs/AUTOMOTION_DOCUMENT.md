@@ -234,3 +234,9 @@ The second framing pass can narrow the initial crop. Burned-text shots retain th
 The optional `--spatial` flag enables photographic mode plus another provider request with sampled shot triptychs and speech. With consent, use it to explore slow portrait pans, simultaneous crops of distinct subjects and a rotating metal ring for a confirmed part of a whole. The percentage must also match the approved headline and spoken evidence. The model determines the semantics, so check the denominator and do not rely on numeric matching alone.
 
 Look for camera instructions in compiled frames and fractions in staging events. Existing tracked shots and burned text are excluded from the camera pass. Closely spaced pairs, short splits and fast pans fall back to photographic framing. Motion between sampled frames can still clip subjects. The split uses two crops of live footage, with no depth estimation or reconstructed background.
+
+### Foreground preview on macOS
+
+Add `--depth` to enable spatial mode and local person segmentation on macOS 12+ with Clang and a matching macOS SDK. This compiles the bundled Objective-C helper in the preview temporary directory. The additional segmentation step sends no frames over the network. The underlying spatial preview still requires provider consent. Use `--details` as well for a focal accent during verified macro moves.
+
+Only eligible title intervals are sampled. A contiguous usable run must cover at least 80% of the interval and last at least 38 frames at 25 fps. Otherwise the previous layout remains. Inspect compiled frame depth ranges and event focus flags in staging.json. Masks are transient. Check the face and hair boundary, moving props and crop at the bottom. The mask represents people, not scene depth. A missing compiler or failed segmentation helper stops this opt-in preview. Omit the flag to use the previous path.

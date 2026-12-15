@@ -49,6 +49,7 @@ def render(
     details=False,
     photographic=False,
     spatial=False,
+    depth=False,
 ):
     with TemporaryDirectory(dir=out) as tmp, ExitStack() as stack:
         n = str(Path(tmp) / "preview")
@@ -88,6 +89,7 @@ def render(
             ],
             check=True,
         )
+        masks = {}
         stage = None
         if director:
             from backend.services.studio.automotion.staging import (
@@ -125,6 +127,29 @@ def render(
                         d,
                         direct(n + "cut.mp4", stage, d, track, director, spatial=True),
                     )
+            if depth:
+                from backend.services.studio.automotion.depth import prepare
+
+                helper = Path(tmp) / "person_matte"
+                sp.run(
+                    [
+                        "clang",
+                        "-fobjc-arc",
+                        "-framework",
+                        "Foundation",
+                        "-framework",
+                        "Vision",
+                        "-framework",
+                        "CoreImage",
+                        "-framework",
+                        "CoreGraphics",
+                        str(Path(__file__).with_name("person_matte.m")),
+                        "-o",
+                        str(helper),
+                    ],
+                    check=True,
+                )
+                masks = prepare(n + "cut.mp4", stage, helper.resolve())
             (out / "staging.json").write_text(
                 json.dumps(
                     {"proposal": decision.model_dump(), "compiled": stage},
@@ -262,7 +287,7 @@ def render(
                     )
             if stage is not None:
                 enc[0].stdin.write(im.tobytes())
-                im = composite(video, stage, art, t, captions, clips)
+                im = composite(video, stage, art, t, captions, clips, masks=masks)
             enc[1].stdin.write(im.tobytes())
         cap.release()
         for e in enc:
@@ -283,7 +308,9 @@ def preview(
     details=False,
     photographic=False,
     spatial=False,
+    depth=False,
 ):
+    spatial = spatial or depth
     out.mkdir(parents=True, exist_ok=False)
     cap = cv2.VideoCapture(str(src))
     try:
@@ -322,6 +349,7 @@ def preview(
         details=details,
         photographic=photographic,
         spatial=spatial,
+        depth=depth,
     )
 
 
@@ -355,6 +383,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Enable photographic mode and send a second shot and transcript review for moving crops, paired subjects and proportions.",
     )
+    parser.add_argument(
+        "--depth",
+        action="store_true",
+        help="Enable spatial mode plus local Apple Vision foreground masks (requires macOS and clang). Combine with --details for tracked focus.",
+    )
     args = parser.parse_args()
     from backend.services.studio.intelligence import vision_call
 
@@ -367,4 +400,5 @@ if __name__ == "__main__":
         details=args.details,
         photographic=args.photographic,
         spatial=args.spatial,
+        depth=args.depth,
     )
