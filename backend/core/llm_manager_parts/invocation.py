@@ -155,11 +155,16 @@ def invoke_text(
 ) -> tuple[LLMResponse, str]:
     from backend.core import llm_telemetry
     from backend.core.llm_concurrency import llm_slot, note_rate_limited, note_success
-    from backend.core.llm_degrade import bind_request_model, bound_request_model
+    from backend.core.llm_degrade import (
+        bind_model_substitution,
+        bind_request_model,
+        bound_request_model,
+    )
     from backend.core.upstream_errors import UpstreamErrorType, classify_exception
 
     provider, settings, info = route.provider, route.settings, route.info
-    with bind_request_model(model_override):
+    allow_substitute = settings.get("model_source") != "user"
+    with bind_request_model(model_override), bind_model_substitution(allow_substitute):
         chosen = bound_request_model(str(info.get("model") or getattr(provider, "model_name", "") or ""))
         provider_key, limit_model, base_url, credential = rate_limit_bucket(route, chosen)
         with llm_telemetry.bind_context(

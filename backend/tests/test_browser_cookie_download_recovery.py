@@ -62,7 +62,7 @@ def test_custom_sites_and_explicit_cookie_files_are_not_anonymously_retried(monk
 
 
 def test_other_cookie_errors_are_not_hidden_or_retried(monkeypatch):
-    calls = install_downloader(monkeypatch, FileNotFoundError('synthetic missing profile'))
+    calls = install_downloader(monkeypatch, RuntimeError('synthetic unsupported cookie backend'))
     with pytest.raises(yt_dlp.utils.DownloadError):
         module.download_with_recovery('https://youtube.com/watch?v=synthetic', {'cookiesfrombrowser': ('chrome',), 'quiet': True})
     assert len(calls) == 1
