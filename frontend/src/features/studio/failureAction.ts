@@ -1,6 +1,6 @@
 import { USER_CAUSE_ERROR_CODES, USER_CAUSE_UPSTREAM_TYPES, USER_MESSAGES } from '../../analytics/failureCodes'
 import { getProvider } from '../settings/providerPresets'
-import { localizedDynamicText, readPromoSnapshot } from '../settings/sponsorPromoState'
+import { PACKAGED_ACTIVE_LIST, localizedDynamicText, readPromoSnapshot } from '../settings/sponsorPromoState'
 import { USER_CAUSE_REASONS, ingestConnectionCopy, llmFailureText } from '../../utils/llmFailure'
 /**
  * 1.5.7 failed-state action. User-attributable causes (bad/expired key, no balance, no model
@@ -53,8 +53,8 @@ export const SWITCHABLE_UPSTREAM = [
   'bad_endpoint',
 ] as const
 
-/** Known sponsor catalog ids for insufficient_quota → recharge (X3). */
-export const SPONSOR_PROVIDERS = ['apimart'] as const
+/** Known sponsor catalog ids for insufficient_quota → recharge (X3), sourced from provider_presets.json. */
+export const SPONSOR_PROVIDERS: readonly string[] = PACKAGED_ACTIVE_LIST
 
 export const ADD_PROVIDER_HINT = '建议再加一个服务商'
 export const RECHARGE_LABEL = '去充值'

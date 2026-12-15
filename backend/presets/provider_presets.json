@@ -4,6 +4,27 @@
   "issued_at": "2026-10-14T00:00:00Z",
   "notes": "Single product catalog for AutoClip 1.5.7. Existing AutoClip defaults are preserved. International endpoints follow public docs and the MIT-licensed @earendil-works/pi-ai 0.99.2 catalog (Copyright Earendil Works / Mario Zechner); this is a compiled snapshot, not a verbatim dump. Domestic and sponsor rows are first-party. Trademarked names identify the vendor only.",
   "local_context_hint": "本机或局域网模型：长视频请把上下文长度调到 16384 以上，否则字幕会被截断。",
+  "sponsor_policy": {
+    "bundled_active": [
+      "apimart"
+    ],
+    "bundled_default": "apimart",
+    "trusted_register_hosts": {
+      "apimart": "go.apimart.ai",
+      "api88": "88api.ai",
+      "infistar": "www.infistar.cc",
+      "cometapi": "www.cometapi.com",
+      "novita": "novita.ai"
+    },
+    "notice_provider_ids": [
+      "api88",
+      "infistar",
+      "apimart",
+      "cometapi",
+      "novita",
+      "poyo"
+    ]
+  },
   "aliases": {
     "88api": "api88",
     "88api.ai": "api88",
@@ -350,6 +371,7 @@
       "hint": "PoYo AI 聚合网关。一个 Key 调用语言、图像和视频模型，接口地址已预设。",
       "cloud_hint": "PoYo AI 聚合网关。一个 Key 调用语言、图像和视频模型，接口地址已预设。",
       "kind": "preset",
+      "delisted": true,
       "candidates": {
         "analysis": [
           "deepseek-chat",
