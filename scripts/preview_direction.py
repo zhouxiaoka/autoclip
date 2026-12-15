@@ -29,6 +29,7 @@ def render(
     vision=False,
     compose=False,
     scenes=False,
+    director=False,
     pair_pass=False,
     lens_pass=False,
     proof=False,
@@ -48,11 +49,32 @@ def render(
     }
     plan = prepare_motion(**context)
     duration = plan.document.duration_ms / 1000
-    if (compose or scenes) and not 0 < duration <= 600:
+    if (compose or scenes or director) and not 0 < duration <= 600:
         raise ValueError("Composition requires a cut up to 600 seconds")
     shots = scan_plate(src, duration)
     painter = None
-    if scenes:
+    if director:
+        from backend.services.studio.automotion.board import direct_board
+        from backend.services.studio.automotion.studio_motion import _resolve
+        from backend.services.studio.intelligence import vision_call
+
+        if draft.aspect != "portrait":
+            raise ValueError("Director requires a portrait edit")
+        _, cues = _resolve(**context)
+        doc = plan.document
+        painter, report = direct_board(
+            src,
+            shots,
+            cues,
+            burned=draft.packaging.burned_captions,
+            cuts=[x / 1000 for x in doc.cuts_ms],
+            reserved=[(w.start_ms / 1000, w.end_ms / 1000) for w in doc.reserved],
+            call=lambda content: vision_call(content, allow_frame_stepdown=False),
+            proof=proof,
+        )
+        report.update(revision=revision, starts=[s.start for s in shots])
+        active = bool(painter.active)
+    elif scenes:
         from backend.services.studio.automotion.scene_edit import (
             Reel,
             ScenePainter,
@@ -267,6 +289,11 @@ if __name__ == "__main__":
     parser.add_argument("--words", type=Path)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument(
+        "--director",
+        action="store_true",
+        help="Send up to six shot sheets and timed text for unified portrait direction. May incur charges.",
+    )
+    modes.add_argument(
         "--scenes",
         action="store_true",
         help="Send up to six shot sheets and timed text to the configured vision model for portrait scene editing. May incur charges.",
@@ -299,8 +326,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.pair_pass and not args.scenes:
         parser.error("--pair-pass requires --scenes")
-    if args.proof and not args.compose:
-        parser.error("--proof requires --compose")
+    if args.proof and not (args.compose or args.director):
+        parser.error("--proof requires --compose or --director")
     if args.lens_pass and not args.compose:
         parser.error("--lens-pass requires --compose")
     timings = None
@@ -318,6 +345,7 @@ if __name__ == "__main__":
         vision=args.vision,
         compose=args.compose,
         scenes=args.scenes,
+        director=args.director,
         pair_pass=args.pair_pass,
         lens_pass=args.lens_pass,
         proof=args.proof,

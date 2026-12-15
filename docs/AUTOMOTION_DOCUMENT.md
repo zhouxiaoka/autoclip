@@ -180,3 +180,11 @@ overlays are generated. It can work without spoken cues.
   are incomplete. Review each result for clipped graphics or hands. Empty plans
   produce direction.json only. Use a smaller preview plate if transition
   handles exceed the cache budget. Keep reports and media local.
+
+### Source-grounded director preview
+
+Use the existing preview command with `--director` on a locked portrait CFR edit up to 600 seconds. This experimental mode leaves Studio exports unchanged. It sends up to six contact sheets (up to 18 shots, three samples each) and aligned cue excerpts to the configured vision provider. Use cleared footage only. Requests may incur charges. Mark burned captions in the draft to skip direction and frame transmission in this mode.
+
+The director records a story, visible evidence and purpose per sampled beat. Each shot can retain its framing or use one camera move, an earlier-shot comparison or a vector explanation. Drawing time is relative to its shot. Protected ranges, cuts, detected faces and competing joins constrain compilation. The existing visibility check applies to drawings. This is sparse sampling and can miss text, action or occlusion.
+
+Optional `--proof` sends up to seven additional original/rendered contact sheets and editorial context in one review request when edits survive. Review can remove edits only. An invalid review or transport failure aborts preview. Review samples cannot establish temporal quality or replace human viewing. Inspect `direction.json` for source hash, sampled IDs, proposal, pre-review IDs, rejection reasons and final compiled tracks. No surviving edit means no preview MP4.

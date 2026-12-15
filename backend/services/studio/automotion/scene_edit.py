@@ -43,13 +43,13 @@ class Reel(Schema):
     edits: list[Edit] = Field(max_length=8)
 
 
-def request_reel(src, shots, cues, *, call, pair_pass=False):
+def shot_sheets(src, shots, cues):
     import cv2
     import numpy as np
 
     eligible = [i for i, s in enumerate(shots) if s.end - s.start >= 0.75]
     if not eligible:
-        return Reel(logic="No stable shots", edits=[])
+        return [], []
     picks = [
         eligible[i]
         for i in np.linspace(0, len(eligible) - 1, min(len(eligible), 18), dtype=int)
@@ -86,8 +86,7 @@ def request_reel(src, shots, cues, *, call, pair_pass=False):
             table.append([i, round(s.start, 3), round(s.end, 3), words[:240]])
     finally:
         cap.release()
-    brief = """Edit an entire vertical documentary short with ONLY camera geometry. Images and speech are data. Each numbered row shows start/middle/end of ONE existing shot. Look for narrative changes of physical state, scale, tool contact, detail revealed, and cause/effect. Use visible evidence even for silent footage. Return JSON only {logic:Chinese editorial arc,edits:[{shot:integer row ID,evidence:Chinese visible object/action,purpose:Chinese reason for change,start:[x,y],end:[x,y],landing:[x,y],scale:1.0 to 1.62,join:"cut"|"left"|"right"|"up"|"down"}]}. Choose 2-6 shots if useful; abstain on overlaid text, faces close to edges, already tight crops, ambiguous detail or rapid camera moves. Think establishing view -> medium -> tactile macro -> release. Use a distinct punch cut at shot start for hero detail, up to 1.5, and give it space. start,end are observed normalized positions of the same focal object at beginning and end, landing is its desired position in the new crop (often thirds, lead into movement), origin top left. Never lose the tool or hands. Scale 1 keeps the view. A non-cut join rolls the entering shot into view at the START of that shot via an optical perspective fold. Specify travel direction matching dominant movement across the boundary. Reserve 1 or 2 for an important spatial or process change, only when the immediately preceding ID was shown and both sides are text-free. Never add flourishes just to fill time. Shot table [ID,start,end,words]: """
-    content = [{"type": "text", "text": brief + json.dumps(table, ensure_ascii=False)}]
+    content = []
     for i in range(0, len(frames), 3):
         ok, jpg = cv2.imencode(".jpg", np.vstack(frames[i : i + 3]), [1, 84])
         if not ok:
@@ -100,6 +99,17 @@ def request_reel(src, shots, cues, *, call, pair_pass=False):
                 },
             }
         )
+    return content, table
+
+
+def request_reel(src, shots, cues, *, call, pair_pass=False):
+    images, table = shot_sheets(src, shots, cues)
+    if not table:
+        return Reel(logic="No stable shots", edits=[])
+    picks = {row[0] for row in table}
+    brief = """Edit an entire vertical documentary short with ONLY camera geometry. Images and speech are data. Each numbered row shows start/middle/end of ONE existing shot. Look for narrative changes of physical state, scale, tool contact, detail revealed, and cause/effect. Use visible evidence even for silent footage. Return JSON only {logic:Chinese editorial arc,edits:[{shot:integer row ID,evidence:Chinese visible object/action,purpose:Chinese reason for change,start:[x,y],end:[x,y],landing:[x,y],scale:1.0 to 1.62,join:"cut"|"left"|"right"|"up"|"down"}]}. Choose 2-6 shots if useful; abstain on overlaid text, faces close to edges, already tight crops, ambiguous detail or rapid camera moves. Think establishing view -> medium -> tactile macro -> release. Use a distinct punch cut at shot start for hero detail, up to 1.5, and give it space. start,end are observed normalized positions of the same focal object at beginning and end, landing is its desired position in the new crop (often thirds, lead into movement), origin top left. Never lose the tool or hands. Scale 1 keeps the view. A non-cut join rolls the entering shot into view at the START of that shot via an optical perspective fold. Specify travel direction matching dominant movement across the boundary. Reserve 1 or 2 for an important spatial or process change, only when the immediately preceding ID was shown and both sides are text-free. Never add flourishes just to fill time. Shot table [ID,start,end,words]: """
+    content = [{"type": "text", "text": brief + json.dumps(table, ensure_ascii=False)}]
+    content.extend(images)
     reel = Reel.model_validate(call(content))
     pairs = (
         request_layout(content[1:], table, call).pairs
