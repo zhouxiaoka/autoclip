@@ -285,6 +285,10 @@ def test_meaningless_or_gibberish_short_text_is_filtered() -> None:
         "Mac 闪退",
         "[template=clean] tags=bad_selection",
         "export failed with error 500",
+        "Не работает экспорт",
+        "자막 수정",
+        "لا يعمل التصدير",
+        "ส่งออกวิดีโอไม่ได้",
     ]:
         assert is_meaningful_feedback_text(valid) is True, f"expected valid feedback to pass: {valid!r}"
 

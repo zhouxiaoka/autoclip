@@ -38,7 +38,6 @@ from backend.core.failure_codes import error_code_pattern
 ERROR_CODE_RE = error_code_pattern()
 SEMVER_RE = re.compile(r"^\s*v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$")
 CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]")
-ALNUM_RE = re.compile(r"[A-Za-z0-9]")
 _NOISE_PLACEHOLDERS = frozenset({
     "test", "testing", "testtest", "test123", "test1234",
     "asdf", "asdfg", "asdfgh", "asdfghj", "asdfghjk", "asdfghjkl",
@@ -108,16 +107,17 @@ def is_stale_version(
 
 
 def is_meaningful_feedback_text(text: str) -> bool:
-    """Filter out obvious gibberish, short ASCII placeholders, and single-char spam."""
+    """Filter out obvious gibberish, short placeholders, and single-char spam across all supported scripts."""
     cleaned = (text or "").strip()
     if len(cleaned) < 4:
         return False
     cjk_chars = CJK_RE.findall(cleaned)
-    alnum_chars = ALNUM_RE.findall(cleaned)
+    alnum_chars = [ch for ch in cleaned if ch.isalnum()]
+    non_cjk_alnum = [ch for ch in alnum_chars if not CJK_RE.match(ch)]
     if len(cjk_chars) >= 4:
-        return not (len(set(cjk_chars)) == 1 and not alnum_chars)
-    if len(cjk_chars) >= 2 and len(cjk_chars) + len(alnum_chars) >= 5:
-        return not (len(set(cjk_chars)) == 1 and len({c.lower() for c in alnum_chars}) <= 1)
+        return not (len(set(cjk_chars)) == 1 and not non_cjk_alnum)
+    if len(cjk_chars) >= 2 and len(cjk_chars) + len(non_cjk_alnum) >= 5:
+        return not (len(set(cjk_chars)) == 1 and len({c.lower() for c in non_cjk_alnum}) <= 1)
     if len(alnum_chars) < 6:
         return False
     alnum_only = "".join(alnum_chars)
