@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import ast
-import importlib
+import builtins
 import logging
 import sys
 from pathlib import Path
@@ -90,10 +90,10 @@ def test_no_bare_import_error_on_native_optional_modules():
 def test_safe_import_optional_handles_broken_native_wheels(monkeypatch, caplog, exc):
     reset_optional_import_warnings()
 
-    def _boom(name: str):
+    def _boom(name: str, *args, **kwargs):
         raise exc
 
-    monkeypatch.setattr(importlib, "import_module", _boom)
+    monkeypatch.setattr(builtins, "__import__", _boom)
     with caplog.at_level(logging.WARNING, logger="backend.core.optional_deps"):
         assert safe_import_optional("numpy", reason="unit_test") is None
         assert safe_import_optional("numpy", reason="unit_test") is None
@@ -111,12 +111,12 @@ def test_safe_import_optional_succeeds_after_runtime_install(monkeypatch):
     fake = ModuleType("fake_native_mod")
     fake.answer = 42  # type: ignore[attr-defined]
 
-    def _loader(name: str):
+    def _loader(name: str, *args, **kwargs):
         if not state["installed"]:
             raise OSError("not yet installed")
         return fake
 
-    monkeypatch.setattr(importlib, "import_module", _loader)
+    monkeypatch.setattr(builtins, "__import__", _loader)
     assert safe_import_optional("fake_native_mod", attr="answer") is None
     state["installed"] = True
     assert safe_import_optional("fake_native_mod", attr="answer") == 42
@@ -126,13 +126,14 @@ def test_migrated_call_sites_degrade_cleanly_on_runtime_error(monkeypatch, tmp_p
     """Broken Windows wheel raising RuntimeError must degrade cleanly, not crash callers."""
     reset_optional_import_warnings()
 
+    real_import = builtins.__import__
+
     def _broken_import(name: str, *args, **kwargs):
         if name in {"numpy", "cv2", "webrtcvad"} or name.startswith("playwright"):
             raise RuntimeError(f"broken native wheel: {name}")
         return real_import(name, *args, **kwargs)
 
-    real_import = importlib.import_module
-    monkeypatch.setattr(importlib, "import_module", _broken_import)
+    monkeypatch.setattr(builtins, "__import__", _broken_import)
     monkeypatch.delitem(sys.modules, "webrtcvad", raising=False)
 
     from backend.services.studio.automotion.v11 import face_layout

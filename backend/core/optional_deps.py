@@ -11,7 +11,7 @@ the clipping pipeline.
 """
 from __future__ import annotations
 
-import importlib
+import builtins
 import logging
 import threading
 from typing import Any
@@ -66,7 +66,7 @@ def safe_import_optional(
     become available immediately after installation without restarting the backend.
     """
     try:
-        mod = importlib.import_module(module_name)
+        mod = builtins.__import__(module_name, fromlist=["_"])
         if attr is not None:
             return getattr(mod, attr)
         return mod
