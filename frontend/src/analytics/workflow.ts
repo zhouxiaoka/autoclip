@@ -90,6 +90,8 @@ export function safeStudioProperties(value: Record<string, unknown> | null = {})
     reason_code: ['seated_interview', 'street_quick', 'speech', 'default', 'timeout'],
     flag_variant: ['visual', 'text'],
     source_kind: ['link', 'file', 'none'],
+    step: ['extract', 'analyze', 'render', 'ready'],
+    clone_error_code: ['vision_unsupported', 'preview_missing_runtime', 'preview_downgraded', 'preview_encode_failed', 'vision_failed', 'llm_not_configured', 'disk_full', 'timeout', 'download_failed', 'extract_failed', 'invalid_response', 'authentication', 'rate_limited', 'provider_error', 'unexpected'],
     input: ['mouse', 'keyboard'],
     error_kind: ['decode', 'stalled', 'unsupported', 'unknown'],
     encoder: ['libx264', 'h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_videotoolbox'],

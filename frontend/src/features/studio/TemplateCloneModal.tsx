@@ -54,6 +54,11 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
   const [nameEn, setNameEn] = useState('')
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const startedAtRef = useRef<number>(0)
+  const sourceKindRef = useRef<'file' | 'link' | 'none'>('none')
+
+  const cloneFailureStage = (step?: string) => (
+    step === 'extract' ? 'ingest' : step === 'analyze' ? 'vision' : step === 'render' ? 'render' : 'other'
+  )
 
   useEffect(() => {
     if (!open) return
@@ -76,12 +81,19 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
           setNameEn(next.blueprint.name_en || '')
           if (!copying.current) trackTemplateCloneCompleted({
             outcome: 'success',
+            source_kind: next.source_kind || sourceKindRef.current,
+            step: next.step,
             duration_ms: startedAtRef.current ? Math.max(0, Date.now() - startedAtRef.current) : undefined,
           })
         } else if (next.status === 'failed') {
           setError(next.error || t('editing_style.clone.failed'))
           if (!copying.current) trackTemplateCloneCompleted({
             outcome: 'error',
+            source_kind: next.source_kind || sourceKindRef.current,
+            step: next.step,
+            failure_stage: cloneFailureStage(next.step),
+            error_code: next.error_code || undefined,
+            clone_error_code: next.clone_error_code || undefined,
             duration_ms: startedAtRef.current ? Math.max(0, Date.now() - startedAtRef.current) : undefined,
           })
         }
@@ -140,6 +152,7 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
     const epoch = ++request.current
     startedAtRef.current = Date.now()
     const sourceKind = file ? 'file' : referenceUrl.trim() ? 'link' : 'none'
+    sourceKindRef.current = sourceKind
     trackTemplateCloneStarted({ source_kind: sourceKind })
     try {
       const started = await startTemplateClone({
@@ -156,6 +169,19 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
         setNameEn(started.blueprint.name_en || '')
         trackTemplateCloneCompleted({
           outcome: 'success',
+          source_kind: started.source_kind || sourceKind,
+          step: started.step,
+          duration_ms: Math.max(0, Date.now() - startedAtRef.current),
+        })
+      } else if (started.status === 'failed') {
+        setError(started.error || t('editing_style.clone.failed'))
+        trackTemplateCloneCompleted({
+          outcome: 'error',
+          source_kind: started.source_kind || sourceKind,
+          step: started.step,
+          failure_stage: cloneFailureStage(started.step),
+          error_code: started.error_code || undefined,
+          clone_error_code: started.clone_error_code || undefined,
           duration_ms: Math.max(0, Date.now() - startedAtRef.current),
         })
       }
@@ -163,6 +189,11 @@ export default function TemplateCloneModal({ open, previewFile, onClose, onSaved
       setError(err instanceof Error ? err.message : t('editing_style.clone.failed'))
       trackTemplateCloneCompleted({
         outcome: 'error',
+        source_kind: sourceKind,
+        step: 'extract',
+        failure_stage: 'ingest',
+        error_code: 'unexpected',
+        clone_error_code: 'unexpected',
         duration_ms: Math.max(0, Date.now() - startedAtRef.current),
       })
     } finally {

@@ -18,6 +18,106 @@ def _cl():
     return m
 
 
+_CLONE_TO_STUDIO_CODE: dict[str, str] = {
+    'vision_unsupported': 'validation',
+    'preview_missing_runtime': 'missing_resource',
+    'preview_downgraded': 'unexpected',
+    'preview_encode_failed': 'frame_extract_failed',
+    'vision_failed': 'provider_error',
+    'llm_not_configured': 'llm_not_configured',
+    'disk_full': 'disk',
+    'timeout': 'timeout',
+    'download_failed': 'source_blocked',
+    'extract_failed': 'frame_extract_failed',
+    'invalid_response': 'invalid_response',
+    'authentication': 'authentication',
+    'rate_limited': 'rate_limited',
+    'provider_error': 'provider_error',
+    'unexpected': 'unexpected',
+}
+
+_SENTRY_SKIP_CLONE_CODES = frozenset({
+    'vision_unsupported',
+    'llm_not_configured',
+    'disk_full',
+    'authentication',
+    'rate_limited',
+})
+
+
+def _classify_clone_codes(exc: Exception, *, step: str, explicit_clone_code: str | None = None) -> tuple[str, str]:
+    """Return (studio_error_code, clone_error_code) enums safe for PostHog & Sentry."""
+    from backend.core.sentry_setup import STUDIO_ERROR_CODES, studio_error_code
+
+    raw_code = explicit_clone_code or getattr(exc, 'code', None)
+    if isinstance(raw_code, str) and raw_code in _CLONE_TO_STUDIO_CODE:
+        clone_code = raw_code
+        studio_code = _CLONE_TO_STUDIO_CODE[raw_code]
+        return studio_code, clone_code
+
+    studio_code = studio_error_code(exc)
+    if isinstance(raw_code, str) and raw_code in STUDIO_ERROR_CODES:
+        studio_code = raw_code
+
+    if studio_code in _CLONE_TO_STUDIO_CODE:
+        return studio_code, studio_code
+    if studio_code in {'llm_auth_invalid'}:
+        return studio_code, 'authentication'
+    if studio_code in {'source_blocked', 'source_not_found', 'source_unsupported'}:
+        return studio_code, 'download_failed'
+    if studio_code == 'frame_extract_failed':
+        return studio_code, 'extract_failed'
+    if step == 'analyze':
+        return studio_code, 'vision_failed'
+    return studio_code, 'unexpected'
+
+
+def _capture_clone_exception(
+    exc: Exception,
+    *,
+    step: str,
+    source_kind: str,
+    error_code: str,
+    clone_error_code: str,
+) -> None:
+    """Report template clone failures to Sentry with structured tags (no PII/URLs)."""
+    if clone_error_code in _SENTRY_SKIP_CLONE_CODES:
+        return
+    try:
+        from backend.core import sentry_setup
+
+        if not sentry_setup._initialized or not sentry_setup.crash_reports_enabled():
+            return
+        import sentry_sdk
+
+        with sentry_sdk.new_scope() as scope:
+            scope.set_tag('area', 'template_clone')
+            scope.set_tag('phase', f'template_clone_{step}')
+            scope.set_tag('clone_step', step)
+            scope.set_tag('clone_source_kind', source_kind)
+            scope.set_tag('error_code', error_code)
+            scope.set_tag('clone_error_code', clone_error_code)
+            sentry_sdk.capture_exception(exc)
+    except Exception:
+        pass
+
+
+def _render_preview_pair(cl, tpl_dir: Path, tid: str, *, src_vid: Path | None, job_id: str, rev: int) -> tuple[str, str, str | None]:
+    """Render zh preview (required) and en preview (best-effort) so optional codec/lang hiccups don't abort."""
+    zh_res = cl.render_clone_preview(tpl_dir, tid, lang='zh', source_video=src_vid) or {}
+    zh_url = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview.mp4?r={rev}'
+    en_url = zh_url
+    try:
+        cl.render_clone_preview(tpl_dir, tid, lang='en', source_video=src_vid)
+        en_url = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview_en.mp4?r={rev}'
+    except Exception as en_exc:
+        cl.logger.warning('Template clone job %s secondary en preview failed (falling back to zh): %s', job_id, en_exc)
+    poster_path = zh_res.get('poster') if isinstance(zh_res, dict) else None
+    has_poster = bool(poster_path and Path(poster_path).is_file()) or (tpl_dir / 'preview' / 'poster.webp').is_file()
+    poster_url = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/poster.webp?r={rev}' if has_poster else None
+    return zh_url, en_url, poster_url
+
+
 def _job_dir(job_id: str) -> Path:
     return _cl().clone_jobs_root() / job_id
 
@@ -38,11 +138,23 @@ def start_clone_job(
     job_id = uuid.uuid4().hex[:12]
     jdir = cl._job_dir(job_id)
     jdir.mkdir(parents=True, exist_ok=True)
+    source_kind = (
+        'copy'
+        if source is not None
+        else 'file'
+        if reference_file is not None
+        else 'link'
+        if reference_url.strip()
+        else 'none'
+    )
     state: dict[str, Any] = {
         'job_id': job_id,
         'status': 'running',
         'step': 'extract',
+        'source_kind': source_kind,
         'error': None,
+        'error_code': None,
+        'clone_error_code': None,
         'frames': [],
         'revisions': [],
         'revision': 0,
@@ -55,6 +167,22 @@ def start_clone_job(
     }
     with cl._jobs_lock:
         cl._jobs[job_id] = state
+
+    def _fail(exc: Exception, *, message: str | None = None, explicit_clone_code: str | None = None) -> None:
+        with cl._jobs_lock:
+            step = str(state.get('step') or 'extract')
+            studio_code, clone_code = _classify_clone_codes(exc, step=step, explicit_clone_code=explicit_clone_code)
+            state['status'] = 'failed'
+            state['error'] = message if message is not None else str(exc)
+            state['error_code'] = studio_code
+            state['clone_error_code'] = clone_code
+        _capture_clone_exception(
+            exc,
+            step=step,
+            source_kind=source_kind,
+            error_code=studio_code,
+            clone_error_code=clone_code,
+        )
 
     def _run():
         try:
@@ -83,43 +211,35 @@ def start_clone_job(
 
             tpl_dir = cl.synthesize_template_dir(tid, bp, jdir / 'tpl' / tid)
             cl.registry.load_folder(tpl_dir)
+            zh_url = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview.mp4?r=1'
+            en_url = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview_en.mp4?r=1'
+            poster_url: str | None = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/poster.webp?r=1'
             if render_preview:
                 src_vid = Path(state['preview_source']) if state.get('preview_source') else None
-                cl.render_clone_preview(tpl_dir, tid, lang='zh', source_video=src_vid)
-                cl.render_clone_preview(tpl_dir, tid, lang='en', source_video=src_vid)
+                zh_url, en_url, poster_url = _render_preview_pair(cl, tpl_dir, tid, src_vid=src_vid, job_id=job_id, rev=1)
 
             with cl._jobs_lock:
                 state['status'] = 'ready'
                 state['step'] = 'ready'
-                state['preview_zh_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview.mp4?r=1'
-                state['preview_en_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview_en.mp4?r=1'
-                state['poster_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/poster.webp?r=1'
+                state['preview_zh_url'] = zh_url
+                state['preview_en_url'] = en_url
+                state['poster_url'] = poster_url
         except UserFacingError as exc:
             cl.logger.warning('Template clone job %s failed (user-facing): %s', job_id, exc)
-            with cl._jobs_lock:
-                state['status'] = 'failed'
-                state['error'] = str(exc)
-        except cl.subprocess.TimeoutExpired:
+            _fail(exc)
+        except cl.subprocess.TimeoutExpired as exc:
             cl.logger.warning('Template clone job %s timed out', job_id)
-            with cl._jobs_lock:
-                state['status'] = 'failed'
-                state['error'] = '模板克隆渲染超时，请换一条较短的参考视频重试'
+            _fail(exc, message='模板克隆渲染超时，请换一条较短的参考视频重试', explicit_clone_code='timeout')
         except OSError as exc:
             if getattr(exc, 'errno', None) in {errno.ENOSPC, errno.EDQUOT, errno.EROFS} or getattr(exc, 'winerror', None) in {112, 39}:
                 cl.logger.warning('Template clone job %s failed (disk full): %s', job_id, exc)
-                with cl._jobs_lock:
-                    state['status'] = 'failed'
-                    state['error'] = '磁盘空间不足，请清理硬盘空间后重试'
+                _fail(exc, message='磁盘空间不足，请清理硬盘空间后重试', explicit_clone_code='disk_full')
             else:
                 cl.logger.exception('Template clone job %s failed (oserror)', job_id)
-                with cl._jobs_lock:
-                    state['status'] = 'failed'
-                    state['error'] = str(exc)
+                _fail(exc)
         except Exception as exc:
             cl.logger.exception('Template clone job %s failed', job_id)
-            with cl._jobs_lock:
-                state['status'] = 'failed'
-                state['error'] = str(exc)
+            _fail(exc)
 
     if sync_run:
         _run()
@@ -191,18 +311,24 @@ def refine_clone_job(
     jdir = cl._job_dir(job_id)
     tpl_dir = cl.synthesize_template_dir(tid, updated, jdir / 'tpl' / tid)
     cl.registry.load_folder(tpl_dir)
+    rendered_urls: tuple[str, str, str | None] | None = None
     if render_preview:
         src_vid = Path(st['preview_source']) if st.get('preview_source') else None
-        cl.render_clone_preview(tpl_dir, tid, lang='zh', source_video=src_vid)
-        cl.render_clone_preview(tpl_dir, tid, lang='en', source_video=src_vid)
+        rendered_urls = _render_preview_pair(cl, tpl_dir, tid, src_vid=src_vid, job_id=job_id, rev=len(st.get('revisions') or []) + 1)
 
     with cl._jobs_lock:
         st['revisions'].append(StyleDocument.from_blueprint(updated))
         st['revision'] = len(st['revisions'])
         rev = st['revision']
-        st['preview_zh_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview.mp4?r={rev}'
-        st['preview_en_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview_en.mp4?r={rev}'
-        st['poster_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/poster.webp?r={rev}'
+        if rendered_urls is not None:
+            zh_url, en_url, poster_url = rendered_urls
+            st['preview_zh_url'] = zh_url.split('?')[0] + f'?r={rev}'
+            st['preview_en_url'] = en_url.split('?')[0] + f'?r={rev}'
+            st['poster_url'] = (poster_url.split('?')[0] + f'?r={rev}') if poster_url else None
+        else:
+            st['preview_zh_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview.mp4?r={rev}'
+            st['preview_en_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview_en.mp4?r={rev}'
+            st['poster_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/poster.webp?r={rev}'
     return cl.get_clone_job(job_id)
 
 
@@ -220,9 +346,9 @@ def revert_clone_job(job_id: str, *, render_preview: bool = True) -> dict[str, A
     jdir = cl._job_dir(job_id)
     tpl_dir = cl.synthesize_template_dir(tid, prev, jdir / 'tpl' / tid)
     cl.registry.load_folder(tpl_dir)
+    rendered_urls: tuple[str, str, str | None] | None = None
     if render_preview:
-        cl.render_clone_preview(tpl_dir, tid, lang='zh')
-        cl.render_clone_preview(tpl_dir, tid, lang='en')
+        rendered_urls = _render_preview_pair(cl, tpl_dir, tid, src_vid=None, job_id=job_id, rev=max(1, expected_len - 1))
 
     with cl._jobs_lock:
         cur_st = cl._jobs.get(job_id)
@@ -232,9 +358,15 @@ def revert_clone_job(job_id: str, *, render_preview: bool = True) -> dict[str, A
         revs.pop()
         cur_st['revision'] = len(revs)
         rev = cur_st['revision']
-        cur_st['preview_zh_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview.mp4?r={rev}'
-        cur_st['preview_en_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview_en.mp4?r={rev}'
-        cur_st['poster_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/poster.webp?r={rev}'
+        if rendered_urls is not None:
+            zh_url, en_url, poster_url = rendered_urls
+            cur_st['preview_zh_url'] = zh_url.split('?')[0] + f'?r={rev}'
+            cur_st['preview_en_url'] = en_url.split('?')[0] + f'?r={rev}'
+            cur_st['poster_url'] = (poster_url.split('?')[0] + f'?r={rev}') if poster_url else None
+        else:
+            cur_st['preview_zh_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview.mp4?r={rev}'
+            cur_st['preview_en_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview_en.mp4?r={rev}'
+            cur_st['poster_url'] = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/poster.webp?r={rev}'
     return cl.get_clone_job(job_id)
 
 

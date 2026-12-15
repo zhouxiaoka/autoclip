@@ -203,7 +203,10 @@ export type CloneJobState = {
   job_id: string
   status: 'running' | 'ready' | 'failed'
   step: 'extract' | 'analyze' | 'render' | 'ready'
+  source_kind?: 'file' | 'link' | 'none' | 'copy' | null
   error: string | null
+  error_code?: string | null
+  clone_error_code?: string | null
   frames: string[]
   blueprint: CloneBlueprint | null
   revision: number
