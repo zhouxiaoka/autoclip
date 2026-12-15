@@ -89,9 +89,12 @@ def test_no_bare_import_error_on_native_optional_modules():
 )
 def test_safe_import_optional_handles_broken_native_wheels(monkeypatch, caplog, exc):
     reset_optional_import_warnings()
+    real_import = builtins.__import__
 
     def _boom(name: str, *args, **kwargs):
-        raise exc
+        if name == "numpy" or name.startswith("numpy."):
+            raise exc
+        return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", _boom)
     with caplog.at_level(logging.WARNING, logger="backend.core.optional_deps"):
@@ -111,10 +114,14 @@ def test_safe_import_optional_succeeds_after_runtime_install(monkeypatch):
     fake = ModuleType("fake_native_mod")
     fake.answer = 42  # type: ignore[attr-defined]
 
+    real_import = builtins.__import__
+
     def _loader(name: str, *args, **kwargs):
-        if not state["installed"]:
-            raise OSError("not yet installed")
-        return fake
+        if name == "fake_native_mod" or name.startswith("fake_native_mod."):
+            if not state["installed"]:
+                raise OSError("not yet installed")
+            return fake
+        return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", _loader)
     assert safe_import_optional("fake_native_mod", attr="answer") is None

@@ -213,8 +213,6 @@ class GeminiProvider(LLMProvider):
                 last_err: requests.HTTPError = err
                 result = None
                 tried: list[str] = [model]
-                if original_model not in tried:
-                    tried.append(original_model)
                 # 1. On 404, query account's live /models FIRST (source of truth) before preset hints.
                 if status == 404 and is_official and allow_substitute:
                     live_alt = resolve_404_substitute(
