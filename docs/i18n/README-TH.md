@@ -280,7 +280,7 @@
 2. เปิด **การตั้งค่า** เลือกผู้ให้บริการคลาวด์ (หรือเริ่มใช้งาน Ollama / LM Studio) ทดสอบการเชื่อมต่อแล้วบันทึก — หรือคลิก **ลองดูโปรเจกต์ตัวอย่างในตัว** ได้โดยไม่ต้องใช้ API Key
 3. วางลิงก์วิดีโอ ลากไฟล์มาใส่ หรือสลับไปยัง **รีเพลย์ไลฟ์** เพื่อเชื่อมต่อ OBS หรือนำเข้าไฟล์บันทึกสตรีม เลือกแพลตฟอร์มที่ต้องการแล้วกด **สร้าง**
 
-> ตัวติดตั้งทั้งหมดถูกสร้างแบบสาธารณะบน GitHub Actions (`Desktop Build`) พร้อมไฟล์ `build-provenance.json` สำหรับตรวจสอบค่าแฮช SHA-256 โดย **macOS (Apple Silicon)** ได้รับการลงนามด้วย Apple Developer ID และผ่านการรับรอง (notarized) จาก Apple แล้ว — ลากไปที่ Applications แล้วดับเบิลคลิกเพื่อเปิดใช้งานได้ทันที ส่วน **Windows x64** ยังไม่ได้ลงนาม: ให้คลิก **ข้อมูลเพิ่มเติม → เรียกใช้ต่อไป** บนหน้าต่าง SmartScreen ดูรายละเอียดเพิ่มเติมที่ **[นโยบายการลงนามและตรวจสอบโค้ด](../../CODE_SIGNING.md)** (ติดตามความคืบหน้าการลงนามสำหรับ Windows ได้ที่ [#119](https://github.com/zhouxiaoka/autoclip/issues/119))
+> ตัวติดตั้งทั้งหมดถูกสร้างแบบสาธารณะบน GitHub Actions (`Desktop Build`) พร้อมไฟล์ `build-provenance.json` สำหรับตรวจสอบค่าแฮช SHA-256 โดย **macOS (Apple Silicon)** ได้รับการลงนามด้วย Apple Developer ID และผ่านการรับรอง (notarized) จาก Apple แล้ว — ลากไปที่ Applications แล้วดับเบิลคลิกเพื่อเปิดใช้งานได้ทันที ส่วน **Windows x64** ยังไม่ได้ลงนาม: ให้คลิก **ข้อมูลเพิ่มเติม → เรียกใช้ต่อไป** บนหน้าต่าง SmartScreen ดูรายละเอียดเพิ่มเติมที่ **[นโยบายการลงนามและตรวจสอบโค้ด](../CODE_SIGNING.md)** (ติดตามความคืบหน้าการลงนามสำหรับ Windows ได้ที่ [#119](https://github.com/zhouxiaoka/autoclip/issues/119))
 
 ### 2. CLI และ MCP (Claude Code, Cursor, Codex, OpenCode และสคริปต์)
 
@@ -478,9 +478,9 @@ docker compose up -d --build
 | การติดตั้งและคลิปแรก | [คู่มือการติดตั้ง](../USER_INSTALLATION_GUIDE.en.md) |
 | การโฮสต์เองและ Agents | [Docker](../DOCKER.en.md) · [MCP และ AI Agents](../MCP.en.md) ([ZH](../CLI_AND_MCP.md) · [JA](../MCP.ja.md) · [KO](../MCP.ko.md) · [ES](../MCP.es.md) · [DE](../MCP.de.md)) · [Agent Skill](../../skills/autoclip/SKILL.md) (ZH) · [OpenCode](../OPENCODE.en.md) |
 | โมเดลและการแก้ไขปัญหา | [การตั้งค่าหลาย LLM](../MULTI_LLM_PROVIDER_GUIDE.md) (ZH) · [FAQ](../FAQ.en.md) |
-| รีลีสและความเป็นส่วนตัว | [บันทึกการเปลี่ยนแปลง](../../CHANGELOG.md) · [การลงนามโค้ด](../../CODE_SIGNING.md) · [แผนพัฒนา](../ROADMAP.md) (ZH) · [กระดานชุมชน](../COMMUNITY_BOARD.md) (ZH) · [ความเป็นส่วนตัว](../PRIVACY.en.md) |
+| รีลีสและความเป็นส่วนตัว | [บันทึกการเปลี่ยนแปลง](../CHANGELOG.md) · [การลงนามโค้ด](../CODE_SIGNING.md) · [แผนพัฒนา](../ROADMAP.md) (ZH) · [กระดานชุมชน](../COMMUNITY_BOARD.md) (ZH) · [ความเป็นส่วนตัว](../PRIVACY.en.md) |
 | บทความวิจัย | [Pick the Moment, Not the Effect](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |
-| การมีส่วนร่วมและแปลภาษา | [แนวทางการมีส่วนร่วม](../../CONTRIBUTING.md) (ZH) · [การแปล AutoClip](../../TRANSLATING.md) · [คู่มือการแปล](../i18n.md) (ZH) |
+| การมีส่วนร่วมและแปลภาษา | [แนวทางการมีส่วนร่วม](../../.github/CONTRIBUTING.md) (ZH) · [การแปล AutoClip](../TRANSLATING.md) · [คู่มือการแปล](../i18n.md) (ZH) |
 
 ## ร่วมพัฒนาโครงการ
 

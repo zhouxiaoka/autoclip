@@ -43,7 +43,7 @@ Die App ist kostenlos; Cloud-Modelle werden nach Verbrauch abgerechnet. Öffne j
 
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
-**[Das neueste Release](https://github.com/zhouxiaoka/autoclip/releases/latest)** entspricht der Ausgabe von `autoclip --version`, wobei Desktop-App, CLI und MCP gemeinsam aktualisiert werden. Im [Changelog](../../CHANGELOG.md) findest du Details zu Quick-Output, Untertitel-Seitenumbruch, Speaker-Framing und Fixes für die Warteschlange bei langen Videos. Bitte aktualisiere ältere Installationen.
+**[Das neueste Release](https://github.com/zhouxiaoka/autoclip/releases/latest)** entspricht der Ausgabe von `autoclip --version`, wobei Desktop-App, CLI und MCP gemeinsam aktualisiert werden. Im [Changelog](../CHANGELOG.md) findest du Details zu Quick-Output, Untertitel-Seitenumbruch, Speaker-Framing und Fixes für die Warteschlange bei langen Videos. Bitte aktualisiere ältere Installationen.
 
 ## Echte Clips
 
@@ -231,7 +231,7 @@ Schnitt und Rendering laufen auf deinem Computer. Bei einer Cloud-Analyse werden
 3. **Beispiel ansehen, dann eigenes Video nutzen.** Wenn auf der Startseite noch keine Projekte vorhanden sind, klicke auf „用示例项目看看效果“ (Beispielprojekt ansehen). Dafür ist kein API-Key nötig; das Beispiel ist im Installer enthalten. Verwende danach dein eigenes Interview oder deinen Podcast und wähle ein vertikales Layout. Wenn die Quelle keine Untertitel hat oder lokales Whisper sich nicht installieren lässt bzw. zu langsam ist, öffne Einstellungen → Standardmodelle → „Speech to subtitles“ und wechsle zur Bailian-Cloud-Transkription (`qwen-audio-3.1-asr-flash`, ca. 0,1 Yuan pro Stunde Audio; die Alibaba-Cloud-Rechnung zeigt den tatsächlichen Betrag). Dabei wird das Audio in die Cloud hochgeladen. Wenn der Import blockiert ist, klicke auf „Use cloud transcription instead“. Eine erste lokale Installation lädt etwa 220 MB herunter, was bei langsamer Verbindung rund 15 Minuten dauern kann.
 4. **Prüfen und herunterladen.** Kontrolliere Untertitel, Framing und inhaltliche Vollständigkeit, speichere dann das Veröffentlichungspaket oder verbinde ein Konto zum direkten Veröffentlichen. Erstelle bei Bedarf On-Demand-Alternativen für weitere Clips.
 
-Für Intel-Macs gibt es keinen Desktop-Build. Intel-Macs und Linux nutzen Docker oder die CLI. macOS-Builds (Apple Silicon) sind mit Apple Developer ID signiert und von Apple notariell beglaubigt; der Windows-x64-Installer ist derzeit noch nicht signiert (Windows-Code-Signing wird in [#119](https://github.com/zhouxiaoka/autoclip/issues/119) verfolgt), daher können Windows SmartScreen oder Antiviren-Heuristiken bei neuen Windows-Builds warnen. Jedes Paket wird öffentlich über GitHub Actions (`Desktop Build`) erstellt und mit `build-provenance.json` ausgeliefert, sodass du exakte SHA-256-Prüfsummen vor der Ausführung verifizieren kannst (siehe [Code Signing](../../CODE_SIGNING.md)). Siehe die [Installationsanleitung](../USER_INSTALLATION_GUIDE.en.md) und das [neueste Release](https://github.com/zhouxiaoka/autoclip/releases/latest).
+Für Intel-Macs gibt es keinen Desktop-Build. Intel-Macs und Linux nutzen Docker oder die CLI. macOS-Builds (Apple Silicon) sind mit Apple Developer ID signiert und von Apple notariell beglaubigt; der Windows-x64-Installer ist derzeit noch nicht signiert (Windows-Code-Signing wird in [#119](https://github.com/zhouxiaoka/autoclip/issues/119) verfolgt), daher können Windows SmartScreen oder Antiviren-Heuristiken bei neuen Windows-Builds warnen. Jedes Paket wird öffentlich über GitHub Actions (`Desktop Build`) erstellt und mit `build-provenance.json` ausgeliefert, sodass du exakte SHA-256-Prüfsummen vor der Ausführung verifizieren kannst (siehe [Code Signing](../CODE_SIGNING.md)). Siehe die [Installationsanleitung](../USER_INSTALLATION_GUIDE.en.md) und das [neueste Release](https://github.com/zhouxiaoka/autoclip/releases/latest).
 
 [Vollständige Installationsanleitung](../USER_INSTALLATION_GUIDE.en.md) · [Fehlerbehebung](../FAQ.en.md)
 
@@ -425,9 +425,9 @@ Prüfe den fehlgeschlagenen Schritt: Untertitel/Transkription, Modellverbindung,
 | Installation und erste Clips | [Installation](../USER_INSTALLATION_GUIDE.en.md) |
 | Self-Hosting und Automatisierung | [Docker](../DOCKER.en.md) · [CLI / MCP](../CLI_AND_MCP.md) (Chinesisch) · [Agent Skill](../../skills/autoclip/SKILL.md) (Chinesisch) · [OpenCode](../OPENCODE.en.md) |
 | Modelle und Fehlerbehebung | [Modell-Einrichtung](../MULTI_LLM_PROVIDER_GUIDE.md) (Chinesisch) · [FAQ](../FAQ.en.md) |
-| Versionen, Roadmap, Datenschutz | [Changelog](../../CHANGELOG.md) · [Roadmap](../ROADMAP.md) (Chinesisch) · [Community Board](../COMMUNITY_BOARD.md) (Chinesisch) · [Datenschutz](../PRIVACY.en.md) |
+| Versionen, Roadmap, Datenschutz | [Changelog](../CHANGELOG.md) · [Roadmap](../ROADMAP.md) (Chinesisch) · [Community Board](../COMMUNITY_BOARD.md) (Chinesisch) · [Datenschutz](../PRIVACY.en.md) |
 | Research | [Research Note #1: Pick the moment, not the effect](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |
-| Mitwirken und übersetzen | [Contributing](../../CONTRIBUTING.md) (Chinesisch) · [Translation Maintenance](../i18n.md) (Chinesisch) |
+| Mitwirken und übersetzen | [Contributing](../../.github/CONTRIBUTING.md) (Chinesisch) · [Translation Maintenance](../i18n.md) (Chinesisch) |
 
 ## Mitwirken
 

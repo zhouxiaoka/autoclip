@@ -940,7 +940,7 @@ class ProviderE2EFailClosedTests(unittest.TestCase):
     def test_acceptance_docs_freeze_the_gate(self):
         acceptance = (ROOT / 'docs/TESTING_ACCEPTANCE.md').read_text(encoding='utf-8')
         self.assertIn('不要只靠这一条探针放行', acceptance)
-        changelog = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
+        changelog = (ROOT / 'docs' / 'CHANGELOG.md').read_text(encoding='utf-8')
         self.assertIn('gemini-3.5-flash-lite', changelog)
         self.assertIn('api.88api.ai/v1', changelog)
         self.assertIn('deepseek-v4-flash', changelog)

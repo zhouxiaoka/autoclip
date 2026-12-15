@@ -280,7 +280,7 @@
 2. Відкрийте **Налаштування**, оберіть хмарного провайдера (або запустіть Ollama / LM Studio), перевірте з'єднання та збережіть — або натисніть **Спробувати вбудований приклад** без API-ключа.
 3. Вставте посилання на відео, перетягніть файл або перейдіть на вкладку **Live Replay**, щоб підключити OBS чи імпортувати запис стриму. Оберіть платформи та натисніть **Згенерувати**.
 
-> Інсталятори публічно збираються на GitHub Actions (`Desktop Build`) із перевіркою SHA-256 через `build-provenance.json`. **macOS (Apple Silicon)** підписано сертифікатом Apple Developer ID і нотаризовано Apple — перетягніть застосунок у Програми та двічі клацніть, щоб відкрити напряму. **Windows x64** поки не підписано: у вікні SmartScreen натисніть **Докладніше → Виконати в будь-якому разі**. Дивіться **[Політику підпису коду та перевірки](../../CODE_SIGNING.md)** (підпис для Windows відстежується в [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
+> Інсталятори публічно збираються на GitHub Actions (`Desktop Build`) із перевіркою SHA-256 через `build-provenance.json`. **macOS (Apple Silicon)** підписано сертифікатом Apple Developer ID і нотаризовано Apple — перетягніть застосунок у Програми та двічі клацніть, щоб відкрити напряму. **Windows x64** поки не підписано: у вікні SmartScreen натисніть **Докладніше → Виконати в будь-якому разі**. Дивіться **[Політику підпису коду та перевірки](../CODE_SIGNING.md)** (підпис для Windows відстежується в [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
 
 ### 2. CLI та MCP (Claude Code, Cursor, Codex, OpenCode і скрипти)
 
@@ -478,9 +478,9 @@ docker compose up -d --build
 | Встановлення та перші кліпи | [Посібник зі встановлення](../USER_INSTALLATION_GUIDE.en.md) |
 | Самостійний хостинг та агенти | [Docker](../DOCKER.en.md) · [MCP та ШІ-агенти](../MCP.en.md) ([ZH](../CLI_AND_MCP.md) · [JA](../MCP.ja.md) · [KO](../MCP.ko.md) · [ES](../MCP.es.md) · [DE](../MCP.de.md)) · [Agent Skill](../../skills/autoclip/SKILL.md) (ZH) · [OpenCode](../OPENCODE.en.md) |
 | Моделі та діагностика | [Налаштування Multi-LLM](../MULTI_LLM_PROVIDER_GUIDE.md) (ZH) · [FAQ](../FAQ.en.md) |
-| Релізи та приватність | [Changelog](../../CHANGELOG.md) · [Підпис коду](../../CODE_SIGNING.md) · [Дорожня карта](../ROADMAP.md) (ZH) · [Дошка спільноти](../COMMUNITY_BOARD.md) (ZH) · [Приватність](../PRIVACY.en.md) |
+| Релізи та приватність | [Changelog](../CHANGELOG.md) · [Підпис коду](../CODE_SIGNING.md) · [Дорожня карта](../ROADMAP.md) (ZH) · [Дошка спільноти](../COMMUNITY_BOARD.md) (ZH) · [Приватність](../PRIVACY.en.md) |
 | Дослідження | [Pick the Moment, Not the Effect](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |
-| Участь та i18n | [Участь у розробці](../../CONTRIBUTING.md) (ZH) · [Переклад AutoClip](../../TRANSLATING.md) · [Посібник із перекладу](../i18n.md) (ZH) |
+| Участь та i18n | [Участь у розробці](../../.github/CONTRIBUTING.md) (ZH) · [Переклад AutoClip](../TRANSLATING.md) · [Посібник із перекладу](../i18n.md) (ZH) |
 
 ## Долучайтеся
 

@@ -280,7 +280,7 @@
 2. افتح **الإعدادات**، واختر مزوّدًا سحابيًا (أو شغّل Ollama / LM Studio)، واختبر الاتصال، واحفظ — أو انقر **جرّب المثال المدمج** دون مفتاح API.
 3. الصق رابط فيديو، أو أسقط ملفًا، أو بدّل إلى **إعادة البث المباشر** لربط OBS أو استيراد تسجيل بث. اختر منصاتك وانقر **إنشاء**.
 
-> تُبنى المثبّتات علنًا على GitHub Actions (`Desktop Build`) مع التحقق عبر `build-provenance.json` بصمة SHA-256. إصدار **macOS (Apple Silicon)** موقّع بشهادة Apple Developer ID وموثّق من Apple — اسحب التطبيق إلى Applications وانقر مرتين لفتحه مباشرةً. إصدار **Windows x64** غير موقّع حاليًا: انقر **معلومات إضافية ← التشغيل على أي حال** في SmartScreen. راجع **[سياسة توقيع الشيفرة والتحقق](../../CODE_SIGNING.md)** (توقيع Windows متابَع في [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
+> تُبنى المثبّتات علنًا على GitHub Actions (`Desktop Build`) مع التحقق عبر `build-provenance.json` بصمة SHA-256. إصدار **macOS (Apple Silicon)** موقّع بشهادة Apple Developer ID وموثّق من Apple — اسحب التطبيق إلى Applications وانقر مرتين لفتحه مباشرةً. إصدار **Windows x64** غير موقّع حاليًا: انقر **معلومات إضافية ← التشغيل على أي حال** في SmartScreen. راجع **[سياسة توقيع الشيفرة والتحقق](../CODE_SIGNING.md)** (توقيع Windows متابَع في [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
 
 ### 2. CLI وMCP (Claude Code وCursor وCodex وOpenCode والسكربتات)
 
@@ -478,9 +478,9 @@ docker compose up -d --build
 | التثبيت وأول المقاطع | [دليل التثبيت](../USER_INSTALLATION_GUIDE.en.md) |
 | الاستضافة الذاتية والوكلاء | [Docker](../DOCKER.en.md) · [MCP ووكلاء الذكاء الاصطناعي](../MCP.en.md) ([ZH](../CLI_AND_MCP.md) · [JA](../MCP.ja.md) · [KO](../MCP.ko.md) · [ES](../MCP.es.md) · [DE](../MCP.de.md)) · [مهارة الوكيل](../../skills/autoclip/SKILL.md) (ZH) · [OpenCode](../OPENCODE.en.md) |
 | النماذج واستكشاف الأخطاء | [إعداد النماذج المتعددة](../MULTI_LLM_PROVIDER_GUIDE.md) (ZH) · [الأسئلة الشائعة](../FAQ.en.md) |
-| الإصدارات والخصوصية | [سجل التغييرات](../../CHANGELOG.md) · [توقيع الشيفرة](../../CODE_SIGNING.md) · [خارطة الطريق](../ROADMAP.md) (ZH) · [لوحة المجتمع](../COMMUNITY_BOARD.md) (ZH) · [الخصوصية](../PRIVACY.en.md) |
+| الإصدارات والخصوصية | [سجل التغييرات](../CHANGELOG.md) · [توقيع الشيفرة](../CODE_SIGNING.md) · [خارطة الطريق](../ROADMAP.md) (ZH) · [لوحة المجتمع](../COMMUNITY_BOARD.md) (ZH) · [الخصوصية](../PRIVACY.en.md) |
 | الأبحاث | [اختر اللحظة لا المؤثر](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |
-| المساهمة والتدويل | [المساهمة](../../CONTRIBUTING.md) (ZH) · [ترجمة AutoClip](../../TRANSLATING.md) · [دليل الترجمة](../i18n.md) (ZH) |
+| المساهمة والتدويل | [المساهمة](../../.github/CONTRIBUTING.md) (ZH) · [ترجمة AutoClip](../TRANSLATING.md) · [دليل الترجمة](../i18n.md) (ZH) |
 
 ## المساهمة
 

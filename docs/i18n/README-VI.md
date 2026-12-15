@@ -43,7 +43,7 @@ dành cho Douyin, Xiaohongshu, TikTok, Reels, YouTube Shorts, Bilibili hoặc Yo
 
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
-**[Phiên bản phát hành mới nhất](https://github.com/zhouxiaoka/autoclip/releases/latest)** là phiên bản mà `autoclip --version` hiển thị, với desktop, CLI và MCP được cập nhật đồng bộ. Xem [nhật ký thay đổi](../../CHANGELOG.md) để biết các bản sửa lỗi về xuất nhanh, phân trang phụ đề, căn khung hình người nói và hàng đợi video dài. Vui lòng nâng cấp các bản cài đặt cũ.
+**[Phiên bản phát hành mới nhất](https://github.com/zhouxiaoka/autoclip/releases/latest)** là phiên bản mà `autoclip --version` hiển thị, với desktop, CLI và MCP được cập nhật đồng bộ. Xem [nhật ký thay đổi](../CHANGELOG.md) để biết các bản sửa lỗi về xuất nhanh, phân trang phụ đề, căn khung hình người nói và hàng đợi video dài. Vui lòng nâng cấp các bản cài đặt cũ.
 
 ## Video cắt thực tế
 
@@ -231,7 +231,7 @@ Việc cắt ghép và render chạy trực tiếp trên máy tính của bạn.
 3. **Xem dự án mẫu, sau đó dùng video của riêng bạn.** Khi màn hình chính chưa có dự án nào, hãy nhấp vào “用示例项目看看效果” (Xem thử dự án mẫu). Thao tác này không cần khóa API; dự án mẫu đã có sẵn trong bộ cài đặt. Sau đó, hãy dùng video phỏng vấn hoặc podcast của bạn và chọn một bố cục dọc. Khi nguồn video không có phụ đề, hoặc Whisper cục bộ không thể cài đặt hay chạy quá chậm, hãy mở Cài đặt → Mô hình mặc định → “Chuyển giọng nói thành phụ đề” và chuyển sang dịch vụ chuyển giọng nói đám mây Bailian (`qwen-audio-3.1-asr-flash`, khoảng 0,1 nhân dân tệ mỗi giờ âm thanh; hóa đơn Alibaba Cloud là mức phí thực tế). Âm thanh sẽ được tải lên đám mây. Nếu quá trình nhập bị chặn, hãy nhấp vào “Dùng chuyển giọng nói đám mây thay thế”. Lần cài đặt cục bộ đầu tiên sẽ tải xuống khoảng 220 MB, mất khoảng 15 phút nếu mạng chậm.
 4. **Kiểm tra và tải xuống.** Rà soát lại phụ đề, khung hình và độ trọn vẹn của nội dung, sau đó lưu gói xuất bản hoặc kết nối tài khoản để đăng trực tiếp. Tạo thêm các clip dự phòng theo yêu cầu khi bạn cần nhiều đoạn cắt hơn.
 
-Hiện chưa có bản cài đặt desktop cho Intel Mac. Người dùng Intel Mac và Linux hãy sử dụng Docker hoặc CLI. Bản macOS (Apple Silicon) đã được ký Apple Developer ID & công chứng bởi Apple; trình cài đặt Windows x64 hiện chưa được ký số (việc ký mã Windows đang được theo dõi tại [#119](https://github.com/zhouxiaoka/autoclip/issues/119)), do đó Windows SmartScreen hoặc phần mềm diệt virus có thể cảnh báo với các bản dựng Windows mới. Mọi gói cài đặt đều được build công khai trên GitHub Actions (`Desktop Build`) và đi kèm tệp `build-provenance.json` để bạn đối chiếu mã băm SHA-256 trước khi chạy (xem [Code Signing](../../CODE_SIGNING.md)). Xem [hướng dẫn cài đặt](../USER_INSTALLATION_GUIDE.en.md) và [phiên bản Release mới nhất](https://github.com/zhouxiaoka/autoclip/releases/latest).
+Hiện chưa có bản cài đặt desktop cho Intel Mac. Người dùng Intel Mac và Linux hãy sử dụng Docker hoặc CLI. Bản macOS (Apple Silicon) đã được ký Apple Developer ID & công chứng bởi Apple; trình cài đặt Windows x64 hiện chưa được ký số (việc ký mã Windows đang được theo dõi tại [#119](https://github.com/zhouxiaoka/autoclip/issues/119)), do đó Windows SmartScreen hoặc phần mềm diệt virus có thể cảnh báo với các bản dựng Windows mới. Mọi gói cài đặt đều được build công khai trên GitHub Actions (`Desktop Build`) và đi kèm tệp `build-provenance.json` để bạn đối chiếu mã băm SHA-256 trước khi chạy (xem [Code Signing](../CODE_SIGNING.md)). Xem [hướng dẫn cài đặt](../USER_INSTALLATION_GUIDE.en.md) và [phiên bản Release mới nhất](https://github.com/zhouxiaoka/autoclip/releases/latest).
 
 [Hướng dẫn cài đặt đầy đủ](../USER_INSTALLATION_GUIDE.en.md) · [Xử lý sự cố](../FAQ.en.md)
 
@@ -425,9 +425,9 @@ Hãy kiểm tra giai đoạn bị lỗi: phụ đề/chuyển giọng nói, kế
 | Cài đặt và tạo clip đầu tiên | [Hướng dẫn cài đặt](../USER_INSTALLATION_GUIDE.en.md) |
 | Tự lưu trữ và tự động hóa | [Docker](../DOCKER.en.md) · [CLI / MCP](../CLI_AND_MCP.md) (tiếng Trung) · [Agent skill](../../skills/autoclip/SKILL.md) (tiếng Trung) · [OpenCode](../OPENCODE.en.md) |
 | Mô hình và xử lý sự cố | [Thiết lập mô hình](../MULTI_LLM_PROVIDER_GUIDE.md) (tiếng Trung) · [FAQ](../FAQ.en.md) |
-| Phiên bản, lộ trình, quyền riêng tư | [Nhật ký thay đổi](../../CHANGELOG.md) · [Lộ trình](../ROADMAP.md) (tiếng Trung) · [Bảng cộng đồng](../COMMUNITY_BOARD.md) (tiếng Trung) · [Quyền riêng tư](../PRIVACY.en.md) |
+| Phiên bản, lộ trình, quyền riêng tư | [Nhật ký thay đổi](../CHANGELOG.md) · [Lộ trình](../ROADMAP.md) (tiếng Trung) · [Bảng cộng đồng](../COMMUNITY_BOARD.md) (tiếng Trung) · [Quyền riêng tư](../PRIVACY.en.md) |
 | Nghiên cứu | [Ghi chú nghiên cứu #1: Chọn khoảnh khắc, không phải hiệu ứng](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |
-| Đóng góp và dịch thuật | [Đóng góp](../../CONTRIBUTING.md) (tiếng Trung) · [Bảo trì bản dịch](../i18n.md) (tiếng Trung) |
+| Đóng góp và dịch thuật | [Đóng góp](../../.github/CONTRIBUTING.md) (tiếng Trung) · [Bảo trì bản dịch](../i18n.md) (tiếng Trung) |
 
 ## Đóng góp
 

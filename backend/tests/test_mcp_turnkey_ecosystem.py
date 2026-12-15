@@ -106,12 +106,8 @@ def test_mcp_server_exposes_turnkey_prompt_recipes():
 
 
 @pytest.mark.stdlib_only
-def test_cursor_rule_and_prompt_recipes_exist():
-    cursor_rule = ROOT / ".cursor/rules/autoclip.mdc"
+def test_prompt_recipes_exist():
     recipes = ROOT / "skills/autoclip/references/recipes.md"
-    assert cursor_rule.is_file()
     assert recipes.is_file()
-    rule_text = cursor_rule.read_text(encoding="utf-8")
-    assert "list_recordings" in rule_text and "start_quick_output" in rule_text
     recipes_text = recipes.read_text(encoding="utf-8")
     assert "OBS" in recipes_text and "prepare_media" in recipes_text

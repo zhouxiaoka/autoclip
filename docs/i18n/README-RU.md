@@ -43,7 +43,7 @@
 
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
-**[Актуальный релиз](https://github.com/zhouxiaoka/autoclip/releases/latest)** — это то, что показывает `autoclip --version`, вместе с desktop, CLI и MCP. Автовыпуск, разбивка субтитров, кадрирование и очередь длинных видео описаны в [истории изменений](../../CHANGELOG.md). Обновите старые версии.
+**[Актуальный релиз](https://github.com/zhouxiaoka/autoclip/releases/latest)** — это то, что показывает `autoclip --version`, вместе с desktop, CLI и MCP. Автовыпуск, разбивка субтитров, кадрирование и очередь длинных видео описаны в [истории изменений](../CHANGELOG.md). Обновите старые версии.
 
 ## Настоящие клипы
 
@@ -229,7 +229,7 @@ Douyin / Xiaohongshu — интервью по умолчанию; TikTok / Reel
 3. **Ссылка и площадка.** Начните с интервью/подкаста с субтитрами и выберите вертикальный макет. Без субтитров подготовьте Whisper / SenseVoice или облачную транскрипцию в настройках.
 4. **Проверьте и сохраните.** Проверьте субтитры, кадр и полноту содержания, затем скачайте комплект или подключите аккаунт для публикации. При необходимости создавайте резервные клипы.
 
-Intel Mac / Linux могут использовать Docker или CLI. Сборки **macOS (Apple Silicon)** подписаны сертификатом Apple Developer ID и нотаризованы Apple — перетащите приложение в «Программы» и откройте двойным кликом напрямую. Установщик **Windows x64** пока без цифровой подписи ([#119](https://github.com/zhouxiaoka/autoclip/issues/119)), поэтому Windows SmartScreen (**Подробнее → Выполнить в любом случае**) и антивирусы могут показывать предупреждение; все сборки выполняются публично в GitHub Actions (`Desktop Build`), а точные SHA-256 указаны в файле `build-provenance.json` релиза (см. [политику подписи кода](../../CODE_SIGNING.md)). Требования, первый запуск и объём проверки — в [руководстве](../USER_INSTALLATION_GUIDE.en.md) и [актуальный Release](https://github.com/zhouxiaoka/autoclip/releases/latest).
+Intel Mac / Linux могут использовать Docker или CLI. Сборки **macOS (Apple Silicon)** подписаны сертификатом Apple Developer ID и нотаризованы Apple — перетащите приложение в «Программы» и откройте двойным кликом напрямую. Установщик **Windows x64** пока без цифровой подписи ([#119](https://github.com/zhouxiaoka/autoclip/issues/119)), поэтому Windows SmartScreen (**Подробнее → Выполнить в любом случае**) и антивирусы могут показывать предупреждение; все сборки выполняются публично в GitHub Actions (`Desktop Build`), а точные SHA-256 указаны в файле `build-provenance.json` релиза (см. [политику подписи кода](../CODE_SIGNING.md)). Требования, первый запуск и объём проверки — в [руководстве](../USER_INSTALLATION_GUIDE.en.md) и [актуальный Release](https://github.com/zhouxiaoka/autoclip/releases/latest).
 
 [Установка](../USER_INSTALLATION_GUIDE.en.md) · [Неполадки](../FAQ.en.md)
 
@@ -421,9 +421,9 @@ docker compose up -d --build
 | Установка и первые клипы | [Установка](../USER_INSTALLATION_GUIDE.en.md) |
 | Свой хостинг и автоматизация | [Docker](../DOCKER.en.md) · [CLI / MCP](../CLI_AND_MCP.md) (кит.) · [Agent skill](../../skills/autoclip/SKILL.md) (кит.) · [OpenCode](../OPENCODE.en.md) |
 | Модели и сбои | [Модели](../MULTI_LLM_PROVIDER_GUIDE.md) (кит.) · [FAQ](../FAQ.en.md) |
-| Версии, план, приватность | [Changelog](../../CHANGELOG.md) · [План](../ROADMAP.md) (кит.) · [Доска](../COMMUNITY_BOARD.md) (кит.) · [Приватность](../PRIVACY.en.md) |
+| Версии, план, приватность | [Changelog](../CHANGELOG.md) · [План](../ROADMAP.md) (кит.) · [Доска](../COMMUNITY_BOARD.md) (кит.) · [Приватность](../PRIVACY.en.md) |
 | Исследование | [Заметка №1](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |
-| Участие и перевод | [Вклад](../../CONTRIBUTING.md) (кит.) · [Переводы](../i18n.md) (кит.) |
+| Участие и перевод | [Вклад](../../.github/CONTRIBUTING.md) (кит.) · [Переводы](../i18n.md) (кит.) |
 
 ## Участие
 

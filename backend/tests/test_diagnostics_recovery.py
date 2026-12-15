@@ -191,7 +191,7 @@ def test_urllib_client_and_sql_api_recover_over_real_loopback_http(item, monkeyp
     import urllib.request
     from concurrent.futures import ThreadPoolExecutor, TimeoutError
 
-    runner = Path(__file__).resolve().parents[2] / 'services/diagnostics-api/test/loopback.ts'
+    runner = Path(__file__).resolve().parents[2] / 'packaging/services/diagnostics-api/test/loopback.ts'
     with (tmp_path / 'worker.log').open('w') as log:
         child = subprocess.Popen(['node', '--experimental-transform-types', str(runner), scenario],
                                  stdout=subprocess.PIPE, stderr=log, text=True)

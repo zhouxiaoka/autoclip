@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: npm ci --prefix services/diagnostics-api
+      - run: npm ci --prefix packaging/services/diagnostics-api
       - run: python scripts/quality_gate.py --group diagnostics --report quality/diagnostics.json
       - uses: actions/upload-artifact@v4
         if: always()
@@ -74,7 +74,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install -r requirements/requirements-test.txt
+          pip install -r packaging/requirements/requirements-test.txt
 
       - name: Set up Node for redline frontend tests
         uses: actions/setup-node@v4
@@ -124,7 +124,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install -r requirements/requirements-test.txt
+          pip install -r packaging/requirements/requirements-test.txt
 
       - name: Set up Node for model settings round-trip tests
         uses: actions/setup-node@v4
@@ -176,7 +176,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install -r requirements/requirements-test.txt
+          pip install -r packaging/requirements/requirements-test.txt
 
       - name: Set up Node for source launcher
         uses: actions/setup-node@v4

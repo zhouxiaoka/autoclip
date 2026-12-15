@@ -43,7 +43,7 @@ La app es gratis; los modelos cloud cobran por uso. Puedes ajustar el resultado 
 
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
-**[La última versión](https://github.com/zhouxiaoka/autoclip/releases/latest)** es la que muestra `autoclip --version`, con escritorio, CLI y MCP actualizados. El [registro de cambios](../../CHANGELOG.md) detalla la producción automática, paginación de subtítulos, encuadre y cola de vídeos largos. Actualiza versiones anteriores.
+**[La última versión](https://github.com/zhouxiaoka/autoclip/releases/latest)** es la que muestra `autoclip --version`, con escritorio, CLI y MCP actualizados. El [registro de cambios](../CHANGELOG.md) detalla la producción automática, paginación de subtítulos, encuadre y cola de vídeos largos. Actualiza versiones anteriores.
 
 ## Clips reales
 
@@ -229,7 +229,7 @@ Corte y render se realizan en tu ordenador. El análisis cloud envía subtítulo
 3. **Enlace y plataforma.** Empieza con una entrevista o pódcast con subtítulos y elige diseño vertical. Sin subtítulos, prepara Whisper / SenseVoice o configura transcripción cloud en Ajustes.
 4. **Revisa y descarga.** Comprueba subtítulos, encuadre y contenido, y guarda el paquete o conecta una cuenta para publicar. Genera alternativas si necesitas más clips.
 
-Intel Mac / Linux pueden usar Docker o CLI. **macOS (Apple Silicon)** está firmado con Apple Developer ID y notarizado por Apple — arrástralo a Aplicaciones y ábrelo directamente con doble clic. El instalador de **Windows x64** aún no está firmado ([#119](https://github.com/zhouxiaoka/autoclip/issues/119)), por lo que Windows SmartScreen (**Más información → Ejecutar de todas formas**) o el antivirus pueden mostrar avisos; cada paquete se compila públicamente en GitHub Actions (`Desktop Build`) e incluye `build-provenance.json` para verificar el SHA-256 (consulta [firma de código](../../CODE_SIGNING.md)). Consulta [instalación](../USER_INSTALLATION_GUIDE.en.md) y [última Release](https://github.com/zhouxiaoka/autoclip/releases/latest) para requisitos, primer inicio y alcance de validación.
+Intel Mac / Linux pueden usar Docker o CLI. **macOS (Apple Silicon)** está firmado con Apple Developer ID y notarizado por Apple — arrástralo a Aplicaciones y ábrelo directamente con doble clic. El instalador de **Windows x64** aún no está firmado ([#119](https://github.com/zhouxiaoka/autoclip/issues/119)), por lo que Windows SmartScreen (**Más información → Ejecutar de todas formas**) o el antivirus pueden mostrar avisos; cada paquete se compila públicamente en GitHub Actions (`Desktop Build`) e incluye `build-provenance.json` para verificar el SHA-256 (consulta [firma de código](../CODE_SIGNING.md)). Consulta [instalación](../USER_INSTALLATION_GUIDE.en.md) y [última Release](https://github.com/zhouxiaoka/autoclip/releases/latest) para requisitos, primer inicio y alcance de validación.
 
 [Guía de instalación](../USER_INSTALLATION_GUIDE.en.md) · [Problemas](../FAQ.en.md)
 
@@ -421,9 +421,9 @@ Revisa transcripción, conexión del modelo, FFmpeg, disco y reglas de plataform
 | Instalar y primeros clips | [Instalación](../USER_INSTALLATION_GUIDE.en.md) |
 | Autohospedar y automatizar | [Docker](../DOCKER.en.md) · [CLI / MCP](../CLI_AND_MCP.md) (chino) · [Agent skill](../../skills/autoclip/SKILL.md) (chino) · [OpenCode](../OPENCODE.en.md) |
 | Modelos y fallos | [Modelos](../MULTI_LLM_PROVIDER_GUIDE.md) (chino) · [FAQ](../FAQ.en.md) |
-| Versiones, hoja de ruta, privacidad | [Cambios](../../CHANGELOG.md) · [Hoja de ruta](../ROADMAP.md) (chino) · [Tablero](../COMMUNITY_BOARD.md) (chino) · [Privacidad](../PRIVACY.en.md) |
+| Versiones, hoja de ruta, privacidad | [Cambios](../CHANGELOG.md) · [Hoja de ruta](../ROADMAP.md) (chino) · [Tablero](../COMMUNITY_BOARD.md) (chino) · [Privacidad](../PRIVACY.en.md) |
 | Investigación | [Nota de investigación n.º 1](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |
-| Contribuir y traducir | [Contribuir](../../CONTRIBUTING.md) (chino) · [Traducciones](../i18n.md) (chino) |
+| Contribuir y traducir | [Contribuir](../../.github/CONTRIBUTING.md) (chino) · [Traducciones](../i18n.md) (chino) |
 
 ## Contribuir
 

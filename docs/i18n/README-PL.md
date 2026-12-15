@@ -280,7 +280,7 @@ Przeglądaj ponad 16 klipów, okładek i gotowych opisów postów w **[Galerii p
 2. Otwórz **Ustawienia**, wybierz dostawcę w chmurze (lub uruchom Ollama / LM Studio), przetestuj połączenie i zapisz — albo kliknij **Otwórz przykładowy projekt** bez klucza API.
 3. Wklej link do wideo, upuść plik albo przejdź do **Powtórka na żywo**, aby połączyć OBS lub zaimportować nagranie transmisji. Wybierz platformy i kliknij **Generuj**.
 
-> Instalatory są budowane publicznie w GitHub Actions (`Desktop Build`) z weryfikacją sum SHA-256 `build-provenance.json`. **macOS (Apple Silicon)** jest podpisany certyfikatem Apple Developer ID i notoryzowany przez Apple — przeciągnij do Aplikacji i kliknij dwukrotnie, aby uruchomić bezpośrednio. **Windows x64** pozostaje niepodpisany: kliknij **Więcej informacji → Uruchom mimo to** w oknie SmartScreen. Zobacz **[Politykę podpisywania kodu i weryfikacji](../../CODE_SIGNING.md)** (podpisywanie dla Windows śledzone w [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
+> Instalatory są budowane publicznie w GitHub Actions (`Desktop Build`) z weryfikacją sum SHA-256 `build-provenance.json`. **macOS (Apple Silicon)** jest podpisany certyfikatem Apple Developer ID i notoryzowany przez Apple — przeciągnij do Aplikacji i kliknij dwukrotnie, aby uruchomić bezpośrednio. **Windows x64** pozostaje niepodpisany: kliknij **Więcej informacji → Uruchom mimo to** w oknie SmartScreen. Zobacz **[Politykę podpisywania kodu i weryfikacji](../CODE_SIGNING.md)** (podpisywanie dla Windows śledzone w [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
 
 ### 2. CLI i MCP (Claude Code, Cursor, Codex, OpenCode oraz skrypty)
 
@@ -478,9 +478,9 @@ Sprawdź etap, na którym wystąpił błąd: napisy/transkrypcja, połączenie z
 | Instalacja i pierwsze klipy | [Przewodnik instalacji](../USER_INSTALLATION_GUIDE.en.md) |
 | Self-hosting i agenci | [Docker](../DOCKER.en.md) · [MCP i agenci AI](../MCP.en.md) ([ZH](../CLI_AND_MCP.md) · [JA](../MCP.ja.md) · [KO](../MCP.ko.md) · [ES](../MCP.es.md) · [DE](../MCP.de.md)) · [Agent Skill](../../skills/autoclip/SKILL.md) (ZH) · [OpenCode](../OPENCODE.en.md) |
 | Modele i rozwiązywanie problemów | [Konfiguracja Multi-LLM](../MULTI_LLM_PROVIDER_GUIDE.md) (ZH) · [FAQ](../FAQ.en.md) |
-| Wydania i prywatność | [Changelog](../../CHANGELOG.md) · [Podpisywanie kodu](../../CODE_SIGNING.md) · [Mapa rozwoju](../ROADMAP.md) (ZH) · [Tablica społeczności](../COMMUNITY_BOARD.md) (ZH) · [Prywatność](../PRIVACY.en.md) |
+| Wydania i prywatność | [Changelog](../CHANGELOG.md) · [Podpisywanie kodu](../CODE_SIGNING.md) · [Mapa rozwoju](../ROADMAP.md) (ZH) · [Tablica społeczności](../COMMUNITY_BOARD.md) (ZH) · [Prywatność](../PRIVACY.en.md) |
 | Badania | [Pick the Moment, Not the Effect](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |
-| Współtworzenie i tłumaczenia | [Współtworzenie](../../CONTRIBUTING.md) (ZH) · [Tłumaczenie AutoClip](../../TRANSLATING.md) · [Przewodnik tłumaczeń](../i18n.md) (ZH) |
+| Współtworzenie i tłumaczenia | [Współtworzenie](../../.github/CONTRIBUTING.md) (ZH) · [Tłumaczenie AutoClip](../TRANSLATING.md) · [Przewodnik tłumaczeń](../i18n.md) (ZH) |
 
 ## Współtworzenie
 

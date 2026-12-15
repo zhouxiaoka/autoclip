@@ -43,7 +43,7 @@
 
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
-**[最新正式版](https://github.com/zhouxiaoka/autoclip/releases/latest)**，桌面版、CLI 與 MCP 同步更新。版本以 `autoclip --version` 與 MCP `get_version` 為準。一鍵出片、字幕分頁、人物取景與長影片佇列修復詳見 [更新日誌](../../CHANGELOG.md)。舊版使用者請升級。
+**[最新正式版](https://github.com/zhouxiaoka/autoclip/releases/latest)**，桌面版、CLI 與 MCP 同步更新。版本以 `autoclip --version` 與 MCP `get_version` 為準。一鍵出片、字幕分頁、人物取景與長影片佇列修復詳見 [更新日誌](../CHANGELOG.md)。舊版使用者請升級。
 
 ## 實際成片
 
@@ -229,7 +229,7 @@
 3. **先看範例，再貼自己的影片**：首頁尚未建立專案時，點擊「用範例專案看看效果」，不需要 API Key，範例已內建於安裝包中。之後使用自己的訪談或 Podcast 影片時，可選擇直式版面。若沒有字幕、本機 Whisper 裝不上或速度太慢，請打開「設定 → 預設模型 → 語音轉字幕」，改用百煉雲端轉錄（`qwen-audio-3.1-asr-flash`，約 0.1 元人民幣/小時音訊，實際以阿里雲帳單為準）。音訊會上傳至雲端。匯入被阻擋時，點擊「改用雲端轉錄」。若安裝本機轉錄，首次需下載約 220 MB，中國大陸網路環境約 15 分鐘。
 4. **檢查並下載**：預覽自動成片，檢查字幕、取景與內容完整性，再下載發佈包或連結帳號投稿；需要更多片段時可生成備選。
 
-Intel Mac 目前沒有桌面安裝包，與 Linux 一樣請使用 Docker 或 CLI。macOS（Apple Silicon）安裝包已通過 Apple Developer ID 簽章與 Apple 公證；Windows x64 安裝包目前尚未簽章（Windows 程式碼簽章進度見 [#119](https://github.com/zhouxiaoka/autoclip/issues/119)），新版本可能觸發 SmartScreen 或防毒軟體誤報。所有安裝包均由公開 GitHub Actions `Desktop Build` 建置，可在 Release 附件 `build-provenance.json` 核對 SHA-256（詳見 [程式碼簽章與驗證說明](../../CODE_SIGNING.md)）。安裝需求請見 [安裝指南](../USER_INSTALLATION_GUIDE.md) 與 [最新 Release](https://github.com/zhouxiaoka/autoclip/releases/latest)。
+Intel Mac 目前沒有桌面安裝包，與 Linux 一樣請使用 Docker 或 CLI。macOS（Apple Silicon）安裝包已通過 Apple Developer ID 簽章與 Apple 公證；Windows x64 安裝包目前尚未簽章（Windows 程式碼簽章進度見 [#119](https://github.com/zhouxiaoka/autoclip/issues/119)），新版本可能觸發 SmartScreen 或防毒軟體誤報。所有安裝包均由公開 GitHub Actions `Desktop Build` 建置，可在 Release 附件 `build-provenance.json` 核對 SHA-256（詳見 [程式碼簽章與驗證說明](../CODE_SIGNING.md)）。安裝需求請見 [安裝指南](../USER_INSTALLATION_GUIDE.md) 與 [最新 Release](https://github.com/zhouxiaoka/autoclip/releases/latest)。
 
 [完整安裝與首次使用指南](../USER_INSTALLATION_GUIDE.md) · [遇到問題？](../FAQ.md)
 
@@ -421,9 +421,9 @@ Docker 存取宿主機模型服務時，`localhost` 指向容器本身，需改�
 | 安裝與首次出片   | [安裝指南](../USER_INSTALLATION_GUIDE.md)                                                                                               |
 | 自建服務與自動化  | [Docker 部署](../DOCKER.md) · [CLI / MCP](../CLI_AND_MCP.md) · [Agent skill](../../skills/autoclip/SKILL.md) · [OpenCode 接入](../OPENCODE.md) |
 | 設定模型與疑難排解 | [模型設定](../MULTI_LLM_PROVIDER_GUIDE.md) · [常見問題](../FAQ.md)                                                                        |
-| 版本、路線圖與隱私 | [更新日誌](../../CHANGELOG.md) · [路線圖](../ROADMAP.md) · [社群看板](../COMMUNITY_BOARD.md) · [隱私權說明](../PRIVACY.md)                                  |
+| 版本、路線圖與隱私 | [更新日誌](../CHANGELOG.md) · [路線圖](../ROADMAP.md) · [社群看板](../COMMUNITY_BOARD.md) · [隱私權說明](../PRIVACY.md)                                  |
 | 研究筆記       | [選對瞬間，而不是堆特效](../research/2026-10-what-drives-views/article-zh.md) · [English](../research/2026-10-what-drives-views/article-en.md) |
-| 參與開發與翻譯   | [貢獻指南](../../CONTRIBUTING.md) · [翻譯維護](../i18n.md)                                                                                        |
+| 參與開發與翻譯   | [貢獻指南](../../.github/CONTRIBUTING.md) · [翻譯維護](../i18n.md)                                                                                        |
 
 ## 參與貢獻
 

@@ -37,7 +37,7 @@ D1 的身份认领与配额预留、文件完成与配额转移、最终删除�
 需要 Node 22.22+（内置 SQLite）和项目测试依赖。在仓库根目录运行：
 
 ```bash
-npm ci --prefix services/diagnostics-api
+npm ci --prefix packaging/services/diagnostics-api
 python scripts/quality_gate.py --group diagnostics --report /absolute/local/path/diagnostics.json
 python -m pytest -c backend/pytest.ini -o addopts= backend/tests/test_diagnostics_upload.py backend/tests/test_diagnostics_recovery.py
 ```

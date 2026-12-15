@@ -1,6 +1,6 @@
 # Code Signing & Verification Policy
 
-AutoClip is a free, MIT-licensed desktop application maintained independently. Every public release is built transparently on GitHub Actions ([`Desktop Build`](.github/workflows/desktop-build.yml)).
+AutoClip is a free, MIT-licensed desktop application maintained independently. Every public release is built transparently on GitHub Actions ([`Desktop Build`](../.github/workflows/desktop-build.yml)).
 
 ## Current Signing Status
 
@@ -39,7 +39,7 @@ Official OSS Authenticode signing via SignPath Foundation is still pending ([#11
 
 ## How to Verify Installer Integrity
 
-Every official release is built exclusively from tagged commits on GitHub Actions ([`Desktop Build`](.github/workflows/desktop-build.yml)) and ships with `build-provenance.json` containing the exact source commit SHA and SHA-256 hashes of every installer.
+Every official release is built exclusively from tagged commits on GitHub Actions ([`Desktop Build`](../.github/workflows/desktop-build.yml)) and ships with `build-provenance.json` containing the exact source commit SHA and SHA-256 hashes of every installer.
 
 - **macOS / Linux:**
   ```bash
@@ -61,7 +61,7 @@ AutoClip is **local-first**:
 - Cutting, reframing, caption burning, and rendering run locally on your machine.
 - Your videos are **never** uploaded to any AutoClip server.
 - API keys are stored locally on your machine and sent only to the model provider endpoint you configure.
-- Optional anonymous crash reports and usage analytics can be turned off at any time in **Settings**. See [Privacy Policy](docs/PRIVACY.en.md).
+- Optional anonymous crash reports and usage analytics can be turned off at any time in **Settings**. See [Privacy Policy](PRIVACY.en.md).
 
 ---
 

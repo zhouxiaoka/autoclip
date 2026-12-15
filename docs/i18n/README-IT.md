@@ -280,7 +280,7 @@ Esplora oltre 16 clip, copertine e testi dei post nella **[galleria di esempi �
 2. Apri **Impostazioni**, scegli un provider cloud (o avvia Ollama / LM Studio), testa la connessione e salva — oppure fai clic su **Prova l'esempio integrato** senza alcuna API key.
 3. Incolla un link video, trascina un file o passa a **Replay diretta** per collegare OBS o importare la registrazione di una diretta. Scegli le piattaforme e fai clic su **Genera**.
 
-> I pacchetti di installazione sono compilati pubblicamente su GitHub Actions (`Desktop Build`) con verifica SHA-256 tramite `build-provenance.json`. **macOS (Apple Silicon)** è firmato con Apple Developer ID e notarizzato da Apple — trascina l'app in Applicazioni e fai doppio clic per aprirla direttamente. **Windows x64** non è ancora firmato: fai clic su **Ulteriori informazioni → Esegui comunque** in SmartScreen. Vedi **[Politica di firma e verifica del codice](../../CODE_SIGNING.md)** (firma Windows monitorata in [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
+> I pacchetti di installazione sono compilati pubblicamente su GitHub Actions (`Desktop Build`) con verifica SHA-256 tramite `build-provenance.json`. **macOS (Apple Silicon)** è firmato con Apple Developer ID e notarizzato da Apple — trascina l'app in Applicazioni e fai doppio clic per aprirla direttamente. **Windows x64** non è ancora firmato: fai clic su **Ulteriori informazioni → Esegui comunque** in SmartScreen. Vedi **[Politica di firma e verifica del codice](../CODE_SIGNING.md)** (firma Windows monitorata in [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
 
 ### 2. CLI &amp; MCP (Claude Code, Cursor, Codex, OpenCode e script)
 
@@ -478,9 +478,9 @@ Controlla la fase fallita: sottotitoli/trascrizione, connessione al modello, FFm
 | Installazione e prime clip | [Guida all'installazione](../USER_INSTALLATION_GUIDE.en.md) |
 | Self-hosting e agenti | [Docker](../DOCKER.en.md) · [MCP e agenti IA](../MCP.en.md) ([ZH](../CLI_AND_MCP.md) · [JA](../MCP.ja.md) · [KO](../MCP.ko.md) · [ES](../MCP.es.md) · [DE](../MCP.de.md)) · [Agent Skill](../../skills/autoclip/SKILL.md) (ZH) · [OpenCode](../OPENCODE.en.md) |
 | Modelli e risoluzione problemi | [Configurazione Multi-LLM](../MULTI_LLM_PROVIDER_GUIDE.md) (ZH) · [FAQ](../FAQ.en.md) |
-| Rilasci e privacy | [Changelog](../../CHANGELOG.md) · [Firma del codice](../../CODE_SIGNING.md) · [Roadmap](../ROADMAP.md) (ZH) · [Community Board](../COMMUNITY_BOARD.md) (ZH) · [Privacy](../PRIVACY.en.md) |
+| Rilasci e privacy | [Changelog](../CHANGELOG.md) · [Firma del codice](../CODE_SIGNING.md) · [Roadmap](../ROADMAP.md) (ZH) · [Community Board](../COMMUNITY_BOARD.md) (ZH) · [Privacy](../PRIVACY.en.md) |
 | Ricerca | [Scegli il momento, non l'effetto](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |
-| Contribuire e i18n | [Contribuire](../../CONTRIBUTING.md) (ZH) · [Tradurre AutoClip](../../TRANSLATING.md) · [Guida alle traduzioni](../i18n.md) (ZH) |
+| Contribuire e i18n | [Contribuire](../../.github/CONTRIBUTING.md) (ZH) · [Tradurre AutoClip](../TRANSLATING.md) · [Guida alle traduzioni](../i18n.md) (ZH) |
 
 ## Contribuire
 

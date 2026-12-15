@@ -18,7 +18,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 ENTITLEMENTS_PATH = ROOT / "src-tauri" / "entitlements.plist"
 SIGN_HELPER_PATH = ROOT / "scripts" / "lib" / "macos_sign_notarize.sh"
 BUILD_SCRIPT_PATH = ROOT / "scripts" / "build_macos_arm.sh"

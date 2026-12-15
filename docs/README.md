@@ -28,10 +28,10 @@
 - [密钥引导与 autoclip://](KEY_GUIDE.md)（中文）
 - [发版与验收标准](TESTING_ACCEPTANCE.md) · [发布检查清单](RELEASE_CHECKLIST.md)
 - [发版前服务商端到端门槛](PROVIDER_E2E_GATE.md)（Environment、分层 live、用例库、¥300 月顶）
-- [贡献指南](../CONTRIBUTING.md)（中文）
+- [贡献指南](../.github/CONTRIBUTING.md)（中文）
 - [构建指南](BUILD_GUIDE.md)（中文）
 - [README 翻译与徽章维护](i18n.md)（中文）
-- [更新日志](../CHANGELOG.md) · [发布版本](https://github.com/zhouxiaoka/autoclip/releases)
+- [更新日志](CHANGELOG.md) · [发布版本](https://github.com/zhouxiaoka/autoclip/releases)
 - [已知问题](https://github.com/zhouxiaoka/autoclip/issues/96)
 - [社区看板](COMMUNITY_BOARD.md)（Discussions 收想法，Projects 放已确认的路线图）
 
