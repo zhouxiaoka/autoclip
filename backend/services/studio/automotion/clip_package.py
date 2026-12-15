@@ -21,6 +21,7 @@ def package(
     finish_with_model=False,
     replay=None,
     review_free=False,
+    boost_free=False,
     free_design=False,
     free_replay=None,
     ffmpeg="ffmpeg",
@@ -28,8 +29,8 @@ def package(
     if bool(send_to_model) == bool(replay):
         raise ValueError("Select exactly one of cloud analysis or local replay")
     free = free_design or free_replay is not None
-    if review_free and not free:
-        raise ValueError("Review requires free animation mode")
+    if (review_free or boost_free) and not free:
+        raise ValueError("Review or boost requires free animation mode")
     if (free_design and free_replay is not None) or (free and finish_with_model):
         raise ValueError("Choose a single animation mode")
     source = source.resolve(strict=True)
@@ -93,6 +94,21 @@ def package(
         else:
             data = json.loads(free_replay.read_text(encoding="utf8"))
         film = Film.model_validate(data).check(cues, duration)
+        if boost_free:
+            from backend.services.studio import intelligence
+
+            from .cadence import combine, opportunities, supplement
+            from .free_director import direct
+
+            windows = opportunities(film, duration)
+            (output / "primary.json").write_text(
+                film.model_dump_json(indent=2), encoding="utf8"
+            )
+            (output / "windows.json").write_text(json.dumps(windows), encoding="utf8")
+            if windows:
+                message = supplement(direct(source, plan, cues), film, windows)
+                extra = intelligence.vision_call(message, allow_frame_stepdown=False)
+                film = combine(film, extra, windows, cues, duration)
         (output / "free.json").write_text(
             film.model_dump_json(indent=2), encoding="utf8"
         )

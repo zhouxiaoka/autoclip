@@ -178,7 +178,7 @@ class Event(Schema):
 
 class Film(Schema):
     intent: str = Field(max_length=1600)
-    events: list[Event] = Field(max_length=4)
+    events: list[Event] = Field(max_length=8)
 
     def check(self, cues, duration):
         last = 0
@@ -203,7 +203,7 @@ class Film(Schema):
 
 class Review(Schema):
     reason: str = Field(min_length=1, max_length=1400)
-    drop: list[Annotated[int, Field(strict=True, ge=0, le=3)]] = Field(max_length=4)
+    drop: list[Annotated[int, Field(strict=True, ge=0, le=7)]] = Field(max_length=8)
 
     def apply(self, film):
         if len(set(self.drop)) != len(self.drop) or any(

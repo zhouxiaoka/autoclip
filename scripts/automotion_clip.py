@@ -7,6 +7,11 @@ from backend.services.studio.automotion.clip_package import package
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--boost-free",
+        action="store_true",
+        help="Send 24 camera samples, captions and design context once more to animate long gaps, even with replay",
+    )
     parser.add_argument("source", type=Path)
     parser.add_argument("captions", type=Path)
     parser.add_argument("output", type=Path, help="New directory")

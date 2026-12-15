@@ -350,3 +350,17 @@ The model supplies SVG geometry and tween values for up to four events (24 s
 combined). Local code reconstructs allowed nodes, drives vendored GSAP with
 the clip clock and composites beneath captions. No object tracking or depth
 masking is implied. Rendering depends on local browser and font versions.
+
+Use `--boost-free` to add supporting beats. Even with local replay, this
+opts into one additional model request if there is room. It includes the
+24 projected samples, caption text, shot timing, creative intent and event
+reasons. Preserve the primary design in `primary.json`. A gap planner
+prioritizes the opening and divides long waits into up to four opportunities.
+The model may leave a window quiet. Existing events cannot be moved.
+Combined replay accepts up to eight events within the original 24 s budget.
+Replay the resulting `free.json` without boost or review to stay offline.
+The input clip sets the final cut. Check the last spoken words against
+the audio before packaging, since caption end times can be inaccurate.
+On a replay that already has five or more events, another explicit boost
+targets only gaps longer than 11 seconds, centered on the middle of the gap.
+No second request is triggered automatically.
