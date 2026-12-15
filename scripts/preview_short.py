@@ -36,7 +36,7 @@ def split(text, length):
     return lines
 
 
-def render(src, rows, d, track, art, keep, out):
+def render(src, rows, d, track, art, keep, out, *, director=None):
     with TemporaryDirectory(dir=out) as tmp, ExitStack() as stack:
         n = str(Path(tmp) / "preview")
         args = []
@@ -75,6 +75,26 @@ def render(src, rows, d, track, art, keep, out):
             ],
             check=True,
         )
+        stage = None
+        if director:
+            from backend.services.studio.automotion.staging import (
+                compile_stage,
+                composite,
+                request,
+            )
+
+            shots, decision = request(
+                n + "cut.mp4", d, track, rows, art, keep, director
+            )
+            stage = compile_stage(shots, decision, track, keep)
+            (out / "staging.json").write_text(
+                json.dumps(
+                    {"proposal": decision.model_dump(), "compiled": stage},
+                    ensure_ascii=False,
+                    indent=2,
+                ),
+                encoding="utf8",
+            )
         clips = []
         for item in keep:
             data = sp.check_output(
@@ -173,6 +193,7 @@ def render(src, rows, d, track, art, keep, out):
             im.paste(video, (0, 242))
             now = d.scenes[i].start + t - s["start"]
             r = next((r for r in rows if r["start"] <= now < r["end"]), None)
+            captions = []
             if r:
                 lines = split(
                     " ".join(r["text"].replace("[music]", "").split()),
@@ -183,12 +204,14 @@ def render(src, rows, d, track, art, keep, out):
                     // 2
                     * 2
                 )
-                for h, line in enumerate(lines[loc : loc + 2]):
+                captions = lines[loc : loc + 2]
+                for h, line in enumerate(captions):
                     label(g, 360, 689 + h * 37, line, 28, 644, COLORS["white"])
             g.line((40, 773, 680, 773), fill="#44554F", width=2)
             label(g, 360, 828, s["insight"], 33, 636, COLORS["mint"])
             label(g, 360, 1010, s["label"], 54, 600, COLORS["white"])
-            enc[0].stdin.write(im.tobytes())
+            if stage is None:
+                enc[0].stdin.write(im.tobytes())
             im.paste(diagram(art.panels[i], u), (40, 880))
             for start, data in clips:
                 pos = int((t - start) * 25) * 720 * 404 * 3
@@ -199,6 +222,9 @@ def render(src, rows, d, track, art, keep, out):
                         ),
                         (0, 242),
                     )
+            if stage is not None:
+                enc[0].stdin.write(im.tobytes())
+                im = composite(video, stage, art, t, captions, clips)
             enc[1].stdin.write(im.tobytes())
         cap.release()
         for e in enc:
@@ -209,7 +235,7 @@ def render(src, rows, d, track, art, keep, out):
             Path(n + str(i) + ".mp4").replace(out / (name + ".mp4"))
 
 
-def preview(src, rows, out, call):
+def preview(src, rows, out, call, *, adaptive=False):
     out.mkdir(parents=True, exist_ok=False)
     cap = cv2.VideoCapture(str(src))
     try:
@@ -236,7 +262,7 @@ def preview(src, rows, out, call):
     (out / "evidence.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf8"
     )
-    render(src, rows, draft, track, art, keep, out)
+    render(src, rows, draft, track, art, keep, out, director=call if adaptive else None)
 
 
 if __name__ == "__main__":
@@ -249,6 +275,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Send sampled transcripts, candidate frames and alignment frames to configured provider. May incur charges.",
     )
+    parser.add_argument(
+        "--adaptive",
+        action="store_true",
+        help="Send extra shot and diagram contact sheets for selective staging. Control is the fixed diagram version.",
+    )
     args = parser.parse_args()
     from backend.services.studio.intelligence import vision_call
 
@@ -257,4 +288,5 @@ if __name__ == "__main__":
         json.loads(args.rows.read_text(encoding="utf8")),
         args.output,
         lambda content: vision_call(content, allow_frame_stepdown=False),
+        adaptive=args.adaptive,
     )

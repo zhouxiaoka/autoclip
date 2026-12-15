@@ -17,17 +17,29 @@ def font(cjk, size):
     )
 
 
-def label(d, x, y, text, size, width, color):
+def label(d, x, y, text, size, width, color, *, outline=0):
     cjk = any(ord(c) > 255 for c in text)
-    for q in range(int(size), 9, -1):
+    for q in range(max(10, int(size)), 9, -1):
         f = font(cjk, q)
         if d.textlength(text, font=f) <= width:
             break
-    d.text((x, y), text, font=f, anchor="mm", fill=color)
+    d.text(
+        (x, y),
+        text,
+        font=f,
+        anchor="mm",
+        fill=color,
+        stroke_width=outline,
+        stroke_fill="#101211",
+    )
 
 
-def diagram(panel, u):
-    im = Image.new("RGB", (1280, 600), BG)
+def diagram(panel, u, *, transparent=False, tint=(0, 0, 0)):
+    im = Image.new(
+        "RGBA" if transparent else "RGB",
+        (1280, 600),
+        (0, 0, 0, 0) if transparent else BG,
+    )
     d = ImageDraw.Draw(im)
     for m in panel.marks:
         if u < m.at:
@@ -44,6 +56,11 @@ def diagram(panel, u):
             round(a + (b - a) * fade)
             for a, b in zip(bytes.fromhex(BG[1:]), bytes.fromhex(COLORS[m.color][1:]))
         )
+        if transparent:
+            base = bytes.fromhex(COLORS[m.color][1:])
+            c = tuple(round(a * 0.80 + b * 0.20) for a, b in zip(base, tint)) + (
+                round(255 * fade),
+            )
         size = round(m.size * 2)
         if m.kind == "text":
             label(d, x, y, m.text, size, 2 * min(x, 1280 - x), c)
