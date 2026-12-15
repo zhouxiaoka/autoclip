@@ -216,4 +216,45 @@ def test_account_list_cache_deduplicates_across_catalog_aliases(monkeypatch):
 
 def test_gemini_has_no_hardcoded_retirement_table_and_reads_presets():
     assert not hasattr(gemini_mod, "_GEMINI_RETIRED_PRESET_MODELS")
-    assert gemini_fallback_candidates("gemini-4-argon", 404) == model_recovery.preset_analysis_hints("gemini", exclude=("gemini-4-argon",), limit=3)
+    chain = gemini_fallback_candidates("gemini-4-argon", 404)
+    all_presets = set(model_recovery.preset_analysis_hints("gemini", exclude=("gemini-4-argon",), limit=12))
+    assert len(chain) == 3
+    assert set(chain) <= all_presets
+
+
+def test_managed_official_openai_preserves_offline_preset_fallback_on_404(monkeypatch):
+    """When LLMManager handles an official OpenAI 404 and /models is unreachable, offline preset fallback still works."""
+    from backend.core.llm_manager_parts.invocation import retry_missing_text_model
+
+    monkeypatch.setattr(
+        provider_model_fetch,
+        "list_account_models",
+        lambda **_kw: provider_model_fetch.AccountModelList(ok=False, models=[], error_type="timeout"),
+    )
+    monkeypatch.setattr("backend.services.ai_model_settings.load", lambda: None)
+
+    invoked: list[str] = []
+
+    class _FakeMgr:
+        def _analysis_endpoint(self, _route):
+            return ("openai", "https://api.openai.com/v1", "sk-official")
+
+        def _invoke_text(self, _route, _prompt, _input_data, model_override, _kwargs):
+            invoked.append(model_override)
+            return SimpleNamespace(content="ok-offline", model=model_override, usage={}, finish_reason="stop"), model_override
+
+    fake_route = SimpleNamespace(provider=SimpleNamespace(kwargs={}), settings={}, info={})
+    resp, chosen = retry_missing_text_model(
+        _FakeMgr(),
+        _Fake404Error("Error code: 404 - model_not_found"),
+        fake_route,
+        "hello",
+        None,
+        {},
+        asked="gpt-4-nonexistent-999",
+        sent="gpt-4-nonexistent-999",
+    )
+    expected = model_recovery.preset_analysis_hints("openai", exclude=("gpt-4-nonexistent-999",), limit=1)[0]
+    assert chosen == expected
+    assert invoked == [expected]
+    assert resp.content == "ok-offline"

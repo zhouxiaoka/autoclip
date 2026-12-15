@@ -91,19 +91,23 @@ def gemini_fallback_candidates(
     bare = (model or "").removeprefix("models/").strip().lower()
     if not bare.startswith("gemini-"):
         return ()
+    all_hints = preset_analysis_hints("gemini", exclude=(bare,), limit=12)
+    # Prefer active non-preview Flash tiers from catalog ahead of retired 2.5 tiers.
+    active = [c for c in all_hints if not c.lower().startswith("gemini-2.5-") and "preview" not in c.lower()]
+    pool = active or list(all_hints)
+    lites = [c for c in pool if "lite" in c.lower()]
+    regulars = [c for c in pool if "lite" not in c.lower()]
+    # Primary -> Lite -> Secondary ordering (e.g. 3.8-flash -> 3.5-flash-lite -> 3.7-flash).
+    primary_lite_secondary = regulars[:1] + lites[:1] + regulars[1:] + lites[1:]
+    # Lite-first ordering for sibling 3.x 404 and 429/503 clip-job resilience.
+    lite_first = lites + regulars
     if status == 404:
-        hints = preset_analysis_hints("gemini", exclude=(bare,), limit=3)
         if bare.startswith(("gemini-3.", "gemini-3-")):
-            lite_first = [c for c in hints if "lite" in c.lower()] + [c for c in hints if "lite" not in c.lower()]
             return tuple(lite_first[:2])
-        return hints
+        return tuple(primary_lite_secondary[:3])
     if status == 429 and active_clip_job:
-        hints = preset_analysis_hints("gemini", exclude=(bare,), limit=6)
-        lite_first = [c for c in hints if "lite" in c.lower()] + [c for c in hints if "lite" not in c.lower()]
         return tuple(lite_first[:1])
     if status == 503 and active_clip_job:
-        hints = preset_analysis_hints("gemini", exclude=(bare,), limit=6)
-        lite_first = [c for c in hints if "lite" in c.lower()] + [c for c in hints if "lite" not in c.lower()]
         return tuple(lite_first[:2])
     return ()
 

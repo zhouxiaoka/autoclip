@@ -265,6 +265,17 @@ def retry_missing_text_model(
         except Exception:  # noqa: BLE001 - router fallback is best-effort
             pass
     if not alt or alt == failed:
+        # Preserve official OpenAI offline preset recovery when /models is unreachable.
+        from urllib.parse import urlparse
+
+        from backend.core.model_recovery import preset_analysis_hints
+
+        host = (urlparse(str(base or "")).hostname or "").lower()
+        if catalog == "openai" and (not base or host == "api.openai.com"):
+            hints = preset_analysis_hints("openai", exclude=(asked, sent, failed), limit=1)
+            if hints:
+                alt = hints[0]
+    if not alt or alt == failed:
         raise error
     token = llm_telemetry.set_retry_count(llm_telemetry.current_retry_count() + 1)
     try:
