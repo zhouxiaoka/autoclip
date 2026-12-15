@@ -912,6 +912,8 @@ function settingsHook(s, transport, initial, placement = 'home_setup') {
     './modelSettingsConnectionActions': connActions,
     './modelSettingsCatalogActions': catActions,
     react,antd:antdStub,'../../ui/toast':toastStub,'../../i18n':{t:x=>x},'../studio/api':{errorText:()=> 'redacted'},'../studio/settingsReturn':{notifySettingsSaved(){}},
+    '../../analytics/events':{trackProviderConnectionSaved(){}},
+    './sponsorPromoState':{isTrustedSponsorId:()=>false},
     '../../analytics/experience':experience,'./providers':providers,'./providerAccess':access,
     './modelSettingsApi':settingsApi,
     './modelDefaults':defaults,'./modelSettingsLogic':logic,'./defaultModelSlots':slotLogic,
