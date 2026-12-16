@@ -208,3 +208,30 @@ test('all UI locales carry non-empty settings.providers.auto_configured_ready tr
     assert.ok(data['settings.providers.auto_configured_ready'].trim().length > 0, `${file} empty value`)
   }
 })
+
+test('editConnection preserves unsaved typed api_key when changing base_url while still dropping stored masked key', () => {
+  const logic = loadTs(path.join(SETTINGS_DIR, 'modelSettingsLogic.ts'), {
+    '../../i18n': { t: x => x },
+  })
+  const base = {
+    connections: [
+      { id: 'c1', name: 'OpenAI', provider: 'openai', base_url: 'https://api.openai.com/v1', api_key: 'sk-typed-fresh', has_key: true, image_api: 'auto', image_base_url: '' },
+      { id: 'c2', name: 'Saved', provider: 'compatible', base_url: 'https://old.example/v1', has_key: true, image_api: 'auto', image_base_url: '' },
+    ],
+    analysis: null,
+    vision: null,
+    transcription: { provider: 'whisper_local', model: 'base', model_source: 'preset' },
+    cover: null,
+    cover_enabled: false,
+    cover_follows_analysis: false,
+    prefer_local_cover: false,
+    analysis_mode: 'text',
+  }
+  const kept = logic.editConnection(base, 'c1', { base_url: 'http://127.0.0.1:18046/v1' })
+  assert.equal(kept.connections[0].api_key, 'sk-typed-fresh')
+  assert.equal(kept.connections[0].has_key, true)
+
+  const dropped = logic.editConnection(base, 'c2', { base_url: 'https://other.example/v1' })
+  assert.equal(dropped.connections[1].api_key, '')
+  assert.equal(dropped.connections[1].has_key, false)
+})

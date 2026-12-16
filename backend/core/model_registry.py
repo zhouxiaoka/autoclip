@@ -414,9 +414,51 @@ def _model_kind(item, name, *, analysis, image, asr, outputs):
     return 'other'
 
 
+_KNOWN_COMPAT_CHAT_RE = re.compile(
+    r'^(?:[a-z0-9_.-]+/)?(?:'
+    r'gpt-4|gpt-5|o1(?:$|[-_.])|o3(?:$|[-_.])|o4(?:$|[-_.])|'
+    r'gemini-|claude-|deepseek-|qwen|glm-|kimi|moonshot|'
+    r'llama-?3|mistral|mixtral|grok-|doubao-|yi-|command-r|minimax|abab'
+    r')',
+    re.IGNORECASE,
+)
+
+
+def _dynamic_sponsor_roles(connection) -> tuple[set[str], set[str]]:
+    """Return ``(analysis_ids, vision_ids)`` for a dynamic sponsor matched by base_url / catalog_provider_id."""
+    if getattr(connection, 'provider', None) != 'compatible':
+        return set(), set()
+    base_url = str(getattr(connection, 'base_url', '') or '').strip()
+    sponsor_id = str(getattr(connection, 'catalog_provider_id', '') or '').strip()
+    if not base_url and not sponsor_id:
+        return set(), set()
+    try:
+        from backend.core.sponsor_promo import dynamic_provider_recommended_models
+        from backend.core.sponsor_promo_client import find_dynamic_provider
+
+        dp = find_dynamic_provider(provider='compatible', base_url=base_url, sponsor_id=sponsor_id)
+        if not dp:
+            return set(), set()
+        rec = dynamic_provider_recommended_models(dp)
+        return set(rec.get('analysis') or ()), set(rec.get('vision') or ())
+    except Exception:  # noqa: BLE001
+        return set(), set()
+
+
+def _is_known_compatible_chat_model(name: str, sponsor_analysis: set[str], sponsor_vision: set[str]) -> bool:
+    if name in sponsor_analysis or name in sponsor_vision:
+        return True
+    if not _KNOWN_COMPAT_CHAT_RE.search(name):
+        return False
+    if model_catalog.is_non_chat_family(name) or model_catalog.is_image_model(name):
+        return False
+    return model_catalog.is_chat_model(name, '', official=False)
+
+
 def _records(connection, raw, data):
     result = []
     seen = set()
+    sponsor_analysis, sponsor_vision = _dynamic_sponsor_roles(connection)
     try:
         from backend.core.llm_providers import is_local_url
         local_provider = connection.provider in {'ollama', 'lmstudio'} or bool(
@@ -449,6 +491,15 @@ def _records(connection, raw, data):
         if inputs is None and not capability and _named_capability(connection, name):
             # Recognize known IDs only when the provider supplied no input restrictions.
             capability, source = 'multimodal', 'name'
+        compat_known_chat = (
+            connection.provider == 'compatible'
+            and _is_known_compatible_chat_model(name, sponsor_analysis, sponsor_vision)
+        )
+        if inputs is None and not capability and compat_known_chat:
+            if name in sponsor_vision or (model_catalog.supports_vision(name) and not model_catalog.known_text_only(name)):
+                capability, source = 'multimodal', 'name'
+            else:
+                capability, source = 'text', 'name'
         if getattr(connection, 'provider', None) == 'apimart':
             # Vision/Omni tags add multimodal. A Text tag leaves the name heuristic
             # in place. Non-chat families are dropped even when tagged Vision.
@@ -478,7 +529,7 @@ def _records(connection, raw, data):
         if known_image and not image:
             image = True
         methods = item.get('supportedGenerationMethods') or []
-        chat_evidence = (capability or name in model_catalog.CURATED_MODELS.get(connection.provider, ())
+        chat_evidence = (capability or compat_known_chat or name in model_catalog.CURATED_MODELS.get(connection.provider, ())
                          or name in candidates_for(connection.provider, 'analysis') or 'generateContent' in methods
                          or isinstance(caps, list) and 'completion' in caps or item.get('type') == 'llm'
                          or connection.provider == 'apimart' and item.get('category') in {'text', 'chat'})

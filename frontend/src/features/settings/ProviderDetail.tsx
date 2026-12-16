@@ -261,6 +261,7 @@ export default function ProviderDetail({
                 connection={connection}
                 catalogPreset={preset}
                 hideProvider
+                hideValidationError
                 placement="settings_model"
                 keyHint={persisted ? m.keyHints[persisted.id] : undefined}
                 onChoose={target => {
@@ -277,6 +278,7 @@ export default function ProviderDetail({
                 connection={connection}
                 catalogPreset={preset}
                 hideProvider
+                hideValidationError
                 placement="settings_model"
                 keyHint={persisted ? m.keyHints[persisted.id] : undefined}
                 onChoose={target => {

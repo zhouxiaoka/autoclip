@@ -24,7 +24,7 @@ const KEY_ERRORS = new Set(['invalid_key', 'insufficient_quota', 'permission_den
  * Provider picker + credentials for one connection. Local presets need no key.
  * 「接口地址」is always editable when the preset has (or needs) a Base URL.
  */
-export default function ProviderFields({ connection, catalogPreset, ariaPrefix = '', hideProvider, sharedKey, placement, keyHint, onChoose, onEdit }: {
+export default function ProviderFields({ connection, catalogPreset, ariaPrefix = '', hideProvider, hideValidationError = false, sharedKey, placement, keyHint, onChoose, onEdit }: {
   connection?: Connection
   catalogPreset?: {
     id: string
@@ -36,6 +36,8 @@ export default function ProviderFields({ connection, catalogPreset, ariaPrefix =
   }
   ariaPrefix?: string
   hideProvider?: boolean
+  /** Suppress inline failed/transient validation copy when the parent renders its own error banner. */
+  hideValidationError?: boolean
   /** The key is reused from the main AI service; offer an explicit "edit" instead of a second field. */
   sharedKey?: boolean
   placement: 'settings_model' | 'home_setup'
@@ -59,7 +61,9 @@ export default function ProviderFields({ connection, catalogPreset, ariaPrefix =
   const urlInfo = key === 'compatible' ? normalizeCompatibleUrl(connection.base_url) : null
   const liveHint = hintProviderForKey(connection.api_key) || (keyHint as ProviderKey | undefined)
   const showHint = liveHint && liveHint !== key
-  const shownError = (urlInfo?.warnings.includes('console_host') && 'console_host') || ((failed || transient) && errorType) || ''
+  const shownError = (urlInfo?.warnings.includes('console_host') && 'console_host')
+    || (!hideValidationError && (failed || transient) && errorType)
+    || ''
   const keyLink = sponsorKeyLink(key)
   const editKey = (value: string) => {
     const next = value.trim()

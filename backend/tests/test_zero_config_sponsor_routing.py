@@ -210,3 +210,63 @@ def test_layer4_router_self_heals_on_404_and_403_model_not_allowed_but_not_accou
             lambda _c: (_ for _ in ()).throw(_AccountForbiddenError("account suspended")),
             capability="analysis",
         )
+
+
+def test_discover_classifies_standard_compatible_models_for_zero_config():
+    from backend.core import model_registry
+
+    conn = SimpleNamespace(
+        id="conn-compat",
+        provider="compatible",
+        catalog_provider_id="",
+        base_url="http://127.0.0.1:18046/v1",
+    )
+    raw = [
+        {"id": "gemini-2.5-flash"},
+        {"id": "gpt-4.1-mini"},
+        {"id": "gpt-4o"},
+        {"id": "deepseek-chat"},
+        {"id": "text-embedding-3-small"},
+        {"id": "opaque-custom-alias"},
+    ]
+    rows = {row["id"]: row for row in model_registry._records(conn, raw, {})}
+    for mid in ("gemini-2.5-flash", "gpt-4.1-mini", "gpt-4o"):
+        assert rows[mid]["analysis"] is True
+        assert rows[mid]["kind"] == "language"
+        assert rows[mid]["capability"] == "multimodal"
+    assert rows["deepseek-chat"]["analysis"] is True
+    assert rows["deepseek-chat"]["kind"] == "language"
+    assert rows["deepseek-chat"]["capability"] == "text"
+    assert rows["text-embedding-3-small"]["analysis"] is False
+    assert rows["opaque-custom-alias"]["analysis"] is False
+    assert rows["opaque-custom-alias"]["kind"] == "other"
+    assert "analysis" in rows["opaque-custom-alias"]["manual_roles"]
+
+
+def test_custom_override_host_on_openai_avoids_false_no_overlap():
+    from backend.core.provider_model_fetch import FETCH_LIST_UPDATED
+
+    class _Resp:
+        status_code = 200
+        headers = {"content-type": "application/json"}
+        text = ""
+
+        def json(self):
+            return {
+                "data": [
+                    {"id": "gemini-2.5-flash"},
+                    {"id": "gpt-4o"},
+                    {"id": "text-embedding-3-small"},
+                ]
+            }
+
+    result = list_account_models(
+        base_url="http://127.0.0.1:18046/v1",
+        api_key="sk-local-mock",
+        provider="openai",
+        http=lambda url, **kwargs: _Resp(),
+    )
+    assert result.ok is True
+    assert result.message_key == FETCH_LIST_UPDATED
+    assert result.recommended["analysis"]
+    assert "gpt-4o" in result.recommended["analysis"] or "gemini-2.5-flash" in result.recommended["analysis"]

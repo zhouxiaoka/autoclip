@@ -792,14 +792,28 @@ def fetch_provider_models(
     if pages >= MAX_PAGES and previous_cursor:
         truncated = True
 
+    from backend.core.provider_presets import get_provider
+    preset_obj = get_provider(provider)
+    custom_override_host = False
+    if preset_obj and base_url:
+        req_host = _host(base_url)
+        official_hosts = {h.lower().rstrip(".") for h in (preset_obj.accepted_hosts or ())}
+        if preset_obj.base_url:
+            official_hosts.add(_host(preset_obj.base_url))
+        official_hosts.discard("")
+        official_hosts.discard("unknown")
+        if req_host and req_host != "unknown" and official_hosts and req_host not in official_hosts:
+            custom_override_host = True
+
     recommended = recommended_by_purpose(
         provider,
         collected,
         capabilities=capabilities,
         base_url=base_url,
+        quality_fallback=custom_override_host,
     )
     curated_map, _ = _curated_candidates_for(provider, base_url=base_url)
-    had_candidates = bool(any(curated_map.get(purpose) for purpose in _PURPOSES))
+    had_candidates = bool(not custom_override_host and any(curated_map.get(purpose) for purpose in _PURPOSES))
     analysis = recommended.get("analysis") or []
     models = backfill_model_ids(collected, analysis)
     return AccountModelList(
