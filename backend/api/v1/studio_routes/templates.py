@@ -1,5 +1,6 @@
 """Studio template catalog, recommendation, and AI style cloning routes."""
 
+import asyncio
 import uuid
 from urllib.parse import urlparse
 
@@ -110,6 +111,14 @@ async def start_template_clone(
     from backend.services.studio.templates import cloner
 
     mode = depth_mode if depth_mode in ("auto", "on", "off") else "auto"
+    ref_url = reference_url.strip()
+    if ref_url:
+        from backend.services.studio.templates.cloner_parts.media_and_vision import validate_public_reference_url
+
+        try:
+            ref_url = await asyncio.to_thread(validate_public_reference_url, ref_url)
+        except UserFacingError as error:
+            raise HTTPException(422, str(error)) from None
     ref_path = None
     prev_path = None
     if file is not None:
@@ -128,11 +137,11 @@ async def start_template_clone(
             pdir.mkdir(parents=True, exist_ok=True)
             prev_path = pdir / "preview_src.mp4"
             prev_path.write_bytes(praw)
-    if not reference_url.strip() and ref_path is None and not prompt_hint.strip():
+    if not ref_url and ref_path is None and not prompt_hint.strip():
         raise HTTPException(422, "请粘贴参考视频链接、上传本地视频或输入风格描述")
     try:
         return cloner.start_clone_job(
-            reference_url=reference_url.strip(),
+            reference_url=ref_url,
             reference_file=ref_path,
             preview_file=prev_path,
             prompt_hint=prompt_hint.strip(),

@@ -129,9 +129,119 @@ def _ytdlp_cmd() -> list[str]:
     raise UserFacingError('当前环境缺少 yt-dlp，请直接拖入本地 MP4 视频')
 
 
+def validate_public_reference_url(url: str) -> str:
+    """Validate that a style-clone reference URL is a public HTTPS URL (blocks SSRF/file://)."""
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+
+    cleaned = (url or '').strip()
+    if not cleaned:
+        raise UserFacingError('参考视频链接不能为空', code='validation')
+    parsed = urlparse(cleaned)
+    host = (parsed.hostname or '').strip().lower().rstrip('.')
+    if (
+        parsed.scheme != 'https'
+        or parsed.username
+        or parsed.password
+        or parsed.port not in (None, 443)
+        or not host
+        or '.' not in host
+        or host == 'localhost'
+        or host.endswith(('.localhost', '.local', '.internal', '.home.arpa'))
+    ):
+        raise UserFacingError('仅支持公开 HTTPS 参考视频链接', code='validation')
+
+    _TUN_FAKE_IP_NET = ipaddress.ip_network('198.18.0.0/15')
+
+    def _parse_ip(raw_ip: str):
+        try:
+            return ipaddress.ip_address(raw_ip)
+        except ValueError:
+            return None
+
+    def _is_non_public_ip(addr, *, allow_tun_fake_ip: bool = False) -> bool:
+        if allow_tun_fake_ip and addr.version == 4 and addr in _TUN_FAKE_IP_NET:
+            return False
+        return (
+            addr.is_private
+            or addr.is_loopback
+            or addr.is_link_local
+            or addr.is_reserved
+            or addr.is_multicast
+            or addr.is_unspecified
+        )
+
+    literal_ip = _parse_ip(host)
+    if literal_ip is not None:
+        if _is_non_public_ip(literal_ip, allow_tun_fake_ip=False):
+            raise UserFacingError('不允许访问内网或本机参考视频链接', code='validation')
+        return cleaned
+
+    try:
+        infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError:
+        # Unresolvable hostnames in offline/unit-test environments are left to yt-dlp to handle.
+        return cleaned
+    for info in infos:
+        sockaddr = info[4]
+        if not sockaddr:
+            continue
+        resolved_ip = _parse_ip(sockaddr[0])
+        if resolved_ip is not None and _is_non_public_ip(resolved_ip, allow_tun_fake_ip=True):
+            raise UserFacingError('不允许访问内网或本机参考视频链接', code='validation')
+    return cleaned
+
+
+def resolve_and_validate_reference_url(url: str, *, max_hops: int = 5) -> str:
+    """Validate initial URL and every HTTP redirect hop (prevents 301/302 SSRF bypass)."""
+    import urllib.error
+    import urllib.request
+    from urllib.parse import urljoin
+
+    class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    current = validate_public_reference_url(url)
+
+    def _probe(target_url: str, method: str) -> tuple[int, str]:
+        headers = {'User-Agent': 'AutoClip/1.0'}
+        if method == 'GET':
+            headers['Range'] = 'bytes=0-0'
+        req = urllib.request.Request(target_url, headers=headers, method=method)
+        try:
+            with opener.open(req, timeout=5) as resp:
+                return int(getattr(resp, 'status', 200)), str(resp.headers.get('Location') or '')
+        except urllib.error.HTTPError as err:
+            try:
+                loc = str(err.headers.get('Location') or '') if err.headers else ''
+                return int(err.code), loc
+            finally:
+                err.close()
+
+    for _ in range(max_hops):
+        try:
+            status, location = _probe(current, 'HEAD')
+            if status in (403, 405, 501) and not location:
+                status, location = _probe(current, 'GET')
+        except OSError:
+            # Offline/test environments or sites rejecting lightweight probes fall back to the validated URL.
+            return current
+        if status in (301, 302, 303, 307, 308) and location:
+            next_url = urljoin(current, location.strip())
+            current = validate_public_reference_url(next_url)
+            continue
+        return current
+
+    raise UserFacingError('参考视频链接重定向次数过多，请粘贴最终视频页面链接', code='validation')
+
+
 def download_reference_url(url: str, out_dir: Path) -> Path:
     """Download a short reference clip (<=20s, <=50MB) via yt-dlp with proxy/client recovery."""
     cl = _cl()
+    url = resolve_and_validate_reference_url(url)
     from backend.utils.download_recovery import download_with_recovery
     from backend.utils.ffmpeg_utils import get_ffmpeg_path, ytdlp_js_runtimes
 

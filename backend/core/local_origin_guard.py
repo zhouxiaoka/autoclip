@@ -88,11 +88,14 @@ class LocalOriginGuard:
         method = scope.get("method", "GET").upper()
         cross_site_write = scope["type"] == "http" and method not in SAFE_METHODS
         if origin and (cross_site_write or scope["type"] == "websocket"):
-            forwarded_host = _header(scope, b"x-forwarded-host")
+            from backend.core.api_auth import is_loopback_client
+
+            trust_proxy = is_loopback_client(scope) or (os.getenv("AUTOCLIP_TRUST_PROXY") or "").strip() == "1"
+            forwarded_host = _header(scope, b"x-forwarded-host") if trust_proxy else ""
             trusted = (
                 origin in self.origins
                 or is_same_origin(origin, host)
-                or is_same_origin(origin, forwarded_host)
+                or (bool(forwarded_host) and is_same_origin(origin, forwarded_host))
             )
             if not trusted:
                 await self._reject(scope, receive, send, "origin_not_allowed")

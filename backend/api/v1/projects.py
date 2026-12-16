@@ -745,6 +745,36 @@ async def generate_project_thumbnail(
         raise HTTPException(status_code=500, detail=f"生成缩略图失败: {str(e)}")
 
 
+def _validate_safe_path_segment(value: str, label: str) -> str:
+    """Reject traversal segments, path separators, null bytes, and glob metacharacters."""
+    cleaned = (value or "").strip()
+    if (
+        not cleaned
+        or cleaned in (".", "..")
+        or "/" in cleaned
+        or "\\" in cleaned
+        or "\x00" in cleaned
+        or ".." in cleaned
+        or any(ch in cleaned for ch in ("*", "?", "[", "]"))
+    ):
+        raise HTTPException(status_code=400, detail=f"Invalid {label}")
+    return cleaned
+
+
+def _resolve_within(root: Path, candidate: Path) -> Path | None:
+    """Return resolved candidate only if it exists, is not a symlink escape, and stays within root."""
+    try:
+        resolved_root = root.resolve()
+        if candidate.is_symlink():
+            return None
+        resolved = candidate.resolve()
+        if not resolved.is_relative_to(resolved_root):
+            return None
+        return resolved if resolved.is_file() else None
+    except OSError:
+        return None
+
+
 @router.get("/{project_id}/files/{filename}")
 async def get_project_file(
     project_id: str,
@@ -753,42 +783,45 @@ async def get_project_file(
 ):
     """Get a project file by filename."""
     try:
-        from pathlib import Path
         import json
         from fastapi.responses import FileResponse
-        
+
+        safe_project_id = _validate_safe_path_segment(project_id, "project_id")
+        safe_filename = _validate_safe_path_segment(filename, "filename")
+
         # 构建文件路径 - 使用正确的项目目录路径
         from ...core.path_utils import get_project_directory
-        project_root = get_project_directory(project_id)
-        
-        # 尝试多个可能的路径
+        project_root = get_project_directory(safe_project_id)
+
+        # 尝试多个可能的路径（全部严格限制在 project_root 目录内）
         possible_paths = [
-            project_root / "raw" / filename,  # 原始文件
-            project_root / "metadata" / filename,  # 元数据文件
-            project_root / filename,  # 直接在项目根目录
+            project_root / "raw" / safe_filename,  # 原始文件
+            project_root / "metadata" / safe_filename,  # 元数据文件
+            project_root / safe_filename,  # 直接在项目根目录
         ]
-        
+
         file_path = None
         for path in possible_paths:
-            if path.exists():
-                file_path = path
+            resolved = _resolve_within(project_root, path)
+            if resolved is not None:
+                file_path = resolved
                 break
-        
+
         if not file_path:
             raise HTTPException(status_code=404, detail="File not found")
-        
+
         # 根据文件类型返回不同响应
-        if filename.endswith('.json'):
+        if safe_filename.endswith('.json'):
             # JSON文件返回数据
             with open(file_path, 'r', encoding='utf-8') as f:
                 data = json.load(f)
             return data
         else:
             # 其他文件（如视频）返回文件流
-            media_type = "video/mp4" if filename.endswith('.mp4') else "application/octet-stream"
+            media_type = "video/mp4" if safe_filename.endswith('.mp4') else "application/octet-stream"
             return FileResponse(
                 path=str(file_path),
-                filename=filename,
+                filename=safe_filename,
                 media_type=media_type,
                 headers={
                     "Accept-Ranges": "bytes",  # 支持范围请求，便于视频播放
@@ -810,34 +843,40 @@ async def get_project_clip(
 ):
     """Get a specific clip video file for a project."""
     try:
-        from pathlib import Path
-        import os
-        
+        safe_project_id = _validate_safe_path_segment(project_id, "project_id")
+        safe_clip_id = _validate_safe_path_segment(clip_id, "clip_id")
+
         # 构建视频文件路径 - 使用正确的项目目录路径
         from ...core.path_utils import get_project_directory
-        project_dir = get_project_directory(project_id)
+        project_dir = get_project_directory(safe_project_id)
         clips_dir = project_dir / "output" / "clips"
-        
+
         # 确保路径存在
         if not clips_dir.exists():
-            raise HTTPException(status_code=404, detail=f"Clips directory not found: {clips_dir}")
-        
+            raise HTTPException(status_code=404, detail="Clips directory not found")
+
         # 查找对应的视频文件
         # 首先尝试通过clip_id查找
-        video_files = list(clips_dir.glob(f"{clip_id}_*.mp4"))
-        
-        # 如果没找到，尝试查找所有mp4文件，然后通过数据库匹配
+        video_files = [
+            resolved
+            for candidate in clips_dir.glob(f"{safe_clip_id}_*.mp4")
+            if (resolved := _resolve_within(project_dir, candidate)) is not None
+        ]
+
+        # 如果没找到，尝试通过数据库匹配（严格限定当前 project_id）
         if not video_files:
             from ...models.clip import Clip
-            clip = project_service.db.query(Clip).filter(Clip.id == clip_id).first()
+            clip = (
+                project_service.db.query(Clip)
+                .filter(Clip.id == safe_clip_id, Clip.project_id == safe_project_id)
+                .first()
+            )
             if clip and clip.video_path:
-                video_file_path = Path(clip.video_path)
-                if video_file_path.exists():
-                    video_file = video_file_path
-                else:
-                    raise HTTPException(status_code=404, detail=f"Clip video file not found for clip_id: {clip_id}")
+                video_file = _resolve_within(project_dir, Path(clip.video_path))
+                if video_file is None:
+                    raise HTTPException(status_code=404, detail=f"Clip video file not found for clip_id: {safe_clip_id}")
             else:
-                raise HTTPException(status_code=404, detail=f"Clip not found in database: {clip_id}")
+                raise HTTPException(status_code=404, detail=f"Clip not found in database: {safe_clip_id}")
         else:
             video_file = video_files[0]
         

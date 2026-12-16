@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import React, { useEffect, useRef, useState } from 'react'
 import { Progress, Typography } from 'antd'
 import { useSimpleProgressStore, getStageDisplayName, getStageColor, isCompleted, isFailed } from '../stores/useSimpleProgressStore'
+import { apiTokenHeaders } from '../services/apiToken'
 import { apiConfigManager } from '../utils/apiConfig'
 import { displayedDownloadPercent, readDownloadProgress } from '../utils/downloadProgress'
 import { getKeepAwakeController } from '../features/studio/keepAwake'
@@ -66,7 +67,10 @@ export const UnifiedStatusBar: React.FC<UnifiedStatusBarProps> = ({
       const pollDownloadProgress = async () => {
         try {
           console.log(`轮询下载进度: ${projectId}`)
-          const response = await fetch(apiConfigManager.buildUrl(`/projects/${projectId}`))
+          const response = await fetch(
+            apiConfigManager.buildUrl(`/projects/${projectId}`),
+            { headers: apiTokenHeaders() },
+          )
           if (cancelled || !response.ok) {
             if (!cancelled && !response.ok) {
               console.error('获取项目数据失败:', response.status, response.statusText)
