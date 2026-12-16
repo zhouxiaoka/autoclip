@@ -8,6 +8,10 @@ from backend.services.studio.templates import cloner
 from backend.services.studio.templates.cloner_parts.media_and_vision import (
     _merge_blueprint_delta as edit,
 )
+from backend.services.studio.templates.cloner_parts.style_document import (
+    SOURCE_FILE,
+    StyleDocument,
+)
 
 
 def blue():
@@ -208,3 +212,52 @@ def test_save_clone_job_uses_staging_and_cleans_up_on_copy_failure(tmp_path, mon
     # Retry succeeds cleanly once disk space is freed
     saved = cloner.save_clone_job(job["job_id"], user_root=user_root)
     assert (user_root / saved["installed"] / "template.yaml").is_file()
+
+
+def test_synthesize_template_dir_accepts_style_document_without_blueprint_roundtrip(tmp_path, monkeypatch):
+    """Style Clone 3B: synthesize_template_dir consumes StyleDocument natively without bouncing through StyleBlueprint."""
+    doc = StyleDocument.from_blueprint(cloner.StyleBlueprint(name_en="Doc Native", name_zh="原生文档"))
+
+    def _forbid_roundtrip(*_args, **_kwargs):
+        raise AssertionError("StyleDocument must not round-trip through StyleBlueprint during synthesis")
+
+    monkeypatch.setattr(StyleDocument, "from_blueprint", classmethod(_forbid_roundtrip))
+    monkeypatch.setattr(StyleDocument, "blueprint", _forbid_roundtrip)
+
+    dest = cloner.synthesize_template_dir("doc_native", doc, tmp_path / "doc_native")
+    assert (dest / SOURCE_FILE).is_file()
+    assert (dest / "template.yaml").is_file()
+    assert (dest / "template.js").is_file()
+    restored = StyleDocument.model_validate_json((dest / SOURCE_FILE).read_bytes())
+    assert restored.settings.name_en == "Doc Native"
+    assert restored.settings.name_zh == "原生文档"
+
+
+def test_reopen_refine_revert_save_operate_on_style_document(tmp_path, monkeypatch):
+    """Clone job lifecycle preserves StyleDocument natively across source start, refine, revert, and save."""
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path))
+    source_doc = StyleDocument.from_blueprint(
+        cloner.StyleBlueprint(name_en="Direct Doc", name_zh="直通文档", accent_color="#FFE548")
+    )
+
+    job = cloner.start_clone_job(source=source_doc, sync_run=True, render_preview=False)
+    assert job["status"] == "ready"
+    assert job["revision"] == 1
+
+    refined = cloner.refine_clone_job(
+        job["job_id"],
+        variable_overrides={"accent_color": "#00E5FF", "font_scale": "L"},
+        render_preview=False,
+    )
+    assert refined["revision"] == 2
+    assert refined["blueprint"]["accent_color"] == "#00E5FF"
+    assert refined["blueprint"]["font_scale"] == "L"
+
+    reverted = cloner.revert_clone_job(job["job_id"], render_preview=False)
+    assert reverted["revision"] == 1
+    assert reverted["blueprint"]["accent_color"] == "#FFE548"
+
+    user_root = tmp_path / "installed_templates"
+    saved = cloner.save_clone_job(job["job_id"], name_zh="保存后名称", user_root=user_root)
+    saved_doc = StyleDocument.model_validate_json((user_root / saved["installed"] / SOURCE_FILE).read_bytes())
+    assert saved_doc.settings.name_zh == "保存后名称"

@@ -197,19 +197,25 @@ def start_clone_job(
 
             with cl._jobs_lock:
                 state['step'] = 'analyze'
-            bp = source.blueprint() if source else cl.infer_blueprint(
-                frames=frames, reference_video=vid_path, prompt_hint=prompt_hint, depth_mode=depth_mode, vision_caller=vision_caller,
-            )
-            tid = cl.make_unique_slug(bp.name_en)
+            fit_error = None
+            if source is not None:
+                doc = source
+            else:
+                inferred = cl.infer_blueprint(
+                    frames=frames, reference_video=vid_path, prompt_hint=prompt_hint, depth_mode=depth_mode, vision_caller=vision_caller,
+                )
+                fit_error = inferred.fit_error
+                doc = StyleDocument.from_blueprint(inferred)
+            tid = cl.make_unique_slug(doc.settings.name_en)
 
             with cl._jobs_lock:
-                state['fit_error'] = bp.fit_error
+                state['fit_error'] = fit_error
                 state['step'] = 'render'
                 state['template_id'] = tid
-                state['revisions'] = [StyleDocument.from_blueprint(bp)]
+                state['revisions'] = [doc]
                 state['revision'] = 1
 
-            tpl_dir = cl.synthesize_template_dir(tid, bp, jdir / 'tpl' / tid)
+            tpl_dir = cl.synthesize_template_dir(tid, doc, jdir / 'tpl' / tid)
             cl.registry.load_folder(tpl_dir)
             zh_url = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview.mp4?r=1'
             en_url = f'/api/v1/studio/templates/clone/{job_id}/assets/tpl/{tid}/preview/preview_en.mp4?r=1'
@@ -291,10 +297,10 @@ def refine_clone_job(
         st = cl._jobs.get(job_id)
         if not st or not st.get('revisions'):
             raise UserFacingError('克隆任务尚未就绪')
-        current = st['revisions'][-1].blueprint()
+        current_doc = st['revisions'][-1]
         tid = st['template_id']
 
-    updated = current
+    updated_doc = current_doc
     if variable_overrides:
         patch: dict[str, Any] = {}
         for k in ('accent_color', 'font_scale', 'depth_enabled', 'grain_enabled', 'emoji_policy', 'name_zh', 'name_en'):
@@ -302,14 +308,15 @@ def refine_clone_job(
                 patch[k] = variable_overrides[k]
         if patch:
             try:
-                updated = StyleDocument.from_blueprint(updated).apply(patch).blueprint()
+                updated_doc = updated_doc.apply(patch)
             except (ValueError, KeyError, TypeError) as exc:
                 raise UserFacingError('模板变量格式无效') from exc
     if instruction.strip():
-        updated = cl.refine_blueprint_with_instruction(updated, instruction, vision_caller=vision_caller)
+        refined_bp = cl.refine_blueprint_with_instruction(updated_doc.blueprint(), instruction, vision_caller=vision_caller)
+        updated_doc = StyleDocument.from_blueprint(refined_bp)
 
     jdir = cl._job_dir(job_id)
-    tpl_dir = cl.synthesize_template_dir(tid, updated, jdir / 'tpl' / tid)
+    tpl_dir = cl.synthesize_template_dir(tid, updated_doc, jdir / 'tpl' / tid)
     cl.registry.load_folder(tpl_dir)
     rendered_urls: tuple[str, str, str | None] | None = None
     if render_preview:
@@ -317,7 +324,7 @@ def refine_clone_job(
         rendered_urls = _render_preview_pair(cl, tpl_dir, tid, src_vid=src_vid, job_id=job_id, rev=len(st.get('revisions') or []) + 1)
 
     with cl._jobs_lock:
-        st['revisions'].append(StyleDocument.from_blueprint(updated))
+        st['revisions'].append(updated_doc)
         st['revision'] = len(st['revisions'])
         rev = st['revision']
         if rendered_urls is not None:
@@ -340,11 +347,10 @@ def revert_clone_job(job_id: str, *, render_preview: bool = True) -> dict[str, A
             raise UserFacingError('没有可撤销的上一版本')
         expected_len = len(st['revisions'])
         expected_doc = st['revisions'][-2]
-        prev = expected_doc.blueprint()
         tid = st['template_id']
 
     jdir = cl._job_dir(job_id)
-    tpl_dir = cl.synthesize_template_dir(tid, prev, jdir / 'tpl' / tid)
+    tpl_dir = cl.synthesize_template_dir(tid, expected_doc, jdir / 'tpl' / tid)
     cl.registry.load_folder(tpl_dir)
     rendered_urls: tuple[str, str, str | None] | None = None
     if render_preview:
@@ -382,18 +388,21 @@ def save_clone_job(
         st = cl._jobs.get(job_id)
         if not st or st.get('status') != 'ready' or not st.get('revisions'):
             raise UserFacingError('克隆任务尚未就绪，无法保存')
-        bp = st['revisions'][-1].blueprint()
+        doc = st['revisions'][-1]
         tid = st['template_id']
 
+    name_patch: dict[str, str] = {}
     if name_zh and name_zh.strip():
-        bp = bp.model_copy(update={'name_zh': name_zh.strip()[:24]})
+        name_patch['name_zh'] = name_zh.strip()[:24]
     if name_en and name_en.strip():
-        bp = bp.model_copy(update={'name_en': name_en.strip()[:28]})
+        name_patch['name_en'] = name_en.strip()[:28]
+    if name_patch:
+        doc = doc.apply(name_patch)
 
     jdir = cl._job_dir(job_id)
     src_tpl = jdir / 'tpl' / tid
     # synthesize_template_dir refreshes source files in place and preserves src_tpl/preview.
-    cl.synthesize_template_dir(tid, bp, src_tpl)
+    cl.synthesize_template_dir(tid, doc, src_tpl)
 
     spec = cl.registry.load_folder(src_tpl)
     target_root = user_root if user_root is not None else cl.registry.user_templates_root()
