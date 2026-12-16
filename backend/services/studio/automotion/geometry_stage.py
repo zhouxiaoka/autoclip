@@ -16,6 +16,17 @@ F = """#version 330
 in vec3 pt,normal,uv;
 uniform vec3 eye,key,col,ambient;
 uniform int f;
+uniform mat4 sun;
+uniform sampler2DShadow shadowMap;
+float visibility(vec3 normal, vec3 light){
+    vec3 q=(sun*vec4(pt,1.)).xyz*.5+.5;
+    if(any(greaterThan(abs(q-.5),vec3(.49)))) return 1.;
+    q.z-=.001+.002*(1.-max(0.,dot(normal,light)));
+    float sum=0.;
+    for(int i=-1;i<=1;++i)for(int j=-1;j<=1;++j)
+        sum+=texture(shadowMap,q+vec3(vec2(i,j)*.0016,0));
+    return sum/9.;
+}
 out vec4 outc;
 float rand(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 void main(){
@@ -25,6 +36,12 @@ vec3 r=reflect(-v,n);
 float grain=rand(floor(uv*260.))-.5;
 float rough=f==0?.32:f==1?.12:.54;
 vec3 c=col;
+float lit=visibility(n,l);
+// Stable, object-space microstructure and a broad overhead reflection.
+float brushed=sin(uv.y*570.+1.2*sin(uv.x*9.));
+float sky=smoothstep(-.25,.75,r.y);
+if(f==0)c*=.98+.02*brushed+.025*grain;
+if(f==2)c*=.98+.02*grain;
 if(f==3)c*=.86+.14*sin(170.*uv.x+sin(7.*uv.y)*4.+sin(uv.z*37.)+grain*.5);
 if(f==4)c*=.9+.17*grain+.065*sin(uv.y*32.+sin(uv.x*10.)+sin(uv.z*20.));
 float fres=pow(1.-max(0.,dot(n,v)),3.);
@@ -41,9 +58,17 @@ float strip=1.-smoothstep(.035,.21,abs(az+.57));
 float kick=1.-smoothstep(.008,.065,abs(az-.72));
 vec3 studio=vec3(.65,.86,1.)*strip+vec3(1.,.7,.43)*kick;
 if(f==0)rgb+=studio*(.24+.45*fres);
+if(f!=5){
+    rgb*=.58+.42*lit;
+    rgb+=vec3(.55,.72,1.)*(.12*sky+.24*fres)*(.55+.45*lit);
+    if(f==0)rgb+=c*sky*.18+studio*.09;
+    // Soft shoulder to keep bright bevels from clipping.
+    vec3 peak=max(vec3(0.),rgb-.77);
+    rgb=rgb-peak+peak/(1.+4.*peak);
+}
 float alpha=1.;
 if(f==1){
-    alpha=.22+.65*fres+.25*max(strip,kick);
+    alpha=.31+.62*fres+.26*max(strip,kick);
     rgb=mix(c,vec3(.75,.97,1.),fres)+studio*.7+shine;
 }
 outc=vec4(rgb+grain*.023,min(1.,alpha));
@@ -133,6 +158,25 @@ class Engine:
         self.b = g.simple_framebuffer((w, h), components=4, samples=4)
         self.f = g.simple_framebuffer((w, h), components=4)
         self.p = g.program(vertex_shader=V, fragment_shader=F)
+        self.depth = g.depth_texture((1024, 1024))
+        self.depth.repeat_x = self.depth.repeat_y = False
+        self.shadows = g.framebuffer(depth_attachment=self.depth)
+        self.shadow_program = g.program(
+            vertex_shader="""#version 330
+            uniform mat4 sun,m;
+            in vec3 pos;
+            void main(){gl_Position=sun*m*vec4(pos,1.);}
+        """,
+            fragment_shader="""#version 330
+            void main(){}
+        """,
+        )
+        self.casters = {
+            k: g.vertex_array(
+                self.shadow_program, [(g.buffer(mesh(k).tobytes()), "3f 12x", "pos")]
+            )
+            for k in ["box", "cylinder", "cone", "sphere", "pipe", "ring"]
+        }
         self.va = {
             k: g.vertex_array(
                 self.p, [(g.buffer(mesh(k).tobytes()), "3f 3f", "pos", "n")]
@@ -184,15 +228,8 @@ class Engine:
             center = mix(part["pos"], part.get("to", part["pos"]), progress)
             return -float(np.dot(eye - center, z))
 
+        instances = []
         for a in sorted(s["objects"], key=depth):
-            if a.get("finish") == "glass":
-                self.g.enable(gl.BLEND)
-                self.g.blend_func = (
-                    gl.SRC_ALPHA,
-                    gl.ONE_MINUS_SRC_ALPHA,
-                    gl.ONE,
-                    gl.ONE_MINUS_SRC_ALPHA,
-                )
             q = ease(
                 (u - a.get("delay", 0))
                 / max(0.001, a.get("stop", 1) - a.get("delay", 0))
@@ -211,6 +248,43 @@ class Engine:
                     (0, 1),
                 )
                 m[:3, :3] = R @ m[:3, :3]
+            for i in range(int(a.get("count", 1))):
+                m[:3, 3] = at("pos", "to") + i * np.array(a.get("step", [0] * 3))
+                instances.append((a, m.T.astype("f").tobytes()))
+
+        # Fixed target-space light frustum avoids shadows swimming with camera.
+        direction = unit(np.asarray(d["light"], dtype=float))
+        if not direction.any():
+            direction = np.array([0.0, 1.0, 0.0])
+        side = unit(
+            np.cross([0, 1, 0] if abs(direction[1]) < 0.99 else [0, 0, 1], direction)
+        )
+        sun = np.eye(4)
+        sun[:3, :3] = np.stack(
+            [side / 4, np.cross(direction, side) / 4, -direction / 7]
+        )
+        sun[:3, 3] = -sun[:3, :3] @ s["target"]
+        transform = sun.T.astype("f").tobytes()
+        self.shadows.use()
+        self.shadows.clear(depth=1.0)
+        self.shadow_program["sun"].write(transform)
+        for a, model in instances:
+            if a.get("finish") not in ("glass", "light"):
+                self.shadow_program["m"].write(model)
+                self.casters[a["shape"]].render()
+        self.b.use()
+        self.depth.use(0)
+        p["shadowMap"].value = 0
+        p["sun"].write(transform)
+        for a, model in instances:
+            if a.get("finish") == "glass":
+                self.g.enable(gl.BLEND)
+                self.g.blend_func = (
+                    gl.SRC_ALPHA,
+                    gl.ONE_MINUS_SRC_ALPHA,
+                    gl.ONE,
+                    gl.ONE_MINUS_SRC_ALPHA,
+                )
             p["col"].value = tuple(col(a["color"]))
             p["f"].value = {
                 "metal": 0,
@@ -220,10 +294,8 @@ class Engine:
                 "light": 5,
                 "rubber": 6,
             }.get(a.get("finish"), 2)
-            for i in range(int(a.get("count", 1))):
-                m[:3, 3] = at("pos", "to") + i * np.array(a.get("step", [0] * 3))
-                p["m"].write(m.T.astype("f").tobytes())
-                self.va[a["shape"]].render()
+            p["m"].write(model)
+            self.va[a["shape"]].render()
         self.g.copy_framebuffer(self.f, self.b)
         pix = np.frombuffer(self.f.read(components=4), np.uint8).reshape(
             self.h, self.w, 4

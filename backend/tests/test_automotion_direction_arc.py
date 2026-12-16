@@ -100,3 +100,58 @@ def test_single_waypoint_is_unwrapped_and_still_validated():
     assert scene(via=[[3, 2, 4]]).scene(4)["shots"][0]["via"] == [3, 2, 4]
     with pytest.raises(ValidationError):
         scene(via=[[0, 0, -3]])
+
+
+def continuation(start, **changes):
+    return {
+        "in": start,
+        "out": start + 3,
+        "carry": True,
+        "eye": [3, 1, 4],
+        "why": "uncover the core",
+        **changes,
+    }
+
+
+def test_physical_history_survives_roundtrip_and_review_cut():
+    from backend.services.studio.automotion.beta import _runs
+
+    first = scene().scene(3)["shots"][0]
+    first["objects"][0].update(to=[1, 2, 3], grow=[2, 3, 4], turn=[0, 30, 0], delay=0.3)
+    beats = [
+        first,
+        continuation(3, changes=[{"index": 0, "to": [4, 5, 6]}]),
+        continuation(6),
+    ]
+    model = Design(shots=beats)
+    assert model == Design.model_validate(model.scene(9))
+    shots = model.scene(9)["shots"]
+    second = shots[1]["objects"][0]
+    assert second["pos"] == [1, 2, 3] and second["size"] == [2, 3, 4]
+    assert second["rot"] == [0, 30, 0] and second["delay"] == 0
+    assert shots[2]["objects"][0]["pos"] == [4, 5, 6]
+    assert len(_runs(shots)) == 1
+    assert len(_runs([shots[0], shots[2]])) == 2
+    shots[0]["exit"] = {"curve": 1}
+    assert len(_runs(shots)) == 2
+
+
+def test_invalid_continuation_and_work_limits():
+    first = scene().scene(3)["shots"][0]
+    for changes in [
+        [{"index": 1}],
+        [{"index": 0}] * 2,
+        [{"index": 0, "stop": 0.1, "delay": 0.2}],
+    ]:
+        with pytest.raises(ValidationError):
+            Design(shots=[first, continuation(3, changes=changes)])
+    with pytest.raises(ValidationError):
+        Design(shots=[continuation(0)])
+    with pytest.raises(ValidationError):
+        Design(shots=[first, continuation(3, add=first["objects"] * 16)])
+    with pytest.raises(ValidationError):
+        Design(shots=[first] + [continuation(i * 3) for i in range(1, 9)])
+    with pytest.raises(ValidationError):
+        Design(
+            shots=[first] + [continuation(i * 6, out=i * 6 + 5.5) for i in range(1, 8)]
+        )
