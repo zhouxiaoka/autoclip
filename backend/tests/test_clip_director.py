@@ -208,3 +208,186 @@ def test_frame_occurrences_preserve_audio_and_visual_mapping():
     assert b["visual_source_seconds"] == pytest.approx(80.03)
     assert b["art"] == [0, 1]
     assert mapping["events"][1]["initial"] == {"seed": {"x": 60}}
+
+
+def example_picture():
+    from backend.services.studio.automotion.source_edit import Picture
+
+    return Picture.model_validate(
+        {
+            "edit": {
+                "first_look": "detail",
+                "drop": [0, 1],
+                "inserts": [
+                    {
+                        "start": 0,
+                        "end": 1,
+                        "source": 2,
+                        "reason": "reveal",
+                        "caption_y": 0.8,
+                        "path": [[0, 0.5, 0.5, 0.68], [1, 0.5, 0.5, 1]],
+                    }
+                ],
+            },
+            "treatment": {
+                "purpose": "lift",
+                "anchor": [0.5, 0.5],
+                "planes": [
+                    {
+                        "polygon": [[0, 0], [0.8, 0], [0.5, 0.8]],
+                        "zoom": 1.2,
+                        "dx": 0.1,
+                        "dy": 0,
+                        "delay": 0.1,
+                    }
+                ],
+                "background": [],
+            },
+        }
+    )
+
+
+def test_preview_uses_clip_time_but_never_retimes_audio(tmp_path):
+    import cv2
+    import numpy as np
+
+    from backend.services.studio.automotion.source_edit import (
+        overrides,
+        prepare,
+        projector,
+    )
+
+    ctx, r, p = sample()
+    pic = example_picture()
+    approved = prepare(ctx, r, p, pic)
+    assert not approved.events and len(p.events) == 2
+    assert overrides(ctx, pic)[0]["audio_clip_frame"] == 0
+    assert overrides(ctx, pic)[0]["visual_clip_frame"] == 50
+    path = tmp_path / "source.avi"
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 25, (160, 90))
+    for i in range(100):
+        writer.write(np.full((90, 160, 3), 200 if i >= 50 else 0, np.uint8))
+    writer.release()
+    with projector(path, ctx, pic) as project:
+        blank = np.zeros((90, 160, 3), np.uint8)
+        assert project(blank, 0)[0].mean() > 75
+        assert project(blank, 1) is None
+        assert project(blank, 0)[0].mean() > 75
+
+
+def test_light_and_registration():
+    import numpy as np
+    from PIL import Image
+
+    from backend.services.studio.automotion.source_edit import integrate, opening
+
+    t = example_picture().treatment
+    frame = np.zeros((1280, 720, 3), np.uint8)
+    frame[200:700, 100:500] = 220
+    assert not np.array_equal(opening(frame, t, 0), frame)
+    assert np.array_equal(opening(frame, t, 1), frame)
+    original = frame.copy()
+    layer = Image.new("RGBA", (720, 1280), (180, 140, 110, 210))
+    result = integrate(layer, frame, False)
+    assert np.array_equal(frame, original)
+    assert np.asarray(result)[:, :, 3].min() == 210
+    integrate(layer, frame, True)
+    assert not np.array_equal(frame, original)
+
+
+@pytest.mark.parametrize(
+    "kind", ["native", "overlap", "future", "early", "missing", "orphan", "background"]
+)
+def test_refuse_invalid_picture_edits(kind):
+    from backend.services.studio.automotion.source_edit import prepare
+
+    ctx, r, p = sample()
+    picture = example_picture()
+    edit = picture.edit
+    if kind == "native":
+        p.native.append((0, 0.5))
+    if kind == "overlap":
+        edit.inserts.append(edit.inserts[0])
+    if kind in ("future", "early"):
+        edit.inserts[0] = edit.inserts[0].model_copy(
+            update={"source": 3.8 if kind == "future" else 0.2}
+        )
+    if kind == "missing":
+        edit.inserts.clear()
+    if kind == "orphan":
+        edit.drop.remove(1)
+    if kind == "background":
+        picture.treatment.background.append("unknown")
+    with pytest.raises(ValueError):
+        prepare(ctx, r, p, picture)
+
+
+def test_first_crop_recovers_missing_context(tmp_path):
+    import cv2
+    import numpy as np
+
+    from backend.services.studio.automotion.source_edit import recover_context
+
+    ctx, _, _ = sample()
+    frame = np.full((360, 640, 3), 125, np.uint8)
+    frame[:58, ::8] = 255
+    frame[-58:, ::8] = 0
+    path = tmp_path / "detail.avi"
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 25, (640, 360))
+    for _ in range(100):
+        writer.write(frame)
+    writer.release()
+    edit = example_picture().edit
+    recovered = recover_context(path, ctx, edit)
+    assert recovered.inserts[0].path[0][-1] == 1
+    assert edit.inserts[0].path[0][-1] == 0.68
+    assert recovered.inserts[0].path[-1] == edit.inserts[0].path[-1]
+
+
+def test_saved_picture_replays_without_model(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    from scripts import automotion_direct as cli
+
+    ctx, rough, plan = sample()
+    picture = example_picture()
+    doc = {
+        "binding": {
+            "version": 1,
+            "format": "720x1280",
+            "context": ctx.model_dump(mode="json"),
+        },
+        "rough": rough.model_dump(mode="json"),
+        "direction": plan.model_dump(mode="json"),
+        "picture": picture.model_dump(mode="json"),
+    }
+    path = tmp_path / "saved.json"
+    path.write_text(json.dumps(doc))
+    cues = tmp_path / "cues.json"
+    cues.write_text(json.dumps(doc["binding"]["context"]["cues"]))
+    args = SimpleNamespace(
+        replay=path,
+        source_edit=False,
+        retries=0,
+        index=None,
+        original=None,
+        start=None,
+        cues=cues,
+        output=tmp_path / "result",
+        clip=tmp_path / "clip.mp4",
+    )
+    seen = []
+    monkeypatch.setattr(cli, "context", lambda *a: ctx)
+    monkeypatch.setattr(cli, "export", lambda *a, picture: seen.append(picture))
+    cli.run(args)
+    assert seen == [picture]
+    assert (
+        json.loads((args.output / "timeline.json").read_text())["overrides"][0][
+            "visual_clip_frame"
+        ]
+        == 50
+    )
+    args.source_edit = True
+    with pytest.raises(ValueError, match="Replay"):
+        cli.run(args)

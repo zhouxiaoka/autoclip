@@ -360,17 +360,24 @@ def replacements(ctx, plan, original):
         cap.release()
 
 
-def export(ctx, clip, original, rough, plan, target):
+def export(ctx, clip, original, rough, plan, target, *, picture=None):
     from .clip_render import render
     from .free_runtime import overlay
+    from .source_edit import integrate, prepare, projector
 
     if (
         digest(clip) != ctx.clip_hash
         or (digest(original) if original else None) != ctx.original_hash
     ):
         raise ValueError("Stale media")
+    if picture is not None:
+        plan = prepare(ctx, rough, plan, picture)
     design, film = compile_plan(ctx, rough, plan)
-    with replacements(ctx, plan, original) as swap, overlay(film) as draw:
+    with (
+        replacements(ctx, plan, original) as swap,
+        overlay(film) as draw,
+        projector(clip, ctx, picture) as project,
+    ):
         render(
             clip,
             target,
@@ -379,6 +386,8 @@ def export(ctx, clip, original, rough, plan, target):
             free_layer=draw,
             editorial=film,
             source_frame=swap,
+            project=project,
+            material=integrate if picture else None,
         )
 
 

@@ -169,6 +169,8 @@ def render(
     free_layer=None,
     editorial=None,
     source_frame=None,
+    project=None,
+    material=None,
 ):
     pages = caption_pages(cues)
     shots = continuous_shots(plan.shots)
@@ -245,7 +247,10 @@ def render(
                         if cuts
                         else None
                     )
-                    if current in cuts and not editorial.uses_native(i / fps):
+                    picture = project(frame, i / fps) if project else None
+                    if picture is not None:
+                        frame, caption_y, projection = picture
+                    elif current in cuts and not editorial.uses_native(i / fps):
                         frame = panels.stack(frame, cuts[current])
                         caption_y = 640
                     elif plan.shots:
@@ -260,6 +265,13 @@ def render(
                     native = editorial is not None and editorial.uses_native(t)
                     if editorial is not None and editorial.takes_over(t):
                         caption_y = 1100
+                    layer = free_layer(t) if free_layer else None
+                    if material and layer is not None:
+                        layer = material(
+                            layer,
+                            frame,
+                            editorial is not None and editorial.takes_over(t),
+                        )
                     proc.stdin.write(
                         paint(
                             cv2.cvtColor(frame, cv2.COLOR_BGR2RGB),
@@ -268,7 +280,7 @@ def render(
                             [] if native else pages,
                             caption_y,
                             projection,
-                            free_layer(i / fps) if free_layer else None,
+                            layer,
                         )
                     )
             if proc.returncode:

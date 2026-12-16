@@ -49,6 +49,10 @@ def request_plan(send, message, validate, output, role, retries):
 
 
 def run(args):
+    from backend.services.studio.automotion import source_edit as source
+
+    if args.replay and args.source_edit:
+        raise ValueError("Replay only uses the saved picture treatment")
     if args.replay and args.retries:
         raise ValueError("Offline replay cannot retry")
     if args.index and not args.original:
@@ -103,13 +107,65 @@ def run(args):
             "direction",
             args.retries,
         )
+    picture = None
+    if args.replay and doc.get("picture") is not None:
+        picture = source.Picture.model_validate(doc["picture"])
+    elif args.source_edit:
+        edit = request_plan(
+            intelligence.vision_call,
+            source.message(ctx, args.clip, plan),
+            lambda raw: source.validate(
+                source.SourceEdit.model_validate(raw), ctx, plan
+            ),
+            args.output,
+            "edit",
+            args.retries,
+        )
+
+        edit = source.recover_context(args.clip, ctx, edit)
+
+        def treatment(raw):
+            result = source.Picture(
+                edit=edit, treatment=source.Treatment.model_validate(raw)
+            )
+            source.prepare(ctx, rough, plan, result)
+            return result
+
+        picture = request_plan(
+            intelligence.vision_call,
+            source.treatment_message(ctx, args.clip, plan, edit),
+            treatment,
+            args.output,
+            "treatment",
+            args.retries,
+        )
+    final = source.prepare(ctx, rough, plan, picture) if picture else plan
     first = rough.model_dump(mode="json")
     raw = plan.model_dump(mode="json")
-    _, film = compile_plan(ctx, rough, plan)
-    write(args.output / "timeline.json", timeline(ctx, plan, film))
+    _, film = compile_plan(ctx, rough, final)
+    mapping = timeline(ctx, final, film)
+    if picture:
+        mapping["overrides"] = source.overrides(ctx, picture)
+    write(args.output / "timeline.json", mapping)
     path = args.output / "plan.json"
-    write(path, {"binding": binding, "rough": first, "direction": raw})
-    export(ctx, args.clip, args.original, rough, plan, args.output / "clip.mp4")
+    write(
+        path,
+        {
+            "binding": binding,
+            "rough": first,
+            "direction": raw,
+            "picture": picture.model_dump(mode="json") if picture else None,
+        },
+    )
+    export(
+        ctx,
+        args.clip,
+        args.original,
+        rough,
+        plan,
+        args.output / "clip.mp4",
+        picture=picture,
+    )
     write(
         args.output / "receipt.json",
         {
@@ -117,7 +173,8 @@ def run(args):
             "frames": ctx.frames,
             "replay": bool(args.replay),
             "cutaways": [b.cutaway for b in plan.beats if b.cutaway],
-            "events": len(plan.events),
+            "events": len(final.events),
+            "source_edit": bool(picture),
         },
     )
 
@@ -137,6 +194,11 @@ if __name__ == "__main__":
         choices=(0, 1, 2),
         default=0,
         help="Additional model calls per invalid planning stage (default 0)",
+    )
+    parser.add_argument(
+        "--source-edit",
+        action="store_true",
+        help="Two additional visual model passes for real footage composition and photographic layers. Requires --allow-model.",
     )
     choice = parser.add_mutually_exclusive_group(required=True)
     choice.add_argument("--replay", type=Path, help="Bound plan.json, no model calls")
