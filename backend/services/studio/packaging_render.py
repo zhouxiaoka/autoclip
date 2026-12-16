@@ -373,9 +373,10 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
         (c for c in (packaging.cues if packaging.captions_enabled else []) if c.end > source_scene.start and c.start < source_scene.end),
         key=lambda c: (c.start, c.end),
     )
-    prev_end = source_scene.start
+    prev_end: float | None = None
     for cue_idx, cue in enumerate(active_cues):
-        start, end = max(cue.start, prev_end), cue.end
+        start = max(cue.start, prev_end) if prev_end is not None else cue.start
+        end = cue.end
         if cue_idx + 1 < len(active_cues):
             next_start = active_cues[cue_idx + 1].start
             if next_start > start and end > next_start:
