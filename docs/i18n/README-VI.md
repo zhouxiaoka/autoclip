@@ -22,6 +22,7 @@ dành cho Douyin, Xiaohongshu, TikTok, Reels, YouTube Shorts, Bilibili hoặc Yo
   <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
+<p><sub>macOS (Homebrew): <code>brew install --cask autoclip</code></sub></p>
 <!-- hero-cta:end -->
 
 **[Trang web](https://autoclip.tv/en/)** · **[Tài liệu](https://docs.autoclip.tv)** · **[Tải bản desktop](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [Thư viện ví dụ](https://autoclip.tv/en/cases/) · [Nghiên cứu](../research/2026-10-what-drives-views/article-en.md) · [Bắt đầu nhanh](#quick-start) · [Tài liệu](#documentation) · [Báo lỗi](https://github.com/zhouxiaoka/autoclip/issues/new/choose)

@@ -22,6 +22,7 @@
   <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
+<p><sub>macOS (Homebrew): <code>brew install --cask autoclip</code></sub></p>
 <!-- hero-cta:end -->
 
 **[Сайт](https://autoclip.tv/en/)** · **[Документация](https://docs.autoclip.tv/ru/introduction)** · **[Скачать десктоп](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [Кейсы](https://autoclip.tv/en/cases/) · [Исследование](../research/2026-10-what-drives-views/article-en.md) · [Быстрый старт](#быстрый-старт) · [Документация](#документация) · [Ошибка](https://github.com/zhouxiaoka/autoclip/issues/new/choose)

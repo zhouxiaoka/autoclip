@@ -27,6 +27,7 @@
   <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
+<p><sub>macOS (Homebrew): <code>brew install --cask autoclip</code></sub></p>
 <!-- hero-cta:end -->
 
 [看真实成片](#真实成片) · [快速开始](#快速开始) · [使用文档](https://docs.autoclip.tv/cn/introduction) · [官网下载](https://autoclip.tv/)
@@ -278,13 +279,13 @@
 
 | 使用场景 | 推荐方式 | 环境要求 |
 | :--- | :--- | :--- |
-| **桌面端（最省心）** | [从官网下载 AutoClip](https://autoclip.tv/) | Apple Silicon macOS 或 Windows 10/11 x64（内置 Python 与 FFmpeg） |
+| **桌面端（最省心）** | [官网下载 AutoClip](https://autoclip.tv/) 或 `brew install --cask autoclip`（macOS） | Apple Silicon macOS 或 Windows 10/11 x64（内置 Python 与 FFmpeg） |
 | **AI Agent / CLI / MCP** | `uvx autoclip-mcp` 或 `npx skills add zhouxiaoka/autoclip` | Python 3.10+（推荐 3.11）与 FFmpeg |
 | **自建 Web / Linux / Intel Mac** | `docker compose up -d --build` | Docker 与 Compose v2 |
 
 ### 1. 桌面端
 
-1. 打开 **[AutoClip 官网](https://autoclip.tv/)**，选择 **macOS** 或 **Windows**，下载并安装。需要旧版本或校验文件？查看 [GitHub Releases](https://github.com/zhouxiaoka/autoclip/releases)。
+1. **macOS（Apple Silicon）** 可直接运行 `brew install --cask autoclip`（Homebrew 官方 Cask 一键安装），或打开 **[AutoClip 官网](https://autoclip.tv/)** 选择 **macOS** / **Windows** 安装包下载安装。需要旧版本或校验文件？查看 [GitHub Releases](https://github.com/zhouxiaoka/autoclip/releases)。
 2. 打开 **设置**，选择云端模型服务商（或启动 Ollama / LM Studio），测试连接后保存；也可以免 Key 直接点 **先看示例** 体验。
 3. 贴入链接、拖入本地文件，或切到 **直播回放** 连接 OBS / 导入录像，选好发布平台点 **生成**。
 
