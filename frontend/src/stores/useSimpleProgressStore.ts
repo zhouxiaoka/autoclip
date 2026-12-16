@@ -4,6 +4,7 @@ import { t } from '../i18n'
  */
 
 import { create } from 'zustand'
+import { apiTokenHeaders } from '../services/apiToken'
 import { apiConfigManager } from '../utils/apiConfig'
 
 export interface SimpleProgress {
@@ -68,7 +69,10 @@ export const useSimpleProgressStore = create<SimpleProgressState>((set, get) => 
     inFlight = true
     try {
       const queryString = projectIds.map(id => `project_ids=${encodeURIComponent(id)}`).join('&')
-      const response = await fetch(apiConfigManager.buildUrl(`/simple-progress/snapshot?${queryString}`))
+      const response = await fetch(
+        apiConfigManager.buildUrl(`/simple-progress/snapshot?${queryString}`),
+        { headers: apiTokenHeaders() },
+      )
 
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`)
