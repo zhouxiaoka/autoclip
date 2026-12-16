@@ -86,6 +86,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
       </p>}
       {draft?.fallback_origin === 'local_quick_cut' && <p className="studio-output-hint">{t('快速保底成片 · 可编辑导出')}</p>}
       {variant.trimmed_to_sec && <p className="studio-output-hint">{t('平台上限 {{seconds}} 秒，已在句子结束处截断', { seconds: variant.trimmed_to_sec })}</p>}
+      {job?.result?.motion_director_status && <p className="studio-output-hint">AutoMotion · {t('motion.beta.' + job.result.motion_director_status)}</p>}
       {packagingHint && <p className="studio-output-hint">{packagingHint}</p>}
       {failed && <p className="studio-output-hint studio-error">{(() => { const step = failureStep('render', null, variant.error_code); const text = readableFailure(variant.error || job?.error, variant.error_code); return step ? `${t(step)}：${t(text)}` : t(text) })()}</p>}
       {failed && billable && <p className="studio-billing">{t(BILLING_GUIDANCE)}</p>}

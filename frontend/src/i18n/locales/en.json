@@ -1,4 +1,8 @@
 {
+  "motion.beta.hint": "Add 3D explanations on export. Sends sampled frames and captions to your vision model. Charges may apply. Keeps the template if unavailable.",
+  "motion.beta.applied": "Graphics added",
+  "motion.beta.quiet": "Original footage kept",
+  "motion.beta.fallback": "Used the original template",
   "发布文案": "Post copy",
   "成片暂不可用": "This export is unavailable",
   "视觉模型 {{saved}} 当前不可用，这次已改用 {{replacement}}。": "The vision model {{saved}} is unavailable. This run used {{replacement}}.",

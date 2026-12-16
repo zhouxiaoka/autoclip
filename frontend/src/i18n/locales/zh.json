@@ -1,4 +1,8 @@
 {
+  "motion.beta.hint": "导出时根据内容添加三维图解。会将抽帧和字幕发给已配置的视觉模型，可能产生费用。不可用时保留原模板。",
+  "motion.beta.applied": "已添加图解",
+  "motion.beta.quiet": "保留原画面",
+  "motion.beta.fallback": "已回退到原模板",
   "发布文案": "发布文案",
   "成片暂不可用": "成片暂不可用",
   "视觉模型 {{saved}} 当前不可用，这次已改用 {{replacement}}。": "视觉模型 {{saved}} 当前不可用，这次已改用 {{replacement}}。",

@@ -337,6 +337,8 @@ def save_draft(project_id, draft, *, create=False):
         if existing and existing['revision'] != draft.revision:
             raise ConflictError('草稿已在另一窗口修改，请重新加载后再保存')
         value = draft.model_dump()
+        if existing and 'motion_director' not in draft.model_fields_set and type(existing.get('motion_director')) is bool:
+            value['motion_director'] = existing['motion_director']
         if 'html_template' not in draft.model_fields_set:
             from backend.services.studio.template_choice import manual_draft_template
             value['html_template'] = existing.get('html_template') if existing else manual_draft_template(data)
@@ -359,7 +361,7 @@ _MAX_COPY_RETRIES = 64
 def _copy_request_key(request):
     # Keep omission distinct from explicitly clearing an inherited option, even
     # when the Draft serializer omits its default (e.g. single-language captions).
-    inherited = {'html_template', 'strip_caption_punctuation', 'subtitle_mode', 'caption_appearance'}
+    inherited = {'motion_director', 'html_template', 'strip_caption_punctuation', 'subtitle_mode', 'caption_appearance'}
     omitted = sorted(inherited - request.draft.model_fields_set)
     submitted = request.model_dump(mode='json', exclude={'draft': {'revision', 'updated_at'}})
     return hashlib.sha256(json.dumps([submitted, omitted], sort_keys=True).encode()).hexdigest()
@@ -377,6 +379,8 @@ def duplicate_draft(project_id, request):
         if request.draft.revision > parent['revision']:
             raise ConflictError('来源版本无效，请重新加载后再试')
         value = request.draft.model_dump()
+        if 'motion_director' not in request.draft.model_fields_set and type(parent.get('motion_director')) is bool:
+            value['motion_director'] = parent['motion_director']
         if 'html_template' not in request.draft.model_fields_set:
             value['html_template'] = parent.get('html_template')
         if 'strip_caption_punctuation' not in request.draft.model_fields_set:

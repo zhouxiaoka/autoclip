@@ -1,4 +1,8 @@
 {
+  "motion.beta.hint": "匯出時依內容加入 3D 圖解。將傳送畫格與字幕至已設定的視覺模型，可能產生費用。無法使用時保留原範本。",
+  "motion.beta.applied": "已加入圖解",
+  "motion.beta.quiet": "保留原畫面",
+  "motion.beta.fallback": "已回復原範本",
   "发布文案": "發佈文案",
   "成片暂不可用": "成片暫時無法使用",
   "视觉模型 {{saved}} 当前不可用，这次已改用 {{replacement}}。": "視覺模型 {{saved}} 目前無法使用，本次已改用 {{replacement}}。",

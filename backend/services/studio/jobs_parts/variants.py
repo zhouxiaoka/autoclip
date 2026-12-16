@@ -464,6 +464,9 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
         )
         if use_html and chosen:
             draft = draft.model_copy(update={'html_template': chosen})
+        motion = value.get('motion_director', generation.get('motion_director'))
+        if type(motion) is bool and draft.aspect == 'portrait':
+            draft = draft.model_copy(update={'motion_director': motion})
         derived_drafts.append(draft.model_dump())
         from backend.services.studio.languages import normalize_language, post_copy_key
 
@@ -684,6 +687,10 @@ def _produce_on_demand(project_id, variant_id):
             source_lang=src_lang, burned_language=burned_lang, framing=framed,
             aspect_override=explicit_aspect,
         ).model_dump()
+
+        motion = raw.get('motion_director', generation.get('motion_director'))
+        if type(motion) is bool and draft.get('aspect') == 'portrait':
+            draft['motion_director'] = motion
 
         def ready(data):
             target = next((item for item in data.get('output_variants', []) if item['id'] == variant_id), None)

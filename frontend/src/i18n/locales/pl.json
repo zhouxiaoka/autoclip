@@ -1,4 +1,8 @@
 {
+  "motion.beta.hint": "Dodaje grafikę 3D przy eksporcie. Wysyła klatki i napisy do skonfigurowanego modelu wizyjnego. Mogą wystąpić opłaty. W razie błędu zachowuje szablon.",
+  "motion.beta.applied": "Dodano grafikę",
+  "motion.beta.quiet": "Zachowano obraz",
+  "motion.beta.fallback": "Użyto oryginalnego szablonu",
   "发布文案": "Treść posta",
   "成片暂不可用": "Ten eksport jest niedostępny",
   "视觉模型 {{saved}} 当前不可用，这次已改用 {{replacement}}。": "Model wizyjny {{saved}} jest obecnie niedostępny. W tym uruchomieniu użyto {{replacement}}.",

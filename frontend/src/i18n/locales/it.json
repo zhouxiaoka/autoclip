@@ -1,4 +1,8 @@
 {
+  "motion.beta.hint": "Aggiunge grafica 3D in esportazione. Invia fotogrammi e sottotitoli al modello visivo configurato. Possibili costi. In caso di errore mantiene il modello grafico.",
+  "motion.beta.applied": "Grafica aggiunta",
+  "motion.beta.quiet": "Video originale mantenuto",
+  "motion.beta.fallback": "Modello originale utilizzato",
   "发布文案": "Testo del post",
   "成片暂不可用": "Questa esportazione non è disponibile",
   "视觉模型 {{saved}} 当前不可用，这次已改用 {{replacement}}。": "Il modello visivo {{saved}} non è disponibile. Questa esecuzione ha usato {{replacement}}.",
