@@ -45,7 +45,7 @@ test('Bailian shows the author referral beside Get API key, and the console link
   assert.equal(referral.props.href, preset.referralUrl)
   referral.props.onClick({ preventDefault() {} })
   assert.equal(links.at(-1), preset.referralUrl)
-  assert.deepEqual(tracked.at(-1), { sponsor: 'dashscope', target: 'referral', placement: 'settings_model' })
+  assert.deepEqual(tracked.at(-1), { sponsor: 'dashscope', target: 'referral', placement: 'settings_model', has_tracking_param: true })
   const keyLink = nodes.find(node => node?.props?.href === preset.keyUrl)
   assert.ok(keyLink)
   keyLink.props.onClick({ preventDefault() {} })
@@ -65,11 +65,10 @@ test('Bailian shows the author referral beside Get API key, and the console link
   assert.equal(cometRef.props.href, 'https://www.cometapi.com/?ref=kris')
   cometRef.props.onClick({ preventDefault() {} })
   assert.equal(links.at(-1), 'https://www.cometapi.com/?ref=kris')
-  assert.deepEqual(tracked.at(-1), { sponsor: 'cometapi', target: 'referral', placement: 'settings_model' })
+  assert.deepEqual(tracked.at(-1), { sponsor: 'cometapi', target: 'referral', placement: 'settings_model', has_tracking_param: true })
 
   for (const [id, url, base] of [
     ['novita', 'https://novita.ai/?ref=nzvindf&utm_source=affiliate', 'https://api.novita.ai/v3/openai'],
-    ['poyo', 'https://poyo.ai/?affiliate_code=christ520482&open_signup=1', 'https://api.poyo.ai/v1'],
   ]) {
     const row = providers.PROVIDERS[id]
     assert.equal(row.referralUrl, url)
@@ -85,6 +84,8 @@ test('Bailian shows the author referral beside Get API key, and the console link
     assert.equal(ref.props.href, url)
     ref.props.onClick({ preventDefault() {} })
     assert.equal(links.at(-1), url)
-    assert.deepEqual(tracked.at(-1), { sponsor: id, target: 'referral', placement: 'settings_model' })
+    assert.deepEqual(tracked.at(-1), { sponsor: id, target: 'referral', placement: 'settings_model', has_tracking_param: true })
   }
+  // Delisted poyo carries no referral link.
+  assert.equal(providers.PROVIDERS.poyo.referralUrl, '')
 })

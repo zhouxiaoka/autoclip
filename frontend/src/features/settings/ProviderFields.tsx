@@ -4,6 +4,7 @@ import { t } from '../../i18n'
 import { Btn, Row } from '../../ui'
 import { openExternalLink } from '../../utils/externalLinks'
 import { trackSponsorLinkOpened } from '../../analytics/events'
+import { hasTrackingParam } from '../../analytics/trackingUrl'
 import { PROVIDERS, contextHintFor, providerPickerOptions, type ProviderKey } from './providers'
 import type { Connection } from './modelSettingsApi'
 import { presetKey } from './modelSettingsLogic'
@@ -23,8 +24,16 @@ const KEY_ERRORS = new Set(['invalid_key', 'insufficient_quota', 'permission_den
  * Provider picker + credentials for one connection. Local presets need no key.
  * 「接口地址」is always editable when the preset has (or needs) a Base URL.
  */
-export default function ProviderFields({ connection, ariaPrefix = '', hideProvider, sharedKey, placement, keyHint, onChoose, onEdit }: {
+export default function ProviderFields({ connection, catalogPreset, ariaPrefix = '', hideProvider, sharedKey, placement, keyHint, onChoose, onEdit }: {
   connection?: Connection
+  catalogPreset?: {
+    id: string
+    dynamic?: boolean
+    docs_url?: string
+    placeholder?: string
+    sponsor?: { register_url: string }
+    referral?: string
+  }
   ariaPrefix?: string
   hideProvider?: boolean
   /** The key is reused from the main AI service; offer an explicit "edit" instead of a second field. */
@@ -58,6 +67,14 @@ export default function ProviderFields({ connection, ariaPrefix = '', hideProvid
   }
   const addressEditable = canEditAddress(key)
   const officialHostsOnly = key === 'deepseek' || key === 'gemini' || key === 'api88' || key === 'infistar'
+  const dynamicPreset = catalogPreset?.dynamic ? catalogPreset : undefined
+  const dynamicPromoted = dynamicPreset ? promotionAllowsUpsell(dynamicPreset.id) : false
+  const dynamicKeyUrl = dynamicPreset && !dynamicPromoted
+    ? (dynamicPreset.sponsor?.register_url || dynamicPreset.referral || dynamicPreset.docs_url || '')
+    : ''
+  const dynamicDocsUrl = dynamicKeyUrl && dynamicPreset?.docs_url && dynamicPreset.docs_url !== dynamicKeyUrl
+    ? dynamicPreset.docs_url
+    : ''
   return <>
     {picker}
     {!preset?.local && (sharedKey && !editShared
@@ -68,15 +85,20 @@ export default function ProviderFields({ connection, ariaPrefix = '', hideProvid
       : <Row wide label={t('API 密钥')} hint={
           preset?.sponsor
             ? (promotionAllowsUpsell(preset.sponsor.id) ? undefined : t(NEUTRAL_PROVIDER_COPY))
+            : dynamicPromoted
+              ? undefined
+              : dynamicKeyUrl
+                ? <>{t('在官网创建后粘贴到这里。')} <a className="ac-link" data-testid="dynamic-provider-key-link" href={dynamicKeyUrl} onClick={e => { e.preventDefault(); trackSponsorLinkOpened({ sponsor: dynamicPreset!.id, target: 'referral', placement, has_tracking_param: hasTrackingParam(dynamicKeyUrl) }); openExternalLink(dynamicKeyUrl) }}>{t('获取 API Key')} ↗</a>
+                  {dynamicDocsUrl && <> · <a className="ac-link" data-testid="dynamic-provider-docs-link" href={dynamicDocsUrl} onClick={e => { e.preventDefault(); openExternalLink(dynamicDocsUrl) }}>{t('settings.providers.docs')} ↗</a></>}</>
             : preset?.keyUrl
               ? <>{t('在官网创建后粘贴到这里。')} <a className="ac-link" href={preset.keyUrl} onClick={e => { e.preventDefault(); openExternalLink(preset.keyUrl) }}>{t('获取 API Key')} ↗</a>
                 {keyLink && keyLink.href !== preset.keyUrl && <> · <a className="ac-link" href={keyLink.href} onClick={e => { e.preventDefault(); openExternalLink(keyLink.href) }}>{keyLink.label} ↗</a></>}
-                {preset.referralUrl && <> · <a className="ac-link" data-author-referral="1" href={preset.referralUrl} onClick={e => { e.preventDefault(); trackSponsorLinkOpened({ sponsor: key || connection.provider, target: 'referral', placement }); openExternalLink(preset.referralUrl!) }}>{t('作者推荐链接')} ↗</a></>}</>
+                {preset.referralUrl && <> · <a className="ac-link" data-author-referral="1" href={preset.referralUrl} onClick={e => { e.preventDefault(); trackSponsorLinkOpened({ sponsor: key || connection.provider, target: 'referral', placement, has_tracking_param: hasTrackingParam(preset.referralUrl) }); openExternalLink(preset.referralUrl!) }}>{t('作者推荐链接')} ↗</a></>}</>
               : t('自建服务可留空')
         }>
           <Input.Password aria-label={label(t('API 密钥'))} autoComplete="new-password" value={connection.api_key ?? ''}
             status={failed && KEY_ERRORS.has(errorType) ? 'error' : undefined}
-            placeholder={connection.has_key ? t('已保存；留空则不改') : preset?.placeholder || 'sk-…'}
+            placeholder={connection.has_key ? t('已保存；留空则不改') : dynamicPreset?.placeholder || preset?.placeholder || 'sk-…'}
             onPaste={event => {
               const text = event.clipboardData?.getData('text') || ''
               if (text && offerPastedKey(text, key || connection.provider, connection.base_url)) event.preventDefault()
@@ -87,8 +109,11 @@ export default function ProviderFields({ connection, ariaPrefix = '', hideProvid
             <span className="ac-hint" data-testid="masked-api-key">{t('当前已保存密钥：{{masked}}', { masked: connection.api_key_masked })}</span>
           )}
           {(() => {
-            const promo = isTrustedSponsorId(connection.provider) ? connection.provider : null
-            const href = promo ? promotionRegisterUrl(promo, preset?.sponsor?.registerUrl || '') : null
+            const promo = isTrustedSponsorId(connection.provider)
+              ? connection.provider
+              : (dynamicPromoted && dynamicPreset ? dynamicPreset.id : null)
+            const fallbackRegisterUrl = preset?.sponsor?.registerUrl || dynamicPreset?.sponsor?.register_url || ''
+            const href = promo ? promotionRegisterUrl(promo, fallbackRegisterUrl) : null
             if (!promo || !href) return null
             return (
             <span className="ac-sponsor-inline" data-sponsor={promo}>
@@ -96,9 +121,9 @@ export default function ProviderFields({ connection, ariaPrefix = '', hideProvid
                 size="sm"
                 className="ac-btn--pill"
                 onClick={() => {
-                  const next = promotionRegisterUrl(promo, preset?.sponsor?.registerUrl || '')
+                  const next = promotionRegisterUrl(promo, fallbackRegisterUrl)
                   if (!next) return
-                  trackSponsorLinkOpened({ sponsor: promo, target: 'register', placement })
+                  trackSponsorLinkOpened({ sponsor: promo, target: 'register', placement, has_tracking_param: hasTrackingParam(next) })
                   openExternalLink(next)
                 }}
               >
@@ -134,13 +159,37 @@ export default function ProviderFields({ connection, ariaPrefix = '', hideProvid
         <> <button type="button" className="ac-link-button" data-testid="switch-hinted-provider" onClick={() => onChoose(liveHint)}>{t('切换到 {{name}}', { name: PROVIDERS[liveHint].short })}</button></>
       )}
     </p>}
-    {shownError && <p className={transient ? 'ac-note' : 'ac-note ac-note--error'} role={transient ? 'status' : 'alert'}>{validationCopy(shownError)}</p>}
+    {shownError && (
+      <p
+        className={transient ? 'ac-note' : (failed && errorType === 'insufficient_quota' ? 'ac-note ac-note--warn' : 'ac-note ac-note--error')}
+        role={(transient || (failed && errorType === 'insufficient_quota')) ? 'status' : 'alert'}
+      >
+        {failed && errorType === 'insufficient_quota' ? t('settings.quota_valid_key_recharge') : validationCopy(shownError)}
+      </p>
+    )}
     {failed && errorType === 'insufficient_quota' && placement === 'home_setup' && (() => {
-      const target = rechargeTarget(key)
+      const target = rechargeTarget(key, connection.base_url)
       if (!target) return null
+      const label = target.displayName ? t('quota.recharge_provider', { name: target.displayName }) : t('去充值')
       return (
         <p className="ac-note">
-          <a className="ac-link" data-testid="provider-fields-quota-recharge" href={target.url} onClick={e => { e.preventDefault(); openExternalLink(target.url) }}>{t('去充值')} ↗</a>
+          <a
+            className="ac-link"
+            data-testid="provider-fields-quota-recharge"
+            href={target.url}
+            onClick={e => {
+              e.preventDefault()
+              trackSponsorLinkOpened({
+                sponsor: target.provider,
+                target: 'register',
+                placement,
+                has_tracking_param: hasTrackingParam(target.url),
+              })
+              openExternalLink(target.url)
+            }}
+          >
+            {label} ↗
+          </a>
         </p>
       )
     })()}

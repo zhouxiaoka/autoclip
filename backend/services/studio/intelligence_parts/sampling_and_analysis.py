@@ -54,15 +54,30 @@ def _sampling_bounds(video):
         raise intel.FrameExtractError('无法读取素材画面，请检查视频后重试；原素材已保留') from None
 
 
+_MAX_CONSECUTIVE_FRAME_TIMEOUTS = 3
+
+
 def sample(video, times, folder, width=640):
+    from backend.core.project_cancellation import checkpoint
+
     intel = _intel()
     last_seek, retry_step = intel._sampling_bounds(video)
     content = []
+    extracted_frames = 0
+    skipped_frames = 0
+    timed_out_frames = 0
+    consecutive_timeouts = 0
+    # Allow skipping up to 20% unreadable keyframes on multi-frame scans (5+ frames),
+    # while small/strict sets (< 5 frames) still fail fast instead of returning partial frames.
+    max_skippable = len(times) // 5
     for index, timestamp in enumerate(times):
+        checkpoint()
         if not math.isfinite(timestamp) or timestamp < 0:
             raise UserFacingError('画面采样时间必须在原素材范围内')
         timestamp = min(timestamp, last_seek)
         frame = folder / f'{index}.jpg'
+        image = None
+        timed_out_this_frame = False
         # VFR, OBS recordings, or sparse keyframes can make fast input seek (-ss before -i)
         # output an empty frame. Keep recovery bounded to 2 attempts: fast seek first, then
         # accurate seek (-ss after -i) — stepping back once when near EOF.
@@ -71,6 +86,7 @@ def sample(video, times, folder, width=640):
         else:
             attempts = [(timestamp, True), (timestamp, False)]
         for seek, fast_seek in attempts:
+            checkpoint()
             try:
                 frame.unlink(missing_ok=True)
                 cmd = (
@@ -89,17 +105,42 @@ def sample(video, times, folder, width=640):
                 timestamp = seek
                 break
             except intel.subprocess.TimeoutExpired:
-                raise intel.FrameExtractError('读取素材画面超时，请检查视频后重试；原素材已保留') from None
+                timed_out_this_frame = True
+                timed_out_frames += 1
+                try:
+                    frame.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                checkpoint()
+                break
             except (OSError, intel.subprocess.SubprocessError):
                 try:
                     frame.unlink(missing_ok=True)
                 except OSError:
                     pass  # A denied output directory must still produce a safe diagnostic.
+        if timed_out_this_frame:
+            consecutive_timeouts += 1
+            if consecutive_timeouts >= _MAX_CONSECUTIVE_FRAME_TIMEOUTS:
+                raise intel.FrameExtractError('读取素材画面超时，请检查视频后重试；原素材已保留')
         else:
-            raise intel.FrameExtractError('无法读取素材画面，请检查视频后重试；原素材已保留') from None
+            consecutive_timeouts = 0
+        if not image:
+            skipped_frames += 1
+            if skipped_frames > max_skippable:
+                if timed_out_this_frame and timed_out_frames >= skipped_frames:
+                    raise intel.FrameExtractError('读取素材画面超时，请检查视频后重试；原素材已保留')
+                raise intel.FrameExtractError('无法读取素材画面，请检查视频后重试；原素材已保留')
+            # Preserve 1-to-1 ordinal alignment with `times` for callers that index frames sequentially.
+            content.append({'type': 'text', 'text': f'原片时间 {timestamp:.2f} 秒（该帧无法读取，已跳过）'})
+            continue
+        extracted_frames += 1
         content.extend([{'type': 'text', 'text': f'原片时间 {timestamp:.2f} 秒'}, {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(image).decode()}}])
-    if not content:
-        raise intel.VisionRequestError('missing_resource', '没有可用素材画面，请检查视频后重试；原素材已保留')
+    if skipped_frames and extracted_frames:
+        intel.logger.warning('Sampled frames with %d/%d corrupt/unreadable frame(s) skipped', skipped_frames, len(times))
+    if not extracted_frames:
+        if timed_out_frames and timed_out_frames >= len(times):
+            raise intel.FrameExtractError('读取素材画面超时，请检查视频后重试；原素材已保留')
+        raise intel.FrameExtractError('无法读取素材画面，请检查视频后重试；原素材已保留')
     return content
 
 

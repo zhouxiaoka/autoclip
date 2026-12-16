@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CHANGELOG = ROOT / "CHANGELOG.md"
+CHANGELOG = ROOT / "docs" / "CHANGELOG.md"
 
 _MACOS_NOTARIZED_MIN_VERSION = (1, 7, 3)
 
@@ -225,7 +225,7 @@ def build(tag: str) -> str:
         parts.append(en_changes + "\n")
     else:
         parts.append(
-            f"_Full changelog: [CHANGELOG.md](https://github.com/zhouxiaoka/autoclip/blob/main/CHANGELOG.md)._\n"
+            f"_Full changelog: [docs/CHANGELOG.md](https://github.com/zhouxiaoka/autoclip/blob/main/docs/CHANGELOG.md)._\n"
         )
     parts.append(DOWNLOAD_NOTES_EN.format(ver=ver, macos_rows=macos_rows_en, signing_note=signing_note_en))
     parts.append(FEEDBACK_NOTES_EN)
@@ -235,7 +235,7 @@ def build(tag: str) -> str:
         parts.append(zh_changes + "\n")
     else:
         parts.append(
-            f"_CHANGELOG.md 里没有 [{ver}] 段；完整变更见 [CHANGELOG.md](https://github.com/zhouxiaoka/autoclip/blob/main/CHANGELOG.md)。_\n"
+            f"_docs/CHANGELOG.md 里没有 [{ver}] 段；完整变更见 [docs/CHANGELOG.md](https://github.com/zhouxiaoka/autoclip/blob/main/docs/CHANGELOG.md)。_\n"
         )
     parts.append(DOWNLOAD_NOTES_ZH.format(ver=ver, macos_rows=macos_rows_zh, signing_note=signing_note_zh))
     parts.append(FEEDBACK_NOTES_ZH)

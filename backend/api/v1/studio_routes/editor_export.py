@@ -430,7 +430,7 @@ def export(project_id: str, draft_id: str, body: ExportDraftRequest | None = Non
         raise HTTPException(404, "草稿不存在")
     if body and body.revision != raw["revision"]:
         raise HTTPException(409, "草稿已在另一窗口更新，请重新加载后再导出")
-    draft = Draft.model_validate(raw)
+    draft = _validate_stored_draft(raw)
     s.call(s.validate_draft, project_id, draft)
     if body and body.clean_source:
         clean_draft = draft.model_copy(
@@ -547,7 +547,7 @@ def export_nle(project_id: str, draft_id: str, body: ExportNleRequest, db: Sessi
     if body.revision is not None and body.revision != raw["revision"]:
         raise HTTPException(409, "草稿已在另一窗口更新，请重新加载后再导出")
 
-    draft = Draft.model_validate(raw)
+    draft = _validate_stored_draft(raw)
     s.call(s.validate_draft, project_id, draft)
     video = s.call(s.jobs.source, project_id)
     probe_info = _probe(video)
@@ -772,7 +772,7 @@ def draft_subtitles_srt(project_id: str, draft_id: str, db: Session = Depends(ge
     raw = next((d for d in state.get("drafts", []) if d.get("id") == draft_id), None)
     if not raw:
         raise HTTPException(404, "草稿不存在")
-    draft = Draft.model_validate(raw)
+    draft = _validate_stored_draft(raw)
     bilingual = draft.subtitle_mode == "bilingual"
 
     raw_cues: list[tuple[float, float, str]] = []
@@ -856,6 +856,18 @@ def draft_subtitles_srt(project_id: str, draft_id: str, db: Session = Depends(ge
     return Response(content=srt_body, media_type="application/x-subrip; charset=utf-8", headers=headers)
 
 
+def _validate_stored_draft(raw) -> Draft:
+    from pydantic import ValidationError
+
+    try:
+        return Draft.model_validate(raw)
+    except ValidationError:
+        raise HTTPException(
+            422,
+            "草稿数据不完整或格式已过期，请重新打开草稿编辑后再导出",
+        ) from None
+
+
 @router.get("/{project_id}/drafts/{draft_id}/clean-video")
 def clean_source_video(project_id: str, draft_id: str, download: bool = True, db: Session = Depends(get_db)):
     """Direct clean-source clip download (no templates, no burned subtitles; #999)."""
@@ -867,7 +879,7 @@ def clean_source_video(project_id: str, draft_id: str, download: bool = True, db
     raw = next((d for d in state.get("drafts", []) if d.get("id") == draft_id), None)
     if not raw:
         raise HTTPException(404, "草稿不存在")
-    draft = Draft.model_validate(raw)
+    draft = _validate_stored_draft(raw)
     s.call(s.validate_draft, project_id, draft)
     source_video = s.call(s.jobs.source, project_id)
     # FileResponse opens the path later. A concurrent miss with a looser cap

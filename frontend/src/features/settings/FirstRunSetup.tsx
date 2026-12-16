@@ -1,5 +1,6 @@
 import { trackExperience } from '../../analytics/experience'
 import { trackSponsorLinkOpened } from '../../analytics/events'
+import { hasTrackingParam } from '../../analytics/trackingUrl'
 import { telemetryId } from '../../analytics/workflow'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -207,7 +208,7 @@ export default function FirstRunSetup({ onStatus, openRequest = 0 }: { onStatus?
     const packaged = !snap || snap.source === 'bundled' ? (builtin?.sponsor?.registerUrl || dynamic?.registerUrl || '') : ''
     const href = promotionRegisterUrl(sponsor, packaged)
     if (href) {
-      trackSponsorLinkOpened({ sponsor, target: 'register', placement: 'home_setup' })
+      trackSponsorLinkOpened({ sponsor, target: 'register', placement: 'home_setup', has_tracking_param: hasTrackingParam(href) })
       openExternalLink(href)
     }
     if (builtin) m.chooseProvider('analysis', sponsor as keyof typeof PROVIDERS)

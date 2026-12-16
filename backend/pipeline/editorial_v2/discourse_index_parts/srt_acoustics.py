@@ -14,7 +14,7 @@ from typing import Any
 
 try:
     import numpy as np
-except ImportError:  # pragma: no cover - optional in minimal portable runtimes
+except (ImportError, AttributeError, OSError):  # pragma: no cover - optional or broken in minimal runtimes
     np = None  # type: ignore[assignment]
 
 from backend.pipeline.quality import to_seconds
@@ -35,18 +35,26 @@ _PAUSE_TAG_MIN_SEC = 0.75
 
 _F0_FRAME_LEN = 640
 _F0_HOP = 480
+_F0_WINDOW = None
+_F0_FREQS = None
+_F0_LOW_MASK = None
+_F0_MID_MASK = None
+_F0_HIGH_MASK = None
 if np is not None:
-    _F0_WINDOW = np.hanning(_F0_FRAME_LEN).astype(np.float32)
-    _F0_FREQS = np.fft.rfftfreq(_F0_FRAME_LEN, d=1.0 / _SAMPLE_RATE).astype(np.float32)
-    _F0_LOW_MASK = (_F0_FREQS >= 120.0) & (_F0_FREQS < 450.0)
-    _F0_MID_MASK = (_F0_FREQS >= 450.0) & (_F0_FREQS < 1800.0)
-    _F0_HIGH_MASK = (_F0_FREQS >= 1800.0) & (_F0_FREQS <= 3800.0)
-else:
-    _F0_WINDOW = None
-    _F0_FREQS = None
-    _F0_LOW_MASK = None
-    _F0_MID_MASK = None
-    _F0_HIGH_MASK = None
+    try:
+        _F0_WINDOW = np.hanning(_F0_FRAME_LEN).astype(np.float32)
+        _F0_FREQS = np.fft.rfftfreq(_F0_FRAME_LEN, d=1.0 / _SAMPLE_RATE).astype(np.float32)
+        _F0_LOW_MASK = (_F0_FREQS >= 120.0) & (_F0_FREQS < 450.0)
+        _F0_MID_MASK = (_F0_FREQS >= 450.0) & (_F0_FREQS < 1800.0)
+        _F0_HIGH_MASK = (_F0_FREQS >= 1800.0) & (_F0_FREQS <= 3800.0)
+    except (ImportError, AttributeError, OSError) as exc:
+        logger.warning("editorial_v2 numpy acoustic init failed; degrading to non-acoustic mode: %s", exc)
+        np = None  # type: ignore[assignment]
+        _F0_WINDOW = None
+        _F0_FREQS = None
+        _F0_LOW_MASK = None
+        _F0_MID_MASK = None
+        _F0_HIGH_MASK = None
 
 
 def _di():

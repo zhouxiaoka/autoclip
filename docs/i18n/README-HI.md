@@ -280,7 +280,7 @@ AutoClip द्वारा रेंडर किए गए पूरे क्
 2. **सेटिंग्स** खोलें, एक क्लाउड प्रोवाइडर चुनें (या Ollama / LM Studio शुरू करें), कनेक्शन टेस्ट करें, और सहेजें — या बिना किसी API की के **बिल्ट-इन उदाहरण आज़माएं** पर क्लिक करें।
 3. एक वीडियो लिंक पेस्ट करें, फ़ाइल छोड़ें, या OBS कनेक्ट करने अथवा स्ट्रीम रिकॉर्डिंग इम्पोर्ट करने के लिए **लाइव रीप्ले** पर स्विच करें। अपने प्लेटफ़ॉर्म चुनें और **जेनरेट करें** पर क्लिक करें।
 
-> इंस्टॉलर सार्वजनिक रूप से GitHub Actions (`Desktop Build`) पर `build-provenance.json` SHA-256 सत्यापन के साथ बनाए जाते हैं। **macOS (Apple Silicon)** आधिकारिक रूप से Apple Developer ID से साइन्ड और Apple द्वारा नोटराइज़्ड है — इसे Applications में ड्रैग करें और सीधे डबल-क्लिक करके खोलें। **Windows x64** अभी अनसाइन्ड है: SmartScreen पर **More info → Run anyway** क्लिक करें। **[कोड साइनिंग और सत्यापन नीति](../../CODE_SIGNING.md)** देखें (Windows साइनिंग [#119](https://github.com/zhouxiaoka/autoclip/issues/119) में ट्रैक की गई है)।
+> इंस्टॉलर सार्वजनिक रूप से GitHub Actions (`Desktop Build`) पर `build-provenance.json` SHA-256 सत्यापन के साथ बनाए जाते हैं। **macOS (Apple Silicon)** आधिकारिक रूप से Apple Developer ID से साइन्ड और Apple द्वारा नोटराइज़्ड है — इसे Applications में ड्रैग करें और सीधे डबल-क्लिक करके खोलें। **Windows x64** अभी अनसाइन्ड है: SmartScreen पर **More info → Run anyway** क्लिक करें। **[कोड साइनिंग और सत्यापन नीति](../CODE_SIGNING.md)** देखें (Windows साइनिंग [#119](https://github.com/zhouxiaoka/autoclip/issues/119) में ट्रैक की गई है)।
 
 ### 2. CLI और MCP (Claude Code, Cursor, Codex, OpenCode और स्क्रिप्ट्स)
 
@@ -478,9 +478,9 @@ AutoClip की इंजीनियरिंग, CI सुरक्षा, ड
 | इंस्टॉलेशन और पहले क्लिप्स | [इंस्टॉलेशन गाइड](../USER_INSTALLATION_GUIDE.en.md) |
 | सेल्फ़-होस्टिंग और एजेंट्स | [Docker](../DOCKER.en.md) · [MCP और AI एजेंट्स](../MCP.en.md) ([ZH](../CLI_AND_MCP.md) · [JA](../MCP.ja.md) · [KO](../MCP.ko.md) · [ES](../MCP.es.md) · [DE](../MCP.de.md)) · [एजेंट स्किल](../../skills/autoclip/SKILL.md) (ZH) · [OpenCode](../OPENCODE.en.md) |
 | मॉडल और समस्या निवारण | [मल्टी-LLM सेटअप](../MULTI_LLM_PROVIDER_GUIDE.md) (ZH) · [FAQ](../FAQ.en.md) |
-| रिलीज़ और गोपनीयता | [चेंजलॉग](../../CHANGELOG.md) · [कोड साइनिंग](../../CODE_SIGNING.md) · [रोडमैप](../ROADMAP.md) (ZH) · [कम्युनिटी बोर्ड](../COMMUNITY_BOARD.md) (ZH) · [गोपनीयता](../PRIVACY.en.md) |
+| रिलीज़ और गोपनीयता | [चेंजलॉग](../CHANGELOG.md) · [कोड साइनिंग](../CODE_SIGNING.md) · [रोडमैप](../ROADMAP.md) (ZH) · [कम्युनिटी बोर्ड](../COMMUNITY_BOARD.md) (ZH) · [गोपनीयता](../PRIVACY.en.md) |
 | शोध | [प्रभाव नहीं, पल चुनें](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |
-| योगदान और i18n | [योगदान](../../CONTRIBUTING.md) (ZH) · [AutoClip अनुवाद](../../TRANSLATING.md) · [अनुवाद गाइड](../i18n.md) (ZH) |
+| योगदान और i18n | [योगदान](../../.github/CONTRIBUTING.md) (ZH) · [AutoClip अनुवाद](../TRANSLATING.md) · [अनुवाद गाइड](../i18n.md) (ZH) |
 
 ## योगदान करें
 

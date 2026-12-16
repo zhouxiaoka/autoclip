@@ -332,6 +332,43 @@ def _build_filter(req: ExportRequest, spec: Dict[str, Any], srt_path: Optional[P
     return ";".join(parts), last
 
 
+_MIN_EXPORT_DISK_BYTES = 256 * 1024 * 1024
+_MAX_EXPORT_DISK_BYTES = 1024 * 1024 * 1024
+_EXPORT_BYTES_PER_SEC = 4 * 1024 * 1024
+
+
+def _check_export_disk_space(out_dir: Path, duration_sec: float) -> None:
+    """Fail fast with an actionable disk-space error before FFmpeg export writes."""
+    import shutil
+    import tempfile
+    from backend.core.failure_codes import UserFacingError
+
+    required = min(
+        _MAX_EXPORT_DISK_BYTES,
+        max(_MIN_EXPORT_DISK_BYTES, int(max(0.0, float(duration_sec or 0.0)) * _EXPORT_BYTES_PER_SEC)),
+    )
+    checked: set[Path] = set()
+    for candidate in (out_dir, Path(tempfile.gettempdir())):
+        target = candidate
+        while not target.exists() and target.parent != target:
+            target = target.parent
+        if target in checked:
+            continue
+        checked.add(target)
+        try:
+            free_bytes = int(shutil.disk_usage(target).free)
+        except OSError:
+            continue
+        if free_bytes < required:
+            free_mb = max(0, free_bytes // (1024 * 1024))
+            req_mb = max(1, required // (1024 * 1024))
+            logger.warning('Pre-export disk space guard triggered: path=%s free_mb=%d required_mb=%d', target, free_mb, req_mb)
+            raise UserFacingError(
+                f'磁盘可用空间不足（剩余约 {free_mb} MB，至少需要 {req_mb} MB），请清理磁盘空间后重试。',
+                code='disk',
+            )
+
+
 def export_clip(req: ExportRequest) -> Dict[str, Any]:
     """同步导出一条切片。幂等：同参数已存在直接返回。"""
     if req.preset not in PRESETS:
@@ -387,6 +424,7 @@ def export_clip(req: ExportRequest) -> Dict[str, Any]:
                   "fps": info.get('fps'), "video_codec": info.get('video_codec'), "warnings": warnings}
         return result
 
+    _check_export_disk_space(out_dir, duration)
     font = resolve_cjk_font()
     if req.title_card and not studio and not font:
         warnings.append("没找到中文字体，已跳过标题卡")

@@ -18,7 +18,7 @@ claude mcp add autoclip -- uvx autoclip-mcp
 npx skills add zhouxiaoka/autoclip
 ```
 
-The repository also ships an agent-agnostic [plugin marketplace](../.agents/plugins/marketplace.json) that registers the `autoclip` and `template-cloner` skills plus an [`.mcp.json`](../.mcp.json) that starts `uvx autoclip-mcp` and forwards `AUTOCLIP_API_KEY`. Codex: `codex plugin marketplace add zhouxiaoka/autoclip`, then `codex plugin add autoclip@autoclip` (the bundled config sets `startup_timeout_sec` to 120 for the first `uvx` download). Claude Code: `/plugin marketplace add zhouxiaoka/autoclip`, then install the `autoclip` plugin.
+The repository also ships a [Claude Code plugin manifest](../.claude-plugin/plugin.json) that registers the `autoclip` and `template-cloner` skills plus an [`.mcp.json`](../.mcp.json) that starts `uvx autoclip-mcp` and forwards `AUTOCLIP_API_KEY`. Claude Code: `/plugin marketplace add zhouxiaoka/autoclip`, then install the `autoclip` plugin.
 
 ### Cursor / Windsurf / Generic MCP Client (`mcp.json`)
 ```json
@@ -58,7 +58,7 @@ Once connected, just ask your agent in natural language:
 | `cancel_job` | Safely terminate an active job's FFmpeg processes and keep any already-completed clips |
 
 ### One-Click Cursor Install & Built-in MCP Prompt Recipes
-- **Cursor One-Click MCP Install**: [Add AutoClip to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=autoclip&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJhdXRvY2xpcC1tY3AiXX0=) (also ships `.cursor/rules/autoclip.mdc` for repo-aware workflows).
+- **Cursor One-Click MCP Install**: [Add AutoClip to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=autoclip&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJhdXRvY2xpcC1tY3AiXX0=).
 - **Built-in MCP Prompts** (available via `/` in Claude Code, Cursor, Codex, and Antigravity):
   - `clip_obs_gaming_highlights` — Scan last night's OBS recording (`list_recordings`) → detect wipes/screams (`goal: "highlight"`, `replay_source: "obs"`) → export `N` vertical Shorts with punchy captions
   - `clip_podcast_to_shorts` — Repurpose a podcast/interview link or file into multi-platform publish kits

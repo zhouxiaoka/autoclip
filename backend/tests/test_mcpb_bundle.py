@@ -8,7 +8,7 @@ import tomllib
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-BUNDLE = ROOT / 'mcpb'
+BUNDLE = ROOT / 'packaging' / 'mcpb'
 PYPI_NAME = 'autoclip-mcp'
 
 

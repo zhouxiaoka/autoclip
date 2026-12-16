@@ -1,7 +1,7 @@
 import { t } from '../../i18n'
 import { compareRecommended, pickerBucket, qualityFor, type LatencyTier, type SuccessTier } from './providerQuality'
 import { getCatalog, getProvider } from './providerPresets'
-import { isTrustedSponsorId, promotionCurrentlyPromoted, promotionEligible, promotionPinnedTop, promotionRank, readDynamicProviders } from './sponsorPromoState'
+import { PACKAGED_ACTIVE, isTrustedSponsorId, promotionCurrentlyPromoted, promotionDelisted, promotionEligible, promotionPinnedTop, promotionRank, readDynamicProviders } from './sponsorPromoState'
 
 export type ProviderKey = 'dashscope' | 'openai' | 'compatible' | 'infistar' | 'api88' | 'apimart' | 'cometapi' | 'novita' | 'poyo' | 'gemini' | 'deepseek' | 'seed' | 'kimi' | 'glm' | 'grok' | 'ollama' | 'lmstudio'
 type LocalPreset = { baseUrl: string; defaultModel: string; docsUrl: string; app: string; contextHint: string; success_tier?: SuccessTier; latency_tier?: LatencyTier; caveat_key?: string }
@@ -36,7 +36,7 @@ const UI_KEYS: ProviderKey[] = [
 
 function groupFor(key: ProviderKey): ProviderGroup {
   if (key === 'compatible') return 'compatible'
-  if (key === 'apimart') return 'sponsor'
+  if (PACKAGED_ACTIVE.has(key)) return 'sponsor'
   if (key === 'ollama' || key === 'lmstudio') return 'local'
   return 'cloud'
 }
@@ -69,9 +69,9 @@ function fromPreset(key: Exclude<ProviderKey, 'compatible'>): ProviderEntry {
       ...measured,
     }
   }
-  if (row.sponsor && key === 'apimart') {
+  if (row.sponsor && PACKAGED_ACTIVE.has(key)) {
     entry.sponsor = {
-      id: key,
+      id: key as SponsorId,
       registerUrl: row.sponsor.register_url,
       guideUrl: row.sponsor.guide_url,
       get offer() { return t(row.sponsor!.offer) },
@@ -137,6 +137,7 @@ export const providerPickerOptions = () => PROVIDER_GROUPS
     label: group.label(),
     options: (Object.keys(PROVIDERS) as ProviderKey[])
       .filter((key) => {
+        if (promotionDelisted(key)) return false
         if (visibleBucket(key) !== group.key) return false
         if (key === 'compatible') return true
         const preset = getProvider(key)

@@ -5,6 +5,10 @@
  * 所有 capture 都通过 trackEvent，未初始化 / 已关闭时自动 no-op。
  */
 import { captureBusinessEvent } from './posthog'
+import { telemetryProvider } from './successRateContract'
+import { hasTrackingParam } from './trackingUrl'
+
+export { hasTrackingParam }
 
 export const AnalyticsEvent = {
   /** 导入素材（上传/选择视频开始一个项目） */
@@ -15,14 +19,33 @@ export const AnalyticsEvent = {
   ProcessingFailed: 'processing_failed',
   /** 设置/更新 LLM API key */
   ApiKeyConfigured: 'api_key_configured',
-  /** 打开赞助商的注册 / 接入说明链接（只记录是哪家、哪个入口） */
+  /** 打开赞助商的注册 / 接入说明链接（只记录是哪家、哪个入口、是否带归因参数） */
   SponsorLinkOpened: 'sponsor_link_opened',
+  /** 用户新增或保存供应商连接（仅上报白名单枚举/布尔，绝不含 Key / BaseURL） */
+  ProviderConnectionSaved: 'provider_connection_saved',
   /** 历史兼容事件；当前有真实素材的示例改用 example_project_open_* 与 example_project_viewed */
   ExampleProjectOpened: 'example_project_opened',
 } as const
 
 export type AnalyticsEventName =
   (typeof AnalyticsEvent)[keyof typeof AnalyticsEvent]
+
+export type ProviderSavePlacement = 'home_setup' | 'import_card' | 'settings'
+
+const openedSponsorOutlinks = new Set<string>()
+
+function normProviderId(id: string | null | undefined): string {
+  return typeof id === 'string' ? id.trim().toLowerCase() : ''
+}
+
+export function hasOpenedSponsorOutlink(provider: string | null | undefined): boolean {
+  const key = normProviderId(provider)
+  return Boolean(key && openedSponsorOutlinks.has(key))
+}
+
+export function resetOpenedSponsorOutlinksForTests(): void {
+  openedSponsorOutlinks.clear()
+}
 
 /** 通用埋点入口。posthog 未初始化或已 opt-out 时为 no-op（内部已处理）。 */
 const LEGACY_EVENTS = new Set<AnalyticsEventName>([
@@ -71,6 +94,52 @@ export function trackSponsorLinkOpened(props: {
   sponsor: string
   target: 'register' | 'guide' | 'referral'
   placement: 'settings_model' | 'home_setup' | 'import_card'
+  has_tracking_param?: boolean
 }): void {
-  trackEvent(AnalyticsEvent.SponsorLinkOpened, props)
+  const sponsor = normProviderId(props.sponsor)
+  if (sponsor) openedSponsorOutlinks.add(sponsor)
+  const payload: Record<string, string | boolean> = {
+    sponsor: props.sponsor,
+    target: props.target,
+    placement: props.placement,
+  }
+  if (typeof props.has_tracking_param === 'boolean') {
+    payload.has_tracking_param = props.has_tracking_param
+  }
+  trackEvent(AnalyticsEvent.SponsorLinkOpened, payload)
+}
+
+const SAFE_HOST_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*)$/
+
+function safeBaseUrlHost(host: string | null | undefined): string | undefined {
+  if (typeof host !== 'string') return undefined
+  const norm = host.trim().toLowerCase()
+  if (!norm) return undefined
+  return norm === 'local' || SAFE_HOST_RE.test(norm) ? norm : undefined
+}
+
+export function trackProviderConnectionSaved(props: {
+  provider: string
+  is_sponsor: boolean
+  came_from_outlink?: boolean
+  placement: ProviderSavePlacement
+  base_url_host?: string
+}): void {
+  const raw = normProviderId(props.provider)
+  if (!raw) return
+  const provider = telemetryProvider(raw)
+  const placement: ProviderSavePlacement =
+    props.placement === 'home_setup' || props.placement === 'import_card' ? props.placement : 'settings'
+  const cameFromOutlink = typeof props.came_from_outlink === 'boolean'
+    ? props.came_from_outlink
+    : (hasOpenedSponsorOutlink(raw) || hasOpenedSponsorOutlink(provider))
+  const host = safeBaseUrlHost(props.base_url_host)
+  const payload: Record<string, string | boolean> = {
+    provider,
+    is_sponsor: Boolean(props.is_sponsor),
+    came_from_outlink: cameFromOutlink,
+    placement,
+  }
+  if (host) payload.base_url_host = host
+  trackEvent(AnalyticsEvent.ProviderConnectionSaved, payload)
 }

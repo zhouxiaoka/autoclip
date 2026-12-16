@@ -54,6 +54,19 @@ class ProviderPreset:
     success_tier: Optional[str] = None
     latency_tier: Optional[str] = None
     caveat_key: Optional[str] = None
+    delisted: bool = False
+
+
+@dataclass(frozen=True)
+class SponsorPolicy:
+    bundled_active: Tuple[str, ...] = ("apimart",)
+    bundled_default: str = "apimart"
+    trusted_register_hosts: Dict[str, str] = None  # type: ignore[assignment]
+    notice_provider_ids: Tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.trusted_register_hosts is None:
+            object.__setattr__(self, "trusted_register_hosts", {})
 
 
 @dataclass(frozen=True)
@@ -67,6 +80,7 @@ class ProviderCatalog:
     aliases: Dict[str, str]
     providers: Dict[str, ProviderPreset]
     path: Path
+    sponsor_policy: SponsorPolicy = SponsorPolicy()
 
 
 _cache: Optional[ProviderCatalog] = None
@@ -196,6 +210,7 @@ def _parse_provider(key: str, raw: Any) -> Optional[ProviderPreset]:
         success_tier=measured.success_tier if measured else None,
         latency_tier=measured.latency_tier if measured else None,
         caveat_key=measured.caveat_key if measured else None,
+        delisted=bool(raw.get("delisted")),
     )
 
 
@@ -227,6 +242,23 @@ def load_provider_catalog(path: Optional[Path] = None) -> ProviderCatalog:
         if isinstance(alias, str) and isinstance(target, str) and alias.strip() and target.strip():
             aliases[alias.strip().lower()] = target.strip()
     address_rules = data.get("address_rules") if isinstance(data.get("address_rules"), Mapping) else {}
+    raw_policy = data.get("sponsor_policy") if isinstance(data.get("sponsor_policy"), Mapping) else {}
+    bundled_active = _strings(raw_policy.get("bundled_active")) or ("apimart",)
+    raw_default = raw_policy.get("bundled_default")
+    bundled_default = raw_default.strip() if isinstance(raw_default, str) and raw_default.strip() else bundled_active[0]
+    raw_hosts = raw_policy.get("trusted_register_hosts") if isinstance(raw_policy.get("trusted_register_hosts"), Mapping) else {}
+    trusted_hosts = {
+        str(k).strip(): str(v).strip().lower().rstrip(".")
+        for k, v in raw_hosts.items()
+        if isinstance(k, str) and isinstance(v, str) and k.strip() and v.strip()
+    }
+    notice_ids = _strings(raw_policy.get("notice_provider_ids"))
+    sponsor_policy = SponsorPolicy(
+        bundled_active=bundled_active,
+        bundled_default=bundled_default,
+        trusted_register_hosts=trusted_hosts,
+        notice_provider_ids=notice_ids,
+    )
     return ProviderCatalog(
         schema_version=int(schema_version),
         version=version,
@@ -237,6 +269,7 @@ def load_provider_catalog(path: Optional[Path] = None) -> ProviderCatalog:
         aliases=aliases,
         providers=providers,
         path=catalog_path,
+        sponsor_policy=sponsor_policy,
     )
 
 
@@ -268,6 +301,14 @@ def get_provider(name: Optional[str]) -> Optional[ProviderPreset]:
 
 def iter_providers() -> Iterable[ProviderPreset]:
     return get_catalog().providers.values()
+
+
+def get_sponsor_policy() -> SponsorPolicy:
+    return get_catalog().sponsor_policy
+
+
+def delisted_provider_ids() -> frozenset[str]:
+    return frozenset(item.id for item in iter_providers() if item.delisted)
 
 
 def candidates_for(name: Optional[str], purpose: str) -> Tuple[str, ...]:

@@ -43,7 +43,7 @@ Aplikasi ini gratis; model cloud dikenai biaya sesuai pemakaian. Buka editor kap
 
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
-**[Rilis terbaru](https://github.com/zhouxiaoka/autoclip/releases/latest)** adalah versi yang dilaporkan oleh `autoclip --version`, dengan pembaruan serentak untuk desktop, CLI, dan MCP. Lihat [catatan perubahan](../../CHANGELOG.md) untuk perbaikan output cepat, paginasi takarir (subtitle), pembingkaian pembicara, dan antrean video berdurasi panjang. Harap tingkatkan instalasi versi lama.
+**[Rilis terbaru](https://github.com/zhouxiaoka/autoclip/releases/latest)** adalah versi yang dilaporkan oleh `autoclip --version`, dengan pembaruan serentak untuk desktop, CLI, dan MCP. Lihat [catatan perubahan](../CHANGELOG.md) untuk perbaikan output cepat, paginasi takarir (subtitle), pembingkaian pembicara, dan antrean video berdurasi panjang. Harap tingkatkan instalasi versi lama.
 
 ## Klip nyata
 
@@ -231,7 +231,7 @@ Pemotongan dan rendering berjalan di komputer Anda. Analisis cloud mengirimkan t
 3. **Lihat contoh, lalu gunakan video Anda sendiri.** Saat layar utama belum memiliki proyek, klik “用示例项目看看效果” (Lihat proyek contoh). Ini tidak memerlukan kunci API; contohnya sudah ada di dalam pemasang. Setelah itu, gunakan wawancara atau podcast Anda sendiri dan pilih tata letak vertikal. Jika sumber tidak memiliki takarir, atau Whisper lokal gagal terinstal atau terlalu lambat, buka Settings → Default models → “Speech to subtitles” lalu alihkan ke transkripsi cloud Bailian (`qwen-audio-3.1-asr-flash`, sekitar 0,1 yuan per jam audio; biaya sebenarnya sesuai tagihan Alibaba Cloud). Audio akan diunggah ke cloud. Jika impor terblokir, klik “Use cloud transcription instead”. Instalasi lokal pertama mengunduh sekitar 220 MB, sekitar 15 menit pada jaringan yang lambat.
 4. **Tinjau dan unduh.** Periksa takarir, pembingkaian, dan kelengkapan konten, lalu simpan paket publikasi atau hubungkan akun untuk memublikasikan. Hasilkan alternatif sesuai permintaan saat Anda membutuhkan lebih banyak klip.
 
-Tidak tersedia build desktop untuk Intel Mac. Intel Mac dan Linux menggunakan Docker atau CLI. Build macOS (Apple Silicon) telah ditandatangani Apple Developer ID & dinotarisasi Apple; pemasang Windows x64 saat ini belum ditandatangani (penandatanganan kode Windows dilacak di [#119](https://github.com/zhouxiaoka/autoclip/issues/119)), sehingga Windows SmartScreen atau heuristik antivirus dapat menampilkan peringatan pada build Windows baru. Setiap paket dibangun secara publik di GitHub Actions (`Desktop Build`) dan disertai `build-provenance.json` agar Anda dapat memverifikasi hash SHA-256 sebelum dijalankan (lihat [Code Signing](../../CODE_SIGNING.md)). Lihat [panduan instalasi](../USER_INSTALLATION_GUIDE.en.md) dan [Rilis terbaru](https://github.com/zhouxiaoka/autoclip/releases/latest).
+Tidak tersedia build desktop untuk Intel Mac. Intel Mac dan Linux menggunakan Docker atau CLI. Build macOS (Apple Silicon) telah ditandatangani Apple Developer ID & dinotarisasi Apple; pemasang Windows x64 saat ini belum ditandatangani (penandatanganan kode Windows dilacak di [#119](https://github.com/zhouxiaoka/autoclip/issues/119)), sehingga Windows SmartScreen atau heuristik antivirus dapat menampilkan peringatan pada build Windows baru. Setiap paket dibangun secara publik di GitHub Actions (`Desktop Build`) dan disertai `build-provenance.json` agar Anda dapat memverifikasi hash SHA-256 sebelum dijalankan (lihat [Code Signing](../CODE_SIGNING.md)). Lihat [panduan instalasi](../USER_INSTALLATION_GUIDE.en.md) dan [Rilis terbaru](https://github.com/zhouxiaoka/autoclip/releases/latest).
 
 [Panduan instalasi lengkap](../USER_INSTALLATION_GUIDE.en.md) · [Pemecahan masalah](../FAQ.en.md)
 
@@ -425,9 +425,9 @@ Periksa tahap yang gagal: takarir/transkripsi, koneksi model, FFmpeg, ruang disk
 | Instalasi dan klip pertama | [Instalasi](../USER_INSTALLATION_GUIDE.en.md) |
 | Self-host dan otomatisasi | [Docker](../DOCKER.en.md) · [CLI / MCP](../CLI_AND_MCP.md) (Mandarin) · [Agent skill](../../skills/autoclip/SKILL.md) (Mandarin) · [OpenCode](../OPENCODE.en.md) |
 | Model dan pemecahan masalah | [Pengaturan model](../MULTI_LLM_PROVIDER_GUIDE.md) (Mandarin) · [FAQ](../FAQ.en.md) |
-| Versi, peta jalan, privasi | [Catatan perubahan](../../CHANGELOG.md) · [Peta jalan](../ROADMAP.md) (Mandarin) · [Papan komunitas](../COMMUNITY_BOARD.md) (Mandarin) · [Privasi](../PRIVACY.en.md) |
+| Versi, peta jalan, privasi | [Catatan perubahan](../CHANGELOG.md) · [Peta jalan](../ROADMAP.md) (Mandarin) · [Papan komunitas](../COMMUNITY_BOARD.md) (Mandarin) · [Privasi](../PRIVACY.en.md) |
 | Riset | [Catatan riset #1: Pilih momennya, bukan efeknya](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |
-| Berkontribusi dan menerjemahkan | [Berkontribusi](../../CONTRIBUTING.md) (Mandarin) · [Pemeliharaan terjemahan](../i18n.md) (Mandarin) |
+| Berkontribusi dan menerjemahkan | [Berkontribusi](../../.github/CONTRIBUTING.md) (Mandarin) · [Pemeliharaan terjemahan](../i18n.md) (Mandarin) |
 
 ## Berkontribusi
 

@@ -111,9 +111,13 @@ def _initialize_marker(path: Path) -> None:
                 temporary.unlink()
 
 
+_SCHEMA_RETRY_DELAYS = (0.05, 0.1, 0.2, 0.4, 0.8, 1.5, 2.5)
+_BUSY_TIMEOUT_MS = 15000
+
+
 def _create_schema(conn: sqlite3.Connection) -> None:
     iq = _iq()
-    from backend.core.database import _SQLITE_RETRY_DELAYS, is_transient_sqlite_operational_error
+    from backend.core.database import is_transient_sqlite_operational_error
 
     schema_sql = """
         CREATE TABLE IF NOT EXISTS control (
@@ -159,8 +163,9 @@ def _create_schema(conn: sqlite3.Connection) -> None:
         INSERT OR IGNORE INTO control(singleton, desired_state, last_error, last_instance, updated_at)
         VALUES (1, 'paused', '', NULL, datetime('now'));
         """
-    for delay in (*_SQLITE_RETRY_DELAYS, None):
+    for delay in (*_SCHEMA_RETRY_DELAYS, None):
         try:
+            conn.execute(f"PRAGMA busy_timeout={_BUSY_TIMEOUT_MS}")
             conn.execute(f"PRAGMA application_id={iq.APPLICATION_ID}")
             conn.execute(f"PRAGMA user_version={iq.SCHEMA_VERSION}")
             conn.executescript(schema_sql)
@@ -189,6 +194,7 @@ def connect() -> sqlite3.Connection:
     conn = iq.sqlite3.connect(path, timeout=20)
     conn.row_factory = iq.sqlite3.Row
     try:
+        conn.execute(f"PRAGMA busy_timeout={_BUSY_TIMEOUT_MS}")
         conn.execute("PRAGMA synchronous=FULL")
         conn.execute("PRAGMA foreign_keys=ON")
         application_id = conn.execute("PRAGMA application_id").fetchone()[0]
@@ -224,6 +230,7 @@ def _create_fresh_ledger(path: Path) -> None:
         iq.os.close(fd)
         conn = iq.sqlite3.connect(temporary, timeout=20)
         try:
+            conn.execute(f"PRAGMA busy_timeout={_BUSY_TIMEOUT_MS}")
             conn.execute("PRAGMA synchronous=FULL")
             iq._create_schema(conn)
             conn.commit()

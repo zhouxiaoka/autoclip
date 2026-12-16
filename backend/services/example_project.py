@@ -81,12 +81,42 @@ def _cover_data_url(name: str | None) -> str | None:
     return 'data:image/jpeg;base64,' + base64.b64encode((ASSETS / name).read_bytes()).decode('ascii')
 
 
+_CUT_CLIP_TIMEOUT_SEC = 240
+
+
 def cut_clip(source: Path, start: float, end: float, target: Path) -> None:
     """Stream-copy one passage. Passage boundaries are keyframes (each was a separate file before stitching)."""
+    from backend.core.failure_codes import UserFacingError
     from backend.utils.ffmpeg_utils import get_ffmpeg_path
-    command = [get_ffmpeg_path(), '-v', 'error', '-y', '-ss', f'{start:.3f}', '-to', f'{end:.3f}', '-i', str(source),
-               '-c', 'copy', '-avoid_negative_ts', 'make_zero', '-movflags', '+faststart', str(target)]
-    subprocess.run(command, check=True, capture_output=True, timeout=120)
+
+    base_cmd = [
+        get_ffmpeg_path(), '-nostdin', '-v', 'error', '-y',
+        '-ss', f'{start:.3f}', '-to', f'{end:.3f}', '-i', str(source),
+        '-c', 'copy', '-avoid_negative_ts', 'make_zero',
+    ]
+    attempts = (
+        [*base_cmd, '-movflags', '+faststart', str(target)],
+        # Windows AV/Defender cold starts can stall on the second-pass +faststart rewrite;
+        # retry once as a single-pass stream copy before giving up cleanly.
+        [*base_cmd, str(target)],
+    )
+    for idx, command in enumerate(attempts):
+        try:
+            subprocess.run(
+                command,
+                check=True,
+                capture_output=True,
+                stdin=subprocess.DEVNULL,
+                timeout=_CUT_CLIP_TIMEOUT_SEC,
+            )
+            return
+        except subprocess.TimeoutExpired:
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                pass
+            if idx + 1 >= len(attempts):
+                raise UserFacingError('示例项目视频裁剪超时，请稍后重试', code='timeout') from None
 
 
 def create(db: Session) -> Project:

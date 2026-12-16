@@ -1562,7 +1562,39 @@
     },
     "sponsor_link_opened": {
       "status": "keep",
-      "domain": "setup"
+      "domain": "setup",
+      "properties": {
+        "has_tracking_param": {
+          "type": "boolean"
+        }
+      }
+    },
+    "provider_connection_saved": {
+      "status": "keep",
+      "domain": "provider",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": "provider"
+        },
+        "is_sponsor": {
+          "type": "boolean"
+        },
+        "came_from_outlink": {
+          "type": "boolean"
+        },
+        "placement": {
+          "type": "string",
+          "values": [
+            "home_setup",
+            "import_card",
+            "settings"
+          ]
+        },
+        "base_url_host": {
+          "type": "string"
+        }
+      }
     },
     "video_imported": {
       "status": "deprecated",

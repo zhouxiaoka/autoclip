@@ -7,9 +7,10 @@ mod shutdown;
 mod shutdown_intent_tests;
 
 use health::{
-    bounded_error_summary, crash_restart_delay, detect_wake_jump, launch_replaced,
-    probe_backend_health, should_auto_restart, wait_for_port_line, HealthFailureAction,
-    HealthMonitorState, StartupPortWait,
+    bounded_error_summary, crash_restart_delay, detect_wake_jump, has_fresh_active_heartbeat,
+    launch_replaced, probe_backend_health, should_auto_restart, wait_for_port_line,
+    HealthFailureAction, HealthMonitorState, StartupPortWait, ACTIVE_HEARTBEAT_FRESHNESS,
+    MAX_ACTIVE_RENDER_HEALTH_FAILURES,
 };
 #[cfg(test)]
 use health::{MAX_CRASH_ERROR_LEN, MAX_CRASH_RESTARTS};
@@ -24,10 +25,12 @@ use shutdown::terminate_unix_process_group;
 pub use shutdown::ShutdownIntent;
 use shutdown::{
     crash_marker_text, intent_acknowledged, notify_shutdown_intent, record_crash_exit,
-    record_unacknowledged_intent, shutdown_marker_dir, WATCHDOG_TIMEOUT_MARKER,
+    record_crash_stderr, record_unacknowledged_intent, shutdown_marker_dir,
+    WATCHDOG_TIMEOUT_MARKER,
 };
 
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
@@ -789,11 +792,19 @@ impl BackendManager {
         stdout: Option<ChildStdout>,
         stderr: Option<ChildStderr>,
     ) {
+        let stderr_tail: Arc<Mutex<VecDeque<String>>> = Arc::new(Mutex::new(VecDeque::with_capacity(24)));
         if let Some(stderr) = stderr {
+            let tail_ref = Arc::clone(&stderr_tail);
             thread::spawn(move || {
                 let reader = BufReader::new(stderr);
                 for line in reader.lines().flatten() {
                     eprintln!("Backend error: {}", line);
+                    if let Ok(mut buf) = tail_ref.lock() {
+                        if buf.len() >= 24 {
+                            buf.pop_front();
+                        }
+                        buf.push_back(line);
+                    }
                 }
             });
         }
@@ -855,6 +866,7 @@ impl BackendManager {
                 let generation_health = generation.clone();
                 let markers_health = marker_dir.clone();
                 let instance_health = instance_id.clone();
+                let stderr_health = Arc::clone(&stderr_tail);
                 thread::spawn(move || {
                     Self::health_check_loop(
                         app_health,
@@ -868,6 +880,7 @@ impl BackendManager {
                         markers_health,
                         instance_health,
                         port_received_at,
+                        stderr_health,
                     );
                 });
             }
@@ -1094,6 +1107,7 @@ impl BackendManager {
         marker_dir: Option<PathBuf>,
         instance_id: String,
         port_received_at: std::time::Instant,
+        stderr_tail: Arc<Mutex<VecDeque<String>>>,
     ) {
         let mut health_state = HealthMonitorState::new(
             port_received_at,
@@ -1195,7 +1209,12 @@ impl BackendManager {
                 }
                 last_wall_tick = SystemTime::now();
                 last_mono_tick = std::time::Instant::now();
-                match health_state.record_failure(std::time::Instant::now()) {
+                let active_render_hb = marker_dir
+                    .as_deref()
+                    .is_some_and(|dir| has_fresh_active_heartbeat(dir, &instance_id, ACTIVE_HEARTBEAT_FRESHNESS));
+                match health_state
+                    .record_failure_with_activity(std::time::Instant::now(), active_render_hb)
+                {
                     HealthFailureAction::WaitStartupGrace => {
                         eprintln!(
                             "后端启动宽限期内健康检查暂未就绪（已等待 {}s / {}s，端口 {}）",
@@ -1208,6 +1227,15 @@ impl BackendManager {
                     HealthFailureAction::WaitWakeGrace => {
                         eprintln!(
                             "系统唤醒宽限期内健康检查暂未就绪（端口 {}），继续等待恢复",
+                            port
+                        );
+                        continue;
+                    }
+                    HealthFailureAction::WaitActiveWork => {
+                        eprintln!(
+                            "后端正在活跃渲染（心跳新鲜），暂缓看门狗终止 ({}/{}): 端口 {}",
+                            health_state.consecutive_failures(),
+                            MAX_ACTIVE_RENDER_HEALTH_FAILURES,
                             port
                         );
                         continue;
@@ -1252,9 +1280,17 @@ impl BackendManager {
                             if unresponsive_failure {
                                 let _ = record_crash_exit(dir, &instance_id, WATCHDOG_TIMEOUT_MARKER);
                             } else if let Some(st) = exit_status.as_ref() {
-                                let _ = record_crash_exit(dir, &instance_id, &crash_marker_text(st));
+                                let marker = crash_marker_text(st);
+                                if let Some(code) = st.code() {
+                                    eprintln!("后端异常退出码: {} (0x{:08X})", code, code as u32);
+                                }
+                                let _ = record_crash_exit(dir, &instance_id, &marker);
                             } else {
                                 let _ = record_crash_exit(dir, &instance_id, "exit:handle_lost");
+                            }
+                            if let Ok(buf) = stderr_tail.lock() {
+                                let lines: Vec<String> = buf.iter().cloned().collect();
+                                let _ = record_crash_stderr(dir, &instance_id, &lines);
                             }
                         }
                         let (reason, summary) = if unresponsive_failure {
@@ -1280,9 +1316,17 @@ impl BackendManager {
                         if unresponsive_failure {
                             let _ = record_crash_exit(dir, &instance_id, WATCHDOG_TIMEOUT_MARKER);
                         } else if let Some(st) = exit_status.as_ref() {
-                            let _ = record_crash_exit(dir, &instance_id, &crash_marker_text(st));
+                            let marker = crash_marker_text(st);
+                            if let Some(code) = st.code() {
+                                eprintln!("后端异常退出码: {} (0x{:08X})", code, code as u32);
+                            }
+                            let _ = record_crash_exit(dir, &instance_id, &marker);
                         } else {
                             let _ = record_crash_exit(dir, &instance_id, "exit:handle_lost");
+                        }
+                        if let Ok(buf) = stderr_tail.lock() {
+                            let lines: Vec<String> = buf.iter().cloned().collect();
+                            let _ = record_crash_stderr(dir, &instance_id, &lines);
                         }
                     }
                 }

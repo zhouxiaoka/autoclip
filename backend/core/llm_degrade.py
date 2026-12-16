@@ -96,6 +96,9 @@ _chunk_budget: contextvars.ContextVar[_ChunkBudget | None] = contextvars.Context
 _request_model: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "llm_request_model", default=None,
 )
+_allow_model_substitute: contextvars.ContextVar[bool | None] = contextvars.ContextVar(
+    "llm_allow_model_substitute", default=None,
+)
 _timeout_fail_fast: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "llm_timeout_fail_fast", default=False,
 )
@@ -145,6 +148,21 @@ def bind_request_model(model: str | None) -> Iterator[str | None]:
 
 def bound_request_model(fallback: str | None = None) -> str:
     return (_request_model.get() or fallback or "").strip()
+
+
+@contextmanager
+def bind_model_substitution(allowed: bool) -> Iterator[bool]:
+    """Bind whether provider-level model substitution is permitted for this call."""
+    token = _allow_model_substitute.set(bool(allowed))
+    try:
+        yield bool(allowed)
+    finally:
+        _allow_model_substitute.reset(token)
+
+
+def model_substitution_allowed(default: bool = True) -> bool:
+    val = _allow_model_substitute.get()
+    return default if val is None else bool(val)
 
 
 def resolve_model_source(settings: Mapping[str, Any] | None, assignment: Any = None) -> str:

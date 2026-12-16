@@ -43,7 +43,7 @@
 
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
-**[最新リリース](https://github.com/zhouxiaoka/autoclip/releases/latest)**。バージョンは `autoclip --version` の表示です。デスクトップ・CLI・MCP を同時更新。自動制作、字幕のページ分割、人物構図、長尺キューの修正は [変更履歴](../../CHANGELOG.md) を参照し、旧版から更新してください。
+**[最新リリース](https://github.com/zhouxiaoka/autoclip/releases/latest)**。バージョンは `autoclip --version` の表示です。デスクトップ・CLI・MCP を同時更新。自動制作、字幕のページ分割、人物構図、長尺キューの修正は [変更履歴](../CHANGELOG.md) を参照し、旧版から更新してください。
 
 ## 実際の完成クリップ
 
@@ -229,7 +229,7 @@
 3. **リンクと投稿先を選ぶ。** 字幕付きの対談やポッドキャストで試し、縦型レイアウトを選択。字幕がなければ設定で Whisper / SenseVoice を準備、またはクラウド文字起こしを設定。
 4. **確認して保存。** 字幕・構図・内容の完全性を確認し、投稿パックを保存または接続済みアカウントへ投稿。必要に応じて追加候補を生成。
 
-Intel Mac / Linux は Docker または CLI を利用できます。**macOS（Apple Silicon）**は Apple Developer ID で署名・Apple 公証済みのため、Applications にドラッグしてそのままダブルクリックで起動できます。**Windows x64** インストーラーは現在未署名のため（[#119](https://github.com/zhouxiaoka/autoclip/issues/119)）、Windows SmartScreen（**詳細情報 → 実行**）やセキュリティソフトが警告を出す場合があります。公開 GitHub Actions（`Desktop Build`）でビルドされており、Release 添付の `build-provenance.json` で SHA-256 を検証できます（[コード署名ポリシー](../../CODE_SIGNING.md)）。必要環境・初回起動・検証範囲は [インストールガイド](../USER_INSTALLATION_GUIDE.en.md) と [最新 Release](https://github.com/zhouxiaoka/autoclip/releases/latest) を参照。
+Intel Mac / Linux は Docker または CLI を利用できます。**macOS（Apple Silicon）**は Apple Developer ID で署名・Apple 公証済みのため、Applications にドラッグしてそのままダブルクリックで起動できます。**Windows x64** インストーラーは現在未署名のため（[#119](https://github.com/zhouxiaoka/autoclip/issues/119)）、Windows SmartScreen（**詳細情報 → 実行**）やセキュリティソフトが警告を出す場合があります。公開 GitHub Actions（`Desktop Build`）でビルドされており、Release 添付の `build-provenance.json` で SHA-256 を検証できます（[コード署名ポリシー](../CODE_SIGNING.md)）。必要環境・初回起動・検証範囲は [インストールガイド](../USER_INSTALLATION_GUIDE.en.md) と [最新 Release](https://github.com/zhouxiaoka/autoclip/releases/latest) を参照。
 
 [インストールガイド](../USER_INSTALLATION_GUIDE.en.md) · [トラブルシュート](../FAQ.en.md)
 
@@ -421,9 +421,9 @@ AutoClip の開発・CI セキュリティ・ドキュメント・多言語ロ�
 | インストールと初回 | [インストール](../USER_INSTALLATION_GUIDE.en.md) |
 | 自前運用と自動化 | [Docker](../DOCKER.en.md) · [CLI / MCP](../CLI_AND_MCP.md)（中国語） · [Agent skill](../../skills/autoclip/SKILL.md)（中国語） · [OpenCode](../OPENCODE.en.md) |
 | モデルと障害 | [モデル設定](../MULTI_LLM_PROVIDER_GUIDE.md)（中国語） · [FAQ](../FAQ.en.md) |
-| 版・ロードマップ・プライバシー | [更新履歴](../../CHANGELOG.md) · [ロードマップ](../ROADMAP.md)（中国語） · [コミュニティ掲示板](../COMMUNITY_BOARD.md)（中国語） · [プライバシー](../PRIVACY.en.md) |
+| 版・ロードマップ・プライバシー | [更新履歴](../CHANGELOG.md) · [ロードマップ](../ROADMAP.md)（中国語） · [コミュニティ掲示板](../COMMUNITY_BOARD.md)（中国語） · [プライバシー](../PRIVACY.en.md) |
 | 研究 | [研究ノート #1](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |
-| 開発と翻訳 | [貢献](../../CONTRIBUTING.md)（中国語） · [翻訳の管理](../i18n.md)（中国語） |
+| 開発と翻訳 | [貢献](../../.github/CONTRIBUTING.md)（中国語） · [翻訳の管理](../i18n.md)（中国語） |
 
 ## 参加する
 

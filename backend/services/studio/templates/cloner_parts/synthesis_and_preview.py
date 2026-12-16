@@ -275,6 +275,10 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
     return Math.max(1, mctx.measureText(text).width);
   }}
 
+{LAYER_JS}
+
+{CAPTION_JS}
+
   window.setData = function (fill) {{ state = fill || {{}}; }};
 
   window.renderFrame = function (tSeconds) {{
@@ -301,7 +305,30 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
     // Optional top header in face-safe zone
     var lines = (state.title_lines || []).filter(Boolean);
     var topText = (lines[0] || state.kicker || '').trim();
-    {LAYER_JS}
+    var layerLayout = renderStyleLayers({{
+      CFG: CFG,
+      state: state,
+      t: t,
+      W: W,
+      H: H,
+      isLandscape: isLandscape,
+      fScale: fScale,
+      lines: lines,
+      topText: topText,
+      parts: parts,
+      mctx: mctx,
+      esc: esc,
+    }});
+    var hasTitle = layerLayout.hasTitle;
+    var alignCaption = layerLayout.alignCaption;
+    var anchorY = layerLayout.anchorY;
+    fScale = layerLayout.fScale;
+    var hold = layerLayout.hold;
+    var protectedY = layerLayout.protectedY;
+    var safeTop = layerLayout.safeTop;
+    var occupied = layerLayout.occupied;
+    var headerBand = layerLayout.headerBand;
+    topText = layerLayout.topText;
     if (!hasTitle && topText && CFG.headerStyle !== 'none') {{
       var headerY = 0;
       if (protectedY) {{
@@ -340,7 +367,26 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
       parts.push('</g>');
     }}
 
-{CAPTION_JS}  }};
+    return renderStyleCaption({{
+      CFG: CFG,
+      state: state,
+      root: root,
+      t: t,
+      lang: lang,
+      accent: accent,
+      fScale: fScale,
+      W: W,
+      H: H,
+      parts: parts,
+      esc: esc,
+      M: M,
+      measureW: measureW,
+      alignCaption: alignCaption,
+      anchorY: anchorY,
+      hold: hold,
+      occupied: occupied,
+    }});
+  }};
 
   window.occupiedRects = function () {{ return []; }};
 }})();
@@ -404,7 +450,8 @@ def _probe_duration(video_path: Path) -> float:
         ).strip()
         val = float(out)
         return val if val > 0 else 10.0
-    except Exception:
+    except Exception as exc:
+        cl.logger.debug('Probe duration fallback to 10.0s for %s (%s: %s)', video_path, type(exc).__name__, exc)
         return 10.0
 
 
@@ -492,7 +539,16 @@ def render_clone_preview(
             html_template=template_id, features={'pkg_templates_v1': True},
         )
         if res.get('template') != template_id:
-            raise UserFacingError(f'试渲染未命中目标模板（{res.get("template_render")}）')
+            tr = res.get('template_render')
+            reason = ''
+            if isinstance(tr, dict):
+                reason = str(tr.get('downgrade_reason') or tr.get('failure_reason') or '')
+            if reason == 'missing_runtime' or 'missing_runtime' in str(tr or ''):
+                raise UserFacingError(
+                    '本机缺少 HTML 模板试渲染运行环境（Chromium），请先在设置中安装或修复预览组件后重试',
+                    code='preview_missing_runtime',
+                )
+            raise UserFacingError(f'试渲染未命中目标模板（{tr}）', code='preview_downgraded')
         rendered = pdir / 'output' / 'studio' / f'{template_id}_{lang}.mp4'
 
     prev_dir = template_dir / 'preview'
@@ -507,20 +563,35 @@ def render_clone_preview(
     webm_tmp = prev_dir / f'.preview{suffix}.{token}.webm'
     poster_tmp = prev_dir / f'.poster{suffix}.{token}.webp'
     vf = 'scale=270:480:force_original_aspect_ratio=increase,crop=270:480,fps=24,format=yuv420p'
+    webm_out: Path | None = None
+    poster_out: Path | None = None
     try:
-        cl.subprocess.run([ff, '-y', '-hide_banner', '-loglevel', 'error', '-i', str(rendered), '-an', '-vf', vf,
-                           '-c:v', 'libx264', '-preset', 'fast', '-crf', '28', '-movflags', '+faststart', str(mp4_tmp)], check=True)
-        cl._replace_with_retry(mp4_tmp, mp4)
-        cl.subprocess.run([ff, '-y', '-hide_banner', '-loglevel', 'error', '-i', str(rendered), '-an', '-vf', vf,
-                           '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '40', '-deadline', 'realtime', '-cpu-used', '6', str(webm_tmp)], check=True)
-        cl._replace_with_retry(webm_tmp, webm)
-        cl.subprocess.run([ff, '-y', '-hide_banner', '-loglevel', 'error', '-ss', '1.8', '-i', str(rendered), '-vframes', '1',
-                           '-vf', 'scale=270:480', '-c:v', 'libwebp', '-quality', '80', str(poster_tmp)], check=True)
-        cl._replace_with_retry(poster_tmp, poster)
+        try:
+            cl.subprocess.run([ff, '-y', '-hide_banner', '-loglevel', 'error', '-i', str(rendered), '-an', '-vf', vf,
+                               '-c:v', 'libx264', '-preset', 'fast', '-crf', '28', '-movflags', '+faststart', str(mp4_tmp)], check=True)
+            cl._replace_with_retry(mp4_tmp, mp4)
+        except (cl.subprocess.CalledProcessError, OSError) as exc:
+            raise UserFacingError('预览视频编码失败，请检查本机 ffmpeg 环境后重试', code='preview_encode_failed') from exc
+
+        try:
+            cl.subprocess.run([ff, '-y', '-hide_banner', '-loglevel', 'error', '-i', str(rendered), '-an', '-vf', vf,
+                               '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '40', '-deadline', 'realtime', '-cpu-used', '6', str(webm_tmp)], check=True)
+            cl._replace_with_retry(webm_tmp, webm)
+            webm_out = webm
+        except (cl.subprocess.CalledProcessError, OSError) as exc:
+            cl.logger.warning('Optional webm preview encode failed for %s (%s): %s', template_id, lang, exc)
+
+        try:
+            cl.subprocess.run([ff, '-y', '-hide_banner', '-loglevel', 'error', '-ss', '1.8', '-i', str(rendered), '-vframes', '1',
+                               '-vf', 'scale=270:480', '-c:v', 'libwebp', '-quality', '80', str(poster_tmp)], check=True)
+            cl._replace_with_retry(poster_tmp, poster)
+            poster_out = poster
+        except (cl.subprocess.CalledProcessError, OSError) as exc:
+            cl.logger.warning('Optional webp poster encode failed for %s (%s): %s', template_id, lang, exc)
     finally:
         for tmp_file in (mp4_tmp, webm_tmp, poster_tmp):
             tmp_file.unlink(missing_ok=True)
-    return {'mp4': mp4, 'webm': webm, 'poster': poster}
+    return {'mp4': mp4, 'webm': webm_out, 'poster': poster_out}
 
 
 def pack_template_archive(

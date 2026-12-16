@@ -44,11 +44,11 @@ CARGO_TOML = ROOT / "src-tauri" / "Cargo.toml"
 CARGO_LOCK = ROOT / "src-tauri" / "Cargo.lock"
 PYPROJECT = ROOT / "pyproject.toml"
 SERVER_JSON = ROOT / "server.json"
-MCPB_MANIFEST = ROOT / "mcpb" / "manifest.json"
-MCPB_PYPROJECT = ROOT / "mcpb" / "pyproject.toml"
+MCPB_MANIFEST = ROOT / "packaging" / "mcpb" / "manifest.json"
+MCPB_PYPROJECT = ROOT / "packaging" / "mcpb" / "pyproject.toml"
 DESKTOP_CONFIG = ROOT / "backend" / "core" / "desktop_config.py"
 PACKAGE_INIT = ROOT / "backend" / "__init__.py"
-CHANGELOG = ROOT / "CHANGELOG.md"
+CHANGELOG = ROOT / "docs" / "CHANGELOG.md"
 
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 LOCK_VERSION = re.compile(r'(^name = "autoclip-desktop"\nversion = ")[^"]+("$)', re.MULTILINE)

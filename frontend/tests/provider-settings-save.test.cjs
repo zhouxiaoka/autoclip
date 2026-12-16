@@ -28,6 +28,7 @@ function settingsHook(initial, transport, requireCloudTranscription = false, gui
     '../../i18n': { t: text => text },
     '../studio/api': { errorText: () => 'redacted' },
     '../studio/settingsReturn': { notifySettingsSaved },
+    '../../analytics/events': { trackProviderConnectionSaved() {} },
     '../../analytics/experience': {
       beginExperience: () => () => {},
       beginDebouncedEditDiscovery: () => () => {},

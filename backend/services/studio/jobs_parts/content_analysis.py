@@ -452,7 +452,9 @@ def _content_drafts(project_id, plan, video, platforms=()):
                                          auto_frame_review=can_frame_review,
                                          selection_log=selection)
                 return (drafts, [], {'selection': selection}) if selection else drafts
-            except (PipelineFailure, ModelResponseInvalid) as error:
+            except (PipelineFailure, ModelResponseInvalid, UserFacingError) as error:
+                if isinstance(error, UserFacingError) and not _should_rescue_subtitle_analyze_with_local_quick_cut(error):
+                    raise
                 if _j._can_fallback_subtitle_to_visual(error, plan, video):
                     logger.info(
                         'Gameplay commentary subtitle failure (%s) on %s; falling back to visual highlight analysis',
@@ -476,7 +478,7 @@ def _content_drafts(project_id, plan, video, platforms=()):
         if route == 'subtitle' or prefs.goal == 'content':
           try:
             clips = _j.run_content(project_id, video, min_sec, label) if min_sec else _j.run_content(project_id, video)
-          except ContentPipelineFailure as error:
+          except (ContentPipelineFailure, UserFacingError) as error:
             if _should_rescue_subtitle_analyze_with_local_quick_cut(error):
                 source_duration = float(_j.intelligence._probe(video).get('duration') or 0)
                 rescued = _salvage_srt_local_quick_cut_drafts(

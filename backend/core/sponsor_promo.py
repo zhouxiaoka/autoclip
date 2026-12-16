@@ -40,7 +40,7 @@ SPONSOR_KEYS = frozenset({
 })
 SPONSOR_KEYS_V3 = SPONSOR_KEYS | frozenset({"starts_at", "ends_at"})
 DYNAMIC_PROVIDER_KEYS = frozenset({
-    "id", "name", "base_url", "register_url", "docs_url",
+    "id", "name", "base_url", "register_url", "topup_url", "docs_url",
     "placeholder", "capabilities", "hint", "offer", "candidates", "icon_url", "group", "locales",
 })
 DYNAMIC_CAPABILITIES = frozenset({"language", "vision", "image", "video", "asr"})
@@ -50,10 +50,16 @@ MAX_DYNAMIC_PROVIDERS = 16
 _DYNAMIC_ID_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
 _LOCALE_CODE_RE = re.compile(r"^[a-z]{2,3}$")
 _RESERVED_DYNAMIC_IDS = frozenset({"other", "compatible", "custom", "local", "default", "system"})
-BUNDLED_CHOICES = ("apimart", "other")
-BUNDLED_DEFAULT = "apimart"
+def _load_policy():
+    from backend.core.provider_presets import get_sponsor_policy
+    return get_sponsor_policy()
+
+
+_POLICY = _load_policy()
+BUNDLED_CHOICES = (*_POLICY.bundled_active, "other")
+BUNDLED_DEFAULT = _POLICY.bundled_default
 # Status notices may name a built-in provider that is no longer promoted.
-NOTICE_PROVIDER_IDS = frozenset({"api88", "infistar", "apimart", "cometapi", "novita", "poyo"})
+NOTICE_PROVIDER_IDS = frozenset(_POLICY.notice_provider_ids)
 _MAX_NOTICE = 240
 _CLOCK_SKEW = timedelta(minutes=5)
 
@@ -95,15 +101,9 @@ def notice_provider_ids() -> set[str]:
     return {item for item in NOTICE_PROVIDER_IDS if get_provider(item)}
 
 
-# Register hosts this package already trusts. Independent of whether the
-# bundled catalog currently promotes the provider. A signature cannot add one.
-_TRUSTED_REGISTER_HOSTS = {
-    "api88": "88api.ai",
-    "infistar": "www.infistar.cc",
-    "cometapi": "www.cometapi.com",
-    "novita": "novita.ai",
-    "poyo": "poyo.ai",
-}
+# Register hosts this package already trusts, sourced from provider_presets.json.
+# Independent of whether the bundled catalog currently promotes the provider. A signature cannot add one.
+_TRUSTED_REGISTER_HOSTS = dict(_POLICY.trusted_register_hosts)
 
 
 def builtin_sponsor_hosts() -> dict[str, str]:
@@ -294,6 +294,11 @@ def _providers(rows: Any) -> Optional[list[dict[str, Any]]]:
         base_url = _public_https_url(row.get("base_url"), allow_query=False)
         register_url = _public_https_url(row.get("register_url"), allow_query=True)
         docs_url = _public_https_url(row.get("docs_url"), allow_query=True)
+        topup_url: Optional[str] = None
+        if "topup_url" in row and row["topup_url"] is not None:
+            topup_url = _public_https_url(row["topup_url"], allow_query=True)
+            if topup_url is None:
+                return None
         if not name or not base_url or not register_url or not docs_url:
             return None
         if base_url.rstrip("/").lower().endswith("/chat/completions"):
@@ -363,6 +368,8 @@ def _providers(rows: Any) -> Optional[list[dict[str, Any]]]:
         }
         if hint:
             item["hint"] = hint
+        if topup_url:
+            item["topup_url"] = topup_url
         if offer:
             item["offer"] = offer
         if icon_url:

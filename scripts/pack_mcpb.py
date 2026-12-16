@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate mcpb/ and pack dist/autoclip-mcp.mcpb. Does not publish to Smithery."""
+"""Validate packaging/mcpb/ and pack dist/autoclip-mcp.mcpb. Does not publish to Smithery."""
 from __future__ import annotations
 
 import argparse
@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BUNDLE = ROOT / "mcpb"
+BUNDLE = ROOT / "packaging" / "mcpb"
 DEFAULT_OUT = ROOT / "dist" / "autoclip-mcp.mcpb"
 MCPB_PACKAGE = "@anthropic-ai/mcpb@2.1.2"
 PUBLISH_COMMAND = (

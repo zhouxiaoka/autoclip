@@ -19,7 +19,7 @@ reviews:
   path_filters:
     - "!README.md"
     - "!docs/**"
-    - "!CHANGELOG.md"
+    - "!docs/CHANGELOG.md"
     - "!frontend/src/i18n/locales/**"
     - "!package-lock.json"
     - "!frontend/package-lock.json"

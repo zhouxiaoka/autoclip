@@ -261,13 +261,13 @@ claude mcp add autoclip -- /path/to/autoclip/venv/bin/autoclip mcp
 **Agent skill**：`skills/autoclip/SKILL.md` 教 agent 何时用哪个工具、参数怎么选、结果怎么呈现、切片为 0 怎么办。
 复制到 `~/.cursor/skills/autoclip/`、`~/.claude/skills/autoclip/` 或 `~/.config/opencode/skills/autoclip/` 即生效。
 
-也可以按插件安装，这样 skill 和 MCP server 会一起注册：仓库根目录的 [插件市场清单](../.agents/plugins/marketplace.json) 包含 `autoclip` 与 `template-cloner` 技能，以及 [`.mcp.json`](../.mcp.json) 里用 `uvx autoclip-mcp` 启动的 stdio server。`AUTOCLIP_API_KEY` 只从环境变量转发，不写进文件；桌面应用已经保存模型密钥或使用零 Key 分离出片时可以不设。Codex：`codex plugin marketplace add zhouxiaoka/autoclip`，再执行 `codex plugin add autoclip@autoclip`。首次 `uvx` 可能超过默认 10 秒，清单里的 `startup_timeout_sec` 为 120。Claude Code：`/plugin marketplace add zhouxiaoka/autoclip`，然后安装 `autoclip` 插件。
+也可以按插件安装，这样 skill 和 MCP server 会一起注册：仓库根目录的 [Claude Code 插件清单](../.claude-plugin/plugin.json) 包含 `autoclip` 与 `template-cloner` 技能，以及 [`.mcp.json`](../.mcp.json) 里用 `uvx autoclip-mcp` 启动的 stdio server。`AUTOCLIP_API_KEY` 只从环境变量转发，不写进文件；桌面应用已经保存模型密钥或使用零 Key 分离出片时可以不设。Claude Code：`/plugin marketplace add zhouxiaoka/autoclip`，然后安装 `autoclip` 插件。
 
 ### MCPB（Smithery 本地 stdio）
 
 MCPB（MCP Bundle）是带 `manifest.json` 的 ZIP，扩展名 `.mcpb`。Official MCP Registry 上的 `io.github.zhouxiaoka/autoclip-mcp` 仍走 PyPI 和 `uvx autoclip-mcp`。Smithery 的本地 stdio 列表要另外上传一个 `.mcpb`。
 
-`mcpb/` 是薄封装，不把 `backend/` 打进包。`mcpb/pyproject.toml` 依赖已发布的 `autoclip-mcp`（当前 pin 与仓库根 `pyproject.toml` 的版本一致），`mcpb/src/server.py` 只转调 `backend.mcp_server:main`。宿主用 UV 安装这个 PyPI 包。安装后的 server 需要 PATH 里有 `uv`、`ffmpeg`、`ffprobe`。Python 3.10+ 由 UV 准备。
+`packaging/mcpb/` 是薄封装，不把 `backend/` 打进包。`packaging/mcpb/pyproject.toml` 依赖已发布的 `autoclip-mcp`（当前 pin 与仓库根 `pyproject.toml` 的版本一致），`packaging/mcpb/src/server.py` 只转调 `backend.mcp_server:main`。宿主用 UV 安装这个 PyPI 包。安装后的 server 需要 PATH 里有 `uv`、`ffmpeg`、`ffprobe`。Python 3.10+ 由 UV 准备。
 
 可选的模型密钥在清单 `user_config.api_key` 里，类型是敏感字符串，不是必填，映射到环境变量 `AUTOCLIP_API_KEY`。桌面应用已经保存过密钥时留空。空白或尚未替换的 `${user_config...}` 会在入口丢掉，不会覆盖桌面设置。
 
@@ -334,7 +334,7 @@ Docker / CLI 环境变量同样可用：`LLM_PROVIDER=ollama LLM_MODEL=qwen2.5:7
 
 ## 5. Cursor / Claude Code / Codex 开箱即用配方
 
-- **Cursor 一键安装 MCP**：[点击一键添加到 Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=autoclip&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJhdXRvY2xpcC1tY3AiXX0=)，仓库内置 `.cursor/rules/autoclip.mdc` 规则。
+- **Cursor 一键安装 MCP**：[点击一键添加到 Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=autoclip&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJhdXRvY2xpcC1tY3AiXX0=)。
 - **内置 MCP Prompts**（安装后在 Claude Code / Cursor / Codex / Antigravity 里可直接调用）：
   - `clip_obs_gaming_highlights`：`list_recordings` 扫描昨晚 OBS 录屏 → `start_quick_output(goal="highlight", replay_source="obs", max_clips=5, portrait_layout="crop", template="street")` 一句话导出 5 条高光竖屏 Shorts（超长录屏支持 `start_sec` / `end_sec` 窗口）
   - `clip_podcast_to_shorts`：播客/访谈链接一键出多平台发布包

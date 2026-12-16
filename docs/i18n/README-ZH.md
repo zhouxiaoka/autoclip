@@ -290,7 +290,7 @@
 
 > **第一次上手？** 直接看 **[2 分钟桌面版图文动图指南 →](../QUICKSTART.md)**（含安装防拦截、复制 Key 自动填入与出片操作动图，无需付费代配置）。
 
-> 安装包均在公开 GitHub Actions（`Desktop Build`）构建，支持通过 `build-provenance.json` 校验 SHA-256。**macOS（Apple Silicon）**已通过 Apple Developer ID 签名与 Apple 公证，拖入「应用程序」后可直接双击打开；**Windows x64** 目前尚未签名，若弹出 SmartScreen 请点**更多信息 → 仍要运行**。详见 **[代码签名与校验说明](../../CODE_SIGNING.md)**（Windows 签名进度见 [#119](https://github.com/zhouxiaoka/autoclip/issues/119)）。
+> 安装包均在公开 GitHub Actions（`Desktop Build`）构建，支持通过 `build-provenance.json` 校验 SHA-256。**macOS（Apple Silicon）**已通过 Apple Developer ID 签名与 Apple 公证，拖入「应用程序」后可直接双击打开；**Windows x64** 目前尚未签名，若弹出 SmartScreen 请点**更多信息 → 仍要运行**。详见 **[代码签名与校验说明](../CODE_SIGNING.md)**（Windows 签名进度见 [#119](https://github.com/zhouxiaoka/autoclip/issues/119)）。
 
 ### 2. CLI 与 MCP（Claude Code、Codex、OpenCode 与脚本）
 
@@ -508,9 +508,9 @@ docker compose up -d --build
 | 安装与首次出片 | **[2 分钟动图快速上手](../QUICKSTART.md)** · [安装指南](../USER_INSTALLATION_GUIDE.md) |
 | 自部署与 Agent | [Docker](../DOCKER.md) · [CLI 与 MCP](../CLI_AND_MCP.md) · [Agent Skill](../../skills/autoclip/SKILL.md) · [OpenCode](../OPENCODE.md) |
 | 模型与排错 | [多模型配置](../MULTI_LLM_PROVIDER_GUIDE.md) · [常见问题](../FAQ.md) |
-| 版本与隐私 | [更新日志](../../CHANGELOG.md) · [路线图](../ROADMAP.md) · [社区看板](../COMMUNITY_BOARD.md) · [隐私说明](../PRIVACY.md) |
+| 版本与隐私 | [更新日志](../CHANGELOG.md) · [路线图](../ROADMAP.md) · [社区看板](../COMMUNITY_BOARD.md) · [隐私说明](../PRIVACY.md) |
 | 专题研究 | [什么决定播放量](../research/2026-10-what-drives-views/article-zh.md) · [English](../research/2026-10-what-drives-views/article-en.md) |
-| 参与贡献与翻译 | [贡献指南](../../CONTRIBUTING.md) · [多语言说明](../i18n.md) |
+| 参与贡献与翻译 | [贡献指南](../../.github/CONTRIBUTING.md) · [多语言说明](../i18n.md) |
 
 ## 参与贡献
 
