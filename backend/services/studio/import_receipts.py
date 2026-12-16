@@ -90,9 +90,11 @@ def connect(path: Path):
             raise sqlite3.DatabaseError('existing receipt ledger is empty')
     finally:
         os.close(fd)
-    conn = sqlite3.connect(path, timeout=5)
+    from backend.core.sqlite_pragma import configure_sqlite_connection
+
+    conn = sqlite3.connect(path, timeout=15)
     try:
-        conn.execute('PRAGMA synchronous=FULL')
+        configure_sqlite_connection(conn, busy_timeout_ms=15000, wal=False, synchronous='FULL')
         marker = conn.execute('PRAGMA application_id').fetchone()[0]
         version = conn.execute('PRAGMA user_version').fetchone()[0]
         tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}

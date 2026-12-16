@@ -567,26 +567,41 @@ def render_clone_preview(
     poster_out: Path | None = None
     try:
         try:
-            cl.subprocess.run([ff, '-y', '-hide_banner', '-loglevel', 'error', '-i', str(rendered), '-an', '-vf', vf,
-                               '-c:v', 'libx264', '-preset', 'fast', '-crf', '28', '-movflags', '+faststart', str(mp4_tmp)], check=True)
+            cl.subprocess.run(
+                [ff, '-nostdin', '-y', '-hide_banner', '-loglevel', 'error', '-i', str(rendered), '-an', '-vf', vf,
+                 '-c:v', 'libx264', '-preset', 'fast', '-crf', '28', '-movflags', '+faststart', str(mp4_tmp)],
+                check=True,
+                stdin=cl.subprocess.DEVNULL,
+                timeout=120,
+            )
             cl._replace_with_retry(mp4_tmp, mp4)
         except (cl.subprocess.CalledProcessError, OSError) as exc:
             raise UserFacingError('预览视频编码失败，请检查本机 ffmpeg 环境后重试', code='preview_encode_failed') from exc
 
         try:
-            cl.subprocess.run([ff, '-y', '-hide_banner', '-loglevel', 'error', '-i', str(rendered), '-an', '-vf', vf,
-                               '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '40', '-deadline', 'realtime', '-cpu-used', '6', str(webm_tmp)], check=True)
+            cl.subprocess.run(
+                [ff, '-nostdin', '-y', '-hide_banner', '-loglevel', 'error', '-i', str(rendered), '-an', '-vf', vf,
+                 '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '40', '-deadline', 'realtime', '-cpu-used', '6', str(webm_tmp)],
+                check=True,
+                stdin=cl.subprocess.DEVNULL,
+                timeout=120,
+            )
             cl._replace_with_retry(webm_tmp, webm)
             webm_out = webm
-        except (cl.subprocess.CalledProcessError, OSError) as exc:
+        except (cl.subprocess.CalledProcessError, cl.subprocess.TimeoutExpired, OSError) as exc:
             cl.logger.warning('Optional webm preview encode failed for %s (%s): %s', template_id, lang, exc)
 
         try:
-            cl.subprocess.run([ff, '-y', '-hide_banner', '-loglevel', 'error', '-ss', '1.8', '-i', str(rendered), '-vframes', '1',
-                               '-vf', 'scale=270:480', '-c:v', 'libwebp', '-quality', '80', str(poster_tmp)], check=True)
+            cl.subprocess.run(
+                [ff, '-nostdin', '-y', '-hide_banner', '-loglevel', 'error', '-ss', '1.8', '-i', str(rendered), '-vframes', '1',
+                 '-vf', 'scale=270:480', '-c:v', 'libwebp', '-quality', '80', str(poster_tmp)],
+                check=True,
+                stdin=cl.subprocess.DEVNULL,
+                timeout=30,
+            )
             cl._replace_with_retry(poster_tmp, poster)
             poster_out = poster
-        except (cl.subprocess.CalledProcessError, OSError) as exc:
+        except (cl.subprocess.CalledProcessError, cl.subprocess.TimeoutExpired, OSError) as exc:
             cl.logger.warning('Optional webp poster encode failed for %s (%s): %s', template_id, lang, exc)
     finally:
         for tmp_file in (mp4_tmp, webm_tmp, poster_tmp):
