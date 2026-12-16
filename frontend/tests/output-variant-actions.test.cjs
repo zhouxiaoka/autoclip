@@ -34,12 +34,15 @@ test('completed videos with a confirmed outro show a visible shortcut to the out
     './subtitleState': {},
     './failureAction': {},
   })
-  const render = (outroApplied, status = 'completed') => renderToStaticMarkup(h(Card, {
+  const render = (outroApplied, status = 'completed', motion = {}) => renderToStaticMarkup(h(Card, {
     projectId: 'project',
     variant: { strategy_id: 'youtube_shorts', status, branding: { outro_enabled: true }, render_job_id: 'job' },
-    job: { status, brand_outro: true, result: { duration: 30, outro_applied: outroApplied } },
+    job: { status, brand_outro: true, result: { duration: 30, outro_applied: outroApplied, ...motion } },
   }))
 
+  const motion = { motion_intervals: [[1.4, 3.8]], motion_director_status: 'applied' }
+  assert.match(render(false, 'completed', motion), /▶ 1–4/)
+  assert.doesNotMatch(render(false, 'completed', { ...motion, motion_director_status: 'quiet' }), /▶/)
   assert.match(render(true), /<p[^>]*>包含 Made with AutoClip 片尾.*<a href="\/settings\?section=outro">设置<\/a><\/p>/)
   assert.doesNotMatch(render(false), /section=outro/)
   assert.doesNotMatch(render(undefined), /section=outro/)

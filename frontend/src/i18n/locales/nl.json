@@ -1,6 +1,6 @@
 {
-  "motion.beta.hint": "Voegt 3D-uitleg toe bij export. Stuurt beelden en ondertitels naar het ingestelde visiemodel. Mogelijk zijn er kosten. Bij fouten blijft de sjabloon behouden.",
-  "motion.beta.applied": "Illustraties toegevoegd",
+  "motion.beta.hint": "Voegt bij export 3D-uitleg toe of zoomt in op details. Stuurt beelden en ondertitels naar het ingestelde visiemodel. Mogelijk zijn er kosten. Bij fouten blijft de sjabloon behouden.",
+  "motion.beta.applied": "Animatie toegevoegd",
   "motion.beta.quiet": "Origineel beeld behouden",
   "motion.beta.fallback": "Originele sjabloon gebruikt",
   "发布文案": "Berichttekst",

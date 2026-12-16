@@ -43,6 +43,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
   const post = variant.post
   const [feedbackMode, setFeedbackMode] = useState<'post_download' | 'card_dislike' | 'star_prompt' | null>(null)
   const [feedbackSent, setFeedbackSent] = useState(false)
+  const videoRef = useRef<HTMLVideoElement>(null)
   const playedRef = useRef(false)
   const packaging = draft?.packaging
   const analytics = outputAnalytics(variant, draft, job, recommendation)
@@ -76,7 +77,7 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
     setFeedbackMode(prev => (prev === 'card_dislike' ? null : 'card_dislike'))
   }
   return <article className="ac-card studio-output-card" aria-label={title}>
-    <div className="studio-variant-thumb" title={productionDetails}>{completed && variant.render_job_id ? <video className="studio-variant-video" aria-label={t('播放成片')} onPlay={() => { if (!playedRef.current) { playedRef.current = true; trackOutputPlayed(projectId, analytics) } onViewed?.() }} controls preload="metadata" poster={variant.cover ? studioApi.variantCover(projectId, variant.id) : exportPoster(projectId, job)} src={studioApi.video(projectId, variant.render_job_id)}/> : <div className="ac-variant-skel-wrap" aria-hidden="true" />}<span className="ac-tag ac-tag--tl">{(() => { const lbl = variant.strategy_id && variant.strategy_id !== 'original' ? platformLabel(variant.strategy_id) : ''; return !lbl || lbl === t('所选平台') ? aspect : lbl })()}</span>{duration > 0 && <span className="ac-tag ac-tag--br">{fmtDuration(duration)}</span>}{!completed && <span className="ac-tag studio-output-progress" role="status">{failed ? t('生成失败') : onDemand ? t('备选片段 · 需要时再生成') : variant.status === 'preparing' ? t('正在准备取景与包装') : job?.status === 'running' ? t('正在生成') : t('排队生成中')}</span>}</div>
+    <div className="studio-variant-thumb" title={productionDetails}>{completed && variant.render_job_id ? <video className="studio-variant-video" ref={videoRef} aria-label={t('播放成片')} onPlay={() => { if (!playedRef.current) { playedRef.current = true; trackOutputPlayed(projectId, analytics) } onViewed?.() }} controls preload="metadata" poster={variant.cover ? studioApi.variantCover(projectId, variant.id) : exportPoster(projectId, job)} src={studioApi.video(projectId, variant.render_job_id)}/> : <div className="ac-variant-skel-wrap" aria-hidden="true" />}<span className="ac-tag ac-tag--tl">{(() => { const lbl = variant.strategy_id && variant.strategy_id !== 'original' ? platformLabel(variant.strategy_id) : ''; return !lbl || lbl === t('所选平台') ? aspect : lbl })()}</span>{duration > 0 && <span className="ac-tag ac-tag--br">{fmtDuration(duration)}</span>}{!completed && <span className="ac-tag studio-output-progress" role="status">{failed ? t('生成失败') : onDemand ? t('备选片段 · 需要时再生成') : variant.status === 'preparing' ? t('正在准备取景与包装') : job?.status === 'running' ? t('正在生成') : t('排队生成中')}</span>}</div>
     <div className="ac-card-body">
       <h2 className="ac-card-title">{title}</h2>
       {metaLine && <p className="studio-result-meta">{metaLine}</p>}
@@ -86,7 +87,15 @@ export default function OutputVariantCard({ projectId, variant, draft, job, onRe
       </p>}
       {draft?.fallback_origin === 'local_quick_cut' && <p className="studio-output-hint">{t('快速保底成片 · 可编辑导出')}</p>}
       {variant.trimmed_to_sec && <p className="studio-output-hint">{t('平台上限 {{seconds}} 秒，已在句子结束处截断', { seconds: variant.trimmed_to_sec })}</p>}
-      {job?.result?.motion_director_status && <p className="studio-output-hint">AutoMotion · {t('motion.beta.' + job.result.motion_director_status)}</p>}
+      {job?.result?.motion_director_status && <p className="studio-output-hint">AutoMotion · {t('motion.beta.' + job.result.motion_director_status)}
+        {completed && job.result.motion_director_status === 'applied' && job.result.motion_intervals?.map(([start, end]) =>
+          <button type="button" className="ac-link" key={start} onClick={() => {
+            const player = videoRef.current
+            if (!player) return
+            player.currentTime = Math.max(0, start - 0.25)
+            void player.play().catch(() => { /* Native controls remain available. */ })
+          }}>▶ {fmtDuration(Math.floor(start))}–{fmtDuration(Math.ceil(end))}</button>)}
+      </p>}
       {packagingHint && <p className="studio-output-hint">{packagingHint}</p>}
       {failed && <p className="studio-output-hint studio-error">{(() => { const step = failureStep('render', null, variant.error_code); const text = readableFailure(variant.error || job?.error, variant.error_code); return step ? `${t(step)}：${t(text)}` : t(text) })()}</p>}
       {failed && billable && <p className="studio-billing">{t(BILLING_GUIDANCE)}</p>}

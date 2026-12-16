@@ -1,6 +1,6 @@
 {
-  "motion.beta.hint": "Aggiunge grafica 3D in esportazione. Invia fotogrammi e sottotitoli al modello visivo configurato. Possibili costi. In caso di errore mantiene il modello grafico.",
-  "motion.beta.applied": "Grafica aggiunta",
+  "motion.beta.hint": "Aggiunge grafica 3D o ingrandisce i dettagli in esportazione. Invia fotogrammi e sottotitoli al modello visivo configurato. Possibili costi. In caso di errore mantiene il modello grafico.",
+  "motion.beta.applied": "Animazione aggiunta",
   "motion.beta.quiet": "Video originale mantenuto",
   "motion.beta.fallback": "Modello originale utilizzato",
   "发布文案": "Testo del post",

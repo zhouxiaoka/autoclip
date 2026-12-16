@@ -1,6 +1,6 @@
 {
-  "motion.beta.hint": "Ajoute des schémas 3D à l’export. Des images et sous-titres sont envoyés au modèle de vision configuré. Frais possibles. Modèle graphique conservé en cas d’échec.",
-  "motion.beta.applied": "Schémas ajoutés",
+  "motion.beta.hint": "Ajoute des schémas 3D ou zoome sur les détails à l’export. Des images et sous-titres sont envoyés au modèle de vision configuré. Frais possibles. Modèle graphique conservé en cas d’échec.",
+  "motion.beta.applied": "Animation ajoutée",
   "motion.beta.quiet": "Images conservées",
   "motion.beta.fallback": "Modèle initial utilisé",
   "发布文案": "Texte de publication",

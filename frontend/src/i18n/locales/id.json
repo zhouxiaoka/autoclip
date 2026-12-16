@@ -1,6 +1,6 @@
 {
-  "motion.beta.hint": "Tambahkan ilustrasi 3D saat ekspor. Cuplikan gambar dan teks dikirim ke model visual yang dipilih. Biaya dapat berlaku. Templat tetap digunakan jika gagal.",
-  "motion.beta.applied": "Ilustrasi ditambahkan",
+  "motion.beta.hint": "Tambahkan ilustrasi 3D atau perbesar detail saat ekspor. Cuplikan gambar dan teks dikirim ke model visual yang dipilih. Biaya dapat berlaku. Templat tetap digunakan jika gagal.",
+  "motion.beta.applied": "Animasi ditambahkan",
   "motion.beta.quiet": "Gambar asli dipertahankan",
   "motion.beta.fallback": "Templat asli digunakan",
   "发布文案": "Teks unggahan",

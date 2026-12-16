@@ -1,6 +1,6 @@
 {
-  "motion.beta.hint": "匯出時依內容加入 3D 圖解。將傳送畫格與字幕至已設定的視覺模型，可能產生費用。無法使用時保留原範本。",
-  "motion.beta.applied": "已加入圖解",
+  "motion.beta.hint": "匯出時依內容加入 3D 圖解或推近畫面細節。將傳送畫格與字幕至已設定的視覺模型，可能產生費用。無法使用時保留原範本。",
+  "motion.beta.applied": "已加入動效",
   "motion.beta.quiet": "保留原畫面",
   "motion.beta.fallback": "已回復原範本",
   "发布文案": "發佈文案",

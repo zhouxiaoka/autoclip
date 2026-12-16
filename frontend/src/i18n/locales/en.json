@@ -1,6 +1,6 @@
 {
-  "motion.beta.hint": "Add 3D explanations on export. Sends sampled frames and captions to your vision model. Charges may apply. Keeps the template if unavailable.",
-  "motion.beta.applied": "Graphics added",
+  "motion.beta.hint": "Add 3D explanations or zoom in on details at export. Sends sampled frames and captions to your vision model. Charges may apply. Keeps the template if unavailable.",
+  "motion.beta.applied": "Motion added",
   "motion.beta.quiet": "Original footage kept",
   "motion.beta.fallback": "Used the original template",
   "发布文案": "Post copy",

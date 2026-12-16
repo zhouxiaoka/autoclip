@@ -1,6 +1,6 @@
 {
-  "motion.beta.hint": "Dışa aktarırken 3B görseller ekler. Kareler ve altyazılar seçilen görsel modele gönderilir. Ücret alınabilir. Hata durumunda şablon korunur.",
-  "motion.beta.applied": "Görseller eklendi",
+  "motion.beta.hint": "Dışa aktarırken 3B görseller ekler veya ayrıntılara yakınlaşır. Kareler ve altyazılar seçilen görsel modele gönderilir. Ücret alınabilir. Hata durumunda şablon korunur.",
+  "motion.beta.applied": "Animasyon eklendi",
   "motion.beta.quiet": "Görüntü korundu",
   "motion.beta.fallback": "Orijinal şablon kullanıldı",
   "发布文案": "Gönderi metni",

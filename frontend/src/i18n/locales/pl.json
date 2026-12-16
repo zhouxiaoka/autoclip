@@ -1,6 +1,6 @@
 {
-  "motion.beta.hint": "Dodaje grafikę 3D przy eksporcie. Wysyła klatki i napisy do skonfigurowanego modelu wizyjnego. Mogą wystąpić opłaty. W razie błędu zachowuje szablon.",
-  "motion.beta.applied": "Dodano grafikę",
+  "motion.beta.hint": "Przy eksporcie dodaje grafikę 3D lub przybliża szczegóły. Wysyła klatki i napisy do skonfigurowanego modelu wizyjnego. Mogą wystąpić opłaty. W razie błędu zachowuje szablon.",
+  "motion.beta.applied": "Dodano animację",
   "motion.beta.quiet": "Zachowano obraz",
   "motion.beta.fallback": "Użyto oryginalnego szablonu",
   "发布文案": "Treść posta",

@@ -155,7 +155,7 @@ export interface RenderJob {
   clean_source?: boolean
   requested_template?: HtmlTemplateChoice
   html_template?: HtmlTemplateChoice
-  result?: { motion_director_status?: 'applied' | 'fallback' | 'quiet'; width: number; height: number; duration: number; warnings: string[]; outro_applied?: boolean; template_render?: { template?: string } }
+  result?: { motion_intervals?: [number, number][]; motion_director_status?: 'applied' | 'fallback' | 'quiet'; width: number; height: number; duration: number; warnings: string[]; outro_applied?: boolean; template_render?: { template?: string } }
   preview_timeline?: ExportPreviewSpan[]
   qa?: QaReport | null
 }

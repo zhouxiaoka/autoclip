@@ -197,3 +197,92 @@ def test_vetoes_do_not_replace_or_duplicate_insert_indices(monkeypatch, tmp_path
         else:
             with pytest.raises(ValueError):
                 beta._review(tmp_path, engine, model, [])
+
+
+def test_detail_plan_and_opening_sampling():
+    shot_data = {
+        "in": 0,
+        "out": 2,
+        "why": "Show grain",
+        "detail": [0.25, 0.5, 0.4],
+        "at": 0.5,
+    }
+    assert Design(shots=[shot_data]).scene(5)["shots"][0]["at"] == 0.5
+    for delta in [
+        {"at": 3},
+        {"detail": [0, 0, 0]},
+        {"detail": [0.1, 0.8, 0.4]},
+        {"objects": []},
+    ]:
+        with pytest.raises(ValidationError):
+            Design(shots=[{**shot_data, **delta}])
+    with pytest.raises(ValidationError):
+        Design(shots=[shot_data, shot()])
+    for duration in (6, 32, 120):
+        times = beta._sample_times(duration)
+        assert len(times) == 12 and times == sorted(set(times))
+        assert times[0] < 0.5 and times[2] < 3 and times[-1] < duration
+
+
+def test_detail_push_preserves_caption_band():
+    from PIL import Image, ImageDraw
+
+    im = Image.new("RGB", (360, 640), "black")
+    ImageDraw.Draw(im).rectangle((78, 308, 102, 332), fill="orange")
+    spec = {"in": 0, "out": 2, "detail": [0.25, 0.5, 0.4], "at": 0.5}
+    first, last = [beta._detail(im, spec, t) for t in (0, 1.95)]
+    assert last.getpixel((180, 320))[0] > 200
+    assert (
+        first.getchannel("R").histogram()[255] < last.getchannel("R").histogram()[255]
+    )
+    assert last.getchannel("A").crop((0, 430, 360, 640)).getbbox() is None
+
+
+def test_detail_uses_exact_advertised_sample_and_only_records_approved(
+    tmp_path, monkeypatch
+):
+    import json
+    import sys
+    from types import SimpleNamespace
+
+    from PIL import Image
+
+    path = tmp_path / "base.mp4"
+    path.touch()
+    monkeypatch.setattr(beta, "speech", lambda *_: [[0, 31.82, "grain"]])
+    monkeypatch.setattr(
+        beta.intelligence, "source_frame_analysis_allowed", lambda: True
+    )
+    monkeypatch.setattr(beta, "_probe", lambda *_: (1080, 1920, 31.82, 764, 1))
+    monkeypatch.setitem(
+        sys.modules,
+        beta.__package__ + ".geometry_stage",
+        SimpleNamespace(Engine=lambda _: SimpleNamespace(h=768, close=lambda: None)),
+    )
+    monkeypatch.setattr(beta, "_frame", lambda *args: Image.new("RGB", (180, 320)))
+    monkeypatch.setattr(beta, "_render", lambda *args: None)
+
+    def answer(prompt, image):
+        if prompt.startswith("Review"):
+            assert image.size == (1080, 640)
+            return {"keep": [1]}
+        times, _ = json.loads(prompt.split("embedded in either. ")[1])
+        assert times[3] == round(beta._sample_times(31.82)[3], 3)
+        return {
+            "shots": [
+                {
+                    "in": t - 0.2,
+                    "out": t + 1.1,
+                    "why": "texture",
+                    "at": t,
+                    "detail": [0.5, 0.5, 0.3],
+                }
+                for t in (times[1], times[3])
+            ]
+        }
+
+    monkeypatch.setattr(beta, "_call", answer)
+    result = {}
+    assert beta.decorate(path, draft(), {}, result) == "applied"
+    assert len(result["motion_intervals"]) == 1
+    assert result["motion_intervals"][0][0] > 3

@@ -1,6 +1,6 @@
 {
-  "motion.beta.hint": "3D-Grafiken beim Export. Einzelbilder und Untertitel gehen an das konfigurierte Bildmodell. Kosten möglich. Bei Ausfall bleibt die Vorlage erhalten.",
-  "motion.beta.applied": "Grafiken hinzugefügt",
+  "motion.beta.hint": "Beim Export 3D-Grafiken hinzufügen oder Details vergrößern. Einzelbilder und Untertitel gehen an das konfigurierte Bildmodell. Kosten möglich. Bei Ausfall bleibt die Vorlage erhalten.",
+  "motion.beta.applied": "Animation hinzugefügt",
   "motion.beta.quiet": "Originalbild beibehalten",
   "motion.beta.fallback": "Ursprüngliche Vorlage verwendet",
   "发布文案": "Beitragstext",
