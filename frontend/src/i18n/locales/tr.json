@@ -3189,5 +3189,6 @@
   "publish.calendar.reauth_btn": "Reconnect",
   "settings.quota_valid_key_recharge": "API anahtarınız geçerli ancak hesap bakiyesi yetersiz. Klip oluşturmaya başlamak için bakiye yükleyin.",
   "quota.recharge_resume_hint": "Anahtarınızda sorun yok, yalnızca bakiye yetersiz. Tamamlanan adımlar kaydedildi; bakiye yükleyip Yeniden Dene ile devam edin.",
-  "quota.recharge_provider": "{{name}} üzerinden bakiye yükle"
+  "quota.recharge_provider": "{{name}} üzerinden bakiye yükle",
+  "settings.providers.auto_configured_ready": "En uygun modeller otomatik olarak yapılandırıldı — hemen kurguya başlayabilir, istersen Gelişmiş Ayarlar bölümünden değiştirebilirsin."
 }

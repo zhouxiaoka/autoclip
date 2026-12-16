@@ -3189,5 +3189,6 @@
   "publish.calendar.reauth_btn": "Reconnect",
   "settings.quota_valid_key_recharge": "Votre clé API est valide, mais le solde du compte est insuffisant. Rechargez pour commencer le montage.",
   "quota.recharge_resume_hint": "Votre clé fonctionne, il manque seulement du crédit. Les étapes terminées sont enregistrées : rechargez puis cliquez sur Réessayer.",
-  "quota.recharge_provider": "Recharger sur {{name}}"
+  "quota.recharge_provider": "Recharger sur {{name}}",
+  "settings.providers.auto_configured_ready": "Les meilleurs modèles ont été configurés automatiquement. Vous pouvez commencer le montage ; modifiez-les à tout moment dans les paramètres avancés."
 }

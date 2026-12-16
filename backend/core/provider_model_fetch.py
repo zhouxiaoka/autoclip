@@ -298,27 +298,172 @@ def _strictly_newer_live_models(
     return list(dict.fromkeys(candidates))[:limit]
 
 
+_RERANK_OR_DEPRECATED_RE = re.compile(
+    r"(?:^|[-_/.])(rerank|reranker|bge|text-embedding|embed|embedding|whisper|tts|moderation|"
+    r"davinci|babbage|curie|ada|gpt-3\.5|deprecated|legacy|audio-only|speech|realtime|transcribe|"
+    r"diarize|dall-e|sora|veo|imagen|stable-diffusion|midjourney|flux|wanx)(?:$|[-_/.])",
+    re.IGNORECASE,
+)
+
+# Tiered quality preferences for Layer 3 fallback (stable, high-value, strong JSON adherence).
+_ANALYSIS_QUALITY_TIERS: tuple[tuple[int, re.Pattern[str]], ...] = (
+    (100, re.compile(r"(?:^|/)gpt-4\.1(?:-mini)?$|^(?:openai/)?gpt-4o(?:-mini)?$", re.IGNORECASE)),
+    (98, re.compile(r"(?:^|/)gemini-2\.5-(?:flash|pro)$", re.IGNORECASE)),
+    (96, re.compile(r"(?:^|/)claude-(?:sonnet-4|3\.7-sonnet|3-7-sonnet|3\.5-sonnet|3-5-sonnet)", re.IGNORECASE)),
+    (94, re.compile(r"(?:^|/)deepseek-(?:chat|v3)", re.IGNORECASE)),
+    (92, re.compile(r"(?:^|/)qwen(?:3|2\.5)?-(?:plus|max|flash|turbo|72b)", re.IGNORECASE)),
+    (90, re.compile(r"(?:^|/)gpt-5(?:-mini)?$", re.IGNORECASE)),
+    (86, re.compile(r"(?:^|/)gemini-(?:3|2\.0)-flash", re.IGNORECASE)),
+    (84, re.compile(r"(?:^|/)glm-4(?:\.5)?(?:-plus|-air|-flash)?", re.IGNORECASE)),
+    (80, re.compile(r"(?:^|/)(?:gpt-4|claude-|gemini-|deepseek-|qwen|kimi|moonshot|glm-|llama-3\.[123])", re.IGNORECASE)),
+)
+
+_VISION_QUALITY_TIERS: tuple[tuple[int, re.Pattern[str]], ...] = (
+    (100, re.compile(r"(?:^|/)gemini-2\.5-(?:flash|pro)$", re.IGNORECASE)),
+    (98, re.compile(r"(?:^|/)gpt-4\.1(?:-mini)?$|^(?:openai/)?gpt-4o(?:-mini)?$", re.IGNORECASE)),
+    (96, re.compile(r"(?:^|/)qwen(?:3|2\.5)?-vl-(?:plus|max|flash)", re.IGNORECASE)),
+    (94, re.compile(r"(?:^|/)claude-(?:sonnet-4|3\.7-sonnet|3-7-sonnet|3\.5-sonnet|3-5-sonnet)", re.IGNORECASE)),
+    (90, re.compile(r"(?:^|/)gpt-5(?:-mini)?$", re.IGNORECASE)),
+    (86, re.compile(r"(?:^|/)glm-4v", re.IGNORECASE)),
+    (80, re.compile(r"(?:^|/)(?:gemini-|gpt-4|claude-|qwen.*vl|glm-4v)", re.IGNORECASE)),
+)
+
+_IMAGE_QUALITY_TIERS: tuple[tuple[int, re.Pattern[str]], ...] = (
+    (100, re.compile(r"(?:^|/)gpt-image-1", re.IGNORECASE)),
+    (94, re.compile(r"(?:^|/)imagen-3|imagen-4", re.IGNORECASE)),
+    (90, re.compile(r"(?:^|/)flux", re.IGNORECASE)),
+    (86, re.compile(r"(?:^|/)wanx|qwen-image", re.IGNORECASE)),
+    (82, re.compile(r"(?:^|/)dall-e-3", re.IGNORECASE)),
+)
+
+_ASR_QUALITY_TIERS: tuple[tuple[int, re.Pattern[str]], ...] = (
+    (100, re.compile(r"(?:^|/)gpt-4o-mini-transcribe", re.IGNORECASE)),
+    (95, re.compile(r"(?:^|/)qwen.*asr|paraformer", re.IGNORECASE)),
+    (90, re.compile(r"(?:^|/)whisper-1|whisper-large", re.IGNORECASE)),
+)
+
+
+def _quality_score(model_id: str, purpose: str) -> int:
+    low = (model_id or "").strip().lower()
+    tiers = {
+        "analysis": _ANALYSIS_QUALITY_TIERS,
+        "vision": _VISION_QUALITY_TIERS,
+        "image": _IMAGE_QUALITY_TIERS,
+        "asr": _ASR_QUALITY_TIERS,
+    }.get(purpose, _ANALYSIS_QUALITY_TIERS)
+    score = 50
+    for points, pattern in tiers:
+        if pattern.search(low):
+            score = points
+            break
+    if _SPECIALIZED_IMAGE_RE.search(low):
+        score -= 15
+    if any(tok in low for tok in ("-nano", ":0.5b", ":1.5b", "-0.5b", "-1.5b")):
+        score -= 20
+    if any(tok in low for tok in ("-opus", "-pro-max", "o1-pro")):
+        score -= 8
+    return score
+
+
+def rank_live_models_by_quality(
+    live_ids: Sequence[str],
+    purpose: str,
+    capabilities: Optional[Mapping[str, str]] = None,
+    *,
+    limit: int = 8,
+) -> list[str]:
+    """Layer 3 fallback: rank eligible live models by stability, JSON adherence, and cost-effectiveness."""
+    from backend.core.model_catalog import is_image_model, is_non_chat_model, known_text_only, supports_vision
+
+    eligible: list[str] = []
+    seen: set[str] = set()
+    for raw in live_ids:
+        name = (raw or "").strip()
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        if purpose == "analysis":
+            if is_non_chat_model(name) or is_image_model(name) or _RERANK_OR_DEPRECATED_RE.search(name):
+                continue
+            if _SPECIALIZED_LANGUAGE_RE.search(name):
+                continue
+            eligible.append(name)
+        elif purpose == "vision":
+            if is_non_chat_model(name) or is_image_model(name) or known_text_only(name) or _RERANK_OR_DEPRECATED_RE.search(name):
+                continue
+            if _SPECIALIZED_LANGUAGE_RE.search(name):
+                continue
+            if capabilities and name in capabilities:
+                if capabilities[name] != "multimodal":
+                    continue
+            elif not supports_vision(name):
+                continue
+            eligible.append(name)
+        elif purpose == "image":
+            if not is_image_model(name):
+                continue
+            eligible.append(name)
+        elif purpose == "asr":
+            low = name.lower()
+            if not any(tok in low for tok in ("whisper", "asr", "transcribe", "paraformer")):
+                continue
+            eligible.append(name)
+    eligible.sort(key=lambda m: (-_quality_score(m, purpose), m.lower()))
+    return eligible[:limit]
+
+
+def _curated_candidates_for(
+    provider: str,
+    *,
+    base_url: str = "",
+    sponsor_id: str = "",
+) -> tuple[dict[str, list[str]], bool]:
+    """Return ``(candidates_by_purpose, is_dynamic_sponsor)``."""
+    from backend.core.provider_presets import get_provider
+    from backend.core.sponsor_promo import dynamic_provider_recommended_models
+    from backend.core.sponsor_promo_client import find_dynamic_provider
+
+    preset = get_provider(provider)
+    if preset:
+        return {purpose: list(preset.candidates.get(purpose, ())) for purpose in _PURPOSES}, False
+    dp = find_dynamic_provider(provider=provider, base_url=base_url, sponsor_id=sponsor_id)
+    if dp:
+        return dynamic_provider_recommended_models(dp), True
+    return {purpose: [] for purpose in _PURPOSES}, False
+
+
 def recommended_by_purpose(
     provider: str,
     live_ids: Sequence[str],
     capabilities: Optional[Mapping[str, str]] = None,
+    *,
+    base_url: str = "",
+    sponsor_id: str = "",
+    quality_fallback: bool = False,
 ) -> dict[str, list[str]]:
-    from backend.core.provider_presets import get_provider
-
-    preset = get_provider(provider)
+    curated_map, is_dynamic = _curated_candidates_for(provider, base_url=base_url, sponsor_id=sponsor_id)
     recommended = {purpose: [] for purpose in _PURPOSES}
-    if not preset:
-        return recommended
     for purpose in _PURPOSES:
-        curated_spec = preset.candidates.get(purpose, ())
-        matched = intersect_candidates(live_ids, curated_spec)
-        newer = _strictly_newer_live_models(
-            live_ids,
-            curated_spec,
-            purpose=purpose,
-            capabilities=capabilities,
-        )
-        recommended[purpose] = list(dict.fromkeys([*newer, *matched]))
+        curated_spec = curated_map.get(purpose, ())
+        if curated_spec:
+            matched = intersect_candidates(live_ids, curated_spec)
+            if is_dynamic:
+                # Cloud-managed dynamic sponsors control exact priority order via hot-updated v3 JSON.
+                recommended[purpose] = matched
+            else:
+                newer = _strictly_newer_live_models(
+                    live_ids,
+                    curated_spec,
+                    purpose=purpose,
+                    capabilities=capabilities,
+                )
+                recommended[purpose] = list(dict.fromkeys([*newer, *matched]))
+        if quality_fallback and not recommended[purpose]:
+            recommended[purpose] = rank_live_models_by_quality(
+                live_ids,
+                purpose,
+                capabilities=capabilities,
+            )
     return recommended
 
 
@@ -647,10 +792,28 @@ def fetch_provider_models(
     if pages >= MAX_PAGES and previous_cursor:
         truncated = True
 
-    recommended = recommended_by_purpose(provider, collected, capabilities=capabilities)
     from backend.core.provider_presets import get_provider
-    preset = get_provider(provider)
-    had_candidates = bool(preset and any(preset.candidates.get(purpose) for purpose in _PURPOSES))
+    preset_obj = get_provider(provider)
+    custom_override_host = False
+    if preset_obj and base_url:
+        req_host = _host(base_url)
+        official_hosts = {h.lower().rstrip(".") for h in (preset_obj.accepted_hosts or ())}
+        if preset_obj.base_url:
+            official_hosts.add(_host(preset_obj.base_url))
+        official_hosts.discard("")
+        official_hosts.discard("unknown")
+        if req_host and req_host != "unknown" and official_hosts and req_host not in official_hosts:
+            custom_override_host = True
+
+    recommended = recommended_by_purpose(
+        provider,
+        collected,
+        capabilities=capabilities,
+        base_url=base_url,
+        quality_fallback=custom_override_host,
+    )
+    curated_map, _ = _curated_candidates_for(provider, base_url=base_url)
+    had_candidates = bool(not custom_override_host and any(curated_map.get(purpose) for purpose in _PURPOSES))
     analysis = recommended.get("analysis") or []
     models = backfill_model_ids(collected, analysis)
     return AccountModelList(

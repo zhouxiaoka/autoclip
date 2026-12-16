@@ -3189,5 +3189,6 @@
   "publish.calendar.reauth_btn": "Reconnect",
   "settings.quota_valid_key_recharge": "API-ключ действителен, но на счёте недостаточно средств. Пополните баланс, чтобы начать нарезку.",
   "quota.recharge_resume_hint": "С ключом всё в порядке — просто закончился баланс. Выполненные шаги сохранены: пополните счёт и нажмите «Повторить».",
-  "quota.recharge_provider": "Пополнить в {{name}}"
+  "quota.recharge_provider": "Пополнить в {{name}}",
+  "settings.providers.auto_configured_ready": "Оптимальные модели настроены автоматически — можно сразу начинать монтаж. При желании измените их в расширенных настройках."
 }

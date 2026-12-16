@@ -118,9 +118,12 @@ function safeBaseUrlHost(host: string | null | undefined): string | undefined {
   return norm === 'local' || SAFE_HOST_RE.test(norm) ? norm : undefined
 }
 
+const SAFE_SPONSOR_ID_RE = /^[a-z][a-z0-9_-]{1,31}$/
+
 export function trackProviderConnectionSaved(props: {
   provider: string
   is_sponsor: boolean
+  sponsor_id?: string
   came_from_outlink?: boolean
   placement: ProviderSavePlacement
   base_url_host?: string
@@ -128,11 +131,17 @@ export function trackProviderConnectionSaved(props: {
   const raw = normProviderId(props.provider)
   if (!raw) return
   const provider = telemetryProvider(raw)
+  const rawSponsorId = normProviderId(props.sponsor_id)
+  const sponsorId = SAFE_SPONSOR_ID_RE.test(rawSponsorId) ? rawSponsorId : undefined
   const placement: ProviderSavePlacement =
     props.placement === 'home_setup' || props.placement === 'import_card' ? props.placement : 'settings'
   const cameFromOutlink = typeof props.came_from_outlink === 'boolean'
     ? props.came_from_outlink
-    : (hasOpenedSponsorOutlink(raw) || hasOpenedSponsorOutlink(provider))
+    : (
+        (sponsorId ? hasOpenedSponsorOutlink(sponsorId) : false)
+        || hasOpenedSponsorOutlink(raw)
+        || hasOpenedSponsorOutlink(provider)
+      )
   const host = safeBaseUrlHost(props.base_url_host)
   const payload: Record<string, string | boolean> = {
     provider,
@@ -140,6 +149,7 @@ export function trackProviderConnectionSaved(props: {
     came_from_outlink: cameFromOutlink,
     placement,
   }
+  if (sponsorId) payload.sponsor_id = sponsorId
   if (host) payload.base_url_host = host
   trackEvent(AnalyticsEvent.ProviderConnectionSaved, payload)
 }

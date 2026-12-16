@@ -169,16 +169,12 @@ export function createCatalogActions(ctx: CatalogActionsContext) {
       setLists(old => ({ ...old, [connection.id]: list }))
       const saved = await save(undefined, verified, { connectionId: connection.id, list })
       if (!saved.ok || saved.validationFailed) return { ok: false, error: saved.issue ? issueText(saved.issue) : t('保存失败，请重试') }
-      const purposes = [
-        [resolvedNext.analysis, '精彩片段分析'], [resolvedNext.vision, '画面理解'], [resolvedNext.transcription, '语音转字幕'], [resolvedNext.cover, '封面生成'],
-      ] as const
-      const labels = purposes.filter(([binding, label]) => binding?.connection_id === connection.id && (!list.preview || label === '精彩片段分析')).map(([, label]) => t(label))
       if (makePrimary) {
         const preset = getProvider(connection.catalog_provider_id || connection.provider)
         const providerLabel = preset ? displayNameOf(preset) : (connection.name || connection.provider)
         acToast.success({ key: MODEL_SETTINGS_SAVE_TOAST_KEY, content: t('settings.overview.switched_provider', { provider: t(providerLabel) }) })
       } else {
-        acToast.success({ key: MODEL_SETTINGS_SAVE_TOAST_KEY, content: t('已配置：{{purposes}}', { purposes: labels.join(' · ') }) })
+        acToast.success({ key: MODEL_SETTINGS_SAVE_TOAST_KEY, content: t('settings.providers.auto_configured_ready') })
       }
       return { ok: true }
     } catch (e) {

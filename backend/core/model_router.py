@@ -59,6 +59,7 @@ _NON_FALLBACK_CODES = frozenset({
 
 _FALLBACK_CODES = frozenset({
     "model_not_found",
+    "model_not_allowed",
     "rate_limited",
     "timeout",
     "model_timeout",
@@ -69,6 +70,17 @@ _FALLBACK_CODES = frozenset({
     "provider_error",
     "model_unavailable",
 })
+
+_MODEL_NOT_ALLOWED_PATTERNS = (
+    "model_not_allowed",
+    "model not allowed",
+    "not allowed to use model",
+    "not allowed to access model",
+    "model is not enabled",
+    "no access to model",
+    "无权访问该模型",
+    "模型无权限",
+)
 
 _VISION_ONLY_FALLBACK_CODES = frozenset({
     "vision_unsupported",
@@ -230,6 +242,45 @@ def _resolved_binding_capability(settings: Any, binding: Any) -> str | None:
         return explicit
 
 
+def _ordered_discovered_for_primary(
+    primary: Any,
+    discovered_models: dict[str, list[Any]] | None,
+    purpose: str,
+) -> list[dict[str, Any]]:
+    """Order discovered models using Layer 1+2 dynamic sponsor/preset intersection + Layer 3 quality ranking."""
+    entries = _normalize_discovered(discovered_models, primary.id)
+    if not entries:
+        return []
+    from backend.core.provider_model_fetch import recommended_by_purpose
+
+    by_id = {entry["id"]: entry for entry in entries}
+    live_ids = list(by_id.keys())
+    caps = {
+        entry["id"]: str(entry["capability"])
+        for entry in entries
+        if isinstance(entry.get("capability"), str) and entry.get("capability")
+    }
+    recommended = recommended_by_purpose(
+        str(getattr(primary, "provider", "") or "compatible"),
+        live_ids,
+        capabilities=caps,
+        base_url=str(getattr(primary, "base_url", "") or ""),
+        sponsor_id=str(getattr(primary, "catalog_provider_id", "") or ""),
+        quality_fallback=True,
+    ).get(purpose) or []
+    ordered: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for mid in recommended:
+        if mid in by_id and mid not in seen:
+            seen.add(mid)
+            ordered.append(by_id[mid])
+    for entry in entries:
+        if entry["id"] not in seen:
+            seen.add(entry["id"])
+            ordered.append(entry)
+    return ordered
+
+
 def resolve_capability_chain(
     settings: Any,
     capability: CapabilityName,
@@ -251,7 +302,7 @@ def resolve_capability_chain(
             preset_default = DEFAULT_MODELS.get(primary.provider, "")
             if preset_default and _is_eligible_analysis(preset_default):
                 candidates.append(RouteCandidate(primary.id, primary.provider, preset_default, "provider_default"))
-            for entry in _normalize_discovered(discovered_models, primary.id):
+            for entry in _ordered_discovered_for_primary(primary, discovered_models, "analysis"):
                 if _is_eligible_analysis(entry["id"], entry):
                     candidates.append(RouteCandidate(primary.id, primary.provider, entry["id"], "discovered_fallback"))
         return _dedupe(candidates)
@@ -275,7 +326,7 @@ def resolve_capability_chain(
                     RouteCandidate(conn.id, conn.provider, analysis.model.strip(), "analysis_multimodal_reuse")
                 )
         if primary is not None:
-            for entry in _normalize_discovered(discovered_models, primary.id):
+            for entry in _ordered_discovered_for_primary(primary, discovered_models, "vision"):
                 if _is_eligible_vision(primary, entry["id"], entry):
                     candidates.append(RouteCandidate(primary.id, primary.provider, entry["id"], "discovered_fallback"))
         return _dedupe(candidates)
@@ -288,7 +339,7 @@ def resolve_capability_chain(
                 reason = "explicit_user" if getattr(trans, "model_source", None) == "user" else "configured_preset"
                 candidates.append(RouteCandidate(conn.id, conn.provider, trans.model.strip(), reason))
         if primary is not None:
-            for entry in _normalize_discovered(discovered_models, primary.id):
+            for entry in _ordered_discovered_for_primary(primary, discovered_models, "asr"):
                 if _is_eligible_cloud_asr(entry["id"], entry):
                     candidates.append(RouteCandidate(primary.id, primary.provider, entry["id"], "discovered_fallback"))
             for model_id in _CLOUD_ASR_DEFAULTS.get(primary.provider, ()):
@@ -315,7 +366,7 @@ def resolve_capability_chain(
                 reason = "explicit_user" if getattr(cover, "model_source", None) == "user" else "configured_preset"
                 candidates.append(RouteCandidate(conn.id, conn.provider, cover.model.strip(), reason))
         if cover_enabled and primary is not None:
-            for entry in _normalize_discovered(discovered_models, primary.id):
+            for entry in _ordered_discovered_for_primary(primary, discovered_models, "image"):
                 if _is_eligible_cover_image(entry["id"], entry):
                     candidates.append(RouteCandidate(primary.id, primary.provider, entry["id"], "discovered_fallback"))
         candidates.append(RouteCandidate("", "local", "local_frame", "local_default", is_local=True))
@@ -336,6 +387,14 @@ def _classify_fallback_reason(error: Exception, capability: CapabilityName) -> s
     direct_code = str(getattr(error, "code", None) or getattr(error, "error_code", None) or "").strip().lower()
     upstream_code = str(getattr(error, "upstream_error_type", None) or "").strip().lower()
     status_code = getattr(error, "status_code", None)
+    error_text = str(error or "").lower()
+
+    # Layer 4: model-level 403 model_not_allowed is safe to fail over to the next verified candidate
+    # on the same provider, whereas account-level 403 permission_denied / invalid_key must not fail over.
+    if direct_code == "model_not_allowed" or upstream_code == "model_not_allowed":
+        return "model_not_allowed"
+    if status_code == 403 and any(pat in error_text for pat in _MODEL_NOT_ALLOWED_PATTERNS):
+        return "model_not_allowed"
 
     if direct_code in _NON_FALLBACK_CODES or upstream_code in _NON_FALLBACK_CODES:
         return None

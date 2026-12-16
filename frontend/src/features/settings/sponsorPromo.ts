@@ -172,6 +172,43 @@ function parseDynamicProviders(raw: unknown): DynamicProviderSpec[] | null {
         candidates[role as keyof NonNullable<DynamicProviderSpec['candidates']>] = models
       }
     }
+    let defaultModel: string | undefined
+    if (row.default_model !== undefined && row.default_model !== null) {
+      const cleanDefault = cleanText(row.default_model, 128)
+      if (!cleanDefault) return null
+      defaultModel = cleanDefault
+    }
+    let recommendedModels: DynamicProviderSpec['recommendedModels']
+    if (row.recommended_models !== undefined && row.recommended_models !== null) {
+      if (typeof row.recommended_models !== 'object' || Array.isArray(row.recommended_models)) return null
+      recommendedModels = {}
+      for (const [role, val] of Object.entries(row.recommended_models as Record<string, unknown>)) {
+        if (role === 'default_model') {
+          if (val === undefined || val === null) continue
+          const cleanDefault = cleanText(val, 128)
+          if (!cleanDefault) return null
+          recommendedModels.default_model = cleanDefault
+          if (!defaultModel) defaultModel = cleanDefault
+          continue
+        }
+        if (!DYNAMIC_CANDIDATE_ROLES.has(role) || !Array.isArray(val) || val.length > 8) return null
+        const models: string[] = []
+        for (const item of val) {
+          const clean = cleanText(item, 128)
+          if (!clean) return null
+          models.push(clean)
+        }
+        recommendedModels[role as 'analysis' | 'vision' | 'asr' | 'image'] = models
+      }
+      if (!candidates) candidates = {}
+      for (const role of ['analysis', 'vision', 'asr', 'image'] as const) {
+        const list = recommendedModels[role]
+        if (list?.length && !candidates[role]?.length) candidates[role] = [...list]
+      }
+    }
+    if (defaultModel && (!candidates || !candidates.analysis?.length)) {
+      candidates = { ...(candidates || {}), analysis: [defaultModel] }
+    }
     let locales: string[] | undefined
     if (row.locales !== undefined) {
       const parsedLocales = parseLocaleList(row.locales)
@@ -193,6 +230,8 @@ function parseDynamicProviders(raw: unknown): DynamicProviderSpec[] | null {
       ...(offer && Object.keys(offer).length ? { offer } : {}),
       ...(iconUrl ? { iconUrl } : {}),
       ...(candidates ? { candidates } : {}),
+      ...(recommendedModels ? { recommendedModels } : {}),
+      ...(defaultModel ? { defaultModel } : {}),
       ...(locales !== undefined ? { locales } : {}),
     })
   }

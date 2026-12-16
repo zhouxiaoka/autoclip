@@ -77,7 +77,7 @@ export function editConnection(s: ModelSettings, id: string, patch: Partial<Conn
       const merged = {
         ...c,
         ...next,
-        ...(changedAddress && c.has_key && next.api_key === undefined ? { api_key: '', has_key: false } : {}),
+        ...(changedAddress && c.has_key && !c.api_key && next.api_key === undefined ? { api_key: '', has_key: false } : {}),
         ...(changedAddress && c.has_http_headers && next.http_headers === undefined && next._http_headers_text === undefined ? { http_headers: {}, _http_headers_text: '{}', has_http_headers: false } : {}),
         ...(typeof next.api_key === 'string' ? { has_key: !!next.api_key } : {}),
         ...(changedCreds ? { validation_status: 'unchecked' as const, validation_error_type: '', failed_model_checks: [] } : {}),

@@ -3189,5 +3189,6 @@
   "publish.calendar.reauth_btn": "Reconnect",
   "settings.quota_valid_key_recharge": "کلید API معتبر است اما موجودی حساب کافی نیست. برای شروع تدوین، حساب را شارژ کنید.",
   "quota.recharge_resume_hint": "کلید مشکلی ندارد، فقط موجودی تمام شده است. مراحل انجام‌شده ذخیره شده‌اند؛ پس از شارژ روی تلاش مجدد کلیک کنید.",
-  "quota.recharge_provider": "شارژ در {{name}}"
+  "quota.recharge_provider": "شارژ در {{name}}",
+  "settings.providers.auto_configured_ready": "بهترین مدل‌ها به‌طور خودکار پیکربندی شدند — می‌توانید بلافاصله تدوین را شروع کنید و هر زمان در تنظیمات پیشرفته تغییر دهید."
 }

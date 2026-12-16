@@ -1580,6 +1580,9 @@
         "is_sponsor": {
           "type": "boolean"
         },
+        "sponsor_id": {
+          "type": "string"
+        },
         "came_from_outlink": {
           "type": "boolean"
         },

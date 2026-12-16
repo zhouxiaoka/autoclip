@@ -125,7 +125,7 @@ def _cached_account_list(*, base_url: str, api_key: str, provider: str, http, ex
     return listed
 
 
-def _pick_listed_model(provider, live_ids, exclude, capabilities, purpose):
+def _pick_listed_model(provider, live_ids, exclude, capabilities, purpose, *, base_url: str = ""):
     from backend.core.model_catalog import is_image_model, is_non_chat_family
     from backend.core.model_registry import listed_chat_capabilities
     from backend.core.provider_model_fetch import recommended_by_purpose
@@ -137,7 +137,9 @@ def _pick_listed_model(provider, live_ids, exclude, capabilities, purpose):
     missing = [name for name in live if name not in evidence]
     if missing:
         evidence.update(listed_chat_capabilities(provider, missing))
-    preferred = recommended_by_purpose(provider, live).get(purpose) or []
+    preferred = recommended_by_purpose(
+        provider, live, capabilities=evidence, base_url=base_url, quality_fallback=True,
+    ).get(purpose) or []
     allowed = {'multimodal'} if purpose == 'vision' else {'multimodal', 'text', 'chat'}
     return next((name for name in (*preferred, *live) if evidence.get(name) in allowed), None)
 
@@ -148,8 +150,9 @@ def pick_available_analysis_model(
     *,
     exclude: Sequence[str] = (),
     capabilities: Optional[Mapping[str, str]] = None,
+    base_url: str = "",
 ) -> Optional[str]:
-    return _pick_listed_model(provider, live_ids, exclude, capabilities, "analysis")
+    return _pick_listed_model(provider, live_ids, exclude, capabilities, "analysis", base_url=base_url)
 
 
 def analysis_catalog(*, identity: Optional[Mapping] = None, base_url: str = "", named: Sequence[str] = ()) -> str:
@@ -197,6 +200,7 @@ def resolve_available_analysis_model(
         listed.models,
         exclude=(*(exclude or ()), failed_model),
         capabilities=listed.capabilities,
+        base_url=base_url,
     )
     if not alt:
         return None
@@ -214,8 +218,9 @@ def pick_available_vision_model(
     *,
     exclude: Sequence[str] = (),
     capabilities: Optional[Mapping[str, str]] = None,
+    base_url: str = "",
 ) -> Optional[str]:
-    return _pick_listed_model(provider, live_ids, exclude, capabilities, "vision")
+    return _pick_listed_model(provider, live_ids, exclude, capabilities, "vision", base_url=base_url)
 
 
 def resolve_available_model(
@@ -246,6 +251,7 @@ def resolve_available_model(
         listed.models,
         exclude=(*(exclude or ()), failed_model),
         capabilities=listed.capabilities,
+        base_url=base_url,
     )
     if not alt:
         return None

@@ -41,10 +41,12 @@ SPONSOR_KEYS = frozenset({
 SPONSOR_KEYS_V3 = SPONSOR_KEYS | frozenset({"starts_at", "ends_at"})
 DYNAMIC_PROVIDER_KEYS = frozenset({
     "id", "name", "base_url", "register_url", "topup_url", "docs_url",
-    "placeholder", "capabilities", "hint", "offer", "candidates", "icon_url", "group", "locales",
+    "placeholder", "capabilities", "hint", "offer", "candidates",
+    "recommended_models", "default_model", "icon_url", "group", "locales",
 })
 DYNAMIC_CAPABILITIES = frozenset({"language", "vision", "image", "video", "asr"})
 DYNAMIC_CANDIDATE_ROLES = frozenset({"analysis", "vision", "asr", "image"})
+DYNAMIC_RECOMMENDED_KEYS = DYNAMIC_CANDIDATE_ROLES | frozenset({"default_model"})
 DYNAMIC_GROUPS = frozenset({"popular", "recommended"})
 MAX_DYNAMIC_PROVIDERS = 16
 _DYNAMIC_ID_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
@@ -349,6 +351,43 @@ def _providers(rows: Any) -> Optional[list[dict[str, Any]]]:
                         return None
                     clean_models.append(clean_model)
                 candidates[role] = clean_models
+        default_model: Optional[str] = None
+        if "default_model" in row and row["default_model"] is not None:
+            default_model = _clean_text(row["default_model"], max_len=128)
+            if default_model is None:
+                return None
+        recommended_models: dict[str, Any] = {}
+        if "recommended_models" in row and row["recommended_models"] is not None:
+            raw_rec = row["recommended_models"]
+            if not isinstance(raw_rec, dict) or set(raw_rec) - DYNAMIC_RECOMMENDED_KEYS:
+                return None
+            for key, value in raw_rec.items():
+                if key == "default_model":
+                    if value is None:
+                        continue
+                    clean_default = _clean_text(value, max_len=128)
+                    if clean_default is None:
+                        return None
+                    recommended_models["default_model"] = clean_default
+                    if default_model is None:
+                        default_model = clean_default
+                    continue
+                if not isinstance(value, list) or len(value) > 8:
+                    return None
+                clean_models = []
+                for model in value:
+                    clean_model = _clean_text(model, max_len=128)
+                    if clean_model is None:
+                        return None
+                    clean_models.append(clean_model)
+                recommended_models[key] = clean_models
+        if recommended_models:
+            for role in DYNAMIC_CANDIDATE_ROLES:
+                role_models = recommended_models.get(role)
+                if isinstance(role_models, list) and role_models and role not in candidates:
+                    candidates[role] = list(role_models)
+        if default_model and "analysis" not in candidates:
+            candidates["analysis"] = [default_model]
         provider_locales: Optional[list[str]] = None
         if "locales" in row and row["locales"] is not None:
             parsed_locales = _parse_locale_list(row["locales"])
@@ -376,10 +415,80 @@ def _providers(rows: Any) -> Optional[list[dict[str, Any]]]:
             item["icon_url"] = icon_url
         if candidates:
             item["candidates"] = candidates
+        if recommended_models:
+            item["recommended_models"] = recommended_models
+        if default_model:
+            item["default_model"] = default_model
         if provider_locales is not None:
             item["locales"] = provider_locales
         cleaned.append(item)
     return cleaned
+
+
+def _host_of_url(value: Any) -> str:
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    raw = value.strip()
+    if "://" not in raw:
+        raw = "https://" + raw
+    try:
+        return (urlparse(raw).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return ""
+
+
+def match_dynamic_provider(
+    providers: Any,
+    *,
+    provider: str = "",
+    base_url: str = "",
+    sponsor_id: str = "",
+) -> Optional[dict[str, Any]]:
+    """Match a dynamic sponsor provider by sponsor_id, provider id, or base_url host."""
+    if not isinstance(providers, list) or not providers:
+        return None
+    wanted_ids = [
+        item.strip().lower()
+        for item in (sponsor_id, provider)
+        if isinstance(item, str) and item.strip() and item.strip().lower() not in ("compatible", "other")
+    ]
+    for wanted in wanted_ids:
+        for dp in providers:
+            if isinstance(dp, Mapping) and str(dp.get("id") or "").strip().lower() == wanted:
+                return dict(dp)
+    wanted_host = _host_of_url(base_url)
+    if wanted_host:
+        for dp in providers:
+            if not isinstance(dp, Mapping):
+                continue
+            if _host_of_url(dp.get("base_url")) == wanted_host:
+                return dict(dp)
+    return None
+
+
+def dynamic_provider_recommended_models(dp: Optional[Mapping[str, Any]]) -> dict[str, list[str]]:
+    """Extract ordered per-purpose candidate lists from a dynamic provider spec."""
+    out: dict[str, list[str]] = {role: [] for role in ("analysis", "vision", "asr", "image")}
+    if not isinstance(dp, Mapping):
+        return out
+    rec = dp.get("recommended_models") if isinstance(dp.get("recommended_models"), Mapping) else {}
+    cand = dp.get("candidates") if isinstance(dp.get("candidates"), Mapping) else {}
+    default_model = ""
+    for raw_default in (rec.get("default_model") if isinstance(rec, Mapping) else None, dp.get("default_model")):
+        if isinstance(raw_default, str) and raw_default.strip():
+            default_model = raw_default.strip()
+            break
+    for role in ("analysis", "vision", "asr", "image"):
+        ordered: list[str] = []
+        for source in (rec.get(role) if isinstance(rec, Mapping) else None, cand.get(role) if isinstance(cand, Mapping) else None):
+            if isinstance(source, list):
+                for item in source:
+                    if isinstance(item, str) and item.strip() and item.strip() not in ordered:
+                        ordered.append(item.strip())
+        if role == "analysis" and default_model and default_model not in ordered:
+            ordered.append(default_model)
+        out[role] = ordered
+    return out
 
 
 def validate_payload(

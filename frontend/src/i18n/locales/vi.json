@@ -3189,5 +3189,6 @@
   "publish.calendar.reauth_btn": "Reconnect",
   "settings.quota_valid_key_recharge": "API Key hợp lệ nhưng số dư tài khoản không đủ. Nạp thêm để bắt đầu cắt video.",
   "quota.recharge_resume_hint": "API Key hoàn toàn ổn, chỉ là hết số dư. Các bước đã xong đã được lưu; nạp thêm rồi bấm Thử lại để tiếp tục.",
-  "quota.recharge_provider": "Nạp tiền trên {{name}}"
+  "quota.recharge_provider": "Nạp tiền trên {{name}}",
+  "settings.providers.auto_configured_ready": "Các mô hình tối ưu đã được tự động cấu hình — bạn có thể bắt đầu dựng video ngay hoặc điều chỉnh trong Cài đặt nâng cao."
 }
