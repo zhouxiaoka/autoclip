@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import zipfile
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -130,6 +131,112 @@ def test_render_from_plan_rejects_out_of_bounds_clip(tmp_path, monkeypatch):
             prepared["project_id"],
             {"clips": [{"title": "Too late", "start": 20.0, "end": 25.0}]},
         )
+
+
+@pytest.fixture
+def render_plan_project(tmp_path, monkeypatch):
+    from backend.services.studio import render as studio_render, store
+
+    monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("AUTOCLIP_APP_DIR", str(tmp_path / "data"))
+    project_id = "render-preflight"
+    project_dir = store.directory(project_id)
+    video = project_dir / "raw" / "input.mp4"
+    video.parent.mkdir(parents=True)
+    video.write_bytes(b"fake-mp4-bytes")
+    monkeypatch.setattr(zero_key_pipeline, "_render_local_cover", Mock(return_value=None))
+    monkeypatch.setattr(studio_render.audio, "has_audio", lambda _p: False)
+    monkeypatch.setattr(studio_render, "resolve_cjk_font", lambda: None)
+    encode = Mock(return_value={})
+    monkeypatch.setattr(studio_render, "_encode_draft", encode)
+    return project_id, project_dir, encode
+
+
+@pytest.mark.parametrize(
+    ("extra_clips", "platforms", "duration", "error"),
+    [
+        pytest.param(
+            [{"id": "late", "title": "Too late", "start": 20.0, "end": 25.0}],
+            ["douyin"],
+            15.0,
+            "切片 late 起点.*超出视频时长",
+            id="later-clip-out-of-bounds",
+        ),
+        pytest.param(
+            [],
+            ["douyin", "unknown-platform"],
+            15.0,
+            "未知平台策略: unknown-platform",
+            id="later-platform-unknown",
+        ),
+        pytest.param(
+            [{"title": "Unclampable tail", "start": 14.95, "end": 15.45}],
+            ["douyin"],
+            15.0,
+            "镜头超出原视频时长",
+            id="later-clip-cannot-be-clamped",
+        ),
+        pytest.param(
+            [
+                {
+                    "title": "Scenes exceed the duration limit",
+                    "scenes": [{"start": 1, "end": 901}, {"start": 1000, "end": 1901}],
+                },
+            ],
+            ["douyin"],
+            2000.0,
+            "单条成片不能超过 30 分钟",
+            id="later-clip-over-duration-limit",
+        ),
+    ],
+)
+def test_render_from_plan_rejects_invalid_plan_before_rendering(
+    render_plan_project, monkeypatch, extra_clips, platforms, duration, error
+):
+    from backend.services.studio import render as studio_render
+
+    project_id, project_dir, _ = render_plan_project
+    monkeypatch.setattr(
+        studio_render, "_probe", lambda _p: {"duration": duration, "video_duration": duration}
+    )
+    render_draft = Mock(wraps=studio_render.render_draft)
+    monkeypatch.setattr(studio_render, "render_draft", render_draft)
+
+    with pytest.raises(ValueError, match=error):
+        zero_key_pipeline.render_from_plan(
+            project_id,
+            {
+                "clips": [{"title": "First clip", "start": 1.0, "end": 5.0}, *extra_clips],
+                "platforms": platforms,
+                "subtitles": False,
+            },
+        )
+
+    render_draft.assert_not_called()
+    assert not (project_dir / "output").exists()
+
+
+def test_render_from_plan_keeps_tail_that_studio_can_clamp(render_plan_project, monkeypatch):
+    from backend.services.studio import render as studio_render
+
+    project_id, _, encode = render_plan_project
+    monkeypatch.setattr(
+        studio_render, "_probe", lambda _p: {"duration": 15.0, "video_duration": 15.0}
+    )
+
+    result = zero_key_pipeline.render_from_plan(
+        project_id,
+        {
+            "clips": [{"title": "Clamped tail", "start": 14.0, "end": 15.4}],
+            "subtitles": False,
+        },
+        export_kits=False,
+    )
+
+    assert result["clip_count"] == 1
+    encode.assert_called_once()
+    scene, = encode.call_args.args[2].scenes
+    assert (scene.start, scene.end) == (14.0, 15.0)
 
 
 def test_mcp_and_cli_expose_zero_key_tools():
