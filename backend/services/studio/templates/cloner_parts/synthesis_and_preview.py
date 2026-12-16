@@ -91,12 +91,20 @@ def _replace_with_retry(src: Path, dest: Path, *, retries: int = 5) -> None:
 
 
 def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
-    """Deterministically generate a security-compliant, ACMotion-powered template directory."""
-    cl = _cl()
-    from .style_document import SCALES, SOURCE_FILE, StyleDocument
+    """Deterministically generate a security-compliant, ACMotion-powered template directory.
 
-    document = StyleDocument.from_blueprint(bp.normalized())
-    bp = document.blueprint()
+    Accepts ``StyleDocument`` natively as the canonical IR; legacy ``StyleBlueprint`` inputs
+    are converted once at the boundary via ``StyleDocument.from_blueprint()``.
+    """
+    cl = _cl()
+    from .style_document import SCALES, SOURCE_FILE, StyleDocument, _ENTRIES, _paint
+
+    if isinstance(bp, StyleDocument):
+        document = bp.model_copy(update={'caption': bp.caption.normalized()})
+    else:
+        document = StyleDocument.from_blueprint(bp.normalized())
+    settings = document.settings
+    spec = document.caption
     if dest_dir.exists():
         # Refresh in place so an open Windows <video> handle inside preview/ does not trigger
         # PermissionError during refine/revert/save; clean stale non-preview entries safely.
@@ -119,13 +127,12 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
     # framed as a wide shot can otherwise put its chest-level captions over eyes.
     from .font_fit import FACES, ROOT
 
-    spec = bp.resolved_caption_spec()
-    face = FACES.get(spec.font.family or bp.matched_face)
+    face = FACES.get(spec.font.family)
     caption_y = max(0.56, spec.geometry.anchor_y)
     spec_dict: dict[str, Any] = {
         'id': template_id,
         'version': 2,
-        'name': {'zh': bp.name_zh, 'en': bp.name_en},
+        'name': {'zh': settings.name_zh, 'en': settings.name_en},
         'fit': {'formats': {'vlog': 1.0, 'sit_down_interview': 0.95, 'podcast_studio': 0.9}, 'needs_face': True},
         'canvas': {'aspects': ['portrait', 'landscape'], 'overlay_px': [1080, 1920], 'fps': 30},
         'base': {
@@ -136,11 +143,11 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
             'transitions': {'broll': 'none', 'max': 0},
             'grade': 'eq=contrast=1.05',
             'picture_layout': 'crop',
-            'subject_layer': bp.depth_enabled,
+            'subject_layer': settings.depth_enabled,
         },
         'overlay': {
             'entry': 'index.html',
-            **({'back_entry': 'back.html'} if bp.depth_enabled else {}),
+            **({'back_entry': 'back.html'} if settings.depth_enabled else {}),
             'slots': {'hook': {'top': 180, 'alt_top': 180}, 'subtitle': {'top': round(caption_y * 1920 - spec.font.size_px / 2), 'max_rows': spec.geometry.max_rows}},
             'safe_area': 'tiktok',
             'limits': {'emphasis_gap_s': 2.0},
@@ -157,24 +164,24 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
             'strip_speaker_prefix': True,
             'en_key_propagates': False,
             'burn_cover_title': True,
-            'content_binding': 'focus_emoji' if bp.emoji_position != 'none' and bp.emoji_policy == 'auto' else 'focus',
+            'content_binding': 'focus_emoji' if settings.emoji_position != 'none' and settings.emoji_policy == 'auto' else 'focus',
             'keep_punctuation': True,
         },
         'meta': {
-            'desc': {'zh': bp.desc_zh, 'en': bp.desc_en},
-            'tags': ['custom', 'cloned', *(['depth', '3d'] if bp.depth_enabled else [])],
-            'category': bp.category,
+            'desc': {'zh': settings.desc_zh, 'en': settings.desc_en},
+            'tags': ['custom', 'cloned', *(['depth', '3d'] if settings.depth_enabled else [])],
+            'category': settings.category,
             'order': 10,
             'package_version': '1.0.0',
-            **({'min_app_version': '1.6.3'} if bp.depth_enabled else {}),
+            **({'min_app_version': '1.6.3'} if settings.depth_enabled else {}),
             'author': 'My Clone',
             'preview_layout': 'crop',
         },
         'variables': [
-            {'key': 'accent_color', 'kind': 'color', 'label': {'zh': '强调色', 'en': 'Accent'}, 'default': bp.accent_color},
-            {'key': 'font_scale', 'kind': 'select', 'label': {'zh': '字号', 'en': 'Size'}, 'default': bp.font_scale, 'options': ['S', 'M', 'L']},
-            {'key': 'depth_enabled', 'kind': 'boolean', 'label': {'zh': '3D 景深', 'en': '3D Depth'}, 'default': bp.depth_enabled},
-            {'key': 'grain_enabled', 'kind': 'boolean', 'label': {'zh': '胶片颗粒', 'en': 'Film Grain'}, 'default': bp.grain_enabled},
+            {'key': 'accent_color', 'kind': 'color', 'label': {'zh': '强调色', 'en': 'Accent'}, 'default': spec.fill.accent_color},
+            {'key': 'font_scale', 'kind': 'select', 'label': {'zh': '字号', 'en': 'Size'}, 'default': settings.font_scale, 'options': ['S', 'M', 'L']},
+            {'key': 'depth_enabled', 'kind': 'boolean', 'label': {'zh': '3D 景深', 'en': '3D Depth'}, 'default': settings.depth_enabled},
+            {'key': 'grain_enabled', 'kind': 'boolean', 'label': {'zh': '胶片颗粒', 'en': 'Film Grain'}, 'default': settings.grain_enabled},
         ],
         'qa': {},
     }
@@ -187,7 +194,7 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
         'sans': "'PingFang SC', 'Noto Sans SC', 'Helvetica Neue', Arial, sans-serif",
         'serif': "'Songti SC', 'Noto Serif CJK SC', Georgia, serif",
         'condensed': "'Impact', 'PingFang SC', 'Noto Sans SC', sans-serif",
-    }[bp.font_style]
+    }[settings.font_style]
 
     font_rule = preload = ''
     weight = 900
@@ -206,7 +213,7 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
         preload = f'<span style="position:absolute;opacity:0;font:{weight} 32px ACMatch">Aa中</span>'
 
     if spec.font.script == 'cjk' or (spec.font.script == 'mixed' and spec.font.family.startswith('noto')):
-        for family in sorted({l.family for l in bp.layers} & {'sans', 'serif'}):
+        for family in sorted({l.family for l in settings.layers} & {'sans', 'serif'}):
             alias = 'ACLayer' + family
             stem = 'Noto' + family.title() + 'SC'
             font_dir = dest_dir / 'fonts'
@@ -231,15 +238,14 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
         encoding='utf-8',
     )
 
-    paint = bp.caption_paint
-    if paint == 'auto':
-        paint = 'word_box' if bp.caption_motion == 'karaoke_pill' else 'highlight'
+    caption_motion = _ENTRIES[spec.motion.entry]
+    paint = _paint(spec)
     cfg_json = json.dumps({
         'spec': spec.model_dump(mode='json'),
         'weight': spec.font.weight,
         'glow': spec.glow.radius_px if spec.glow.enabled else 0,
-        'layers': [layer.model_dump() for layer in bp.layers],
-        'emoji': bp.emoji_position,
+        'layers': [layer.model_dump() for layer in settings.layers],
+        'emoji': settings.emoji_position,
         'angles': spec.geometry.angles,
         'emphasisScale': spec.motion.emphasis_scale,
         'captionPaint': paint,
@@ -250,14 +256,14 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
         'uppercase': spec.fill.uppercase,
         'tilt': spec.geometry.tilt_deg,
         'stroke': spec.stroke.width_px,
-        'defaultScale': bp.font_scale,
-        'defaultGrain': bp.grain_enabled,
+        'defaultScale': settings.font_scale,
+        'defaultGrain': settings.grain_enabled,
         'fontFamily': font_css,
         'textColor': spec.fill.text_color,
         'accentColor': spec.fill.accent_color,
-        'captionMotion': bp.caption_motion,
-        'headerStyle': bp.header_style,
-        'vignette': bp.vignette_strength,
+        'captionMotion': caption_motion,
+        'headerStyle': settings.header_style,
+        'vignette': settings.vignette_strength,
         'scaleMap': scale_map,
     }, ensure_ascii=False)
 
@@ -393,7 +399,7 @@ def synthesize_template_dir(template_id: str, bp, dest_dir: Path) -> Path:
 '''
     (dest_dir / 'template.js').write_text(template_js, encoding='utf-8')
 
-    if bp.depth_enabled:
+    if settings.depth_enabled:
         (dest_dir / 'back.html').write_text(
             '<!doctype html><html lang="zh"><head><meta charset="utf-8"><link rel="stylesheet" href="./style.css"></head>\n'
             '<body>' + preload + '<div id="stage"></div><script src="./ac-template-sdk.js"></script><script src="./back.js"></script></body></html>\n',
