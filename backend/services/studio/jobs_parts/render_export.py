@@ -50,6 +50,11 @@ def export(project_id, draft, *, brand_outro=False, _variant_identity=None, html
         status = candidate.get('status')
         if status not in ('queued', 'running') and not _completed_output_reusable(candidate):
             return False
+        # An explicit retry after runtime/provider failure must get another
+        # chance to render. A deliberate editorial hold remains cacheable.
+        if (getattr(draft, "motion_director", None) is True and status == 'completed'
+                and (candidate.get('result') or {}).get('motion_director_status') == 'fallback'):
+            return False
         if candidate.get('draft_id') != draft.id:
             return False
         if candidate.get('brand_outro', False) != brand_outro:
@@ -83,6 +88,8 @@ def export(project_id, draft, *, brand_outro=False, _variant_identity=None, html
         if added['job_id'] == job['job_id']:
             try:
                 render_kwargs = {'brand_outro': brand_outro}
+                if clean_source:
+                    render_kwargs['clean_source'] = True
                 if job.get('html_template'):
                     render_kwargs['html_template'] = job['html_template']
                     render_kwargs['safe_area'] = job.get('html_safe_area') or 'xiaohongshu'
@@ -214,7 +221,7 @@ def _sanitize_render_error_detail(error: BaseException) -> str:
 
 
 @_tracked('render')
-def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None, html_fallback=None, safe_area='xiaohongshu', requested_template=None):
+def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None, html_fallback=None, safe_area='xiaohongshu', requested_template=None, clean_source=False):
     _j = jobs_facade()
     from backend.core.job_budget import suspend_clip_job_budget
     started = _j.monotonic()
@@ -337,9 +344,21 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                         result = {**result, 'warnings': warnings, 'degraded_plain_render': True}
                 else:
                     raise
-        elapsed = round((_j.monotonic() - started) * 1000)
-        if (
-            getattr(draft, 'aspect', None) in ('portrait', 'landscape', 'original')
+        motion = getattr(draft, 'motion_director', None)
+        if motion is True and not clean_source and isinstance(result, dict):
+            try:
+                from backend.services.studio.automotion.beta import decorate
+                target = _j.store.directory(project_id) / 'output' / 'studio' / f'{job_id}.mp4'
+                status = decorate(target, draft, features, result)
+            except (project_cancellation.JobStopped, project_cancellation.ProjectDeleted):
+                raise
+            except Exception as exc:
+                logger.warning('Motion director skipped (%s)', type(exc).__name__)
+                status = 'fallback'
+            result = {**result, 'motion_director_status': status}
+        elif (
+            motion is None and not clean_source
+            and getattr(draft, 'aspect', None) in ('portrait', 'landscape', 'original')
             and not (isinstance(result, dict) and result.get('degraded_plain_render'))
         ):
             try:
@@ -416,6 +435,7 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
         if isinstance(result, dict) and 'preview_timeline' in result:
             result = dict(result)
             preview_metadata['preview_timeline'] = result.pop('preview_timeline')
+        elapsed = round((_j.monotonic() - started) * 1000)
         update(status='completed', percent=100, result=result, cover_pending=True, duration_ms=elapsed, **preview_metadata)
         render_saved = True
         try:

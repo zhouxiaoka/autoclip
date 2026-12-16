@@ -1,4 +1,8 @@
 {
+  "motion.beta.hint": "Beim Export 3D-Grafiken hinzufügen oder Details vergrößern. Einzelbilder und Untertitel gehen an das konfigurierte Bildmodell. Kosten möglich. Bei Ausfall bleibt die Vorlage erhalten.",
+  "motion.beta.applied": "Animation hinzugefügt",
+  "motion.beta.quiet": "Originalbild beibehalten",
+  "motion.beta.fallback": "Ursprüngliche Vorlage verwendet",
   "发布文案": "Beitragstext",
   "成片暂不可用": "Dieser Export ist nicht verfügbar",
   "视觉模型 {{saved}} 当前不可用，这次已改用 {{replacement}}。": "Das Vision-Modell {{saved}} ist nicht verfügbar. Für diesen Durchlauf wurde {{replacement}} verwendet.",

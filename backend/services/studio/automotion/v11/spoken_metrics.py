@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 
 _METRIC_RE = re.compile(
-    r"(?<![A-Za-z0-9])(?P<sign>[+-])?(?P<currency>[$€£¥])?\s*(?P<num>\d+(?:,\d{3})*(?:\.\d+)?)\s*(?P<suffix>%|percent|million|billion|thousand|k|m|b|x|万|亿|倍|元|美元|块)?(?:\s*/\s*(?P<per>mo|month|yr|year|day|月|年))?",
+    r"(?<![A-Za-z0-9])(?P<sign>[+-])?(?P<currency>[$€£¥])?\s*(?P<num>\d+(?:,\d{3})*(?:\.\d+)?)\s*(?P<suffix>%|(?:percent|million|billion|thousand|k|m|b|x)(?![A-Za-z])|万|亿|倍|元|美元|块)?(?:\s*/\s*(?P<per>mo|month|yr|year|day|月|年))?",
     re.IGNORECASE,
 )
 

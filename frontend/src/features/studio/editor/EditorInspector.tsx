@@ -1,3 +1,4 @@
+import MotionOption from '../MotionOption'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Switch } from 'antd'
 import { getLocale, t } from '../../../i18n'
@@ -346,6 +347,7 @@ export default function EditorInspector({
       <div className="studio-wb-inspector-body">
         {tab === 'frame' ? (
           <div className="studio-wb-stack">
+            {draft.aspect === 'portrait' && <MotionOption value={draft.motion_director} onChange={motion_director => patch({ motion_director })} />}
             {showTemplate && installed.length > 0 && (
               <div className="studio-wb-section">
                 <div className="studio-wb-sec-head">

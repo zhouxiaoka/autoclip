@@ -1,4 +1,8 @@
 {
+  "motion.beta.hint": "Tambahkan ilustrasi 3D atau perbesar detail saat ekspor. Cuplikan gambar dan teks dikirim ke model visual yang dipilih. Biaya dapat berlaku. Templat tetap digunakan jika gagal.",
+  "motion.beta.applied": "Animasi ditambahkan",
+  "motion.beta.quiet": "Gambar asli dipertahankan",
+  "motion.beta.fallback": "Templat asli digunakan",
   "发布文案": "Teks unggahan",
   "成片暂不可用": "Ekspor ini tidak tersedia",
   "视觉模型 {{saved}} 当前不可用，这次已改用 {{replacement}}。": "Model visual {{saved}} tidak tersedia. Proses ini menggunakan {{replacement}}.",

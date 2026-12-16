@@ -1,4 +1,8 @@
 {
+  "motion.beta.hint": "Thêm minh họa 3D hoặc phóng to chi tiết khi xuất. Gửi khung hình và phụ đề đến mô hình thị giác đã chọn. Có thể mất phí. Giữ mẫu gốc nếu lỗi.",
+  "motion.beta.applied": "Đã thêm chuyển động",
+  "motion.beta.quiet": "Giữ hình gốc",
+  "motion.beta.fallback": "Đã dùng mẫu gốc",
   "发布文案": "Nội dung bài đăng",
   "成片暂不可用": "Bản xuất này hiện không khả dụng",
   "视觉模型 {{saved}} 当前不可用，这次已改用 {{replacement}}。": "Mô hình thị giác {{saved}} hiện không khả dụng. Lần chạy này đã dùng {{replacement}}.",

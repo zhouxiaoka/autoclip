@@ -229,6 +229,11 @@ def _render_beat_inner_html(beat: OverlayBeat) -> str:
     p = beat.payload
     if beat.kind == "kinetic_quote":
         quote = html_lib.escape(str(p.get("quote") or beat.title))
+        if isinstance(beat.payload.get("quote_pages"), tuple):
+            quote = " ".join(
+                f'<span class="quote-page" data-at="{float(at)}">{html_lib.escape(text)}</span>'
+                for at, text in beat.payload["quote_pages"]
+            )
         sub = html_lib.escape(str(p.get("sub", "")))
         sub_html = f'<div class="kq-sub">{sub}</div>' if sub else ""
         return (
@@ -241,6 +246,12 @@ def _render_beat_inner_html(beat: OverlayBeat) -> str:
         target = float(p.get("target_value", 83))
         suffix = html_lib.escape(str(p.get("suffix", "%")))
         note = html_lib.escape(str(p.get("note", "")))
+        if p.get("spoken_display"):
+            display = html_lib.escape(str(p["spoken_display"]))
+            return (
+                f'<div class="hero-num">{display}</div>'
+                f'<div class="card-note">{note}</div>'
+            )
         mark_pct = float(p.get("mark_pct", min(100.0, max(0.0, target))))
         return (
             f'<div class="hero-num" data-counter-target="{target}" data-counter-suffix="{suffix}">0{suffix}</div>'
@@ -723,6 +734,11 @@ def render_overlay_html(scene: HtmlOverlayScene, kit: StyleKit, *, gsap_src: str
     font-family: var(--ac-font-display); font-size: 28px; font-weight: 700; line-height: 1.28;
     color: #FAF7F0; text-shadow: 0 2px 18px rgba(0,0,0,0.88), 0 1px 4px rgba(0,0,0,0.75);
   }}
+  .hud-panel:is(.pos-left, .pos-right):has(.quote-page) {{ top: 26px; }}
+  .kq-text:has(.quote-page) {{ text-wrap: balance; overflow-wrap: anywhere; line-height: 1.13; letter-spacing: -0.025em; }}
+  .pos-vertical .kq-text:has(.quote-page) {{ font-size: 46px; }}
+  .quote-page {{ display: block; }}
+  .quote-page + .quote-page {{ color: var(--ac-accent); }}
   .kq-sub {{
     margin-top: 6px; font-size: 13px; font-weight: 500; letter-spacing: 0.04em;
     color: rgba(250,247,240,0.78); text-shadow: 0 1px 10px rgba(0,0,0,0.85);
@@ -779,10 +795,15 @@ for (const b of BEATS) {{
   tl.fromTo(el, {{ opacity: 0, y: 18, scale: 0.98 }}, {{ opacity: 1, y: 0, scale: 1, duration: 0.45, ease: "power3.out" }}, b.start);
   tl.to(el, {{ opacity: 0, y: -12, scale: 0.98, duration: 0.28, ease: "power2.in" }}, Math.max(b.start + 0.5, b.end - 0.28));
 
+  if (b.kind === "kinetic_quote") {{
+    for (const page of el.querySelectorAll(".quote-page")) {{
+      tl.fromTo(page, {{ opacity: 0, y: 10 }}, {{ opacity: 1, y: 0, duration: 0.32, ease: "power3.out" }}, Math.max(b.start, Number(page.dataset.at)));
+    }}
+  }}
   if (b.kind === "kpi_counter") {{
     const numEl = el.querySelector(".hero-num");
     const fillEl = el.querySelector(".meter-fill");
-    if (numEl) {{
+    if (numEl && numEl.hasAttribute("data-counter-target")) {{
       const target = parseFloat(numEl.dataset.counterTarget || "83");
       const suffix = numEl.dataset.counterSuffix ?? "";
       const obj = {{ v: 0 }};

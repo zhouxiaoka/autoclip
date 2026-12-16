@@ -1,3 +1,4 @@
+import MotionOption from './MotionOption'
 import { useState } from 'react'
 import { Select, Switch } from 'antd'
 import { getLocale, t } from '../../i18n'
@@ -110,7 +111,8 @@ export default function DraftSettingsPanel({ draft, patch, templateEditable, sce
         </>}
 
         {tab === 'frame' && <>
-          {showTemplate && <Row label={t('editing_style.title')}>
+          {draft.aspect === 'portrait' && <MotionOption value={draft.motion_director} onChange={motion_director => patch({ motion_director })} />}
+            {showTemplate && <Row label={t('editing_style.title')}>
             <Select aria-label={t('editing_style.title')} value={draft.html_template || 'classic'}
               options={installed.map(item => ({
                 value: item.id,

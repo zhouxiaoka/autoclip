@@ -316,6 +316,7 @@ class Draft(BaseModel):
     parent_draft_id: str | None = Field(default=None, pattern=r'^[a-zA-Z0-9_-]+$', max_length=100)
     parent_revision: int | None = Field(default=None, ge=1)
     # Frozen import choice for standalone drafts. Platform versions own their render settings.
+    motion_director: bool | None = Field(default=None, strict=True, exclude_if=lambda value: value is None)
     html_template: str | None = None
     creator_pack: dict | None = None
     packaging: Packaging | None = None
@@ -555,6 +556,7 @@ class ImportOptions(BaseModel):
     portrait_layout: Literal['auto', 'crop', 'blur'] = 'auto'
     max_clips: int | None = Field(default=None, ge=1, le=20)
     html_template: str | None = None
+    motion_director: bool | None = Field(default=None, strict=True, exclude_if=lambda value: value is None)
     recommended_template: str | None = None
     workflow_mode: Literal['clip', 'auto_edit'] = 'clip'
     motion_skin: Literal['kinetic_frameless', 'warm_paper_collage', 'swiss_editorial'] = 'kinetic_frameless'

@@ -69,6 +69,7 @@ def inspect_project(project_id, options, url=None, browser=None, *, producer=Non
             **({'portrait_layout': options.portrait_layout} if getattr(options, 'portrait_layout', 'auto') != 'auto' else {}),
             **({'workflow_mode': options.workflow_mode} if getattr(options, 'workflow_mode', 'clip') not in (None, '', 'clip') else {}),
             **({'motion_skin': options.motion_skin} if getattr(options, 'motion_skin', 'kinetic_frameless') not in (None, '', 'kinetic_frameless') else {}),
+            **({'motion_director': options.motion_director} if getattr(options, 'motion_director', None) is not None else {}),
             **({'html_template': options.html_template} if getattr(options, 'html_template', None) else {}),
             **({'recommended_template': options.recommended_template} if getattr(options, 'recommended_template', None) else {}),
             **({'accepted_recommendation': options.html_template == options.recommended_template} if getattr(options, 'recommended_template', None) and getattr(options, 'html_template', None) else {}),
@@ -475,6 +476,9 @@ def _add_confirmed_drafts(data, drafts):
     rows = [{**d, 'html_template': choice, 'updated_at': _j.store.now()} for d in drafts]
     layouts = (data.get('plan') or {}).get('remake_layouts') or {}
     for row in rows:
+        motion = (data.get('generation') or {}).get('motion_director')
+        if type(motion) is bool and row.get('aspect') == 'portrait':
+            row.setdefault('motion_director', motion)
         layout = layouts.get(f"{row.get('origin')}:{row.get('aspect')}")
         if layout:
             row['layout'] = layout

@@ -3,3 +3,8 @@
 # backend/services/packaging_runtime.py launches the system Chrome / Edge.
 playwright>=1.49,<2
 keyring==25.7.0; sys_platform == "darwin" or sys_platform == "win32"
+
+# Optional at runtime. AutoMotion falls back to the template without a GL context.
+moderngl==5.13.0
+glcontext==3.2.0
+numpy>=1.26,<3

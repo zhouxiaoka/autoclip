@@ -133,6 +133,7 @@ export interface Draft {
   subtitles: boolean; subtitle_mode?: SubtitleMode; subtitle_style?: SubtitleStyle; caption_appearance?: CaptionAppearance | null; original_audio: boolean; revision: number; updated_at: string; origin: string; fallback_origin?: 'local_quick_cut' | null
   parent_draft_id?: string | null; parent_revision?: number | null
   /** Automatic template packaging; kept as-is on save so edits never drop it. */
+  motion_director?: boolean | null
   html_template?: HtmlTemplateChoice | null
   strip_caption_punctuation?: boolean
   packaging?: Packaging | null
@@ -154,7 +155,7 @@ export interface RenderJob {
   clean_source?: boolean
   requested_template?: HtmlTemplateChoice
   html_template?: HtmlTemplateChoice
-  result?: { width: number; height: number; duration: number; warnings: string[]; outro_applied?: boolean; template_render?: { template?: string } }
+  result?: { motion_intervals?: [number, number][]; motion_director_status?: 'applied' | 'fallback' | 'quiet'; width: number; height: number; duration: number; warnings: string[]; outro_applied?: boolean; template_render?: { template?: string } }
   preview_timeline?: ExportPreviewSpan[]
   qa?: QaReport | null
 }
@@ -253,6 +254,7 @@ export interface ImportOptions {
   duration: number | null; instruction: string
   portrait_style?: 'auto' | 'interview' | 'podcast'
   html_template?: string
+  motion_director?: boolean
   workflow_mode?: 'clip' | 'auto_edit'
   motion_skin?: 'kinetic_frameless' | 'warm_paper_collage' | 'swiss_editorial'
   source_window?: SourceWindow | null

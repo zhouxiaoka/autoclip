@@ -13,7 +13,7 @@ export default function ExportHistory({ projectId, jobs, variants, open, onClose
       const matched = variants?.find(v => v.render_job_id === job.job_id)
       const displayTitle = matched?.post?.title || job.title
       return <div key={job.job_id} className="studio-history-row"><b>{displayTitle}</b><span className="studio-muted">V{job.revision} · {new Date(job.created_at).toLocaleString(getLocale())}</span>
-        {job.status === 'completed' ? <><StudioDownloadLink className="ac-btn" projectId={projectId} jobId={job.job_id}/><Link className="studio-link" to={studioPublishPreviewPath(projectId, job.draft_id, job.job_id, matched?.id)}>{t('发布这版成片')}</Link>{job.result?.warnings?.map(w => <p className="studio-muted" key={w}>{t(w)}</p>)}</> : job.status === 'failed' ? <p className="studio-error">{t(job.error || '')}</p> : <><ProgressLine percent={job.percent} /><span className="studio-muted">{t(job.status === 'queued' ? '排队中' : '正在渲染')} · {job.percent}%</span></>}
+        {job.status === 'completed' ? <><StudioDownloadLink className="ac-btn" projectId={projectId} jobId={job.job_id}/><Link className="studio-link" to={studioPublishPreviewPath(projectId, job.draft_id, job.job_id, matched?.id)}>{t('发布这版成片')}</Link>{job.result?.motion_director_status && <p className="studio-muted">AutoMotion · {t('motion.beta.' + job.result.motion_director_status)}</p>}{job.result?.warnings?.map(w => <p className="studio-muted" key={w}>{t(w)}</p>)}</> : job.status === 'failed' ? <p className="studio-error">{t(job.error || '')}</p> : <><ProgressLine percent={job.percent} /><span className="studio-muted">{t(job.status === 'queued' ? '排队中' : '正在渲染')} · {job.percent}%</span></>}
       </div>
     })}
   </Dialog>

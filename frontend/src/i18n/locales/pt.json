@@ -1,4 +1,8 @@
 {
+  "motion.beta.hint": "Adiciona gráficos 3D ou amplia detalhes na exportação. Envia quadros e legendas ao modelo de visão configurado. Pode haver custos. Mantém o modelo original em caso de falha.",
+  "motion.beta.applied": "Animação adicionada",
+  "motion.beta.quiet": "Vídeo original mantido",
+  "motion.beta.fallback": "Modelo original usado",
   "发布文案": "Texto da publicação",
   "成片暂不可用": "Este vídeo está indisponível",
   "视觉模型 {{saved}} 当前不可用，这次已改用 {{replacement}}。": "O modelo de visão {{saved}} está indisponível. Esta tarefa usou {{replacement}}.",

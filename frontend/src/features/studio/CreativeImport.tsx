@@ -15,6 +15,7 @@ import { featureSnapshot, flagAssigned, flagEnabled, flagValue, useFlag } from '
 import TemplatePicker, { templateImportFields, type HtmlTemplateChoice } from './TemplatePicker'
 import { OutputCaptionsSwitch } from '../settings/OutputCaptionsSetting'
 import { OutputBrandingSwitch } from '../settings/OutputBrandingSetting'
+import MotionOption from './MotionOption'
 import StyleProbeLine from './StyleProbeLine'
 import { readStyle } from './editingStyleSession'
 import { defaultImportOptions, FIRST_WINDOW_END_SEC, ImportOptions } from './types'
@@ -707,6 +708,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       const portraitChosen = platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform))
       const styleKey = templatesOn && visualOn && portraitChosen ? (effectiveSource === 'file' ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : null) : (url.trim() ? `url:${url.trim()}` : null)) : null
       const recommendation = visualOn && styleKey && readStyle().key === styleKey ? readStyle().result?.template : undefined
+      if (portraitChosen && options.motion_director != null) body.append('motion_director', String(options.motion_director))
       const templateFields = templateImportFields(templatesOn, options.html_template, recommendation)
       if (templateFields.html_template) body.append('html_template', templateFields.html_template)
       if (templateFields.recommended_template) body.append('recommended_template', templateFields.recommended_template)
@@ -926,7 +928,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     ? platformLabel(platforms[0] || 'douyin')
     : `${platformLabel(platforms[0])} +${platforms.length - 1}`
   const stylePillText = t('风格：{{name}}', {
-    name: templatesOn ? styleDisplayName(options.html_template) : portraitStyleDisplayName(options.portrait_style),
+    name: portraitChosen && options.motion_director ? 'AutoMotion β' : templatesOn ? styleDisplayName(options.html_template) : portraitStyleDisplayName(options.portrait_style),
   })
   const customOptionsCount = [
     Boolean(options.instruction.trim()),
@@ -1031,7 +1033,8 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           </>}
           {subtitle && <Btn size="sm" variant="text" disabled={busy} onClick={() => setSubtitle(null)}>{t('移除')}</Btn>}
         </div>}
-        {templatesOn && visualOn && portraitChosen && <StyleProbeLine sourceKey={styleSourceKey} />}
+        {portraitChosen && <MotionOption disabled={busy} value={options.motion_director} onChange={motion_director => setOptions(prev => ({ ...prev, motion_director }))} />}
+      {templatesOn && visualOn && portraitChosen && <StyleProbeLine sourceKey={styleSourceKey} />}
         {remembered ? <div className="ac-platform-line"><p>{t('为 {{names}} 制作', { names })}</p><button type="button" className="studio-link" disabled={busy} onClick={() => setPlatformOpen(open => !open)}>{t('改')}</button></div> : null}
         {(!remembered || platformOpen) && <PlatformPicker value={platforms} onChange={changePlatforms} disabled={busy}/>}
         {templatesOn && portraitChosen && <TemplatePicker visual={visualOn} disabled={busy} value={options.html_template} sourceKey={styleSourceKey} url={url} file={file} sourceKind={effectiveSource === 'file' ? (file ? 'file' : 'none') : (url.trim() ? 'link' : 'none')} onChange={(html_template: HtmlTemplateChoice) => setOptions({...options, html_template})}/>}
@@ -1569,6 +1572,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       className="ac-launcher-dialog ac-launcher-dialog--wide"
       footer={<div className="ac-launcher-dialog-foot is-end"><Btn variant="cta" onClick={() => setStyleOpen(false)}>{t('完成')}</Btn></div>}
     >
+      {portraitChosen && <MotionOption disabled={busy} value={options.motion_director} onChange={motion_director => setOptions(prev => ({ ...prev, motion_director }))} />}
       {templatesOn && visualOn && portraitChosen && <StyleProbeLine sourceKey={styleSourceKey} />}
       {templatesOn && portraitChosen && (
         <TemplatePicker

@@ -1,4 +1,8 @@
 {
+  "motion.beta.hint": "Añade gráficos 3D o amplía los detalles al exportar. Envía fotogramas y subtítulos al modelo de visión configurado. Puede tener coste. Si falla, conserva la plantilla.",
+  "motion.beta.applied": "Animación añadida",
+  "motion.beta.quiet": "Vídeo original conservado",
+  "motion.beta.fallback": "Plantilla original aplicada",
   "发布文案": "Texto de la publicación",
   "成片暂不可用": "Este vídeo no está disponible",
   "视觉模型 {{saved}} 当前不可用，这次已改用 {{replacement}}。": "El modelo de visión {{saved}} no está disponible. Se usó {{replacement}} en esta tarea.",

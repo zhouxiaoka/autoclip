@@ -1,4 +1,8 @@
 {
+  "motion.beta.hint": "Voegt bij export 3D-uitleg toe of zoomt in op details. Stuurt beelden en ondertitels naar het ingestelde visiemodel. Mogelijk zijn er kosten. Bij fouten blijft de sjabloon behouden.",
+  "motion.beta.applied": "Animatie toegevoegd",
+  "motion.beta.quiet": "Origineel beeld behouden",
+  "motion.beta.fallback": "Originele sjabloon gebruikt",
   "发布文案": "Berichttekst",
   "成片暂不可用": "Deze export is niet beschikbaar",
   "视觉模型 {{saved}} 当前不可用，这次已改用 {{replacement}}。": "Het visuele model {{saved}} is momenteel niet beschikbaar. Voor deze uitvoering is {{replacement}} gebruikt.",
