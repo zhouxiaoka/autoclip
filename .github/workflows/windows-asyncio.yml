@@ -126,6 +126,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
       - name: Install runtime
         run: python -m pip install -r requirements.txt
       - name: cancel_job kills the parent and grandchild with taskkill /T
@@ -145,8 +147,17 @@ jobs:
         with:
           # Match the desktop bundle; review the shim when upgrading Python.
           python-version: "3.13.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
       - run: python -m pip install pytest
       - run: python -m pytest backend/tests/test_windows_asyncio.py -q
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-asyncio
+          workspaces: |
+            src-tauri
+            src-tauri/tests/windows-job
 
       - name: Backend process tree lifecycle
         run: cargo test --manifest-path src-tauri/tests/windows-job/Cargo.toml
