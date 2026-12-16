@@ -22,6 +22,7 @@ Uygulama ücretsizdir; bulut modeller kullanıma göre ücretlendirilir. Ayarlam
   <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
+<p><sub>macOS (Homebrew): <code>brew install --cask autoclip</code></sub></p>
 <!-- hero-cta:end -->
 
 **[Web sitesi](https://autoclip.tv/en/)** · **[Belgeler](https://docs.autoclip.tv)** · **[Masaüstü sürümünü indir](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [Örnek kütüphanesi](https://autoclip.tv/en/cases/) · [Araştırma](../research/2026-10-what-drives-views/article-en.md) · [Hızlı başlangıç](#quick-start) · [Belgeler](#documentation) · [Sorun bildir](https://github.com/zhouxiaoka/autoclip/issues/new/choose)

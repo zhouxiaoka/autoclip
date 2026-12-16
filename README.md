@@ -27,6 +27,7 @@
   <a href="https://autoclip.tv/en/"><img src="docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
+<p><sub>macOS (Homebrew): <code>brew install --cask autoclip</code></sub></p>
 <!-- hero-cta:end -->
 
 [Watch finished clips](#examples) · [Quick start](#quick-start) · [Docs](https://docs.autoclip.tv) · [Releases](https://github.com/zhouxiaoka/autoclip/releases/latest)
@@ -278,13 +279,13 @@ For [stream highlights](https://autoclip.tv/en/features/game-streams/), import a
 
 | Use case | Recommended setup | Requirements |
 | :--- | :--- | :--- |
-| **Desktop app (easiest)** | [Download AutoClip from the official site](https://autoclip.tv/en/) | Apple Silicon macOS or Windows 10/11 x64 (Python &amp; FFmpeg bundled) |
+| **Desktop app (easiest)** | [Download AutoClip](https://autoclip.tv/en/) or `brew install --cask autoclip` (macOS) | Apple Silicon macOS or Windows 10/11 x64 (Python &amp; FFmpeg bundled) |
 | **AI agents / CLI / MCP** | `uvx autoclip-mcp` or `npx skills add zhouxiaoka/autoclip` | Python 3.10+ (3.11 recommended) &amp; FFmpeg |
 | **Self-hosted / Linux / Intel Mac** | `docker compose up -d --build` | Docker &amp; Compose v2 |
 
 ### 1. Desktop App
 
-1. Visit the **[AutoClip website](https://autoclip.tv/en/)**, choose **macOS** or **Windows**, then download and run the installer. For previous versions or checksums, see [GitHub Releases](https://github.com/zhouxiaoka/autoclip/releases).
+1. **macOS (Apple Silicon):** run `brew install --cask autoclip` (official Homebrew Cask), or visit the **[AutoClip website](https://autoclip.tv/en/)** to download the **macOS** or **Windows** installer. For previous versions or checksums, see [GitHub Releases](https://github.com/zhouxiaoka/autoclip/releases).
 2. Open **Settings**, pick a cloud provider (or start Ollama / LM Studio), test the connection, and save — or click **Watch a sample** with no API key.
 3. Paste a video link, drop a file, or switch to **Live Replay** to connect OBS or import a stream recording. Pick your platforms and click **Generate**.
 

@@ -22,6 +22,7 @@
   <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
+<p><sub>macOS (Homebrew): <code>brew install --cask autoclip</code></sub></p>
 <!-- hero-cta:end -->
 
 **[웹사이트](https://autoclip.tv/en/)** · **[문서](https://docs.autoclip.tv/ko/introduction)** · **[데스크톱 받기](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [사례](https://autoclip.tv/en/cases/) · [연구](../research/2026-10-what-drives-views/article-en.md) · [빠른 시작](#빠른-시작) · [문서](#문서) · [이슈](https://github.com/zhouxiaoka/autoclip/issues/new/choose)

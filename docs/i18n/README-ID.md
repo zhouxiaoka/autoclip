@@ -22,6 +22,7 @@ Aplikasi ini gratis; model cloud dikenai biaya sesuai pemakaian. Buka editor kap
   <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
+<p><sub>macOS (Homebrew): <code>brew install --cask autoclip</code></sub></p>
 <!-- hero-cta:end -->
 
 **[Situs Web](https://autoclip.tv/en/)** · **[Dokumentasi](https://docs.autoclip.tv)** · **[Unduh versi desktop](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [Pustaka kasus](https://autoclip.tv/en/cases/) · [Riset](../research/2026-10-what-drives-views/article-en.md) · [Mulai cepat](#quick-start) · [Dokumentasi](#documentation) · [Laporkan masalah](https://github.com/zhouxiaoka/autoclip/issues/new/choose)
