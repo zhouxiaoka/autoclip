@@ -9,6 +9,40 @@
 
 _（本周尚无改动）_
 
+## [1.7.7] - 2026-12-16
+
+### 要点
+
+#### English
+- **Windows Render Watchdog & Crash Diagnostics (`#1177`)**: eliminated false-positive watchdog kills on Windows during active FFmpeg/AI rendering and added structured Windows crash diagnostics collection
+- **Unified Live `/models` 404 Self-Healing Across Providers (`#1178`, `#1198`)**: replaced static hardcoded Gemini fallback tables with a unified live `/models` 404 recovery flow across all providers, plus frame-extract tolerance, download cleanup guards, and export disk prechecks
+- **Optional Native-Extension Safety & Deterministic `timeline_empty` Fallback (`#1167`, `#1192`, `#1230`)**: unified lazy native-extension loading with an AST CI guard blocking bare C-extension imports (`numpy` / `cv2` / `onnxruntime`), closed `srt_acoustics` & `editorial_v2` optional-dependency crash paths, and hardened `timeline_empty` deterministic fallback and `CV`/`CY`/`CT` runtime resilience
+- **Style Clone Beta & Externalized JS Renderers (`#1161`, `#1193`)**: added Style Clone Beta observability, text-only routing, and preview fallbacks (`#1161`), and externalized caption/layer JS renderers under a `node --check` verification gate (`#1193`)
+- **Commerce 402 Recharge UX, PoYo Delisting & Repo Declutter (`#1171`, `#1172`, `#1176`, `#1179`, `#1224`, `#1225`)**: added amber HTTP 402 recharge UX with dynamic sponsor `rechargeTarget` and attributed APIMart `topup_url` recovery backed by a single provider/sponsor policy SoT, delisted PoYo AI cleanly with legacy compatibility preserved, added conversion/sponsor link contracts, and decluttered the repository root (`docs/CHANGELOG.md`, `packaging/mcpb/`)
+
+#### 中文
+- **Windows 渲染期看门狗防误杀与崩溃诊断（`#1177`）**：根治 Windows 活跃渲染（FFmpeg/AI）阶段看门狗误杀进程问题，并新增结构化 Windows 崩溃诊断采集
+- **全 Provider 统一实时 `/models` 404 自愈（`#1178`、`#1198`）**：淘汰硬编码 Gemini 模型回退表，在全部模型服务商统一落地基于实时 `/models` 探测的 404 自动切换自愈链路，并补齐抽帧容错、下载守卫与导出磁盘预检
+- **全仓原生 C 扩展安全守卫与 `timeline_empty` 确定性兜底（`#1167`、`#1192`、`#1230`）**：收敛可选原生 C 扩展加载器并接入全仓 AST 门禁防裸导入，修复 `srt_acoustics` / `editorial_v2` 异常绕过，补全 `timeline_empty` 确定性兜底与 `CV`/`CY`/`CT` 稳定性修复
+- **Style Clone Beta 可观测性与外置 JS 渲染器（`#1161`、`#1193`）**：新增 Style Clone Beta 可观测性埋点、纯文本路由与预览回退（`#1161`），并将字幕/图层 JS 渲染模板外置纳入 `node --check` 语法门禁（`#1193`）
+- **赞助商 402 充值承接、PoYo 下架与仓库规范整理（`#1171`、`#1172`、`#1176`、`#1179`、`#1224`、`#1225`）**：落地琥珀色 HTTP 402 充值引导 UX、动态赞助商 `rechargeTarget` 与归因 `topup_url` 统一策略源，平稳下架 PoYo AI（保留老配置兼容），补全配置转换埋点与 CI 契约校验，并完成仓库根目录精简重构
+
+### Fixes & Improvements
+
+- **Windows Watchdog & Crash Diagnostics (PR #1177)**: Prevented false watchdog restarts during active renders on Windows and captured crash diagnostic context.
+- **Unified Provider 404 Model Recovery & Preflights (PR #1178, #1198)**: Unified live `/models` 404 recovery across providers, retired static Gemini fallback tables (`#1198`), and hardened frame-extract tolerance, download cleanup guards, and export disk prechecks (`#1178`).
+- **Native-Extension Loader Guard & `timeline_empty` Resilience (PR #1167, #1192, #1230)**: Guarded broken `numpy` init in `srt_acoustics` with `editorial_v2` fallback (`#1167`), unified optional native-extension loading with an AST bare-import CI contract (`#1192`), and closed remaining bare native imports, `production`/`timeline_empty` bypasses, and `CV`/`CY`/`CT` edge failures (`#1230`).
+- **Style Clone Beta Reliability (PR #1161, #1193)**: Added Style Clone Beta observability, text-only model routing, and preview fallbacks (`#1161`); externalized caption/layer JS renderers with a `node --check` gate (`#1193`).
+- **Provider Commerce, Delisting & Repo Hygiene (PR #1152, #1171, #1172, #1176, #1179, #1224, #1225)**: Added amber 402 recharge UX, dynamic sponsor `rechargeTarget`, and unified `topup_url` policy SoT (`#1176`, `#1179`); delisted PoYo AI cleanly while keeping legacy configs functional (`#1172`); added provider save conversion telemetry & sponsor link CI contract (`#1171`); decluttered repository root (`#1225`) and updated README showcase (`#1152`) & ops triage routing (`#1224`).
+
+### 修复与改进
+
+- **Windows 看门狗防误杀与崩溃诊断（PR #1177）**：消除 Windows 活跃渲染期间看门狗误杀并补全崩溃诊断采集。
+- **全服务商实时 `/models` 404 自愈与前置守卫（PR #1178、#1198）**：统一各 Provider 实时 `/models` 404 自愈并退役硬编码 Gemini 回退表（`#1198`），加固抽帧容错、下载清理守卫与导出磁盘预检（`#1178`）。
+- **原生扩展安全加载与 `timeline_empty` 兜底（PR #1167、#1192、#1230）**：保护 `srt_acoustics` 残缺 `numpy` 环境并允许 `editorial_v2` 安全回退（`#1167`），统一可选原生 C 扩展加载并接入 AST 门禁（`#1192`），补全裸导入清理、`timeline_empty` 确定性兜底与 `CV`/`CY`/`CT` 修复（`#1230`）。
+- **Style Clone Beta 稳定性升级（PR #1161、#1193）**：补齐可观测性、纯文本路由与预览回退（`#1161`），并外置字幕/图层 JS 渲染器接入 `node --check` 门禁（`#1193`）。
+- **商业化 402 承接、PoYo 下架与仓库整洁度治理（PR #1152、#1171、#1172、#1176、#1179、#1224、#1225）**：上线 402 充值提示 UX、动态赞助商充值目标与统一 `topup_url` 策略源（`#1176`、`#1179`）；下架 PoYo AI 入口并兼容历史配置（`#1172`）；落地服务商配置保存埋点与赞助链接契约（`#1171`）；完成根目录整洁度治理（`#1225`）及文档/反馈分流优化（`#1152`、`#1224`）。
+
 ## [1.7.6] - 2026-12-14
 
 ### 要点
@@ -1267,7 +1301,8 @@ _（本周尚无改动）_
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.6...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.7...HEAD
+- [1.7.7]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.6...v1.7.7
 - [1.7.6]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.5...v1.7.6
 - [1.7.5]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.4...v1.7.5
 - [1.7.4]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.3...v1.7.4
