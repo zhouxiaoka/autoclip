@@ -2,8 +2,9 @@
 
 from math import cos, pi, sin
 
-from ._native import gl, np
 from PIL import Image, ImageFilter
+
+from ._native import gl, np
 
 V = """#version 330
 uniform mat4 m,vp;
@@ -34,7 +35,18 @@ vec3 tint=mix(vec3(1.),c,f==0?.76:.13);
 vec3 rgb=c*(.28+.76*diff+.09*n.y)+ambient*.12+tint*(shine*.77+band*.5+fres*.32)*(f==6?.18:1.);
 if(f==0)rgb+=c*(.16*cos(9.*r.y)+.17*r.y);
 if(f==5)rgb=c*1.38+vec3(.09);
-outc=vec4(rgb+grain*.023,1.);
+// Long soft boxes and a narrow warm kicker provide scale cues as the camera arcs.
+float az=r.x+.18*pt.x+.11*pt.y+.24*r.y;
+float strip=1.-smoothstep(.035,.21,abs(az+.57));
+float kick=1.-smoothstep(.008,.065,abs(az-.72));
+vec3 studio=vec3(.65,.86,1.)*strip+vec3(1.,.7,.43)*kick;
+if(f==0)rgb+=studio*(.24+.45*fres);
+float alpha=1.;
+if(f==1){
+    alpha=.22+.65*fres+.25*max(strip,kick);
+    rgb=mix(c,vec3(.75,.97,1.),fres)+studio*.7+shine;
+}
+outc=vec4(rgb+grain*.023,min(1.,alpha));
 }
 """
 
@@ -136,7 +148,16 @@ class Engine:
         self.g.enable(gl.DEPTH_TEST)
         self.b.clear(0, 0, 0, 0)
         u = (t - s["in"]) / (s["out"] - s["in"])
-        eye = mix(*s["camera"], ease(u))
+        self.g.disable(gl.BLEND)
+        if "via" in s:
+            a, b = s["camera"]
+            eye = (
+                mix(a, s["via"], ease(u * 2))
+                if u < 0.5
+                else mix(s["via"], b, ease(u * 2 - 1))
+            )
+        else:
+            eye = mix(*s["camera"], ease(u))
         z = unit(eye - s["target"])
         x = unit(np.cross([0, 1, 0] if abs(z[1]) < 0.99 else [0, 0, 1], z))
         y = np.cross(z, x)
@@ -151,7 +172,27 @@ class Engine:
         p["eye"].value = tuple(eye)
         p["key"].value = tuple(d["light"])
         p["ambient"].value = tuple(col(d["base"]))
-        for a in s["objects"]:
+
+        # Fill the depth buffer with opaque parts first. Blend distant panes first.
+        def depth(part):
+            if part.get("finish") != "glass":
+                return float("-inf")
+            progress = ease(
+                (u - part.get("delay", 0))
+                / (part.get("stop", 1) - part.get("delay", 0))
+            )
+            center = mix(part["pos"], part.get("to", part["pos"]), progress)
+            return -float(np.dot(eye - center, z))
+
+        for a in sorted(s["objects"], key=depth):
+            if a.get("finish") == "glass":
+                self.g.enable(gl.BLEND)
+                self.g.blend_func = (
+                    gl.SRC_ALPHA,
+                    gl.ONE_MINUS_SRC_ALPHA,
+                    gl.ONE,
+                    gl.ONE_MINUS_SRC_ALPHA,
+                )
             q = ease(
                 (u - a.get("delay", 0))
                 / max(0.001, a.get("stop", 1) - a.get("delay", 0))
