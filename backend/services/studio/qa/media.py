@@ -15,8 +15,9 @@ class ProbeError(Exception):
 
 def run(cmd: list[str], timeout: float, *, text: bool = False):
     try:
+        kwargs = {'encoding': 'utf-8', 'errors': 'replace'} if text else {}
         return subprocess.run(
-            cmd, capture_output=True, timeout=max(0.05, timeout), check=False, text=text,
+            cmd, capture_output=True, timeout=max(0.05, timeout), check=False, text=text, **kwargs,
         )
     except subprocess.TimeoutExpired:
         raise ProbeError('timeout') from None

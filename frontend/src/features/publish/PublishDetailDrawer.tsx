@@ -24,10 +24,11 @@ function statusLabelKey(status: string): string {
   return 'publish.calendar.status_submitted'
 }
 
-function formatDateTime(raw?: string | null): string {
-  if (!raw) return '—'
-  const dt = new Date(raw)
-  if (Number.isNaN(dt.getTime())) return raw.slice(0, 16).replace('T', ' ')
+export function formatDateTime(raw?: unknown): string {
+  if (raw == null || raw === '') return '—'
+  const text = typeof raw === 'string' ? raw : String(raw)
+  const dt = new Date(typeof raw === 'number' ? raw : text)
+  if (Number.isNaN(dt.getTime())) return text.slice(0, 16).replace('T', ' ')
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`
 }

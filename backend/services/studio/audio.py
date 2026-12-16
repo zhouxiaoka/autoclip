@@ -103,7 +103,7 @@ def measure_loudnorm(input_args: list[str], run, timeout: float) -> dict | None:
     cmd = [get_ffmpeg_path(), '-hide_banner', '-nostats', *input_args, '-map', '0:a:0', '-vn', '-sn', '-dn',
            '-af', f'{_RESAMPLE},{_loudnorm(":print_format=json")}', '-f', 'null', '-']
     try:
-        proc = run(cmd, capture_output=True, text=True, timeout=timeout)
+        proc = run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
     except subprocess.TimeoutExpired:
         return None
     if proc.returncode:

@@ -303,6 +303,8 @@ def probe_media_anomalies(video_path: Path | str) -> MediaAnomalies:
             ],
             capture_output=True,
             text=True,
+            encoding='utf-8',
+            errors='replace',
             timeout=15,
             check=False,
         )
