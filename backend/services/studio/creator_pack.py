@@ -441,6 +441,7 @@ def build_base_video_graph(
     scene_offset: float = 0.0,
     fps: int = FPS,
     camera_input_index: int | None = None,
+    crop_x: float | None = None,
 ) -> tuple[str, str]:
     """Build the FFmpeg base video filtergraph for a Creator Pack layout.
 
@@ -489,6 +490,9 @@ def build_base_video_graph(
     slot_ratio = gw / gh
     if plan.layout_id in ('split', 'desk') and not edge_crop and src_ratio > slot_ratio * 1.15:
         game_scale = f"scale={gw}:{gh}:force_original_aspect_ratio=decrease,pad={gw}:{gh}:(ow-iw)/2:(oh-ih)/2:color={matte_hex}"
+    elif crop_x is not None:
+        cx_norm = _clamp(float(crop_x), 0.0, 1.0)
+        game_scale = f"{edge_crop}scale={gw}:{gh}:force_original_aspect_ratio=increase,crop={gw}:{gh}:'(iw-ow)*{cx_norm:.4f}':'(ih-oh)/2'"
     else:
         game_scale = f"{edge_crop}scale={gw}:{gh}:force_original_aspect_ratio=increase,crop={gw}:{gh}"
 
@@ -622,13 +626,16 @@ def _cluster_corner_faces(
     cam_w = _clamp(med_w * 3.6, 0.215, 0.34)
     cam_h = _clamp(med_h * 2.45, 0.23, 0.36)
     cam_x = _clamp(med_cx - cam_w / 2.0, 0.0, 1.0 - cam_w)
-    cam_y = _clamp(med_cy - cam_h * 0.56, 0.0, 1.0 - cam_h)
+    # Place face center around 42% from top so head has breathing room and shoulders stay visible.
+    cam_y = _clamp(med_cy - cam_h * 0.42, 0.0, 1.0 - cam_h)
 
-    # Snap cleanly to left/right frame border when the webcam sits flush against the edge.
-    if cam_x <= 0.06:
+    # Snap cleanly to left/right frame border only when the face stays safely centered inside the PiP crop.
+    if cam_x <= 0.06 and 0.28 * cam_w <= med_cx <= 0.72 * cam_w:
         cam_x = 0.0
     elif (1.0 - (cam_x + cam_w)) <= 0.06:
-        cam_x = round(1.0 - cam_w, 4)
+        snapped_x = round(1.0 - cam_w, 4)
+        if snapped_x + 0.28 * cam_w <= med_cx <= snapped_x + 0.72 * cam_w:
+            cam_x = snapped_x
 
     return (round(cam_x, 4), round(cam_y, 4), round(cam_w, 4), round(cam_h, 4))
 

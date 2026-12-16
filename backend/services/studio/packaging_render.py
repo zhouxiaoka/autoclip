@@ -373,14 +373,17 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
         (c for c in (packaging.cues if packaging.captions_enabled else []) if c.end > source_scene.start and c.start < source_scene.end),
         key=lambda c: (c.start, c.end),
     )
+    prev_end: float | None = None
     for cue_idx, cue in enumerate(active_cues):
-        start, end = cue.start, cue.end
+        start = max(cue.start, prev_end) if prev_end is not None else cue.start
+        end = cue.end
         if cue_idx + 1 < len(active_cues):
             next_start = active_cues[cue_idx + 1].start
             if next_start > start and end > next_start:
                 end = next_start
         if end <= start:
             continue
+        prev_end = end
         spoken = display_text(cue.text)
         raw_secondary = display_text(cue_secondary_text(cue))
         same_language_source = packaging.source_cue_line_limit and packaging.source_language == packaging.audience_language
@@ -486,8 +489,10 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
             continue
         words_cap = max(12, round(64 * scale * sz_scale)) if non_portrait else max(12, round(82 * sz_scale))
         words_y = _shift_y(round(height * (0.86 if (bilingual_active and orig_fmt) else 0.89)) if non_portrait else 1400)
-        for chunk in _chunks(words):
-            chunk_end = chunk[-1][1] + .05
+        chunks = _chunks(words)
+        for chunk_idx, chunk in enumerate(chunks):
+            next_chunk_start = chunks[chunk_idx + 1][0][0] if chunk_idx + 1 < len(chunks) else end
+            chunk_end = min(chunk[-1][1] + .05, next_chunk_start, end)
             size = min(words_cap, int(usable_w / max(text_width(' '.join(word[2] for word in chunk)), 1)))
             display_chunk = [(token, t0, t1) for t0, t1, token in chunk]
             if strip_caption_punctuation:
@@ -499,7 +504,9 @@ def scene_ass(packaging: Packaging, scenes: list[Scene], index: int, word_timing
                         continue
                     active = k == j or token.strip('.,?!;:').lower() in highlights
                     parts.append(f'{{\\c{accent}}}{_esc(token)}{{\\c{WHITE}}}' if active else _esc(token))
-                stop = chunk[j + 1][0] if j + 1 < len(chunk) else chunk_end
+                stop = min(chunk[j + 1][0], chunk_end) if j + 1 < len(chunk) else chunk_end
+                if stop <= w0:
+                    continue
                 pop = '{\\fscx86\\fscy86\\t(0,110,\\fscx100\\fscy100)}' if j == 0 else ''
                 add_caption(2, w0, stop, 'Words', f'{{\\an2\\fs{size}\\pos({cx},{words_y})}}{pop}' + ' '.join(parts))
         if bilingual_active and orig_fmt:
