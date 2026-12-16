@@ -12,6 +12,7 @@ function loadApi(timers) {
     '../utils/errorHandler': { errorHandler: { handleError: e => errors.push(e) } },
     '../utils/apiConfig': { apiConfigManager: { getBaseUrl: () => 'http://localhost/api/v1', addListener: () => {} } },
     '../analytics/operations': {}, '../analytics/observer': {}, '../analytics/posthog': {}, '../analytics/events': {},
+    './apiToken': { getApiToken: () => '', isApiTokenAuthError: () => false, promptForApiToken: () => null },
   }
   const source = fs.readFileSync(path.join(__dirname, '../src/services/api.ts'), 'utf8')
   runInSandbox(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {

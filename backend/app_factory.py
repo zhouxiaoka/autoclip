@@ -105,6 +105,8 @@ def create_app(mode: str = "web") -> FastAPI:
     @app.on_event("startup")
     async def startup_event():
         logger.info(f"启动 AutoClip API 服务 (模式: {mode})...")
+        from backend.core.settings_auth import warn_if_non_loopback_without_token
+        warn_if_non_loopback_without_token()
         
         # 确保数据库表已创建
         Base.metadata.create_all(bind=engine)

@@ -8,8 +8,8 @@ services:
     container_name: autoclip-app
     restart: unless-stopped
     ports:
-      - "8000:8000"  # 后端 API
-      - "3000:8000"  # 前端界面和 /api 共用后端监听端口
+      - "${AUTOCLIP_BIND_HOST:-127.0.0.1}:8000:8000"  # 后端 API（默认仅绑定本机回环）
+      - "${AUTOCLIP_BIND_HOST:-127.0.0.1}:3000:8000"  # 前端界面和 /api 共用后端监听端口
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
@@ -31,6 +31,7 @@ services:
       - API_SILICONFLOW_API_KEY=${API_SILICONFLOW_API_KEY:-}
       - UPLOAD_POST_API_KEY=${UPLOAD_POST_API_KEY:-}
       - AUTOCLIP_ALLOWED_ORIGINS=${AUTOCLIP_ALLOWED_ORIGINS:-}
+      - AUTOCLIP_API_TOKEN=${AUTOCLIP_API_TOKEN:-}
       - UPLOAD_POST_USER=${UPLOAD_POST_USER:-}
       - AUTOCLIP_YT_SUBTITLE_LANGS=${AUTOCLIP_YT_SUBTITLE_LANGS:-}
     healthcheck:

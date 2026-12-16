@@ -587,6 +587,7 @@ test('actual API entrypoints enroll imports/exports and count every media downlo
     '../analytics/workflow': core, '../analytics/operations': operations, '../analytics/observer': { workflow: s.tracker },
     '../analytics/posthog': ph,
     '../analytics/events': { trackVideoImported() {}, trackClipsExported() {}, trackProcessingFailed() {} },
+    './apiToken': { getApiToken: () => '', isApiTokenAuthError: () => false, promptForApiToken: () => null },
   }, { FormData, window: { URL: { createObjectURL: () => 'blob:test', revokeObjectURL() {} } },
     document: { createElement: () => ({ click() {} }), body: { appendChild() {}, removeChild() {} } } })
   await api.projectApi.uploadFiles({ video_file: blob, project_name: 'private-name' })

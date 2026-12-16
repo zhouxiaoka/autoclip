@@ -37,5 +37,7 @@ if __name__ == "__main__":
     # 默认只听本机；Docker / 局域网访问显式设 AUTOCLIP_HOST=0.0.0.0（Dockerfile 的 CMD 自带 --host）
     import os
     host = os.getenv("AUTOCLIP_HOST", "127.0.0.1")
+    from backend.core.settings_auth import warn_if_non_loopback_without_token
+    warn_if_non_loopback_without_token(host)
     logger.info(f"启动服务器，地址: {host}:{port}")
     build_server(host, port).run()

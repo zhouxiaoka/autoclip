@@ -7,7 +7,7 @@ import os
 import json
 import logging
 from pathlib import Path
-from typing import Dict, Any, Optional, List, Literal
+from typing import Dict, Any, Optional, Literal
 from fastapi import APIRouter, HTTPException, Depends, Body, Query
 from pydantic import BaseModel, ConfigDict, Field, validator
 
@@ -16,8 +16,9 @@ logger = logging.getLogger(__name__)
 from backend import __version__
 from backend.core.llm_telemetry import sanitize_exception_text
 from backend.core.desktop_config import get_desktop_config, is_desktop_mode, DesktopConfig, save_desktop_config
+from backend.core.settings_auth import require_settings_access
 
-router = APIRouter(prefix="/settings", tags=["settings"])
+router = APIRouter(prefix="/settings", tags=["settings"], dependencies=[Depends(require_settings_access)])
 
 from .settings_ollama import (  # noqa: E402, F401
     OllamaPullRequest,
@@ -442,95 +443,140 @@ def _effective_llm_settings() -> Dict[str, Any]:
         return {}
 
 
+def _mask_api_key(key: str) -> str:
+    raw = (key or "").strip()
+    if not raw:
+        return ""
+    if len(raw) <= 8:
+        return "*" * len(raw)
+    return f"{raw[:4]}…{raw[-4:]}"
+
+
+def _is_masked_api_key(value: str, existing: str = "") -> bool:
+    """True when incoming value is a masked placeholder rather than a real new secret."""
+    v = (value or "").strip()
+    if not v:
+        return False
+    if existing and v == _mask_api_key(existing):
+        return True
+    if "…" in v or "..." in v or "•" in v or "****" in v:
+        return True
+    return set(v) <= {"*"}
+
+
+def _mask_settings_keys(settings: DesktopSettings) -> DesktopSettings:
+    """Return a copy of DesktopSettings with every API key field masked (never plaintext)."""
+    masked_keys = {
+        field_name: _mask_api_key(getattr(settings.api.api_keys, field_name, "") or "")
+        for field_name in ApiKeys.model_fields
+    }
+    return settings.model_copy(
+        update={
+            "api": settings.api.model_copy(
+                update={"api_keys": ApiKeys(**masked_keys)}
+            )
+        }
+    )
+
+
+def _merge_preserved_api_keys(incoming: DesktopSettings, existing: DesktopSettings) -> DesktopSettings:
+    """Preserve real stored secrets when PUT submits masked values back from the client."""
+    merged_keys: Dict[str, str] = {}
+    for field_name in ApiKeys.model_fields:
+        new_val = getattr(incoming.api.api_keys, field_name, "") or ""
+        old_val = getattr(existing.api.api_keys, field_name, "") or ""
+        if _is_masked_api_key(new_val, old_val):
+            merged_keys[field_name] = old_val
+        else:
+            merged_keys[field_name] = new_val
+    return incoming.model_copy(
+        update={
+            "api": incoming.api.model_copy(
+                update={"api_keys": ApiKeys(**merged_keys)}
+            )
+        }
+    )
+
+
+def _load_raw_settings() -> DesktopSettings:
+    """Load unmasked DesktopSettings from settings.json or environment/config defaults (internal only)."""
+    config = get_desktop_config()
+    settings_file = config.paths.data_dir / "settings.json"
+    logger.debug("设置文件存在: %s", settings_file.exists())
+
+    if settings_file.exists():
+        try:
+            with open(settings_file, 'r', encoding='utf-8') as f:
+                saved_settings = json.load(f)
+            return DesktopSettings(**saved_settings)
+        except Exception as e:
+            logger.warning("读取设置文件失败，回退到默认配置: %s", sanitize_exception_text(type(e).__name__))
+
+    effective = _effective_llm_settings()
+    paths = PathSettings(
+        data_directory=str(config.paths.data_dir),
+        cache_directory=str(config.paths.cache_dir),
+        temp_directory=str(config.paths.temp_dir),
+    )
+    return DesktopSettings(
+        basic=BasicSettings(
+            app_name=config.app_name,
+            app_version=config.app_version,
+            debug_mode=config.debug_mode,
+            auto_start=True,
+        ),
+        service=ServiceSettings(
+            host=config.host,
+            port=config.port,
+            max_memory_usage=config.max_memory_usage,
+        ),
+        api=ApiSettings(
+            api_keys=ApiKeys(
+                dashscope=config.dashscope_api_key,
+                openai=config.openai_api_key,
+                gemini=config.gemini_api_key,
+                siliconflow=config.siliconflow_api_key,
+                deepseek=os.getenv("API_DEEPSEEK_API_KEY", ""),
+                kimi=os.getenv("API_KIMI_API_KEY", ""),
+                glm=os.getenv("API_GLM_API_KEY", ""),
+                grok=os.getenv("API_GROK_API_KEY", ""),
+                infistar=os.getenv("API_INFISTAR_API_KEY", ""),
+                api88=os.getenv("API_API88_API_KEY", "") or os.getenv("API88_API_KEY", ""),
+                apimart=os.getenv("API_APIMART_API_KEY", "") or os.getenv("APIMART_API_KEY", ""),
+                cometapi=os.getenv("API_COMETAPI_API_KEY", ""),
+                novita=os.getenv("API_NOVITA_API_KEY", ""),
+                poyo="",
+                seed=os.getenv("API_SEED_API_KEY", "") or os.getenv("ARK_API_KEY", ""),
+                jimeng_access=getattr(config, "jimeng_access_key", "") or "",
+                jimeng_secret=getattr(config, "jimeng_secret_key", "") or "",
+            ),
+            api_provider=effective.get("provider") or "dashscope",
+            api_base_url=effective.get("base_url") or "",
+            api_model=effective.get("model") or config.default_model,
+            api_max_tokens=config.max_tokens,
+            api_timeout=config.timeout,
+        ),
+        processing=ProcessingSettings(
+            processing_chunk_size=config.chunk_size,
+            processing_min_score=config.min_score_threshold,
+            processing_max_clips=config.max_clips_per_collection,
+            processing_max_retries=config.max_retries,
+        ),
+        logs=LogSettings(
+            log_level=config.log_level,
+            log_retention_days=config.log_retention_days,
+        ),
+        paths=paths,
+    )
+
+
 @router.get("/", response_model=DesktopSettings)
 async def get_settings():
-    """获取所有设置"""
+    """获取所有设置（API Key 统一脱敏，永不返回明文密钥）"""
     try:
-        config = get_desktop_config()
-        
-        # 尝试从保存的设置文件中读取
-        settings_file = config.paths.data_dir / "settings.json"
-        logger.debug("设置文件存在: %s", settings_file.exists())
-        
-        if settings_file.exists():
-            try:
-                with open(settings_file, 'r', encoding='utf-8') as f:
-                    saved_settings = json.load(f)
-                
-                # 验证并返回保存的设置
-                settings = DesktopSettings(**saved_settings)
-                return settings
-            except Exception as e:
-                # 如果读取失败，回退到默认配置
-                logger.warning("读取设置文件失败，回退到默认配置: %s", sanitize_exception_text(type(e).__name__))
-
-        # 还没保存过 settings.json：Docker / 脚本模式的提供商、模型、base_url 来自环境变量
-        # （LLM_PROVIDER / API_MODEL_NAME / OPENAI_BASE_URL），设置页首屏应如实反映，而不是固定显示通义千问
-        effective = _effective_llm_settings()
-        
-        # 构建路径设置
-        paths = PathSettings(
-            data_directory=str(config.paths.data_dir),
-            cache_directory=str(config.paths.cache_dir),
-            temp_directory=str(config.paths.temp_dir)
-        )
-        
-        # 构建完整设置
-        settings = DesktopSettings(
-            basic=BasicSettings(
-                app_name=config.app_name,
-                app_version=config.app_version,
-                debug_mode=config.debug_mode,
-                auto_start=True  # 默认值
-            ),
-            service=ServiceSettings(
-                host=config.host,
-                port=config.port,
-                max_memory_usage=config.max_memory_usage
-            ),
-            api=ApiSettings(
-                api_keys=ApiKeys(
-                    dashscope=config.dashscope_api_key,
-                    openai=config.openai_api_key,
-                    gemini=config.gemini_api_key,
-                    siliconflow=config.siliconflow_api_key,
-                    deepseek="",
-                    kimi="",
-                    glm="",
-                    grok="",
-                    infistar="",
-                    api88="",
-                    apimart="",
-                    cometapi="",
-                    novita="",
-                    poyo="",
-                    seed="",
-                    jimeng_access="",  # 默认值
-                    jimeng_secret=""   # 默认值
-                ),
-                api_provider=effective.get("provider") or "dashscope",
-                api_base_url=effective.get("base_url") or "",
-                api_model=effective.get("model") or config.default_model,
-                api_max_tokens=config.max_tokens,
-                api_timeout=config.timeout
-            ),
-            processing=ProcessingSettings(
-                processing_chunk_size=config.chunk_size,
-                processing_min_score=config.min_score_threshold,
-                processing_max_clips=config.max_clips_per_collection,
-                processing_max_retries=config.max_retries
-            ),
-            logs=LogSettings(
-                log_level=config.log_level,
-                log_retention_days=config.log_retention_days
-            ),
-            paths=paths
-        )
-        
-        return settings
-        
+        return _mask_settings_keys(_load_raw_settings())
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"获取设置失败: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"获取设置失败: {sanitize_exception_text(e)}")
 
 
 @router.post("/paths/data-directory", response_model=Dict[str, Any])
@@ -704,8 +750,10 @@ async def test_api_connection(request: TestApiRequest):
 
 @router.put("/", response_model=Dict[str, Any])
 async def update_settings(settings: DesktopSettings):
-    """更新设置"""
+    """更新设置（传入掩码占位值时自动保留已存真实 API Key）"""
     try:
+        existing = _load_raw_settings()
+        settings = _merge_preserved_api_keys(settings, existing)
         config = get_desktop_config()
         
         # 更新配置
@@ -795,7 +843,7 @@ async def get_available_models(
         key = (api_key or "").strip()
         if not key and provider:
             try:
-                settings = await get_settings()
+                settings = _load_raw_settings()
                 key = _saved_provider_api_key(settings, provider).strip()
             except Exception:  # noqa: BLE001
                 key = ""

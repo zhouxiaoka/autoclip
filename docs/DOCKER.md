@@ -38,7 +38,7 @@ docker compose ps
 | API 文档 | [http://localhost:8000/docs](http://localhost:8000/docs) |
 | 健康检查 | [http://localhost:8000/api/v1/health/](http://localhost:8000/api/v1/health/) |
 
-默认编排仅启动单个 `autoclip` 主容器，内置 SQLite 持久化多任务批量队列、中断续跑与有界线程池调度（不再依赖外部 Redis、Celery 或 Flower）。它面向本地或可信网络使用；若部署到公网，需要另行设置访问控制与网络隔离。
+默认编排仅启动单个 `autoclip` 主容器，内置 SQLite 持久化多任务批量队列、中断续跑与有界线程池调度（不再依赖外部 Redis、Celery 或 Flower）。端口默认绑定到 `127.0.0.1`（`${AUTOCLIP_BIND_HOST:-127.0.0.1}`），避免云服务器默认暴露公网。如需局域网或远程访问，请在 `.env` 中显式设置 `AUTOCLIP_BIND_HOST=0.0.0.0` 并配置强随机 `AUTOCLIP_API_TOKEN`（未设 Token 时，非本机来源访问 `/api/v1/settings/*` 会返回 `403`；设置后需通过 `Authorization: Bearer <token>` 或 `X-AutoClip-Token` 鉴权）。
 
 生产镜像由后端同时提供打包后的前端和 API，容器内监听 8000；宿主机的 3000 和 8000 都映射到该端口。页面使用同源 `/api/v1`，更换宿主机端口不需要重建前端。队列就绪状态可通过 `curl -f http://localhost:8000/api/v1/studio/readiness` 核对。
 

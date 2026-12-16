@@ -8,6 +8,7 @@ import { t } from '../i18n'
 import { Clip, Project } from '../store/useProjectStore'
 import { apiConfigManager } from '../utils/apiConfig'
 import { errorHandler } from '../utils/errorHandler'
+import { getApiToken, isApiTokenAuthError, promptForApiToken } from './apiToken'
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -16,6 +17,7 @@ declare module 'axios' {
   }
   interface InternalAxiosRequestConfig {
     metadata?: { startTime: number; retryCount?: number }
+    _apiTokenRetried?: boolean
   }
 }
 
@@ -138,6 +140,16 @@ api.interceptors.request.use(
       if (config.signal?.aborted) throw new axios.CanceledError(undefined, undefined, config)
     }
     config.baseURL = apiConfigManager.getBaseUrl()
+    const apiToken = getApiToken()
+    if (apiToken) {
+      const headers = (config.headers || {}) as Record<string, any>
+      config.headers = headers as any
+      if (typeof headers.set === 'function') {
+        headers.set('X-AutoClip-Token', apiToken)
+      } else {
+        headers['X-AutoClip-Token'] = apiToken
+      }
+    }
     config.metadata = { ...config.metadata, startTime: Date.now() }
     return config
   },
@@ -150,6 +162,20 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   response => response.data,
   async error => {
+    if (!isTauriRuntime() && !error?.config?._apiTokenRetried && isApiTokenAuthError(error)) {
+      const entered = promptForApiToken()
+      if (entered && error.config) {
+        error.config._apiTokenRetried = true
+        error.config.headers = error.config.headers || {}
+        if (typeof error.config.headers.set === 'function') {
+          error.config.headers.set('X-AutoClip-Token', entered)
+        } else {
+          error.config.headers['X-AutoClip-Token'] = entered
+        }
+        return api.request(error.config)
+      }
+    }
+
     if (shouldRetry(error)) {
       const currentRetryCount = error.config?.metadata?.retryCount || 0
       if (currentRetryCount < MAX_RETRIES) {

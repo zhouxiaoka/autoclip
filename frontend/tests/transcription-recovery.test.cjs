@@ -1022,6 +1022,7 @@ function loadRealApi({ tauri = false } = {}) {
     axios: { default: axios }, '../analytics/workflow': {}, '../i18n': { t: x => x },
     '../utils/errorHandler': { errorHandler: { handleError() {} } }, '../utils/apiConfig': { apiConfigManager },
     '../analytics/operations': {}, '../analytics/observer': {}, '../analytics/posthog': {}, '../analytics/events': {},
+    './apiToken': { getApiToken: () => '', isApiTokenAuthError: () => false, promptForApiToken: () => null },
   }
   const source = fs.readFileSync(path.resolve(__dirname, '../src/services/api.ts'), 'utf8')
   runInSandbox(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {

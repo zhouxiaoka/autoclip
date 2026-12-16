@@ -38,7 +38,7 @@ The ownership command makes the three project bind mounts writable by the imageâ
 | API documentation | [http://localhost:8000/docs](http://localhost:8000/docs) |
 | Health check | [http://localhost:8000/api/v1/health/](http://localhost:8000/api/v1/health/) |
 
-The default stack runs a single self-contained `autoclip` container with built-in SQLite durable batch queueing, crash recovery, and bounded thread-pool execution (no external Redis, Celery, or Flower containers required). It is intended for local or trusted-network use; public hosting needs access controls and network isolation.
+The default stack runs a single self-contained `autoclip` container with built-in SQLite durable batch queueing, crash recovery, and bounded thread-pool execution (no external Redis, Celery, or Flower containers required). Ports bind to `127.0.0.1` by default (`${AUTOCLIP_BIND_HOST:-127.0.0.1}`) so cloud hosts are never exposed unintentionally. For LAN or remote access, explicitly set `AUTOCLIP_BIND_HOST=0.0.0.0` together with a strong random `AUTOCLIP_API_TOKEN` in `.env` (without a token, non-loopback requests to `/api/v1/settings/*` are rejected with HTTP `403`; with a token, send `Authorization: Bearer <token>` or `X-AutoClip-Token`).
 
 ## Models and subtitles
 
