@@ -85,7 +85,10 @@ def create_app(mode: str = "web") -> FastAPI:
     
     # 来源守卫在内、CORS 在外：预检由 CORS 应答，其他网页的写请求由守卫拦下。
     # 以前是 allow_origins=["*"] + allow_credentials，任意网页都能读设置里的 API Key。
+    from backend.core.api_auth import ApiTokenAuthMiddleware
+
     origins = allowed_origins()
+    app.add_middleware(ApiTokenAuthMiddleware)
     app.add_middleware(LocalOriginGuard, origins=origins, enforce_local_host=(mode == "desktop"))
     app.add_middleware(
         CORSMiddleware,

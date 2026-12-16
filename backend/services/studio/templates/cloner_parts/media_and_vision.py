@@ -129,9 +129,74 @@ def _ytdlp_cmd() -> list[str]:
     raise UserFacingError('当前环境缺少 yt-dlp，请直接拖入本地 MP4 视频')
 
 
+def validate_public_reference_url(url: str) -> str:
+    """Validate that a style-clone reference URL is a public HTTPS URL (blocks SSRF/file://)."""
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+
+    cleaned = (url or '').strip()
+    if not cleaned:
+        raise UserFacingError('参考视频链接不能为空', code='validation')
+    parsed = urlparse(cleaned)
+    host = (parsed.hostname or '').strip().lower().rstrip('.')
+    if (
+        parsed.scheme != 'https'
+        or parsed.username
+        or parsed.password
+        or parsed.port not in (None, 443)
+        or not host
+        or '.' not in host
+        or host == 'localhost'
+        or host.endswith(('.localhost', '.local', '.internal', '.home.arpa'))
+    ):
+        raise UserFacingError('仅支持公开 HTTPS 参考视频链接', code='validation')
+
+    _TUN_FAKE_IP_NET = ipaddress.ip_network('198.18.0.0/15')
+
+    def _parse_ip(raw_ip: str):
+        try:
+            return ipaddress.ip_address(raw_ip)
+        except ValueError:
+            return None
+
+    def _is_non_public_ip(addr, *, allow_tun_fake_ip: bool = False) -> bool:
+        if allow_tun_fake_ip and addr.version == 4 and addr in _TUN_FAKE_IP_NET:
+            return False
+        return (
+            addr.is_private
+            or addr.is_loopback
+            or addr.is_link_local
+            or addr.is_reserved
+            or addr.is_multicast
+            or addr.is_unspecified
+        )
+
+    literal_ip = _parse_ip(host)
+    if literal_ip is not None:
+        if _is_non_public_ip(literal_ip, allow_tun_fake_ip=False):
+            raise UserFacingError('不允许访问内网或本机参考视频链接', code='validation')
+        return cleaned
+
+    try:
+        infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError:
+        # Unresolvable hostnames in offline/unit-test environments are left to yt-dlp to handle.
+        return cleaned
+    for info in infos:
+        sockaddr = info[4]
+        if not sockaddr:
+            continue
+        resolved_ip = _parse_ip(sockaddr[0])
+        if resolved_ip is not None and _is_non_public_ip(resolved_ip, allow_tun_fake_ip=True):
+            raise UserFacingError('不允许访问内网或本机参考视频链接', code='validation')
+    return cleaned
+
+
 def download_reference_url(url: str, out_dir: Path) -> Path:
     """Download a short reference clip (<=20s, <=50MB) via yt-dlp with proxy/client recovery."""
     cl = _cl()
+    url = validate_public_reference_url(url)
     from backend.utils.download_recovery import download_with_recovery
     from backend.utils.ffmpeg_utils import get_ffmpeg_path, ytdlp_js_runtimes
 
