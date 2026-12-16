@@ -3189,5 +3189,6 @@
   "publish.calendar.reauth_btn": "Reconnect",
   "settings.quota_valid_key_recharge": "API 키는 유효하지만 계정 잔액이 부족합니다. 충전 후 바로 클립 편집을 시작할 수 있습니다.",
   "quota.recharge_resume_hint": "키에는 문제가 없으며 잔액만 부족합니다. 완료된 단계는 저장되었으니 충전 후 다시 시도를 누르면 이어서 진행됩니다.",
-  "quota.recharge_provider": "{{name}}에서 충전하기"
+  "quota.recharge_provider": "{{name}}에서 충전하기",
+  "settings.providers.auto_configured_ready": "최적의 모델이 자동으로 설정되었습니다. 바로 편집을 시작할 수 있으며 고급 설정에서 언제든 변경할 수 있습니다."
 }

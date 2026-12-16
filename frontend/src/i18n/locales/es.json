@@ -3189,5 +3189,6 @@
   "publish.calendar.reauth_btn": "Reconnect",
   "settings.quota_valid_key_recharge": "Tu clave API es válida, pero el saldo de la cuenta es insuficiente. Recarga para empezar a editar.",
   "quota.recharge_resume_hint": "Tu clave funciona; solo falta saldo. Los pasos completados están guardados: recarga y pulsa Reintentar para continuar.",
-  "quota.recharge_provider": "Recargar en {{name}}"
+  "quota.recharge_provider": "Recargar en {{name}}",
+  "settings.providers.auto_configured_ready": "Se configuraron automáticamente los mejores modelos. Ya puedes empezar a editar; ajústalos cuando quieras en Configuración avanzada."
 }

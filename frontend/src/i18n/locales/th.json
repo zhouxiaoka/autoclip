@@ -3189,5 +3189,6 @@
   "publish.calendar.reauth_btn": "Reconnect",
   "settings.quota_valid_key_recharge": "API Key ใช้งานได้ แต่ยอดเงินในบัญชีไม่เพียงพอ เติมเงินแล้วเริ่มตัดต่อได้ทันที",
   "quota.recharge_resume_hint": "คีย์ใช้งานได้ปกติ เพียงแค่ยอดเงินไม่พอ ระบบบันทึกขั้นตอนที่เสร็จแล้วไว้ให้ เติมเงินแล้วกดลองใหม่เพื่อทำต่อได้ทันที",
-  "quota.recharge_provider": "เติมเงินที่ {{name}}"
+  "quota.recharge_provider": "เติมเงินที่ {{name}}",
+  "settings.providers.auto_configured_ready": "ตั้งค่าโมเดลที่เหมาะสมให้อัตโนมัติแล้ว เริ่มตัดต่อได้ทันที และปรับเปลี่ยนได้ตลอดเวลาในการตั้งค่าขั้นสูง"
 }

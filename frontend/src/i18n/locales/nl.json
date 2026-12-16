@@ -3189,5 +3189,6 @@
   "publish.calendar.reauth_btn": "Reconnect",
   "settings.quota_valid_key_recharge": "Je API-sleutel is geldig, maar je tegoed is onvoldoende. Waardeer op om te beginnen met knippen.",
   "quota.recharge_resume_hint": "Je sleutel werkt — alleen het tegoed is op. Voltooide stappen zijn opgeslagen; waardeer op en klik op Opnieuw proberen.",
-  "quota.recharge_provider": "Opwaarderen bij {{name}}"
+  "quota.recharge_provider": "Opwaarderen bij {{name}}",
+  "settings.providers.auto_configured_ready": "De beste modellen zijn automatisch ingesteld — je kunt direct starten met monteren en ze altijd aanpassen in Geavanceerde instellingen."
 }

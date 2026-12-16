@@ -66,6 +66,8 @@ export interface DynamicProviderSpec {
   offer?: Record<string, string>
   iconUrl?: string
   candidates?: Partial<Record<'analysis' | 'vision' | 'asr' | 'image', string[]>>
+  recommendedModels?: Partial<Record<'analysis' | 'vision' | 'asr' | 'image', string[]>> & { default_model?: string }
+  defaultModel?: string
   locales?: string[]
 }
 
@@ -114,6 +116,15 @@ export function readDynamicProviders(): DynamicProviderSpec[] {
 export function findDynamicProvider(id?: string | null): DynamicProviderSpec | undefined {
   if (!id || !current?.providers?.length) return undefined
   return current.providers.find(item => item.id === id)
+}
+
+export function findDynamicProviderByHost(baseUrlOrHost?: string | null): DynamicProviderSpec | undefined {
+  if (!baseUrlOrHost || !current?.providers?.length) return undefined
+  const raw = baseUrlOrHost.trim()
+  if (!raw) return undefined
+  const target = hostOf(raw.includes('://') ? raw : `https://${raw}`)
+  if (!target) return undefined
+  return current.providers.find(item => hostOf(item.baseUrl) === target)
 }
 
 export function dynamicProviderVisibleForLocale(id?: string | null, locale?: string | null): boolean {

@@ -546,3 +546,33 @@ def get_client() -> SponsorPromoClient:
         return _client
 
 
+def active_dynamic_providers() -> list[dict[str, Any]]:
+    """Return currently validated dynamic sponsor providers from cache without network I/O."""
+    try:
+        client = get_client()
+        state, health = client._read_security()
+        shown = client._shown(state, health)
+        providers = shown.get("providers")
+        return list(providers) if isinstance(providers, list) else []
+    except Exception:
+        return []
+
+
+def find_dynamic_provider(
+    *,
+    provider: str = "",
+    base_url: str = "",
+    sponsor_id: str = "",
+) -> Optional[dict[str, Any]]:
+    """Resolve an active dynamic sponsor by sponsor_id, provider slug, or base_url host."""
+    from backend.core.sponsor_promo import match_dynamic_provider
+
+    return match_dynamic_provider(
+        active_dynamic_providers(),
+        provider=provider,
+        base_url=base_url,
+        sponsor_id=sponsor_id,
+    )
+
+
+

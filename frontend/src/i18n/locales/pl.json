@@ -3189,5 +3189,6 @@
   "publish.calendar.reauth_btn": "Reconnect",
   "settings.quota_valid_key_recharge": "Twój klucz API jest prawidłowy, ale saldo konta jest niewystarczające. Doładuj konto, aby rozpocząć montaż.",
   "quota.recharge_resume_hint": "Klucz działa — brakuje tylko środków. Ukończone kroki zostały zapisane; doładuj konto i kliknij Spróbuj ponownie.",
-  "quota.recharge_provider": "Doładuj w {{name}}"
+  "quota.recharge_provider": "Doładuj w {{name}}",
+  "settings.providers.auto_configured_ready": "Najlepsze modele zostały skonfigurowane automatycznie — możesz od razu zacząć montaż i w dowolnej chwili zmienić je w ustawieniach zaawansowanych."
 }

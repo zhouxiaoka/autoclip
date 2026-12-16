@@ -153,6 +153,20 @@ export function dynamicProviderToPreset(spec: DynamicProviderSpec, locale?: stri
   const offer = localizedDynamicText(spec.offer, loc)
   let baseHost = ''
   try { baseHost = new URL(spec.baseUrl).hostname.toLowerCase() } catch { baseHost = '' }
+  const mergeRole = (role: PurposeId): string[] => {
+    const out: string[] = []
+    for (const src of [spec.recommendedModels?.[role], spec.candidates?.[role]]) {
+      if (Array.isArray(src)) {
+        for (const item of src) {
+          if (item && !out.includes(item)) out.push(item)
+        }
+      }
+    }
+    return out
+  }
+  const analysisCandidates = mergeRole('analysis')
+  const defaultModel = spec.recommendedModels?.default_model || spec.defaultModel || analysisCandidates[0] || ''
+  if (defaultModel && !analysisCandidates.includes(defaultModel)) analysisCandidates.push(defaultModel)
   return {
     id: spec.id,
     kind: 'preset',
@@ -167,12 +181,12 @@ export function dynamicProviderToPreset(spec: DynamicProviderSpec, locale?: stri
     docs_url: spec.docsUrl,
     locked: false,
     accepted_hosts: baseHost ? [baseHost] : [],
-    default_model: spec.candidates?.analysis?.[0] || '',
+    default_model: defaultModel,
     candidates: {
-      analysis: [...(spec.candidates?.analysis || [])],
-      vision: [...(spec.candidates?.vision || [])],
-      asr: [...(spec.candidates?.asr || [])],
-      image: [...(spec.candidates?.image || [])],
+      analysis: analysisCandidates,
+      vision: mergeRole('vision'),
+      asr: mergeRole('asr'),
+      image: mergeRole('image'),
     },
     openai_compat_remap: true,
     local_compat_remap: false,

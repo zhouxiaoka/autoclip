@@ -3189,5 +3189,6 @@
   "publish.calendar.reauth_btn": "Reconnect",
   "settings.quota_valid_key_recharge": "Your API key is valid, but your account balance is low. Top up to start clipping.",
   "quota.recharge_resume_hint": "Your key works — the account is just out of balance. Completed steps are saved; top up and click Retry to continue.",
-  "quota.recharge_provider": "Top up on {{name}}"
+  "quota.recharge_provider": "Top up on {{name}}",
+  "settings.providers.auto_configured_ready": "Best models configured automatically — you are ready to clip. Adjust anytime in Advanced Settings."
 }

@@ -190,7 +190,7 @@
     "provider_connection_saved": {
       "status": "keep",
       "domain": "provider",
-      "notes": "Commercial attribution conversion event: allowlisted enum/booleans only (provider, is_sponsor, came_from_outlink, placement); never API keys, base URLs, or paths."
+      "notes": "Commercial attribution conversion event: allowlisted enum/booleans/ids only (provider, is_sponsor, sponsor_id, came_from_outlink, placement, base_url_host); never API keys, full base URLs, or paths."
     },
     "provider_configuration_save_requested": {
       "status": "core",

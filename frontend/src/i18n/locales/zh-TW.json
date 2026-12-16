@@ -3189,5 +3189,6 @@
   "publish.calendar.reauth_btn": "前往重新授權",
   "settings.quota_valid_key_recharge": "API Key 驗證有效，目前帳號餘額不足。儲值後即可開始剪輯。",
   "quota.recharge_resume_hint": "金鑰沒問題，是餘額不足。已完成步驟已儲存，儲值後點重試即可繼續。",
-  "quota.recharge_provider": "前往 {{name}} 儲值"
+  "quota.recharge_provider": "前往 {{name}} 儲值",
+  "settings.providers.auto_configured_ready": "已為你自動配置最佳模型，可直接開始剪輯；如需微調可在進階設定中修改"
 }
