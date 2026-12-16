@@ -75,7 +75,7 @@ test('restart recovery uses the catalog sentence and every locale still translat
  assert.ok(fs.readFileSync(path.resolve(__dirname, '../../scripts/ingest_app_feedback.py'), 'utf8').includes('error_code_pattern'))
 })
 test('Studio progress messages, including transcription progress, are translated in eight catalogs (RC156 #14)',()=>{
- const src=fs.readFileSync(path.resolve(__dirname,'../../backend/services/simple_pipeline_adapter.py'),'utf8')
+ const src=fs.readFileSync(path.resolve(__dirname,'../../backend/services/pipeline_adapter_parts/progress_mirror.py'),'utf8')
  const transcribing=src.match(/^STUDIO_TRANSCRIBING_MESSAGE = '([^']+)'$/m)[1]
  const production=src.match(/^STUDIO_PRODUCTION_MESSAGE = '([^']+)'$/m)[1]
  const jobs=fs.readFileSync(path.resolve(__dirname,'../../backend/services/studio/jobs.py'),'utf8')
