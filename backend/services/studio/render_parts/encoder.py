@@ -200,11 +200,13 @@ def _encode_draft(
                                     strength=float(ov.get('strength', 1.0)),
                                     pack=pack,
                                 )
+                                effective_crop_x = scene.crop_x if scene.crop_x is not None else draft.crop_x
                                 picture, label = cp_mod.build_base_video_graph(
                                     plan, int(info.get('width') or 0), int(info.get('height') or 0),
                                     scene_start=scene.start, scene_end=scene.end, scene_offset=offsets[i],
                                     fps=target_fps,
                                     camera_input_index=2 if camera_video is not None else None,
+                                    crop_x=effective_crop_x,
                                 )
                             else:
                                 picture, label = r._html_picture_filter(draft, scene, w, h, overlay_spec, info, i)

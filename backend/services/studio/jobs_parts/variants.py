@@ -464,6 +464,8 @@ def _initial_derive(project_id, plan, video, generation, platforms, branding, sk
         )
         if use_html and chosen:
             draft = draft.model_copy(update={'html_template': chosen})
+        elif explicit_aspect in ('landscape', 'original'):
+            draft = draft.model_copy(update={'html_template': None})
         derived_drafts.append(draft.model_dump())
         from backend.services.studio.languages import normalize_language, post_copy_key
 
@@ -677,6 +679,8 @@ def _produce_on_demand(project_id, variant_id):
         )
         if portrait_crop:
             value = {**value, 'html_template': chosen}
+        elif explicit_aspect in ('landscape', 'original'):
+            value = {**value, 'html_template': None}
         layout = 'fit' if explicit_aspect in ('landscape', 'original') else _j._variant_picture_layout(value, framed, portrait_crop)
         draft = _j._apply_strategy(
             value, strategy_id, burned_subtitles=burned, layout=layout,

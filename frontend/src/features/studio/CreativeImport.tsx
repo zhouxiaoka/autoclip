@@ -704,10 +704,11 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       platforms.forEach(platform => body.append('platforms', platform))
       body.append('auto_start', 'true')
       body.append('portrait_style', options.portrait_style || 'auto')
-      const portraitChosen = platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform))
+      const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
+      const portraitChosen = !explicitNonPortrait && (options.aspect === 'portrait' || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)))
       const styleKey = templatesOn && visualOn && portraitChosen ? (effectiveSource === 'file' ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : null) : (url.trim() ? `url:${url.trim()}` : null)) : null
       const recommendation = visualOn && styleKey && readStyle().key === styleKey ? readStyle().result?.template : undefined
-      const templateFields = templateImportFields(templatesOn, options.html_template, recommendation)
+      const templateFields = portraitChosen ? templateImportFields(templatesOn, options.html_template, recommendation) : {}
       if (templateFields.html_template) body.append('html_template', templateFields.html_template)
       if (templateFields.recommended_template) body.append('recommended_template', templateFields.recommended_template)
       if (autoEditFlag) {
@@ -918,7 +919,8 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       </div>
     </section>{persistentQueueBanner}</>
   }
-  const portraitChosen = platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform))
+  const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
+  const portraitChosen = !explicitNonPortrait && (options.aspect === 'portrait' || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)))
   const styleSourceKey = effectiveSource === 'file'
     ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : null)
     : (url.trim() ? `url:${url.trim()}` : null)
