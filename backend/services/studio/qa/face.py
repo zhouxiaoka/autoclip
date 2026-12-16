@@ -149,7 +149,11 @@ def detect_faces(path, at: float, out_w: int, out_h: int, timeout: float) -> lis
     cv2 = framing.load_cv2()
     if cv2 is None:
         return None
-    import numpy as np
+    from backend.core.optional_deps import safe_import_optional
+
+    np = safe_import_optional("numpy", reason="qa_face_detect")
+    if np is None:
+        return None
     image = cv2.imdecode(np.frombuffer(blob, dtype=np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         raise ProbeError('unreadable')
@@ -296,7 +300,11 @@ def _faces_in_jpeg(blob: bytes):
     cv2 = framing.load_cv2()
     if cv2 is None:
         return None
-    import numpy as np
+    from backend.core.optional_deps import safe_import_optional
+
+    np = safe_import_optional("numpy", reason="qa_faces_in_jpeg")
+    if np is None:
+        return None
     image = cv2.imdecode(np.frombuffer(blob, dtype=np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         raise ProbeError('unreadable')

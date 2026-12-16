@@ -78,6 +78,49 @@ def test_no_bare_import_error_on_native_optional_modules():
     assert not violations, "Narrow ImportError guards on native C-extensions found:\n" + "\n".join(violations)
 
 
+def test_no_unprotected_bare_imports_on_native_optional_modules():
+    """Static AST contract: backend business code must never write unprotected bare imports of native optional modules."""
+    violations: list[str] = []
+
+    for py_file in sorted(BACKEND_DIR.rglob("*.py")):
+        rel = py_file.relative_to(ROOT)
+        if "tests" in rel.parts or "__pycache__" in rel.parts or rel.as_posix() == "backend/core/optional_deps.py":
+            continue
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(rel))
+
+        def _visit(node: ast.AST, in_try: bool = False) -> None:
+            if isinstance(node, ast.Try):
+                for stmt in node.body:
+                    _visit(stmt, True)
+                for handler in node.handlers:
+                    for stmt in handler.body:
+                        _visit(stmt, in_try)
+                for stmt in node.orelse + node.finalbody:
+                    _visit(stmt, in_try)
+                return
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    root = alias.name.split(".", 1)[0]
+                    if root in NATIVE_OPTIONAL_MODULES and not in_try:
+                        violations.append(
+                            f"{rel}:{node.lineno} bare `import {alias.name}` outside try/except; "
+                            "use backend.core.optional_deps.safe_import_optional()"
+                        )
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                root = node.module.split(".", 1)[0]
+                if root in NATIVE_OPTIONAL_MODULES and not in_try:
+                    violations.append(
+                        f"{rel}:{node.lineno} bare `from {node.module} import ...` outside try/except; "
+                        "use backend.core.optional_deps.safe_import_optional()"
+                    )
+            for child in ast.iter_child_nodes(node):
+                _visit(child, in_try)
+
+        _visit(tree)
+
+    assert not violations, "Unprotected bare imports of native optional modules found:\n" + "\n".join(violations)
+
+
 @pytest.mark.parametrize(
     "exc",
     [
@@ -143,6 +186,7 @@ def test_migrated_call_sites_degrade_cleanly_on_runtime_error(monkeypatch, tmp_p
     monkeypatch.setattr(builtins, "__import__", _broken_import)
     monkeypatch.delitem(sys.modules, "webrtcvad", raising=False)
 
+    from backend.services.studio import boundaries
     from backend.services.studio.automotion.v11 import face_layout
     from backend.services.studio.framing_parts import detection
     from backend.services.studio.game_highlights_parts import audio_and_reactions
@@ -151,6 +195,7 @@ def test_migrated_call_sites_degrade_cleanly_on_runtime_error(monkeypatch, tmp_p
     dummy_video = tmp_path / "clip.mp4"
     dummy_video.write_bytes(b"")
 
+    assert boundaries._adaptive_voice_band_silences(dummy_video, 0.0, 2.0) == []
     assert detection._dissolve_cuts(dummy_video, 0.0, 2.0) == []
     assert face_layout.detect_shot_face_zones(dummy_video) == []
     assert face_layout.detect_pip_screencast_layout(dummy_video) is None

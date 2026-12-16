@@ -189,9 +189,12 @@ def _decode_audio_via_ffmpeg(video_path: Path, clock, cause: BaseException):
     """Decode video audio to 16kHz mono float32 PCM using bundled ffmpeg via a temp WAV file."""
     import wave
 
-    import numpy as np
-
     from backend.core import project_cancellation
+    from backend.core.optional_deps import safe_import_optional
+
+    np = safe_import_optional("numpy", reason="speech_ffmpeg_pcm_decode")
+    if np is None:
+        raise RuntimeError("numpy unavailable for ffmpeg audio decode") from cause
     from backend.core.desktop_env_guard import (
         ffmpeg_asr_extract_args,
         short_ascii_workdir,

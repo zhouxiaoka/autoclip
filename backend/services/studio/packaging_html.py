@@ -603,7 +603,11 @@ _capture_out_dir: contextvars.ContextVar[Path | None] = contextvars.ContextVar('
 
 
 async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: int, *, entry: str = 'index.html') -> list[dict]:
-    from playwright.async_api import async_playwright
+    from backend.core.optional_deps import safe_import_optional
+
+    async_playwright = safe_import_optional("playwright.async_api", attr="async_playwright", reason="html_packaging_render")
+    if async_playwright is None:
+        raise OverlayEncodeError('playwright_unavailable')
 
     from backend.services.packaging_runtime import launch_kwargs
     from backend.services.studio.templates.registry import ASSET_ROOT, get, resolve_dir

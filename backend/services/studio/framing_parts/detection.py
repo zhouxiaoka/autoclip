@@ -72,7 +72,11 @@ def _hard_cuts(video: Path, start: float, length: float) -> list[float]:
 
 def _pixel_distance(left, right) -> float:
     """Mean absolute difference of two gray frames, 0 for a match and 1 for a full invert."""
-    import numpy as np
+    from backend.core.optional_deps import safe_import_optional
+
+    np = safe_import_optional("numpy", reason="dissolve_pixel_distance")
+    if np is None:
+        return 0.0
     before = np.asarray(left)
     after = np.asarray(right)
     if before.shape != after.shape or before.size == 0:
@@ -399,8 +403,11 @@ def _read_bgr_image(cv2: Any, path: Path) -> Any:
     if not raw:
         return None
     if hasattr(cv2, "imdecode"):
-        import numpy as np
-        return cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+        from backend.core.optional_deps import safe_import_optional
+
+        np = safe_import_optional("numpy", reason="framing_imdecode")
+        if np is not None:
+            return cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
     return cv2.imread(str(path))
 
 
