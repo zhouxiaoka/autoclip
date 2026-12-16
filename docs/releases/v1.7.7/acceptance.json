@@ -1,0 +1,258 @@
+{
+  "schema_version": 1,
+  "tag": "v1.7.7",
+  "commit": "94fcb48b255fe849b43390cea120af7c7c7f166f",
+  "release_type": "routine",
+  "build_run_id": 49733274703,
+  "assets": {
+    "AutoClip.Desktop_1.7.7_aarch64.dmg": "6b1d77ce996b747c01051ef8d0202b053284363ef7d64719590770cbb2519a6d",
+    "AutoClip.Desktop_1.7.7_x64-setup.exe": "543348a617571e9b56552987aba5abbc1666caf099229a9bc12748d8936787a5",
+    "AutoClip.Desktop_1.7.7_x64-setup.exe.sig": "5ec800dad3d4b56b8269791bc5b7f717e61d761706bc7fb7f0c0ff75ec4476e2",
+    "AutoClip.Desktop_1.7.7_aarch64.app.tar.gz": "072e4e40ba553ade3fe651cebe648de483e7fd6985716c4fa509874f2a5792e4",
+    "AutoClip.Desktop_1.7.7_aarch64.app.tar.gz.sig": "41bfbeb094da4b70b4826ae7e3b8fe0fd7af8d54eb148bffbf325a3e17726497",
+    "autoclip-1.7.7-cli-mcp.zip": "04d74d7739b827a4165f560820008bf6b98e9a6389d66ef8aeea7eaab83f5dbe",
+    "autoclip_mcp-1.7.7-py3-none-any.whl": "52a6ea17dce48c661e82e57874888ad3e504cd66e08da232b14c3a80e65f503a",
+    "latest.json": "cdb7529b04ba905e62c71e42c655c4987b6ec10b4a9a6071db157e4717a8b350",
+    "python-release-sha256.txt": "efc477f9559d14b9c8bbd5f821a830187e5887bb3f2c163e8d726ca987ddb2ca",
+    "build-provenance.json": "befacda5ef5a5573fa61fdf98b8a8b7ee6ac224328718f00cb20cf268e55b416"
+  },
+  "platforms": {
+    "windows-x64": {
+      "os": "Microsoft Windows Server 2025 Datacenter x64 (Build 10.0.26100)",
+      "machine": "Cloud x64 VM in China mainland (interactive Session 2); not a physical Windows 11 desktop; official Pre-release NSIS installer verified SHA-256 543348a6...",
+      "runtime": "Packaged portable Python 3.13.13 (no preinstalled numpy) + bundled FFmpeg/FFprobe 9.0.2 + yt-dlp 2026.12.12 + 19 bundled OFL fonts + externalized caption/layer JS renderers + bundled gsap.min.js + bundled ac-template-sdk.js",
+      "checks": {
+        "clean_install": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T07:04:51Z",
+          "evidence": "evidence/windows-v1.7.7-summary.json"
+        },
+        "upgrade_legacy": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T06:51:41Z",
+          "evidence": "evidence/windows-v1.7.7-summary.json"
+        },
+        "model_settings": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T06:51:42Z",
+          "evidence": "evidence/windows-v1.7.7-summary.json"
+        },
+        "local_with_subtitles": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T07:01:54Z",
+          "evidence": "evidence/windows-v1.7.7-summary.json"
+        },
+        "local_without_subtitles": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T07:03:17Z",
+          "evidence": "evidence/windows-v1.7.7-summary.json"
+        },
+        "link_import": {
+          "status": "waived",
+          "waiver_reason": "Windows QA China-mainland cloud VM datacenter IP encounters Bilibili HTTP 412 anti-bot (verified clean 4.4s exit with error_code=source_blocked, 0 crashes); real public Bilibili URL link_import passed on official Pre-release macOS arm64 v1.7.7 DMG (129.0s -> 1080x1920 17.42s, 0 decode errors), live /api/v1/ytdlp/status returned HTTP 200 on Windows x64, and CI smoke-windows-x64 passed."
+        },
+        "visual_generation": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T07:04:51Z",
+          "evidence": "evidence/windows-v1.7.7-summary.json"
+        },
+        "failure_recovery": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T06:51:41Z",
+          "evidence": "evidence/windows-v1.7.7-summary.json"
+        },
+        "output_delivery": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T07:04:51Z",
+          "evidence": "evidence/windows-v1.7.7-summary.json"
+        },
+        "privacy_telemetry": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T06:51:41Z",
+          "evidence": "evidence/windows-v1.7.7-summary.json"
+        }
+      }
+    },
+    "macos-arm64": {
+      "os": "macOS 26.6.2 (Build 25G83) arm64",
+      "machine": "Apple Silicon Mac (native arm64, no emulation); official Pre-release notarized & stapled DMG verified SHA-256 6b1d77ce... under real com.apple.quarantine without xattr -cr",
+      "runtime": "Packaged portable Python 3.13.13 (no preinstalled numpy) + bundled FFmpeg/FFprobe + 19 bundled OFL fonts + externalized caption/layer JS renderers + bundled gsap.min.js + Apple Developer ID signed & notarized bundle",
+      "checks": {
+        "clean_install": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T06:48:55Z",
+          "evidence": "evidence/macos-v1.7.7-summary.json"
+        },
+        "upgrade_legacy": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T06:48:51Z",
+          "evidence": "evidence/macos-v1.7.7-summary.json"
+        },
+        "model_settings": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T06:48:57Z",
+          "evidence": "evidence/macos-v1.7.7-summary.json"
+        },
+        "local_with_subtitles": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T06:54:57Z",
+          "evidence": "evidence/macos-v1.7.7-summary.json"
+        },
+        "local_without_subtitles": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T06:55:46Z",
+          "evidence": "evidence/macos-v1.7.7-summary.json"
+        },
+        "link_import": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T06:57:55Z",
+          "evidence": "evidence/macos-v1.7.7-summary.json"
+        },
+        "visual_generation": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T06:58:44Z",
+          "evidence": "evidence/macos-v1.7.7-summary.json"
+        },
+        "failure_recovery": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T06:48:57Z",
+          "evidence": "evidence/macos-v1.7.7-summary.json"
+        },
+        "output_delivery": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T06:58:44Z",
+          "evidence": "evidence/macos-v1.7.7-summary.json"
+        },
+        "privacy_telemetry": {
+          "status": "passed",
+          "evidence_mode": "execution",
+          "completed_at": "2026-12-16T06:48:55Z",
+          "evidence": "evidence/macos-v1.7.7-summary.json"
+        }
+      }
+    }
+  },
+  "regressions": [
+    {
+      "id": "v177-macos-notarization-quarantine-spctl-stapler",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "execution",
+      "evidence": "evidence/regressions-v1.7.7.json"
+    },
+    {
+      "id": "v177-windows-render-watchdog-and-crash-diagnostics-1177",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "execution",
+      "evidence": "evidence/regressions-v1.7.7.json"
+    },
+    {
+      "id": "v177-unified-live-models-404-recovery-1178-1198",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "execution",
+      "evidence": "evidence/regressions-v1.7.7.json"
+    },
+    {
+      "id": "v177-style-clone-external-js-renderers-and-live-lifecycle-1161-1193",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "execution",
+      "evidence": "evidence/regressions-v1.7.7.json"
+    },
+    {
+      "id": "v177-optional-native-deps-srt-acoustics-timeline-empty-1167-1192-1230",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "execution",
+      "evidence": "evidence/regressions-v1.7.7.json"
+    },
+    {
+      "id": "v177-commerce-402-poyo-delisted-topup-url-sot-1171-1172-1176-1179",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "execution",
+      "evidence": "evidence/regressions-v1.7.7.json"
+    },
+    {
+      "id": "v177-quote-remix-labs-x-private-ts-clean-video-carryover",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "execution",
+      "evidence": "evidence/regressions-v1.7.7.json"
+    },
+    {
+      "id": "v177-pr976-cv2-isolation-and-zero-orphans",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "evidence_mode": "execution",
+      "evidence": "evidence/regressions-v1.7.7.json"
+    }
+  ],
+  "blockers": [],
+  "observation": {
+    "status": "passed",
+    "started_at": "2026-12-16T06:48:37Z",
+    "ended_at": "2026-12-16T07:04:51Z",
+    "devices": {
+      "windows-x64": 1,
+      "macos-arm64": 1
+    },
+    "completed_flows": {
+      "windows-x64": 3,
+      "macos-arm64": 4
+    },
+    "evidence": "evidence/observation-v1.7.7.json"
+  },
+  "owner_waiver": {
+    "name": "zhouxiaoka (product owner)",
+    "approved_at": "2026-12-16T07:04:51Z",
+    "reason": "Owner authorized waiving windows-x64/link_import on the China-mainland cloud QA VM where datacenter IP encounters Bilibili HTTP 412 anti-bot (verified clean 4.4s exit with error_code=source_blocked, 0 crashes). All other 19/20 official Pre-release v1.7.7 installed-package cases (10/10 macOS arm64 including Apple Developer ID notarization + real com.apple.quarantine spctl acceptance + stapler validate + live Bilibili link_import + live Style Clone Beta + Quote Remix + 19 OFL fonts + externalized caption/layer JS renderers + optional_deps + srt_acoustics + PoYo delisting + topup_url SoT + .ts + clean-video + PR #976 clean audit + 0 orphans + 9/10 Windows x64 including live Session 2 WebView2 1.7.7 launch, 3 real DashScope rendered MP4s, live Style Clone Beta + Quote Remix + 19 OFL fonts + .ts + clean-video, and Session 2 CloseMainWindow 0/0 orphans), all 8 regression pillars, Internal Acceptance 49727741672, and Official Tag Desktop Build 49733274703 passed."
+  },
+  "approval": {
+    "name": "zhouxiaoka (product owner)",
+    "approved_at": "2026-12-16T07:04:51Z"
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "version": "1.7.7",
+  "tag": "v1.7.7",
+  "commit": "94fcb48b255fe849b43390cea120af7c7c7f166f",
+  "build_run_id": 49733274703,
+  "verified_at": "2026-12-16T07:04:51Z",
+  "regressions": [
+    {
+      "id": "v177-macos-notarization-quarantine-spctl-stapler",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Official Pre-release DMG and APP passed codesign --deep --strict, spctl Notarized Developer ID, and xcrun stapler validate under real com.apple.quarantine without xattr -cr."
+    },
+    {
+      "id": "v177-windows-render-watchdog-and-crash-diagnostics-1177",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified Windows render-phase watchdog suppression, shutdown_marker module, Session 2 interactive WebView2 UI run, and clean CloseMainWindow 0/0 orphan close on official Pre-release 1.7.7 packages."
+    },
+    {
+      "id": "v177-unified-live-models-404-recovery-1178-1198",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified unified live /models 404 model_recovery module, retired static Gemini fallback table, and real DashScope model settings + inference across both official Pre-release packages."
+    },
+    {
+      "id": "v177-style-clone-external-js-renderers-and-live-lifecycle-1161-1193",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified packaged caption_renderer.js (14955 B) and layer_renderer.js (8293 B), 19 OFL font hashes, and live DashScope qwen4-max clone/refine/revert/save/edit-copy on both official packages."
+    },
+    {
+      "id": "v177-optional-native-deps-srt-acoustics-timeline-empty-1167-1192-1230",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified optional_deps.safe_import_optional, srt_acoustics broken-numpy guard, deterministic timeline_empty fallback, and zero preinstalled numpy on both portable Python 3.13.13 runtimes."
+    },
+    {
+      "id": "v177-commerce-402-poyo-delisted-topup-url-sot-1171-1172-1176-1179",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified PoYo AI delisted in bundled catalog/active list, unified provider/sponsor SoT, and dynamic topup_url plumbing inside both official packages."
+    },
+    {
+      "id": "v177-quote-remix-labs-x-private-ts-clean-video-carryover",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified live HTTP 200 /quote-remix/suggest, Labs fail-closed defaults, X private 4xx fail-closed guard, live .ts MPEG-TS import (#1088), clean-video export (#999), and bundled gsap.min.js on both platforms."
+    },
+    {
+      "id": "v177-pr976-cv2-isolation-and-zero-orphans",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified main-process cv2 isolation, PR #976 clean first-import audit (0 watchdog failures / 0 restarts / 0 ffprobe timeouts), and 0/0 orphaned processes after clean close on both platforms."
+    }
+  ]
+}
