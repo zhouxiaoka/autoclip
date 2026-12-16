@@ -72,6 +72,8 @@ def _probe_audio_mean_volume_db(video_path: Path) -> float | None:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             text=True,
+            encoding='utf-8',
+            errors='replace',
             timeout=10,
             check=False,
         )
