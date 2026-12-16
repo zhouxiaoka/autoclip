@@ -197,12 +197,46 @@ class TestApiTokenAuthMiddleware:
 
         status, _, body = _asgi_request(app, path="/api/v1/settings/", client=("203.0.113.10", 4321))
         assert status == 403
-        assert json.loads(body)["error_code"] == "non_local_auth_required"
+        assert json.loads(body)["error_code"] == "permission_denied"
 
         ws_code, _, _ = _asgi_request(
             app, path="/api/v1/ws/updates", client=("203.0.113.10", 4321), scope_type="websocket"
         )
         assert ws_code == 1008
+
+    def test_docker_bridge_allows_host_localhost_only(self, monkeypatch):
+        monkeypatch.delenv("AUTOCLIP_API_TOKEN", raising=False)
+        monkeypatch.delenv("AUTOCLIP_ALLOW_UNAUTHENTICATED_LAN", raising=False)
+        monkeypatch.setenv("AUTOCLIP_IN_DOCKER", "1")
+        app = ApiTokenAuthMiddleware(_make_ok_asgi_app())
+
+        # Host-to-container localhost via Docker bridge gateway -> 200
+        status, _, _ = _asgi_request(
+            app,
+            path="/api/v1/studio/import-queue",
+            headers={"Host": "localhost:8000"},
+            client=("172.18.0.1", 45072),
+        )
+        assert status == 200
+
+        # Non-localhost Host over Docker bridge (e.g. LAN/external access) -> 403
+        status, _, body = _asgi_request(
+            app,
+            path="/api/v1/settings/",
+            headers={"Host": "192.168.1.10:8000"},
+            client=("172.18.0.1", 45072),
+        )
+        assert status == 403
+        assert json.loads(body)["error_code"] == "permission_denied"
+
+        # Public IP peer even with forged Host: localhost -> 403
+        status, _, _ = _asgi_request(
+            app,
+            path="/api/v1/settings/",
+            headers={"Host": "localhost:8000"},
+            client=("203.0.113.10", 45072),
+        )
+        assert status == 403
 
     def test_non_loopback_opt_in_lan_flag(self, monkeypatch):
         monkeypatch.delenv("AUTOCLIP_API_TOKEN", raising=False)
@@ -221,7 +255,7 @@ class TestApiTokenAuthMiddleware:
         status, headers, body = _asgi_request(app, path="/api/v1/projects", client=("127.0.0.1", 1234))
         assert status == 401
         assert headers.get("www-authenticate") == "Bearer"
-        assert json.loads(body)["error_code"] == "api_token_required"
+        assert json.loads(body)["error_code"] == "authentication"
 
         # Wrong token -> 401
         status, _, _ = _asgi_request(

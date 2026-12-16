@@ -50,6 +50,43 @@ def is_loopback_client(scope: Scope) -> bool:
         return False
 
 
+def _in_docker_container() -> bool:
+    return (os.getenv("AUTOCLIP_IN_DOCKER") or "").strip() == "1" or os.path.exists("/.dockerenv")
+
+
+def _host_header_is_loopback(scope: Scope) -> bool:
+    host = _header(scope, b"host").strip().lower()
+    if not host:
+        return False
+    if host.startswith("["):
+        hostname = host.split("]")[0] + "]"
+    else:
+        hostname = host.rsplit(":", 1)[0] if ":" in host else host
+    return hostname in {"127.0.0.1", "localhost", "::1", "[::1]"}
+
+
+_DOCKER_BRIDGE_NETS = (
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("192.168.0.0/16"),
+)
+
+
+def _is_docker_host_loopback(scope: Scope) -> bool:
+    """Allow host-to-container localhost requests forwarded across the Docker bridge."""
+    if not _in_docker_container() or not _host_header_is_loopback(scope):
+        return False
+    client = scope.get("client")
+    if not client or not isinstance(client, (tuple, list)) or not client[0]:
+        return False
+    host = str(client[0]).strip().lower().strip("[]")
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return addr.version == 4 and any(addr in net for net in _DOCKER_BRIDGE_NETS)
+
+
 def _extract_presented_token(scope: Scope) -> str:
     auth = _header(scope, b"authorization")
     if auth.lower().startswith("bearer "):
@@ -87,13 +124,13 @@ class ApiTokenAuthMiddleware:
                     send,
                     status_code=401,
                     detail="需要有效的 API 访问令牌",
-                    error_code="api_token_required",
+                    error_code="authentication",
                 )
                 return
             await self.app(scope, receive, send)
             return
 
-        if is_loopback_client(scope):
+        if is_loopback_client(scope) or _is_docker_host_loopback(scope):
             await self.app(scope, receive, send)
             return
 
@@ -107,7 +144,7 @@ class ApiTokenAuthMiddleware:
             send,
             status_code=403,
             detail="非本机访问需配置 AUTOCLIP_API_TOKEN 环境变量",
-            error_code="non_local_auth_required",
+            error_code="permission_denied",
         )
 
     async def _reject(
