@@ -49,6 +49,7 @@ export interface PublishClipBody {
   title_card: boolean
   scheduled_date?: string
   timezone?: string
+  visibility?: 'private' | 'public'
   extra?: Record<string, string>
 }
 

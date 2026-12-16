@@ -1,0 +1,266 @@
+/* Inline Text Edit (Quote Remix) panel inside the ~360px right inspector */
+.wb-remix-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  color: var(--ac-ink);
+  font-size: 13px;
+}
+
+.wb-remix-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wb-remix-intro {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ac-sub);
+}
+
+.wb-remix-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.wb-remix-stat {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ac-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-remix-summary-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wb-remix-limit-row {
+  display: flex;
+  min-width: 0;
+}
+
+.wb-remix-limit-row > * {
+  width: 100%;
+}
+
+.wb-remix-field {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  background: var(--ac-card);
+  border: 1px solid var(--ac-line);
+  border-radius: 7px;
+  padding: 6px 8px;
+  color: var(--ac-ink);
+  font: inherit;
+  font-size: 12px;
+}
+
+.wb-remix-ai {
+  padding: 8px 10px;
+  border: 1px solid var(--ac-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ac-card) 85%, transparent);
+  min-width: 0;
+}
+
+.wb-remix-ai summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ac-accent);
+  user-select: none;
+}
+
+.wb-remix-ai[open] summary {
+  margin-bottom: 8px;
+}
+
+.wb-remix-ai-note {
+  margin: 6px 0 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ac-sub);
+}
+
+.wb-remix-proposal {
+  margin: 6px 0 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ac-accent) 7%, var(--ac-card));
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.wb-remix-proposal p {
+  margin: 4px 0 0;
+  color: var(--ac-sub);
+}
+
+.wb-remix-alert {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ac-danger, #cc563a);
+}
+
+.wb-remix-status {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ac-sub);
+}
+
+.wb-remix-list {
+  list-style: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  flex: 1 1 auto;
+  min-height: 180px;
+  max-height: calc(100vh - 380px);
+  margin: 0;
+  padding: 0 2px 0 0;
+}
+
+.wb-remix-list li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 9px 10px;
+  border: 1px solid var(--ac-line);
+  border-radius: 9px;
+  margin-bottom: 7px;
+  background: var(--ac-card);
+  min-width: 0;
+}
+
+.wb-remix-list input[type="checkbox"] {
+  accent-color: var(--ac-accent);
+  margin-top: 2px;
+}
+
+.wb-remix-card-body {
+  min-width: 0;
+}
+
+.wb-remix-quote {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  line-height: 1.45;
+  text-align: start;
+  padding: 0 0 7px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.wb-remix-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  color: var(--ac-sub);
+  font: 11px var(--ac-font-mono);
+  margin-bottom: 3px;
+}
+
+.wb-remix-meta b {
+  color: var(--ac-accent);
+  font: 600 11px var(--ac-font-sans, sans-serif);
+}
+
+.wb-remix-quote small {
+  display: block;
+  font-size: 11px;
+  color: var(--ac-accent);
+  margin-bottom: 3px;
+}
+
+.wb-remix-text {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.wb-remix-inline .is-skipped .wb-remix-quote {
+  color: var(--ac-muted);
+}
+
+.wb-remix-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.wb-remix-list .wb-remix-actions button {
+  min-width: 24px;
+  min-height: 24px;
+  border: 1px solid var(--ac-line);
+  border-radius: 6px;
+  padding: 2px 7px;
+  background: transparent;
+  color: var(--ac-sub);
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.wb-remix-actions button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.wb-remix-inline li[aria-current="true"],
+.wb-remix-actions [aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ac-accent) 8%, var(--ac-card));
+  border-color: var(--ac-accent);
+}
+
+.wb-remix-inline button:not(:disabled):hover,
+.wb-remix-actions [aria-pressed="true"] {
+  color: var(--ac-accent);
+}
+
+.wb-remix-list li.is-proposed {
+  border-color: color-mix(in srgb, var(--ac-accent) 50%, var(--ac-line));
+  background: color-mix(in srgb, var(--ac-accent) 4%, var(--ac-card));
+}
+
+.wb-remix-footer {
+  position: sticky;
+  bottom: 0;
+  padding-top: 8px;
+  background: var(--ac-bg, var(--ac-card));
+  border-top: 1px solid var(--ac-line);
+}
+
+.wb-remix-save-btn {
+  width: 100%;
+  justify-content: center;
+}

@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultlocale.1.6.0.schema.json
+
+PackageIdentifier: zhouxiaoka.AutoClip
+PackageVersion: '@VERSION@'
+PackageLocale: en-US
+Publisher: autoclip
+PackageName: AutoClip Desktop
+PackageUrl: https://github.com/zhouxiaoka/autoclip
+License: MIT
+LicenseUrl: https://github.com/zhouxiaoka/autoclip/blob/v@VERSION@/LICENSE
+ShortDescription: Create video highlights and compilations from long videos with AI.
+ReleaseNotesUrl: https://github.com/zhouxiaoka/autoclip/releases/tag/v@VERSION@
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

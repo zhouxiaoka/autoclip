@@ -86,16 +86,18 @@ def _read_counter_grid(folder, count, goal):
     grid = Image.new("RGB", (6 * 146, math.ceil(count / 6) * 78), "#262626")
     draw = ImageDraw.Draw(grid)
     for i in range(count):
-        with Image.open(folder / f"{i}.jpg") as frame:
-            x0, y0, x1, y1 = goal["box"]
-            # Tolerate small localization errors without losing adjacent labels.
-            crop = frame.crop((max(0, x0 - 18) * frame.width // 1000, max(0, y0 - 24) * frame.height // 1000,
-                               math.ceil(min(1000, x1 + 18) * frame.width / 1000),
-                               math.ceil(min(1000, y1 + 24) * frame.height / 1000)))
-            tile = ImageOps.contain(crop, (144, 60), Image.Resampling.NEAREST)
-            x, y = (i % 6) * 146, (i // 6) * 78
-            grid.paste(tile, (x, y + 16))
-            draw.text((x + 2, y), str(i + 1), fill="white")
+        x, y = (i % 6) * 146, (i // 6) * 78
+        frame_path = folder / f"{i}.jpg"
+        if frame_path.exists():
+            with Image.open(frame_path) as frame:
+                x0, y0, x1, y1 = goal["box"]
+                # Tolerate small localization errors without losing adjacent labels.
+                crop = frame.crop((max(0, x0 - 18) * frame.width // 1000, max(0, y0 - 24) * frame.height // 1000,
+                                   math.ceil(min(1000, x1 + 18) * frame.width / 1000),
+                                   math.ceil(min(1000, y1 + 24) * frame.height / 1000)))
+                tile = ImageOps.contain(crop, (144, 60), Image.Resampling.NEAREST)
+                grid.paste(tile, (x, y + 16))
+        draw.text((x + 2, y), str(i + 1), fill="white")
     buf = io.BytesIO()
     grid.save(buf, format="PNG")
     content = [
@@ -296,9 +298,17 @@ def analyze_game_chapters(video, prefs, duration, instruction, on_stage, *, wind
             # miss the transition; the subsequent in-clip review must confirm it.
             pivot = (before + after) / 2
             clip_start = max(win_start, min(pivot - prefs.duration / 2, win_end - prefs.duration))
+            clip_end = min(win_end, clip_start + prefs.duration)
+            if clip_end <= clip_start:
+                gh.logger.warning("Game chapter %d skipped invalid clip bounds [%.2f, %.2f]", chapter + 1, clip_start, clip_end)
+                continue
             ident = f"chapter-{chapter + 1}-{n + 1}"
-            scenes.append(Scene(id=ident, start=clip_start, end=min(duration, clip_start + prefs.duration),
-                                evidence=proof[:500]))
+            try:
+                scene = Scene(id=ident, start=clip_start, end=clip_end, evidence=proof[:500])
+            except Exception as exc:  # noqa: BLE001 — guard pydantic ValidationError (PYTHON-FASTAPI-CJ)
+                gh.logger.warning("Game chapter %d skipped invalid scene %s: %s", chapter + 1, ident, exc)
+                continue
+            scenes.append(scene)
             anchors[ident] = (before, after)
             samples_by_scene[ident] = chapter_samples
             nominated_goals[ident] = row.get("objective")
@@ -420,6 +430,50 @@ def _commentary_rows(path, duration):
     return sorted(rows)
 
 
+def _without_rolling_overlap(cues: list[tuple[float, float, str]]) -> str:
+    """Remove only exact suffix/prefix repeats across overlapping subtitle cues."""
+    words = []
+    previous = []
+    previous_end = 0.0
+    for start, end, text in cues:
+        current = text.casefold().split()
+        skip = 0
+        if start < previous_end:
+            for size in range(min(len(previous), len(current)), 1, -1):
+                if previous[-size:] == current[:size]:
+                    skip = size
+                    break
+        words.extend(current[skip:])
+        previous, previous_end = current, end
+    return " ".join(words)
+
+
+def _supported_commentary_quote(quote: object, cues: list[tuple[float, float, str]]) -> bool:
+    if not isinstance(quote, str) or len(quote.strip()) < 3:
+        return False
+    text = " ".join(c[2] for c in cues).casefold()
+    folded = quote.casefold()
+    if folded in text:
+        return True
+
+    # Models may omit intervening cues. Require every excerpt in order within
+    # the original evidence window, without reusing the same occurrence.
+    parts = [part.strip() for part in re.split(r"\.{3,}|…+", folded)]
+    if len(parts) < 2 or any(sum(ch.isalnum() for ch in part) < 3 for part in parts):
+        return False
+    return _ordered_excerpts(parts, text) or _ordered_excerpts(parts, _without_rolling_overlap(cues))
+
+
+def _ordered_excerpts(parts: list[str], text: str) -> bool:
+    cursor = 0
+    for fragment in parts:
+        index = text.find(fragment, cursor)
+        if index < 0:
+            return False
+        cursor = index + len(fragment)
+    return True
+
+
 def subtitle_drafts(video, prefs, duration, instruction="", *, auto_frame_review=False, selection_log=None):
     gh = _gh()
     from backend.pipeline.failures import failure_from_speech_error
@@ -521,16 +575,11 @@ def subtitle_drafts(video, prefs, duration, instruction="", *, auto_frame_review
                     start = max(0, reaction - prefs.duration, min(action, onset - 0.60 * prefs.duration))
                     end = min(duration, start + prefs.duration)
             quote, outcome = item.get("quote"), item.get("outcome")
-            nearby = " ".join(
-                c[2]
-                for c in chunk
+            nearby = [
+                c for c in chunk
                 if c[1] >= start - 5 and c[0] <= max(reaction, end) + 5
-            )
-            supported = (
-                isinstance(quote, str)
-                and len(quote.strip()) >= 3
-                and quote.casefold() in nearby.casefold()
-            )
+            ]
+            supported = _supported_commentary_quote(quote, nearby)
             tier = (
                 gh._OUTCOME_TIER.get(outcome, 0)
                 if supported and isinstance(outcome, str)

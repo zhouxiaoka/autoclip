@@ -36,6 +36,7 @@ export type ProviderPreset = {
   success_tier?: SuccessTier
   latency_tier?: LatencyTier
   caveat_key?: string
+  delisted?: boolean
 }
 
 export type ProviderCatalog = {
@@ -105,6 +106,7 @@ function parseProvider(id: string, rawProvider: unknown): ProviderPreset | undef
     local_app: String(row.local_app || ''),
     sponsor,
     referral: typeof row.referral === 'string' ? row.referral.trim() : '',
+    ...(row.delisted === true ? { delisted: true } : {}),
     ...(quality ? {
       success_tier: quality.success_tier,
       latency_tier: quality.latency_tier,
@@ -185,6 +187,7 @@ export function dynamicProviderToPreset(spec: DynamicProviderSpec, locale?: stri
       guide_url: spec.docsUrl,
       offer,
       description: hint,
+      ...(spec.topupUrl ? { topup_url: spec.topupUrl } : {}),
     },
     referral: spec.registerUrl,
     ...(spec.iconUrl ? { icon_url: spec.iconUrl } : {}),

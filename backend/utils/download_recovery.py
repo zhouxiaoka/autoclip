@@ -1,6 +1,10 @@
 """Bounded media retries shared by legacy imports and Studio."""
 import urllib.request
+import logging
+from pathlib import Path
 from urllib.parse import urlparse
+
+logger = logging.getLogger(__name__)
 import yt_dlp
 from yt_dlp.cookies import CookieLoadError
 
@@ -183,6 +187,37 @@ def _browser_cookie_permission_failure(error):
     return cookie_failure and permission_or_dpapi
 
 
+_COOKIE_MISSING_TOKENS = (
+    'could not find',
+    'no such file or directory',
+    'cannot find the path specified',
+    'cannot find the file specified',
+    'cookies database',
+)
+
+
+def _wrapped_file_not_found_failure(error: BaseException) -> bool:
+    """Detect ``FileNotFoundError`` or missing-cookie-DB ``CookieLoadError`` wrapped in ``DownloadError``."""
+    pending: list = [error]
+    seen: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if not isinstance(current, BaseException) or id(current) in seen:
+            continue
+        seen.add(id(current))
+        if isinstance(current, FileNotFoundError):
+            return True
+        if isinstance(current, CookieLoadError):
+            msg = str(current).lower()
+            if any(tok in msg for tok in _COOKIE_MISSING_TOKENS):
+                return True
+        pending.extend((current.__cause__, current.__context__))
+        info = getattr(current, 'exc_info', None)
+        if isinstance(info, tuple) and len(info) > 1:
+            pending.append(info[1])
+    return False
+
+
 def file_access_backoff(n=0) -> float:
     """Seconds to wait before file-access retry ``n`` (0-based). Eight retries sum to 9s."""
     return min(2.0, 0.25 * (int(n) + 1))
@@ -228,6 +263,12 @@ def download_with_recovery(url: str, options: dict):
     while True:
         attempt_logger = _AttemptWarningLogger(opts.get('logger'))
         attempt_opts = {**opts, 'logger': attempt_logger}
+        outtmpl = attempt_opts.get('outtmpl')
+        if isinstance(outtmpl, str) and outtmpl.strip() and '%' not in str(Path(outtmpl).parent):
+            try:
+                Path(outtmpl).parent.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                pass
         try:
             with yt_dlp.YoutubeDL(attempt_opts) as downloader:
                 result = downloader.download([url])
@@ -238,6 +279,19 @@ def download_with_recovery(url: str, options: dict):
                     code='connection',
                 )
             return result
+        except FileNotFoundError as fnf_err:
+            if public_site and (opts.get('cookiesfrombrowser') or opts.get('cookiefile')) and not retried_cookies:
+                logger.warning('yt-dlp FileNotFoundError with cookies (%s); retrying without cookies', fnf_err)
+                retried_cookies = True
+                opts.pop('cookiesfrombrowser', None)
+                opts.pop('cookiefile', None)
+                continue
+            logger.warning('yt-dlp FileNotFoundError during download: %s', fnf_err)
+            raise PipelineFailure(
+                'INGEST',
+                '下载所需的临时文件或运行组件丢失，请重试一次。',
+                code='missing_resource',
+            ) from fnf_err
         except (yt_dlp.utils.DownloadError, CookieLoadError) as error:
             if opts.get('cookiesfrombrowser') and _browser_cookie_permission_failure(error):
                 # Browser cookies are optional for public media. Do not touch the
@@ -247,6 +301,19 @@ def download_with_recovery(url: str, options: dict):
                     opts.pop('cookiesfrombrowser')
                     continue
                 _raise_cookie_access()
+            if _wrapped_file_not_found_failure(error):
+                if public_site and (opts.get('cookiesfrombrowser') or opts.get('cookiefile')) and not retried_cookies:
+                    logger.warning('yt-dlp wrapped FileNotFoundError/CookieLoadError (%s); retrying without cookies', error)
+                    retried_cookies = True
+                    opts.pop('cookiesfrombrowser', None)
+                    opts.pop('cookiefile', None)
+                    continue
+                logger.warning('yt-dlp missing file/cookie during download: %s', error)
+                raise PipelineFailure(
+                    'INGEST',
+                    '下载所需的临时文件或运行组件丢失，请重试一次。',
+                    code='missing_resource',
+                ) from error
             text = str(error).lower()
             diag = f"{text}\n{attempt_logger.diagnostic_text()}" if attempt_logger.messages else text
             if not retried_direct and _should_retry_direct_without_proxy(diag, opts):

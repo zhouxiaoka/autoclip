@@ -52,8 +52,11 @@ def main():
         socket.socket.connect = denied
         socket.create_connection = denied
     with native_library_context(runtime):
-        import torch
-        import funasr
+        try:
+            import torch
+            import funasr
+        except Exception as exc:  # noqa: BLE001 - optional native runtime may fail with OSError/RuntimeError
+            raise RuntimeError(f'sensevoice runtime unavailable: {type(exc).__name__}') from exc
         assert Path(torch.__file__).resolve().is_relative_to(runtime.resolve())
         assert Path(funasr.__file__).resolve().is_relative_to(runtime.resolve())
         torch.set_num_threads(2)

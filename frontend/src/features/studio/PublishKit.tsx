@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { Select } from 'antd'
 import { acToast } from '../../ui/toast'
 import i18n, { t } from '../../i18n'
-import { Btn, Dialog, Icon } from '../../ui'
+import { Btn, Icon } from '../../ui'
 import { openExternalLink } from '../../utils/externalLinks'
 import { studioApi } from './api'
 import { useOutputLanguages } from './outputLanguages'
@@ -94,8 +95,9 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
       })
       onPostChange(next)
       acToast.success({ key: 'publish-kit-regen', content: t('已按所选语言重新生成文案') })
-    } catch {
-      acToast.error({ key: 'publish-kit-regen', content: t('文案生成失败，请稍后重试') })
+    } catch (err) {
+      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      acToast.error({ key: 'publish-kit-regen', content: (typeof detail === 'string' && detail.trim()) ? detail : t('文案生成失败，请稍后重试') })
     } finally {
       setRegeneratingCopy(false)
     }
@@ -198,41 +200,49 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
     }
   }
   return <div className="studio-post">
-    <Dialog open={editing} onClose={() => { if (!saving) setEditing(false) }} title={t('编辑文案')} footer={<>
-      <Btn disabled={saving} onClick={() => setEditing(false)}>{t('取消')}</Btn>
-      <Btn variant="cta" loading={saving} disabled={!draft.title.trim()} onClick={() => void save()}>{t('保存')}</Btn>
-    </>}>
-      <div className="studio-post-edit">
-        <label>{t('标题')}<input className="ac-input" maxLength={100} value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })}/></label>
-        <label>{t('简介')}<textarea className="ac-input ac-textarea" rows={4} maxLength={2000} value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })}/></label>
-        <label>{t('话题')}<input className="ac-input" value={draft.tags} placeholder={t('话题，用空格分隔')}
-          onChange={event => setDraft({ ...draft, tags: event.target.value })}/></label>
-        {saveError && <p className="studio-error" role="alert">{t('保存失败，请稍后重试')}</p>}
-      </div>
-    </Dialog>
     <section className="studio-publish-section"><h2>{t('封面')}</h2>{preview}</section>
-    <section className="studio-publish-section"><h2>{t('发布文案')}</h2>
-      <div className="studio-post-text">
-        <h3 className="studio-post-title">{post.title}</h3>
-        {post.description && <p className="studio-post-desc">{post.description}</p>}
-        {post.tags.length > 0 && <p className="studio-post-tags" title={post.tags.map(tag => `#${tag}`).join(' ')}>{post.tags.map(tag => `#${tag}`).join(' ')}</p>}
-      </div>
+    <section className="studio-publish-section" style={{ width: '100%' }}><h2>{t('发布文案')}</h2>
+      {editing ? (
+        <div className="studio-post-edit" style={{ width: '100%' }}>
+          <label>
+            <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>{t('标题')}</span>
+              <span className="ac-mono" style={{ fontSize: 11.5, color: 'var(--ac-muted)' }}>{draft.title.length} / 100</span>
+            </span>
+            <input className="ac-input" maxLength={100} value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })}/>
+          </label>
+          <label>{t('简介')}<textarea className="ac-input ac-textarea" rows={4} maxLength={2000} value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })}/></label>
+          <label>{t('话题')}<input className="ac-input" value={draft.tags} placeholder={t('话题，用空格分隔')}
+            onChange={event => setDraft({ ...draft, tags: event.target.value })}/></label>
+          {saveError && <p className="studio-error" role="alert">{t('保存失败，请稍后重试')}</p>}
+          <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+            <Btn size="sm" variant="cta" loading={saving} disabled={!draft.title.trim()} onClick={() => void save()}>{t('保存')}</Btn>
+            <Btn size="sm" disabled={saving} onClick={() => setEditing(false)}>{t('取消')}</Btn>
+          </div>
+        </div>
+      ) : (
+        <div className="studio-post-text">
+          <h3 className="studio-post-title">{post.title}</h3>
+          {post.description && <p className="studio-post-desc">{post.description}</p>}
+          {post.tags.length > 0 && <p className="studio-post-tags" title={post.tags.map(tag => `#${tag}`).join(' ')}>{post.tags.map(tag => `#${tag}`).join(' ')}</p>}
+        </div>
+      )}
       {variant && variant.status === 'completed' && (
         <div className="studio-post-lang-switch" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0 10px', flexWrap: 'wrap' }}>
-          <select
-            className="ac-input"
-            style={{ width: 160, height: 30, fontSize: 13 }}
+          <Select
+            className="ac-cal-select"
+            popupClassName="ac-cal-select-popup"
+            popupMatchSelectWidth={false}
+            style={{ width: 160 }}
             aria-label={t('文案语言')}
             disabled={regeneratingCopy}
             value={copyLanguage}
-            onChange={(e) => setCopyLanguage(e.target.value)}
-          >
-            {outputLanguages.map((lang) => (
-              <option key={lang.code} value={lang.code}>{lang.native_name}</option>
-            ))}
-          </select>
+            suffixIcon={<Icon.ChevronDown size={14} />}
+            onChange={(val) => setCopyLanguage(val)}
+            options={outputLanguages.map((lang) => ({ value: lang.code, label: lang.native_name }))}
+          />
           <Btn size="sm" variant="text" loading={regeneratingCopy} onClick={() => void regenerateCopy()}>
-            {t('按此语言重新生成文案')}
+            {t('publish.composer.regenerate_copy')}
           </Btn>
         </div>
       )}
@@ -252,11 +262,11 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
             data-copied={copied ? 'true' : undefined}
             onClick={() => void copy()}
           >
-            {copied ? <><Icon.Check size={13} />{t('studio.workbench.transcript_copied')}</> : t('复制发布文案')}
+            {copied ? <><Icon.Check size={13} />{t('studio.workbench.transcript_copied')}</> : t('publish.composer.copy_btn')}
           </Btn>
         )}
-      <Btn size="sm" variant="text" onClick={edit}>{t('编辑文案')}</Btn>
-      {!combined && job.status === 'completed' && <a className="studio-link" href={studioApi.kitUrl(kitPath)} download onClick={event => void exportKit(event)}>{t('导出发布包')}</a>}
+      {!editing && <Btn size="sm" variant="text" onClick={edit}>{t('publish.composer.edit_btn')}</Btn>}
+      {!combined && job.status === 'completed' && <a className="ac-btn ac-btn--sm ac-btn--text" href={studioApi.kitUrl(kitPath)} download onClick={event => void exportKit(event)}>{t('publish.composer.download_kit')}</a>}
       <span
         role="status"
         aria-live="polite"

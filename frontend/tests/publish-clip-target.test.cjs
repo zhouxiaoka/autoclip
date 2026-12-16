@@ -64,7 +64,15 @@ async function mount({ rows = [other], complete = false, cover = emptyCover, con
     '../services/api': { projectApi },
     '../analytics/studio': {}, '../analytics/observer': { workflow: { generation: () => 1, active: () => false } },
     '../i18n': { default: { language: 'zh' }, t: key => key }, 'react-i18next': { useTranslation() {} },
-    'react-router-dom': routed ? route : { useNavigate: () => () => {} }, '../ui': ui, './publish-clip.css': {},
+    'react-router-dom': routed ? route : { useNavigate: () => () => {} },
+    antd: {
+      Select: ({ value, onChange, options = [], ...rest }) => React.createElement(
+        'select',
+        { value, onChange: (e) => onChange?.(e.target.value), 'aria-label': rest['aria-label'] },
+        options.map(o => React.createElement('option', { key: o.value, value: o.value }, o.label)),
+      ),
+    },
+    '../ui': ui, './publish-clip.css': {},
     '../features/studio/api': {}, '../utils/externalLinks': {},
     '../publish/uploadPostApi': { uploadPostApi: {
       getConfig: async () => ({ configured, user: 'test-profile' }),

@@ -46,7 +46,10 @@ test('ImportPreferences, PlanEditDialog, and PublishKit wire dynamic output lang
 
   const publishKitSrc = fs.readFileSync(path.join(ROOT, 'src/features/studio/PublishKit.tsx'), 'utf8')
   assert.ok(publishKitSrc.includes('regenerateVariantPost'), 'PublishKit must call regenerateVariantPost')
-  assert.ok(publishKitSrc.includes("t('按此语言重新生成文案')"), 'PublishKit must render copy-language regeneration CTA')
+  assert.ok(
+    publishKitSrc.includes("t('publish.composer.regenerate_copy')") || publishKitSrc.includes("t('按此语言重新生成文案')"),
+    'PublishKit must render copy-language regeneration CTA',
+  )
 })
 
 test('all 20 UI locales carry non-empty translations for copy-language regeneration labels', () => {

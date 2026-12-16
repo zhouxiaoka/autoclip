@@ -26,18 +26,7 @@ from backend.core.upstream_errors import http_error_parts
 
 logger = failure_logger("backend.core.llm_providers")
 
-_GEMINI_RETIRED_PRESET_MODELS = frozenset({
-    "gemini-3.8-flash",
-    "gemini-3.7-flash",
-    "gemini-3.6-flash",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash-lite",
-})
-_GEMINI_FALLBACK_MODEL = "gemini-2.5-flash"
-_GEMINI_LITE_FALLBACK_MODEL = "gemini-2.5-flash-lite"
-_GEMINI_3X_PRIMARY_FALLBACK = "gemini-3.8-flash"
-_GEMINI_3X_SECONDARY_FALLBACK = "gemini-3.7-flash"
-_GEMINI_3X_LITE_FALLBACK = "gemini-3.5-flash-lite"
+_GEMINI_DEFAULT_MODEL = "gemini-2.5-flash"
 
 
 def _lp():
@@ -92,45 +81,41 @@ def gemini_fallback_candidates(
     *,
     active_clip_job: bool = False,
 ) -> tuple[str, ...]:
-    """Bounded official-Gemini fallback chain for 404 model retirement and 429/503 clip-job resilience."""
+    """Bounded official-Gemini fallback hints sourced from ``provider_presets.json``.
+
+    Used as the secondary hint when live ``/models`` is unavailable on 404, and for
+    429/503 clip-job resilience across sibling Flash tiers.
+    """
+    from backend.core.model_recovery import preset_analysis_hints
+
     bare = (model or "").removeprefix("models/").strip().lower()
     if not bare.startswith("gemini-"):
         return ()
+    all_hints = preset_analysis_hints("gemini", exclude=(bare,), limit=12)
+    # Prefer active non-preview Flash tiers from catalog ahead of retired 2.5 tiers.
+    active = [c for c in all_hints if not c.lower().startswith("gemini-2.5-") and "preview" not in c.lower()]
+    pool = active or list(all_hints)
+    lites = [c for c in pool if "lite" in c.lower()]
+    regulars = [c for c in pool if "lite" not in c.lower()]
+    # Primary -> Lite -> Secondary ordering (e.g. 3.8-flash -> 3.5-flash-lite -> 3.7-flash).
+    primary_lite_secondary = regulars[:1] + lites[:1] + regulars[1:] + lites[1:]
+    # Lite-first ordering for sibling 3.x 404 and 429/503 clip-job resilience.
+    lite_first = lites + regulars
     if status == 404:
-        if bare.startswith(("gemini-4.", "gemini-4-")):
-            pool = (_GEMINI_3X_PRIMARY_FALLBACK, _GEMINI_3X_LITE_FALLBACK, _GEMINI_3X_SECONDARY_FALLBACK)
-            return tuple(c for c in pool if c != bare)[:3]
-        if bare in _GEMINI_RETIRED_PRESET_MODELS or bare.startswith(("gemini-3.", "gemini-3-")):
-            # Gemini 2.5 retired for new keys on 2026-12-01; stay on active 3.x Flash tiers first.
-            pool = (_GEMINI_3X_LITE_FALLBACK, _GEMINI_3X_PRIMARY_FALLBACK, _GEMINI_3X_SECONDARY_FALLBACK)
-            return tuple(c for c in pool if c != bare)[:2]
-        if bare.startswith("gemini-2.5-"):
-            # Google retired Gemini 2.5 for new keys on 2026-12-01; fall back across 3.x Flash tiers
-            # so a transient 503 on gemini-3.8-flash still has two sibling tiers to recover through.
-            pool = (_GEMINI_3X_PRIMARY_FALLBACK, _GEMINI_3X_LITE_FALLBACK, _GEMINI_3X_SECONDARY_FALLBACK)
-            return tuple(c for c in pool if c != bare)[:3]
-        return ()
+        if bare.startswith(("gemini-3.", "gemini-3-")):
+            return tuple(lite_first[:2])
+        return tuple(primary_lite_secondary[:3])
     if status == 429 and active_clip_job:
-        pool = (
-            (_GEMINI_LITE_FALLBACK_MODEL, _GEMINI_3X_LITE_FALLBACK)
-            if bare.startswith("gemini-2.5-")
-            else (_GEMINI_3X_LITE_FALLBACK, _GEMINI_LITE_FALLBACK_MODEL)
-        )
-        return tuple(c for c in pool if c != bare)[:1]
+        return tuple(lite_first[:1])
     if status == 503 and active_clip_job:
-        pool = (
-            (_GEMINI_LITE_FALLBACK_MODEL, _GEMINI_3X_LITE_FALLBACK, _GEMINI_3X_SECONDARY_FALLBACK)
-            if bare == _GEMINI_FALLBACK_MODEL
-            else (_GEMINI_3X_LITE_FALLBACK, _GEMINI_3X_SECONDARY_FALLBACK, _GEMINI_LITE_FALLBACK_MODEL)
-        )
-        return tuple(c for c in pool if c != bare)[:2]
+        return tuple(lite_first[:2])
     return ()
 
 
 class GeminiProvider(LLMProvider):
     """Google Gemini提供商"""
 
-    def __init__(self, api_key: str, model_name: str = _GEMINI_FALLBACK_MODEL, **kwargs):
+    def __init__(self, api_key: str, model_name: str = _GEMINI_DEFAULT_MODEL, **kwargs):
         super().__init__(api_key, model_name, **kwargs)
         self.base_url = kwargs.get("base_url") or "https://generativelanguage.googleapis.com/v1beta"
 
@@ -145,9 +130,16 @@ class GeminiProvider(LLMProvider):
             model = self.request_model()
             original_model = model
             is_official = gemini_transport.is_official_gemini("gemini", self.base_url)
-            if is_official:
-                from backend.core.model_recovery import remembered_model
+            from backend.core.model_recovery import (
+                model_substitution_permitted,
+                remember_model,
+                remembered_model,
+                resolve_404_substitute,
+            )
 
+            provider_source = str((getattr(self, "kwargs", None) or {}).get("model_source") or "").strip().lower()
+            allow_substitute = model_substitution_permitted(provider_source)
+            if is_official and allow_substitute:
                 cached = remembered_model("gemini", self.base_url, self.api_key, original_model, purpose="analysis")
                 if cached:
                     model = cached
@@ -218,35 +210,65 @@ class GeminiProvider(LLMProvider):
             except requests.HTTPError as err:
                 status = getattr(getattr(err, "response", None), "status_code", None)
                 is_official = gemini_transport.is_official_gemini("gemini", self.base_url)
-                fallbacks = (
-                    gemini_fallback_candidates(model, status, active_clip_job=clip_job_active())
-                    if is_official
-                    else ()
-                )
-                if not fallbacks:
-                    raise
                 last_err: requests.HTTPError = err
                 result = None
-                for candidate in fallbacks:
-                    logger.info(
-                        "Gemini 模型 %s 返回 HTTP %s，自动回退至 %s 重试",
-                        sanitize_model(model),
-                        status,
-                        candidate,
+                tried: list[str] = [model]
+                # 1. On 404, query account's live /models FIRST (source of truth) before preset hints.
+                if status == 404 and is_official and allow_substitute:
+                    live_alt = resolve_404_substitute(
+                        provider="gemini",
+                        base_url=self.base_url,
+                        api_key=self.api_key,
+                        failed_model=model,
+                        exclude=tuple(tried),
+                        model_source=provider_source,
+                        allow_preset_hint=False,
                     )
-                    try:
-                        result = _send(candidate)
-                        model = candidate
-                        if status == 404 and is_official and candidate != original_model:
-                            from backend.core.model_recovery import remember_model
-
-                            remember_model("gemini", self.base_url, self.api_key, original_model, candidate, purpose="analysis")
-                        break
-                    except requests.HTTPError as fb_err:
-                        last_err = fb_err
-                        fb_status = getattr(getattr(fb_err, "response", None), "status_code", None)
-                        if fb_status not in (404, 503) and not (fb_status == 429 and clip_job_active()):
-                            raise
+                    if live_alt and live_alt not in tried:
+                        tried.append(live_alt)
+                        logger.info(
+                            "Gemini 模型 %s 返回 404，已从账号实时 /models 发现可用模型 %s 并自动重试",
+                            sanitize_model(model),
+                            sanitize_model(live_alt),
+                        )
+                        try:
+                            result = _send(live_alt)
+                            model = live_alt
+                            if live_alt != original_model:
+                                remember_model("gemini", self.base_url, self.api_key, original_model, live_alt, purpose="analysis")
+                        except requests.HTTPError as live_err:
+                            last_err = live_err
+                            live_status = getattr(getattr(live_err, "response", None), "status_code", None)
+                            if live_status not in (404, 503) and not (live_status == 429 and clip_job_active()):
+                                raise
+                # 2. Fall back to preset hints (offline /models on 404, or 429/503 clip-job resilience).
+                if result is None:
+                    fallbacks = (
+                        gemini_fallback_candidates(model, status, active_clip_job=clip_job_active())
+                        if is_official and (status != 404 or allow_substitute)
+                        else ()
+                    )
+                    for candidate in fallbacks:
+                        if candidate in tried:
+                            continue
+                        tried.append(candidate)
+                        logger.info(
+                            "Gemini 模型 %s 返回 HTTP %s，自动回退至 %s 重试",
+                            sanitize_model(model),
+                            status,
+                            candidate,
+                        )
+                        try:
+                            result = _send(candidate)
+                            model = candidate
+                            if status == 404 and is_official and candidate != original_model:
+                                remember_model("gemini", self.base_url, self.api_key, original_model, candidate, purpose="analysis")
+                            break
+                        except requests.HTTPError as fb_err:
+                            last_err = fb_err
+                            fb_status = getattr(getattr(fb_err, "response", None), "status_code", None)
+                            if fb_status not in (404, 503) and not (fb_status == 429 and clip_job_active()):
+                                raise
                 if result is None:
                     raise last_err
             choice = result["choices"][0]

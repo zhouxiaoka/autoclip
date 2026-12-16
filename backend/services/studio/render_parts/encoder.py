@@ -4,14 +4,188 @@ from __future__ import annotations
 import errno
 import math
 import subprocess
+import time
 from pathlib import Path
 
 from backend.core.failure_codes import UserFacingError
+from backend.services.studio.render_parts.preflight_and_probe import check_remix_duration
 
 
 def _r():
     from backend.services.studio import render as m
     return m
+
+
+def _is_disk_full_error(exc: BaseException) -> bool:
+    if isinstance(exc, OSError):
+        if getattr(exc, 'errno', None) in {errno.ENOSPC, errno.EDQUOT, errno.EROFS}:
+            return True
+        if getattr(exc, 'winerror', None) in {112, 39}:
+            return True
+    stderr = getattr(exc, 'stderr', None)
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode('utf-8', 'replace')
+    if isinstance(stderr, str) and stderr and _r()._stderr_indicates_disk_full(stderr):
+        return True
+    return False
+
+
+def _render_tier2_deterministic_fallback(
+    *,
+    project_id: str,
+    video: Path,
+    draft,
+    folder: Path,
+    partial: Path,
+    w: int,
+    h: int,
+    target_fps: float,
+    keep_audio: bool,
+    warnings: list[str],
+    reason: str,
+    cause: Exception,
+) -> None:
+    """Tier 2 deterministic software render fallback when Tier 1 encode/concat fails.
+
+    Forces pure software libx264 + yuv420p + CFR + genpts + normalized 48kHz stereo AAC
+    directly from source scenes, honoring project_cancellation and surfacing disk-full
+    immediately without masking real storage/cancellation errors.
+    """
+    r = _r()
+    if isinstance(cause, (r.project_cancellation.ProjectDeleted, r.project_cancellation.JobStopped)):
+        raise cause
+    if _is_disk_full_error(cause):
+        if isinstance(cause, OSError):
+            raise cause
+        raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件') from None
+    r.project_cancellation.checkpoint(project_id)
+
+    started = time.monotonic()
+    sw = max(2, int(w) - (int(w) % 2))
+    sh = max(2, int(h) - (int(h) % 2))
+    cfr_fps = max(1, int(round(float(target_fps or 30))))
+    safe_vf = (
+        f'scale={sw}:{sh}:force_original_aspect_ratio=decrease,'
+        f'pad={sw}:{sh}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p'
+    )
+    tier2_parts: list[Path] = []
+    tier2_has_audio = bool(keep_audio)
+    durations = [r.audio.scene_duration(scene) for scene in draft.scenes]
+
+    def _run_t2(cmd: list[str], timeout_sec: float, progress_target: Path) -> subprocess.CompletedProcess:
+        cmd_low, priority = r.render_limits.low_priority(cmd)
+        return r.project_cancellation.run(
+            cmd_low,
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            stdin=subprocess.DEVNULL,
+            timeout=timeout_sec,
+            progress_path=progress_target,
+            **priority,
+        )
+
+    try:
+        partial.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+    try:
+        for idx, (scene, dur) in enumerate(zip(draft.scenes, durations)):
+            r.project_cancellation.checkpoint(project_id)
+            part_path = folder / f'tier2_{idx}.mp4'
+            base_cmd = [
+                r.get_ffmpeg_path(), '-nostdin', '-v', 'error',
+                '-fflags', '+genpts+discardcorrupt', '-err_detect', 'ignore_err',
+                *r.render_limits.input_args(),
+                '-ss', f'{scene.start:.3f}', '-i', str(video),
+                '-t', f'{dur:.3f}',
+                '-vf', safe_vf,
+                '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
+                '-r', str(cfr_fps), '-fps_mode', 'cfr',
+                *r.render_limits.output_args(),
+            ]
+            scene_timeout = max(300.0, dur * 25.0)
+            if tier2_has_audio:
+                audio_cmd = [
+                    *base_cmd,
+                    '-map', '0:v:0', '-map', '0:a:0?',
+                    '-af', 'aresample=48000:async=1:first_pts=0',
+                    '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
+                    '-movflags', '+faststart', '-y', str(part_path),
+                ]
+                proc = _run_t2(audio_cmd, scene_timeout, part_path)
+                if proc.returncode and r._stderr_indicates_disk_full(proc.stderr):
+                    raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
+                if proc.returncode:
+                    tier2_has_audio = False
+                    proc = _run_t2([*base_cmd, '-map', '0:v:0', '-an', '-movflags', '+faststart', '-y', str(part_path)], scene_timeout, part_path)
+            else:
+                proc = _run_t2([*base_cmd, '-map', '0:v:0', '-an', '-movflags', '+faststart', '-y', str(part_path)], scene_timeout, part_path)
+            if proc.returncode:
+                if r._stderr_indicates_disk_full(proc.stderr):
+                    raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
+                raise RuntimeError('Tier 2 scene encode failed: ' + (proc.stderr or '')[-400:])
+            tier2_parts.append(part_path)
+
+        total_dur = sum(durations)
+        concat_timeout = max(240.0, total_dur * 4.0)
+        if len(tier2_parts) == 1:
+            remux_cmd = [
+                r.get_ffmpeg_path(), '-nostdin', '-v', 'error',
+                '-fflags', '+genpts',
+                '-i', str(tier2_parts[0]),
+                '-map', '0:v:0', '-c:v', 'copy',
+                *(('-map', '0:a:0?', '-c:a', 'copy') if tier2_has_audio else ('-an',)),
+                '-movflags', '+faststart', '-y', str(partial),
+            ]
+            proc = _run_t2(remux_cmd, concat_timeout, partial)
+        else:
+            from backend.services.studio.packaging_html import concat_quote
+            t2_list = folder / 'tier2_parts.txt'
+            t2_list.write_text(
+                ''.join(f"file {concat_quote(p)}\nduration {d:.9f}\n" for p, d in zip(tier2_parts, durations)),
+                encoding='utf-8',
+            )
+            concat_cmd = [
+                r.get_ffmpeg_path(), '-nostdin', '-v', 'error',
+                '-fflags', '+genpts',
+                '-f', 'concat', '-safe', '0', '-i', str(t2_list),
+                '-map', '0:v:0',
+                '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
+                '-r', str(cfr_fps), '-fps_mode', 'cfr',
+                *(('-map', '0:a:0?', '-af', 'aresample=48000:async=1:first_pts=0', '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2') if tier2_has_audio else ('-an',)),
+                '-t', f'{total_dur:.3f}',
+                '-movflags', '+faststart', '-y', str(partial),
+            ]
+            proc = _run_t2(concat_cmd, concat_timeout, partial)
+        if proc.returncode:
+            if r._stderr_indicates_disk_full(proc.stderr):
+                raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
+            raise RuntimeError('Tier 2 concat failed: ' + (proc.stderr or '')[-400:])
+    except (r.project_cancellation.ProjectDeleted, r.project_cancellation.JobStopped):
+        raise
+    except OSError as os_err:
+        if _is_disk_full_error(os_err):
+            raise
+        r.logger.warning('Render fallback ladder tier=2 failed project=%s reason=%s err=%s', project_id, reason, type(os_err).__name__)
+        raise cause from None
+    except Exception as t2_err:  # noqa: BLE001 - preserve original Tier 1 classified error when Tier 2 also fails
+        r.logger.warning('Render fallback ladder tier=2 failed project=%s reason=%s err=%s', project_id, reason, type(t2_err).__name__)
+        raise cause from None
+
+    elapsed = time.monotonic() - started
+    r.logger.warning(
+        'Render fallback ladder tier=2 succeeded project=%s reason=%s elapsed_s=%.2f scenes=%d',
+        project_id,
+        reason,
+        elapsed,
+        len(draft.scenes),
+    )
+    degrade_note = '复杂渲染失败，已自动降级为兼容模式成片'
+    if degrade_note not in warnings:
+        warnings.append(degrade_note)
 
 
 def _encode_draft(
@@ -85,6 +259,7 @@ def _encode_draft(
                     strip_caption_punctuation=draft.strip_caption_punctuation,
                     subtitle_mode=draft.subtitle_mode,
                     caption_appearance=draft.caption_appearance,
+                    canvas_size=(w, h),
                 )
                 if (
                     overlay_job
@@ -104,6 +279,7 @@ def _encode_draft(
                             subtitle_mode=draft.subtitle_mode,
                             caption_appearance=draft.caption_appearance,
                             entry=overlay_spec.overlay.back_entry,
+                            canvas_size=(w, h),
                         )
                         if back_job and back_job.path:
                             back_overlay_path = back_job.path
@@ -136,6 +312,7 @@ def _encode_draft(
             offsets = r._output_offsets(draft)
             clip_total = (offsets[-1] + r.audio.scene_duration(draft.scenes[-1])) if draft.scenes else 0.0
             overlay_retried = False
+            tier2_used = False
             word_timing_loaded = False
             project_word_timing = None
             from backend.services.studio.packaging_html import HtmlRetry
@@ -197,11 +374,13 @@ def _encode_draft(
                                     strength=float(ov.get('strength', 1.0)),
                                     pack=pack,
                                 )
+                                effective_crop_x = scene.crop_x if scene.crop_x is not None else draft.crop_x
                                 picture, label = cp_mod.build_base_video_graph(
                                     plan, int(info.get('width') or 0), int(info.get('height') or 0),
                                     scene_start=scene.start, scene_end=scene.end, scene_offset=offsets[i],
                                     fps=target_fps,
                                     camera_input_index=2 if camera_video is not None else None,
+                                    crop_x=effective_crop_x,
                                 )
                             else:
                                 picture, label = r._html_picture_filter(draft, scene, w, h, overlay_spec, info, i)
@@ -478,6 +657,26 @@ def _encode_draft(
                                 safe_proc = run([*safe_base, '-map', '0:v:0', '-an', '-y', str(clip_path)])
                                 if safe_proc.returncode and r._stderr_indicates_disk_full(safe_proc.stderr):
                                     raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
+                            if safe_proc.returncode:
+                                # Final corrupt-GOP / broken-keyframe recovery: pure software decode with output-side accurate seek
+                                r.logger.warning('Input-side seek failed on scene %d; retrying with output-side accurate seek and corrupt-packet tolerance', i)
+                                accurate_base = [
+                                    r.get_ffmpeg_path(), '-v', 'error',
+                                    '-fflags', '+genpts+discardcorrupt', '-err_detect', 'ignore_err',
+                                    '-i', str(video),
+                                    '-ss', str(scene.start), '-t', str(duration),
+                                    '-vf', safe_vf,
+                                    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
+                                    '-r', str(target_fps),
+                                    *r.render_limits.output_args(),
+                                ]
+                                safe_proc = run([*accurate_base, *safe_audio_args, '-y', str(clip_path)])
+                                if safe_proc.returncode and r._stderr_indicates_disk_full(safe_proc.stderr):
+                                    raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
+                                if safe_proc.returncode and keep_audio:
+                                    safe_proc = run([*accurate_base, '-map', '0:v:0', '-an', '-y', str(clip_path)])
+                                    if safe_proc.returncode and r._stderr_indicates_disk_full(safe_proc.stderr):
+                                        raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件')
                             if safe_proc.returncode == 0:
                                 proc = safe_proc
                                 degrade_note = '复杂渲染失败，已自动降级为兼容模式成片'
@@ -508,48 +707,90 @@ def _encode_draft(
                     # A hang, filter error or encode error on the HTML path becomes classic.
                     # The classic retry, and a deleted project, still fail the export.
                     if overlay_path is None or overlay_retried:
+                        if isinstance(error, (subprocess.CalledProcessError, RuntimeError)) and not _is_disk_full_error(error):
+                            _render_tier2_deterministic_fallback(
+                                project_id=project_id,
+                                video=video,
+                                draft=draft,
+                                folder=folder,
+                                partial=partial,
+                                w=w,
+                                h=h,
+                                target_fps=target_fps,
+                                keep_audio=keep_audio,
+                                warnings=warnings,
+                                reason='scene_encode_failed',
+                                cause=error,
+                            )
+                            tier2_used = True
+                            break
                         raise
                     from backend.services.studio.packaging_html import OverlayJob
                     packaging_html.report_overlay_failure(error)
                     overlay_path = None
                     overlay_job = OverlayJob(None, 'classic', True, 'capture', 'capture', 'downgraded', requested_template=html_template or 'classic')
                     overlay_retried = True
-            concat = folder / 'parts.txt'
             durations = [r.audio.scene_duration(scene) for scene in draft.scenes]
-            # One listing for classic and HTML overlay. Surrounding quotes break paths that contain '.
-            from backend.services.studio.packaging_html import concat_quote
-            concat.write_text(''.join(f"file {concat_quote(part)}\nduration {duration:.9f}\n" for part, duration in zip(parts, durations)), encoding='utf-8')
-            # Encode AAC only once. Per-cut AAC packets add encoder delay and can
-            # leave mismatched stream layouts when a selected interval is silent.
-            plain_audio_filter = 'aresample=48000:async=1:first_pts=0'
-            audio_filter = None
-            if keep_audio:
-                # Preview and QA both expect -14 LUFS / -1 dBTP. Classic mixes measured
-                # around -22 LUFS when this pass was HTML-only. A failed measurement
-                # keeps the plain resample.
-                measured = r.audio.measure_loudnorm(['-f', 'concat', '-safe', '0', '-i', str(concat)], r.project_cancellation.run, max(120, sum(durations)))
-                audio_filter = r.audio.loudnorm_filter(measured)
+            if not tier2_used:
+                concat = folder / 'parts.txt'
+                # One listing for classic and HTML overlay. Surrounding quotes break paths that contain '.
+                from backend.services.studio.packaging_html import concat_quote
+                concat.write_text(''.join(f"file {concat_quote(part)}\nduration {duration:.9f}\n" for part, duration in zip(parts, durations)), encoding='utf-8')
+                # Encode AAC only once. Per-cut AAC packets add encoder delay and can
+                # leave mismatched stream layouts when a selected interval is silent.
+                plain_audio_filter = 'aresample=48000:async=1:first_pts=0'
+                audio_filter = None
+                if keep_audio:
+                    # Preview and QA both expect -14 LUFS / -1 dBTP. Classic mixes measured
+                    # around -22 LUFS when this pass was HTML-only. A failed measurement
+                    # keeps the plain resample.
+                    measured = r.audio.measure_loudnorm(['-f', 'concat', '-safe', '0', '-i', str(concat)], r.project_cancellation.run, max(120, sum(durations)))
+                    audio_filter = r.audio.loudnorm_filter(measured)
 
-            def _concat_cmd(af: str | None):
-                built_cmd = [r.get_ffmpeg_path(), '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(concat), '-map', '0:v:0', '-c:v', 'copy']
-                if keep_audio and af:
-                    built_cmd += ['-map', '0:a:0', '-af', af, '-c:a', 'aac', '-b:a', '160k']
-                else:
-                    built_cmd += ['-an']
-                built_cmd += ['-t', str(sum(durations)), '-movflags', '+faststart', '-y', str(partial)]
-                return built_cmd
-            concat_timeout = max(240, sum(durations) * 3)
-            try:
-                r.project_cancellation.run(_concat_cmd(audio_filter), check=True, capture_output=True, timeout=concat_timeout, progress_path=partial)
-            except subprocess.CalledProcessError:
-                if not keep_audio or not audio_filter or audio_filter == plain_audio_filter:
-                    raise
-                r.logger.warning('Concat loudnorm failed; retrying concat with plain audio resample')
+                def _concat_cmd(af: str | None):
+                    built_cmd = [r.get_ffmpeg_path(), '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(concat), '-map', '0:v:0', '-c:v', 'copy']
+                    if keep_audio and af:
+                        built_cmd += ['-map', '0:a:0', '-af', af, '-c:a', 'aac', '-b:a', '160k']
+                    else:
+                        built_cmd += ['-an']
+                    built_cmd += ['-t', str(sum(durations)), '-movflags', '+faststart', '-y', str(partial)]
+                    return built_cmd
+                concat_timeout = max(240, sum(durations) * 3)
                 try:
-                    partial.unlink(missing_ok=True)
-                except OSError:
-                    pass
-                r.project_cancellation.run(_concat_cmd(plain_audio_filter), check=True, capture_output=True, timeout=concat_timeout, progress_path=partial)
+                    r.project_cancellation.run(_concat_cmd(audio_filter), check=True, capture_output=True, timeout=concat_timeout, progress_path=partial)
+                except subprocess.CalledProcessError as concat_err:
+                    if _is_disk_full_error(concat_err):
+                        raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件') from None
+                    retried_plain_ok = False
+                    if keep_audio and audio_filter and audio_filter != plain_audio_filter:
+                        r.logger.warning('Concat loudnorm failed; retrying concat with plain audio resample')
+                        try:
+                            partial.unlink(missing_ok=True)
+                        except OSError:
+                            pass
+                        try:
+                            r.project_cancellation.run(_concat_cmd(plain_audio_filter), check=True, capture_output=True, timeout=concat_timeout, progress_path=partial)
+                            retried_plain_ok = True
+                        except subprocess.CalledProcessError as plain_err:
+                            concat_err = plain_err
+                            if _is_disk_full_error(concat_err):
+                                raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件') from None
+                    if not retried_plain_ok:
+                        _render_tier2_deterministic_fallback(
+                            project_id=project_id,
+                            video=video,
+                            draft=draft,
+                            folder=folder,
+                            partial=partial,
+                            w=w,
+                            h=h,
+                            target_fps=target_fps,
+                            keep_audio=keep_audio,
+                            warnings=warnings,
+                            reason='concat_failed',
+                            cause=concat_err,
+                        )
+                        tier2_used = True
             from backend.services.output_branding import append_outro
             body_seconds = None
             if brand_outro:
@@ -579,6 +820,8 @@ def _encode_draft(
                         html_template=html_template,
                         preferred_skin=_skin,
                     )
+            if draft.remix_limit_seconds is not None:
+                check_remix_duration(partial, draft.remix_limit_seconds)
             outro_report = {}
             outro_applied = append_outro(partial, ready, width=w, height=h, enabled=brand_outro, report=outro_report)
             if brand_outro and not outro_applied:

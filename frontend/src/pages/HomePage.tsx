@@ -321,10 +321,11 @@ export default function HomePage() {
                    <div className="ac-empty"><b>{t("没有找到匹配的项目")}</b></div>
                  )
                ) : (
-                 <div style={{
+                 <div className="ac-project-grid" style={{
                    display: 'grid',
-                   gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
-                   gap: '24px',
+                   gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
+                   gap: '18px',
+                   alignItems: 'start',
                    justifyContent: 'start'
                  }}>
                    {filteredProjects.map((project: Project) => (

@@ -5,7 +5,7 @@ import json
 import re
 import subprocess
 import uuid
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -15,9 +15,10 @@ from sqlalchemy.orm import Session
 
 from backend.core.database import get_db
 from backend.core.failure_attribution import ModelResponseInvalid
-from backend.core.failure_codes import sentence
+from backend.core.failure_codes import UserFacingError, sentence
 from backend.core.quota_precheck import QuotaExhausted
 from backend.models.clip import Clip
+from backend.services.studio import quote_remix
 from backend.services.studio.models import (
     ApplyCaptionStyleRequest,
     CreateDraft,
@@ -28,6 +29,7 @@ from backend.services.studio.models import (
     RewriteRequest,
     Scene,
 )
+from backend.services.studio.render_parts.preflight_and_probe import check_remix_duration
 
 router = APIRouter()
 
@@ -131,6 +133,23 @@ def duplicate(project_id: str, draft_id: str, body: DuplicateDraft, db: Session 
     }
     db.commit()
     return result
+
+
+@router.post("/{project_id}/drafts/{draft_id}/quote-remix/suggest")
+def suggest_quote_remix(
+    project_id: str, draft_id: str, body: quote_remix.QuoteRemixRequest, db: Annotated[Session, Depends(get_db)]
+) -> quote_remix.QuoteRemixSuggestion:
+    s = _studio()
+    s.project_or_404(project_id, db)
+    if not any(d["id"] == draft_id for d in s.store.read(project_id)["drafts"]):
+        raise HTTPException(404, "草稿不存在")
+    try:
+        return quote_remix.suggest(body)
+    except QuotaExhausted:
+        raise HTTPException(422, {"code": "insufficient_quota", "message": sentence("insufficient_quota")}) from None
+    except Exception as error:  # noqa: BLE001 - never echo raw provider errors or transcript text
+        s.capture_studio_exception(error, "quote_remix")
+        raise HTTPException(502, "原话选句失败，请检查模型设置后重试；原稿未改动") from None
 
 
 @router.post("/{project_id}/rewrite")
@@ -411,7 +430,7 @@ def export(project_id: str, draft_id: str, body: ExportDraftRequest | None = Non
         raise HTTPException(404, "草稿不存在")
     if body and body.revision != raw["revision"]:
         raise HTTPException(409, "草稿已在另一窗口更新，请重新加载后再导出")
-    draft = Draft.model_validate(raw)
+    draft = _validate_stored_draft(raw)
     s.call(s.validate_draft, project_id, draft)
     if body and body.clean_source:
         clean_draft = draft.model_copy(
@@ -528,7 +547,7 @@ def export_nle(project_id: str, draft_id: str, body: ExportNleRequest, db: Sessi
     if body.revision is not None and body.revision != raw["revision"]:
         raise HTTPException(409, "草稿已在另一窗口更新，请重新加载后再导出")
 
-    draft = Draft.model_validate(raw)
+    draft = _validate_stored_draft(raw)
     s.call(s.validate_draft, project_id, draft)
     video = s.call(s.jobs.source, project_id)
     probe_info = _probe(video)
@@ -641,52 +660,76 @@ def _export_download_headers(title: str | None, job_id: str, *, clean_source: bo
     }
 
 
-def _render_clean_source_mp4(source_video, scenes: list[Scene], dest) -> None:
+def _clean_cut_times(scene: Scene) -> tuple[str, str]:
+    """Use exactly the same seek and duration for the cache key and FFmpeg."""
+    return f"{scene.start:.3f}", f"{max(0.1, scene.end - scene.start):.3f}"
+
+
+def _clean_export_timeout_seconds(total_dur: float) -> int:
+    """Scale clean-source FFmpeg timeout with total clip duration (180s..900s)."""
+    return max(180, min(900, int(max(0.0, float(total_dur)) * 2.5) + 120))
+
+
+def _render_clean_source_mp4(source_video, scenes: list[Scene], dest, *, limit: int | None = None) -> None:
     """Fast direct-cut of source scenes without templates, overlays, or burned subtitles (#999)."""
+    import errno
     import os
+    import shutil
     import tempfile
     from pathlib import Path
+    from backend.core import project_cancellation
     from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
     dest_path = Path(dest)
     dest_path.parent.mkdir(parents=True, exist_ok=True)
+    # Pre-render disk guard (Wave 6 P1-4): fail fast with ENOSPC before invoking FFmpeg.
+    total_dur = sum(max(0.1, float(sc.end) - float(sc.start)) for sc in scenes)
+    min_free = max(200 * 1024 * 1024, int(total_dur * 2 * 1024 * 1024))
+    try:
+        free_bytes = int(shutil.disk_usage(dest_path.parent).free)
+    except OSError:
+        free_bytes = min_free
+    if free_bytes < min_free:
+        free_mb = max(0, free_bytes // (1024 * 1024))
+        req_mb = max(1, min_free // (1024 * 1024))
+        raise OSError(errno.ENOSPC, f"磁盘可用空间不足（剩余约 {free_mb} MB，至少需要 {req_mb} MB），请清理磁盘空间后重试。")
     part_path = dest_path.with_name(f"{dest_path.stem}.{uuid.uuid4().hex}.part.mp4")
     ffmpeg = get_ffmpeg_path()
+    timeout_sec = _clean_export_timeout_seconds(total_dur)
 
     try:
         if len(scenes) == 1:
-            sc = scenes[0]
-            dur = max(0.1, float(sc.end) - float(sc.start))
+            start, duration = _clean_cut_times(scenes[0])
             cmd = [
                 ffmpeg, "-v", "error", "-y",
-                "-ss", f"{float(sc.start):.3f}",
+                "-ss", start,
                 "-i", str(source_video),
-                "-t", f"{dur:.3f}",
+                "-t", duration,
                 "-map", "0:v:0", "-map", "0:a?",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "128k",
                 "-movflags", "+faststart",
                 str(part_path),
             ]
-            subprocess.run(cmd, check=True, capture_output=True, timeout=180)
+            project_cancellation.run(cmd, check=True, capture_output=True, timeout=timeout_sec, progress_path=part_path)
         else:
             with tempfile.TemporaryDirectory(prefix="ac-clean-cut-") as tmp:
                 tmp_dir = Path(tmp)
                 listing_lines: list[str] = []
                 for idx, sc in enumerate(scenes):
                     seg = tmp_dir / f"seg_{idx:03d}.mp4"
-                    dur = max(0.1, float(sc.end) - float(sc.start))
+                    start, duration = _clean_cut_times(sc)
                     cmd = [
                         ffmpeg, "-v", "error", "-y",
-                        "-ss", f"{float(sc.start):.3f}",
+                        "-ss", start,
                         "-i", str(source_video),
-                        "-t", f"{dur:.3f}",
+                        "-t", duration,
                         "-map", "0:v:0", "-map", "0:a?",
                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-b:a", "128k",
                         str(seg),
                     ]
-                    subprocess.run(cmd, check=True, capture_output=True, timeout=180)
+                    project_cancellation.run(cmd, check=True, capture_output=True, timeout=timeout_sec, progress_path=seg)
                     escaped = seg.as_posix().replace("'", "'\\''")
                     listing_lines.append(f"file '{escaped}'\n")
                 listing = tmp_dir / "concat.txt"
@@ -697,7 +740,9 @@ def _render_clean_source_mp4(source_video, scenes: list[Scene], dest) -> None:
                     "-c", "copy", "-movflags", "+faststart",
                     str(part_path),
                 ]
-                subprocess.run(concat_cmd, check=True, capture_output=True, timeout=180)
+                project_cancellation.run(concat_cmd, check=True, capture_output=True, timeout=180, progress_path=part_path)
+        if limit is not None:
+            check_remix_duration(part_path, limit)
         os.replace(part_path, dest_path)
     finally:
         if part_path.exists():
@@ -721,11 +766,13 @@ def draft_subtitles_srt(project_id: str, draft_id: str, db: Session = Depends(ge
 
     s = _studio()
     s.project_or_404(project_id, db)
+    if hasattr(db, "close"):
+        db.close()
     state = s.store.read(project_id)
     raw = next((d for d in state.get("drafts", []) if d.get("id") == draft_id), None)
     if not raw:
         raise HTTPException(404, "草稿不存在")
-    draft = Draft.model_validate(raw)
+    draft = _validate_stored_draft(raw)
     bilingual = draft.subtitle_mode == "bilingual"
 
     raw_cues: list[tuple[float, float, str]] = []
@@ -809,29 +856,71 @@ def draft_subtitles_srt(project_id: str, draft_id: str, db: Session = Depends(ge
     return Response(content=srt_body, media_type="application/x-subrip; charset=utf-8", headers=headers)
 
 
+def _validate_stored_draft(raw) -> Draft:
+    from pydantic import ValidationError
+
+    try:
+        return Draft.model_validate(raw)
+    except ValidationError:
+        raise HTTPException(
+            422,
+            "草稿数据不完整或格式已过期，请重新打开草稿编辑后再导出",
+        ) from None
+
+
 @router.get("/{project_id}/drafts/{draft_id}/clean-video")
 def clean_source_video(project_id: str, draft_id: str, download: bool = True, db: Session = Depends(get_db)):
     """Direct clean-source clip download (no templates, no burned subtitles; #999)."""
     s = _studio()
     s.project_or_404(project_id, db)
+    if hasattr(db, "close"):
+        db.close()
     state = s.store.read(project_id)
     raw = next((d for d in state.get("drafts", []) if d.get("id") == draft_id), None)
     if not raw:
         raise HTTPException(404, "草稿不存在")
-    draft = Draft.model_validate(raw)
+    draft = _validate_stored_draft(raw)
     s.call(s.validate_draft, project_id, draft)
     source_video = s.call(s.jobs.source, project_id)
-    scene_sig = hashlib.sha256(
-        json.dumps([[round(sc.start, 3), round(sc.end, 3)] for sc in draft.scenes]).encode("utf-8")
-    ).hexdigest()[:12]
+    # FileResponse opens the path later. A concurrent miss with a looser cap
+    # must never publish into the path of an already checked, limited cut.
+    limit = draft.remix_limit_seconds
+    cuts = [_clean_cut_times(sc) for sc in draft.scenes]
+    scene_sig = hashlib.sha256(json.dumps([limit, cuts]).encode("utf-8")).hexdigest()[:12]
     safe_draft = re.sub(r"[^A-Za-z0-9_-]", "", draft.id)[:32] or "draft"
     dest = s.store.directory(project_id) / "output" / "studio" / "clean" / f"{safe_draft}_{scene_sig}.mp4"
-    if not (dest.is_file() and dest.stat().st_size > 0):
-        try:
-            _render_clean_source_mp4(source_video, draft.scenes, dest)
-        except Exception as error:  # noqa: BLE001 - report clean cut failure cleanly
-            s.capture_studio_exception(error, "clean_source_video")
-            raise HTTPException(502, "纯净原片直出失败，请稍后重试") from None
+    import errno
+    import subprocess
+
+    try:
+        if not (dest.is_file() and dest.stat().st_size > 0):
+            _render_clean_source_mp4(source_video, draft.scenes, dest, limit=limit)
+        elif limit is not None:
+            check_remix_duration(dest, limit)
+    except UserFacingError as error:
+        raise HTTPException(422, str(error)) from None
+    except subprocess.TimeoutExpired:
+        raise HTTPException(
+            504,
+            detail={
+                "code": "clean_export_timeout",
+                "message": "原片片段较长，直出处理超时，请缩短片段时长或稍后重试。",
+            },
+        ) from None
+    except OSError as error:
+        if getattr(error, "errno", None) in (errno.ENOSPC, errno.EDQUOT):
+            raise HTTPException(
+                507,
+                detail={
+                    "code": "disk_full",
+                    "message": str(error.strerror or "磁盘空间不足，请清理硬盘空间后重试。"),
+                },
+            ) from None
+        s.capture_studio_exception(error, "clean_source_video")
+        raise HTTPException(502, "纯净原片直出失败，请稍后重试") from None
+    except Exception as error:  # noqa: BLE001 - report clean cut failure cleanly
+        s.capture_studio_exception(error, "clean_source_video")
+        raise HTTPException(502, "纯净原片直出失败，请稍后重试") from None
     headers = _export_download_headers(draft.title, draft.id, clean_source=True) if download else {}
     return FileResponse(dest, media_type="video/mp4", headers=headers)
 
@@ -840,6 +929,8 @@ def clean_source_video(project_id: str, draft_id: str, download: bool = True, db
 def rendered_video(project_id: str, job_id: str, download: bool = False, db: Session = Depends(get_db)):
     s = _studio()
     s.project_or_404(project_id, db)
+    if hasattr(db, "close"):
+        db.close()
     state = s.store.read(project_id)
     job = next((j for j in state["jobs"] if j["job_id"] == job_id), None)
     if not job:

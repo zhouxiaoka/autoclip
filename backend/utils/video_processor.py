@@ -192,9 +192,14 @@ class VideoProcessor:
             cmd = VideoProcessor.build_extract_clip_command(
                 ffmpeg_bin, input_video, output_path, ffmpeg_start_time, duration,
             )
-            
+
             # 执行命令
-            result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore')
+            from backend.core.subprocess_safe import run_subprocess
+
+            clip_timeout = max(120.0, min(1800.0, float(duration) * 6.0 + 60.0))
+            result = run_subprocess(
+                cmd, timeout=clip_timeout, capture_output=True, text=True, encoding='utf-8', errors='ignore'
+            )
             
             if result.returncode == 0:
                 logger.info(f"成功提取视频片段: {output_path} ({ffmpeg_start_time} -> {ffmpeg_end_time}, 时长: {duration:.2f}秒)")
@@ -217,7 +222,9 @@ class VideoProcessor:
                 '-y',
                 str(output_path),
             ]
-            fallback = subprocess.run(fallback_cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore')
+            fallback = run_subprocess(
+                fallback_cmd, timeout=clip_timeout, capture_output=True, text=True, encoding='utf-8', errors='ignore'
+            )
             if fallback.returncode == 0:
                 logger.info(f"纯软件 libx264 容错兜底提取成功: {output_path}")
                 return True
@@ -295,9 +302,14 @@ class VideoProcessor:
             ]
             
             logger.info(f"执行FFmpeg命令: {' '.join(cmd)}")
-            
+
             # 执行命令
-            result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore')
+            from backend.core.subprocess_safe import run_subprocess
+
+            concat_timeout = max(300.0, min(3600.0, len(valid_clips) * 120.0))
+            result = run_subprocess(
+                cmd, timeout=concat_timeout, capture_output=True, text=True, encoding='utf-8', errors='ignore'
+            )
             
             # 清理临时文件
             concat_file.unlink(missing_ok=True)
@@ -332,8 +344,10 @@ class VideoProcessor:
             output_path.parent.mkdir(parents=True, exist_ok=True)
             
             # 构建FFmpeg命令
+            ffmpeg_bin = get_ffmpeg_path()
             cmd = [
-                'ffmpeg',
+                ffmpeg_bin,
+                '-nostdin',
                 '-i', str(video_path),
                 '-ss', str(time_offset),
                 '-vframes', '1',
@@ -341,9 +355,13 @@ class VideoProcessor:
                 '-y',  # 覆盖输出文件
                 str(output_path)
             ]
-            
+
             # 执行命令
-            result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore')
+            from backend.core.subprocess_safe import run_subprocess
+
+            result = run_subprocess(
+                cmd, timeout=60.0, capture_output=True, text=True, encoding='utf-8', errors='ignore'
+            )
             
             if result.returncode == 0 and output_path.exists():
                 logger.info(f"成功提取缩略图: {output_path}")
@@ -377,8 +395,12 @@ class VideoProcessor:
                 '-show_streams',
                 str(video_path)
             ]
-            
-            result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore')
+
+            from backend.core.subprocess_safe import run_subprocess
+
+            result = run_subprocess(
+                cmd, timeout=30.0, capture_output=True, text=True, encoding='utf-8', errors='ignore'
+            )
             
             if result.returncode == 0:
                 info = json.loads(result.stdout)

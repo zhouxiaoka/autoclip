@@ -603,7 +603,11 @@ _capture_out_dir: contextvars.ContextVar[Path | None] = contextvars.ContextVar('
 
 
 async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: int, *, entry: str = 'index.html') -> list[dict]:
-    from playwright.async_api import async_playwright
+    from backend.core.optional_deps import safe_import_optional
+
+    async_playwright = safe_import_optional("playwright.async_api", attr="async_playwright", reason="html_packaging_render")
+    if async_playwright is None:
+        raise OverlayEncodeError('playwright_unavailable')
 
     from backend.services.packaging_runtime import launch_kwargs
     from backend.services.studio.templates.registry import ASSET_ROOT, get, resolve_dir
@@ -611,7 +615,17 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
 
     out_dir = _capture_out_dir.get()
     spec = get(template)
-    width, height = spec.canvas.overlay_px
+    canvas = fill.get('canvas') if isinstance(fill, dict) else None
+    if (
+        isinstance(canvas, dict)
+        and isinstance(canvas.get('width'), int)
+        and isinstance(canvas.get('height'), int)
+        and canvas['width'] > 0
+        and canvas['height'] > 0
+    ):
+        width, height = int(canvas['width']), int(canvas['height'])
+    else:
+        width, height = spec.canvas.overlay_px
     effective_fill = fill
     if spec.variables and 'vars' not in fill:
         effective_fill = {**fill, 'vars': resolved_vars(spec)}
@@ -740,7 +754,7 @@ def load_project_transcript(project_id: str):
         return None
 
 
-def prepare_overlay(project_id: str, template: str, packaging, duration: float, *, features: dict | None, safe_area: str = 'xiaohongshu', capture=None, clock=None, scenes=None, word_timing=None, creator_pack_overrides: dict | None = None, entry: str = 'index.html', strip_caption_punctuation=False, subtitle_mode: str | None = None, caption_appearance=None) -> OverlayJob:
+def prepare_overlay(project_id: str, template: str, packaging, duration: float, *, features: dict | None, safe_area: str = 'xiaohongshu', capture=None, clock=None, scenes=None, word_timing=None, creator_pack_overrides: dict | None = None, entry: str = 'index.html', strip_caption_punctuation=False, subtitle_mode: str | None = None, caption_appearance=None, canvas_size: tuple[int, int] | None = None) -> OverlayJob:
     """Capture the overlay, or return a classic result. This does not raise.
 
     ``capture(frame_count, fps)`` is the test seam. Without it, Playwright runs
@@ -777,6 +791,13 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
         packaging,
         template,
     )
+    if canvas_size is not None and len(canvas_size) == 2 and canvas_size[0] > 0 and canvas_size[1] > 0:
+        cw, ch = int(canvas_size[0]), int(canvas_size[1])
+        fill = {
+            **fill,
+            'canvas': {'width': cw, 'height': ch},
+            'aspect': 'landscape' if cw > ch else 'portrait',
+        }
     dest = (
         overlay_cache_path(project_id, template, fill, frames=frames, entry=entry)
         if entry != 'index.html'

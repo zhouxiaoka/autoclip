@@ -2,6 +2,47 @@
  * Accepted promotion snapshot. No provider imports, so pickers and failure actions can read it
  * without a cycle. Empty until a watcher publishes a validated view.
  */
+import rawPresets from '@provider-presets'
+
+type RawSponsorPolicy = {
+  bundled_active?: unknown
+  bundled_default?: unknown
+  trusted_register_hosts?: unknown
+}
+
+const RAW_PRESETS_DOC = (rawPresets && typeof rawPresets === 'object' ? rawPresets : {}) as {
+  sponsor_policy?: RawSponsorPolicy
+  providers?: Record<string, { delisted?: unknown }>
+}
+const RAW_POLICY: RawSponsorPolicy = RAW_PRESETS_DOC.sponsor_policy || {}
+
+function readPolicyStringList(raw: unknown, fallback: string[]): string[] {
+  if (!Array.isArray(raw)) return fallback
+  const out = raw.filter((item): item is string => typeof item === 'string' && item.trim().length > 0).map(item => item.trim())
+  return out.length ? out : fallback
+}
+
+function readPolicyHosts(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out: Record<string, string> = {}
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof key === 'string' && typeof val === 'string' && key.trim() && val.trim()) {
+      out[key.trim()] = val.trim().toLowerCase().replace(/\.$/, '')
+    }
+  }
+  return out
+}
+
+function readDelistedProviders(): Set<string> {
+  const providers = RAW_PRESETS_DOC.providers
+  if (!providers || typeof providers !== 'object') return new Set()
+  const out = new Set<string>()
+  for (const [id, row] of Object.entries(providers)) {
+    if (row && typeof row === 'object' && row.delisted === true) out.add(id)
+  }
+  return out
+}
+
 export interface LocalePromoSlice {
   choices: string[]
   defaultChoice: string
@@ -16,6 +57,7 @@ export interface DynamicProviderSpec {
   name: Record<string, string>
   baseUrl: string
   registerUrl: string
+  topupUrl?: string
   docsUrl: string
   placeholder: string
   capabilities: string[]
@@ -49,18 +91,18 @@ export interface PromoSnapshot {
 /** Existing neutral line for a built-in provider that is not in the current promotion. */
 export const NEUTRAL_PROVIDER_COPY = 'OpenAI 兼容网关。使用已保存的接口地址和密钥。'
 
-/** Register hosts this package already trusts. Not the current promotion list. */
-export const TRUSTED_REGISTER_HOSTS: Record<string, string> = {
-  apimart: 'go.apimart.ai',
-  api88: '88api.ai',
-  infistar: 'www.infistar.cc',
-  cometapi: 'www.cometapi.com',
-  novita: 'novita.ai',
-  poyo: 'poyo.ai',
-}
+/** Register hosts this package already trusts, sourced from provider_presets.json. Not the current promotion list. */
+export const TRUSTED_REGISTER_HOSTS: Record<string, string> = readPolicyHosts(RAW_POLICY.trusted_register_hosts)
 const TRUSTED_PROMO_IDS = new Set(Object.keys(TRUSTED_REGISTER_HOSTS))
-/** Chooser contents before any signed view is accepted. */
-const PACKAGED_ACTIVE = new Set(['apimart'])
+/** Permanently delisted built-in providers (from provider_presets.json): hidden from new-user catalog/pickers/promos, kept only for legacy saved configs. */
+export const DELISTED_PROVIDERS = readDelistedProviders()
+/** Chooser contents before any signed view is accepted (from provider_presets.json). */
+export const PACKAGED_ACTIVE_LIST: readonly string[] = readPolicyStringList(RAW_POLICY.bundled_active, ['apimart'])
+export const PACKAGED_ACTIVE = new Set<string>(PACKAGED_ACTIVE_LIST)
+export const PACKAGED_DEFAULT: string =
+  typeof RAW_POLICY.bundled_default === 'string' && RAW_POLICY.bundled_default.trim()
+    ? RAW_POLICY.bundled_default.trim()
+    : (PACKAGED_ACTIVE_LIST[0] || 'apimart')
 let current: PromoSnapshot | null = null
 let activeLocale: string | null = null
 const listeners = new Set<() => void>()
@@ -158,11 +200,11 @@ function trustedHostFor(id: string): string {
 }
 
 export function promotionDelisted(id?: string | null): boolean {
-  return !!id && current?.statuses?.[id] === 'out_of_service'
+  return !!id && (DELISTED_PROVIDERS.has(id) || current?.statuses?.[id] === 'out_of_service')
 }
 
 export function promotionEligible(id: string, locale?: string | null): boolean {
-  if (current?.statuses?.[id] === 'out_of_service') return false
+  if (promotionDelisted(id)) return false
   const slice = resolvePromoSlice(current, locale)
   if (!slice) return true
   if (isTrustedSponsorId(id) && !slice.choices.includes(id)) return false
@@ -171,8 +213,7 @@ export function promotionEligible(id: string, locale?: string | null): boolean {
 
 /** Whether this id is in the promotion the user should see right now. */
 export function promotionCurrentlyPromoted(id: string, locale?: string | null): boolean {
-  if (!isTrustedSponsorId(id)) return false
-  if (current?.statuses?.[id] === 'out_of_service') return false
+  if (promotionDelisted(id) || !isTrustedSponsorId(id)) return false
   const slice = resolvePromoSlice(current, locale)
   if (!slice) return PACKAGED_ACTIVE.has(id)
   return slice.choices.includes(id)
@@ -185,7 +226,7 @@ export function promotionAllowsUpsell(id: string, locale?: string | null): boole
 export function promotionRecommends(id: string, locale?: string | null): boolean {
   if (!promotionCurrentlyPromoted(id, locale)) return false
   const slice = resolvePromoSlice(current, locale)
-  if (!slice) return id === 'apimart'
+  if (!slice) return id === PACKAGED_DEFAULT
   return id === slice.defaultChoice
 }
 
@@ -230,7 +271,7 @@ export function promotionSetupChoice(candidates: readonly string[], locale?: str
   const listed = candidates.filter(id =>
     !!id
     && id !== 'other'
-    && current?.statuses?.[id] !== 'out_of_service'
+    && !promotionDelisted(id)
     && promotionEligible(id, locale)
   )
   const slice = resolvePromoSlice(current, locale)
@@ -241,8 +282,8 @@ export function promotionSetupChoice(candidates: readonly string[], locale?: str
 
 /** Remote order among promoted sponsors when a view is accepted. Null keeps quality-first ordering. */
 export function promotionRank(id: string, locale?: string | null): number | null {
+  if (promotionDelisted(id)) return 1000
   if (!current) return null
-  if (current.statuses[id] === 'out_of_service') return 1000
   const slice = resolvePromoSlice(current, locale)
   if (!slice) return null
   const index = slice.choices.indexOf(id)

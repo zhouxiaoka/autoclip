@@ -72,7 +72,11 @@ def _hard_cuts(video: Path, start: float, length: float) -> list[float]:
 
 def _pixel_distance(left, right) -> float:
     """Mean absolute difference of two gray frames, 0 for a match and 1 for a full invert."""
-    import numpy as np
+    from backend.core.optional_deps import safe_import_optional
+
+    np = safe_import_optional("numpy", reason="dissolve_pixel_distance")
+    if np is None:
+        return 0.0
     before = np.asarray(left)
     after = np.asarray(right)
     if before.shape != after.shape or before.size == 0:
@@ -115,9 +119,9 @@ def _dissolve_cuts(video: Path, start: float, length: float) -> list[float]:
     """Crossfades the hard-cut detector misses, as seconds relative to `start`."""
     if length < 0.8:
         return []
-    try:
-        import numpy as np
-    except ImportError:
+    from backend.core.optional_deps import safe_import_optional
+    np = safe_import_optional("numpy", reason="framing_dissolve_cuts")
+    if np is None:
         return []
     f = _framing()
     width, height = 96, 54
@@ -399,8 +403,11 @@ def _read_bgr_image(cv2: Any, path: Path) -> Any:
     if not raw:
         return None
     if hasattr(cv2, "imdecode"):
-        import numpy as np
-        return cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+        from backend.core.optional_deps import safe_import_optional
+
+        np = safe_import_optional("numpy", reason="framing_imdecode")
+        if np is not None:
+            return cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
     return cv2.imread(str(path))
 
 
@@ -448,6 +455,8 @@ def _observe_pair(pair: tuple[Path, Path]) -> dict[str, list[dict[str, float]]] 
         return {
             "x": float((float(face[0]) + box_w / 2) / width),
             "w": box_w / width,
+            "top": max(0.0, float(face[1]) / height),
+            "bottom": min(1.0, (float(face[1]) + float(face[3])) / height),
             "motion": motion,
             "area": box_w * float(face[3]),
             "score": _score_of(face),
@@ -477,6 +486,8 @@ def _observe_pair(pair: tuple[Path, Path]) -> dict[str, list[dict[str, float]]] 
         return {"frontal": frontal, "turned": turned, "wide": wide}
     grey_a = cv2.cvtColor(first, cv2.COLOR_BGR2GRAY)
     grey_b = cv2.cvtColor(second, cv2.COLOR_BGR2GRAY) if second is not None and second.shape == first.shape else None
+    from .evidence import text_regions
+    regions = text_regions(cv2, grey_a)
     for face in tracking:
         motion = _mouth_motion(cv2, face, grey_a, grey_b, width, height)
         # A head that is frontal in only one frame of the pair is mid-turn. Do not crop to it.
@@ -486,7 +497,7 @@ def _observe_pair(pair: tuple[Path, Path]) -> dict[str, list[dict[str, float]]] 
             if _score_of(face) >= TRACK_SCORE or not _person_box(face, width):
                 continue
             wide.append(_item(face, 0.0))
-    return {"frontal": frontal, "turned": turned, "wide": wide}
+    return {"frontal": frontal, "turned": turned, "wide": wide, **({"regions": regions} if regions else {})}
 
 
 def _speaker_center(pair: tuple[Path, Path]) -> float | None:

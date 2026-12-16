@@ -22,8 +22,10 @@ import subprocess
 import tempfile
 from typing import Any, Literal
 
-from backend.services.studio.automotion.v10.semantic_director import extract_spoken_metrics
-from backend.services.studio.automotion.v10.signals import AsrCue
+from backend.services.studio.automotion.v11.spoken_metrics import (
+    AsrCue,
+    extract_spoken_metrics,
+)
 from backend.services.studio.automotion.v11.face_layout import (
     PipScreencastProfile,
     build_pip_split_filter_complex,
@@ -322,8 +324,8 @@ def _detect_source_burned_subtitle_band(video_path: Path, duration_sec: float) -
 
 
 def _find_bundled_gsap_path() -> Path | None:
-    repo_root = Path(__file__).resolve().parents[5]
-    cand = repo_root / "backend/assets/automotion_sdk/gsap.min.js"
+    backend_root = Path(__file__).resolve().parents[4]
+    cand = backend_root / "assets" / "automotion_sdk" / "gsap.min.js"
     if cand.is_file():
         return cand
     return None

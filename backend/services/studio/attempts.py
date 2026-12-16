@@ -111,6 +111,7 @@ def repeat_failure(data) -> dict:
 def public_workspace(data) -> dict:
     """API workspace: public receipts, plus ``generation.repeat_failure`` for the failure page."""
     view = {**data, 'attempts': [public(a) for a in receipts(data)]}
+    view.pop('copy_retries', None)
     generation = view.get('generation')
     if isinstance(generation, dict):
         view = {**view, 'generation': {**generation, 'repeat_failure': repeat_failure(data)}}

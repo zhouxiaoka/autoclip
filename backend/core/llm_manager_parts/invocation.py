@@ -155,11 +155,16 @@ def invoke_text(
 ) -> tuple[LLMResponse, str]:
     from backend.core import llm_telemetry
     from backend.core.llm_concurrency import llm_slot, note_rate_limited, note_success
-    from backend.core.llm_degrade import bind_request_model, bound_request_model
+    from backend.core.llm_degrade import (
+        bind_model_substitution,
+        bind_request_model,
+        bound_request_model,
+    )
     from backend.core.upstream_errors import UpstreamErrorType, classify_exception
 
     provider, settings, info = route.provider, route.settings, route.info
-    with bind_request_model(model_override):
+    allow_substitute = settings.get("model_source") != "user"
+    with bind_request_model(model_override), bind_model_substitution(allow_substitute):
         chosen = bound_request_model(str(info.get("model") or getattr(provider, "model_name", "") or ""))
         provider_key, limit_model, base_url, credential = rate_limit_bucket(route, chosen)
         with llm_telemetry.bind_context(
@@ -177,7 +182,10 @@ def invoke_text(
                 credential=credential,
             ) as lease:
                 try:
-                    response = provider.call(prompt, input_data, **kwargs)
+                    from backend.core.llm_providers_parts.openai_compat import OpenAIProvider
+
+                    call_kwargs = {**kwargs, "_recovery_managed": True} if isinstance(provider, OpenAIProvider) else kwargs
+                    response = provider.call(prompt, input_data, **call_kwargs)
                 except Exception as error:
                     is_rate_limited = (
                         classify_exception(error).error_type is UpstreamErrorType.RATE_LIMITED
@@ -256,6 +264,17 @@ def retry_missing_text_model(
                         break
         except Exception:  # noqa: BLE001 - router fallback is best-effort
             pass
+    if not alt or alt == failed:
+        # Preserve official OpenAI offline preset recovery when /models is unreachable.
+        from urllib.parse import urlparse
+
+        from backend.core.model_recovery import preset_analysis_hints
+
+        host = (urlparse(str(base or "")).hostname or "").lower()
+        if catalog == "openai" and (not base or host == "api.openai.com"):
+            hints = preset_analysis_hints("openai", exclude=(asked, sent, failed), limit=1)
+            if hints:
+                alt = hints[0]
     if not alt or alt == failed:
         raise error
     token = llm_telemetry.set_retry_count(llm_telemetry.current_retry_count() + 1)

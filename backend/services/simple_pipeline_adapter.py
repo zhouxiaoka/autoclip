@@ -29,258 +29,30 @@ from backend.services.studio import pipeline_resume
 
 logger = logging.getLogger(__name__)
 
-
-
-STUDIO_TRANSCRIBING_MESSAGE = '正在生成字幕'
-STUDIO_PRODUCTION_MESSAGE = '正在制作可发布成片'
-
-# Transcription is the slow part of SUBTITLE (minutes for a long talk), so it gets almost the whole
-# stage band: sub-steps 5 → 95 of SUBTITLE, i.e. the project bar moves from 10% to 24% with the audio.
-# #301 used sub-steps 25 → 40, which compute_percent turns into only 13% → 16% of the project bar
-# (SUBTITLE is the 10–25% band), so the home card sat at 14–16% for the whole run (RC156 #22).
-TRANSCRIBE_START_SUBPERCENT = 5
-TRANSCRIBE_DONE_SUBPERCENT = 100
-
-def _plan_source_window(project_id: str):
-    """Absolute (start, end) seconds from plan.overrides.source_window, or None (T2)."""
-    try:
-        from backend.services.studio import store
-        plan = (store.read(project_id) or {}).get('plan') or {}
-        window = (plan.get('overrides') or {}).get('source_window')
-        if not isinstance(window, dict):
-            return None
-        start = float(window.get('start', 0) or 0)
-        end = float(window['end'])
-        if end <= start or start < 0:
-            return None
-        return start, end
-    except Exception:  # noqa: BLE001 — never block transcription on a missing plan
-        logger.debug('source_window lookup failed', exc_info=True)
-        return None
-
-
-def _cut_audio_window(video: Path, start: float, end: float, out_wav: Path) -> Path:
-    """ffmpeg -ss/-t extract of [start, end) as 16 kHz mono PCM for ASR (T2)."""
-    from backend.utils.ffmpeg_utils import get_ffmpeg_path
-    import subprocess
-    out_wav.parent.mkdir(parents=True, exist_ok=True)
-    duration = max(0.1, end - start)
-    cmd = [
-        get_ffmpeg_path(), '-y',
-        '-ss', f'{start:.3f}',
-        '-t', f'{duration:.3f}',
-        '-i', str(video),
-        '-vn', '-acodec', 'pcm_s16le', '-ar', '16000', '-ac', '1',
-        str(out_wav),
-    ]
-    result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore', timeout=600)
-    if result.returncode != 0 or not out_wav.is_file():
-        raise PipelineFailure('SUBTITLE', f'按时间窗口提取音频失败: {(result.stderr or "")[-400:]}', code='frame_extract_failed')
-    return out_wav
-
-
-_EMPTY_ASR_STREAK: dict[str, int] = {}
-
-
-def _probe_audio_mean_volume_db(video_path: Path) -> float | None:
-    """Fast FFmpeg volumedetect probe to distinguish silent tracks from ASR empty outputs."""
-    try:
-        import re as _re
-        import subprocess as _sp
-        from backend.utils.ffmpeg_utils import get_ffmpeg_path
-
-        ffmpeg_bin = get_ffmpeg_path()
-        if not ffmpeg_bin or not video_path.is_file():
-            return None
-        proc = _sp.run(
-            [ffmpeg_bin, '-hide_banner', '-t', '30', '-i', str(video_path), '-af', 'volumedetect', '-f', 'null', '-'],
-            stdout=_sp.DEVNULL,
-            stderr=_sp.PIPE,
-            text=True,
-            timeout=10,
-            check=False,
-        )
-        match = _re.search(r'mean_volume:\s*(-?\d+(?:\.\d+)?)\s*dB', proc.stderr or '')
-        return float(match.group(1)) if match else None
-    except Exception:  # noqa: BLE001
-        return None
-
-
-def _transcription_empty_failure(video_path: Path) -> PipelineFailure:
-    """Build a clear, actionable transcription_empty failure distinguishing silent tracks vs ASR miss."""
-    try:
-        sig = f'{video_path.resolve()}::{video_path.stat().st_size}'
-    except OSError:
-        sig = str(video_path)
-    streak = _EMPTY_ASR_STREAK.get(sig, 0) + 1
-    _EMPTY_ASR_STREAK[sig] = streak
-    mean_db = _probe_audio_mean_volume_db(video_path)
-    if mean_db is not None and mean_db < -55.0:
-        msg = (
-            '视频音轨几乎没有可识别人声（静音或纯画面）。'
-            '可勾选「无语音 / 游戏纯画面？跳过转写」改用画面分析，或手动上传 SRT 字幕。'
-        )
-    elif streak >= 2:
-        msg = (
-            '该视频连续多次本地转写均未识别出文字，请勿重复重试。'
-            '建议在设置中切换「云端转写」、手动上传 SRT 字幕，或选择「跳过转写（不含字幕）」改用画面分析。'
-        )
-    else:
-        msg = (
-            '视频包含声音但本地转写未能识别出清晰人声（可能为纯音乐、方言或背景噪音偏大）。'
-            '建议切换「云端转写」重试，或上传 SRT 字幕 / 选择「跳过转写」改用画面分析。'
-        )
-    return PipelineFailure('SUBTITLE', msg, code='transcription_empty')
-
-
-def _apply_source_window_to_srt(srt_path: Path, start: float, end: float, *, shift: float = 0.0, dest: Path | None = None) -> Path:
-    """Keep cues overlapping [start, end] on the original timeline; optional shift from a cut (T2).
-
-    Clip timestamps stay absolute on the original source. ``shift`` maps ASR times from a
-    temp cut (relative to cut start) back onto the original timeline before filtering.
-    """
-    import pysrt
-    subs = pysrt.open(str(srt_path))
-    kept = pysrt.SubRipFile()
-    for sub in subs:
-        if shift:
-            sub.shift(seconds=shift)
-        cue_start = sub.start.ordinal / 1000.0
-        cue_end = sub.end.ordinal / 1000.0
-        if cue_end <= start or cue_start >= end:
-            continue
-        # Clamp to the window without shifting the rest of the timeline.
-        if cue_start < start:
-            sub.start.ordinal = int(round(start * 1000))
-        if cue_end > end:
-            sub.end.ordinal = int(round(end * 1000))
-        if sub.end.ordinal <= sub.start.ordinal:
-            continue
-        sub.index = len(kept) + 1
-        kept.append(sub)
-    out = dest or srt_path
-    kept.save(str(out), encoding='utf-8')
-    return out
-
-
-
-def transcription_subpercent(fraction: float) -> float:
-    """SUBTITLE sub-step for `fraction` of the audio transcribed."""
-    return TRANSCRIBE_START_SUBPERCENT + 90 * max(0.0, min(1.0, fraction))
-
-
-class TranscriptionProgress:
-    """Show transcription progress as the share of audio already processed (RC156 Win QA #14).
-
-    - Project progress bar (home card, project page): SUBTITLE follows the audio across most of
-      its band (10% → 24% of the whole bar) instead of sitting on fixed checkpoints.
-    - Studio (managed import): analysis shows 「正在生成字幕 · N%」 with N = processed / total audio.
-    Writes are throttled to whole-percent steps at most every `interval` seconds.
-    """
-
-    def __init__(self, project_id: str, interval: float = 2.0):
-        self.project_id = project_id
-        self.interval = interval
-        self.last_percent = -1
-        self.last_at = None
-
-    def __call__(self, fraction: float) -> None:
-        import time
-        from backend.core.project_cancellation import checkpoint
-        checkpoint(self.project_id)  # deleted mid-transcription: stop Whisper (RC156 #12)
-        percent = int(fraction * 100)
-        now = time.monotonic()
-        if percent <= self.last_percent or (percent < 100 and self.last_at is not None and now - self.last_at < self.interval):
-            return
-        self.last_percent, self.last_at = percent, now
-        emit_progress(self.project_id, "SUBTITLE", "正在使用AI生成字幕...", subpercent=transcription_subpercent(fraction))
-        self._studio(lambda analysis: analysis.update(message=STUDIO_TRANSCRIBING_MESSAGE, percent=percent))
-
-    def _studio(self, update) -> None:
-        self.studio_update(self.project_id, update)
-
-    @staticmethod
-    def studio_update(project_id: str, update) -> None:
-        from backend.services.studio import store
-        try:
-            if not (store.directory(project_id) / 'metadata' / 'studio.json').is_file():
-                return  # legacy project: never create Studio state
-            def mutate(data):
-                analysis = data.get('analysis')
-                if isinstance(analysis, dict) and analysis.get('status') == 'running' and analysis.get('phase') == 'production':
-                    update(analysis)
-            store.change(project_id, mutate)
-        except FileNotFoundError:
-            raise
-        except Exception as error:  # noqa: BLE001 - progress display never fails the pipeline
-            logger.debug('Studio transcription progress skipped: %s', type(error).__name__)
-
-    @classmethod
-    def finish_studio(cls, project_id: str) -> None:
-        """Leave the production message, and keep a project-scale percent.
-
-        The audio share (0–100) must not stay on screen as 100% while the rest
-        of the run continues, and it must not disappear. The number is the
-        SUBTITLE band (simple_progress), or whatever the project bar already
-        reached if that is further along.
-        """
-        from backend.services.simple_progress import compute_percent
-
-        def restore(analysis):
-            if analysis.get('message') != STUDIO_TRANSCRIBING_MESSAGE:
-                return
-            analysis['message'] = STUDIO_PRODUCTION_MESSAGE
-            percent = compute_percent('SUBTITLE', TRANSCRIBE_DONE_SUBPERCENT)
-            previous = analysis.get('progress_percent')
-            if isinstance(previous, (int, float)):
-                percent = max(percent, int(previous))
-            analysis['percent'] = percent
-            analysis['progress_percent'] = percent
-            analysis['progress_stage'] = analysis.get('progress_stage') or 'SUBTITLE'
-            analysis['progress_approximate'] = False
-        try:
-            cls.studio_update(project_id, restore)
-        except FileNotFoundError:
-            pass
-
-
-def mirror_studio_progress(project_id: str, stage: str, percent: int, message: str, *, approximate: bool) -> None:
-    """Mirror one simple_progress snapshot into a running Studio production.
-
-    Download and transcription keep their own measured `percent` (bytes / audio).
-    The project bar lives in `progress_percent`. After transcription, `percent`
-    follows the project bar so the results page never goes blank.
-    DONE is not mirrored: the content pipeline finishes before Studio renders,
-    and 100% is reserved for a run that has actually finished.
-    """
-    if not project_id or stage == 'DONE':
-        return
-    shown = max(0, min(99, int(percent)))
-
-    def update(analysis):
-        previous = analysis.get('progress_percent')
-        if isinstance(previous, (int, float)) and shown < int(previous):
-            kept = int(previous)
-        else:
-            kept = shown
-        if (
-            analysis.get('progress_percent') == kept
-            and analysis.get('progress_stage') == stage
-            and analysis.get('progress_message') == message
-            and analysis.get('progress_approximate') is approximate
-            and (analysis.get('message') == STUDIO_TRANSCRIBING_MESSAGE or analysis.get('percent') == kept)
-        ):
-            return
-        if analysis.get('progress_stage') != stage or not isinstance(analysis.get('progress_since'), int):
-            analysis['progress_since'] = int(time.time())
-        analysis['progress_percent'] = kept
-        analysis['progress_stage'] = stage
-        analysis['progress_message'] = message
-        analysis['progress_approximate'] = approximate
-        if analysis.get('message') != STUDIO_TRANSCRIBING_MESSAGE:
-            analysis['percent'] = kept
-
-    TranscriptionProgress.studio_update(project_id, update)
+from backend.services.pipeline_adapter_parts.audio_window import (  # noqa: E402, F401
+    _EMPTY_ASR_STREAK,
+    _apply_source_window_to_srt,
+    _cut_audio_window,
+    _plan_source_window,
+    _probe_audio_mean_volume_db,
+    _transcription_empty_failure,
+)
+from backend.services.pipeline_adapter_parts.failure_attribution import (  # noqa: E402, F401
+    _carry_attribution,
+    _one_pass_pipeline_failure,
+    is_local_fallback_eligible as _is_local_fallback_eligible_impl,
+    preflight_llm as _preflight_llm_impl,
+    run_local_fallback_slicer as _run_local_fallback_slicer_impl,
+)
+from backend.services.pipeline_adapter_parts.progress_mirror import (  # noqa: E402, F401
+    STUDIO_PRODUCTION_MESSAGE,
+    STUDIO_TRANSCRIBING_MESSAGE,
+    TRANSCRIBE_DONE_SUBPERCENT,
+    TRANSCRIBE_START_SUBPERCENT,
+    TranscriptionProgress,
+    mirror_studio_progress,
+    transcription_subpercent,
+)
 
 class SimplePipelineAdapter:
     """简化的流水线适配器，使用固定阶段进度系统"""
@@ -417,26 +189,7 @@ class SimplePipelineAdapter:
         
     @staticmethod
     def _preflight_llm() -> None:
-        """跑任何 LLM 步骤之前先确认提供商可用；否则 step1 会把每个块都报错然后交一个空大纲出去。
-        AUTOCLIP_LLM_CACHE_DIR 回放模式下不需要真实提供商（backend/eval）。"""
-        if os.getenv("AUTOCLIP_LLM_CACHE_DIR"):
-            return
-        from backend.core.llm_manager import get_llm_manager
-        try:
-            info = get_llm_manager().get_current_provider_info()
-        except ValueError as exc:
-            raise llm_key_failure(
-                "ANALYZE",
-                str(exc) or "分析模型配置需要修复，请到「设置 → 服务商与模型」修复并保存后再生成。",
-            ) from None
-        if info.get("available"):
-            return
-        name = info.get("display_name") or info.get("provider") or "未选择"
-        model = info.get("model") or "-"
-        raise llm_key_failure(
-            "ANALYZE",
-            f"没有可用的 LLM 提供商（当前选择：{name} · {model}），缺少 API Key 或本地服务地址。",
-        )
+        return _preflight_llm_impl()
 
     def _run_local_fallback_slicer(
         self,
@@ -445,43 +198,13 @@ class SimplePipelineAdapter:
         metadata_dir: Path,
         platform_min_sec: float | None = None,
     ) -> list[dict[str, Any]]:
-        """Last-resort deterministic slicer when LLM output is repeatedly invalid/empty."""
-        from backend.pipeline.local_fallback_slicer import slice_locally
-        from backend.utils.text_processor import TextProcessor
-
-        entries = TextProcessor.parse_srt(Path(srt_path))
-        if not entries:
-            return []
-        return slice_locally(
-            entries,
-            video_path=video_path if Path(video_path).is_file() else None,
-            platform_min_sec=platform_min_sec,
-            metadata_dir=metadata_dir,
+        return _run_local_fallback_slicer_impl(
+            srt_path, video_path, metadata_dir, platform_min_sec=platform_min_sec
         )
 
     @staticmethod
     def _is_local_fallback_eligible(error: BaseException) -> bool:
-        """True only for LLM format/empty-selection failures; never auth, quota, transport, budget, or cancel."""
-        from backend.core.failure_attribution import ModelResponseInvalid
-        from backend.pipeline.clip_finder import ClipFinderError
-
-        if isinstance(error, (ProjectDeleted, JobStopped, ServiceRestarted, JobDurationExceeded)):
-            return False
-        if isinstance(error, (ModelResponseInvalid, ClipFinderError)):
-            return True
-        if isinstance(error, PipelineFailure):
-            if getattr(error, 'http_status', None) is not None or getattr(error, 'upstream_error_type', None):
-                return False
-            stage = (error.stage or '').upper()
-            code = (error.code or '').strip().lower()
-            if stage not in ('OUTLINE', 'ANALYZE'):
-                return False
-            if code in ('invalid_response', 'outline_empty', 'timeline_empty', 'score_empty'):
-                return True
-            if not code and getattr(error, 'hint', '') == HINT_LOWER_THRESHOLD:
-                return True
-            return False
-        return False
+        return _is_local_fallback_eligible_impl(error)
 
     def _find_clips_in_one_pass(
         self,
@@ -946,65 +669,6 @@ class SimplePipelineAdapter:
             # whole (run_content restores it, the store writes it as is; nothing downstream re-judges).
             _carry_attribution(failed, e)
             return failed
-
-
-def _one_pass_pipeline_failure(error: Exception) -> PipelineFailure | None:
-    """Wrap a one-pass clip_finder provider failure into a coded ANALYZE PipelineFailure.
-
-    `_find_clips_in_one_pass` keeps raising the raw request error for boundary/retry callers.
-    Converting it here prevents `process_project_sync`'s catch-all `logger.exception` from
-    leaking expected upstream `_LogSafeLLMError`s into Sentry via LoggingIntegration
-    (PYTHON-FASTAPI-67) and keeps stage/error_code/user message intact.
-    """
-    from backend.core.failure_attribution import (
-        FailureKind,
-        attributed,
-        classify_failure,
-        frozen_error_code,
-    )
-    from backend.core.llm_emit import attribution_snapshot
-    from backend.core.llm_retry import studio_code_for
-    from backend.core.llm_telemetry import _LogSafeLLMError
-    from backend.core.upstream_errors import (
-        UpstreamErrorType,
-        classify_exception,
-        http_error_parts,
-    )
-    from backend.pipeline.failures import AttributedPipelineFailure, MODEL_CALL_MESSAGES
-
-    if not (isinstance(error, _LogSafeLLMError) or classify_failure(error).kind is FailureKind.MODEL):
-        return None
-    info = classify_exception(error)
-    status = http_status_of(error) or http_error_parts(error)[0]
-    snap = getattr(error, "attribution", None) or attribution_snapshot(error)
-    kind = (
-        info.error_type.value
-        if info.error_type is not UpstreamErrorType.UNKNOWN
-        else (getattr(snap, "upstream_error_type", "") or "")
-    )
-    code = frozen_error_code(error) or studio_code_for(info.error_type, status)
-    if info.error_type is UpstreamErrorType.INVALID_KEY:
-        message = MODEL_CALL_MESSAGES["llm_auth_invalid"]
-    elif info.error_type is not UpstreamErrorType.UNKNOWN:
-        message = info.hint_key
-    else:
-        message = MODEL_CALL_MESSAGES.get(code) or info.hint_key
-    failure = AttributedPipelineFailure(
-        "ANALYZE",
-        message,
-        "",
-        code=code,
-        http_status=status,
-        upstream_error_type=kind,
-    )
-    return attributed(failure, snap, http_status=status, error_code=code)
-
-
-def _carry_attribution(failed: dict, error: BaseException) -> None:
-    from backend.core.llm_emit import attribution_snapshot
-    snap = attribution_snapshot(error)
-    if snap is not None:
-        failed["attribution"] = snap.to_fields()
 
 
 def create_simple_pipeline_adapter(project_id: str, task_id: str) -> SimplePipelineAdapter:

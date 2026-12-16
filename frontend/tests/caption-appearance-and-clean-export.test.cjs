@@ -66,9 +66,10 @@ test('StudioEditor inspector uses progressive disclosure, smart batch-sync, and 
   assert.match(inspector, /data-testid="copy-full-transcript-btn"/)
 })
 
-test('EditorTopbar switches primary CTA to clean-source export when in sourcePreviewMode (#999)', () => {
+test('EditorTopbar keeps primary CTA fixed on Export MP4 and puts clean-source export in dropdown menu', () => {
   const topbar = fs.readFileSync(path.join(STUDIO_DIR, 'editor', 'EditorTopbar.tsx'), 'utf8')
-  assert.match(topbar, /sourcePreviewMode && onExportCleanSource/)
+  assert.doesNotMatch(topbar, /if \(sourcePreviewMode && onExportCleanSource\)/)
+  assert.match(topbar, /t\('导出 MP4'\)/)
   assert.match(topbar, /studio\.clean_export\.editor_cta/)
 })
 

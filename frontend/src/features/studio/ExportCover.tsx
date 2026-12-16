@@ -347,6 +347,8 @@ export default function ExportCover({ projectId, job, variant, coverStamp = 0, c
       <Dialog
         open
         onClose={() => setLightboxOpen(false)}
+        closable
+        closeLabel={t('关闭')}
         title={t('封面')}
         className="studio-cover-lightbox"
         footer={
@@ -380,14 +382,37 @@ export function ExportCoverButton(props: Props) {
   const variantUrl = variant && studioApi.variantCover(projectId, variant.id, stamp)
   const fallback = studioApi.kitUrl(`/publish/covers/${projectId}/clips/studio-${job.job_id}/file?platform=${exportCoverSlot(job)}&v=${encodeURIComponent(version)}`)
   const src = variantUrl && variantUrl !== failedVariant ? variantUrl : fallback
-  return <><button type="button" className="studio-cover-preview" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-      {failedFile !== src && <img src={src} alt="" onError={() => {
-        if (src === variantUrl) setFailedVariant(src)
-        else setFailedFile(src)
-      }} />}
-      <span>{t(failedFile === src ? '生成封面' : '查看封面')}</span>
-    </button>
-    {open && <Dialog open onClose={() => setOpen(false)} title={t('封面')}>
+  const hasCover = failedFile !== src
+  return <>
+    <div className="studio-cover-row">
+      <button
+        type="button"
+        className="studio-cover-thumb-btn"
+        aria-haspopup="dialog"
+        aria-label={hasCover ? t('publish.cover.change') : t('publish.cover.customize')}
+        onClick={() => setOpen(true)}
+      >
+        {hasCover ? (
+          <img src={src} alt="" onError={() => {
+            if (src === variantUrl) setFailedVariant(src)
+            else setFailedFile(src)
+          }} />
+        ) : (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="14" rx="2" />
+            <circle cx="8.5" cy="10" r="1.5" />
+            <path d="M21 15l-5-5L5 19" />
+          </svg>
+        )}
+      </button>
+      <div className="studio-cover-row-meta">
+        <Btn size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          {hasCover ? t('publish.cover.change') : t('publish.cover.customize')}
+        </Btn>
+        {!hasCover && <p className="studio-cover-row-hint">{t('publish.cover.auto_frame_hint')}</p>}
+      </div>
+    </div>
+    {open && <Dialog open onClose={() => setOpen(false)} closable closeLabel={t('关闭')} title={t('封面')} footer={<div className="right"><Btn size="sm" onClick={(e) => { e.stopPropagation(); setOpen(false) }}>{t('关闭')}</Btn></div>}>
       <ExportCover key={job.job_id} {...props} coverStamp={stamp} onCoverChanged={refresh} />
     </Dialog>}
   </>

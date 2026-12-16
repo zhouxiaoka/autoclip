@@ -808,8 +808,10 @@ class WhisperModelManager:
                 "下载 Whisper 模型 %s 失败: %s: %s",
                 model_name, type(e).__name__, e,
             )
-            from backend.core import sentry_setup
-            sentry_setup.capture_studio_exception(ModelDownloadFailed(download_failure_code(e)), phase="model_download")
+            failure_code = download_failure_code(e)
+            if failure_code != "network":
+                from backend.core import sentry_setup
+                sentry_setup.capture_studio_exception(ModelDownloadFailed(failure_code), phase="model_download")
             with self._lock:
                 self._download_state[model_name] = {
                     "status": "error", "progress": 0, "error": WHISPER_DOWNLOAD_USER_ERROR,

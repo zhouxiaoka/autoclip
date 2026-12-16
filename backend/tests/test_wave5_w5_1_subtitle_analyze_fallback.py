@@ -105,7 +105,7 @@ def test_w5_1_subtitle_analyze_auth_billing_and_budget_never_rescue(
     assert exc_info.value is err
 
 
-def test_w5_1_subtitle_analyze_transient_failure_without_srt_reraises(tmp_path: Path, monkeypatch) -> None:
+def test_w5_1_subtitle_analyze_transient_failure_without_srt_rescues_visually_unless_too_short(tmp_path: Path, monkeypatch) -> None:
     video = tmp_path / "input.mp4"
     video.write_bytes(b"fake-mp4")
     # No input.srt on disk
@@ -114,9 +114,15 @@ def test_w5_1_subtitle_analyze_transient_failure_without_srt_reraises(tmp_path: 
     err.http_status = 502
 
     monkeypatch.setattr(jobs, "run_content", lambda *a, **kw: (_ for _ in ()).throw(err))
-    monkeypatch.setattr(jobs.intelligence, "_probe", lambda _v: {"duration": 120.0, "audio": True})
     monkeypatch.setattr(jobs.store, "read", lambda _pid: {})
     with patch.object(jobs, "_can_fallback_subtitle_to_visual", return_value=False):
+        # Wave 6 P0-3: playable duration (>= 6s) rescues via deterministic visual local_quick_cut
+        monkeypatch.setattr(jobs.intelligence, "_probe", lambda _v: {"duration": 120.0, "audio": True})
+        drafts = content_analysis._content_drafts("proj-w5-1-nosrt", _make_plan(), video)
+        assert drafts
+
+        # Too short (< 6s) still re-raises the original failure
+        monkeypatch.setattr(jobs.intelligence, "_probe", lambda _v: {"duration": 3.0, "audio": True})
         with pytest.raises(jobs.ContentPipelineFailure) as exc_info:
-            content_analysis._content_drafts("proj-w5-1-nosrt", _make_plan(), video)
-    assert exc_info.value is err
+            content_analysis._content_drafts("proj-w5-1-nosrt-short", _make_plan(), video)
+        assert exc_info.value is err

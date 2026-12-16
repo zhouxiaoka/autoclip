@@ -499,7 +499,11 @@ def test_r28_i520_background_download_failure_is_reported_once_without_text_url_
     monkeypatch.setattr(sentry_setup, "_running_from_source_tree", lambda: False)
 
     def drop(**kwargs):
-        raise ConnectionError("Connection reset fetching https://huggingface.co/Systran/x/model.bin into /Users/someone/whisper-models/hub/blobs/abc.incomplete")
+        import errno
+        raise OSError(
+            errno.ENOSPC,
+            "No space left fetching https://huggingface.co/Systran/x/model.bin into /Users/someone/whisper-models/hub/blobs/abc.incomplete",
+        )
 
     _install_fake_hub(monkeypatch, drop)
     monkeypatch.setattr("backend.services.whisper_model_manager.download_plan", lambda: [("official", "https://huggingface.co")])
@@ -512,10 +516,10 @@ def test_r28_i520_background_download_failure_is_reported_once_without_text_url_
         assert len(events) == 1, f"background download failure reported exactly once, got {len(events)}"
         tags = events[0].get("tags", {})
         assert tags.get("phase") == "model_download" and tags.get("area") == "studio", tags
-        assert tags.get("error_code") == "network", tags
+        assert tags.get("error_code") == "disk", tags
         assert "http_status" not in tags
         text = str(events[0])
-        for leaked in ("Connection reset", "huggingface.co", "/Users/", "model.bin", ".incomplete", str(tmp_path)):
+        for leaked in ("No space left", "huggingface.co", "/Users/", "model.bin", ".incomplete", str(tmp_path)):
             assert leaked not in text, leaked
     finally:
         sentry_sdk.flush(timeout=0)

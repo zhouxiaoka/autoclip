@@ -73,12 +73,17 @@ def _use_whisper_subprocess() -> bool:
     return True
 
 
-def _spawn_whisper_worker(cmd: list[str], *, env: dict[str, str]) -> subprocess.Popen:
+def _spawn_whisper_worker(
+    cmd: list[str],
+    *,
+    env: dict[str, str],
+    stderr_file: Any = None,
+) -> subprocess.Popen:
     from backend.services import child_guard
 
     kwargs: dict[str, Any] = {
         "stdout": subprocess.PIPE,
-        "stderr": subprocess.DEVNULL,
+        "stderr": stderr_file if stderr_file is not None else subprocess.DEVNULL,
         "text": True,
         "encoding": "utf-8",
         "errors": "replace",
@@ -87,7 +92,11 @@ def _spawn_whisper_worker(cmd: list[str], *, env: dict[str, str]) -> subprocess.
         **child_guard.popen_kwargs(),
     }
     if os.name == "nt":
-        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        # Run isolated Whisper worker below normal priority on Windows so CTranslate2/OpenMP
+        # CPU bursts never starve FastAPI /health and trigger Tauri watchdog_timeout.
+        create_no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        below_normal = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0x00004000)
+        kwargs["creationflags"] = create_no_window | below_normal
     proc = subprocess.Popen(cmd, **kwargs)
     return child_guard.track(proc, "whisper")
 

@@ -414,13 +414,25 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
   const primary = weakLocalTimeline && switchOptions?.length && !preservedCount
     ? { id: 'switch_model', label: '切换并重试' } as const
     : failureView.primary
+  const completedCountLabel = (() => {
+    if (normalizedStatus !== 'completed') return null
+    const draftCount = project.settings?.studio_draft_count || project.processing_config?.studio_draft_count || 0
+    const outputCount = isVisual ? draftCount : (draftCount || project.total_clips || 0)
+    if (!isVisual && outputCount <= 0) return null
+    return isVisual ? t('成片草稿数量', { count: draftCount }) : t('成片数量', { count: outputCount })
+  })()
 
   return (
     <>
-      <article className={`ac-card ac-project-card${failed ? ' ac-project-card--failed' : ''}${isManagedRunning ? ' ac-project-card--running' : ''}`}>
-        <div className="ac-card-thumb" style={{ backgroundImage: videoThumbnail ? `url(${videoThumbnail})` : undefined }}>
+      <article
+        className={`ac-card ac-project-card${failed ? ' ac-project-card--failed' : ''}${isManagedRunning ? ' ac-project-card--running' : ''}`}
+        onClick={!failed ? openProject : undefined}
+        style={!failed ? { cursor: 'pointer' } : undefined}
+      >
+        <div className="ac-card-thumb">
+          <div className="ac-card-thumb-media" style={{ backgroundImage: videoThumbnail ? `url(${videoThumbnail})` : undefined }} />
           {(!failed || !weakLocalTimeline) && (
-            <button type="button" className="ac-project-open" aria-label={project.name} onClick={openProject}>
+            <button type="button" className="ac-project-open" aria-label={project.name} onClick={(e) => { e.stopPropagation(); openProject() }}>
               {!videoThumbnail && !isManagedRunning && !thumbnailLoading && <Icon.Play size={30} />}
               {thumbnailLoading && <span className="ac-project-thumb-shimmer" aria-label={t("生成封面中…")} />}
             </button>
@@ -431,46 +443,40 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
                 {liveProgress && !liveProgress.indeterminate ? `${Math.max(0, Math.min(99, Math.round(liveProgress.percent)))}% · ` : ''}
                 {liveProgress?.label ? t(liveProgress.label) : t('素材准备')}
               </span>
+              <div className={`ac-thumb-progress-track${(!liveProgress || liveProgress.indeterminate) ? ' is-indeterminate' : ''}`}>
+                <div
+                  className="ac-thumb-progress-fill"
+                  style={liveProgress && !liveProgress.indeterminate ? { width: `${Math.max(4, Math.min(99, Math.round(liveProgress.percent)))}%` } : undefined}
+                />
+              </div>
             </div>
           )}
           <div className="ac-project-tags">
             {isExample && <span className="ac-tag ac-tag--sans">{t("示例")}</span>}
             {project.video_category && project.video_category !== 'default' && <span className="ac-tag ac-tag--sans">{getCategoryInfo(project.video_category)}</span>}
           </div>
+          {completedCountLabel && (
+            <span className="ac-project-count-pill ac-mono">{completedCountLabel}</span>
+          )}
         </div>
-        <div className="ac-card-body">
+        <div
+          className="ac-card-body"
+          onClick={!failed ? openProject : undefined}
+          style={!failed ? { cursor: 'pointer' } : undefined}
+        >
           {failed ? (
             <div className="ac-failure-heading">
               <h3 className="ac-card-title" title={project.name}>{project.name}</h3>
               <StatusDot tone="error" label={t("处理失败")} />
             </div>
           ) : (
-            <button type="button" className="ac-project-title" onClick={openProject} title={project.name}>
+            <button type="button" className="ac-project-title" onClick={(e) => { e.stopPropagation(); openProject() }} title={project.name}>
               <span className="ac-card-title">{project.name}</span>
             </button>
           )}
-          {normalizedStatus !== 'failed' && (awaitingConfirmation ? (
-            <div className="ac-project-status"><StatusDot tone="muted" label={t("待确认制作类型")} /><Btn size="sm" onClick={openProject}>{t("查看建议")}</Btn></div>
-          ) : isManaged && project.status === 'processing' ? (
-            <ProjectCardProgress
-              projectId={project.id}
-              active={isManagedRunning}
-              onProgressView={setLiveProgress}
-              onStopped={() => { void onRetry?.(project.id) }}
-            />
-          ) : (
-            <UnifiedStatusBar projectId={project.id} status={normalizedStatus} downloadProgress={progressPercent} />
-          ))}
-          {normalizedStatus === 'completed' && (() => {
-            const draftCount = project.settings?.studio_draft_count || project.processing_config?.studio_draft_count || 0
-            const outputCount = isVisual ? draftCount : (draftCount || project.total_clips || 0)
-            if (!isVisual && outputCount <= 0) return null
-            return (
-              <div className="ac-project-counts ac-mono">
-                {isVisual ? t('成片草稿数量', { count: draftCount }) : t('成片数量', { count: outputCount })}
-              </div>
-            )
-          })()}
+          {normalizedStatus !== 'failed' && awaitingConfirmation && (
+            <div className="ac-project-status" onClick={(e) => e.stopPropagation()}><StatusDot tone="muted" label={t("待确认制作类型")} /><Btn size="sm" onClick={openProject}>{t("查看建议")}</Btn></div>
+          )}
           {failed && (
             <div className="ac-failure-summary" role="alert">
               <p className="ac-failure-reason">{t(failureView.brief, failureView.briefValues)}</p>
@@ -479,8 +485,8 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
             </div>
           )}
           {retryError && <p className="studio-error" role="alert">{retryError}</p>}
-          <div className="ac-card-foot">
-            {failed ? <>
+          {failed ? (
+            <div className="ac-card-foot">
               <div className="ac-failure-actions" aria-busy={isRetrying}>
                 {primary && <Btn variant="cta" size="sm" loading={isRetrying} onClick={() => runPrimary(primary)}>{t(primary.label)}</Btn>}
                 {primary?.id === 'view_results' && <Btn variant="text" size="sm" disabled={isRetrying} onClick={() => runPrimary(failureView.recovery)}>{t(failureView.recovery.label)}</Btn>}
@@ -498,9 +504,28 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
                   <button type="button" className="ac-failure-more" aria-label={t('更多选项')} title={t('更多选项')}>···</button>
                 </Dropdown>
               </div>
-            </> : <>
-              <time className="meta" dateTime={project.created_at}>{dayjs(project.created_at).fromNow()}</time>
-              <div className="ac-card-actions">
+            </div>
+          ) : isManagedRunning ? (
+            <div onClick={(e) => e.stopPropagation()}>
+              <ProjectCardProgress
+                compact
+                projectId={project.id}
+                active={isManagedRunning}
+                createdAtLabel={dayjs(project.created_at).fromNow()}
+                onProgressView={setLiveProgress}
+                onStopped={() => { void onRetry?.(project.id) }}
+              />
+            </div>
+          ) : (
+            <div className="ac-project-meta-row" onClick={(e) => e.stopPropagation()}>
+              <div className="ac-project-meta-left">
+                {!awaitingConfirmation && (
+                  <UnifiedStatusBar projectId={project.id} status={normalizedStatus} downloadProgress={progressPercent} />
+                )}
+                {!awaitingConfirmation && <span className="ac-project-meta-sep" aria-hidden="true">·</span>}
+                <time className="ac-project-meta-time" dateTime={project.created_at}>{dayjs(project.created_at).fromNow()}</time>
+              </div>
+              <div className="ac-card-actions ac-project-card-actions">
                 {workbenchOn && normalizedStatus === 'completed' && (
                   <Btn
                     variant="text"
@@ -512,10 +537,18 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
                   </Btn>
                 )}
                 {(normalizedStatus === 'processing' || normalizedStatus === 'importing') && !isManaged && <Btn variant="text" size="sm" loading={isRetrying} onClick={() => handleRetry()} title={t("重新提交任务")}><Icon.Refresh /></Btn>}
-                <Btn variant="danger" size="sm" onClick={() => setDeleteOpen(true)} title={t("删除")} aria-label={t("删除")}><Icon.Trash /></Btn>
+                <button
+                  type="button"
+                  className="ac-project-delete-btn"
+                  onClick={() => setDeleteOpen(true)}
+                  title={t("删除")}
+                  aria-label={t("删除")}
+                >
+                  <Icon.Trash size={14} />
+                </button>
               </div>
-            </>}
-          </div>
+            </div>
+          )}
         </div>
       </article>
       <Dialog open={deleteOpen} onClose={() => setDeleteOpen(false)} title={t("确定要删除这个项目吗？")} description={t("删除后无法恢复")}

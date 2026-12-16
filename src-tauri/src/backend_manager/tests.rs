@@ -958,3 +958,97 @@ fn watchdog_kill_writes_distinct_marker_and_windows_job_uses_nonzero_terminate()
     let job_src = include_str!("../windows_job.rs");
     assert!(job_src.contains("TerminateJobObject(self.0, exit_code)"));
 }
+
+#[test]
+fn active_render_heartbeat_defers_watchdog_kill_with_bounded_cap() {
+    let dir = std::env::temp_dir().join(format!(
+        "autoclip-active-hb-{}",
+        new_instance_id().unwrap()
+    ));
+    let instance = new_instance_id().unwrap();
+    let markers = shutdown_marker_dir(&dir);
+    std::fs::create_dir_all(&markers).unwrap();
+
+    // Missing heartbeat -> false
+    assert!(!super::has_fresh_active_heartbeat(
+        &markers,
+        &instance,
+        Duration::from_secs(45)
+    ));
+
+    // Fresh idle heartbeat -> false
+    std::fs::write(
+        markers.join(format!("{instance}.hb")),
+        r#"{"stage":"idle","ffmpeg_children":0}"#,
+    )
+    .unwrap();
+    assert!(!super::has_fresh_active_heartbeat(
+        &markers,
+        &instance,
+        Duration::from_secs(45)
+    ));
+
+    // Fresh render heartbeat -> true
+    std::fs::write(
+        markers.join(format!("{instance}.hb")),
+        r#"{"stage":"render","ffmpeg_children":1}"#,
+    )
+    .unwrap();
+    assert!(super::has_fresh_active_heartbeat(
+        &markers,
+        &instance,
+        Duration::from_secs(45)
+    ));
+
+    // Watchdog defers past 6 failures during active render, but still terminates at bounded cap (18)
+    let start = std::time::Instant::now();
+    let mut state = super::HealthMonitorState::new(start, Duration::from_secs(90), 6);
+    state.record_success();
+    for i in 1..6 {
+        assert_eq!(
+            state.record_failure_with_activity(start + Duration::from_secs(i * 10), true),
+            super::HealthFailureAction::Retry
+        );
+    }
+    for i in 6..18 {
+        assert_eq!(
+            state.record_failure_with_activity(start + Duration::from_secs(i * 10), true),
+            super::HealthFailureAction::WaitActiveWork
+        );
+    }
+    assert_eq!(
+        state.record_failure_with_activity(start + Duration::from_secs(180), true),
+        super::HealthFailureAction::TerminateAndRecover
+    );
+
+    // If heartbeat goes stale (active=false) once >= 6 failures, terminate immediately
+    let mut stale_state = super::HealthMonitorState::new(start, Duration::from_secs(90), 6);
+    stale_state.record_success();
+    for i in 1..=6 {
+        let _ = stale_state.record_failure_with_activity(start + Duration::from_secs(i * 10), true);
+    }
+    assert_eq!(
+        stale_state.record_failure_with_activity(start + Duration::from_secs(70), false),
+        super::HealthFailureAction::TerminateAndRecover
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn record_crash_stderr_writes_bounded_sidecar() {
+    let dir = std::env::temp_dir().join(format!(
+        "autoclip-crash-stderr-{}",
+        new_instance_id().unwrap()
+    ));
+    let instance = new_instance_id().unwrap();
+    let markers = shutdown_marker_dir(&dir);
+    let lines: Vec<String> = (0..40)
+        .map(|i| format!("line-{i}: native crash trace detail 0xC0000409"))
+        .collect();
+    super::record_crash_stderr(&markers, &instance, &lines).unwrap();
+    let written = std::fs::read_to_string(markers.join(format!("{instance}.stderr"))).unwrap();
+    assert!(written.len() <= 1500);
+    assert!(written.contains("line-39: native crash trace detail 0xC0000409"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

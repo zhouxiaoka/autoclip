@@ -160,7 +160,8 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
           options: { ...settings.options, source_window: null },
           platforms: [...settings.platforms],
         }
-        const template = templateImportFields(flagEnabled('pkg_templates_v1'), snapshot.options.html_template, undefined).html_template
+        const explicitNonPortrait = snapshot.options.aspect === 'landscape' || snapshot.options.aspect === 'original'
+        const template = explicitNonPortrait ? undefined : templateImportFields(flagEnabled('pkg_templates_v1'), snapshot.options.html_template, undefined).html_template
         const baseFeatures = featureSnapshot()
         const features = isLowSpecHardware() && !flagAssigned('render_top_first')
           ? { ...baseFeatures, render_top_first: 'top3' as const }
@@ -291,7 +292,8 @@ export default function BatchVideoImport({ onClose, onImported }: { onClose: () 
         if (reason) return { status: 'blocked', issue: `batchImport.${reason}` }
         if (!queue.maySubmit()) return { status: 'blocked', issue: 'batchImport.paused' }
         if (!hasImportOperationRandom()) return { status: 'blocked', issue: 'batchImport.secureRandomUnavailable' }
-        const template = templateImportFields(flagEnabled('pkg_templates_v1'), snapshot.options.html_template, undefined).html_template
+        const explicitNonPortrait = snapshot.options.aspect === 'landscape' || snapshot.options.aspect === 'original'
+        const template = explicitNonPortrait ? undefined : templateImportFields(flagEnabled('pkg_templates_v1'), snapshot.options.html_template, undefined).html_template
         const baseFeatures = featureSnapshot()
         const features = isLowSpecHardware() && !flagAssigned('render_top_first')
           ? { ...baseFeatures, render_top_first: 'top3' as const }

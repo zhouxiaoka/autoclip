@@ -1,4 +1,4 @@
-"""Unit & portable-Python tests for pluggable VideoGenProvider kernel + Metaso/Dreamina adapters + v10.2 profiles."""
+"""Unit & portable-Python tests for pluggable VideoGenProvider kernel + Metaso/Dreamina adapters."""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,6 @@ import sys
 import pytest
 
 import backend.services.video_gen.providers  # noqa: F401
-from backend.services.studio.automotion.v10 import ProfileRegistry
 from backend.services.video_gen import (
     GLOBAL_VIDEO_GEN_REGISTRY,
     MediaInputRef,
@@ -234,16 +233,6 @@ def test_dreamina_cli_provider_fails_cleanly_when_cli_or_canvas_missing() -> Non
     assert p.is_configured() is False
     with pytest.raises(VideoProviderNotConfiguredError):
         p.submit(VideoGenRequest(prompt="Test clip"))
-
-
-def test_all_six_declarative_genre_profiles_load_without_kernel_changes() -> None:
-    reg = ProfileRegistry()
-    ids = set(reg.list_ids())
-    assert {"explainer", "documentary", "interview", "commentary", "gaming", "short_drama"}.issubset(ids)
-    for pid in ("commentary", "gaming", "short_drama"):
-        prof = reg.get(pid)
-        assert prof.max_sfx_per_45s <= 5
-        assert prof.face_first_sacred_enabled is True
 
 
 def test_video_gen_package_portable_python_no_numpy_pil_cv2() -> None:

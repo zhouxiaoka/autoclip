@@ -135,6 +135,46 @@ pub(crate) fn record_crash_exit(dir: &std::path::Path, instance: &str, text: &st
     }
 }
 
+/// Bounded stderr tail sidecar (`<dir>/<instance>.stderr`) written on unexpected backend exit
+/// so `nonzero_other` / native crashes carry diagnostic context without leaking unbounded logs.
+pub(crate) fn record_crash_stderr(
+    dir: &std::path::Path,
+    instance: &str,
+    lines: &[String],
+) -> std::io::Result<()> {
+    if lines.is_empty()
+        || instance.len() != 32
+        || !instance
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Ok(());
+    }
+    const MAX_BYTES: usize = 1500;
+    let joined = lines.join("\n");
+    let tail: String = if joined.len() <= MAX_BYTES {
+        joined
+    } else {
+        let mut start = joined.len() - MAX_BYTES;
+        while start < joined.len() && !joined.is_char_boundary(start) {
+            start += 1;
+        }
+        joined[start..].to_string()
+    };
+    use std::io::Write;
+    std::fs::create_dir_all(dir)?;
+    let path = dir.join(format!("{instance}.stderr"));
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+    {
+        Ok(mut file) => file.write_all(tail.as_bytes()),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
 /// R16 #42: POST /internal/shutdown-intent on loopback and wait (bounded by `budget`) for 200.
 pub(crate) fn notify_shutdown_intent(port: u16, token: &str, intent: ShutdownIntent, budget: Duration) -> std::io::Result<bool> {
     use std::io::{Read, Write};

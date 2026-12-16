@@ -11,6 +11,8 @@ interface PublishStatusSectionProps {
   savingFile: boolean
   targetConfirmed: boolean
   selectedCount: number
+  submitBlocked?: boolean
+  preflightBlocked?: boolean
   when: 'now' | 'later'
   phase: PublishPhase
   percent: number
@@ -22,6 +24,7 @@ interface PublishStatusSectionProps {
   onPublish: () => void
   onRetryPending: () => void
   onViewHistory: () => void
+  onViewCalendar?: () => void
 }
 
 export default function PublishStatusSection({
@@ -30,6 +33,8 @@ export default function PublishStatusSection({
   savingFile,
   targetConfirmed,
   selectedCount,
+  submitBlocked = false,
+  preflightBlocked = false,
   when,
   phase,
   percent,
@@ -41,6 +46,7 @@ export default function PublishStatusSection({
   onPublish,
   onRetryPending,
   onViewHistory,
+  onViewCalendar,
 }: PublishStatusSectionProps) {
   return (
     <>
@@ -75,12 +81,15 @@ export default function PublishStatusSection({
               {t('重试')}
             </Btn>
           ) : ready && phase !== 'done' && phase !== 'partial' && phase !== 'scheduled' ? (
-            <Btn variant="cta" loading={phase === 'running' || phase === 'waiting'} disabled={!targetConfirmed || !selectedCount || savingFile} onClick={onPublish}>
+            <Btn variant="cta" loading={phase === 'running' || phase === 'waiting'} disabled={!targetConfirmed || !selectedCount || savingFile || submitBlocked || preflightBlocked} onClick={onPublish}>
               {when === 'later' ? t('排期发布') : t('开始发布')}
             </Btn>
           ) : null}
           {(phase === 'done' || phase === 'partial' || phase === 'scheduled') && (
-            <Btn onClick={onViewHistory}>{t('查看发布记录')}</Btn>
+            <>
+              {onViewCalendar && <Btn variant="cta" onClick={onViewCalendar}>{t('publish.composer.view_calendar')}</Btn>}
+              <Btn onClick={onViewHistory}>{t('查看发布记录')}</Btn>
+            </>
           )}
         </div>
       )}

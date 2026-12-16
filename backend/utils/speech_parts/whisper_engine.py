@@ -56,23 +56,29 @@ def run_whisper_local_subprocess(
     """Execute faster-whisper in an isolated child process with live progress, timeout, and cancellation."""
     from backend.core import project_cancellation
     from backend.core.job_budget import pause_clip_job_budget
+    from backend.core.memory_guard import recommended_whisper_cpu_threads
     from backend.utils import transcription_progress
 
     sr = _sr()
+    cpu_threads = str(max(1, int(recommended_whisper_cpu_threads())))
     env = {
         **os.environ,
         "PYTHONUTF8": "1",
         "PYTHONIOENCODING": "utf-8",
         "PYTHONFAULTHANDLER": "1",
         "AUTOCLIP_WHISPER_IN_PROCESS": "1",
+        "OMP_NUM_THREADS": cpu_threads,
+        "MKL_NUM_THREADS": cpu_threads,
+        "OPENBLAS_NUM_THREADS": cpu_threads,
+        "CT2_NUM_THREADS": cpu_threads,
     }
     with pause_clip_job_budget(), tempfile.TemporaryDirectory(
         prefix="autoclip-whisper-worker-", ignore_cleanup_errors=True
-    ) as tmp_dir:
+    ) as tmp_dir, tempfile.TemporaryFile() as stderr_log:
         # Probe inside pause_clip_job_budget() so up-to-30s ffprobe never consumes clip-job budget.
         probed_duration = _positive_duration(sr.probe_media_duration(video_path))
         state_lock = threading.Lock()
-        budget_state: dict[str, Any] = {"clock": None, "total": probed_duration, "settled": True}
+        budget_state: dict[str, Any] = {"clock": None, "total": probed_duration, "settled": True, "heartbeats": 0}
         error_file = Path(tmp_dir) / "error.json"
         cmd = [
             sys.executable,
@@ -84,7 +90,11 @@ def run_whisper_local_subprocess(
             "--timeout", str(int(config.timeout or 0)),
             "--error-file", str(error_file),
         ]
-        proc = sr._spawn_whisper_worker(cmd, env=env)
+        try:
+            proc = sr._spawn_whisper_worker(cmd, env=env, stderr_file=stderr_log)
+        except TypeError:
+            # Test doubles may stub `_spawn_whisper_worker(cmd, **kwargs)` without `stderr_file`.
+            proc = sr._spawn_whisper_worker(cmd, env=env)
         ctx = contextvars.copy_context()
 
         def _ensure_transcribe_clock() -> _WhisperClock:
@@ -123,6 +133,9 @@ def run_whisper_local_subprocess(
                             with state_lock:
                                 budget_state["total"] = heard
                             clock.adopt_duration(config.timeout, heard)
+                    elif kind == "heartbeat":
+                        with state_lock:
+                            budget_state["heartbeats"] = int(budget_state.get("heartbeats") or 0) + 1
                     elif kind == "progress":
                         processed = msg.get("processed")
                         total = msg.get("total")
@@ -184,7 +197,14 @@ def run_whisper_local_subprocess(
                     raise SpeechRecognitionError(message)
             except (OSError, ValueError):
                 pass
-        logger.warning("本地 Whisper 子进程异常退出: returncode=%s", rc)
+        stderr_tail = ""
+        try:
+            stderr_log.seek(0, os.SEEK_END)
+            stderr_log.seek(max(0, stderr_log.tell() - 2048))
+            stderr_tail = stderr_log.read().decode("utf-8", errors="replace").strip()[-300:]
+        except OSError:
+            pass
+        logger.warning("本地 Whisper 子进程异常退出: returncode=%s tail=%s", rc, stderr_tail or "<empty>")
         raise SpeechRecognitionError(WHISPER_WORKER_CRASH_MESSAGE)
 
 

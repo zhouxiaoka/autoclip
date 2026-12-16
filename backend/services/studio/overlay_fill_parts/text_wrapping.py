@@ -131,7 +131,9 @@ def _merge_isolated_emphasis(pieces: list[str], emphasis: str, limit: float) -> 
     of = _of()
     emphasis = str(emphasis or '').strip().strip(of._PUNCT)
     # 还有更多事要做 reads as a phrase on its own; pulling words down to it split 发现.
-    if not emphasis or width(emphasis) > 3:
+    # _attach_emphasis moves individual characters without reinserting spaces.
+    # Keep word boundaries from _wrap_units for space-delimited languages.
+    if not emphasis or width(emphasis) > 3 or not CJK.search(emphasis):
         return pieces
     merged: list[str] = []
     for piece in pieces:

@@ -7,12 +7,16 @@ export function platformLabel(id: string): string {
     case 'xiaohongshu': return t('小红书')
     case 'wechat_channels': return t('微信视频号')
     case 'kuaishou': return t('快手')
-    case 'bilibili': return t('B站')
+    case 'bilibili':
+    case 'bilibili_landscape': return t('B站')
     case 'tiktok': return 'TikTok'
+    case 'instagram':
     case 'instagram_reels': return 'Instagram Reels'
+    case 'youtube':
     case 'youtube_shorts': return 'YouTube Shorts'
     case 'youtube_long': return t('YouTube 视频')
-    case 'x': return 'X'
+    case 'x':
+    case 'twitter': return 'X'
     case 'linkedin': return 'LinkedIn'
     case 'threads': return 'Threads'
     case 'bluesky': return 'Bluesky'

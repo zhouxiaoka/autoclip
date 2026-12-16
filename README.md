@@ -27,41 +27,32 @@
   <a href="https://autoclip.tv/en/"><img src="docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
+<p><sub>macOS (Homebrew): <code>brew install --cask autoclip</code></sub></p>
 <!-- hero-cta:end -->
 
-<br>
-
-<p>
-  <a href="https://autoclip.tv/en/"><strong>Website</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://docs.autoclip.tv"><strong>Docs</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://autoclip.tv/en/features/style-cloner/"><strong>AI Style Cloner (New)</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://autoclip.tv/en/templates/"><strong>Template Gallery (36)</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://github.com/zhouxiaoka/autoclip/releases/latest"><strong>Download</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://autoclip.tv/en/features/game-streams/"><strong>Live Replays (v1.6)</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://autoclip.tv/en/cases/"><strong>Showcase</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="#quick-start"><strong>Quick Start</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="#documentation"><strong>Docs</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://github.com/zhouxiaoka/autoclip/issues/new/choose"><strong>Issues</strong></a>
-</p>
+[Watch finished clips](#examples) · [Quick start](#quick-start) · [Docs](https://docs.autoclip.tv) · [Releases](https://github.com/zhouxiaoka/autoclip/releases/latest)
 
 <p>
   <strong>English</strong> · <a href="docs/i18n/README-ZH.md">简体中文</a> · <a href="docs/i18n/README-ZH-TW.md">繁體中文</a> · <a href="docs/i18n/README-JA.md">日本語</a> · <a href="docs/i18n/README-KO.md">한국어</a> · <a href="docs/i18n/README-ES.md">Español</a> · <a href="docs/i18n/README-PT.md">Português</a> · <a href="docs/i18n/README-RU.md">Русский</a> · <a href="docs/i18n/README-FR.md">Français</a> · <a href="docs/i18n/README-ID.md">Bahasa Indonesia</a> · <a href="docs/i18n/README-TR.md">Türkçe</a> · <a href="docs/i18n/README-VI.md">Tiếng Việt</a> · <a href="docs/i18n/README-DE.md">Deutsch</a> · <a href="docs/i18n/README-IT.md">Italiano</a> · <a href="docs/i18n/README-PL.md">Polski</a> · <a href="docs/i18n/README-TH.md">ไทย</a> · <a href="docs/i18n/README-NL.md">Nederlands</a> · <a href="docs/i18n/README-UK.md">Українська</a> · <a href="docs/i18n/README-HI.md">हिन्दी</a> · <a href="docs/i18n/README-AR.md">العربية</a>
 </p>
 
-<br>
+</div>
 
-<p>
-  ⭐ <em>Free, MIT-licensed, zero subscriptions — everything cuts and renders on your machine. Star the repo if you find it useful!</em>
-</p>
+---
+
+## Overview
+
+Drop in a link, local video, or **live stream replay** — AutoClip finds the best moments, tracks the speaker, burns in captions, generates covers, and exports ready-to-post clips for TikTok, Shorts, Reels, YouTube, Douyin, Xiaohongshu, and Bilibili.
+
+**Local-first by design:** cutting and rendering run directly on your computer with no upload queues and no monthly fee. Bring your own API key or run 100% offline with **Ollama / LM Studio + Whisper / SenseVoice**.
+
+![AutoClip walkthrough from import to finished clips and scheduling](docs/images/v1.7/overview.webp)
+
+<p align="center"><em>Paste a link or drop in a file → Choose a platform and start a task → Track progress on the home screen → Open the finished clips → Edit captions in Studio → Schedule posts. Processing is sped up. Progress and dates are illustrative.</em></p>
+
+**[Watch the film · 0:52](https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/AutoClip.mp4)** · See how a replay becomes a short. Compare three reference styles with the vertical clips AutoClip made from an interview, then see a sample publishing week.
+
+Choose **Watch a sample** to explore the bundled project without a key. AutoClip is MIT-licensed. Cloud providers may charge for usage.
 
 <!-- top-sponsors:start -->
 <table width="100%">
@@ -74,92 +65,56 @@
 </table>
 <!-- top-sponsors:end -->
 
-</div>
+## Examples
 
----
+Play each full AutoClip export or open the source for comparison. Vertical clips are reframed with English captions. Landscape clips keep the original Chinese subtitles.
 
-## Overview
-
-Drop in a link, local video, or **live stream replay** — AutoClip finds the best moments, tracks the speaker, burns in captions, generates covers, and exports ready-to-post clips for TikTok, Shorts, Reels, YouTube, Douyin, Xiaohongshu, and Bilibili.
-
-**Local-first by design:** cutting and rendering run directly on your computer with no upload queues and no monthly fee. Bring your own API key or run 100% offline with **Ollama / LM Studio + Whisper / SenseVoice**.
-
-![AutoClip v1.6 Live Stream Replays Walkthrough](docs/images/v1.6/autoclip-v1.6-demo.gif)
-
-<p align="center"><em>Home → 6 Live Replay sources → OBS WebSocket setup → Twitch import → Finished clip with captions &amp; one-click publish.</em></p>
-
----
-
-## What's New in v1.6
-
-| Feature | Details |
-| :--- | :--- |
-| **✦ AI Style Cloner (`v1.6`)** | **Clone once, Clip forever** — drop any viral Short/Reel reference clip into the app to extract its typography, palette, motion, and 3D depth into a reusable `.zip` template pack in ~60s. Preview on your own footage, tweak brand colors/scale live, save your **Brand Kit**, and share `.zip` packs in one click. **[Explore AI Style Cloner →](https://autoclip.tv/en/features/style-cloner/)** |
-| **36-Template Studio & GSAP Motion** | 5 built-in + **31 hot-updatable viral templates** (including **14 Brand-Variable flagships**, **5 local ONNX 3-layer 3D depth templates** where giant typography passes behind the speaker at 119 FPS on CPU, and **2 GSAP motion flagships** `kinetic_slam_pro` & `cinema_card_motion`). Browse the live **[Template Gallery](https://autoclip.tv/en/templates/)**. |
-| **6 Live Replay Sources** | Dedicated **Live Replay** tab supporting **OBS Studio, Twitch, YouTube, Kick, Discord, and local recordings**. |
-| **OBS Auto-Capture** | Connect OBS WebSocket (`4455`), trim losslessly (`-c copy`), and auto-queue clips right after you end stream. |
-| **Game Highlights** | Generalized highlight detection supporting **8s+** standalone plays with tighter vision/OCR budgets. |
-| **One-Click Repurpose** | Unified playable clip cards — switch target platforms in one click without losing previous exports. |
-| **20 Languages** | Full desktop UI, tray menus, and docs in 20 languages (`+ it, pl, th, nl, uk, hi, ar`) with Arabic RTL support. |
-
-### ✦ AI Style Cloner & Brand-Variable Studio
-
-> **Clone once, Clip forever.** Turn any viral Short or Reel you love into your own reusable local template — then apply your brand color and typography across every future clip automatically. **[See live showcase & Golden Cases →](https://autoclip.tv/en/features/style-cloner/)**
+### Vertical · Streams, interviews and podcasts
 
 <table width="100%">
 <tr>
-<td align="center" valign="top" width="52%">
-<img src="docs/images/v1.6/style-cloner-bar.png" alt="AutoClip Style Picker with Brand Variables, Clone Style, and Zip Import"><br>
-<em>36 Templates · Live Brand Color / Scale / 3D Depth · One-click ✦ Clone Style &amp; .zip Import</em>
+<td align="center" valign="top" width="33%">
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/speed.mp4"><img src="docs/images/v1.7/speed.jpg" width="246" alt="The last minute"></a><br>
+<strong>The last minute</strong><br>
+Gaming · Split screen<br>
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/speed.mp4">▶ Play 1:08</a> · <a href="https://www.youtube.com/watch?v=91c96JtcIFg&t=17195s">Source</a>
 </td>
-<td align="center" valign="top" width="48%">
-<img src="docs/images/v1.6/style-cloner-modal.png" alt="AutoClip AI Style Cloner Modal"><br>
-<em>Drop any reference clip → Preview on your own footage → Save &amp; share as .zip</em>
+<td align="center" valign="top" width="33%">
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/math.mp4"><img src="docs/images/v1.7/math.jpg" width="246" alt="Can AI crack encryption?"></a><br>
+<strong>Can AI crack encryption?</strong><br>
+Interview · Kinetic captions<br>
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/math.mp4">▶ Play 0:46</a> · <a href="https://www.youtube.com/watch?v=oXqDllZfe5g&t=94s">Source</a>
+</td>
+<td align="center" valign="top" width="33%">
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/software.mp4"><img src="docs/images/v1.7/software.jpg" width="246" alt="What’s a software factory?"></a><br>
+<strong>What’s a software factory?</strong><br>
+Podcast · Two speakers<br>
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/software.mp4">▶ Play 0:52</a> · <a href="https://x.com/poteto/status/2130862011382947984">Source</a>
+</td>
+</tr>
+</table>
+
+### Landscape · Original aspect ratio
+
+<table width="100%">
+<tr>
+<td align="center" valign="top" width="50%">
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/age.mp4"><img src="docs/images/v1.7/age.jpg" width="380" alt="What changes from 20 to 50?"></a><br>
+<strong>What changes from 20 to 50?</strong><br>
+Interview · Chinese<br>
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/age.mp4">▶ Play 0:41</a> · <a href="https://www.bilibili.com/video/BV1gZkqz7EPB/?t=440">Source</a>
+</td>
+<td align="center" valign="top" width="50%">
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/running.mp4"><img src="docs/images/v1.7/running.jpg" width="380" alt="A choice for days you don’t want to run"></a><br>
+<strong>A choice for days you don’t want to run</strong><br>
+Podcast · Chinese<br>
+<a href="https://pub-3fb92949b9c2480b89feec5ec03f3540.r2.dev/cases/readme-20261214-v7/running.mp4">▶ Play 1:02</a> · <a href="https://www.bilibili.com/video/BV1xBTp6cE9L/?t=650">Source</a>
 </td>
 </tr>
 </table>
 
 <details>
-<summary>📸 Inside the App (5 screenshots)</summary>
-
-<table width="100%">
-<tr>
-<td align="center" valign="top" width="50%">
-<img src="docs/images/v1.6/en-01-home.jpg" alt="Home screen with Link, File, and Live Replay tabs"><br>
-<em>Home screen — Link, File, and Live Replay</em>
-</td>
-<td align="center" valign="top" width="50%">
-<img src="docs/images/v1.6/en-02-replays-obs.jpg" alt="Live Replay 6-source picker"><br>
-<em>Live Replay — 6 replay sources</em>
-</td>
-</tr>
-<tr>
-<td align="center" valign="top" width="50%">
-<img src="docs/images/v1.6/en-03-replays-obs-settings.jpg" alt="Inline OBS Studio WebSocket connection settings"><br>
-<em>Inline OBS Studio WebSocket settings</em>
-</td>
-<td align="center" valign="top" width="50%">
-<img src="docs/images/v1.6/en-04-replays-twitch.jpg" alt="Twitch replay import"><br>
-<em>Twitch import &amp; local recording picker</em>
-</td>
-</tr>
-<tr>
-<td align="center" valign="top" colspan="2">
-<img src="docs/images/v1.6/en-05-result-card.jpg" width="75%" alt="Finished clip with Twitch source attribution"><br>
-<em>Finished clip — source attribution, 9:16 crop, captions, and one-click Download / Publish / Redo</em>
-</td>
-</tr>
-</table>
-
-</details>
-
----
-
-## Examples
-
-Click any thumbnail or **▶ Play** to watch full clips rendered by AutoClip. Language labels indicate burned-in subtitle language.
-
-### Vertical · Interview &amp; Podcast
+<summary>See 16 more clips</summary>
 
 <table width="100%">
 <tr>
@@ -190,7 +145,7 @@ Podcast · Shorts · EN<br>
 </tr>
 </table>
 
-### Landscape · Original Aspect Ratio
+
 
 <table width="100%">
 <tr>
@@ -207,8 +162,7 @@ Podcast · Shorts · EN<br>
 </tr>
 </table>
 
-<details>
-<summary>See 10 more clips</summary>
+
 
 <table width="100%">
 <tr>
@@ -283,29 +237,61 @@ Podcast · TikTok · EN<br>
 
 </details>
 
-Browse 16+ clips, covers, and post copy in the **[Showcase →](https://autoclip.tv/en/cases/)**, or [share your own clips](https://github.com/zhouxiaoka/autoclip/discussions/new?category=show-and-tell). Source copyrights remain with their original creators.
-
 ---
 
-<a id="quick-start"></a>
+## From recording to publishing calendar
+
+| Step | What you can do |
+| :--- | :--- |
+| **Choose the passage** | Paste a timestamped link, pick a chapter when available or set a range manually. For a podcast, start with one question and its answer. |
+| **Find the cut** | Use an SRT file or transcribe the audio. Review the highlights, adjust the cut points and reframe for 9:16 or keep the original aspect ratio. |
+| **Reach a second audience** | Choose a translation language and keep the original line. Apply the same caption style across clips or export a clean version for another editor. |
+| **Reuse your look** | Give [Style Cloner](https://autoclip.tv/en/features/style-cloner/) a reference you have permission to use. Preview its caption styling on your footage and save the look for your next clip. You can also start with a [template](https://autoclip.tv/en/templates/). |
+
+For [stream highlights](https://autoclip.tv/en/features/game-streams/), import a replay or connect OBS. For automated workflows, use the [CLI or MCP](#quick-start).
+
+**Schedule the clips** · Select finished clips, choose posting days and review the queue in the publishing calendar. Scheduling requires a connected account and a supported platform.
+
+## Inside AutoClip
+
+<table>
+<tr>
+<td align="center" width="50%"><a href="docs/images/v1.7/en-home.webp"><img src="docs/images/v1.7/en-home.webp" width="400" alt="Import a link or a local file"></a><br><em>Import a link or a local file</em></td>
+<td align="center" width="50%"><a href="docs/images/v1.7/en-replay.webp"><img src="docs/images/v1.7/en-replay.webp" width="400" alt="Choose a live replay source"></a><br><em>Choose a live replay source</em></td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="docs/images/v1.7/en-card2.webp"><img src="docs/images/v1.7/en-card2.webp" width="400" alt="Track progress on the project card"></a><br><em>Track progress on the project card</em></td>
+<td align="center" width="50%"><a href="docs/images/v1.7/en-results.webp"><img src="docs/images/v1.7/en-results.webp" width="400" alt="Review the finished vertical clips"></a><br><em>Review the finished vertical clips</em></td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="docs/images/v1.7/en-studio.webp"><img src="docs/images/v1.7/en-studio.webp" width="400" alt="Adjust framing in Studio"></a><br><em>Adjust framing in Studio</em></td>
+<td align="center" width="50%"><a href="docs/images/v1.7/en-clone2.webp"><img src="docs/images/v1.7/en-clone2.webp" width="400" alt="Add a reference video in Clone Style"></a><br><em>Add a reference video in Clone Style</em></td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="docs/images/v1.7/en-publish.webp"><img src="docs/images/v1.7/en-publish.webp" width="400" alt="Review the cover and post copy"></a><br><em>Review the cover and post copy</em></td>
+<td align="center" width="50%"><a href="docs/images/v1.7/en-week.webp"><img src="docs/images/v1.7/en-week.webp" width="400" alt="Check the weekly publishing schedule"></a><br><em>Check the weekly publishing schedule</em></td>
+</tr>
+</table>
+
+---
 
 ## Quick Start
 
 | Use case | Recommended setup | Requirements |
 | :--- | :--- | :--- |
-| **Desktop app (easiest)** | Download `.dmg` / `-setup.exe` from [Releases](https://github.com/zhouxiaoka/autoclip/releases/latest) | Apple Silicon macOS or Windows 10/11 x64 (Python &amp; FFmpeg bundled) |
+| **Desktop app (easiest)** | [Download AutoClip](https://autoclip.tv/en/) or `brew install --cask autoclip` (macOS) | Apple Silicon macOS or Windows 10/11 x64 (Python &amp; FFmpeg bundled) |
 | **AI agents / CLI / MCP** | `uvx autoclip-mcp` or `npx skills add zhouxiaoka/autoclip` | Python 3.10+ (3.11 recommended) &amp; FFmpeg |
 | **Self-hosted / Linux / Intel Mac** | `docker compose up -d --build` | Docker &amp; Compose v2 |
 
 ### 1. Desktop App
 
-1. Download the latest installer from **[GitHub Releases](https://github.com/zhouxiaoka/autoclip/releases/latest)** (`aarch64.dmg` for Apple Silicon macOS, `x64-setup.exe` for Windows). Portable Python and FFmpeg are bundled.
-2. Open **Settings**, pick a cloud provider (or start Ollama / LM Studio), test the connection, and save — or click **Try the built-in example** with no API key.
+1. **macOS (Apple Silicon):** run `brew install --cask autoclip` (official Homebrew Cask), or visit the **[AutoClip website](https://autoclip.tv/en/)** to download the **macOS** or **Windows** installer. For previous versions or checksums, see [GitHub Releases](https://github.com/zhouxiaoka/autoclip/releases).
+2. Open **Settings**, pick a cloud provider (or start Ollama / LM Studio), test the connection, and save — or click **Watch a sample** with no API key.
 3. Paste a video link, drop a file, or switch to **Live Replay** to connect OBS or import a stream recording. Pick your platforms and click **Generate**.
 
 > **New to AutoClip?** Follow the **[2-Minute Desktop Quickstart (with UI GIFs) →](docs/QUICKSTART.en.md)** — step-by-step setup with zero paid configuration needed.
 
-> Installers are built publicly on GitHub Actions (`Desktop Build`) with `build-provenance.json` SHA-256 verification. **macOS (Apple Silicon)** is Apple Developer ID signed &amp; notarized — drag to Applications and double-click to open directly. **Windows x64** is currently unsigned: click **More info → Run anyway** on SmartScreen. See **[Code Signing &amp; Verification Policy](CODE_SIGNING.md)** (Windows signing tracked in [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
+> Installers are built publicly on GitHub Actions (`Desktop Build`) with `build-provenance.json` SHA-256 verification. **macOS (Apple Silicon)** is Apple Developer ID signed &amp; notarized — drag to Applications and double-click to open directly. **Windows x64** is currently unsigned: click **More info → Run anyway** on SmartScreen. See **[Code Signing &amp; Verification Guide](docs/CODE_SIGNING.md)** and **[Code Signing Policy](CODE_SIGNING_POLICY.md)** (Windows signing tracked in [#119](https://github.com/zhouxiaoka/autoclip/issues/119)).
 
 ### 2. CLI &amp; MCP (Claude Code, Cursor, Codex, OpenCode &amp; scripts)
 
@@ -321,7 +307,7 @@ autoclip produce talk.mp4 --srt talk.srt --platform tiktok --portrait-style podc
 autoclip outputs PROJECT_ID --export-kits
 ```
 
-An agent-agnostic [plugin marketplace](.agents/plugins/marketplace.json) registers the [`autoclip`](skills/autoclip/SKILL.md) and [`template-cloner`](skills/template-cloner/SKILL.md) skills plus an [`.mcp.json`](.mcp.json) that starts `uvx autoclip-mcp` and forwards `AUTOCLIP_API_KEY` from the environment (leave it unset if the desktop app already has a model key or when using the zero-key split workflow). Codex and Claude Code manifests live at the repository root. Codex: `codex plugin marketplace add zhouxiaoka/autoclip`, then `codex plugin add autoclip@autoclip` (first `uvx` startup can exceed the default 10s timeout; the bundled config sets `startup_timeout_sec` to 120). Claude Code: `/plugin marketplace add zhouxiaoka/autoclip`, then install the `autoclip` plugin.
+The repository's [Claude Code plugin manifest](.claude-plugin/plugin.json) registers the [`autoclip`](skills/autoclip/SKILL.md) and [`template-cloner`](skills/template-cloner/SKILL.md) skills plus an [`.mcp.json`](.mcp.json) that starts `uvx autoclip-mcp` and forwards `AUTOCLIP_API_KEY` from the environment (leave it unset if the desktop app already has a model key or when using the zero-key split workflow). Claude Code: `/plugin marketplace add zhouxiaoka/autoclip`, then install the `autoclip` plugin.
 
 <details>
 <summary>Offline wheel, source install &amp; MCPB packaging</summary>
@@ -385,8 +371,9 @@ Measured on an Apple Silicon Mac (LLM cost estimated with `qwen-plus`; excludes 
       <a href="https://metaso.cn/minimax-h3/?s=autoclip"><strong>MetaSota</strong></a>
     </td>
     <td>
-      <strong>MiniMax H3 Video Generation API · MetaSota (秘塔科技)</strong><br>
-      MetaSota delivers high-value MiniMax H3 video generation backed by <strong>8,000 GPUs</strong>: from <strong>¥0.01/sec (768P)</strong> and <strong>¥0.016/sec (1080P)</strong>. Supports direct <strong>30-second</strong> video output with OpenAI-compatible API and ComfyUI integration — cheaper than self-hosting.<br>
+      <strong>Video Generation API · MetaSota (秘塔科技)</strong><br>
+      <strong>[MiniMax H3]</strong> High-value video generation backed by <strong>8,000 GPUs</strong>: from <strong>¥0.01/sec (768P)</strong> and <strong>¥0.016/sec (1080P)</strong>. Supports direct <strong>30-second</strong> video output with OpenAI-compatible API and ComfyUI integration — cheaper than self-hosting.<br>
+      <strong>[HappyWan]</strong> Limited-time offer: <strong>42% off</strong>!<br>
       🎁 Sign up via this <a href="https://metaso.cn/minimax-h3/?s=autoclip"><strong>exclusive AutoClip link</strong></a> to claim free starter credits and exclusive discounts.
     </td>
   </tr>
@@ -526,9 +513,9 @@ Check the failed stage: subtitles/transcription, model connection, FFmpeg, disk 
 | Install &amp; first clips | **[2-Minute Quickstart (with GIFs)](docs/QUICKSTART.en.md)** · [Installation Guide](docs/USER_INSTALLATION_GUIDE.en.md) |
 | Self-hosting &amp; agents | [Docker](docs/DOCKER.en.md) · [MCP &amp; AI Agents](docs/MCP.en.md) ([ZH](docs/CLI_AND_MCP.md) · [JA](docs/MCP.ja.md) · [KO](docs/MCP.ko.md) · [ES](docs/MCP.es.md) · [DE](docs/MCP.de.md)) · [Agent Skill](skills/autoclip/SKILL.md) (ZH) · [OpenCode](docs/OPENCODE.en.md) |
 | Models &amp; troubleshooting | [Multi-LLM Setup](docs/MULTI_LLM_PROVIDER_GUIDE.md) (ZH) · [FAQ](docs/FAQ.en.md) |
-| Releases &amp; privacy | [Changelog](CHANGELOG.md) · [Code Signing](CODE_SIGNING.md) · [Roadmap](docs/ROADMAP.md) (ZH) · [Community Board](docs/COMMUNITY_BOARD.md) (ZH) · [Privacy](docs/PRIVACY.en.md) |
+| Releases &amp; privacy | [Changelog](docs/CHANGELOG.md) · [Code Signing](docs/CODE_SIGNING.md) · [Code Signing Policy](CODE_SIGNING_POLICY.md) · [Roadmap](docs/ROADMAP.md) (ZH) · [Community Board](docs/COMMUNITY_BOARD.md) (ZH) · [Privacy](docs/PRIVACY.en.md) |
 | Research | [Pick the Moment, Not the Effect](docs/research/2026-10-what-drives-views/article-en.md) · [中文](docs/research/2026-10-what-drives-views/article-zh.md) |
-| Contributing &amp; i18n | [Contributing](CONTRIBUTING.md) (ZH) · [Translating AutoClip](TRANSLATING.md) · [Translation Guide](docs/i18n.md) (ZH) |
+| Contributing &amp; i18n | [Contributing](.github/CONTRIBUTING.md) (ZH) · [Translating AutoClip](docs/TRANSLATING.md) · [Translation Guide](docs/i18n.md) (ZH) |
 
 ## Contribute
 

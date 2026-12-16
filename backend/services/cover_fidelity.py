@@ -87,9 +87,9 @@ def _bind_title_lines(layout, title):
 
 def _measure_title_ink(crop, layout, bounds, full_height):
     """Refine alignment only when the measured ink resolves into the same number of lines."""
-    try:
-        import numpy as np
-    except ImportError:
+    from backend.core.optional_deps import safe_import_optional
+    np = safe_import_optional('numpy', reason='cover_fidelity')
+    if np is None:
         return
 
     l, t, r, b = bounds
@@ -187,7 +187,11 @@ def _nose_offset(data: bytes) -> float | None:
     cv2 = framing.load_cv2() if framing.MODEL.is_file() else None
     if cv2 is None:
         return None
-    import numpy as np
+    from backend.core.optional_deps import safe_import_optional
+
+    np = safe_import_optional("numpy", reason="cover_fidelity_nose_offset")
+    if np is None:
+        return None
 
     with Image.open(io.BytesIO(data)) as image:
         square = ImageOps.pad(image.convert("RGB"), (640, 640))

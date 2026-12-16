@@ -2,6 +2,7 @@ import i18n, { getLocale, t } from '../i18n'
 import { useTranslation } from 'react-i18next'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { Select } from 'antd'
 import { projectApi } from '../services/api'
 import { Btn, Icon, ProgressLine, Row, StatusDot } from '../ui'
 import { openExternalLink } from '../utils/externalLinks'
@@ -17,7 +18,7 @@ import {
 } from '../publish/PlatformConnectors'
 import { nextSelectedPlatforms, resolveOverviewChannels } from '../publish/connectorMeta'
 import {
-  defaultPlatforms, platformLabel, planWeek, privateExtra, publishDestinations, readApiDetail, remainingClips, renderPreset,
+  defaultPlatforms, platformLabel, planWeek, privateExtra, publishDestinations, readApiDetail, remainingClips, renderPreset, unsupportedPrivatePlatforms,
   type WeekClip, type WeekRecord,
 } from '../publish/uploadPost'
 import { uploadPostApi } from '../publish/uploadPostApi'
@@ -273,6 +274,11 @@ const PublishWeekPage: React.FC = () => {
 
         const upStepKey = `up:${slot.stamp}:${slot.clipId}:${user}:${upKey}`
         if (upTargets.length && !completedStepsRef.current.has(upStepKey)) {
+          if (unsupportedPrivatePlatforms(upTargets).length > 0) {
+            setError(t('publish.private_x_blocked'))
+            setRunning(false)
+            return
+          }
           let jobId = activeJobsRef.current.get(upStepKey)
           if (!jobId) {
             const started = await uploadPostApi.start(projectId, slot.clipId!, {
@@ -283,6 +289,7 @@ const PublishWeekPage: React.FC = () => {
               title_card: true,
               scheduled_date: slot.stamp,
               timezone,
+              visibility: 'private',
               extra: privateExtra(upTargets, 'private'),
             })
             jobId = started.job_id
@@ -433,18 +440,18 @@ const PublishWeekPage: React.FC = () => {
             </Row>
             {platforms.includes('bilibili') && (
               <Row label={t("视频分区")} hint={t("publish.bili.partition_hint")}>
-                <select
-                  className="ac-input"
+                <Select
+                  className="ac-cal-select"
+                  popupClassName="ac-cal-select-popup"
+                  popupMatchSelectWidth={false}
                   style={{ width: 220 }}
                   aria-label={t("视频分区")}
                   value={biliTid}
                   disabled={running}
-                  onChange={(e) => setBiliTid(Number(e.target.value) || 21)}
-                >
-                  {biliPartitions.map((item) => (
-                    <option key={item.tid} value={item.tid}>{item.name}</option>
-                  ))}
-                </select>
+                  suffixIcon={<Icon.ChevronDown size={14} />}
+                  onChange={(val) => setBiliTid(Number(val) || 21)}
+                  options={biliPartitions.map((item) => ({ value: item.tid, label: item.name }))}
+                />
               </Row>
             )}
             {needsTiktokConsent && (
@@ -481,8 +488,13 @@ const PublishWeekPage: React.FC = () => {
             </>
           )}
           {!platforms.length && <p className="ac-sub">{t("这个账号还没有连接平台。")}</p>}
+          {unsupportedPrivatePlatforms(platforms).length > 0 && (
+            <p role="alert" style={{ marginTop: 12, color: 'var(--ac-error)', fontSize: 13 }}>
+              {t('publish.private_x_blocked')}
+            </p>
+          )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 28 }}>
-            <Btn variant="cta" loading={running} disabled={!fresh.length || !platforms.length} onClick={() => void confirm()}>{t("确认排期")}</Btn>
+            <Btn variant="cta" loading={running} disabled={!fresh.length || !platforms.length || unsupportedPrivatePlatforms(platforms).length > 0} onClick={() => void confirm()}>{t("确认排期")}</Btn>
           </div>
         </>
       )}

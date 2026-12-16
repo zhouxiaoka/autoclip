@@ -95,6 +95,7 @@ class CaptionLayoutSpec(BaseModel):
     strip_speaker_prefix: bool = False
     en_key_propagates: bool = True
     burn_cover_title: bool = False
+    content_binding: Literal["legacy", "focus", "focus_emoji"] = "legacy"
     # Keep each clause's trailing punctuation (，。？) on the caption pieces instead of stripping it.
     keep_punctuation: bool = False
 
@@ -158,7 +159,7 @@ class FitSpec(BaseModel):
 
 class CanvasSpec(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    aspects: list[Literal['portrait']] = Field(min_length=1, max_length=1)
+    aspects: list[Literal['portrait', 'landscape']] = Field(min_length=1, max_length=2)
     overlay_px: tuple[int, int]
     fps: Literal[30]
 
@@ -168,8 +169,8 @@ class CanvasSpec(BaseModel):
         width, height = (int(value[0]), int(value[1]))
         if width < 2 or height < 2 or width % 2 or height % 2:
             raise UserFacingError('overlay_px 必须是偶数像素')
-        if (width, height) != (1080, 1920):
-            raise UserFacingError('HTML 叠加层是 1080×1920')
+        if (width, height) not in ((1080, 1920), (1920, 1080)):
+            raise UserFacingError('HTML 叠加层仅支持 1080×1920 或 1920×1080')
         return width, height
 
 
@@ -258,8 +259,8 @@ class OverlaySpec(BaseModel):
         if 'subtitle' not in self.slots or 'hook' not in self.slots:
             raise UserFacingError('overlay.slots 必须包含 hook 和 subtitle')
         subtitle = self.slots['subtitle']
-        if isinstance(subtitle, list) or subtitle.max_rows != 2:
-            raise UserFacingError('字幕槽最多 2 行')
+        if isinstance(subtitle, list) or subtitle.max_rows not in (1, 2):
+            raise UserFacingError('字幕槽支持 1 到 2 行')
         for key, value in self.limits.items():
             if not key.isidentifier() or isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise UserFacingError('overlay.limits 只接受数字')

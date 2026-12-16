@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from sqlalchemy import create_engine, event
 from sqlalchemy.exc import OperationalError as SAOperationalError
 from sqlalchemy.orm import sessionmaker, Session
-from sqlalchemy.pool import StaticPool, NullPool
+from sqlalchemy.pool import StaticPool, QueuePool
 from sqlalchemy.engine import make_url
 from typing import Generator
 from backend.models.base import Base
@@ -38,7 +38,17 @@ def is_memory_sqlite(database_url: str) -> bool:
 
 
 def sqlite_engine_kwargs(database_url: str) -> dict:
-    return {'poolclass': StaticPool if is_memory_sqlite(database_url) else NullPool}
+    if is_memory_sqlite(database_url):
+        return {'poolclass': StaticPool}
+    # Bounded short-lived QueuePool avoids per-query handle open/close churn under Windows
+    # Defender (disk i/o error / AM) while keeping connection count tightly capped.
+    return {
+        'poolclass': QueuePool,
+        'pool_size': 8,
+        'max_overflow': 24,
+        'pool_timeout': 30,
+        'pool_recycle': 300,
+    }
 
 
 # File-backed databases use separate connections; in-memory databases keep one.
@@ -58,47 +68,60 @@ def create_database_engine(database_url):
         wal_lock = threading.Lock()
         wal_initialized = {'done': False}
 
+        def _ensure_wal(dbapi_connection):
+            if wal_initialized['done']:
+                return
+            with wal_lock:
+                if wal_initialized['done']:
+                    return
+                cursor = dbapi_connection.cursor()
+                try:
+                    cursor.execute('PRAGMA busy_timeout=0')
+                    row = cursor.execute('PRAGMA journal_mode').fetchone()
+                    mode = row[0] if row else ''
+                    if str(mode).lower() != 'wal':
+                        wal_row = cursor.execute('PRAGMA journal_mode=WAL').fetchone()
+                        if wal_row and str(wal_row[0]).lower() == 'wal':
+                            wal_initialized['done'] = True
+                    else:
+                        wal_initialized['done'] = True
+                except sqlite3.OperationalError as error:
+                    # Windows transient lock / IO / sharing errors must not fail the request
+                    # when initializing optional WAL mode (PYTHON-FASTAPI-1C / -81).
+                    code = getattr(error, 'sqlite_errorcode', 0) & 0xff
+                    logging.getLogger(__name__).info('SQLite WAL initialization deferred (code=%s)', code)
+                finally:
+                    try:
+                        cursor.execute('PRAGMA busy_timeout=30000')
+                    except sqlite3.OperationalError:
+                        pass
+                    cursor.close()
+
         @event.listens_for(database_engine, 'connect')
         def sqlite_pragmas(dbapi_connection, _record):
             cursor = dbapi_connection.cursor()
             try:
-                # Apply busy_timeout first so normal queries never race on NullPool connects.
                 cursor.execute('PRAGMA busy_timeout=30000')
-                if not wal_initialized['done']:
-                    with wal_lock:
-                        if not wal_initialized['done']:
-                            try:
-                                cursor.execute('PRAGMA busy_timeout=0')
-                                row = cursor.execute('PRAGMA journal_mode').fetchone()
-                                mode = row[0] if row else ''
-                                if str(mode).lower() != 'wal':
-                                    wal_row = cursor.execute('PRAGMA journal_mode=WAL').fetchone()
-                                    if wal_row and str(wal_row[0]).lower() == 'wal':
-                                        wal_initialized['done'] = True
-                                else:
-                                    wal_initialized['done'] = True
-                            except sqlite3.OperationalError as error:
-                                # Windows transient lock / IO / sharing errors must not fail the request
-                                # when initializing optional WAL mode (PYTHON-FASTAPI-1C / -81).
-                                code = getattr(error, 'sqlite_errorcode', 0) & 0xff
-                                logging.getLogger(__name__).info('SQLite WAL initialization deferred (code=%s)', code)
-                            finally:
-                                try:
-                                    cursor.execute('PRAGMA busy_timeout=30000')
-                                except sqlite3.OperationalError:
-                                    pass
             finally:
                 cursor.close()
+            _ensure_wal(dbapi_connection)
+
+        @event.listens_for(database_engine, 'checkout')
+        def sqlite_checkout_wal(dbapi_connection, _record, _proxy):
+            if not wal_initialized['done']:
+                _ensure_wal(dbapi_connection)
     return database_engine
 
 
 _SQLITE_TRANSIENT_MARKERS = (
     'database is locked',
+    'database is busy',
     'database table is locked',
     'database schema is locked',
     'disk i/o error',
     'unable to open database file',
 )
+_SQLITE_TRANSIENT_ERRCODES = frozenset({5, 6, 10})  # SQLITE_BUSY, SQLITE_LOCKED, SQLITE_IOERR
 _SQLITE_CORRUPT_MARKERS = (
     'database disk image is malformed',
     'file is not a database',
@@ -107,7 +130,7 @@ _SQLITE_RETRY_DELAYS = (0.08, 0.2, 0.45)
 
 
 def is_transient_sqlite_operational_error(exc: BaseException) -> bool:
-    """True for transient SQLite lock/busy/I/O errors worth a short retry (8N/8P/92/8V)."""
+    """True for transient SQLite lock/busy/I/O errors worth a short retry (8N/8P/92/8V/AM)."""
     if not isinstance(exc, (SAOperationalError, sqlite3.OperationalError)):
         return False
     msg = str(exc).lower()
@@ -117,6 +140,10 @@ def is_transient_sqlite_operational_error(exc: BaseException) -> bool:
             msg[:120],
         )
         return False
+    orig = getattr(exc, 'orig', exc)
+    errcode = getattr(orig, 'sqlite_errorcode', None)
+    if isinstance(errcode, int) and (errcode & 0xff) in _SQLITE_TRANSIENT_ERRCODES:
+        return True
     return any(marker in msg for marker in _SQLITE_TRANSIENT_MARKERS)
 
 

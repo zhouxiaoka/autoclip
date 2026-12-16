@@ -79,6 +79,16 @@ class CropPoint(BaseModel):
     mode: Literal['crop', 'fit'] = 'crop'
     # Seconds spent easing from the previous crop_x. 0 is a hard cut (a shot change, or the first point).
     ease: float = Field(default=0, ge=0, le=2)
+    face_band: tuple[float, float] | None = None
+
+    clear_y: tuple[float, float] | None = None
+
+    @field_validator("face_band", "clear_y")
+    @classmethod
+    def validate_face_band(cls, value):
+        if value is not None and not 0 <= value[0] < value[1] <= 1:
+            raise ValueError("Invalid face band")
+        return value
 
 
 class Scene(BaseModel):
@@ -122,6 +132,8 @@ class PackagingCue(BaseModel):
     source_page_id: str | None = Field(default=None, max_length=64, exclude_if=lambda value: value is None)
     emphasis: str = Field(default='', max_length=30)
     speaker: str = Field(default='', max_length=40)
+    emoji_topic: str | None = Field(default=None, max_length=24, exclude_if=lambda value: value is None)
+    emoji: str | None = Field(default=None, max_length=16, exclude_if=lambda value: value is None)
 
     @model_validator(mode='before')
     @classmethod
@@ -223,6 +235,7 @@ class Packaging(BaseModel):
     emphasis: list[PackagingMark] = Field(default_factory=list, max_length=12)
     numbers: list[PackagingNumber] = Field(default_factory=list, max_length=6)
     gloss: list[PackagingGloss] = Field(default_factory=list, max_length=6)
+    auto_emoji: bool = False
 
     @model_validator(mode='after')
     def short_title_lines(self):
@@ -274,6 +287,8 @@ class Draft(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     hook: str = Field(default='', max_length=120)
     scenes: list[Scene] = Field(min_length=1, max_length=30)
+    # Optional budget for the encoded quote remix, before a separately added brand outro.
+    remix_limit_seconds: Literal[15, 30, 60] | None = Field(default=None, exclude_if=lambda value: value is None)
     language: Language = 'source'
     aspect: Literal['original', 'portrait', 'landscape'] = 'original'
     layout: Literal['fit', 'crop', 'blur', 'window'] = 'fit'
@@ -348,6 +363,7 @@ class DuplicateDraft(BaseModel):
     draft: Draft
     title: str = Field(min_length=1, max_length=200)
     language: Language
+    copy_session: str | None = Field(default=None, pattern=r'^[0-9a-f]{32}$')
 
     @field_validator('language', mode='before')
     @classmethod

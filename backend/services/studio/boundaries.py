@@ -581,9 +581,13 @@ def _adaptive_voice_band_silences(
 ) -> list[tuple[float, float]]:
     """Fallback voice-band (`280–3400Hz`) dynamic-range pause detector when `-25dB` BGM masks `-32dB` `silencedetect`."""
     import subprocess
-    import numpy as np
+    from backend.core.optional_deps import safe_import_optional
     from backend.services import render_limits
     from backend.utils.ffmpeg_utils import get_ffmpeg_path
+
+    np = safe_import_optional("numpy", reason="voice_band_silence_fallback")
+    if np is None:
+        return []
 
     dur = max(0.5, hi - lo)
     cmd = [

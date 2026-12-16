@@ -27,6 +27,8 @@ export function formatCardProgressMeta(view: StudioProgressView | null): CardPro
 interface ProjectCardProgressProps {
   projectId: string
   active: boolean
+  compact?: boolean
+  createdAtLabel?: string
   onProgressView?: (view: StudioProgressView | null) => void
   onStopped?: () => void
 }
@@ -36,6 +38,8 @@ const POLL_INTERVAL_MS = 3000
 export const ProjectCardProgress: React.FC<ProjectCardProgressProps> = ({
   projectId,
   active,
+  compact = false,
+  createdAtLabel,
   onProgressView,
   onStopped,
 }) => {
@@ -120,6 +124,45 @@ export const ProjectCardProgress: React.FC<ProjectCardProgressProps> = ({
     }
   }
 
+  const etaLabel =
+    meta.kind === 'eta' ? t('约还需 {{minutes}} 分钟', { minutes: meta.minutes })
+      : meta.kind === 'overrun' ? t('正在收尾中…')
+        : meta.kind === 'elapsed' ? t('已运行 {{minutes}} 分钟', { minutes: meta.minutes })
+          : t('准备中…')
+
+  if (compact) {
+    return (
+      <div className="ac-project-meta-row ac-project-meta-row--running" role="status" aria-live="polite">
+        <div className="ac-project-meta-left">
+          <span className="ac-card-progress-dot" aria-hidden="true" />
+          <span className="ac-card-progress-eta">{etaLabel}</span>
+          {createdAtLabel && (
+            <>
+              <span className="ac-project-meta-sep" aria-hidden="true">·</span>
+              <span className="ac-project-meta-time">{createdAtLabel}</span>
+            </>
+          )}
+        </div>
+        <span
+          className="visually-hidden"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percentValue ?? undefined}
+          aria-label={labelText}
+        />
+        <button
+          type="button"
+          className="ac-card-progress-cancel"
+          disabled={stopping}
+          onClick={handleStop}
+        >
+          {t('取消')}
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className="ac-card-progress" role="status" aria-live="polite">
       <div className="ac-card-progress-head">
@@ -145,12 +188,7 @@ export const ProjectCardProgress: React.FC<ProjectCardProgressProps> = ({
         />
       </div>
       <div className="ac-card-progress-meta">
-        <span className="ac-card-progress-eta">
-          {meta.kind === 'eta' && t('约还需 {{minutes}} 分钟', { minutes: meta.minutes })}
-          {meta.kind === 'overrun' && t('正在收尾中…')}
-          {meta.kind === 'elapsed' && t('已运行 {{minutes}} 分钟', { minutes: meta.minutes })}
-          {meta.kind === 'preparing' && t('准备中…')}
-        </span>
+        <span className="ac-card-progress-eta">{etaLabel}</span>
         <button
           type="button"
           className="ac-card-progress-stop"

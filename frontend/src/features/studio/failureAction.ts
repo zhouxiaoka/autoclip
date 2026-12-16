@@ -1,6 +1,6 @@
 import { USER_CAUSE_ERROR_CODES, USER_CAUSE_UPSTREAM_TYPES, USER_MESSAGES } from '../../analytics/failureCodes'
 import { getProvider } from '../settings/providerPresets'
-import { readPromoSnapshot } from '../settings/sponsorPromoState'
+import { PACKAGED_ACTIVE_LIST, localizedDynamicText, readPromoSnapshot } from '../settings/sponsorPromoState'
 import { USER_CAUSE_REASONS, ingestConnectionCopy, llmFailureText } from '../../utils/llmFailure'
 /**
  * 1.5.7 failed-state action. User-attributable causes (bad/expired key, no balance, no model
@@ -41,7 +41,7 @@ export type FailureAction =
   | { kind: 'settings'; reason?: string; destination: string; label?: string }
   | { kind: 'install_asr'; destination: string; label: typeof INSTALL_TRANSCRIPTION_LABEL }
   | { kind: 'switch_model' }
-  | { kind: 'recharge'; provider: string; destination: string; label?: string }
+  | { kind: 'recharge'; provider: string; destination: string; label?: string; displayName?: string; sponsor?: boolean }
 
 /** Upstream types that can recover by switching to another configured connection (X2). */
 export const SWITCHABLE_UPSTREAM = [
@@ -53,8 +53,8 @@ export const SWITCHABLE_UPSTREAM = [
   'bad_endpoint',
 ] as const
 
-/** Known sponsor catalog ids for insufficient_quota → recharge (X3). */
-export const SPONSOR_PROVIDERS = ['apimart'] as const
+/** Known sponsor catalog ids for insufficient_quota → recharge (X3), sourced from provider_presets.json. */
+export const SPONSOR_PROVIDERS: readonly string[] = PACKAGED_ACTIVE_LIST
 
 export const ADD_PROVIDER_HINT = '建议再加一个服务商'
 export const RECHARGE_LABEL = '去充值'
@@ -75,28 +75,67 @@ export function billableCallsLine(count: number): string {
   return `本次已消耗 ${count} 次请求`
 }
 
-/** Resolve external recharge / balance URL for a catalog provider id. */
-export function rechargeTarget(provider?: string | null): {
+function hostOfBase(urlOrHost?: string | null): string {
+  const raw = (urlOrHost || '').trim()
+  if (!raw) return ''
+  try {
+    const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
+    return new URL(withProto).hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
+  } catch {
+    return ''
+  }
+}
+
+/** Resolve external recharge / balance URL for a catalog or dynamic sponsor provider. */
+export function rechargeTarget(provider?: string | null, baseUrl?: string | null): {
   provider: string
   url: string
   label: string
+  displayName?: string
   sponsor: boolean
 } | null {
   const key = (provider || '').trim().toLowerCase()
-  if (!key) return null
+  const host = hostOfBase(baseUrl)
+  if (!key && !host) return null
   const snap = readPromoSnapshot()
-  if (snap?.statuses?.[key] === 'out_of_service') return null
+  if (key && snap?.statuses?.[key] === 'out_of_service') return null
+
+  const dynamicList = snap?.providers || []
+  if (dynamicList.length > 0) {
+    const dyn = dynamicList.find(item => {
+      const id = (item.id || '').trim().toLowerCase()
+      if (key && id === key) return true
+      if (!host) return false
+      const itemHost = hostOfBase(item.baseUrl)
+      return Boolean(itemHost && itemHost === host)
+    })
+    if (dyn && snap?.statuses?.[dyn.id] !== 'out_of_service') {
+      const url = (dyn.topupUrl || dyn.registerUrl || dyn.docsUrl || '').trim()
+      if (url) {
+        const displayName = localizedDynamicText(dyn.name) || dyn.id
+        return {
+          provider: dyn.id,
+          url,
+          label: `去 ${displayName} 充值`,
+          displayName,
+          sponsor: true,
+        }
+      }
+    }
+  }
+
+  if (!key) return null
   if (snap && isIn(SPONSOR_PROVIDERS, key) && !snap.choices.includes(key)) return null
   const row = getProvider(key)
   if (!row) return null
   if (isIn(SPONSOR_PROVIDERS, key) && row.sponsor) {
     const url = (row.sponsor.topup_url || row.sponsor.register_url || '').trim()
     if (!url) return null
-    return { provider: key, url, label: `去 ${row.short_name} 充值`, sponsor: true }
+    return { provider: key, url, label: `去 ${row.short_name} 充值`, displayName: row.short_name, sponsor: true }
   }
   const url = (row.docs_url || '').trim()
   if (!url) return null
-  return { provider: key, url, label: VIEW_BALANCE_LABEL, sponsor: false }
+  return { provider: key, url, label: VIEW_BALANCE_LABEL, displayName: row.short_name, sponsor: false }
 }
 
 /** One next step after the same error_code fails again. Pure: code, upstream type, failure stage. */
@@ -208,6 +247,7 @@ export function failureAction(
   failureStage?: string | null,
   connectionCount?: number | null,
   provider?: string | null,
+  baseUrl?: string | null,
 ): FailureAction {
   // Use includes (not isIn type-predicate): a false isIn would narrow errorCode to
   // null|undefined and break later === 'insufficient_quota' (TS2367).
@@ -231,13 +271,15 @@ export function failureAction(
   }
   const quota = upstreamType === 'insufficient_quota' || errorCode === 'insufficient_quota'
   if (quota) {
-    const target = rechargeTarget(provider)
+    const target = rechargeTarget(provider, baseUrl)
     if (target) {
       return {
         kind: 'recharge',
         provider: target.provider,
         destination: target.url,
         label: target.label,
+        displayName: target.displayName,
+        sponsor: target.sponsor,
       }
     }
     // 3B: lock bare retry → send user to test connection / balance check.
@@ -271,6 +313,8 @@ export type PageFailureInfo = {
   connection_count?: number | null
   /** Catalog provider of the failed analysis binding (sponsor → recharge). */
   provider?: string | null
+  /** Optional base URL or hostname for resolving dynamic compatible sponsors. */
+  base_url_host?: string | null
 }
 
 /** Diagnose panel input. The only reader of this page's cause fields for the suggestion. */
@@ -374,11 +418,11 @@ export function analysisFailureText(
  * (backend failure_attribution); the page leads with the first cause the user can fix (e.g. auth),
  * because retrying cannot fix it. Primary first, then secondaries in recorded order. */
 export function pageFailureAction(info: PageFailureInfo): FailureAction {
-  const primary = failureAction(info.error_code, info.upstream_error_type, info.failure_stage, info.connection_count, info.provider)
+  const primary = failureAction(info.error_code, info.upstream_error_type, info.failure_stage, info.connection_count, info.provider, info.base_url_host)
   if (primary.kind !== 'retry') return primary
   const codes = info.secondary_error_codes || []
   for (let i = 0; i < codes.length; i++) {
-    const action = failureAction(codes[i], info.secondary_upstream_error_types?.[i], info.secondary_failure_stages?.[i], info.connection_count, info.provider)
+    const action = failureAction(codes[i], info.secondary_upstream_error_types?.[i], info.secondary_failure_stages?.[i], info.connection_count, info.provider, info.base_url_host)
     if (action.kind !== 'retry') return action
   }
   return primary

@@ -27,4 +27,4 @@ Specifically:
 
 ## Verification & Support
 
-For SHA-256 verification steps and unsigned-build guidance on other platforms, see [CODE_SIGNING.md](CODE_SIGNING.md). Security and signing inquiries can be directed to [GitHub Issues](https://github.com/zhouxiaoka/autoclip/issues) or `christine_zhouye@163.com`.
+For SHA-256 verification steps and unsigned-build guidance on other platforms, see [CODE_SIGNING.md](docs/CODE_SIGNING.md). Security and signing inquiries can be directed to [GitHub Issues](https://github.com/zhouxiaoka/autoclip/issues) or `christine_zhouye@163.com`.

@@ -56,6 +56,13 @@ export function defaultPlatforms(connected: string[]): string[] {
   return vertical.length ? vertical : connected.slice()
 }
 
+export const PRIVATE_CAPABLE_PLATFORMS = new Set(['youtube', 'tiktok', 'bilibili'])
+
+/** 返回在「仅自己」模式下不支持私密发布的平台列表（Fail-Closed 白名单校验）。 */
+export function unsupportedPrivatePlatforms(platforms: string[]): string[] {
+  return platforms.filter((p) => !PRIVATE_CAPABLE_PLATFORMS.has(p))
+}
+
 /**
  * 「仅自己」只带文档里约定的字段：TikTok privacy_level=SELF_ONLY，YouTube privacyStatus=private。
  * 公开不附加字段，避免把无关平台的私密参数一并送出去。
@@ -89,6 +96,7 @@ export function buildSchedule(when: 'now' | 'later', localValue: string, timeZon
 export function recordStatusKey(status: string | undefined): string {
   if (status === 'scheduled') return '已排期'
   if (status === 'cancelled') return '已取消'
+  if (status === 'partial' || status === 'partial_failed') return 'publish.calendar.status_partial'
   if (status === 'failed' || status === 'not_found') return '发布失败'
   if (status === 'completed') return '已发出'
   return '处理中'
@@ -219,7 +227,7 @@ export function planWeek(clips: WeekClip[], records: WeekRecord[], now: Date): W
 
 export function recordTone(status: string | undefined): 'ok' | 'error' | 'accent' | 'muted' {
   if (status === 'completed') return 'ok'
-  if (status === 'failed' || status === 'not_found') return 'error'
+  if (status === 'failed' || status === 'not_found' || status === 'partial' || status === 'partial_failed') return 'error'
   if (status === 'cancelled') return 'muted'
   return 'accent'
 }

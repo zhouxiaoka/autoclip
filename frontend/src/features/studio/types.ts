@@ -33,7 +33,7 @@ export interface FramingStatus { status: 'installed' | 'not_installed' | 'instal
 export interface AutoFrameResult { window_fraction: number; scenes: { id: string; crop_x: number | null; crop_track: CropPoint[] | null; faces: number; samples: number; shots: number; fit_shots: number; switches: number }[] }
 export type FrameMode = 'crop' | 'fit'
 /** One shot of a scene: from `start` (seconds into the scene) until the next point. `fit` shows the whole frame. `ease` is how long the pan into this crop takes; 0 is a cut. */
-export interface CropPoint { start: number; crop_x: number; mode?: FrameMode; ease?: number }
+export interface CropPoint { start: number; crop_x: number; mode?: FrameMode; ease?: number; face_band?: [number, number] | null; clear_y?: [number, number] | null }
 export interface Scene { framing_source?: 'auto' | 'manual' | null; framing_adjusted?: boolean; role?: 'main' | 'hook' | null; id: string; label: string; start: number; end: number; evidence: string; crop_x?: number | null; crop_track?: CropPoint[] | null }
 /** Index of the track point covering `time` (absolute seconds), or -1 without a track. */
 export function shotIndexAt(scene: Scene | undefined, time: number): number {
@@ -72,6 +72,7 @@ export function patchShot(scene: Scene, time: number, changes: Partial<CropPoint
     if (i !== index) return p
     const next = { ...p, ...changes }
     if ('crop_x' in changes && changes.crop_x !== p.crop_x) next.ease = 0
+    if ('crop_x' in changes || 'mode' in changes) { delete next.face_band; delete next.clear_y }
     return next
   }) }
 }
@@ -124,6 +125,7 @@ export interface HookPackage {
   highlights: HookHighlight[]
 }
 export interface Draft {
+  remix_limit_seconds?: 15 | 30 | 60 | null
   id: string; title: string; hook: string; scenes: Scene[]; language: Language
   aspect: 'original' | 'portrait' | 'landscape'; layout: 'fit' | 'crop' | 'blur' | 'window'
   crop_x?: number; title_style?: 'plain' | 'impact' | 'card' | 'comic' | 'neon' | 'arena' | 'editorial' | 'pixel' | 'frosted'

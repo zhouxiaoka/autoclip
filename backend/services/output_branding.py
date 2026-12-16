@@ -214,6 +214,9 @@ def _ffmpeg(cmd: list[str], timeout: float, **kwargs) -> subprocess.CompletedPro
     check and spawn share ``project_cancellation``'s lock with ``begin_shutdown``.
     """
     from backend.core import project_cancellation
+    if kwargs.get('text'):
+        kwargs.setdefault('encoding', 'utf-8')
+        kwargs.setdefault('errors', 'replace')
     return project_cancellation.run(cmd, check=True, capture_output=True, timeout=timeout, **kwargs)
 
 

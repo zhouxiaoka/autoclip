@@ -11,6 +11,8 @@ import { browserCookieRecovery, stageBrowserCookieRecovery } from './browserCook
 import { diagnoseInsteadOfRetry, pageFailureAction, presentedFailure, RECHARGE_LABEL, receiptFailureInfo } from './failureAction'
 import { countPreservedResults, presentFailure, resolveFailureCause } from './failurePresentation'
 import { openExternalLink } from '../../utils/externalLinks'
+import { trackSponsorLinkOpened } from '../../analytics/events'
+import { hasTrackingParam } from '../../analytics/trackingUrl'
 import DiagnosePanel from './DiagnosePanel'
 import SwitchModelDialog from './SwitchModelDialog'
 import { listSwitchModelOptions, usableConnectionCount } from './switchModelOptions'
@@ -27,6 +29,7 @@ import PlanEditDialog from './PlanEditDialog'
 import PlanSummary from './PlanSummary'
 import DraftResultCard from './DraftResultCard'
 import OutputVariantCard from './OutputVariantCard'
+import BatchScheduleDrawer from '../publish/BatchScheduleDrawer'
 import { platformLabel } from './platformLabel'
 import { flagAssigned, flagEnabled } from '../../analytics/flags'
 import { trackLegacyEntry } from '../../analytics/studio'
@@ -109,6 +112,7 @@ export default function StudioResults({ project, onReload }: { project: Project;
   const {workspace,error,loading,loaded,refresh} = useWorkspace(project.id)
   const [remaking, setRemaking] = useState<{ platforms?: string[] } | null>(null)
   const [history, setHistory] = useState(false)
+  const [batchOpen, setBatchOpen] = useState(false)
   const [busy,setBusy] = useState('')
   const busyRef = useRef('')
   const [actionError,setActionError] = useState('')
@@ -307,13 +311,27 @@ export default function StudioResults({ project, onReload }: { project: Project;
   const detailView = resumeAfterSettings && presented.primary && (presented.primary.id === 'settings' || presented.primary.id === 'quota_check' || presented.primary.id === 'install_transcription')
     ? { ...presented, primary: { id: 'retry_production' as const, label: '重试制作' } }
     : presented
-  const failureInfo = { ...resolvedCause, error: resolvedCause.error || workspace.analysis?.error }
+  const activeAnalysisConnection = aiSettings?.connections?.find(c => c.id === aiSettings?.analysis?.connection_id)
+  const genHost = (workspace.generation as { base_url_host?: string } | undefined)?.base_url_host
+  const analysisHost = (workspace.analysis as { base_url_host?: string } | undefined)?.base_url_host
+  const failureInfo = {
+    ...resolvedCause,
+    error: resolvedCause.error || workspace.analysis?.error,
+    base_url_host: genHost || analysisHost || activeAnalysisConnection?.base_url || null,
+  }
   const failureBilling = presentedFailure(failureInfo, detailView.reason).billing
   const rawFailureAction = pageFailureAction(failureInfo)
   const rechargeUrl = preservedCount === 0 && detailView.primary?.id === 'quota_check' && rawFailureAction.kind === 'recharge' && /^https?:\/\//i.test(rawFailureAction.destination || '')
     ? (rawFailureAction.destination as string)
     : ''
-  const rechargeLabel = rawFailureAction.kind === 'recharge' ? (rawFailureAction.label || RECHARGE_LABEL) : RECHARGE_LABEL
+  const rechargeLabel = (() => {
+    if (rawFailureAction.kind === 'recharge' && rawFailureAction.sponsor && rawFailureAction.displayName) {
+      const translated = t('quota.recharge_provider', { name: rawFailureAction.displayName })
+      return translated === 'quota.recharge_provider' ? (rawFailureAction.label || RECHARGE_LABEL) : translated
+    }
+    return t(rawFailureAction.kind === 'recharge' ? (rawFailureAction.label || RECHARGE_LABEL) : RECHARGE_LABEL)
+  })()
+  const showSponsorRechargeHint = Boolean(rechargeUrl && rawFailureAction.kind === 'recharge' && rawFailureAction.sponsor)
   const isRetryPrimary = preservedCount === 0 && (detailView.primary?.id === 'retry' || detailView.primary?.id === 'retry_production')
   const resumePoint = isRetryPrimary && workspace.resume_point?.point && workspace.resume_point.point !== 'none'
     ? workspace.resume_point
@@ -374,6 +392,7 @@ export default function StudioResults({ project, onReload }: { project: Project;
     {automatic && workspace.generation?.skipped?.map(item=><p key={item.strategy_id} className="studio-output-hint">{t('未生成 {{platform}}：{{reason}}', { platform: platformLabel(item.strategy_id), reason: t(item.reason) })}</p>)}
     {!(workspace.analysis?.status==='awaiting_confirmation' && !variants.length && !workspace.drafts.length && !project.clips?.length && !project.collections?.length) && <Section title={t("剪辑与成片")} count={project.clipsIncomplete && !automatic && !showDraftList ? undefined : resultCount} description={[REPLAY_SOURCE_LABELS[workspace.import_source || (workspace.material_origin === 'obs' ? 'obs' : '')], automatic ? ((incompletePackaging || shortHighlightsOnly || (workspace.generation?.status === 'completed' && (workspace.generation?.not_redone_failed_count ?? 0) > 0)) ? generationDescription : undefined) : showDraftList ? (sourceDuration != null ? t('原素材 {{duration}}', { duration: fmtDuration(sourceDuration) }) : undefined) : undefined].filter(Boolean).join(' · ') || undefined} right={<div className="studio-actions">
         {automatic && workspace.plan?.content_type === 'gameplay' && <GameplayReview key={project.id} projectId={project.id} variants={variants} drafts={workspace.drafts} />}
+        {variants.some(v => v.status === 'completed' && v.render_job_id) && <Btn size="sm" onClick={() => setBatchOpen(true)}>{t('publish.batch.open_btn')}</Btn>}
         {canRemake && <Btn size="sm" disabled={loading || workspace.analysis?.status === 'running'} onClick={() => openRemake(alreadyPlatforms.length ? alreadyPlatforms : [morePlatformId])}>{t('重做')}</Btn>}
         {!automatic && completedExportCount > 0 && <Btn size="sm" onClick={()=>setHistory(true)}>{t("导出记录")} <span className="ac-mono">{completedExportCount}</span></Btn>}</div>}>
       {progress && <div className="ac-empty studio-processing ac-results-mist">
@@ -401,6 +420,7 @@ export default function StudioResults({ project, onReload }: { project: Project;
         <p className="ac-failure-reason">{detailView.step ? <>{t(detailView.step)}：{t(detailView.reason)}</> : t(detailView.reason)}</p>
         <p className="ac-failure-outcome">{t(detailView.outcome, { count: preservedCount })}</p>
         {failureBilling && <p className="studio-billing">{t(failureBilling)}</p>}
+        {showSponsorRechargeHint && <p className="ac-note ac-note--warn" data-testid="quota-recharge-resume-hint">{t('quota.recharge_resume_hint')}</p>}
         <div className="studio-actions">
           {escalateDiagnose && <Btn variant="cta" disabled={!!busy} onClick={() => setDiagnoseOpen(true)}>{t('看看哪里不对')}</Btn>}
           {detailView.primary && <Btn variant={escalateDiagnose ? undefined : 'cta'} disabled={!!busy} loading={busy==='retry-analysis'} onClick={() => {
@@ -413,7 +433,17 @@ export default function StudioResults({ project, onReload }: { project: Project;
             if (action.id === 'switch_model') { setSwitchOpen(true); return }
             void act('retry-analysis', async () => { await studioApi.retry(project.id, { retry_kind: 'same' }) })
           }}>{t(resumePoint?.label || detailView.primary.label)}</Btn>}
-          {rechargeUrl && <Btn disabled={!!busy} onClick={() => void openExternalLink(rechargeUrl)}>{t(rechargeLabel)}</Btn>}
+          {rechargeUrl && <Btn disabled={!!busy} data-testid="studio-quota-recharge-btn" onClick={() => {
+            if (rawFailureAction.kind === 'recharge') {
+              trackSponsorLinkOpened({
+                sponsor: rawFailureAction.provider,
+                target: 'register',
+                placement: 'settings_model',
+                has_tracking_param: hasTrackingParam(rechargeUrl),
+              })
+            }
+            void openExternalLink(rechargeUrl)
+          }}>{rechargeLabel}</Btn>}
           {canResumeFailedVariants && detailView.primary?.id === 'view_results' && <Btn variant="cta" disabled={!!busy} loading={busy === 'retry-failed-variants'} onClick={() => void act('retry-failed-variants', async () => { await studioApi.retryFailedVariants(project.id) })}>{t('继续渲染未完成版本')}</Btn>}
           {resumePoint && <Btn disabled={!!busy} loading={busy==='retry-fresh'} onClick={() => void act('retry-fresh', async () => { await studioApi.retry(project.id, { retry_kind: 'same', fresh: true }) }, { fresh: true })}>{t('从头重做')}</Btn>}
         </div>
@@ -441,9 +471,10 @@ export default function StudioResults({ project, onReload }: { project: Project;
     {actionError&&<p className="studio-error" role="alert">{actionError}</p>}
     {((!automatic && !(variants.length || workspace.drafts.length)) || (automatic && (variants.length === 0 || shortHighlightsOnly) && workspace.events.length > 0)) && (sourceCount > 0 || workspace.analysis?.coverage) && <details className="studio-details studio-source-details" open={workspace.events.length > 0}><summary>{visual ? t('高光片段') : t('来源片段')} <span className="ac-mono">{sourceCount}</span></summary>
       {workspace.analysis?.coverage && <p className="studio-muted">{workspace.analysis.coverage.note}</p>}
-      {workspace.events.map(e=><div className="studio-source-row" key={e.id}><div><b>{e.label}</b><p className="studio-muted">{t('{{start}}–{{end}} 秒', { start: e.start.toFixed(1), end: e.end.toFixed(1) })} · {e.evidence}</p></div><div className="studio-actions"><Btn size="sm" onClick={()=>setPreview(e)}>{t("查看原片")}</Btn><Btn size="sm" disabled={!!busy} loading={busy===e.id} onClick={()=>act(e.id,async()=>{const d=await studioApi.eventDraft(project.id,e.id);navigate(`/project/${project.id}/studio/${d.id}`)})}>{t("用于新成片")}</Btn></div></div>)}
+      {workspace.events.map(e=><div className="studio-source-row" key={e.id}><div><b>{e.label}</b><p className="studio-muted">{t('{{start}}–{{end}} 秒', { start: (Number.isFinite(e.start) ? e.start : 0).toFixed(1), end: (Number.isFinite(e.end) ? e.end : 0).toFixed(1) })} · {e.evidence}</p></div><div className="studio-actions"><Btn size="sm" onClick={()=>setPreview(e)}>{t("查看原片")}</Btn><Btn size="sm" disabled={!!busy} loading={busy===e.id} onClick={()=>act(e.id,async()=>{const d=await studioApi.eventDraft(project.id,e.id);navigate(`/project/${project.id}/studio/${d.id}`)})}>{t("用于新成片")}</Btn></div></div>)}
     </details>}
     <ExportHistory projectId={project.id} jobs={workspace.jobs} variants={workspace.output_variants} open={history} onClose={()=>setHistory(false)}/>
+    {batchOpen && <BatchScheduleDrawer open={batchOpen} onClose={() => setBatchOpen(false)} projectId={project.id} variants={variants} drafts={workspace.drafts} jobs={workspace.jobs} />}
     <Dialog open={!!preview} title={preview?.label||t("原片")} onClose={()=>setPreview(null)}>{preview&&<video key={preview.id} controls preload="metadata" className="studio-source-video" src={`${studioApi.source(project.id)}#t=${preview.start},${preview.end}`}/>}<p className="studio-muted">{preview?.evidence}</p></Dialog>
     <Dialog open={!!exporting} title={t("导出成片")} onClose={()=>!busy&&setExporting(null)} description={t("按当前草稿设置渲染，完成后在导出记录下载。")} footer={<div className="studio-actions"><Btn disabled={!!busy} onClick={()=>setExporting(null)}>{t("关闭")}</Btn><Btn variant="cta" disabled={!!busy} loading={busy==='export'} onClick={()=>exporting&&act('export',async()=>{await studioApi.export(project.id,exporting.id,exporting.revision, exporting);setExporting(null);setHistory(true)})}>{t("确认导出")}</Btn></div>}><p>{exporting?.title}</p><p className="studio-muted">{exporting?.aspect==='portrait'?t("9:16 竖屏"):exporting?.aspect==='landscape'?t("16:9 横屏"):t("原画幅")} · MP4 · 30 fps</p>{actionError&&<p className="studio-error">{actionError}</p>}</Dialog>
     <DiagnosePanel open={diagnoseOpen} onClose={() => setDiagnoseOpen(false)} info={{ ...resolvedCause, error: resolvedCause.error || workspace.analysis?.error }} reason={detailView.reason} onSettings={destination => navigate(settingsReturnUrl(destination, project.id))} />

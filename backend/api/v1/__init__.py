@@ -10,6 +10,7 @@ from .files import router as files_router
 from .health import router as health_router
 from .projects import router as projects_router
 from .publish import router as publish_router
+from .publish_records import router as publish_records_router
 from .settings import router as settings_router
 from .simple_progress import router as simple_progress_router
 from .speech_recognition import router as speech_recognition_router
@@ -30,6 +31,7 @@ api_router.include_router(speech_recognition_router, tags=["speech-recognition"]
 api_router.include_router(simple_progress_router, tags=["simple-progress"])
 api_router.include_router(settings_router, tags=["settings"])
 api_router.include_router(publish_router, tags=["publish"])
+api_router.include_router(publish_records_router, tags=["publish"])
 api_router.include_router(studio_router, prefix="/studio", tags=["studio"])
 api_router.include_router(example_project_router, tags=["example-project"])
 api_router.include_router(diagnostics_router, tags=["diagnostics"])

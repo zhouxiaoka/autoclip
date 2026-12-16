@@ -65,7 +65,7 @@ def test_attached_srt_keeps_the_original_error(visual, monkeypatch):
 def test_vision_model_errors_are_not_relabelled(visual, monkeypatch):
     from backend.services.studio.intelligence import VisionRequestError
     jobs, video, plan, _ = visual
-    _analyze_raises(monkeypatch, jobs, VisionRequestError('timeout', '视觉模型响应超时'))
+    _analyze_raises(monkeypatch, jobs, VisionRequestError('authentication', 'API Key 无效', http_status=401))
     monkeypatch.setattr(media_precheck, 'has_audio', lambda v: False)
     with pytest.raises(VisionRequestError):
         jobs._content_drafts('p', plan, video)
@@ -76,4 +76,4 @@ def test_silent_source_with_usable_visual_result_still_succeeds(visual, monkeypa
     monkeypatch.setattr(jobs, 'analyze', lambda video, prefs: ([], {'duration': 45.0}))
     monkeypatch.setattr(media_precheck, 'has_audio', lambda v: pytest.fail('only probed on failure'))
     drafts, events, coverage = jobs._content_drafts('p', plan, video)
-    assert calls == ['drafts'] and events == [] and coverage == {'duration': 45.0}
+    assert calls == ['drafts'] and events == [] and coverage['duration'] == 45.0 and drafts

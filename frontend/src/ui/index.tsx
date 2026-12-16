@@ -231,7 +231,11 @@ export const Dialog: React.FC<{
       const dialogs = document.querySelectorAll('.ac-dialog[aria-modal="true"]')
       if (dialogs[dialogs.length - 1] !== dialogRef.current) return
       const dropdownOpen = !!document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
-      if (e.key === 'Escape' && !dropdownOpen) closeRef.current()
+      if (e.key === 'Escape' && !dropdownOpen) {
+        e.stopImmediatePropagation?.()
+        e.stopPropagation?.()
+        closeRef.current()
+      }
       if (e.key !== 'Tab' || dropdownOpen) return
       const controls = focusable()
       const first = controls[0]

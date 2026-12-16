@@ -82,6 +82,8 @@ class PublishBody(BasePublishBody):
     platforms: list[str] = Field(..., description="tiktok / instagram / youtube / facebook / linkedin / x / threads / pinterest / bluesky …")
     user: str | None = Field(None, description="Upload-Post profile；不填用配置里的默认值")
     preset: str | None = Field(None, description="发布导出预设；不填按平台自动选（竖屏平台 shorts，否则 original）")
+    visibility: str | None = Field(None, description="private 仅自己 / public 公开")
+    privacy: str | None = Field(None, description="visibility 别名（private / public）")
     extra: dict[str, Any] = Field(default_factory=dict, description="平台专属字段透传，如 privacy_level、privacyStatus、facebook_page_id、pinterest_board_id")
 
 
@@ -232,6 +234,12 @@ async def start_upload_post_publish(project_id: str, clip_id: str, body: Publish
         platforms = up.normalize_platforms(body.platforms)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    resolved_visibility = body.visibility or body.privacy
+    try:
+        up.validate_privacy_targets(platforms, visibility=resolved_visibility, extra=body.extra)
+    except up.UploadPostError as e:
+        detail = e.payload if isinstance(e.payload, dict) and e.payload.get("code") else str(e)
+        raise HTTPException(status_code=e.status_code or 400, detail=detail)
     _validate_preset(body.preset)
     cfg = up.load_config()
     if not cfg.configured:
@@ -241,7 +249,7 @@ async def start_upload_post_publish(project_id: str, clip_id: str, body: Publish
     return up.start_publish(up.PublishRequest(
         project_id=project_id, clip_id=clip_id, platforms=platforms, user=body.user, preset=body.preset, output_variant_id=body.output_variant_id,
         title=body.title, description=body.description, subtitles=body.subtitles, title_card=body.title_card,
-        scheduled_date=body.scheduled_date, timezone=body.timezone, extra=body.extra,
+        scheduled_date=body.scheduled_date, timezone=body.timezone, visibility=resolved_visibility, extra=body.extra,
     ))
 
 

@@ -21,7 +21,7 @@
     "ffmpeg",
     "agent-skills"
   ],
-  "icon": "./mcpb/icon.png",
+  "icon": "./packaging/mcpb/icon.png",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json"
 }

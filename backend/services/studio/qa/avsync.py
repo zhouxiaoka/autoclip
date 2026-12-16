@@ -86,7 +86,11 @@ def _lag_ms(output_pcm: bytes, source_pcm: bytes, margin_s: float) -> float | No
 
     None means the signal is silent or the correlation is too weak to trust.
     """
-    import numpy as np
+    from backend.core.optional_deps import safe_import_optional
+
+    np = safe_import_optional("numpy", reason="qa_avsync_lag")
+    if np is None:
+        return None
     out = np.frombuffer(output_pcm, dtype='<f4').astype(np.float64)
     src = np.frombuffer(source_pcm, dtype='<f4').astype(np.float64)
     if out.size < RATE // 2 or src.size <= out.size:

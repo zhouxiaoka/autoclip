@@ -192,6 +192,13 @@ test('PublishKit copy button uses tactile in-button confirmation with zero toast
     const PublishKit = loadTs(path.join(SRC_DIR, 'features/studio/PublishKit.tsx'), {
       __globals: { window: dom.win, document: dom.document },
       react: { ...React, default: React },
+      antd: {
+        Select: ({ value, onChange, options = [], ...rest }) => React.createElement(
+          'select',
+          { value, onChange: e => onChange?.(e.target.value), 'aria-label': rest['aria-label'] },
+          options.map(o => React.createElement('option', { key: o.value, value: o.value }, o.label)),
+        ),
+      },
       '../../ui/toast': { acToast: acToastMock },
       '../../i18n': { default: { language: 'zh' }, t: (k) => (k === 'studio.workbench.transcript_copied' ? '已复制' : k) },
       '../../ui': dom.ui,
@@ -223,7 +230,9 @@ test('PublishKit copy button uses tactile in-button confirmation with zero toast
       }))
     })
 
-    const copyBtn = Array.from(dom.container.querySelectorAll('button')).find((b) => b.textContent.includes('复制发布文案'))
+    const copyBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('publish.composer.copy_btn') || b.textContent.includes('复制发布文案'),
+    )
     assert.ok(copyBtn, 'expected copy button')
 
     await React.act(async () => {

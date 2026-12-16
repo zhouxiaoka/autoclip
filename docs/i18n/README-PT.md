@@ -22,6 +22,7 @@ O app é grátis; modelos cloud cobram por uso. Ajuste no editor quando precisar
   <a href="https://autoclip.tv/en/"><img src="../../docs/images/download-button.svg" alt="Download AutoClip" width="248" height="55"></a>&nbsp;&nbsp;
   <a href="https://trendshift.io/repositories/25801"><img src="https://trendshift.io/api/badge/repositories/25801" alt="AutoClip — GitHub Trending" width="250" height="55"></a>
 </p>
+<p><sub>macOS (Homebrew): <code>brew install --cask autoclip</code></sub></p>
 <!-- hero-cta:end -->
 
 **[Site](https://autoclip.tv/en/)** · **[Documentação](https://docs.autoclip.tv/pt/introduction)** · **[Baixar desktop](https://github.com/zhouxiaoka/autoclip/releases/latest)** · [Casos](https://autoclip.tv/en/cases/) · [Pesquisa](../research/2026-10-what-drives-views/article-en.md) · [Início rápido](#início-rápido) · [Documentação](#documentação) · [Problema](https://github.com/zhouxiaoka/autoclip/issues/new/choose)
@@ -43,7 +44,7 @@ O app é grátis; modelos cloud cobram por uso. Ajuste no editor quando precisar
 
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
-**[A versão mais recente](https://github.com/zhouxiaoka/autoclip/releases/latest)** é a que `autoclip --version` mostra, com desktop, CLI e MCP atualizados. Veja o [changelog](../../CHANGELOG.md) para produção automática, paginação de legendas, enquadramento e fila de vídeos longos. Atualize instalações antigas.
+**[A versão mais recente](https://github.com/zhouxiaoka/autoclip/releases/latest)** é a que `autoclip --version` mostra, com desktop, CLI e MCP atualizados. Veja o [changelog](../CHANGELOG.md) para produção automática, paginação de legendas, enquadramento e fila de vídeos longos. Atualize instalações antigas.
 
 ## Cortes reais
 
@@ -229,7 +230,7 @@ Corte e render ficam no computador. Análise cloud envia legendas e texto releva
 3. **Link e plataforma.** Comece com entrevista ou podcast legendado e escolha layout vertical. Sem legendas, prepare Whisper / SenseVoice ou configure transcrição cloud nas configurações.
 4. **Revise e salve.** Confira legendas, quadro e conteúdo, depois baixe o kit ou conecte uma conta para postar. Gere alternativas quando precisar de mais clipes.
 
-Intel Mac / Linux podem usar Docker ou CLI. O **macOS (Apple Silicon)** é assinado com Apple Developer ID e notarizado pela Apple — arraste para Aplicativos e dê duplo clique para abrir diretamente. O instalador **Windows x64** ainda não tem assinatura digital ([#119](https://github.com/zhouxiaoka/autoclip/issues/119)), então o Windows SmartScreen (**Mais informações → Executar assim mesmo**) ou antivírus podem exibir alertas; cada pacote é compilado publicamente no GitHub Actions (`Desktop Build`) e traz `build-provenance.json` para verificar o SHA-256 (veja a [política de assinatura](../../CODE_SIGNING.md)). Veja o [guia de instalação](../USER_INSTALLATION_GUIDE.en.md) e a [Release mais recente](https://github.com/zhouxiaoka/autoclip/releases/latest) para requisitos, primeira abertura e escopo de validação.
+Intel Mac / Linux podem usar Docker ou CLI. O **macOS (Apple Silicon)** é assinado com Apple Developer ID e notarizado pela Apple — arraste para Aplicativos e dê duplo clique para abrir diretamente. O instalador **Windows x64** ainda não tem assinatura digital ([#119](https://github.com/zhouxiaoka/autoclip/issues/119)), então o Windows SmartScreen (**Mais informações → Executar assim mesmo**) ou antivírus podem exibir alertas; cada pacote é compilado publicamente no GitHub Actions (`Desktop Build`) e traz `build-provenance.json` para verificar o SHA-256 (veja a [política de assinatura](../CODE_SIGNING.md)). Veja o [guia de instalação](../USER_INSTALLATION_GUIDE.en.md) e a [Release mais recente](https://github.com/zhouxiaoka/autoclip/releases/latest) para requisitos, primeira abertura e escopo de validação.
 
 [Guia de instalação](../USER_INSTALLATION_GUIDE.en.md) · [Problemas](../FAQ.en.md)
 
@@ -421,9 +422,9 @@ Confira transcrição, modelo, FFmpeg, disco e regras da plataforma. YouTube lon
 | Instalar e primeiros cortes | [Instalação](../USER_INSTALLATION_GUIDE.en.md) |
 | Hospedar e automatizar | [Docker](../DOCKER.en.md) · [CLI / MCP](../CLI_AND_MCP.md) (chinês) · [Agent skill](../../skills/autoclip/SKILL.md) (chinês) · [OpenCode](../OPENCODE.en.md) |
 | Modelos e falhas | [Modelos](../MULTI_LLM_PROVIDER_GUIDE.md) (chinês) · [FAQ](../FAQ.en.md) |
-| Versões, roteiro, privacidade | [Changelog](../../CHANGELOG.md) · [Roteiro](../ROADMAP.md) (chinês) · [Quadro](../COMMUNITY_BOARD.md) (chinês) · [Privacidade](../PRIVACY.en.md) |
+| Versões, roteiro, privacidade | [Changelog](../CHANGELOG.md) · [Roteiro](../ROADMAP.md) (chinês) · [Quadro](../COMMUNITY_BOARD.md) (chinês) · [Privacidade](../PRIVACY.en.md) |
 | Pesquisa | [Nota de pesquisa nº 1](../research/2026-10-what-drives-views/article-en.md) · [中文](../research/2026-10-what-drives-views/article-zh.md) |
-| Contribuir e traduzir | [Contribuir](../../CONTRIBUTING.md) (chinês) · [Traduções](../i18n.md) (chinês) |
+| Contribuir e traduzir | [Contribuir](../../.github/CONTRIBUTING.md) (chinês) · [Traduções](../i18n.md) (chinês) |
 
 ## Contribuir
 

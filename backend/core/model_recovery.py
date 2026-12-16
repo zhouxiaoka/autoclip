@@ -23,7 +23,7 @@ _remembered: dict[tuple[str, str, str, str, str], str] = {}
 _notices: dict[tuple[str, str, str, str, str], dict[str, str]] = {}
 # Successful account lists, 60s. A timeout is not stored.
 _LIST_TTL_S = 60.0
-_lists: dict[tuple[str, str, str], tuple[float, object]] = {}
+_lists: dict[tuple[str, str], tuple[float, object]] = {}
 
 
 def clear_remembered_models() -> None:
@@ -104,7 +104,6 @@ def _cached_account_list(*, base_url: str, api_key: str, provider: str, http, ex
     from backend.core.provider_model_fetch import list_account_models
 
     key = (
-        (provider or "compatible").strip().lower(),
         _endpoint_scope(base_url),
         _digest(api_key, extra_headers),
     )
@@ -256,3 +255,96 @@ def resolve_available_model(
         sanitize_model(alt) or "model",
     )
     return alt
+
+
+def model_substitution_permitted(model_source: Optional[str] = None, *, default: bool = True) -> bool:
+    """True when automatic 404 model substitution is allowed (never overrides explicit user lock)."""
+    if str(model_source or "").strip().lower() == "user":
+        return False
+    from backend.core.llm_degrade import model_substitution_allowed
+
+    return model_substitution_allowed(default=default)
+
+
+def preset_analysis_hints(
+    provider: str,
+    *,
+    exclude: Sequence[str] = (),
+    limit: int = 3,
+) -> tuple[str, ...]:
+    """Ordered static analysis hints from ``provider_presets.json`` (never hardcoded in providers).
+
+    Combines ``candidates.analysis`` followed by ``catalog`` entries, excluding image/non-chat
+    families and any model ids already attempted.
+    """
+    from backend.core import provider_presets
+    from backend.core.model_catalog import is_image_model, is_non_chat_family
+
+    slug = (provider or "").strip().lower()
+    if not slug:
+        return ()
+    excluded = {str(m or "").removeprefix("models/").strip().lower() for m in exclude if m}
+    raw_pool: list[str] = list(provider_presets.candidates_for(slug, "analysis"))
+    preset = provider_presets.get_provider(slug)
+    if preset is not None:
+        if preset.default_model:
+            raw_pool.append(preset.default_model)
+        if preset.catalog:
+            raw_pool.extend(preset.catalog)
+    ordered: list[str] = []
+    seen: set[str] = set()
+    for name in raw_pool:
+        cleaned = (name or "").strip()
+        bare = cleaned.removeprefix("models/").strip().lower()
+        if not cleaned or bare in excluded or bare in seen:
+            continue
+        if is_image_model(cleaned) or is_non_chat_family(cleaned):
+            continue
+        seen.add(bare)
+        ordered.append(cleaned)
+        if limit > 0 and len(ordered) >= limit:
+            break
+    return tuple(ordered)
+
+
+def resolve_404_substitute(
+    *,
+    provider: str,
+    base_url: str,
+    api_key: str,
+    failed_model: str,
+    exclude: Sequence[str] = (),
+    purpose: str = "analysis",
+    model_source: Optional[str] = None,
+    extra_headers=None,
+    http=None,
+    allow_preset_hint: bool = False,
+) -> Optional[str]:
+    """Unified 404 model_not_found recovery entry point for all LLM providers.
+
+    Policy:
+      1. Strictly respects ``model_source == 'user'`` lock and ``llm_degrade`` policy.
+      2. Queries the account's live ``/models`` endpoint first (source of truth, 60s cached).
+      3. Only when live ``/models`` is unavailable AND ``allow_preset_hint=True``, falls back
+         to the first non-excluded preset hint from ``provider_presets.json``.
+    """
+    if not model_substitution_permitted(model_source):
+        return None
+    resolver = resolve_available_model if purpose == "vision" else resolve_available_analysis_model
+    live_alt = resolver(
+        base_url=base_url,
+        api_key=api_key,
+        provider=provider,
+        failed_model=failed_model,
+        exclude=exclude,
+        http=http,
+        extra_headers=extra_headers,
+    )
+    if live_alt:
+        return live_alt
+    if allow_preset_hint and purpose != "vision":
+        hints = preset_analysis_hints(provider, exclude=(*(exclude or ()), failed_model), limit=1)
+        if hints:
+            return hints[0]
+    return None
+

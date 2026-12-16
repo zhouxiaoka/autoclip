@@ -4,6 +4,27 @@
   "issued_at": "2026-10-14T00:00:00Z",
   "notes": "Single product catalog for AutoClip 1.5.7. Existing AutoClip defaults are preserved. International endpoints follow public docs and the MIT-licensed @earendil-works/pi-ai 0.99.2 catalog (Copyright Earendil Works / Mario Zechner); this is a compiled snapshot, not a verbatim dump. Domestic and sponsor rows are first-party. Trademarked names identify the vendor only.",
   "local_context_hint": "本机或局域网模型：长视频请把上下文长度调到 16384 以上，否则字幕会被截断。",
+  "sponsor_policy": {
+    "bundled_active": [
+      "apimart"
+    ],
+    "bundled_default": "apimart",
+    "trusted_register_hosts": {
+      "apimart": "go.apimart.ai",
+      "api88": "88api.ai",
+      "infistar": "www.infistar.cc",
+      "cometapi": "www.cometapi.com",
+      "novita": "novita.ai"
+    },
+    "notice_provider_ids": [
+      "api88",
+      "infistar",
+      "apimart",
+      "cometapi",
+      "novita",
+      "poyo"
+    ]
+  },
   "aliases": {
     "88api": "api88",
     "88api.ai": "api88",
@@ -77,7 +98,7 @@
         "guide_url": "https://docs.apimart.ai/en/quickstart",
         "offer": "获取 API Key",
         "description": "在 APIMart 创建密钥后粘贴到这里即可，接口地址已预设。",
-        "topup_url": "https://www.apimart.ai/"
+        "topup_url": "https://go.apimart.ai/tw-autoclip"
       },
       "kind": "preset",
       "candidates": {
@@ -339,7 +360,6 @@
         "video"
       ],
       "docs_url": "https://poyo.ai/",
-      "referral": "https://poyo.ai/?affiliate_code=christ520482&open_signup=1",
       "locked": true,
       "default_model": "",
       "catalog": [],
@@ -351,6 +371,7 @@
       "hint": "PoYo AI 聚合网关。一个 Key 调用语言、图像和视频模型，接口地址已预设。",
       "cloud_hint": "PoYo AI 聚合网关。一个 Key 调用语言、图像和视频模型，接口地址已预设。",
       "kind": "preset",
+      "delisted": true,
       "candidates": {
         "analysis": [
           "deepseek-chat",
@@ -724,16 +745,16 @@
       "protocol": "google-generative-ai",
       "base_url": "https://generativelanguage.googleapis.com/v1beta",
       "docs_url": "https://aistudio.google.com/apikey",
-      "default_model": "gemini-2.5-flash",
+      "default_model": "gemini-3.8-flash",
       "catalog": [
-        "gemini-2.5-flash",
         "gemini-3.8-flash",
         "gemini-3.7-flash",
         "gemini-3.6-flash",
         "gemini-3.5-flash",
         "gemini-3.5-flash-lite",
         "gemini-3.1-pro-preview",
-        "gemini-3-flash-preview"
+        "gemini-3-flash-preview",
+        "gemini-2.5-flash"
       ],
       "legacy_ui": true,
       "api_key_setting": "gemini_api_key",

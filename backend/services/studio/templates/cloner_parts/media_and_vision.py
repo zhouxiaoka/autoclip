@@ -90,8 +90,8 @@ def extract_reference_frames(video_path: Path, out_dir: Path, *, count: int = 6)
             val = float(raw)
             if val > 0.4:
                 dur = min(val, 15.0)
-        except Exception:
-            pass
+        except Exception as exc:
+            cl.logger.debug('ffprobe duration fallback in extract_reference_frames (%s: %s)', type(exc).__name__, exc)
     frames: list[Path] = []
     step = dur / max(1, count + 1)
     for i in range(count):
@@ -162,7 +162,7 @@ def download_reference_url(url: str, out_dir: Path) -> Path:
         download_with_recovery(url, options)
     except Exception as exc:  # noqa: BLE001 - user URL failures are expected user-facing errors
         cl.logger.warning('Reference URL download failed (%s): %s', type(exc).__name__, str(exc)[:200])
-        raise UserFacingError('参考视频链接下载失败，建议先保存到本地后直接拖入 MP4') from None
+        raise UserFacingError('参考视频链接下载失败，建议先保存到本地后直接拖入 MP4', code='download_failed') from None
 
     if target.is_file():
         return target
@@ -172,7 +172,7 @@ def download_reference_url(url: str, out_dir: Path) -> Path:
     )
     if candidate is not None:
         return candidate
-    raise UserFacingError('参考视频链接下载失败，建议先保存到本地后直接拖入 MP4')
+    raise UserFacingError('参考视频链接下载失败，建议先保存到本地后直接拖入 MP4', code='download_failed')
 
 
 def vision_readiness() -> dict[str, Any]:
@@ -184,8 +184,43 @@ def vision_readiness() -> dict[str, Any]:
         model = (eff.get('model') or '').strip()
         ready = bool(pub.get('available') or (eff.get('base_url') and model))
         return {'vision_capable': ready, 'model': model}
-    except Exception:
+    except Exception as exc:
+        _cl().logger.debug('vision_readiness probe failed (%s: %s)', type(exc).__name__, exc)
         return {'vision_capable': False, 'model': ''}
+
+
+def _recover_layers(rows):
+    """Keep independent valid roles when a model misestimates a display metric."""
+    from math import isfinite
+
+    from pydantic import ValidationError
+
+    from .style_document import TextLayer
+
+    result = {}
+    for row in rows[:2]:
+        if not isinstance(row, dict):
+            continue
+        try:
+            layer = TextLayer.model_validate(row)
+        except ValidationError as exc:
+            corrected = dict(row)
+            for error in exc.errors():
+                field = error['loc'][0]
+                value = row.get(field)
+                if field not in ('size', 'weight', 'width_scale', 'track_em', 'stroke_px'):
+                    continue
+                if type(value) not in (int, float) or (isinstance(value, float) and not isfinite(value)):
+                    continue
+                bound = {'greater_than_equal': 'ge', 'less_than_equal': 'le'}.get(error['type'])
+                if bound and (value > 0 or field == 'track_em'):
+                    corrected[field] = error['ctx'][bound]
+            try:
+                layer = TextLayer.model_validate(corrected)
+            except ValidationError:
+                continue
+        result.setdefault(layer.role, layer)
+    return list(result.values())
 
 
 def _safe_validate_blueprint(raw: dict[str, Any] | None):
@@ -200,6 +235,9 @@ def _safe_validate_blueprint(raw: dict[str, Any] | None):
         cl.logger.warning('StyleBlueprint validation failed, salvaging valid fields: %s', exc.error_count())
         salvaged: dict[str, Any] = {}
         for field in cl.StyleBlueprint.model_fields:
+            if field == 'layers' and isinstance(data.get(field), list):
+                salvaged[field] = _recover_layers(data[field])
+                continue
             if field not in data:
                 continue
             try:
@@ -210,47 +248,298 @@ def _safe_validate_blueprint(raw: dict[str, Any] | None):
         return cl.StyleBlueprint.model_validate(salvaged).normalized()
 
 
-def infer_blueprint(
+_TIMING_SHEET_PROMPT = """
+IMPORTANT: Image 6 is ONLY a timing strip of 60 frames at 100 ms intervals from
+the start, read left to right in six rows of ten (0-based indices 0-59, ignore black padding). Do NOT include it in letter_samples.
+Add "rhythm":{"transitions":0,"word_pop_ms":0,"emoji_delay_ms":0,"emoji_pop_ms":0,
+"tilt_delta_deg":0}. Count visible subtitle transitions, ignore scene cuts. Estimate
+typical duration of a single word bouncing in (100-400 ms), delay of emoji relative
+to associated line onset (0-600 ms), duration of its pop (100-400 ms), and initial
+rotation relative to settled text (-8..8 clockwise degrees). Only report effects
+seen repeatedly. Do not infer bounce from changes in word length. Zero if uncertain.
+Inside rhythm add "icons":[{"line":18,"onset":19,"side":"above","height":0.07}].
+Use actual frame indices for line start and first associated emoji. Height as a fraction
+of the video height (exclude padding). One per distinct subtitle change, in time order.
+Only caption-linked emoji, never props, watermarks or background. Omit if none.
+For rhythmic word reveals add "pops":[{"start":12,"settled":14}] to rhythm.
+Only track the SAME word changing size, never a cut or replacement. Examples describe
+schema only. Report an empty array unless actually observed.
+Inside rhythm optionally add "heading_window":[first,last] with inclusive 0-based strip
+indices ONLY for an independent headline matching a title layer. Require a visible
+onset or a clear disappearance followed by at least 4 absent frames, never infer a
+cutoff from the strip ending. Exclude channel marks, scene text and dialogue.
+If the reference repeatedly changes type family WITHIN dialogue, also report
+"focus_font":"serif"|"sans"|"mono" and "focus_frames":[...] in rhythm, using
+distinct 1-based still numbers (1-5) showing that contrasting family on emphasis.
+Also use focus_frames for a repeated weight or italic contrast without family change.
+Report only changed properties: focus_weight (100-900), focus_italic (boolean).
+For a bounce ONLY on emphasized words give focus_pops as start/settled pairs like
+pops, with two distinct observed pulses. Do not double count in pops.
+Only for at least two different lines. Omit if uncertain.
+For a separately timed kicker label use kicker_window under the same constraints
+as heading_window. Never infer it from a dialogue line or copy the source name."""
+
+_HARD_STOP_MODEL_CODES = frozenset({
+    'vision_unsupported',
+    'authentication',
+    'llm_auth_invalid',
+    'llm_not_configured',
+    'insufficient_quota',
+    'permission_denied',
+    'refused',
+})
+
+
+def _is_vision_unsupported_error(exc: Exception) -> bool:
+    code = getattr(exc, 'code', None)
+    if code == 'vision_unsupported':
+        return True
+    from backend.services.studio.intelligence import _VISION_REJECT_400_TOKENS
+
+    msg = str(exc or '').lower()
+    http_status = getattr(exc, 'http_status', None)
+    if http_status == 400 and any(tok in msg for tok in _VISION_REJECT_400_TOKENS):
+        return True
+    return any(tok in msg for tok in (
+        'does not support image',
+        'does not support vision',
+        'not support image',
+        'not support vision',
+        'vision is not supported',
+        '不支持图片',
+        '不支持图像',
+        '不支持视觉',
+        '不支持多模态',
+    ))
+
+
+def _is_hard_stop_model_error(exc: Exception) -> bool:
+    if _is_vision_unsupported_error(exc):
+        return True
+    if getattr(exc, 'http_status', None) in {401, 402, 403}:
+        return True
+    return getattr(exc, 'code', None) in _HARD_STOP_MODEL_CODES
+
+
+def _raise_model_user_error(exc: Exception) -> None:
+    if _is_vision_unsupported_error(exc):
+        raise UserFacingError(
+            '当前配置的模型不支持图片/视觉分析，请切换支持视觉的模型，或改用纯文字描述克隆风格',
+            code='vision_unsupported',
+        ) from exc
+    if isinstance(exc, UserFacingError):
+        raise exc
+    from backend.core.sentry_setup import studio_error_code
+
+    raw_code = getattr(exc, 'code', None)
+    code = raw_code if isinstance(raw_code, str) and raw_code else studio_error_code(exc)
+    if code == 'unexpected':
+        code = 'vision_failed'
+    raise UserFacingError('风格分析模型调用失败，请检查 AI 模型配置后重试', code=code) from exc
+
+
+def _build_blueprint_content(
+    base_prompt: str,
     *,
     frames: list[Path],
-    prompt_hint: str = '',
-    depth_mode: Literal['auto', 'on', 'off'] = 'auto',
-    vision_caller: Callable[..., dict] | None = None,
-):
-    """Call Vision LLM (or text fallback) to extract a structured StyleBlueprint."""
-    cl = _cl()
-    caller = vision_caller
-    if caller is None:
-        from backend.services.studio.intelligence import vision_call
-        caller = vision_call
-
-    content: list[dict[str, Any]] = [{'type': 'text', 'text': cl._BLUEPRINT_PROMPT}]
+    prompt_hint: str,
+    depth_mode: Literal['auto', 'on', 'off'],
+    sheet: bytes | None,
+) -> list[dict[str, Any]]:
+    content: list[dict[str, Any]] = [{'type': 'text', 'text': base_prompt + (_TIMING_SHEET_PROMPT if sheet else '')}]
     if prompt_hint.strip():
         content.append({'type': 'text', 'text': f'User preference: {prompt_hint.strip()}'})
     if depth_mode == 'on':
         content.append({'type': 'text', 'text': 'Set depth_enabled=true (3D text behind speaker).'})
     elif depth_mode == 'off':
         content.append({'type': 'text', 'text': 'Set depth_enabled=false.'})
-    for fp in frames[:6]:
+    for fp in frames[:5 if sheet else 6]:
         b64 = base64.b64encode(fp.read_bytes()).decode('ascii')
         content.append({'type': 'image_url', 'image_url': {'url': f'data:image/jpeg;base64,{b64}'}})
+    if sheet:
+        b64 = base64.b64encode(sheet).decode('ascii')
+        content.append({'type': 'image_url', 'image_url': {'url': f'data:image/jpeg;base64,{b64}'}})
+    return content
 
+
+def infer_blueprint(
+    *,
+    frames: list[Path],
+    reference_video: Path | None = None,
+    prompt_hint: str = '',
+    depth_mode: Literal['auto', 'on', 'off'] = 'auto',
+    vision_caller: Callable[..., dict] | None = None,
+):
+    """Call Vision LLM (or text LLM when no reference frames) to extract a structured StyleBlueprint."""
+    cl = _cl()
+    from .reference_motion import timing_sheet
+
+    sheet = timing_sheet(reference_video) if reference_video and len(frames) >= 6 else None
     raw: dict[str, Any] = {}
-    try:
-        res = caller(content)
-        if isinstance(res, dict):
-            raw = res
-    except Exception as exc:
-        cl.logger.warning('Style cloner vision_call failed, falling back to heuristic blueprint: %s', exc)
-        if not frames and not prompt_hint.strip():
-            raise UserFacingError('模型调用失败，请检查 AI 模型配置后重试') from exc
 
+    if not frames and vision_caller is None:
+        # Prompt-only clone (source_kind='none'): prefer text LLM so text-only models work cleanly.
+        from backend.services.studio import intelligence as intel
+
+        text_parts = [cl._BLUEPRINT_PROMPT]
+        if depth_mode == 'on':
+            text_parts.append('Set depth_enabled=true (3D text behind speaker).')
+        elif depth_mode == 'off':
+            text_parts.append('Set depth_enabled=false.')
+        text_prompt = '\n'.join(text_parts)
+        text_input = prompt_hint.strip() or 'Generate a modern video caption style blueprint.'
+        try:
+            res = intel.text_json(text_prompt, text_input)
+            if isinstance(res, dict):
+                raw = res
+        except Exception as text_exc:
+            if intel.ready():
+                cl.logger.warning('Style cloner text_json failed (%s); falling back to vision_call', text_exc)
+                content = _build_blueprint_content(
+                    cl._BLUEPRINT_PROMPT, frames=[], prompt_hint=prompt_hint, depth_mode=depth_mode, sheet=None,
+                )
+                try:
+                    res = intel.vision_call(content)
+                    if isinstance(res, dict):
+                        raw = res
+                except Exception as vis_exc:
+                    cl.logger.warning('Style cloner vision_call fallback failed: %s', vis_exc)
+                    _raise_model_user_error(vis_exc)
+            else:
+                cl.logger.warning('Style cloner text_json failed: %s', text_exc)
+                _raise_model_user_error(text_exc)
+    else:
+        caller = vision_caller
+        if caller is None:
+            from backend.services.studio.intelligence import vision_call
+            caller = vision_call
+
+        content = _build_blueprint_content(
+            cl._BLUEPRINT_PROMPT, frames=frames, prompt_hint=prompt_hint, depth_mode=depth_mode, sheet=sheet,
+        )
+        try:
+            res = caller(content)
+            if isinstance(res, dict):
+                raw = res
+        except Exception as exc:
+            if sheet is not None and not _is_hard_stop_model_error(exc):
+                cl.logger.warning(
+                    'Style cloner vision_call with timing sheet failed (%s); retrying with stills only', exc,
+                )
+                sheet = None
+                stills_content = _build_blueprint_content(
+                    cl._BLUEPRINT_PROMPT, frames=frames, prompt_hint=prompt_hint, depth_mode=depth_mode, sheet=None,
+                )
+                try:
+                    res = caller(stills_content)
+                    if isinstance(res, dict):
+                        raw = res
+                except Exception as retry_exc:
+                    cl.logger.warning('Style cloner stills-only retry failed: %s', retry_exc)
+                    _raise_model_user_error(retry_exc)
+            else:
+                cl.logger.warning('Style cloner vision_call failed: %s', exc)
+                _raise_model_user_error(exc)
+
+    from .font_fit import match_letters
+
+    raw = dict(raw)
+    depth_frames = raw.pop('depth_frames', [])
+    if depth_mode == 'auto' and sheet:
+        confirmed = {n for n in depth_frames if type(n) is int and 1 <= n <= 5} if isinstance(depth_frames, list) else set()
+        if len(confirmed) < 2:
+            raw['depth_enabled'] = False
+    rhythm = raw.pop('rhythm', None)
+    italic = raw.pop('caption_italic', False)
+    weight = raw.pop('caption_weight', None)
+    samples = raw.pop('letter_samples', [])
+    if sheet and isinstance(samples, list):
+        samples = [item for item in samples if isinstance(item, dict)
+                   and type(item.get('frame')) is int and 1 <= item['frame'] <= 5]
+    raw.pop('matched_face', None)
+    raw.pop('matched_frames', None)
+    raw.pop('angle_pattern', None)
+    if isinstance(samples, list):
+        raw['angle_pattern'] = [
+            round(e['angle'])
+            for e in samples[:6]
+            if isinstance(e, dict) and isinstance(e.get('angle'), (int, float)) and -10 <= e['angle'] <= 10
+        ]
+    raw.pop('fit_error', None)
     bp = cl._safe_validate_blueprint(raw)
+    if frames:
+        from .geometry import calibrate_caption, calibrate_colors
+
+        bp = calibrate_colors(bp, frames, samples)
+        if 'caption_px' in raw:
+            bp = calibrate_caption(bp, frames)
+        bp = match_letters(bp, frames, samples)
+    from .rhythm import enrich, heading_outline, recurring_heading
+    spec = enrich(bp.resolved_caption_spec(), bp, frames, samples, weight, rhythm if sheet else None, sheet)
+    if italic is True:
+        spec = spec.model_copy(update={'font': spec.font.model_copy(update={'italic': True})})
+    if bp.layers and frames:
+        observed = frames[:5] if sheet else frames
+        layers = [heading_outline(layer, observed) for layer in bp.layers if recurring_heading(layer, observed)]
+        if any(layer.role == 'title' for layer in bp.layers) and not any(layer.role == 'title' for layer in layers):
+            bp = bp.model_copy(update={'layers': [], 'header_style': 'none'})
+        else:
+            # Adjacent labels in a shared lower third can fall just outside
+            # the high-confidence part of the plate measurement.
+            title = next((l for l in layers if l.role == 'title' and l.plate), None)
+            if title:
+                layers = [
+                    l.model_copy(update={'plate': title.plate})
+                    if l.role == 'kicker' and not l.plate and l.color == title.color
+                    and abs(l.y-title.y) < .065 and l.align == title.align else l
+                    for l in layers
+                ]
+            bp = bp.model_copy(update={'layers': layers})
+    if reference_video and frames:
+        from .reference_motion import analyze
+        curve = analyze(reference_video, frames, samples, bp)
+        if curve:
+            spec = spec.model_copy(update={'motion': spec.motion.model_copy(update={'curve': curve})})
+    if sheet:
+        from .rhythm import type_events
+        events = type_events(rhythm)
+        title = next((l for l in bp.layers if l.role == "title"), None)
+        if title and frames:
+            from PIL import Image, ImageColor
+            from .rhythm import card_run
+
+            try:
+                with Image.open(frames[0]) as first:
+                    evidence = card_run(title, bp.accent_color, sheet, first.width / first.height)
+            except (OSError, ValueError):
+                # Timing is optional. A corrupt strip must not discard the still-frame style.
+                evidence = None
+            if evidence:
+                plate, window = evidence
+                if window:
+                    events["heading_ms"] = window
+                red, green, blue = ImageColor.getrgb(plate)
+                ink = "#14151A" if red*.213 + green*.715 + blue*.072 > 145 else "#FFFFFF"
+                layers = [
+                    layer.model_copy(update={"plate": plate, "color": ink, "stroke_px": 0})
+                    if layer.role == "title" or (layer.align == title.align and abs(layer.y-title.y)<.065)
+                    else layer for layer in bp.layers
+                ]
+                bp = bp.model_copy(update={"layers": layers})
+        if events:
+            spec = spec.model_copy(update={'motion': spec.motion.model_copy(update=events)})
+    bp = bp.model_copy(update={'caption_spec': spec})
     if depth_mode == 'on':
         bp = bp.model_copy(update={'depth_enabled': True})
     elif depth_mode == 'off':
         bp = bp.model_copy(update={'depth_enabled': False})
     return bp
+
+
+def _merge_blueprint_delta(current, delta: dict[str, Any]):
+    from .style_document import StyleDocument
+
+    return StyleDocument.from_blueprint(current).apply(delta).blueprint()
 
 
 def refine_blueprint_with_instruction(
@@ -264,24 +553,36 @@ def refine_blueprint_with_instruction(
     text = (instruction or '').strip()
     if not text:
         return current
-    caller = vision_caller
-    if caller is None:
-        from backend.services.studio.intelligence import vision_call
-        caller = vision_call
-
     prompt = (
-        f'{cl._BLUEPRINT_PROMPT}\n\n'
+        'Edit the current style. Return only changed fields, using caption_spec for captions. '
+        'Use backdrop.mode none to remove a box, follow_accent true to link its color. '
+        'Preserve all unrelated fields.\n'
         f'Current blueprint JSON:\n{current.model_dump_json()}\n\n'
         f'User refinement request: {text}\n'
-        'Return the updated full JSON object only.'
+        'Return a partial JSON object only.'
     )
-    try:
-        res = caller([{'type': 'text', 'text': prompt}])
-        if isinstance(res, dict) and res:
-            merged = {**current.model_dump(), **res}
-            return cl.StyleBlueprint.model_validate(merged).normalized()
-    except Exception as exc:
-        cl.logger.warning('Style refinement LLM failed, applying local heuristic fallback: %s', exc)
+    if vision_caller is None:
+        from backend.services.studio import intelligence as intel
+
+        try:
+            res = intel.text_json(prompt, text)
+            if isinstance(res, dict) and res:
+                return _merge_blueprint_delta(current, res)
+        except Exception as text_exc:
+            cl.logger.warning('Style refinement text_json failed (%s), trying vision_call', text_exc)
+        try:
+            res = intel.vision_call([{'type': 'text', 'text': prompt}])
+            if isinstance(res, dict) and res:
+                return _merge_blueprint_delta(current, res)
+        except Exception as exc:
+            cl.logger.warning('Style refinement LLM failed, applying local heuristic fallback: %s', exc)
+    else:
+        try:
+            res = vision_caller([{'type': 'text', 'text': prompt}])
+            if isinstance(res, dict) and res:
+                return _merge_blueprint_delta(current, res)
+        except Exception as exc:
+            cl.logger.warning('Style refinement LLM failed, applying local heuristic fallback: %s', exc)
 
     # Lightweight deterministic fallback for common tweaks if LLM is offline
     low = text.lower()
@@ -305,4 +606,4 @@ def refine_blueprint_with_instruction(
         upd['depth_enabled'] = not any(k in low for k in ('关', '取消', '不要', 'disable', 'off'))
     if any(k in low for k in ('颗粒', 'grain')):
         upd['grain_enabled'] = not any(k in low for k in ('关', '取消', '不要', 'disable', 'off'))
-    return current.model_copy(update=upd).normalized()
+    return _merge_blueprint_delta(current, upd) if upd else current

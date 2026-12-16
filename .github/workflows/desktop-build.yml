@@ -820,7 +820,7 @@ jobs:
           python scripts/build_python_release.py dist/autoclip_mcp-*-py3-none-any.whl --out "dist/autoclip-${GITHUB_REF_NAME#v}-cli-mcp.zip"
           (cd dist && sha256sum *.whl *-cli-mcp.zip > python-release-sha256.txt)
 
-      # Release 正文 = CHANGELOG.md 里该版本的段落 + 平台安装说明（scripts/release_notes.py，仅标准库）
+      # Release 正文 = docs/CHANGELOG.md 里该版本的段落 + 平台安装说明（scripts/release_notes.py，仅标准库）
       - name: Render release notes from CHANGELOG
         run: python3 scripts/release_notes.py "${{ github.ref_name }}" -o release_body.md && cat release_body.md
       - name: Verify updater signatures against the shipped public key
@@ -834,7 +834,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           DARWIN=$(ls dist/*.app.tar.gz 2>/dev/null | head -1 || true)
           WINDOWS=$(ls dist/*setup.exe dist/*-setup.exe 2>/dev/null | head -1 || true)
-          ARGS=(--version "$VERSION" --tag "$GITHUB_REF_NAME" --out dist/latest.json --changelog CHANGELOG.md)
+          ARGS=(--version "$VERSION" --tag "$GITHUB_REF_NAME" --out dist/latest.json --changelog docs/CHANGELOG.md)
           if [ -n "$DARWIN" ]; then ARGS+=(--darwin-aarch64 "$DARWIN"); fi
           if [ -n "$WINDOWS" ]; then ARGS+=(--windows-x86_64 "$WINDOWS"); fi
           python3 scripts/write_updater_manifest.py "${ARGS[@]}"
