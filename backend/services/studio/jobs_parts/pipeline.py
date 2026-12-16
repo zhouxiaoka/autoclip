@@ -596,7 +596,9 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                             isinstance(c, dict) and c.get('start_time') and c.get('end_time')
                             for c in (subtitle_clips or ())
                         )
-                        if not drafts and has_timed_clips:
+                        source_window = (plan.get('overrides') or {}).get('source_window')
+                        has_explicit_window = isinstance(source_window, dict) and source_window.get('end') is not None
+                        if not drafts and has_timed_clips and not has_explicit_window:
                             from backend.services.studio.jobs_parts.recovery_policy import (
                                 _salvage_srt_local_quick_cut_drafts,
                             )
