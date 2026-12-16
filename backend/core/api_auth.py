@@ -39,18 +39,38 @@ def _header(scope: Scope, name: bytes) -> str:
     return ""
 
 
+def _is_loopback_ip_str(raw: str) -> bool:
+    host = raw.strip().lower().strip("[]")
+    if "%" in host:
+        host = host.split("%", 1)[0]
+    if host in _LOOPBACK_HOSTS:
+        return True
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        return addr.ipv4_mapped.is_loopback
+    return addr.is_loopback
+
+
 def is_loopback_client(scope: Scope) -> bool:
     """Return True when the direct TCP peer is loopback (or Starlette TestClient)."""
     client = scope.get("client")
     if not client or not isinstance(client, (tuple, list)) or not client[0]:
         return False
-    host = str(client[0]).strip().lower().strip("[]")
-    if host in _LOOPBACK_HOSTS:
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
+    return _is_loopback_ip_str(str(client[0]))
+
+
+def _has_non_loopback_forwarded_client(scope: Scope) -> bool:
+    """Return True when reverse-proxy forwarding headers indicate a non-loopback origin client."""
+    xff = _header(scope, b"x-forwarded-for")
+    if xff:
+        first_hop = xff.split(",", 1)[0].strip()
+        if first_hop and not _is_loopback_ip_str(first_hop):
+            return True
+    x_real_ip = _header(scope, b"x-real-ip")
+    return bool(x_real_ip and not _is_loopback_ip_str(x_real_ip))
 
 
 def _in_docker_container() -> bool:
@@ -145,7 +165,7 @@ class ApiTokenAuthMiddleware:
             await self.app(scope, receive, send)
             return
 
-        if is_loopback_client(scope) or _is_docker_host_loopback(scope):
+        if (is_loopback_client(scope) or _is_docker_host_loopback(scope)) and not _has_non_loopback_forwarded_client(scope):
             await self.app(scope, receive, send)
             return
 

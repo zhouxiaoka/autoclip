@@ -188,9 +188,19 @@ class TestApiTokenAuthMiddleware:
         monkeypatch.delenv("AUTOCLIP_ALLOW_UNAUTHENTICATED_LAN", raising=False)
         app = ApiTokenAuthMiddleware(_make_ok_asgi_app())
 
-        for peer in [("127.0.0.1", 1234), ("::1", 1234), ("testclient", 50000)]:
+        for peer in [("127.0.0.1", 1234), ("::1", 1234), ("::ffff:127.0.0.1", 1234), ("testclient", 50000)]:
             status, _, _ = _asgi_request(app, path="/api/v1/settings/", client=peer)
             assert status == 200, f"expected loopback {peer} to be allowed"
+
+        # Local reverse proxy forwarding external client via X-Forwarded-For -> 403
+        status, _, body = _asgi_request(
+            app,
+            path="/api/v1/projects",
+            headers={"X-Forwarded-For": "203.0.113.10"},
+            client=("127.0.0.1", 1234),
+        )
+        assert status == 403
+        assert json.loads(body)["error_code"] == "permission_denied"
 
     def test_non_loopback_fails_closed_when_token_unset(self, monkeypatch):
         monkeypatch.delenv("AUTOCLIP_API_TOKEN", raising=False)
