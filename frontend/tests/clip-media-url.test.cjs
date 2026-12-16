@@ -41,6 +41,7 @@ function loadApi({ baseUrl, tauri, invokes, get }) {
     '../analytics/events': { trackVideoImported() {}, trackClipsExported() {}, trackProcessingFailed() {} },
     '@tauri-apps/api/core': { invoke: async (_cmd, args) => { invokes.push(args); return { path: '/tmp/clip.mp4', sizeBytes: 5 } } },
     '../ui/toast': { acToast: { success() {} } },
+    './apiToken': { getApiToken: () => '', isApiTokenAuthError: () => false, promptForApiToken: () => null },
   }
   const module = { exports: {} }
   runInSandbox(js, {
