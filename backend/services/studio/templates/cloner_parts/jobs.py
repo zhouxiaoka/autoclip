@@ -40,6 +40,7 @@ _SENTRY_SKIP_CLONE_CODES = frozenset({
     'vision_unsupported',
     'llm_not_configured',
     'disk_full',
+    'download_failed',
     'authentication',
     'rate_limited',
 })

@@ -162,7 +162,7 @@ def download_reference_url(url: str, out_dir: Path) -> Path:
         download_with_recovery(url, options)
     except Exception as exc:  # noqa: BLE001 - user URL failures are expected user-facing errors
         cl.logger.warning('Reference URL download failed (%s): %s', type(exc).__name__, str(exc)[:200])
-        raise UserFacingError('参考视频链接下载失败，建议先保存到本地后直接拖入 MP4') from None
+        raise UserFacingError('参考视频链接下载失败，建议先保存到本地后直接拖入 MP4', code='download_failed') from None
 
     if target.is_file():
         return target
@@ -172,7 +172,7 @@ def download_reference_url(url: str, out_dir: Path) -> Path:
     )
     if candidate is not None:
         return candidate
-    raise UserFacingError('参考视频链接下载失败，建议先保存到本地后直接拖入 MP4')
+    raise UserFacingError('参考视频链接下载失败，建议先保存到本地后直接拖入 MP4', code='download_failed')
 
 
 def vision_readiness() -> dict[str, Any]:
