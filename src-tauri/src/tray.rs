@@ -27,6 +27,7 @@ fn labels(language: &str) -> [&'static str; 6] {
         "uk" => ["Показати вікно", "Сховати вікно", "Запустити сервіс", "Зупинити сервіс", "Перезапустити сервіс", "Вийти"],
         "hi" => ["विंडो दिखाएं", "विंडो छिपाएं", "सेवा शुरू करें", "सेवा रोकें", "सेवा पुनः प्रारंभ करें", "बंद करें"],
         "ar" => ["إظهار النافذة", "إخفاء النافذة", "بدء الخدمة", "إيقاف الخدمة", "إعادة تشغيل الخدمة", "إنهاء"],
+        "fa" => ["نمایش پنجره", "پنهان کردن پنجره", "شروع سرویس", "توقف سرویس", "راه‌اندازی دوباره سرویس", "خروج"],
         _ => ["Show window", "Hide window", "Start service", "Stop service", "Restart service", "Quit"],
     }
 }
@@ -122,16 +123,16 @@ mod tests {
     use super::labels;
 
     #[test]
-    fn all_20_ui_locales_have_native_tray_labels() {
+    fn all_21_ui_locales_have_native_tray_labels() {
         let en = labels("en");
         assert_eq!(en[0], "Show window");
         assert_eq!(en[5], "Quit");
 
         let non_english = [
             "zh", "zh-TW", "ja", "ko", "es", "pt", "ru", "fr", "id", "tr", "vi", "de", "it",
-            "pl", "th", "nl", "uk", "hi", "ar",
+            "pl", "th", "nl", "uk", "hi", "ar", "fa",
         ];
-        assert_eq!(non_english.len(), 19);
+        assert_eq!(non_english.len(), 20);
         for lang in non_english {
             let localized = labels(lang);
             assert_ne!(localized, en, "locale {lang} must not fall back to English tray labels");
