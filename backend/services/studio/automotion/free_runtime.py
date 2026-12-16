@@ -10,7 +10,7 @@ from PIL import Image
 from backend.services.studio.automotion.free_scene import checked_tree
 
 HTML = """<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src blob:; script-src 'nonce-runtime'; base-uri 'none'"><style>body{margin:0}</style><svg width="720" height="1280" xmlns="http://www.w3.org/2000/svg"></svg>"""
-BUILD = """({tree,moves})=>{
+BUILD = """({tree,moves,initial})=>{
  const stage=document.querySelector('svg'), ids=new Map();
  stage.replaceChildren();
  const build=(d,parent)=>{
@@ -24,6 +24,7 @@ BUILD = """({tree,moves})=>{
  build(tree,stage);
  if(window.sceneTimeline)window.sceneTimeline.kill();
  const tl=window.sceneTimeline=gsap.timeline({paused:true});
+ for(const [id,state] of Object.entries(initial))gsap.set(ids.get(id),{...state,transformOrigin:"50% 50%"});
  for(const {id,at,...props} of moves){
     const target=ids.get(id);
     tl.to(target,{...props,transformOrigin:'50% 50%',lazy:false},at)
@@ -77,6 +78,7 @@ def overlay(film):
                         BUILD,
                         {
                             "tree": tree,
+                            "initial": getattr(e, "initial", {}),
                             "moves": [m.model_dump(exclude_none=True) for m in e.moves],
                         },
                     )
@@ -87,7 +89,13 @@ def overlay(film):
                         t - e.start,
                         1
                         if e.macro
-                        else min(1, (t - e.start) / 0.18, (e.end - t) / 0.18),
+                        else min(
+                            1,
+                            1 if getattr(e, "linked", False) else (t - e.start) / 0.18,
+                            1
+                            if getattr(e, "continuing", False)
+                            else (e.end - t) / 0.18,
+                        ),
                     ],
                 )
                 image = Image.open(io.BytesIO(base64.b64decode(data))).convert("RGBA")

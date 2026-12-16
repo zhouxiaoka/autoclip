@@ -67,7 +67,7 @@ NUMBER = r"[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][+-]?\d+)?"
 COLOR = rf"#[a-fA-F0-9]{{6}}|none|url\(#{IDENT}\)"
 
 
-def checked_tree(svg, *, takeover=False):
+def checked_tree(svg, *, takeover=False, defer_gradients=False):
     # No document declarations, entities, inline styles, scripts or external links.
     if "<!" in svg or "<?" in svg:
         raise ValueError("No XML declarations")
@@ -120,7 +120,9 @@ def checked_tree(svg, *, takeover=False):
         }
 
     tree = visit(root, 0)
-    if any(ids.get(ref) not in ("linearGradient", "radialGradient") for ref in refs):
+    if not defer_gradients and any(
+        ids.get(ref) not in ("linearGradient", "radialGradient") for ref in refs
+    ):
         raise ValueError("Unknown gradient")
     return tree, ids
 

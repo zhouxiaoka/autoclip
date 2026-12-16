@@ -160,7 +160,15 @@ def paint(frame, t, plan, pages, caption_y=1090, projection=None, layer=None):
 
 
 def render(
-    plate, output, plan, cues, ffmpeg="ffmpeg", *, free_layer=None, editorial=None
+    plate,
+    output,
+    plan,
+    cues,
+    ffmpeg="ffmpeg",
+    *,
+    free_layer=None,
+    editorial=None,
+    source_frame=None,
 ):
     pages = caption_pages(cues)
     shots = continuous_shots(plan.shots)
@@ -225,6 +233,8 @@ def render(
                     ok, frame = cap.read()
                     if not ok:
                         raise ValueError("Incomplete clip")
+                    if source_frame is not None:
+                        frame = source_frame(i / fps, frame)
                     caption_y = 1090
                     projection = None
                     current = (
