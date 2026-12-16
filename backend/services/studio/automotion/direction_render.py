@@ -26,7 +26,7 @@ def _font(name, size):
 
 @lru_cache(4)
 def _stock(width, height):
-    import numpy as np
+    from ._native import np
     from PIL import Image
 
     # Static paper grain, independent of render order.

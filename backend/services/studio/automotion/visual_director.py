@@ -63,7 +63,7 @@ def ask_director(cues, frames, *, call):
 
 def sample_frames(src, duration):
     """Use the same clip clock as the cut draft. Encode pixels without file metadata."""
-    import cv2
+    from ._native import cv2
 
     cap = cv2.VideoCapture(str(src))
     frames = []

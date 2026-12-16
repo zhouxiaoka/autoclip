@@ -178,8 +178,7 @@ def interpolate(keys, t):
 
 
 def draw(l, t, w, h, *, parallax=0.0, center=(0.5, 0.5)):
-    import cv2
-    import numpy as np
+    from ._native import cv2, np
 
     d = min(w, h)
     path = np.array(l.path) * d
@@ -228,7 +227,7 @@ def draw(l, t, w, h, *, parallax=0.0, center=(0.5, 0.5)):
 
 def surface(rgb, out, roi, coverage, ink, material):
     """Retain photographed texture, shading and highlights under projected marks."""
-    import numpy as np
+    from ._native import np
 
     a = coverage.astype(np.float32)[:, :, None]
     color = np.asarray(ink, dtype=np.float32)
@@ -252,7 +251,7 @@ def surface(rgb, out, roi, coverage, ink, material):
                 base * (0.14 + 0.86 * color / 255) * (0.91 + 0.2 * ramp) + color * 0.15
             )
         else:
-            import cv2
+            from ._native import cv2
 
             # A small displacement along the normal of the animated silhouette.
             smooth = cv2.GaussianBlur(a[:, :, 0], (0, 0), max(0.7, min(h, w) * 0.004))
@@ -280,8 +279,7 @@ def surface(rgb, out, roi, coverage, ink, material):
 
 def scatter(rgb, out, mask):
     """Soft optical spill, composited before the camera transform and behind people."""
-    import cv2
-    import numpy as np
+    from ._native import cv2, np
 
     h, w = rgb.shape[:2]
     light = cv2.subtract(out, rgb)
@@ -307,8 +305,7 @@ class Painter:
         self.net = None
 
     def visibility(self, rgb):
-        import cv2
-        import numpy as np
+        from ._native import cv2, np
 
         if self.segment is None:
             if self.net is None:
@@ -328,7 +325,7 @@ class Painter:
         return cv2.resize(visible, (rgb.shape[1], rgb.shape[0]))
 
     def paint(self, rgb, t):
-        import cv2
+        from ._native import cv2
 
         p = next(
             (p for p in self.score.passages if bounds(p)[0] <= t <= bounds(p)[1]), None
@@ -365,7 +362,7 @@ class Painter:
 
     def review(self, src):
         """Discard unreadable layers as a group. Never invent a substitute."""
-        import cv2
+        from ._native import cv2
 
         cap = cv2.VideoCapture(str(src))
         kept = []

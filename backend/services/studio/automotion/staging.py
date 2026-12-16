@@ -51,8 +51,7 @@ For each scene decide whether any additional visual actually advances understand
 
 
 def shots_of(path, track):
-    import cv2
-    import numpy as np
+    from ._native import cv2, np
 
     cap = cv2.VideoCapture(str(path))
     fps = round(cap.get(5))
@@ -100,8 +99,7 @@ def shots_of(path, track):
 
 
 def request(path, draft, track, rows, art, approved, call, *, source=None):
-    import cv2
-    import numpy as np
+    from ._native import cv2, np
 
     shots, strips = shots_of(path, track)
     if len(shots) > 36:
@@ -224,8 +222,7 @@ def smooth(x):
 
 
 def composite(video, stage, art, t, lines, clips, *, masks=None):
-    import cv2
-    import numpy as np
+    from ._native import cv2, np
     from PIL import Image, ImageDraw
 
     from .graphics import label

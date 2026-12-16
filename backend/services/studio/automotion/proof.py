@@ -89,8 +89,7 @@ def revise(score, critique):
 
 
 def proof_content(src, painter):
-    import cv2
-    import numpy as np
+    from ._native import cv2, np
 
     cap = cv2.VideoCapture(str(src))
     evidence = []

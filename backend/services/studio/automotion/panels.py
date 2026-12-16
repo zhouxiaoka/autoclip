@@ -1,7 +1,6 @@
 """Protect an existing right-hand infographic in a stacked camera shot."""
 
-import cv2
-import numpy as np
+from ._native import cv2, np
 
 
 def boundary(frame):

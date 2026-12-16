@@ -42,8 +42,7 @@ def source_palette(frame):
     """Find two separated accent hues on the local plate, preserving lightness on a dark wash."""
     import colorsys
 
-    import cv2
-    import numpy as np
+    from ._native import cv2, np
 
     hsv = cv2.cvtColor(
         cv2.resize(frame, (96, 54), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2HSV

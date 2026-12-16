@@ -3,8 +3,7 @@
 import base64
 import json
 
-import cv2
-import numpy as np
+from ._native import cv2, np
 
 from backend.services.studio.automotion.clip_camera import (
     continuous_shots,

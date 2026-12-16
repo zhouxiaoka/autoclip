@@ -48,7 +48,13 @@ def overlay(film):
     if not film.events:
         yield lambda t: None
         return
-    from playwright.sync_api import sync_playwright
+    from backend.core.optional_deps import safe_import_optional
+
+    sync_playwright = safe_import_optional(
+        "playwright.sync_api", attr="sync_playwright", reason="AutoMotion overlay"
+    )
+    if sync_playwright is None:
+        raise ImportError("AutoMotion overlay requires Playwright")
 
     sdk = Path(__file__).resolve().parents[3] / "assets/automotion_sdk/gsap.min.js"
     with sync_playwright() as api:

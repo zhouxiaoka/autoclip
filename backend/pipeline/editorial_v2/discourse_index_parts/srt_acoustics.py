@@ -12,15 +12,13 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-try:
-    import numpy as np
-except (ImportError, AttributeError, OSError):  # pragma: no cover - optional or broken in minimal runtimes
-    np = None  # type: ignore[assignment]
-
+from backend.core.optional_deps import safe_import_optional
 from backend.pipeline.quality import to_seconds
 
 from ..contracts import VoiceValley
 from ..discourse_rules import has_explicit_speaker_marker, strip_inline_noise_tags
+
+np = safe_import_optional("numpy", reason="SRT acoustics")
 
 logger = logging.getLogger("backend.pipeline.editorial_v2.discourse_index")
 

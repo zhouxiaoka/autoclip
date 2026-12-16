@@ -4,8 +4,7 @@ import base64
 import json
 from typing import Literal
 
-import cv2
-import numpy as np
+from ._native import cv2, np
 from pydantic import Field
 
 from .choreography import Schema

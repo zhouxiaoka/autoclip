@@ -4,8 +4,7 @@ from __future__ import annotations
 
 
 def descriptor(frame):
-    import cv2
-    import numpy as np
+    from ._native import cv2, np
 
     thumb = cv2.resize(frame, (128, 72), interpolation=cv2.INTER_AREA)
     hsv = cv2.cvtColor(thumb, cv2.COLOR_BGR2HSV)
@@ -26,8 +25,7 @@ def descriptor(frame):
 
 
 def diversify(src, draft, duration, spoken):
-    import cv2
-    import numpy as np
+    from ._native import cv2, np
 
     cap = cv2.VideoCapture(str(src))
     if not cap.isOpened():

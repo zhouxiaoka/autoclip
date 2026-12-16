@@ -4,7 +4,7 @@ import itertools
 import json
 import subprocess
 
-import cv2
+from ._native import cv2
 
 from backend.services.studio.automotion.clip_art import review_brief
 from backend.services.studio.automotion.clip_camera import brief

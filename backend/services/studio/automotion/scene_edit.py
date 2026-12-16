@@ -57,8 +57,7 @@ class Reel(Schema):
 
 
 def shot_sheets(src, shots, cues):
-    import cv2
-    import numpy as np
+    from ._native import cv2, np
 
     eligible = [i for i, s in enumerate(shots) if s.end - s.start >= 0.75]
     if not eligible:
@@ -244,8 +243,7 @@ def camera_pose(edit, u):
 def reframe(rgb, edit, u):
     if not edit:
         return rgb
-    import cv2
-    import numpy as np
+    from ._native import cv2, np
 
     h, w = rgb.shape[:2]
     scale, x, y = camera_pose(edit, u)
@@ -263,8 +261,7 @@ def reframe(rgb, edit, u):
 
 def reveal(outgoing, incoming, u, direction):
     """Move a live leading plane over the receding view with perspective and penumbra."""
-    import cv2
-    import numpy as np
+    from ._native import cv2, np
 
     if u <= 0:
         return outgoing
@@ -321,7 +318,7 @@ class ScenePainter:
         return reframe(rgb, self.edits.get(i), (t - s.start) / (s.end - s.start))
 
     def handles(self, i):
-        import cv2
+        from ._native import cv2
 
         if self.cached and self.cached[0] == i:
             return self.cached[1:]
@@ -373,8 +370,7 @@ class ScenePainter:
 
     def compare(self, image, t, pair):
         """Reveal a previous step without retiming the current action or audio."""
-        import cv2
-        import numpy as np
+        from ._native import cv2, np
 
         old, new = self.shots[pair.prior], self.shots[pair.current]
         duration = min(new.end - new.start, old.end - old.start, 3.5)

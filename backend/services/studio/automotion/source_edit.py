@@ -5,8 +5,7 @@ import json
 from contextlib import contextmanager
 from typing import Annotated
 
-import cv2
-import numpy as np
+from ._native import cv2, np
 from PIL import Image
 from pydantic import Field
 

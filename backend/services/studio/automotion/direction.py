@@ -333,8 +333,7 @@ def scan_plate(
     path, duration: float, *, focus_window: float | None = None
 ) -> tuple[Shot, ...]:
     """Detect cuts on the conformed plate. Reject unstable, clipped and group shots."""
-    import cv2
-    import numpy as np
+    from ._native import cv2, np
 
     from ..framing_parts.detection import create_detector
 

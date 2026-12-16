@@ -6,7 +6,7 @@ import tempfile
 from functools import lru_cache
 from pathlib import Path
 
-import cv2
+from ._native import cv2
 from PIL import Image, ImageDraw
 
 from backend.services.studio.automotion.clip_art import artwork

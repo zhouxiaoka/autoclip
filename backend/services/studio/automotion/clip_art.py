@@ -7,8 +7,7 @@ import math
 import re
 from typing import Annotated, Literal
 
-import cv2
-import numpy as np
+from ._native import cv2, np
 from PIL import Image, ImageColor, ImageDraw, ImageFilter
 from pydantic import Field, model_validator
 

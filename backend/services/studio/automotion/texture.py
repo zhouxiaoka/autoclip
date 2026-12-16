@@ -2,8 +2,7 @@
 
 from functools import lru_cache
 
-import cv2
-import numpy as np
+from ._native import cv2, np
 from PIL import Image
 
 

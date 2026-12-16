@@ -10,8 +10,7 @@ import xml.etree.ElementTree as ET
 from contextlib import contextmanager
 from typing import Annotated
 
-import cv2
-import numpy as np
+from ._native import cv2, np
 from pydantic import Field
 
 from .choreography import Schema, Time

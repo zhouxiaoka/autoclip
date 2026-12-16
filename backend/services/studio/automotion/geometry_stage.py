@@ -2,8 +2,7 @@
 
 from math import cos, pi, sin
 
-import moderngl as gl
-import numpy as np
+from ._native import gl, np
 from PIL import Image, ImageFilter
 
 V = """#version 330
