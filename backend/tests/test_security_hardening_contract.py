@@ -23,10 +23,12 @@ from fastapi.testclient import TestClient
 
 from backend.api.v1 import projects as projects_api
 from backend.api.v1.studio_routes import templates as templates_api
+from backend.core import api_auth
 from backend.core.api_auth import ApiTokenAuthMiddleware
 from backend.core.failure_codes import UserFacingError
 from backend.core.local_origin_guard import LocalOriginGuard
 from backend.services.studio.templates.cloner_parts.media_and_vision import (
+    resolve_and_validate_reference_url,
     validate_public_reference_url,
 )
 
@@ -204,13 +206,22 @@ class TestApiTokenAuthMiddleware:
         )
         assert ws_code == 1008
 
-    def test_docker_bridge_allows_host_localhost_only(self, monkeypatch):
+    def test_parse_proc_net_route_gateway(self):
+        route_table = (
+            "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n"
+            "eth0\t00000000\t010012AC\t0003\t0\t0\t0\t00000000\t0\t0\t0\n"
+            "eth0\t000012AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n"
+        )
+        assert api_auth._parse_proc_net_route_gateway(route_table) == "172.18.0.1"
+
+    def test_docker_bridge_allows_only_unique_gateway_not_spoofed_host(self, monkeypatch):
         monkeypatch.delenv("AUTOCLIP_API_TOKEN", raising=False)
         monkeypatch.delenv("AUTOCLIP_ALLOW_UNAUTHENTICATED_LAN", raising=False)
         monkeypatch.setenv("AUTOCLIP_IN_DOCKER", "1")
+        monkeypatch.setattr(api_auth, "_docker_bridge_gateway_ip", lambda: "172.18.0.1")
         app = ApiTokenAuthMiddleware(_make_ok_asgi_app())
 
-        # Host-to-container localhost via Docker bridge gateway -> 200
+        # Exact Docker default gateway peer -> 200
         status, _, _ = _asgi_request(
             app,
             path="/api/v1/studio/import-queue",
@@ -219,24 +230,16 @@ class TestApiTokenAuthMiddleware:
         )
         assert status == 200
 
-        # Non-localhost Host over Docker bridge (e.g. LAN/external access) -> 403
-        status, _, body = _asgi_request(
-            app,
-            path="/api/v1/settings/",
-            headers={"Host": "192.168.1.10:8000"},
-            client=("172.18.0.1", 45072),
-        )
-        assert status == 403
-        assert json.loads(body)["error_code"] == "permission_denied"
-
-        # Public IP peer even with forged Host: localhost -> 403
-        status, _, _ = _asgi_request(
-            app,
-            path="/api/v1/settings/",
-            headers={"Host": "localhost:8000"},
-            client=("203.0.113.10", 45072),
-        )
-        assert status == 403
+        # Arbitrary RFC1918 LAN peer spoofing Host: localhost:8000 -> MUST be 403
+        for peer_ip in ("192.168.1.50", "10.0.0.8", "172.18.0.99", "203.0.113.10"):
+            status, _, body = _asgi_request(
+                app,
+                path="/api/v1/settings/",
+                headers={"Host": "localhost:8000"},
+                client=(peer_ip, 45072),
+            )
+            assert status == 403, f"expected peer {peer_ip} with spoofed Host to be rejected"
+            assert json.loads(body)["error_code"] == "permission_denied"
 
     def test_non_loopback_opt_in_lan_flag(self, monkeypatch):
         monkeypatch.delenv("AUTOCLIP_API_TOKEN", raising=False)
@@ -337,6 +340,65 @@ class TestStyleCloneSsrfDefense:
         monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
         url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
         assert validate_public_reference_url(url) == url
+
+    def test_resolve_reference_url_blocks_302_redirect_to_cloud_metadata(self, monkeypatch):
+        import urllib.error
+        import urllib.request
+        from email.message import Message
+
+        def fake_getaddrinfo(host, port, type=0):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
+
+        class FakeOpener:
+            def open(self, req, timeout=5):
+                headers = Message()
+                headers["Location"] = "http://169.254.169.254/latest/meta-data/"
+                raise urllib.error.HTTPError(req.full_url, 302, "Found", headers, None)
+
+        monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+        monkeypatch.setattr(urllib.request, "build_opener", lambda *a, **k: FakeOpener())
+
+        with pytest.raises(UserFacingError):
+            resolve_and_validate_reference_url("https://short.example.com/clip")
+
+    def test_resolve_reference_url_falls_back_on_405_and_follows_safe_redirect(self, monkeypatch):
+        import urllib.error
+        import urllib.request
+        from email.message import Message
+
+        def fake_getaddrinfo(host, port, type=0):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
+
+        class FakeResp:
+            def __init__(self, status: int, location: str = ""):
+                self.status = status
+                self.headers = Message()
+                if location:
+                    self.headers["Location"] = location
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        class FakeOpener:
+            def open(self, req, timeout=5):
+                if req.full_url == "https://short.example.com/clip" and req.get_method() == "HEAD":
+                    raise urllib.error.HTTPError(req.full_url, 405, "Method Not Allowed", Message(), None)
+                if req.full_url == "https://short.example.com/clip" and req.get_method() == "GET":
+                    headers = Message()
+                    headers["Location"] = "https://www.youtube.com/watch?v=safe123"
+                    raise urllib.error.HTTPError(req.full_url, 302, "Found", headers, None)
+                return FakeResp(200)
+
+        monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+        monkeypatch.setattr(urllib.request, "build_opener", lambda *a, **k: FakeOpener())
+
+        assert (
+            resolve_and_validate_reference_url("https://short.example.com/clip")
+            == "https://www.youtube.com/watch?v=safe123"
+        )
 
     def test_clone_route_rejects_file_url_before_spawning_job(self, monkeypatch):
         called = False

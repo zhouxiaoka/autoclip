@@ -193,10 +193,55 @@ def validate_public_reference_url(url: str) -> str:
     return cleaned
 
 
+def resolve_and_validate_reference_url(url: str, *, max_hops: int = 5) -> str:
+    """Validate initial URL and every HTTP redirect hop (prevents 301/302 SSRF bypass)."""
+    import urllib.error
+    import urllib.request
+    from urllib.parse import urljoin
+
+    class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    current = validate_public_reference_url(url)
+
+    def _probe(target_url: str, method: str) -> tuple[int, str]:
+        headers = {'User-Agent': 'AutoClip/1.0'}
+        if method == 'GET':
+            headers['Range'] = 'bytes=0-0'
+        req = urllib.request.Request(target_url, headers=headers, method=method)
+        try:
+            with opener.open(req, timeout=5) as resp:
+                return int(getattr(resp, 'status', 200)), str(resp.headers.get('Location') or '')
+        except urllib.error.HTTPError as err:
+            try:
+                loc = str(err.headers.get('Location') or '') if err.headers else ''
+                return int(err.code), loc
+            finally:
+                err.close()
+
+    for _ in range(max_hops):
+        try:
+            status, location = _probe(current, 'HEAD')
+            if status in (403, 405, 501) and not location:
+                status, location = _probe(current, 'GET')
+        except OSError:
+            # Offline/test environments or sites rejecting lightweight probes fall back to the validated URL.
+            return current
+        if status in (301, 302, 303, 307, 308) and location:
+            next_url = urljoin(current, location.strip())
+            current = validate_public_reference_url(next_url)
+            continue
+        return current
+
+    raise UserFacingError('参考视频链接重定向次数过多，请粘贴最终视频页面链接', code='validation')
+
+
 def download_reference_url(url: str, out_dir: Path) -> Path:
     """Download a short reference clip (<=20s, <=50MB) via yt-dlp with proxy/client recovery."""
     cl = _cl()
-    url = validate_public_reference_url(url)
+    url = resolve_and_validate_reference_url(url)
     from backend.utils.download_recovery import download_with_recovery
     from backend.utils.ffmpeg_utils import get_ffmpeg_path, ytdlp_js_runtimes
 

@@ -14,9 +14,12 @@ Policy:
 """
 from __future__ import annotations
 
+import functools
 import hmac
 import ipaddress
 import os
+import socket
+import struct
 
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -54,37 +57,49 @@ def _in_docker_container() -> bool:
     return (os.getenv("AUTOCLIP_IN_DOCKER") or "").strip() == "1" or os.path.exists("/.dockerenv")
 
 
-def _host_header_is_loopback(scope: Scope) -> bool:
-    host = _header(scope, b"host").strip().lower()
-    if not host:
-        return False
-    if host.startswith("["):
-        hostname = host.split("]")[0] + "]"
-    else:
-        hostname = host.rsplit(":", 1)[0] if ":" in host else host
-    return hostname in {"127.0.0.1", "localhost", "::1", "[::1]"}
+def _parse_proc_net_route_gateway(route_text: str) -> str | None:
+    """Extract the IPv4 default gateway address from Linux ``/proc/net/route`` content."""
+    for line in route_text.splitlines()[1:]:
+        fields = line.strip().split()
+        if len(fields) < 4:
+            continue
+        destination, gateway_hex, flags_hex = fields[1], fields[2], fields[3]
+        if destination != "00000000":
+            continue
+        try:
+            flags = int(flags_hex, 16)
+            gw_int = int(gateway_hex, 16)
+        except ValueError:
+            continue
+        # RTF_GATEWAY (0x2) marks an active gateway route.
+        if not (flags & 0x2) or gw_int == 0:
+            continue
+        return socket.inet_ntoa(struct.pack("<L", gw_int))
+    return None
 
 
-_DOCKER_BRIDGE_NETS = (
-    ipaddress.ip_network("172.16.0.0/12"),
-    ipaddress.ip_network("10.0.0.0/8"),
-    ipaddress.ip_network("192.168.0.0/16"),
-)
+@functools.lru_cache(maxsize=1)
+def _docker_bridge_gateway_ip() -> str | None:
+    """Return this container's unique default bridge gateway IP (process-cached)."""
+    try:
+        with open("/proc/net/route", encoding="utf-8") as fh:
+            return _parse_proc_net_route_gateway(fh.read())
+    except OSError:
+        return None
 
 
 def _is_docker_host_loopback(scope: Scope) -> bool:
-    """Allow host-to-container localhost requests forwarded across the Docker bridge."""
-    if not _in_docker_container() or not _host_header_is_loopback(scope):
+    """Allow host-to-container traffic arriving strictly from this container's Docker default gateway."""
+    if not _in_docker_container():
+        return False
+    gateway_ip = _docker_bridge_gateway_ip()
+    if not gateway_ip:
         return False
     client = scope.get("client")
     if not client or not isinstance(client, (tuple, list)) or not client[0]:
         return False
-    host = str(client[0]).strip().lower().strip("[]")
-    try:
-        addr = ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    return addr.version == 4 and any(addr in net for net in _DOCKER_BRIDGE_NETS)
+    peer = str(client[0]).strip().lower().strip("[]")
+    return peer == gateway_ip
 
 
 def _extract_presented_token(scope: Scope) -> str:

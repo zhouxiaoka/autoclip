@@ -1,5 +1,6 @@
 """Studio template catalog, recommendation, and AI style cloning routes."""
 
+import asyncio
 import uuid
 from urllib.parse import urlparse
 
@@ -115,7 +116,7 @@ async def start_template_clone(
         from backend.services.studio.templates.cloner_parts.media_and_vision import validate_public_reference_url
 
         try:
-            ref_url = validate_public_reference_url(ref_url)
+            ref_url = await asyncio.to_thread(validate_public_reference_url, ref_url)
         except UserFacingError as error:
             raise HTTPException(422, str(error)) from None
     ref_path = None
