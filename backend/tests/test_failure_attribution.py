@@ -2148,6 +2148,7 @@ NOT_SNAPSHOT_READERS = {
     ('backend/services/studio/store_parts/persistence.py', 'fill'): "normalizes the job's own error_code/stage",
     ('backend/services/studio/vision_settings.py', '*'): 'vision settings',
     ('backend/api/v1/settings.py', 'get_settings'): 'model settings page',
+    ('backend/api/v1/settings.py', '_load_raw_settings'): 'model settings page',
     ('backend/api/v1/settings.py', 'get_current_provider'): 'model settings page',
     ('backend/services/studio/pipeline_resume.py', 'current_model_stamp'): 'pipeline stamp model identity, not failure snapshot',
     ('backend/services/studio/pipeline_resume.py', 'model_matches'): 'compares stamp provider/model to current settings',

@@ -54,3 +54,19 @@ test('apiToken stores/reads sessionStorage token, supports hash import, and igno
   assert.equal(mod.isApiTokenAuthError({ response: { status: 401, data: { detail: '需要 AUTOCLIP_API_TOKEN' } } }), true)
   assert.equal(mod.isApiTokenAuthError({ response: { status: 403, data: { detail: 'AUTOCLIP_API_TOKEN' } } }), false)
 })
+
+test('apiToken falls back to in-memory token when sessionStorage throws SecurityError', () => {
+  const throwingStorage = {
+    getItem: () => { throw new Error('SecurityError') },
+    setItem: () => { throw new Error('SecurityError') },
+    removeItem: () => { throw new Error('SecurityError') },
+  }
+  const mod = loadTs(path.join(__dirname, '..', 'src', 'services', 'apiToken.ts'), {
+    __globals: { window: { location: { pathname: '/', search: '', hash: '' } }, sessionStorage: throwingStorage },
+  })
+  assert.equal(mod.getApiToken(), '')
+  mod.setApiToken('tok-memory-only')
+  assert.equal(mod.getApiToken(), 'tok-memory-only')
+  mod.clearApiToken()
+  assert.equal(mod.getApiToken(), '')
+})

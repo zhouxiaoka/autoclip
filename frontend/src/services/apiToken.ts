@@ -7,6 +7,7 @@
  */
 
 const STORAGE_KEY = 'autoclip_api_token'
+let memoryToken = ''
 
 function isTauri(): boolean {
   return typeof window !== 'undefined' && Boolean((window as any).__TAURI__ || (window as any).__TAURI_INTERNALS__)
@@ -36,25 +37,29 @@ function readHashToken(): string {
 export function getApiToken(): string {
   const fromHash = readHashToken()
   if (fromHash) return fromHash
-  if (typeof sessionStorage === 'undefined') return ''
+  if (memoryToken) return memoryToken
   try {
-    return (sessionStorage.getItem(STORAGE_KEY) || '').trim()
+    if (typeof sessionStorage === 'undefined') return ''
+    const stored = (sessionStorage.getItem(STORAGE_KEY) || '').trim()
+    if (stored) memoryToken = stored
+    return stored
   } catch {
-    return ''
+    return memoryToken
   }
 }
 
 export function setApiToken(token: string): void {
   const cleaned = (token || '').trim()
-  if (typeof sessionStorage === 'undefined') return
+  memoryToken = cleaned
   try {
+    if (typeof sessionStorage === 'undefined') return
     if (cleaned) {
       sessionStorage.setItem(STORAGE_KEY, cleaned)
     } else {
       sessionStorage.removeItem(STORAGE_KEY)
     }
   } catch {
-    // Ignore restricted storage contexts
+    // Ignore restricted storage contexts; memoryToken remains active for this session
   }
 }
 
