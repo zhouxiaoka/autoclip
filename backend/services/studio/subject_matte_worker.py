@@ -25,8 +25,11 @@ def run_worker(cfg: dict) -> int:
         sys.path.insert(0, runtime_dir)
 
     os.environ.setdefault('OPENCV_LOG_LEVEL', 'ERROR')
-    import cv2
-    import numpy as np
+    try:
+        import cv2
+        import numpy as np
+    except Exception:  # noqa: BLE001 - optional native wheels may fail with OSError/RuntimeError on Windows
+        return 3
 
     video = Path(cfg['video'])
     dest = Path(cfg['dest'])

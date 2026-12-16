@@ -364,7 +364,11 @@ def _render_kit_layer_ffv1(
     layer: str,
 ) -> Path:
     """Capture transparent ac-motion-kit layer for [win_start, win_end] with state-hash dedup."""
-    from playwright.sync_api import sync_playwright
+    from backend.core.optional_deps import safe_import_optional
+
+    sync_playwright = safe_import_optional("playwright.sync_api", attr="sync_playwright", reason="motion_kit_render")
+    if sync_playwright is None:
+        raise RuntimeError("playwright is unavailable for motion kit rendering")
 
     kit_dir = _shared_kit_dir()
     css_text = (kit_dir / 'ac-motion-kit.css').read_text(encoding='utf-8')

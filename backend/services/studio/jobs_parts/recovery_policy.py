@@ -186,7 +186,9 @@ class AnalysisRecoveryPolicy:
         """True when a subtitle-route ANALYZE/HIGHLIGHT/PRODUCTION failure is a transient/upstream
         LLM fault that can cleanly salvage deterministic local_quick_cut drafts, while preserving
         auth (401/403), billing/quota (402), config, cancellation, and budget contracts."""
-        if not isinstance(error, ContentPipelineFailure):
+        if not isinstance(error, (ContentPipelineFailure, UserFacingError)):
+            return False
+        if isinstance(error, UserFacingError) and getattr(error, 'code', None) not in self.subtitle_analyze_rescuable_codes:
             return False
         sig = extract_error_signals(error)
         if sig.stage and sig.stage not in self.subtitle_analyze_stages:

@@ -19,11 +19,16 @@ def example_project_info(db: Session = Depends(get_db)):
 
 @router.post('/example-project/create')
 def create_example_project(db: Session = Depends(get_db)):
+    from backend.core.failure_codes import UserFacingError
+
     existing = example_project.find_existing(db)
     try:
         project = example_project.create(db)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except UserFacingError as exc:
+        status = 504 if getattr(exc, 'code', None) == 'timeout' else 422
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
     except Exception:
         logger.exception('创建示例项目失败')
         raise HTTPException(status_code=500, detail='创建示例项目失败，请稍后重试')
