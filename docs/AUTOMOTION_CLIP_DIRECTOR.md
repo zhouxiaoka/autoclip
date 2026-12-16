@@ -182,3 +182,39 @@ DirectorPlan  问题与回答、对象、场景状态、镜头、交接、留白
 ```
 
 测试时直接跳到第 420 帧，检查本机文件仍在、接收端未提前显示成功。单独删除第一场，检查对象首次介绍是否恢复。将 21 秒后的候选换成另一文件，必须拒绝这次交接并保存原因。这个例子的价值在于能验证语义连续性，即使视觉风格每次都不同。
+
+## Interview experiment • selecting an explanation before directing it
+
+For opt-in English long-form evaluation, call
+`visual_selection.select(cues, frame_at, ask)` with disjoint source-second
+(start, end, text) tuples, a PIL frame reader and an authorized vision callback.
+Check frame consent and budget before calling. The callback receives transcript
+excerpts for up to eight windows and one contact sheet of four samples per window.
+No background activation or default ranking change. A skip returns None. On
+success use the returned cue slice for both portrait exports, and pass the
+returned Choice as `selection=` to beta.decorate on a copy of the template
+render. Keep the original audio, captions, in and out points. Do not treat
+the suggested mechanism as a verified fact.
+
+The cheap recall step rewards repeated references and relationship words.
+Windows aim for 47–65 seconds, followed by a 25–55 second contiguous choice.
+Dense auto-captions can include the next speaker in a final cue. Check both
+boundaries with audio. Sparse frames cannot rule out intervening graphics.
+Measure abstentions, unchanged exports and technical failures separately.
+
+### What stays recognizable when the explanation changes?
+
+These observations come from four deliberately selected works by 饭统戴老板.
+The transfer rules are hypotheses for short interviews. Never use the reference
+footage as a generated asset.
+
+| Reference | Narrative operation | Transfer test |
+|---|---|---|
+| [烟酒店, 5:24](https://www.bilibili.com/video/BV1EeVf6wEF6/?t=324) | The shop stays while the surrounding relationships disappear. The empty space carries the loss. | Hold the anchor and camera. Remove the relevant connections. Leave time to perceive the absence. Return to people for exceptions. |
+| [碰撞假人, 5:29](https://www.bilibili.com/video/BV1G24y1K7M8/?t=329) | Earlier cards orient the viewer. The later ledger retains prior entries as another cost is added at 5:55 and 6:21. | Separate navigation from accumulation. Show the previous subtotal only if the clip supplies its components and units. |
+| [韩国快递, 4:16](https://www.bilibili.com/video/BV1ec9MYXEqj/?t=256) | Model to vehicle to route. A shared coastline later lets viewers compare alternatives. | Match one visible feature into the live shot. Preserve endpoints and scale when comparing paths. |
+| [牛肉自由, 5:53](https://www.bilibili.com/video/BV1bjME69EYr/?t=353) | A herd first conveys production time, later geographic distribution at 6:45. | Retain the object across changes of axis. Announce the new question before reinterpreting positions. |
+
+For a blind review first ask if the clip stands alone, then compare the
+opening, comprehension and willingness to publish. A good graphic cannot
+repair a cut that dropped the reason or a qualifying clause.
