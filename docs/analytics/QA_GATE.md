@@ -21,7 +21,7 @@ A successful preflight is not publication approval.
 
 | 开关 | 取值 | 这一版 |
 |---|---|---|
-| `qa_gate_blocking` | `off` / `shadow` / `block` | 构建默认 `shadow`。`block` 与 `shadow` 相同，只记录 |
+| `qa_gate_blocking` | `off` / `shadow` / `block` | 构建默认 `shadow`。`block` 增加原声字幕完整性预检，禁止丢弃字幕的降级。成片五项检查仍只记录 |
 | `autoclip_safe_mode` | 布尔 | 打开后强制 `qa_gate_blocking=off`，前端本地覆盖也不能把它留开 |
 
 ## 事件

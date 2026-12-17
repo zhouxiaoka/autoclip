@@ -134,8 +134,10 @@ def test_template_filters_truncates_overlong_hook_instead_of_aborting_render(tmp
         titles.title_layout("非常长的文字" * 100, "card", 1080, 1920)
 
 
-def test_classic_scene_render_degrades_to_clean_video_when_subtitle_filter_fails(monkeypatch, tmp_path):
-    """When classic subtitle/title filter encoding fails, render retries once without subtitle/title filters and warns."""
+@pytest.mark.parametrize("strict", [False, True])
+def test_classic_scene_render_degrades_to_clean_video_when_subtitle_filter_fails(monkeypatch, tmp_path, strict):
+    """Only non-strict exports may retry without captions."""
+    monkeypatch.chdir(tmp_path)
     from types import SimpleNamespace
     from backend.services import video_encoder
     from backend.services.studio import audio, render
@@ -176,13 +178,21 @@ def test_classic_scene_render_degrades_to_clean_video_when_subtitle_filter_fails
     entries = [{"start_time": "00:00:00,000", "end_time": "00:00:05,000", "text": "字幕内容"}]
     warnings = []
     from backend.services.studio.packaging_render import FONT_DIR
-    result = render._encode_draft(
-        "p1", tmp_path / "src.mp4", draft, "j1", lambda _p: None,
-        {"width": 1080, "height": 1920, "duration": 20.0},
-        1080, 1920, warnings, False, entries, "开场标题", FONT_DIR / "NotoSansSC-Medium.ttf",
-        brand_outro=False, html_template=None, html_fallback=None,
-        features=None, safe_area="xiaohongshu", requested_template=None,
-    )
+    from contextlib import nullcontext
+    from backend.core.failure_codes import UserFacingError
+    features = {"qa_gate_blocking": "block"} if strict else None
+    with pytest.raises(UserFacingError, match="caption") if strict else nullcontext():
+        result = render._encode_draft(
+            "p1", tmp_path / "src.mp4", draft, "j1", lambda _p: None,
+            {"width": 1080, "height": 1920, "duration": 20.0},
+            1080, 1920, warnings, strict, entries, "开场标题", FONT_DIR / "NotoSansSC-Medium.ttf",
+            brand_outro=False, html_template=None, html_fallback=None,
+            features=features, safe_area="xiaohongshu", requested_template=None,
+        )
+    if strict:
+        assert len(seen_cmds) == 1
+        assert not (proj / "output" / "studio" / "j1.mp4").exists()
+        return
     assert len(seen_cmds) == 2
     assert "subtitles=" in " ".join(seen_cmds[0])
     assert "subtitles=" not in " ".join(seen_cmds[1])
