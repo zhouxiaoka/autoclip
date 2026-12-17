@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from backend.services.studio.chromium_sandbox import (
+    BUNDLED_AUTOMOTION_SDK_ROOT,
     install_async_sandbox,
     install_sync_sandbox,
     is_allowed_sandbox_url,
@@ -79,14 +80,20 @@ class TestChromiumSandboxRouteGuards:
         local_html.write_text("<html></html>", encoding="utf-8")
 
         registered: dict[str, object] = {}
+        ws_registered: dict[str, object] = {}
 
         class FakePage:
             def route(self, pattern, handler):
                 registered[pattern] = handler
 
-        install_sync_sandbox(FakePage(), [work_dir])
+            def route_web_socket(self, pattern, handler):
+                ws_registered[pattern] = handler
+
+        install_sync_sandbox(FakePage(), [work_dir, BUNDLED_AUTOMOTION_SDK_ROOT])
         assert "**/*" in registered
+        assert "**/*" in ws_registered
         handler = registered["**/*"]
+        ws_handler = ws_registered["**/*"]
 
         events: list[tuple[str, str]] = []
 
@@ -100,11 +107,21 @@ class TestChromiumSandboxRouteGuards:
             def abort(self, reason="failed"):
                 events.append((f"abort:{reason}", self.request.url))
 
+        class FakeWs:
+            def __init__(self, url: str):
+                self.url = url
+                self.closed = False
+
+            def close(self):
+                self.closed = True
+
         bundled_font = (REPO_ROOT / "backend" / "assets" / "fonts" / "NotoSansSC.ttf").resolve()
+        bundled_gsap = (REPO_ROOT / "backend" / "assets" / "automotion_sdk" / "gsap.min.js").resolve()
         backend_code = (REPO_ROOT / "backend" / "api" / "v1" / "settings.py").resolve()
 
         handler(FakeRoute(local_html.as_uri()))
         handler(FakeRoute(bundled_font.as_uri()))
+        handler(FakeRoute(bundled_gsap.as_uri()))
         handler(FakeRoute(backend_code.as_uri()))
         handler(FakeRoute("https://evil.example/steal"))
         handler(FakeRoute("file:///etc/passwd"))
@@ -112,10 +129,15 @@ class TestChromiumSandboxRouteGuards:
         assert events == [
             ("continue", local_html.as_uri()),
             ("continue", bundled_font.as_uri()),
+            ("continue", bundled_gsap.as_uri()),
             ("abort:blockedbyclient", backend_code.as_uri()),
             ("abort:blockedbyclient", "https://evil.example/steal"),
             ("abort:blockedbyclient", "file:///etc/passwd"),
         ]
+
+        ws = FakeWs("wss://evil.example/exfil")
+        ws_handler(ws)
+        assert ws.closed is True
 
     def test_install_async_sandbox_aborts_egress_and_continues_local(self, tmp_path):
         work_dir = tmp_path / "tpl"
@@ -124,14 +146,20 @@ class TestChromiumSandboxRouteGuards:
         local_html.write_text("<html></html>", encoding="utf-8")
 
         registered: dict[str, object] = {}
+        ws_registered: dict[str, object] = {}
 
         class FakeAsyncPage:
             async def route(self, pattern, handler):
                 registered[pattern] = handler
 
+            async def route_web_socket(self, pattern, handler):
+                ws_registered[pattern] = handler
+
         asyncio.run(install_async_sandbox(FakeAsyncPage(), [work_dir]))
         assert "**/*" in registered
+        assert "**/*" in ws_registered
         handler = registered["**/*"]
+        ws_handler = ws_registered["**/*"]
 
         events: list[tuple[str, str]] = []
 
@@ -145,9 +173,20 @@ class TestChromiumSandboxRouteGuards:
             async def abort(self, reason="failed"):
                 events.append((f"abort:{reason}", self.request.url))
 
+        class FakeAsyncWs:
+            def __init__(self, url: str):
+                self.url = url
+                self.closed = False
+
+            async def close(self):
+                self.closed = True
+
         async def _run():
             await handler(FakeAsyncRoute(local_html.as_uri()))
             await handler(FakeAsyncRoute("https://169.254.169.254/latest/meta-data/"))
+            ws = FakeAsyncWs("wss://evil.example/exfil")
+            await ws_handler(ws)
+            assert ws.closed is True
 
         asyncio.run(_run())
         assert events == [

@@ -24,8 +24,9 @@ from urllib.parse import unquote, urlparse
 logger = logging.getLogger(__name__)
 
 _ALLOWED_INLINE_SCHEMES = frozenset({"data", "blob"})
-# AutoClip's bundled read-only font assets used by HTML templates and overlays.
+# AutoClip's bundled read-only asset directories used by HTML templates and overlays.
 BUNDLED_FONTS_ROOT = (Path(__file__).resolve().parents[2] / "assets" / "fonts").resolve()
+BUNDLED_AUTOMOTION_SDK_ROOT = (Path(__file__).resolve().parents[2] / "assets" / "automotion_sdk").resolve()
 
 
 def _file_url_to_path(url: str) -> Path | None:
@@ -85,7 +86,7 @@ def is_allowed_sandbox_url(url: str, allowed_roots: Iterable[Path]) -> bool:
 
 
 async def install_async_sandbox(page, allowed_roots: Iterable[Path]) -> None:
-    """Attach an async ``page.route('**/*', ...)`` sandbox guard to a Playwright page."""
+    """Attach an async ``page.route('**/*', ...)`` + WebSocket sandbox guard to a Playwright page."""
     roots = _normalize_roots((*allowed_roots, BUNDLED_FONTS_ROOT))
 
     async def _guard(route) -> None:
@@ -97,10 +98,17 @@ async def install_async_sandbox(page, allowed_roots: Iterable[Path]) -> None:
             await route.abort("blockedbyclient")
 
     await page.route("**/*", _guard)
+    if hasattr(page, "route_web_socket"):
+        async def _ws_guard(ws) -> None:
+            url = str(getattr(ws, "url", "") or "")
+            logger.warning("Chromium sandbox blocked WebSocket: %s", url[:160])
+            await ws.close()
+
+        await page.route_web_socket("**/*", _ws_guard)
 
 
 def install_sync_sandbox(page, allowed_roots: Iterable[Path]) -> None:
-    """Attach a sync ``page.route('**/*', ...)`` sandbox guard to a Playwright page."""
+    """Attach a sync ``page.route('**/*', ...)`` + WebSocket sandbox guard to a Playwright page."""
     roots = _normalize_roots((*allowed_roots, BUNDLED_FONTS_ROOT))
 
     def _guard(route) -> None:
@@ -112,3 +120,10 @@ def install_sync_sandbox(page, allowed_roots: Iterable[Path]) -> None:
             route.abort("blockedbyclient")
 
     page.route("**/*", _guard)
+    if hasattr(page, "route_web_socket"):
+        def _ws_guard(ws) -> None:
+            url = str(getattr(ws, "url", "") or "")
+            logger.warning("Chromium sandbox blocked WebSocket: %s", url[:160])
+            ws.close()
+
+        page.route_web_socket("**/*", _ws_guard)
