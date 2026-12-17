@@ -39,6 +39,8 @@ SPONSOR_KEYS = frozenset({
     "register_url", "register_urls", "locales", "badge", "first_run",
 })
 SPONSOR_KEYS_V3 = SPONSOR_KEYS | frozenset({"starts_at", "ends_at"})
+# Sponsor entries may never smuggle API endpoints or model overrides.
+_FORBIDDEN_SPONSOR_KEYS = frozenset({"base_url", "endpoint", "model", "models"})
 DYNAMIC_PROVIDER_KEYS = frozenset({
     "id", "name", "base_url", "register_url", "topup_url", "docs_url",
     "placeholder", "capabilities", "hint", "offer", "candidates",
@@ -285,7 +287,7 @@ def _providers(rows: Any) -> Optional[list[dict[str, Any]]]:
     seen: set[str] = set()
     cleaned: list[dict[str, Any]] = []
     for row in rows:
-        if not isinstance(row, dict) or set(row) - DYNAMIC_PROVIDER_KEYS:
+        if not isinstance(row, dict):
             return None
         if not {"id", "name", "base_url", "register_url", "docs_url", "capabilities"} <= set(row):
             return None
@@ -339,9 +341,11 @@ def _providers(rows: Any) -> Optional[list[dict[str, Any]]]:
         candidates: dict[str, list[str]] = {}
         if "candidates" in row and row["candidates"] is not None:
             raw_cand = row["candidates"]
-            if not isinstance(raw_cand, dict) or set(raw_cand) - DYNAMIC_CANDIDATE_ROLES:
+            if not isinstance(raw_cand, dict):
                 return None
             for role, models in raw_cand.items():
+                if role not in DYNAMIC_CANDIDATE_ROLES:
+                    continue
                 if not isinstance(models, list) or len(models) > 8:
                     return None
                 clean_models: list[str] = []
@@ -359,9 +363,11 @@ def _providers(rows: Any) -> Optional[list[dict[str, Any]]]:
         recommended_models: dict[str, Any] = {}
         if "recommended_models" in row and row["recommended_models"] is not None:
             raw_rec = row["recommended_models"]
-            if not isinstance(raw_rec, dict) or set(raw_rec) - DYNAMIC_RECOMMENDED_KEYS:
+            if not isinstance(raw_rec, dict):
                 return None
             for key, value in raw_rec.items():
+                if key not in DYNAMIC_RECOMMENDED_KEYS:
+                    continue
                 if key == "default_model":
                     if value is None:
                         continue
@@ -509,7 +515,8 @@ def validate_payload(
     if schema not in SCHEMAS or not isinstance(payload.get("sponsors"), list):
         return PromoDecision(False, "schema")
     allowed_keys = PAYLOAD_KEYS_V2 if schema in (SCHEMA_V2, SCHEMA_V3) else PAYLOAD_KEYS
-    if set(payload) - allowed_keys:
+    # v1 schema explicitly forbids dynamic providers; other unknown future keys are stripped forward-compatibly.
+    if schema == SCHEMA and "providers" in payload:
         return PromoDecision(False, "schema")
     sequence = payload.get("sequence")
     rollback_of = payload.get("rollback_of")
@@ -565,7 +572,7 @@ def validate_payload(
     )
     if sponsors is None:
         return PromoDecision(False, "sponsors")
-    cleaned = dict(payload)
+    cleaned = {k: v for k, v in payload.items() if k in allowed_keys}
     cleaned["sponsors"] = sponsors
     if dynamic_providers:
         cleaned["providers"] = dynamic_providers
@@ -593,13 +600,17 @@ def _sponsors(
 ) -> Optional[list]:
     if len(rows) > len(allowed):
         return None
-    allowed_row_keys = SPONSOR_KEYS_V3 if allow_schedule else SPONSOR_KEYS
     seen: set[str] = set()
     orders_windows: dict[int, list[tuple[Optional[datetime], Optional[datetime]]]] = {}
     defaults_by_locale: dict[str, list[tuple[Optional[datetime], Optional[datetime]]]] = {}
     cleaned = []
     for row in rows:
-        if not isinstance(row, dict) or set(row) - allowed_row_keys or not {"id", "order", "status"} <= set(row):
+        if not isinstance(row, dict) or not {"id", "order", "status"} <= set(row):
+            return None
+        row_keys = set(row)
+        if row_keys & _FORBIDDEN_SPONSOR_KEYS:
+            return None
+        if not allow_schedule and (row_keys & {"starts_at", "ends_at"}):
             return None
         sponsor_id = row.get("id")
         order = row.get("order")
