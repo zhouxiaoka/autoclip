@@ -85,9 +85,16 @@ def is_allowed_sandbox_url(url: str, allowed_roots: Iterable[Path]) -> bool:
     return False
 
 
+def _sandbox_target(page):
+    """Prefer BrowserContext so route guards cover main page, iframes, and window.open() popups."""
+    ctx = getattr(page, "context", None)
+    return ctx if (ctx is not None and hasattr(ctx, "route")) else page
+
+
 async def install_async_sandbox(page, allowed_roots: Iterable[Path]) -> None:
-    """Attach an async ``page.route('**/*', ...)`` + WebSocket sandbox guard to a Playwright page."""
+    """Attach an async ``route('**/*', ...)`` + WebSocket sandbox guard (BrowserContext-scoped when available)."""
     roots = _normalize_roots((*allowed_roots, BUNDLED_FONTS_ROOT))
+    target = _sandbox_target(page)
 
     async def _guard(route) -> None:
         url = str(getattr(route.request, "url", "") or "")
@@ -97,19 +104,20 @@ async def install_async_sandbox(page, allowed_roots: Iterable[Path]) -> None:
             logger.warning("Chromium sandbox blocked request: %s", url[:160])
             await route.abort("blockedbyclient")
 
-    await page.route("**/*", _guard)
-    if hasattr(page, "route_web_socket"):
+    await target.route("**/*", _guard)
+    if hasattr(target, "route_web_socket"):
         async def _ws_guard(ws) -> None:
             url = str(getattr(ws, "url", "") or "")
             logger.warning("Chromium sandbox blocked WebSocket: %s", url[:160])
             await ws.close()
 
-        await page.route_web_socket("**/*", _ws_guard)
+        await target.route_web_socket("**/*", _ws_guard)
 
 
 def install_sync_sandbox(page, allowed_roots: Iterable[Path]) -> None:
-    """Attach a sync ``page.route('**/*', ...)`` + WebSocket sandbox guard to a Playwright page."""
+    """Attach a sync ``route('**/*', ...)`` + WebSocket sandbox guard (BrowserContext-scoped when available)."""
     roots = _normalize_roots((*allowed_roots, BUNDLED_FONTS_ROOT))
+    target = _sandbox_target(page)
 
     def _guard(route) -> None:
         url = str(getattr(route.request, "url", "") or "")
@@ -119,11 +127,11 @@ def install_sync_sandbox(page, allowed_roots: Iterable[Path]) -> None:
             logger.warning("Chromium sandbox blocked request: %s", url[:160])
             route.abort("blockedbyclient")
 
-    page.route("**/*", _guard)
-    if hasattr(page, "route_web_socket"):
+    target.route("**/*", _guard)
+    if hasattr(target, "route_web_socket"):
         def _ws_guard(ws) -> None:
             url = str(getattr(ws, "url", "") or "")
             logger.warning("Chromium sandbox blocked WebSocket: %s", url[:160])
             ws.close()
 
-        page.route_web_socket("**/*", _ws_guard)
+        target.route_web_socket("**/*", _ws_guard)

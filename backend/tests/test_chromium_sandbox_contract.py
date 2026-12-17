@@ -194,6 +194,31 @@ class TestChromiumSandboxRouteGuards:
             ("abort:blockedbyclient", "https://169.254.169.254/latest/meta-data/"),
         ]
 
+    def test_prefers_browser_context_over_single_page_for_popup_coverage(self, tmp_path):
+        work_dir = tmp_path / "tpl"
+        work_dir.mkdir()
+        ctx_routes: list[str] = []
+        ctx_ws_routes: list[str] = []
+        page_routes: list[str] = []
+
+        class FakeContext:
+            def route(self, pattern, handler):
+                ctx_routes.append(pattern)
+
+            def route_web_socket(self, pattern, handler):
+                ctx_ws_routes.append(pattern)
+
+        class FakePageWithContext:
+            context = FakeContext()
+
+            def route(self, pattern, handler):
+                page_routes.append(pattern)
+
+        install_sync_sandbox(FakePageWithContext(), [work_dir])
+        assert ctx_routes == ["**/*"]
+        assert ctx_ws_routes == ["**/*"]
+        assert page_routes == []
+
 
 class TestChromiumSandboxWiringContract:
     @pytest.mark.parametrize(
