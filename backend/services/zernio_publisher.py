@@ -214,6 +214,32 @@ def _extract_message(payload: Any) -> str | None:
     return None
 
 
+def classify_zernio_error_code(status_code: int | None, message: str = "") -> str:
+    """Map Zernio HTTP status / failure text to a canonical catalog error_code."""
+    if status_code == 401:
+        return "authentication"
+    if status_code == 403:
+        return "permission_denied"
+    if status_code == 402:
+        return "insufficient_quota"
+    if status_code == 404:
+        return "missing_resource"
+    if status_code in (400, 409, 422):
+        return "validation"
+    if status_code == 429:
+        return "rate_limited"
+    if isinstance(status_code, int) and 500 <= status_code <= 599:
+        return "http_5xx"
+    lower = (message or "").lower()
+    if any(tok in lower for tok in ("timeout", "timed out", "超时")):
+        return "timeout"
+    if any(tok in lower for tok in ("connection", "network", "dns", "连接", "网络")):
+        return "network"
+    if any(tok in lower for tok in ("unauthorized", "expired", "重新授权", "无效或已过期")):
+        return "authentication"
+    return "provider_error"
+
+
 def _raise_for_response(resp: requests.Response, what: str) -> Any:
     try:
         payload = resp.json()
@@ -222,7 +248,8 @@ def _raise_for_response(resp: requests.Response, what: str) -> Any:
     if resp.status_code >= 400:
         msg = _extract_message(payload)
         if resp.status_code == 401:
-            msg = msg or "Zernio API Key 无效或已过期"
+            detail = f"（{msg}）" if msg else ""
+            msg = f"Zernio API Key 无效或已过期{detail}，请在「发布设置 → Zernio」重新填写 API Key 或重新授权账号。"
         raise ZernioError(f"{what}失败（HTTP {resp.status_code}）: {msg or payload}", resp.status_code, payload)
     if isinstance(payload, dict) and payload.get("success") is False:
         raise ZernioError(f"{what}失败: {_extract_message(payload) or payload}", resp.status_code, payload)
@@ -542,9 +569,18 @@ def publish_clip(
     http = session or requests.Session()
     accounts = list_accounts(config=cfg, session=http)
     active_by_platform: dict[str, dict[str, Any]] = {}
+    reconnect_platforms: set[str] = set()
     for acc in accounts:
         if acc["active"] and acc["platform"] not in active_by_platform:
             active_by_platform[acc["platform"]] = acc
+        elif acc.get("needs_reconnect"):
+            reconnect_platforms.add(acc["platform"])
+    needs_reauth = [p for p in platforms if p not in active_by_platform and p in reconnect_platforms]
+    if needs_reauth:
+        raise ZernioError(
+            f"Zernio 中以下平台账号授权已过期，请前往 Zernio 后台重新授权后再发布：{', '.join(needs_reauth)}。",
+            401,
+        )
     missing = [p for p in platforms if p not in active_by_platform]
     if missing:
         raise ZernioError(
@@ -778,7 +814,15 @@ def start_publish(req: ZernioPublishRequest) -> dict[str, Any]:
 
 
 def _run_job(job_id: str, req: ZernioPublishRequest) -> None:
-    job = _read_job(job_id) or {"job_id": job_id, "provider": "zernio", "project_id": req.project_id, "clip_id": req.clip_id}
+    job = _read_job(job_id) or {
+        "job_id": job_id,
+        "provider": "zernio",
+        "project_id": req.project_id,
+        "clip_id": req.clip_id,
+        "platforms": list(req.platforms),
+    }
+    if not job.get("platforms"):
+        job["platforms"] = list(req.platforms)
     try:
         job.update(status="running", stage="export")
         _remember_job(job)
@@ -798,13 +842,19 @@ def _run_job(job_id: str, req: ZernioPublishRequest) -> None:
         from backend.core.log_redaction import redact_text
 
         logger.warning("Zernio 发布未完成: status=%s reason=%s", exc.status_code, redact_text(str(exc))[:200])
-        job.update(status="failed", error=str(exc)[:500])
+        job.update(
+            status="failed",
+            error=str(exc)[:500],
+            error_code=classify_zernio_error_code(exc.status_code, str(exc)),
+        )
+        if isinstance(exc.status_code, int) and 400 <= exc.status_code <= 599:
+            job["http_status"] = exc.status_code
         if isinstance(exc.payload, dict) and exc.payload.get("accepted_post_id"):
             job["accepted_post_id"] = exc.payload["accepted_post_id"]
         _remember_job(job, suppress_disk_error=True)
     except Exception as exc:
         logger.exception("Zernio 发布失败")
-        job.update(status="failed", error=str(exc)[:500])
+        job.update(status="failed", error=str(exc)[:500], error_code="unexpected")
         _remember_job(job, suppress_disk_error=True)
 
 

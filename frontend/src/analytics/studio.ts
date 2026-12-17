@@ -251,14 +251,50 @@ type PublishJobLike = {
   status?: string
   error?: string
   error_code?: string
-  remote?: { status?: string; message?: string; results?: { success?: boolean; skipped?: boolean; error?: string | null; message?: string | null }[] }
-  results?: { success?: boolean; skipped?: boolean; error?: string | null; message?: string | null }[]
+  http_status?: number
+  platforms?: string[]
+  remote?: { status?: string; message?: string; results?: { platform?: string; success?: boolean; skipped?: boolean; error?: string | null; message?: string | null }[] }
+  results?: { platform?: string; success?: boolean; skipped?: boolean; error?: string | null; message?: string | null }[]
 }
 
 type PublishSettledLike = {
   failed?: boolean
   error?: string
-  results?: { success?: boolean; skipped?: boolean; error?: string | null; message?: string | null }[]
+  results?: { platform?: string; success?: boolean; skipped?: boolean; error?: string | null; message?: string | null }[]
+}
+
+/** Extract bounded HTTP status code (400-599) from a failed/partial publish job. */
+export function socialPublishHttpStatus(job: PublishJobLike, settled?: PublishSettledLike): number | undefined {
+  if (typeof job?.http_status === 'number' && Number.isInteger(job.http_status) && job.http_status >= 400 && job.http_status <= 599) {
+    return job.http_status
+  }
+  const results = settled?.results?.length ? settled.results : (job?.remote?.results?.length ? job.remote.results : job?.results || [])
+  const snippets = [
+    job?.error,
+    settled?.error,
+    job?.remote?.message,
+    ...results.filter(r => !r.success && !r.skipped).flatMap(r => [r.error, r.message]),
+  ].filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+  const match = snippets.join(' | ').match(/\b(?:http[_\s]*)?([45][0-9]{2})\b/i)
+  if (!match) return undefined
+  const parsed = Number(match[1])
+  return Number.isInteger(parsed) && parsed >= 400 && parsed <= 599 ? parsed : undefined
+}
+
+/** Resolve normalized single platform name or 'multi' for a social_publish_finished event. */
+export function socialPublishPlatform(job: PublishJobLike, settled?: PublishSettledLike, gateway?: string): string | undefined {
+  const results = settled?.results?.length ? settled.results : (job?.remote?.results?.length ? job.remote.results : job?.results || [])
+  const rawList = [
+    ...results.map(r => r.platform),
+    ...(Array.isArray(job?.platforms) ? job.platforms : []),
+  ]
+    .map(p => (typeof p === 'string' ? p.trim().toLowerCase() : ''))
+    .filter(Boolean)
+  const unique = Array.from(new Set(rawList))
+  if (unique.length === 1) return unique[0]
+  if (unique.length > 1) return 'multi'
+  if (gateway === 'bilibili' || gateway === 'bluesky') return gateway
+  return undefined
 }
 
 /** Map a failed/partial social publish job to an allowlisted error_code without leaking raw text. */

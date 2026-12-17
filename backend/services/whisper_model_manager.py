@@ -741,11 +741,14 @@ class WhisperModelManager:
         mirrors = cfg.get("mirrors") if isinstance(cfg.get("mirrors"), dict) else {}
         try:
             whisper_runtime.ensure_on_path()
-            # Bound socket read stalls inside huggingface_hub BEFORE importing it (and update
-            # module constants directly if it was already imported earlier in this process).
+            # Always disable Rust/C++ hf_xet before importing huggingface_hub (PYTHON-FASTAPI-D9):
+            # hf_xet runs native multithreaded code inside the FastAPI process and crashes on
+            # official huggingface.co as well as mirrors; plain HTTP works reliably for all sources.
+            _disable_xet()
             os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", str(int(_HF_STALL_TIMEOUT_SEC)))
             os.environ.setdefault("HF_HUB_ETAG_TIMEOUT", "15")
             from huggingface_hub import snapshot_download
+            _disable_xet()
             try:
                 from huggingface_hub import constants as _hf_constants
                 _hf_constants.HF_HUB_DOWNLOAD_TIMEOUT = int(_HF_STALL_TIMEOUT_SEC)
@@ -757,7 +760,7 @@ class WhisperModelManager:
             failures = []
             for index, (source, endpoint) in enumerate(plan):
                 repo_id = mirrors.get(source) or default_repo_id
-                if source != "modelscope" and endpoint != OFFICIAL_ENDPOINT:
+                if source != "modelscope":
                     _disable_xet()
                 logger.info("开始下载 Whisper 模型 %s (%s, 源 %s)", model_name, repo_id, source)
                 args = dict(repo_id=repo_id, cache_dir=str(whisper_runtime.get_models_dir() / "hub"), endpoint=endpoint)

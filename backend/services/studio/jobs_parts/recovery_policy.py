@@ -449,6 +449,10 @@ def _build_visual_local_quick_cut_drafts(project_id: str, video, prefs, plan: di
             'origin': 'local_quick_cut',
             'fallback_origin': 'local_quick_cut',
         })
+    if drafts and isinstance(plan, dict):
+        if not plan.get('degrade_reason'):
+            plan['degrade_reason'] = 'visual_local_quick_cut_fallback'
+        plan['fallback_origin'] = 'local_quick_cut'
     return drafts
 
 
@@ -490,10 +494,15 @@ def _salvage_srt_local_quick_cut_drafts(
                 raise
             logger.debug('local_quick_cut SRT rescue skipped on %s (%s): %s', project_id, reason, fb_exc)
 
+    had_prior_degrade = bool(isinstance(plan, dict) and plan.get('degrade_reason'))
     if not drafts and source_duration >= 6.0:
         drafts = _build_visual_local_quick_cut_drafts(project_id, video, prefs, plan)
 
     if drafts:
+        if isinstance(plan, dict):
+            if not had_prior_degrade:
+                plan['degrade_reason'] = 'subtitle_local_quick_cut_fallback'
+            plan['fallback_origin'] = 'local_quick_cut'
         logger.warning(
             'Subtitle route salvaged %d local_quick_cut draft(s) on %s (reason=%s)',
             len(drafts),

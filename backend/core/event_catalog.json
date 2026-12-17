@@ -244,7 +244,11 @@
       "vision_unavailable_subtitle_fallback",
       "vision_invalid_subtitle_fallback",
       "frame_extract_subtitle_fallback",
-      "source_too_long_subtitle_route"
+      "source_too_long_subtitle_route",
+      "visual_production_subtitle_fallback",
+      "visual_local_quick_cut_fallback",
+      "visual_empty_local_quick_cut_fallback",
+      "subtitle_local_quick_cut_fallback"
     ],
     "attempt_trigger": [
       "initial",
@@ -490,6 +494,24 @@
       "copy_and_save",
       "github_star",
       "creator_launcher"
+    ],
+    "platform": [
+      "youtube",
+      "tiktok",
+      "instagram",
+      "x",
+      "linkedin",
+      "threads",
+      "facebook",
+      "pinterest",
+      "reddit",
+      "bluesky",
+      "bilibili",
+      "douyin",
+      "xiaohongshu",
+      "wechat_channels",
+      "kuaishou",
+      "multi"
     ]
   },
   "attribution": {
@@ -1523,7 +1545,20 @@
     },
     "social_publish_finished": {
       "status": "keep",
-      "domain": "studio"
+      "domain": "studio",
+      "properties": {
+        "platform": {
+          "type": "string",
+          "enum_ref": "platform",
+          "description": "Normalized target publish platform (or 'multi' when a single gateway submission spans multiple platforms)."
+        },
+        "http_status": {
+          "type": "integer",
+          "minimum": 400,
+          "maximum": 599,
+          "description": "Upstream HTTP status code (400-599) when social publish fails or partially fails."
+        }
+      }
     },
     "mcp_tool_called": {
       "status": "keep",

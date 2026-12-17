@@ -18,6 +18,8 @@ import sys
 _BENIGN_SHUTDOWN_ERRNOS = frozenset({
     errno.ENOTCONN,
     errno.EBADF,
+    errno.EINVAL,
+    10022,  # WSAEINVAL (PYTHON-FASTAPI-70: benign shutdown on already-closed/invalid socket)
     10038,  # WSAENOTSOCK
     10053,  # WSAECONNABORTED
     10054,  # WSAECONNRESET
@@ -43,9 +45,8 @@ def _call_connection_lost(self, exc):
             except OSError as shutdown_exc:
                 if not _is_benign_shutdown_error(shutdown_exc):
                     raise
-                # The peer or socket is already gone (e.g. WinError 10054 / 10057 / 10038).
+                # The peer or socket is already gone (e.g. WinError 10022 / 10054 / 10057 / 10038).
                 # Still close the local socket and detach from the server so wait_closed() finishes.
-                pass
         self._sock.close()
         self._sock = None
         server = self._server
