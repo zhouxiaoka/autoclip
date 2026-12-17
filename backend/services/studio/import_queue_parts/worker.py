@@ -286,9 +286,15 @@ def _wait_for_project(
             status == "failed"
             and generation.get("error_code") == store.RESTART_CODE
             and generation.get("restart_reason") == "crash"
+            and generation.get("crash_exit") != "watchdog_timeout"
             and int(item.get("recoveries") or 0) < 1
         ):
             iq._update_item(item["id"], status="importing", recoveries=1)
+            item["recoveries"] = 1
+            iq.logger.info(
+                "Studio import queue auto-resuming crashed project %s (auto_resumed=true, recoveries=1)",
+                project_id,
+            )
             iq._dispatch(item, prefs, project_id, features, retry=True)
             retry_sent = True
         elif status in {"failed", "partial"} and retry_requested:
@@ -313,10 +319,15 @@ def _wait_for_project(
                     and current_status == "failed"
                     and current_generation.get("error_code") == store.RESTART_CODE
                     and current_generation.get("restart_reason") == "crash"
+                    and current_generation.get("crash_exit") != "watchdog_timeout"
                     and int(item.get("recoveries") or 0) < 1
                 ):
                     iq._update_item(item["id"], status="importing", recoveries=1)
                     item["recoveries"] = 1
+                    iq.logger.info(
+                        "Studio import queue auto-resuming crashed project %s (auto_resumed=true, recoveries=1)",
+                        project_id,
+                    )
                     iq._dispatch(item, prefs, project_id, features, retry=True)
                     retry_sent = True
                     continue
@@ -618,12 +629,34 @@ def _reconcile_startup_locked(*, cleanup_uploads: bool = True) -> dict[str, Any]
         project_id = item.get("project_id") or iq._project_id(item["id"])
         state = iq._generation_state(project_id)
         if state and state[0] in iq._PROJECT_TERMINAL:
-            iq._update_item(
-                item["id"],
-                status=state[0],
-                issue=str(state[1].get("error") or "")[:1000],
-                claim_instance=None,
+            term_status, term_gen, _term_analysis = state
+            can_auto_resume = (
+                term_status == "failed"
+                and term_gen.get("error_code") == _studio_store.RESTART_CODE
+                and term_gen.get("restart_reason") == "crash"
+                and term_gen.get("crash_exit") != "watchdog_timeout"
+                and int(item.get("recoveries") or 0) < 1
+                and iq.os.getenv("AUTOCLIP_DISABLE_AUTO_RESUME") != "1"
             )
+            if can_auto_resume:
+                iq.logger.info(
+                    "Studio import queue startup recovery requeuing crashed project %s for 1x auto-resume (auto_resumed=true)",
+                    project_id,
+                )
+                iq._update_item(
+                    item["id"],
+                    status="ready",
+                    project_id=project_id,
+                    issue="",
+                    claim_instance=None,
+                )
+            else:
+                iq._update_item(
+                    item["id"],
+                    status=term_status,
+                    issue=str(term_gen.get("error") or "")[:1000],
+                    claim_instance=None,
+                )
         elif item["status"] == "importing":
             if iq._project_exists(project_id) or state:
                 iq._update_item(
