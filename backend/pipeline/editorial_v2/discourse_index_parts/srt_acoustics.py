@@ -12,10 +12,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-try:
-    import numpy as np
-except (ImportError, AttributeError, OSError):  # pragma: no cover - optional or broken in minimal runtimes
-    np = None  # type: ignore[assignment]
+from backend.core.optional_deps import OPTIONAL_IMPORT_ERRORS, safe_import_optional
+
+np = safe_import_optional("numpy", reason="editorial_v2.srt_acoustics")
 
 from backend.pipeline.quality import to_seconds
 
@@ -47,7 +46,7 @@ if np is not None:
         _F0_LOW_MASK = (_F0_FREQS >= 120.0) & (_F0_FREQS < 450.0)
         _F0_MID_MASK = (_F0_FREQS >= 450.0) & (_F0_FREQS < 1800.0)
         _F0_HIGH_MASK = (_F0_FREQS >= 1800.0) & (_F0_FREQS <= 3800.0)
-    except (ImportError, AttributeError, OSError) as exc:
+    except OPTIONAL_IMPORT_ERRORS as exc:
         logger.warning("editorial_v2 numpy acoustic init failed; degrading to non-acoustic mode: %s", exc)
         np = None  # type: ignore[assignment]
         _F0_WINDOW = None
@@ -240,21 +239,29 @@ def build_voice_valley_index(
     if n_samples < _FRAME_SAMPLES * 4:
         return [], 0.0, None
 
-    pcm = np.frombuffer(proc.stdout[: n_samples * 2], dtype=np.int16).astype(np.float32) / 32768.0
-    frame_samples = max(80, int(round(_SAMPLE_RATE * frame_ms / 1000.0)))
-    frame_sec = frame_samples / float(_SAMPLE_RATE)
-    n_frames = len(pcm) // frame_samples
-    if n_frames < 4:
-        return [], 0.0, pcm
+    try:
+        pcm = np_mod.frombuffer(proc.stdout[: n_samples * 2], dtype=np_mod.int16).astype(np_mod.float32) / 32768.0
+        frame_samples = max(80, int(round(_SAMPLE_RATE * frame_ms / 1000.0)))
+        frame_sec = frame_samples / float(_SAMPLE_RATE)
+        n_frames = len(pcm) // frame_samples
+        if n_frames < 4:
+            return [], 0.0, pcm
 
-    frames = pcm[: n_frames * frame_samples].reshape(n_frames, frame_samples)
-    vb_rms = np.sqrt(np.mean(frames * frames, axis=1))
+        frames = pcm[: n_frames * frame_samples].reshape(n_frames, frame_samples)
+        vb_rms = np_mod.sqrt(np_mod.mean(frames * frames, axis=1))
 
-    win_frames = max(40, int(round(_LOCAL_WINDOW_SEC / frame_sec)))
-    step_frames = max(20, win_frames // 2)
+        win_frames = max(40, int(round(_LOCAL_WINDOW_SEC / frame_sec)))
+        step_frames = max(20, win_frames // 2)
 
-    is_valley = np.zeros(n_frames, dtype=bool)
-    frame_contrast = np.zeros(n_frames, dtype=np.float32)
+        is_valley = np_mod.zeros(n_frames, dtype=bool)
+        frame_contrast = np_mod.zeros(n_frames, dtype=np_mod.float32)
+    except MemoryError as exc:
+        logger.warning(
+            "editorial_v2 voice-band acoustic array allocation failed (%s, samples=%d); degrading to non-acoustic mode",
+            type(exc).__name__,
+            n_samples,
+        )
+        return [], 0.0, None
     speech_windows = 0
     bgm_windows = 0
 
