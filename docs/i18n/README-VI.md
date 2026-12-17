@@ -42,6 +42,8 @@ dành cho Douyin, Xiaohongshu, TikTok, Reels, YouTube Shorts, Bilibili hoặc Yo
 
 </div>
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-zhouxiaoka-autoclip-ce3bf530/badge.svg)](https://www.tensorblock.co/mcp/servers/github-zhouxiaoka-autoclip-ce3bf530)
+
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
 **[Phiên bản phát hành mới nhất](https://github.com/zhouxiaoka/autoclip/releases/latest)** là phiên bản mà `autoclip --version` hiển thị, với desktop, CLI và MCP được cập nhật đồng bộ. Xem [nhật ký thay đổi](../CHANGELOG.md) để biết các bản sửa lỗi về xuất nhanh, phân trang phụ đề, căn khung hình người nói và hàng đợi video dài. Vui lòng nâng cấp các bản cài đặt cũ.

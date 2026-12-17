@@ -42,6 +42,8 @@ Die App ist kostenlos; Cloud-Modelle werden nach Verbrauch abgerechnet. Öffne j
 
 </div>
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-zhouxiaoka-autoclip-ce3bf530/badge.svg)](https://www.tensorblock.co/mcp/servers/github-zhouxiaoka-autoclip-ce3bf530)
+
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
 **[Das neueste Release](https://github.com/zhouxiaoka/autoclip/releases/latest)** entspricht der Ausgabe von `autoclip --version`, wobei Desktop-App, CLI und MCP gemeinsam aktualisiert werden. Im [Changelog](../CHANGELOG.md) findest du Details zu Quick-Output, Untertitel-Seitenumbruch, Speaker-Framing und Fixes für die Warteschlange bei langen Videos. Bitte aktualisiere ältere Installationen.

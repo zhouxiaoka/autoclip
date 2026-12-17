@@ -42,6 +42,8 @@ Uygulama ücretsizdir; bulut modeller kullanıma göre ücretlendirilir. Ayarlam
 
 </div>
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-zhouxiaoka-autoclip-ce3bf530/badge.svg)](https://www.tensorblock.co/mcp/servers/github-zhouxiaoka-autoclip-ce3bf530)
+
 ![AutoClip v1.6 Live Stream Replays](../images/v1.6/autoclip-v1.6-demo.gif)
 
 **[En son sürüm](https://github.com/zhouxiaoka/autoclip/releases/latest)**, `autoclip --version` çıktısında görünen sürümdür; masaüstü, CLI ve MCP birlikte güncellenir. Hızlı çıktı, altyazı sayfalama, konuşmacı kadrajı ve uzun video kuyruğu düzeltmeleri için [değişiklik günlüğüne](../CHANGELOG.md) bakın. Eski kurulumları lütfen güncelleyin.
