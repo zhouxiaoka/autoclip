@@ -119,12 +119,17 @@ pub(crate) fn crash_marker_text(status: &std::process::ExitStatus) -> String {
     }
     #[cfg(windows)]
     {
-        use std::os::windows::process::ExitStatusExt;
-        let raw = status.raw();
-        if raw >= 0x8000_0000 {
-            return format!("exit:0x{raw:08X}");
-        }
-        return format!("exit:{raw}");
+        return match status.code() {
+            Some(code) => {
+                let raw = code as u32;
+                if raw >= 0x8000_0000 {
+                    format!("exit:0x{raw:08X}")
+                } else {
+                    format!("exit:{raw}")
+                }
+            }
+            None => "exit:unknown".to_string(),
+        };
     }
     #[cfg(not(any(unix, windows)))]
     match status.code() {
