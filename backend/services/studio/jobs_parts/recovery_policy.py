@@ -143,6 +143,8 @@ class AnalysisRecoveryPolicy:
     # Visual -> Subtitle route fallback
     visual_to_subtitle_user_error_codes: frozenset[str] = frozenset({
         'vision_unsupported',
+        'vision_unavailable',
+        'vision_unavailable_subtitle_fallback',
         'rate_limited',
         'model_timeout',
         'timeout',
