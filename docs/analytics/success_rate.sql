@@ -340,7 +340,9 @@ FROM (
 )
 WHERE o_raw IN ('completed', 'success')
   AND degrade_reason IN ('vision_unavailable_subtitle_fallback', 'vision_invalid_subtitle_fallback',
-                         'frame_extract_subtitle_fallback', 'source_too_long_subtitle_route')
+                         'frame_extract_subtitle_fallback', 'source_too_long_subtitle_route',
+                         'visual_production_subtitle_fallback', 'visual_local_quick_cut_fallback',
+                         'visual_empty_local_quick_cut_fallback', 'subtitle_local_quick_cut_fallback')
 GROUP BY degrade_reason
 ORDER BY attempts DESC;
 
