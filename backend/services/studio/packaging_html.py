@@ -629,17 +629,27 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
     effective_fill = fill
     if spec.variables and 'vars' not in fill:
         effective_fill = {**fill, 'vars': resolved_vars(spec)}
-    page_url = (resolve_dir(template) / entry).as_uri()
+    from backend.services.studio.chromium_sandbox import install_async_sandbox
+
+    template_dir = resolve_dir(template).resolve()
+    page_url = (template_dir / entry).as_uri()
     shared_dir = (ASSET_ROOT / '_shared').resolve()
+    sandbox_roots = [template_dir, shared_dir]
+    if out_dir is not None:
+        sandbox_roots.append(out_dir.resolve())
 
     async def _fallback_shared(route):
-        name = route.request.url.rsplit('/_shared/', 1)[-1].split('?', 1)[0].split('#', 1)[0]
+        url = str(getattr(route.request, 'url', '') or '')
+        if not url.lower().startswith('file://'):
+            await route.fallback()
+            return
+        name = url.rsplit('/_shared/', 1)[-1].split('?', 1)[0].split('#', 1)[0]
         cand = (shared_dir / name).resolve()
         if '/' not in name and '\\' not in name and cand.parent == shared_dir and cand.is_file():
             ctype = 'text/css' if name.endswith('.css') else 'application/javascript'
             await route.fulfill(body=cand.read_bytes(), content_type=ctype)
         else:
-            await route.continue_()
+            await route.fallback()
 
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(**launch_kwargs())
@@ -647,6 +657,7 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
             pages = []
             for _ordinal in range(min(PAGES, max(1, frame_count))):
                 page = await browser.new_page(viewport={'width': width, 'height': height}, device_scale_factor=1)
+                await install_async_sandbox(page, sandbox_roots)
                 await page.route('**/_shared/*', _fallback_shared)
                 await page.goto(page_url)
                 await page.evaluate('(fill) => window.setData(fill)', effective_fill)

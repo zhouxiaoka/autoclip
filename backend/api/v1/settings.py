@@ -37,6 +37,33 @@ from .settings_privacy import (  # noqa: E402, F401
     put_privacy,
     register_routes as _register_privacy_routes,
 )
+from .settings_probe import (  # noqa: E402, F401
+    _saved_provider_api_key,
+    discover_connection_models,
+    fetch_connection_model_list,
+    get_available_models,
+    get_local_presets,
+    get_provider_quality,
+    list_compatible_models,
+    register_routes as _register_probe_routes,
+    test_api_connection,
+    test_connection_assignment,
+)
+from .settings_schemas import (  # noqa: E402, F401
+    ApiKeys,
+    ApiSettings,
+    BasicSettings,
+    ConnectionModelsRequest,
+    ConnectionTestRequest,
+    DesktopSettings,
+    LogSettings,
+    ModelSettingsUpdate,
+    PathSettings,
+    ProcessingSettings,
+    ServiceSettings,
+    TestApiRequest,
+    UpdateDataDirRequest,
+)
 from .settings_subscriptions import (  # noqa: E402, F401
     SubscriptionDisconnectRequest,
     SubscriptionStartRequest,
@@ -52,6 +79,7 @@ from .settings_subscriptions import (  # noqa: E402, F401
 _register_ollama_routes(router)
 _register_privacy_routes(router)
 _register_subscription_routes(router)
+_register_probe_routes(router)
 
 from backend.services import ai_model_settings as ai_models
 from backend.services import labs_settings, output_branding, output_captions
@@ -113,10 +141,6 @@ def get_sponsor_promo(
     return client.view(trigger=trigger or 'settings', locale=locale)
 
 
-class ModelSettingsUpdate(ai_models.ModelSettings):
-    edited_fields: set[str] | None = None
-
-
 @router.put('/ai-models')
 def put_ai_models(body: ModelSettingsUpdate):
     try:
@@ -135,286 +159,6 @@ def put_ai_models(body: ModelSettingsUpdate):
     except ValueError as exc:
         from backend.core.log_redaction import redact_text
         raise HTTPException(status_code=422, detail=redact_text(str(exc))) from exc
-
-
-class ConnectionModelsRequest(BaseModel):
-    connection: ai_models.Connection
-    refresh: bool = False
-
-
-@router.post('/ai-models/discover')
-async def discover_connection_models(body: ConnectionModelsRequest):
-    from backend.core.model_registry import discover
-    try:
-        connection = ai_models.resolve_secret(body.connection, ai_models.for_editing())
-        return await discover(connection, body.refresh)
-    except ValueError as exc:
-        from backend.core.log_redaction import redact_text
-        raise HTTPException(status_code=422, detail=redact_text(str(exc))) from exc
-
-
-class ConnectionTestRequest(BaseModel):
-    connection: ai_models.Connection
-    model: str = Field(min_length=1, max_length=200)
-    vision: bool = False
-    purpose: Literal['analysis', 'vision', 'cover', 'transcription'] = 'analysis'
-    probe_kind: Literal['quick', 'trial'] = 'quick'
-    language: Literal['zh', 'en'] = 'zh'
-
-
-
-@router.post('/ai-models/fetch-list')
-def fetch_connection_model_list(body: Any = Body(default=None)):
-    """Custom-provider and settings 'fetch list': GET /models, intersect, backfill.
-
-    Never returns keys, full URLs, or upstream response text.
-    """
-    from backend.services.provider_validation import fetch_list_for_connection
-    try:
-        request = ConnectionModelsRequest.model_validate(body)
-        connection = ai_models.resolve_secret(request.connection, ai_models.for_editing())
-        return fetch_list_for_connection(connection).as_api()
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail="Invalid provider connection") from exc
-    except Exception:
-        from backend.core.provider_model_fetch import FETCH_LIST_FAILED
-        from backend.core.upstream_errors import hint_key_for
-        return {
-            'ok': False, 'success': False, 'models': [], 'recommended': {},
-            'truncated': False, 'source': 'empty', 'error_type': 'unknown',
-            'hint_key': hint_key_for('unknown'), 'message_key': FETCH_LIST_FAILED,
-            'base_url_host': 'unknown',
-        }
-
-
-@router.post('/ai-models/test')
-def test_connection_assignment(body: ConnectionTestRequest):
-    from backend.services.provider_validation import validate_connection, validate_connection_with_probe
-    source = None
-    try:
-        connection = ai_models.resolve_secret(body.connection, ai_models.for_editing())
-        from backend.services.studio.failure_identity import config_source as _config_source
-        source = _config_source(connection.provider, connection.base_url, body.model)
-        if body.purpose in ('cover', 'transcription'):
-            result = validate_connection(connection, body.model, purpose=body.purpose)
-            if body.purpose == 'cover' and connection.image_base_url:
-                # The normalised image endpoint must not replace the chat address.
-                result.normalized_base_url = connection.base_url
-        else:
-            # F2: trial probe is analysis-only; vision path stays on quick then vision probe below.
-            probe = body.probe_kind if body.purpose == 'analysis' else 'quick'
-            result = validate_connection_with_probe(
-                connection, body.model,
-                purpose='analysis',
-                probe_kind=probe,
-                language=body.language,
-            )
-        if result.ok:
-            from backend.core import quota_precheck
-            quota_precheck.clear_cache()
-        if (body.vision or body.purpose == 'vision') and body.purpose in ('analysis', 'vision') and result.ok:
-            from backend.services.studio.vision_settings import test, VisionSettingsInput
-            from backend.core.connection_test_codes import safe_http_status, vision_error_code
-            from backend.core.failure_codes import UserFacingError
-            from backend.services.studio.intelligence import VisionRequestError
-            from backend.services.provider_validation import VISION_BLOCK_MESSAGE
-            tested_model = (getattr(result, 'validated_model', '') or body.model).strip()
-            endpoint = ai_models.chat_endpoint(connection, tested_model)
-            from backend.services.studio.failure_identity import connection_identity
-            from backend.services.studio.vision_settings import testing_identity
-            # the tested connection's own identity, never inferred from its hostname.
-            vision = None
-            vision_status = None
-            try:
-                with testing_identity(connection_identity(connection, tested_model)):
-                    vision_input = VisionSettingsInput(mode='custom', **endpoint)
-                    if endpoint.get('auth_mode') == 'oauth_siwc':
-                        vision = test(
-                            vision_input,
-                            auth_mode='oauth_siwc',
-                            connection_id=str(endpoint.get('connection_id') or connection.id),
-                        )
-                    else:
-                        vision = test(vision_input)
-            except VisionRequestError as exc:
-                vision_status = exc.http_status
-                if (
-                    exc.http_status in (401, 402, 403, 429)
-                    or (exc.http_status is not None and 500 <= exc.http_status <= 599)
-                    or exc.code in ('timeout', 'connection')
-                ):
-                    raise
-            except (UserFacingError, ValueError):
-                vision = {'ok': False}
-            if not (isinstance(vision, dict) and (vision.get('success') or vision.get('ok'))):
-                payload = result.as_api()
-                rec = dict(payload.get('recommended') or {})
-                vision_alts = [m for m in (rec.get('vision') or []) if m != tested_model]
-                if not vision_alts:
-                    from backend.core.provider_presets import candidates_for
-                    pool = [m for m in candidates_for(connection.provider, 'vision') if m != tested_model]
-                    if result.model_ids:
-                        known = set(result.model_ids)
-                        vision_alts = [m for m in pool if m in known][:3] or pool[:3]
-                    else:
-                        vision_alts = pool[:3]
-                if vision_alts:
-                    rec['vision'] = vision_alts
-                payload.update(
-                    success=False, ok=False, result='failed',
-                    error_type='vision_unsupported', hint_key=VISION_BLOCK_MESSAGE,
-                    error_code=vision_error_code(vision),
-                    recommended=rec,
-                    http_status=safe_http_status(vision_status), config_source=source,
-                )
-                return payload
-        return {**result.as_api(), 'config_source': source}
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except Exception as exc:
-        from backend.core.upstream_errors import classify_exception
-        from backend.core.connection_test_codes import connection_test_error_code
-        from backend.core.upstream_errors import network_kind_of, http_error_parts
-        from backend.core.connection_test_codes import safe_http_status
-        logger.warning(
-            "Provider connection test hit unexpected exception: provider=%s exc=%s",
-            body.connection.provider,
-            type(exc).__name__,
-        )
-        classified = classify_exception(exc)
-        status = http_error_parts(exc)[0]  # e.g. the visual probe's 401/429/503 (VisionRequestError.http_status)
-        return {
-            'success': False, 'ok': False, 'result': 'transient' if classified.retryable else 'failed',
-            'error_type': classified.error_type.value, 'hint_key': classified.hint_key, 'models': [],
-            'error_code': connection_test_error_code(classified.error_type.value, http_status=status, network_kind=network_kind_of(exc)),
-            'http_status': safe_http_status(status), **({'config_source': source} if source else {}),
-        }
-
-
-class BasicSettings(BaseModel):
-    """基础设置"""
-    app_name: str = Field(default="AutoClip Desktop", description="应用名称")
-    app_version: str = Field(default=__version__, description="应用版本")
-    debug_mode: bool = Field(default=False, description="调试模式")
-    auto_start: bool = Field(default=True, description="自动启动")
-
-
-class ServiceSettings(BaseModel):
-    """服务设置"""
-    host: str = Field(default="127.0.0.1", description="服务主机")
-    port: int = Field(default=8000, description="服务端口")
-    max_memory_usage: int = Field(default=2048, description="最大内存使用(MB)")
-    
-    @validator('port')
-    def validate_port(cls, v):
-        if not 1024 <= v <= 65535:
-            raise ValueError('端口号必须在1024-65535之间')
-        return v
-    
-    @validator('max_memory_usage')
-    def validate_memory(cls, v):
-        if not 512 <= v <= 8192:
-            raise ValueError('内存使用限制必须在512-8192MB之间')
-        return v
-
-
-class ApiKeys(BaseModel):
-    """API密钥设置"""
-    model_config = ConfigDict(hide_input_in_errors=True)
-    dashscope: str = Field(default="", description="通义千问API密钥")
-    openai: str = Field(default="", description="OpenAI API密钥")
-    gemini: str = Field(default="", description="Gemini API密钥")
-    siliconflow: str = Field(default="", description="SiliconFlow API密钥（已不再作为独立提供商，仅兼容旧配置）")
-    deepseek: str = Field(default="", description="DeepSeek 官方 API密钥")
-    kimi: str = Field(default="", description="Kimi / 月之暗面 API密钥")
-    glm: str = Field(default="", description="智谱 GLM API密钥")
-    grok: str = Field(default="", description="xAI Grok API密钥")
-    infistar: str = Field(default="", description="Infistar 无限星河 API密钥")
-    api88: str = Field(default="", description="88API API密钥")
-    apimart: str = Field(default="", description="APIMart API密钥")
-    cometapi: str = Field(default="", description="CometAPI API密钥")
-    novita: str = Field(default="", description="Novita AI API密钥")
-    poyo: str = Field(default="", description="PoYo AI API密钥")
-    seed: str = Field(default="", description="火山方舟 Seed / 豆包 API密钥")
-    jimeng_access: str = Field(default="", description="即梦AI访问密钥")
-    jimeng_secret: str = Field(default="", description="即梦AI秘密密钥")
-
-
-class ApiSettings(BaseModel):
-    """API设置"""
-    api_keys: ApiKeys = Field(default_factory=ApiKeys, description="API密钥")
-    api_provider: str = Field(default="dashscope", description="当前 LLM 提供商（dashscope / openai / gemini / deepseek / seed / kimi / glm / grok / infistar / api88 / apimart，或本地预设 ollama / lmstudio）")
-    api_base_url: str = Field(default="", description="OpenAI 兼容接口地址；provider=openai 时空为官方地址，本地预设为空时用预设默认地址")
-    api_model: str = Field(default="qwen-plus", description="默认模型")
-    api_max_tokens: int = Field(default=4096, description="最大Token数")
-    api_timeout: int = Field(default=30, description="API超时时间(秒)")
-    
-    @validator('api_timeout')
-    def validate_timeout(cls, v):
-        if not 5 <= v <= 300:
-            raise ValueError('API超时时间必须在5-300秒之间')
-        return v
-
-
-class ProcessingSettings(BaseModel):
-    """处理设置"""
-    processing_chunk_size: int = Field(default=5000, description="处理块大小")
-    processing_min_score: float = Field(default=0.7, description="最小评分阈值")
-    processing_max_clips: int = Field(default=5, description="合集最大切片数")
-    processing_max_retries: int = Field(default=3, description="最大重试次数")
-    
-    @validator('processing_chunk_size')
-    def validate_chunk_size(cls, v):
-        if not 1000 <= v <= 10000:
-            raise ValueError('处理块大小必须在1000-10000之间')
-        return v
-    
-    @validator('processing_min_score')
-    def validate_min_score(cls, v):
-        if not 0.1 <= v <= 1.0:
-            raise ValueError('最小评分阈值必须在0.1-1.0之间')
-        return v
-
-
-class LogSettings(BaseModel):
-    """日志设置"""
-    log_level: str = Field(default="INFO", description="日志级别")
-    log_retention_days: int = Field(default=7, description="日志保留天数")
-    
-    @validator('log_level')
-    def validate_log_level(cls, v):
-        if v not in ['DEBUG', 'INFO', 'WARNING', 'ERROR']:
-            raise ValueError('日志级别必须是DEBUG、INFO、WARNING或ERROR')
-        return v
-    
-    @validator('log_retention_days')
-    def validate_retention_days(cls, v):
-        if not 1 <= v <= 30:
-            raise ValueError('日志保留天数必须在1-30天之间')
-        return v
-
-
-class PathSettings(BaseModel):
-    """路径设置"""
-    data_directory: str = Field(description="数据目录")
-    cache_directory: str = Field(description="缓存目录")
-    temp_directory: str = Field(description="临时目录")
-
-
-class UpdateDataDirRequest(BaseModel):
-    """更新数据目录请求"""
-    new_data_directory: str = Field(description="新的数据目录路径")
-    migrate: bool = Field(default=True, description="是否迁移旧目录数据")
-
-
-class DesktopSettings(BaseModel):
-    """完整的Desktop设置"""
-    basic: BasicSettings = Field(default_factory=BasicSettings)
-    service: ServiceSettings = Field(default_factory=ServiceSettings)
-    api: ApiSettings = Field(default_factory=ApiSettings)
-    processing: ProcessingSettings = Field(default_factory=ProcessingSettings)
-    logs: LogSettings = Field(default_factory=LogSettings)
-    paths: Optional[PathSettings] = Field(default=None, description="路径设置")
 
 
 def check_desktop_mode(relaxed: bool = False):
@@ -650,103 +394,6 @@ async def clear_settings(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"清除设置失败: {str(e)}")
 
-class TestApiRequest(BaseModel):
-    provider: str
-    api_key: str = ""
-    base_url: Optional[str] = None   # 仅 openai：兼容接口地址
-    model: Optional[str] = None      # 用哪个模型发测试请求（兼容接口必须是服务端真有的模型名）
-
-@router.post("/test-api")
-async def test_api_connection(request: TestApiRequest):
-    """测试API连接"""
-    try:
-        from backend.core.llm_providers import normalize_base_url, OPENAI_OFFICIAL_BASE_URL
-        from backend.core.local_presets import resolve_provider
-        from backend.core.cloud_presets import resolve_cloud_preset
-        # ollama / lmstudio 预设 → openai + 默认地址
-        requested_provider = request.provider
-        cloud = resolve_cloud_preset(request.provider, request.base_url)
-        if cloud:
-            resolved_provider, resolved_base_url, _preset = cloud
-        else:
-            resolved_provider, resolved_base_url, _preset = resolve_provider(request.provider, request.base_url)
-        request.provider = resolved_provider
-        custom_base_url = normalize_base_url(resolved_base_url) if request.provider == "openai" else ""
-        if custom_base_url == OPENAI_OFFICIAL_BASE_URL:
-            custom_base_url = ""
-
-        # 官方服务才做 key 格式校验；自建 OpenAI 兼容服务（Ollama / vLLM 等）常常不需要 key
-        if not custom_base_url:
-            if not request.api_key or len(request.api_key.strip()) < 10:
-                return {
-                    "success": False,
-                    "error": "API Key为空或过短，请检查输入",
-                    "provider": request.provider
-                }
-            if request.provider in ["dashscope", "openai"] and not request.api_key.startswith("sk-"):
-                return {
-                    "success": False,
-                    "error": f"{request.provider} API Key格式可能不正确，通常以'sk-'开头",
-                    "provider": request.provider
-                }
-
-        model_kwargs = {"model_name": request.model} if request.model else {}
-        
-        # 根据提供商测试API连接
-        if request.provider == "dashscope":
-            from backend.core.llm_providers import DashScopeProvider
-            # 国际站地址走兼容模式（#45）；空 = 中国站 native SDK
-            dashscope_base_url = normalize_base_url(request.base_url) or None
-            provider_instance = DashScopeProvider(api_key=request.api_key, base_url=dashscope_base_url, **model_kwargs)
-        elif request.provider == "openai":
-            from backend.core.llm_providers import OpenAIProvider
-            provider_instance = OpenAIProvider(api_key=request.api_key, base_url=custom_base_url or None, **model_kwargs)
-        elif request.provider == "gemini":
-            from backend.core.llm_providers import GeminiProvider
-            provider_instance = GeminiProvider(api_key=request.api_key, **model_kwargs)
-        elif request.provider == "siliconflow":
-            from backend.core.llm_providers import SiliconFlowProvider
-            provider_instance = SiliconFlowProvider(api_key=request.api_key, **model_kwargs)
-        else:
-            raise HTTPException(status_code=400, detail="不支持的API提供商")
-        
-        # 测试连接（放到线程池避免阻塞 asyncio 事件循环和 /health 探针）
-        from starlette.concurrency import run_in_threadpool
-        test_result = await run_in_threadpool(provider_instance.test_connection)
-        
-        if test_result:
-            return {
-                "success": True,
-                "message": "API连接测试成功",
-                "provider": requested_provider
-            }
-        else:
-            # 提供更详细的错误信息
-            error_msg = f"API连接测试失败"
-            if request.provider == "dashscope":
-                error_msg += "。请检查API Key是否正确，DashScope API Key通常以'sk-'开头"
-            elif request.provider == "openai" and custom_base_url:
-                error_msg += f"。请检查接口地址 {custom_base_url} 是否可达、模型名是否存在，以及该服务是否需要 API Key"
-            elif request.provider == "openai":
-                error_msg += "。请检查API Key是否正确，OpenAI API Key通常以'sk-'开头"
-            elif request.provider == "gemini":
-                error_msg += "。请检查API Key是否正确"
-            elif request.provider == "siliconflow":
-                error_msg += "。请检查API Key是否正确"
-            
-            return {
-                "success": False,
-                "error": error_msg,
-                "provider": request.provider
-            }
-            
-    except Exception as e:
-        logger.error("API连接测试异常: %s", sanitize_exception_text(type(e).__name__))
-        return {
-            "success": False,
-            "error": f"API连接测试失败: {str(e)}",
-            "provider": request.provider
-        }
 
 @router.put("/", response_model=Dict[str, Any])
 async def update_settings(settings: DesktopSettings):
@@ -801,126 +448,6 @@ async def update_settings(settings: DesktopSettings):
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"更新设置失败: {str(e)}")
-
-
-def _saved_provider_api_key(settings: DesktopSettings, provider: str) -> str:
-    keys = settings.api.api_keys
-    return {
-        "dashscope": keys.dashscope,
-        "openai": keys.openai,
-        "gemini": keys.gemini,
-        "siliconflow": keys.siliconflow,
-        "deepseek": keys.deepseek,
-        "kimi": keys.kimi,
-        "glm": keys.glm,
-        "grok": keys.grok,
-        "infistar": keys.infistar,
-        "api88": keys.api88,
-        "apimart": keys.apimart,
-        "cometapi": keys.cometapi,
-        "novita": keys.novita,
-        "poyo": keys.poyo,
-        "seed": keys.seed,
-    }.get((provider or "").strip().lower(), "") or ""
-
-
-@router.get("/available-models")
-async def get_available_models(
-    provider: str = "",
-    base_url: str = "",
-    api_key: str = "",
-    refresh: bool = False,
-):
-    """
-    云端提供商的模型下拉。
-
-    没密钥时返回内置常用名单；有密钥（请求参数或已保存的 settings）时
-    打服务商 `/models`，把账号此刻能用的型号合并进来。`refresh=1` 跳过缓存。
-    """
-    try:
-        from backend.core.model_catalog import list_available_models
-
-        key = (api_key or "").strip()
-        if not key and provider:
-            try:
-                settings = _load_raw_settings()
-                key = _saved_provider_api_key(settings, provider).strip()
-            except Exception:  # noqa: BLE001
-                key = ""
-        result = await list_available_models(
-            provider=provider,
-            api_key=key,
-            base_url=base_url,
-            refresh=refresh,
-        )
-        # 旧调用方只认 {models: {provider: [{name, ...}]}}；新字段并排返回
-        legacy = {
-            name: [{"name": model, "display_name": model} for model in models]
-            for name, models in result.catalog.items()
-        }
-        payload = result.as_dict()
-        payload["models_by_provider"] = legacy
-        return payload
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"获取模型列表失败: {sanitize_exception_text(e)}")
-
-
-@router.get("/local-presets")
-async def get_local_presets():
-    """本地模型预设（Ollama / LM Studio）：默认地址、默认模型、提示文案。"""
-    from backend.core.local_presets import presets_as_dicts
-    return {"presets": presets_as_dicts()}
-
-
-@router.get("/provider-quality")
-def get_provider_quality():
-    """Static success and latency tiers. No live provider or PostHog request."""
-    from backend.core.provider_quality import public_payload
-    return public_payload()
-
-
-@router.get("/compatible-models")
-async def list_compatible_models(base_url: str = "", provider: str = "openai", api_key: str = ""):
-    """
-    列出一个 OpenAI 兼容服务（Ollama / LM Studio / vLLM…）实际提供的模型（GET {base_url}/models）。
-    设置页选本地预设时用它填模型下拉，免得用户手敲 `qwen2.5:7b` 这种名字。
-    """
-    from backend.core.local_presets import resolve_provider
-    from backend.core.llm_providers import normalize_base_url, is_local_url
-    _provider, resolved_base_url, _preset = resolve_provider(provider, base_url)
-    url = normalize_base_url(resolved_base_url)
-    if not url:
-        raise HTTPException(status_code=400, detail="缺少 base_url")
-    try:
-        from starlette.concurrency import run_in_threadpool
-        from backend.core.provider_model_fetch import list_account_models
-        key = (api_key or "").strip()
-        result = await run_in_threadpool(
-            list_account_models,
-            base_url=url,
-            api_key=key,
-            provider=provider or "openai",
-            auth="none" if is_local_url(url) and not key else "api_key",
-        )
-        return {
-            "reachable": result.ok,
-            "base_url": url,
-            "models": result.models,
-            "error": result.hint_key if not result.ok else None,
-            "hint_key": result.hint_key,
-            "error_type": result.error_type,
-            "message_key": result.message_key,
-            "recommended": result.recommended,
-            "truncated": result.truncated,
-            "base_url_host": result.base_url_host,
-        }
-    except Exception:  # noqa: BLE001
-        from backend.core.upstream_errors import hint_key_for
-        return {
-            "reachable": False, "base_url": url, "models": [],
-            "error": hint_key_for("connection"), "hint_key": hint_key_for("connection"),
-            "error_type": "connection",
-        }
 
 
 @router.get("/current-provider")
