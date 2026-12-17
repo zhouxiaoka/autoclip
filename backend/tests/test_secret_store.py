@@ -178,14 +178,24 @@ def test_settings_json_transparent_migration_masking_and_llm_loader(monkeypatch,
     app.include_router(settings_api.router, prefix="/api/v1")
     client = TestClient(app)
 
-    # 1. GET returns masked keys AND transparently migrates settings.json on disk to sealed envelopes
+    # 1. GET is strictly read-only (never rewrites settings.json) and returns masked keys
+    original_bytes = settings_file.read_bytes()
     resp = client.get("/api/v1/settings/")
     assert resp.status_code == 200
+    assert settings_file.read_bytes() == original_bytes
     body = resp.json()
     assert legacy_dashscope not in json.dumps(body)
     assert legacy_openai not in json.dumps(body)
     assert body["api"]["api_keys"]["dashscope"].startswith("sk-d")
     assert "…" in body["api"]["api_keys"]["dashscope"]
+
+    # 2. Startup migration seals legacy plaintext settings.json on disk (and is idempotent)
+    migrated = secret_store.migrate_plaintext_secrets_on_startup(tmp_path)
+    assert migrated == {"settings_migrated": True, "ai_models_migrated": False}
+    assert secret_store.migrate_plaintext_secrets_on_startup(tmp_path) == {
+        "settings_migrated": False,
+        "ai_models_migrated": False,
+    }
 
     disk_text = settings_file.read_text(encoding="utf-8")
     assert legacy_dashscope not in disk_text
@@ -194,7 +204,7 @@ def test_settings_json_transparent_migration_masking_and_llm_loader(monkeypatch,
     assert disk_json["api"]["api_keys"]["dashscope"].startswith(secret_store.FILE_AES_PREFIX)
     assert disk_json["api"]["api_keys"]["openai"].startswith(secret_store.FILE_AES_PREFIX)
 
-    # 2. PUT round-trip with masked dashscope + updated openai preserves real dashscope & seals new openai
+    # 3. PUT round-trip with masked dashscope + updated openai preserves real dashscope & seals new openai
     new_openai = "sk-openai-rotated-555566667777"
     body["api"]["api_keys"]["openai"] = new_openai
     put_resp = client.put("/api/v1/settings/", json=body)
@@ -208,7 +218,7 @@ def test_settings_json_transparent_migration_masking_and_llm_loader(monkeypatch,
     assert raw_after.api.api_keys.dashscope == legacy_dashscope
     assert raw_after.api.api_keys.openai == new_openai
 
-    # 3. LLMManager settings_loader transparently unseals keys from encrypted settings.json
+    # 4. LLMManager settings_loader transparently unseals keys from encrypted settings.json
     monkeypatch.setattr("backend.services.ai_model_settings.get_data_directory", lambda: tmp_path)
     fake_mgr = SimpleNamespace(
         settings_file=settings_file,
@@ -224,7 +234,7 @@ def test_settings_json_transparent_migration_masking_and_llm_loader(monkeypatch,
     assert loaded["openai_api_key"] == new_openai
 
 
-def test_ai_model_settings_transparent_migration_and_save_sealing(monkeypatch, tmp_path):
+def test_ai_model_settings_readonly_load_startup_migration_and_save_sealing(monkeypatch, tmp_path):
     from backend.services import ai_model_settings as ai
 
     monkeypatch.setattr(ai, "get_data_directory", lambda: tmp_path)
@@ -249,19 +259,34 @@ def test_ai_model_settings_transparent_migration_and_save_sealing(monkeypatch, t
         encoding="utf-8",
     )
 
-    # 1. load() returns plaintext in memory AND seals on disk
+    # 1. load() is strictly read-only: returns plaintext in memory and NEVER alters file bytes on disk
+    original_bytes = target.read_bytes()
     loaded = ai.load()
     assert loaded is not None
     assert loaded.connections[0].api_key == legacy_key
+    assert target.read_bytes() == original_bytes
+
+    # 2. Startup migration seals ai-model-settings.json on disk (and is idempotent)
+    migrated = secret_store.migrate_plaintext_secrets_on_startup(tmp_path)
+    assert migrated == {"settings_migrated": False, "ai_models_migrated": True}
+    assert secret_store.migrate_plaintext_secrets_on_startup(tmp_path) == {
+        "settings_migrated": False,
+        "ai_models_migrated": False,
+    }
     disk_text = target.read_text(encoding="utf-8")
     assert legacy_key not in disk_text
     assert json.loads(disk_text)["connections"][0]["api_key"].startswith(secret_store.FILE_AES_PREFIX)
 
-    # 2. save() with rotated key seals on disk and masks in public() response
+    # 3. load() transparently unseals after migration
+    loaded_after = ai.load()
+    assert loaded_after is not None
+    assert loaded_after.connections[0].api_key == legacy_key
+
+    # 4. save() with rotated key seals on disk and masks in public() response
     rotated_key = "sk-aimodels-rotated-xyz987654321"
-    updated = loaded.model_copy(
+    updated = loaded_after.model_copy(
         update={
-            "connections": [loaded.connections[0].model_copy(update={"api_key": rotated_key})],
+            "connections": [loaded_after.connections[0].model_copy(update={"api_key": rotated_key})],
         }
     )
     pub = ai.save(updated)

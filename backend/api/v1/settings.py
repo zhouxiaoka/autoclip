@@ -527,8 +527,8 @@ def _seal_settings_dict(data: Dict[str, Any], data_dir: Path) -> Dict[str, Any]:
 
 
 def _load_raw_settings() -> DesktopSettings:
-    """Load unmasked DesktopSettings from settings.json or environment/config defaults (internal only)."""
-    from backend.core.secret_store import active_backend_mode, is_sealed, unseal_secret
+    """Load unmasked DesktopSettings from settings.json or environment/config defaults (strictly read-only)."""
+    from backend.core.secret_store import is_sealed, unseal_secret
 
     config = get_desktop_config()
     settings_file = config.paths.data_dir / "settings.json"
@@ -538,34 +538,20 @@ def _load_raw_settings() -> DesktopSettings:
         try:
             with open(settings_file, 'r', encoding='utf-8') as f:
                 saved_settings = json.load(f)
-            needs_migration = False
             api_section = saved_settings.get("api") if isinstance(saved_settings, dict) else None
             raw_keys = api_section.get("api_keys") if isinstance(api_section, dict) else None
             if isinstance(raw_keys, dict):
-                unsealed_keys: Dict[str, Any] = {}
-                for k, v in raw_keys.items():
-                    if isinstance(v, str) and v:
-                        if is_sealed(v):
-                            unsealed_keys[k] = unseal_secret(v, data_dir=settings_file.parent)
-                        else:
-                            unsealed_keys[k] = v
-                            if active_backend_mode() != "plain":
-                                needs_migration = True
-                    else:
-                        unsealed_keys[k] = v
+                unsealed_keys: Dict[str, Any] = {
+                    k: (unseal_secret(v, data_dir=settings_file.parent) if isinstance(v, str) and is_sealed(v) else v)
+                    for k, v in raw_keys.items()
+                }
                 unsealed_doc = {
                     **saved_settings,
                     "api": {**api_section, "api_keys": unsealed_keys},
                 }
             else:
                 unsealed_doc = saved_settings
-            result = DesktopSettings(**unsealed_doc)
-            if needs_migration:
-                try:
-                    _write_settings_atomic(settings_file, _seal_settings_dict(unsealed_doc, settings_file.parent))
-                except OSError:
-                    pass
-            return result
+            return DesktopSettings(**unsealed_doc)
         except Exception as e:
             logger.warning("读取设置文件失败，回退到默认配置: %s", sanitize_exception_text(type(e).__name__))
 

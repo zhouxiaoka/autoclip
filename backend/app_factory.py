@@ -110,6 +110,11 @@ def create_app(mode: str = "web") -> FastAPI:
         logger.info(f"启动 AutoClip API 服务 (模式: {mode})...")
         from backend.core.settings_auth import warn_if_non_loopback_without_token
         warn_if_non_loopback_without_token()
+        try:
+            from backend.core.secret_store import migrate_plaintext_secrets_on_startup
+            migrate_plaintext_secrets_on_startup()
+        except Exception:  # noqa: BLE001
+            logger.warning("启动期 API Key 加密迁移跳过")
         
         # 确保数据库表已创建
         Base.metadata.create_all(bind=engine)

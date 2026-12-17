@@ -382,7 +382,7 @@ def _seal_connections_for_disk(doc: dict, data_dir) -> dict:
 
 
 def load(*, persist_migration: bool = False) -> ModelSettings | None:
-    from backend.core.secret_store import active_backend_mode, is_sealed, unseal_secret
+    from backend.core.secret_store import is_sealed, unseal_secret
 
     with _lock:
         target = path()
@@ -393,38 +393,25 @@ def load(*, persist_migration: bool = False) -> ModelSettings | None:
             raw = json.loads(raw_text)
         except ValueError:
             raw = {}
-        had_plaintext_key = False
         if isinstance(raw, dict) and isinstance(raw.get('connections'), list):
-            unsealed_conns = []
-            for item in raw['connections']:
-                if isinstance(item, dict) and isinstance(item.get('api_key'), str) and item['api_key']:
-                    val = item['api_key']
-                    if is_sealed(val):
-                        unsealed_conns.append({**item, 'api_key': unseal_secret(val, data_dir=target.parent)})
-                    else:
-                        unsealed_conns.append(item)
-                        if active_backend_mode() != 'plain':
-                            had_plaintext_key = True
-                else:
-                    unsealed_conns.append(item)
+            unsealed_conns = [
+                (
+                    {**item, 'api_key': unseal_secret(item['api_key'], data_dir=target.parent)}
+                    if isinstance(item, dict) and isinstance(item.get('api_key'), str) and is_sealed(item['api_key'])
+                    else item
+                )
+                for item in raw['connections']
+            ]
             unsealed_raw = {**raw, 'connections': unsealed_conns}
             settings = ModelSettings.model_validate(unsealed_raw)
         else:
             unsealed_raw = raw
             settings = ModelSettings.model_validate_json(raw_text)
-        should_rewrite = False
-        if persist_migration and isinstance(unsealed_raw, dict) and 'cover_follows_analysis' not in unsealed_raw:
+        if persist_migration and isinstance(raw, dict) and 'cover_follows_analysis' not in raw:
             # One-time migration when settings are opened: persist the inferred follow flag so it
             # never flips later. Runtime reads (pipeline readiness) never touch the file.
-            unsealed_raw = {**unsealed_raw, 'cover_follows_analysis': settings.cover_follows_analysis}
-            should_rewrite = True
-        if had_plaintext_key and isinstance(unsealed_raw, dict):
-            should_rewrite = True
-        if should_rewrite and isinstance(unsealed_raw, dict):
-            try:
-                _atomic_write_json(target, _seal_connections_for_disk(unsealed_raw, target.parent))
-            except OSError:
-                pass
+            raw['cover_follows_analysis'] = settings.cover_follows_analysis
+            _atomic_write_json(target, _seal_connections_for_disk(raw, target.parent))
         if settings.cover_choice_version < COVER_CHOICE_VERSION and settings.cover_enabled:
             settings = settings.model_copy(update={'cover_enabled': False})
         if 'prefer_local_cover' not in raw and settings.cover and not settings.cover_enabled:

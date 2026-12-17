@@ -360,3 +360,81 @@ def unseal_secret(value: Optional[str], *, data_dir: Optional[Path] = None) -> s
     except Exception as exc:  # noqa: BLE001
         logger.warning("Failed to unseal stored secret (%s); treating as empty", type(exc).__name__)
         return ""
+
+
+def _atomic_write_json_0600(target: Path, data: dict) -> None:
+    import json
+
+    temp = target.with_suffix("." + uuid.uuid4().hex + ".tmp")
+    try:
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(data, stream, indent=2, ensure_ascii=False)
+        os.replace(temp, target)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def migrate_plaintext_secrets_on_startup(data_dir: Optional[Path] = None) -> dict[str, bool]:
+    """One-time startup migration: seal any legacy plaintext API keys in settings.json and ai-model-settings.json.
+
+    Read paths (``ai_model_settings.load()``, ``settings._load_raw_settings()``) remain strictly
+    read-only; disk migration happens only here at startup or on explicit user saves.
+    """
+    import json
+
+    outcome = {"settings_migrated": False, "ai_models_migrated": False}
+    if active_backend_mode() == "plain":
+        return outcome
+
+    base = Path(data_dir) if data_dir is not None else get_data_directory()
+
+    # 1. Migrate legacy plaintext api.api_keys in settings.json
+    settings_file = base / "settings.json"
+    if settings_file.exists():
+        try:
+            doc = json.loads(settings_file.read_text(encoding="utf-8"))
+            api = doc.get("api") if isinstance(doc, dict) else None
+            keys = api.get("api_keys") if isinstance(api, dict) else None
+            if isinstance(keys, dict):
+                changed = False
+                sealed_keys = {}
+                for field_name, val in keys.items():
+                    if isinstance(val, str) and val and not is_sealed(val):
+                        sealed = seal_secret(val, data_dir=base)
+                        sealed_keys[field_name] = sealed
+                        if sealed != val:
+                            changed = True
+                    else:
+                        sealed_keys[field_name] = val
+                if changed:
+                    _atomic_write_json_0600(settings_file, {**doc, "api": {**api, "api_keys": sealed_keys}})
+                    outcome["settings_migrated"] = True
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Skipping settings.json startup secret migration (%s)", type(exc).__name__)
+
+    # 2. Migrate legacy plaintext connections[*].api_key in ai-model-settings.json
+    ai_file = base / "ai-model-settings.json"
+    if ai_file.exists():
+        try:
+            doc = json.loads(ai_file.read_text(encoding="utf-8"))
+            conns = doc.get("connections") if isinstance(doc, dict) else None
+            if isinstance(conns, list):
+                changed = False
+                sealed_conns = []
+                for conn in conns:
+                    if isinstance(conn, dict) and isinstance(conn.get("api_key"), str) and conn["api_key"] and not is_sealed(conn["api_key"]):
+                        sealed = seal_secret(conn["api_key"], data_dir=base)
+                        sealed_conns.append({**conn, "api_key": sealed})
+                        if sealed != conn["api_key"]:
+                            changed = True
+                    else:
+                        sealed_conns.append(conn)
+                if changed:
+                    _atomic_write_json_0600(ai_file, {**doc, "connections": sealed_conns})
+                    outcome["ai_models_migrated"] = True
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Skipping ai-model-settings.json startup secret migration (%s)", type(exc).__name__)
+
+    return outcome
+
