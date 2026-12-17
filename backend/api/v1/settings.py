@@ -512,17 +512,46 @@ def _write_settings_atomic(settings_file: Path, data: Dict[str, Any]) -> None:
         temp.unlink(missing_ok=True)
 
 
-def _seal_settings_dict(data: Dict[str, Any], data_dir: Path) -> Dict[str, Any]:
+def _raw_disk_sealed_api_keys(settings_file: Path) -> Dict[str, str]:
+    """Return on-disk sealed envelopes for settings.json api.api_keys fields."""
+    from backend.core.secret_store import is_sealed
+
+    if not settings_file.exists():
+        return {}
+    try:
+        doc = json.loads(settings_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    api = doc.get("api") if isinstance(doc, dict) else None
+    keys = api.get("api_keys") if isinstance(api, dict) else None
+    if not isinstance(keys, dict):
+        return {}
+    return {
+        k: v for k, v in keys.items()
+        if isinstance(k, str) and isinstance(v, str) and is_sealed(v)
+    }
+
+
+def _seal_settings_dict(
+    data: Dict[str, Any],
+    data_dir: Path,
+    *,
+    preserved_unreadable: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
     """Return a shallow-copied settings dict with all non-empty api.api_keys sealed."""
     from backend.core.secret_store import seal_secret
 
     api = data.get("api")
     if not isinstance(api, dict) or not isinstance(api.get("api_keys"), dict):
         return data
-    sealed_keys = {
-        k: (seal_secret(v, data_dir=data_dir) if isinstance(v, str) and v else v)
-        for k, v in api["api_keys"].items()
-    }
+    sealed_keys: Dict[str, Any] = {}
+    for k, v in api["api_keys"].items():
+        if isinstance(v, str) and v:
+            sealed_keys[k] = seal_secret(v, data_dir=data_dir)
+        elif preserved_unreadable and k in preserved_unreadable:
+            sealed_keys[k] = preserved_unreadable[k]
+        else:
+            sealed_keys[k] = v
     return {**data, "api": {**api, "api_keys": sealed_keys}}
 
 
@@ -823,9 +852,23 @@ async def update_settings(settings: DesktopSettings):
         # 更新日志设置
         config.log_level = settings.logs.log_level
         
-        # 保存设置到文件（API Key 加密落盘，权限 0600）
+        # 保存设置到文件（API Key 加密落盘，权限 0600；若原盘密文因暂时无法解封而读空且本次未填新值，则原样保留原密文）
         settings_file = config.paths.data_dir / "settings.json"
-        _write_settings_atomic(settings_file, _seal_settings_dict(settings.dict(), settings_file.parent))
+        disk_sealed = _raw_disk_sealed_api_keys(settings_file)
+        preserved_unreadable = {
+            field_name: envelope
+            for field_name, envelope in disk_sealed.items()
+            if not (getattr(existing.api.api_keys, field_name, "") or "")
+            and not (getattr(settings.api.api_keys, field_name, "") or "")
+        }
+        _write_settings_atomic(
+            settings_file,
+            _seal_settings_dict(
+                settings.dict(),
+                settings_file.parent,
+                preserved_unreadable=preserved_unreadable,
+            ),
+        )
 
         # 让本进程的 LLM 管理器立刻切到新 provider / base_url / 模型（worker 进程靠 mtime 自动重载）
         try:

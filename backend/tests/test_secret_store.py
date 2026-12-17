@@ -297,3 +297,127 @@ def test_ai_model_settings_readonly_load_startup_migration_and_save_sealing(monk
     reloaded = ai.load()
     assert reloaded is not None
     assert reloaded.connections[0].api_key == rotated_key
+
+
+def test_seal_secret_raises_secret_store_error_instead_of_plaintext_fallback(monkeypatch, tmp_path):
+    """CWE-311: non-plain mode must never silently return plaintext when 0600 file sealing fails."""
+    monkeypatch.setenv("AUTOCLIP_SECRET_STORE_MODE", "file")
+    monkeypatch.setattr(
+        secret_store,
+        "_get_or_create_file_master_key",
+        lambda data_dir=None: (_ for _ in ()).throw(PermissionError("read-only data dir")),
+    )
+    with pytest.raises(secret_store.SecretStoreError):
+        secret_store.seal_secret("sk-must-never-leak-plaintext", data_dir=tmp_path)
+
+
+def test_unreadable_sealed_envelope_preserved_across_non_key_saves(monkeypatch, tmp_path):
+    """Temporarily locked Keychain envelopes must not be wiped to '' when saving unrelated fields."""
+    from backend.api.v1 import settings as settings_api
+    from backend.services import ai_model_settings as ai
+
+    monkeypatch.setattr(ai, "get_data_directory", lambda: tmp_path)
+    monkeypatch.setattr(secret_store, "_keychain_read_master_key", lambda: None)
+
+    locked_envelope = "enc:v1:kc-aes:dGVtcG9yYXJpbHktbG9ja2VkLWtleWNoYWluLWVudmVsb3Bl"
+
+    # 1. ai-model-settings.json: update llm_max_concurrency while Keychain is locked (api_key omitted)
+    ai_target = tmp_path / "ai-model-settings.json"
+    ai_target.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "llm_max_concurrency": 4,
+                "connections": [
+                    {
+                        "id": "conn-locked",
+                        "name": "DeepSeek",
+                        "provider": "deepseek",
+                        "base_url": "https://api.deepseek.com/v1",
+                        "api_key": locked_envelope,
+                    }
+                ],
+                "analysis": {"connection_id": "conn-locked", "model": "deepseek-chat", "model_source": "preset"},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    loaded = ai.load()
+    assert loaded is not None
+    assert loaded.connections[0].api_key == ""  # temporarily unreadable while keychain locked
+
+    # Client sends back connection with api_key=None (did not edit key) and changes concurrency
+    updated = loaded.model_copy(
+        update={
+            "llm_max_concurrency": 6,
+            "connections": [loaded.connections[0].model_copy(update={"api_key": None})],
+        }
+    )
+    ai.save(updated)
+    saved_ai_doc = json.loads(ai_target.read_text(encoding="utf-8"))
+    assert saved_ai_doc["llm_max_concurrency"] == 6
+    assert saved_ai_doc["connections"][0]["api_key"] == locked_envelope
+
+    # 2. settings.json: PUT changing log_level while Keychain is locked preserves original envelope
+    fake_cfg = SimpleNamespace(
+        paths=SimpleNamespace(
+            data_dir=tmp_path,
+            cache_dir=tmp_path / "cache",
+            temp_dir=tmp_path / "temp",
+            database_url="",
+        ),
+        app_name="AutoClip",
+        app_version="1.7.8",
+        debug_mode=False,
+        host="127.0.0.1",
+        port=8000,
+        max_memory_usage=2048,
+        dashscope_api_key="",
+        openai_api_key="",
+        gemini_api_key="",
+        siliconflow_api_key="",
+        jimeng_access_key="",
+        jimeng_secret_key="",
+        default_model="qwen-plus",
+        max_tokens=4096,
+        timeout=30,
+        chunk_size=5000,
+        min_score_threshold=0.7,
+        max_clips_per_collection=5,
+        max_retries=3,
+        log_level="INFO",
+        log_retention_days=7,
+    )
+    monkeypatch.setattr(settings_api, "get_desktop_config", lambda: fake_cfg)
+    monkeypatch.setattr("backend.core.desktop_config.save_desktop_config", lambda cfg: True)
+    monkeypatch.delenv("AUTOCLIP_API_TOKEN", raising=False)
+
+    settings_file = tmp_path / "settings.json"
+    settings_file.write_text(
+        json.dumps(
+            {
+                "api": {
+                    "api_keys": {"openai": locked_envelope},
+                    "api_provider": "openai",
+                    "api_model": "gpt-4o",
+                },
+                "logs": {"log_level": "INFO", "log_retention_days": 7},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    app = FastAPI()
+    app.include_router(settings_api.router, prefix="/api/v1")
+    client = TestClient(app)
+
+    payload = client.get("/api/v1/settings/").json()
+    assert payload["api"]["api_keys"]["openai"] == ""
+    payload["logs"]["log_level"] = "WARNING"
+    put_resp = client.put("/api/v1/settings/", json=payload)
+    assert put_resp.status_code == 200
+
+    saved_settings_doc = json.loads(settings_file.read_text(encoding="utf-8"))
+    assert saved_settings_doc["logs"]["log_level"] == "WARNING"
+    assert saved_settings_doc["api"]["api_keys"]["openai"] == locked_envelope

@@ -35,6 +35,11 @@ from backend.core.path_utils import get_data_directory
 
 logger = logging.getLogger(__name__)
 
+
+class SecretStoreError(RuntimeError):
+    """Raised when sealing a secret fails in a non-plain mode (never falls back to plaintext)."""
+
+
 ENVELOPE_PREFIX = "enc:v1:"
 DPAPI_PREFIX = "enc:v1:dpapi:"
 KEYCHAIN_AES_PREFIX = "enc:v1:kc-aes:"
@@ -321,8 +326,8 @@ def seal_secret(plaintext: Optional[str], *, data_dir: Optional[Path] = None) ->
         key = _get_or_create_file_master_key(data_dir=data_dir)
         return FILE_AES_PREFIX + _aes_seal(key, plaintext, aad=b"autoclip:file:v1")
     except Exception as exc:  # noqa: BLE001
-        logger.warning("0600 file seal failed (%s); preserving plaintext", type(exc).__name__)
-        return plaintext
+        logger.error("0600 file seal failed (%s); refusing to fall back to plaintext", type(exc).__name__)
+        raise SecretStoreError(f"Failed to seal secret ({type(exc).__name__})") from exc
 
 
 def unseal_secret(value: Optional[str], *, data_dir: Optional[Path] = None) -> str:
