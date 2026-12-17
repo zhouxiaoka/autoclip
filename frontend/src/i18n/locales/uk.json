@@ -3190,5 +3190,10 @@
   "settings.quota_valid_key_recharge": "API-ключ дійсний, але на рахунку недостатньо коштів. Поповніть баланс, щоб почати нарізку.",
   "quota.recharge_resume_hint": "Ключ працює — просто закінчився баланс. Виконані кроки збережено: поповніть рахунок і натисніть «Повторити».",
   "quota.recharge_provider": "Поповнити в {{name}}",
-  "settings.providers.auto_configured_ready": "Найкращі моделі налаштовано автоматично — можна одразу починати монтаж і за потреби змінити їх у розширених налаштуваннях."
+  "settings.providers.auto_configured_ready": "Найкращі моделі налаштовано автоматично — можна одразу починати монтаж і за потреби змінити їх у розширених налаштуваннях.",
+  "whats_new.title": "Що нового в цьому оновленні",
+  "whats_new.highlight_style_clone": "Клонування стилю Style Clone",
+  "whats_new.highlight_zero_config": "Підключення за ключем без налаштувань",
+  "whats_new.highlight_text_edit": "Монтаж відео за текстом",
+  "whats_new.cta_style_clone": "Спробувати Style Clone"
 }

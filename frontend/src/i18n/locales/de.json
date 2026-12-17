@@ -3190,5 +3190,10 @@
   "settings.quota_valid_key_recharge": "Dein API-Schlüssel ist gültig, aber das Kontoguthaben reicht nicht aus. Lade Guthaben auf, um zu starten.",
   "quota.recharge_resume_hint": "Dein Schlüssel funktioniert — es fehlt nur Guthaben. Abgeschlossene Schritte sind gespeichert; lade auf und klicke auf Erneut versuchen.",
   "quota.recharge_provider": "Bei {{name}} aufladen",
-  "settings.providers.auto_configured_ready": "Die besten Modelle wurden automatisch eingerichtet. Du kannst direkt mit dem Schneiden starten und sie jederzeit in den erweiterten Einstellungen anpassen."
+  "settings.providers.auto_configured_ready": "Die besten Modelle wurden automatisch eingerichtet. Du kannst direkt mit dem Schneiden starten und sie jederzeit in den erweiterten Einstellungen anpassen.",
+  "whats_new.title": "Neu in diesem Update",
+  "whats_new.highlight_style_clone": "Style Clone",
+  "whats_new.highlight_zero_config": "API-Key einfügen ohne Konfiguration",
+  "whats_new.highlight_text_edit": "Textbasierte Videobearbeitung",
+  "whats_new.cta_style_clone": "Style Clone testen"
 }

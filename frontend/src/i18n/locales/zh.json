@@ -3190,5 +3190,10 @@
   "settings.quota_valid_key_recharge": "API Key 验证有效，当前账号余额不足。充值后即可开始剪辑。",
   "quota.recharge_resume_hint": "密钥没问题，是余额不足。已完成步骤已保存，充值后点重试即可继续。",
   "quota.recharge_provider": "去 {{name}} 充值",
-  "settings.providers.auto_configured_ready": "已为你自动配置最佳模型，可直接开始剪辑；如需微调可在高级设置中修改"
+  "settings.providers.auto_configured_ready": "已为你自动配置最佳模型，可直接开始剪辑；如需微调可在高级设置中修改",
+  "whats_new.title": "本次更新亮点",
+  "whats_new.highlight_style_clone": "Style Clone 风格克隆",
+  "whats_new.highlight_zero_config": "贴 Key 零配置直连",
+  "whats_new.highlight_text_edit": "文本剪辑所见即所得",
+  "whats_new.cta_style_clone": "试试风格克隆"
 }

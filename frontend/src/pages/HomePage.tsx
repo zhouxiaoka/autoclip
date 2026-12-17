@@ -30,6 +30,11 @@ import { apiConfigManager } from '../utils/apiConfig'
 import FailureHint from '../features/diagnostics/FailureHint'
 import { nextLiveFailure } from '../features/diagnostics/failureHintPolicy'
 import { shouldShowProjectListLoading } from './projectListLoading'
+import WhatsNewCard from '../features/home/WhatsNewCard'
+import { acknowledgeWhatsNew, evaluateWhatsNew, type WhatsNewState } from '../features/home/whatsNew'
+import TemplateCloneModal from '../features/studio/TemplateCloneModal'
+import { writeRememberedTemplate } from '../features/studio/templateMemory'
+import { getAppVersion } from '../desktop/updater'
 
 const { Content } = Layout
 const { Title, Text } = Typography
@@ -50,6 +55,9 @@ export default function HomePage() {
   // null until the model document has loaded; true blocks import until the first AI service is saved.
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null)
   const [setupRequest, setSetupRequest] = useState(0)
+  const [cloneOpen, setCloneOpen] = useState(false)
+  const [externalTemplate, setExternalTemplate] = useState<string | null>(null)
+  const [whatsNew, setWhatsNew] = useState<WhatsNewState>({ show: false, currentVersion: '', previousVersion: null })
   const [exampleBusy, setExampleBusy] = useState(false)
   const [aiSettings, setAiSettings] = useState<ModelSettings | null>(null)
   const importArea = useRef<HTMLDivElement>(null)
@@ -132,6 +140,24 @@ export default function HomePage() {
     modelSettingsApi.get().then(value => { if (live) setAiSettings(value) }).catch(() => { if (live) setAiSettings(null) })
     return () => { live = false }
   }, [])
+
+  useEffect(() => {
+    let live = true
+    getAppVersion()
+      .then(version => { if (live) setWhatsNew(evaluateWhatsNew(version)) })
+      .catch(() => undefined)
+    return () => { live = false }
+  }, [])
+
+  const dismissWhatsNew = () => {
+    acknowledgeWhatsNew(whatsNew.currentVersion)
+    setWhatsNew(prev => ({ ...prev, show: false }))
+  }
+
+  const tryStyleCloneFromWhatsNew = () => {
+    dismissWhatsNew()
+    setCloneOpen(true)
+  }
 
   const replacement = recommendTimelineReplacement(aiSettings)
 
@@ -247,7 +273,23 @@ export default function HomePage() {
         <div style={{ maxWidth: '1200px', margin: '0 auto', position: 'relative' }}>
           {liveFailure && <FailureHint active project={liveFailure} />}
           <FirstRunSetup onStatus={setSetupNeeded} openRequest={setupRequest} />
-          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} /></div>
+          {setupNeeded === false && whatsNew.show && (
+            <WhatsNewCard
+              version={whatsNew.currentVersion}
+              onTryStyleClone={tryStyleCloneFromWhatsNew}
+              onDismiss={dismissWhatsNew}
+            />
+          )}
+          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={externalTemplate} /></div>
+          <TemplateCloneModal
+            open={cloneOpen}
+            onClose={() => setCloneOpen(false)}
+            onSaved={id => {
+              setCloneOpen(false)
+              writeRememberedTemplate(id)
+              setExternalTemplate(id)
+            }}
+          />
           {pendingImports.length>0&&<div className="studio-import-resume"><b>{t('未完成的导入')}</b>{pendingImports.map(p=><button key={p.id} className="studio-link" onClick={()=>navigate(`/import/${p.id}`)}>{p.name} · {t('继续导入确认')}</button>)}</div>}
           {interruptedProjects.length>0&&<div className="studio-import-resume" role="status" data-testid="interrupted-projects-resume"><b>{t('上次重启中断的制作')}</b>{interruptedProjects.slice(0, 3).map(p=><button key={p.id} type="button" className="studio-link" disabled={!!resumingId} onClick={()=>void resumeInterrupted(p)}>{p.name} · {resumingId === p.id ? t('正在恢复…') : t('继续制作')}</button>)}</div>}
 

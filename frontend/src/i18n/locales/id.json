@@ -3190,5 +3190,10 @@
   "settings.quota_valid_key_recharge": "API Key Anda valid, tetapi saldo akun tidak mencukupi. Isi saldo untuk mulai memotong video.",
   "quota.recharge_resume_hint": "Kunci Anda aman — hanya saldo yang habis. Langkah yang selesai sudah tersimpan; isi saldo lalu klik Coba lagi untuk melanjutkan.",
   "quota.recharge_provider": "Isi saldo di {{name}}",
-  "settings.providers.auto_configured_ready": "Model terbaik telah dikonfigurasi otomatis — kamu siap mulai mengedit dan dapat menyesuaikannya kapan saja di Pengaturan Lanjutan."
+  "settings.providers.auto_configured_ready": "Model terbaik telah dikonfigurasi otomatis — kamu siap mulai mengedit dan dapat menyesuaikannya kapan saja di Pengaturan Lanjutan.",
+  "whats_new.title": "Yang baru di pembaruan ini",
+  "whats_new.highlight_style_clone": "Style Clone",
+  "whats_new.highlight_zero_config": "Tempel kunci API tanpa konfigurasi",
+  "whats_new.highlight_text_edit": "Edit video berbasis teks",
+  "whats_new.cta_style_clone": "Coba Style Clone"
 }

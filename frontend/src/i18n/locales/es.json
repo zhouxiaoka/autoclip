@@ -3190,5 +3190,10 @@
   "settings.quota_valid_key_recharge": "Tu clave API es válida, pero el saldo de la cuenta es insuficiente. Recarga para empezar a editar.",
   "quota.recharge_resume_hint": "Tu clave funciona; solo falta saldo. Los pasos completados están guardados: recarga y pulsa Reintentar para continuar.",
   "quota.recharge_provider": "Recargar en {{name}}",
-  "settings.providers.auto_configured_ready": "Se configuraron automáticamente los mejores modelos. Ya puedes empezar a editar; ajústalos cuando quieras en Configuración avanzada."
+  "settings.providers.auto_configured_ready": "Se configuraron automáticamente los mejores modelos. Ya puedes empezar a editar; ajústalos cuando quieras en Configuración avanzada.",
+  "whats_new.title": "Novedades de esta actualización",
+  "whats_new.highlight_style_clone": "Style Clone",
+  "whats_new.highlight_zero_config": "Conexión sin configuración al pegar clave",
+  "whats_new.highlight_text_edit": "Edición de vídeo basada en texto",
+  "whats_new.cta_style_clone": "Probar Style Clone"
 }

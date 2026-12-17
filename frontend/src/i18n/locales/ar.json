@@ -3190,5 +3190,10 @@
   "settings.quota_valid_key_recharge": "مفتاح API صالح، لكن رصيد الحساب غير كافٍ. اشحن الرصيد لبدء القص.",
   "quota.recharge_resume_hint": "المفتاح يعمل بشكل سليم، فقط الرصيد غير كافٍ. تم حفظ الخطوات المكتملة؛ اشحن الرصيد واضغط إعادة المحاولة للمتابعة.",
   "quota.recharge_provider": "الشحن عبر {{name}}",
-  "settings.providers.auto_configured_ready": "تم إعداد أفضل النماذج تلقائيًا — يمكنك بدء المونتاج فورًا وتعديلها في أي وقت من الإعدادات المتقدمة."
+  "settings.providers.auto_configured_ready": "تم إعداد أفضل النماذج تلقائيًا — يمكنك بدء المونتاج فورًا وتعديلها في أي وقت من الإعدادات المتقدمة.",
+  "whats_new.title": "الجديد في هذا التحديث",
+  "whats_new.highlight_style_clone": "استنساخ الأسلوب Style Clone",
+  "whats_new.highlight_zero_config": "اتصال فوري بلصق مفتاح API دون إعداد",
+  "whats_new.highlight_text_edit": "تحرير الفيديو عبر النص",
+  "whats_new.cta_style_clone": "جرّب Style Clone"
 }

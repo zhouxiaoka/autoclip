@@ -3190,5 +3190,10 @@
   "settings.quota_valid_key_recharge": "API キーは有効ですが、アカウント残高が不足しています。チャージ後にクリップ作成を開始できます。",
   "quota.recharge_resume_hint": "API キーに問題はなく、残高不足です。完了済みの手順は保存されているため、チャージ後に再試行で続行できます。",
   "quota.recharge_provider": "{{name}} でチャージ",
-  "settings.providers.auto_configured_ready": "最適なモデルを自動設定しました。すぐ編集を始められます（詳細設定でいつでも変更可能）。"
+  "settings.providers.auto_configured_ready": "最適なモデルを自動設定しました。すぐ編集を始められます（詳細設定でいつでも変更可能）。",
+  "whats_new.title": "今回のアップデート内容",
+  "whats_new.highlight_style_clone": "Style Clone スタイル複製",
+  "whats_new.highlight_zero_config": "キー貼付だけで即接続",
+  "whats_new.highlight_text_edit": "テキストベース編集",
+  "whats_new.cta_style_clone": "スタイル複製を試す"
 }

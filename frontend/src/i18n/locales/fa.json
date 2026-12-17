@@ -3190,5 +3190,10 @@
   "settings.quota_valid_key_recharge": "کلید API معتبر است اما موجودی حساب کافی نیست. برای شروع تدوین، حساب را شارژ کنید.",
   "quota.recharge_resume_hint": "کلید مشکلی ندارد، فقط موجودی تمام شده است. مراحل انجام‌شده ذخیره شده‌اند؛ پس از شارژ روی تلاش مجدد کلیک کنید.",
   "quota.recharge_provider": "شارژ در {{name}}",
-  "settings.providers.auto_configured_ready": "بهترین مدل‌ها به‌طور خودکار پیکربندی شدند — می‌توانید بلافاصله تدوین را شروع کنید و هر زمان در تنظیمات پیشرفته تغییر دهید."
+  "settings.providers.auto_configured_ready": "بهترین مدل‌ها به‌طور خودکار پیکربندی شدند — می‌توانید بلافاصله تدوین را شروع کنید و هر زمان در تنظیمات پیشرفته تغییر دهید.",
+  "whats_new.title": "تازه‌های این به‌روزرسانی",
+  "whats_new.highlight_style_clone": "کلون سبک Style Clone",
+  "whats_new.highlight_zero_config": "اتصال فوری با چسباندن کلید بدون تنظیمات",
+  "whats_new.highlight_text_edit": "ویرایش ویدیو بر پایه متن",
+  "whats_new.cta_style_clone": "امتحان Style Clone"
 }

@@ -3190,5 +3190,10 @@
   "settings.quota_valid_key_recharge": "La tua chiave API è valida, ma il saldo del conto è insufficiente. Ricarica per iniziare il montaggio.",
   "quota.recharge_resume_hint": "La chiave funziona, manca solo il credito. I passaggi completati sono salvati: ricarica e clicca Riprova per continuare.",
   "quota.recharge_provider": "Ricarica su {{name}}",
-  "settings.providers.auto_configured_ready": "I modelli migliori sono stati configurati automaticamente. Puoi iniziare subito a montare e modificarli in qualsiasi momento nelle Impostazioni avanzate."
+  "settings.providers.auto_configured_ready": "I modelli migliori sono stati configurati automaticamente. Puoi iniziare subito a montare e modificarli in qualsiasi momento nelle Impostazioni avanzate.",
+  "whats_new.title": "Novità di questo aggiornamento",
+  "whats_new.highlight_style_clone": "Style Clone",
+  "whats_new.highlight_zero_config": "Connessione immediata incollando la chiave",
+  "whats_new.highlight_text_edit": "Montaggio video basato sul testo",
+  "whats_new.cta_style_clone": "Prova Style Clone"
 }

@@ -3190,5 +3190,10 @@
   "settings.quota_valid_key_recharge": "Je API-sleutel is geldig, maar je tegoed is onvoldoende. Waardeer op om te beginnen met knippen.",
   "quota.recharge_resume_hint": "Je sleutel werkt — alleen het tegoed is op. Voltooide stappen zijn opgeslagen; waardeer op en klik op Opnieuw proberen.",
   "quota.recharge_provider": "Opwaarderen bij {{name}}",
-  "settings.providers.auto_configured_ready": "De beste modellen zijn automatisch ingesteld — je kunt direct starten met monteren en ze altijd aanpassen in Geavanceerde instellingen."
+  "settings.providers.auto_configured_ready": "De beste modellen zijn automatisch ingesteld — je kunt direct starten met monteren en ze altijd aanpassen in Geavanceerde instellingen.",
+  "whats_new.title": "Nieuw in deze update",
+  "whats_new.highlight_style_clone": "Style Clone",
+  "whats_new.highlight_zero_config": "API-sleutel plakken zonder configuratie",
+  "whats_new.highlight_text_edit": "Videobewerking op basis van tekst",
+  "whats_new.cta_style_clone": "Probeer Style Clone"
 }
