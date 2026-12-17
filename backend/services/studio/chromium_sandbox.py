@@ -24,6 +24,8 @@ from urllib.parse import unquote, urlparse
 logger = logging.getLogger(__name__)
 
 _ALLOWED_INLINE_SCHEMES = frozenset({"data", "blob"})
+# AutoClip's bundled read-only font assets used by HTML templates and overlays.
+BUNDLED_FONTS_ROOT = (Path(__file__).resolve().parents[2] / "assets" / "fonts").resolve()
 
 
 def _file_url_to_path(url: str) -> Path | None:
@@ -84,7 +86,7 @@ def is_allowed_sandbox_url(url: str, allowed_roots: Iterable[Path]) -> bool:
 
 async def install_async_sandbox(page, allowed_roots: Iterable[Path]) -> None:
     """Attach an async ``page.route('**/*', ...)`` sandbox guard to a Playwright page."""
-    roots = _normalize_roots(allowed_roots)
+    roots = _normalize_roots((*allowed_roots, BUNDLED_FONTS_ROOT))
 
     async def _guard(route) -> None:
         url = str(getattr(route.request, "url", "") or "")
@@ -99,7 +101,7 @@ async def install_async_sandbox(page, allowed_roots: Iterable[Path]) -> None:
 
 def install_sync_sandbox(page, allowed_roots: Iterable[Path]) -> None:
     """Attach a sync ``page.route('**/*', ...)`` sandbox guard to a Playwright page."""
-    roots = _normalize_roots(allowed_roots)
+    roots = _normalize_roots((*allowed_roots, BUNDLED_FONTS_ROOT))
 
     def _guard(route) -> None:
         url = str(getattr(route.request, "url", "") or "")

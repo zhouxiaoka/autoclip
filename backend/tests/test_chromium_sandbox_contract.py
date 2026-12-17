@@ -100,12 +100,19 @@ class TestChromiumSandboxRouteGuards:
             def abort(self, reason="failed"):
                 events.append((f"abort:{reason}", self.request.url))
 
+        bundled_font = (REPO_ROOT / "backend" / "assets" / "fonts" / "NotoSansSC.ttf").resolve()
+        backend_code = (REPO_ROOT / "backend" / "api" / "v1" / "settings.py").resolve()
+
         handler(FakeRoute(local_html.as_uri()))
+        handler(FakeRoute(bundled_font.as_uri()))
+        handler(FakeRoute(backend_code.as_uri()))
         handler(FakeRoute("https://evil.example/steal"))
         handler(FakeRoute("file:///etc/passwd"))
 
         assert events == [
             ("continue", local_html.as_uri()),
+            ("continue", bundled_font.as_uri()),
+            ("abort:blockedbyclient", backend_code.as_uri()),
             ("abort:blockedbyclient", "https://evil.example/steal"),
             ("abort:blockedbyclient", "file:///etc/passwd"),
         ]
