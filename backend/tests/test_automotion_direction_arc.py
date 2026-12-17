@@ -150,8 +150,82 @@ def test_invalid_continuation_and_work_limits():
     with pytest.raises(ValidationError):
         Design(shots=[first, continuation(3, add=first["objects"] * 16)])
     with pytest.raises(ValidationError):
-        Design(shots=[first] + [continuation(i * 3) for i in range(1, 9)])
+        Design(shots=[first] + [continuation(i * 3) for i in range(1, 11)])
     with pytest.raises(ValidationError):
         Design(
             shots=[first] + [continuation(i * 6, out=i * 6 + 5.5) for i in range(1, 8)]
         )
+
+
+@pytest.mark.parametrize(
+    "shape,params",
+    [
+        (
+            "loft",
+            {
+                "sections": [
+                    [-0.5, 0.8, 0.9, 0, 0],
+                    [0, 1, 1, 0, 0],
+                    [0.5, 0.65, 0.3, 0.1, 0],
+                ],
+                "power": 12,
+            },
+        ),
+        (
+            "sweep",
+            {"path": [[0, 0, 0], [0, 1, 0], [0.2, 1, 0.1], [1, 1, 0]], "radius": 0.03},
+        ),
+    ],
+)
+def test_custom_solid_inherits_profile(shape, params):
+    import numpy as np
+
+    from backend.services.studio.automotion.profile_mesh import custom_mesh
+
+    first = scene().scene(3)["shots"][0]
+    first["objects"][0].update(shape=shape, **params)
+    shots = Design(shots=[first, continuation(3)]).scene(6)["shots"]
+    a, b = [custom_mesh(s["objects"][0]) for s in shots]
+    np.testing.assert_array_equal(a, b)
+    assert np.isfinite(a).all()
+    assert a.shape[1] == 6 and len(a) % 3 == 0
+    np.testing.assert_allclose(np.linalg.norm(a[:, 3:], axis=1), 1, atol=1e-5)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"shape": "sweep", "path": [[0, 0, 0]] * 2, "radius": 0.01},
+        {"shape": "loft", "sections": [[0, 1, 1, 0, 0]] * 2},
+        {"shape": "loft", "sections": [[0, 1, 1, 0, 0], [1, -1, 1, 0, 0]]},
+        {"shape": "sweep", "path": [[i, 0, 0] for i in range(13)], "radius": 0.01},
+        {"shape": "box", "power": 4},
+    ],
+)
+def test_invalid_profiles(bad):
+    first = scene().scene(3)["shots"][0]
+    first["objects"][0].update(bad)
+    with pytest.raises(ValidationError):
+        Design(shots=[first])
+
+
+def test_long_gap_is_repaired_only_inside_remaining_budget(monkeypatch):
+    from backend.services.studio.automotion import beta
+
+    shots = scene().scene(3)["shots"]
+    assert beta._gap(shots, 14) is None
+    assert beta._gap([], 25) is None
+    assert beta._gap(shots, 19) == (3, 19, 4, 33)
+    monkeypatch.setattr(beta, "_frame", lambda *_: Image.new("RGB", (180, 320)))
+    d = scene().scene(3)
+
+    def fill(start):
+        extra = {**shots[0], "in": start, "out": start + 3}
+        monkeypatch.setattr(beta, "_call", lambda *_: {"shots": [extra]})
+        return beta._bridge(None, None, d, [], shots, 19)
+
+    monkeypatch.setattr(beta, "_review", lambda *args: args[2]["shots"])
+    assert fill(2) == shots
+    assert len(fill(9)) == 2
+    monkeypatch.setattr(beta, "_review", lambda *_: [])
+    assert fill(9) == shots

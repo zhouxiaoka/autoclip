@@ -5,6 +5,7 @@ from math import cos, pi, sin
 from PIL import Image, ImageFilter
 
 from ._native import gl, np
+from .profile_mesh import custom_mesh
 
 V = """#version 330
 uniform mat4 m,vp;
@@ -186,6 +187,20 @@ class Engine:
         y, x = np.mgrid[-1 : 1 : h * 1j, -1 : 1 : w * 1j]
         self.grad = np.exp(-x * x * 0.8 - (y + 0.26) ** 2 * 2.6)[:, :, None].astype("f")
 
+    def _geometry(self, part):
+        kind = part["shape"]
+        if kind not in ("loft", "sweep"):
+            return kind
+        profile = part.get("sections") or part["path"]
+        key = (kind, part.get("power"), part.get("radius"), tuple(map(tuple, profile)))
+        if key not in self.va:
+            buf = self.g.buffer(custom_mesh(part).tobytes())
+            self.va[key] = self.g.vertex_array(self.p, [(buf, "3f 3f", "pos", "n")])
+            self.casters[key] = self.g.vertex_array(
+                self.shadow_program, [(buf, "3f 12x", "pos")]
+            )
+        return key
+
     def draw(self, d, s, t):
         p = self.p
         self.b.use()
@@ -271,7 +286,7 @@ class Engine:
         for a, model in instances:
             if a.get("finish") not in ("glass", "light"):
                 self.shadow_program["m"].write(model)
-                self.casters[a["shape"]].render()
+                self.casters[self._geometry(a)].render()
         self.b.use()
         self.depth.use(0)
         p["shadowMap"].value = 0
@@ -295,7 +310,7 @@ class Engine:
                 "rubber": 6,
             }.get(a.get("finish"), 2)
             p["m"].write(model)
-            self.va[a["shape"]].render()
+            self.va[self._geometry(a)].render()
         self.g.copy_framebuffer(self.f, self.b)
         pix = np.frombuffer(self.f.read(components=4), np.uint8).reshape(
             self.h, self.w, 4
