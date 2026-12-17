@@ -1,0 +1,20 @@
+{
+  "version": "1.7.8",
+  "tag": "v1.7.8",
+  "commit": "3bea2a511bb33eb8bd5645ce088c99881efe26e6",
+  "build_run_id": 50038150965,
+  "started_at": "2026-12-17T11:41:42Z",
+  "ended_at": "2026-12-17T11:56:51Z",
+  "devices": {
+    "windows-x64": 1,
+    "macos-arm64": 1
+  },
+  "completed_flows": {
+    "windows-x64": 3,
+    "macos-arm64": 5
+  },
+  "telemetry_opt_out_verified": true,
+  "crashes": 0,
+  "orphaned_processes": 0,
+  "summary": "Official Pre-release v1.7.8 packages (build_run_id 50038150965) verified end-to-end on real macOS arm64 (Apple Silicon, notarized & stapled under com.apple.quarantine, 5 real DashScope flows including #1237 1920x1080 landscape + Style Clone + Quote Remix + .ts + clean-video + PR #976 0/0/0 + XFF 403 + enc:v1:kc-aes + masked /api/v1/settings/) and Windows x64 (Session 2 live WebView2 UI, 3 real DashScope flows + Style Clone + Quote Remix + .ts + clean-video + XFF 403 + enc:v1:dpapi + masked /api/v1/settings/ + clean 0/0 shutdown)."
+}
