@@ -111,9 +111,13 @@ def test_put_settings_preserves_existing_keys_on_masked_roundtrip_and_updates_on
     put_res = client.put("/api/v1/settings/", json=payload)
     assert put_res.status_code == 200
 
+    from backend.core.secret_store import is_sealed, unseal_secret
+
     saved_disk = json.loads((cfg.paths.data_dir / "settings.json").read_text(encoding="utf-8"))
-    assert saved_disk["api"]["api_keys"]["openai"] == orig_openai
-    assert saved_disk["api"]["api_keys"]["dashscope"] == "sk-new-dashscope-key-99887766"
+    assert is_sealed(saved_disk["api"]["api_keys"]["openai"])
+    assert unseal_secret(saved_disk["api"]["api_keys"]["openai"], data_dir=cfg.paths.data_dir) == orig_openai
+    assert is_sealed(saved_disk["api"]["api_keys"]["dashscope"])
+    assert unseal_secret(saved_disk["api"]["api_keys"]["dashscope"], data_dir=cfg.paths.data_dir) == "sk-new-dashscope-key-99887766"
     assert saved_disk["api"]["api_keys"]["gemini"] == ""
     assert saved_disk["logs"]["log_level"] == "WARNING"
     assert cfg.openai_api_key == orig_openai

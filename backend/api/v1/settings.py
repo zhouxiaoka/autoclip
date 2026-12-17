@@ -498,8 +498,38 @@ def _merge_preserved_api_keys(incoming: DesktopSettings, existing: DesktopSettin
     )
 
 
+def _write_settings_atomic(settings_file: Path, data: Dict[str, Any]) -> None:
+    """Atomically write settings.json with 0600 permissions."""
+    import uuid
+    settings_file.parent.mkdir(parents=True, exist_ok=True)
+    temp = settings_file.with_suffix("." + uuid.uuid4().hex + ".tmp")
+    try:
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        os.replace(temp, settings_file)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def _seal_settings_dict(data: Dict[str, Any], data_dir: Path) -> Dict[str, Any]:
+    """Return a shallow-copied settings dict with all non-empty api.api_keys sealed."""
+    from backend.core.secret_store import seal_secret
+
+    api = data.get("api")
+    if not isinstance(api, dict) or not isinstance(api.get("api_keys"), dict):
+        return data
+    sealed_keys = {
+        k: (seal_secret(v, data_dir=data_dir) if isinstance(v, str) and v else v)
+        for k, v in api["api_keys"].items()
+    }
+    return {**data, "api": {**api, "api_keys": sealed_keys}}
+
+
 def _load_raw_settings() -> DesktopSettings:
     """Load unmasked DesktopSettings from settings.json or environment/config defaults (internal only)."""
+    from backend.core.secret_store import active_backend_mode, is_sealed, unseal_secret
+
     config = get_desktop_config()
     settings_file = config.paths.data_dir / "settings.json"
     logger.debug("设置文件存在: %s", settings_file.exists())
@@ -508,7 +538,34 @@ def _load_raw_settings() -> DesktopSettings:
         try:
             with open(settings_file, 'r', encoding='utf-8') as f:
                 saved_settings = json.load(f)
-            return DesktopSettings(**saved_settings)
+            needs_migration = False
+            api_section = saved_settings.get("api") if isinstance(saved_settings, dict) else None
+            raw_keys = api_section.get("api_keys") if isinstance(api_section, dict) else None
+            if isinstance(raw_keys, dict):
+                unsealed_keys: Dict[str, Any] = {}
+                for k, v in raw_keys.items():
+                    if isinstance(v, str) and v:
+                        if is_sealed(v):
+                            unsealed_keys[k] = unseal_secret(v, data_dir=settings_file.parent)
+                        else:
+                            unsealed_keys[k] = v
+                            if active_backend_mode() != "plain":
+                                needs_migration = True
+                    else:
+                        unsealed_keys[k] = v
+                unsealed_doc = {
+                    **saved_settings,
+                    "api": {**api_section, "api_keys": unsealed_keys},
+                }
+            else:
+                unsealed_doc = saved_settings
+            result = DesktopSettings(**unsealed_doc)
+            if needs_migration:
+                try:
+                    _write_settings_atomic(settings_file, _seal_settings_dict(unsealed_doc, settings_file.parent))
+                except OSError:
+                    pass
+            return result
         except Exception as e:
             logger.warning("读取设置文件失败，回退到默认配置: %s", sanitize_exception_text(type(e).__name__))
 
@@ -780,10 +837,9 @@ async def update_settings(settings: DesktopSettings):
         # 更新日志设置
         config.log_level = settings.logs.log_level
         
-        # 保存设置到文件
+        # 保存设置到文件（API Key 加密落盘，权限 0600）
         settings_file = config.paths.data_dir / "settings.json"
-        with open(settings_file, 'w', encoding='utf-8') as f:
-            json.dump(settings.dict(), f, indent=2, ensure_ascii=False)
+        _write_settings_atomic(settings_file, _seal_settings_dict(settings.dict(), settings_file.parent))
 
         # 让本进程的 LLM 管理器立刻切到新 provider / base_url / 模型（worker 进程靠 mtime 自动重载）
         try:

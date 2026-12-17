@@ -366,22 +366,65 @@ def _atomic_write_json(target, data) -> None:
         temp.unlink(missing_ok=True)
 
 
+def _seal_connections_for_disk(doc: dict, data_dir) -> dict:
+    from backend.core.secret_store import seal_secret
+
+    conns = doc.get('connections')
+    if not isinstance(conns, list):
+        return doc
+    sealed_conns = []
+    for item in conns:
+        if isinstance(item, dict) and isinstance(item.get('api_key'), str) and item['api_key']:
+            sealed_conns.append({**item, 'api_key': seal_secret(item['api_key'], data_dir=data_dir)})
+        else:
+            sealed_conns.append(item)
+    return {**doc, 'connections': sealed_conns}
+
+
 def load(*, persist_migration: bool = False) -> ModelSettings | None:
+    from backend.core.secret_store import active_backend_mode, is_sealed, unseal_secret
+
     with _lock:
         target = path()
         if not target.exists():
             return None
         raw_text = target.read_text(encoding='utf-8')
-        settings = ModelSettings.model_validate_json(raw_text)
         try:
             raw = json.loads(raw_text)
         except ValueError:
             raw = {}
-        if persist_migration and isinstance(raw, dict) and 'cover_follows_analysis' not in raw:
+        had_plaintext_key = False
+        if isinstance(raw, dict) and isinstance(raw.get('connections'), list):
+            unsealed_conns = []
+            for item in raw['connections']:
+                if isinstance(item, dict) and isinstance(item.get('api_key'), str) and item['api_key']:
+                    val = item['api_key']
+                    if is_sealed(val):
+                        unsealed_conns.append({**item, 'api_key': unseal_secret(val, data_dir=target.parent)})
+                    else:
+                        unsealed_conns.append(item)
+                        if active_backend_mode() != 'plain':
+                            had_plaintext_key = True
+                else:
+                    unsealed_conns.append(item)
+            unsealed_raw = {**raw, 'connections': unsealed_conns}
+            settings = ModelSettings.model_validate(unsealed_raw)
+        else:
+            unsealed_raw = raw
+            settings = ModelSettings.model_validate_json(raw_text)
+        should_rewrite = False
+        if persist_migration and isinstance(unsealed_raw, dict) and 'cover_follows_analysis' not in unsealed_raw:
             # One-time migration when settings are opened: persist the inferred follow flag so it
             # never flips later. Runtime reads (pipeline readiness) never touch the file.
-            raw['cover_follows_analysis'] = settings.cover_follows_analysis
-            _atomic_write_json(target, raw)
+            unsealed_raw = {**unsealed_raw, 'cover_follows_analysis': settings.cover_follows_analysis}
+            should_rewrite = True
+        if had_plaintext_key and isinstance(unsealed_raw, dict):
+            should_rewrite = True
+        if should_rewrite and isinstance(unsealed_raw, dict):
+            try:
+                _atomic_write_json(target, _seal_connections_for_disk(unsealed_raw, target.parent))
+            except OSError:
+                pass
         if settings.cover_choice_version < COVER_CHOICE_VERSION and settings.cover_enabled:
             settings = settings.model_copy(update={'cover_enabled': False})
         if 'prefer_local_cover' not in raw and settings.cover and not settings.cover_enabled:
@@ -751,7 +794,7 @@ def save(settings: ModelSettings, *, edited_fields: set[str] | None = None) -> d
         for field in _EDITABLE_FIELDS:
             if getattr(previous, field) != getattr(resolved, field):
                 resolved.field_revisions[field] = resolved.revision
-        _atomic_write_json(target, resolved.model_dump())
+        _atomic_write_json(target, _seal_connections_for_disk(resolved.model_dump(), target.parent))
         try:
             from backend.core.llm_concurrency import set_user_limit
 

@@ -91,9 +91,12 @@ def test_update_then_get_roundtrip_and_manager_reload(web_mode):
     result = asyncio.run(settings_api.update_settings(_payload(settings_api)))
 
     assert result["settings_file"] == str(tmp_path / "settings.json")
+    from backend.core.secret_store import is_sealed, unseal_secret
+
     saved = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
     assert saved["api"]["api_provider"] == "gemini"
-    assert saved["api"]["api_keys"]["gemini"] == "AIza-test-key-1234567890"
+    assert is_sealed(saved["api"]["api_keys"]["gemini"])
+    assert unseal_secret(saved["api"]["api_keys"]["gemini"], data_dir=tmp_path) == "AIza-test-key-1234567890"
 
     reloaded = asyncio.run(settings_api.get_settings())
     assert reloaded.api.api_provider == "gemini"
