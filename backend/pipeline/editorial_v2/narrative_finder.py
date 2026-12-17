@@ -593,10 +593,18 @@ def discover_narrative_candidates(
     win = window or clip_finder.window_size()
     win_kind = str(getattr(win, "kind", "cloud"))
     win_chars = int(getattr(win, "chars", CLOUD_WINDOW.chars))
-    search_radius = 22 if win_kind == "local" else 10
-    prefer_compact_first = win_kind == "local" and win_chars <= 6_000
+    is_local_win = win_kind == "local"
+    search_radius = 22 if is_local_win else 10
+    # Local models (Ollama / LM Studio) perform significantly better on compact prompts.
+    prefer_compact_first = is_local_win
 
     spans = turn_aware_windows(doc, win)
+    # Cap local-model windows evenly across long videos to prevent 40-80 tiny window storms.
+    max_local_windows = 12
+    if is_local_win and len(spans) > max_local_windows:
+        step = (len(spans) - 1) / float(max_local_windows - 1)
+        sampled_indices = sorted({int(round(i * step)) for i in range(max_local_windows)})
+        spans = [spans[idx] for idx in sampled_indices]
     span_index = {span: index for index, span in enumerate(spans)}
     multi_window = len(spans) > 1
 
@@ -605,11 +613,23 @@ def discover_narrative_candidates(
     transient_failures: list[Exception] = []
     lock = threading.Lock()
     llm_calls = 0
+    local_retry_count = 0
+    max_local_total_retries = 6
 
-    max_format_attempts = 2
-    max_transport_retries = 3
-    max_split_depth = 2
-    max_context_split_depth = 4
+    max_format_attempts = 1 if is_local_win else 2
+    max_transport_retries = 1 if is_local_win else 3
+    max_split_depth = 1 if is_local_win else 2
+    max_context_split_depth = 2 if is_local_win else 4
+
+    def _consume_local_retry_budget() -> bool:
+        nonlocal local_retry_count
+        if not is_local_win:
+            return True
+        with lock:
+            if local_retry_count >= max_local_total_retries:
+                return False
+            local_retry_count += 1
+            return True
 
     def _split_and_run(first: int, last: int, win_idx: int, depth: int) -> list[NarrativeCandidate] | None:
         mid = _choose_split_point(doc, first, last)
@@ -761,6 +781,7 @@ def discover_narrative_candidates(
                     llm_usage.last_finish_reason() in _TRUNCATED_REASONS
                     and depth < max_split_depth
                     and last - first >= 4
+                    and _consume_local_retry_budget()
                 ):
                     return _split_and_run(first, last, win_idx, depth)
                 format_attempts += 1
@@ -770,7 +791,7 @@ def discover_narrative_candidates(
                     last,
                     format_attempts,
                 )
-                if format_attempts >= max_format_attempts:
+                if format_attempts >= max_format_attempts or not _consume_local_retry_budget():
                     return None
                 active_prompt = compact_prompt
                 payload = {
@@ -782,9 +803,25 @@ def discover_narrative_candidates(
             except Exception as error:
                 promote_if_budget_spent(error)
                 info, status, retry_after = classify_for_retry(error)
-                if _is_context_too_long(error, status) and depth < max_context_split_depth and last - first >= 4:
-                    return _split_and_run(first, last, win_idx, depth)
-                if info.error_type.value == "timeout" and depth < max_split_depth and last - first >= 4:
+                if _is_context_too_long(error, status):
+                    if depth < max_context_split_depth and last - first >= 4 and _consume_local_retry_budget():
+                        return _split_and_run(first, last, win_idx, depth)
+                    if multi_window or depth > 0 or is_local_win:
+                        logger.warning(
+                            "Editorial v2 window %s-%s exceeded context length after split budget exhausted; dropping window",
+                            first,
+                            last,
+                        )
+                        with lock:
+                            transient_failures.append(error)
+                        return None
+                    raise
+                if (
+                    info.error_type.value == "timeout"
+                    and depth < max_split_depth
+                    and last - first >= 4
+                    and _consume_local_retry_budget()
+                ):
                     logger.warning(
                         "Editorial v2 window %s-%s timed out; splitting on turn boundary",
                         first,
@@ -800,8 +837,8 @@ def discover_narrative_candidates(
                     return None
                 if not info.retryable:
                     raise
-                if transport_retries >= max_transport_retries:
-                    if multi_window or depth > 0:
+                if transport_retries >= max_transport_retries or not _consume_local_retry_budget():
+                    if multi_window or depth > 0 or is_local_win:
                         logger.warning(
                             "Editorial v2 window %s-%s exhausted transient retries; dropping window",
                             first,

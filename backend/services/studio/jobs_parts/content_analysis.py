@@ -527,6 +527,31 @@ def _content_drafts(project_id, plan, video, platforms=()):
     if route != 'visual':
         raise UserFacingError('没有可用的自动分析路径，请检查模型设置后重试', code='llm_not_configured')
     if not _j.intelligence.ready():
+        # When vision is unavailable (e.g. chatgpt_subscription without vision support),
+        # degrade cleanly to the native subtitle/text LLM route if subtitles or ASR are ready
+        # instead of failing or dropping directly into local_quick_cut.
+        vision_err = UserFacingError('视觉理解暂不可用，切换为字幕分析', code='vision_unavailable_subtitle_fallback')
+        if _j._can_fallback_visual_to_subtitle(vision_err, video, plan):
+            logger.warning(
+                'Visual model not ready on %s; switching to native subtitle LLM route (vision_unavailable_subtitle_fallback)',
+                project_id,
+            )
+            from backend.services.platform_strategy import long_form_minimum
+            min_sec, label = long_form_minimum(platforms)
+            clips = _j.run_content(project_id, video, min_sec, label) if min_sec else _j.run_content(project_id, video)
+            source_duration = float(_j.intelligence._probe(video).get('duration') or 0)
+            fallback_drafts = _j._drafts_from_content_clips(
+                project_id,
+                clips,
+                prefs,
+                source_duration,
+                window=(plan.get('overrides') or {}).get('source_window'),
+                origin='auto-content',
+                include_score=True,
+            )
+            if fallback_drafts:
+                plan['degrade_reason'] = 'vision_unavailable_subtitle_fallback'
+                return fallback_drafts
         raise UserFacingError('请先在设置中配置视觉理解模型', code='llm_not_configured')
     try:
         window = (plan.get('overrides') or {}).get('source_window')
@@ -561,6 +586,31 @@ def _content_drafts(project_id, plan, video, platforms=()):
                         filtered.append({**draft, 'scenes': scenes})
                 drafts = filtered
         if not drafts:
+            # Before dropping into local_quick_cut, try the native text-LLM subtitle route when available
+            # (fixes chatgpt_subscription vision_unavailable / empty visual events falling straight to LQC).
+            empty_vision_err = UserFacingError('画面分析未产出片段', code='vision_unavailable_subtitle_fallback')
+            if _j._can_fallback_visual_to_subtitle(empty_vision_err, video, plan):
+                try:
+                    from backend.services.platform_strategy import long_form_minimum
+                    min_sec, label = long_form_minimum(platforms)
+                    clips = _j.run_content(project_id, video, min_sec, label) if min_sec else _j.run_content(project_id, video)
+                    source_duration = float(_j.intelligence._probe(video).get('duration') or 0)
+                    subtitle_fallback_drafts = _j._drafts_from_content_clips(
+                        project_id,
+                        clips,
+                        prefs,
+                        source_duration,
+                        window=(plan.get('overrides') or {}).get('source_window'),
+                        origin='auto-content',
+                        include_score=True,
+                    )
+                    if subtitle_fallback_drafts:
+                        plan['degrade_reason'] = 'vision_unavailable_subtitle_fallback'
+                        return subtitle_fallback_drafts
+                except Exception as sub_err:  # noqa: BLE001 - propagate hard stops, fall through for transient/runtime failures
+                    if DEFAULT_RECOVERY_POLICY.is_hard_stop(sub_err):
+                        raise
+                    logger.warning('Native subtitle LLM fallback after empty visual drafts failed on %s (%s)', project_id, type(sub_err).__name__)
             rescued = _build_visual_local_quick_cut_drafts(project_id, video, prefs, plan)
             if rescued:
                 plan['degrade_reason'] = 'visual_empty_local_quick_cut_fallback'

@@ -344,6 +344,7 @@ def _parse(raw: Any, first: int, last: int, rows, profile: DurationProfile) -> l
         raise ValueError('response has no clips list')
     min_allowed = min(profile.min_clip_sec * 0.5, 20.0) if profile.min_clip_sec >= 20 else profile.min_clip_sec * 0.5
     clips = []
+    soft_clips = []
     for item in items:
         if not isinstance(item, dict):
             continue
@@ -359,14 +360,20 @@ def _parse(raw: Any, first: int, last: int, rows, profile: DurationProfile) -> l
         if not first <= start <= end <= last:
             continue
         length = rows[end]['end'] - rows[start]['start']
-        if length < min_allowed or length > profile.max_clip_sec * 1.5:
-            continue  # refine_timeline adjusts lengths near the limits; far off means the model misread
         try:
             score = max(0.0, min(1.0, float(item.get('score'))))
         except (TypeError, ValueError):
             score = 0.5
-        clips.append({'start_row': start, 'end_row': end, 'title': title[:60],
-                      'reason': str(item.get('reason') or '').strip()[:120], 'score': score})
+        row_clip = {'start_row': start, 'end_row': end, 'title': title[:60],
+                    'reason': str(item.get('reason') or '').strip()[:120], 'score': score}
+        if length < min_allowed or length > profile.max_clip_sec * 1.5:
+            # Keep soft candidates (>= 5s) so valid LLM output is never discarded to empty.
+            if length >= 5.0:
+                soft_clips.append(row_clip)
+            continue
+        clips.append(row_clip)
+    if not clips and soft_clips:
+        clips = sorted(soft_clips, key=lambda c: c['score'], reverse=True)[:5]
     if items and not clips:
         raise ValueError('no valid clips in response')
     if clips and _window_is_cjk(rows, first, last) and sum(bool(CJK.search(c['title'])) for c in clips) < len(clips) / 2:
@@ -434,17 +441,35 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
     total = max(rows[-1]['end'] - rows[0]['start'], 1.0)
     adapt_clip_job_for_duration(total)
     window = window or window_size()
+    is_local_win = getattr(window, 'kind', 'cloud') == 'local'
     spans = windows(rows, window)
+    max_local_windows = 12
+    if is_local_win and len(spans) > max_local_windows:
+        step = (len(spans) - 1) / float(max_local_windows - 1)
+        sampled_indices = sorted({int(round(i * step)) for i in range(max_local_windows)})
+        spans = [spans[idx] for idx in sampled_indices]
     span_index = {span: index for index, span in enumerate(spans)}
     stopped = threading.Event()
     failures: list[Exception] = []
     failure_lock = threading.Lock()
+    local_retry_count = 0
+    max_local_total_retries = 6
 
     multi_window = len(spans) > 1
-    max_format_attempts = 2
-    max_transport_retries = 3
-    max_split_depth = 2
-    max_context_split_depth = 4
+    max_format_attempts = 1 if is_local_win else 2
+    max_transport_retries = 1 if is_local_win else 3
+    max_split_depth = 1 if is_local_win else 2
+    max_context_split_depth = 2 if is_local_win else 4
+
+    def _consume_local_retry_budget() -> bool:
+        nonlocal local_retry_count
+        if not is_local_win:
+            return True
+        with failure_lock:
+            if local_retry_count >= max_local_total_retries:
+                return False
+            local_retry_count += 1
+            return True
     _TRUNCATED_REASONS = frozenset({'length', 'max_tokens', 'max_output_tokens'})
     _CONTEXT_TOKENS = (
         'context length', 'maximum context', 'context_length_exceeded',
@@ -499,7 +524,7 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
             count_hi=count_hi,
             long_rule=_platform_rule(platform_min_sec, platform_min_label),
         )
-        active_prompt = prompt
+        active_prompt = minimal_prompt if is_local_win else prompt
         payload = {'rows': '\n'.join(f"{i}|{_clock(rows[i]['start'])}|{rows[i]['text']}" for i in range(first, last + 1))}
         cache_generation = shard_cache.generation(metadata_dir) if metadata_dir is not None else None
         logical_key = shard_cache.make_key(
@@ -569,11 +594,12 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
                     llm_usage.last_finish_reason() in _TRUNCATED_REASONS
                     and depth < max_split_depth
                     and last - first >= 4
+                    and _consume_local_retry_budget()
                 ):
                     return _split_and_run(first, last, depth)
                 format_attempts += 1
                 logger.warning('Clip finder window %s-%s has invalid output (attempt %d)', first, last, format_attempts)
-                if format_attempts >= max_format_attempts:
+                if format_attempts >= max_format_attempts or not _consume_local_retry_budget():
                     return None
                 # Retry with ultra-compact prompt so smaller local/relay models reliably emit valid JSON.
                 active_prompt = minimal_prompt
@@ -585,9 +611,16 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
                 # Keep the same error object so redacted request attribution survives.
                 promote_if_budget_spent(error)
                 info, status, retry_after = classify_for_retry(error)
-                if _is_context_too_long(error, status) and depth < max_context_split_depth and last - first >= 4:
-                    return _split_and_run(first, last, depth)
-                if info.error_type.value == 'timeout' and depth < max_split_depth and last - first >= 4:
+                if _is_context_too_long(error, status):
+                    if depth < max_context_split_depth and last - first >= 4 and _consume_local_retry_budget():
+                        return _split_and_run(first, last, depth)
+                    if multi_window or depth > 0 or is_local_win:
+                        logger.warning('Clip finder window %s-%s exceeded context length after split budget exhausted; dropping window only', first, last)
+                        with failure_lock:
+                            transient_failures.append(error)
+                        return None
+                    raise
+                if info.error_type.value == 'timeout' and depth < max_split_depth and last - first >= 4 and _consume_local_retry_budget():
                     logger.warning('Clip finder window %s-%s timed out; splitting into smaller halves', first, last)
                     return _split_and_run(first, last, depth)
                 if _is_content_filtered(error, status) and (multi_window or depth > 0):
@@ -595,8 +628,8 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
                     return None
                 if not info.retryable:
                     raise
-                if transport_retries >= max_transport_retries:
-                    if multi_window or depth > 0:
+                if transport_retries >= max_transport_retries or not _consume_local_retry_budget():
+                    if multi_window or depth > 0 or is_local_win:
                         logger.warning('Clip finder window %s-%s exhausted transient retries; dropping window only', first, last)
                         with failure_lock:
                             transient_failures.append(error)
@@ -639,6 +672,19 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
             report['relaxed_min_clip_sec'] = SHORT_MIN_CLIP_SEC
             logger.info('Clip finder relaxed min_clip_sec from %ss to %ss to preserve %d clips',
                         profile.min_clip_sec, SHORT_MIN_CLIP_SEC, len(refined))
+    if not refined and items:
+        # Soft-threshold Top-K fallback: never discard valid LLM clips when strict timeline refinement empties them.
+        top_k = max(1, min(profile.max_clips, 5))
+        refined = [
+            {**it, 'selected_by': 'soft_threshold_fallback'}
+            for it in sorted(items, key=lambda c: float(c.get('final_score') or 0.0), reverse=True)[:top_k]
+        ]
+        report['soft_threshold_fallback_used'] = True
+        logger.warning(
+            'Clip finder soft-threshold fallback preserved %d/%d valid LLM clips after strict refinement emptied results',
+            len(refined),
+            len(items),
+        )
     chosen, selection = select_clips(refined, threshold, profile)
     if metadata_dir is not None:
         metadata_dir = Path(metadata_dir)

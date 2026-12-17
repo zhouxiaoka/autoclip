@@ -143,6 +143,8 @@ class AnalysisRecoveryPolicy:
     # Visual -> Subtitle route fallback
     visual_to_subtitle_user_error_codes: frozenset[str] = frozenset({
         'vision_unsupported',
+        'vision_unavailable',
+        'vision_unavailable_subtitle_fallback',
         'rate_limited',
         'model_timeout',
         'timeout',
@@ -181,6 +183,21 @@ class AnalysisRecoveryPolicy:
         'model_timeout',
         'connection',
     })
+
+    def is_hard_stop(self, error: BaseException) -> bool:
+        """True for control-flow stops and auth/permission/quota/billing/config errors that must never be swallowed."""
+        if _is_control_flow_stop(error):
+            return True
+        sig = extract_error_signals(error)
+        if sig.http_status in self.hard_stop_http_statuses:
+            return True
+        if (
+            sig.direct_code in self.subtitle_analyze_non_rescuable_codes
+            or sig.upstream_code in self.subtitle_analyze_non_rescuable_codes
+            or sig.studio_code in self.subtitle_analyze_non_rescuable_codes
+        ):
+            return True
+        return _is_hard_stop_upstream_error(error)
 
     def can_rescue_subtitle_analyze(self, error: BaseException) -> bool:
         """True when a subtitle-route ANALYZE/HIGHLIGHT/PRODUCTION failure is a transient/upstream

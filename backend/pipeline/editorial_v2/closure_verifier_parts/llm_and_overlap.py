@@ -605,6 +605,57 @@ def verify_and_close_candidates(
             )
         )
 
+    soft_threshold_fallback_used = False
+    if not built_clips and ordered:
+        # Soft-threshold Top-K fallback (v1.7.9 Native SR breakthrough):
+        # When the LLM produced valid in-range candidates (retry_count=0) but strict
+        # deterministic/LLM verifier or duration thresholds rejected all of them,
+        # preserve the Top-K highest-scored valid native clips rather than discarding
+        # the LLM's work and dropping into mechanical local_quick_cut.
+        top_k = max(1, min(max_clips or 5, 5))
+        valid_soft = [
+            a for a in ordered
+            if float(a.end_sec) > float(a.start_sec)
+            and (float(a.end_sec) - float(a.start_sec)) >= 5.0
+        ]
+        if valid_soft:
+            soft_threshold_fallback_used = True
+            for idx, aligned in enumerate(valid_soft[:top_k], 1):
+                cand = aligned.candidate
+                built_clips.append(
+                    EditorialClip(
+                        clip_id=str(idx),
+                        start_sec=float(aligned.start_sec),
+                        end_sec=float(aligned.end_sec),
+                        start_row=int(aligned.aligned_start_row),
+                        end_row=int(aligned.aligned_end_row),
+                        title=cand.title,
+                        reason=cand.reason,
+                        thesis=cand.thesis,
+                        payoff_quote=cand.payoff_quote,
+                        start_quote=cand.start_quote,
+                        end_quote=cand.end_quote,
+                        arc_type=cand.arc_type,
+                        genre=doc.genre,
+                        standalone_score=float(cand.standalone_score),
+                        has_substantive_answer=True,
+                        verifier_action="keep",
+                        verified=True,
+                        score_source="llm",
+                        selected_by="soft_threshold_fallback",
+                        chunk_index=cand.window_index,
+                        original_start_sec=float(aligned.start_sec),
+                        original_end_sec=float(aligned.end_sec),
+                        ops=("soft_threshold_fallback",),
+                        is_long_only=cand.is_long_only,
+                    )
+                )
+            cv.logger.warning(
+                "Editorial v2 soft-threshold fallback preserved %d/%d valid native LLM clips after strict verification emptied results",
+                len(built_clips),
+                len(ordered),
+            )
+
     # Priority-ordered global non-overlap resolution
     non_overlapping, overlap_stats = cv.resolve_non_overlapping_spans(doc, built_clips)
 
@@ -651,6 +702,7 @@ def verify_and_close_candidates(
         "deterministic_verified": det_verified,
         "all_verified_count": len(non_overlapping),
         "final_count": len(final_clips),
+        "soft_threshold_fallback_used": soft_threshold_fallback_used,
         "all_verified_clips": non_overlapping,
     }
     return final_clips, report
