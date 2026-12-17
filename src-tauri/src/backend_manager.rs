@@ -1055,8 +1055,12 @@ impl BackendManager {
         let already = crash_restarts.load(Ordering::SeqCst);
         if !should_auto_restart(intentional_stop.load(Ordering::SeqCst), already) {
             if !intentional_stop.load(Ordering::SeqCst) {
-                if let (Some(dir), Some(st)) = (marker_dir, exit_status.as_ref()) {
-                    let _ = record_crash_exit(dir, instance_id, &crash_marker_text(st));
+                if let Some(dir) = marker_dir {
+                    let marker = exit_status
+                        .as_ref()
+                        .map(crash_marker_text)
+                        .unwrap_or_else(|| "exit:handle_lost".to_string());
+                    let _ = record_crash_exit(dir, instance_id, &marker);
                 }
                 let summary = bounded_error_summary(error_summary);
                 let _ = mark_dead_launch_crashed(status, generation, launch_generation, &summary);
@@ -1073,8 +1077,12 @@ impl BackendManager {
         }
         // Write crash marker after the restart decision and before start() (A1-4).
         if !intentional_stop.load(Ordering::SeqCst) {
-            if let (Some(dir), Some(st)) = (marker_dir, exit_status.as_ref()) {
-                let _ = record_crash_exit(dir, instance_id, &crash_marker_text(st));
+            if let Some(dir) = marker_dir {
+                let marker = exit_status
+                    .as_ref()
+                    .map(crash_marker_text)
+                    .unwrap_or_else(|| "exit:handle_lost".to_string());
+                let _ = record_crash_exit(dir, instance_id, &marker);
             }
         }
         let delay = crash_restart_delay(already);

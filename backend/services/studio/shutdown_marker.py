@@ -242,7 +242,7 @@ def crash_exit_from_text(content: str | None) -> str:
         if raw == 'unknown' or raw == '':
             return 'unknown'
         try:
-            code = int(raw, 10)
+            code = int(raw, 0)
         except ValueError:
             return 'unknown'
         u32_code = code & 0xFFFFFFFF
@@ -382,17 +382,23 @@ _REDACT_PATTERNS = (
 
 
 def read_raw_exit_hex(instance: str | None) -> str | None:
-    """Return hex-formatted exit code (e.g. `0xC0000005` or `exit:1`) for crash diagnostics."""
+    """Return hex-formatted exit code (e.g. `0xC0000005` or `exit:1` or `signal:11`) for crash diagnostics."""
     located = _instance_key(instance)
     if located is None:
         return None
     _, path = located
     content = _marker_text(path)
-    if not content or not content.startswith('exit:'):
+    if not content:
+        return None
+    if content.startswith('signal:'):
+        return content
+    if not content.startswith('exit:'):
         return None
     raw = content[5:].strip()
+    if raw == 'handle_lost':
+        return 'exit:handle_lost'
     try:
-        code = int(raw, 10)
+        code = int(raw, 0)
     except ValueError:
         return None
     u32 = code & 0xFFFFFFFF
