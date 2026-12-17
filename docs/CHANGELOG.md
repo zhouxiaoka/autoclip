@@ -9,6 +9,36 @@
 
 _（本周尚无改动）_
 
+## [1.7.8] - 2026-12-17
+
+### 要点
+
+#### English
+- **Four Security Pillars (`#1243`, `#1244`, `#1248`, `#1249`, `#1250`)**: encrypted API keys at rest via OS secret stores (Windows DPAPI / macOS Keychain / Linux `0600` file fallback with transparent migration, `#1249`); masked keys in settings responses with token/loopback auth enforcement and loopback-bound Docker (`#1243`); hardened project file path containment, SSRF defense, non-loopback API auth, and proxy host trust (`#1244`); added Studio Chromium rendering sandbox and split `settings.py` (`#1250`); made `sponsor_promo` schema forward-compatible and added CI dependency audit (`#1248`)
+- **Zero-Config 4-Layer Smart Model Routing (`#1245`, `#1213`)**: automatically resolves optimal analysis/vision/ASR connections when pasting an API key with zero manual setup, fixes `compatible` provider attribution (`#1245`), and surfaces Get API Key / docs links on dynamic cloud provider cards (`#1213`)
+- **2-Tier Deterministic Render Fallback & Template / Orientation Fixes (`#1239`, `#1237`, `#1235`, `#1108`)**: introduced a 2-tier deterministic software render fallback ladder (`#1239`), honored explicit `landscape` override (`#1005`), fixed `podcast_en` overlap (`#1103`) and `streamer_pip`/`gta_wasted` framing (`#1155`/`#1158`) (`#1237`), standardized canonical `StyleDocument` across Style Clone & synthesis (`#1235`), and validated zero-key render plans before output generation (`#1108`)
+- **Pipeline, Runtime & CI Hardening (`#1255`, `#1238`, `#1234`, `#1236`, `#1233`, `#1104`, `#1241`, `#1242`)**: hardened `srt_acoustics` against `numpy` import/OOM (`CQ`/`D6`) and `download_recovery` against yt-dlp `RequestError` `UnicodeEncodeError` (`D8`) (`#1255`); tagged cloner `download_failed` (`D3`), guarded `formatDateTime` (`FRONTEND-Z`), and enforced UTF-8 subprocess I/O (`J`) (`#1238`); enforced subprocess timeouts and SQLite `busy_timeout`/WAL via AST contract (`#1234`); modularized `pipeline_adapter_parts/` (`#1236`); added Persian (`fa`) tray/quit labels (`#1104`) and official Homebrew Cask install docs across all 20 READMEs (`#1233`)
+
+#### 中文
+- **四大安全支柱全面加固（`#1243`、`#1244`、`#1248`、`#1249`、`#1250`）**：上线 OS 原生加密密钥存储（Windows DPAPI / macOS Keychain / Linux `0600` 文件回退并无感迁移，`#1249`）；设置接口密钥脱敏 + 非回环 Token 鉴权守卫 + Docker 回环绑定（`#1243`）；加固项目文件路径隔离、SSRF 防护、非回环 API 认证与代理可信主机校验（`#1244`）；落地 Studio Chromium 沙箱渲染与 `settings.py` 模块化拆分（`#1250`）；支持 `sponsor_promo` 前向兼容未知字段并接入 CI 依赖安全审计（`#1248`）
+- **贴 Key 零配置四层智能模型路由（`#1245`、`#1213`）**：粘贴密钥即自动完成四层能力匹配与零配置最优模型装配，修复 `compatible` 自定义接入归因口径（`#1245`），并在动态云服务商详情页直出「获取 API Key」与文档入口（`#1213`）
+- **渲染双层确定性自愈兜底与横屏/模板修复（`#1239`、`#1237`、`#1235`、`#1108`）**：新增两级确定性软件渲染自愈回退阶梯（`#1239`）；尊重点选 `landscape` 横屏覆盖（`#1005`）、修复 `podcast_en` 字幕重叠（`#1103`）及 `streamer_pip`/`gta_wasted` 构图（`#1155`/`#1158`）（`#1237`）；统一 Style Clone 与合成链路规范 `StyleDocument`（`#1235`）；落地零密钥渲染计划前置校验（`#1108`）
+- **稳定性根修与国际化/文档治理（`#1255`、`#1238`、`#1234`、`#1236`、`#1233`、`#1104`、`#1241`、`#1242`）**：加固 `srt_acoustics` 应对 `numpy` 导入/OOM 异常（`CQ`/`D6`）及 `download_recovery` 处理 yt-dlp `RequestError` 编码异常（`D8`）（`#1255`）；标记克隆器 `download_failed`（`D3`）、防护 `formatDateTime`（`FRONTEND-Z`）并强制子进程 UTF-8（`J`）（`#1238`）；通过 AST 契约强制子进程超时与 SQLite `busy_timeout`/WAL（`#1234`）；拆分 `pipeline_adapter_parts/`（`#1236`）；补齐波斯语（`fa`）托盘菜单与 macOS 退出文案（`#1104`）并在 20 语种 README 新增 Homebrew Cask 安装指引（`#1233`）
+
+### Fixes & Improvements
+
+- **Security Architecture (PR #1243, #1244, #1248, #1249, #1250)**: Implemented OS-level encrypted secret store (DPAPI / Keychain / `0600` file) with transparent migration (`#1249`), Studio Chromium rendering sandbox (`#1250`), masked settings API keys & loopback/Docker guards (`#1243`), project file containment / SSRF / proxy host trust (`#1244`), and forward-compatible `sponsor_promo` + CI dependency audit (`#1248`).
+- **Zero-Config Model Routing & Provider UX (PR #1245, #1213)**: Added 4-layer dynamic sponsor model routing on key paste and fixed `compatible` provider attribution (`#1245`); surfaced Get API Key & docs links on dynamic cloud provider cards (`#1213`).
+- **Deterministic Rendering & Template Fixes (PR #1239, #1237, #1235, #1108)**: Added 2-tier deterministic software render fallback (`#1239`), fixed `landscape` override, `podcast_en` overlap, and `streamer_pip`/`gta_wasted` framing (`#1237`), canonicalized `StyleDocument` across synthesis & clone jobs (`#1235`), and validated zero-key render plans before writing outputs (`#1108`).
+- **Reliability, Telemetry & Packaging Docs (PR #1255, #1238, #1234, #1236, #1104, #1233, #1241, #1242)**: Hardened `srt_acoustics` (`CQ`/`D6`) & `download_recovery` (`D8`) (`#1255`), tagged cloner `download_failed` (`D3`), guarded `formatDateTime` (`FRONTEND-Z`), and forced UTF-8 subprocesses (`J`) (`#1238`), enforced subprocess timeouts & SQLite `busy_timeout`/WAL (`#1234`), split `pipeline_adapter_parts/` (`#1236`), added `fa` tray/quit labels (`#1104`), added Homebrew Cask docs (`#1233`), restored root `CODE_SIGNING_POLICY.md` (`#1242`), and added CI caches (`#1241`).
+
+### 修复与改进
+
+- **安全体系升级（PR #1243、#1244、#1248、#1249、#1250）**：落地 OS 原生加密密钥存储与无感迁移（`#1249`）、Studio Chromium 渲染沙箱（`#1250`）、设置脱敏与回环/Docker 安全守卫（`#1243`）、路径越界/SSRF/可信代理防御（`#1244`）以及 `sponsor_promo` 前向兼容和依赖审计（`#1248`）。
+- **零配置智能路由与服务商体验（PR #1245、#1213）**：实现贴 Key 即用的四层动态模型路由并修复 `compatible` 归因（`#1245`），在动态服务商详情页增加密钥与文档快捷入口（`#1213`）。
+- **渲染兜底与模板构图修复（PR #1239、#1237、#1235、#1108）**：落地双层确定性软件渲染自愈（`#1239`），修复横屏覆盖、`podcast_en` 字幕重叠与 `streamer_pip`/`gta_wasted` 构图（`#1237`），统一规范 `StyleDocument`（`#1235`）并校验零密钥渲染计划（`#1108`）。
+- **稳定性、编码守卫与工程基建（PR #1255、#1238、#1234、#1236、#1104、#1233、#1241、#1242）**：加固 `srt_acoustics`（`CQ`/`D6`）与 `download_recovery`（`D8`）（`#1255`），修复 `D3`/`FRONTEND-Z`/子进程 UTF-8（`#1238`），以 AST 契约强制子进程超时与 SQLite `busy_timeout`/WAL（`#1234`），拆分 `pipeline_adapter_parts/`（`#1236`），补齐 `fa` 托盘文案（`#1104`），全 README 增补 Homebrew Cask 安装命令（`#1233`），恢复根目录 `CODE_SIGNING_POLICY.md`（`#1242`）并启用 CI 缓存（`#1241`）。
+
 ## [1.7.7] - 2026-12-16
 
 ### 要点
@@ -1301,7 +1331,8 @@ _（本周尚无改动）_
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.7...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.8...HEAD
+- [1.7.8]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.7...v1.7.8
 - [1.7.7]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.6...v1.7.7
 - [1.7.6]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.5...v1.7.6
 - [1.7.5]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.4...v1.7.5
