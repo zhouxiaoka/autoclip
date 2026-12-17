@@ -7,6 +7,55 @@ from urllib.parse import urlparse
 logger = logging.getLogger(__name__)
 import yt_dlp
 from yt_dlp.cookies import CookieLoadError
+try:
+    from yt_dlp.networking.exceptions import RequestError as _YtDlpRequestError
+except ImportError:  # pragma: no cover - older yt-dlp fallback
+    _YtDlpRequestError = None
+
+_REQUEST_ENCODING_ERRORS: tuple[type[BaseException], ...] = (
+    (_YtDlpRequestError, UnicodeEncodeError) if _YtDlpRequestError is not None else (UnicodeEncodeError,)
+)
+
+
+def _is_header_encoding_failure(err: BaseException) -> bool:
+    cur: BaseException | None = err
+    seen: set[int] = set()
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        if isinstance(cur, UnicodeEncodeError):
+            return True
+        next_cause = getattr(cur, 'cause', None) or cur.__cause__ or cur.__context__
+        cur = next_cause if isinstance(next_cause, BaseException) else None
+    msg = str(err).lower()
+    return 'unicodeencodeerror' in msg or 'latin-1' in msg
+
+
+def _is_latin1(value: object) -> bool:
+    if not isinstance(value, str):
+        return True
+    try:
+        value.encode('latin-1')
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
+def _has_non_latin1_headers(opts: dict) -> bool:
+    headers = opts.get('http_headers')
+    if not isinstance(headers, dict):
+        return False
+    return any(not _is_latin1(k) or not _is_latin1(v) for k, v in headers.items())
+
+
+def _strip_non_latin1_headers(opts: dict) -> None:
+    headers = opts.get('http_headers')
+    if not isinstance(headers, dict):
+        return
+    cleaned = {k: v for k, v in headers.items() if _is_latin1(k) and _is_latin1(v)}
+    if cleaned:
+        opts['http_headers'] = cleaned
+    else:
+        opts.pop('http_headers', None)
 
 from backend.pipeline.failures import PipelineFailure
 from backend.utils.download_failure_observe import (
@@ -292,6 +341,27 @@ def download_with_recovery(url: str, options: dict):
                 '下载所需的临时文件或运行组件丢失，请重试一次。',
                 code='missing_resource',
             ) from fnf_err
+        except _REQUEST_ENCODING_ERRORS as req_err:
+            if _is_header_encoding_failure(req_err):
+                if (opts.get('cookiesfrombrowser') or opts.get('cookiefile') or _has_non_latin1_headers(opts)) and not retried_cookies:
+                    logger.warning('yt-dlp header/cookie encoding failure (%s); stripping cookies/non-latin1 headers and retrying', type(req_err).__name__)
+                    retried_cookies = True
+                    opts.pop('cookiesfrombrowser', None)
+                    opts.pop('cookiefile', None)
+                    _strip_non_latin1_headers(opts)
+                    continue
+                logger.warning('yt-dlp RequestError/UnicodeEncodeError during download: %s', type(req_err).__name__)
+                raise PipelineFailure(
+                    'INGEST',
+                    '请求头或登录 Cookie 包含无法编码的字符，已尝试移除后仍无法下载；请清理无效 Cookie 后重试。',
+                    code='invalid_input',
+                ) from req_err
+            logger.warning('yt-dlp RequestError during download: %s', type(req_err).__name__)
+            raise PipelineFailure(
+                'INGEST',
+                '视频下载网络请求失败，请检查网络或代理后重试。',
+                code='connection',
+            ) from req_err
         except (yt_dlp.utils.DownloadError, CookieLoadError) as error:
             if opts.get('cookiesfrombrowser') and _browser_cookie_permission_failure(error):
                 # Browser cookies are optional for public media. Do not touch the
