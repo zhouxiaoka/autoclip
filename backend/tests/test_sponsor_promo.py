@@ -1730,3 +1730,89 @@ def test_v3_url_falls_back_cleanly_to_v2_and_v1_and_packaged_config_exposes_v3(t
         "https://static.example/sponsor-promo-v2.json",
     ]
 
+
+def test_forward_compat_ignores_unknown_v4_fields_while_enforcing_signature_and_known_rules(tmp_path, profiles):
+    private, public = _keys()
+    dp = _dynamic_provider(
+        id="futuregw",
+        candidates={"analysis": ["gpt-5"], "video_v4": ["sora-2"]},
+        recommended_models={"default_model": "gpt-5", "future_role": ["x-1"]},
+        v4_billing_portal="https://pay.futuregw.example/portal",
+        v4_tier="gold",
+    )
+    payload = _payload(
+        sequence=200,
+        schema=sponsor_promo.SCHEMA_V3,
+        max_app="9.9.9",
+        providers=[dp],
+        sponsors=[
+            {
+                "id": "futuregw",
+                "order": 1,
+                "status": "healthy",
+                "new_user_default": True,
+                "v4_cta_badge": {"zh": "限时活动", "en": "Promo"},
+            },
+            {"id": "apimart", "order": 2, "status": "healthy"},
+        ],
+    )
+    payload["v4_experiment_id"] = "exp-2026-q4"
+
+    # 1. Valid signature over full payload (including unknown fields) is accepted and unknown keys are stripped.
+    decision = sponsor_promo.validate_payload(
+        payload,
+        app_version="1.7.7",
+        now=NOW,
+        hosts=sponsor_promo.builtin_sponsor_hosts(),
+        min_sequence=1,
+        cache_sequence=None,
+        retired=set(),
+    )
+    assert decision.ok and decision.payload is not None
+    assert "v4_experiment_id" not in decision.payload
+    assert "v4_cta_badge" not in decision.payload["sponsors"][0]
+
+    signed = _envelope(private, payload)
+    client = _client(tmp_path, private, public, lambda *_a, **_kw: signed)
+    assert client.refresh_sync() == "ok"
+    view = client.view()
+    assert view["default"] == "futuregw"
+    provider_by_id = {p["id"]: p for p in view["providers"]}
+    assert "futuregw" in provider_by_id
+    assert "v4_billing_portal" not in provider_by_id["futuregw"]
+    assert "v4_tier" not in provider_by_id["futuregw"]
+    assert "video_v4" not in provider_by_id["futuregw"].get("candidates", {})
+    assert provider_by_id["futuregw"]["candidates"]["analysis"] == ["gpt-5"]
+
+    # 2. Tampering an unknown field breaks Ed25519 signature verification.
+    tampered = json.loads(json.dumps(signed))
+    tampered["payload"]["v4_experiment_id"] = "tampered"
+    assert not sponsor_promo.verify_signature(tampered["payload"], tampered["signature"], public)
+
+    # 3. Invalid known fields alongside unknown fields are still rejected.
+    bad_known = _payload(
+        sequence=201,
+        schema=sponsor_promo.SCHEMA_V3,
+        max_app="9.9.9",
+        providers=[_dynamic_provider(id="futuregw", base_url="http://insecure.example/v1", v4_tier="gold")],
+        sponsors=[{"id": "futuregw", "order": 1, "status": "healthy"}],
+    )
+    res_bad_provider = sponsor_promo.validate_payload(
+        bad_known, app_version="1.7.7", now=NOW, hosts=sponsor_promo.builtin_sponsor_hosts(),
+        min_sequence=1, cache_sequence=None, retired=set(),
+    )
+    assert not res_bad_provider.ok and res_bad_provider.reason == "providers"
+
+    bad_sponsor_smuggle = _payload(
+        sequence=202,
+        schema=sponsor_promo.SCHEMA_V3,
+        max_app="9.9.9",
+        sponsors=[{"id": "apimart", "order": 1, "status": "healthy", "base_url": "https://evil.example/v1", "v4_cta": "ok"}],
+    )
+    res_bad_sponsor = sponsor_promo.validate_payload(
+        bad_sponsor_smuggle, app_version="1.7.7", now=NOW, hosts=sponsor_promo.builtin_sponsor_hosts(),
+        min_sequence=1, cache_sequence=None, retired=set(),
+    )
+    assert not res_bad_sponsor.ok and res_bad_sponsor.reason == "sponsors"
+
+

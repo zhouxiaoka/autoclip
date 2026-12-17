@@ -72,7 +72,7 @@ def test_layer1_v3_schema_accepts_recommended_models_and_mirrors_candidates():
     assert dp["candidates"]["image"] == ["gpt-image-1", "dall-e-3"]
 
 
-def test_layer1_v3_schema_rejects_unknown_recommended_models_role():
+def test_layer1_v3_schema_ignores_unknown_recommended_models_role():
     now, payload = _v3_payload_with_recommended_models()
     payload["providers"][0]["recommended_models"]["unknown_slot"] = ["gpt-4o"]
     decision = sponsor_promo.validate_payload(
@@ -84,8 +84,9 @@ def test_layer1_v3_schema_rejects_unknown_recommended_models_role():
         cache_sequence=None,
         retired=set(),
     )
-    assert decision.ok is False
-    assert decision.reason == "providers"
+    assert decision.ok is True
+    assert decision.payload is not None
+    assert "unknown_slot" not in decision.payload["providers"][0]["recommended_models"]
 
 
 def test_layer2_dynamic_sponsor_host_match_intersects_live_models(monkeypatch):

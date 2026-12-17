@@ -1,0 +1,123 @@
+name: Dependency Security Audit
+
+on:
+  schedule:
+    # Weekly Monday 02:00 UTC
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'requirements.txt'
+      - 'pyproject.toml'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+      - '.github/workflows/dependency-audit.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-audit:
+    name: Python pip-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install pip-audit
+        run: python -m pip install --upgrade pip pip-audit
+
+      - name: Run pip-audit on requirements.txt
+        id: pip_audit
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          pip-audit -r requirements.txt --format json --output pip-audit-report.json || status=$?
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = Path("pip-audit-report.json")
+          summary = ["### Python Dependency Audit (`pip-audit`)\n"]
+          if not report.is_file():
+              summary.append("- Report file was not generated (network or resolver error).\n")
+          else:
+              data = json.loads(report.read_text(encoding="utf-8"))
+              vulns = []
+              for dep in data.get("dependencies", []):
+                  for v in dep.get("vulns", []):
+                      vulns.append((dep.get("name"), dep.get("version"), v.get("id"), ",".join(v.get("fix_versions", []))))
+              if not vulns:
+                  summary.append("- No known vulnerabilities reported in `requirements.txt`.\n")
+              else:
+                  summary.append(f"- **{len(vulns)} vulnerability finding(s)** detected:\n")
+                  summary.append("| Package | Version | Advisory | Fix Versions |\n|---|---|---|---|\n")
+                  for pkg, ver, adv, fix in vulns[:50]:
+                      summary.append(f"| `{pkg}` | `{ver}` | `{adv}` | `{fix or '-'}` |\n")
+          import os
+          sf = os.environ.get("GITHUB_STEP_SUMMARY")
+          if sf:
+              with open(sf, "a", encoding="utf-8") as fh:
+                  fh.writelines(summary)
+          print("".join(summary))
+          PY
+          exit "${status:-0}"
+
+      - name: Upload pip-audit report
+        if: always() && hashFiles('pip-audit-report.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: pip-audit-report
+          path: pip-audit-report.json
+          retention-days: 14
+
+  frontend-audit:
+    name: Frontend npm audit (high+)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run npm audit --audit-level=high
+        id: npm_audit
+        working-directory: frontend
+        continue-on-error: true
+        run: |
+          status=0
+          npm audit --audit-level=high --json > npm-audit-report.json || status=$?
+          node - <<'NODE'
+          const fs = require('fs');
+          const lines = ['### Frontend Dependency Audit (`npm audit --audit-level=high`)\n'];
+          if (!fs.existsSync('npm-audit-report.json')) {
+            lines.push('- Report file was not generated.\n');
+          } else {
+            const data = JSON.parse(fs.readFileSync('npm-audit-report.json', 'utf8'));
+            const counts = data?.metadata?.vulnerabilities || {};
+            const high = counts.high || 0;
+            const critical = counts.critical || 0;
+            lines.push(`- Critical: **${critical}**, High: **${high}**, Moderate: ${counts.moderate || 0}, Low: ${counts.low || 0}\n`);
+          }
+          const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+          if (summaryPath) fs.appendFileSync(summaryPath, lines.join(''));
+          console.log(lines.join(''));
+          NODE
+          exit "$status"
+
+      - name: Upload npm-audit report
+        if: always() && hashFiles('frontend/npm-audit-report.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-report
+          path: frontend/npm-audit-report.json
+          retention-days: 14
