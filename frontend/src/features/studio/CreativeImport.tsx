@@ -13,7 +13,6 @@ import { trackAsrReadiness, trackAutoChoiceOverridden, trackImportPreviewShown, 
 import { telemetryId } from '../../analytics/workflow'
 import { featureSnapshot, flagAssigned, flagEnabled, flagValue, useFlag } from '../../analytics/flags'
 import TemplatePicker, { templateImportFields, type HtmlTemplateChoice } from './TemplatePicker'
-import { clearRememberedTemplate, readRememberedTemplate, writeRememberedTemplate } from './templateMemory'
 import { OutputCaptionsSwitch } from '../settings/OutputCaptionsSetting'
 import { OutputBrandingSwitch } from '../settings/OutputBrandingSetting'
 import StyleProbeLine from './StyleProbeLine'
@@ -25,7 +24,7 @@ import apiClient, { speechApi } from '../../services/api'
 import { CLOUD_TRANSCRIPTION_DESTINATION, analysisNeedsSetup, asrReadinessProperties, durationBucket, isLowSpecHardware, probeReadiness, repairDestination, submissionBlock, transcriptionRoute, visibleIssues, type ImportReadiness, type ReadinessCheck, type ReadinessIssue } from './importReadiness'
 import ImportSetupCard from './ImportSetupCard'
 import { platformLabel } from './platformLabel'
-import { hasSuccessHistory, readRememberedPlatforms, resolvePlatforms, samePlatforms, takeReuseImport, writeRememberedPlatforms, type PlatformSource } from './platformMemory'
+import { clearRememberedTemplate, hasSuccessHistory, readRememberedPlatforms, readRememberedTemplate, resolvePlatforms, samePlatforms, takeReuseImport, writeRememberedPlatforms, writeRememberedTemplate, type PlatformSource } from './platformMemory'
 import { claimBackgroundWhisperInstall, extractImportUrl, importUrlKind, isVideoFile, shouldArmAutostart, shouldAutoStart, shouldBackgroundInstallWhisper, UNDO_MS } from './pasteStart'
 import { readImportPreferences } from './importPreferencesStore'
 import TranscriptionGatePrompt from './TranscriptionGatePrompt'
@@ -225,7 +224,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       : resolvePlatforms(remembered, uiLocale(), readRememberedPlatforms()),
   )
   const initialTemplate = useRef<HtmlTemplateChoice | undefined>(
-    restored?.options?.html_template ?? (remembered ? (readRememberedTemplate() ?? undefined) : undefined),
+    restored?.options?.html_template ?? (remembered && typeof readRememberedTemplate === 'function' ? (readRememberedTemplate() ?? undefined) : undefined),
   )
   const [source, setSource] = useState<'link' | 'file' | 'replay'>(restored?.source || 'link')
   const [url, setUrl] = useState(() => {
@@ -251,13 +250,13 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const visualOn = useFlag('pkg_template_picker_visual') === true
   const changeTemplate = (html_template: HtmlTemplateChoice) => {
     setOptions(prev => ({ ...prev, html_template }))
-    if (remembered) writeRememberedTemplate(html_template)
+    if (remembered && typeof writeRememberedTemplate === 'function') writeRememberedTemplate(html_template)
     onTemplateChange?.(html_template)
   }
   useEffect(() => {
     if (!externalTemplate) return
     setOptions(prev => prev.html_template === externalTemplate ? prev : { ...prev, html_template: externalTemplate })
-    if (remembered) writeRememberedTemplate(externalTemplate)
+    if (remembered && typeof writeRememberedTemplate === 'function') writeRememberedTemplate(externalTemplate)
   }, [externalTemplate, remembered])
   const [browser, setBrowser] = useState(restored?.browser || '')
   const [cookieAssistLocal, setCookieAssistLocal] = useState(false)
@@ -767,7 +766,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       trackQuickOutputPlatforms({ platform_count: platforms.length, portrait_style: options.portrait_style || 'auto' })
       if (remembered) {
         writeRememberedPlatforms(platforms)
-        if (templateFields.html_template || options.html_template) {
+        if ((templateFields.html_template || options.html_template) && typeof writeRememberedTemplate === 'function') {
           writeRememberedTemplate(templateFields.html_template || options.html_template)
         }
       }
@@ -1640,7 +1639,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       className="ac-launcher-dialog"
       footer={
         <div className="ac-launcher-dialog-foot">
-          <Btn onClick={() => { clearRememberedTemplate(); setOptions({ ...defaultImportOptions }); setSubtitle(null); setBrowser('') }}>{t("恢复自动")}</Btn>
+          <Btn onClick={() => { if (typeof clearRememberedTemplate === 'function') clearRememberedTemplate(); setOptions({ ...defaultImportOptions }); setSubtitle(null); setBrowser('') }}>{t("恢复自动")}</Btn>
           <Btn variant="cta" onClick={() => setPreferences(false)}>{t("完成")}</Btn>
         </div>
       }

@@ -99,6 +99,11 @@
   mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
 }
 
+.ac-style-wall__stage.is-compact {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
 .ac-style-wall__track {
   display: flex;
   align-items: stretch;
@@ -106,6 +111,18 @@
   overflow-x: auto;
   padding: 8px 20px 6px;
   scrollbar-width: none;
+}
+
+.ac-style-wall__track.is-compact {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  overflow-x: visible;
+  padding: 8px 2px 6px;
+}
+
+.ac-style-wall__track.is-compact .ac-style-wall__card {
+  flex: initial;
+  min-width: 0;
 }
 
 .ac-style-wall__track::-webkit-scrollbar {

@@ -133,8 +133,8 @@ export default function HomeStyleCurtainWall({
         </div>
       </div>
 
-      <div className="ac-style-wall__stage">
-        <div className="ac-style-wall__track" role="listbox" aria-label={t('home_wall.title')}>
+      <div className={`ac-style-wall__stage${visible.length <= 6 ? ' is-compact' : ''}`}>
+        <div className={`ac-style-wall__track${visible.length <= 6 ? ' is-compact' : ''}`} role="listbox" aria-label={t('home_wall.title')}>
           {visible.map(item => {
             const isSelected = item.id === selected
             const poster = posterForTemplate(item.id, item)
