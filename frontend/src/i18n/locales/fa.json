@@ -3190,5 +3190,22 @@
   "settings.quota_valid_key_recharge": "کلید API معتبر است اما موجودی حساب کافی نیست. برای شروع تدوین، حساب را شارژ کنید.",
   "quota.recharge_resume_hint": "کلید مشکلی ندارد، فقط موجودی تمام شده است. مراحل انجام‌شده ذخیره شده‌اند؛ پس از شارژ روی تلاش مجدد کلیک کنید.",
   "quota.recharge_provider": "شارژ در {{name}}",
-  "settings.providers.auto_configured_ready": "بهترین مدل‌ها به‌طور خودکار پیکربندی شدند — می‌توانید بلافاصله تدوین را شروع کنید و هر زمان در تنظیمات پیشرفته تغییر دهید."
+  "settings.providers.auto_configured_ready": "بهترین مدل‌ها به‌طور خودکار پیکربندی شدند — می‌توانید بلافاصله تدوین را شروع کنید و هر زمان در تنظیمات پیشرفته تغییر دهید.",
+  "editing_style.import_pack": "Import style pack",
+  "editing_style.importing_pack": "Importing…",
+  "editing_style.export_pack": "Export style pack",
+  "style_share.open_btn": "Share style",
+  "style_share.title": "Share editing style",
+  "style_share.backdrop": "Backdrop",
+  "style_share.backdrop_darkroom": "Darkroom",
+  "style_share.backdrop_warm_paper": "Warm paper",
+  "style_share.backdrop_aurora": "Aurora",
+  "style_share.export_pack": "Export style pack (.autoclip-style)",
+  "style_share.save_poster": "Save preview image",
+  "style_share.copy_code": "Copy share code",
+  "style_share.copied": "Copied",
+  "style_share.copied_toast": "Share code copied",
+  "style_share.copy_failed": "Could not copy share code",
+  "style_share.poster_saved": "Preview image saved",
+  "style_share.imported_toast": "Style pack imported: {{id}}"
 }

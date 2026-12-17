@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { t } from '../../i18n'
 import { categoryLabel } from './editingStyleCatalogUtils'
 
@@ -8,11 +9,13 @@ interface EditingStyleToolbarProps {
   cloneSeen: boolean
   totalCount: number
   syncing: boolean
+  importing?: boolean
   remoteCount: number
   categories: string[]
   activeCategory: string
   onSelectCategory: (cat: string) => void
   onOpenClone: () => void
+  onImportPack?: (file: File) => void
   onOpenGallery: () => void
   onSyncCatalog: () => void
 }
@@ -24,14 +27,17 @@ export default function EditingStyleToolbar({
   cloneSeen,
   totalCount,
   syncing,
+  importing = false,
   remoteCount,
   categories,
   activeCategory,
   onSelectCategory,
   onOpenClone,
+  onImportPack,
   onOpenGallery,
   onSyncCatalog,
 }: EditingStyleToolbarProps) {
+  const packInputRef = useRef<HTMLInputElement | null>(null)
   return (
     <>
       <div className="studio-style-toolbar">
@@ -43,6 +49,30 @@ export default function EditingStyleToolbar({
               <span className="ac-beta-pill">Beta</span>
               {!cloneSeen ? <span className="ac-clone-new-badge" aria-hidden="true">NEW</span> : null}
             </button>
+          ) : null}
+          {onImportPack ? (
+            <>
+              <input
+                ref={packInputRef}
+                type="file"
+                hidden
+                accept=".zip,.autoclip-style.zip,.autoclip-style"
+                onChange={event => {
+                  const picked = event.currentTarget.files?.[0]
+                  event.currentTarget.value = ''
+                  if (picked) onImportPack(picked)
+                }}
+              />
+              <button
+                type="button"
+                className="studio-style-all-btn"
+                disabled={disabled || importing}
+                onClick={() => packInputRef.current?.click()}
+                data-testid="style-import-pack-btn"
+              >
+                {importing ? t('editing_style.importing_pack') : t('editing_style.import_pack')}
+              </button>
+            </>
           ) : null}
           {totalCount > 5 ? (
             <button type="button" className="studio-style-all-btn" disabled={disabled} onClick={onOpenGallery}>

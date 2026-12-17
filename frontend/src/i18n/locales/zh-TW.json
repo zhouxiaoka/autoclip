@@ -3190,5 +3190,22 @@
   "settings.quota_valid_key_recharge": "API Key 驗證有效，目前帳號餘額不足。儲值後即可開始剪輯。",
   "quota.recharge_resume_hint": "金鑰沒問題，是餘額不足。已完成步驟已儲存，儲值後點重試即可繼續。",
   "quota.recharge_provider": "前往 {{name}} 儲值",
-  "settings.providers.auto_configured_ready": "已為你自動配置最佳模型，可直接開始剪輯；如需微調可在進階設定中修改"
+  "settings.providers.auto_configured_ready": "已為你自動配置最佳模型，可直接開始剪輯；如需微調可在進階設定中修改",
+  "editing_style.import_pack": "匯入風格包",
+  "editing_style.importing_pack": "匯入中…",
+  "editing_style.export_pack": "匯出風格包",
+  "style_share.open_btn": "分享同款風格",
+  "style_share.title": "分享同款剪輯風格",
+  "style_share.backdrop": "背景質感",
+  "style_share.backdrop_darkroom": "暗室",
+  "style_share.backdrop_warm_paper": "暖紙",
+  "style_share.backdrop_aurora": "極光",
+  "style_share.export_pack": "匯出風格包 (.autoclip-style)",
+  "style_share.save_poster": "儲存樣片圖",
+  "style_share.copy_code": "複製口令",
+  "style_share.copied": "已複製",
+  "style_share.copied_toast": "已複製風格口令",
+  "style_share.copy_failed": "複製失敗，請稍後重試",
+  "style_share.poster_saved": "已儲存樣片圖",
+  "style_share.imported_toast": "已匯入風格包：{{id}}"
 }

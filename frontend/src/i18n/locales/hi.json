@@ -3190,5 +3190,22 @@
   "settings.quota_valid_key_recharge": "आपकी API कुंजी मान्य है, लेकिन खाते में बैलेंस कम है। क्लिपिंग शुरू करने के लिए रिचार्ज करें।",
   "quota.recharge_resume_hint": "कुंजी ठीक है — केवल बैलेंस समाप्त हो गया है। पूरे हुए चरण सहेजे गए हैं; रिचार्ज करके पुनः प्रयास पर क्लिक करें।",
   "quota.recharge_provider": "{{name}} पर रिचार्ज करें",
-  "settings.providers.auto_configured_ready": "सर्वश्रेष्ठ मॉडल अपने-आप सेट हो गए हैं — आप सीधे एडिटिंग शुरू कर सकते हैं और एडवांस्ड सेटिंग्स में कभी भी बदल सकते हैं।"
+  "settings.providers.auto_configured_ready": "सर्वश्रेष्ठ मॉडल अपने-आप सेट हो गए हैं — आप सीधे एडिटिंग शुरू कर सकते हैं और एडवांस्ड सेटिंग्स में कभी भी बदल सकते हैं।",
+  "editing_style.import_pack": "Import style pack",
+  "editing_style.importing_pack": "Importing…",
+  "editing_style.export_pack": "Export style pack",
+  "style_share.open_btn": "Share style",
+  "style_share.title": "Share editing style",
+  "style_share.backdrop": "Backdrop",
+  "style_share.backdrop_darkroom": "Darkroom",
+  "style_share.backdrop_warm_paper": "Warm paper",
+  "style_share.backdrop_aurora": "Aurora",
+  "style_share.export_pack": "Export style pack (.autoclip-style)",
+  "style_share.save_poster": "Save preview image",
+  "style_share.copy_code": "Copy share code",
+  "style_share.copied": "Copied",
+  "style_share.copied_toast": "Share code copied",
+  "style_share.copy_failed": "Could not copy share code",
+  "style_share.poster_saved": "Preview image saved",
+  "style_share.imported_toast": "Style pack imported: {{id}}"
 }

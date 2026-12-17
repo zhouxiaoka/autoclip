@@ -3190,5 +3190,22 @@
   "settings.quota_valid_key_recharge": "API-ключ действителен, но на счёте недостаточно средств. Пополните баланс, чтобы начать нарезку.",
   "quota.recharge_resume_hint": "С ключом всё в порядке — просто закончился баланс. Выполненные шаги сохранены: пополните счёт и нажмите «Повторить».",
   "quota.recharge_provider": "Пополнить в {{name}}",
-  "settings.providers.auto_configured_ready": "Оптимальные модели настроены автоматически — можно сразу начинать монтаж. При желании измените их в расширенных настройках."
+  "settings.providers.auto_configured_ready": "Оптимальные модели настроены автоматически — можно сразу начинать монтаж. При желании измените их в расширенных настройках.",
+  "editing_style.import_pack": "Импортировать пакет стиля",
+  "editing_style.importing_pack": "Импорт…",
+  "editing_style.export_pack": "Экспортировать пакет стиля",
+  "style_share.open_btn": "Поделиться стилем",
+  "style_share.title": "Поделиться стилем монтажа",
+  "style_share.backdrop": "Фон",
+  "style_share.backdrop_darkroom": "Тёмная комната",
+  "style_share.backdrop_warm_paper": "Тёплая бумага",
+  "style_share.backdrop_aurora": "Сияние",
+  "style_share.export_pack": "Экспорт пакета (.autoclip-style)",
+  "style_share.save_poster": "Сохранить превью",
+  "style_share.copy_code": "Копировать код",
+  "style_share.copied": "Скопировано",
+  "style_share.copied_toast": "Код стиля скопирован",
+  "style_share.copy_failed": "Не удалось скопировать код",
+  "style_share.poster_saved": "Превью сохранено",
+  "style_share.imported_toast": "Пакет стиля импортирован: {{id}}"
 }

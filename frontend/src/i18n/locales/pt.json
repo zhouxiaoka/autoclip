@@ -3190,5 +3190,22 @@
   "settings.quota_valid_key_recharge": "Sua chave de API é válida, mas o saldo da conta é insuficiente. Recarregue para começar a editar.",
   "quota.recharge_resume_hint": "Sua chave está correta — apenas o saldo acabou. As etapas concluídas foram salvas; recarregue e clique em Tentar novamente.",
   "quota.recharge_provider": "Recarregar em {{name}}",
-  "settings.providers.auto_configured_ready": "Os melhores modelos foram configurados automaticamente. Você já pode começar a editar e ajustar quando quiser nas Configurações avançadas."
+  "settings.providers.auto_configured_ready": "Os melhores modelos foram configurados automaticamente. Você já pode começar a editar e ajustar quando quiser nas Configurações avançadas.",
+  "editing_style.import_pack": "Importar pacote de estilo",
+  "editing_style.importing_pack": "Importando…",
+  "editing_style.export_pack": "Exportar pacote de estilo",
+  "style_share.open_btn": "Compartilhar estilo",
+  "style_share.title": "Compartilhar estilo de edição",
+  "style_share.backdrop": "Fundo",
+  "style_share.backdrop_darkroom": "Câmara escura",
+  "style_share.backdrop_warm_paper": "Papel quente",
+  "style_share.backdrop_aurora": "Aurora",
+  "style_share.export_pack": "Exportar pacote (.autoclip-style)",
+  "style_share.save_poster": "Salvar imagem de amostra",
+  "style_share.copy_code": "Copiar código",
+  "style_share.copied": "Copiado",
+  "style_share.copied_toast": "Código copiado",
+  "style_share.copy_failed": "Não foi possível copiar o código",
+  "style_share.poster_saved": "Imagem de amostra salva",
+  "style_share.imported_toast": "Pacote de estilo importado: {{id}}"
 }

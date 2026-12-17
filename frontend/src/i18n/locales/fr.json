@@ -3190,5 +3190,22 @@
   "settings.quota_valid_key_recharge": "Votre clé API est valide, mais le solde du compte est insuffisant. Rechargez pour commencer le montage.",
   "quota.recharge_resume_hint": "Votre clé fonctionne, il manque seulement du crédit. Les étapes terminées sont enregistrées : rechargez puis cliquez sur Réessayer.",
   "quota.recharge_provider": "Recharger sur {{name}}",
-  "settings.providers.auto_configured_ready": "Les meilleurs modèles ont été configurés automatiquement. Vous pouvez commencer le montage ; modifiez-les à tout moment dans les paramètres avancés."
+  "settings.providers.auto_configured_ready": "Les meilleurs modèles ont été configurés automatiquement. Vous pouvez commencer le montage ; modifiez-les à tout moment dans les paramètres avancés.",
+  "editing_style.import_pack": "Importer un pack de style",
+  "editing_style.importing_pack": "Importation…",
+  "editing_style.export_pack": "Exporter le pack de style",
+  "style_share.open_btn": "Partager le style",
+  "style_share.title": "Partager le style de montage",
+  "style_share.backdrop": "Fond",
+  "style_share.backdrop_darkroom": "Chambre noire",
+  "style_share.backdrop_warm_paper": "Papier chaud",
+  "style_share.backdrop_aurora": "Aurore",
+  "style_share.export_pack": "Exporter le pack (.autoclip-style)",
+  "style_share.save_poster": "Enregistrer l’aperçu",
+  "style_share.copy_code": "Copier le code",
+  "style_share.copied": "Copié",
+  "style_share.copied_toast": "Code copié",
+  "style_share.copy_failed": "Impossible de copier le code",
+  "style_share.poster_saved": "Aperçu enregistré",
+  "style_share.imported_toast": "Pack de style importé : {{id}}"
 }

@@ -342,6 +342,36 @@ export function exportTemplateUrl(templateId: string): string {
   return buildApiUrl(`/studio/templates/${encodeURIComponent(templateId)}/export`)
 }
 
+export function exportStylePackUrl(templateId: string): string {
+  return buildApiUrl(`/studio/templates/${encodeURIComponent(templateId)}/export-pack`)
+}
+
+export async function importTemplateArchive(
+  file: File,
+): Promise<{ installed: string; version?: string; format?: string; templates: TemplateCatalogItem[] }> {
+  await ensureApi()
+  const body = new FormData()
+  body.append('archive', file, file.name)
+  const res = await fetch(buildApiUrl('/studio/templates/import'), {
+    method: 'POST',
+    body,
+  })
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}))
+    const msg = typeof detail?.detail === 'string'
+      ? detail.detail
+      : (detail?.detail?.detail || 'import failed')
+    throw new Error(msg)
+  }
+  const data = await res.json() as TemplateCatalogResponse & { installed: string; version?: string; format?: string }
+  return {
+    installed: data.installed,
+    version: data.version,
+    format: data.format,
+    templates: applyResponse(data),
+  }
+}
+
 export function resetTemplateCatalogForTests(): void {
   currentItems = BUILTIN_DEFAULTS
   loadedOnce = false

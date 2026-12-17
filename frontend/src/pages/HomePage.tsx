@@ -30,6 +30,8 @@ import { apiConfigManager } from '../utils/apiConfig'
 import FailureHint from '../features/diagnostics/FailureHint'
 import { nextLiveFailure } from '../features/diagnostics/failureHintPolicy'
 import { shouldShowProjectListLoading } from './projectListLoading'
+import ShareStyleStageModal from '../features/studio/ShareStyleStageModal'
+import { importTemplateArchive, useTemplateCatalog, type TemplateCatalogItem } from '../features/studio/templateCatalogClient'
 
 const { Content } = Layout
 const { Title, Text } = Typography
@@ -52,6 +54,8 @@ export default function HomePage() {
   const [setupRequest, setSetupRequest] = useState(0)
   const [exampleBusy, setExampleBusy] = useState(false)
   const [aiSettings, setAiSettings] = useState<ModelSettings | null>(null)
+  const { installed: installedTemplates } = useTemplateCatalog()
+  const [previewShareItem, setPreviewShareItem] = useState<TemplateCatalogItem | null>(null)
   const importArea = useRef<HTMLDivElement>(null)
   const chooseAnotherVideo = () => {
     importArea.current?.scrollIntoView({ block: 'start' })
@@ -132,6 +136,29 @@ export default function HomePage() {
     modelSettingsApi.get().then(value => { if (live) setAiSettings(value) }).catch(() => { if (live) setAiSettings(null) })
     return () => { live = false }
   }, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !installedTemplates.length) return
+    const previewId = new URLSearchParams(window.location.search).get('previewShareStyle')
+      || new URLSearchParams(window.location.hash.split('?')[1] || '').get('previewShareStyle')
+    if (!previewId) return
+    const match = installedTemplates.find(item => item.id === previewId) || installedTemplates[0]
+    if (match) setPreviewShareItem(match)
+  }, [installedTemplates])
+
+  const handleStylePackDrop = async (event: React.DragEvent<HTMLDivElement>) => {
+    const files = Array.from(event.dataTransfer?.files || [])
+    const pack = files.find(f => /\.autoclip-style(\.zip)?$/i.test(f.name))
+    if (!pack) return
+    event.preventDefault()
+    event.stopPropagation()
+    try {
+      const res = await importTemplateArchive(pack)
+      acToast.success(t('style_share.imported_toast', { id: res.installed }))
+    } catch (err) {
+      acToast.error(err instanceof Error && err.message ? err.message : t('editing_style.install_failed'))
+    }
+  }
 
   const replacement = recommendTimelineReplacement(aiSettings)
 
@@ -244,10 +271,23 @@ export default function HomePage() {
       background: 'var(--ac-bg)'
     }}>
       <Content className="ac-home-content" style={{ padding: '28px 56px 56px', position: 'relative' }}>
-        <div style={{ maxWidth: '1200px', margin: '0 auto', position: 'relative' }}>
+        <div
+          style={{ maxWidth: '1200px', margin: '0 auto', position: 'relative' }}
+          onDragOver={event => {
+            if (Array.from(event.dataTransfer?.items || []).some(i => i.kind === 'file')) {
+              event.preventDefault()
+            }
+          }}
+          onDrop={event => void handleStylePackDrop(event)}
+        >
           {liveFailure && <FailureHint active project={liveFailure} />}
           <FirstRunSetup onStatus={setSetupNeeded} openRequest={setupRequest} />
           <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} /></div>
+          <ShareStyleStageModal
+            open={Boolean(previewShareItem)}
+            item={previewShareItem}
+            onClose={() => setPreviewShareItem(null)}
+          />
           {pendingImports.length>0&&<div className="studio-import-resume"><b>{t('未完成的导入')}</b>{pendingImports.map(p=><button key={p.id} className="studio-link" onClick={()=>navigate(`/import/${p.id}`)}>{p.name} · {t('继续导入确认')}</button>)}</div>}
           {interruptedProjects.length>0&&<div className="studio-import-resume" role="status" data-testid="interrupted-projects-resume"><b>{t('上次重启中断的制作')}</b>{interruptedProjects.slice(0, 3).map(p=><button key={p.id} type="button" className="studio-link" disabled={!!resumingId} onClick={()=>void resumeInterrupted(p)}>{p.name} · {resumingId === p.id ? t('正在恢复…') : t('继续制作')}</button>)}</div>}
 

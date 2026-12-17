@@ -3190,5 +3190,22 @@
   "settings.quota_valid_key_recharge": "API 키는 유효하지만 계정 잔액이 부족합니다. 충전 후 바로 클립 편집을 시작할 수 있습니다.",
   "quota.recharge_resume_hint": "키에는 문제가 없으며 잔액만 부족합니다. 완료된 단계는 저장되었으니 충전 후 다시 시도를 누르면 이어서 진행됩니다.",
   "quota.recharge_provider": "{{name}}에서 충전하기",
-  "settings.providers.auto_configured_ready": "최적의 모델이 자동으로 설정되었습니다. 바로 편집을 시작할 수 있으며 고급 설정에서 언제든 변경할 수 있습니다."
+  "settings.providers.auto_configured_ready": "최적의 모델이 자동으로 설정되었습니다. 바로 편집을 시작할 수 있으며 고급 설정에서 언제든 변경할 수 있습니다.",
+  "editing_style.import_pack": "스타일 팩 가져오기",
+  "editing_style.importing_pack": "가져오는 중…",
+  "editing_style.export_pack": "스타일 팩 내보내기",
+  "style_share.open_btn": "스타일 공유",
+  "style_share.title": "편집 스타일 공유",
+  "style_share.backdrop": "배경 질감",
+  "style_share.backdrop_darkroom": "암실",
+  "style_share.backdrop_warm_paper": "웜 페이퍼",
+  "style_share.backdrop_aurora": "오로라",
+  "style_share.export_pack": "스타일 팩 내보내기 (.autoclip-style)",
+  "style_share.save_poster": "미리보기 이미지 저장",
+  "style_share.copy_code": "공유 코드 복사",
+  "style_share.copied": "복사됨",
+  "style_share.copied_toast": "공유 코드를 복사했습니다",
+  "style_share.copy_failed": "공유 코드를 복사할 수 없습니다",
+  "style_share.poster_saved": "미리보기 이미지를 저장했습니다",
+  "style_share.imported_toast": "스타일 팩을 가져왔습니다: {{id}}"
 }
