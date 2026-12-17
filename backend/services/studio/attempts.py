@@ -272,8 +272,16 @@ def causes_of(record) -> list:
     return out
 
 
-DEGRADE_REASONS = ('vision_unavailable_subtitle_fallback', 'vision_invalid_subtitle_fallback',
-                   'frame_extract_subtitle_fallback', 'source_too_long_subtitle_route')  # catalog enums.degrade_reason
+DEGRADE_REASONS = (
+    'vision_unavailable_subtitle_fallback',
+    'vision_invalid_subtitle_fallback',
+    'frame_extract_subtitle_fallback',
+    'source_too_long_subtitle_route',
+    'visual_production_subtitle_fallback',
+    'visual_local_quick_cut_fallback',
+    'visual_empty_local_quick_cut_fallback',
+    'subtitle_local_quick_cut_fallback',
+)  # catalog enums.degrade_reason
 
 
 def settle(receipt, state, record, now=None, plan=None, base=None):
@@ -308,6 +316,15 @@ def settle(receipt, state, record, now=None, plan=None, base=None):
     reason = own.get('degrade_reason') if own else (receipt.get('inherited') or {}).get('degrade_reason')
     if reason in DEGRADE_REASONS:
         receipt['degrade_reason'] = reason
+    elif (
+        receipt['summary'].get('fallback_origin') == 'local_quick_cut'
+        or record.get('fallback_origin') == 'local_quick_cut'
+    ):
+        receipt['degrade_reason'] = (
+            'visual_local_quick_cut_fallback'
+            if receipt['summary'].get('analysis_mode') == 'visual'
+            else 'subtitle_local_quick_cut_fallback'
+        )
     if ranked:
         primary, others = ranked[0], ranked[1:]
         receipt.update(error_code=primary['error_code'], failure_stage=primary['failure_stage'] or None,

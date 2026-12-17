@@ -73,10 +73,16 @@ export function safeStudioProperties(value: Record<string, unknown> | null = {})
     aspect: ['original', 'portrait', 'landscape', 'auto'],
     portrait_style: ['auto', 'interview', 'podcast'], artifact_type: ['video', 'publish_kit', 'combined', 'cover_3x4'],
     recommendation_mode: ['ai', 'local', 'manual', 'fallback'],
-    degrade_reason: ['vision_unavailable_subtitle_fallback', 'vision_invalid_subtitle_fallback', 'frame_extract_subtitle_fallback', 'source_too_long_subtitle_route'],
+    degrade_reason: [
+      'vision_unavailable_subtitle_fallback', 'vision_invalid_subtitle_fallback',
+      'frame_extract_subtitle_fallback', 'source_too_long_subtitle_route',
+      'visual_production_subtitle_fallback', 'visual_local_quick_cut_fallback',
+      'visual_empty_local_quick_cut_fallback', 'subtitle_local_quick_cut_fallback',
+    ],
     subtitle_status: ['available', 'missing', 'invalid', 'unreadable', 'too_large'],
     outcome: ['success', 'error', 'partial', 'downgraded', 'skipped', 'recommended', 'manual', 'fallback', 'scheduled', 'inbox', 'unknown', 'auto_started'],
     download_mode: ['native', 'browser'], gateway: ['bilibili', 'upload-post', 'zernio', 'bluesky'],
+    platform: ['youtube', 'tiktok', 'instagram', 'x', 'linkedin', 'threads', 'facebook', 'pinterest', 'reddit', 'bluesky', 'bilibili', 'douyin', 'xiaohongshu', 'wechat_channels', 'kuaishou', 'multi'],
     title_style: ['plain', 'impact', 'card', 'comic', 'neon', 'arena', 'editorial', 'pixel', 'frosted'],
     share_target: ['copy_caption', 'use_case_discussion', 'copy_and_save', 'github_star', 'creator_launcher'],
     output_rating: ['ready', 'needs_edit', 'unusable'],
@@ -213,7 +219,7 @@ export interface StudioSnapshot {
   example_version?: number
   attempts?: AttemptReceipt[]
   analysis_history?: { run_id: string; plan?: StudioSnapshot['plan']; analysis: StudioSnapshot['analysis'] }[]
-  plan?: { id: string; mode?: string; confirmed_analysis?: string; recommended_analysis?: string; degrade_reason?: 'vision_unavailable_subtitle_fallback' | 'vision_invalid_subtitle_fallback' | 'frame_extract_subtitle_fallback' | 'source_too_long_subtitle_route'; local_evidence?: { subtitle_status?: string } }
+  plan?: { id: string; mode?: string; confirmed_analysis?: string; recommended_analysis?: string; degrade_reason?: 'vision_unavailable_subtitle_fallback' | 'vision_invalid_subtitle_fallback' | 'frame_extract_subtitle_fallback' | 'source_too_long_subtitle_route' | 'visual_production_subtitle_fallback' | 'visual_local_quick_cut_fallback' | 'visual_empty_local_quick_cut_fallback' | 'subtitle_local_quick_cut_fallback'; local_evidence?: { subtitle_status?: string } }
   analysis?: { run_id?: string; phase?: string; status: string; outcome?: string; duration_ms?: number; error_code?: string; failure_stage?: string; http_status?: number; provider?: string; config_source?: string; screening_identity?: { provider?: string; config_source?: string }; shutdown_kind?: string; model?: string; base_url_host?: string; upstream_error_type?: string; attribution_source?: string; billable_calls_before_failure?: number; retry_count?: number; degrade_count?: number; llm_calls?: number; prompt_tokens?: number; completion_tokens?: number; requested_goals?: string[]; succeeded_goals?: string[]; failed_goals?: string[]; result_count?: number } | null
   jobs?: { job_id: string; status: string; duration_ms?: number; finished_at?: string; error_code?: string; brand_outro?: boolean; result?: { outro_applied?: boolean; warnings?: string[]; template_render?: { template?: string; requested_template?: string; downgraded?: boolean; downgrade_reason?: string; encoder?: string; duration_ms?: number; failure_reason?: string; outcome?: string; os?: string; cpu_count?: number } }; qa?: StudioQa | null }[]
   generation?: { auto_start?: boolean; attempt_id?: string; status?: string; screening_identity?: { provider?: string; config_source?: string }; error_code?: string; failure_stage?: string; http_status?: number; provider?: string; config_source?: string; shutdown_kind?: string; restart_reason?: 'user_quit' | 'update' | 'unknown' | 'crash'; model?: string; base_url_host?: string; upstream_error_type?: string; attribution_source?: string; billable_calls_before_failure?: number; retry_count?: number; degrade_count?: number; llm_calls?: number; prompt_tokens?: number; completion_tokens?: number; route?: string; portrait_style?: string; branding?: { outro_enabled?: boolean }; requested_platforms?: string[]; completed_variant_count?: number; skipped?: unknown[]; source_has_burned_subtitles?: boolean; created_at?: string; finished_at?: string; recommended_template?: string; accepted_recommendation?: boolean } | null

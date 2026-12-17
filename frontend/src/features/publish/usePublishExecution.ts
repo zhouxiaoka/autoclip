@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
-import { socialPublishErrorCode, socialPublishObserved, socialPublishOutcome } from '../../analytics/studio'
+import { socialPublishErrorCode, socialPublishHttpStatus, socialPublishObserved, socialPublishOutcome, socialPublishPlatform } from '../../analytics/studio'
 import { workflow } from '../../analytics/observer'
 import { t } from '../../i18n'
 import { projectApi } from '../../services/api'
@@ -129,10 +129,19 @@ export function usePublishExecution({
               && typeof socialPublishErrorCode === 'function'
               ? socialPublishErrorCode(job, settled)
               : undefined
+            const publishHttpStatus = (publishOutcome === 'error' || publishOutcome === 'partial')
+              && typeof socialPublishHttpStatus === 'function'
+              ? socialPublishHttpStatus(job, settled)
+              : undefined
+            const publishPlatform = typeof socialPublishPlatform === 'function'
+              ? socialPublishPlatform(job, settled, track.kind)
+              : undefined
             if (telemetryEnabled) socialPublishObserved(telemetryGeneration, {
               ...workflow.context(projectId, studioJobId || undefined), source_type: studioJobId ? 'studio' : 'legacy', gateway: track.kind,
               outcome: publishOutcome,
+              ...(publishPlatform ? { platform: publishPlatform } : {}),
               ...(publishErrorCode ? { error_code: publishErrorCode } : {}),
+              ...(publishHttpStatus ? { http_status: publishHttpStatus } : {}),
             })
           }
         }

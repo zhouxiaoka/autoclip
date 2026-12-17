@@ -251,7 +251,8 @@ def test_auto_falls_back_to_hf_mirror_without_xet(monkeypatch, tmp_path):
     manager = _manager(monkeypatch, tmp_path)
     manager._download_blocking("base")
     assert [call["endpoint"] for call in calls] == ["https://huggingface.co", "https://hf-mirror.com"]
-    assert calls[0]["xet_disabled"] is False
+    # PYTHON-FASTAPI-D9: hf_xet is disabled unconditionally for official HF as well as mirrors.
+    assert calls[0]["xet_disabled"] is True and calls[0]["xet_env"] == "1"
     assert calls[1]["xet_disabled"] is True and calls[1]["xet_env"] == "1"
     info = manager.get_model_info("base")
     assert info.status == ModelStatus.DOWNLOADED

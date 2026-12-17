@@ -224,6 +224,8 @@ fallback codes are degrade reasons on successful runs, never failures."""
 DEGRADES = {
     planning.VISION_FALLBACK_CODE, planning.VISION_INVALID_FALLBACK_CODE,
     planning.FRAME_EXTRACT_FALLBACK_CODE, planning.SOURCE_TOO_LONG_CODE,
+    'visual_production_subtitle_fallback', 'visual_local_quick_cut_fallback',
+    'visual_empty_local_quick_cut_fallback', 'subtitle_local_quick_cut_fallback',
 }
 
 
