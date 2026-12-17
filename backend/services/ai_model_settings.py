@@ -466,8 +466,14 @@ def load(*, persist_migration: bool = False) -> ModelSettings | None:
         if persist_migration and isinstance(raw, dict) and 'cover_follows_analysis' not in raw:
             # One-time migration when settings are opened: persist the inferred follow flag so it
             # never flips later. Runtime reads (pipeline readiness) never touch the file.
+            from backend.core.secret_store import SecretStoreError
+            import logging
+
             raw['cover_follows_analysis'] = settings.cover_follows_analysis
-            _atomic_write_json(target, _seal_connections_for_disk(raw, target.parent))
+            try:
+                _atomic_write_json(target, _seal_connections_for_disk(raw, target.parent))
+            except SecretStoreError:
+                logging.getLogger(__name__).warning('Skipping optional cover_follows_analysis migration write: secret store unavailable')
         if settings.cover_choice_version < COVER_CHOICE_VERSION and settings.cover_enabled:
             settings = settings.model_copy(update={'cover_enabled': False})
         if 'prefer_local_cover' not in raw and settings.cover and not settings.cover_enabled:
