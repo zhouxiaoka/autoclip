@@ -3195,5 +3195,18 @@
   "whats_new.highlight_style_clone": "Style Clone",
   "whats_new.highlight_zero_config": "Conexão instantânea ao colar a chave",
   "whats_new.highlight_text_edit": "Edição de vídeo por texto",
-  "whats_new.cta_style_clone": "Testar Style Clone"
+  "whats_new.cta_style_clone": "Testar Style Clone",
+  "home_wall.title": "Mural de estilos",
+  "home_wall.subtitle": "Passe o cursor para pré-visualizar · Clique para trocar",
+  "home_wall.clone_cta": "Clonar estilo de vídeo",
+  "home_wall.active_badge": "Em uso",
+  "home_wall.weekly_pill": "{{count}} clipes criados esta semana",
+  "whats_new.cinema_title": "Seu Mural de estilos está pronto",
+  "whats_new.feature1_title": "Mural de estilos",
+  "whats_new.feature1_desc": "Pré-visualize estilos verticais num relance e lembre sua última escolha",
+  "whats_new.feature2_title": "Compartilhe estilos em um clique",
+  "whats_new.feature2_desc": "Exporte pacotes .autoclip-style e arraste para replicar legendas e ritmo",
+  "whats_new.feature3_title": "Motor mais rápido e estável",
+  "whats_new.feature3_desc": "Recuperação automática do motor local para exportações longas mais confiáveis",
+  "whats_new.start_creating": "Começar a criar"
 }

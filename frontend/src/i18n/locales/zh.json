@@ -3195,5 +3195,18 @@
   "whats_new.highlight_style_clone": "Style Clone 风格克隆",
   "whats_new.highlight_zero_config": "贴 Key 零配置直连",
   "whats_new.highlight_text_edit": "文本剪辑所见即所得",
-  "whats_new.cta_style_clone": "试试风格克隆"
+  "whats_new.cta_style_clone": "试试风格克隆",
+  "home_wall.title": "风格幕布墙",
+  "home_wall.subtitle": "悬停预览动态成片效果 · 点击即刻切换",
+  "home_wall.clone_cta": "从参考视频克隆风格",
+  "home_wall.active_badge": "使用中",
+  "home_wall.weekly_pill": "本周已出片 {{count}} 条",
+  "whats_new.cinema_title": "你的风格幕布墙已就绪",
+  "whats_new.feature1_title": "风格幕布墙",
+  "whats_new.feature1_desc": "多套竖屏成片风格一屏预览，自动记住你上次用的那一套",
+  "whats_new.feature2_title": "一键分享同款风格",
+  "whats_new.feature2_desc": "导出 .autoclip-style 风格包，拖进窗口立刻复刻字幕与节奏",
+  "whats_new.feature3_title": "后台更稳更快",
+  "whats_new.feature3_desc": "本地引擎异常自动自愈恢复，长视频首次出片更稳妥",
+  "whats_new.start_creating": "开始创作"
 }

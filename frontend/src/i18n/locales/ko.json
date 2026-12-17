@@ -3195,5 +3195,18 @@
   "whats_new.highlight_style_clone": "Style Clone 스타일 복제",
   "whats_new.highlight_zero_config": "키 붙여넣기로 즉시 연결",
   "whats_new.highlight_text_edit": "텍스트 기반 영상 편집",
-  "whats_new.cta_style_clone": "스타일 복제 해보기"
+  "whats_new.cta_style_clone": "스타일 복제 해보기",
+  "home_wall.title": "스타일 커튼 월",
+  "home_wall.subtitle": "마우스를 올려 모션 미리보기 · 클릭해 즉시 전환",
+  "home_wall.clone_cta": "참고 영상에서 스타일 복제",
+  "home_wall.active_badge": "사용 중",
+  "home_wall.weekly_pill": "이번 주 제작 {{count}}편",
+  "whats_new.cinema_title": "스타일 커튼 월이 준비되었습니다",
+  "whats_new.feature1_title": "스타일 커튼 월",
+  "whats_new.feature1_desc": "세로형 편집 스타일을 한눈에 미리보고 마지막 선택을 자동 기억",
+  "whats_new.feature2_title": "원클릭 스타일 공유",
+  "whats_new.feature2_desc": ".autoclip-style 팩을 내보내고 창에 끌어다 놓아 자막과 리듬을 그대로 복제",
+  "whats_new.feature3_title": "더 빠르고 안정적인 엔진",
+  "whats_new.feature3_desc": "로컬 엔진 자동 복구로 긴 영상의 첫 출력도 안정적으로 완료",
+  "whats_new.start_creating": "제작 시작하기"
 }

@@ -3195,5 +3195,18 @@
   "whats_new.highlight_style_clone": "Style Clone",
   "whats_new.highlight_zero_config": "Tempel kunci API tanpa konfigurasi",
   "whats_new.highlight_text_edit": "Edit video berbasis teks",
-  "whats_new.cta_style_clone": "Coba Style Clone"
+  "whats_new.cta_style_clone": "Coba Style Clone",
+  "home_wall.title": "Style Curtain Wall",
+  "home_wall.subtitle": "Hover to preview motion · Click to switch",
+  "home_wall.clone_cta": "Clone style from video",
+  "home_wall.active_badge": "Active",
+  "home_wall.weekly_pill": "{{count}} clips created this week",
+  "whats_new.cinema_title": "Your Style Curtain Wall is ready",
+  "whats_new.feature1_title": "Style Curtain Wall",
+  "whats_new.feature1_desc": "Preview portrait styles at a glance and auto-remember your last pick",
+  "whats_new.feature2_title": "One-click style sharing",
+  "whats_new.feature2_desc": "Export .autoclip-style packs and drop them in to match captions & pacing",
+  "whats_new.feature3_title": "Faster, steadier engine",
+  "whats_new.feature3_desc": "Self-healing local engine recovery for smoother first exports on long videos",
+  "whats_new.start_creating": "Start creating"
 }

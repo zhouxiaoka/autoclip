@@ -203,13 +203,14 @@ type ImportDraft = {
 }
 let settingsDraft: ImportDraft | null = null
 
-export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null }: {
+export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange }: {
   onImported: () => Promise<void>
   blocked?: boolean
   onBlocked?: () => void
   onExample?: () => void
   exampleBusy?: boolean
   externalTemplate?: HtmlTemplateChoice | null
+  onTemplateChange?: (next: HtmlTemplateChoice) => void
 }) {
   useTranslation()
   const navigate = useNavigate()
@@ -251,6 +252,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const changeTemplate = (html_template: HtmlTemplateChoice) => {
     setOptions(prev => ({ ...prev, html_template }))
     if (remembered) writeRememberedTemplate(html_template)
+    onTemplateChange?.(html_template)
   }
   useEffect(() => {
     if (!externalTemplate) return

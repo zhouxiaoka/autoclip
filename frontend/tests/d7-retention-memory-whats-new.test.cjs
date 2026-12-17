@@ -25,11 +25,9 @@ test('templateMemory: persists and restores builtin and custom Style Clone templ
   assert.equal(templateMemory.writeRememberedTemplate('street'), true)
   assert.equal(templateMemory.readRememberedTemplate(), 'street')
 
-  // Custom Style Clone slug
   assert.equal(templateMemory.writeRememberedTemplate('founder_clip_v2'), true)
   assert.equal(templateMemory.readRememberedTemplate(), 'founder_clip_v2')
 
-  // Invalid / unsafe slugs are rejected and do not overwrite valid memory
   assert.equal(templateMemory.writeRememberedTemplate('../etc/passwd'), false)
   assert.equal(templateMemory.writeRememberedTemplate('<script>alert(1)</script>'), false)
   assert.equal(templateMemory.writeRememberedTemplate(''), false)
@@ -47,34 +45,33 @@ test('templateMemory: resolveRememberedTemplate keeps installed clones and drops
   assert.equal(templateMemory.resolveRememberedTemplate(null, ['editorial']), undefined)
 })
 
-test('whatsNew: fresh install seeds silently and does not show card', () => {
+test('whatsNew: fresh install seeds silently and does not show curtain', () => {
   const box = memoryStorage()
-  const state = whatsNew.evaluateWhatsNew('v1.7.8', box)
+  const state = whatsNew.evaluateWhatsNew('v1.7.9', box)
   assert.equal(state.show, false)
-  assert.equal(state.currentVersion, '1.7.8')
+  assert.equal(state.currentVersion, '1.7.9')
   assert.equal(state.previousVersion, null)
-  assert.equal(box.getItem(whatsNew.LAST_SEEN_VERSION_KEY), '1.7.8')
+  assert.equal(box.getItem(whatsNew.LAST_SEEN_VERSION_KEY), '1.7.9')
 })
 
 test('whatsNew: same version stays hidden, upgrade shows once until acknowledged', () => {
-  const box = memoryStorage({ [whatsNew.LAST_SEEN_VERSION_KEY]: '1.7.7' })
+  const box = memoryStorage({ [whatsNew.LAST_SEEN_VERSION_KEY]: '1.7.8' })
 
-  const same = whatsNew.evaluateWhatsNew('1.7.7', box)
-  assert.equal(same.show, false)
+  assert.equal(whatsNew.evaluateWhatsNew('1.7.8', box).show, false)
 
-  const upgraded = whatsNew.evaluateWhatsNew('v1.7.8', box)
+  const upgraded = whatsNew.evaluateWhatsNew('v1.7.9', box)
   assert.equal(upgraded.show, true)
-  assert.equal(upgraded.previousVersion, '1.7.7')
-  assert.equal(upgraded.currentVersion, '1.7.8')
+  assert.equal(upgraded.previousVersion, '1.7.8')
+  assert.equal(upgraded.currentVersion, '1.7.9')
 
-  assert.equal(whatsNew.acknowledgeWhatsNew('v1.7.8', box), true)
-  const afterAck = whatsNew.evaluateWhatsNew('1.7.8', box)
+  assert.equal(whatsNew.acknowledgeWhatsNew('v1.7.9', box), true)
+  const afterAck = whatsNew.evaluateWhatsNew('1.7.9', box)
   assert.equal(afterAck.show, false)
-  assert.equal(afterAck.previousVersion, '1.7.8')
+  assert.equal(afterAck.previousVersion, '1.7.9')
 })
 
 test('whatsNew: handles empty/unknown versions and storage errors safely', () => {
-  const box = memoryStorage({ [whatsNew.LAST_SEEN_VERSION_KEY]: '1.7.7' })
+  const box = memoryStorage({ [whatsNew.LAST_SEEN_VERSION_KEY]: '1.7.8' })
   assert.equal(whatsNew.evaluateWhatsNew('', box).show, false)
   assert.equal(whatsNew.evaluateWhatsNew('unknown', box).show, false)
   assert.equal(whatsNew.evaluateWhatsNew('0.0.0', box).show, false)
@@ -84,22 +81,31 @@ test('whatsNew: handles empty/unknown versions and storage errors safely', () =>
     setItem() { throw new Error('blocked') },
     removeItem() { throw new Error('blocked') },
   }
-  assert.equal(whatsNew.evaluateWhatsNew('1.7.8', broken).show, false)
-  assert.equal(whatsNew.acknowledgeWhatsNew('1.7.8', broken), false)
+  assert.equal(whatsNew.evaluateWhatsNew('1.7.9', broken).show, false)
+  assert.equal(whatsNew.acknowledgeWhatsNew('1.7.9', broken), false)
 })
 
-test('wiring: HomePage and CreativeImport connect template memory and non-blocking What\'s New card', () => {
+test('V4 design contract: HomeStyleCurtainWall, ReleaseCinemaCurtain, and HomePage wiring', () => {
   const home = fs.readFileSync(path.join(__dirname, '../src/pages/HomePage.tsx'), 'utf8')
   const importer = fs.readFileSync(path.join(__dirname, '../src/features/studio/CreativeImport.tsx'), 'utf8')
-  const card = fs.readFileSync(path.join(__dirname, '../src/features/home/WhatsNewCard.tsx'), 'utf8')
+  const wall = fs.readFileSync(path.join(__dirname, '../src/features/home/HomeStyleCurtainWall.tsx'), 'utf8')
+  const curtain = fs.readFileSync(path.join(__dirname, '../src/features/home/ReleaseCinemaCurtain.tsx'), 'utf8')
 
-  assert.match(home, /<WhatsNewCard/)
+  assert.match(home, /<HomeStyleCurtainWall/)
+  assert.match(home, /<ReleaseCinemaCurtain/)
   assert.match(home, /<TemplateCloneModal/)
-  assert.match(home, /externalTemplate=\{externalTemplate\}/)
+  assert.match(home, /home-weekly-pill/)
   assert.match(importer, /readRememberedTemplate/)
   assert.match(importer, /writeRememberedTemplate/)
   assert.match(importer, /!flagEnabled\('autoclip_safe_mode'\)/)
-  // Zero blocking modal invariant: WhatsNewCard must be an inline <aside>, never a <Dialog>
-  assert.match(card, /<aside/)
-  assert.doesNotMatch(card, /<Dialog\b/)
+
+  // Bottom-bezel label placement (zero corner overlay inside video frame)
+  assert.match(wall, /ac-style-wall__bezel/)
+  assert.match(wall, /style-wall-active-badge/)
+
+  // Founder requirement: zero "升级后仅展示一次" filler copy & zero banned gacha/card jargon
+  assert.doesNotMatch(curtain, /升级后仅展示一次/)
+  for (const src of [wall, curtain, home]) {
+    assert.doesNotMatch(src, /闪卡|HOLO LOOK|收集册/)
+  }
 })

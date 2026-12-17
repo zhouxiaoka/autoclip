@@ -30,10 +30,12 @@ import { apiConfigManager } from '../utils/apiConfig'
 import FailureHint from '../features/diagnostics/FailureHint'
 import { nextLiveFailure } from '../features/diagnostics/failureHintPolicy'
 import { shouldShowProjectListLoading } from './projectListLoading'
-import WhatsNewCard from '../features/home/WhatsNewCard'
+import HomeStyleCurtainWall from '../features/home/HomeStyleCurtainWall'
+import ReleaseCinemaCurtain from '../features/home/ReleaseCinemaCurtain'
 import { acknowledgeWhatsNew, evaluateWhatsNew, type WhatsNewState } from '../features/home/whatsNew'
 import TemplateCloneModal from '../features/studio/TemplateCloneModal'
-import { writeRememberedTemplate } from '../features/studio/templateMemory'
+import { readRememberedTemplate, writeRememberedTemplate } from '../features/studio/templateMemory'
+import { useFlag } from '../analytics/flags'
 import { getAppVersion } from '../desktop/updater'
 
 const { Content } = Layout
@@ -56,7 +58,9 @@ export default function HomePage() {
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null)
   const [setupRequest, setSetupRequest] = useState(0)
   const [cloneOpen, setCloneOpen] = useState(false)
-  const [externalTemplate, setExternalTemplate] = useState<string | null>(null)
+  const [selectedTemplate, setSelectedTemplate] = useState<string | null>(() => readRememberedTemplate())
+  const clonerEnabled = useFlag('studio_template_cloner_v1') === true
+  const templatesOn = useFlag('pkg_templates_v1') === true
   const [whatsNew, setWhatsNew] = useState<WhatsNewState>({ show: false, currentVersion: '', previousVersion: null })
   const [exampleBusy, setExampleBusy] = useState(false)
   const [aiSettings, setAiSettings] = useState<ModelSettings | null>(null)
@@ -143,9 +147,24 @@ export default function HomePage() {
 
   useEffect(() => {
     let live = true
+    const previewRequested = typeof window !== 'undefined' && (
+      new URLSearchParams(window.location.search).get('previewWhatsNew') === '1'
+      || new URLSearchParams(window.location.hash.split('?')[1] || '').get('previewWhatsNew') === '1'
+    )
     getAppVersion()
-      .then(version => { if (live) setWhatsNew(evaluateWhatsNew(version)) })
-      .catch(() => undefined)
+      .then(version => {
+        if (!live) return
+        if (previewRequested) {
+          setWhatsNew({ show: true, currentVersion: version || '1.7.9', previousVersion: '1.7.8' })
+          return
+        }
+        setWhatsNew(evaluateWhatsNew(version))
+      })
+      .catch(() => {
+        if (live && previewRequested) {
+          setWhatsNew({ show: true, currentVersion: '1.7.9', previousVersion: '1.7.8' })
+        }
+      })
     return () => { live = false }
   }, [])
 
@@ -154,9 +173,9 @@ export default function HomePage() {
     setWhatsNew(prev => ({ ...prev, show: false }))
   }
 
-  const tryStyleCloneFromWhatsNew = () => {
-    dismissWhatsNew()
-    setCloneOpen(true)
+  const selectHomeTemplate = (id: string) => {
+    writeRememberedTemplate(id)
+    setSelectedTemplate(id)
   }
 
   const replacement = recommendTimelineReplacement(aiSettings)
@@ -264,6 +283,12 @@ export default function HomePage() {
     }
   }
 
+  const weeklyCompletedCount = (projects || []).filter(p => {
+    if (p.status !== 'completed') return false
+    const ts = new Date(p.created_at).getTime()
+    return Number.isFinite(ts) && (Date.now() - ts) <= 7 * 24 * 60 * 60 * 1000
+  }).length
+
   return (
     <Layout style={{
       minHeight: '100vh',
@@ -273,21 +298,36 @@ export default function HomePage() {
         <div style={{ maxWidth: '1200px', margin: '0 auto', position: 'relative' }}>
           {liveFailure && <FailureHint active project={liveFailure} />}
           <FirstRunSetup onStatus={setSetupNeeded} openRequest={setupRequest} />
+          {setupNeeded === false && weeklyCompletedCount > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
+              <span className="ac-home-weekly-pill" data-testid="home-weekly-pill">
+                <span className="ac-home-weekly-dot" aria-hidden="true" />
+                {t('home_wall.weekly_pill', { count: weeklyCompletedCount })}
+              </span>
+            </div>
+          )}
           {setupNeeded === false && whatsNew.show && (
-            <WhatsNewCard
+            <ReleaseCinemaCurtain
               version={whatsNew.currentVersion}
-              onTryStyleClone={tryStyleCloneFromWhatsNew}
+              onStartCreating={dismissWhatsNew}
               onDismiss={dismissWhatsNew}
             />
           )}
-          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={externalTemplate} /></div>
+          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} /></div>
+          {setupNeeded === false && templatesOn && (
+            <HomeStyleCurtainWall
+              selectedId={selectedTemplate ?? undefined}
+              onSelect={selectHomeTemplate}
+              onOpenClone={() => setCloneOpen(true)}
+              clonerEnabled={clonerEnabled}
+            />
+          )}
           <TemplateCloneModal
             open={cloneOpen}
             onClose={() => setCloneOpen(false)}
             onSaved={id => {
               setCloneOpen(false)
-              writeRememberedTemplate(id)
-              setExternalTemplate(id)
+              selectHomeTemplate(id)
             }}
           />
           {pendingImports.length>0&&<div className="studio-import-resume"><b>{t('未完成的导入')}</b>{pendingImports.map(p=><button key={p.id} className="studio-link" onClick={()=>navigate(`/import/${p.id}`)}>{p.name} · {t('继续导入确认')}</button>)}</div>}
