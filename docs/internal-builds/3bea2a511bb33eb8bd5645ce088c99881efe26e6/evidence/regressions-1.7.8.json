@@ -1,0 +1,62 @@
+{
+  "version": "1.7.8",
+  "stage": "internal",
+  "commit": "3bea2a511bb33eb8bd5645ce088c99881efe26e6",
+  "build_run_id": 50008292520,
+  "verified_at": "2026-12-17T10:14:08Z",
+  "regressions": [
+    {
+      "id": "v178-security-four-pillars-1240-1243-1244-1248-1249-1250",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified OS-level encrypted secret_store on disk (enc:v1:kc-aes on macOS, enc:v1:dpapi on Windows), GET /api/v1/settings/ masked keys (#1240), non-loopback X-Forwarded-For 403 fail-closed guard (#1243/#1244), Chromium sandbox SSRF/traversal blocking (#1250), and sponsor_promo forward-compatibility (#1248) on both installed 1.7.8 bundles."
+    },
+    {
+      "id": "v178-zero-config-4layer-model-routing-1245-1213",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified 4-layer zero-config smart model routing (model_router, model_registry, provider_model_fetch), live DashScope qwen-plus / qwen4-max / qwen-audio-3.1-asr-flash settings, and blank-key resave preservation across both installed 1.7.8 bundles."
+    },
+    {
+      "id": "v178-2tier-render-fallback-and-landscape-templates-1239-1237-1235-1108",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified 2-tier deterministic render fallback (_render_tier2_deterministic_fallback), zero_key_pipeline, packaging_html template fixes, and live macOS landscape aspect render (#1237 -> 1920x1080 H.264/AAC, 0 decode errors)."
+    },
+    {
+      "id": "v178-cq-d6-d8-d3-j-subprocess-sqlite-hardening-1234-1238-1255",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified srt_acoustics numpy guard (CQ/D6), download_recovery UTF-8 header fallback (D8), positive subprocess timeout enforcement (D3), and SQLite busy_timeout 15000ms pragma (J) on both installed portable Python 3.13.13 bundles."
+    },
+    {
+      "id": "v178-macos-notarization-quarantine-spctl-stapler",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "DMG and APP passed codesign --verify --deep --strict, spctl Notarized Developer ID, and xcrun stapler validate under real com.apple.quarantine without xattr -cr."
+    },
+    {
+      "id": "v178-style-clone-19-ofl-fonts-carryover-and-clean-close",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified 19 OFL font SHA-256 digests, externalized caption/layer JS renderers, gsap.min.js, live Style Clone Beta lifecycle (qwen4-max), Quote Remix 200, MPEG-TS .ts import (#1088), clean-video export, X private 4xx fail-closed, PR #976 0/0/0 audit, Windows Session 2 WebView2 launch, and 0/0 clean shutdown on both platforms."
+    }
+  ]
+}
