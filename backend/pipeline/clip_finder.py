@@ -611,8 +611,15 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
                 # Keep the same error object so redacted request attribution survives.
                 promote_if_budget_spent(error)
                 info, status, retry_after = classify_for_retry(error)
-                if _is_context_too_long(error, status) and depth < max_context_split_depth and last - first >= 4 and _consume_local_retry_budget():
-                    return _split_and_run(first, last, depth)
+                if _is_context_too_long(error, status):
+                    if depth < max_context_split_depth and last - first >= 4 and _consume_local_retry_budget():
+                        return _split_and_run(first, last, depth)
+                    if multi_window or depth > 0 or is_local_win:
+                        logger.warning('Clip finder window %s-%s exceeded context length after split budget exhausted; dropping window only', first, last)
+                        with failure_lock:
+                            transient_failures.append(error)
+                        return None
+                    raise
                 if info.error_type.value == 'timeout' and depth < max_split_depth and last - first >= 4 and _consume_local_retry_budget():
                     logger.warning('Clip finder window %s-%s timed out; splitting into smaller halves', first, last)
                     return _split_and_run(first, last, depth)

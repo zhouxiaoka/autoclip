@@ -607,7 +607,9 @@ def _content_drafts(project_id, plan, video, platforms=()):
                     if subtitle_fallback_drafts:
                         plan['degrade_reason'] = 'vision_unavailable_subtitle_fallback'
                         return subtitle_fallback_drafts
-                except Exception as sub_err:  # noqa: BLE001 - fall through to local_quick_cut salvage
+                except Exception as sub_err:  # noqa: BLE001 - propagate hard stops, fall through for transient/runtime failures
+                    if DEFAULT_RECOVERY_POLICY.is_hard_stop(sub_err):
+                        raise
                     logger.warning('Native subtitle LLM fallback after empty visual drafts failed on %s (%s)', project_id, type(sub_err).__name__)
             rescued = _build_visual_local_quick_cut_drafts(project_id, video, prefs, plan)
             if rescued:

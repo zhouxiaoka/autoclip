@@ -242,3 +242,66 @@ def test_clip_finder_parse_soft_fallback_keeps_valid_short_llm_clips():
     parsed = clip_finder._parse(raw, 0, 39, rows, profile)
     assert len(parsed) == 1
     assert parsed[0]["title"] == "精炼金句拆解"
+
+
+def test_local_413_after_split_budget_exhausted_drops_only_offending_window():
+    """When local split budget is exhausted, a later HTTP 413 window drops cleanly instead of aborting earlier succeeded windows."""
+    srt = _make_long_srt(num_rows=360, sec_per_row=10.0)
+    calls = {"count": 0}
+
+    class _Http413Error(Exception):
+        status_code = 413
+
+    def _mixed_local_call(prompt, payload):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            first_row = int(payload["rows"].splitlines()[0].split("|", 1)[0])
+            return json.dumps(
+                {
+                    "clips": [
+                        {
+                            "start": first_row,
+                            "end": first_row + 5,
+                            "title": "前序窗口已成功产出",
+                            "reason": "必须保留不能被后续413整批抹掉",
+                            "score": 0.9,
+                        }
+                    ]
+                },
+                ensure_ascii=False,
+            )
+        raise _Http413Error("413 context length exceeded")
+
+    clips = clip_finder.find_clips(srt, _mixed_local_call, threshold=0.7, window=clip_finder.LOCAL_WINDOW)
+    assert len(clips) >= 1
+    assert clips[0]["generated_title"] == "前序窗口已成功产出"
+
+
+def test_visual_empty_subtitle_fallback_propagates_hard_stop_errors(monkeypatch, tmp_path):
+    """Hard stops (401/403/invalid_key/cancellation/budget) during visual->subtitle fallback must propagate, never salvage into LQC."""
+    video = tmp_path / "video.mp4"
+    video.write_bytes(b"mp4")
+    (tmp_path / "input.srt").write_text("1\n00:00:00,000 --> 00:00:35,000\nhello\n", encoding="utf-8")
+
+    fake_jobs = SimpleNamespace(
+        store=SimpleNamespace(read=lambda pid: {}),
+        intelligence=SimpleNamespace(
+            ready=lambda: True,
+            _probe=lambda v: {"duration": 60.0, "audio": True},
+        ),
+        analyze=lambda v, prefs, **kw: ([], {}),
+        make_drafts=lambda events, prefs, instr, **kw: [],
+        _can_fallback_visual_to_subtitle=lambda err, vid, plan: True,
+        run_content=lambda pid, vid, *a, **kw: (_ for _ in ()).throw(UserFacingError("invalid api key", code="invalid_key")),
+    )
+    monkeypatch.setattr(content_analysis, "jobs_facade", lambda: fake_jobs)
+
+    plan = {
+        "recommended_analysis": "visual",
+        "source_duration": 60.0,
+        "preferences": Preferences(goal="highlight").model_dump(),
+        "analysis_preferences": {"analysis_mode": "auto"},
+    }
+    with pytest.raises(UserFacingError) as exc_info:
+        content_analysis._content_drafts("proj-hard-stop", plan, video)
+    assert exc_info.value.code == "invalid_key"
