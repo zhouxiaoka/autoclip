@@ -23,7 +23,7 @@ DEFAULTS: dict[str, bool | str] = {
     'hide_legacy_entrypoints': False,
     'import_drop_zone': False,
     'track_overrides': False,
-    # Plan §10.2 starts this gate at full shadow. block is accepted and not enforced.
+    # Shadow stays default; opt-in block preflights source-language caption coverage.
     'qa_gate_blocking': 'shadow',
     # 1.5.7: editing styles and the visual picker ship on. Remote PostHog, a
     # local override or AUTOCLIP_FLAGS=...=off still turn them off; safe mode

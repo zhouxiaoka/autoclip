@@ -2,6 +2,21 @@
 
 1.5.7 只记录，不拦截。成片状态写成 `completed`、封面收尾之后，渲染线程才把检查放进后台队列。子进程优先用打包进来的 Python（Windows 先 `resources/python/python.exe`，没有再找 `resources/venv/Scripts/python.exe`；Unix 先 `resources/python/bin/python3`，没有再找 `resources/venv/bin/python`。开发时当前进程本身就是解释器，仍用它），以低优先级运行（Windows `BELOW_NORMAL`，其他系统 `nice -n 10`）。Windows 上子进程和 `taskkill` 都带 `CREATE_NO_WINDOW`。硬上限约 12 秒，超时会杀掉整个进程组。检查失败、超时或抛错都不改文件、不改任务状态。
 
+## Strict caption preflight (opt-in)
+
+With qa_gate_blocking=block, Studio independently transcribes selected source-audio scenes in
+short overlapping windows before encoding a source-language captioned export.
+Three or more consecutive spoken words absent from the proposed captions raise a
+subtitle_setup failure. The model must be installed locally. Strict mode cannot
+fall back to a plain clip that silently drops captions.
+Default shadow mode, the five post-render QA checks and safe mode are unchanged.
+
+The preflight checks speech completeness, not exact caption timing, visual positioning
+or translated/HTML-packaged captions. Unsupported modes are refused in strict mode,
+requiring a separate listening review. Local transcription adds processing time.
+Private speech and paths must not be uploaded to public GitHub or included in telemetry.
+A successful preflight is not publication approval.
+
 ## 开关
 
 | 开关 | 取值 | 这一版 |
