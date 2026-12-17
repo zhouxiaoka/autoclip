@@ -177,6 +177,9 @@ def load_settings(mgr: Any) -> Dict[str, Any]:
 
     if mgr.settings_file.exists():
         try:
+            from backend.core.secret_store import unseal_secret
+
+            data_dir = mgr.settings_file.parent
             with open(mgr.settings_file, "r", encoding="utf-8") as f:
                 saved_settings = json.load(f)
 
@@ -185,21 +188,21 @@ def load_settings(mgr: Any) -> Dict[str, Any]:
                     api_keys = api["api_keys"]
                     default_settings.update(
                         {
-                            "dashscope_api_key": api_keys.get("dashscope", ""),
-                            "openai_api_key": api_keys.get("openai", ""),
-                            "gemini_api_key": api_keys.get("gemini", ""),
-                            "siliconflow_api_key": api_keys.get("siliconflow", ""),
-                            "deepseek_api_key": api_keys.get("deepseek", ""),
-                            "kimi_api_key": api_keys.get("kimi", ""),
-                            "glm_api_key": api_keys.get("glm", ""),
-                            "grok_api_key": api_keys.get("grok", ""),
-                            "infistar_api_key": api_keys.get("infistar", ""),
-                            "api88_api_key": api_keys.get("api88", ""),
-                            "apimart_api_key": api_keys.get("apimart", ""),
-                            "cometapi_api_key": api_keys.get("cometapi", ""),
-                            "novita_api_key": api_keys.get("novita", ""),
-                            "poyo_api_key": api_keys.get("poyo", ""),
-                            "seed_api_key": api_keys.get("seed", ""),
+                            "dashscope_api_key": unseal_secret(api_keys.get("dashscope", ""), data_dir=data_dir),
+                            "openai_api_key": unseal_secret(api_keys.get("openai", ""), data_dir=data_dir),
+                            "gemini_api_key": unseal_secret(api_keys.get("gemini", ""), data_dir=data_dir),
+                            "siliconflow_api_key": unseal_secret(api_keys.get("siliconflow", ""), data_dir=data_dir),
+                            "deepseek_api_key": unseal_secret(api_keys.get("deepseek", ""), data_dir=data_dir),
+                            "kimi_api_key": unseal_secret(api_keys.get("kimi", ""), data_dir=data_dir),
+                            "glm_api_key": unseal_secret(api_keys.get("glm", ""), data_dir=data_dir),
+                            "grok_api_key": unseal_secret(api_keys.get("grok", ""), data_dir=data_dir),
+                            "infistar_api_key": unseal_secret(api_keys.get("infistar", ""), data_dir=data_dir),
+                            "api88_api_key": unseal_secret(api_keys.get("api88", ""), data_dir=data_dir),
+                            "apimart_api_key": unseal_secret(api_keys.get("apimart", ""), data_dir=data_dir),
+                            "cometapi_api_key": unseal_secret(api_keys.get("cometapi", ""), data_dir=data_dir),
+                            "novita_api_key": unseal_secret(api_keys.get("novita", ""), data_dir=data_dir),
+                            "poyo_api_key": unseal_secret(api_keys.get("poyo", ""), data_dir=data_dir),
+                            "seed_api_key": unseal_secret(api_keys.get("seed", ""), data_dir=data_dir),
                             "model_name": api.get("api_model", "qwen-plus"),
                         }
                     )
@@ -219,7 +222,11 @@ def load_settings(mgr: Any) -> Dict[str, Any]:
                         if processing.get(src) is not None:
                             default_settings[dst] = processing[src]
                 else:
-                    default_settings.update(saved_settings)
+                    unsealed_flat = {
+                        k: (unseal_secret(v, data_dir=data_dir) if k.endswith("_api_key") and isinstance(v, str) else v)
+                        for k, v in saved_settings.items()
+                    }
+                    default_settings.update(unsealed_flat)
 
         except Exception as e:
             logger.warning(f"加载设置文件失败: {sanitize_exception_text(e)}")

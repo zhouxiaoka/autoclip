@@ -366,22 +366,114 @@ def _atomic_write_json(target, data) -> None:
         temp.unlink(missing_ok=True)
 
 
+def _raw_disk_sealed_keys(target) -> dict[str, tuple[str, tuple[str, str, str]]]:
+    """Read raw sealed api_key envelopes from disk so temporarily unreadable keys are never wiped by non-key saves."""
+    from backend.core.secret_store import is_sealed
+
+    if not target.exists():
+        return {}
+    try:
+        doc = json.loads(target.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    conns = doc.get('connections') if isinstance(doc, dict) else None
+    if not isinstance(conns, list):
+        return {}
+    out: dict[str, tuple[str, tuple[str, str, str]]] = {}
+    for item in conns:
+        if not isinstance(item, dict):
+            continue
+        cid = item.get('id')
+        raw_key = item.get('api_key')
+        if isinstance(cid, str) and cid and isinstance(raw_key, str) and is_sealed(raw_key):
+            scope = (
+                str(item.get('provider') or ''),
+                str(item.get('base_url') or ''),
+                str(item.get('image_base_url') or ''),
+            )
+            out[cid] = (raw_key, scope)
+    return out
+
+
+def _seal_connections_for_disk(
+    doc: dict,
+    data_dir,
+    *,
+    preserved_sealed: dict[str, tuple[str, tuple[str, str, str]]] | None = None,
+    incoming_key_omitted: set[str] | None = None,
+) -> dict:
+    from backend.core.secret_store import seal_secret
+
+    conns = doc.get('connections')
+    if not isinstance(conns, list):
+        return doc
+    sealed_conns = []
+    for item in conns:
+        if not isinstance(item, dict):
+            sealed_conns.append(item)
+            continue
+        cid = item.get('id')
+        api_key = item.get('api_key')
+        if isinstance(api_key, str) and api_key:
+            sealed_conns.append({**item, 'api_key': seal_secret(api_key, data_dir=data_dir)})
+        elif (
+            preserved_sealed
+            and isinstance(cid, str)
+            and cid in preserved_sealed
+            and (incoming_key_omitted is None or cid in incoming_key_omitted)
+        ):
+            raw_envelope, old_scope = preserved_sealed[cid]
+            cur_scope = (
+                str(item.get('provider') or ''),
+                str(item.get('base_url') or ''),
+                str(item.get('image_base_url') or ''),
+            )
+            if cur_scope == old_scope:
+                sealed_conns.append({**item, 'api_key': raw_envelope})
+            else:
+                sealed_conns.append(item)
+        else:
+            sealed_conns.append(item)
+    return {**doc, 'connections': sealed_conns}
+
+
 def load(*, persist_migration: bool = False) -> ModelSettings | None:
+    from backend.core.secret_store import is_sealed, unseal_secret
+
     with _lock:
         target = path()
         if not target.exists():
             return None
         raw_text = target.read_text(encoding='utf-8')
-        settings = ModelSettings.model_validate_json(raw_text)
         try:
             raw = json.loads(raw_text)
         except ValueError:
             raw = {}
+        if isinstance(raw, dict) and isinstance(raw.get('connections'), list):
+            unsealed_conns = [
+                (
+                    {**item, 'api_key': unseal_secret(item['api_key'], data_dir=target.parent)}
+                    if isinstance(item, dict) and isinstance(item.get('api_key'), str) and is_sealed(item['api_key'])
+                    else item
+                )
+                for item in raw['connections']
+            ]
+            unsealed_raw = {**raw, 'connections': unsealed_conns}
+            settings = ModelSettings.model_validate(unsealed_raw)
+        else:
+            unsealed_raw = raw
+            settings = ModelSettings.model_validate_json(raw_text)
         if persist_migration and isinstance(raw, dict) and 'cover_follows_analysis' not in raw:
             # One-time migration when settings are opened: persist the inferred follow flag so it
             # never flips later. Runtime reads (pipeline readiness) never touch the file.
+            from backend.core.secret_store import SecretStoreError
+            import logging
+
             raw['cover_follows_analysis'] = settings.cover_follows_analysis
-            _atomic_write_json(target, raw)
+            try:
+                _atomic_write_json(target, _seal_connections_for_disk(raw, target.parent))
+            except SecretStoreError:
+                logging.getLogger(__name__).warning('Skipping optional cover_follows_analysis migration write: secret store unavailable')
         if settings.cover_choice_version < COVER_CHOICE_VERSION and settings.cover_enabled:
             settings = settings.model_copy(update={'cover_enabled': False})
         if 'prefer_local_cover' not in raw and settings.cover and not settings.cover_enabled:
@@ -708,6 +800,10 @@ def save(settings: ModelSettings, *, edited_fields: set[str] | None = None) -> d
                 raise SettingsConflict('设置已在另一处修改，请重新载入后再保存。')
             incoming = {**previous.model_dump(), **{field: incoming[field] for field in edited_fields}}
         settings = ModelSettings.model_validate(incoming)
+        incoming_key_omitted = {
+            c.id for c in settings.connections if c.api_key is None
+        }
+        disk_sealed = _raw_disk_sealed_keys(path())
         resolved = settings.model_copy(update={
             'connections': prepare_connections_for_save(
                 [resolve_secret(c, previous) for c in settings.connections]
@@ -751,7 +847,15 @@ def save(settings: ModelSettings, *, edited_fields: set[str] | None = None) -> d
         for field in _EDITABLE_FIELDS:
             if getattr(previous, field) != getattr(resolved, field):
                 resolved.field_revisions[field] = resolved.revision
-        _atomic_write_json(target, resolved.model_dump())
+        _atomic_write_json(
+            target,
+            _seal_connections_for_disk(
+                resolved.model_dump(),
+                target.parent,
+                preserved_sealed=disk_sealed,
+                incoming_key_omitted=incoming_key_omitted,
+            ),
+        )
         try:
             from backend.core.llm_concurrency import set_user_limit
 
