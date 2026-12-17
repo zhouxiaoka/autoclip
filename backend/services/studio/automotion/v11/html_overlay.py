@@ -1094,9 +1094,12 @@ def render_html_to_alpha_mov(
             pass
 
     try:
+        from backend.services.studio.chromium_sandbox import install_sync_sandbox
+
         with sync_playwright() as p:
             browser = p.chromium.launch(**launch_kwargs)
             page = browser.new_page(viewport={"width": width, "height": height})
+            install_sync_sandbox(page, [html_file.parent])
             page.goto(html_file.as_uri(), wait_until="load")
             page.wait_for_timeout(120)
             for i in range(n_frames):

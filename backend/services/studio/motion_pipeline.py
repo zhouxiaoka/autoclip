@@ -408,14 +408,11 @@ def _render_kit_layer_ffv1(
             browser = p.chromium.launch(headless=True)
         except Exception:
             browser = p.chromium.launch(headless=True, channel='chrome')
+        from backend.services.studio.chromium_sandbox import install_sync_sandbox
+
         page = browser.new_page(viewport={'width': W, 'height': H}, device_scale_factor=1)
-        # Hard-block all external network egress (Zero-JS / zero-SSRF sandbox guarantee)
-        page.route(
-            '**/*',
-            lambda route: route.continue_()
-            if route.request.url.startswith(('file://', 'data:', 'about:'))
-            else route.abort(),
-        )
+        # Hard-block all external network egress and out-of-root file:// reads
+        install_sync_sandbox(page, [work_dir, html_path.parent])
         page.goto(html_path.resolve().as_uri(), wait_until='load')
         page.evaluate('() => document.fonts.ready')
 
