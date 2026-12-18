@@ -3208,5 +3208,22 @@
   "whats_new.feature2_desc": "导出 .autoclip-style 风格包，拖进窗口立刻复刻字幕与节奏",
   "whats_new.feature3_title": "后台更稳更快",
   "whats_new.feature3_desc": "本地引擎异常自动自愈恢复，长视频首次出片更稳妥",
-  "whats_new.start_creating": "开始创作"
+  "whats_new.start_creating": "开始创作",
+  "editing_style.import_pack": "导入风格包",
+  "editing_style.importing_pack": "导入中…",
+  "editing_style.export_pack": "导出风格包",
+  "style_share.open_btn": "分享同款风格",
+  "style_share.title": "分享同款剪辑风格",
+  "style_share.backdrop": "背景质感",
+  "style_share.backdrop_darkroom": "暗室",
+  "style_share.backdrop_warm_paper": "暖纸",
+  "style_share.backdrop_aurora": "极光",
+  "style_share.export_pack": "导出风格包 (.autoclip-style)",
+  "style_share.save_poster": "保存样片图",
+  "style_share.copy_code": "复制口令",
+  "style_share.copied": "已复制",
+  "style_share.copied_toast": "已复制风格口令",
+  "style_share.copy_failed": "复制失败，请稍后重试",
+  "style_share.poster_saved": "已保存样片图",
+  "style_share.imported_toast": "已导入风格包：{{id}}"
 }

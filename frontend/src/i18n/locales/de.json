@@ -3208,5 +3208,22 @@
   "whats_new.feature2_desc": ".autoclip-style-Pakete exportieren und per Drag & Drop sofort übernehmen",
   "whats_new.feature3_title": "Schnellere, stabilere Engine",
   "whats_new.feature3_desc": "Selbstheilende lokale Engine für zuverlässige erste Exporte langer Videos",
-  "whats_new.start_creating": "Loslegen"
+  "whats_new.start_creating": "Loslegen",
+  "editing_style.import_pack": "Stilpaket importieren",
+  "editing_style.importing_pack": "Wird importiert…",
+  "editing_style.export_pack": "Stilpaket exportieren",
+  "style_share.open_btn": "Stil teilen",
+  "style_share.title": "Schnittstil teilen",
+  "style_share.backdrop": "Hintergrund",
+  "style_share.backdrop_darkroom": "Dunkelkammer",
+  "style_share.backdrop_warm_paper": "Warmes Papier",
+  "style_share.backdrop_aurora": "Aurora",
+  "style_share.export_pack": "Stilpaket exportieren (.autoclip-style)",
+  "style_share.save_poster": "Vorschaubild speichern",
+  "style_share.copy_code": "Code kopieren",
+  "style_share.copied": "Kopiert",
+  "style_share.copied_toast": "Code kopiert",
+  "style_share.copy_failed": "Code konnte nicht kopiert werden",
+  "style_share.poster_saved": "Vorschaubild gespeichert",
+  "style_share.imported_toast": "Stilpaket importiert: {{id}}"
 }

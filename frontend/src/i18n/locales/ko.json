@@ -3208,5 +3208,22 @@
   "whats_new.feature2_desc": ".autoclip-style 팩을 내보내고 창에 끌어다 놓아 자막과 리듬을 그대로 복제",
   "whats_new.feature3_title": "더 빠르고 안정적인 엔진",
   "whats_new.feature3_desc": "로컬 엔진 자동 복구로 긴 영상의 첫 출력도 안정적으로 완료",
-  "whats_new.start_creating": "제작 시작하기"
+  "whats_new.start_creating": "제작 시작하기",
+  "editing_style.import_pack": "스타일 팩 가져오기",
+  "editing_style.importing_pack": "가져오는 중…",
+  "editing_style.export_pack": "스타일 팩 내보내기",
+  "style_share.open_btn": "스타일 공유",
+  "style_share.title": "편집 스타일 공유",
+  "style_share.backdrop": "배경 질감",
+  "style_share.backdrop_darkroom": "암실",
+  "style_share.backdrop_warm_paper": "웜 페이퍼",
+  "style_share.backdrop_aurora": "오로라",
+  "style_share.export_pack": "스타일 팩 내보내기 (.autoclip-style)",
+  "style_share.save_poster": "미리보기 이미지 저장",
+  "style_share.copy_code": "공유 코드 복사",
+  "style_share.copied": "복사됨",
+  "style_share.copied_toast": "공유 코드를 복사했습니다",
+  "style_share.copy_failed": "공유 코드를 복사할 수 없습니다",
+  "style_share.poster_saved": "미리보기 이미지를 저장했습니다",
+  "style_share.imported_toast": "스타일 팩을 가져왔습니다: {{id}}"
 }

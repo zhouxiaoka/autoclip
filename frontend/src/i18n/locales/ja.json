@@ -3208,5 +3208,22 @@
   "whats_new.feature2_desc": ".autoclip-style パックを書き出し、ドロップするだけで字幕とテンポを再現",
   "whats_new.feature3_title": "より速く安定したエンジン",
   "whats_new.feature3_desc": "ローカルエンジンの自動復旧で長尺動画の初回書き出しも安心",
-  "whats_new.start_creating": "制作を始める"
+  "whats_new.start_creating": "制作を始める",
+  "editing_style.import_pack": "スタイルパックを読み込む",
+  "editing_style.importing_pack": "読み込み中…",
+  "editing_style.export_pack": "スタイルパックを書き出す",
+  "style_share.open_btn": "スタイルを共有",
+  "style_share.title": "編集スタイルを共有",
+  "style_share.backdrop": "背景の質感",
+  "style_share.backdrop_darkroom": "暗室",
+  "style_share.backdrop_warm_paper": "ウォームペーパー",
+  "style_share.backdrop_aurora": "オーロラ",
+  "style_share.export_pack": "スタイルパックを書き出す (.autoclip-style)",
+  "style_share.save_poster": "サンプル画像を保存",
+  "style_share.copy_code": "共有コードをコピー",
+  "style_share.copied": "コピー済み",
+  "style_share.copied_toast": "共有コードをコピーしました",
+  "style_share.copy_failed": "共有コードをコピーできませんでした",
+  "style_share.poster_saved": "サンプル画像を保存しました",
+  "style_share.imported_toast": "スタイルパックを読み込みました：{{id}}"
 }

@@ -9,6 +9,7 @@ import EditingStyleGalleryModal from './EditingStyleGalleryModal'
 import EditingStyleRemoteCard from './EditingStyleRemoteCard'
 import EditingStyleToolbar from './EditingStyleToolbar'
 import EditingStyleVarsBar from './EditingStyleVarsBar'
+import ShareStyleStageModal from './ShareStyleStageModal'
 import TemplateCloneModal from './TemplateCloneModal'
 import { useEditingStyleCatalog } from './useEditingStyleCatalog'
 import { useEditingStyleRecommendation } from './useEditingStyleRecommendation'
@@ -239,6 +240,7 @@ export default function EditingStylePicker({
       cloneSeen={catalog.cloneSeen}
       totalCount={catalog.totalCount}
       syncing={catalog.syncing}
+      importing={catalog.importing}
       remoteCount={remote.length}
       categories={categories}
       activeCategory={activeCategory}
@@ -247,6 +249,7 @@ export default function EditingStylePicker({
         if (catalog.rowRef.current) catalog.rowRef.current.scrollLeft = 0
       }}
       onOpenClone={catalog.openCloneModal}
+      onImportPack={file => void catalog.onImportPack(file)}
       onOpenGallery={() => catalog.setGalleryOpen(true)}
       onSyncCatalog={catalog.onSyncCatalog}
     />
@@ -382,8 +385,14 @@ export default function EditingStylePicker({
         brandKit={catalog.brandKit}
         onSaveBrandKit={catalog.saveBrandKit}
         onUninstall={catalog.onUninstall}
+        onOpenShare={item => catalog.setShareItem(item)}
       />
     ) : null}
+    <ShareStyleStageModal
+      open={Boolean(catalog.shareItem)}
+      item={catalog.shareItem}
+      onClose={() => catalog.setShareItem(null)}
+    />
     {(catalog.catalogError || sourceKey) && (
       <div className="studio-style-why" aria-live="polite">
         {catalog.catalogError ? <span>{catalog.catalogError}</span> : loading ? <span className="studio-style-why-wait">{t('editing_style.analyzing')}</span> : overridden && recommendation ? <>

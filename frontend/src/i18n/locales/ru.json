@@ -3208,5 +3208,22 @@
   "whats_new.feature2_desc": "Экспортируйте пакеты .autoclip-style и перетаскивайте их для точного повторения стиля",
   "whats_new.feature3_title": "Быстрее и стабильнее",
   "whats_new.feature3_desc": "Автовосстановление локального движка для надёжного экспорта длинных видео",
-  "whats_new.start_creating": "Начать работу"
+  "whats_new.start_creating": "Начать работу",
+  "editing_style.import_pack": "Импортировать пакет стиля",
+  "editing_style.importing_pack": "Импорт…",
+  "editing_style.export_pack": "Экспортировать пакет стиля",
+  "style_share.open_btn": "Поделиться стилем",
+  "style_share.title": "Поделиться стилем монтажа",
+  "style_share.backdrop": "Фон",
+  "style_share.backdrop_darkroom": "Тёмная комната",
+  "style_share.backdrop_warm_paper": "Тёплая бумага",
+  "style_share.backdrop_aurora": "Сияние",
+  "style_share.export_pack": "Экспорт пакета (.autoclip-style)",
+  "style_share.save_poster": "Сохранить превью",
+  "style_share.copy_code": "Копировать код",
+  "style_share.copied": "Скопировано",
+  "style_share.copied_toast": "Код стиля скопирован",
+  "style_share.copy_failed": "Не удалось скопировать код",
+  "style_share.poster_saved": "Превью сохранено",
+  "style_share.imported_toast": "Пакет стиля импортирован: {{id}}"
 }
