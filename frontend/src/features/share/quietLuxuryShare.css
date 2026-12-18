@@ -475,20 +475,21 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: 12px;
+  padding-bottom: 16px;
 }
 
 .v4-optical-card {
   width: 100%;
-  max-width: 340px;
-  padding: 18px;
-  border-radius: 26px;
+  max-width: 316px;
+  padding: 14px;
+  border-radius: 22px;
   background: #ffffff;
   border: 1px solid rgba(20, 20, 19, 0.08);
   box-shadow: 0 22px 48px rgba(20, 20, 19, 0.09);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .v4-optical-card__top {
@@ -501,8 +502,9 @@
 
 .v4-optical-card__media {
   width: 100%;
-  aspect-ratio: 9 / 15;
-  border-radius: 18px;
+  aspect-ratio: 9 / 14;
+  max-height: 44vh;
+  border-radius: 16px;
   overflow: hidden;
   background: #181817;
   border: 1px solid rgba(20, 20, 19, 0.06);
@@ -520,34 +522,45 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   padding-top: 2px;
 }
 
+.v4-optical-card__foot > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+
 .v4-optical-card__title {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   color: #141413;
   line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .v4-optical-card__sub {
-  font-size: 11px;
+  font-size: 10.5px;
   color: #7a7770;
   margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .v4-optical-card__sig {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
 .v4-micro-qr {
-  width: 34px;
-  height: 34px;
-  padding: 3px;
+  width: 32px;
+  height: 32px;
+  padding: 2px;
   border-radius: 6px;
   background: #faf9f6;
   border: 1px solid rgba(20, 20, 19, 0.1);
@@ -558,9 +571,9 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  max-width: 340px;
-  padding: 10px 14px;
-  border-radius: 14px;
+  max-width: 316px;
+  padding: 8px 12px;
+  border-radius: 12px;
   background: #ffffff;
   border: 1px solid rgba(20, 20, 19, 0.08);
   font-size: 12px;

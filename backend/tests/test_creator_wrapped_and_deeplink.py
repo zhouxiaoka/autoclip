@@ -247,6 +247,11 @@ def test_share_qr_svg_local_monochrome_and_validation(client):
     assert "#141413" in svg
     assert "<rect" not in svg  # transparent background, no white fill rect
 
+    classic_res = client.get("/api/v1/studio/share/qr?template_id=classic&ref=clip_card")
+    assert classic_res.status_code == 200
+    assert classic_res.headers["content-type"].startswith("image/svg+xml")
+    assert "<svg" in classic_res.text
+
     bad_tpl = client.get("/api/v1/studio/share/qr?template_id=../evil&ref=clip_card")
     assert bad_tpl.status_code == 422
 

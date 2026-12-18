@@ -273,7 +273,7 @@ def build_creator_wrapped(
 def generate_template_qr_svg(template_id: str, ref: str = "clip_card") -> bytes:
     """Generate a pure-local monochromatic SVG QR code (#141413 on transparent bg)."""
     slug = (template_id or "").strip().lower()
-    if not is_valid_template_slug(slug):
+    if slug != "classic" and not is_valid_template_slug(slug):
         raise ValueError(f"Invalid template_id: {template_id!r}")
     norm_ref = (ref or "clip_card").strip().lower()
     if not _REF_RE.match(norm_ref):
