@@ -215,6 +215,10 @@ test('HomeStyleCurtainWall: remote tile requires explicit download button click 
     await React.act(async () => { downloadBtn.click() })
     assert.deepEqual(installCalls, ['depth_cut'], 'explicit download button triggers installRemoteTemplate')
 
+    // Record initial tile order before selection changes — order must stay frozen!
+    const orderBefore = Array.from(host.querySelectorAll('.ac-glass-stream__row--r1 > [data-style-id]'))
+      .map(el => el.getAttribute('data-style-id'))
+
     // Simulate a newer selection arriving while depth_cut is still installing
     await React.act(async () => {
       root.render(h(HomeStyleCurtainWall, {
@@ -224,6 +228,10 @@ test('HomeStyleCurtainWall: remote tile requires explicit download button click 
         onOpenAllStyles: () => {},
       }))
     })
+
+    const orderAfter = Array.from(host.querySelectorAll('.ac-glass-stream__row--r1 > [data-style-id]'))
+      .map(el => el.getAttribute('data-style-id'))
+    assert.deepEqual(orderAfter, orderBefore, 'selecting a style must not reorder or yank cards from under the cursor')
 
     // Now finish installation — must NOT overwrite split_headline_pop!
     await React.act(async () => {
@@ -364,10 +372,11 @@ test('Composer thumb-chip, Header /styles tab, App route, and 21 UI locales are 
   const header = fs.readFileSync(path.join(src, 'components/Header.tsx'), 'utf8')
   const app = fs.readFileSync(path.join(src, 'App.tsx'), 'utf8')
 
-  // Composer thumb-chip & localized name resolution
+  // Composer thumb-chip, hover preview popover, & localized name resolution
   assert.match(creativeImport, /ac-launcher-pill--style-thumb/)
   assert.match(creativeImport, /data-testid="launcher-style-thumb"/)
   assert.match(creativeImport, /data-testid="launcher-style-name"/)
+  assert.match(creativeImport, /data-testid="launcher-style-popover"/)
   assert.match(homePage, /selectedStyleMeta=\{selectedStyleMeta\}/)
   assert.match(homePage, /onOpenStyles=\{templatesOn \? \(\) => navigate\('\/styles'\) : undefined\}/)
   assert.match(homePage, /onOpenAllStyles=\{\(\) => navigate\('\/styles'\)\}/)
@@ -375,17 +384,28 @@ test('Composer thumb-chip, Header /styles tab, App route, and 21 UI locales are 
   // CodeRabbit Minor #4: previewShareStyle waits for catalogLoaded before fallback
   assert.match(homePage, /if \(!catalogLoaded\) return/)
 
-  // Top-level Header tab & /styles route
+  // Top-level Header tab, responsive CSS (no vertical text wrap), & /styles route
   assert.match(header, /data-testid="nav-styles-tab"/)
   assert.match(header, /data-testid="nav-styles-count"/)
   assert.match(header, /navigate\('\/styles'\)/)
   assert.match(app, /path="\/styles"/)
+  const headerCss = fs.readFileSync(path.join(src, 'components/Header.css'), 'utf8')
+  assert.match(headerCss, /white-space:\s*nowrap/)
+  assert.match(headerCss, /@media \(max-width:\s*900px\)/)
+  assert.match(headerCss, /@media \(max-width:\s*720px\)/)
 
-  // /styles responsive 5-6 column gallery & high-contrast white download capsule
+  // /styles responsive 5-6 column gallery & frameless Apple TV+ scrim + glass chip
   const stylesCss = fs.readFileSync(path.join(src, 'pages/StylesLibraryPage.css'), 'utf8')
   assert.match(stylesCss, /max-width:\s*1240px/)
   assert.match(stylesCss, /repeat\(auto-fill,\s*minmax\(175px,\s*1fr\)\)/)
-  assert.match(stylesCss, /\.ac-styles-card__action-main--download\s*\{[\s\S]*background:\s*rgba\(255,\s*255,\s*255,\s*0\.95\)[\s\S]*color:\s*#141413/)
+  assert.match(stylesCss, /\.ac-styles-card__scrim\s*\{[\s\S]*linear-gradient\(180deg,\s*transparent 52%/)
+  assert.match(stylesCss, /\.ac-styles-card__chip\s*\{[\s\S]*backdrop-filter:\s*blur\(18px\)/)
+
+  // Home curtain wall: minimal "风格库" heading, frozen order, frameless scrim
+  const wallTsx = fs.readFileSync(path.join(src, 'features/home/HomeStyleCurtainWall.tsx'), 'utf8')
+  assert.match(wallTsx, /initialAnchorIdRef/)
+  assert.doesNotMatch(wallTsx, /home_wall\.stream_count/)
+  assert.doesNotMatch(wallTsx, /home_wall\.stream_hint/)
 
   // All 21 locales contain every styles_lib.* key with intact placeholders
   const localesDir = path.join(src, 'i18n/locales')
@@ -396,6 +416,8 @@ test('Composer thumb-chip, Header /styles tab, App route, and 21 UI locales are 
     'styles_lib.title',
     'styles_lib.subtitle',
     'styles_lib.current_style',
+    'styles_lib.action_get',
+    'styles_lib.action_use',
     'styles_lib.download_and_use',
     'styles_lib.use_style',
     'styles_lib.share_style',

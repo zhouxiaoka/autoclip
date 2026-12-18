@@ -268,34 +268,90 @@
   opacity: 1;
 }
 
-/* Selected resting pill (hides when hover dock appears) */
-.ac-styles-card__active-pill {
+/* Apple TV+ / App Store frameless bottom scrim + single-row liquid-glass actions */
+.ac-styles-card__scrim {
   position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 10px;
-  z-index: 2;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.24);
-  backdrop-filter: blur(20px) saturate(185%);
-  -webkit-backdrop-filter: blur(20px) saturate(185%);
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.65), 0 8px 18px rgba(0, 0, 0, 0.24);
-  color: #ffffff;
-  font-size: 12px;
+  inset: 0;
+  z-index: 3;
+  padding: 0 10px 10px;
+  background: linear-gradient(180deg, transparent 52%, rgba(10, 10, 12, 0.74) 100%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.ac-styles-card__scrim.is-always,
+.ac-styles-card:hover .ac-styles-card__scrim,
+.ac-styles-card:focus-within .ac-styles-card__scrim {
+  opacity: 1;
+}
+
+.ac-styles-card__scrim-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
   font-weight: 600;
+  line-height: 26px;
+  color: #ffffff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-styles-card__scrim-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: auto;
+}
+
+.ac-styles-card__chip {
+  appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.36);
-  transition: opacity 150ms ease;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  color: #ffffff;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
 }
 
-.ac-styles-card:hover .ac-styles-card__active-pill,
-.ac-styles-card:focus-within .ac-styles-card__active-pill {
-  opacity: 0;
+.ac-styles-card__chip:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.34);
+  border-color: rgba(255, 255, 255, 0.62);
+}
+
+.ac-styles-card__chip:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.ac-styles-card__chip.is-active {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.ac-styles-card__chip--busy {
+  min-width: 28px;
+  padding: 0 7px;
   pointer-events: none;
 }
 
@@ -308,121 +364,47 @@
   flex-shrink: 0;
 }
 
-.ac-styles-card__status-pill {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 10px;
-  z-index: 4;
-  padding: 7px 12px;
-  border-radius: 999px;
-  background: rgba(20, 20, 26, 0.62);
-  backdrop-filter: blur(18px) saturate(170%);
-  -webkit-backdrop-filter: blur(18px) saturate(170%);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 600;
-  text-align: center;
+.ac-styles-card__spinner {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.8px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  animation: ac-styles-spin 700ms linear infinite;
 }
 
-/* Hover liquid-glass bottom action dock */
-.ac-styles-card__dock {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
-  z-index: 3;
-  padding: 5px;
-  border-radius: 999px;
-  background: rgba(16, 16, 20, 0.64);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  opacity: 0;
-  transform: translateY(6px);
-  pointer-events: none;
-  transition: opacity 160ms ease, transform 160ms ease;
-}
-
-.ac-styles-card:hover .ac-styles-card__dock,
-.ac-styles-card:focus-within .ac-styles-card__dock {
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
-}
-
-.ac-styles-card__action-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  appearance: none;
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  background: rgba(255, 255, 255, 0.95);
-  color: #141413;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
-  border-radius: 999px;
-  height: 30px;
-  padding: 0 11px;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  transition: background 140ms ease, transform 140ms ease;
-}
-
-.ac-styles-card__action-main--download {
-  background: rgba(255, 255, 255, 0.95);
-  color: #141413;
-}
-
-.ac-styles-card__action-main:hover:not(:disabled),
-.ac-styles-card__action-main--download:hover:not(:disabled) {
-  background: #ffffff;
-  color: #141413;
-}
-
-.ac-styles-card__action-main.is-active {
-  background: rgba(255, 255, 255, 0.22);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.32);
-}
-
-.ac-styles-card__action-main:disabled {
-  opacity: 0.6;
-  cursor: wait;
+@keyframes ac-styles-spin {
+  to { transform: rotate(360deg); }
 }
 
 .ac-styles-card__icon-btn {
   flex: 0 0 auto;
   appearance: none;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.38);
   color: #ffffff;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 140ms ease, border-color 140ms ease;
+  opacity: 0;
+  transition: opacity 150ms ease, background 140ms ease, border-color 140ms ease;
+}
+
+.ac-styles-card:hover .ac-styles-card__icon-btn,
+.ac-styles-card:focus-within .ac-styles-card__icon-btn {
+  opacity: 1;
 }
 
 .ac-styles-card__icon-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.28);
-  border-color: rgba(255, 255, 255, 0.42);
+  background: rgba(255, 255, 255, 0.34);
+  border-color: rgba(255, 255, 255, 0.6);
 }
 
 .ac-styles-card__icon-btn--danger:hover:not(:disabled) {

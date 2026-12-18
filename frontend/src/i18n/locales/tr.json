@@ -3254,5 +3254,7 @@
   "styles_lib.reset_filters": "Reset filters",
   "styles_lib.installed_toast": "Downloaded and switched to \"{{name}}\"",
   "styles_lib.uninstalled_toast": "Uninstalled \"{{name}}\"",
-  "styles_lib.uninstall_failed": "Failed to uninstall, please try again"
+  "styles_lib.uninstall_failed": "Failed to uninstall, please try again",
+  "styles_lib.action_get": "Get",
+  "styles_lib.action_use": "Use"
 }

@@ -195,103 +195,105 @@
   opacity: 1;
 }
 
-.ac-glass-tile__hover-pill {
-  position: absolute;
-  left: 7px;
-  right: 7px;
-  bottom: 7px;
-  z-index: 3;
-  padding: 5px 9px;
-  border-radius: 999px;
-  background: rgba(20, 20, 24, 0.42);
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  color: #ffffff;
-  opacity: 0;
-  transform: translateY(4px);
-  transition: opacity 160ms ease, transform 160ms ease;
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.ac-glass-tile:hover .ac-glass-tile__hover-pill,
-.ac-glass-tile:focus-visible .ac-glass-tile__hover-pill {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-/* Remote uninstalled tile: completely clean at rest; subtle glass download dock appears on hover/focus */
+/* Apple TV+ / App Store frameless bottom gradient scrim + single-row action */
 .ac-glass-tile--remote {
   cursor: default;
 }
 
-.ac-glass-tile__remote-dock {
+.ac-glass-scrim {
   position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: 6px;
+  inset: 0;
   z-index: 3;
-  padding: 6px 7px;
-  border-radius: 12px;
-  background: rgba(18, 18, 22, 0.52);
-  backdrop-filter: blur(18px) saturate(175%);
-  -webkit-backdrop-filter: blur(18px) saturate(175%);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+  padding: 0 9px 9px;
+  background: linear-gradient(180deg, transparent 52%, rgba(10, 10, 12, 0.74) 100%);
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 5px;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
   opacity: 0;
-  transform: translateY(6px);
   pointer-events: none;
-  transition: opacity 160ms ease, transform 160ms ease;
+  transition: opacity 160ms ease;
 }
 
-.ac-glass-tile--remote:hover .ac-glass-tile__remote-dock,
-.ac-glass-tile--remote:focus-within .ac-glass-tile__remote-dock {
+.ac-glass-scrim--always,
+.ac-glass-tile:hover .ac-glass-scrim,
+.ac-glass-tile:focus-within .ac-glass-scrim,
+.ac-glass-tile-wrap:hover .ac-glass-scrim {
   opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
 }
 
-.ac-glass-tile__remote-name {
-  font-size: 11px;
+.ac-glass-scrim__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.95);
-  text-align: center;
+  line-height: 24px;
+  color: #ffffff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  text-align: left;
 }
 
-.ac-glass-tile__download-btn {
+.ac-glass-chip {
+  flex: 0 0 auto;
   appearance: none;
-  border: 1px solid rgba(255, 255, 255, 0.36);
-  background: rgba(255, 255, 255, 0.92);
-  color: #141413;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
   border-radius: 999px;
-  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  color: #ffffff;
+  font: inherit;
   font-size: 11px;
   font-weight: 600;
-  line-height: 1.25;
-  cursor: pointer;
+  line-height: 1;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
   white-space: nowrap;
-  transition: background 140ms ease, transform 140ms ease;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
 }
 
-.ac-glass-tile__download-btn:hover:not(:disabled) {
-  background: #ffffff;
-  transform: scale(1.02);
+.ac-glass-chip:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.34);
+  border-color: rgba(255, 255, 255, 0.62);
 }
 
-.ac-glass-tile__download-btn:disabled {
-  opacity: 0.6;
+.ac-glass-chip:disabled {
+  opacity: 0.65;
   cursor: wait;
+}
+
+.ac-glass-chip--active {
+  background: rgba(255, 255, 255, 0.24);
+  pointer-events: none;
+}
+
+.ac-glass-chip--busy {
+  min-width: 28px;
+  padding: 0 7px;
+  pointer-events: none;
+}
+
+.ac-glass-spinner {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.8px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  animation: ac-glass-spin 700ms linear infinite;
+}
+
+@keyframes ac-glass-spin {
+  to { transform: rotate(360deg); }
 }
 
 /* =========================================================================

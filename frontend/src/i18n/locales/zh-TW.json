@@ -3254,5 +3254,7 @@
   "styles_lib.reset_filters": "重設篩選",
   "styles_lib.installed_toast": "已下載並切換為「{{name}}」",
   "styles_lib.uninstalled_toast": "已解除安裝「{{name}}」",
-  "styles_lib.uninstall_failed": "解除安裝失敗，請稍後再試"
+  "styles_lib.uninstall_failed": "解除安裝失敗，請稍後再試",
+  "styles_lib.action_get": "取得",
+  "styles_lib.action_use": "使用"
 }

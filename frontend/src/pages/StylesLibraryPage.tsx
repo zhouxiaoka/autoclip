@@ -374,95 +374,87 @@ export default function StylesLibraryPage() {
                       aria-hidden="true"
                     />
 
-                    {isInstalling ? (
-                      <div className="ac-styles-card__status-pill" data-testid="styles-lib-installing-badge">
-                        {t('editing_style.installing')}
-                      </div>
-                    ) : (
-                      <>
-                        {isSelected && (
-                          <div className="ac-styles-card__active-pill" data-testid="styles-lib-active-badge">
-                            <span className="ac-styles-card__active-dot" aria-hidden="true" />
-                            <span>{t('home_wall.active_badge')}</span>
-                          </div>
-                        )}
-
-                        <div className="ac-styles-card__dock">
-                          {item.installed ? (
-                            <>
-                              <button
-                                type="button"
-                                className={`ac-styles-card__action-main${isSelected ? ' is-active' : ''}`}
-                                data-testid="styles-lib-use-btn"
-                                data-style-id={item.id}
-                                onClick={event => {
-                                  event.stopPropagation()
-                                  selectTemplate(item.id)
-                                }}
-                              >
-                                {isSelected ? (
-                                  <>
-                                    <span className="ac-styles-card__active-dot" aria-hidden="true" />
-                                    <span>{t('home_wall.active_badge')}</span>
-                                  </>
-                                ) : (
-                                  t('styles_lib.use_style')
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                className="ac-styles-card__icon-btn"
-                                aria-label={t('styles_lib.share_style')}
-                                title={t('styles_lib.share_style')}
-                                data-testid="styles-lib-share-btn"
-                                data-style-id={item.id}
-                                onClick={event => {
-                                  event.stopPropagation()
-                                  setShareItem(item)
-                                }}
-                              >
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                  <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-                                  <polyline points="16 6 12 2 8 6" />
-                                  <line x1="12" y1="2" x2="12" y2="15" />
-                                </svg>
-                              </button>
-                              {item.removable && (
-                                <button
-                                  type="button"
-                                  className="ac-styles-card__icon-btn ac-styles-card__icon-btn--danger"
-                                  aria-label={t('styles_lib.uninstall_style')}
-                                  title={t('styles_lib.uninstall_style')}
-                                  disabled={isUninstalling}
-                                  data-testid="styles-lib-uninstall-btn"
-                                  data-style-id={item.id}
-                                  onClick={event => {
-                                    event.stopPropagation()
-                                    void handleUninstall(item)
-                                  }}
-                                >
-                                  <Icon.Trash size={14} />
-                                </button>
-                              )}
-                            </>
-                          ) : (
+                    <div className={`ac-styles-card__scrim${isSelected || isInstalling ? ' is-always' : ''}`}>
+                      <span className="ac-styles-card__scrim-name" title={name}>{name}</span>
+                      <div className="ac-styles-card__scrim-actions">
+                        {isInstalling ? (
+                          <span className="ac-styles-card__chip ac-styles-card__chip--busy" data-testid="styles-lib-installing-badge">
+                            <span className="ac-styles-card__spinner" aria-hidden="true" />
+                          </span>
+                        ) : item.installed ? (
+                          <>
                             <button
                               type="button"
-                              className="ac-styles-card__action-main ac-styles-card__action-main--download"
-                              data-testid="styles-lib-download-btn"
+                              className={`ac-styles-card__chip${isSelected ? ' is-active' : ''}`}
+                              data-testid={isSelected ? 'styles-lib-active-badge' : 'styles-lib-use-btn'}
                               data-style-id={item.id}
-                              disabled={Boolean(installingId)}
                               onClick={event => {
                                 event.stopPropagation()
-                                void handleExplicitDownload(item)
+                                selectTemplate(item.id)
                               }}
                             >
-                              ↓ {t('styles_lib.download_and_use')}
+                              {isSelected ? (
+                                <>
+                                  <span className="ac-styles-card__active-dot" aria-hidden="true" />
+                                  <span>{t('home_wall.active_badge')}</span>
+                                </>
+                              ) : (
+                                t('styles_lib.action_use')
+                              )}
                             </button>
-                          )}
-                        </div>
-                      </>
-                    )}
+                            <button
+                              type="button"
+                              className="ac-styles-card__icon-btn"
+                              aria-label={t('styles_lib.share_style')}
+                              title={t('styles_lib.share_style')}
+                              data-testid="styles-lib-share-btn"
+                              data-style-id={item.id}
+                              onClick={event => {
+                                event.stopPropagation()
+                                setShareItem(item)
+                              }}
+                            >
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                                <polyline points="16 6 12 2 8 6" />
+                                <line x1="12" y1="2" x2="12" y2="15" />
+                              </svg>
+                            </button>
+                            {item.removable && (
+                              <button
+                                type="button"
+                                className="ac-styles-card__icon-btn ac-styles-card__icon-btn--danger"
+                                aria-label={t('styles_lib.uninstall_style')}
+                                title={t('styles_lib.uninstall_style')}
+                                disabled={isUninstalling}
+                                data-testid="styles-lib-uninstall-btn"
+                                data-style-id={item.id}
+                                onClick={event => {
+                                  event.stopPropagation()
+                                  void handleUninstall(item)
+                                }}
+                              >
+                                <Icon.Trash size={13} />
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="ac-styles-card__chip"
+                            data-testid="styles-lib-download-btn"
+                            data-style-id={item.id}
+                            disabled={Boolean(installingId)}
+                            onClick={event => {
+                              event.stopPropagation()
+                              void handleExplicitDownload(item)
+                            }}
+                          >
+                            ↓ {t('styles_lib.action_get')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
 
                   <div className="ac-styles-card__meta">

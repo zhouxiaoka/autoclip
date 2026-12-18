@@ -206,6 +206,7 @@ export type SelectedStyleMeta = {
   id: string
   name: string
   poster: string | null
+  previewUrl?: string | null
 }
 
 export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange, openStyleRequest = 0, selectedStyleMeta = null, onOpenStyles }: {
@@ -876,6 +877,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const [remoteQueue, setRemoteQueue] = useState<DurableImportQueue | null>(null)
   const [remoteQueueRevision, setRemoteQueueRevision] = useState(0)
   const [styleOpen, setStyleOpen] = useState(false)
+  const [styleHoverOpen, setStyleHoverOpen] = useState(false)
   const lastStyleRequest = useRef(openStyleRequest)
   const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
   const portraitChosen = !explicitNonPortrait && (options.aspect === 'portrait' || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)))
@@ -1540,37 +1542,78 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           </button>
 
           {portraitChosen && (
-            <button
-              type="button"
-              className={`ac-launcher-pill${matchedStyleMeta ? ' ac-launcher-pill--style-thumb' : ''}`}
-              data-testid="launcher-style-pill"
-              aria-haspopup={onOpenStyles ? undefined : 'dialog'}
-              aria-expanded={onOpenStyles ? undefined : styleOpen}
-              disabled={busy}
-              onClick={() => (onOpenStyles ? onOpenStyles() : setStyleOpen(true))}
+            <span
+              className="ac-launcher-style-wrap"
+              onMouseEnter={() => { if (matchedStyleMeta) setStyleHoverOpen(true) }}
+              onMouseLeave={() => setStyleHoverOpen(false)}
+              onFocus={() => { if (matchedStyleMeta) setStyleHoverOpen(true) }}
+              onBlur={event => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setStyleHoverOpen(false)
+                }
+              }}
             >
-              {matchedStyleMeta ? (
-                <>
-                  {matchedStyleMeta.poster && (
+              <button
+                type="button"
+                className={`ac-launcher-pill${matchedStyleMeta ? ' ac-launcher-pill--style-thumb' : ''}`}
+                data-testid="launcher-style-pill"
+                aria-haspopup={onOpenStyles ? undefined : 'dialog'}
+                aria-expanded={onOpenStyles ? undefined : styleOpen}
+                disabled={busy}
+                onClick={() => (onOpenStyles ? onOpenStyles() : setStyleOpen(true))}
+              >
+                {matchedStyleMeta ? (
+                  <>
+                    {matchedStyleMeta.poster && (
+                      <img
+                        className="ac-launcher-style-thumb"
+                        src={matchedStyleMeta.poster}
+                        alt=""
+                        aria-hidden="true"
+                        draggable={false}
+                        data-testid="launcher-style-thumb"
+                      />
+                    )}
+                    <span className="ac-launcher-style-copy">
+                      <span className="ac-launcher-style-kicker">{t('styles_lib.current_style')}</span>
+                      <strong className="ac-launcher-style-name" data-testid="launcher-style-name">{resolvedStyleName}</strong>
+                    </span>
+                  </>
+                ) : (
+                  <span>{stylePillText}</span>
+                )}
+                <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
+              </button>
+              {matchedStyleMeta && matchedStyleMeta.poster && (
+                <div
+                  className={`ac-launcher-style-popover${styleHoverOpen ? ' is-open' : ''}`}
+                  data-testid="launcher-style-popover"
+                  aria-hidden="true"
+                >
+                  <div className="ac-launcher-style-popover-media">
                     <img
-                      className="ac-launcher-style-thumb"
+                      className="ac-launcher-style-popover-poster"
                       src={matchedStyleMeta.poster}
                       alt=""
-                      aria-hidden="true"
                       draggable={false}
-                      data-testid="launcher-style-thumb"
                     />
-                  )}
-                  <span className="ac-launcher-style-copy">
-                    <span className="ac-launcher-style-kicker">{t('styles_lib.current_style')}</span>
-                    <strong className="ac-launcher-style-name" data-testid="launcher-style-name">{resolvedStyleName}</strong>
-                  </span>
-                </>
-              ) : (
-                <span>{stylePillText}</span>
+                    {styleHoverOpen && matchedStyleMeta.previewUrl && (
+                      <video
+                        className="ac-launcher-style-popover-video"
+                        src={matchedStyleMeta.previewUrl}
+                        muted
+                        loop
+                        playsInline
+                        autoPlay
+                      />
+                    )}
+                    <div className="ac-launcher-style-popover-scrim">
+                      <span className="ac-launcher-style-popover-name">{resolvedStyleName}</span>
+                    </div>
+                  </div>
+                </div>
               )}
-              <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
-            </button>
+            </span>
           )}
 
           {(rangeDurationSec != null && rangeDurationSec > 0 || activeRange !== null) && (

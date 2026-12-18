@@ -38,7 +38,7 @@ import ShareStyleStageModal from '../features/studio/ShareStyleStageModal'
 import { chosenTemplate } from '../features/studio/editingStyle'
 import { resolveTemplateDisplayName } from '../features/studio/editingStyleCatalogUtils'
 import { posterForTemplate } from '../features/studio/editingStyleMedia'
-import { importTemplateArchive, useTemplateCatalog, type TemplateCatalogItem } from '../features/studio/templateCatalogClient'
+import { importTemplateArchive, resolveTemplateAssetUrl, useTemplateCatalog, type TemplateCatalogItem } from '../features/studio/templateCatalogClient'
 import { readRememberedTemplate, writeRememberedTemplate } from '../features/studio/templateMemory'
 import { useFlag } from '../analytics/flags'
 import { getAppVersion } from '../desktop/updater'
@@ -80,6 +80,7 @@ export default function HomePage() {
       id: match.id,
       name: resolveTemplateDisplayName(match, locale, match.id),
       poster: posterForTemplate(match.id, match),
+      previewUrl: resolveTemplateAssetUrl(match.preview_mp4_url || match.preview_webm_url),
     }
   }, [templatesOn, allTemplates, activeTemplateId, locale])
   const [previewShareItem, setPreviewShareItem] = useState<TemplateCatalogItem | null>(null)

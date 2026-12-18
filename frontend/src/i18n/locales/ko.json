@@ -3254,5 +3254,7 @@
   "styles_lib.reset_filters": "필터 초기화",
   "styles_lib.installed_toast": "\"{{name}}\" 다운로드 및 적용 완료",
   "styles_lib.uninstalled_toast": "\"{{name}}\" 제거 완료",
-  "styles_lib.uninstall_failed": "제거에 실패했습니다. 다시 시도해 주세요"
+  "styles_lib.uninstall_failed": "제거에 실패했습니다. 다시 시도해 주세요",
+  "styles_lib.action_get": "받기",
+  "styles_lib.action_use": "사용"
 }

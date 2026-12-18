@@ -96,6 +96,7 @@ export default function HomeStyleCurtainWall({
   const selectionSeqRef = useRef(0)
   const pendingFocusIdRef = useRef<string | null>(null)
   const selected = chosenTemplate(selectedId)
+  const initialAnchorIdRef = useRef(selected)
   const lastSelectedRef = useRef(selected)
 
   useEffect(() => {
@@ -117,7 +118,12 @@ export default function HomeStyleCurtainWall({
     [items, selected],
   )
 
-  const { row1, row2 } = useMemo(() => buildDualRows(items, selected), [items, selected])
+  // Freeze visual row ordering for the session so selecting or finishing a download
+  // NEVER yanks the card out from under the user's cursor.
+  const { row1, row2 } = useMemo(
+    () => buildDualRows(items, initialAnchorIdRef.current),
+    [items],
+  )
 
   const reducedMotion = useMemo(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
@@ -183,10 +189,10 @@ export default function HomeStyleCurtainWall({
     }
   }
 
-  const renderTile = (entry: RowTileEntry, rowTag: 'r1' | 'r2', isDuplicate: boolean) => {
+  const renderTile = (entry: RowTileEntry, isDuplicate: boolean) => {
     const { item, stableKey, isPrimaryOccurrence } = entry
     const key = isDuplicate ? `${stableKey}::dup` : stableKey
-    const isSelected = !isDuplicate && rowTag === 'r1' && isPrimaryOccurrence && item.id === selected
+    const isSelected = !isDuplicate && isPrimaryOccurrence && item.installed && item.id === selected
     const isInstalling = installingId === item.id
     const poster = posterForTemplate(item.id, item)
     const name = displayName(item)
@@ -220,9 +226,9 @@ export default function HomeStyleCurtainWall({
               preload="none"
               aria-hidden="true"
             />
-            <span className="ac-glass-pill" data-testid="style-wall-active-badge">
-              <span className="ac-glass-pill__name" title={name}>{name}</span>
-              <span className="ac-glass-pill__state">
+            <span className="ac-glass-scrim ac-glass-scrim--always" data-testid="style-wall-active-badge">
+              <span className="ac-glass-scrim__name" title={name}>{name}</span>
+              <span className="ac-glass-chip ac-glass-chip--active">
                 <span className="ac-glass-pill__dot" aria-hidden="true" />
                 {t('home_wall.active_badge')}
               </span>
@@ -260,16 +266,16 @@ export default function HomeStyleCurtainWall({
             preload="none"
             aria-hidden="true"
           />
-          {isInstalling ? (
-            <span className="ac-glass-pill ac-glass-pill--installing" data-testid="style-wall-installing-badge">
-              <span className="ac-glass-pill__name">{t('editing_style.installing')}</span>
-            </span>
-          ) : (
-            <div className="ac-glass-tile__remote-dock">
-              <span className="ac-glass-tile__remote-name" title={name}>{name}</span>
+          <div className={`ac-glass-scrim${isInstalling ? ' ac-glass-scrim--always' : ''}`}>
+            <span className="ac-glass-scrim__name" title={name}>{name}</span>
+            {isInstalling ? (
+              <span className="ac-glass-chip ac-glass-chip--busy" data-testid="style-wall-installing-badge">
+                <span className="ac-glass-spinner" aria-hidden="true" />
+              </span>
+            ) : (
               <button
                 type="button"
-                className="ac-glass-tile__download-btn"
+                className="ac-glass-chip"
                 data-testid="style-wall-download-btn"
                 data-style-id={item.id}
                 tabIndex={isDuplicate ? -1 : 0}
@@ -279,10 +285,10 @@ export default function HomeStyleCurtainWall({
                   void handleExplicitDownload(item)
                 }}
               >
-                ↓ {t('styles_lib.download_and_use')}
+                ↓ {t('styles_lib.action_get')}
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )
     }
@@ -316,8 +322,9 @@ export default function HomeStyleCurtainWall({
           preload="none"
           aria-hidden="true"
         />
-        <span className="ac-glass-tile__hover-pill">
-          <span className="ac-glass-pill__name" title={name}>{name}</span>
+        <span className="ac-glass-scrim">
+          <span className="ac-glass-scrim__name" title={name}>{name}</span>
+          <span className="ac-glass-chip">{t('styles_lib.action_use')}</span>
         </span>
       </button>
     )
@@ -326,13 +333,12 @@ export default function HomeStyleCurtainWall({
   return (
     <section
       className="ac-glass-stream"
-      aria-label={t('home_wall.title')}
+      aria-label={t('styles_lib.title')}
       data-testid="home-style-curtain-wall"
     >
       <div className="ac-glass-stream__bar">
         <div className="ac-glass-stream__label">
-          <strong>{t('home_wall.stream_count', { count: items.length })}</strong>
-          <span>{t('home_wall.stream_hint')}</span>
+          <strong>{t('styles_lib.title')}</strong>
         </div>
         <div className="ac-glass-stream__links">
           {selectedItem && onShareCurrent && (
@@ -368,17 +374,17 @@ export default function HomeStyleCurtainWall({
         </div>
       </div>
 
-      <div className="ac-glass-stream__stage" role="listbox" aria-label={t('home_wall.title')}>
+      <div className="ac-glass-stream__stage" role="listbox" aria-label={t('styles_lib.title')}>
         <div className="ac-glass-stream__lane">
           <div className="ac-glass-stream__row ac-glass-stream__row--r1">
-            {row1.map(entry => renderTile(entry, 'r1', false))}
-            {row1.map(entry => renderTile(entry, 'r1', true))}
+            {row1.map(entry => renderTile(entry, false))}
+            {row1.map(entry => renderTile(entry, true))}
           </div>
         </div>
         <div className="ac-glass-stream__lane">
           <div className="ac-glass-stream__row ac-glass-stream__row--r2">
-            {row2.map(entry => renderTile(entry, 'r2', false))}
-            {row2.map(entry => renderTile(entry, 'r2', true))}
+            {row2.map(entry => renderTile(entry, false))}
+            {row2.map(entry => renderTile(entry, true))}
           </div>
         </div>
       </div>

@@ -1,0 +1,155 @@
+/* Responsive Calm Premium Header — zero vertical text wrapping at any width */
+
+.ac-header {
+  padding: 0 clamp(14px, 3.6vw, 56px) !important;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 64px;
+  height: auto !important;
+  line-height: normal !important;
+  overflow: visible;
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  background: color-mix(in srgb, var(--ac-bg) 78%, transparent) !important;
+  border-bottom: 1px solid var(--ac-line-2);
+}
+
+.ac-header-brand {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.ac-header-wordmark {
+  font-family: var(--ac-font-serif);
+  font-size: 26px;
+  color: var(--ac-ink);
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+.ac-header-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--ac-sel, #EFEDE9);
+  padding: 3px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.ac-header-nav-btn {
+  border: 0;
+  background: transparent;
+  color: var(--ac-sub);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 6px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 140ms ease;
+}
+
+.ac-header-nav-btn.is-active {
+  background: var(--ac-card);
+  color: var(--ac-ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.ac-header-nav-count {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ac-ink) 7%, transparent);
+  color: var(--ac-muted);
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ac-header-nav-btn.is-active .ac-header-nav-count {
+  background: color-mix(in srgb, var(--ac-ink) 10%, transparent);
+  color: var(--ac-ink);
+}
+
+.ac-header .ac-header-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ac-header .ac-header-permanent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Medium-narrow (721px–900px): tighten spacing & hide count badge to prevent crowding */
+@media (max-width: 900px) {
+  .ac-header {
+    padding: 0 16px !important;
+    gap: 12px;
+  }
+
+  .ac-header-wordmark {
+    font-size: 22px;
+  }
+
+  .ac-header-nav-btn {
+    padding: 6px 10px;
+    font-size: 12.5px;
+  }
+
+  .ac-header-nav-count {
+    display: none;
+  }
+}
+
+/* Narrow (<= 720px): clean 2-row layout — Row 1: Brand + Tools, Row 2: Primary Nav */
+@media (max-width: 720px) {
+  .ac-header {
+    flex-wrap: wrap;
+    padding: 10px 14px !important;
+    row-gap: 8px;
+    column-gap: 10px;
+  }
+
+  .ac-header-brand {
+    order: 1;
+  }
+
+  .ac-header .ac-header-actions {
+    order: 2;
+  }
+
+  .ac-header-nav {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: center;
+  }
+
+  .ac-header-settings-btn {
+    width: 36px !important;
+    padding: 0 !important;
+    justify-content: center;
+  }
+
+  .ac-header-settings-label {
+    display: none;
+  }
+}

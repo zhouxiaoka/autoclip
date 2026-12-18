@@ -3254,5 +3254,7 @@
   "styles_lib.reset_filters": "フィルターをリセット",
   "styles_lib.installed_toast": "「{{name}}」をダウンロードして適用しました",
   "styles_lib.uninstalled_toast": "「{{name}}」を削除しました",
-  "styles_lib.uninstall_failed": "削除に失敗しました。もう一度お試しください"
+  "styles_lib.uninstall_failed": "削除に失敗しました。もう一度お試しください",
+  "styles_lib.action_get": "入手",
+  "styles_lib.action_use": "使用"
 }
