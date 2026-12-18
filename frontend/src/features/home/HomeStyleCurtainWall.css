@@ -200,12 +200,31 @@
   cursor: default;
 }
 
+/* Hover-only top-right glass action capsule (4 corners stay 100% clean at rest) */
+.ac-glass-top-action {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  opacity: 0;
+  transform: translateY(-2px);
+  pointer-events: none;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.ac-glass-top-action.is-always,
+.ac-glass-tile:hover .ac-glass-top-action,
+.ac-glass-tile:focus-within .ac-glass-top-action {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 .ac-glass-scrim {
   position: absolute;
   inset: 0;
   z-index: 3;
-  padding: 0 9px 9px;
-  background: linear-gradient(180deg, transparent 52%, rgba(10, 10, 12, 0.74) 100%);
+  padding: 0 10px 9px;
+  background: linear-gradient(180deg, transparent 54%, rgba(10, 10, 12, 0.74) 100%);
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -225,11 +244,11 @@
 .ac-glass-scrim__name {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
-  line-height: 24px;
+  line-height: 22px;
   color: #ffffff;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.58);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -268,16 +268,16 @@
   opacity: 1;
 }
 
-/* Apple TV+ / App Store frameless bottom scrim + single-row liquid-glass actions */
+/* Apple TV+ / App Store frameless bottom scrim + clean action capsules (name sits below card) */
 .ac-styles-card__scrim {
   position: absolute;
   inset: 0;
   z-index: 3;
   padding: 0 10px 10px;
-  background: linear-gradient(180deg, transparent 52%, rgba(10, 10, 12, 0.74) 100%);
+  background: linear-gradient(180deg, transparent 52%, rgba(10, 10, 12, 0.72) 100%);
   display: flex;
   align-items: flex-end;
-  justify-content: space-between;
+  justify-content: center;
   gap: 6px;
   opacity: 0;
   pointer-events: none;

@@ -266,8 +266,7 @@ export default function HomeStyleCurtainWall({
             preload="none"
             aria-hidden="true"
           />
-          <div className={`ac-glass-scrim${isInstalling ? ' ac-glass-scrim--always' : ''}`}>
-            <span className="ac-glass-scrim__name" title={name}>{name}</span>
+          <div className={`ac-glass-top-action${isInstalling ? ' is-always' : ''}`}>
             {isInstalling ? (
               <span className="ac-glass-chip ac-glass-chip--busy" data-testid="style-wall-installing-badge">
                 <span className="ac-glass-spinner" aria-hidden="true" />
@@ -288,6 +287,9 @@ export default function HomeStyleCurtainWall({
                 ↓ {t('styles_lib.action_get')}
               </button>
             )}
+          </div>
+          <div className={`ac-glass-scrim${isInstalling ? ' ac-glass-scrim--always' : ''}`}>
+            <span className="ac-glass-scrim__name" title={name}>{name}</span>
           </div>
         </div>
       )
@@ -322,9 +324,11 @@ export default function HomeStyleCurtainWall({
           preload="none"
           aria-hidden="true"
         />
+        <span className="ac-glass-top-action">
+          <span className="ac-glass-chip">{t('styles_lib.action_use')}</span>
+        </span>
         <span className="ac-glass-scrim">
           <span className="ac-glass-scrim__name" title={name}>{name}</span>
-          <span className="ac-glass-chip">{t('styles_lib.action_use')}</span>
         </span>
       </button>
     )

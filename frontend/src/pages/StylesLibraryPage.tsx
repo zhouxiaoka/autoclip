@@ -375,7 +375,6 @@ export default function StylesLibraryPage() {
                     />
 
                     <div className={`ac-styles-card__scrim${isSelected || isInstalling ? ' is-always' : ''}`}>
-                      <span className="ac-styles-card__scrim-name" title={name}>{name}</span>
                       <div className="ac-styles-card__scrim-actions">
                         {isInstalling ? (
                           <span className="ac-styles-card__chip ac-styles-card__chip--busy" data-testid="styles-lib-installing-badge">
