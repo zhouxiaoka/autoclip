@@ -375,7 +375,7 @@ export default function StudioResults({ project, onReload }: { project: Project;
   }
   const canRemake = loaded && workspace.analysis?.status !== 'awaiting_confirmation'
     && (automatic ? genDone : (managed && (!hideLegacy || variants.length > 0)))
-  const screeningClips: ScreeningClipItem[] = variants
+  const variantScreeningClips: ScreeningClipItem[] = variants
     .filter(v => v.status === 'completed' && v.render_job_id)
     .map((v, idx) => {
       const draft = variantDraft(v.draft_id)
@@ -393,12 +393,36 @@ export default function StudioResults({ project, onReload }: { project: Project;
         startSec,
         endSec,
         durationSec,
-        templateId: draft?.packaging?.template || workspace.generation?.recommended_template || 'clean_editorial',
+        templateId: draft?.packaging?.template || workspace.generation?.recommended_template || 'editorial',
         strategyId: v.strategy_id,
         draftId: v.draft_id,
         recommended: idx === 0,
       }
     })
+  const screeningClips: ScreeningClipItem[] = variantScreeningClips.length > 0
+    ? variantScreeningClips
+    : (workspace.jobs || [])
+        .filter(job => job.status === 'completed' && job.job_id)
+        .map((job, idx) => {
+          const draft = variantDraft(job.draft_id)
+          const scenes = draft?.scenes || []
+          const startSec = scenes.length > 0 ? scenes[0].start : 0
+          const endSec = scenes.length > 0 ? scenes[scenes.length - 1].end : startSec + (job.result?.duration || 0)
+          const durationSec = job.result?.duration || Math.max(0, endSec - startSec)
+          return {
+            id: job.job_id,
+            index: idx + 1,
+            title: job.post?.title || job.title || draft?.title || project.name,
+            videoUrl: typeof studioApi?.video === 'function' ? studioApi.video(project.id, job.job_id) : '',
+            coverUrl: typeof exportPoster === 'function' ? exportPoster(project.id, job) : undefined,
+            startSec,
+            endSec,
+            durationSec,
+            templateId: job.html_template || job.requested_template || draft?.packaging?.template || workspace.generation?.recommended_template || 'editorial',
+            draftId: job.draft_id,
+            recommended: idx === 0,
+          }
+        })
   return <div className="studio-results">
     <FailureHint active={liveFailure} project={project} />
     {doneNote && <p className="studio-done-note ac-results-mist" role="status">{t(noticeCopy(doneNote))}</p>}

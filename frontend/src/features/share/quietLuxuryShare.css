@@ -748,9 +748,14 @@
   border-radius: 10px;
   overflow: hidden;
   border: 1px solid rgba(20, 20, 19, 0.12);
-  background: #242422;
+  background: rgba(20, 20, 19, 0.06);
   padding: 0;
   cursor: pointer;
+}
+
+.v4-share-dialog--obsidian .v4-dna-thumb {
+  border-color: rgba(250, 249, 246, 0.14);
+  background: rgba(250, 249, 246, 0.08);
 }
 
 .v4-dna-thumb img {
