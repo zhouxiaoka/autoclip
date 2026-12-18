@@ -42,7 +42,7 @@ meta:
   tags: [knowledge, minimal, productivity, interview, viral]
   category: knowledge
   order: 46
-  package_version: "1.0.0"
+  package_version: "1.1.0"
   author: AutoClip
   preview_layout: crop
 variables:

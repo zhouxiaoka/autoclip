@@ -1,0 +1,48 @@
+id: opal
+version: 2
+name: {zh: "流光展台", en: "Opal"}
+fit:
+  formats: {product_review: 1.0, vlog: 0.75}
+  needs_face: false
+canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
+base:
+  framing: full_face
+  face_y: 0.36
+  head_zone: [230, 1110]
+  zoom:
+    mode: creep
+    creep: 0.0
+  transitions: {broll: none, max: 0}
+  grade: "eq=contrast=1.02:saturation=1.0"
+  picture_layout: crop
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 114, alt_top: 114}
+    subtitle: {top: 1300, max_rows: 2}
+  safe_area: xiaohongshu
+  limits: {emphasis_gap_s: 3.0}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, speakers]
+audio: {bgm: none}
+cover: {layout: street_9x16, from_overlay: true}
+caption_layout:
+  font_px: 33
+  inset_px: 124
+  source_limit: 38
+  paging_mode: phrase
+  bilingual_align: synced
+  strip_speaker_prefix: true
+  en_key_propagates: false
+  burn_cover_title: true
+  keep_punctuation: true
+meta:
+  desc: {zh: "全幅产品特写，珠光弧面标题和双语说明让出产品中心", en: "Full-frame product details with a pearlescent title and two-track captions"}
+  tags: [product, fashion, beauty]
+  category: general
+  order: 38
+  package_version: "1.1.0"
+  author: AutoClip
+  preview_layout: crop
+qa: {}

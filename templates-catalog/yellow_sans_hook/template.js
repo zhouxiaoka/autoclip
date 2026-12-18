@@ -37,6 +37,10 @@
       var p = easeOutQuint(mAge / 0.24);
       var csz = Math.round(68 * fScale);
       var lines = wrapLines(raw, 880, csz, 700, SANS, 2);
+      lines.forEach(function (line) {
+        var w = measureW(line, csz, 700, SANS);
+        if (w > 860) csz = Math.floor(csz * 860 / w);
+      });
       var y0 = lines.length === 1 ? 1405 : 1365;
       svg += '<g transform="translate(' + ((1 - p) * -28).toFixed(1) + ',0)" opacity="' + p.toFixed(2) + '" filter="url(#sh)">';
       for (var i = 0; i < lines.length; i++) {

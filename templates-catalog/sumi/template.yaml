@@ -1,0 +1,48 @@
+id: sumi
+version: 2
+name: {zh: "山水留白", en: "Sumi"}
+fit:
+  formats: {vlog: 1.0, live_replay: 0.5}
+  needs_face: false
+canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
+base:
+  framing: full_face
+  face_y: 0.36
+  head_zone: [240, 1200]
+  zoom:
+    mode: creep
+    creep: 0.0
+  transitions: {broll: none, max: 0}
+  grade: "eq=contrast=1.06:saturation=0.76"
+  picture_layout: crop
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 180, alt_top: 180}
+    subtitle: {top: 1310, max_rows: 2}
+  safe_area: tiktok
+  limits: {emphasis_gap_s: 2.5}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, speakers]
+audio: {bgm: none}
+cover: {layout: street_9x16, from_overlay: true}
+caption_layout:
+  font_px: 56
+  inset_px: 96
+  source_limit: 38
+  paging_mode: phrase
+  bilingual_align: synced
+  strip_speaker_prefix: true
+  en_key_propagates: false
+  burn_cover_title: true
+  keep_punctuation: true
+meta:
+  desc: {zh: "朱日与水墨山脊拉开竖屏山水序幕，字幕随墨色浮现", en: "Vermilion sun and ink ridges framing a portrait landscape with serif captions"}
+  tags: [nature, landscape, travel]
+  category: general
+  order: 45
+  package_version: "1.0.0"
+  author: AutoClip
+  preview_layout: crop
+qa: {}

@@ -16,8 +16,8 @@
     var moment = window.ACTemplate ? window.ACTemplate.momentAt(state, t) : null;
     var raw = cueText(moment, lang);
 
-    var mStart = (moment && moment.start) || 0;
-    var mEnd = (moment && moment.end) || (mStart + 2.0);
+    var mStart = K.momentStart(moment);
+    var mEnd = K.momentEnd(moment);
     var mDur = Math.max(0.4, mEnd - mStart);
     var mAge = Math.max(0, t - mStart);
 
@@ -28,10 +28,15 @@
     var capD = '';
     if (raw) {
       var words = raw.split(/\s+/).filter(Boolean);
-      var fsz = 76;
+      var dual = window.ACTemplate.sourceText(state, moment);
+      var fsz = dual ? 54 : 76;
+      words.forEach(function (w) {
+        var width = measureW(w, fsz, 300, CINEMA);
+        if (width > 850) fsz = Math.floor(fsz * 850 / width);
+      });
       // Tight poetic editorial stack (2-3 words per line, matching #15 "Doubt / is loud.")
       var lines = wrapLines(raw, 640, fsz, 300, CINEMA, 2);
-      var y0 = lines.length === 1 ? 1652 : 1612;
+      var y0 = dual ? 1560 : (lines.length === 1 ? 1652 : 1612);
       // Progressive word-by-word reveal timed across 72% of cue duration
       var step = Math.min(0.26, (mDur * 0.72) / Math.max(1, words.length));
       var wIdx = 0;
@@ -39,7 +44,7 @@
       for (var i = 0; i < lines.length; i++) {
         var lnWords = lines[i].split(/\s+/);
         var xCur = 92;
-        var yLine = y0 + i * 82;
+        var yLine = y0 + i * (dual ? 62 : 82);
         for (var j = 0; j < lnWords.length; j++) {
           var w = lnWords[j];
           var wAge = mAge - wIdx * step;

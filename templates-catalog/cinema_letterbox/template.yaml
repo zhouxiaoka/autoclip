@@ -42,7 +42,7 @@ meta:
   tags: [cinema, minimal, letterbox, aesthetic, animated]
   category: general
   order: 61
-  package_version: "1.1.0"
+  package_version: "1.2.0"
   author: AutoClip
   preview_layout: crop
 qa: {}

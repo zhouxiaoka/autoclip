@@ -1,6 +1,6 @@
 id: cinema_card_motion
 version: 2
-motion_runtime: gsap
+motion_runtime: svg
 name: { zh: "流光卡片", en: "Motion Card" }
 fit:
   formats: {vlog: 1.0, sit_down_interview: 1.0, podcast_studio: 0.95, keynote_stage: 0.9}
@@ -19,8 +19,8 @@ base:
 overlay:
   entry: index.html
   slots:
-    hook: {top: 170, alt_top: 170}
-    subtitle: {top: 1380, max_rows: 2}
+    hook: {top: 144, alt_top: 144}
+    subtitle: {top: 1350, max_rows: 2}
   safe_area: tiktok
   limits: {emphasis_gap_s: 2.5}
 fields:
@@ -29,28 +29,28 @@ fields:
 audio: {bgm: none}
 cover: {layout: editorial_9x16, from_overlay: true}
 caption_layout:
-  font_px: 44
-  inset_px: 88
-  source_limit: 42
+  font_px: 33
+  inset_px: 124
+  source_limit: 38
   paging_mode: phrase
-  bilingual_align: per_cue
+  bilingual_align: synced
   strip_speaker_prefix: true
   en_key_propagates: false
   burn_cover_title: true
   keep_punctuation: true
 meta:
-  desc: {zh: "GSAP 时间轴引擎驱动：暗色磨砂卡片滑入 + 底部流光进度线 + 柔焦字幕浮现", en: "GSAP paused-timeline motion: frosted dark glass header card with animated accent sweep and soft-focus captions"}
-  tags: [gsap, editorial, glass, card, animated]
+  desc: {zh: "电影片头式衬线标题，星芒扫过弧线，双语字幕独立留白", en: "Sweeping light and an editorial serif title above two caption tracks"}
+  tags: [serif, editorial, light, card, animated]
   category: general
   order: 67
-  package_version: "1.0.0"
+  package_version: "1.2.0"
   min_app_version: "1.6.4"
   author: AutoClip
   preview_layout: crop
 variables:
   - key: accent_color
     kind: color
-    default: "#34D399"
+    default: "#9BFFE4"
     label: {zh: "主色", en: "Accent"}
   - key: font_scale
     kind: select

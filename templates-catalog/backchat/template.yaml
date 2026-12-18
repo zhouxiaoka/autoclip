@@ -1,0 +1,48 @@
+id: backchat
+version: 2
+name: {zh: "左右对白", en: "Backchat"}
+fit:
+  formats: {sit_down_interview: 1.0, street_interview: 1.0, podcast_studio: 1.0}
+  needs_face: true
+canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
+base:
+  framing: full_face
+  face_y: 0.36
+  head_zone: [240, 1200]
+  zoom:
+    mode: creep
+    creep: 0.02
+  transitions: {broll: none, max: 0}
+  grade: "eq=contrast=1.03:saturation=1.0"
+  picture_layout: crop
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 180, alt_top: 180}
+    subtitle: {top: 1310, max_rows: 2}
+  safe_area: tiktok
+  limits: {emphasis_gap_s: 2.5}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, speakers]
+audio: {bgm: none}
+cover: {layout: street_9x16, from_overlay: true}
+caption_layout:
+  font_px: 56
+  inset_px: 96
+  source_limit: 38
+  paging_mode: phrase
+  bilingual_align: synced
+  strip_speaker_prefix: true
+  en_key_propagates: false
+  burn_cover_title: true
+  keep_punctuation: true
+meta:
+  desc: {zh: "竖屏双人问答，按说话人切换对话气泡的方向和署名", en: "Conversation bubbles change sides with identified speakers in a portrait interview"}
+  tags: [chat, interview, conversation]
+  category: interview
+  order: 43
+  package_version: "1.0.0"
+  author: AutoClip
+  preview_layout: crop
+qa: {}

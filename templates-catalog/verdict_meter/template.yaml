@@ -6,20 +6,20 @@ fit:
   needs_face: false
 canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
 base:
-  framing: full_face
-  face_y: 0.36
-  head_zone: [240, 1140]
+  framing: window
+  face_y: 0.45
+  head_zone: [656, 1264]
   zoom:
     mode: creep
-    creep: 0.022
+    creep: 0.0
   transitions: {broll: none, max: 0}
   grade: "eq=contrast=1.05:saturation=1.02"
-  picture_layout: crop
+  picture_layout: fit
 overlay:
   entry: index.html
   slots:
-    hook: {top: 170, alt_top: 170}
-    subtitle: {top: 1320, max_rows: 2}
+    hook: {top: 228, alt_top: 228}
+    subtitle: {top: 1350, max_rows: 2}
   safe_area: tiktok
   limits: {emphasis_gap_s: 2.5}
 fields:
@@ -28,21 +28,21 @@ fields:
 audio: {bgm: none}
 cover: {layout: street_9x16, from_overlay: true}
 caption_layout:
-  font_px: 46
-  inset_px: 88
-  source_limit: 42
+  font_px: 33
+  inset_px: 124
+  source_limit: 38
   paging_mode: phrase
-  bilingual_align: per_cue
+  bilingual_align: synced
   strip_speaker_prefix: true
   en_key_propagates: false
   burn_cover_title: true
   keep_punctuation: true
 meta:
-  desc: {zh: "对标 20 万播放 Battery Health Myth：顶部动态三档评测条（MYTH / NEUTRAL / PROVEN）随口播高亮 + 底部白字黑边字幕", en: "Faithful to 204K-view Battery Health Myth: animated 3-tier verdict meter bar at top + crisp white outlined captions"}
+  desc: {zh: "宽屏实测取景框，只给原文明确标出的结论盖章", en: "A widescreen test monitor stamps only explicitly supplied verdicts"}
   tags: [review, verdict, myth, tech, animated]
   category: knowledge
   order: 74
-  package_version: "1.0.0"
+  package_version: "1.2.0"
   author: AutoClip
-  preview_layout: crop
+  preview_layout: fit
 qa: {}

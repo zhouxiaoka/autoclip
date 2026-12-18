@@ -613,10 +613,10 @@ def test_security_render_draft_never_passes_outside_camera_path_to_ffmpeg(tmp_pa
         pytest.skip('ffmpeg unavailable')
     import shutil
     monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(tmp_path))
-    catalog_tpl = Path(__file__).resolve().parents[2] / 'templates-catalog' / 'streamer_split'
+    catalog_tpl = Path(__file__).resolve().parents[2] / 'templates-catalog' / 'gta_wasted'
     if not catalog_tpl.is_dir():
-        pytest.skip('streamer_split template catalog missing')
-    shutil.copytree(catalog_tpl, tmp_path / 'templates' / 'streamer_split')
+        pytest.skip('gta_wasted template catalog missing')
+    shutil.copytree(catalog_tpl, tmp_path / 'templates' / 'gta_wasted')
     project_id = 'p-sec-render'
     root = store.directory(project_id)
     (root / 'raw').mkdir(parents=True)
@@ -637,8 +637,8 @@ def test_security_render_draft_never_passes_outside_camera_path_to_ffmpeg(tmp_pa
         packaging_html,
         'prepare_overlay',
         lambda *_a, **_kw: packaging_html.OverlayJob(
-            overlay, 'streamer_split', False, 'none', 'none', 'completed',
-            requested_template='streamer_split', duration_ms=5,
+            overlay, 'gta_wasted', False, 'none', 'none', 'completed',
+            requested_template='gta_wasted', duration_ms=5,
         ),
     )
 
@@ -663,7 +663,7 @@ def test_security_render_draft_never_passes_outside_camera_path_to_ffmpeg(tmp_pa
     )
     render.render_draft(
         project_id, source, draft, 'job-sec', lambda _p: None,
-        html_template='streamer_split', features={'pkg_templates_v1': True},
+        html_template='gta_wasted', features={'pkg_templates_v1': True},
     )
     assert commands
     flat_inputs = [cmd[i + 1] for cmd in commands for i, tok in enumerate(cmd) if tok == '-i']

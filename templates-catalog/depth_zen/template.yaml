@@ -20,8 +20,8 @@ overlay:
   entry: index.html
   back_entry: back.html
   slots:
-    hook: {top: 320, alt_top: 320}
-    subtitle: {top: 1380, max_rows: 2}
+    hook: {top: 108, alt_top: 108}
+    subtitle: {top: 1350, max_rows: 2}
   safe_area: tiktok
   limits: {emphasis_gap_s: 2.5}
 fields:
@@ -30,21 +30,21 @@ fields:
 audio: {bgm: none}
 cover: {layout: street_9x16, from_overlay: true}
 caption_layout:
-  font_px: 46
-  inset_px: 88
-  source_limit: 42
+  font_px: 33
+  inset_px: 124
+  source_limit: 38
   paging_mode: phrase
-  bilingual_align: per_cue
+  bilingual_align: synced
   strip_speaker_prefix: true
   en_key_propagates: false
   burn_cover_title: true
   keep_punctuation: true
 meta:
-  desc: {zh: "对标 Bonsai Patience：3 层人像抠图实现句首文字藏于人物背后，前景以修长斜体衬线大字承接金句", en: "Faithful to Bonsai Patience: 3-layer subject matte puts lead-in text behind the speaker with foreground italic serif emphasis"}
+  desc: {zh: "留白斜体刊头与柔和的奶油色衬线字幕", en: "An airy italic masthead and softly shaded serif captions"}
   tags: [depth, serif, editorial, zen, animated]
   category: general
-  order: 71
-  package_version: "1.0.0"
+  order: 15
+  package_version: "1.2.0"
   min_app_version: "1.6.3"
   author: AutoClip
   preview_layout: crop

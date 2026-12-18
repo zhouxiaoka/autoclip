@@ -1,0 +1,48 @@
+id: after_hours
+version: 2
+name: {zh: "夜幕落款", en: "After Hours"}
+fit:
+  formats: {vlog: 1.0, sit_down_interview: 0.8, street_interview: 0.8}
+  needs_face: false
+canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
+base:
+  framing: full_face
+  face_y: 0.36
+  head_zone: [240, 1200]
+  zoom:
+    mode: creep
+    creep: 0.02
+  transitions: {broll: none, max: 0}
+  grade: "eq=contrast=1.04:saturation=0.88"
+  picture_layout: crop
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 920, alt_top: 920}
+    subtitle: {top: 1310, max_rows: 2}
+  safe_area: tiktok
+  limits: {emphasis_gap_s: 2.5}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, speakers]
+audio: {bgm: none}
+cover: {layout: street_9x16, from_overlay: true}
+caption_layout:
+  font_px: 56
+  inset_px: 96
+  source_limit: 38
+  paging_mode: phrase
+  bilingual_align: synced
+  strip_speaker_prefix: true
+  en_key_propagates: false
+  burn_cover_title: true
+  keep_punctuation: true
+meta:
+  desc: {zh: "暖色电影字幕，片尾渐显衬线片名与已知说话人署名", en: "Warm cinematic captions with a closing title and an attributed speaker when available"}
+  tags: [film, storytelling, credits]
+  category: general
+  order: 24
+  package_version: "1.0.0"
+  author: AutoClip
+  preview_layout: crop
+qa: {}

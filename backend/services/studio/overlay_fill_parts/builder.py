@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from backend.services.studio.caption_layout import display_text, strip_speaker_prefix
+from backend.services.studio.caption_layout import LIST_PREFIX, display_text, strip_speaker_prefix, width
 from backend.services.studio.caption_text import strip_timed_ending, without_ending_punctuation
 from backend.services.studio.emoji_topics import OFFLINE_RULES, TOPICS
 
@@ -165,11 +165,20 @@ def build_fill(
         if not text:
             continue
         phrase = of._cue_phrase(cue, text, emphasis)
-        pieces = of._phrases(text, phrase_limit, phrase)
+        # Keep list markers attached before assigning time. Merging after
+        # scene cuts would risk bringing a removed phrase back into view.
+        marker = LIST_PREFIX.match(text) if layout and layout.keep_punctuation else None
+        body = text[marker.end():] if marker else text
+        pieces = of._phrases(body, phrase_limit, phrase)
         if not pieces:
             continue
         if layout and layout.keep_punctuation:
-            pieces = of._with_punctuation(pieces, display_text(text))
+            pieces = of._with_punctuation(pieces, body)
+            if marker:
+                prefix = marker.group()
+                first = of._wrap_units(pieces[0], max(1, phrase_limit - width(prefix)), phrase)
+                first[0] = prefix + first[0]
+                pieces[:1] = first
         timed = of._timed_in_cue(cue, word_timing, scenes)
         cue_start, cue_end = float(of._get(cue, 'start', 0) or 0), float(of._get(cue, 'end', 0) or 0)
         lines_here = of.cue_lines(cue_start, cue_end, rows, scenes) if rows else None
@@ -192,7 +201,16 @@ def build_fill(
             original = without_ending_punctuation(original)
         screen_sec = layout.screen_sec if (layout and layout.paging_mode == 'grouped_screen') else None
         groups = of._groups(spoken, group_limit, screen_sec)
-        per_group = of._en_for_groups(english, groups, bool(timed)) if (layout and layout.bilingual_align == 'synced') else None
+        per_group = None
+        if layout and layout.bilingual_align == 'synced':
+            per_group = of._en_for_groups(english, groups, bool(timed))
+        elif layout and layout.bilingual_align == 'per_cue' and len(groups) > 1 and english:
+            # Hold a short translation across the cue. Long or timed tracks
+            # need one owner per token, not overlapping slices of the sentence.
+            if not timed and len(original) <= source_limit:
+                per_group = [english] * len(groups)
+            else:
+                per_group = of._en_for_groups(english, groups, bool(timed))
         en_key_propagates = layout.en_key_propagates if layout else True
         for group_index, group in enumerate(groups):
             zh = []
@@ -208,6 +226,12 @@ def build_fill(
                 ))
                 # The preview's gold serif sits on the key words, not on the whole line.
                 mark = of._whole_word_mark(piece, phrase) if phrase and phrase in piece and phrase != piece else ''
+                if marker and not group_index and not piece_index and not mark:
+                    # A cue's key word may be on a later page. Give renderers
+                    # a local target so their numeric fallback skips the list index.
+                    local = of._cue_phrase({}, LIST_PREFIX.sub('', piece), [])
+                    mark = of._whole_word_mark(piece, local) if local else ''
+                    key = key or bool(mark)
                 zh.append({'s': piece, 't0': t0, 't1': t1, 'key': key, 'acc': False, 'hl': mark})
                 words.append({
                     'text': piece,

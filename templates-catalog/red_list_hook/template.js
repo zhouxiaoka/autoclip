@@ -1,24 +1,21 @@
 (function () {
   'use strict';
-  var state = {};
   var root = document.getElementById('stage');
-  var K = window.ACSvgKit;
-  var SANS = K.SANS, POSTER = K.POSTER, SERIF = K.SERIF, PLAYFAIR = K.PLAYFAIR;
-  var esc = K.esc, clamp01 = K.clamp01, easeOutQuint = K.easeOutQuint, easeOutCubic = K.easeOutCubic, spring = K.spring, measureW = K.measureW, cueText = K.cueText, wrapLines = K.wrapLines;
-  var pickFocalIndex = K.pickFocalIndex;
-  function momentIndex(t) { return K.momentIndex(state, t, true); }
+  var K = window.ACSvgKit, C = window.ACCaption;
+  var state = {};
+  var marks = [];
+  window.setData = function (fill) {
+    state = fill || {};
+    marks = C.markers(state);
+  };
 
-  window.setData = function (fill) { state = fill || {}; };
-
-  window.renderFrame = function (tSeconds) {
-    var t = Number(tSeconds) || 0;
-    var lang = state.audience_language || 'en';
-    var moment = window.ACTemplate ? window.ACTemplate.momentAt(state, t) : null;
-    var raw = cueText(moment, lang);
-    var mIdx = momentIndex(t);
+  window.renderFrame = function (t) {
+    var cue = window.ACTemplate.momentAt(state, t);
+    var raw = K.cueText(cue, state.audience_language);
+    var source = window.ACTemplate.sourceText(state, cue);
+    var item = C.current(marks, cue);
+    var body = item && item.start === cue.t0 ? raw.slice(item.prefix.length) : raw;
     var titleLines = (state.title_lines || []).filter(Boolean);
-    if (!titleLines.length) titleLines = ['5 Lessons That', 'Actually Work'];
-
     var svg = '<defs>'
       + '<linearGradient id="topSc" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#000" stop-opacity="0.62"/><stop offset="100%" stop-color="#000" stop-opacity="0"/></linearGradient>'
       + '<linearGradient id="botSc" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity="0.68"/></linearGradient>'
@@ -28,41 +25,44 @@
     svg += '<rect x="0" y="0" width="1080" height="380" fill="url(#topSc)"/>'
       + '<rect x="0" y="1180" width="1080" height="740" fill="url(#botSc)"/>';
 
-    // Top persistent crisp 2-line white title above head
-    for (var ti = 0; ti < Math.min(2, titleLines.length); ti++) {
-      var tsz = ti === 0 ? 58 : 38;
-      var tw = measureW(titleLines[ti], tsz, 700, SANS);
-      if (tw > 880) tsz = Math.max(28, Math.floor((tsz * 880) / tw));
-      svg += '<text x="540" y="' + (195 + ti * 58) + '" text-anchor="middle" font-family="' + SANS + '" font-size="' + tsz + '" font-weight="700" letter-spacing="-0.8" fill="#FFFFFF" filter="url(#sh)">' + esc(titleLines[ti]) + '</text>';
+    svg += '<g filter="url(#sh)">';
+    titleLines.slice(0, 2).forEach(function (line, i) {
+      svg += C.text(line, 540, 195 + i * 58, i ? 38 : 58, '#FFFFFF', 880);
+    });
+
+    // Pin the number to the start of the item, not to each new sentence.
+    if (item) {
+      var scale = 0.78 + 0.22 * K.spring(t - item.start, 0.24);
+      svg += '<g transform="translate(152,1368) scale(' + scale + ')">' +
+        C.text('#' + Number(item.number), 0, 0, 112, '#DC2626', 158, K.POSTER, 400) + '</g>';
     }
-
-    // Face-safe lower-third: Crimson #1/#2/#3 on left + crisp uppercase stacked text on right
-    var capD = '';
-    if (raw) {
-      var mStart = (moment && moment.start) || 0;
-      var mAge = Math.max(0, t - mStart);
-      var numSc = 0.78 + 0.22 * spring(mAge, 0.24);
-      var txtP = easeOutQuint(mAge / 0.24);
-      var numMatch = raw.match(/^\s*#?(\d+)[\.\)\:\-]\s*/);
-      var itemNum = '#' + (numMatch ? numMatch[1] : (mIdx + 1));
-      var cleanRaw = numMatch ? raw.replace(/^\s*#?(\d+)[\.\)\:\-]\s*/, '') : raw;
-
-      svg += '<g transform="translate(152,1368) scale(' + numSc.toFixed(3) + ')" filter="url(#sh)">'
-        + '<text x="0" y="0" text-anchor="middle" font-family="' + POSTER + '" font-size="112" fill="#DC2626">' + itemNum + '</text></g>';
-
-      var up = cleanRaw.toUpperCase();
-      var lines = wrapLines(up, 690, 44, 700, SANS, 2);
-      var y0 = lines.length === 1 ? 1352 : 1322;
-      svg += '<g transform="translate(' + ((1 - txtP) * 24).toFixed(1) + ',0)" opacity="' + txtP.toFixed(2) + '" filter="url(#sh)">';
-      for (var i = 0; i < lines.length; i++) {
-        svg += '<text x="258" y="' + (y0 + i * 56) + '" font-family="' + SANS + '" font-size="44" font-weight="700" letter-spacing="0.5" fill="#FFFFFF">' + esc(lines[i]) + '</text>';
-      }
+    var left = item ? 258 : 106;
+    var width = item ? 690 : 842;
+    var lines = [];
+    if (body) {
+      var up = body.toUpperCase();
+      var progress = K.easeOutQuint((t - K.momentStart(cue)) / 0.24);
+      lines = /\s/.test(up) ? K.wrapLines(up, width, 44, 700, K.SANS, 2) : C.rows(up, 44, width);
+      var y = lines.length === 1 ? 1352 : 1322;
+      svg += '<g transform="translate(' + ((1 - progress) * 24) + ',0)" opacity="' + progress + '">';
+      lines.forEach(function (line, i) {
+        svg += C.text(line, left, y + i * 56, 44, '#FFFFFF', width, K.SANS, 700, 'start');
+      });
       svg += '</g>';
-      capD = itemNum + ':' + up + '@' + Math.round(numSc * 40);
     }
-
+    // Align both languages to the same edge, clear of the number column.
+    if (source) {
+      C.rows(source, 38, width).forEach(function (line, i) {
+        svg += C.text(line, left, (lines.length === 2 ? 1440 : 1414) + i * 48,
+          38, '#F1F2F5', width, K.SANS, 500, 'start');
+      });
+    }
+    svg += '</g>';
     K.renderSvg(root, svg);
-    return capD || 'IDLE';
+    return svg;
   };
-  window.occupiedRects = function () { return [{ slot: 'hook', x: 90, y: 140, w: 900, h: 140 }, { slot: 'caption', x: 80, y: 1260, w: 920, h: 170 }]; };
+  window.occupiedRects = function () {
+    return [{slot: 'hook', x: 90, y: 140, w: 900, h: 140},
+      {slot: 'caption', x: 70, y: 1260, w: 910, h: 260}];
+  };
 })();

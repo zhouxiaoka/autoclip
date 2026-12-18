@@ -65,3 +65,20 @@ def test_fit_spans_and_eases_move_with_their_cut():
     graph = layout_filter(moved, 0.5, 180, 320)
     assert 'between(t,2.064,7.324)' in graph and 'lt(t,2.07)' not in graph
     assert on_cut_frames(Scene(id='x', start=0, end=2)) .crop_track is None
+
+
+@pytest.mark.skipif(not FFMPEG, reason='requires FFmpeg')
+def test_html_fit_uses_square_pixels_after_rounding_landscape_into_portrait():
+    # Fitting 16:9 into 1080 px rounds 607.5 to 608. Carrying the scaled
+    # stream's SAR through the pad makes browsers present a 1081 px canvas.
+    scene = Scene(id='interview', start=0, end=1)
+    draft = Draft(id='portrait', title='Quote', scenes=[scene], layout='fit')
+    graph, label = picture_only(draft, scene, 1080, 1920)
+    output = subprocess.check_output([
+        FFMPEG, '-v', 'error', '-f', 'lavfi', '-i', 'color=s=960x540:r=1:d=1',
+        '-filter_complex', graph, '-map', f'[{label}]', '-frames:v', '1',
+        '-pix_fmt', 'yuv420p', '-f', 'yuv4mpegpipe', '-',
+    ])
+    header = output.split(b'\n', 1)[0].split()
+    assert b'W1080' in header and b'H1920' in header
+    assert b'A1:1' in header

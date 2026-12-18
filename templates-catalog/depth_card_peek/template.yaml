@@ -20,8 +20,8 @@ overlay:
   entry: index.html
   back_entry: back.html
   slots:
-    hook: {top: 320, alt_top: 320}
-    subtitle: {top: 1380, max_rows: 2}
+    hook: {top: 142, alt_top: 142}
+    subtitle: {top: 1330, max_rows: 2}
   safe_area: tiktok
   limits: {emphasis_gap_s: 2.5}
 fields:
@@ -30,28 +30,28 @@ fields:
 audio: {bgm: none}
 cover: {layout: street_9x16, from_overlay: true}
 caption_layout:
-  font_px: 46
-  inset_px: 88
-  source_limit: 42
+  font_px: 33
+  inset_px: 124
+  source_limit: 38
   paging_mode: phrase
-  bilingual_align: per_cue
+  bilingual_align: synced
   strip_speaker_prefix: true
   en_key_propagates: false
   burn_cover_title: true
   keep_punctuation: true
 meta:
-  desc: {zh: "3 层人像抠图：暗黑金融/增长走势数据卡从人物头肩背后动态探出并画线，前景配利落商业口播字幕", en: "3-layer subject matte: dark financial/KPI trend card peeks smoothly out from behind the speaker with live sparkline"}
+  desc: {zh: "薄荷色数字券从人物肩后升起，副题和双语字幕置于前景", en: "A mint numeric ticket behind the subject with foreground captions"}
   tags: [depth, finance, kpi, business, 3d]
   category: knowledge
   order: 79
-  package_version: "1.0.0"
+  package_version: "1.2.0"
   min_app_version: "1.6.3"
   author: AutoClip
   preview_layout: crop
 variables:
   - key: accent_color
     kind: color
-    default: "#10B981"
+    default: "#95F0C9"
     label: {zh: "主色", en: "Accent"}
   - key: font_scale
     kind: select

@@ -665,7 +665,9 @@ def picture_only(draft: Draft, scene: Scene, w: int, h: int) -> tuple[str, str]:
     else:
         chain = ';'.join(_layout_filters(draft.layout if draft.layout in ('blur', 'fit') else 'fit', w, h))
     if chain.endswith('[base]'):
-        chain = chain[:-6] + ',setpts=PTS-STARTPTS[base]'
+        # Scale/pad can retain a fractional SAR after rounding to even pixels.
+        # The HTML overlay and output canvas both use square pixel coordinates.
+        chain = chain[:-6] + ',setsar=1,setpts=PTS-STARTPTS[base]'
     return chain, 'base'
 
 

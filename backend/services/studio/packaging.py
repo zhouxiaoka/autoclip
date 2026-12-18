@@ -384,8 +384,10 @@ def key_phrase(text: str, original: str = '') -> str:
     (a 的/了/着 split, not a 4-character slice), or the last content word of an English line.
     `original` is unused on purpose: a Chinese phrase is not mapped onto an English translation.
     """
+    from backend.services.studio.caption_layout import LIST_PREFIX
+
     del original
-    cleaned = ' '.join(str(text or '').split())
+    cleaned = LIST_PREFIX.sub('', ' '.join(str(text or '').split()))
     if not cleaned:
         return ''
     number = re.search(

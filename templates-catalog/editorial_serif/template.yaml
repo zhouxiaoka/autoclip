@@ -18,8 +18,8 @@ base:
 overlay:
   entry: index.html
   slots:
-    hook: {top: 170, alt_top: 170}
-    subtitle: {top: 1320, max_rows: 2}
+    hook: {top: 805, alt_top: 805}
+    subtitle: {top: 1370, max_rows: 2}
   safe_area: tiktok
   limits: {emphasis_gap_s: 2.5}
 fields:
@@ -28,21 +28,21 @@ fields:
 audio: {bgm: none}
 cover: {layout: street_9x16, from_overlay: true}
 caption_layout:
-  font_px: 46
-  inset_px: 88
-  source_limit: 42
+  font_px: 33
+  inset_px: 124
+  source_limit: 38
   paging_mode: phrase
-  bilingual_align: per_cue
+  bilingual_align: synced
   strip_speaker_prefix: true
   en_key_propagates: false
   burn_cover_title: true
   keep_punctuation: true
 meta:
-  desc: {zh: "对标 An Unforgettable Party：丝滑逐词柔焦浮现 + 句内大小字体/正斜体混排（重点词自动放大斜体衬线），避脸高级感", en: "Silky word-by-word focus reveal with mixed-size regular/italic Instrument Serif emphasis words in face-safe zone"}
+  desc: {zh: "水印式小题与左下双行衬线诗句，双语正文独立换行", en: "A low-set serif title unfolds in two beats above bilingual captions"}
   tags: [editorial, serif, mixed-type, silky, face-safe]
   category: general
   order: 64
-  package_version: "2.0.0"
+  package_version: "2.2.0"
   author: AutoClip
   preview_layout: crop
 variables:

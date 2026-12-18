@@ -18,8 +18,8 @@ base:
 overlay:
   entry: index.html
   slots:
-    hook: {top: 170, alt_top: 170}
-    subtitle: {top: 1360, max_rows: 2}
+    hook: {top: 690, alt_top: 690}
+    subtitle: {top: 1350, max_rows: 2}
   safe_area: tiktok
   limits: {emphasis_gap_s: 2.5}
 fields:
@@ -28,21 +28,21 @@ fields:
 audio: {bgm: none}
 cover: {layout: street_9x16, from_overlay: true}
 caption_layout:
-  font_px: 46
-  inset_px: 88
-  source_limit: 42
+  font_px: 33
+  inset_px: 124
+  source_limit: 38
   paging_mode: phrase
-  bilingual_align: per_cue
+  bilingual_align: synced
   strip_speaker_prefix: true
   en_key_propagates: false
   burn_cover_title: true
   keep_punctuation: true
 meta:
-  desc: {zh: "对标 Starting a Clothing Brand：开场 1.35s 背景真高斯模糊+居中红白大字冲击，正片清晰后字幕自动下移避脸", en: "True timeline blur on 1.35s crimson/white center hook, then crisp face-safe lower captions once sharp"}
+  desc: {zh: "保留红白叠字与 1.35 秒急停，正文按词宽断行，序号不抢重音", en: "A 1.35-second blurred poster cut, balanced captions and emphasis that skips list markers"}
   tags: [editorial, impact, crimson, blur, face-safe]
   category: general
-  order: 62
-  package_version: "2.0.0"
+  order: 83
+  package_version: "2.2.0"
   author: AutoClip
   preview_layout: crop
 variables:

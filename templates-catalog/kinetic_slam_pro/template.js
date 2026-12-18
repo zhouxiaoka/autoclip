@@ -1,94 +1,54 @@
 (function () {
   'use strict';
+  var K = window.ACSvgKit, T = window.ACType, caption = window.ACWordBlock;
   var state = {};
-  var root = document.getElementById('stage');
-  var K = window.ACSvgKit;
-  var esc = window.ACTemplate.esc;
-  var M = window.ACMotion;
-  var FONT = "'PingFang SC', 'Noto Sans SC', 'Helvetica Neue', Impact, sans-serif";
-  function measureW(text, sz, wt, family) { return K.measureW(text, sz, wt, family || FONT); }
-
-  var intro = { y: -40, scale: 1.35, opacity: 0, barW: 0 };
-  var tl = M.createTimeline()
-    .fromTo(intro, { y: -36, scale: 1.28, opacity: 0 }, { y: 0, scale: 1.0, opacity: 1 }, 0.05, 0.34, 'back.out')
-    .fromTo(intro, { barW: 0 }, { barW: 1 }, 0.16, 0.38, 'expo.out');
-
-
-  function fitBadge(text, maxW, startSz, minSz, wt) {
-    var sz = startSz;
-    while (sz > minSz && measureW(text, sz, wt) > maxW) sz -= 2;
-    if (measureW(text, sz, wt) <= maxW) return { text: text, sz: sz };
-    var words = text.split(/\s+/);
-    if (words.length > 1) {
-      while (words.length > 1 && measureW(words.join(' ') + '…', sz, wt) > maxW) words.pop();
-      return { text: words.join(' ') + '…', sz: sz };
+  var font = "'Poppins-ExtraBold', " + T.sans;
+  function draw(f) {
+    var vars = state.vars || {};
+    var scale = ({S: .88, L: 1.12})[vars.font_scale] || 1;
+    var accent = /^#[0-9a-f]{6}$/i.test(vars.accent_color) ? vars.accent_color : '#FFDC19';
+    var heavy = "'Anton-Regular', " + T.sans;
+    var svg = '<defs><linearGradient id="fire" x2="0" y2="1">' +
+      '<stop stop-opacity="0"/><stop offset=".6" stop-opacity=".89"/></linearGradient></defs>' +
+      '<rect y="956" width="1080" height="964" fill="url(#fire)"/>';
+    if (f.title.length && f.t < 3.2) {
+      svg += '<g opacity="' + K.clamp01((3.2-f.t)/.4) + '">' +
+        '<path d="M110 160l-22 64m48-64-22 64m48-64-22 64" stroke="' + accent + '" stroke-width="15"/>' +
+        T.line(f.title.join(' ').toUpperCase(), 188, 219, 68, '#FFF', 722, heavy, 400) + '</g>';
     }
-    var out = text;
-    while (out.length > 2 && measureW(out + '…', sz, wt) > maxW) out = out.slice(0, -1);
-    return { text: out + '…', sz: sz };
+    if (!f.main) return svg;
+    // Strike a short final word only when the lead-in still fits on a single line.
+    var hit = f.main.match(/^([A-Za-z'’ -]{1,15})\s+([a-zA-Z]{3,11}[.!?]?)$/);
+    var fall = 1 - K.easeOutCubic(f.age / .19);
+    var recoil = Math.sin(Math.PI * K.clamp01((f.age - .19) / .2));
+    var offset = -92 * fall - 14 * recoil;
+    var main, next;
+    if (hit) {
+      main = '<g data-track="primary">' +
+        T.line(hit[1].toUpperCase(), 540, 1236, 68*scale, '#FFF', 826, font, 800, 'middle') +
+        T.line(hit[2].toUpperCase(), 540, 1445, 207*scale, accent, 858, heavy, 400, 'middle') + '</g>';
+      next = 1525;
+    } else {
+      var a = caption(f.main, 'primary', 540, 1340, 858, 80*scale, 101, accent, font, 800, 'middle');
+      main = a.svg;
+      next = a.next-12;
+    }
+    var flash = K.clamp01((f.age-.14)/.09) * (1-K.clamp01((f.age-.24)/.21));
+    return svg + '<g transform="translate(0 ' + offset + ')">' +
+      '<g transform="translate(5 9)" fill="black" stroke="black" stroke-width="9" stroke-linejoin="round">' +
+      '<path d="M103 1467h874" stroke="' + accent + '" opacity="' + flash + '"/></g>' +
+      '<g style="paint-order:stroke;stroke:#090909;stroke-width:7;stroke-linejoin:round">' + main + '</g></g>' +
+      caption(f.source, 'source', 540, next, 816, 44, 58, '#FFF', T.sans, 600, 'middle').svg;
   }
 
-  window.setData = function (fill) { state = fill || {}; };
-
-  window.renderFrame = M.bindTimeline(tl, function (t) {
-    var lang = state.audience_language || 'zh';
-    var accent = M.getVar(state, 'accent_color', '#FFE548');
-    var scaleKey = M.getVar(state, 'font_scale', 'M');
-    var fScale = ({ S: 0.86, M: 1.0, L: 1.15 })[String(scaleKey).toUpperCase()] || 1.0;
-
-    var parts = ['<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">'];
-    parts.push(M.renderVignette(0.62));
-
-    var topText = (state.kicker || (state.title_lines && state.title_lines[0]) || '').trim();
-    if (topText && intro.opacity > 0.02) {
-      var badgeFit = fitBadge(topText.toUpperCase(), 756, 32, 22, 900);
-      var bw = Math.min(820, Math.round(measureW(badgeFit.text, badgeFit.sz, 900) + 64));
-      var wipeW = Math.round(bw * intro.barW);
-      parts.push('<g transform="translate(540,' + (176 + intro.y).toFixed(1) + ') scale(' + intro.scale.toFixed(3) + ')" opacity="' + intro.opacity.toFixed(3) + '">');
-      parts.push('<rect x="' + (-bw / 2).toFixed(1) + '" y="-30" width="' + wipeW + '" height="60" rx="14" fill="' + accent + '"/>');
-      parts.push('<text x="0" y="11" text-anchor="middle" font-family="' + FONT + '" font-size="' + badgeFit.sz + '" font-weight="900" letter-spacing="1.5" fill="#111216">' + esc(badgeFit.text) + '</text>');
-      parts.push('</g>');
-    }
-
-    var moment = window.ACTemplate.momentAt(state, t);
-    var chunks = M.chunkCaption(moment, lang, 4);
-    var digest = 'SLAM_IDLE_' + Math.round(intro.barW * 20);
-    if (chunks.length) {
-      var mStart = (moment.t0 != null ? moment.t0 : moment.start) || 0;
-      var mEnd = (moment.t1 != null ? moment.t1 : moment.end) || (mStart + 2.0);
-      var age = Math.max(0, t - mStart);
-      var prog = M.clamp01(age / Math.max(0.2, mEnd - mStart));
-      var activeIdx = M.staggerIndex(chunks.length, prog);
-      var sep = lang === 'en' ? ' ' : '';
-      var full = chunks.join(sep);
-      var fz = Math.round((full.length > 18 ? 48 : 58) * fScale);
-      var slam = M.kineticSlam(age, 0.22);
-      var totalW = 0;
-      for (var i = 0; i < chunks.length; i++) {
-        totalW += measureW(chunks[i], fz, 900) + (i > 0 ? (sep ? measureW(sep, fz, 900) : 10) : 0);
-      }
-      var xCur = Math.max(60, (1080 - totalW) / 2);
-      parts.push('<g transform="translate(540,1455) scale(' + slam.scale.toFixed(3) + ') translate(-540,-1455)" opacity="' + slam.opacity.toFixed(3) + '">');
-      for (var j = 0; j < chunks.length; j++) {
-        var tok = chunks[j];
-        var tw = measureW(tok, fz, 900);
-        var isAct = j === activeIdx;
-        if (isAct) {
-          parts.push('<rect x="' + (xCur - 8).toFixed(1) + '" y="' + (1455 - fz + 2).toFixed(1) + '" width="' + (tw + 16).toFixed(1) + '" height="' + (fz + 18).toFixed(1) + '" rx="12" fill="' + accent + '"/>');
-          parts.push('<text x="' + xCur.toFixed(1) + '" y="1463" font-family="' + FONT + '" font-size="' + fz + '" font-weight="900" fill="#111216">' + esc(tok) + '</text>');
-        } else {
-          parts.push('<text x="' + xCur.toFixed(1) + '" y="1463" font-family="' + FONT + '" font-size="' + fz + '" font-weight="900" fill="#FFFFFF" stroke="#0B0C10" stroke-width="11" paint-order="stroke" stroke-linejoin="round">' + esc(tok) + '</text>');
-        }
-        xCur += tw + (sep ? measureW(sep, fz, 900) : 10);
-      }
-      parts.push('</g>');
-      digest = 'SLAM_' + full + '_' + activeIdx + '_' + accent + '_' + scaleKey;
-    }
-
-    parts.push('</svg>');
-    root.innerHTML = parts.join('');
-    return digest;
-  });
-
-  window.occupiedRects = function () { return [{ slot: 'caption', x: 60, y: 1380, w: 960, h: 140 }]; };
+  var renderer = T.create(draw);
+  window.setData = function (fill) {
+    state = fill || {};
+    renderer.setData(state);
+  };
+  window.renderFrame = renderer.renderFrame;
+  window.occupiedRects = function () {
+    return [{slot: 'hook', x: 84, y: 110, w: 912, h: 480},
+      {slot: 'caption', x: 84, y: 1170, w: 912, h: 420}];
+  };
 })();

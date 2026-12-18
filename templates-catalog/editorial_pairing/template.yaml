@@ -18,8 +18,8 @@ base:
 overlay:
   entry: index.html
   slots:
-    hook: {top: 170, alt_top: 170}
-    subtitle: {top: 1360, max_rows: 2}
+    hook: {top: 212, alt_top: 212}
+    subtitle: {top: 1350, max_rows: 2}
   safe_area: tiktok
   limits: {emphasis_gap_s: 2.5}
 fields:
@@ -28,21 +28,21 @@ fields:
 audio: {bgm: none}
 cover: {layout: street_9x16, from_overlay: true}
 caption_layout:
-  font_px: 46
-  inset_px: 88
-  source_limit: 42
+  font_px: 33
+  inset_px: 124
+  source_limit: 38
   paging_mode: phrase
-  bilingual_align: per_cue
+  bilingual_align: synced
   strip_speaker_prefix: true
   en_key_propagates: false
   burn_cover_title: true
   keep_punctuation: true
 meta:
-  desc: {zh: "对标 140 万播放 Better Snack Combos：顶部复古衬线大标题 + 优雅花体手写副标 + 极简小字字幕", en: "Faithful to 1.4M-view Better Snack Combos: condensed serif header + delicate cursive script pairing + whisper-clean captions"}
+  desc: {zh: "手写花体与高对比衬线标题搭配，独立双语字幕", en: "A calligraphic second line with a crisp serif lead and separate captions"}
   tags: [editorial, serif, script, aesthetic, animated]
   category: general
   order: 67
-  package_version: "1.0.0"
+  package_version: "1.2.0"
   author: AutoClip
   preview_layout: crop
 qa: {}

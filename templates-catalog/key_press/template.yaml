@@ -1,0 +1,48 @@
+id: key_press
+version: 2
+name: {zh: "像素桌面", en: "Key Press"}
+fit:
+  formats: {screen_recording: 1.0, product_review: 0.8}
+  needs_face: false
+canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
+base:
+  framing: window
+  face_y: 0.45
+  head_zone: [656, 1264]
+  zoom:
+    mode: creep
+    creep: 0.0
+  transitions: {broll: none, max: 0}
+  grade: "eq=contrast=1.0:saturation=1.0"
+  picture_layout: fit
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 230, alt_top: 230}
+    subtitle: {top: 1340, max_rows: 2}
+  safe_area: xiaohongshu
+  limits: {emphasis_gap_s: 3.0}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, speakers]
+audio: {bgm: none}
+cover: {layout: street_9x16, from_overlay: true}
+caption_layout:
+  font_px: 56
+  inset_px: 124
+  source_limit: 38
+  paging_mode: phrase
+  bilingual_align: per_cue
+  strip_speaker_prefix: true
+  en_key_propagates: false
+  burn_cover_title: true
+  keep_punctuation: true
+meta:
+  desc: {zh: "经典窗口与立体键帽，横屏演示区上下独立排版", en: "A retro desktop with tactile keycaps and captions outside the screen recording"}
+  tags: [software, tutorial, desktop]
+  category: knowledge
+  order: 37
+  package_version: "1.0.0"
+  author: AutoClip
+  preview_layout: fit
+qa: {}

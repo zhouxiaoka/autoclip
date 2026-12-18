@@ -1,0 +1,48 @@
+id: bilingual_focus
+version: 2
+name: {zh: "双语跟读", en: "Bilingual Focus"}
+fit:
+  formats: {vlog: 1.0, sit_down_interview: 0.9, podcast_studio: 0.9, keynote_stage: 0.8}
+  needs_face: true
+canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
+base:
+  framing: full_face
+  face_y: 0.36
+  head_zone: [240, 1200]
+  zoom:
+    mode: creep
+    creep: 0.02
+  transitions: {broll: none, max: 0}
+  grade: "eq=contrast=1.03:saturation=1.02"
+  picture_layout: crop
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 180, alt_top: 180}
+    subtitle: {top: 1330, max_rows: 2}
+  safe_area: tiktok
+  limits: {emphasis_gap_s: 2.5}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, speakers]
+audio: {bgm: none}
+cover: {layout: street_9x16, from_overlay: true}
+caption_layout:
+  font_px: 33
+  inset_px: 124
+  source_limit: 38
+  paging_mode: phrase
+  bilingual_align: synced
+  strip_speaker_prefix: true
+  en_key_propagates: false
+  burn_cover_title: false
+  keep_punctuation: true
+meta:
+  desc: {zh: "主句配薄荷绿阅读标记，第二语言按时间点亮词组", en: "Mint reading marks with timed phrase highlights on the second track"}
+  tags: [bilingual, learning, knowledge]
+  category: knowledge
+  order: 21
+  package_version: "1.1.0"
+  author: AutoClip
+  preview_layout: crop
+qa: {}

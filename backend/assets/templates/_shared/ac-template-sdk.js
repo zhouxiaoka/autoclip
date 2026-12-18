@@ -155,6 +155,13 @@
     return out;
   }
 
+  function sourceText(data, moment) {
+    if (!moment || data.subtitle_mode === 'single') return '';
+    var source = enText(data, moment).trim();
+    var primary = (moment.zh || []).map(function (p) { return p.s || ''; }).join('');
+    return source.replace(/\s/g, '') === primary.replace(/\s/g, '') ? '' : source;
+  }
+
   function activeGloss(data, t) {
     var fps = (data && data.fps) || 30;
     var frame = Math.round((Number(t) || 0) * fps);
@@ -163,6 +170,17 @@
       if (frame >= list[i].start_frame && frame < list[i].end_frame) return list[i];
     }
     return null;
+  }
+
+  // Start from the stylesheet on every cue, even after a long line or a seek.
+  function fitText(id, maxHeight) {
+    var node = document.getElementById(id);
+    node.style.fontSize = '';
+    var size = parseFloat(getComputedStyle(node).fontSize);
+    while (size > 20 && node.scrollHeight > maxHeight) {
+      size -= 2;
+      node.style.fontSize = size + 'px';
+    }
   }
 
   function occupiedRects(slotIds) {
@@ -188,7 +206,9 @@
     twoLines: twoLines,
     zhHtml: zhHtml,
     enText: enText,
+    sourceText: sourceText,
     activeGloss: activeGloss,
+    fitText: fitText,
     occupiedRects: occupiedRects
   };
 

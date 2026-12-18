@@ -1,0 +1,21 @@
+@font-face {
+  font-family: 'InstrumentSerif-Italic';
+  src: url('./fonts/InstrumentSerif-Italic.ttf') format('truetype');
+  font-weight: 400 900;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Poppins-Bold';
+  src: url('./fonts/Poppins-Bold.ttf') format('truetype');
+  font-weight: 400 900;
+  font-display: block;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+  background: transparent;
+  font-family: 'Inter', 'PingFang SC', 'Noto Sans CJK SC', 'Helvetica Neue', sans-serif;
+}
+#stage { position: relative; width: 1080px; height: 1920px; }
