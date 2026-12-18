@@ -16,7 +16,7 @@ export default function ReleaseCinemaCurtain({
   onDismiss: () => void
 }) {
   useTranslation()
-  const { installed } = useTemplateCatalog()
+  const { items, installed } = useTemplateCatalog()
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -27,21 +27,24 @@ export default function ReleaseCinemaCurtain({
   }, [onDismiss])
 
   const posters = useMemo(() => {
-    const base = installed.map(item => ({
+    // Showcase newly published remote/curated catalog templates first; fall back to built-ins when offline.
+    const curated = items.filter(item => item.source !== 'builtin' && Boolean(item.poster_url))
+    const pool = curated.length >= 6 ? curated : [...curated, ...installed]
+    const base = pool.map(item => ({
       id: item.id,
       src: posterForTemplate(item.id, item),
     }))
     if (base.length === 0) return []
     const filled: Array<{ key: string; src: string }> = []
-    for (let i = 0; i < 10; i += 1) {
+    for (let i = 0; i < 12; i += 1) {
       const pick = base[i % base.length]
       filled.push({ key: `${pick.id}-${i}`, src: pick.src })
     }
     return filled
-  }, [installed])
+  }, [items, installed])
 
-  const rowA = posters.slice(0, 5)
-  const rowB = posters.slice(5, 10)
+  const rowA = posters.slice(0, 6)
+  const rowB = posters.slice(6, 12)
 
   return (
     <div

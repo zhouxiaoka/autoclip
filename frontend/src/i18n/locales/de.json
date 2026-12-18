@@ -3225,5 +3225,10 @@
   "style_share.copied_toast": "Code kopiert",
   "style_share.copy_failed": "Code konnte nicht kopiert werden",
   "style_share.poster_saved": "Vorschaubild gespeichert",
-  "style_share.imported_toast": "Stilpaket importiert: {{id}}"
+  "style_share.imported_toast": "Stilpaket importiert: {{id}}",
+  "home_wall.stream_count": "{{count}} Videostile",
+  "home_wall.stream_hint": "Zum Pausieren & Vorschauen hovern · Klicken zum Wechseln",
+  "home_wall.share_current": "Stil teilen",
+  "home_wall.clone_short": "Stil klonen",
+  "home_wall.view_all_stream": "Alle {{count}} →"
 }

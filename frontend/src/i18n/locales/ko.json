@@ -3225,5 +3225,10 @@
   "style_share.copied_toast": "공유 코드를 복사했습니다",
   "style_share.copy_failed": "공유 코드를 복사할 수 없습니다",
   "style_share.poster_saved": "미리보기 이미지를 저장했습니다",
-  "style_share.imported_toast": "스타일 팩을 가져왔습니다: {{id}}"
+  "style_share.imported_toast": "스타일 팩을 가져왔습니다: {{id}}",
+  "home_wall.stream_count": "{{count}}종 스타일 스트림",
+  "home_wall.stream_hint": "호버하여 일시정지·미리보기 · 클릭하여 전환",
+  "home_wall.share_current": "현재 스타일 공유",
+  "home_wall.clone_short": "스타일 복제",
+  "home_wall.view_all_stream": "전체 {{count}}종 →"
 }

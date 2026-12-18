@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getLocale } from '../../i18n'
 import { buildApiUrl, isApiReady, waitForApiReady } from '../../utils/apiConfig'
 import { HTML_TEMPLATE_CHOICES } from './editingStyle'
@@ -70,6 +70,7 @@ const BUILTIN_DEFAULTS: TemplateCatalogItem[] = HTML_TEMPLATE_CHOICES.map((id, i
 
 let currentItems: TemplateCatalogItem[] = BUILTIN_DEFAULTS
 let loadedOnce = false
+let silentSyncedOnce = false
 let inflight: Promise<TemplateCatalogItem[]> | null = null
 const listeners = new Set<() => void>()
 
@@ -126,7 +127,13 @@ export async function fetchTemplateCatalog(force = false): Promise<TemplateCatal
       const res = await fetch(buildApiUrl(`/studio/templates?locale=${locale}`))
       if (!res.ok) return currentItems
       const data = await res.json() as TemplateCatalogResponse
-      return applyResponse(data)
+      const applied = applyResponse(data)
+      // Silently fetch remote 65-template catalog once on startup if only built-ins are cached.
+      if (!silentSyncedOnce && applied.every(item => item.source === 'builtin')) {
+        silentSyncedOnce = true
+        void syncTemplateCatalog().catch(() => undefined)
+      }
+      return applied
     } catch {
       return currentItems
     } finally {
@@ -375,6 +382,7 @@ export async function importTemplateArchive(
 export function resetTemplateCatalogForTests(): void {
   currentItems = BUILTIN_DEFAULTS
   loadedOnce = false
+  silentSyncedOnce = false
   inflight = null
   emit()
 }
@@ -395,9 +403,8 @@ export function useTemplateCatalog(): {
     return () => { listeners.delete(onChange) }
   }, [])
 
-  return {
-    items,
-    installed: items.filter(item => item.installed),
-    remote: items.filter(item => !item.installed),
-  }
+  const installed = useMemo(() => items.filter(item => item.installed), [items])
+  const remote = useMemo(() => items.filter(item => !item.installed), [items])
+
+  return { items, installed, remote }
 }

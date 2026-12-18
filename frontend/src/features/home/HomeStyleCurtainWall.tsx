@@ -1,59 +1,88 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getLocale, t } from '../../i18n'
+import { acToast } from '../../ui'
 import { chosenTemplate, isBuiltinTemplate, type HtmlTemplateChoice } from '../studio/editingStyle'
-import { CATEGORY_ORDER, COPY, categoryLabel, itemCategory } from '../studio/editingStyleCatalogUtils'
+import { COPY } from '../studio/editingStyleCatalogUtils'
 import { loadStylePreview, posterForTemplate } from '../studio/editingStyleMedia'
-import { resolveLocalizedCopy, useTemplateCatalog, type TemplateCatalogItem } from '../studio/templateCatalogClient'
+import {
+  installRemoteTemplate,
+  resolveLocalizedCopy,
+  useTemplateCatalog,
+  type TemplateCatalogItem,
+} from '../studio/templateCatalogClient'
 import './HomeStyleCurtainWall.css'
 
-function badgeTag(item: TemplateCatalogItem): string {
-  if (item.source === 'installed') return 'CLONE'
-  if (item.badge) return item.badge.toUpperCase().slice(0, 6)
-  const cat = itemCategory(item)
-  if (cat === 'cinema') return '9:16'
-  if (cat === 'editorial') return 'EDIT'
-  if (cat === 'news') return 'NEWS'
-  if (cat === 'street') return 'HOOK'
-  return '9:16'
+/**
+ * Split the catalog into 2 balanced rows while guaranteeing the currently
+ * selected template sits prominently near the center of Row 1 (index 3).
+ */
+function buildDualRows(
+  allItems: TemplateCatalogItem[],
+  selectedId: string,
+): { row1: TemplateCatalogItem[]; row2: TemplateCatalogItem[] } {
+  if (!allItems.length) return { row1: [], row2: [] }
+  const selectedItem = allItems.find(item => item.id === selectedId) || allItems[0]
+  const rest = allItems.filter(item => item.id !== selectedItem.id)
+
+  const row1Raw: TemplateCatalogItem[] = []
+  const row2Raw: TemplateCatalogItem[] = []
+  rest.forEach((item, idx) => {
+    if (idx % 2 === 0) row1Raw.push(item)
+    else row2Raw.push(item)
+  })
+
+  // Place selected card prominently around slot 3 of Row 1 so it lands right in the initial hero focal zone.
+  const insertAt = Math.min(3, row1Raw.length)
+  row1Raw.splice(insertAt, 0, selectedItem)
+
+  // Ensure each row has enough tiles for a rich continuous dual-row stream (even when offline with 5 built-ins).
+  const padRow = (src: TemplateCatalogItem[], minCount: number) => {
+    if (!src.length) return []
+    const out = [...src]
+    let cursor = 0
+    while (out.length < minCount) {
+      out.push(allItems[cursor % allItems.length])
+      cursor += 1
+    }
+    return out
+  }
+
+  return {
+    row1: padRow(row1Raw, 10),
+    row2: padRow(row2Raw.length ? row2Raw : rest, 10),
+  }
 }
 
 export default function HomeStyleCurtainWall({
   selectedId,
   onSelect,
   onOpenClone,
+  onShareCurrent,
+  onOpenAllStyles,
   clonerEnabled = true,
 }: {
   selectedId: string | undefined
   onSelect: (id: HtmlTemplateChoice) => void
   onOpenClone: () => void
+  onShareCurrent?: (item: TemplateCatalogItem) => void
+  onOpenAllStyles?: () => void
   clonerEnabled?: boolean
 }) {
   useTranslation()
   const locale = getLocale()
-  const { installed } = useTemplateCatalog()
-  const [activeCategory, setActiveCategory] = useState<string>('all')
-  const [hoveredId, setHoveredId] = useState<string | null>(null)
+  const { items } = useTemplateCatalog()
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null)
+  const [installingId, setInstallingId] = useState<string | null>(null)
   const videosRef = useRef<Record<string, HTMLVideoElement | null>>({})
   const selected = chosenTemplate(selectedId)
 
-  const hasMine = useMemo(() => installed.some(item => item.source === 'installed'), [installed])
+  const selectedItem = useMemo(
+    () => items.find(entry => entry.id === selected) || items[0] || null,
+    [items, selected],
+  )
 
-  const categories = useMemo(() => {
-    const present = new Set<string>()
-    for (const item of installed) present.add(itemCategory(item))
-    const ordered = [
-      ...CATEGORY_ORDER.filter(cat => present.has(cat)),
-      ...Array.from(present).filter(cat => !(CATEGORY_ORDER as readonly string[]).includes(cat)).sort(),
-    ]
-    return ['all', ...(hasMine ? ['mine'] : []), ...ordered]
-  }, [installed, hasMine])
-
-  const visible = useMemo(() => {
-    if (activeCategory === 'all') return installed
-    if (activeCategory === 'mine') return installed.filter(item => item.source === 'installed')
-    return installed.filter(item => itemCategory(item) === activeCategory)
-  }, [installed, activeCategory])
+  const { row1, row2 } = useMemo(() => buildDualRows(items, selected), [items, selected])
 
   const reducedMotion = useMemo(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
@@ -61,12 +90,14 @@ export default function HomeStyleCurtainWall({
   }, [])
 
   useEffect(() => {
-    if (!hoveredId || reducedMotion) return
-    const item = installed.find(entry => entry.id === hoveredId)
+    if (!hoveredKey || reducedMotion) return
+    const itemId = hoveredKey.split('::')[1]
+    const item = items.find(entry => entry.id === itemId)
+    if (!item) return
     let cancelled = false
-    void loadStylePreview(hoveredId, item).then(urls => {
+    void loadStylePreview(item.id, item).then(urls => {
       if (cancelled) return
-      const node = videosRef.current[hoveredId]
+      const node = videosRef.current[hoveredKey]
       const src = urls.mp4 || urls.webm
       if (!node || !src) return
       if (node.dataset.src !== src) {
@@ -80,13 +111,13 @@ export default function HomeStyleCurtainWall({
     })
     return () => {
       cancelled = true
-      const node = videosRef.current[hoveredId]
+      const node = videosRef.current[hoveredKey]
       if (node) {
         node.dataset.playing = '0'
         node.pause()
       }
     }
-  }, [hoveredId, installed, reducedMotion])
+  }, [hoveredKey, items, reducedMotion])
 
   const displayName = (item: TemplateCatalogItem): string => (
     isBuiltinTemplate(item.id)
@@ -94,97 +125,167 @@ export default function HomeStyleCurtainWall({
       : resolveLocalizedCopy(item.name, locale, item.id)
   )
 
+  const handleTileClick = async (item: TemplateCatalogItem) => {
+    if (installingId) return
+    if (item.installed) {
+      onSelect(item.id)
+      return
+    }
+    setInstallingId(item.id)
+    try {
+      await installRemoteTemplate(item.id)
+      onSelect(item.id)
+    } catch {
+      acToast.error(t('editing_style.install_failed'))
+    } finally {
+      setInstallingId(null)
+    }
+  }
+
+  const renderTile = (item: TemplateCatalogItem, rowTag: 'r1' | 'r2', idx: number, isDuplicate: boolean) => {
+    const key = `${rowTag}::${item.id}::${idx}${isDuplicate ? '::dup' : ''}`
+    const isSelected = !isDuplicate && rowTag === 'r1' && item.id === selected
+    const isInstalling = installingId === item.id
+    const poster = posterForTemplate(item.id, item)
+    const name = displayName(item)
+
+    if (isSelected) {
+      return (
+        <button
+          key={key}
+          type="button"
+          role="option"
+          aria-selected="true"
+          data-style-id={item.id}
+          data-selected="true"
+          className="ac-glass-tile-wrap is-selected"
+          onClick={() => void handleTileClick(item)}
+          onMouseEnter={() => setHoveredKey(key)}
+          onMouseLeave={() => setHoveredKey(prev => prev === key ? null : prev)}
+          onFocus={() => setHoveredKey(key)}
+          onBlur={() => setHoveredKey(prev => prev === key ? null : prev)}
+        >
+          <span className="ac-glass-tile-inner">
+            <img className="ac-glass-tile__poster" src={poster} alt={name} loading="eager" draggable={false} />
+            <video
+              ref={node => { videosRef.current[key] = node }}
+              className="ac-glass-tile__video"
+              muted
+              loop
+              playsInline
+              preload="none"
+              aria-hidden="true"
+            />
+            <span className="ac-glass-pill" data-testid="style-wall-active-badge">
+              <span className="ac-glass-pill__name" title={name}>{name}</span>
+              <span className="ac-glass-pill__state">
+                <span className="ac-glass-pill__dot" aria-hidden="true" />
+                {t('home_wall.active_badge')}
+              </span>
+            </span>
+          </span>
+        </button>
+      )
+    }
+
+    return (
+      <button
+        key={key}
+        type="button"
+        role="option"
+        aria-selected={item.id === selected}
+        aria-hidden={isDuplicate || undefined}
+        tabIndex={isDuplicate ? -1 : 0}
+        data-style-id={item.id}
+        data-selected={item.id === selected ? 'true' : 'false'}
+        data-installed={item.installed ? 'true' : 'false'}
+        className={`ac-glass-tile${isInstalling ? ' is-installing' : ''}`}
+        onClick={() => void handleTileClick(item)}
+        onMouseEnter={() => setHoveredKey(key)}
+        onMouseLeave={() => setHoveredKey(prev => prev === key ? null : prev)}
+        onFocus={() => setHoveredKey(key)}
+        onBlur={() => setHoveredKey(prev => prev === key ? null : prev)}
+      >
+        <img className="ac-glass-tile__poster" src={poster} alt={name} loading="lazy" draggable={false} />
+        <video
+          ref={node => { videosRef.current[key] = node }}
+          className="ac-glass-tile__video"
+          muted
+          loop
+          playsInline
+          preload="none"
+          aria-hidden="true"
+        />
+        {isInstalling ? (
+          <span className="ac-glass-pill ac-glass-pill--installing" data-testid="style-wall-installing-badge">
+            <span className="ac-glass-pill__name">{t('editing_style.installing')}</span>
+          </span>
+        ) : (
+          <span className="ac-glass-tile__hover-pill">
+            <span className="ac-glass-pill__name" title={name}>{name}</span>
+          </span>
+        )}
+      </button>
+    )
+  }
+
   return (
     <section
-      className="ac-style-wall"
+      className="ac-glass-stream"
       aria-label={t('home_wall.title')}
       data-testid="home-style-curtain-wall"
     >
-      <div className="ac-style-wall__head">
-        <div className="ac-style-wall__titles">
-          <h2 className="ac-style-wall__title">{t('home_wall.title')}</h2>
-          <span className="ac-style-wall__subtitle">{t('home_wall.subtitle')}</span>
+      <div className="ac-glass-stream__bar">
+        <div className="ac-glass-stream__label">
+          <strong>{t('home_wall.stream_count', { count: items.length })}</strong>
+          <span>{t('home_wall.stream_hint')}</span>
         </div>
-        <div className="ac-style-wall__controls">
-          <div className="ac-style-wall__cats" role="tablist" aria-label={t('home_wall.title')}>
-            {categories.map(cat => (
-              <button
-                key={cat}
-                type="button"
-                role="tab"
-                aria-selected={activeCategory === cat}
-                className={`ac-style-wall__cat${activeCategory === cat ? ' is-active' : ''}`}
-                onClick={() => setActiveCategory(cat)}
-              >
-                {cat === 'all' ? `${categoryLabel('all')} ${installed.length}` : categoryLabel(cat)}
-              </button>
-            ))}
-          </div>
+        <div className="ac-glass-stream__links">
+          {selectedItem && onShareCurrent && (
+            <button
+              type="button"
+              className="ac-glass-stream__link"
+              onClick={() => onShareCurrent(selectedItem)}
+              data-testid="home-wall-share-btn"
+            >
+              {t('home_wall.share_current')}
+            </button>
+          )}
           {clonerEnabled && (
             <button
               type="button"
-              className="ac-style-wall__clone-btn"
+              className="ac-glass-stream__link ac-glass-stream__link--accent"
               onClick={onOpenClone}
               data-testid="home-wall-clone-btn"
             >
-              + {t('home_wall.clone_cta')}
+              + {t('home_wall.clone_short')}
+            </button>
+          )}
+          {onOpenAllStyles && (
+            <button
+              type="button"
+              className="ac-glass-stream__link ac-glass-stream__link--strong"
+              onClick={onOpenAllStyles}
+              data-testid="home-wall-all-btn"
+            >
+              {t('home_wall.view_all_stream', { count: items.length })}
             </button>
           )}
         </div>
       </div>
 
-      <div className={`ac-style-wall__stage${visible.length <= 6 ? ' is-compact' : ''}`}>
-        <div className={`ac-style-wall__track${visible.length <= 6 ? ' is-compact' : ''}`} role="listbox" aria-label={t('home_wall.title')}>
-          {visible.map(item => {
-            const isSelected = item.id === selected
-            const poster = posterForTemplate(item.id, item)
-            const name = displayName(item)
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                data-style-id={item.id}
-                data-selected={isSelected ? 'true' : 'false'}
-                className={`ac-style-wall__card${isSelected ? ' is-selected' : ''}`}
-                onClick={() => onSelect(item.id)}
-                onMouseEnter={() => setHoveredId(item.id)}
-                onMouseLeave={() => setHoveredId(prev => prev === item.id ? null : prev)}
-                onFocus={() => setHoveredId(item.id)}
-                onBlur={() => setHoveredId(prev => prev === item.id ? null : prev)}
-              >
-                <span className="ac-style-wall__frame">
-                  <img
-                    className="ac-style-wall__poster"
-                    src={poster}
-                    alt={name}
-                    loading="lazy"
-                    draggable={false}
-                  />
-                  <video
-                    ref={node => { videosRef.current[item.id] = node }}
-                    className="ac-style-wall__video"
-                    muted
-                    loop
-                    playsInline
-                    preload="none"
-                    aria-hidden="true"
-                  />
-                </span>
-                <span className="ac-style-wall__bezel">
-                  <span className="ac-style-wall__name" title={name}>{name}</span>
-                  {isSelected ? (
-                    <span className="ac-style-wall__active-pill" data-testid="style-wall-active-badge">
-                      {t('home_wall.active_badge')}
-                    </span>
-                  ) : (
-                    <span className="ac-style-wall__tag">{badgeTag(item)}</span>
-                  )}
-                </span>
-              </button>
-            )
-          })}
+      <div className="ac-glass-stream__stage" role="listbox" aria-label={t('home_wall.title')}>
+        <div className="ac-glass-stream__lane">
+          <div className="ac-glass-stream__row ac-glass-stream__row--r1">
+            {row1.map((item, idx) => renderTile(item, 'r1', idx, false))}
+            {row1.map((item, idx) => renderTile(item, 'r1', idx, true))}
+          </div>
+        </div>
+        <div className="ac-glass-stream__lane">
+          <div className="ac-glass-stream__row ac-glass-stream__row--r2">
+            {row2.map((item, idx) => renderTile(item, 'r2', idx, false))}
+            {row2.map((item, idx) => renderTile(item, 'r2', idx, true))}
+          </div>
         </div>
       </div>
     </section>

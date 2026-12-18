@@ -99,8 +99,8 @@ test('V4 design contract: HomeStyleCurtainWall, ReleaseCinemaCurtain, and HomePa
   assert.match(importer, /writeRememberedTemplate/)
   assert.match(importer, /!flagEnabled\('autoclip_safe_mode'\)/)
 
-  // Bottom-bezel label placement (zero corner overlay inside video frame)
-  assert.match(wall, /ac-style-wall__bezel/)
+  // Apple Liquid Glass floating pill on selected card (zero solid black frame)
+  assert.match(wall, /ac-glass-pill/)
   assert.match(wall, /style-wall-active-badge/)
 
   // Founder requirement: zero "升级后仅展示一次" filler copy & zero banned gacha/card jargon

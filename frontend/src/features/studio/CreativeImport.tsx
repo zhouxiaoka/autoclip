@@ -202,7 +202,7 @@ type ImportDraft = {
 }
 let settingsDraft: ImportDraft | null = null
 
-export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange }: {
+export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange, openStyleRequest = 0 }: {
   onImported: () => Promise<void>
   blocked?: boolean
   onBlocked?: () => void
@@ -210,6 +210,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   exampleBusy?: boolean
   externalTemplate?: HtmlTemplateChoice | null
   onTemplateChange?: (next: HtmlTemplateChoice) => void
+  openStyleRequest?: number
 }) {
   useTranslation()
   const navigate = useNavigate()
@@ -867,6 +868,13 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const [remoteQueue, setRemoteQueue] = useState<DurableImportQueue | null>(null)
   const [remoteQueueRevision, setRemoteQueueRevision] = useState(0)
   const [styleOpen, setStyleOpen] = useState(false)
+  const lastStyleRequest = useRef(openStyleRequest)
+  useEffect(() => {
+    if (openStyleRequest > lastStyleRequest.current) {
+      lastStyleRequest.current = openStyleRequest
+      setStyleOpen(true)
+    }
+  }, [openStyleRequest])
   useEffect(() => {
     if (!readiness?.persistent_batch_import) return
     let active = true

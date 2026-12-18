@@ -3225,5 +3225,10 @@
   "style_share.copied_toast": "Код стиля скопирован",
   "style_share.copy_failed": "Не удалось скопировать код",
   "style_share.poster_saved": "Превью сохранено",
-  "style_share.imported_toast": "Пакет стиля импортирован: {{id}}"
+  "style_share.imported_toast": "Пакет стиля импортирован: {{id}}",
+  "home_wall.stream_count": "{{count}} стилей монтажа",
+  "home_wall.stream_hint": "Наведите для паузы и предпросмотра · Нажмите для выбора",
+  "home_wall.share_current": "Поделиться стилем",
+  "home_wall.clone_short": "Клонировать стиль",
+  "home_wall.view_all_stream": "Все {{count}} →"
 }
