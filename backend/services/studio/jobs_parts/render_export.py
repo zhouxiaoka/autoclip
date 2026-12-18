@@ -157,6 +157,8 @@ def _is_plain_fallback_eligible(error: BaseException, draft: Draft, render_kwarg
         return False
     if budget_expired():
         return False
+    if (render_kwargs.get('features') or {}).get('qa_gate_blocking') == 'block' and draft.subtitles:
+        return False  # A plain fallback could silently discard the required captions.
     if studio_error_code(error) in {'disk', 'cancelled', 'missing_resource', 'server_restarted'}:
         return False
     if isinstance(error, UserFacingError) and error.code == 'validation' and draft.remix_limit_seconds:
@@ -276,7 +278,7 @@ def _render(project_id, draft, job_id, *, brand_outro=False, html_template=None,
                 import gc
                 gc.collect()
                 logger.info('Low-memory render guard active on %s/%s; reclaimed memory before render', project_id, job_id)
-            render_kwargs = {'brand_outro': brand_outro}
+            render_kwargs = {'brand_outro': brand_outro, 'features': features}
             if html_template:
                 render_kwargs.update(html_template=html_template, features=features, safe_area=safe_area)
             elif html_fallback:

@@ -198,6 +198,7 @@ def _encode_draft(
     from backend.services import video_encoder
     r._check_render_disk_space(project_id, sum(r.audio.scene_duration(scene) for scene in draft.scenes))
     target_fps = video_encoder.resolve_target_fps(info.get('fps'))
+    strict_captions = draft.subtitles and (features or {}).get('qa_gate_blocking') == 'block'
     packaged = draft.packaging is not None
     overlay_path = None
     back_overlay_path = None
@@ -552,6 +553,8 @@ def _encode_draft(
                             overlay_path = None
                             overlay_job = OverlayJob(None, 'classic', True, 'encode', 'encode', 'downgraded', requested_template=html_template or 'classic')
                             raise HtmlRetry()
+                        if proc.returncode and strict_captions:
+                            raise UserFacingError('Cannot render required captions', code='subtitle_setup')
                         if proc.returncode and not scene_overlay and (packaged or bool(body) or artwork is not None or (hook and i == 0)):
                             bare_req = req if draft.layout in ('crop', 'blur', 'fit', 'keep') else r.ExportRequest(project_id, draft.id, layout='fit')
                             bare_built = r._build_filter(bare_req, spec, None, None, None, draft.subtitle_style)
@@ -707,6 +710,8 @@ def _encode_draft(
                     # A hang, filter error or encode error on the HTML path becomes classic.
                     # The classic retry, and a deleted project, still fail the export.
                     if overlay_path is None or overlay_retried:
+                        if strict_captions:
+                            raise
                         if isinstance(error, (subprocess.CalledProcessError, RuntimeError)) and not _is_disk_full_error(error):
                             _render_tier2_deterministic_fallback(
                                 project_id=project_id,
@@ -776,6 +781,8 @@ def _encode_draft(
                             if _is_disk_full_error(concat_err):
                                 raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件') from None
                     if not retried_plain_ok:
+                        if strict_captions:
+                            raise UserFacingError('Cannot join scenes with required captions', code='subtitle_setup') from concat_err
                         _render_tier2_deterministic_fallback(
                             project_id=project_id,
                             video=video,

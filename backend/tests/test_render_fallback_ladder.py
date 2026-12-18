@@ -116,6 +116,30 @@ def test_tier1_concat_called_process_error_recovers_via_tier2_with_valid_mp4(tmp
     assert '复杂渲染失败，已自动降级为兼容模式成片' in result['warnings']
 
 
+def test_strict_captions_prevent_clean_reencode_after_concat_failure(tmp_path, monkeypatch):
+    pid, video, draft = _setup_project(tmp_path, monkeypatch)
+    draft = draft.model_copy(update={'subtitles': True})
+    real_run = project_cancellation.run
+
+    def fail_concat(cmd, *args, **kwargs):
+        if kwargs.get('check') and 'concat' in cmd:
+            raise subprocess.CalledProcessError(1, cmd, stderr='concat failed')
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(project_cancellation, 'run', fail_concat)
+    monkeypatch.setattr(encoder, '_render_tier2_deterministic_fallback',
+                        lambda **kw: pytest.fail('strict captions would be dropped'))
+    from backend.core.failure_codes import UserFacingError
+    with pytest.raises(UserFacingError, match='join scenes with required captions'):
+        encoder._encode_draft(
+            pid, video, draft, 'strict', lambda _p: None,
+            {'width': 640, 'height': 360, 'fps': 30.0},
+            640, 360, [], True, [], '', None,
+            brand_outro=False, html_template=None, html_fallback=None,
+            features={'qa_gate_blocking': 'block'}, safe_area='none', requested_template=None,
+        )
+
+
 def test_disk_full_and_cancellation_never_enter_tier2(tmp_path, monkeypatch):
     """Disk full (ENOSPC) and user cancellation (JobStopped) must propagate directly without Tier 2."""
     pid, video, draft = _setup_project(tmp_path, monkeypatch)

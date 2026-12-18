@@ -122,6 +122,16 @@ def render_draft(
     # Only transmit the subtitle rows used by this draft, never unrelated transcript text.
     from backend.pipeline.quality import to_seconds
     entries = [e.copy() for e in entries if any(to_seconds(e['start_time']) < s.end and to_seconds(e['end_time']) > s.start for s in draft.scenes)]
+    if isinstance(features, dict) and features.get('qa_gate_blocking') == 'block' and draft.subtitles and keep_audio:
+        if packaged or draft.language != 'source':
+            raise UserFacingError(
+                'Strict caption QA requires source-language, unmodified subtitles; review other exports manually.',
+                code='subtitle_setup',
+            )
+        from backend.services.studio.qa.caption_coverage import require_caption_coverage
+        from backend.core.job_budget import pause_clip_job_budget
+        with pause_clip_job_budget():
+            require_caption_coverage(Path(video), draft.scenes, entries)
     hook = '' if packaged else draft.hook
     if draft.language != 'source' and (hook or entries) and _needs_translation(draft.language, hook, entries):
         hook = _translate_hook_and_cues(draft.language, hook, entries, warnings)
