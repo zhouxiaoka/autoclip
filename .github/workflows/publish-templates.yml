@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - 'templates-catalog/**'
+      - '!templates-catalog/_shared/**'
   workflow_dispatch:
     inputs:
       release_tag:
@@ -64,6 +65,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            MAIN_TIP=$(git ls-remote origin refs/heads/main | awk '{print $1}')
+            if [ -n "$MAIN_TIP" ] && [ "$MAIN_TIP" != "${{ github.sha }}" ]; then
+              echo "Skipping stale push rerun (${{ github.sha }} != main tip $MAIN_TIP)"
+              exit 0
+            fi
+          fi
           shopt -s nullglob
           ASSETS=(dist-templates/*.zip dist-templates/*.poster.webp dist-templates/*.preview.mp4 dist-templates/*.preview.webm dist-templates/catalog.json)
           TAG="$RELEASE_TAG"
