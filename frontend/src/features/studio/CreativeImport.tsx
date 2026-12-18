@@ -202,7 +202,14 @@ type ImportDraft = {
 }
 let settingsDraft: ImportDraft | null = null
 
-export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange, openStyleRequest = 0 }: {
+export type SelectedStyleMeta = {
+  id: string
+  name: string
+  poster: string | null
+  previewUrl?: string | null
+}
+
+export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange, openStyleRequest = 0, selectedStyleMeta = null, onOpenStyles }: {
   onImported: () => Promise<void>
   blocked?: boolean
   onBlocked?: () => void
@@ -211,6 +218,8 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   externalTemplate?: HtmlTemplateChoice | null
   onTemplateChange?: (next: HtmlTemplateChoice) => void
   openStyleRequest?: number
+  selectedStyleMeta?: SelectedStyleMeta | null
+  onOpenStyles?: () => void
 }) {
   useTranslation()
   const navigate = useNavigate()
@@ -242,11 +251,13 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const [subtitle, setSubtitle] = useState<File | null>(restored?.subtitle || null)
   const videoInput = useRef<HTMLInputElement>(null)
   const subtitleInput = useRef<HTMLInputElement>(null)
-  const [options, setOptions] = useState<ImportOptions>(() => (
-    restored?.options
-      ? { ...restored.options }
-      : { ...defaultImportOptions, ...(initialTemplate.current ? { html_template: initialTemplate.current } : {}) }
-  ))
+  const [options, setOptions] = useState<ImportOptions>(() => {
+    const freshTemplate = remembered && typeof readRememberedTemplate === 'function' ? (readRememberedTemplate() ?? undefined) : undefined
+    if (restored?.options) {
+      return { ...restored.options, ...(freshTemplate ? { html_template: freshTemplate } : {}) }
+    }
+    return { ...defaultImportOptions, ...(initialTemplate.current ? { html_template: initialTemplate.current } : {}) }
+  })
   const templatesOn = useFlag('pkg_templates_v1') === true
   const visualOn = useFlag('pkg_template_picker_visual') === true
   const changeTemplate = (html_template: HtmlTemplateChoice) => {
@@ -398,8 +409,9 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const latestDraft = useRef<ImportDraft | null>(null)
   latestDraft.current = { source, url, file, subtitle, options, platforms, browser, platformSource: platformSource.current, workflowMode, motionSkin }
   useEffect(() => () => {
-    // The header Settings button can also interrupt an unfinished import.
-    if (window.location?.hash?.split('?')[0] === '#/settings') settingsDraft = latestDraft.current
+    // Navigating to Settings or the Styles Library preserves an unfinished import.
+    const route = window.location?.hash?.split('?')[0]
+    if (route === '#/settings' || route === '#/styles') settingsDraft = latestDraft.current
   }, [])
   const openSettings = (destination: string) => {
     settingsDraft = latestDraft.current
@@ -868,13 +880,21 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const [remoteQueue, setRemoteQueue] = useState<DurableImportQueue | null>(null)
   const [remoteQueueRevision, setRemoteQueueRevision] = useState(0)
   const [styleOpen, setStyleOpen] = useState(false)
+  const [styleHoverOpen, setStyleHoverOpen] = useState(false)
   const lastStyleRequest = useRef(openStyleRequest)
+  const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
+  const portraitChosen = !explicitNonPortrait && (options.aspect === 'portrait' || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)))
   useEffect(() => {
-    if (openStyleRequest > lastStyleRequest.current) {
+    if (openStyleRequest <= lastStyleRequest.current) return
+    if (onOpenStyles) {
       lastStyleRequest.current = openStyleRequest
-      setStyleOpen(true)
+      onOpenStyles()
+      return
     }
-  }, [openStyleRequest])
+    if (!oneClickLauncher || batchActive || !portraitChosen) return
+    lastStyleRequest.current = openStyleRequest
+    setStyleOpen(true)
+  }, [openStyleRequest, onOpenStyles, oneClickLauncher, batchActive, portraitChosen])
   useEffect(() => {
     if (!readiness?.persistent_batch_import) return
     let active = true
@@ -952,17 +972,19 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       </div>
     </section>{persistentQueueBanner}</>
   }
-  const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
-  const portraitChosen = !explicitNonPortrait && (options.aspect === 'portrait' || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)))
   const styleSourceKey = effectiveSource === 'file'
     ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : null)
     : (url.trim() ? `url:${url.trim()}` : null)
   const platformPillText = platforms.length <= 1
     ? platformLabel(platforms[0] || 'douyin')
     : `${platformLabel(platforms[0])} +${platforms.length - 1}`
-  const stylePillText = t('风格：{{name}}', {
-    name: templatesOn ? styleDisplayName(options.html_template) : portraitStyleDisplayName(options.portrait_style),
-  })
+  const matchedStyleMeta = templatesOn && selectedStyleMeta && (!options.html_template || selectedStyleMeta.id === options.html_template)
+    ? selectedStyleMeta
+    : null
+  const resolvedStyleName = matchedStyleMeta
+    ? matchedStyleMeta.name
+    : (templatesOn ? styleDisplayName(options.html_template) : portraitStyleDisplayName(options.portrait_style))
+  const stylePillText = t('风格：{{name}}', { name: resolvedStyleName })
   const customOptionsCount = [
     Boolean(options.instruction.trim()),
     Boolean(subtitle),
@@ -1523,18 +1545,78 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           </button>
 
           {portraitChosen && (
-            <button
-              type="button"
-              className="ac-launcher-pill"
-              data-testid="launcher-style-pill"
-              aria-haspopup="dialog"
-              aria-expanded={styleOpen}
-              disabled={busy}
-              onClick={() => setStyleOpen(true)}
+            <span
+              className="ac-launcher-style-wrap"
+              onMouseEnter={() => { if (matchedStyleMeta) setStyleHoverOpen(true) }}
+              onMouseLeave={() => setStyleHoverOpen(false)}
+              onFocus={() => { if (matchedStyleMeta) setStyleHoverOpen(true) }}
+              onBlur={event => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setStyleHoverOpen(false)
+                }
+              }}
             >
-              <span>{stylePillText}</span>
-              <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
-            </button>
+              <button
+                type="button"
+                className={`ac-launcher-pill${matchedStyleMeta ? ' ac-launcher-pill--style-thumb' : ''}`}
+                data-testid="launcher-style-pill"
+                aria-haspopup={onOpenStyles ? undefined : 'dialog'}
+                aria-expanded={onOpenStyles ? undefined : styleOpen}
+                disabled={busy}
+                onClick={() => (onOpenStyles ? onOpenStyles() : setStyleOpen(true))}
+              >
+                {matchedStyleMeta ? (
+                  <>
+                    {matchedStyleMeta.poster && (
+                      <img
+                        className="ac-launcher-style-thumb"
+                        src={matchedStyleMeta.poster}
+                        alt=""
+                        aria-hidden="true"
+                        draggable={false}
+                        data-testid="launcher-style-thumb"
+                      />
+                    )}
+                    <span className="ac-launcher-style-copy">
+                      <span className="ac-launcher-style-kicker">{t('styles_lib.current_style')}</span>
+                      <strong className="ac-launcher-style-name" data-testid="launcher-style-name">{resolvedStyleName}</strong>
+                    </span>
+                  </>
+                ) : (
+                  <span>{stylePillText}</span>
+                )}
+                <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
+              </button>
+              {matchedStyleMeta && matchedStyleMeta.poster && (
+                <div
+                  className={`ac-launcher-style-popover${styleHoverOpen ? ' is-open' : ''}`}
+                  data-testid="launcher-style-popover"
+                  aria-hidden="true"
+                >
+                  <div className="ac-launcher-style-popover-media">
+                    <img
+                      className="ac-launcher-style-popover-poster"
+                      src={matchedStyleMeta.poster}
+                      alt=""
+                      draggable={false}
+                    />
+                    {styleHoverOpen && matchedStyleMeta.previewUrl && (
+                      <video
+                        className="ac-launcher-style-popover-video"
+                        src={matchedStyleMeta.previewUrl}
+                        muted
+                        loop
+                        playsInline
+                        autoPlay
+                      />
+                    )}
+                    <div className="ac-launcher-style-popover-scrim">
+                      <span className="ac-launcher-style-popover-name">{resolvedStyleName}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </span>
           )}
 
           {(rangeDurationSec != null && rangeDurationSec > 0 || activeRange !== null) && (

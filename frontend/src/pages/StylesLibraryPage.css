@@ -1,0 +1,470 @@
+/* =========================================================================
+   Dedicated /styles Library Page — Warm-Paper Borderless 9:16 Gallery
+   Designed to scale cleanly from 70 to 300+ templates in light & dark mode.
+   Video corners stay 100% clean; cloud/installed state sits gently below.
+   ========================================================================= */
+
+.ac-styles-lib {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: calc(100vh - 64px);
+  background: var(--ac-bg);
+  padding: 28px clamp(16px, 3vw, 40px) 64px;
+}
+
+.ac-styles-lib__inner {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+}
+
+.ac-styles-lib__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.ac-styles-lib__title-block {
+  min-width: 0;
+}
+
+.ac-styles-lib__title {
+  margin: 0;
+  font-size: clamp(24px, 2.5vw, 30px);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  color: var(--ac-ink);
+  line-height: 1.2;
+}
+
+.ac-styles-lib__subtitle {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  color: var(--ac-sub);
+}
+
+.ac-styles-lib__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ac-styles-lib__search {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ac-styles-lib__search input {
+  width: clamp(210px, 22vw, 280px);
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid var(--ac-line);
+  background: var(--ac-card);
+  color: var(--ac-ink);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.ac-styles-lib__search input::placeholder {
+  color: var(--ac-muted);
+}
+
+.ac-styles-lib__search input:focus {
+  border-color: var(--ac-ink);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ac-ink) 12%, transparent);
+}
+
+.ac-styles-lib__btn {
+  appearance: none;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--ac-line);
+  background: var(--ac-card);
+  color: var(--ac-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background 140ms ease, opacity 140ms ease;
+}
+
+.ac-styles-lib__btn:hover:not(:disabled) {
+  border-color: var(--ac-muted);
+}
+
+.ac-styles-lib__btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.ac-styles-lib__btn--cta {
+  background: var(--ac-ink);
+  color: var(--ac-card);
+  border-color: var(--ac-ink);
+  font-weight: 600;
+}
+
+.ac-styles-lib__btn--cta:hover:not(:disabled) {
+  opacity: 0.88;
+  border-color: var(--ac-ink);
+}
+
+/* Filter row */
+.ac-styles-lib__filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.ac-styles-lib__cats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ac-styles-lib__cat-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ac-sub);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.ac-styles-lib__cat-pill:hover {
+  color: var(--ac-ink);
+  background: color-mix(in srgb, var(--ac-ink) 6%, transparent);
+}
+
+.ac-styles-lib__cat-pill.is-active {
+  background: var(--ac-ink);
+  color: var(--ac-card);
+  font-weight: 600;
+}
+
+.ac-styles-lib__cat-count {
+  font-size: 11.5px;
+  opacity: 0.72;
+}
+
+.ac-styles-lib__status-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--ac-sel, #efede9);
+}
+
+.ac-styles-lib__seg-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ac-sub);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.ac-styles-lib__seg-btn.is-active {
+  background: var(--ac-card);
+  color: var(--ac-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* Responsive multi-column 9:16 borderless gallery (5-6 columns on 1280px+ desktop) */
+.ac-styles-lib__grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 20px 14px;
+}
+
+.ac-styles-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ac-styles-card__frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: 16px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ac-ink) 8%, var(--ac-bg));
+  box-shadow: 0 8px 22px rgba(20, 18, 14, 0.09);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease;
+}
+
+.ac-styles-card__frame.is-clickable {
+  cursor: pointer;
+}
+
+.ac-styles-card:hover .ac-styles-card__frame {
+  transform: translateY(-3px);
+  box-shadow: 0 16px 34px rgba(20, 18, 14, 0.16);
+}
+
+.ac-styles-card__frame.is-selected {
+  box-shadow:
+    0 0 0 2.5px rgba(255, 255, 255, 0.85),
+    0 0 0 4px color-mix(in srgb, var(--ac-ink) 28%, transparent),
+    0 18px 38px rgba(20, 18, 14, 0.2);
+}
+
+[data-theme='dark'] .ac-styles-card__frame.is-selected {
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.55),
+    0 18px 42px rgba(0, 0, 0, 0.55);
+}
+
+.ac-styles-card__poster,
+.ac-styles-card__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ac-styles-card__video {
+  opacity: 0;
+  transition: opacity 220ms ease;
+  pointer-events: none;
+}
+
+.ac-styles-card__video[data-playing='1'] {
+  opacity: 1;
+}
+
+/* Apple TV+ / App Store frameless bottom scrim + clean action capsules (name sits below card) */
+.ac-styles-card__scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 0 10px 10px;
+  background: linear-gradient(180deg, transparent 52%, rgba(10, 10, 12, 0.72) 100%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.ac-styles-card__scrim.is-always,
+.ac-styles-card:hover .ac-styles-card__scrim,
+.ac-styles-card:focus-within .ac-styles-card__scrim {
+  opacity: 1;
+}
+
+.ac-styles-card__scrim-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 26px;
+  color: #ffffff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-styles-card__scrim-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: auto;
+}
+
+.ac-styles-card__chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  color: #ffffff;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.ac-styles-card__chip:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.34);
+  border-color: rgba(255, 255, 255, 0.62);
+}
+
+.ac-styles-card__chip:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.ac-styles-card__chip.is-active {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.ac-styles-card__chip--busy {
+  min-width: 28px;
+  padding: 0 7px;
+  pointer-events: none;
+}
+
+.ac-styles-card__active-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.95);
+  flex-shrink: 0;
+}
+
+.ac-styles-card__spinner {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.8px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  animation: ac-styles-spin 700ms linear infinite;
+}
+
+@keyframes ac-styles-spin {
+  to { transform: rotate(360deg); }
+}
+
+.ac-styles-card__icon-btn {
+  flex: 0 0 auto;
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  color: #ffffff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 150ms ease, background 140ms ease, border-color 140ms ease;
+}
+
+.ac-styles-card:hover .ac-styles-card__icon-btn,
+.ac-styles-card:focus-within .ac-styles-card__icon-btn {
+  opacity: 1;
+}
+
+.ac-styles-card__icon-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.34);
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+.ac-styles-card__icon-btn--danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.72);
+  border-color: rgba(254, 202, 202, 0.6);
+}
+
+/* Below-card clean metadata row */
+.ac-styles-card__meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.ac-styles-card__name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ac-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.ac-styles-card__meta-right {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--ac-muted);
+  white-space: nowrap;
+}
+
+.ac-styles-card__state.is-installed {
+  color: var(--ac-sub);
+}
+
+.ac-styles-card__state.is-remote {
+  color: var(--ac-muted);
+}
+
+.ac-styles-lib__empty {
+  margin: 48px auto;
+  max-width: 380px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--ac-sub);
+}
+
+.ac-styles-lib__empty strong {
+  font-size: 15px;
+  color: var(--ac-ink);
+}
+
+.ac-styles-lib__empty span {
+  font-size: 13px;
+}

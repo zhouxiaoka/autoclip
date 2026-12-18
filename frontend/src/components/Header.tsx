@@ -9,6 +9,8 @@ import { useTheme } from '../context/ThemeContext'
 import { UpdateToast, useAppUpdate } from '../desktop/UpdatePrompt'
 import { Icon } from '../ui'
 import { useKeepAwakeHeld } from '../features/studio/KeepAwakeGuard'
+import { useTemplateCatalog } from '../features/studio/templateCatalogClient'
+import './Header.css'
 
 const { Header: AntHeader } = Layout
 
@@ -19,100 +21,58 @@ const Header: React.FC = () => {
   const location = useLocation()
   const isSettings = location.pathname === '/settings'
   const isCalendar = location.pathname === '/calendar'
-  const isProjects = !isSettings && !isCalendar
+  const isStyles = location.pathname === '/styles'
+  const isProjects = !isSettings && !isCalendar && !isStyles
+  const { items: styleCatalogItems } = useTemplateCatalog()
   const { theme, toggleTheme } = useTheme()
   const appUpdate = useAppUpdate()
   const updatePending = appUpdate.phase === 'downloading' || appUpdate.phase === 'ready' || appUpdate.phase === 'failed' || appUpdate.phase === 'restarting'
   const keepAwakeHeld = useKeepAwakeHeld()
 
   return (
-    <AntHeader
-      style={{
-        padding: '0 clamp(12px, 4vw, 56px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        height: '64px',
-        lineHeight: 'normal',
-        overflow: 'visible',
-        position: 'sticky',
-        top: 0,
-        zIndex: 1000,
-        backdropFilter: 'blur(10px)',
-        background: 'color-mix(in srgb, var(--ac-bg) 78%, transparent)',
-        borderBottom: '1px solid var(--ac-line-2)',
-      }}
-    >
-      {/* Wordmark + calm top navigation */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-        <div
-          style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}
-          onClick={() => navigate('/')}
-        >
-          <span
-            style={{
-              fontFamily: 'var(--ac-font-serif)',
-              fontSize: '26px',
-              color: 'var(--ac-ink)',
-              letterSpacing: '0.3px',
-            }}
-          >
-            Auto<em style={{ fontStyle: 'italic' }}>Clip</em>
-          </span>
-        </div>
-        <nav
-          aria-label="Primary"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '4px',
-            background: 'var(--ac-sel, #EFEDE9)',
-            padding: '3px',
-            borderRadius: '10px',
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            aria-current={isProjects ? 'page' : undefined}
-            style={{
-              border: 0,
-              background: isProjects ? 'var(--ac-card)' : 'transparent',
-              color: isProjects ? 'var(--ac-ink)' : 'var(--ac-sub)',
-              boxShadow: isProjects ? '0 1px 2px rgba(0, 0, 0, 0.06)' : 'none',
-              fontSize: '13px',
-              fontWeight: 500,
-              padding: '6px 14px',
-              borderRadius: '8px',
-              cursor: 'pointer',
-              transition: 'all 140ms ease',
-            }}
-          >
-            {t('项目')}
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/calendar')}
-            aria-current={isCalendar ? 'page' : undefined}
-            style={{
-              border: 0,
-              background: isCalendar ? 'var(--ac-card)' : 'transparent',
-              color: isCalendar ? 'var(--ac-ink)' : 'var(--ac-sub)',
-              boxShadow: isCalendar ? '0 1px 2px rgba(0, 0, 0, 0.06)' : 'none',
-              fontSize: '13px',
-              fontWeight: 500,
-              padding: '6px 14px',
-              borderRadius: '8px',
-              cursor: 'pointer',
-              transition: 'all 140ms ease',
-            }}
-          >
-            {t('publish.calendar.title')}
-          </button>
-        </nav>
+    <AntHeader className="ac-header">
+      {/* Wordmark */}
+      <div className="ac-header-brand" onClick={() => navigate('/')}>
+        <span className="ac-header-wordmark">
+          Auto<em style={{ fontStyle: 'italic' }}>Clip</em>
+        </span>
       </div>
 
-      {/* Right side */}
+      {/* Primary navigation — never wraps characters vertically; drops to row 2 on <= 720px */}
+      <nav aria-label="Primary" className="ac-header-nav">
+        <button
+          type="button"
+          className={`ac-header-nav-btn${isProjects ? ' is-active' : ''}`}
+          onClick={() => navigate('/')}
+          aria-current={isProjects ? 'page' : undefined}
+        >
+          {t('项目')}
+        </button>
+        <button
+          type="button"
+          className={`ac-header-nav-btn${isStyles ? ' is-active' : ''}`}
+          onClick={() => navigate('/styles')}
+          aria-current={isStyles ? 'page' : undefined}
+          data-testid="nav-styles-tab"
+        >
+          <span>{t('styles_lib.nav_title')}</span>
+          {styleCatalogItems.length > 0 && (
+            <span className="ac-header-nav-count" data-testid="nav-styles-count">
+              {styleCatalogItems.length}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          className={`ac-header-nav-btn${isCalendar ? ' is-active' : ''}`}
+          onClick={() => navigate('/calendar')}
+          aria-current={isCalendar ? 'page' : undefined}
+        >
+          {t('publish.calendar.title')}
+        </button>
+      </nav>
+
+      {/* Right side tools */}
       <div className="ac-header-actions">
         {keepAwakeHeld && (
           <span
@@ -148,38 +108,45 @@ const Header: React.FC = () => {
           </div>
         )}
         <div className="ac-header-permanent">
-        <LanguageSelect />
-        {/* 返回入口由各页面页头承担（见 DESIGN.md App Layer），顶栏只留全局动作 */}
-        <Button
-          type="text"
-          icon={theme === 'dark' ? <BulbOutlined /> : <MoonOutlined />}
-          onClick={toggleTheme}
-          aria-label={theme === 'dark' ? t("切换到亮色模式") : t("切换到暗色模式")}
-          title={theme === 'dark' ? t("切换到亮色模式") : t("切换到暗色模式")}
-          style={{
-            color: 'var(--ac-sub)',
-            border: '1px solid var(--ac-line)',
-            borderRadius: '999px',
-            width: '36px',
-            height: '36px',
-            padding: 0,
-            background: 'var(--ac-card)',
-          }}
-        />
-        <Button
-          type="text"
-          icon={<SettingOutlined />}
-          onClick={() => navigate('/settings')}
-          aria-current={isSettings ? 'page' : undefined}
-          style={{
-            color: isSettings ? 'var(--ac-ink)' : 'var(--ac-sub)',
-            border: '1px solid var(--ac-line)',
-            borderRadius: '999px',
-            height: '36px',
-            padding: '0 16px',
-            background: isSettings ? 'var(--ac-line-2)' : 'var(--ac-card)',
-          }}
-        >{t("设置")}</Button>
+          <LanguageSelect />
+          {/* 返回入口由各页面页头承担（见 DESIGN.md App Layer），顶栏只留全局动作 */}
+          <Button
+            type="text"
+            icon={theme === 'dark' ? <BulbOutlined /> : <MoonOutlined />}
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? t('切换到亮色模式') : t('切换到暗色模式')}
+            title={theme === 'dark' ? t('切换到亮色模式') : t('切换到暗色模式')}
+            style={{
+              color: 'var(--ac-sub)',
+              border: '1px solid var(--ac-line)',
+              borderRadius: '999px',
+              width: '36px',
+              height: '36px',
+              padding: 0,
+              background: 'var(--ac-card)',
+              flexShrink: 0,
+            }}
+          />
+          <Button
+            type="text"
+            className="ac-header-settings-btn"
+            icon={<SettingOutlined />}
+            onClick={() => navigate('/settings')}
+            aria-current={isSettings ? 'page' : undefined}
+            aria-label={t('设置')}
+            style={{
+              color: isSettings ? 'var(--ac-ink)' : 'var(--ac-sub)',
+              border: '1px solid var(--ac-line)',
+              borderRadius: '999px',
+              height: '36px',
+              padding: '0 16px',
+              background: isSettings ? 'var(--ac-line-2)' : 'var(--ac-card)',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+            }}
+          >
+            <span className="ac-header-settings-label">{t('设置')}</span>
+          </Button>
         </div>
       </div>
     </AntHeader>

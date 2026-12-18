@@ -31,7 +31,6 @@ export function useEditingStyleCatalog({
   const [activeCategory, setActiveCategory] = useState<string>('all')
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [cloneOpen, setCloneOpen] = useState(false)
-  const [shareItem, setShareItem] = useState<TemplateCatalogItem | null>(null)
   const [cloneSeen, setCloneSeen] = useState<boolean>(() => {
     try { return window.localStorage?.getItem('autoclip.clone_style.seen.v1') === '1' } catch { return false }
   })
@@ -183,8 +182,6 @@ export function useEditingStyleCatalog({
     setGalleryOpen,
     cloneOpen,
     setCloneOpen,
-    shareItem,
-    setShareItem,
     cloneSeen,
     openCloneModal,
     brandKit,

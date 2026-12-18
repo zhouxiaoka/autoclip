@@ -27,10 +27,11 @@ test('Direction 2 Apple Liquid Glass dual-row stream: airy canvas, opposite drif
   assert.match(wallCss, /animation-play-state:\s*paused/)
   assert.match(wallCss, /prefers-reduced-motion:\s*reduce/)
 
-  // Top minimal control bar (share + clone + all styles)
-  assert.match(wallTsx, /home-wall-share-btn/)
+  // Top minimal control bar (clone + all styles; social share modal removed)
+  assert.doesNotMatch(wallTsx, /home-wall-share-btn/)
   assert.match(wallTsx, /home-wall-clone-btn/)
   assert.match(wallTsx, /home-wall-all-btn/)
+  assert.match(wallTsx, /MAX_STREAM_TILES = 30/)
 
   // Silent startup sync of full 70-template catalog & in-place remote install
   assert.match(catalogClient, /silentSyncedOnce/)
@@ -39,24 +40,17 @@ test('Direction 2 Apple Liquid Glass dual-row stream: airy canvas, opposite drif
   assert.match(wallTsx, /style-wall-installing-badge/)
 })
 
-test('ShareStyleStageModal close bug regression: one-shot previewShareAppliedRef + memoized useTemplateCatalog + Esc/backdrop/X close', () => {
+test('useTemplateCatalog memoizes derived arrays & HomePage keeps clean .autoclip-style drop without share modal', () => {
   const home = fs.readFileSync(path.join(srcRoot, 'pages/HomePage.tsx'), 'utf8')
   const catalogClient = fs.readFileSync(path.join(srcRoot, 'features/studio/templateCatalogClient.ts'), 'utf8')
-  const shareModal = fs.readFileSync(path.join(srcRoot, 'features/studio/ShareStyleStageModal.tsx'), 'utf8')
 
-  // One-shot guard prevents ?previewShareStyle from reopening after setPreviewShareItem(null)
-  assert.match(home, /const previewShareAppliedRef = useRef\(false\)/)
-  assert.match(home, /if \(previewShareAppliedRef\.current/)
-  assert.match(home, /previewShareAppliedRef\.current = true/)
+  // Social share modal & ?previewShareStyle removed from HomePage
+  assert.doesNotMatch(home, /previewShareStyle/)
+  assert.doesNotMatch(home, /ShareStyleStageModal/)
 
   // useTemplateCatalog memoizes derived arrays so consumers never see unstable references per render
   assert.match(catalogClient, /const installed = useMemo\(\(\) => items\.filter\(item => item\.installed\), \[items\]\)/)
   assert.match(catalogClient, /const remote = useMemo\(\(\) => items\.filter\(item => !item\.installed\), \[items\]\)/)
-
-  // Modal closes via X button, backdrop click, and Escape key
-  assert.match(shareModal, /event\.key === 'Escape'/)
-  assert.match(shareModal, /event\.target === event\.currentTarget/)
-  assert.match(shareModal, /share-style-stage-close/)
 })
 
 test('ReleaseCinemaCurtain prioritizes newly published catalog posters & remote card install button clears preview mark', () => {

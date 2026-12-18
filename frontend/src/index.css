@@ -465,6 +465,9 @@ body {
    See DESIGN.md. Later source order + equal specificity => these win.
    ============================================================ */
 body, #root, .ant-layout, .ant-layout-content { background-color: var(--ac-bg) !important; color: var(--ac-ink) !important; }
+html, body, #root, .ant-layout, .ant-layout-content, .ac-route-stage { width: 100%; max-width: 100%; }
+.ant-layout { display: flex; flex-direction: column; align-items: stretch; }
+.ant-layout-content { flex: 1 1 auto; min-width: 0; }
 body { font-family: var(--ac-font-sans) !important; }
 .ant-layout-header { background-color: transparent !important; border-bottom: 1px solid var(--ac-line-2) !important; }
 .ant-typography { color: var(--ac-ink) !important; }

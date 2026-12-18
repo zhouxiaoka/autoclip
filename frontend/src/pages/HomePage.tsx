@@ -1,6 +1,6 @@
-import { t } from '../i18n'
+import { getLocale, t } from '../i18n'
 import { useTranslation } from 'react-i18next'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import {
   Layout,
   Typography,
@@ -34,8 +34,10 @@ import HomeStyleCurtainWall from '../features/home/HomeStyleCurtainWall'
 import ReleaseCinemaCurtain from '../features/home/ReleaseCinemaCurtain'
 import { acknowledgeWhatsNew, evaluateWhatsNew, type WhatsNewState } from '../features/home/whatsNew'
 import TemplateCloneModal from '../features/studio/TemplateCloneModal'
-import ShareStyleStageModal from '../features/studio/ShareStyleStageModal'
-import { importTemplateArchive, useTemplateCatalog, type TemplateCatalogItem } from '../features/studio/templateCatalogClient'
+import { chosenTemplate } from '../features/studio/editingStyle'
+import { resolveTemplateDisplayName } from '../features/studio/editingStyleCatalogUtils'
+import { posterForTemplate } from '../features/studio/editingStyleMedia'
+import { importTemplateArchive, resolveTemplateAssetUrl, useTemplateCatalog } from '../features/studio/templateCatalogClient'
 import { readRememberedTemplate, writeRememberedTemplate } from '../features/studio/templateMemory'
 import { useFlag } from '../analytics/flags'
 import { getAppVersion } from '../desktop/updater'
@@ -60,16 +62,26 @@ export default function HomePage() {
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null)
   const [setupRequest, setSetupRequest] = useState(0)
   const [cloneOpen, setCloneOpen] = useState(false)
-  const [stylePickerRequest, setStylePickerRequest] = useState(0)
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(() => readRememberedTemplate())
   const clonerEnabled = useFlag('studio_template_cloner_v1') === true
   const templatesOn = useFlag('pkg_templates_v1') === true
   const [whatsNew, setWhatsNew] = useState<WhatsNewState>({ show: false, currentVersion: '', previousVersion: null })
   const [exampleBusy, setExampleBusy] = useState(false)
   const [aiSettings, setAiSettings] = useState<ModelSettings | null>(null)
+  const locale = getLocale()
   const { items: allTemplates } = useTemplateCatalog()
-  const [previewShareItem, setPreviewShareItem] = useState<TemplateCatalogItem | null>(null)
-  const previewShareAppliedRef = useRef(false)
+  const activeTemplateId = chosenTemplate(selectedTemplate ?? undefined)
+  const selectedStyleMeta = useMemo(() => {
+    if (!templatesOn || !allTemplates.length) return null
+    const match = allTemplates.find(item => item.id === activeTemplateId) || allTemplates[0]
+    if (!match) return null
+    return {
+      id: match.id,
+      name: resolveTemplateDisplayName(match, locale, match.id),
+      poster: posterForTemplate(match.id, match),
+      previewUrl: resolveTemplateAssetUrl(match.preview_mp4_url || match.preview_webm_url),
+    }
+  }, [templatesOn, allTemplates, activeTemplateId, locale])
   const importArea = useRef<HTMLDivElement>(null)
   const chooseAnotherVideo = () => {
     importArea.current?.scrollIntoView({ block: 'start' })
@@ -183,18 +195,6 @@ export default function HomePage() {
     writeRememberedTemplate(id)
     setSelectedTemplate(id)
   }
-
-  useEffect(() => {
-    if (previewShareAppliedRef.current || typeof window === 'undefined' || !allTemplates.length) return
-    const previewId = new URLSearchParams(window.location.search).get('previewShareStyle')
-      || new URLSearchParams(window.location.hash.split('?')[1] || '').get('previewShareStyle')
-    if (!previewId) return
-    const match = allTemplates.find(item => item.id === previewId) || allTemplates[0]
-    if (match) {
-      previewShareAppliedRef.current = true
-      setPreviewShareItem(match)
-    }
-  }, [allTemplates])
 
   const handleStylePackDrop = async (event: React.DragEvent<HTMLDivElement>) => {
     const files = Array.from(event.dataTransfer?.files || [])
@@ -354,14 +354,13 @@ export default function HomePage() {
               onDismiss={dismissWhatsNew}
             />
           )}
-          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} openStyleRequest={stylePickerRequest} /></div>
+          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} selectedStyleMeta={selectedStyleMeta} onOpenStyles={templatesOn ? () => navigate('/styles') : undefined} /></div>
           {setupNeeded === false && templatesOn && (
             <HomeStyleCurtainWall
               selectedId={selectedTemplate ?? undefined}
               onSelect={selectHomeTemplate}
               onOpenClone={() => setCloneOpen(true)}
-              onShareCurrent={item => setPreviewShareItem(item)}
-              onOpenAllStyles={() => setStylePickerRequest(n => n + 1)}
+              onOpenAllStyles={() => navigate('/styles')}
               clonerEnabled={clonerEnabled}
             />
           )}
@@ -372,11 +371,6 @@ export default function HomePage() {
               setCloneOpen(false)
               selectHomeTemplate(id)
             }}
-          />
-          <ShareStyleStageModal
-            open={Boolean(previewShareItem)}
-            item={previewShareItem}
-            onClose={() => setPreviewShareItem(null)}
           />
           {pendingImports.length>0&&<div className="studio-import-resume"><b>{t('未完成的导入')}</b>{pendingImports.map(p=><button key={p.id} className="studio-link" onClick={()=>navigate(`/import/${p.id}`)}>{p.name} · {t('继续导入确认')}</button>)}</div>}
           {interruptedProjects.length>0&&<div className="studio-import-resume" role="status" data-testid="interrupted-projects-resume"><b>{t('上次重启中断的制作')}</b>{interruptedProjects.slice(0, 3).map(p=><button key={p.id} type="button" className="studio-link" disabled={!!resumingId} onClick={()=>void resumeInterrupted(p)}>{p.name} · {resumingId === p.id ? t('正在恢复…') : t('继续制作')}</button>)}</div>}

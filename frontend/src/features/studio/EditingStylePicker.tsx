@@ -9,7 +9,6 @@ import EditingStyleGalleryModal from './EditingStyleGalleryModal'
 import EditingStyleRemoteCard from './EditingStyleRemoteCard'
 import EditingStyleToolbar from './EditingStyleToolbar'
 import EditingStyleVarsBar from './EditingStyleVarsBar'
-import ShareStyleStageModal from './ShareStyleStageModal'
 import TemplateCloneModal from './TemplateCloneModal'
 import { useEditingStyleCatalog } from './useEditingStyleCatalog'
 import { useEditingStyleRecommendation } from './useEditingStyleRecommendation'
@@ -385,14 +384,8 @@ export default function EditingStylePicker({
         brandKit={catalog.brandKit}
         onSaveBrandKit={catalog.saveBrandKit}
         onUninstall={catalog.onUninstall}
-        onOpenShare={item => catalog.setShareItem(item)}
       />
     ) : null}
-    <ShareStyleStageModal
-      open={Boolean(catalog.shareItem)}
-      item={catalog.shareItem}
-      onClose={() => catalog.setShareItem(null)}
-    />
     {(catalog.catalogError || sourceKey) && (
       <div className="studio-style-why" aria-live="polite">
         {catalog.catalogError ? <span>{catalog.catalogError}</span> : loading ? <span className="studio-style-why-wait">{t('editing_style.analyzing')}</span> : overridden && recommendation ? <>
