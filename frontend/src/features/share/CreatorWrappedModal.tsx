@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { t } from '../../i18n'
 import { acToast } from '../../ui'
+import { trackShareCardExported } from '../../analytics/studio'
 import {
   type CreatorWrappedData,
   type CreatorWrappedStyleDna,
@@ -61,6 +62,7 @@ export default function CreatorWrappedModal({
   const handleCopyLink = async () => {
     try {
       await navigator.clipboard.writeText(shareUrl)
+      trackShareCardExported({ kind: 'wrapped_link', with_return_qr: false })
       acToast.success(t('share.v4.wrapped_link_copied'))
     } catch {
       acToast.error(t('share.v4.copy_failed'))
@@ -85,6 +87,7 @@ export default function CreatorWrappedModal({
         footerLeft: t('share.v4.wrapped_footer_left'),
       })
       downloadPngBlob(blob, `autoclip-wrapped-${data.year}-${theme}.png`)
+      trackShareCardExported({ kind: 'wrapped_png', with_return_qr: false })
       acToast.success(t('share.v4.wrapped_png_saved'))
     } catch {
       acToast.error(t('share.v4.export_failed'))

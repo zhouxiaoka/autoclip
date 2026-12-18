@@ -60,44 +60,6 @@ test('shareApi pure helpers produce deterministic monochrome outputs', () => {
   assert.ok(shareUrl.includes('autoclip'))
 })
 
-test('parseShareDeepLink parses valid style/wrapped links and rejects unsafe IDs', () => {
-  const mod = loadTs(path.join(SHARE_DIR, 'deepLinkShareWatch.ts'), {
-    '../../i18n': { t: (k) => k },
-    '../../ui': { acToast: { success: () => {}, error: () => {} } },
-    '../studio/templateMemory': { writeRememberedTemplate: () => {} },
-    './shareApi': { ensureStyleTemplate: async () => ({ id: 'ok', name: 'OK' }) },
-  })
-
-  assert.deepEqual({ ...mod.parseShareDeepLink('autoclip://style/editorial_v1') }, {
-    kind: 'style',
-    templateId: 'editorial_v1',
-  })
-  assert.deepEqual({ ...mod.parseShareDeepLink('autoclip://style/minimal-doc?ref=clip_card') }, {
-    kind: 'style',
-    templateId: 'minimal-doc',
-  })
-  assert.deepEqual({ ...mod.parseShareDeepLink('autoclip://wrapped') }, {
-    kind: 'wrapped',
-  })
-  assert.deepEqual({ ...mod.parseShareDeepLink('https://autoclip.app/?deeplink_style=clean_editorial') }, {
-    kind: 'style',
-    templateId: 'clean_editorial',
-  })
-  assert.deepEqual({ ...mod.parseShareDeepLink('https://autoclip.app/#/?deeplink_wrapped=1') }, {
-    kind: 'wrapped',
-  })
-
-  // Unsafe / malformed links must return null
-  assert.equal(mod.parseShareDeepLink('autoclip://style/../etc/passwd'), null)
-  assert.equal(mod.parseShareDeepLink('autoclip://style/<script>alert(1)</script>'), null)
-  assert.equal(mod.parseShareDeepLink('https://example.com/unrelated'), null)
-  assert.equal(mod.parseShareDeepLink(''), null)
-
-  // Event names aligned with PR #1279 DeepLinkHost
-  assert.equal(mod.DEEPLINK_STYLE_EVENT, 'autoclip:deeplink-style-selected')
-  assert.equal(mod.DEEPLINK_WRAPPED_EVENT, 'autoclip:open-creator-wrapped')
-})
-
 test('normalizeCreatorWrappedResponse maps PR #1279 backend schema faithfully', () => {
   const mod = loadTs(path.join(SHARE_DIR, 'shareApi.ts'), {
     '../../utils/apiConfig': { apiConfigManager: { getBaseUrl: () => 'http://127.0.0.1:8000/api/v1' } },

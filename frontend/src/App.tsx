@@ -11,7 +11,6 @@ import QuitGuard from './features/studio/quitGuard'
 import KeepAwakeGuard from './features/studio/KeepAwakeGuard'
 import BackendCrashBanner from './desktop/BackendCrashBanner'
 import { startKeyGuideWatch } from './features/settings/keyGuideWatch'
-import { startShareDeepLinkWatch } from './features/share/deepLinkShareWatch'
 import { refreshSponsorPromo, startSponsorPromoWatch } from './features/settings/sponsorPromoWatch'
 import Header from './components/Header'
 import { UpdateProvider } from './desktop/UpdatePrompt'
@@ -62,7 +61,6 @@ function App() {
   usePageviewTracking()
   useEffect(() => startWorkflowObserver(), [])
   useEffect(() => startKeyGuideWatch(), [])
-  useEffect(() => startShareDeepLinkWatch(), [])
   const inStudioWorkbench = /^\/project\/[^/]+\/studio(\/[^/]+)?$/.test(location.pathname) && !new URLSearchParams(location.search).get('publish')
 
   return (

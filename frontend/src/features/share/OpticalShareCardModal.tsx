@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getLocale, t } from '../../i18n'
 import { acToast } from '../../ui'
+import { trackShareCardExported } from '../../analytics/studio'
 import {
   buildCommentToolNote,
   fetchShareQrDataUrl,
@@ -84,6 +85,7 @@ export default function OpticalShareCardModal({
     try {
       const blob = await renderCardBlob()
       downloadPngBlob(blob, `autoclip-cut-${String(clip.index).padStart(2, '0')}.png`)
+      trackShareCardExported({ kind: 'clip_card_png', with_return_qr: showQr, template_id: clip.templateId })
       acToast.success(t('share.v4.card_saved'))
     } catch {
       acToast.error(t('share.v4.export_failed'))
@@ -97,6 +99,7 @@ export default function OpticalShareCardModal({
     try {
       const blob = await renderCardBlob()
       const copied = await copyPngBlobToClipboard(blob)
+      trackShareCardExported({ kind: 'clip_card_png', with_return_qr: showQr, template_id: clip.templateId })
       if (copied) {
         acToast.success(t('share.v4.image_copied'))
       } else {
@@ -113,6 +116,7 @@ export default function OpticalShareCardModal({
   const handleCopyNote = async () => {
     try {
       await navigator.clipboard.writeText(buildCommentToolNote(getLocale()))
+      trackShareCardExported({ kind: 'comment_copy', with_return_qr: false, template_id: clip.templateId })
       acToast.success(t('share.v4.tool_note_copied'))
     } catch {
       acToast.error(t('share.v4.copy_failed'))

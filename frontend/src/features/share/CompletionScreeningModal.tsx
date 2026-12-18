@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getLocale, t } from '../../i18n'
 import { acToast } from '../../ui'
+import { trackShareCardExported } from '../../analytics/studio'
 import {
   buildCommentToolNote,
   buildMonochromeWaveformBars,
@@ -86,6 +87,7 @@ export default function CompletionScreeningModal({
     const note = buildCommentToolNote(getLocale())
     try {
       await navigator.clipboard.writeText(note)
+      trackShareCardExported({ kind: 'comment_copy', with_return_qr: false, template_id: activeClip?.templateId })
       acToast.success(t('share.v4.tool_note_copied'))
     } catch {
       acToast.error(t('share.v4.copy_failed'))
