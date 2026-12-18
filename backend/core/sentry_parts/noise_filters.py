@@ -374,6 +374,15 @@ def before_send(event: dict, hint: Optional[dict] = None) -> Optional[dict]:
     tags_preview = event.get("tags") or {}
     if tags_preview.get("error_code") in s.POSTHOG_ONLY_STUDIO_ERROR_CODES:
         return None
+    if tags_preview.get("error_code") == "validation":
+        from backend.core.failure_codes import UserFacingError
+
+        exc_info = (hint or {}).get("exc_info") if isinstance(hint, dict) else None
+        raised_val = exc_info[1] if isinstance(exc_info, tuple) and len(exc_info) >= 2 else None
+        if isinstance(raised_val, UserFacingError) or all(
+            v.get("type") == "UserFacingError" for v in values
+        ):
+            return None
     if tags_preview.get("error_code") == "disk" and tags_preview.get("phase") == "render":
         return None
     if tags_preview.get("error_code") in s.UNREPORTED_STUDIO_ERROR_CODES:

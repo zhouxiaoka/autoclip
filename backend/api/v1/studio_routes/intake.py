@@ -524,9 +524,11 @@ async def import_visual(
         except ValueError:
             raise HTTPException(422, "replay_download_failed") from None
         db.rollback()  # Release the read transaction before BEGIN IMMEDIATE claim.
+        db.close()  # Return QueuePool connection before long video staging/ffprobe I/O.
     if video:
         # 1.5.7: block before creating a project when local Whisper is required but missing.
         # Visual-first escape hatch (skip_transcription=True) explicitly routes through visual analysis.
+        db.close()  # Never hold a pooled DB connection while streaming/probing upload bytes (PYTHON-FASTAPI-DK).
         try:
             staged = await _stage_for_gate(
                 video,
@@ -594,6 +596,10 @@ async def import_visual(
             await video.close()
         raise
     pid = str(project.id)
+    if not channel_replay_id:
+        # Project row is already committed by create_project(); release the QueuePool connection
+        # before streaming potentially multi-GB video uploads to disk (PYTHON-FASTAPI-DK/DH/DD).
+        db.close()
     source_saved = False
     try:
         # mkdir inside the try: a failure here still runs the staging cleanup below.
@@ -615,8 +621,17 @@ async def import_visual(
                     target.write(first_chunk)
                     while chunk := await video.read(1024 * 1024):
                         target.write(chunk)
-            project.video_path = str(path)
-            db.commit()
+            if channel_replay_id:
+                project.video_path = str(path)
+                db.commit()
+            else:
+                from backend.models.project import Project
+
+                persisted = db.get(Project, pid)
+                if persisted is not None:
+                    persisted.video_path = str(path)
+                    db.commit()
+            db.close()
             source_saved = True
             if subtitle_bytes is not None:
                 # P1 #6: user-attached SRT must survive 「从头重做」.
@@ -629,7 +644,10 @@ async def import_visual(
                 )
         elif twitch_video_id:
             db.commit()
+            db.close()
             source_saved = True
+        else:
+            db.close()
         snapshot = None
         if features and len(features) <= 4000:
             try:
@@ -645,8 +663,12 @@ async def import_visual(
             db.rollback()
             s.shutil.rmtree(s.store.directory(pid), ignore_errors=True)
         else:
-            project.status = "failed"
-            db.commit()
+            from backend.models.project import Project
+
+            persisted = db.get(Project, pid)
+            if persisted is not None:
+                persisted.status = "failed"
+                db.commit()
         raise
     finally:
         if staged is not None:
