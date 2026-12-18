@@ -354,7 +354,7 @@ export default function HomePage() {
               onDismiss={dismissWhatsNew}
             />
           )}
-          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} selectedStyleMeta={selectedStyleMeta} onOpenStyles={templatesOn ? () => navigate('/styles') : undefined} /></div>
+          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} selectedStyleMeta={selectedStyleMeta} /></div>
           {setupNeeded === false && templatesOn && (
             <HomeStyleCurtainWall
               selectedId={selectedTemplate ?? undefined}

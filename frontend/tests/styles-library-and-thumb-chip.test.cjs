@@ -362,14 +362,23 @@ test('Composer thumb-chip, Header /styles tab, App route, and 21 UI locales are 
   const header = fs.readFileSync(path.join(src, 'components/Header.tsx'), 'utf8')
   const app = fs.readFileSync(path.join(src, 'App.tsx'), 'utf8')
 
-  // Composer thumb-chip, hover preview popover, & localized name resolution
+  // Composer thumb-chip, hover preview popover, in-place pin (no /styles navigation), & localized name resolution
   assert.match(creativeImport, /ac-launcher-pill--style-thumb/)
   assert.match(creativeImport, /data-testid="launcher-style-thumb"/)
   assert.match(creativeImport, /data-testid="launcher-style-name"/)
   assert.match(creativeImport, /data-testid="launcher-style-popover"/)
+  assert.match(creativeImport, /setStyleHoverPinned\(prev => !prev\)/)
   assert.match(homePage, /selectedStyleMeta=\{selectedStyleMeta\}/)
-  assert.match(homePage, /onOpenStyles=\{templatesOn \? \(\) => navigate\('\/styles'\) : undefined\}/)
+  assert.doesNotMatch(homePage, /onOpenStyles=\{templatesOn/)
   assert.match(homePage, /onOpenAllStyles=\{\(\) => navigate\('\/styles'\)\}/)
+
+  // Dialog scrollbar containment: rounded shell clips overflow, inner .ac-dialog-body scrolls cleanly
+  const acCss = fs.readFileSync(path.join(src, 'ui/ac.css'), 'utf8')
+  const uiIndex = fs.readFileSync(path.join(src, 'ui/index.tsx'), 'utf8')
+  assert.match(acCss, /\.ac-dialog\s*\{[\s\S]*display:\s*flex;[\s\S]*flex-direction:\s*column;[\s\S]*overflow:\s*hidden;/)
+  assert.match(acCss, /\.ac-dialog-body\s*\{[\s\S]*flex:\s*1 1 auto;[\s\S]*min-height:\s*0;[\s\S]*overflow-y:\s*auto;[\s\S]*scrollbar-width:\s*thin;/)
+  assert.match(uiIndex, /className="ac-dialog-header"/)
+  assert.match(uiIndex, /className="ac-dialog-body"/)
 
   // Social share modal removed cleanly from HomePage
   assert.doesNotMatch(homePage, /ShareStyleStageModal/)

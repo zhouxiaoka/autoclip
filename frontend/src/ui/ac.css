@@ -215,13 +215,24 @@
 }
 [data-theme="dark"] .ac-dialog-backdrop { background: rgba(0,0,0,.5); }
 .ac-dialog {
-  width: min(520px, calc(100vw - 48px)); max-height: calc(100vh - 48px); overflow: auto;
-  background: var(--ac-card); border: 1px solid var(--ac-line); border-radius: 16px; box-shadow: var(--ac-shadow);
-  padding: 24px 24px 20px;
+  width: min(520px, calc(100vw - 48px));
+  max-height: min(85vh, 720px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--ac-card);
+  border: 1px solid var(--ac-line);
+  border-radius: 16px;
+  box-shadow: var(--ac-shadow);
+  padding: 0;
   animation: ac-dialog-in 240ms var(--ac-ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 .ac-dialog[data-state="exiting"] {
   animation: ac-dialog-out 160ms var(--ac-ease-exit, cubic-bezier(0.4, 0, 1, 1)) both;
+}
+.ac-dialog-header {
+  flex: 0 0 auto;
+  padding: 24px 24px 0;
 }
 .ac-dialog h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--ac-ink); }
 .ac-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -233,7 +244,33 @@
 }
 .ac-dialog-close:hover { background: var(--ac-line-2); color: var(--ac-ink); }
 .ac-dialog p { margin: 6px 0 0; font-size: 13px; color: var(--ac-sub); line-height: 1.5; }
-.ac-dialog-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px; }
+.ac-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 24px 20px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ac-ink) 22%, transparent) transparent;
+}
+.ac-dialog-body::-webkit-scrollbar { width: 6px; }
+.ac-dialog-body::-webkit-scrollbar-track { background: transparent; }
+.ac-dialog-body::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ac-ink) 20%, transparent);
+  border-radius: 999px;
+}
+.ac-dialog-body::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ac-ink) 34%, transparent);
+}
+.ac-dialog-foot {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 0;
+  padding: 14px 24px 20px;
+  border-top: 1px solid var(--ac-line-2);
+}
 .ac-dialog-foot .right { display: flex; gap: 8px; }
 .ac-context { display: flex; flex-wrap: wrap; gap: 6px 12px; font-family: var(--ac-font-mono); font-size: 11.5px; color: var(--ac-muted); }
 @keyframes ac-fade { from { opacity: 0; } to { opacity: 1; } }
