@@ -1,0 +1,62 @@
+{
+  "version": "1.7.9",
+  "stage": "internal",
+  "commit": "97b3d8d15e8e2d9fa05aab3b4f1f8122f3bdc34c",
+  "build_run_id": 50348124955,
+  "verified_at": "2026-12-18T18:48:13Z",
+  "regressions": [
+    {
+      "id": "v179-cross-host-key-guard-and-security-pillars-1269",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1269 cross-host base URL change key clearing and live HTTP 422 rejection alongside OS secret_store sealing (enc:v1:kc-aes on macOS, enc:v1:dpapi on Windows), non-loopback X-Forwarded-For 403 fail-closed guard, and Chromium sandbox SSRF/traversal blocking on both installed 1.7.9 bundles."
+    },
+    {
+      "id": "v179-sidecar-auto-resume-and-ntstatus-1265",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1265 sidecar watchdog bounded single auto-resume (MAX_AUTO_RESUME_ATTEMPTS=1), Windows NTSTATUS exit code mapping, and clean shutdown (0 orphans on macOS and Session 2 0/0 on Windows)."
+    },
+    {
+      "id": "v179-sentry-noise-and-provider-resilience-1256-1257-1270",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified #1256/#1257/#1270 Sentry validation noise filtering, quick-cut fallback degrade attribution, native sample-rate guard, and clean HTTP 422 handling on invalid clone reference URLs across both installed 1.7.9 packages."
+    },
+    {
+      "id": "v179-cloud-style-catalog-100plus-and-style-pack-roundtrip-1267-1271-1274-1275-1278",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified 100+ cloud template catalog sync (138 remote / 143 total on macOS, 132 remote / 143 total on Windows), remote template hot-install HTTP 200, live Style Clone lifecycle, and #1267 .autoclip-style.zip export-pack + import roundtrip with invalid pack rejection on both platforms."
+    },
+    {
+      "id": "v179-2tier-render-landscape-and-no-preinstalled-numpy-1237",
+      "platforms": [
+        "windows-x64",
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified packaged portable Python 3.13.13 without preinstalled numpy, 19 OFL font digests, bundled gsap.min.js (72214 bytes), 21 output languages, 2-tier deterministic render fallback, live OpenAI + DashScope end-to-end MP4 exports, and live macOS 1920x1080 landscape render (#1237) with 0 decode errors."
+    },
+    {
+      "id": "v179-macos-notarization-quarantine-and-ui-visual-audit",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "status": "passed",
+      "summary": "Verified DMG and APP codesign --verify --deep --strict, spctl Notarized Developer ID, and xcrun stapler validate under real com.apple.quarantine without xattr -cr, PR #976 clean first-import audit (0/0/0), and visual screenshot audit of Apple Liquid Glass home, 100+ styles catalog, provider settings, and project workspace."
+    }
+  ]
+}
