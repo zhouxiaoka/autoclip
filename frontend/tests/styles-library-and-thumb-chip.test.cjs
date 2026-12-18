@@ -396,6 +396,10 @@ test('Composer thumb-chip, Header /styles tab, App route, and 21 UI locales are 
 
   // /styles responsive 5-6 column gallery & frameless Apple TV+ scrim + glass chip
   const stylesCss = fs.readFileSync(path.join(src, 'pages/StylesLibraryPage.css'), 'utf8')
+  const indexCss = fs.readFileSync(path.join(src, 'index.css'), 'utf8')
+  const launcherCss = fs.readFileSync(path.join(src, 'features/studio/styles/quick-output-launcher.css'), 'utf8')
+  assert.match(indexCss, /\.ant-layout-content,\s*\.ac-route-stage\s*\{\s*width:\s*100%/)
+  assert.match(launcherCss, /\.ac-launcher-style-popover\s*\{[\s\S]*top:\s*calc\(100% \+ 10px\)[\s\S]*bottom:\s*auto/)
   assert.match(stylesCss, /max-width:\s*1240px/)
   assert.match(stylesCss, /repeat\(auto-fill,\s*minmax\(175px,\s*1fr\)\)/)
   assert.match(stylesCss, /\.ac-styles-card__scrim\s*\{[\s\S]*linear-gradient\(180deg,\s*transparent 52%/)

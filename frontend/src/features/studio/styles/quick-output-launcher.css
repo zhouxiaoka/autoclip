@@ -762,7 +762,8 @@
 .ac-launcher-style-popover {
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 12px);
+  top: calc(100% + 10px);
+  bottom: auto;
   z-index: 40;
   width: 156px;
   height: 264px;
@@ -784,8 +785,8 @@
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transform: translate(-50%, 8px) scale(0.96);
-  transform-origin: bottom center;
+  transform: translate(-50%, -6px) scale(0.96);
+  transform-origin: top center;
   transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), visibility 180ms ease;
 }
 .ac-launcher-style-popover.is-open {
