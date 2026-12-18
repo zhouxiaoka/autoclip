@@ -9,6 +9,8 @@ export interface CustomRequestDraft {
   _extra_body_text?: string
   /** Local concurrency hold. Never sent or persisted; explicit reload/removal resolves it. */
   _request_scope_conflict?: boolean
+  /** Local cross-host guard. Set when base_url host changed and cleared the key; suppresses auto-discover until a new key is entered. */
+  _host_changed_key_cleared?: boolean
 }
 
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$/
@@ -102,10 +104,10 @@ export function requestOptionsIssue(value: CustomRequestDraft): 'headers' | 'bod
   return null
 }
 
-export function wireRequestOptions<T extends CustomRequestDraft>(value: T): Omit<T, '_http_headers_text' | '_extra_body_text' | 'has_http_headers' | '_request_scope_conflict'> {
+export function wireRequestOptions<T extends CustomRequestDraft>(value: T): Omit<T, '_http_headers_text' | '_extra_body_text' | 'has_http_headers' | '_request_scope_conflict' | '_host_changed_key_cleared'> {
   if (value._request_scope_conflict) throw new Error('Request scope changed; reload before sending credentials')
   if (requestOptionsIssue(value)) throw new Error('Invalid custom request options')
-  const { _http_headers_text, _extra_body_text, has_http_headers: _has, _request_scope_conflict: _scope, ...rest } = value
+  const { _http_headers_text, _extra_body_text, has_http_headers: _has, _request_scope_conflict: _scope, _host_changed_key_cleared: _hostGuard, ...rest } = value
   const { headers, body } = parsed(value)
   return {
     ...rest,

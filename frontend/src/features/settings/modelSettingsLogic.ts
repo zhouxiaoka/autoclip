@@ -10,7 +10,7 @@ import { getProvider } from './providerPresets'
 import type { Assignment, Connection, ModelList, ModelSettings } from './modelSettingsApi'
 import { applyModelDefaults, coverFollowsAnalysis, defaultModel, syncFollowingCover } from './modelDefaults'
 import { normalizeCompatibleUrl, passed, VISION_HINT_KEY, type ValidationResult } from './providerAccess'
-import { collapseSpaces, normalizeProviderBaseUrl } from './providerUrl'
+import { collapseSpaces, isCrossHostUrlChange, normalizeProviderBaseUrl } from './providerUrl'
 import { isRetryableUpstreamError } from '../../analytics/successRateContract'
 import { isEligibleAnalysisModel, isImageModel, isNonChatModel } from './modelKind'
 
@@ -71,15 +71,24 @@ export function editConnection(s: ModelSettings, id: string, patch: Partial<Conn
     connections: s.connections.map(c => {
       if (c.id !== id) return c
       const changedBase = next.base_url !== undefined && next.base_url !== c.base_url
-      const changedAddress = changedBase || (next.image_base_url !== undefined && next.image_base_url !== c.image_base_url)
+      const changedImageBase = next.image_base_url !== undefined && next.image_base_url !== c.image_base_url
+      const changedAddress = changedBase || changedImageBase
+      const crossHost = (changedBase && isCrossHostUrlChange(c.base_url, next.base_url))
+        || (changedImageBase && isCrossHostUrlChange(c.image_base_url, next.image_base_url))
       const changedCreds = changedAddress || (next.api_key !== undefined && next.api_key !== c.api_key)
         || ['http_headers', '_http_headers_text', 'reasoning_effort', 'extra_body', '_extra_body_text'].some(key => key in next)
+      const enteredNewKey = typeof next.api_key === 'string' && next.api_key.length > 0
+      const clearSavedKeyOnCrossHost = crossHost && next.api_key === undefined
+      const clearSavedKeyOnSameHostAddress = !crossHost && changedAddress && c.has_key && !c.api_key && next.api_key === undefined
       const merged = {
         ...c,
         ...next,
-        ...(changedAddress && c.has_key && !c.api_key && next.api_key === undefined ? { api_key: '', has_key: false } : {}),
+        ...(clearSavedKeyOnCrossHost ? { api_key: '', has_key: false, api_key_masked: '', _host_changed_key_cleared: true } : {}),
+        ...(clearSavedKeyOnSameHostAddress ? { api_key: '', has_key: false } : {}),
         ...(changedAddress && c.has_http_headers && next.http_headers === undefined && next._http_headers_text === undefined ? { http_headers: {}, _http_headers_text: '{}', has_http_headers: false } : {}),
+        ...(crossHost && next.http_headers === undefined && next._http_headers_text === undefined ? { http_headers: {}, _http_headers_text: '{}', has_http_headers: false } : {}),
         ...(typeof next.api_key === 'string' ? { has_key: !!next.api_key } : {}),
+        ...(enteredNewKey ? { _host_changed_key_cleared: false } : {}),
         ...(changedCreds ? { validation_status: 'unchecked' as const, validation_error_type: '', failed_model_checks: [] } : {}),
       }
       if (changedBase) {
