@@ -92,6 +92,61 @@ test('parseShareDeepLink parses valid style/wrapped links and rejects unsafe IDs
   assert.equal(mod.parseShareDeepLink('autoclip://style/<script>alert(1)</script>'), null)
   assert.equal(mod.parseShareDeepLink('https://example.com/unrelated'), null)
   assert.equal(mod.parseShareDeepLink(''), null)
+
+  // Event names aligned with PR #1279 DeepLinkHost
+  assert.equal(mod.DEEPLINK_STYLE_EVENT, 'autoclip:deeplink-style-selected')
+  assert.equal(mod.DEEPLINK_WRAPPED_EVENT, 'autoclip:open-creator-wrapped')
+})
+
+test('normalizeCreatorWrappedResponse maps PR #1279 backend schema faithfully', () => {
+  const mod = loadTs(path.join(SHARE_DIR, 'shareApi.ts'), {
+    '../../utils/apiConfig': { apiConfigManager: { getBaseUrl: () => 'http://127.0.0.1:8000/api/v1' } },
+    '../../services/apiToken': { apiTokenHeaders: () => ({}) },
+  })
+  const daily = Array.from({ length: 90 }, (_, i) => (i === 89 ? 3 : i === 88 ? 1 : 0))
+  const normalized = mod.normalizeCreatorWrappedResponse(
+    {
+      period: 'year',
+      year: 2026,
+      total_clips: 24,
+      source_projects: 6,
+      source_hours_processed: 8.5,
+      estimated_hours_saved: 21.2,
+      longest_streak_days: 5,
+      active_days_90d: 14,
+      peak_hour: 22,
+      milestone_code: 'clips_20',
+      top_styles: [
+        {
+          id: 'clean_editorial',
+          count: 10,
+          name: { zh: '极简社论', en: 'Clean Editorial' },
+          poster_url: '/posters/clean_editorial.jpg',
+        },
+      ],
+      daily_counts_90d: daily,
+      share_hash_payload: 'v1.abc123',
+      share_fallback_url: 'https://autoclip.tv/wrapped/#v1.abc123',
+    },
+    { totalClips: 0, totalProjects: 0 },
+    'zh',
+  )
+  assert.equal(normalized.total_clips, 24)
+  assert.equal(normalized.total_projects, 6)
+  assert.equal(normalized.source_projects, 6)
+  assert.equal(normalized.source_hours_processed, 8.5)
+  assert.equal(normalized.saved_hours, 21.2)
+  assert.equal(normalized.estimated_hours_saved, 21.2)
+  assert.equal(normalized.longest_streak_days, 5)
+  assert.equal(normalized.active_days_90d, 14)
+  assert.equal(normalized.peak_hour, '22:00')
+  assert.equal(normalized.milestone_code, 'clips_20')
+  assert.equal(normalized.milestone_badge, '20+ 成片达成')
+  assert.equal(normalized.top_styles[0].name, '极简社论')
+  assert.equal(normalized.heatmap_90d.length, 90)
+  assert.equal(normalized.heatmap_90d[89].count, 3)
+  assert.equal(normalized.share_hash_payload, 'v1.abc123')
+  assert.equal(normalized.share_fallback_url, 'https://autoclip.tv/wrapped/#v1.abc123')
 })
 
 test('V4 quiet-luxury CSS enforces monochrome palette without rainbow gradients', () => {

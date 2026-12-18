@@ -10,8 +10,13 @@ import { ensureStyleTemplate } from './shareApi'
 import { acToast } from '../../ui'
 import { t } from '../../i18n'
 
-export const DEEPLINK_STYLE_EVENT = 'autoclip:deeplink-style'
-export const DEEPLINK_WRAPPED_EVENT = 'autoclip:deeplink-wrapped'
+// Aligned with PR #1279 DeepLinkHost / deepLinkRouter event contracts so both
+// branches compose cleanly with zero duplicate listeners or double toasts.
+export const DEEPLINK_STYLE_EVENT = 'autoclip:deeplink-style-selected'
+export const DEEPLINK_WRAPPED_EVENT = 'autoclip:open-creator-wrapped'
+
+const DEEPLINK_DEDUPE_KEY = '__AUTOCLIP_DEEPLINK_WATCHER_ACTIVE__'
+const DEEPLINK_LAST_KEY = '__AUTOCLIP_DEEPLINK_LAST_HANDLED__'
 
 const SAFE_TEMPLATE_ID = /^[a-z][a-z0-9_-]{1,63}$/i
 
@@ -61,6 +66,15 @@ export function parseShareDeepLink(rawUrl: string): ParsedShareDeepLink {
 export async function handleShareDeepLinkUrl(rawUrl: string): Promise<boolean> {
   const parsed = parseShareDeepLink(rawUrl)
   if (!parsed) return false
+  // Deduplicate rapid/dual dispatches (e.g. if DeepLinkHost from #1279 also receives the event)
+  if (typeof window !== 'undefined') {
+    const win = window as unknown as Record<string, { sig: string; at: number } | undefined>
+    const sig = parsed.kind === 'style' ? `style:${parsed.templateId}` : 'wrapped'
+    const prev = win[DEEPLINK_LAST_KEY]
+    const now = Date.now()
+    if (prev && prev.sig === sig && now - prev.at < 2000) return true
+    win[DEEPLINK_LAST_KEY] = { sig, at: now }
+  }
   if (parsed.kind === 'wrapped') {
     window.dispatchEvent(new CustomEvent(DEEPLINK_WRAPPED_EVENT))
     return true
@@ -78,6 +92,11 @@ export async function handleShareDeepLinkUrl(rawUrl: string): Promise<boolean> {
 }
 
 export function startShareDeepLinkWatch(): () => void {
+  if (typeof window !== 'undefined') {
+    const win = window as unknown as Record<string, boolean | undefined>
+    if (win[DEEPLINK_DEDUPE_KEY]) return () => {}
+    win[DEEPLINK_DEDUPE_KEY] = true
+  }
   let stopped = false
   let unlisten: (() => void) | null = null
 
@@ -119,5 +138,9 @@ export function startShareDeepLinkWatch(): () => void {
     stopped = true
     unlisten?.()
     unlisten = null
+    if (typeof window !== 'undefined') {
+      const win = window as unknown as Record<string, boolean | undefined>
+      win[DEEPLINK_DEDUPE_KEY] = false
+    }
   }
 }

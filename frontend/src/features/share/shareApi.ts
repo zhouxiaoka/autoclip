@@ -34,9 +34,13 @@ export interface CreatorWrappedData {
   year: number
   creator_handle: string
   milestone_badge: string
+  milestone_code?: string
   total_clips: number
   total_projects: number
+  source_projects?: number
+  source_hours_processed?: number
   saved_hours: number
+  estimated_hours_saved?: number
   longest_streak_days: number
   peak_hour: string
   peak_hour_label: string
@@ -46,6 +50,8 @@ export interface CreatorWrappedData {
   dominant_style_subtitle: string
   top_styles: CreatorWrappedStyleDna[]
   heatmap_90d: CreatorWrappedHeatmapDay[]
+  daily_counts_90d?: number[]
+  share_hash_payload?: string
   share_short_url?: string | null
   share_fallback_url: string
 }
@@ -217,6 +223,156 @@ export function buildLocalFallbackWrapped(
   }
 }
 
+function resolveLocalizedName(raw: unknown, fallback: string, locale = 'zh'): string {
+  if (typeof raw === 'string' && raw.trim()) return raw.trim()
+  if (raw && typeof raw === 'object') {
+    const rec = raw as Record<string, unknown>
+    const isZh = locale.toLowerCase().startsWith('zh')
+    const primary = isZh ? rec.zh : rec.en
+    const secondary = isZh ? rec.en : rec.zh
+    if (typeof primary === 'string' && primary.trim()) return primary.trim()
+    if (typeof secondary === 'string' && secondary.trim()) return secondary.trim()
+  }
+  return fallback
+}
+
+function formatMilestoneCode(code: unknown, totalClips: number, locale = 'zh'): string {
+  const isZh = locale.toLowerCase().startsWith('zh')
+  switch (code) {
+    case 'clips_100':
+      return isZh ? '100+ 成片里程碑' : '100+ Clips Milestone'
+    case 'clips_40':
+      return isZh ? '40+ 成片达成' : '40+ Clips Milestone'
+    case 'clips_20':
+      return isZh ? '20+ 成片达成' : '20+ Clips Milestone'
+    case 'clips_10':
+      return isZh ? '10+ 成片达成' : '10+ Clips Milestone'
+    case 'clips_5':
+      return isZh ? '5+ 成片达成' : '5+ Clips Milestone'
+    case 'first_clip':
+      return isZh ? '首条成片达成' : 'First Clip Unlocked'
+    default:
+      return isZh ? `${totalClips} 条成片达成` : `${totalClips} Clips Finished`
+  }
+}
+
+function buildHeatmapFromDailyCounts(dailyCounts: number[], now = new Date()): CreatorWrappedHeatmapDay[] {
+  const counts = dailyCounts.slice(-90)
+  while (counts.length < 90) counts.unshift(0)
+  return counts.map((rawCount, idx) => {
+    const count = Math.max(0, Number(rawCount) || 0)
+    const d = new Date(now.getTime() - (89 - idx) * 86400_000)
+    const level = (count === 0 ? 0 : count === 1 ? 1 : count <= 3 ? 2 : count <= 6 ? 3 : 4) as 0 | 1 | 2 | 3 | 4
+    return { date: d.toISOString().slice(0, 10), count, level }
+  })
+}
+
+export function normalizeCreatorWrappedResponse(
+  raw: Record<string, unknown>,
+  fallbackCounts: { totalClips: number; totalProjects: number; topStyles?: CreatorWrappedStyleDna[] },
+  locale = 'zh',
+): CreatorWrappedData {
+  const totalClips = typeof raw.total_clips === 'number' ? raw.total_clips : fallbackCounts.totalClips
+  const sourceProjects =
+    typeof raw.source_projects === 'number'
+      ? raw.source_projects
+      : typeof raw.total_projects === 'number'
+        ? raw.total_projects
+        : fallbackCounts.totalProjects
+  const estimatedHoursSaved =
+    typeof raw.estimated_hours_saved === 'number'
+      ? raw.estimated_hours_saved
+      : typeof raw.saved_hours === 'number'
+        ? raw.saved_hours
+        : Math.round(totalClips * 0.85 * 10) / 10
+  const sourceHoursProcessed =
+    typeof raw.source_hours_processed === 'number' ? raw.source_hours_processed : undefined
+
+  const rawTopStyles = Array.isArray(raw.top_styles) ? raw.top_styles : []
+  const topStyles: CreatorWrappedStyleDna[] = rawTopStyles.length
+    ? rawTopStyles.slice(0, 3).map((item, idx) => {
+        const rec = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
+        const id = typeof rec.id === 'string' && rec.id ? rec.id : `style-${idx + 1}`
+        return {
+          id,
+          name: resolveLocalizedName(rec.name, id, locale),
+          count: typeof rec.count === 'number' ? rec.count : 1,
+          poster_url: typeof rec.poster_url === 'string' ? rec.poster_url : null,
+        }
+      })
+    : (fallbackCounts.topStyles || []).slice(0, 3)
+
+  const dailyCounts = Array.isArray(raw.daily_counts_90d)
+    ? raw.daily_counts_90d.map(n => Math.max(0, Number(n) || 0))
+    : undefined
+  const heatmap = dailyCounts
+    ? buildHeatmapFromDailyCounts(dailyCounts)
+    : Array.isArray(raw.heatmap_90d)
+      ? (raw.heatmap_90d as CreatorWrappedHeatmapDay[])
+      : buildLocalFallbackWrapped(totalClips, sourceProjects, topStyles).heatmap_90d
+
+  const peakHour =
+    typeof raw.peak_hour === 'number' && Number.isFinite(raw.peak_hour)
+      ? `${String(Math.max(0, Math.min(23, Math.floor(raw.peak_hour)))).padStart(2, '0')}:00`
+      : typeof raw.peak_hour === 'string' && raw.peak_hour
+        ? raw.peak_hour
+        : '21:00'
+
+  const year = typeof raw.year === 'number' ? raw.year : new Date().getFullYear()
+  const shareHashPayload = typeof raw.share_hash_payload === 'string' ? raw.share_hash_payload : undefined
+  const shareFallbackUrl =
+    typeof raw.share_fallback_url === 'string' && raw.share_fallback_url
+      ? raw.share_fallback_url
+      : shareHashPayload
+        ? `https://autoclip.tv/wrapped/#${shareHashPayload}`
+        : encodeWrappedFallbackUrl({
+            y: year,
+            c: totalClips,
+            p: sourceProjects,
+            h: estimatedHoursSaved,
+          })
+
+  const milestoneCode = typeof raw.milestone_code === 'string' ? raw.milestone_code : undefined
+  const milestoneBadge =
+    typeof raw.milestone_badge === 'string' && raw.milestone_badge
+      ? raw.milestone_badge
+      : formatMilestoneCode(milestoneCode, totalClips, locale)
+
+  return {
+    year,
+    creator_handle:
+      typeof raw.creator_handle === 'string' && raw.creator_handle
+        ? raw.creator_handle
+        : 'AutoClip Creator',
+    milestone_badge: milestoneBadge,
+    milestone_code: milestoneCode,
+    total_clips: totalClips,
+    total_projects: sourceProjects,
+    source_projects: sourceProjects,
+    source_hours_processed: sourceHoursProcessed,
+    saved_hours: estimatedHoursSaved,
+    estimated_hours_saved: estimatedHoursSaved,
+    longest_streak_days:
+      typeof raw.longest_streak_days === 'number' ? raw.longest_streak_days : totalClips > 0 ? 1 : 0,
+    peak_hour: peakHour,
+    peak_hour_label: typeof raw.peak_hour_label === 'string' ? raw.peak_hour_label : '',
+    local_watermark_free_pct:
+      typeof raw.local_watermark_free_pct === 'number' ? raw.local_watermark_free_pct : 100,
+    active_days_90d:
+      typeof raw.active_days_90d === 'number'
+        ? raw.active_days_90d
+        : heatmap.filter(d => d.count > 0).length,
+    dominant_style_title: topStyles[0]?.name || 'Editorial',
+    dominant_style_subtitle: topStyles.slice(0, 3).map(s => s.name).join(' · ') || 'AutoClip Studio',
+    top_styles: topStyles,
+    heatmap_90d: heatmap,
+    daily_counts_90d: dailyCounts,
+    share_hash_payload: shareHashPayload,
+    share_short_url: typeof raw.share_short_url === 'string' ? raw.share_short_url : null,
+    share_fallback_url: shareFallbackUrl,
+  }
+}
+
 export async function fetchCreatorWrapped(
   fallbackCounts: { totalClips: number; totalProjects: number; topStyles?: CreatorWrappedStyleDna[] },
 ): Promise<CreatorWrappedData> {
@@ -227,24 +383,8 @@ export async function fetchCreatorWrapped(
     if (res.ok) {
       const data = await res.json()
       if (data && typeof data === 'object' && typeof data.total_clips === 'number') {
-        const fallbackUrl =
-          typeof data.share_fallback_url === 'string' && data.share_fallback_url
-            ? data.share_fallback_url
-            : encodeWrappedFallbackUrl({
-                y: data.year || new Date().getFullYear(),
-                c: data.total_clips,
-                p: data.total_projects || fallbackCounts.totalProjects,
-                h: data.saved_hours || 0,
-              })
-        return {
-          ...buildLocalFallbackWrapped(
-            data.total_clips,
-            data.total_projects || fallbackCounts.totalProjects,
-            Array.isArray(data.top_styles) ? data.top_styles : fallbackCounts.topStyles,
-          ),
-          ...data,
-          share_fallback_url: fallbackUrl,
-        }
+        const locale = typeof navigator !== 'undefined' ? navigator.language || 'zh' : 'zh'
+        return normalizeCreatorWrappedResponse(data as Record<string, unknown>, fallbackCounts, locale)
       }
     }
   } catch {
@@ -267,7 +407,12 @@ export async function ensureStyleTemplate(templateId: string): Promise<{ ok: boo
     )
     if (res.ok) {
       const data = await res.json().catch(() => ({}))
-      return { ok: true, name: data?.name || safeId, autoInstalled: Boolean(data?.auto_installed) }
+      const locale = typeof navigator !== 'undefined' ? navigator.language || 'zh' : 'zh'
+      return {
+        ok: true,
+        name: resolveLocalizedName(data?.name, safeId, locale),
+        autoInstalled: Boolean(data?.auto_installed),
+      }
     }
     if (res.status === 404) {
       // Fallback to existing install endpoint if /ensure is not yet deployed.
