@@ -251,11 +251,13 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const [subtitle, setSubtitle] = useState<File | null>(restored?.subtitle || null)
   const videoInput = useRef<HTMLInputElement>(null)
   const subtitleInput = useRef<HTMLInputElement>(null)
-  const [options, setOptions] = useState<ImportOptions>(() => (
-    restored?.options
-      ? { ...restored.options }
-      : { ...defaultImportOptions, ...(initialTemplate.current ? { html_template: initialTemplate.current } : {}) }
-  ))
+  const [options, setOptions] = useState<ImportOptions>(() => {
+    const freshTemplate = remembered && typeof readRememberedTemplate === 'function' ? (readRememberedTemplate() ?? undefined) : undefined
+    if (restored?.options) {
+      return { ...restored.options, ...(freshTemplate ? { html_template: freshTemplate } : {}) }
+    }
+    return { ...defaultImportOptions, ...(initialTemplate.current ? { html_template: initialTemplate.current } : {}) }
+  })
   const templatesOn = useFlag('pkg_templates_v1') === true
   const visualOn = useFlag('pkg_template_picker_visual') === true
   const changeTemplate = (html_template: HtmlTemplateChoice) => {
@@ -407,8 +409,9 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const latestDraft = useRef<ImportDraft | null>(null)
   latestDraft.current = { source, url, file, subtitle, options, platforms, browser, platformSource: platformSource.current, workflowMode, motionSkin }
   useEffect(() => () => {
-    // The header Settings button can also interrupt an unfinished import.
-    if (window.location?.hash?.split('?')[0] === '#/settings') settingsDraft = latestDraft.current
+    // Navigating to Settings or the Styles Library preserves an unfinished import.
+    const route = window.location?.hash?.split('?')[0]
+    if (route === '#/settings' || route === '#/styles') settingsDraft = latestDraft.current
   }, [])
   const openSettings = (destination: string) => {
     settingsDraft = latestDraft.current
