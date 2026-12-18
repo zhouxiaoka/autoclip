@@ -1,0 +1,48 @@
+id: drift
+version: 2
+name: {zh: "深海微光", en: "Drift"}
+fit:
+  formats: {vlog: 1.0, live_replay: 0.6}
+  needs_face: false
+canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
+base:
+  framing: full_face
+  face_y: 0.36
+  head_zone: [240, 1200]
+  zoom:
+    mode: creep
+    creep: 0.0
+  transitions: {broll: none, max: 0}
+  grade: "eq=contrast=1.01:saturation=1.07"
+  picture_layout: crop
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 180, alt_top: 180}
+    subtitle: {top: 1310, max_rows: 2}
+  safe_area: tiktok
+  limits: {emphasis_gap_s: 2.5}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, speakers]
+audio: {bgm: none}
+cover: {layout: street_9x16, from_overlay: true}
+caption_layout:
+  font_px: 56
+  inset_px: 96
+  source_limit: 38
+  paging_mode: phrase
+  bilingual_align: synced
+  strip_speaker_prefix: true
+  en_key_propagates: false
+  burn_cover_title: true
+  keep_punctuation: true
+meta:
+  desc: {zh: "水波式开场、细衬线标题和留白字幕，适合自然微距", en: "Concentric ripples, a serif title and clear dialogue for underwater and macro footage"}
+  tags: [wildlife, ocean, nature]
+  category: general
+  order: 41
+  package_version: "1.0.0"
+  author: AutoClip
+  preview_layout: crop
+qa: {}

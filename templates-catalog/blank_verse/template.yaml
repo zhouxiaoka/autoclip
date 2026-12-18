@@ -1,0 +1,48 @@
+id: blank_verse
+version: 2
+name: {zh: "空行", en: "Blank Verse"}
+fit:
+  formats: {vlog: 1.0, live_replay: 0.5}
+  needs_face: false
+canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
+base:
+  framing: full_face
+  face_y: 0.36
+  head_zone: [240, 1200]
+  zoom:
+    mode: creep
+    creep: 0.0
+  transitions: {broll: none, max: 0}
+  grade: "eq=contrast=1.01:saturation=1.0"
+  picture_layout: crop
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 180, alt_top: 180}
+    subtitle: {top: 1310, max_rows: 2}
+  safe_area: tiktok
+  limits: {emphasis_gap_s: 2.5}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, speakers]
+audio: {bgm: none}
+cover: {layout: street_9x16, from_overlay: true}
+caption_layout:
+  font_px: 33
+  inset_px: 96
+  source_limit: 38
+  paging_mode: phrase
+  bilingual_align: synced
+  strip_speaker_prefix: true
+  en_key_propagates: false
+  burn_cover_title: true
+  keep_punctuation: true
+meta:
+  desc: {zh: "小写斜体与一条随时长延伸的细线，云层占据大部分画面", en: "A restrained italic and a single expanding line keep the sky open"}
+  tags: [poetry, skies, meditation]
+  category: general
+  order: 93
+  package_version: "1.0.0"
+  author: AutoClip
+  preview_layout: crop
+qa: {}

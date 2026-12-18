@@ -1,0 +1,49 @@
+id: order_up
+version: 2
+name: {zh: "厨房小票", en: "Order Up"}
+fit:
+  formats: {vlog: 1.0, product_review: 0.7}
+  needs_face: false
+canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
+base:
+  framing: full_face
+  face_y: 0.36
+  head_zone: [240, 1200]
+  zoom:
+    mode: creep
+    creep: 0.0
+  transitions: {broll: none, max: 0}
+  grade: "eq=contrast=1.03:saturation=1.07"
+  picture_layout: crop
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 180, alt_top: 180}
+    subtitle: {top: 1310, max_rows: 2}
+  safe_area: tiktok
+  limits: {emphasis_gap_s: 2.5}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, speakers]
+audio: {bgm: none}
+cover: {layout: street_9x16, from_overlay: true}
+caption_layout:
+  # Budget 25 full-width characters across two rows. SVG measures the final font size.
+  font_px: 35
+  inset_px: 96
+  source_limit: 38
+  paging_mode: phrase
+  bilingual_align: synced
+  strip_speaker_prefix: true
+  en_key_propagates: false
+  burn_cover_title: true
+  keep_punctuation: true
+meta:
+  desc: {zh: "蒸汽锅招牌配锯齿小票，按字幕行数伸展，留出操作区", en: "A steaming pot and a serrated receipt that grows with each caption for portrait cooking clips"}
+  tags: [cooking, street food, recipe]
+  category: general
+  order: 52
+  package_version: "1.0.0"
+  author: AutoClip
+  preview_layout: crop
+qa: {}
