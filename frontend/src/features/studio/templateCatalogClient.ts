@@ -70,6 +70,7 @@ const BUILTIN_DEFAULTS: TemplateCatalogItem[] = HTML_TEMPLATE_CHOICES.map((id, i
 
 let currentItems: TemplateCatalogItem[] = BUILTIN_DEFAULTS
 let loadedOnce = false
+let catalogSettled = false
 let silentSyncedOnce = false
 let inflight: Promise<TemplateCatalogItem[]> | null = null
 const listeners = new Set<() => void>()
@@ -131,10 +132,20 @@ export async function fetchTemplateCatalog(force = false): Promise<TemplateCatal
       // Silently fetch remote 65-template catalog once on startup if only built-ins are cached.
       if (!silentSyncedOnce && applied.every(item => item.source === 'builtin')) {
         silentSyncedOnce = true
-        void syncTemplateCatalog().catch(() => undefined)
+        void syncTemplateCatalog()
+          .catch(() => undefined)
+          .finally(() => {
+            catalogSettled = true
+            emit()
+          })
+      } else {
+        catalogSettled = true
+        emit()
       }
       return applied
     } catch {
+      catalogSettled = true
+      emit()
       return currentItems
     } finally {
       inflight = null
@@ -382,6 +393,7 @@ export async function importTemplateArchive(
 export function resetTemplateCatalogForTests(): void {
   currentItems = BUILTIN_DEFAULTS
   loadedOnce = false
+  catalogSettled = false
   silentSyncedOnce = false
   inflight = null
   emit()
@@ -391,11 +403,16 @@ export function useTemplateCatalog(): {
   items: TemplateCatalogItem[]
   installed: TemplateCatalogItem[]
   remote: TemplateCatalogItem[]
+  loaded: boolean
 } {
   const [items, setItems] = useState<TemplateCatalogItem[]>(() => currentItems)
+  const [loaded, setLoaded] = useState<boolean>(() => catalogSettled)
 
   useEffect(() => {
-    const onChange = () => setItems(currentItems)
+    const onChange = () => {
+      setItems(currentItems)
+      setLoaded(catalogSettled)
+    }
     listeners.add(onChange)
     if (typeof fetch === 'function') {
       void fetchTemplateCatalog()
@@ -406,5 +423,5 @@ export function useTemplateCatalog(): {
   const installed = useMemo(() => items.filter(item => item.installed), [items])
   const remote = useMemo(() => items.filter(item => !item.installed), [items])
 
-  return { items, installed, remote }
+  return { items, installed, remote, loaded }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { t } from '../../i18n'
-import type { BuiltinTemplateChoice } from './editingStyle'
-import type { TemplateCatalogItem } from './templateCatalogClient'
+import { isBuiltinTemplate, type BuiltinTemplateChoice } from './editingStyle'
+import { resolveLocalizedCopy, type TemplateCatalogItem } from './templateCatalogClient'
 
 export const COPY: Record<BuiltinTemplateChoice, { name: string; desc: string }> = {
   editorial: { name: 'editing_style.editorial.name', desc: 'editing_style.editorial.desc' },
@@ -54,4 +54,19 @@ export function itemCategory(item: TemplateCatalogItem): string {
   if (raw === 'interview' || raw === 'podcast' || raw === 'editorial') return 'interview'
   if (raw === 'knowledge' || raw === 'notes' || raw === 'note' || raw === 'xiaohongshu') return 'knowledge'
   return 'general'
+}
+
+/**
+ * Resolve a localized human-readable display name for any template (builtin,
+ * installed, or remote catalog entry), avoiding bare slug IDs whenever catalog
+ * metadata is available.
+ */
+export function resolveTemplateDisplayName(
+  item: TemplateCatalogItem | null | undefined,
+  locale: string,
+  fallbackId = '',
+): string {
+  if (!item) return fallbackId
+  if (isBuiltinTemplate(item.id)) return t(COPY[item.id].name)
+  return resolveLocalizedCopy(item.name, locale, item.id || fallbackId)
 }

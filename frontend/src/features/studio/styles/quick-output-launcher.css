@@ -711,6 +711,49 @@
 .ac-launcher-pill.is-customized {
   border-color: color-mix(in srgb, var(--ac-accent) 45%, var(--ac-line));
 }
+.ac-launcher-pill--style-thumb {
+  height: 40px;
+  padding: 3px 12px 3px 5px;
+  gap: 9px;
+  border-radius: 999px;
+}
+.ac-launcher-style-thumb {
+  width: 24px;
+  height: 32px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+  display: block;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: color-mix(in srgb, var(--ac-ink) 8%, var(--ac-bg));
+}
+[data-theme="dark"] .ac-launcher-style-thumb {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.ac-launcher-style-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  line-height: 1.15;
+  gap: 1px;
+  min-width: 0;
+}
+.ac-launcher-style-kicker {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ac-muted);
+  letter-spacing: 0.01em;
+}
+.ac-launcher-style-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ac-ink);
+  max-width: 144px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ac-launcher-caret,
 .ac-launcher-pill-icon {
   display: inline-flex;

@@ -223,6 +223,77 @@
   transform: translateY(0);
 }
 
+/* Remote uninstalled tile: completely clean at rest; subtle glass download dock appears on hover/focus */
+.ac-glass-tile--remote {
+  cursor: default;
+}
+
+.ac-glass-tile__remote-dock {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  z-index: 3;
+  padding: 6px 7px;
+  border-radius: 12px;
+  background: rgba(18, 18, 22, 0.52);
+  backdrop-filter: blur(18px) saturate(175%);
+  -webkit-backdrop-filter: blur(18px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.ac-glass-tile--remote:hover .ac-glass-tile__remote-dock,
+.ac-glass-tile--remote:focus-within .ac-glass-tile__remote-dock {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.ac-glass-tile__remote-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.95);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.ac-glass-tile__download-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  background: rgba(255, 255, 255, 0.92);
+  color: #141413;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+.ac-glass-tile__download-btn:hover:not(:disabled) {
+  background: #ffffff;
+  transform: scale(1.02);
+}
+
+.ac-glass-tile__download-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 /* =========================================================================
    APPLE LIQUID GLASS SELECTED STATE
    Zero solid black ring! Translucent crystal lens sleeve + specular edge +

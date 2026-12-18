@@ -202,7 +202,13 @@ type ImportDraft = {
 }
 let settingsDraft: ImportDraft | null = null
 
-export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange, openStyleRequest = 0 }: {
+export type SelectedStyleMeta = {
+  id: string
+  name: string
+  poster: string | null
+}
+
+export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange, openStyleRequest = 0, selectedStyleMeta = null, onOpenStyles }: {
   onImported: () => Promise<void>
   blocked?: boolean
   onBlocked?: () => void
@@ -211,6 +217,8 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   externalTemplate?: HtmlTemplateChoice | null
   onTemplateChange?: (next: HtmlTemplateChoice) => void
   openStyleRequest?: number
+  selectedStyleMeta?: SelectedStyleMeta | null
+  onOpenStyles?: () => void
 }) {
   useTranslation()
   const navigate = useNavigate()
@@ -869,12 +877,19 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const [remoteQueueRevision, setRemoteQueueRevision] = useState(0)
   const [styleOpen, setStyleOpen] = useState(false)
   const lastStyleRequest = useRef(openStyleRequest)
+  const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
+  const portraitChosen = !explicitNonPortrait && (options.aspect === 'portrait' || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)))
   useEffect(() => {
-    if (openStyleRequest > lastStyleRequest.current) {
+    if (openStyleRequest <= lastStyleRequest.current) return
+    if (onOpenStyles) {
       lastStyleRequest.current = openStyleRequest
-      setStyleOpen(true)
+      onOpenStyles()
+      return
     }
-  }, [openStyleRequest])
+    if (!oneClickLauncher || batchActive || !portraitChosen) return
+    lastStyleRequest.current = openStyleRequest
+    setStyleOpen(true)
+  }, [openStyleRequest, onOpenStyles, oneClickLauncher, batchActive, portraitChosen])
   useEffect(() => {
     if (!readiness?.persistent_batch_import) return
     let active = true
@@ -952,17 +967,19 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       </div>
     </section>{persistentQueueBanner}</>
   }
-  const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
-  const portraitChosen = !explicitNonPortrait && (options.aspect === 'portrait' || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)))
   const styleSourceKey = effectiveSource === 'file'
     ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : null)
     : (url.trim() ? `url:${url.trim()}` : null)
   const platformPillText = platforms.length <= 1
     ? platformLabel(platforms[0] || 'douyin')
     : `${platformLabel(platforms[0])} +${platforms.length - 1}`
-  const stylePillText = t('风格：{{name}}', {
-    name: templatesOn ? styleDisplayName(options.html_template) : portraitStyleDisplayName(options.portrait_style),
-  })
+  const matchedStyleMeta = templatesOn && selectedStyleMeta && (!options.html_template || selectedStyleMeta.id === options.html_template)
+    ? selectedStyleMeta
+    : null
+  const resolvedStyleName = matchedStyleMeta
+    ? matchedStyleMeta.name
+    : (templatesOn ? styleDisplayName(options.html_template) : portraitStyleDisplayName(options.portrait_style))
+  const stylePillText = t('风格：{{name}}', { name: resolvedStyleName })
   const customOptionsCount = [
     Boolean(options.instruction.trim()),
     Boolean(subtitle),
@@ -1525,14 +1542,33 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           {portraitChosen && (
             <button
               type="button"
-              className="ac-launcher-pill"
+              className={`ac-launcher-pill${matchedStyleMeta ? ' ac-launcher-pill--style-thumb' : ''}`}
               data-testid="launcher-style-pill"
-              aria-haspopup="dialog"
-              aria-expanded={styleOpen}
+              aria-haspopup={onOpenStyles ? undefined : 'dialog'}
+              aria-expanded={onOpenStyles ? undefined : styleOpen}
               disabled={busy}
-              onClick={() => setStyleOpen(true)}
+              onClick={() => (onOpenStyles ? onOpenStyles() : setStyleOpen(true))}
             >
-              <span>{stylePillText}</span>
+              {matchedStyleMeta ? (
+                <>
+                  {matchedStyleMeta.poster && (
+                    <img
+                      className="ac-launcher-style-thumb"
+                      src={matchedStyleMeta.poster}
+                      alt=""
+                      aria-hidden="true"
+                      draggable={false}
+                      data-testid="launcher-style-thumb"
+                    />
+                  )}
+                  <span className="ac-launcher-style-copy">
+                    <span className="ac-launcher-style-kicker">{t('styles_lib.current_style')}</span>
+                    <strong className="ac-launcher-style-name" data-testid="launcher-style-name">{resolvedStyleName}</strong>
+                  </span>
+                </>
+              ) : (
+                <span>{stylePillText}</span>
+              )}
               <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
             </button>
           )}

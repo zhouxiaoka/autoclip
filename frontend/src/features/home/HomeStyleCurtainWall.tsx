@@ -2,25 +2,31 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getLocale, t } from '../../i18n'
 import { acToast } from '../../ui'
-import { chosenTemplate, isBuiltinTemplate, type HtmlTemplateChoice } from '../studio/editingStyle'
-import { COPY } from '../studio/editingStyleCatalogUtils'
+import { chosenTemplate, type HtmlTemplateChoice } from '../studio/editingStyle'
+import { resolveTemplateDisplayName } from '../studio/editingStyleCatalogUtils'
 import { loadStylePreview, posterForTemplate } from '../studio/editingStyleMedia'
 import {
   installRemoteTemplate,
-  resolveLocalizedCopy,
   useTemplateCatalog,
   type TemplateCatalogItem,
 } from '../studio/templateCatalogClient'
 import './HomeStyleCurtainWall.css'
 
+type RowTileEntry = {
+  item: TemplateCatalogItem
+  stableKey: string
+  isPrimaryOccurrence: boolean
+}
+
 /**
  * Split the catalog into 2 balanced rows while guaranteeing the currently
- * selected template sits prominently near the center of Row 1 (index 3).
+ * selected template sits prominently near the center of Row 1 (index 3),
+ * and attach stable occurrence-based keys so keyboard focus is preserved.
  */
 function buildDualRows(
   allItems: TemplateCatalogItem[],
   selectedId: string,
-): { row1: TemplateCatalogItem[]; row2: TemplateCatalogItem[] } {
+): { row1: RowTileEntry[]; row2: RowTileEntry[] } {
   if (!allItems.length) return { row1: [], row2: [] }
   const selectedItem = allItems.find(item => item.id === selectedId) || allItems[0]
   const rest = allItems.filter(item => item.id !== selectedItem.id)
@@ -48,9 +54,20 @@ function buildDualRows(
     return out
   }
 
+  const seen = new Map<string, number>()
+  const tagEntries = (list: TemplateCatalogItem[]): RowTileEntry[] => list.map(item => {
+    const occ = seen.get(item.id) ?? 0
+    seen.set(item.id, occ + 1)
+    return {
+      item,
+      stableKey: `${item.id}::occ-${occ}`,
+      isPrimaryOccurrence: occ === 0,
+    }
+  })
+
   return {
-    row1: padRow(row1Raw, 10),
-    row2: padRow(row2Raw.length ? row2Raw : rest, 10),
+    row1: tagEntries(padRow(row1Raw, 10)),
+    row2: tagEntries(padRow(row2Raw.length ? row2Raw : rest, 10)),
   }
 }
 
@@ -75,7 +92,25 @@ export default function HomeStyleCurtainWall({
   const [hoveredKey, setHoveredKey] = useState<string | null>(null)
   const [installingId, setInstallingId] = useState<string | null>(null)
   const videosRef = useRef<Record<string, HTMLVideoElement | null>>({})
+  const tileNodesRef = useRef<Record<string, HTMLElement | null>>({})
+  const selectionSeqRef = useRef(0)
+  const pendingFocusIdRef = useRef<string | null>(null)
   const selected = chosenTemplate(selectedId)
+  const lastSelectedRef = useRef(selected)
+
+  useEffect(() => {
+    if (lastSelectedRef.current !== selected) {
+      lastSelectedRef.current = selected
+      selectionSeqRef.current += 1
+    }
+    if (pendingFocusIdRef.current === selected) {
+      pendingFocusIdRef.current = null
+      const target = tileNodesRef.current[selected]
+      if (target && typeof target.focus === 'function') {
+        target.focus({ preventScroll: true })
+      }
+    }
+  }, [selected])
 
   const selectedItem = useMemo(
     () => items.find(entry => entry.id === selected) || items[0] || null,
@@ -91,7 +126,7 @@ export default function HomeStyleCurtainWall({
 
   useEffect(() => {
     if (!hoveredKey || reducedMotion) return
-    const itemId = hoveredKey.split('::')[1]
+    const itemId = hoveredKey.split('::')[0]
     const item = items.find(entry => entry.id === itemId)
     if (!item) return
     let cancelled = false
@@ -120,21 +155,27 @@ export default function HomeStyleCurtainWall({
   }, [hoveredKey, items, reducedMotion])
 
   const displayName = (item: TemplateCatalogItem): string => (
-    isBuiltinTemplate(item.id)
-      ? t(COPY[item.id].name)
-      : resolveLocalizedCopy(item.name, locale, item.id)
+    resolveTemplateDisplayName(item, locale, item.id)
   )
 
-  const handleTileClick = async (item: TemplateCatalogItem) => {
-    if (installingId) return
-    if (item.installed) {
-      onSelect(item.id)
-      return
-    }
+  const handleSelectInstalled = (item: TemplateCatalogItem) => {
+    if (!item.installed) return
+    selectionSeqRef.current += 1
+    pendingFocusIdRef.current = item.id
+    onSelect(item.id)
+  }
+
+  const handleExplicitDownload = async (item: TemplateCatalogItem) => {
+    if (installingId || item.installed) return
+    const ownerSeq = ++selectionSeqRef.current
     setInstallingId(item.id)
     try {
       await installRemoteTemplate(item.id)
-      onSelect(item.id)
+      // Only claim selection if no newer selection happened while downloading.
+      if (selectionSeqRef.current === ownerSeq) {
+        pendingFocusIdRef.current = item.id
+        onSelect(item.id)
+      }
     } catch {
       acToast.error(t('editing_style.install_failed'))
     } finally {
@@ -142,9 +183,10 @@ export default function HomeStyleCurtainWall({
     }
   }
 
-  const renderTile = (item: TemplateCatalogItem, rowTag: 'r1' | 'r2', idx: number, isDuplicate: boolean) => {
-    const key = `${rowTag}::${item.id}::${idx}${isDuplicate ? '::dup' : ''}`
-    const isSelected = !isDuplicate && rowTag === 'r1' && item.id === selected
+  const renderTile = (entry: RowTileEntry, rowTag: 'r1' | 'r2', isDuplicate: boolean) => {
+    const { item, stableKey, isPrimaryOccurrence } = entry
+    const key = isDuplicate ? `${stableKey}::dup` : stableKey
+    const isSelected = !isDuplicate && rowTag === 'r1' && isPrimaryOccurrence && item.id === selected
     const isInstalling = installingId === item.id
     const poster = posterForTemplate(item.id, item)
     const name = displayName(item)
@@ -153,13 +195,15 @@ export default function HomeStyleCurtainWall({
       return (
         <button
           key={key}
+          ref={node => { if (isPrimaryOccurrence && !isDuplicate) tileNodesRef.current[item.id] = node }}
           type="button"
           role="option"
           aria-selected="true"
           data-style-id={item.id}
           data-selected="true"
+          data-installed="true"
           className="ac-glass-tile-wrap is-selected"
-          onClick={() => void handleTileClick(item)}
+          onClick={() => handleSelectInstalled(item)}
           onMouseEnter={() => setHoveredKey(key)}
           onMouseLeave={() => setHoveredKey(prev => prev === key ? null : prev)}
           onFocus={() => setHoveredKey(key)}
@@ -188,9 +232,65 @@ export default function HomeStyleCurtainWall({
       )
     }
 
+    if (!item.installed) {
+      return (
+        <div
+          key={key}
+          ref={node => { if (isPrimaryOccurrence && !isDuplicate) tileNodesRef.current[item.id] = node }}
+          role="option"
+          aria-selected="false"
+          aria-hidden={isDuplicate || undefined}
+          tabIndex={isDuplicate ? -1 : 0}
+          data-style-id={item.id}
+          data-selected="false"
+          data-installed="false"
+          className={`ac-glass-tile ac-glass-tile--remote${isInstalling ? ' is-installing' : ''}`}
+          onMouseEnter={() => setHoveredKey(key)}
+          onMouseLeave={() => setHoveredKey(prev => prev === key ? null : prev)}
+          onFocus={() => setHoveredKey(key)}
+          onBlur={() => setHoveredKey(prev => prev === key ? null : prev)}
+        >
+          <img className="ac-glass-tile__poster" src={poster} alt={name} loading="lazy" draggable={false} />
+          <video
+            ref={node => { videosRef.current[key] = node }}
+            className="ac-glass-tile__video"
+            muted
+            loop
+            playsInline
+            preload="none"
+            aria-hidden="true"
+          />
+          {isInstalling ? (
+            <span className="ac-glass-pill ac-glass-pill--installing" data-testid="style-wall-installing-badge">
+              <span className="ac-glass-pill__name">{t('editing_style.installing')}</span>
+            </span>
+          ) : (
+            <div className="ac-glass-tile__remote-dock">
+              <span className="ac-glass-tile__remote-name" title={name}>{name}</span>
+              <button
+                type="button"
+                className="ac-glass-tile__download-btn"
+                data-testid="style-wall-download-btn"
+                data-style-id={item.id}
+                tabIndex={isDuplicate ? -1 : 0}
+                disabled={Boolean(installingId)}
+                onClick={event => {
+                  event.stopPropagation()
+                  void handleExplicitDownload(item)
+                }}
+              >
+                ↓ {t('styles_lib.download_and_use')}
+              </button>
+            </div>
+          )}
+        </div>
+      )
+    }
+
     return (
       <button
         key={key}
+        ref={node => { if (isPrimaryOccurrence && !isDuplicate) tileNodesRef.current[item.id] = node }}
         type="button"
         role="option"
         aria-selected={item.id === selected}
@@ -198,9 +298,9 @@ export default function HomeStyleCurtainWall({
         tabIndex={isDuplicate ? -1 : 0}
         data-style-id={item.id}
         data-selected={item.id === selected ? 'true' : 'false'}
-        data-installed={item.installed ? 'true' : 'false'}
-        className={`ac-glass-tile${isInstalling ? ' is-installing' : ''}`}
-        onClick={() => void handleTileClick(item)}
+        data-installed="true"
+        className="ac-glass-tile"
+        onClick={() => handleSelectInstalled(item)}
         onMouseEnter={() => setHoveredKey(key)}
         onMouseLeave={() => setHoveredKey(prev => prev === key ? null : prev)}
         onFocus={() => setHoveredKey(key)}
@@ -216,15 +316,9 @@ export default function HomeStyleCurtainWall({
           preload="none"
           aria-hidden="true"
         />
-        {isInstalling ? (
-          <span className="ac-glass-pill ac-glass-pill--installing" data-testid="style-wall-installing-badge">
-            <span className="ac-glass-pill__name">{t('editing_style.installing')}</span>
-          </span>
-        ) : (
-          <span className="ac-glass-tile__hover-pill">
-            <span className="ac-glass-pill__name" title={name}>{name}</span>
-          </span>
-        )}
+        <span className="ac-glass-tile__hover-pill">
+          <span className="ac-glass-pill__name" title={name}>{name}</span>
+        </span>
       </button>
     )
   }
@@ -277,14 +371,14 @@ export default function HomeStyleCurtainWall({
       <div className="ac-glass-stream__stage" role="listbox" aria-label={t('home_wall.title')}>
         <div className="ac-glass-stream__lane">
           <div className="ac-glass-stream__row ac-glass-stream__row--r1">
-            {row1.map((item, idx) => renderTile(item, 'r1', idx, false))}
-            {row1.map((item, idx) => renderTile(item, 'r1', idx, true))}
+            {row1.map(entry => renderTile(entry, 'r1', false))}
+            {row1.map(entry => renderTile(entry, 'r1', true))}
           </div>
         </div>
         <div className="ac-glass-stream__lane">
           <div className="ac-glass-stream__row ac-glass-stream__row--r2">
-            {row2.map((item, idx) => renderTile(item, 'r2', idx, false))}
-            {row2.map((item, idx) => renderTile(item, 'r2', idx, true))}
+            {row2.map(entry => renderTile(entry, 'r2', false))}
+            {row2.map(entry => renderTile(entry, 'r2', true))}
           </div>
         </div>
       </div>

@@ -9,6 +9,7 @@ import { useTheme } from '../context/ThemeContext'
 import { UpdateToast, useAppUpdate } from '../desktop/UpdatePrompt'
 import { Icon } from '../ui'
 import { useKeepAwakeHeld } from '../features/studio/KeepAwakeGuard'
+import { useTemplateCatalog } from '../features/studio/templateCatalogClient'
 
 const { Header: AntHeader } = Layout
 
@@ -19,7 +20,9 @@ const Header: React.FC = () => {
   const location = useLocation()
   const isSettings = location.pathname === '/settings'
   const isCalendar = location.pathname === '/calendar'
-  const isProjects = !isSettings && !isCalendar
+  const isStyles = location.pathname === '/styles'
+  const isProjects = !isSettings && !isCalendar && !isStyles
+  const { items: styleCatalogItems } = useTemplateCatalog()
   const { theme, toggleTheme } = useTheme()
   const appUpdate = useAppUpdate()
   const updatePending = appUpdate.phase === 'downloading' || appUpdate.phase === 'ready' || appUpdate.phase === 'failed' || appUpdate.phase === 'restarting'
@@ -89,6 +92,47 @@ const Header: React.FC = () => {
             }}
           >
             {t('项目')}
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/styles')}
+            aria-current={isStyles ? 'page' : undefined}
+            data-testid="nav-styles-tab"
+            style={{
+              border: 0,
+              background: isStyles ? 'var(--ac-card)' : 'transparent',
+              color: isStyles ? 'var(--ac-ink)' : 'var(--ac-sub)',
+              boxShadow: isStyles ? '0 1px 2px rgba(0, 0, 0, 0.06)' : 'none',
+              fontSize: '13px',
+              fontWeight: 500,
+              padding: '6px 14px',
+              borderRadius: '8px',
+              cursor: 'pointer',
+              transition: 'all 140ms ease',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+            }}
+          >
+            <span>{t('styles_lib.nav_title')}</span>
+            {styleCatalogItems.length > 0 && (
+              <span
+                data-testid="nav-styles-count"
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  padding: '1px 6px',
+                  borderRadius: '999px',
+                  background: isStyles
+                    ? 'color-mix(in srgb, var(--ac-ink) 10%, transparent)'
+                    : 'color-mix(in srgb, var(--ac-ink) 7%, transparent)',
+                  color: isStyles ? 'var(--ac-ink)' : 'var(--ac-muted)',
+                  lineHeight: 1.3,
+                }}
+              >
+                {styleCatalogItems.length}
+              </span>
+            )}
           </button>
           <button
             type="button"
