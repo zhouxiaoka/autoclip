@@ -9,6 +9,42 @@
 
 _（本周尚无改动）_
 
+## [1.7.9] - 2026-12-19
+
+### 要点
+
+#### English
+- **100+ Free Cloud Styles & Apple Liquid Glass Gallery**: browse a continuously updated library of 100+ open-source video styles right from the Home dual-row gallery or the dedicated **Styles** tab, with hover-download micro-preview chips in the composer that remember your last selection and `.autoclip-style.zip` portable style packs for one-click import and sharing
+- **Higher End-to-End Video Success & Auto-Recovery**: stronger segment selection and multi-stage model fallback lift real-world production success rates, paired with 1x automatic sidecar recovery for active desktop jobs and smoother post-upgrade What's New preview
+- **Cross-Host API Key Protection & Media Reliability**: automatically clears stored keys in the UI and rejects stale-key reuse across different provider hosts, while hardening Hugging Face / download recovery, speaker scan timeouts, and database session lifetimes
+
+#### 中文
+- **100+ 款开源云端风格库与全新画廊体验**：首页全新 Apple Liquid Glass 双排风格流与顶部「风格库」频道同步上线 100+ 款持续更新的开源视频风格；输入框内新增可悬停放大预览并记忆选择的微胶囊卡片，并支持 `.autoclip-style.zip` 风格包一键导出、导入与分享
+- **端到端出片成功率跃升与后台自愈恢复**：全面升级原生选段与跨能力兜底链路，配合桌面端队列/独立任务 1 次 Sidecar 异常自动续跑自愈，并新增升级后非阻塞首开幕布预览与圆角弹窗内嵌滚动条细节打磨
+- **跨主机 API Key 防泄漏与运行时全面加固**：切换不同模型服务商主机地址时前端自动清空旧密钥且后端严格拦截跨主机复用；同步加固依赖下载稳定性、说话人扫描超时控制、数据库长连接释放与校验类错误归因
+
+### Fixes & Improvements
+
+- **100+ Open-Source Style Library & Gallery UX (PR #1266, #1267, #1271, #1273, #1274, #1275, #1276, #1277, #1278)**:
+  - Upgraded the Home page to an Apple Liquid Glass dual-row style stream and fixed share modal dismissal (`#1273`), added the dedicated `/styles` Library tab, hover-download UX, and in-place Composer micro-thumbnail chip (`#1274`, `#1277`), and added persistent last-used template/platform memory plus the non-blocking post-upgrade `ReleaseCinemaCurtain` (`#1266`).
+  - Added declarative `.autoclip-style.zip` style pack export/import and share staging (`#1267`), contained `.ac-dialog` scrollbars cleanly inside rounded corners (`#1277`), shipped 100+ continuously updated curated cloud templates with dual GitHub Release + COS mirror sync & auto-publish pipeline (`#1271`, `#1275`, `#1278`), and updated multi-language README highlights (`#1276`).
+- **End-to-End Pipeline Success & Sidecar Self-Healing (PR #1256, #1257, #1265)**:
+  - Shipped native segment-selection breakthroughs with bounded local retry caps, vision-to-text LLM fallback, and soft-threshold Top-K selection (`#1256`); disabled `hf_xet` unconditionally, muted spurious `WinError 10022`, populated `local_quick_cut` `degrade_reason`, and hardened Zernio publish (`#1257`); added 1x automatic sidecar crash recovery for queue & standalone jobs plus exact Windows NTSTATUS exit code diagnostics (`#1265`).
+- **Security & Diagnostics Hardening (PR #1269, #1270)**:
+  - Prevented accidental API key leakage when changing provider `base_url` across hosts—clearing the key field in UI on host change and failing closed with HTTP 422 on cross-host saved-key reuse (`#1269`).
+  - Caught `InvalidURL` in Style Clone URL probes (`PYTHON-FASTAPI-DJ`), released intake DB sessions before long I/O (`intake.py` / `import_receipts.py`), wrapped speaker scan with bounded timeout protection, and routed `UserFacingError` validation issues cleanly to telemetry without Sentry noise (`#1270`).
+
+### 修复与改进
+
+- **100+ 开源风格库与画廊体验重构（PR #1266、#1267、#1271、#1273、#1274、#1275、#1276、#1277、#1278）**：
+  - 首页升级为 Apple Liquid Glass 双排风格流并修复分享弹窗关闭逻辑（`#1273`）；上线顶部 `/styles`「风格库」Tab、悬停下载微交互与输入框内原地停留的缩略图微胶囊（`#1274`、`#1277`）；记忆上次所选模板与平台并上线非阻塞升级首开幕布（`#1266`）。
+  - 新增声明式 `.autoclip-style.zip` 风格包导入/导出与分享舞台（`#1267`），修复全局 `.ac-dialog` 圆角内嵌滚动条溢出（`#1277`），同步上线 100+ 款持续更新的云端精选风格模板与双源（GitHub Release + 腾讯云 COS 镜像）自动发布流水线（`#1271`、`#1275`、`#1278`），并同步更新多语种 README 亮点说明（`#1276`）。
+- **端到端出片成功率突破与 Sidecar 自动自愈（PR #1256、#1257、#1265）**：
+  - 落地原生选段 90%+ 成功率突破（本地重试上限保护、视觉→文字 LLM 回退与软阈值 Top-K 选段，`#1256`）；无条件禁用 `hf_xet`、静默 `WinError 10022`、补齐 `local_quick_cut` 的 `degrade_reason` 并加固 Zernio 发布（`#1257`）；上线队列/独立任务 1 次 Sidecar 崩溃自动续跑自愈与 Windows NTSTATUS 精确退出码定位（`#1265`）。
+- **跨主机安全守卫与运行时稳定性加固（PR #1269、#1270）**：
+  - 新增跨主机 `base_url` 变更防 API Key 泄露守卫：前端切换主机时自动清空密钥，后端对跨主机复用已存密钥返回 HTTP 422 拦截（`#1269`）。
+  - 捕获风格克隆地址探测中的 `InvalidURL`（`PYTHON-FASTAPI-DJ`），在耗时 I/O 前提前释放 `intake.py` / `import_receipts.py` 数据库会话，为说话人扫描增加超时保护，并将 `UserFacingError` 校验类错误过滤出 Sentry 噪声（`#1270`）。
+
 ## [1.7.8] - 2026-12-17
 
 ### 要点
@@ -1331,7 +1367,8 @@ _（本周尚无改动）_
 
 ### 链接
 
-- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.8...HEAD
+- [Unreleased]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.9...HEAD
+- [1.7.9]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.8...v1.7.9
 - [1.7.8]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.7...v1.7.8
 - [1.7.7]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.6...v1.7.7
 - [1.7.6]: https://github.com/zhouxiaoka/autoclip/compare/v1.7.5...v1.7.6
