@@ -33,7 +33,8 @@ def _packaging(template: str, **overrides) -> Packaging:
 def test_interview_card_is_a_hot_update_template_not_a_builtin():
     spec, _info = template_factory.verify_folder(CARD)
     assert spec.id == 'interview_card'
-    assert spec.base.picture_layout == 'fit'
+    assert spec.base.picture_layout == 'crop'
+    assert spec.base.framing == 'full_face'
     layout = spec.effective_caption_layout()
     assert layout.burn_cover_title and layout.keep_punctuation
     assert not (ROOT / 'backend' / 'assets' / 'templates' / 'interview_card').exists()

@@ -22,7 +22,7 @@ base:
 overlay:
   entry: index.html
   slots:
-    hook: {top: 622, alt_top: 196}
+    hook: {top: 164, alt_top: 196}
     subtitle: {top: 1340, max_rows: 2}
   safe_area: tiktok
   limits: {emphasis_gap_s: 2.0}
@@ -32,21 +32,21 @@ fields:
 audio: {bgm: none}
 cover: {layout: street_9x16, from_overlay: true}
 caption_layout:
-  font_px: 72
-  inset_px: 60
-  source_limit: 42
+  font_px: 33
+  inset_px: 124
+  source_limit: 38
   paging_mode: phrase
-  bilingual_align: per_cue
+  bilingual_align: synced
   strip_speaker_prefix: true
   en_key_propagates: false
   burn_cover_title: true
   keep_punctuation: true
 meta:
-  desc: {zh: "100% 满屏沉浸游戏画面 + 360px 圆角大反应窗，适合动作竞技与高画质单机", en: "100% full-bleed vertical gameplay with a large 360px rounded floating reaction cam"}
+  desc: {zh: "琥珀色取景角标跟随反应窗，斜切字幕紧扣游戏节奏", en: "Amber viewfinder corners track the camera above angled captions"}
   tags: [gaming, livestream, split-screen, viral]
   category: gaming
-  order: 42
-  package_version: "1.0.0"
+  order: 14
+  package_version: "1.2.0"
   author: AutoClip
   preview_layout: crop
 qa: {}

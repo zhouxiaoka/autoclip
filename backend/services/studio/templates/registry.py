@@ -177,6 +177,17 @@ def _version_tuple(version: str) -> tuple[int, ...]:
     return tuple(parts)
 
 
+def _installed_entry(folder: Path) -> LoadedTemplate | None:
+    try:
+        spec = load_folder(folder)
+        return LoadedTemplate(
+            spec=spec, root=folder, source='installed', installed_meta=_read_installed_meta(folder),
+        )
+    except (TemplateRegistryError, OSError) as error:
+        logger.warning('Skipping invalid user template %s: %s', folder.name, error)
+        return None
+
+
 def load_user_templates(root: Path | None = None) -> dict[str, LoadedTemplate]:
     """Scan user-installed templates; invalid or unreadable folders are skipped rather than crashing."""
     base = root if root is not None else user_templates_root()
@@ -198,17 +209,9 @@ def load_user_templates(root: Path | None = None) -> dict[str, LoadedTemplate]:
             logger.warning('Skipping unreadable user template entry %s: %s', path.name, error)
     found: dict[str, LoadedTemplate] = {}
     for folder in sorted(folders):
-        try:
-            spec = load_folder(folder)
-        except (TemplateRegistryError, OSError) as error:
-            logger.warning('Skipping invalid user template %s: %s', folder.name, error)
-            continue
-        found[spec.id] = LoadedTemplate(
-            spec=spec,
-            root=folder,
-            source='installed',
-            installed_meta=_read_installed_meta(folder),
-        )
+        loaded = _installed_entry(folder)
+        if loaded:
+            found[loaded.spec.id] = loaded
     return found
 
 
@@ -219,6 +222,15 @@ _BUILTIN_LOADED: dict[str, LoadedTemplate] = {
 }
 
 
+def _preferred(loaded: LoadedTemplate) -> LoadedTemplate:
+    builtin = _BUILTIN_LOADED.get(loaded.spec.id)
+    if builtin and _version_tuple(loaded.spec.effective_meta().package_version) < _version_tuple(
+        builtin.spec.effective_meta().package_version
+    ):
+        return builtin
+    return loaded
+
+
 def all_templates(*, user_root: Path | None = None) -> dict[str, LoadedTemplate]:
     """Merge built-in templates with user-installed templates.
 
@@ -227,14 +239,7 @@ def all_templates(*, user_root: Path | None = None) -> dict[str, LoadedTemplate]
     """
     merged = dict(_BUILTIN_LOADED)
     for tid, loaded in load_user_templates(user_root).items():
-        existing = merged.get(tid)
-        if existing is None:
-            merged[tid] = loaded
-            continue
-        new_v = _version_tuple(loaded.spec.effective_meta().package_version)
-        old_v = _version_tuple(existing.spec.effective_meta().package_version)
-        if new_v >= old_v:
-            merged[tid] = loaded
+        merged[tid] = _preferred(loaded)
     return merged
 
 
@@ -255,11 +260,20 @@ def list_loaded(*, user_root: Path | None = None) -> list[LoadedTemplate]:
 
 
 def get_loaded(template_id: str, *, user_root: Path | None = None) -> LoadedTemplate:
-    entries = all_templates(user_root=user_root)
-    try:
-        return entries[template_id]
-    except KeyError as error:
-        raise TemplateRegistryError(f'未知 HTML 模板: {template_id}') from error
+    # Export resolves a single id many times. Validate just its directory
+    # on every lookup so installs, repairs and removals are visible immediately.
+    if is_valid_template_slug(template_id):
+        folder = (user_root if user_root is not None else user_templates_root()) / template_id
+        try:
+            if folder.is_dir():
+                installed = _installed_entry(folder)
+                if installed:
+                    return _preferred(installed)
+        except OSError as error:
+            logger.warning('Skipping unreadable user template entry %s: %s', template_id, error)
+        if template_id in _BUILTIN_LOADED:
+            return _BUILTIN_LOADED[template_id]
+    raise TemplateRegistryError(f'未知 HTML 模板: {template_id}')
 
 
 def get(template_id: str, *, user_root: Path | None = None) -> TemplateSpec:
@@ -281,7 +295,11 @@ def style_ids(*, user_root: Path | None = None) -> tuple[str, ...]:
 def is_html_template(template_id: str | None, *, user_root: Path | None = None) -> bool:
     if not template_id or not isinstance(template_id, str):
         return False
-    return template_id in all_templates(user_root=user_root)
+    try:
+        get_loaded(template_id, user_root=user_root)
+    except TemplateRegistryError:
+        return False
+    return True
 
 
 def is_valid_style(template_id: str | None, *, user_root: Path | None = None) -> bool:

@@ -1,69 +1,27 @@
 (function () {
   'use strict';
+  var K = window.ACSvgKit, T = window.ACType;
   var state = {};
-  var root = document.getElementById('stage');
-  var K = window.ACSvgKit;
-  var SANS = K.SANS, POSTER = K.POSTER;
-  var esc = K.esc, clamp01 = K.clamp01, easeOutQuint = K.easeOutQuint, easeOutCubic = K.easeOutCubic, spring = K.spring, measureW = K.measureW, cueText = K.cueText, wrapLines = K.wrapLines, momentStart = K.momentStart, momentEnd = K.momentEnd;
-  function pickFocalIndex(w) { return K.pickFocalIndex(w, { this: 1, just: 1 }); }
-  function momentIndex(t) { return K.momentIndex(state, t, false); }
+  var S = window.ACStage;
+  function draw(f) {
+    var v = S.vars(state, '#22D3EE');
+    if (!f.main || !v.depth) return '';
+    var p = K.easeOutCubic(f.age/.56);
+    var tube = T.line(S.focus(f), 540, 240, 225*v.scale, 'none', 930, K.SANS, 700, 'middle');
+    return '<defs><filter id="halo" x="-30%" y="-50%" width="160%" height="200%">' +
+      '<feGaussianBlur stdDeviation="11"/></filter></defs><g stroke-linejoin="round" stroke="' + v.color +
+      '" opacity="' + (.16+.84*p) + '" stroke-dasharray="' + (1100*p) + ' 1200">' +
+      '<g filter="url(#halo)" stroke-width="13">' + tube + '</g>' +
+      '<g stroke-width="6">' + tube + '</g><g stroke="#E2FFFF" stroke-width="2">' + tube + '</g></g>';
+  }
 
-  window.setData = function (fill) { state = fill || {}; };
-
-  window.renderFrame = function (tSeconds) {
-    var t = Number(tSeconds) || 0;
-    var lang = state.audience_language || 'en';
-    var moment = window.ACTemplate ? window.ACTemplate.momentAt(state, t) : null;
-    var raw = cueText(moment, lang);
-    var vars = state.vars || {};
-    if (vars.depth_enabled === false) {
-      K.renderSvg(root, '');
-      return 'NG_OFF';
-    }
-    var mIdx = momentIndex(t);
-    var userAccent = (typeof vars.accent_color === 'string' && vars.accent_color) ? vars.accent_color : '';
-    var col = userAccent || ((mIdx % 2 === 0) ? '#22D3EE' : '#F43F5E');
-    var fScale = ({ S: 0.86, M: 1.0, L: 1.14 })[String(vars.font_scale || 'M').toUpperCase()] || 1.0;
-
-    // Subtle cyber grid + radial neon halo behind speaker (always breathes gently behind person!)
-    var pulse = 0.86 + 0.14 * Math.sin(t * 3.5);
-    var svg = '<defs>'
-      + '<radialGradient id="ng" cx="50%" cy="32%" r="48%"><stop offset="0%" stop-color="' + col + '" stop-opacity="' + (0.48 * pulse).toFixed(2) + '"/><stop offset="65%" stop-color="' + col + '" stop-opacity="0.10"/><stop offset="100%" stop-color="' + col + '" stop-opacity="0"/></radialGradient>'
-      + '<filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="12" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
-      + '</defs>';
-
-    svg += '<rect x="0" y="0" width="1080" height="1200" fill="url(#ng)"/>';
-    // Minimal hairline perspective grid behind crown
-    for (var gx = 120; gx <= 960; gx += 120) {
-      svg += '<line x1="' + gx + '" y1="140" x2="' + gx + '" y2="760" stroke="' + col + '" stroke-opacity="0.14" stroke-width="1.5"/>';
-    }
-    for (var gy = 180; gy <= 720; gy += 108) {
-      svg += '<line x1="80" y1="' + gy + '" x2="1000" y2="' + gy + '" stroke="' + col + '" stroke-opacity="0.14" stroke-width="1.5"/>';
-    }
-
-    var sig = 'NG:' + mIdx + ':' + Math.round(pulse * 10);
-    if (raw) {
-      var mAge = Math.max(0, t - momentStart(moment));
-      var mRem = Math.max(0, momentEnd(moment) - t);
-      var inP = spring(mAge, 0.28);
-      var outP = mRem < 0.24 ? easeOutCubic(mRem / 0.24) : 1.0;
-      var vis = Math.min(easeOutCubic(mAge / 0.14), outP);
-      if (vis > 0.02) {
-        var words = raw.split(/\s+/).filter(Boolean);
-        var fIdx = pickFocalIndex(words);
-        var word = (words[fIdx] || words[0]).replace(/[^A-Za-z0-9\-]/g, '').toUpperCase() || 'FUTURE';
-        var sz = Math.round(240 * fScale);
-        var ww = measureW(word, sz, 400, POSTER);
-        if (ww > 960) sz = Math.max(125, Math.floor((sz * 960) / ww));
-        var sc = (0.86 + 0.14 * inP) * (0.94 + 0.06 * outP);
-        var dy = (1 - easeOutQuint(mAge / 0.28)) * 45 + (1 - outP) * 28;
-        svg += '<g transform="translate(540,' + (505 + dy).toFixed(1) + ') scale(' + sc.toFixed(3) + ')" opacity="' + (0.95 * vis).toFixed(2) + '" filter="url(#glow)">'
-          + '<text x="0" y="0" text-anchor="middle" font-family="' + POSTER + '" font-size="' + sz + '" letter-spacing="5" fill="' + col + '">' + esc(word) + '</text></g>';
-        sig += ':' + word + ':' + Math.round(vis * 25);
-      }
-    }
-    K.renderSvg(root, svg);
-    return sig;
+  var renderer = T.create(draw);
+  window.setData = function (fill) {
+    state = fill || {};
+    renderer.setData(state);
   };
-  window.occupiedRects = function () { return [{ slot: 'hook', x: 40, y: 240, w: 1000, h: 320 }]; };
+  window.renderFrame = renderer.renderFrame;
+  window.occupiedRects = function () {
+    return [{slot:'hook',x:38,y:55,w:1004,h:320}];
+  };
 })();

@@ -1,97 +1,49 @@
 (function () {
   'use strict';
+  var K = window.ACSvgKit, T = window.ACType, caption = window.ACWordBlock;
   var state = {};
-  var root = document.getElementById('stage');
-  var K = window.ACSvgKit;
-  var esc = window.ACTemplate.esc;
-  var M = window.ACMotion;
-  var FONT = "'PingFang SC', 'Noto Sans SC', 'Helvetica Neue', Arial, sans-serif";
-  function measureW(text, sz, wt, family) { return K.measureW(text, sz, wt, family || FONT); }
-
-  var card = { x: -46, opacity: 0, sweep: 0 };
-  var tl = M.createTimeline()
-    .fromTo(card, { x: -42, opacity: 0 }, { x: 0, opacity: 1 }, 0.08, 0.42, 'power4.out')
-    .fromTo(card, { sweep: 0 }, { sweep: 1 }, 0.25, 0.65, 'expo.out');
-
-
-  function fitLine(text, maxW, startSz, minSz, wt) {
-    var sz = startSz;
-    while (sz > minSz && measureW(text, sz, wt) > maxW) sz -= 2;
-    if (measureW(text, sz, wt) <= maxW) return { text: text, sz: sz };
-    var words = text.split(/\s+/);
-    if (words.length > 1) {
-      while (words.length > 1 && measureW(words.join(' ') + '…', sz, wt) > maxW) words.pop();
-      return { text: words.join(' ') + '…', sz: sz };
+  var font = "'Poppins-Bold', " + T.sans;
+  function draw(f) {
+    var vars = state.vars || {};
+    var scale = ({S: .88, L: 1.12})[vars.font_scale] || 1;
+    var accent = /^#[0-9a-f]{6}$/i.test(vars.accent_color) ? vars.accent_color : '#9BFFE4';
+    var title = f.title, open = title.length && f.t < 3.6;
+    var fade = open ? K.clamp01((3.6 - f.t) / .55) : 0;
+    var p = K.easeOutQuint(f.t / .84);
+    var svg = '<defs><linearGradient id="night" x2="0" y2="1">' +
+      '<stop stop-color="#021732" stop-opacity="' + .8 * fade + '"/><stop offset=".42" stop-opacity="0"/>' +
+      '<stop offset=".56" stop-opacity="0"/><stop offset=".79" stop-color="#041D2B" stop-opacity=".83"/>' +
+      '<stop offset="1" stop-color="#021427" stop-opacity=".98"/></linearGradient>' +
+      '<linearGradient id="light"><stop stop-color="' + accent + '" stop-opacity="0"/>' +
+      '<stop offset=".56" stop-color="' + accent + '"/><stop offset="1" stop-color="#FFF2C7"/></linearGradient></defs>' +
+      '<rect width="1080" height="1920" fill="url(#night)"/>';
+    if (open) {
+      var x = 940 + (1 - p) * 60;
+      var u = .12 + .88 * K.easeOutCubic(f.t / 2.8);
+      var serif = "'InstrumentSerif-Regular', " + T.sans;
+      var lines = title.length > 1 ? [title[0], title.slice(1).join(' ')] : T.rows(title[0], 760, 200, serif, 400);
+      svg += '<g opacity="' + fade + '">' +
+        T.line(f.kicker, x, 182, 36, accent, 722, font, 700, 'end') +
+        T.line(lines[0], x, lines.length > 1 ? 363 : 486, 203, '#FFFBEF', 776, serif, 400, 'end') +
+        T.line(lines[1], x - 12, 535, 214, '#FFFBEF', 756, "'InstrumentSerif-Italic', " + T.sans, 400, 'end') +
+        '<path d="M72 697 Q520 695 1000 564" fill="none" stroke="url(#light)" stroke-width="4" pathLength="1" stroke-dasharray="' + u + ' 1"/>' +
+        '<g transform="translate(' + (72 + 896*u + 32*u*u) + ' ' + (697 - 4*u - 129*u*u) + ')">' +
+        '<circle r="26" fill="' + accent + '" opacity=".19"/><path d="M-64 0 Q0 -3 0 -59 Q3 -3 64 0 Q3 3 0 59 Q-3 3 -64 0" fill="#FFFCE3"/></g></g>';
     }
-    var out = text;
-    while (out.length > 2 && measureW(out + '…', sz, wt) > maxW) out = out.slice(0, -1);
-    return { text: out + '…', sz: sz };
+    if (!f.main) return svg;
+    var y = 1390 + 20 * (1 - K.easeOutCubic(f.age / .32));
+    var a = caption(f.main, 'primary', 540, y, 850, 60*scale, 78, '#FFFDF3', font, 700, 'middle');
+    return svg + a.svg + caption(f.source, 'source', 540, a.next, 820, 44, 58, accent, T.sans, 500, 'middle').svg;
   }
 
-  window.setData = function (fill) { state = fill || {}; };
-
-  window.renderFrame = M.bindTimeline(tl, function (t) {
-    var lang = state.audience_language || 'zh';
-    var accent = M.getVar(state, 'accent_color', '#34D399');
-    var scaleKey = M.getVar(state, 'font_scale', 'M');
-    var fScale = ({ S: 0.86, M: 1.0, L: 1.15 })[String(scaleKey).toUpperCase()] || 1.0;
-
-    var parts = ['<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">'];
-    parts.push(M.renderVignette(0.54));
-
-    var lines = (state.title_lines || []).filter(Boolean);
-    var head = (lines[0] || state.kicker || '').trim();
-    var sub = (lines[1] || state.kicker || '').trim();
-    if (head && card.opacity > 0.02) {
-      var cw = 760;
-      var lineW = Math.round((cw - 56) * card.sweep);
-      parts.push('<g transform="translate(' + (160 + card.x).toFixed(1) + ',154)" opacity="' + card.opacity.toFixed(3) + '">');
-      parts.push('<rect x="0" y="0" width="' + cw + '" height="114" rx="22" fill="#0F1117" fill-opacity="0.80" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/>');
-      parts.push('<circle cx="34" cy="40" r="6" fill="' + accent + '"/>');
-      var headFit = fitLine(head, cw - 80, 30, 22, 800);
-      parts.push('<text x="52" y="48" font-family="' + FONT + '" font-size="' + headFit.sz + '" font-weight="800" fill="#FFFFFF">' + esc(headFit.text) + '</text>');
-      if (sub && sub !== head) {
-        var subFit = fitLine(sub, cw - 80, 22, 18, 500);
-        parts.push('<text x="52" y="84" font-family="' + FONT + '" font-size="' + subFit.sz + '" font-weight="500" fill="#A1A1AA">' + esc(subFit.text) + '</text>');
-      }
-      parts.push('<rect x="28" y="100" width="' + lineW + '" height="4" rx="2" fill="' + accent + '"/>');
-      parts.push('</g>');
-    }
-
-    var moment = window.ACTemplate.momentAt(state, t);
-    var chunks = M.chunkCaption(moment, lang, 4);
-    var digest = 'CARD_IDLE_' + Math.round(card.sweep * 20);
-    if (chunks.length) {
-      var mStart = (moment.t0 != null ? moment.t0 : moment.start) || 0;
-      var mEnd = (moment.t1 != null ? moment.t1 : moment.end) || (mStart + 2.0);
-      var age = Math.max(0, t - mStart);
-      var prog = M.clamp01(age / Math.max(0.2, mEnd - mStart));
-      var activeIdx = M.staggerIndex(chunks.length, prog);
-      var sep = lang === 'en' ? ' ' : '';
-      var full = chunks.join(sep);
-      var fz = Math.round((full.length > 20 ? 44 : 52) * fScale);
-      var bIn = M.blurIn(age, 0.24, 8);
-      var totalW = 0;
-      for (var i = 0; i < chunks.length; i++) {
-        totalW += measureW(chunks[i], fz, 700) + (i > 0 ? (sep ? measureW(sep, fz, 700) : 6) : 0);
-      }
-      var xCur = Math.max(70, (1080 - totalW) / 2);
-      parts.push('<g transform="translate(0,' + bIn.y.toFixed(1) + ')" opacity="' + bIn.opacity.toFixed(3) + '">');
-      for (var j = 0; j < chunks.length; j++) {
-        var tok = chunks[j];
-        var tw = measureW(tok, fz, 700);
-        var col = j === activeIdx ? accent : '#F8FAFC';
-        parts.push('<text x="' + xCur.toFixed(1) + '" y="1468" font-family="' + FONT + '" font-size="' + fz + '" font-weight="700" fill="' + col + '" stroke="#090A0F" stroke-width="9" paint-order="stroke" stroke-linejoin="round">' + esc(tok) + '</text>');
-        xCur += tw + (sep ? measureW(sep, fz, 700) : 6);
-      }
-      parts.push('</g>');
-      digest = 'CARD_' + full + '_' + activeIdx + '_' + accent + '_' + scaleKey;
-    }
-
-    parts.push('</svg>');
-    root.innerHTML = parts.join('');
-    return digest;
-  });
-
-  window.occupiedRects = function () { return [{ slot: 'hook', x: 160, y: 154, w: 760, h: 114 }, { slot: 'caption', x: 70, y: 1400, w: 940, h: 110 }]; };
+  var renderer = T.create(draw);
+  window.setData = function (fill) {
+    state = fill || {};
+    renderer.setData(state);
+  };
+  window.renderFrame = renderer.renderFrame;
+  window.occupiedRects = function () {
+    return [{slot: 'hook', x: 84, y: 110, w: 912, h: 590},
+      {slot: 'caption', x: 84, y: 1170, w: 912, h: 420}];
+  };
 })();

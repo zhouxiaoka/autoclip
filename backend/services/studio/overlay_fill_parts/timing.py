@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import re
 
-from backend.services.studio.caption_layout import width
+from backend.services.studio.caption_layout import LIST_PREFIX, width
 
 _EDITORIAL_SCREEN = 8
 _SCREEN_SEC = 2.6
@@ -459,12 +459,21 @@ def _en_for_groups(english: list[dict], groups: list[list], timed: bool) -> list
     """
     if not english or not groups:
         return [[] for _ in groups]
+    # The punctuation in "一、" or "1." is not a clause boundary.
+    prefix = LIST_PREFIX.match(' '.join(w['w'] for w in english))
+    first_end = 2 if prefix and prefix.group().strip() == english[0]['w'] else 1
     if timed:
         out = [[] for _ in groups]
         for word in english:
             mid = (word['t0'] + word['t1']) / 2
             index = next((i for i, group in enumerate(groups) if mid < group[-1][2] - 1e-6), len(groups) - 1)
             out[index].append(word)
+        if first_end == 2:
+            # The marker is typography. Leave every spoken word on its ASR clock.
+            first = next(page for page in out if page)
+            if len(first) == 1:
+                following = next(page for page in out if page and page is not first)
+                following.insert(0, first.pop())
         return out
     zh = [sum(width(item[0]) for item in group) for group in groups]
     total_zh = sum(zh) or 1.0
@@ -481,8 +490,12 @@ def _en_for_groups(english: list[dict], groups: list[list], timed: bool) -> list
         ideal.append(min(range(len(english)), key=lambda i: abs(ends[i] - share)) + 1)
     cuts = []
     for index, cut in enumerate(ideal):
-        low = (cuts[-1] if cuts else 0) + 1
-        high = (ideal[index + 1] if index + 1 < len(ideal) else len(english)) - 1
+        low = cuts[-1] + 1 if cuts else first_end
+        high = len(english) - (len(ideal) - index)
+        if high < low:
+            # Too few words to split without emptying a page.
+            return [english] * len(groups)
+        cut = min(high, max(low, cut))
         # Prefer a clause end within two words, without emptying a neighbour.
         near = [c for c in range(max(low, cut - 2), min(high, cut + 2) + 1) if english[c - 1]['w'][-1:] in ',.;:?!，。、！？；：']
         if near:

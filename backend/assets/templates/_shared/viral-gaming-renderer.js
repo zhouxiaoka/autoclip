@@ -53,8 +53,8 @@
     if (useEn) {
       var words = rawText.toUpperCase().split(/\s+/).filter(Boolean);
       if (!words.length) return { svg: '', digest: '' };
-      var mStart = Number(moment.start || 0);
-      var mEnd = Number(moment.end || (mStart + 1.5));
+      var mStart = Number(moment.t0 != null ? moment.t0 : moment.start || 0);
+      var mEnd = Number(moment.t1 != null ? moment.t1 : moment.end || (mStart + 1.5));
       var frac = Math.max(0, Math.min(0.999, (tSeconds - mStart) / Math.max(0.08, mEnd - mStart)));
       var activeIdx = Math.floor(frac * words.length);
       var full = words.join(' ');

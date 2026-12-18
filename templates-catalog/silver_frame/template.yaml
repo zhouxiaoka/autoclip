@@ -1,0 +1,48 @@
+id: silver_frame
+version: 2
+name: {zh: "银盐纪实", en: "Silver Frame"}
+fit:
+  formats: {vlog: 1.0, street_interview: 1.0, sit_down_interview: 0.9}
+  needs_face: false
+canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
+base:
+  framing: full_face
+  face_y: 0.36
+  head_zone: [240, 1200]
+  zoom:
+    mode: creep
+    creep: 0.02
+  transitions: {broll: none, max: 0}
+  grade: "eq=contrast=1.12:saturation=0.0:brightness=-0.025"
+  picture_layout: crop
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 1070, alt_top: 1070}
+    subtitle: {top: 1310, max_rows: 2}
+  safe_area: tiktok
+  limits: {emphasis_gap_s: 2.5}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, speakers]
+audio: {bgm: none}
+cover: {layout: street_9x16, from_overlay: true}
+caption_layout:
+  font_px: 56
+  inset_px: 96
+  source_limit: 38
+  paging_mode: phrase
+  bilingual_align: synced
+  strip_speaker_prefix: true
+  en_key_propagates: false
+  burn_cover_title: true
+  keep_punctuation: true
+meta:
+  desc: {zh: "黑白影像配胶片边码与暖黄对白，片头退场后保留字幕", en: "Monochrome footage, amber dialogue and elapsed film time with a fading opening title"}
+  tags: [film, documentary, portrait]
+  category: general
+  order: 32
+  package_version: "1.0.0"
+  author: AutoClip
+  preview_layout: crop
+qa: {}

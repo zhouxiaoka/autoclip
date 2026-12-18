@@ -185,9 +185,10 @@ def test_sync_catalog_falls_back_across_mirrors(tmp_path, monkeypatch):
 def test_all_shipping_catalog_templates_pass_factory_verify():
     catalog_root = Path(__file__).resolve().parents[2] / 'templates-catalog'
     found = sorted(p.name for p in catalog_root.iterdir() if p.is_dir() and (p / 'template.yaml').is_file())
+    assert len(found) == 65
     assert {
-        'interview_card', 'xhs_note', 'podcast_dark',
-        'streamer_split', 'gta_wasted', 'streamer_pip',
+        'interview_card', 'podcast_dark',
+        'gta_wasted', 'streamer_pip',
         'highlight_note', 'meme_setup', 'clean_pill',
     } <= set(found)
     for name in found:

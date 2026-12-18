@@ -42,7 +42,7 @@ meta:
   tags: [lime, karaoke, pill, viral, animated]
   category: general
   order: 75
-  package_version: "1.0.0"
+  package_version: "1.1.0"
   author: AutoClip
   preview_layout: crop
 qa: {}

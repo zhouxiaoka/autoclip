@@ -1,72 +1,45 @@
 (function () {
   'use strict';
-  var state = {};
-  var root = document.getElementById('stage');
-  var K = window.ACSvgKit;
-  var SANS = K.SANS, POSTER = K.POSTER, SERIF = K.SERIF, PLAYFAIR = K.PLAYFAIR;
-  var esc = K.esc, clamp01 = K.clamp01, easeOutQuint = K.easeOutQuint, easeOutCubic = K.easeOutCubic, spring = K.spring, measureW = K.measureW, cueText = K.cueText, wrapLines = K.wrapLines;
-  var pickFocalIndex = K.pickFocalIndex;
-  function momentIndex(t) { return K.momentIndex(state, t, true); }
-
-  window.setData = function (fill) { state = fill || {}; };
-
-  window.renderFrame = function (tSeconds) {
-    var t = Number(tSeconds) || 0;
-    var lang = state.audience_language || 'en';
-    var moment = window.ACTemplate ? window.ACTemplate.momentAt(state, t) : null;
-    var raw = cueText(moment, lang);
-    var titleWords = ((state.title_lines || []).join(' ').trim() || 'NOBODY YOURSELF').split(/\s+/).filter(Boolean);
-
-    var svg = '<defs>'
-      + '<filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="12" flood-color="#000" flood-opacity="0.62"/></filter>'
-      + '</defs>';
-
-    // Full-screen magenta beat card (0.0..0.72s) — pure code rhythm cut!
-    if (t < 0.72) {
-      var word = (titleWords.filter(function (w) { return /[A-Za-z]{3,}/.test(w); })[0] || titleWords[0] || 'NOBODY').toUpperCase();
-      var sc = 0.86 + 0.14 * spring(t, 0.24);
-      var sz = 136;
-      var ww = measureW(word, sz, 700, SANS);
-      if (ww > 920) sz = Math.max(72, Math.floor((sz * 920) / ww));
-      svg += '<rect x="0" y="0" width="1080" height="1920" fill="#E60099"/>'
-        + '<g transform="translate(540,985) scale(' + sc.toFixed(3) + ')">'
-        + '<text x="0" y="0" text-anchor="middle" font-family="' + SANS + '" font-size="' + sz + '" font-weight="700" letter-spacing="-2" fill="#FFFFFF">' + esc(word) + '</text></g>';
-      K.renderSvg(root, svg);
-      return 'MAG:' + word + ':' + Math.round(sc * 40);
+  var K = window.ACSvgKit, T = window.ACType, caption = window.ACWordBlock;
+  var display = "'BarlowCondensed-BlackItalic', " + T.sans;
+  var body = "'Poppins-ExtraBold', " + T.sans, pink = '#FF168D';
+  var shade = '<defs><linearGradient id="fade" x2="0" y2="1">' +
+    '<stop stop-color="#170321" stop-opacity="0"/><stop offset="1" stop-color="#13061D" stop-opacity=".94"/>' +
+    '</linearGradient></defs><rect y="827" width="1080" height="1093" fill="url(#fade)"/>';
+  function draw(f) {
+    var svg = shade, title = f.title.join(' ').toUpperCase();
+    if (title && f.t < .54) {
+      var zoom = .94 + .06*K.easeOutCubic(f.t/.2) + .68*K.easeOutCubic((f.t-.26)/.28);
+      svg += '<defs><mask id="window"><rect width="1080" height="1920" fill="white"/>' +
+        '<g transform="translate(540 890) rotate(-10) scale(' + zoom + ')">' +
+        T.line(title, 0, 125, 432, 'black', 946, display, 900, 'middle') + '</g></mask></defs>' +
+        '<rect width="1080" height="1920" fill="#EC006E" mask="url(#window)" opacity="' +
+        (.93*K.clamp01((.54-f.t)/.26)) + '"/>';
     }
-
-    // Face-safe lower-third mixed-size kinetic caption (small context phrase above + 1.65x bold focal word below)
-    var capD = '';
-    if (raw) {
-      var mStart = (moment && moment.start) || 0;
-      var mAge = Math.max(0, t - mStart);
-      var words = raw.split(/\s+/).filter(Boolean);
-      var focalIdx = pickFocalIndex(words);
-      var focalWord = words[focalIdx] || words[0];
-      var contextWords = words.filter(function (_w, idx) { return idx !== focalIdx; }).join(' ');
-
-      var pCtx = easeOutQuint(mAge / 0.26);
-      var pFoc = spring(Math.max(0, mAge - 0.05), 0.26);
-      var focScale = 0.84 + 0.16 * pFoc;
-
-      // Subtle lower scrim so white text pops cleanly on bright clothes/desks
-      svg += '<linearGradient id="ls" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity="0.52"/></linearGradient>'
-        + '<rect x="0" y="1220" width="1080" height="700" fill="url(#ls)"/>';
-
-      if (contextWords) {
-        svg += '<g transform="translate(0,' + ((1 - pCtx) * 14).toFixed(1) + ')" opacity="' + pCtx.toFixed(2) + '">'
-          + '<text x="540" y="1355" text-anchor="middle" font-family="' + SANS + '" font-size="34" font-weight="500" fill="#FFFFFF" fill-opacity="0.88" filter="url(#sh)">' + esc(contextWords) + '</text></g>';
-      }
-      var fsz = 86;
-      var fw = measureW(focalWord, fsz, 700, SANS);
-      if (fw > 860) fsz = Math.max(54, Math.floor((fsz * 860) / fw));
-      svg += '<g transform="translate(540,1448) scale(' + focScale.toFixed(3) + ')" opacity="' + easeOutCubic(mAge / 0.16).toFixed(2) + '">'
-        + '<text x="0" y="0" text-anchor="middle" font-family="' + SANS + '" font-size="' + fsz + '" font-weight="700" letter-spacing="-1.5" fill="#FFFFFF" filter="url(#sh)">' + esc(focalWord) + '</text></g>';
-      capD = raw + '@' + Math.round(focScale * 40);
+    if (title) {
+      var p = K.easeOutQuint((f.t-.27)/.45);
+      svg += '<g transform="translate(' + (-1140*(1-p)) + ' 0) rotate(-7 540 285)">' +
+        '<path fill="#170321" d="M114 189L1043 186L951 432L51 419Z"/>' +
+        '<path fill="' + pink + '" d="M125 167L1033 173L940 396L39 406Z"/>' +
+        T.line(title, 532, 352, 219, 'white', 803, display, 900, 'middle') +
+        '<path fill="#FFEB74" d="M912 122l17 -72l12 71l65 -14l-50 42l41 55l-69 -30l-35 55l7 -67l-60 -13Z"/></g>';
     }
+    if (f.main) {
+      var main = caption(f.main, 'primary', 521, 1409, 831, 76, 91, '#FFFFFF', body, 800, 'middle');
+      var sub = caption(f.source, 'source', 521, main.next-3, 840, 48, 59, '#FFF2D5', T.sans, 600, 'middle');
+      var q = K.easeOutQuint(f.age/.37);
+      svg += '<g transform="translate(521 1409) scale(' + (.9+.1*q) + ') translate(-521 -1409)" ' +
+        'stroke="#210625" stroke-width="13" paint-order="stroke" stroke-linejoin="round">' + main.svg + '</g>' +
+        '<g stroke="#210625" stroke-width="7" paint-order="stroke">' + sub.svg + '</g>' +
+        '<path transform="translate(521 ' + (sub.next-27) + ') scale(' + q + ' 1)" d="M-201 0L201 -14L152 9L-210 13Z" fill="' + pink + '"/>';
+    }
+    return svg;
+  }
 
-    K.renderSvg(root, svg);
-    return capD || 'IDLE';
+  var renderer = T.create(draw);
+  window.setData = renderer.setData;
+  window.renderFrame = renderer.renderFrame;
+  window.occupiedRects = function () {
+    return [{slot:'hook', x:32, y:55, w:1015, h:454}, {slot:'caption', x:87, y:1290, w:899, h:419}];
   };
-  window.occupiedRects = function () { return [{ slot: 'caption', x: 90, y: 1310, w: 900, h: 170 }]; };
 })();

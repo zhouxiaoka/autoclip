@@ -1,48 +1,37 @@
 (function () {
   'use strict';
+  var K = window.ACSvgKit, T = window.ACType, caption = window.ACWordBlock;
   var state = {};
-  var root = document.getElementById('stage');
-  var K = window.ACSvgKit;
-  var SANS = K.SANS, POSTER = K.POSTER;
-  var esc = K.esc, clamp01 = K.clamp01, easeOutQuint = K.easeOutQuint, easeOutCubic = K.easeOutCubic, spring = K.spring, measureW = K.measureW, cueText = K.cueText, wrapLines = K.wrapLines, momentStart = K.momentStart, momentEnd = K.momentEnd;
-  function pickFocalIndex(w) { return K.pickFocalIndex(w, { this: 1, just: 1 }); }
-  function momentIndex(t) { return K.momentIndex(state, t, false); }
+  var C = window.ACCaption, marks = [];
+  var font = "'ACSpace', " + T.sans;
+  function draw(f) {
+    var vars = state.vars || {};
+    var scale = ({S: .88, L: 1.12})[vars.font_scale] || 1;
+    var accent = /^#[0-9a-f]{6}$/i.test(vars.accent_color) ? vars.accent_color : '#9ADFFF';
+    var item = C.current(marks, f.cue);
+    var inline = item && vars.depth_enabled === false;
+    var text = item && item.start === f.cue.t0 ? f.main.slice(item.prefix.length) : f.main;
+    var x = inline ? 257 : 108;
+    var y = 1380 + 26*(1 - K.easeOutCubic(f.age / .3));
+    var svg = '<defs><linearGradient id="shade" x2="0" y2="1"><stop stop-color="#081628" stop-opacity="0"/>' +
+      '<stop offset=".64" stop-color="#061326" stop-opacity=".91"/></linearGradient></defs>' +
+      '<rect y="944" width="1080" height="976" fill="url(#shade)"/>';
+    var title = f.title.join(' ');
+    if (title) svg += '<path d="M108 1242h62m-13 -12 13 12-13 12" fill="none" stroke="' + accent + '" stroke-width="5"/>' +
+      T.line(title, 200, 1257, 48, accent, 740, font, 700);
+    if (inline) svg += T.line(item.number, 104, y, 106, accent, 126, "'Anton-Regular', " + T.sans, 400);
+    var a = caption(text, 'primary', x, y, 948-x, 76*scale, 92, '#FFFEF6', font, 700);
+    return svg + a.svg + caption(f.source, 'source', x, a.next-14, 948-x, 43, 58, '#CBE4F9', T.sans, 500).svg;
+  }
 
-  window.setData = function (fill) { state = fill || {}; };
-
-  window.renderFrame = function (tSeconds) {
-    var t = Number(tSeconds) || 0;
-    var lang = state.audience_language || 'en';
-    var moment = window.ACTemplate ? window.ACTemplate.momentAt(state, t) : null;
-    var raw = cueText(moment, lang);
-    var svg = '<defs><linearGradient id="bs" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity="0.65"/></linearGradient>'
-      + '<filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#000" flood-opacity="0.72"/></filter></defs>'
-      + '<rect x="0" y="1220" width="1080" height="700" fill="url(#bs)"/>';
-    var capD = 'CHF_IDLE';
-    if (raw) {
-      var mAge = Math.max(0, t - momentStart(moment));
-      var p = easeOutQuint(mAge / 0.24);
-      var mIdx = momentIndex(t);
-      var numMatch = raw.match(/^\s*#?(\d+)[\.\)\:\-]\s*/);
-      var n = numMatch ? parseInt(numMatch[1], 10) : (mIdx + 1);
-      var clean = numMatch ? raw.replace(/^\s*#?(\d+)[\.\)\:\-]\s*/, '') : raw;
-      var vars = state.vars || {};
-      var accent = (typeof vars.accent_color === 'string' && vars.accent_color) ? vars.accent_color : '#38BDF8';
-      var fScale = ({ S: 0.86, M: 1.0, L: 1.15 })[String(vars.font_scale || 'M').toUpperCase()] || 1.0;
-      var fsz = Math.round(52 * fScale);
-      var tag = 'STEP ' + (n < 10 ? '0' : '') + n;
-      var lines = wrapLines(clean, 860, fsz, 700, SANS, 2);
-      svg += '<g transform="translate(540,' + (1345 + (1 - p) * 14).toFixed(1) + ')" opacity="' + p.toFixed(2) + '" filter="url(#sh)">'
-        + '<rect x="-86" y="-26" width="172" height="42" rx="21" fill="' + accent + '"/>'
-        + '<text x="0" y="3" text-anchor="middle" font-family="' + SANS + '" font-size="22" font-weight="700" letter-spacing="2" fill="#09090B">' + tag + '</text>';
-      for (var i = 0; i < lines.length; i++) {
-        svg += '<text x="0" y="' + (76 + i * Math.round(64 * fScale)) + '" text-anchor="middle" font-family="' + SANS + '" font-size="' + fsz + '" font-weight="700" fill="#FFFFFF">' + esc(lines[i]) + '</text>';
-      }
-      svg += '</g>';
-      capD = 'CHF:' + tag + ':' + clean + '@' + Math.round(p * 20);
-    }
-    K.renderSvg(root, svg);
-    return capD;
+  var renderer = T.create(draw);
+  window.setData = function (fill) {
+    state = fill || {};
+    marks = C.markers(state);
+    renderer.setData(state);
   };
-  window.occupiedRects = function () { return [{ slot: 'caption', x: 90, y: 1310, w: 900, h: 210 }]; };
+  window.renderFrame = renderer.renderFrame;
+  window.occupiedRects = function () {
+    return [{slot: 'caption', x: 100, y: 1190, w: 860, h: 445}];
+  };
 })();

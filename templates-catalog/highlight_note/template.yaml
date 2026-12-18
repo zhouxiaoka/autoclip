@@ -41,8 +41,8 @@ meta:
   desc: {zh: "荧光黄便利贴标题 + 白底块状逐词高亮字幕，适合效率、认知与干货口播", en: "Yellow highlighter tape headline + crisp white sticker block captions for productivity & knowledge shorts"}
   tags: [knowledge, productivity, captions, viral, notes]
   category: knowledge
-  order: 45
-  package_version: "1.0.0"
+  order: 11
+  package_version: "1.1.0"
   author: AutoClip
   preview_layout: crop
 variables:

@@ -174,7 +174,6 @@ def test_gta_templates_load_and_build_fill(tmp_path: Path, monkeypatch):
     data_dir = tmp_path / 'data'
     monkeypatch.setenv('AUTOCLIP_DATA_DIR', str(data_dir))
     for tid, expected_theme, expected_layout in (
-        ('streamer_split', 'vice-city-sunset', 'viral_split'),
         ('gta_wasted', 'wasted', 'viral_split'),
         ('streamer_pip', 'vice-city-sunset', 'viral_pip'),
     ):

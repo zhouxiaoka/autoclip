@@ -20,6 +20,10 @@ CJK = re.compile(r'[\u3000-\u30ff\u31f0-\u31ff\u3400-\u9fff\uff00-\uffef]')
 # Hangul syllables are wide but usually space-separated; leave CJK's joining rules unchanged.
 _HANGUL_SYLLABLE = re.compile(r'[\uac00-\ud7a3]')
 ARABIC_DIACRITICS = re.compile(r'[\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7-\u06E8\u06EA-\u06ED]')
+# Numbered instructions. A dot needs whitespace so 3.14 and 1.5x remain figures.
+LIST_PREFIX = re.compile(
+    r'^(?:\d{1,3}\.\s+|(?:\d{1,3}[)、]|[一二三四五六七八九十百]+、)\s*|#\d{1,3}\s+)(?=\S)'
+)
 # A comma or colon between two digits is part of the number (1,000,000, 10:30, 16:9), not a clause end.
 CLAUSE = re.compile(r'(?:[^，。！？!?；;、,：:،؛؟۔]|(?<=\d)[,:：](?=\d))+[，。！？!?；;、,：:،؛؟۔]*')
 NUMBER = re.compile(r'\d+(?:[,:：]\d+)+')

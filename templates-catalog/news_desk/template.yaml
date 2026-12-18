@@ -1,0 +1,49 @@
+id: news_desk
+version: 2
+name: {zh: "新闻连线", en: "News Desk"}
+fit:
+  formats: {sit_down_interview: 1.0, podcast_studio: 0.9, street_interview: 0.8}
+  needs_face: true
+canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
+base:
+  framing: full_face
+  face_y: 0.36
+  head_zone: [240, 1200]
+  zoom:
+    mode: creep
+    creep: 0.0
+  transitions: {broll: none, max: 0}
+  grade: "eq=contrast=1.03:saturation=0.97"
+  picture_layout: crop
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 1120, alt_top: 1120}
+    subtitle: {top: 1310, max_rows: 2}
+  safe_area: tiktok
+  limits: {emphasis_gap_s: 2.5}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, speakers]
+audio: {bgm: none}
+cover: {layout: street_9x16, from_overlay: true}
+caption_layout:
+  # Budget 25 full-width characters across two rows. SVG measures the final font size.
+  font_px: 35
+  inset_px: 96
+  source_limit: 38
+  paging_mode: phrase
+  bilingual_align: synced
+  strip_speaker_prefix: true
+  en_key_propagates: false
+  burn_cover_title: true
+  keep_punctuation: true
+meta:
+  desc: {zh: "旋转经纬球与分层新闻标题，发言人署名和译文各有独立位置", en: "A rotating wire globe and broadcast lower thirds separate speaker credits from translated dialogue"}
+  tags: [news, talk, interview]
+  category: interview
+  order: 51
+  package_version: "1.0.0"
+  author: AutoClip
+  preview_layout: crop
+qa: {}

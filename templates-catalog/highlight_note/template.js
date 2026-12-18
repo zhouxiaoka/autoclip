@@ -98,8 +98,8 @@
       var raw = parts.join(lang === 'en' ? ' ' : '').trim();
       if (raw) {
         var useEn = lang === 'en' || isEnglish(raw);
-        var mStart = Number(moment.start || 0);
-        var mEnd = Number(moment.end || (mStart + 1.5));
+        var mStart = Number(moment.t0 != null ? moment.t0 : moment.start || 0);
+        var mEnd = Number(moment.t1 != null ? moment.t1 : moment.end || (mStart + 1.5));
         var frac = Math.max(0, Math.min(0.999, (t - mStart) / Math.max(0.08, mEnd - mStart)));
         var tokens = [];
         if (useEn) {

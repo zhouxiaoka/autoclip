@@ -6,23 +6,20 @@ fit:
   needs_face: true
 canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
 base:
-  # Cloned from a Xiaohongshu YC Lightcone clip: navy card, 16:9 window in the middle band,
-  # coral hairlines, headline block on top, bilingual captions and source footer below.
-  framing: window
-  face_y: 0.45
-  head_zone: [656, 1264]
+  framing: full_face
+  face_y: 0.36
+  head_zone: [230, 1110]
   zoom:
     mode: creep
     creep: 0.0
   transitions: {broll: none, max: 0}
   grade: "eq=contrast=1.02:saturation=1.0"
-  # The overlay is opaque navy outside y 656..1264, so the picture must sit in that band.
-  picture_layout: fit
+  picture_layout: crop
 overlay:
   entry: index.html
   slots:
-    hook: {top: 230, alt_top: 230}
-    subtitle: {top: 1350, max_rows: 2}
+    hook: {top: 164, alt_top: 164}
+    subtitle: {top: 1320, max_rows: 2}
   safe_area: xiaohongshu
   limits: {emphasis_gap_s: 3.0}
 fields:
@@ -33,19 +30,19 @@ cover: {layout: interview_card_3x4, from_overlay: true}
 caption_layout:
   font_px: 32
   inset_px: 124
-  source_limit: 60
+  source_limit: 38
   paging_mode: phrase
-  bilingual_align: per_cue
+  bilingual_align: synced
   strip_speaker_prefix: true
   en_key_propagates: false
   burn_cover_title: true
   keep_punctuation: true
 meta:
-  desc: {zh: "深蓝卡片 + 居中横屏画框，顶部标题嘉宾、底部双语字幕与出处", en: "Navy card with a centered 16:9 window, headline, bilingual captions and source"}
+  desc: {zh: "全幅人物肖像，开场姓名与随发言切换的双语引语", en: "Full-frame interview portraits with an opening byline and bilingual quotes"}
   tags: [interview, podcast, bilingual, xiaohongshu]
   category: interview
   order: 50
-  package_version: "1.0.0"
+  package_version: "1.2.0"
   author: AutoClip
-  preview_layout: fit
+  preview_layout: crop
 qa: {}

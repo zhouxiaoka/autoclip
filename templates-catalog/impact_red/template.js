@@ -1,107 +1,135 @@
 (function () {
   'use strict';
-  var state = {};
   var root = document.getElementById('stage');
-  var K = window.ACSvgKit;
-  var SANS = K.SANS, POSTER = K.POSTER, SERIF = K.SERIF, PLAYFAIR = K.PLAYFAIR;
-  var esc = K.esc, clamp01 = K.clamp01, easeOutQuint = K.easeOutQuint, easeOutCubic = K.easeOutCubic, spring = K.spring, measureW = K.measureW, cueText = K.cueText, wrapLines = K.wrapLines;
-  var pickFocalIndex = K.pickFocalIndex;
-  function momentIndex(t) { return K.momentIndex(state, t, true); }
+  var K = window.ACSvgKit, C = window.ACCaption;
+  var state = {};
+  window.setData = function (fill) {
+    state = fill || {};
+  };
 
-  window.setData = function (fill) { state = fill || {}; };
+  // Keep short poster words on separate beats. Group longer headings
+  // without discarding the end of the sentence.
+  function posterLines(title) {
+    var words = title.split(/\s+/);
+    if (words.length === 1) return C.rows(title, 156, 850, K.POSTER);
+    if (words.length <= 3) return words;
+    var lines = K.wrapLines(title, 850, 146, 400, K.POSTER, 3);
+    return lines.length === 1 ? C.rows(title, 176, 740, K.POSTER) : lines;
+  }
 
-  window.renderFrame = function (tSeconds) {
-    var t = Number(tSeconds) || 0;
-    var lang = state.audience_language || 'en';
-    var moment = window.ACTemplate ? window.ACTemplate.momentAt(state, t) : null;
-    var raw = cueText(moment, lang);
-    var titleLines = (state.title_lines || []).filter(Boolean);
-
+  window.renderFrame = function (t) {
+    var moment = window.ACTemplate.momentAt(state, t);
+    var raw = K.cueText(moment, state.audience_language);
+    var title = (state.title_lines || []).filter(Boolean).join(' ').trim().toUpperCase();
+    var vars = state.vars || {};
+    var color = /^#[a-f0-9]{6}$/i.test(vars.accent_color) && vars.accent_color;
+    var accent = color || '#EF4444';
+    var hookAccent = color || '#C81E1E';
+    var fScale = ({S: 0.86, L: 1.15})[vars.font_scale] || 1;
     var svg = '<defs>'
       + '<radialGradient id="vg" cx="50%" cy="50%" r="65%"><stop offset="0%" stop-color="#000" stop-opacity="0.28"/><stop offset="100%" stop-color="#000" stop-opacity="0.58"/></radialGradient>'
-      + '<linearGradient id="botSc" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity="0.6"/></linearGradient>'
+      + '<linearGradient id="botSc" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity="0.92"/></linearGradient>'
       + '<filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="14" flood-color="#000" flood-opacity="0.65"/></filter>'
       + '</defs>';
 
-    var vars = state.vars || {};
-    var accent = (typeof vars.accent_color === 'string' && vars.accent_color) ? vars.accent_color : '#EF4444';
-    var hookAccent = (typeof vars.accent_color === 'string' && vars.accent_color) ? vars.accent_color : '#C81E1E';
-    var scaleMap = { S: 0.86, M: 1.0, L: 1.15 };
-    var fScale = scaleMap[String(vars.font_scale || 'M').toUpperCase()] || 1.0;
-
-    // Phase 1 (0..1.35s): Background is genuinely Gaussian-blurred by FFmpeg -> giant red/white slam dead-center
-    if (t < 1.35 && titleLines.length) {
-      var words = titleLines.join(' ').trim().split(/\s+/).slice(0, 3);
-      var fadeOut = t > 1.15 ? clamp01((1.35 - t) / 0.2) : 1;
-      svg += '<rect x="0" y="0" width="1080" height="1920" fill="url(#vg)" opacity="' + fadeOut.toFixed(2) + '"/>';
-      var baseY = 825;
-      var steps = [];
-      for (var i = 0; i < words.length; i++) {
+    // Match the FFmpeg blur interval in template.yaml.
+    if (t < 1.35 && title) {
+      var lines = posterLines(title);
+      var fade = K.clamp01((1.35 - t) / 0.20);
+      svg += '<rect width="1080" height="1920" fill="url(#vg)" opacity="' + fade + '"/>';
+      var gap = Math.round(164 * fScale);
+      lines.forEach(function (line, i) {
         var age = t - i * 0.10;
-        if (age < 0) continue;
-        var sc = 0.80 + 0.20 * spring(age, 0.24);
-        var al = easeOutCubic(age / 0.14) * fadeOut;
-        var w = words[i].toUpperCase();
-        var isRed = (i === 1) || /\d/.test(w);
-        var sz = Math.round((isRed ? 176 : 128) * fScale);
-        var ww = measureW(w, sz, 400, POSTER);
-        if (ww > 880) sz = Math.max(72, Math.floor((sz * 880) / ww));
-        var y = baseY + i * 144;
-        svg += '<g transform="translate(540,' + y + ') scale(' + sc.toFixed(3) + ')" opacity="' + al.toFixed(2) + '">'
-          + '<text x="0" y="0" text-anchor="middle" font-family="' + POSTER + '" font-size="' + sz + '" letter-spacing="2" fill="' + (isRed ? hookAccent : '#FFFFFF') + '" filter="url(#sh)">' + esc(w) + '</text></g>';
-        steps.push(Math.round(sc * 40));
-      }
-      K.renderSvg(root, svg);
-      return 'BLURHOOK:' + words.join('|') + ':' + steps.join(',');
+        if (age < 0) return;
+        var scale = 0.80 + 0.20 * K.spring(age, 0.24);
+        var red = lines.length === 1 || i === 1 || /\d/.test(line);
+        var y = 969 + (i - (lines.length - 1) / 2) * gap;
+        var cjk = /[\u3040-\u9fff]/.test(line);
+        var size = Math.round((red ? (cjk ? 134 : 176) : 128) * fScale);
+        svg += '<g transform="translate(540,' + y + ') scale(' + scale + ')" opacity="' +
+          (K.easeOutCubic(age / 0.14) * fade) + '" filter="url(#sh)" letter-spacing="2">' +
+          C.text(line, 0, 0, size, red ? hookAccent : '#FFFFFF', Math.max(640, 858 - line.length * 2),
+            K.POSTER, cjk ? 800 : 400) + '</g>';
+      });
     }
 
-    // Phase 2 (1.35s+): Video is sharp -> STRICT FACE-SAFE lower-third (y=1375), mixed-size word stagger, accent emphasis!
-    var capD = '';
-    if (raw) {
-      svg += '<rect x="0" y="1220" width="1080" height="700" fill="url(#botSc)"/>';
-      var mStart = Math.max(1.35, (moment && moment.start) || 1.35);
-      var mAge = Math.max(0, t - mStart);
-      var words = raw.split(/\s+/).filter(Boolean);
-      var focalIdx = pickFocalIndex(words);
-
-      // Render as clean 1-line or 2-line face-safe kinetic block with word-by-word spring + accent focal word
-      var mid = words.length > 3 ? Math.ceil(words.length / 2) : words.length;
-      var rowLists = words.length > 3 ? [words.slice(0, mid), words.slice(mid)] : [words];
-      var y0 = rowLists.length === 1 ? 1400 : 1355;
-      var wCounter = 0;
-      for (var r = 0; r < rowLists.length; r++) {
-        var rowW = rowLists[r];
-        var totalW = 0;
-        var specs = [];
-        for (var k = 0; k < rowW.length; k++) {
-          var isFoc = (wCounter === focalIdx);
-          var fsz = Math.round((isFoc ? 72 : 52) * fScale);
-          var fam = isFoc ? POSTER : SANS;
-          var wt = isFoc ? 400 : 700;
-          var txt = isFoc ? rowW[k].toUpperCase() : rowW[k];
-          var tw = measureW(txt, fsz, wt, fam);
-          specs.push({ txt: txt, isFoc: isFoc, fsz: fsz, fam: fam, wt: wt, tw: tw, idx: wCounter });
-          totalW += tw + (k > 0 ? 18 : 0);
-          wCounter++;
-        }
-        var xCur = Math.round(540 - totalW / 2);
-        var yLine = y0 + r * 78;
-        for (var m = 0; m < specs.length; m++) {
-          var sp = specs[m];
-          var wage = Math.max(0, mAge - sp.idx * 0.055);
-          var wp = easeOutQuint(wage / 0.22);
-          var wsc = sp.isFoc ? (0.82 + 0.18 * spring(wage, 0.24)) : (0.94 + 0.06 * wp);
-          var cx = xCur + sp.tw / 2;
-          svg += '<g transform="translate(' + cx.toFixed(1) + ',' + (yLine + (1 - wp) * 14).toFixed(1) + ') scale(' + wsc.toFixed(3) + ')" opacity="' + wp.toFixed(2) + '">'
-            + '<text x="0" y="0" text-anchor="middle" font-family="' + sp.fam + '" font-size="' + sp.fsz + '" font-weight="' + sp.wt + '" letter-spacing="' + (sp.isFoc ? '1.5' : '-0.5') + '" fill="' + (sp.isFoc ? accent : '#FFFFFF') + '" filter="url(#sh)">' + esc(sp.txt) + '</text></g>';
-          xCur += sp.tw + 18;
-        }
+    // Keep the opening clear when the first cue can still be read after
+    // the cut. Short cues and both tracks of a translation stay in sync.
+    var defer = title && K.momentStart(moment) < 1.35 && K.momentEnd(moment) >= 1.95 &&
+      !window.ACTemplate.sourceText(state, moment);
+    if (raw && (!defer || t >= 1.35)) {
+      svg += '<rect y="950" width="1080" height="970" fill="url(#botSc)"/>';
+      var mAge = t - (defer ? 1.35 : K.momentStart(moment));
+      var next;
+      if (/[\u3040-\u9fff]/.test(raw)) {
+        var main = window.ACWordBlock(raw, 'primary', 540, 1370 + 16*(1-K.easeOutQuint(mAge/.25)),
+          840, 64*fScale, 85, '#FFF', K.SANS, 700, 'middle');
+        svg += main.svg;
+        next = main.next;
+      } else {
+        var block = kineticCaption(raw, mAge, fScale, accent);
+        svg += '<g data-track="primary">' + block.svg + '</g>';
+        next = block.next;
       }
-      capD = 'BODY:' + raw + '@' + Math.round(easeOutCubic(mAge / 0.3) * 20);
+      svg += window.ACWordBlock(window.ACTemplate.sourceText(state, moment), 'source',
+        540, next, 816, 44, 56, '#FFF6EE', K.SANS, 500, 'middle').svg;
     }
-
     K.renderSvg(root, svg);
-    return capD || 'IDLE';
+    return svg;
   };
-  window.occupiedRects = function () { return [{ slot: 'caption', x: 90, y: 1290, w: 900, h: 190 }]; };
+
+  function kineticCaption(raw, mAge, fScale, accent) {
+    var svg = '';
+    var SANS = K.SANS, POSTER = K.POSTER;
+    var words = raw.split(/\s+/).filter(Boolean);
+    // A numbered instruction is not an emphasis on the ordinal. Keep
+    // quantities such as 2.5x eligible, and keep a marker with the phrase.
+    var start = words.length > 1 && /^(?:#\d+|\d+[.)、])$/.test(words[0]) ? 1 : 0;
+    var focalIdx = start + K.pickFocalIndex(words.slice(start));
+    function spec(word, i) {
+      var focal = i === focalIdx;
+      var txt = focal ? word.toUpperCase() : word;
+      var fsz = Math.round((focal ? 82 : 59) * fScale);
+      var fam = focal ? POSTER : SANS;
+      var wt = focal ? 400 : 700;
+      var tw = K.measureW(txt, fsz, wt, fam) + (focal ? 1.5 * txt.length : 0);
+      return {txt: txt, isFoc: focal, fsz: fsz, fam: fam, wt: wt, tw: tw, idx: i};
+    }
+    var all = words.map(spec);
+    function width(items) {
+      return items.reduce(function (w, item) { return w + item.tw + 18; }, -18);
+    }
+    var full = width(all), best = full, cut = all.length;
+    if (full > 840) {
+      for (var k = 1+start; k < all.length; k++) {
+        var max = Math.max(width(all.slice(0, k)), width(all.slice(k)));
+        if (max < best) { best = max; cut = k; }
+      }
+    }
+    var rows = cut < all.length ? [all.slice(0, cut), all.slice(cut)] : [all];
+    var y0 = rows.length === 1 ? 1400 : 1342;
+    var fit = Math.min(1, 840 / best);
+    for (var r = 0; r < rows.length; r++) {
+      var specs = rows[r];
+      var xCur = -width(specs) / 2;
+      var yLine = y0 + r * 99;
+      svg += '<g transform="translate(540,' + yLine + ') scale(' + fit + ')">';
+      for (var m = 0; m < specs.length; m++) {
+        var sp = specs[m];
+        var wage = Math.max(0, mAge - sp.idx * Math.min(0.055, 0.25 / words.length));
+        var wp = K.easeOutQuint(wage / 0.22);
+        var wsc = sp.isFoc ? (0.82 + 0.18 * K.spring(wage, 0.24)) : (0.94 + 0.06 * wp);
+        var cx = xCur + sp.tw / 2;
+        svg += '<g transform="translate(' + cx.toFixed(1) + ',' + ((1 - wp) * 14).toFixed(1) + ') scale(' + wsc.toFixed(3) + ')" opacity="' + wp.toFixed(2) + '">'
+          + '<text x="0" y="0" text-anchor="middle" font-family="' + sp.fam + '" font-size="' + sp.fsz + '" font-weight="' + sp.wt + '" letter-spacing="' + (sp.isFoc ? '1.5' : '-0.5') + '" fill="' + (sp.isFoc ? K.esc(accent) : '#FFFFFF') + '" filter="url(#sh)">' + K.esc(sp.txt) + '</text></g>';
+        xCur += sp.tw + 18;
+      }
+      svg += '</g>';
+    }
+    return {svg: svg, next: y0 + 99*(rows.length-1) + 85};
+  }
+  window.occupiedRects = function () {
+    return [{slot: 'hook', x: 80, y: 590, w: 920, h: 620},
+      {slot: 'caption', x: 90, y: 1270, w: 900, h: 360}];
+  };
 })();

@@ -72,3 +72,22 @@ def test_unknown_field_and_odd_canvas_are_rejected():
     raw['canvas']['overlay_px'] = [721, 1280]
     with pytest.raises(Exception):
         TemplateSpec.model_validate(raw)
+
+
+def test_resolving_one_export_does_not_parse_every_installed_template(tmp_path, monkeypatch):
+    from backend.services.studio.templates import registry
+    root = _copy_shipping(tmp_path)
+    visited = []
+
+    def observed(folder):
+        visited.append(folder.name)
+        return load_folder(folder)
+
+    monkeypatch.setattr(registry, 'load_folder', observed)
+    assert registry.get_loaded('street', user_root=root).source == 'installed'
+    assert visited == ['street']
+    # A later edit or an uninstall must take effect without a process restart.
+    (root / 'street' / 'template.js').write_text('', encoding='utf-8')
+    assert registry.get_loaded('street', user_root=root).source == 'builtin'
+    assert not registry.is_html_template('../street', user_root=root)
+    assert not registry.is_html_template('STREET', user_root=root)

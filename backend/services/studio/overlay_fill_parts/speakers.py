@@ -60,7 +60,9 @@ def _speakers(packaging) -> list[dict]:
 def _cue_phrase(cue, text: str, listed: list[str]) -> str:
     """The cue's own phrase, else the first listed phrase inside the cue, else a stable fallback."""
     of = _of()
+    from backend.services.studio.caption_layout import LIST_PREFIX
     from backend.services.studio.packaging import _accept_phrase, key_phrase
+    text = LIST_PREFIX.sub('', text)
     own = _accept_phrase(str(of._get(cue, 'emphasis', '') or ''), text)
     if own:
         return own

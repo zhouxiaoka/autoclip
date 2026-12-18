@@ -20,8 +20,8 @@ overlay:
   entry: index.html
   back_entry: back.html
   slots:
-    hook: {top: 320, alt_top: 320}
-    subtitle: {top: 1380, max_rows: 2}
+    hook: {top: 92, alt_top: 92}
+    subtitle: {top: 1350, max_rows: 2}
   safe_area: tiktok
   limits: {emphasis_gap_s: 2.5}
 fields:
@@ -30,21 +30,21 @@ fields:
 audio: {bgm: none}
 cover: {layout: street_9x16, from_overlay: true}
 caption_layout:
-  font_px: 46
-  inset_px: 88
-  source_limit: 42
+  font_px: 33
+  inset_px: 124
+  source_limit: 38
   paging_mode: phrase
-  bilingual_align: per_cue
+  bilingual_align: synced
   strip_speaker_prefix: true
   en_key_propagates: false
   burn_cover_title: true
   keep_punctuation: true
 meta:
-  desc: {zh: "3 层人像抠图：赛博发光网格与霓虹光晕环绕人物背后，动态发光关键词穿背而出，适合科技/AI/游戏赛道", en: "3-layer subject matte: cyber neon grid aura + dynamic glowing power word behind speaker for tech, AI & gaming clips"}
+  desc: {zh: "细线霓虹描边从暗处显现，冷光随关键词切换", en: "A cyan outline traces the key word behind the speaker"}
   tags: [depth, neon, cyber, tech, 3d]
   category: general
   order: 78
-  package_version: "1.0.0"
+  package_version: "1.2.0"
   min_app_version: "1.6.3"
   author: AutoClip
   preview_layout: crop

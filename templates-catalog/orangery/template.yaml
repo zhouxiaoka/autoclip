@@ -1,0 +1,48 @@
+id: orangery
+version: 2
+name: {zh: "花房慢调", en: "Orangery"}
+fit:
+  formats: {vlog: 1.0, product_review: 0.8}
+  needs_face: false
+canvas: {aspects: [portrait], overlay_px: [1080, 1920], fps: 30}
+base:
+  framing: full_face
+  face_y: 0.36
+  head_zone: [240, 1200]
+  zoom:
+    mode: creep
+    creep: 0.02
+  transitions: {broll: none, max: 0}
+  grade: "eq=contrast=1.01:saturation=0.94"
+  picture_layout: crop
+overlay:
+  entry: index.html
+  slots:
+    hook: {top: 1140, alt_top: 1140}
+    subtitle: {top: 1430, max_rows: 2}
+  safe_area: tiktok
+  limits: {emphasis_gap_s: 2.5}
+fields:
+  required: [title_lines, cues]
+  optional: [kicker, speakers]
+audio: {bgm: none}
+cover: {layout: street_9x16, from_overlay: true}
+caption_layout:
+  font_px: 56
+  inset_px: 96
+  source_limit: 38
+  paging_mode: phrase
+  bilingual_align: synced
+  strip_speaker_prefix: true
+  en_key_propagates: false
+  burn_cover_title: true
+  keep_punctuation: true
+meta:
+  desc: {zh: "拱形取景窗配金色枝叶与衬线字幕，适合日常慢镜头", en: "A botanical arch with gilded leaves and a serif caption panel for slow living"}
+  tags: [food, garden, lifestyle]
+  category: general
+  order: 35
+  package_version: "1.0.0"
+  author: AutoClip
+  preview_layout: crop
+qa: {}
