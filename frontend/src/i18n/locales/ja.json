@@ -3225,5 +3225,10 @@
   "style_share.copied_toast": "共有コードをコピーしました",
   "style_share.copy_failed": "共有コードをコピーできませんでした",
   "style_share.poster_saved": "サンプル画像を保存しました",
-  "style_share.imported_toast": "スタイルパックを読み込みました：{{id}}"
+  "style_share.imported_toast": "スタイルパックを読み込みました：{{id}}",
+  "home_wall.stream_count": "{{count}} 種類のスタイルストリーム",
+  "home_wall.stream_hint": "ホバーで一時停止・プレビュー・クリックで切替",
+  "home_wall.share_current": "現在のスタイルを共有",
+  "home_wall.clone_short": "スタイル複製",
+  "home_wall.view_all_stream": "全 {{count}} 種類 →"
 }

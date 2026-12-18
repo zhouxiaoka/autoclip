@@ -328,10 +328,16 @@
 }
 
 .studio-style-card--remote .studio-style-preview-btn {
+  bottom: 36px;
   background: var(--ac-accent);
   color: #fff;
   font-weight: 600;
   box-shadow: 0 2px 8px rgba(0, 0, 0, .24);
+}
+
+.studio-style-card--remote .studio-style-mark {
+  right: 10px;
+  bottom: 10px;
 }
 
 .studio-style-toolbar {

@@ -1,174 +1,182 @@
-.ac-style-wall {
+/* =========================================================================
+   Direction 2 — Apple Liquid Glass Dual-Row Style Stream
+   Breathes directly on var(--ac-bg) with zero heavy black box container.
+   ========================================================================= */
+
+.ac-glass-stream {
   margin-top: 22px;
-  padding: 18px 20px 22px;
-  border-radius: 18px;
-  background: linear-gradient(180deg, #16161a 0%, #101013 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
-  color: #f4f4f5;
+  padding: 6px 0 18px;
+  position: relative;
+  overflow: hidden;
+  background: transparent;
 }
 
-.ac-style-wall__head {
+.ac-glass-stream__bar {
+  padding: 0 4px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 16px;
 }
 
-.ac-style-wall__titles {
+.ac-glass-stream__label {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  min-width: 0;
+  font-size: 13px;
+  color: var(--ac-muted);
 }
 
-.ac-style-wall__title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: #ffffff;
+.ac-glass-stream__label strong {
+  color: var(--ac-ink);
+  font-weight: 700;
+  font-size: 13.5px;
   letter-spacing: -0.01em;
 }
 
-.ac-style-wall__subtitle {
-  font-size: 12px;
-  color: rgba(244, 244, 245, 0.55);
-}
-
-.ac-style-wall__controls {
+.ac-glass-stream__links {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.ac-style-wall__cats {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  gap: 16px;
   flex-wrap: wrap;
 }
 
-.ac-style-wall__cat {
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
-  color: rgba(244, 244, 245, 0.78);
-  border-radius: 999px;
-  padding: 4px 12px;
-  font-size: 12px;
+.ac-glass-stream__link {
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  font-size: 12.5px;
   font-weight: 500;
+  color: var(--ac-muted);
   cursor: pointer;
-  transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+  transition: color 150ms ease, opacity 150ms ease;
 }
 
-.ac-style-wall__cat:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+.ac-glass-stream__link:hover {
+  color: var(--ac-ink);
 }
 
-.ac-style-wall__cat.is-active {
-  background: #ffffff;
-  color: #111114;
-  border-color: #ffffff;
+.ac-glass-stream__link--accent {
+  color: var(--ac-accent, #b13419);
   font-weight: 600;
 }
 
-.ac-style-wall__clone-btn {
-  border: 1px solid rgba(255, 229, 72, 0.45);
-  background: rgba(255, 229, 72, 0.08);
-  color: #ffe548;
-  border-radius: 999px;
-  padding: 4px 13px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 160ms ease, border-color 160ms ease;
+.ac-glass-stream__link--accent:hover {
+  opacity: 0.82;
 }
 
-.ac-style-wall__clone-btn:hover {
-  background: rgba(255, 229, 72, 0.16);
-  border-color: rgba(255, 229, 72, 0.75);
+.ac-glass-stream__link--strong {
+  color: var(--ac-ink);
+  font-weight: 600;
 }
 
-.ac-style-wall__stage {
+.ac-glass-stream__stage {
   position: relative;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
-}
-
-.ac-style-wall__stage.is-compact {
-  -webkit-mask-image: none;
-  mask-image: none;
-}
-
-.ac-style-wall__track {
-  display: flex;
-  align-items: stretch;
-  gap: 14px;
-  overflow-x: auto;
-  padding: 8px 20px 6px;
-  scrollbar-width: none;
-}
-
-.ac-style-wall__track.is-compact {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  overflow-x: visible;
-  padding: 8px 2px 6px;
-}
-
-.ac-style-wall__track.is-compact .ac-style-wall__card {
-  flex: initial;
-  min-width: 0;
-}
-
-.ac-style-wall__track::-webkit-scrollbar {
-  display: none;
-}
-
-.ac-style-wall__card {
-  position: relative;
-  flex: 0 0 164px;
   display: flex;
   flex-direction: column;
-  padding: 5px 5px 0;
-  border-radius: 15px;
-  background: #1a1a20;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  cursor: pointer;
-  text-align: left;
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease, box-shadow 200ms ease;
+  gap: 14px;
+  padding: 10px 0 14px;
 }
 
-.ac-style-wall__card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(255, 255, 255, 0.24);
+/* Theme-adaptive edge fade masks (works on both warm paper light mode & dark mode) */
+.ac-glass-stream__stage::before,
+.ac-glass-stream__stage::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 96px;
+  z-index: 6;
+  pointer-events: none;
 }
 
-.ac-style-wall__card.is-selected {
-  transform: translateY(-5px);
-  border-color: rgba(255, 229, 72, 0.72);
-  box-shadow:
-    0 0 0 1px rgba(255, 229, 72, 0.35),
-    0 12px 28px rgba(0, 0, 0, 0.55),
-    0 0 24px rgba(255, 229, 72, 0.16);
+.ac-glass-stream__stage::before {
+  left: 0;
+  background: linear-gradient(90deg, var(--ac-bg) 14%, transparent 100%);
 }
 
-.ac-style-wall__frame {
-  position: relative;
-  display: block;
-  width: 100%;
-  aspect-ratio: 9 / 15.5;
-  border-radius: 11px;
+.ac-glass-stream__stage::after {
+  right: 0;
+  background: linear-gradient(270deg, var(--ac-bg) 14%, transparent 100%);
+}
+
+.ac-glass-stream__lane {
   overflow: hidden;
-  background: #0d0d10;
+  padding: 8px 0;
+  margin: -8px 0;
 }
 
-.ac-style-wall__poster,
-.ac-style-wall__video {
+.ac-glass-stream__row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: max-content;
+  will-change: transform;
+}
+
+.ac-glass-stream__row--r1 {
+  animation: ac-glass-drift-left 120s linear infinite;
+}
+
+.ac-glass-stream__row--r2 {
+  animation: ac-glass-drift-right 138s linear infinite;
+}
+
+.ac-glass-stream__lane:hover .ac-glass-stream__row,
+.ac-glass-stream__lane:focus-within .ac-glass-stream__row {
+  animation-play-state: paused;
+}
+
+@keyframes ac-glass-drift-left {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+
+@keyframes ac-glass-drift-right {
+  0% { transform: translate3d(-50%, 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-glass-stream__row--r1,
+  .ac-glass-stream__row--r2 {
+    animation: none;
+    transform: none;
+  }
+}
+
+/* Regular unselected tile */
+.ac-glass-tile {
+  position: relative;
+  width: 136px;
+  height: 214px;
+  border-radius: 16px;
+  overflow: hidden;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: color-mix(in srgb, var(--ac-ink) 8%, var(--ac-bg));
+  box-shadow: 0 8px 22px rgba(20, 18, 14, 0.1);
+  opacity: 0.9;
+  cursor: pointer;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, box-shadow 200ms ease;
+}
+
+.ac-glass-tile:hover {
+  transform: translateY(-3px) scale(1.02);
+  opacity: 1;
+  box-shadow: 0 14px 30px rgba(20, 18, 14, 0.16);
+  z-index: 4;
+}
+
+.ac-glass-tile.is-installing {
+  opacity: 1;
+  cursor: wait;
+}
+
+.ac-glass-tile__poster,
+.ac-glass-tile__video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -177,52 +185,181 @@
   display: block;
 }
 
-.ac-style-wall__video {
+.ac-glass-tile__video {
   opacity: 0;
   transition: opacity 220ms ease;
   pointer-events: none;
 }
 
-.ac-style-wall__video[data-playing='1'] {
+.ac-glass-tile__video[data-playing='1'] {
   opacity: 1;
 }
 
-/* All status labels live strictly in the bottom bezel — zero video corner occlusion */
-.ac-style-wall__bezel {
+.ac-glass-tile__hover-pill {
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  bottom: 7px;
+  z-index: 3;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: rgba(20, 20, 24, 0.42);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 160ms ease, transform 160ms ease;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ac-glass-tile:hover .ac-glass-tile__hover-pill,
+.ac-glass-tile:focus-visible .ac-glass-tile__hover-pill {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* =========================================================================
+   APPLE LIQUID GLASS SELECTED STATE
+   Zero solid black ring! Translucent crystal lens sleeve + specular edge +
+   floating liquid-glass pill.
+   ========================================================================= */
+.ac-glass-tile-wrap {
+  position: relative;
+  flex-shrink: 0;
+  z-index: 5;
+  padding: 5px;
+  border: none;
+  border-radius: 22px;
+  cursor: pointer;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(255, 255, 255, 0.34) 38%,
+    rgba(218, 236, 255, 0.42) 68%,
+    rgba(255, 246, 224, 0.72) 100%
+  );
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  box-shadow:
+    0 24px 52px rgba(20, 18, 14, 0.2),
+    0 8px 20px rgba(20, 18, 14, 0.1),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.65);
+  transform: translateY(-4px);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease;
+}
+
+.ac-glass-tile-wrap::before {
+  content: '';
+  position: absolute;
+  inset: -10px;
+  border-radius: 28px;
+  background:
+    radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.68), transparent 55%),
+    radial-gradient(circle at 75% 80%, rgba(147, 197, 253, 0.28), transparent 60%);
+  filter: blur(16px);
+  z-index: -1;
+  pointer-events: none;
+}
+
+.ac-glass-tile-inner {
+  display: block;
+  width: 152px;
+  height: 238px;
+  border-radius: 17px;
+  overflow: hidden;
+  position: relative;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.32);
+}
+
+.ac-glass-tile-inner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    128deg,
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(255, 255, 255, 0.06) 22%,
+    rgba(255, 255, 255, 0) 44%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+  pointer-events: none;
+}
+
+.ac-glass-pill {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.46);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.68),
+    0 8px 20px rgba(0, 0, 0, 0.24);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 9px 6px 10px;
-  min-height: 36px;
+  color: #ffffff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.38);
 }
 
-.ac-style-wall__name {
-  font-size: 12.5px;
+.ac-glass-pill--installing {
+  justify-content: center;
+  background: rgba(20, 20, 26, 0.48);
+}
+
+.ac-glass-pill__name {
+  font-size: 11.5px;
   font-weight: 600;
-  color: #f4f4f5;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.ac-style-wall__active-pill {
+.ac-glass-pill__state {
   flex: 0 0 auto;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #ffe548;
-  color: #111114;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.3;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.94);
 }
 
-.ac-style-wall__tag {
-  flex: 0 0 auto;
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  color: rgba(244, 244, 245, 0.42);
+.ac-glass-pill__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.95);
+}
+
+/* Dark theme glass refinement */
+[data-theme='dark'] .ac-glass-tile-wrap {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(255, 255, 255, 0.08) 42%,
+    rgba(147, 197, 253, 0.18) 72%,
+    rgba(255, 246, 224, 0.2) 100%
+  );
+  box-shadow:
+    0 24px 52px rgba(0, 0, 0, 0.55),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
+    0 0 0 1px rgba(255, 255, 255, 0.22);
 }
 
 .ac-home-weekly-pill {

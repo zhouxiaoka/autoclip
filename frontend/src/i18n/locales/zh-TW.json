@@ -3225,5 +3225,10 @@
   "style_share.copied_toast": "已複製風格口令",
   "style_share.copy_failed": "複製失敗，請稍後重試",
   "style_share.poster_saved": "已儲存樣片圖",
-  "style_share.imported_toast": "已匯入風格包：{{id}}"
+  "style_share.imported_toast": "已匯入風格包：{{id}}",
+  "home_wall.stream_count": "{{count}} 套成片風格流",
+  "home_wall.stream_hint": "懸停暫停預覽 · 點擊即切換",
+  "home_wall.share_current": "分享目前風格",
+  "home_wall.clone_short": "克隆風格",
+  "home_wall.view_all_stream": "全部 {{count}} 套 →"
 }

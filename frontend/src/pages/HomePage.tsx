@@ -60,14 +60,16 @@ export default function HomePage() {
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null)
   const [setupRequest, setSetupRequest] = useState(0)
   const [cloneOpen, setCloneOpen] = useState(false)
+  const [stylePickerRequest, setStylePickerRequest] = useState(0)
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(() => readRememberedTemplate())
   const clonerEnabled = useFlag('studio_template_cloner_v1') === true
   const templatesOn = useFlag('pkg_templates_v1') === true
   const [whatsNew, setWhatsNew] = useState<WhatsNewState>({ show: false, currentVersion: '', previousVersion: null })
   const [exampleBusy, setExampleBusy] = useState(false)
   const [aiSettings, setAiSettings] = useState<ModelSettings | null>(null)
-  const { installed: installedTemplates } = useTemplateCatalog()
+  const { items: allTemplates } = useTemplateCatalog()
   const [previewShareItem, setPreviewShareItem] = useState<TemplateCatalogItem | null>(null)
+  const previewShareAppliedRef = useRef(false)
   const importArea = useRef<HTMLDivElement>(null)
   const chooseAnotherVideo = () => {
     importArea.current?.scrollIntoView({ block: 'start' })
@@ -183,13 +185,16 @@ export default function HomePage() {
   }
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !installedTemplates.length) return
+    if (previewShareAppliedRef.current || typeof window === 'undefined' || !allTemplates.length) return
     const previewId = new URLSearchParams(window.location.search).get('previewShareStyle')
       || new URLSearchParams(window.location.hash.split('?')[1] || '').get('previewShareStyle')
     if (!previewId) return
-    const match = installedTemplates.find(item => item.id === previewId) || installedTemplates[0]
-    if (match) setPreviewShareItem(match)
-  }, [installedTemplates])
+    const match = allTemplates.find(item => item.id === previewId) || allTemplates[0]
+    if (match) {
+      previewShareAppliedRef.current = true
+      setPreviewShareItem(match)
+    }
+  }, [allTemplates])
 
   const handleStylePackDrop = async (event: React.DragEvent<HTMLDivElement>) => {
     const files = Array.from(event.dataTransfer?.files || [])
@@ -349,12 +354,14 @@ export default function HomePage() {
               onDismiss={dismissWhatsNew}
             />
           )}
-          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} /></div>
+          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} openStyleRequest={stylePickerRequest} /></div>
           {setupNeeded === false && templatesOn && (
             <HomeStyleCurtainWall
               selectedId={selectedTemplate ?? undefined}
               onSelect={selectHomeTemplate}
               onOpenClone={() => setCloneOpen(true)}
+              onShareCurrent={item => setPreviewShareItem(item)}
+              onOpenAllStyles={() => setStylePickerRequest(n => n + 1)}
               clonerEnabled={clonerEnabled}
             />
           )}
