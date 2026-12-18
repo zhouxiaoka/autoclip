@@ -855,6 +855,14 @@
     "llm_provider_failover": {
       "status": "keep",
       "domain": "llm"
+    },
+    "share_card_exported": {
+      "status": "keep",
+      "domain": "studio"
+    },
+    "deeplink_style_activated": {
+      "status": "keep",
+      "domain": "studio"
     }
   }
 }

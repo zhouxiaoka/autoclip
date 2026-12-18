@@ -294,6 +294,52 @@ def update_template_vars(template_id: str, body: TemplateVarsUpdateRequest):
     return {"template_id": template_id, "vars": merged}
 
 
+@router.post("/templates/{template_id}/ensure")
+def ensure_template(template_id: str):
+    """Ensure a template is ready locally (auto-installs from remote catalog if needed)."""
+    from backend.services.studio.templates import catalog, registry
+    from backend.services.studio.templates.spec import is_valid_template_slug
+
+    slug = (template_id or "").strip().lower()
+    if not is_valid_template_slug(slug):
+        raise HTTPException(422, f"无效的模板标识: {template_id}")
+
+    existing = registry.get_loaded(slug)
+    if existing is not None:
+        return {
+            "id": existing.spec.id,
+            "status": "ready",
+            "auto_installed": False,
+            "name": {"zh": existing.spec.name.zh, "en": existing.spec.name.en},
+        }
+
+    # Check remote catalog; sync once if the requested slug is not yet cached.
+    remote_entry = catalog.get_remote_entry(slug)
+    if remote_entry is None:
+        try:
+            catalog.sync_catalog(force=False)
+        except catalog.TemplateCatalogError:
+            pass
+        remote_entry = catalog.get_remote_entry(slug)
+
+    if remote_entry is None:
+        raise HTTPException(404, f"未找到模板: {slug}")
+
+    try:
+        installed = catalog.install_remote_template(slug)
+    except catalog.TemplateCatalogLockedError as error:
+        raise HTTPException(409, {"detail": str(error), "error_code": "file_locked"}) from None
+    except catalog.TemplateCatalogError as error:
+        raise HTTPException(422, str(error)) from None
+
+    return {
+        "id": installed.spec.id,
+        "status": "installed",
+        "auto_installed": True,
+        "name": {"zh": installed.spec.name.zh, "en": installed.spec.name.en},
+    }
+
+
 @router.post("/templates/{template_id}/install")
 def install_template(template_id: str):
     """Download, verify SHA-256 + security contract, and hot-install a remote template."""

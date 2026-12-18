@@ -5,6 +5,7 @@ import { SkeletonGrid } from './ui'
 import './styles/motion-pages.css'
 import HomePage from './pages/HomePage'
 import SettingsReturnListener from './features/studio/SettingsReturnListener'
+import DeepLinkHost from './features/studio/DeepLinkHost'
 import KeyGuidePrompt from './features/settings/KeyGuidePrompt'
 import QuitGuard from './features/studio/quitGuard'
 import KeepAwakeGuard from './features/studio/KeepAwakeGuard'
@@ -68,6 +69,7 @@ function App() {
         {!inStudioWorkbench && <Header />}
         <SponsorPromoHost />
         <SettingsReturnListener />
+        <DeepLinkHost />
         <KeyGuidePrompt />
         <QuitGuard />
         <KeepAwakeGuard />

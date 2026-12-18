@@ -369,3 +369,33 @@ export function trackImportPreviewShown(properties: {
 }) {
   captureBusinessEvent('import_preview_shown', safeStudioProperties(properties))
 }
+
+/** v1.8.0 K-Factor: user exported a share card, wrapped link, or comment copy. */
+export function trackShareCardExported(properties: {
+  kind: 'clip_card_png' | 'clip_card_mp4' | 'wrapped_link' | 'wrapped_png' | 'comment_copy'
+  with_return_qr: boolean
+  template_id?: string | null
+}) {
+  const payload: Properties = {
+    kind: properties.kind,
+    with_return_qr: Boolean(properties.with_return_qr),
+  }
+  if (typeof properties.template_id === 'string' && /^[a-z][a-z0-9_-]{0,63}$/.test(properties.template_id)) {
+    payload.template_id = properties.template_id
+  }
+  captureBusinessEvent('share_card_exported', payload)
+}
+
+/** v1.8.0 K-Factor: user activated a template via autoclip://style/<id> or query deep link. */
+export function trackDeeplinkStyleActivated(properties: {
+  template_id: string
+  auto_installed: boolean
+  source: 'protocol' | 'query'
+}) {
+  if (!/^[a-z][a-z0-9_-]{0,63}$/.test(properties.template_id)) return
+  captureBusinessEvent('deeplink_style_activated', {
+    template_id: properties.template_id,
+    auto_installed: Boolean(properties.auto_installed),
+    source: properties.source,
+  })
+}

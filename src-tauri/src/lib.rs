@@ -111,6 +111,20 @@ pub fn run() {
                 }
             });
 
+            // Focus the main window whenever an autoclip:// deep link arrives.
+            // Never log the URL because autoclip:// links may carry an API key.
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let handle = app.handle().clone();
+                app.deep_link().on_open_url(move |_event| {
+                    if let Some(window) = handle.get_webview_window("main") {
+                        let _ = window.unminimize();
+                        let _ = window.show();
+                        let _ = window.set_focus();
+                    }
+                });
+            }
+
             // macOS registers the scheme from the bundled Info.plist only.
             // Windows and Linux also register at runtime so dev and portable builds work.
             #[cfg(any(target_os = "windows", target_os = "linux"))]

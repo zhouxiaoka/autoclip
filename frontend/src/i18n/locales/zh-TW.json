@@ -3256,5 +3256,8 @@
   "styles_lib.uninstalled_toast": "已解除安裝「{{name}}」",
   "styles_lib.uninstall_failed": "解除安裝失敗，請稍後再試",
   "styles_lib.action_get": "取得",
-  "styles_lib.action_use": "使用"
+  "styles_lib.action_use": "使用",
+  "deeplink.style_applied": "已切換風格「{{name}}」",
+  "deeplink.style_installed": "已自動安裝並切換風格「{{name}}」",
+  "deeplink.style_failed": "無法載入該風格，請稍後再試"
 }

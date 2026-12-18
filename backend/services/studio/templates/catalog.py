@@ -507,6 +507,18 @@ def _archive_download_urls(download_url: str) -> list[str]:
     return urls
 
 
+def get_remote_entry(
+    template_id: str,
+    *,
+    user_root: Path | None = None,
+) -> CatalogEntry | None:
+    """Look up a template entry in the locally cached remote catalog."""
+    manifest, _ = read_cached_catalog(user_root=user_root)
+    if manifest is None:
+        return None
+    return next((item for item in manifest.templates if item.id == template_id), None)
+
+
 def install_remote_template(
     template_id: str,
     *,

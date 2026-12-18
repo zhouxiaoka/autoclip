@@ -18,6 +18,9 @@ from backend.api.v1.studio_routes import (
     intake as _intake_routes,
 )
 from backend.api.v1.studio_routes import (
+    share as _share_routes,
+)
+from backend.api.v1.studio_routes import (
     templates as _template_routes,
 )
 from backend.api.v1.studio_routes import (
@@ -82,10 +85,15 @@ from backend.api.v1.studio_routes.intake import (  # noqa: F401
     test_vision_settings,
     title_preset_thumbnail,
 )
+from backend.api.v1.studio_routes.share import (  # noqa: F401
+    get_creator_wrapped,
+    get_share_qr_svg,
+)
 from backend.api.v1.studio_routes.templates import (  # noqa: F401
     TemplateCloneRefineRequest,
     TemplateCloneSaveRequest,
     TemplateVarsUpdateRequest,
+    ensure_template,
     export_template,
     get_template_clone_status,
     import_template_archive,
@@ -229,6 +237,7 @@ for _sub_router in (
     _intake_routes.router,
     _import_queue_routes.router,
     _template_routes.router,
+    _share_routes.router,
     _workspace_routes.router,
     _editor_export_routes.router,
 ):

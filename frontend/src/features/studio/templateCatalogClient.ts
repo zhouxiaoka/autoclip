@@ -166,6 +166,27 @@ export async function syncTemplateCatalog(): Promise<TemplateCatalogItem[]> {
   return applyResponse(await res.json())
 }
 
+export type EnsureTemplateResult = {
+  id: string
+  status: 'ready' | 'installed'
+  auto_installed: boolean
+  name: LocalizedCopy
+}
+
+export async function ensureTemplateInstalled(templateId: string): Promise<EnsureTemplateResult> {
+  await ensureApi()
+  const res = await fetch(buildApiUrl(`/studio/templates/${encodeURIComponent(templateId)}/ensure`), { method: 'POST' })
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}))
+    throw new Error(detail?.detail || 'ensure template failed')
+  }
+  const result = await res.json() as EnsureTemplateResult
+  if (result.auto_installed) {
+    void fetchTemplateCatalog(true).catch(() => undefined)
+  }
+  return result
+}
+
 export async function installRemoteTemplate(templateId: string): Promise<TemplateCatalogItem[]> {
   await ensureApi()
   const res = await fetch(buildApiUrl(`/studio/templates/${encodeURIComponent(templateId)}/install`), { method: 'POST' })
