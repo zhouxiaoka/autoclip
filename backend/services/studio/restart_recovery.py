@@ -209,6 +209,8 @@ def auto_resume_interrupted_projects(
             continue
         if generation.get('restart_reason') in _AUTO_RESUME_SKIP_REASONS:
             continue
+        if generation.get('crash_exit') == 'watchdog_timeout':
+            continue
         recency = str(
             generation.get('started_at')
             or generation.get('created_at')
@@ -261,6 +263,7 @@ def auto_resume_interrupted_projects(
                 data['auto_resume'] = {
                     'flow_id': _flow,
                     'count': current_count + 1,
+                    'auto_resumed': True,
                     'last_at': store.now(),
                 }
                 return (prior_record, current_count + 1)
@@ -275,6 +278,7 @@ def auto_resume_interrupted_projects(
                     'key': idempotency_key,
                     'fresh': False,
                     'scope': 'failed_variants',
+                    'auto_resumed': True,
                 }
                 try:
                     dispatched = jobs.retry_failed_variants(project_id, retry=retry)
@@ -313,6 +317,7 @@ def auto_resume_interrupted_projects(
                     'fresh': False,
                     'scope': 'project',
                     'has_saved_drafts': has_saved_drafts,
+                    'auto_resumed': True,
                 }
                 try:
                     dispatched = jobs.inspect_project(
@@ -334,7 +339,11 @@ def auto_resume_interrupted_projects(
             logger.warning('Studio auto-resume skipped %s: %s', project_id, type(error).__name__)
 
     if resumed:
-        logger.info('Studio auto-resume requeued %d interrupted project(s): %s', len(resumed), ', '.join(resumed))
+        logger.info(
+            'Studio auto-resume requeued %d interrupted project(s) (auto_resumed=true): %s',
+            len(resumed),
+            ', '.join(resumed),
+        )
     return resumed
 
 

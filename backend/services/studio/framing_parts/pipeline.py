@@ -129,7 +129,12 @@ def _scan_speakers_subprocess(video: Path, scenes) -> list[dict[str, Any]]:
         except (JobStopped, ProjectDeleted, ServiceRestarted):
             raise
         except subprocess.TimeoutExpired:
-            raise
+            from backend.core.failure_codes import UserFacingError
+
+            raise UserFacingError(
+                "人物画面扫描超时，已自动中止；请缩短片段时长或改用居中/全画面构图后重试",
+                code="timeout",
+            ) from None
         if completed.returncode != 0 or not out_path.is_file():
             raise RuntimeError(f"人物取景子进程异常退出（exit={completed.returncode}）")
         raw_scans = json.loads(out_path.read_text(encoding="utf-8"))

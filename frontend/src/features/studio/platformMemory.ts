@@ -168,3 +168,56 @@ export function morePlatformBannerSeen(box: StorageLike = storage): boolean {
 export function dismissMorePlatformBanner(box: StorageLike = storage): void {
   try { box.setItem(MORE_PLATFORM_BANNER_KEY, '1') } catch { /* ignore */ }
 }
+
+/** Last chosen editing style template (builtin or user-cloned). Stored only on this device. */
+export const TEMPLATE_MEMORY_KEY = 'autoclip.template.v1'
+const _TEMPLATE_SLUG_RE = /^[a-z][a-z0-9_-]{1,31}$/
+const _BUILTIN_TEMPLATE_IDS = new Set(['editorial', 'street', 'news', 'cinema', 'classic'])
+
+export function bindTemplateStorage(next: StorageLike) {
+  storage = next
+}
+
+export function normalizeTemplateId(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed && (trimmed === 'classic' || _TEMPLATE_SLUG_RE.test(trimmed)) ? trimmed : null
+}
+
+export function readRememberedTemplate(box: StorageLike = storage): string | null {
+  try {
+    return normalizeTemplateId(box.getItem(TEMPLATE_MEMORY_KEY))
+  } catch {
+    return null
+  }
+}
+
+export function writeRememberedTemplate(id: string | undefined | null, box: StorageLike = storage): boolean {
+  const normalized = normalizeTemplateId(id)
+  if (!normalized) return false
+  try {
+    box.setItem(TEMPLATE_MEMORY_KEY, normalized)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function clearRememberedTemplate(box: StorageLike = storage): void {
+  try {
+    box.removeItem(TEMPLATE_MEMORY_KEY)
+  } catch { /* ignore */ }
+}
+
+export function resolveRememberedTemplate(
+  remembered: string | null | undefined,
+  installedIds?: readonly string[],
+): string | undefined {
+  const normalized = normalizeTemplateId(remembered)
+  if (!normalized) return undefined
+  if (_BUILTIN_TEMPLATE_IDS.has(normalized)) return normalized
+  if (installedIds && installedIds.length > 0 && !installedIds.includes(normalized)) {
+    return undefined
+  }
+  return normalized
+}

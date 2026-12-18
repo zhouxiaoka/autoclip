@@ -30,8 +30,15 @@ import { apiConfigManager } from '../utils/apiConfig'
 import FailureHint from '../features/diagnostics/FailureHint'
 import { nextLiveFailure } from '../features/diagnostics/failureHintPolicy'
 import { shouldShowProjectListLoading } from './projectListLoading'
+import HomeStyleCurtainWall from '../features/home/HomeStyleCurtainWall'
+import ReleaseCinemaCurtain from '../features/home/ReleaseCinemaCurtain'
+import { acknowledgeWhatsNew, evaluateWhatsNew, type WhatsNewState } from '../features/home/whatsNew'
+import TemplateCloneModal from '../features/studio/TemplateCloneModal'
 import ShareStyleStageModal from '../features/studio/ShareStyleStageModal'
 import { importTemplateArchive, useTemplateCatalog, type TemplateCatalogItem } from '../features/studio/templateCatalogClient'
+import { readRememberedTemplate, writeRememberedTemplate } from '../features/studio/templateMemory'
+import { useFlag } from '../analytics/flags'
+import { getAppVersion } from '../desktop/updater'
 
 const { Content } = Layout
 const { Title, Text } = Typography
@@ -52,6 +59,11 @@ export default function HomePage() {
   // null until the model document has loaded; true blocks import until the first AI service is saved.
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null)
   const [setupRequest, setSetupRequest] = useState(0)
+  const [cloneOpen, setCloneOpen] = useState(false)
+  const [selectedTemplate, setSelectedTemplate] = useState<string | null>(() => readRememberedTemplate())
+  const clonerEnabled = useFlag('studio_template_cloner_v1') === true
+  const templatesOn = useFlag('pkg_templates_v1') === true
+  const [whatsNew, setWhatsNew] = useState<WhatsNewState>({ show: false, currentVersion: '', previousVersion: null })
   const [exampleBusy, setExampleBusy] = useState(false)
   const [aiSettings, setAiSettings] = useState<ModelSettings | null>(null)
   const { installed: installedTemplates } = useTemplateCatalog()
@@ -138,6 +150,39 @@ export default function HomePage() {
   }, [])
 
   useEffect(() => {
+    let live = true
+    const previewRequested = typeof window !== 'undefined' && (
+      new URLSearchParams(window.location.search).get('previewWhatsNew') === '1'
+      || new URLSearchParams(window.location.hash.split('?')[1] || '').get('previewWhatsNew') === '1'
+    )
+    getAppVersion()
+      .then(version => {
+        if (!live) return
+        if (previewRequested) {
+          setWhatsNew({ show: true, currentVersion: version || '1.7.9', previousVersion: '1.7.8' })
+          return
+        }
+        setWhatsNew(evaluateWhatsNew(version))
+      })
+      .catch(() => {
+        if (live && previewRequested) {
+          setWhatsNew({ show: true, currentVersion: '1.7.9', previousVersion: '1.7.8' })
+        }
+      })
+    return () => { live = false }
+  }, [])
+
+  const dismissWhatsNew = () => {
+    acknowledgeWhatsNew(whatsNew.currentVersion)
+    setWhatsNew(prev => ({ ...prev, show: false }))
+  }
+
+  const selectHomeTemplate = (id: string) => {
+    writeRememberedTemplate(id)
+    setSelectedTemplate(id)
+  }
+
+  useEffect(() => {
     if (typeof window === 'undefined' || !installedTemplates.length) return
     const previewId = new URLSearchParams(window.location.search).get('previewShareStyle')
       || new URLSearchParams(window.location.hash.split('?')[1] || '').get('previewShareStyle')
@@ -154,6 +199,7 @@ export default function HomePage() {
     event.stopPropagation()
     try {
       const res = await importTemplateArchive(pack)
+      if (res.installed) selectHomeTemplate(res.installed)
       acToast.success(t('style_share.imported_toast', { id: res.installed }))
     } catch (err) {
       acToast.error(err instanceof Error && err.message ? err.message : t('editing_style.install_failed'))
@@ -265,6 +311,12 @@ export default function HomePage() {
     }
   }
 
+  const weeklyCompletedCount = (projects || []).filter(p => {
+    if (p.status !== 'completed') return false
+    const ts = new Date(p.created_at).getTime()
+    return Number.isFinite(ts) && (Date.now() - ts) <= 7 * 24 * 60 * 60 * 1000
+  }).length
+
   return (
     <Layout style={{
       minHeight: '100vh',
@@ -282,7 +334,38 @@ export default function HomePage() {
         >
           {liveFailure && <FailureHint active project={liveFailure} />}
           <FirstRunSetup onStatus={setSetupNeeded} openRequest={setupRequest} />
-          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} /></div>
+          {setupNeeded === false && weeklyCompletedCount > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
+              <span className="ac-home-weekly-pill" data-testid="home-weekly-pill">
+                <span className="ac-home-weekly-dot" aria-hidden="true" />
+                {t('home_wall.weekly_pill', { count: weeklyCompletedCount })}
+              </span>
+            </div>
+          )}
+          {setupNeeded === false && whatsNew.show && (
+            <ReleaseCinemaCurtain
+              version={whatsNew.currentVersion}
+              onStartCreating={dismissWhatsNew}
+              onDismiss={dismissWhatsNew}
+            />
+          )}
+          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} /></div>
+          {setupNeeded === false && templatesOn && (
+            <HomeStyleCurtainWall
+              selectedId={selectedTemplate ?? undefined}
+              onSelect={selectHomeTemplate}
+              onOpenClone={() => setCloneOpen(true)}
+              clonerEnabled={clonerEnabled}
+            />
+          )}
+          <TemplateCloneModal
+            open={cloneOpen}
+            onClose={() => setCloneOpen(false)}
+            onSaved={id => {
+              setCloneOpen(false)
+              selectHomeTemplate(id)
+            }}
+          />
           <ShareStyleStageModal
             open={Boolean(previewShareItem)}
             item={previewShareItem}

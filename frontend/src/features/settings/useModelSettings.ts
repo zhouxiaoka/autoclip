@@ -104,6 +104,7 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
 
   const discover = async (connection: Connection, refresh = false, trigger: 'load' | 'edit' | 'provider_change' | 'manual' = 'manual') => {
     if (connection._request_scope_conflict || (connection.provider === 'compatible' && !connection.base_url)) return
+    if (trigger === 'edit' && connection._host_changed_key_cleared) return
     const reported = discoveryProperties(connection, trigger)
     const finish: (outcome: 'completed' | 'failed' | 'blocked', extra?: Record<string, unknown>, error?: unknown) => void =
       shouldReportModelDiscovery(trigger, connectionSignature(settingsRef.current), loadedSignature.current)
@@ -157,7 +158,13 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
   const signature = connectionSignature(settings)
   useEffect(() => {
     if (!settings) return
-    const timer = window.setTimeout(() => settingsRef.current?.connections.forEach(c => { void discover(c, false, 'edit') }), 650)
+    settings.connections.forEach(c => {
+      if (c._host_changed_key_cleared) versions.current[c.id] = (versions.current[c.id] || 0) + 1
+    })
+    const timer = window.setTimeout(() => settingsRef.current?.connections.forEach(c => {
+      if (c._host_changed_key_cleared) return
+      void discover(c, false, 'edit')
+    }), 650)
     return () => window.clearTimeout(timer)
   }, [signature])
 

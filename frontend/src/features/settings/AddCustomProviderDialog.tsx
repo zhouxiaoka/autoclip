@@ -6,6 +6,7 @@ import { beginExperience } from '../../analytics/experience'
 import { modelSettingsApi } from './modelSettingsApi'
 import CustomRequestOptions from './CustomRequestOptions'
 import { requestOptionsIssue } from './requestOptions'
+import { isCrossHostUrlChange } from './providerUrl'
 import {
   MODEL_TYPES,
   addManualModel,
@@ -85,7 +86,12 @@ export default function AddCustomProviderDialog({
     setFetched(false)
     setFetchFailed(false)
     setNote('')
-    setDraft(current => ({ ...current, ...patch }))
+    setDraft(current => {
+      const crossHost = patch.base_url !== undefined
+        && patch.api_key === undefined
+        && isCrossHostUrlChange(current.base_url, patch.base_url)
+      return { ...current, ...patch, ...(crossHost ? { api_key: '' } : {}) }
+    })
   }
 
   const fetchModels = async () => {

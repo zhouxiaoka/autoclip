@@ -101,8 +101,10 @@ pub(crate) fn record_unacknowledged_intent(dir: &std::path::Path, instance: &str
     }
 }
 
-/// 1.5.9: map a process ExitStatus to the on-disk crash marker body.
-/// Unix signals become `signal:<n>`; otherwise `exit:<code>` (or `exit:unknown`).
+/// 1.5.9 / 1.7.9: map a process ExitStatus to the on-disk crash marker body.
+/// - Unix signals become `signal:<n>`; normal exit codes become `exit:<code>` (or raw wait status hex).
+/// - Windows NTSTATUS high-bit codes (>= 0x80000000, e.g. 0xC0000005 Access Violation) become
+///   `exit:0x<HEX>` via unsigned `raw()`; regular codes become `exit:<code>`.
 pub(crate) fn crash_marker_text(status: &std::process::ExitStatus) -> String {
     #[cfg(unix)]
     {
@@ -110,7 +112,26 @@ pub(crate) fn crash_marker_text(status: &std::process::ExitStatus) -> String {
         if let Some(sig) = status.signal() {
             return format!("signal:{sig}");
         }
+        if let Some(code) = status.code() {
+            return format!("exit:{code}");
+        }
+        return format!("exit:0x{:X}", status.into_raw() as u32);
     }
+    #[cfg(windows)]
+    {
+        return match status.code() {
+            Some(code) => {
+                let raw = code as u32;
+                if raw >= 0x8000_0000 {
+                    format!("exit:0x{raw:08X}")
+                } else {
+                    format!("exit:{raw}")
+                }
+            }
+            None => "exit:unknown".to_string(),
+        };
+    }
+    #[cfg(not(any(unix, windows)))]
     match status.code() {
         Some(code) => format!("exit:{code}"),
         None => "exit:unknown".to_string(),

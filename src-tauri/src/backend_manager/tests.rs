@@ -178,11 +178,11 @@ fn crash_marker_text_covers_exit_codes_and_unix_signals() {
     {
         use std::os::windows::process::ExitStatusExt;
         let av = std::process::ExitStatus::from_raw(0xC0000005u32);
-        assert_eq!(crash_marker_text(&av), "exit:3221225477");
+        assert_eq!(crash_marker_text(&av), "exit:0xC0000005");
         let stack = std::process::ExitStatus::from_raw(0xC00000FDu32);
-        assert_eq!(crash_marker_text(&stack), "exit:3221225725");
+        assert_eq!(crash_marker_text(&stack), "exit:0xC00000FD");
         let heap = std::process::ExitStatus::from_raw(0xC0000374u32);
-        assert_eq!(crash_marker_text(&heap), "exit:3221226356");
+        assert_eq!(crash_marker_text(&heap), "exit:0xC0000374");
         let clean = std::process::ExitStatus::from_raw(0);
         assert_eq!(crash_marker_text(&clean), "exit:0");
         let other = std::process::ExitStatus::from_raw(1);
