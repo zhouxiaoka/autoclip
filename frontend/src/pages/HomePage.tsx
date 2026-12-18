@@ -39,6 +39,7 @@ import { resolveTemplateDisplayName } from '../features/studio/editingStyleCatal
 import { posterForTemplate } from '../features/studio/editingStyleMedia'
 import { importTemplateArchive, resolveTemplateAssetUrl, useTemplateCatalog } from '../features/studio/templateCatalogClient'
 import { readRememberedTemplate, writeRememberedTemplate } from '../features/studio/templateMemory'
+import { DEEPLINK_STYLE_EVENT } from '../features/studio/deepLinkRouter'
 import { useFlag } from '../analytics/flags'
 import { getAppVersion } from '../desktop/updater'
 
@@ -195,6 +196,17 @@ export default function HomePage() {
     writeRememberedTemplate(id)
     setSelectedTemplate(id)
   }
+
+  useEffect(() => {
+    const onDeepLinkStyle = (event: Event) => {
+      const detail = (event as CustomEvent<{ templateId?: string }>).detail
+      if (detail?.templateId) {
+        setSelectedTemplate(detail.templateId)
+      }
+    }
+    window.addEventListener(DEEPLINK_STYLE_EVENT, onDeepLinkStyle)
+    return () => window.removeEventListener(DEEPLINK_STYLE_EVENT, onDeepLinkStyle)
+  }, [])
 
   const handleStylePackDrop = async (event: React.DragEvent<HTMLDivElement>) => {
     const files = Array.from(event.dataTransfer?.files || [])

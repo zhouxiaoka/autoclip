@@ -512,6 +512,17 @@
       "wechat_channels",
       "kuaishou",
       "multi"
+    ],
+    "share_card_kind": [
+      "clip_card_png",
+      "clip_card_mp4",
+      "wrapped_link",
+      "wrapped_png",
+      "comment_copy"
+    ],
+    "deeplink_source": [
+      "protocol",
+      "query"
     ]
   },
   "attribution": {
@@ -1802,6 +1813,39 @@
           "minimum": 0
         }
       }
+    },
+    "share_card_exported": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "kind",
+        "with_return_qr"
+      ],
+      "enums": {
+        "kind": "share_card_kind"
+      },
+      "allow": [
+        "kind",
+        "with_return_qr",
+        "template_id"
+      ]
+    },
+    "deeplink_style_activated": {
+      "status": "keep",
+      "domain": "studio",
+      "required": [
+        "template_id",
+        "auto_installed",
+        "source"
+      ],
+      "enums": {
+        "source": "deeplink_source"
+      },
+      "allow": [
+        "template_id",
+        "auto_installed",
+        "source"
+      ]
     }
   }
 }
