@@ -34,12 +34,18 @@ import HomeStyleCurtainWall from '../features/home/HomeStyleCurtainWall'
 import ReleaseCinemaCurtain from '../features/home/ReleaseCinemaCurtain'
 import { acknowledgeWhatsNew, evaluateWhatsNew, type WhatsNewState } from '../features/home/whatsNew'
 import TemplateCloneModal from '../features/studio/TemplateCloneModal'
+import CreatorWrappedModal from '../features/share/CreatorWrappedModal'
+import '../features/share/quietLuxuryShare.css'
 import { chosenTemplate } from '../features/studio/editingStyle'
 import { resolveTemplateDisplayName } from '../features/studio/editingStyleCatalogUtils'
 import { posterForTemplate } from '../features/studio/editingStyleMedia'
 import { importTemplateArchive, resolveTemplateAssetUrl, useTemplateCatalog } from '../features/studio/templateCatalogClient'
 import { readRememberedTemplate, writeRememberedTemplate } from '../features/studio/templateMemory'
-import { DEEPLINK_STYLE_EVENT } from '../features/studio/deepLinkRouter'
+import {
+  consumePendingWrappedOpen,
+  DEEPLINK_STYLE_EVENT,
+  DEEPLINK_WRAPPED_EVENT,
+} from '../features/studio/deepLinkRouter'
 import { useFlag } from '../analytics/flags'
 import { getAppVersion } from '../desktop/updater'
 
@@ -63,6 +69,7 @@ export default function HomePage() {
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null)
   const [setupRequest, setSetupRequest] = useState(0)
   const [cloneOpen, setCloneOpen] = useState(false)
+  const [wrappedOpen, setWrappedOpen] = useState(false)
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(() => readRememberedTemplate())
   const clonerEnabled = useFlag('studio_template_cloner_v1') === true
   const templatesOn = useFlag('pkg_templates_v1') === true
@@ -198,16 +205,50 @@ export default function HomePage() {
   }
 
   useEffect(() => {
-    const onDeepLinkStyle = (event: Event) => {
+    if (consumePendingWrappedOpen()) {
+      setWrappedOpen(true)
+    }
+    const onStyleDeepLink = (event: Event) => {
       const detail = (event as CustomEvent<{ templateId?: string }>).detail
       if (detail?.templateId) {
-        setSelectedTemplate(detail.templateId)
+        selectHomeTemplate(detail.templateId)
+        importArea.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       }
     }
-    window.addEventListener(DEEPLINK_STYLE_EVENT, onDeepLinkStyle)
-    return () => window.removeEventListener(DEEPLINK_STYLE_EVENT, onDeepLinkStyle)
+    const onWrappedDeepLink = () => {
+      consumePendingWrappedOpen()
+      setWrappedOpen(true)
+    }
+    window.addEventListener(DEEPLINK_STYLE_EVENT, onStyleDeepLink)
+    window.addEventListener(DEEPLINK_WRAPPED_EVENT, onWrappedDeepLink)
+    return () => {
+      window.removeEventListener(DEEPLINK_STYLE_EVENT, onStyleDeepLink)
+      window.removeEventListener(DEEPLINK_WRAPPED_EVENT, onWrappedDeepLink)
+    }
   }, [])
 
+  const completedProjectsCount = useMemo(
+    () => projects.filter(p => p.status === 'completed').length,
+    [projects],
+  )
+  const completedClipsCount = useMemo(
+    () =>
+      projects.reduce((acc, p) => {
+        if (p.status !== 'completed') return acc
+        return acc + Math.max(1, p.total_clips || p.clips?.length || 0)
+      }, 0),
+    [projects],
+  )
+  const fallbackTopStyles = useMemo(
+    () =>
+      allTemplates.slice(0, 3).map(item => ({
+        id: item.id,
+        name: resolveTemplateDisplayName(item, locale, item.id),
+        poster_url: posterForTemplate(item.id, item),
+        count: 1,
+      })),
+    [allTemplates, locale],
+  )
   const handleStylePackDrop = async (event: React.DragEvent<HTMLDivElement>) => {
     const files = Array.from(event.dataTransfer?.files || [])
     const pack = files.find(f => /\.autoclip-style(\.zip)?$/i.test(f.name))
@@ -384,6 +425,17 @@ export default function HomePage() {
               selectHomeTemplate(id)
             }}
           />
+          <CreatorWrappedModal
+            open={wrappedOpen}
+            onClose={() => setWrappedOpen(false)}
+            fallbackClips={completedClipsCount}
+            fallbackProjects={completedProjectsCount}
+            fallbackTopStyles={fallbackTopStyles}
+            onSelectStyle={id => {
+              selectHomeTemplate(id)
+              importArea.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }}
+          />
           {pendingImports.length>0&&<div className="studio-import-resume"><b>{t('未完成的导入')}</b>{pendingImports.map(p=><button key={p.id} className="studio-link" onClick={()=>navigate(`/import/${p.id}`)}>{p.name} · {t('继续导入确认')}</button>)}</div>}
           {interruptedProjects.length>0&&<div className="studio-import-resume" role="status" data-testid="interrupted-projects-resume"><b>{t('上次重启中断的制作')}</b>{interruptedProjects.slice(0, 3).map(p=><button key={p.id} type="button" className="studio-link" disabled={!!resumingId} onClick={()=>void resumeInterrupted(p)}>{p.name} · {resumingId === p.id ? t('正在恢复…') : t('继续制作')}</button>)}</div>}
 
@@ -412,11 +464,23 @@ export default function HomePage() {
                 </Text>
               </div>
               
-              {/* 状态筛选移到右侧 */}
-              <div style={{ 
-                display: 'flex', 
-                alignItems: 'center'
+              {/* 状态筛选与创作者战报入口移到右侧 */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                flexWrap: 'wrap',
               }}>
+                {completedClipsCount >= 1 && (
+                  <button
+                    type="button"
+                    className="v4-wrapped-entry-pill"
+                    onClick={() => setWrappedOpen(true)}
+                  >
+                    <span className="v4-wrapped-entry-dot" aria-hidden="true" />
+                    <span>{t('share.v4.wrapped_entry_pill', { count: completedClipsCount })}</span>
+                  </button>
+                )}
                 <Select
                   className="ac-status-filter-select"
                   placeholder={t("全部状态")}
