@@ -209,13 +209,13 @@ test('all UI locales carry non-empty settings.providers.auto_configured_ready tr
   }
 })
 
-test('editConnection preserves unsaved typed api_key when changing base_url while still dropping stored masked key', () => {
+test('editConnection preserves unsaved typed api_key on same-host path edit and clears keys on cross-host change', () => {
   const logic = loadTs(path.join(SETTINGS_DIR, 'modelSettingsLogic.ts'), {
     '../../i18n': { t: x => x },
   })
   const base = {
     connections: [
-      { id: 'c1', name: 'OpenAI', provider: 'openai', base_url: 'https://api.openai.com/v1', api_key: 'sk-typed-fresh', has_key: true, image_api: 'auto', image_base_url: '' },
+      { id: 'c1', name: 'OpenAI', provider: 'openai', base_url: 'https://api.openai.com', api_key: 'sk-typed-fresh', has_key: true, image_api: 'auto', image_base_url: '' },
       { id: 'c2', name: 'Saved', provider: 'compatible', base_url: 'https://old.example/v1', has_key: true, image_api: 'auto', image_base_url: '' },
     ],
     analysis: null,
@@ -227,9 +227,13 @@ test('editConnection preserves unsaved typed api_key when changing base_url whil
     prefer_local_cover: false,
     analysis_mode: 'text',
   }
-  const kept = logic.editConnection(base, 'c1', { base_url: 'http://127.0.0.1:18046/v1' })
-  assert.equal(kept.connections[0].api_key, 'sk-typed-fresh')
-  assert.equal(kept.connections[0].has_key, true)
+  const sameHost = logic.editConnection(base, 'c1', { base_url: 'https://api.openai.com/v1' })
+  assert.equal(sameHost.connections[0].api_key, 'sk-typed-fresh')
+  assert.equal(sameHost.connections[0].has_key, true)
+
+  const crossHostTyped = logic.editConnection(sameHost, 'c1', { base_url: 'http://127.0.0.1:18046/v1' })
+  assert.equal(crossHostTyped.connections[0].api_key, '')
+  assert.equal(crossHostTyped.connections[0].has_key, false)
 
   const dropped = logic.editConnection(base, 'c2', { base_url: 'https://other.example/v1' })
   assert.equal(dropped.connections[1].api_key, '')
