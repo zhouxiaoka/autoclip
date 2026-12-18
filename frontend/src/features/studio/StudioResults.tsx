@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Project } from '../../store/useProjectStore'
 import { Btn, Section, Dialog, fmtDuration } from '../../ui'
-import { studioApi, errorText } from './api'
+import { studioApi, errorText, exportPoster } from './api'
 import StudioTranscriptionRecovery, { type RecoveryTrigger } from './StudioTranscriptionRecovery'
 import { sourceFailure } from './importReadiness'
 import { browserCookieRecovery, stageBrowserCookieRecovery } from './browserCookieRecovery'
@@ -30,6 +30,8 @@ import PlanSummary from './PlanSummary'
 import DraftResultCard from './DraftResultCard'
 import OutputVariantCard from './OutputVariantCard'
 import BatchScheduleDrawer from '../publish/BatchScheduleDrawer'
+import CompletionScreeningModal from '../share/CompletionScreeningModal'
+import type { ScreeningClipItem } from '../share/shareApi'
 import { platformLabel } from './platformLabel'
 import { flagAssigned, flagEnabled } from '../../analytics/flags'
 import { trackLegacyEntry } from '../../analytics/studio'
@@ -113,6 +115,7 @@ export default function StudioResults({ project, onReload }: { project: Project;
   const [remaking, setRemaking] = useState<{ platforms?: string[] } | null>(null)
   const [history, setHistory] = useState(false)
   const [batchOpen, setBatchOpen] = useState(false)
+  const [screeningOpen, setScreeningOpen] = useState(false)
   const [busy,setBusy] = useState('')
   const busyRef = useRef('')
   const [actionError,setActionError] = useState('')
@@ -372,6 +375,54 @@ export default function StudioResults({ project, onReload }: { project: Project;
   }
   const canRemake = loaded && workspace.analysis?.status !== 'awaiting_confirmation'
     && (automatic ? genDone : (managed && (!hideLegacy || variants.length > 0)))
+  const variantScreeningClips: ScreeningClipItem[] = variants
+    .filter(v => v.status === 'completed' && v.render_job_id)
+    .map((v, idx) => {
+      const draft = variantDraft(v.draft_id)
+      const job = variantJob(v.render_job_id)
+      const scenes = draft?.scenes || []
+      const startSec = scenes.length > 0 ? scenes[0].start : 0
+      const endSec = scenes.length > 0 ? scenes[scenes.length - 1].end : startSec + (job?.result?.duration || 0)
+      const durationSec = job?.result?.duration || Math.max(0, endSec - startSec)
+      return {
+        id: v.id,
+        index: idx + 1,
+        title: v.post?.title || draft?.title || project.name,
+        videoUrl: typeof studioApi?.video === 'function' ? studioApi.video(project.id, v.render_job_id!) : '',
+        coverUrl: job && typeof exportPoster === 'function' ? exportPoster(project.id, job) : undefined,
+        startSec,
+        endSec,
+        durationSec,
+        templateId: draft?.packaging?.template || workspace.generation?.recommended_template || 'editorial',
+        strategyId: v.strategy_id,
+        draftId: v.draft_id,
+        recommended: idx === 0,
+      }
+    })
+  const screeningClips: ScreeningClipItem[] = variantScreeningClips.length > 0
+    ? variantScreeningClips
+    : (workspace.jobs || [])
+        .filter(job => job.status === 'completed' && job.job_id)
+        .map((job, idx) => {
+          const draft = variantDraft(job.draft_id)
+          const scenes = draft?.scenes || []
+          const startSec = scenes.length > 0 ? scenes[0].start : 0
+          const endSec = scenes.length > 0 ? scenes[scenes.length - 1].end : startSec + (job.result?.duration || 0)
+          const durationSec = job.result?.duration || Math.max(0, endSec - startSec)
+          return {
+            id: job.job_id,
+            index: idx + 1,
+            title: job.post?.title || job.title || draft?.title || project.name,
+            videoUrl: typeof studioApi?.video === 'function' ? studioApi.video(project.id, job.job_id) : '',
+            coverUrl: typeof exportPoster === 'function' ? exportPoster(project.id, job) : undefined,
+            startSec,
+            endSec,
+            durationSec,
+            templateId: job.html_template || job.requested_template || draft?.packaging?.template || workspace.generation?.recommended_template || 'editorial',
+            draftId: job.draft_id,
+            recommended: idx === 0,
+          }
+        })
   return <div className="studio-results">
     <FailureHint active={liveFailure} project={project} />
     {doneNote && <p className="studio-done-note ac-results-mist" role="status">{t(noticeCopy(doneNote))}</p>}
@@ -392,6 +443,7 @@ export default function StudioResults({ project, onReload }: { project: Project;
     {automatic && workspace.generation?.skipped?.map(item=><p key={item.strategy_id} className="studio-output-hint">{t('未生成 {{platform}}：{{reason}}', { platform: platformLabel(item.strategy_id), reason: t(item.reason) })}</p>)}
     {!(workspace.analysis?.status==='awaiting_confirmation' && !variants.length && !workspace.drafts.length && !project.clips?.length && !project.collections?.length) && <Section title={t("剪辑与成片")} count={project.clipsIncomplete && !automatic && !showDraftList ? undefined : resultCount} description={[REPLAY_SOURCE_LABELS[workspace.import_source || (workspace.material_origin === 'obs' ? 'obs' : '')], automatic ? ((incompletePackaging || shortHighlightsOnly || (workspace.generation?.status === 'completed' && (workspace.generation?.not_redone_failed_count ?? 0) > 0)) ? generationDescription : undefined) : showDraftList ? (sourceDuration != null ? t('原素材 {{duration}}', { duration: fmtDuration(sourceDuration) }) : undefined) : undefined].filter(Boolean).join(' · ') || undefined} right={<div className="studio-actions">
         {automatic && workspace.plan?.content_type === 'gameplay' && <GameplayReview key={project.id} projectId={project.id} variants={variants} drafts={workspace.drafts} />}
+        {screeningClips.length > 0 && <Btn size="sm" onClick={() => setScreeningOpen(true)}>{t('share.v4.open_screening_room')}</Btn>}
         {variants.some(v => v.status === 'completed' && v.render_job_id) && <Btn size="sm" onClick={() => setBatchOpen(true)}>{t('publish.batch.open_btn')}</Btn>}
         {canRemake && <Btn size="sm" disabled={loading || workspace.analysis?.status === 'running'} onClick={() => openRemake(alreadyPlatforms.length ? alreadyPlatforms : [morePlatformId])}>{t('重做')}</Btn>}
         {!automatic && completedExportCount > 0 && <Btn size="sm" onClick={()=>setHistory(true)}>{t("导出记录")} <span className="ac-mono">{completedExportCount}</span></Btn>}</div>}>
@@ -475,6 +527,17 @@ export default function StudioResults({ project, onReload }: { project: Project;
     </details>}
     <ExportHistory projectId={project.id} jobs={workspace.jobs} variants={workspace.output_variants} open={history} onClose={()=>setHistory(false)}/>
     {batchOpen && <BatchScheduleDrawer open={batchOpen} onClose={() => setBatchOpen(false)} projectId={project.id} variants={variants} drafts={workspace.drafts} jobs={workspace.jobs} />}
+    {screeningOpen && <CompletionScreeningModal
+      open={screeningOpen}
+      onClose={() => setScreeningOpen(false)}
+      sourceName={project.name}
+      sourceDurationSec={sourceDuration || 0}
+      clips={screeningClips}
+      onPublishOrExport={() => {
+        setScreeningOpen(false)
+        setBatchOpen(true)
+      }}
+    />}
     <Dialog open={!!preview} title={preview?.label||t("原片")} onClose={()=>setPreview(null)}>{preview&&<video key={preview.id} controls preload="metadata" className="studio-source-video" src={`${studioApi.source(project.id)}#t=${preview.start},${preview.end}`}/>}<p className="studio-muted">{preview?.evidence}</p></Dialog>
     <Dialog open={!!exporting} title={t("导出成片")} onClose={()=>!busy&&setExporting(null)} description={t("按当前草稿设置渲染，完成后在导出记录下载。")} footer={<div className="studio-actions"><Btn disabled={!!busy} onClick={()=>setExporting(null)}>{t("关闭")}</Btn><Btn variant="cta" disabled={!!busy} loading={busy==='export'} onClick={()=>exporting&&act('export',async()=>{await studioApi.export(project.id,exporting.id,exporting.revision, exporting);setExporting(null);setHistory(true)})}>{t("确认导出")}</Btn></div>}><p>{exporting?.title}</p><p className="studio-muted">{exporting?.aspect==='portrait'?t("9:16 竖屏"):exporting?.aspect==='landscape'?t("16:9 横屏"):t("原画幅")} · MP4 · 30 fps</p>{actionError&&<p className="studio-error">{actionError}</p>}</Dialog>
     <DiagnosePanel open={diagnoseOpen} onClose={() => setDiagnoseOpen(false)} info={{ ...resolvedCause, error: resolvedCause.error || workspace.analysis?.error }} reason={detailView.reason} onSettings={destination => navigate(settingsReturnUrl(destination, project.id))} />

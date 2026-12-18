@@ -304,7 +304,10 @@ def ensure_template(template_id: str):
     if not is_valid_template_slug(slug):
         raise HTTPException(422, f"无效的模板标识: {template_id}")
 
-    existing = registry.get_loaded(slug)
+    try:
+        existing = registry.get_loaded(slug)
+    except registry.TemplateRegistryError:
+        existing = None
     if existing is not None:
         return {
             "id": existing.spec.id,

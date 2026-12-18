@@ -247,8 +247,40 @@ def test_share_qr_svg_local_monochrome_and_validation(client):
     assert "#141413" in svg
     assert "<rect" not in svg  # transparent background, no white fill rect
 
+    classic_res = client.get("/api/v1/studio/share/qr?template_id=classic&ref=clip_card")
+    assert classic_res.status_code == 200
+    assert classic_res.headers["content-type"].startswith("image/svg+xml")
+    assert "<svg" in classic_res.text
+
     bad_tpl = client.get("/api/v1/studio/share/qr?template_id=../evil&ref=clip_card")
     assert bad_tpl.status_code == 422
 
     bad_ref = client.get("/api/v1/studio/share/qr?template_id=editorial&ref=bad%20ref!")
     assert bad_ref.status_code == 422
+
+
+def test_ensure_template_handles_registry_error_and_auto_installs(client, monkeypatch):
+    """Regression: registry.get_loaded raises TemplateRegistryError when missing locally (must NOT 500)."""
+    from types import SimpleNamespace
+    from backend.services.studio.templates import catalog, registry
+
+    def _raise_missing(slug):
+        raise registry.TemplateRegistryError(f"未找到模板: {slug}")
+
+    fake_installed = SimpleNamespace(
+        spec=SimpleNamespace(
+            id="depth_billboard",
+            name=SimpleNamespace(zh="景深海报", en="Depth Billboard"),
+        )
+    )
+    monkeypatch.setattr(registry, "get_loaded", _raise_missing)
+    monkeypatch.setattr(catalog, "get_remote_entry", lambda slug: SimpleNamespace(id=slug) if slug == "depth_billboard" else None)
+    monkeypatch.setattr(catalog, "install_remote_template", lambda slug: fake_installed)
+
+    res = client.post("/api/v1/studio/templates/depth_billboard/ensure")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["id"] == "depth_billboard"
+    assert body["status"] == "installed"
+    assert body["auto_installed"] is True
+    assert body["name"]["zh"] == "景深海报"

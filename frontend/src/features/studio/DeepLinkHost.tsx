@@ -12,7 +12,7 @@ import {
   type ParsedDeepLink,
 } from './deepLinkRouter'
 import { ensureTemplateInstalled, resolveLocalizedCopy } from './templateCatalogClient'
-import { writeRememberedTemplate } from './templateMemory'
+import { readRememberedTemplate, writeRememberedTemplate } from './templateMemory'
 
 /**
  * Global listener for `autoclip://style/<id>`, `autoclip://wrapped`, and
@@ -23,6 +23,7 @@ export default function DeepLinkHost() {
   const location = useLocation()
   const handledQueryRef = useRef(false)
   const inflightStyleRef = useRef<string | null>(null)
+  const requestSeqRef = useRef(0)
   const locationRef = useRef(location.pathname)
   locationRef.current = location.pathname
 
@@ -38,9 +39,12 @@ export default function DeepLinkHost() {
       }
       if (inflightStyleRef.current === link.templateId) return
       inflightStyleRef.current = link.templateId
+      const seq = ++requestSeqRef.current
+      const rememberedBefore = readRememberedTemplate()
       try {
         const res = await ensureTemplateInstalled(link.templateId)
-        if (!active) return
+        if (!active || seq !== requestSeqRef.current) return
+        if (readRememberedTemplate() !== rememberedBefore) return
         writeRememberedTemplate(res.id)
         const displayName = resolveLocalizedCopy(res.name, getLocale(), res.id)
         window.dispatchEvent(new CustomEvent(DEEPLINK_STYLE_EVENT, {

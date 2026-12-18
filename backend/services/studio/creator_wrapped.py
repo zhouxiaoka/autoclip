@@ -204,6 +204,12 @@ def build_creator_wrapped(
         for item in catalog_data.get("templates", [])
         if isinstance(item, dict) and item.get("id")
     }
+    remote_manifest, _ = catalog.read_cached_catalog()
+    public_template_ids = {
+        item_id
+        for item_id, item in catalog_by_id.items()
+        if item.get("source") in {"builtin", "remote"}
+    } | {entry.id for entry in (remote_manifest.templates if remote_manifest else [])}
 
     top_styles: list[dict[str, Any]] = []
     for slug, count in style_counts.most_common(3):
@@ -225,6 +231,10 @@ def build_creator_wrapped(
         })
 
     milestone_code = milestone_for_clips(total_clips)
+    # Never leak locally cloned/private template slugs into public share hash payloads.
+    public_top_style_ids = [
+        entry["id"] for entry in top_styles if entry["id"] in public_template_ids
+    ]
     compact_payload = {
         "v": 1,
         "y": ref_now.year,
@@ -235,7 +245,7 @@ def build_creator_wrapped(
         "a": active_days_90d,
         "pk": peak_hour,
         "m": milestone_code,
-        "t": [entry["id"] for entry in top_styles],
+        "t": public_top_style_ids,
         "d": daily_counts_90d,
         "n": "",
     }
@@ -263,7 +273,7 @@ def build_creator_wrapped(
 def generate_template_qr_svg(template_id: str, ref: str = "clip_card") -> bytes:
     """Generate a pure-local monochromatic SVG QR code (#141413 on transparent bg)."""
     slug = (template_id or "").strip().lower()
-    if not is_valid_template_slug(slug):
+    if slug != "classic" and not is_valid_template_slug(slug):
         raise ValueError(f"Invalid template_id: {template_id!r}")
     norm_ref = (ref or "clip_card").strip().lower()
     if not _REF_RE.match(norm_ref):
