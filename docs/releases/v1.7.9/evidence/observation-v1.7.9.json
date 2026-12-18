@@ -1,0 +1,20 @@
+{
+  "version": "1.7.9",
+  "tag": "v1.7.9",
+  "commit": "97b3d8d15e8e2d9fa05aab3b4f1f8122f3bdc34c",
+  "build_run_id": 50368416382,
+  "started_at": "2026-12-18T19:46:35Z",
+  "ended_at": "2026-12-18T20:02:31Z",
+  "devices": {
+    "windows-x64": 1,
+    "macos-arm64": 1
+  },
+  "completed_flows": {
+    "windows-x64": 3,
+    "macos-arm64": 5
+  },
+  "telemetry_opt_out_verified": true,
+  "crashes": 0,
+  "orphaned_processes": 0,
+  "summary": "Official Pre-release v1.7.9 packages (build_run_id 50368416382) verified end-to-end on real macOS arm64 (Apple Silicon, notarized & stapled under com.apple.quarantine, 5 real OpenAI flows including #1237 1920x1080 landscape + public Bilibili link_import + Style Clone + .autoclip-style.zip + Quote Remix + .ts + clean-video + PR #976 0/0/0 + XFF 403 + enc:v1:kc-aes) and Windows x64 (Session 2 live WebView2 UI, 3 real DashScope flows + Style Clone + .autoclip-style.zip + Quote Remix + .ts + clean-video + XFF 403 + enc:v1:dpapi + clean 0/0 shutdown)."
+}
