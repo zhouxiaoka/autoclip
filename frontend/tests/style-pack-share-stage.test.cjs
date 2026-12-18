@@ -29,7 +29,7 @@ test('Option A ShareStyleStageModal matches founder V4 visual & copy rules', () 
   assert.doesNotMatch(modal, /闪卡|HOLO LOOK|收集册|对方拖进/)
 })
 
-test('PR B wiring: toolbar import, vars bar share/export-pack, and HomePage .autoclip-style drop', () => {
+test('Style pack wiring: toolbar import, vars bar export-pack, and HomePage .autoclip-style drop (without social share modal)', () => {
   const toolbar = fs.readFileSync(path.join(srcRoot, 'features/studio/EditingStyleToolbar.tsx'), 'utf8')
   const varsBar = fs.readFileSync(path.join(srcRoot, 'features/studio/EditingStyleVarsBar.tsx'), 'utf8')
   const picker = fs.readFileSync(path.join(srcRoot, 'features/studio/EditingStylePicker.tsx'), 'utf8')
@@ -40,9 +40,10 @@ test('PR B wiring: toolbar import, vars bar share/export-pack, and HomePage .aut
   assert.match(client, /export async function importTemplateArchive/)
   assert.match(toolbar, /style-import-pack-btn/)
   assert.match(toolbar, /\.autoclip-style\.zip/)
-  assert.match(varsBar, /style-open-share-btn/)
   assert.match(varsBar, /exportStylePackUrl/)
-  assert.match(picker, /<ShareStyleStageModal/)
+  assert.doesNotMatch(varsBar, /style-open-share-btn/)
+  assert.doesNotMatch(picker, /<ShareStyleStageModal/)
+  assert.doesNotMatch(home, /<ShareStyleStageModal/)
   assert.match(home, /handleStylePackDrop/)
   assert.match(home, /\.autoclip-style/)
 })

@@ -18,10 +18,13 @@ type RowTileEntry = {
   isPrimaryOccurrence: boolean
 }
 
+const MAX_STREAM_TILES = 30
+
 /**
- * Split the catalog into 2 balanced rows while guaranteeing the currently
- * selected template sits prominently near the center of Row 1 (index 3),
- * and attach stable occurrence-based keys so keyboard focus is preserved.
+ * Split up to MAX_STREAM_TILES representative templates into 2 balanced rows
+ * (preserving 60fps even when the catalog scales to 100-500+ styles) while
+ * guaranteeing the initial anchor template sits prominently near the center of
+ * Row 1 (index 3) and attaching stable occurrence-based keys.
  */
 function buildDualRows(
   allItems: TemplateCatalogItem[],
@@ -29,7 +32,9 @@ function buildDualRows(
 ): { row1: RowTileEntry[]; row2: RowTileEntry[] } {
   if (!allItems.length) return { row1: [], row2: [] }
   const selectedItem = allItems.find(item => item.id === selectedId) || allItems[0]
-  const rest = allItems.filter(item => item.id !== selectedItem.id)
+  const rest = allItems
+    .filter(item => item.id !== selectedItem.id)
+    .slice(0, Math.max(0, MAX_STREAM_TILES - 1))
 
   const row1Raw: TemplateCatalogItem[] = []
   const row2Raw: TemplateCatalogItem[] = []
@@ -75,14 +80,12 @@ export default function HomeStyleCurtainWall({
   selectedId,
   onSelect,
   onOpenClone,
-  onShareCurrent,
   onOpenAllStyles,
   clonerEnabled = true,
 }: {
   selectedId: string | undefined
   onSelect: (id: HtmlTemplateChoice) => void
   onOpenClone: () => void
-  onShareCurrent?: (item: TemplateCatalogItem) => void
   onOpenAllStyles?: () => void
   clonerEnabled?: boolean
 }) {
@@ -112,11 +115,6 @@ export default function HomeStyleCurtainWall({
       }
     }
   }, [selected])
-
-  const selectedItem = useMemo(
-    () => items.find(entry => entry.id === selected) || items[0] || null,
-    [items, selected],
-  )
 
   // Freeze visual row ordering for the session so selecting or finishing a download
   // NEVER yanks the card out from under the user's cursor.
@@ -256,7 +254,7 @@ export default function HomeStyleCurtainWall({
           onFocus={() => setHoveredKey(key)}
           onBlur={() => setHoveredKey(prev => prev === key ? null : prev)}
         >
-          <img className="ac-glass-tile__poster" src={poster} alt={name} loading="lazy" draggable={false} />
+          <img className="ac-glass-tile__poster" src={poster} alt={name} loading="lazy" decoding="async" draggable={false} />
           <video
             ref={node => { videosRef.current[key] = node }}
             className="ac-glass-tile__video"
@@ -314,7 +312,7 @@ export default function HomeStyleCurtainWall({
         onFocus={() => setHoveredKey(key)}
         onBlur={() => setHoveredKey(prev => prev === key ? null : prev)}
       >
-        <img className="ac-glass-tile__poster" src={poster} alt={name} loading="lazy" draggable={false} />
+        <img className="ac-glass-tile__poster" src={poster} alt={name} loading="lazy" decoding="async" draggable={false} />
         <video
           ref={node => { videosRef.current[key] = node }}
           className="ac-glass-tile__video"
@@ -345,16 +343,6 @@ export default function HomeStyleCurtainWall({
           <strong>{t('styles_lib.title')}</strong>
         </div>
         <div className="ac-glass-stream__links">
-          {selectedItem && onShareCurrent && (
-            <button
-              type="button"
-              className="ac-glass-stream__link"
-              onClick={() => onShareCurrent(selectedItem)}
-              data-testid="home-wall-share-btn"
-            >
-              {t('home_wall.share_current')}
-            </button>
-          )}
           {clonerEnabled && (
             <button
               type="button"

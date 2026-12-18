@@ -246,7 +246,7 @@ test('HomeStyleCurtainWall: remote tile requires explicit download button click 
   }
 })
 
-test('StylesLibraryPage: supports search, category & status filters, explicit remote download, clean metadata row, and share modal', async () => {
+test('StylesLibraryPage: supports search, category & status filters, explicit remote download, and clean metadata row', async () => {
   const { Window } = await import('happy-dom')
   const window = new Window({ url: 'http://localhost/' })
   const restore = installDom(window)
@@ -255,7 +255,6 @@ test('StylesLibraryPage: supports search, category & status filters, explicit re
 
   const installCalls = []
   const remembered = []
-  let sharedModalItem = null
 
   const mocks = {
     'react-i18next': { useTranslation() {} },
@@ -294,12 +293,6 @@ test('StylesLibraryPage: supports search, category & status filters, explicit re
     '../features/studio/templateMemory': {
       readRememberedTemplate: () => 'editorial',
       writeRememberedTemplate: id => remembered.push(id),
-    },
-    '../features/studio/ShareStyleStageModal': {
-      default: ({ open, item }) => {
-        sharedModalItem = open ? item : null
-        return open ? h('div', { 'data-testid': 'share-modal-open', 'data-style-id': item?.id }) : null
-      },
     },
     '../features/studio/TemplateCloneModal': {
       default: ({ open }) => open ? h('div', { 'data-testid': 'clone-modal-open' }) : null,
@@ -354,11 +347,8 @@ test('StylesLibraryPage: supports search, category & status filters, explicit re
     })
     assert.equal(host.querySelectorAll('[data-testid="styles-lib-card"]').length, 1)
     assert.equal(host.querySelector('[data-testid="styles-lib-card"]').getAttribute('data-style-id'), 'split_headline_pop')
-
-    // Share icon opens Option A ShareStyleStageModal with that item
-    await React.act(async () => { host.querySelector('[data-testid="styles-lib-share-btn"]').click() })
-    assert.equal(sharedModalItem?.id, 'split_headline_pop')
-    assert.ok(host.querySelector('[data-testid="share-modal-open"]'))
+    assert.equal(host.querySelector('[data-testid="styles-lib-share-btn"]'), null, 'social share icon removed from /styles cards')
+    assert.equal(host.querySelector('.ac-styles-card__poster').getAttribute('decoding'), 'async')
   } finally {
     await React.act(async () => { root.unmount() })
     host.remove()
@@ -381,8 +371,9 @@ test('Composer thumb-chip, Header /styles tab, App route, and 21 UI locales are 
   assert.match(homePage, /onOpenStyles=\{templatesOn \? \(\) => navigate\('\/styles'\) : undefined\}/)
   assert.match(homePage, /onOpenAllStyles=\{\(\) => navigate\('\/styles'\)\}/)
 
-  // CodeRabbit Minor #4: previewShareStyle waits for catalogLoaded before fallback
-  assert.match(homePage, /if \(!catalogLoaded\) return/)
+  // Social share modal removed cleanly from HomePage
+  assert.doesNotMatch(homePage, /ShareStyleStageModal/)
+  assert.doesNotMatch(homePage, /previewShareStyle/)
 
   // Top-level Header tab, responsive CSS (no vertical text wrap), & /styles route
   assert.match(header, /data-testid="nav-styles-tab"/)
@@ -405,11 +396,14 @@ test('Composer thumb-chip, Header /styles tab, App route, and 21 UI locales are 
   assert.match(stylesCss, /\.ac-styles-card__scrim\s*\{[\s\S]*linear-gradient\(180deg,\s*transparent 52%/)
   assert.match(stylesCss, /\.ac-styles-card__chip\s*\{[\s\S]*backdrop-filter:\s*blur\(18px\)/)
 
-  // Home curtain wall: minimal "风格库" heading, frozen order, frameless scrim
+  // Home curtain wall: minimal "风格库" heading, frozen order, 60fps 30-tile cap, smoked top-right chip
   const wallTsx = fs.readFileSync(path.join(src, 'features/home/HomeStyleCurtainWall.tsx'), 'utf8')
+  const wallCss = fs.readFileSync(path.join(src, 'features/home/HomeStyleCurtainWall.css'), 'utf8')
   assert.match(wallTsx, /initialAnchorIdRef/)
+  assert.match(wallTsx, /MAX_STREAM_TILES = 30/)
   assert.doesNotMatch(wallTsx, /home_wall\.stream_count/)
   assert.doesNotMatch(wallTsx, /home_wall\.stream_hint/)
+  assert.match(wallCss, /\.ac-glass-chip\s*\{[\s\S]*background:\s*rgba\(16,\s*16,\s*20,\s*0\.48\)/)
 
   // All 21 locales contain every styles_lib.* key with intact placeholders
   const localesDir = path.join(src, 'i18n/locales')

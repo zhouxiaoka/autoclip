@@ -34,11 +34,10 @@ import HomeStyleCurtainWall from '../features/home/HomeStyleCurtainWall'
 import ReleaseCinemaCurtain from '../features/home/ReleaseCinemaCurtain'
 import { acknowledgeWhatsNew, evaluateWhatsNew, type WhatsNewState } from '../features/home/whatsNew'
 import TemplateCloneModal from '../features/studio/TemplateCloneModal'
-import ShareStyleStageModal from '../features/studio/ShareStyleStageModal'
 import { chosenTemplate } from '../features/studio/editingStyle'
 import { resolveTemplateDisplayName } from '../features/studio/editingStyleCatalogUtils'
 import { posterForTemplate } from '../features/studio/editingStyleMedia'
-import { importTemplateArchive, resolveTemplateAssetUrl, useTemplateCatalog, type TemplateCatalogItem } from '../features/studio/templateCatalogClient'
+import { importTemplateArchive, resolveTemplateAssetUrl, useTemplateCatalog } from '../features/studio/templateCatalogClient'
 import { readRememberedTemplate, writeRememberedTemplate } from '../features/studio/templateMemory'
 import { useFlag } from '../analytics/flags'
 import { getAppVersion } from '../desktop/updater'
@@ -70,7 +69,7 @@ export default function HomePage() {
   const [exampleBusy, setExampleBusy] = useState(false)
   const [aiSettings, setAiSettings] = useState<ModelSettings | null>(null)
   const locale = getLocale()
-  const { items: allTemplates, loaded: catalogLoaded } = useTemplateCatalog()
+  const { items: allTemplates } = useTemplateCatalog()
   const activeTemplateId = chosenTemplate(selectedTemplate ?? undefined)
   const selectedStyleMeta = useMemo(() => {
     if (!templatesOn || !allTemplates.length) return null
@@ -83,8 +82,6 @@ export default function HomePage() {
       previewUrl: resolveTemplateAssetUrl(match.preview_mp4_url || match.preview_webm_url),
     }
   }, [templatesOn, allTemplates, activeTemplateId, locale])
-  const [previewShareItem, setPreviewShareItem] = useState<TemplateCatalogItem | null>(null)
-  const previewShareAppliedRef = useRef(false)
   const importArea = useRef<HTMLDivElement>(null)
   const chooseAnotherVideo = () => {
     importArea.current?.scrollIntoView({ block: 'start' })
@@ -198,25 +195,6 @@ export default function HomePage() {
     writeRememberedTemplate(id)
     setSelectedTemplate(id)
   }
-
-  useEffect(() => {
-    if (previewShareAppliedRef.current || typeof window === 'undefined' || !allTemplates.length) return
-    const previewId = new URLSearchParams(window.location.search).get('previewShareStyle')
-      || new URLSearchParams(window.location.hash.split('?')[1] || '').get('previewShareStyle')
-    if (!previewId) return
-    const exact = allTemplates.find(item => item.id === previewId)
-    if (exact) {
-      previewShareAppliedRef.current = true
-      setPreviewShareItem(exact)
-      return
-    }
-    if (!catalogLoaded) return
-    const fallback = allTemplates[0]
-    if (fallback) {
-      previewShareAppliedRef.current = true
-      setPreviewShareItem(fallback)
-    }
-  }, [allTemplates, catalogLoaded])
 
   const handleStylePackDrop = async (event: React.DragEvent<HTMLDivElement>) => {
     const files = Array.from(event.dataTransfer?.files || [])
@@ -382,7 +360,6 @@ export default function HomePage() {
               selectedId={selectedTemplate ?? undefined}
               onSelect={selectHomeTemplate}
               onOpenClone={() => setCloneOpen(true)}
-              onShareCurrent={item => setPreviewShareItem(item)}
               onOpenAllStyles={() => navigate('/styles')}
               clonerEnabled={clonerEnabled}
             />
@@ -394,11 +371,6 @@ export default function HomePage() {
               setCloneOpen(false)
               selectHomeTemplate(id)
             }}
-          />
-          <ShareStyleStageModal
-            open={Boolean(previewShareItem)}
-            item={previewShareItem}
-            onClose={() => setPreviewShareItem(null)}
           />
           {pendingImports.length>0&&<div className="studio-import-resume"><b>{t('未完成的导入')}</b>{pendingImports.map(p=><button key={p.id} className="studio-link" onClick={()=>navigate(`/import/${p.id}`)}>{p.name} · {t('继续导入确认')}</button>)}</div>}
           {interruptedProjects.length>0&&<div className="studio-import-resume" role="status" data-testid="interrupted-projects-resume"><b>{t('上次重启中断的制作')}</b>{interruptedProjects.slice(0, 3).map(p=><button key={p.id} type="button" className="studio-link" disabled={!!resumingId} onClick={()=>void resumeInterrupted(p)}>{p.name} · {resumingId === p.id ? t('正在恢复…') : t('继续制作')}</button>)}</div>}

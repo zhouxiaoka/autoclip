@@ -20,7 +20,6 @@ import {
   type TemplateCatalogItem,
 } from '../features/studio/templateCatalogClient'
 import { readRememberedTemplate, writeRememberedTemplate } from '../features/studio/templateMemory'
-import ShareStyleStageModal from '../features/studio/ShareStyleStageModal'
 import TemplateCloneModal from '../features/studio/TemplateCloneModal'
 import './StylesLibraryPage.css'
 
@@ -59,7 +58,6 @@ export default function StylesLibraryPage() {
   const [installingId, setInstallingId] = useState<string | null>(null)
   const [uninstallingId, setUninstallingId] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
-  const [shareItem, setShareItem] = useState<TemplateCatalogItem | null>(null)
   const [cloneOpen, setCloneOpen] = useState(false)
 
   const videosRef = useRef<Record<string, HTMLVideoElement | null>>({})
@@ -362,6 +360,7 @@ export default function StylesLibraryPage() {
                       src={poster}
                       alt={name}
                       loading="lazy"
+                      decoding="async"
                       draggable={false}
                     />
                     <video
@@ -400,24 +399,6 @@ export default function StylesLibraryPage() {
                               ) : (
                                 t('styles_lib.action_use')
                               )}
-                            </button>
-                            <button
-                              type="button"
-                              className="ac-styles-card__icon-btn"
-                              aria-label={t('styles_lib.share_style')}
-                              title={t('styles_lib.share_style')}
-                              data-testid="styles-lib-share-btn"
-                              data-style-id={item.id}
-                              onClick={event => {
-                                event.stopPropagation()
-                                setShareItem(item)
-                              }}
-                            >
-                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-                                <polyline points="16 6 12 2 8 6" />
-                                <line x1="12" y1="2" x2="12" y2="15" />
-                              </svg>
                             </button>
                             {item.removable && (
                               <button
@@ -483,11 +464,6 @@ export default function StylesLibraryPage() {
           setCloneOpen(false)
           selectTemplate(id)
         }}
-      />
-      <ShareStyleStageModal
-        open={Boolean(shareItem)}
-        item={shareItem}
-        onClose={() => setShareItem(null)}
       />
     </div>
   )

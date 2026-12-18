@@ -6,7 +6,6 @@ interface EditingStyleVarsBarProps {
   brandKit: { accent_color: string; font_scale: string } | null
   onSaveBrandKit: (accentColor: string, fontScale: string) => void
   onUninstall: (id: string) => Promise<void>
-  onOpenShare?: (item: TemplateCatalogItem) => void
 }
 
 export default function EditingStyleVarsBar({
@@ -14,7 +13,6 @@ export default function EditingStyleVarsBar({
   brandKit,
   onSaveBrandKit,
   onUninstall,
-  onOpenShare,
 }: EditingStyleVarsBarProps) {
   const vars = item?.variables || []
   if (!item) return null
@@ -91,17 +89,6 @@ export default function EditingStyleVarsBar({
         </div>
       ) : null}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
-        {onOpenShare ? (
-          <button
-            type="button"
-            className="ac-clone-pill"
-            style={{ height: 26, fontSize: 11.5 }}
-            onClick={() => onOpenShare(item)}
-            data-testid="style-open-share-btn"
-          >
-            {t('style_share.open_btn')}
-          </button>
-        ) : null}
         <a className="ac-clone-pill" style={{ height: 26, fontSize: 11.5, textDecoration: 'none' }} href={exportStylePackUrl(item.id)} download={`${item.id}.autoclip-style.zip`}>
           {t('editing_style.export_pack')}
         </a>
