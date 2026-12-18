@@ -24,7 +24,7 @@ import apiClient, { speechApi } from '../../services/api'
 import { CLOUD_TRANSCRIPTION_DESTINATION, analysisNeedsSetup, asrReadinessProperties, durationBucket, isLowSpecHardware, probeReadiness, repairDestination, submissionBlock, transcriptionRoute, visibleIssues, type ImportReadiness, type ReadinessCheck, type ReadinessIssue } from './importReadiness'
 import ImportSetupCard from './ImportSetupCard'
 import { platformLabel } from './platformLabel'
-import { hasSuccessHistory, readRememberedPlatforms, resolvePlatforms, samePlatforms, takeReuseImport, writeRememberedPlatforms, type PlatformSource } from './platformMemory'
+import { clearRememberedTemplate, hasSuccessHistory, readRememberedPlatforms, readRememberedTemplate, resolvePlatforms, samePlatforms, takeReuseImport, writeRememberedPlatforms, writeRememberedTemplate, type PlatformSource } from './platformMemory'
 import { claimBackgroundWhisperInstall, extractImportUrl, importUrlKind, isVideoFile, shouldArmAutostart, shouldAutoStart, shouldBackgroundInstallWhisper, UNDO_MS } from './pasteStart'
 import { readImportPreferences } from './importPreferencesStore'
 import TranscriptionGatePrompt from './TranscriptionGatePrompt'
@@ -202,16 +202,19 @@ type ImportDraft = {
 }
 let settingsDraft: ImportDraft | null = null
 
-export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false }: {
+export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange }: {
   onImported: () => Promise<void>
   blocked?: boolean
   onBlocked?: () => void
   onExample?: () => void
   exampleBusy?: boolean
+  externalTemplate?: HtmlTemplateChoice | null
+  onTemplateChange?: (next: HtmlTemplateChoice) => void
 }) {
   useTranslation()
   const navigate = useNavigate()
-  const remembered = flagEnabled('remember_platforms')
+  const remembered = !flagEnabled('autoclip_safe_mode')
+  const collapseClassicPlatforms = flagEnabled('remember_platforms')
   const reuse = useRef(takeReuseImport())
   const restored = useRef(reuse.current ? null : settingsDraft).current
   useEffect(() => { settingsDraft = null }, [])
@@ -219,6 +222,9 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     reuse.current?.platforms?.length
       ? { platforms: reuse.current.platforms, source: 'user' as PlatformSource }
       : resolvePlatforms(remembered, uiLocale(), readRememberedPlatforms()),
+  )
+  const initialTemplate = useRef<HtmlTemplateChoice | undefined>(
+    restored?.options?.html_template ?? (remembered && typeof readRememberedTemplate === 'function' ? (readRememberedTemplate() ?? undefined) : undefined),
   )
   const [source, setSource] = useState<'link' | 'file' | 'replay'>(restored?.source || 'link')
   const [url, setUrl] = useState(() => {
@@ -235,9 +241,23 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const [subtitle, setSubtitle] = useState<File | null>(restored?.subtitle || null)
   const videoInput = useRef<HTMLInputElement>(null)
   const subtitleInput = useRef<HTMLInputElement>(null)
-  const [options, setOptions] = useState<ImportOptions>(restored?.options || {...defaultImportOptions})
+  const [options, setOptions] = useState<ImportOptions>(() => (
+    restored?.options
+      ? { ...restored.options }
+      : { ...defaultImportOptions, ...(initialTemplate.current ? { html_template: initialTemplate.current } : {}) }
+  ))
   const templatesOn = useFlag('pkg_templates_v1') === true
   const visualOn = useFlag('pkg_template_picker_visual') === true
+  const changeTemplate = (html_template: HtmlTemplateChoice) => {
+    setOptions(prev => ({ ...prev, html_template }))
+    if (remembered && typeof writeRememberedTemplate === 'function') writeRememberedTemplate(html_template)
+    onTemplateChange?.(html_template)
+  }
+  useEffect(() => {
+    if (!externalTemplate) return
+    setOptions(prev => prev.html_template === externalTemplate ? prev : { ...prev, html_template: externalTemplate })
+    if (remembered && typeof writeRememberedTemplate === 'function') writeRememberedTemplate(externalTemplate)
+  }, [externalTemplate, remembered])
   const [browser, setBrowser] = useState(restored?.browser || '')
   const [cookieAssistLocal, setCookieAssistLocal] = useState(false)
   const assist = cookieAssistLocal || cookieAssistFromLocation(
@@ -744,7 +764,12 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
         }),
       }, flagAssigned('one_click_paste_start') || flagAssigned('remember_platforms') || flagAssigned('link_import_without_whisper') || flagAssigned('import_drop_zone') || flagEnabled('studio_one_click_launcher_v1'))
       trackQuickOutputPlatforms({ platform_count: platforms.length, portrait_style: options.portrait_style || 'auto' })
-      if (remembered) writeRememberedPlatforms(platforms)
+      if (remembered) {
+        writeRememberedPlatforms(platforms)
+        if ((templateFields.html_template || options.html_template) && typeof writeRememberedTemplate === 'function') {
+          writeRememberedTemplate(templateFields.html_template || options.html_template)
+        }
+      }
       // Project refresh should never make a successful import look like an upload failure.
       void onImported().catch(() => undefined)
       navigate(`/project/${result.project_id}`)
@@ -1034,9 +1059,9 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           {subtitle && <Btn size="sm" variant="text" disabled={busy} onClick={() => setSubtitle(null)}>{t('移除')}</Btn>}
         </div>}
         {templatesOn && visualOn && portraitChosen && <StyleProbeLine sourceKey={styleSourceKey} />}
-        {remembered ? <div className="ac-platform-line"><p>{t('为 {{names}} 制作', { names })}</p><button type="button" className="studio-link" disabled={busy} onClick={() => setPlatformOpen(open => !open)}>{t('改')}</button></div> : null}
-        {(!remembered || platformOpen) && <PlatformPicker value={platforms} onChange={changePlatforms} disabled={busy}/>}
-        {templatesOn && portraitChosen && <TemplatePicker visual={visualOn} disabled={busy} value={options.html_template} sourceKey={styleSourceKey} url={url} file={file} sourceKind={effectiveSource === 'file' ? (file ? 'file' : 'none') : (url.trim() ? 'link' : 'none')} onChange={(html_template: HtmlTemplateChoice) => setOptions({...options, html_template})}/>}
+        {collapseClassicPlatforms ? <div className="ac-platform-line"><p>{t('为 {{names}} 制作', { names })}</p><button type="button" className="studio-link" disabled={busy} onClick={() => setPlatformOpen(open => !open)}>{t('改')}</button></div> : null}
+        {(!collapseClassicPlatforms || platformOpen) && <PlatformPicker value={platforms} onChange={changePlatforms} disabled={busy}/>}
+        {templatesOn && portraitChosen && <TemplatePicker visual={visualOn} disabled={busy} value={options.html_template} sourceKey={styleSourceKey} url={url} file={file} sourceKind={effectiveSource === 'file' ? (file ? 'file' : 'none') : (url.trim() ? 'link' : 'none')} onChange={changeTemplate}/>}
         {!templatesOn && portraitChosen && <div className="studio-field"><span>{t('竖版版式')}</span><Select aria-label={t('竖版版式')} disabled={busy} value={options.portrait_style || 'auto'} options={[{value:'auto',label:t('按平台默认')},{value:'interview',label:t('访谈式（人物窗口）')},{value:'podcast',label:t('播客式（满屏）')}]} onChange={portrait_style=>setOptions({...options,portrait_style})}/><small>{t('仅调整竖版布局，字幕与发布文案语言仍按平台。')}</small></div>}
         {templatesOn && options.html_template === 'classic' && portraitChosen && <div className="studio-field"><span>{t('竖版版式')}</span><Select aria-label={t('竖版版式')} disabled={busy} value={options.portrait_style || 'auto'} options={[{value:'auto',label:t('按平台默认')},{value:'interview',label:t('访谈式（人物窗口）')},{value:'podcast',label:t('播客式（满屏）')}]} onChange={portrait_style=>setOptions({...options,portrait_style})}/><small>{t('仅调整竖版布局，字幕与发布文案语言仍按平台。')}</small></div>}
         <OutputCaptionsSwitch label={t('成片显示字幕')} hint={t('关闭后成片不带字幕。标题只在封面上，不会烧进视频。')} />
@@ -1582,7 +1607,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
           file={file}
           sourceKind={effectiveSource === 'file' ? (file ? 'file' : 'none') : (url.trim() ? 'link' : 'none')}
           hideLegend
-          onChange={(html_template: HtmlTemplateChoice) => setOptions({ ...options, html_template })}
+          onChange={changeTemplate}
         />
       )}
       {(!templatesOn || options.html_template === 'classic') && portraitChosen && (
@@ -1614,7 +1639,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       className="ac-launcher-dialog"
       footer={
         <div className="ac-launcher-dialog-foot">
-          <Btn onClick={() => { setOptions({ ...defaultImportOptions }); setSubtitle(null); setBrowser('') }}>{t("恢复自动")}</Btn>
+          <Btn onClick={() => { if (typeof clearRememberedTemplate === 'function') clearRememberedTemplate(); setOptions({ ...defaultImportOptions }); setSubtitle(null); setBrowser('') }}>{t("恢复自动")}</Btn>
           <Btn variant="cta" onClick={() => setPreferences(false)}>{t("完成")}</Btn>
         </div>
       }

@@ -4,7 +4,7 @@ import { trackTemplateOverride, trackTemplatePickerShown, trackTemplateRestore }
 import { requestStyleRecommendation } from './editingStyleClient'
 import { beginStyleRecommendation, readStyle, subscribeStyle, type StyleSnapshot } from './editingStyleSession'
 import {
-  chosenTemplate, degradeFromEnvironment, intelMacFromHints, selectionAfterRecommendation, supportsBackdrop,
+  chosenTemplate, degradeFromEnvironment, intelMacFromHints, isValidTemplateChoice, selectionAfterRecommendation, supportsBackdrop,
   type EditingStyle, type HtmlTemplateChoice,
 } from './editingStyle'
 
@@ -28,8 +28,9 @@ export function useEditingStyleRecommendation({
   onResetPinned: () => void
 }) {
   const [snap, setSnap] = useState<StyleSnapshot>(() => readStyle())
-  const [manual, setManual] = useState<EditingStyle | null>(null)
-  const manualRef = useRef<EditingStyle | null>(null)
+  const initialExplicit = value && isValidTemplateChoice(value) ? value : null
+  const [manual, setManual] = useState<EditingStyle | null>(initialExplicit)
+  const manualRef = useRef<EditingStyle | null>(initialExplicit)
   const [hidden, setHidden] = useState(false)
   const [intelMac, setIntelMac] = useState(false)
   const [degraded, setDegraded] = useState(() => degradeFromEnvironment(

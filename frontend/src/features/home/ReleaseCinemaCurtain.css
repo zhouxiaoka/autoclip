@@ -1,0 +1,200 @@
+.ac-cinema-curtain-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(10, 10, 14, 0.62);
+  backdrop-filter: blur(8px);
+}
+
+.ac-cinema-curtain {
+  position: relative;
+  width: 100%;
+  max-width: 780px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: #fdfcf9;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.ac-cinema-curtain__stage {
+  position: relative;
+  height: 290px;
+  overflow: hidden;
+  background: #0c0c10;
+}
+
+.ac-cinema-curtain__tilted {
+  position: absolute;
+  inset: -70px -80px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transform: rotate(-7.5deg);
+}
+
+.ac-cinema-curtain__row {
+  display: flex;
+  gap: 14px;
+  width: max-content;
+}
+
+.ac-cinema-curtain__row--a {
+  animation: ac-curtain-drift-left 42s linear infinite;
+}
+
+.ac-cinema-curtain__row--b {
+  animation: ac-curtain-drift-right 48s linear infinite;
+}
+
+@keyframes ac-curtain-drift-left {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+@keyframes ac-curtain-drift-right {
+  0% { transform: translateX(-50%); }
+  100% { transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-cinema-curtain__row--a,
+  .ac-cinema-curtain__row--b {
+    animation: none;
+  }
+}
+
+.ac-cinema-curtain__tile {
+  flex: 0 0 156px;
+  height: 215px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #18181d;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+.ac-cinema-curtain__tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ac-cinema-curtain__vignette {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(12, 12, 16, 0.12) 0%, rgba(12, 12, 16, 0.45) 100%);
+  pointer-events: none;
+}
+
+.ac-cinema-curtain__version-pill {
+  position: absolute;
+  left: 24px;
+  bottom: 18px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: rgba(16, 16, 20, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(8px);
+  color: #f4f4f5;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.ac-cinema-curtain__close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 3;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(16, 16, 20, 0.65);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+
+.ac-cinema-curtain__close:hover {
+  background: rgba(16, 16, 20, 0.9);
+}
+
+.ac-cinema-curtain__body {
+  padding: 26px 32px 26px;
+}
+
+.ac-cinema-curtain__heading {
+  margin: 0 0 18px;
+  font-size: 24px;
+  font-weight: 700;
+  color: #141417;
+  letter-spacing: -0.02em;
+}
+
+.ac-cinema-curtain__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 680px) {
+  .ac-cinema-curtain__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ac-cinema-curtain__feature {
+  padding: 15px 16px;
+  border-radius: 14px;
+  background: #f5f3ee;
+  border: 1px solid rgba(20, 20, 23, 0.07);
+}
+
+.ac-cinema-curtain__feature strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: #141417;
+  margin-bottom: 6px;
+}
+
+.ac-cinema-curtain__feature p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #57534e;
+}
+
+.ac-cinema-curtain__foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 22px;
+}
+
+.ac-cinema-curtain__cta {
+  border: none;
+  border-radius: 12px;
+  background: #141417;
+  color: #ffffff;
+  padding: 10px 26px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.ac-cinema-curtain__cta:hover {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
