@@ -281,18 +281,20 @@ export const Dialog: React.FC<{
           tabIndex={-1}
           {...(isExiting ? ({ inert: '' } as React.HTMLAttributes<HTMLDivElement>) : {})}
         >
-          {closable ? (
-            <div className="ac-dialog-head">
+          <div className="ac-dialog-header">
+            {closable ? (
+              <div className="ac-dialog-head">
+                <h3 id={titleId}>{title}</h3>
+                <button type="button" className="ac-dialog-close" aria-label={closeLabel} onClick={onClose}>
+                  <Icon.Close size={15} />
+                </button>
+              </div>
+            ) : (
               <h3 id={titleId}>{title}</h3>
-              <button type="button" className="ac-dialog-close" aria-label={closeLabel} onClick={onClose}>
-                <Icon.Close size={15} />
-              </button>
-            </div>
-          ) : (
-            <h3 id={titleId}>{title}</h3>
-          )}
-          {description && <p>{description}</p>}
-          <div style={{ marginTop: 18 }}>{children}</div>
+            )}
+            {description && <p>{description}</p>}
+          </div>
+          <div className="ac-dialog-body">{children}</div>
           {footer && <div className="ac-dialog-foot">{footer}</div>}
         </div>
       </div>

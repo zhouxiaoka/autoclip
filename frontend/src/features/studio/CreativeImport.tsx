@@ -881,6 +881,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const [remoteQueueRevision, setRemoteQueueRevision] = useState(0)
   const [styleOpen, setStyleOpen] = useState(false)
   const [styleHoverOpen, setStyleHoverOpen] = useState(false)
+  const [styleHoverPinned, setStyleHoverPinned] = useState(false)
   const lastStyleRequest = useRef(openStyleRequest)
   const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
   const portraitChosen = !explicitNonPortrait && (options.aspect === 'portrait' || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)))
@@ -1553,6 +1554,13 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
               onBlur={event => {
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
                   setStyleHoverOpen(false)
+                  setStyleHoverPinned(false)
+                }
+              }}
+              onKeyDown={event => {
+                if (event.key === 'Escape') {
+                  setStyleHoverOpen(false)
+                  setStyleHoverPinned(false)
                 }
               }}
             >
@@ -1560,10 +1568,17 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
                 type="button"
                 className={`ac-launcher-pill${matchedStyleMeta ? ' ac-launcher-pill--style-thumb' : ''}`}
                 data-testid="launcher-style-pill"
-                aria-haspopup={onOpenStyles ? undefined : 'dialog'}
-                aria-expanded={onOpenStyles ? undefined : styleOpen}
+                aria-haspopup={matchedStyleMeta ? undefined : (onOpenStyles ? undefined : 'dialog')}
+                aria-expanded={matchedStyleMeta ? (styleHoverOpen || styleHoverPinned) : (onOpenStyles ? undefined : styleOpen)}
                 disabled={busy}
-                onClick={() => (onOpenStyles ? onOpenStyles() : setStyleOpen(true))}
+                onClick={() => {
+                  if (matchedStyleMeta) {
+                    setStyleHoverPinned(prev => !prev)
+                    return
+                  }
+                  if (onOpenStyles) onOpenStyles()
+                  else setStyleOpen(true)
+                }}
               >
                 {matchedStyleMeta ? (
                   <>
@@ -1583,13 +1598,15 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
                     </span>
                   </>
                 ) : (
-                  <span>{stylePillText}</span>
+                  <>
+                    <span>{stylePillText}</span>
+                    <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
+                  </>
                 )}
-                <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
               </button>
               {matchedStyleMeta && matchedStyleMeta.poster && (
                 <div
-                  className={`ac-launcher-style-popover${styleHoverOpen ? ' is-open' : ''}`}
+                  className={`ac-launcher-style-popover${(styleHoverOpen || styleHoverPinned) ? ' is-open' : ''}`}
                   data-testid="launcher-style-popover"
                   aria-hidden="true"
                 >
@@ -1600,7 +1617,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
                       alt=""
                       draggable={false}
                     />
-                    {styleHoverOpen && matchedStyleMeta.previewUrl && (
+                    {(styleHoverOpen || styleHoverPinned) && matchedStyleMeta.previewUrl && (
                       <video
                         className="ac-launcher-style-popover-video"
                         src={matchedStyleMeta.previewUrl}
