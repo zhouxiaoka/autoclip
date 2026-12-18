@@ -306,7 +306,20 @@ async def get_available_models(
         if not key and provider:
             try:
                 settings = settings_module._load_raw_settings()
-                key = _saved_provider_api_key(settings, provider).strip()
+                saved_base_url = ""
+                if provider.strip().lower() == "openai":
+                    saved_base_url = getattr(settings.api, "openai_base_url", "") or ""
+                if not saved_base_url:
+                    from backend.core.provider_presets import get_provider
+                    preset = get_provider(provider)
+                    saved_base_url = (preset.base_url if preset else "") or ""
+                # Never send a saved provider key to a different hostname when caller supplies a custom base_url.
+                cross_host = bool(base_url.strip()) and (
+                    ai_models.is_cross_host_url(saved_base_url, base_url)
+                    or (not saved_base_url and bool(ai_models.url_hostname(base_url)))
+                )
+                if not cross_host:
+                    key = _saved_provider_api_key(settings, provider).strip()
             except Exception:  # noqa: BLE001
                 key = ""
         result = await list_available_models(

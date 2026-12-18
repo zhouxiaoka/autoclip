@@ -22,6 +22,38 @@ export function collapseSpaces(url?: string | null): string {
   return (url || '').replace(/\s+/g, '')
 }
 
+/**
+ * Extract a normalized lowercase hostname from a provider URL, tolerant of
+ * schemeless hosts and returning null for empty/incomplete inputs while typing.
+ */
+export function extractUrlHostname(url?: string | null): string | null {
+  const cleaned = cleanupBaseUrl(url)
+  if (!cleaned) return null
+  try {
+    const parsed = new URL(cleaned)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    const host = parsed.hostname.toLowerCase().replace(/\.+$/, '')
+    if (!host) return null
+    if (LOCAL_NAMES.has(host) || IPV4.test(host) || host.includes(':')) return host
+    // Require at least one dot with non-empty labels so mid-typing ("https://api") is ignored.
+    const labels = host.split('.')
+    if (labels.length < 2 || labels.some(part => !part)) return null
+    return host
+  } catch {
+    return null
+  }
+}
+
+/**
+ * True only when BOTH old and new URLs parse to valid hostnames and those hostnames differ.
+ * Same-host path edits (e.g. `https://api.example.com` -> `https://api.example.com/v1`) return false.
+ */
+export function isCrossHostUrlChange(oldUrl?: string | null, newUrl?: string | null): boolean {
+  const oldHost = extractUrlHostname(oldUrl)
+  const newHost = extractUrlHostname(newUrl)
+  return Boolean(oldHost && newHost && oldHost !== newHost)
+}
+
 export function cleanupBaseUrl(url?: string | null): string {
   let raw = collapseSpaces(url).replace(/\/+$/, '')
   if (!raw) return ''

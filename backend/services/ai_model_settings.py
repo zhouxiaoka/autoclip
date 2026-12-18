@@ -765,10 +765,42 @@ def public(settings: ModelSettings) -> dict:
     return value
 
 
+def url_hostname(raw: str | None) -> str:
+    """Extract normalized lowercase hostname from a provider URL; empty string if unparseable."""
+    text = (raw or '').strip()
+    if not text:
+        return ''
+    if '://' not in text:
+        text = f'https://{text}'
+    try:
+        from urllib.parse import urlparse
+        return (urlparse(text).hostname or '').strip().lower().rstrip('.')
+    except Exception:  # noqa: BLE001
+        return ''
+
+
+def is_cross_host_url(old_url: str | None, new_url: str | None) -> bool:
+    """True when both URLs have valid hostnames and they point to different hosts."""
+    old_host = url_hostname(old_url)
+    new_host = url_hostname(new_url)
+    return bool(old_host and new_host and old_host != new_host)
+
+
 def resolve_secret(connection: Connection, previous: ModelSettings | None = None) -> Connection:
     previous = previous if previous is not None else load()
     old = next((c for c in previous.connections if c.id == connection.id), None) if previous else None
-    changed = old and (old.provider, old.base_url, old.image_base_url) != (connection.provider, connection.base_url, connection.image_base_url)
+    cross_host = bool(
+        old and (
+            is_cross_host_url(old.base_url, connection.base_url)
+            or is_cross_host_url(old.image_base_url, connection.image_base_url)
+        )
+    )
+    changed = bool(
+        old and (
+            cross_host
+            or (old.provider, old.base_url, old.image_base_url) != (connection.provider, connection.base_url, connection.image_base_url)
+        )
+    )
     if connection.api_key is None and old and old.api_key and changed:
         raise ValueError('服务地址已改变，请重新填写 API Key')
     if connection.http_headers is None and old and old.http_headers and changed:
