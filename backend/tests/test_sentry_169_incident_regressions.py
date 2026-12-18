@@ -146,7 +146,9 @@ def test_scan_speakers_subprocess_preserves_timeout_expired_for_telemetry(monkey
 
     monkeypatch.setattr(framing, "_run_worker_subprocess", _raise_timeout)
 
-    with pytest.raises(subprocess.TimeoutExpired) as exc_info:
+    from backend.core.failure_codes import UserFacingError
+
+    with pytest.raises(UserFacingError) as exc_info:
         framing.scan_speakers(video, [Scene(id="s1", start=0.0, end=5.0, label="intro")])
     assert sentry_setup.studio_error_code(exc_info.value) == "timeout"
 

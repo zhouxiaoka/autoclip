@@ -138,13 +138,19 @@ def validate_public_reference_url(url: str) -> str:
     cleaned = (url or '').strip()
     if not cleaned:
         raise UserFacingError('参考视频链接不能为空', code='validation')
-    parsed = urlparse(cleaned)
+    if any(ord(ch) <= 32 or ord(ch) == 127 for ch in cleaned):
+        raise UserFacingError('参考视频链接包含非法空白或控制字符，请检查后重试', code='validation')
+    try:
+        parsed = urlparse(cleaned)
+        port = parsed.port
+    except ValueError:
+        raise UserFacingError('仅支持公开 HTTPS 参考视频链接', code='validation') from None
     host = (parsed.hostname or '').strip().lower().rstrip('.')
     if (
         parsed.scheme != 'https'
         or parsed.username
         or parsed.password
-        or parsed.port not in (None, 443)
+        or port not in (None, 443)
         or not host
         or '.' not in host
         or host == 'localhost'
@@ -195,6 +201,7 @@ def validate_public_reference_url(url: str) -> str:
 
 def resolve_and_validate_reference_url(url: str, *, max_hops: int = 5) -> str:
     """Validate initial URL and every HTTP redirect hop (prevents 301/302 SSRF bypass)."""
+    import http.client
     import urllib.error
     import urllib.request
     from urllib.parse import urljoin
@@ -226,6 +233,8 @@ def resolve_and_validate_reference_url(url: str, *, max_hops: int = 5) -> str:
             status, location = _probe(current, 'HEAD')
             if status in (403, 405, 501) and not location:
                 status, location = _probe(current, 'GET')
+        except (http.client.HTTPException, ValueError):
+            raise UserFacingError('参考视频链接格式无效，请粘贴完整的公开 HTTPS 视频链接', code='validation') from None
         except OSError:
             # Offline/test environments or sites rejecting lightweight probes fall back to the validated URL.
             return current

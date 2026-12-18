@@ -220,6 +220,7 @@ def idempotent_import(fn):
             if not path.exists():
                 exists = db.get(Project, project_id) is not None
                 db.rollback()  # A read-only probe must not hold a SQLite snapshot during creation.
+                db.close()  # Return QueuePool connection before long claim/staging I/O (PYTHON-FASTAPI-DK).
                 if exists or store.directory(project_id).exists():
                     raise uncertain(503)
             try:
